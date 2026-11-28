@@ -1,0 +1,271 @@
+/*
+# Declare Desktop: the dock
+
+The plate at the foot of the stage, the seven application icons on it, and — while
+any window is minimized — a section to their right where each minimized window sits,
+live, as a thumbnail.
+
+The swell is arithmetic over the pointer: each icon's size is a curve of its
+distance from the pointer, measured to where the icon *rests*, on a spring so it
+follows smoothly and settles. The row lays the icons out at their real sizes, so
+neighbours are pushed aside and the plate stretches. The tiles of the minimized
+section ride the same curve, about their own resting centers.
+
+A minimized window paints here (`paintsIn = parked`) while it still belongs to the
+windows layer: the dock says where its tile is (`tileBox`), and the window flies
+there and stays live.
+*/
+
+schema TileRec [ id: number, app: string, w: number, h: number, label: string, landed: boolean, leaving: boolean ]
+
+script {
+    // the size-by-distance curve: piecewise linear, 1.55 under the pointer to 1 at 288
+    function magnify(d: number): number {
+        const pts = [[0, 1.55], [72, 1.35], [144, 1.18], [216, 1.06], [288, 1.0]]
+        if (d >= 288) return 1
+        for (let i = 1; i < pts.length; i++) {
+            if (d <= pts[i][0]) {
+                const a = pts[i - 1], b = pts[i]
+                return a[1] + (b[1] - a[1]) * (d - a[0]) / (b[0] - a[0])
+            }
+        }
+        return 1
+    }
+
+    // a minimized window's tile, at rest: its longer side 64
+    function tileSize(w: number, h: number): number[] {
+        return w >= h ? [64, Math.round(64 * h / Math.max(1, w))] : [Math.round(64 * w / Math.max(1, h)), 64]
+    }
+
+    // a launch bounce, t ms in: up 30 decelerating, down accelerating, twice
+    function bounceAt(t: number): number {
+        if (t <= 0 || t >= 1120) return 0
+        const leg = t % 560
+        if (leg < 300) { const u = leg / 300; return 30 * (1 - (1 - u) * (1 - u)) }
+        const u = (leg - 300) / 260
+        return 30 * (1 - u * u)
+    }
+    }
+
+
+class Dock [ width = { app.stageW }, height = { app.stageH }, pointerEvents = "none",
+    W: number = { app.stageW },
+    H: number = { app.stageH },
+
+    // ── where the pointer is, and whether the dock is swollen
+
+    swollen: boolean = { this.bandF > 0.01 },
+    inBand: boolean = { app.pointerHovering && app.pointerY > this.H - (this.swollen ? 132 : 100) },
+    bandF: number = 0,
+    Spring [ attribute = bandF, to = { classroot.inBand ? 1 : 0 }, stiffness = 3600, damping = 120, epsilon = 0.001 ],
+    px: number = 0,
+    Spring [ attribute = px, to = { app.pointerX }, stiffness = 1300, damping = 62, epsilon = 0.5 ],
+
+    // ── the minimized section
+
+    tiles: Dataset [ schema = [ t[]: TileRec ], contents = { { t: app.desk.minimized().map((w) => ({ id: w.id, app: w.app, w: w.w, h: w.h,
+        label: app.desk.labelOf(w), landed: !w.restoring, leaving: w.restoring })) } } ],
+    tileList: TileRec[] = { this.tiles.value?.t ?? [] },
+    restSection: number = { this.tileList.length == 0 ? 0 : 26 + this.tileList.reduce((s, t) => s + tileSize(t.w, t.h)[0] + 8, 0) },
+    section: number = 0,
+    Spring [ attribute = section, to = { classroot.restSection }, stiffness = 380, damping = 34, epsilon = 0.5 ],
+
+    // an icon's resting center: nothing magnified, no section
+
+    restCenter(i: number) -> number { return this.W / 2 + (i - 3) * 72 - this.restSection / 2 },
+    targetSize(i: number) -> number { return this.inBand ? 56 * magnify(Math.abs(app.pointerX - this.restCenter(i))) : 56 },
+
+    // the tiles' magnifications, about their resting centers, on the smoothed pointer
+
+    restTileLeft: number = { this.W / 2 + 3 * 72 + 28 - this.restSection / 2 + 34 },
+    tileMags: number[] = { classroot.computeTileMags() },
+    computeTileMags() -> number[] {
+        let left = this.restTileLeft
+        return this.tileList.map((t) => {
+            const w = tileSize(t.w, t.h)[0]
+            const c = left + w / 2
+            left = left + w + 8
+            return 1 + (magnify(Math.abs(this.px - c)) - 1) * this.bandF
+            })
+        },
+    tileExtra: number = { this.tileList.reduce((s, t, i) => s + tileSize(t.w, t.h)[0] * ((this.tileMags[i] ?? 1) - 1), 0) },
+
+    // ── the plate: the icons and 16 either side, plus the section
+
+    plateW: number = { this.row.width + 32 + this.section + (this.section > 0.5 ? this.tileExtra : 0) },
+    plateX: number = { (this.W - this.plateW) / 2 },
+    plateY: number = { this.H - 93.5 },
+    rowRight: number = { this.plateX + 16 + this.row.width },
+
+    // a minimized window's tile, as the window should show it: top-left and size
+
+    tileBox(id: number, w: number, h: number) -> Rect {
+        let left = this.rowRight + 34
+        const list = this.tileList
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i]
+            const sz = tileSize(t.w, t.h)
+            const m = this.tileMags[i] ?? 1
+            if (t.id == id) {
+                const cy = this.H - 19 - 30.5 * m
+                return ({ x: left, y: cy - sz[1] * m / 2, w: sz[0] * m, h: sz[1] * m })
+                }
+            left = left + sz[0] * m + 8
+            }
+        const z = tileSize(w, h)
+        return ({ x: left, y: this.H - 49.5 - z[1] / 2, w: z[0], h: z[1] })
+        },
+    tileMag(id: number) -> number {
+        const i = this.tileList.findIndex((t) => t.id == id)
+        return i < 0 ? 1 : this.tileMags[i] ?? 1
+        },
+
+    plate: View [ x = { classroot.plateX }, y = { classroot.plateY }, width = { classroot.plateW }, height = 88,
+        pointerEvents = "auto",
+        onPointerDown() { app.desktopPress() },
+        draw(d: DrawContext) {
+            const w = d.w, h = d.h
+            const t = provided("theme")
+            d.globalAlpha = 0.4
+            d.fillStyle = t.plate
+            d.beginPath(); d.roundRect(0, 0, w, h, 27); d.fill()
+            d.globalAlpha = 1
+            d.lineWidth = 1
+            d.strokeStyle = app.dark ? "rgba(0,0,0,0.34)" : "rgba(112,124,148,0.22)"
+            d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 26.5); d.stroke()
+            const g = d.createLinearGradient(0, 0, 0, h)
+            g.addColorStop(0, app.dark ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.62)")
+            g.addColorStop(0.42, app.dark ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.13)")
+            g.addColorStop(1, "rgba(255,255,255,0)")
+            d.strokeStyle = g
+            d.lineWidth = 1.5
+            d.beginPath(); d.roundRect(1.4, 1.4, w - 2.8, h - 2.8, 25.6); d.stroke()
+            }
+        ],
+
+    divider: View [ x = { classroot.rowRight + 16 }, y = { classroot.plateY + 11.5 }, width = 1, height = 65,
+        visible = { classroot.section >= 0.5 },
+        opacity = { Math.min(1, classroot.section / 26) },
+        fill = { provided("theme").divider } ],
+
+    // minimized windows paint here: above the plate, below the icons
+
+    parked: View [ width = 100%, height = 100%, pointerEvents = "none" ],
+
+    // ── the icons: one Tab stop, the arrows among them
+
+    row: View [ x = { classroot.plateX + 16 }, y = { classroot.H - 21.5 - this.height }, height = { 56 * 1.6 },
+        pointerEvents = "auto",
+        focusScope = stop, accessibilityRole = toolbar, accessibilityLabel = "Dock",
+        datapath = { app.dockApps.value },
+        layout: SimpleLayout [ axis = x, spacing = 16, align = end ],
+        DockIcon [ datapath = :apps[] ]
+        ],
+
+    // ── the tiles: what is pressed and hovered over a minimized window, and its badge
+
+    tileLayer: View [ width = 100%, height = 100%, pointerEvents = "none",
+        datapath = { classroot.tiles.value },
+        TileHit [ datapath = :t[] ]
+        ],
+
+    // labels paint above everything in the dock
+
+    pills: View [ width = 100%, height = 100%, pointerEvents = "none" ]
+    ]
+
+
+// An application's icon. Its size is sprung toward the curve; it stays
+// bottom-anchored (the row aligns its icons' feet), and bounces when launched.
+
+class DockIcon extends Control [
+    appId: string = { :id ?? "" },
+    index: number = { rowIndex },
+    size: number = 56,
+    Spring [ attribute = size, to = { app.dock.targetSize(classroot.index) }, stiffness = 1300, damping = 62, epsilon = 0.05 ],
+    width = { classroot.size },
+    height = { classroot.size + 14 },
+    accessibilityRole = button,
+    accessibilityLabel = { :label ?? "" },
+    press() { app.dockOpen(classroot.appId, classroot.art) },
+
+    // the bounce: a clock run once per launch, the height read from it
+
+    bounceT: number = 0,
+    hop: Animator [ attribute = bounceT, from = 0, to = 1120, duration = 1120, easing = linear ],
+    gen: number = { app.bounceOf(classroot.appId) },
+    trackChanges = ["gen"],
+    onChange(e: ChangeEvent) { if (gen > 0) { hop.stop(); bounceT = 0; hop.start() } },
+    lift: number = { bounceAt(classroot.bounceT) },
+
+    art: AppIcon [ appId = { classroot.appId }, edge = 87,
+        scale = { classroot.size / 87 }, pivotX = 0, pivotY = 0,
+        y = { -classroot.lift } ],
+    dot: View [ x = { (parent.width - 4) / 2 }, y = { classroot.size + 4 }, width = 4, height = 4, cornerRadius = 2,
+        visible = { app.isRunning(classroot.appId) }, fill = { provided("theme").text } ],
+
+    pill: Pill [ paintsIn = { app.dock.pills }, visible = { classroot.hovered },
+        word = { :label ?? "" },
+        pillX = { app.dock.row.x + classroot.x + classroot.size / 2 },
+        lift = { classroot.lift } ]
+    ]
+
+
+// The label above a hovered icon or tile: a stadium with a tail, its top at
+// one height for every icon, whatever the swell.
+
+class Pill [ height = 30,
+    word: string = "",
+    pillX: number = 0,
+    lift: number = 0,
+    width = { this.t.width + 26 },
+    x = { this.pillX - this.width / 2 },
+    y = { app.stageH - 151.5 - this.lift },
+    draw(d: DrawContext) {
+        const w = d.w
+        const t = provided("theme")
+        d.beginPath()
+        d.moveTo(11, 0)
+        d.lineTo(w - 11, 0)
+        d.arc(w - 11, 11, 11, -Math.PI / 2, Math.PI / 2)
+        d.lineTo(w / 2 + 8, 22)
+        d.lineTo(w / 2, 29)
+        d.lineTo(w / 2 - 8, 22)
+        d.lineTo(11, 22)
+        d.arc(11, 11, 11, Math.PI / 2, Math.PI * 3 / 2)
+        d.closePath()
+        d.fillStyle = t.pillFill
+        d.fill()
+        d.lineWidth = 1
+        d.strokeStyle = t.pillStroke
+        d.stroke()
+        },
+    t: TextLabel [ x = 13, y = { (22 - this.height) / 2 }, fontSize = 13, textColor = { provided("theme").pillText },
+        text = { classroot.word } ]
+    ]
+
+
+// What a person presses over a minimized window: the whole tile restores it.
+// (Its badge is the window's own — `DeskWin.badge` — since only the window
+// knows when it has landed.)
+
+class TileHit extends Control [ focusable = false, pointerEvents = "auto",
+    winId: number = { :id ?? 0 },
+    box: Rect = { app.dock.tileBox(classroot.winId, :w ?? 560, :h ?? 400) },
+    x = { classroot.box.x }, y = { classroot.box.y },
+    width = { classroot.box.w }, height = { classroot.box.h },
+    accessibilityLabel = { :label ?? "" },
+    press() { app.desk.restore(classroot.winId) },
+
+    pill: Pill [ paintsIn = { app.dock.pills }, visible = { classroot.hovered },
+        word = { :label ?? "" }, pillX = { classroot.box.x + classroot.box.w / 2 } ]
+    ]
+
+
+// A minimized window's application, in the corner of its tile once it has
+// landed. Pressing it restores the window, as the tile does.
+
+class TileBadge extends Control [ focusable = false, width = 20, height = 20, pivotX = 0, pivotY = 0,
+    appId: string = "files",
+    AppIcon [ appId = { classroot.appId }, edge = 20 ]
+    ]

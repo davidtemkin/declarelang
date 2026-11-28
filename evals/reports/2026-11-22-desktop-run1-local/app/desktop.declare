@@ -1,0 +1,724 @@
+/*
+# Declare Desktop
+
+A Mac-style desktop in a browser: a wallpaper, a menu bar, a dock, and windows you
+open, drag, resize, zoom, minimize into the dock and close — a file browser over the
+documentation, a Markdown viewer, sticky notes, About boxes, and windows that run
+another, separately built program (Swatches, `swatches.declare`).
+
+How it is put together:
+
+- **The windows are records.** `app.desk` (the `Windows` dataset class) holds one
+  record per window — its kind, its application, its place and size, whether it is
+  minimized — and its **order is the stacking**: the views replicate over it, so
+  raising a window is moving its record, and paint order, Tab order and the Window
+  menu all read that one order. Every change to the windows is a method on `Windows`.
+- **The applications are records too.** `app.roster` lists the seven in the dock and
+  the desktop itself; `running` and `launching` say which are up. Launching, quitting
+  and the "not included" alert are App methods.
+- **The menu bar is data.** `menus` derives every title, item, check and enabled
+  state from the front window, and the `MenuBar` makes each item's key a shortcut —
+  so a menu item and its key are one declaration, live while a menu is open.
+- **Motion is declared on what moves.** A window's open and close zoom, its tilt and
+  scale, its journey into the dock; the dock's swell, its bounce and its minimized
+  section — each a `Spring` or an `Animator` on the view that moves, reading its
+  target from the records.
+
+The parts are in four more files: the windows (`desktop-windows.declare`), the Files
+browser (`desktop-files.declare`), the dock (`desktop-dock.declare`), and the drawn
+art (`desktop-art.declare`).
+*/
+
+include [ "desktop-art.declare", "desktop-windows.declare", "desktop-files.declare", "desktop-dock.declare", "desktop-chrome.declare" ]
+
+use [ BracketsIcon, HalfCircleIcon, LightbulbIcon, BrandMark, HelpSearch ]
+
+defaultFlags [ devices = desktop ]
+
+// the programs the hosted windows run, named at run time: Swatches, and the same
+// build at a second address standing for a program the dock does not list
+
+ship [ islands = ["swatches", "extra/palette"] ]
+
+// ── The shape of the data ───────────────────────────────────────────────────
+
+schema Rect [ x: number, y: number, w: number, h: number ]
+
+// One window. Fields a kind does not use stay at their empty values.
+
+schema Win [ id: number, kind: "files" | "viewer" | "jot" | "about" | "hosted", app: string,
+    x: number, y: number, w: number, h: number, minW: number, minH: number,
+    minimized: boolean, restoring: boolean, closing: boolean, wasMinimized: boolean,
+    shaded: boolean, zoomed?: Rect,
+    title: string,
+    sel: string[], colW: number[], folderDepth: number,
+    path: string, doc: string, text: string,
+    subject: string,
+    program: string, base: string, start: string, grows: boolean ]
+
+// a click, remembered for the double-click that may follow it
+
+schema ClickNote [ win: number, t: number, x: number, y: number, depth: number, name: string ]
+
+// One application: the dock's seven, and the desktop itself.
+
+schema AppInfo [ id: string, label: string, title: string, kind: "builtin" | "hosted" | "inert" | "desktop",
+    hues: string[], glyph: string, face: string, quip: string, blurb: string,
+    program: string, base: string, backForward: boolean, inDock: boolean ]
+
+
+// ── The windows ─────────────────────────────────────────────────────────────
+//
+// The records, in stacking order: normal windows back to front, then the
+// minimized ones in the order they were minimized. `front` is the window the
+// desktop considers active (0 for none); `cascade` counts the opens that cascade.
+
+class Windows extends Dataset [ schema = [ wins[]: Win ],
+    front: number = 0,
+    cascade: number = 0,
+    lastId: number = 0,
+
+    // what each window was opened from, while that view lives: it grows out of
+    // it and shrinks back into it
+
+    origins: Map<number, View> = { new Map() },
+
+    all() -> Win[] { return this.value?.wins ?? [] },
+    at(id: number) -> number { return this.all().findIndex((w) => w.id == id) },
+    byId(id: number) -> Win? { return this.all().find((w) => w.id == id) ?? null },
+    normal() -> Win[] { return this.all().filter((w) => !w.minimized) },
+    minimized() -> Win[] { return this.all().filter((w) => w.minimized) },
+    frontWin: Win? = { this.byId(this.front) },
+    nextCascade() -> number { this.cascade = this.cascade + 1; return this.cascade },
+
+    // what a window is called: Files by its deepest selection, a note not at all
+
+    titleOf(w: Win) -> string {
+        if (w.kind == "files") return w.sel.length > 0 ? w.sel[w.sel.length - 1] : "Documentation"
+        if (w.kind == "jot" || w.kind == "about") return ""
+        if (w.kind == "hosted") return w.title != "" ? w.title : app.appInfo(w.app)?.title ?? ""
+        return w.title
+        },
+    labelOf(w: Win) -> string {
+        const t = this.titleOf(w)
+        return t != "" ? t : app.appInfo(w.app)?.title ?? ""
+        },
+
+    // ── opening
+
+    open(rec: object, origin: View?, keys?: boolean) -> number {
+        this.lastId = this.lastId + 1
+        const id = this.lastId
+        const w = ({ id: id, app: "files", minW: 340, minH: 120,
+            minimized: false, restoring: false, closing: false, wasMinimized: false, shaded: false,
+            title: "", sel: [], colW: [], folderDepth: -1, path: "", doc: "", text: "", subject: "",
+            program: "", base: "", start: "", grows: true, ...rec }) as Win
+        if (origin != null) this.origins.set(id, origin)
+        this.insert(["wins"], this.normal().length, w)
+        this.activate(id, keys ?? true)
+        return id
+        },
+
+    // ── the front window
+
+    // `keys` false makes it front without moving the keyboard into it — the
+    // boot, which leaves Tab to start from the top of the screen
+
+    activate(id: number, keys?: boolean) {
+        const w = this.byId(id)
+        if (w == null || w.closing) return
+        if (w.minimized) { this.restore(id); return }
+        this.raise(id)
+        if (w.kind != "about") this.closeAbouts()
+        this.front = id
+        if (keys ?? true) app.giveKeyboard(id)
+        },
+
+    raise(id: number) {
+        const i = this.at(id)
+        const top = this.normal().length - 1
+        if (i >= 0 && i != top) this.move(["wins"], i, top)
+        },
+
+    // the dock's click: every normal window of the application forward, in its
+    // order, the topmost of them front
+
+    raiseAll(appId: string) {
+        const mine = this.normal().filter((w) => w.app == appId && w.kind != "about" && !w.closing)
+        mine.forEach((w) => this.raise(w.id))
+        if (mine.length > 0) this.activate(mine[mine.length - 1].id)
+        },
+
+    deactivate() {
+        this.front = 0
+        app.giveKeyboard(0)
+        },
+
+    closeAbouts() { this.all().filter((w) => w.kind == "about" && !w.closing).forEach((w) => this.close(w.id)) },
+
+    // ── closing: the window plays its close zoom, then `remove` takes the record
+
+    close(id: number) {
+        const i = this.at(id)
+        if (i < 0 || this.all()[i].closing) return
+        this.set(["wins", i, "closing"], true)
+        if (this.front == id) this.deactivate()
+        },
+    remove(id: number) {
+        const i = this.at(id)
+        if (i >= 0) this.removeAt(["wins"], i)
+        this.origins.delete(id)
+        },
+
+    // ── place and size
+
+    setRect(id: number, x: number, y: number, w: number, h: number) {
+        const i = this.at(id)
+        if (i < 0) return
+        const r = this.all()[i]
+        this.set(["wins", i], ({ ...r, x: x, y: y, w: w, h: h }))
+        },
+    toggleZoom(id: number, stageW: number, stageH: number) {
+        const i = this.at(id)
+        if (i < 0) return
+        const r = this.all()[i]
+        if (r.zoomed != null) this.set(["wins", i], ({ ...r, x: r.zoomed.x, y: r.zoomed.y, w: r.zoomed.w, h: r.zoomed.h, zoomed: null }))
+        else this.set(["wins", i], ({ ...r, zoomed: ({ x: r.x, y: r.y, w: r.w, h: r.h }), x: 12, y: 8, w: stageW - 24, h: stageH - 130 }))
+        },
+    toggleShade(id: number) {
+        const i = this.at(id)
+        if (i >= 0) this.set(["wins", i, "shaded"], !this.all()[i].shaded)
+        },
+
+    // ── the dock: in, and home again
+
+    minimize(id: number) {
+        const i = this.at(id)
+        if (i < 0) return
+        const w = this.all()[i]
+        if (w.kind == "about" || w.closing || (w.minimized && !w.restoring)) return
+        this.set(["wins", i], ({ ...w, minimized: true, restoring: false, wasMinimized: true }))
+        if (!w.minimized) this.move(["wins"], i, this.all().length - 1)
+        if (this.front == id) this.deactivate()
+        },
+    restore(id: number) {
+        const i = this.at(id)
+        if (i < 0) return
+        const w = this.all()[i]
+        if (!w.minimized || w.restoring || w.closing) return
+        this.set(["wins", i, "restoring"], true)
+        this.front = id
+        app.giveKeyboard(id)
+        },
+    arriveHome(id: number) {
+        const i = this.at(id)
+        if (i < 0) return
+        const w = this.all()[i]
+        if (!w.restoring) return
+        this.set(["wins", i], ({ ...w, minimized: false, restoring: false }))
+        this.move(["wins"], this.at(id), this.normal().length - 1)
+        this.activate(id)
+        },
+
+    // ── a window's own fields
+
+    setField(id: number, field: string, v: any) {
+        const i = this.at(id)
+        if (i >= 0) this.set(["wins", i, field], v)
+        }
+    ]
+
+
+// ── The app ─────────────────────────────────────────────────────────────────
+
+App [ appName = "Declare Desktop", minWidth = 800, minHeight = 600, scrolls = none,
+    fontFamily = ["-apple-system", "system-ui", "sans-serif"],
+
+    // ── appearance: the system's, until the person picks one
+
+    lockedDark: boolean? = null,
+    dark: boolean = { app.lockedDark ?? app.systemDark },
+    theme = { { ...(app.dark ? CupertinoDark : Cupertino), ...(app.dark ? DeskDark : DeskLight) } },
+    toggleAppearance() { app.lockedDark = !app.dark },
+
+    // ── the stage
+
+    stageW: number = { app.width },
+    stageH: number = { app.height },
+    barH: number = 32,
+    seed: number = 7,
+    siteRoot: string = "../../",
+
+    // ── the records
+
+    desk: Windows [ ] { { "wins": [] } },
+
+    roster: Dataset [ schema = [ apps[]: AppInfo ] ] { { "apps": [
+        { "id": "files", "label": "Files", "title": "Files", "kind": "builtin", "hues": ["#59B0F6", "#1D6FD1"],
+          "glyph": "", "face": "folder", "quip": "", "program": "", "base": "", "backForward": false, "inDock": true,
+          "blurb": "Browses the live documentation model — every chapter, every element." },
+        { "id": "markdown", "label": "Markdown", "title": "Markdown", "kind": "builtin", "hues": ["#8E7CE8", "#5A46B8"],
+          "glyph": "M↓", "face": "", "quip": "", "program": "", "base": "", "backForward": false, "inDock": true,
+          "blurb": "Renders the real files, and reference pages synthesized from the model." },
+        { "id": "swatches", "label": "Swatches", "title": "Swatches", "kind": "hosted", "hues": ["#2C2C2E", "#1C1C1E"],
+          "glyph": "", "face": "chips", "quip": "", "program": "swatches", "base": "swatches/", "backForward": true, "inDock": true,
+          "blurb": "A separately built program, hosted in this window — every named color, by name or by hue." },
+        { "id": "jots", "label": "Jots", "title": "Jots", "kind": "builtin", "hues": ["#FCF4A7", "#F3E27E"],
+          "glyph": "", "face": "note", "quip": "", "program": "", "base": "", "backForward": false, "inDock": true,
+          "blurb": "Small paper notes with their own window chrome — built into this program." },
+        { "id": "mail", "label": "Mail", "title": "Mail", "kind": "inert", "hues": ["#1E8CFB", "#1667D9"],
+          "glyph": "", "face": "envelope", "quip": "Nope.", "program": "", "base": "", "backForward": false, "inDock": true, "blurb": "" },
+        { "id": "music", "label": "Music", "title": "Music", "kind": "inert", "hues": ["#FB5C74", "#FA233B"],
+          "glyph": "", "face": "eighth", "quip": "Nah.", "program": "", "base": "", "backForward": false, "inDock": true, "blurb": "" },
+        { "id": "terminal", "label": "Terminal", "title": "Terminal", "kind": "inert", "hues": ["#3A3D44", "#16171B"],
+          "glyph": "", "face": "prompt", "quip": "Never.", "program": "", "base": "", "backForward": false, "inDock": true, "blurb": "" },
+        { "id": "desktop", "label": "Declare Desktop", "title": "Declare Desktop", "kind": "desktop", "hues": ["#4AA8E8", "#35C4B5"],
+          "glyph": "[  ]", "face": "", "quip": "", "program": "", "base": "", "backForward": false, "inDock": false,
+          "blurb": "A Mac desktop, declared. Windows, dock, and menus are views and records, all drawn — no bitmaps, no borrowed art." }
+        ] } },
+    appInfo(id: string) -> AppInfo? { return (app.roster.value?.apps ?? []).find((a) => a.id == id) ?? null },
+    dockApps: Dataset [ schema = [ apps[]: AppInfo ], contents = { { apps: (app.roster.value?.apps ?? []).filter((a) => a.inDock) } } ],
+
+    // the documentation tree the Files windows browse, fetched once
+
+    library: DataSource [ url = { app.siteRoot + "docs/declare-model.json" }, autoFetch = true, schema = [ browse[]: LibNode ] ],
+
+    // ── which applications are up
+
+    running: string[] = ["files", "jots"],
+    launching: string[] = [],
+    launchToken: number = 0,
+    pendingLaunch: object = { {} },
+    bounceGen: object = { {} },
+    bounceOf(id: string) -> number { return (app.bounceGen as any)[id] ?? 0 },
+    isRunning(id: string) -> boolean { return app.running.includes(id) },
+
+    // the application of the front window — an About box's is its subject —
+    // and Files when no window is front
+
+    activeApp: string = { app.activeOf(app.desk.frontWin) },
+    activeOf(w: Win?) -> string {
+        if (w == null) return "files"
+        return w.kind == "about" ? w.subject : w.app
+        },
+    activeTitle: string = { app.appInfo(app.activeApp)?.title ?? "Files" },
+
+    // ── opening things
+    //
+    // `launch` is New, a dock click on an application with nothing open, and
+    // Open… for anything but Files.
+
+    launch(appId: string, origin: View?) {
+        const a = app.appInfo(appId)
+        if (a == null) return
+        if (a.kind == "inert") { app.alert(appId); return }
+        app.desk.closeAbouts()
+        app.whenLaunched(appId, () => app.openNew(appId, origin, ""))
+        },
+
+    // The first-launch rule: an application that is not yet running bounces,
+    // and its window opens 900 ms later, as it becomes running. A second request
+    // while it bounces opens at once and calls the waiting one off; a quit calls
+    // it off too.
+
+    whenLaunched(appId: string, open: () -> void) {
+        if (appId == "files" || appId == "desktop" || app.isRunning(appId)) { open(); return }
+        if (app.launching.includes(appId)) {
+            app.pendingLaunch = ({ ...app.pendingLaunch, [appId]: 0 })
+            app.finishLaunch(appId)
+            open()
+            return
+            }
+        app.launching = [...app.launching, appId]
+        app.bounceGen = ({ ...app.bounceGen, [appId]: app.bounceOf(appId) + 1 })
+        app.launchToken = app.launchToken + 1
+        const token = app.launchToken
+        app.pendingLaunch = ({ ...app.pendingLaunch, [appId]: token })
+        afterDelay(900, () => {
+            if ((app.pendingLaunch as any)[appId] != token) return
+            app.pendingLaunch = ({ ...app.pendingLaunch, [appId]: 0 })
+            app.finishLaunch(appId)
+            open()
+            })
+        },
+    finishLaunch(appId: string) {
+        app.launching = app.launching.filter((a) => a != appId)
+        if (!app.running.includes(appId)) app.running = [...app.running, appId]
+        },
+
+    // the application's window, opened at once
+
+    openNew(appId: string, origin: View?, at: string) {
+        const live = origin != null && app.isShown(origin) ? origin : null
+        if (appId == "files" || appId == "desktop") { app.openFiles([], -1); return }
+        const n = app.desk.nextCascade()
+        if (appId == "markdown") {
+            app.desk.open(({ kind: "viewer", app: "markdown", x: 160 + (n % 7) * 28, y: 36 + (n % 7) * 26, w: 640, h: 460,
+                path: "docs/declare.md", title: "declare.md" }), live)
+        } else if (appId == "jots") {
+            app.desk.open(({ kind: "jot", app: "jots", x: 480 + (n % 5) * 26, y: 90 + (n % 5) * 24, w: 300, h: 250,
+                minW: 160, minH: 90, text: "*A new note.*" }), null)
+        } else {
+            const a = app.appInfo(appId)
+            if (a == null) return
+            app.desk.open(({ kind: "hosted", app: appId, x: 110 + (n % 5) * 30, y: 24 + (n % 5) * 22, w: 880, h: 560,
+                program: a.program, base: a.base, start: at }), live)
+        }
+        },
+
+    openFiles(sel: string[], folderDepth: number, keys?: boolean) {
+        const n = app.desk.nextCascade()
+        app.desk.open(({ kind: "files", app: "files", x: 90 + (n % 7) * 28, y: 46 + (n % 7) * 26, w: 560, h: 400,
+            sel: sel, folderDepth: folderDepth }), null, keys ?? true)
+        },
+
+    // a folder's own window: it opens from its center, but remembers the row it
+    // came from and shrinks back into it if that row is still there
+
+    openFolder(path: string[], row: View?) {
+        const n = app.desk.nextCascade()
+        app.desk.open(({ kind: "files", app: "files", x: 90 + (n % 7) * 28, y: 46 + (n % 7) * 26, w: 560, h: 400,
+            sel: path, folderDepth: path.length - 1, grows: false }), row)
+        },
+
+    // the last click on a Files row, for the desktop's own double-click
+
+    lastClick: ClickNote? = null,
+
+    // a document from the library: its inline text, else its file
+
+    openDoc(node: LibNode, origin: View?, asText: boolean) {
+        const n = app.desk.nextCascade()
+        const live = origin != null && app.isShown(origin) ? origin : null
+        const inline = !asText && (node.doc ?? "") != ""
+        const path = node.path ?? ""
+        if (!inline && path == "") return
+        if (!app.isRunning("markdown")) app.finishLaunch("markdown")
+        app.desk.open(({ kind: "viewer", app: "markdown", x: 160 + (n % 7) * 28, y: 36 + (n % 7) * 26, w: 640, h: 460,
+            doc: inline ? node.doc ?? "" : "", path: inline ? "" : path,
+            title: inline ? node.name : path.split("/").pop() ?? path }), live)
+        },
+
+    openAbout(subject: string) {
+        const n = app.desk.nextCascade()
+        app.desk.open(({ kind: "about", app: subject == "desktop" ? "desktop" : subject, subject: subject,
+            x: (app.stageW - 280) / 2 + (n % 3) * 16, y: 110 + (n % 3) * 14, w: 280, h: 380, minW: 280, minH: 380 }), null)
+        },
+
+    // a program asked to open an address (D-135)
+
+    openProgram(program: string, at: string, fromApp: string) {
+        const known = app.desk.normal().concat(app.desk.minimized())
+            .filter((w) => w.kind == "hosted" && !w.closing && runsProgram(w.program, program))
+        if (known.length > 0) {
+            const w = known[known.length - 1]
+            app.sendTo(w.id, at)
+            app.desk.activate(w.id)
+            return
+            }
+        const owner = (app.roster.value?.apps ?? []).find((a) => a.kind == "hosted" && runsProgram(a.program, program))
+        if (owner != null) {
+            app.launchAt(owner.id, at)
+            return
+            }
+        const n = app.desk.nextCascade()
+        app.desk.open(({ kind: "hosted", app: fromApp, x: 110 + (n % 5) * 30, y: 24 + (n % 5) * 22, w: 880, h: 560,
+            program: program, base: "", start: at, title: program.split("/").pop() ?? program }), null)
+        },
+
+    // a new window of a hosted application, at a place in it
+
+    launchAt(appId: string, at: string) { app.whenLaunched(appId, () => app.openNew(appId, null, at)) },
+
+    // sending a hosted window somewhere: its view carries it to the program
+
+    sendTo(id: number, at: string) {
+        const v = app.viewOf(id) as HostedWin
+        if (v != null) v.goTo(at)
+        },
+
+    quit(appId: string) {
+        if (appId == "files") return
+        app.pendingLaunch = ({ ...app.pendingLaunch, [appId]: 0 })
+        app.launching = app.launching.filter((a) => a != appId)
+        app.running = app.running.filter((a) => a != appId)
+        app.desk.all().filter((w) => (w.app == appId && w.kind != "about") || (w.kind == "about" && w.subject == appId))
+            .forEach((w) => app.desk.close(w.id))
+        },
+
+    // ── the dock's click (and Enter on a focused icon)
+
+    dockOpen(appId: string, icon: View) {
+        app.bar.menu.close()
+        const a = app.appInfo(appId)
+        if (a == null) return
+        if (a.kind == "inert") { app.alert(appId); return }
+        const open = app.desk.normal().filter((w) => w.app == appId && w.kind != "about" && !w.closing)
+        if (open.length > 0) { app.desk.raiseAll(appId); return }
+        const mins = app.desk.minimized().filter((w) => w.app == appId && !w.closing)
+        if (mins.length > 0) { app.desk.restore(mins[mins.length - 1].id); return }
+        app.launch(appId, a.kind == "hosted" || appId == "markdown" ? icon : null)
+        },
+
+    // ── the alert
+
+    alertApp: string = "mail",
+    alert(appId: string) {
+        app.alertApp = appId
+        app.notIncluded.show()
+        },
+
+    // a press on nothing that takes it: the wallpaper, the bar, the dock's plate
+
+    desktopPress() { app.desk.closeAbouts() },
+
+    // ── the keyboard follows the front window
+
+    giveKeyboard(id: number) {
+        afterSettle(() => {
+            if (id == 0) { Focus.blur(); return }
+            const v = app.viewOf(id)
+            if (v != null) v.takeKeyboard()
+            })
+        },
+    viewOf(id: number) -> DeskWin? {
+        const kids = app.winLayer.children as DeskWin[]
+        return kids.find((k) => k.winId == id) ?? null
+        },
+
+    // whether a view is still where a person can see it
+
+    isShown(v: View) -> boolean { return v.visible && v.parent != null },
+
+    // ── the menu bar, as data
+
+    menus: MenuBarMenuRecord[] = { app.menuRecords() },
+
+    menuRecords() -> MenuBarMenuRecord[] {
+        const t = app.activeTitle
+        const front = app.desk.front
+        const mine = app.desk.all().filter((w) => w.app == app.activeApp && w.kind != "about" && !w.closing)
+        const ordered = [...mine.filter((w) => !w.minimized), ...mine.filter((w) => w.minimized)]
+        const winRows = ordered.length == 0
+            ? [({ id: "nowin", label: "No Windows", enabled: false })]
+            : ordered.map((w) => ({ id: "win:" + w.id, label: app.desk.labelOf(w), group: "windows", checked: w.id == front }))
+        return [
+            ({ id: "brand", label: "Declare", kind: "BrandMark", items: [
+                ({ id: "aboutDesktop", label: "About Declare Desktop", icon: "BracketsIcon" }),
+                ({ divider: true }),
+                ({ id: "appearance", label: app.dark ? "Light Mode" : "Dark Mode", key: "Ctrl+K", icon: "HalfCircleIcon" }),
+                ({ divider: true }),
+                ({ id: "home", label: "Declare Home" }) ] }),
+            ({ id: "app", label: t, bold: true, items: app.activeApp == "files"
+                ? [({ id: "aboutApp", label: "About " + t })]
+                : [({ id: "aboutApp", label: "About " + t }), ({ divider: true }), ({ id: "quit", label: "Quit " + t, key: "Ctrl+Q" })] }),
+            ({ id: "file", label: "File", items: [
+                ({ id: "new", label: "New", key: "Ctrl+N" }),
+                ({ id: "open", label: "Open…", key: "Ctrl+O" }),
+                ({ divider: true }),
+                ({ id: "close", label: "Close Window", key: "Ctrl+W", enabled: front != 0 }) ] }),
+            ({ id: "edit", label: "Edit", items: [
+                ({ id: "undo", label: "Undo", key: "Ctrl+Z", enabled: false }),
+                ({ id: "redo", label: "Redo", key: "Ctrl+Shift+Z", enabled: false }),
+                ({ divider: true }),
+                ({ id: "cut", label: "Cut", key: "Ctrl+X", enabled: false }),
+                ({ id: "copy", label: "Copy", key: "Ctrl+C", enabled: false }),
+                ({ id: "paste", label: "Paste", key: "Ctrl+V", enabled: false }),
+                ({ divider: true }),
+                ({ id: "selectAll", label: "Select All", key: "Ctrl+A", enabled: false }) ] }),
+            ({ id: "window", label: "Window", items: winRows }),
+            ({ id: "help", label: "Help", items: [
+                ({ id: "search", kind: "HelpSearch", minWidth: 244 }),
+                ({ id: "help", label: t + " Help", icon: "LightbulbIcon" }) ] })
+            ]
+        },
+
+    // every pick lands here, one painted frame after its menu has gone
+
+    menuPicked(id: string) {
+        const front = app.desk.frontWin
+        if (id == "aboutDesktop") app.openAbout("desktop")
+        else if (id == "appearance") app.toggleAppearance()
+        else if (id == "home") app.openURL("apps/homepage/homepage.declare")
+        else if (id == "aboutApp") app.openAbout(app.activeApp)
+        else if (id == "quit") {
+            if (app.activeApp == "desktop") { if (front != null) app.desk.close(front.id) }
+            else app.quit(app.activeApp)
+            }
+        else if (id == "new") app.launch(app.activeApp, null)
+        else if (id == "open") {
+            if (app.activeApp == "files" && front != null && front.kind == "files") app.openSelection(front)
+            else if (app.activeApp != "files" || front == null) app.launch(app.activeApp, null)
+            }
+        else if (id == "close") { if (front != null) app.desk.close(front.id) }
+        else if (id.startsWith("win:")) app.desk.activate(Number(id.slice(4)))
+        },
+
+    // File ▸ Open on a Files window: its selection, opened
+
+    openSelection(w: Win) {
+        const node = app.nodeAt(w.sel)
+        if (node == null) return
+        if (isFolder(node)) app.openFiles([...w.sel], w.sel.length - 1)
+        else app.openDoc(node, null, false)
+        },
+
+    // the library's node at a path of names
+
+    nodeAt(path: string[]) -> LibNode? {
+        let level: LibNode[] = app.library.value?.browse ?? []
+        let node: LibNode? = null
+        for (const name of path) {
+            node = level.find((n) => n.name == name) ?? null
+            if (node == null) return null
+            level = node.children ?? []
+            }
+        return node
+        },
+
+    // ── the keys the desktop hears itself: the wallpaper and the easter eggs.
+    //    Plain keys, so they stand down in a text field and stay a hosted
+    //    program's while it has the keyboard.
+
+    keyBindings = { [
+        ({ key: "`", command: "nextWallpaper", repeat: false }),
+        ({ key: "r", command: "tiltAll", repeat: false }),
+        ({ key: "Shift+R", command: "levelAll", repeat: false }),
+        ({ key: "s", command: "scaleAll", repeat: false }),
+        ({ key: "Shift+S", command: "unscaleAll", repeat: false }),
+        ({ key: "F6", command: "nextRegion", args: [1], everywhere: true }),
+        ({ key: "Shift+F6", command: "nextRegion", args: [-1], everywhere: true }) ] },
+
+    // F6 walks what Tab walks, a region or stop at a time: the bar, each window
+    // from the front back, the dock — and round again
+    //
+    // A window F6 reaches comes to the front, which reorders the windows; the walk
+    // keeps the order it started with while it goes on from where it left focus.
+
+    regionWalk: View[] = [],
+    nextRegion(d: number) -> boolean {
+        // inside the alert, F6 is the standard key's (which keeps to the alert)
+        if (app.notIncluded.shown) return false
+        const wins = (app.winLayer.children as DeskWin[]).filter((v) => !v.minimizedNow && !v.closingNow).reverse()
+        const fresh: View[] = [app.bar, ...wins.map((v) => v.win), app.dock.row]
+        const kept = app.regionWalk.length == fresh.length && app.regionWalk.every((v) => fresh.includes(v)) && app.regionWalk.some((v) => v.containsFocus)
+        const stops = kept ? app.regionWalk : fresh
+        app.regionWalk = stops
+        const at = stops.findIndex((v) => v.containsFocus)
+        const next = stops[((at < 0 ? (d > 0 ? -1 : 0) : at) + d + stops.length) % stops.length]
+        const w = wins.find((v) => v.win == next)
+        if (w != null) { app.desk.activate(w.winId); return true }
+        if (!Focus.focusIn(next)) Focus.focus(next)
+        return true
+        },
+    nextWallpaper() { app.seed = app.seed + 1 },
+
+    tilted: boolean = false,
+    scaled: boolean = false,
+    eggGen: number = 0,
+    tiltAll() { app.tilted = true; app.eggGen = app.eggGen + 1 },
+    levelAll() { app.tilted = false; app.eggGen = app.eggGen + 1 },
+    scaleAll() { app.scaled = true; app.eggGen = app.eggGen + 1 },
+    unscaleAll() { app.scaled = false; app.eggGen = app.eggGen + 1 },
+
+    // ── boot: the welcome note, then Files in front of it
+
+    onReady() {
+        app.desk.open(({ kind: "jot", app: "jots", x: Math.max(440, app.stageW - 490), y: 120, w: 400, h: 385,
+            minW: 160, minH: 90, text: WELCOME }), null, false)
+        app.openFiles([], -1, false)
+        },
+
+    // ── Tab reads the screen top to bottom: the bar, the windows from the
+    //    front back, the dock
+
+    tabOrder() {
+        const wins = (app.winLayer.children as DeskWin[]).filter((v) => !v.minimizedNow).reverse()
+        const rest = this.tabDefault().filter((v) => v != app.bar && v != app.winLayer && v != app.dock)
+        return [app.bar, ...wins.map((v) => v.win), app.dock.row, ...rest]
+        },
+
+    // ── the stage, back to front
+
+    ground: View [ width = 100%, height = 100%, fill = #0A0612 ],
+
+    wallpaper: Wallpaper [ seed = { app.seed }, stageW = { app.stageW }, stageH = { app.stageH },
+        onPointerDown() { app.desktopPress() }
+        ],
+
+    winLayer: View [ y = { app.barH }, width = { app.stageW }, height = { app.stageH - app.barH },
+        datapath = { app.desk.value },
+        DeskWin [ datapath = :wins[],
+            classFor = { :kind == "files" ? FilesWin : :kind == "viewer" ? ViewerWin : :kind == "jot" ? JotWin : :kind == "about" ? AboutWin : HostedWin } ]
+        ],
+
+    // the menu bar: no ground of its own, its words straight on the wallpaper
+
+    barGround: View [ width = { app.stageW }, height = { app.barH },
+        onPointerDown() { app.desktopPress() }
+        ],
+    bar: MenuBar [ x = 10, ink = #F2F2F5,
+        menus = { app.menus },
+        picked(id: string) { app.menuPicked(id) }
+        ],
+    clock: Time [ tick = minute ],
+    clockText: TextLabel [ x = { app.stageW - this.width - 14 }, y = { (app.barH - this.height) / 2 },
+        fontSize = 13, fontWeight = medium, textColor = #F2F2F5, selectable = false,
+        text = { clockLabel(app.clock.now) } ],
+
+    ShortcutsPanel [ y = { Math.max(52, (app.stageH - this.height) / 2) } ],
+
+    dock: Dock [ ],
+
+    notIncluded: NotIncluded [ appId = { app.alertApp } ]
+    ]
+
+
+// ── Words ───────────────────────────────────────────────────────────────────
+
+script {
+    const WELCOME = "**Hello!** This is a working desktop — windows, menus, a dock — running entirely in your browser.\n\n" +
+        "It's built with **Declare**, a new language for user interfaces. A Declare program doesn't script behavior; it states what the interface *is* — this note's yellow, that window's shadow — and the runtime keeps every relationship true while you interact.\n\n" +
+        "**Try things.** Drag the windows. Open apps from the dock. Minimize something. Browse the language's documentation in the Documentation window.\n\n" +
+        "**One more thing.** Swatches, in the dock, is a separate program, running inside one of these windows.\n\n" +
+        "**Never, ever, press the 'r' or 's' keys.**"
+
+    const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    // "Wed Aug 12  10:30 AM"
+    function clockLabel(now: number): string {
+        const d = new Date(now)
+        const h = d.getHours() % 12 == 0 ? 12 : d.getHours() % 12
+        const m = d.getMinutes() < 10 ? "0" + d.getMinutes() : "" + d.getMinutes()
+        return DAYS[d.getDay()] + " " + MONTHS[d.getMonth()] + " " + d.getDate() + "  " + h + ":" + m + " " + (d.getHours() < 12 ? "AM" : "PM")
+    }
+
+    // whether a window's program address names program P: equal, or P's final
+    // segment(s) — `swatches` runs `extra/swatches`, not `extra/palette`
+    function runsProgram(own: string, p: string): boolean {
+        const clean = (s: string) => s.replace(/^(\.\.?\/)+/, "").replace(/\.declare$/, "").replace(/\/$/, "")
+        const a = clean(own), b = clean(p)
+        return a != "" && (a == b || b.endsWith("/" + a))
+    }
+    }
+
+
+// ── The desktop's own tokens, beside Cupertino's ────────────────────────────
+
+theme DeskLight [ menuBarHeight = 32, menuBarFontSize = 14,
+    titleTop = #FAFAFC, titleBottom = #E6E6EA, unlit = #D2D2D6,
+    plate = #FCFCFE, plateHairline = #707C9438, divider = #00000042,
+    pillFill = #F2F2F6E0, pillStroke = #C4C4CCD9, pillText = #1D1D1F,
+    bodyInk = #2E3B46, codeTint = #E9EFF4, codeBar = #12A08D,
+    pictureBorder = #0000002E
+    ]
+
+
+theme DeskDark [ menuBarHeight = 32, menuBarFontSize = 14,
+    titleTop = #3B3B40, titleBottom = #2E2E32, unlit = #54545A,
+    plate = #2A2A30, plateHairline = #00000057, divider = #FFFFFF48,
+    pillFill = #2E2E33E6, pillStroke = #00000059, pillText = #F2F2F5,
+    bodyInk = #C4CFD8, codeTint = #35393F, codeBar = #37E0C8,
+    pictureBorder = #FFFFFF2E
+    ]

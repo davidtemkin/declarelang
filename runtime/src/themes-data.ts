@@ -139,6 +139,7 @@ export const ThemeDefaults: Readonly<Record<string, unknown>> = /* @__PURE__ */ 
   focusRingInnerWidth: 0,
   focusRingWidth: 3,
   focusSights: false,
+  gaugeTrackFill: null,
   gridCellCornerRadius: 3,
   gridFontSize: 13,
   gridHeaderFontSize: 12,
@@ -407,6 +408,7 @@ export const SanFrancisco: Readonly<Record<string, unknown>> = /* @__PURE__ */ O
   scrimOpacity: 0.32,
   error: 0xC23528,
   segmentedSelectedFill: 0xFFFFFF,
+  gaugeTrackFill: 0x18E99A640,
 });
 
 export const SanFranciscoDark: Readonly<Record<string, unknown>> = /* @__PURE__ */ Object.freeze({
@@ -436,6 +438,7 @@ export const SanFranciscoDark: Readonly<Record<string, unknown>> = /* @__PURE__ 
   scrimOpacity: 0.5,
   error: 0xFF7A6E,
   segmentedSelectedFill: 0x34465A,
+  gaugeTrackFill: 0x223040,
 });
 
 export const THEME_RECORDS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = /* @__PURE__ */ Object.freeze({

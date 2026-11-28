@@ -18,6 +18,7 @@
 // is target → nearest sinked surface; the pairing/click rule is shared
 // (input.ts), so both backends decide clicks identically.
 import { sharedClock } from "./animate.js";
+import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { allowedRef, notifyIslandSlot } from "./backend.js";
@@ -544,6 +545,11 @@ const TRANSFORMS = new WeakMap();
 // be countable rather than silent. The same diag family as the canvas memo's.
 let domRasterBytes = 0;
 let domRasterClamped = 0;
+let domDrawings = 0; // surfaces holding a drawing's backing store now
+// what this renderer's drawings hold (RuntimeMetrics' graphics): bytes are the
+// backing stores' sizes; promoted layers are the views moving on a layer of their
+// own. Registered when a DomBackend is made, so the renderer in use answers.
+const domGraphics = () => ({ renderer: "dom", drawings: { count: domDrawings, bytes: domRasterBytes }, layers: PROMOTED.size, rasterCache: null });
 globalThis.__declareDomRasterStats =
     () => ({ bytes: domRasterBytes, clamped: domRasterClamped });
 let liveTransforms = 0;
@@ -673,6 +679,7 @@ export class DomBackend {
     // mount attaches the whole tree before it attaches the root; unless the
     // program leaves the layer out.
     constructor() {
+        setGraphicsSource(domGraphics);
         if ((typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__) && typeof document !== "undefined")
             installDomSemantics(document);
     }
@@ -1418,8 +1425,7 @@ export class DomSurface {
             if (this.drawEl !== null && this.drawing !== null) {
                 this.drawEl.width = 0;
                 this.drawEl.height = 0;
-                domRasterBytes -= this.rasterBytes;
-                this.rasterBytes = 0;
+                this.setRasterBytes(0);
                 this.rasterK = 0;
                 this.drawOwed = true;
             }
@@ -3137,6 +3143,7 @@ export class DomSurface {
         if (list === null || list.bounds === null) {
             this.drawEl?.remove();
             this.drawEl = null;
+            this.setRasterBytes(0);
             return;
         }
         if (this.drawEl === null) {
@@ -3220,7 +3227,6 @@ export class DomSurface {
         const w = Math.max(1, Math.ceil((bp.x + bp.w - x0) * kk + 1 - 1e-6));
         const h = Math.max(1, Math.ceil((bp.y + bp.h - y0) * kk + 1 - 1e-6));
         const b = { x: x0, y: y0, w: w / kk, h: h / kk };
-        domRasterBytes -= this.rasterBytes;
         // A new size allocates a new backing store; the same size keeps it and resets the context
         // (assigning a canvas's size always reallocates, even the size it has). An engine without
         // reset() takes the assignment.
@@ -3231,8 +3237,7 @@ export class DomSurface {
         }
         else
             ctx.reset();
-        this.rasterBytes = w * h * 4;
-        domRasterBytes += this.rasterBytes;
+        this.setRasterBytes(w * h * 4);
         this.rasterK = kk;
         const left = b.x + "px", top = b.y + "px", width = b.w + "px", height = b.h + "px";
         if (c.style.left !== left)
@@ -3375,7 +3380,17 @@ export class DomSurface {
         CARVED.delete(this.element);
         if (TRANSFORMS.delete(this.element))
             liveTransforms--;
+        this.setRasterBytes(0); // its drawing's backing store goes with it
         this.element.remove();
+    }
+    /** The backing store this surface's drawing holds, kept in the renderer's totals. */
+    setRasterBytes(n) {
+        if (this.rasterBytes > 0)
+            domDrawings--;
+        if (n > 0)
+            domDrawings++;
+        domRasterBytes += n - this.rasterBytes;
+        this.rasterBytes = n;
     }
 }
 /** The intrinsic size of whatever crossed the bitmap seam. An <img> spells it

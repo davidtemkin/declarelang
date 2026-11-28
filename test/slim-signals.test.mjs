@@ -126,6 +126,8 @@ const CLASSIFIED = {
   "instantiate→replication": "syntax ([])", "expr→effects": "global (the constructors are the body's names)",
   "expr→color": "global (Color: its operations are reached only through the name)",
   "services→text-measure": "global (measureText: reached only through the name)",
+  "registry→runtime-metrics": "class (RuntimeMetrics: a member is reached only through the tag)",
+  "services→runtime-metrics": "global (RuntimeMetrics.report/checkpoint: reached only through the name); inert: pageReport answers null",
   "rich-text→rich-doc": "build (dom)", "rich-text→rich-views": "class (rich text) or build (canvas)",
   "dom-backend→rich-dom": "class (rich text); the inert three proven: only rich text sets the slots they read",
   "instantiate→routing": "syntax (unrouted), class (rich text), build",

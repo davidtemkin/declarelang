@@ -39,6 +39,7 @@
 // module's plain-JSON + region-cells design sheds (APPROACH §2/§6).
 
 import { formBody } from "./files.js";
+import { noteFailure, noteRequest, now as metricNow } from "./metric-sources.js";
 import { mapUrl } from "./asset-base.js";
 import { Node, authoredName } from "./node.js";
 import { Cell, isSettling, isTracking, noteOrigin, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
@@ -1139,8 +1140,11 @@ export class DataSource extends Dataset {
       }
       sent = true;
       quiet();
+      const t0 = metricNow();
       const res = await waiting(transport(url, ctl === null ? init : { ...init, signal: ctl.signal }));
       quiet();
+      // the request's time, and the bytes the server says it sent (RuntimeMetrics' data.network)
+      noteRequest(metricNow() - t0, Number(res.headers?.get?.("content-length")) || 0);
       if (seq === this.seq) {
         setBound(this, "statusCode", res.status);
         setBound(this, "responseHeaders", headerRecord(res.headers));
@@ -1228,6 +1232,7 @@ export class DataSource extends Dataset {
         : offline ? "offline" : "networkError";
       noteOrigin(`${sourceLabel(this)} failed`, this);
       const said = e instanceof Error ? e.message : String(e);
+      noteFailure("fetch", `${sourceLabel(this)} (${url})`, said);
       setBound(this, "error", answered && !(e instanceof RequestFailure && e.kind === "unreadable")
         ? diag`the reply from ${url} could not be read (${said}) — the request itself was carried out` : said);
       setBound(this, "failure", kind);

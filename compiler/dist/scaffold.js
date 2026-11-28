@@ -280,6 +280,49 @@ interface BlockGeometry { maxWidth?: number; margin?: readonly [number, number];
  *  A \`pre\` with no entry of its own follows \`code\`. Keys open, values closed: a
  *  misspelled field is caught, a block type you invent is not. */
 type RichTextLayout = Readonly<Record<string, BlockGeometry>>;
+/** RuntimeMetrics.report(): how a running program is doing, by area. Areas and
+ *  fields are only added, never removed; \`internals\`, the runtime's own counters,
+ *  can change in any release. Times in ms, sizes in bytes. */
+interface RuntimeReport {
+  readonly at: number;
+  readonly memory: {
+    readonly used: number; readonly peak: number; readonly reserved: number;
+    readonly views: number; readonly hidden: number; readonly outOfTree: number; readonly outOfTreeClasses: readonly string[];
+    readonly programs: readonly { readonly name: string; readonly views: number; readonly bytes: number }[];
+    readonly byClass: readonly { readonly className: string; readonly views: number; readonly source?: string }[];
+    readonly jsHeap: number | null;
+  };
+  readonly growth: readonly { readonly checkpoint: string; readonly what: string; readonly perVisit: number; readonly visits: number }[];
+  readonly graphics: {
+    readonly drawings: { readonly count: number; readonly bytes: number };
+    readonly images: { readonly count: number; readonly bytes: number };
+    readonly layers: number | null;
+    readonly rasterCache: { readonly entries: number; readonly bytes: number; readonly budgetScale: number; readonly shrinks: number; readonly paints: number; readonly rasterized: number } | null;
+    readonly estimated: boolean;
+  };
+  readonly data: {
+    readonly datasets: number; readonly records: number;
+    readonly sources: { readonly count: number; readonly loading: number; readonly failed: number };
+    readonly streams: number;
+    readonly network: { readonly requests: number; readonly failures: number; readonly bytes: number; readonly ms: number };
+    readonly virtualized: { readonly lists: number; readonly rows: number };
+  };
+  readonly media: { readonly audio: { readonly sounds: number; readonly bytes: number }; readonly videos: number };
+  readonly text: { readonly faces: number; readonly measures: number; readonly measureMs: number; readonly measureHits: number; readonly cacheClears: number };
+  readonly failures: {
+    readonly total: number; readonly rules: number; readonly handlers: number; readonly fetches: number;
+    readonly last: { readonly kind: string; readonly where: string; readonly message: string } | null;
+  };
+  readonly frames: { readonly motion: number; readonly slow: number; readonly long: number; readonly longest: number; readonly interval: number | null; readonly lastLong: { readonly ms: number; readonly moving: string } | null };
+  readonly input: { readonly interactions: number | null; readonly slow: number; readonly worst: { readonly ms: number; readonly event: string; readonly cause: string } | null } | null;
+  readonly activity: { readonly animations: number; readonly moving: readonly string[]; readonly overlays: number };
+  readonly startup: { readonly path: string | null; readonly compile: number | null; readonly render: number | null; readonly firstFrame: number | null };
+  readonly environment: { readonly version: string; readonly build: "production" | "debug"; readonly renderer: "dom" | "canvas" | "mac" | null; readonly kernel: "wasm" | "js"; readonly host: "web" | "mac" | "headless" };
+  readonly internals: any;
+}
+/** What a RuntimeMetrics member's onAlert receives: something grew, a frame ran long,
+ *  an input was slow, or something failed; \`message\` says what and where. */
+interface RuntimeAlert { readonly kind: "growth" | "longFrame" | "slowInput" | "failure"; readonly message: string; readonly value: number }
 /** What the person has asked their system for — App.accessibilitySettings, fed live
  *  by the host. */
 interface AccessibilitySettings { readonly reduceMotion: boolean; readonly increaseContrast: boolean; readonly reduceTransparency: boolean; readonly textScale: number }
@@ -647,7 +690,7 @@ export const HOST_VALUE_GLOBALS = new Set([...HOST_GLOBALS].filter((n) => new Re
  *  whose name is here is NOT given the generated open alias below — it has a
  *  real declaration, and a second one is a duplicate identifier. Add a name here
  *  when you write its shape into the prelude, and only then. */
-const PRELUDE_RECORDS = new Set(["Theme", "TextStyles", "TagStyles", "TagViews", "RichTextLayout", "DelayHandle", "AccessibilitySettings", "FocusGeometry", "TooltipEvent"]);
+const PRELUDE_RECORDS = new Set(["Theme", "TextStyles", "TagStyles", "TagViews", "RichTextLayout", "DelayHandle", "AccessibilitySettings", "FocusGeometry", "TooltipEvent", "RuntimeReport", "RuntimeAlert"]);
 /** One AttrType (value.ts) → its TypeScript type, mirroring the value model.
  *  Enum and record arms reference a NAMED type (`type Stretch = …`, `Theme`)
  *  emitted in the prelude / near-use; class references the peer
@@ -807,6 +850,12 @@ function methodSig(m, isClassName) {
  *  a tag and a body identifier are different namespaces (the body's `Keyboard`
  *  is the injected service object — expr.ts setBodyServices). */
 export const LANGUAGE_STATICS = {
+    // How a running program is doing (runtime-metrics.ts): the report as of now,
+    // and a state it returns to.
+    RuntimeMetrics: [
+        `  static report(): RuntimeReport;`,
+        `  static checkpoint(name: string): void;`,
+    ],
     Keyboard: [
         `  static isDown(code: string): boolean;`,
         `  static held(): string[];`,

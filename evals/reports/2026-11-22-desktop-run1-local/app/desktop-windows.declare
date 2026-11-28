@@ -1,0 +1,656 @@
+/*
+# Declare Desktop: the windows
+
+Every window is a `DeskWin` standing on its record in `app.desk`. The record says
+where the window is, how big, and whether it is minimized; the view derives the rest
+— its shadow and title bar from whether it is front, its place in the dock from the
+journey, its lean from the easter eggs — and writes back only what the person did
+(a drag, a resize).
+
+A `DeskWin` is two views. The outer one carries the window's place and the
+transforms that turn about its center (the tilt, the easter-egg scale) and,
+in the dock, its thumbnail scale; the resize band hangs on it, outside the frame.
+Inside it, `win` is a library `Window` without a frame — what makes the window a
+place: its own overlay layer for menus that hang past its edges and turn with it,
+its own Tab cycle, a dialog to a screen reader — and it carries the open and close
+zoom, which grows about the point the window was opened from.
+
+The kinds — Files (in `desktop-files.declare`), a Markdown viewer, a note, an
+About box and a hosted program — each add their content, which goes into the
+window's body below the title bar.
+*/
+
+// ── The frame every window shares ───────────────────────────────────────────
+
+class DeskWin [ defaultPlacement = content,
+
+    // the record, read once and named
+
+    winId: number = { :id ?? 0 },
+    appId: string = { :app ?? "" },
+    recW: number = { :w ?? 560 },
+    recH: number = { :h ?? 400 },
+    minimizedNow: boolean = { :minimized ?? false },
+    restoringNow: boolean = { :restoring ?? false },
+    closingNow: boolean = { :closing ?? false },
+    shaded: boolean = { :shaded ?? false },
+    isFront: boolean = { app.desk.front == classroot.winId },
+    title: string = { app.desk.titleOf(:@) },
+
+    // what a kind changes
+
+    barH: number = 35,
+    resizable: boolean = true,
+    hasArrows: boolean = false,
+    paper: boolean = false,                 // a note: square, yellow, its own chrome
+
+    // ── the easter eggs: a lean and a scale, each on a spring, about the center
+
+    tilt: number = 0,
+    tiltTo: number = 0,
+    egg: number = 1,
+    eggTo: number = 1,
+    Spring [ attribute = tilt, to = { classroot.tiltTo }, stiffness = 160, damping = 14, epsilon = 0.01 ],
+    Spring [ attribute = egg, to = { classroot.eggTo }, stiffness = 160, damping = 14, epsilon = 0.002 ],
+    eggGen: number = { app.eggGen },
+    rollEggs() {
+        tiltTo = app.tilted ? Math.random() * 60 - 30 : 0
+        eggTo = app.scaled ? 0.55 + Math.random() * 0.9 : 1
+        },
+
+    // ── the journey into the dock and home: one blend, 0 free and 1 parked
+
+    j: number = 0,
+    flyIn: Animator [ attribute = j, duration = 260, to = 1, easing = cubicIn ],
+    flyHome: Animator [ attribute = j, duration = 260, to = 0, easing = cubicOut,
+        onStop() { classroot.journeyEnded() }
+        ],
+    wantDock: boolean = { classroot.minimizedNow && !classroot.restoringNow },
+    inDock: boolean = { classroot.minimizedNow || classroot.j > 0 },
+    journeyEnded() { if (j == 0 && restoringNow) app.desk.arriveHome(winId) },
+
+    // where its tile is, and how large, in stage pixels (the dock's swell included)
+
+    tile: Rect = { app.dock.tileBox(classroot.winId, classroot.recW, classroot.recH) },
+    tileK: number = { classroot.tile.w / Math.max(1, classroot.recW) },
+    shownScale: number = { classroot.egg + (classroot.tileK - classroot.egg) * classroot.j },
+
+    // the visual top-left, free and parked, in stage pixels; the view's own x
+    // and y are what put it there about the pivot
+
+    freeX: number = { (:x ?? 0) + classroot.recW / 2 * (1 - classroot.egg) },
+    freeY: number = { (:y ?? 0) + app.barH + classroot.recH / 2 * (1 - classroot.egg) },
+    pX: number = { classroot.recW / 2 * (1 - classroot.j) },
+    pY: number = { classroot.recH / 2 * (1 - classroot.j) },
+    dockX: number = { classroot.freeX + (classroot.tile.x - classroot.freeX) * classroot.j - classroot.pX * (1 - classroot.shownScale) },
+    dockY: number = { classroot.freeY + (classroot.tile.y - classroot.freeY) * classroot.j - classroot.pY * (1 - classroot.shownScale) },
+
+    paintsIn = { classroot.inDock ? app.dock.parked : null },
+    x = { classroot.inDock ? classroot.dockX : (:x ?? 0) },
+    y = { classroot.inDock ? classroot.dockY : (:y ?? 0) },
+    width = { classroot.recW },
+    height = { classroot.shaded ? 12 : classroot.recH },
+    pivotX = { classroot.pX },
+    pivotY = { classroot.pY },
+    scale = { classroot.inDock ? classroot.shownScale : classroot.egg },
+    rotation = { classroot.tilt * (1 - classroot.j) },
+
+    // a thumbnail's corners are 3.5 dock pixels, so in its own pixels they grow
+    // as it shrinks
+
+    radius: number = { classroot.paper ? 0 : 10 + (3.5 * classroot.tile.w / Math.max(1, classroot.recW * classroot.tileK * classroot.shownScale) - 10) * classroot.j },
+
+    trackChanges = ["eggGen", "wantDock", "closingNow", "pressed", "containsFocus"],
+    onChange(e: ChangeEvent) {
+        for (const c of e.changed) {
+            if (c.name == "eggGen") this.rollEggs()
+            else if (c.name == "wantDock") this.fly(wantDock)
+            else if (c.name == "closingNow" && closingNow) this.beginClose()
+            else if (c.name == "pressed") this.pressedChanged(pressed)
+            else if (c.name == "containsFocus" && containsFocus && !isFront && !inDock && !closingNow) app.desk.activate(winId)
+            }
+        },
+
+    // into the dock (`toDock`) or home again, from wherever the window is now
+
+    fly(toDock: boolean) {
+        flyIn.stop()
+        flyHome.stop()
+        if (toDock) flyIn.start()
+        else flyHome.start()
+        },
+
+    // A mouse press anywhere on the window brings it forward at the press; a
+    // finger's, when it lifts. The window controls act without it (D-37).
+
+    pressedChanged(down: boolean) {
+        if (inDock || closingNow || isFront) return
+        if (this.win.chrome.lights.hovered) return
+        const touch = app.lastPointerType == "touch"
+        if (down != touch) app.desk.activate(winId)
+        },
+
+    // the keyboard, when the window comes to the front: back where it was, else
+    // the first control, else nowhere
+
+    takeKeyboard() {
+        if (Focus.holds(this.win)) return
+        if (!Focus.focusIn(this.win)) Focus.blur()
+        },
+
+    // ── the open and close zoom, about the point it was opened from
+
+    zoomT: number = 1,
+    zoomPX: number = { classroot.recW / 2 },
+    zoomPY: number = { classroot.recH / 2 },
+    opener: Animator [ attribute = zoomT, to = 1, duration = 230, easing = cubicOut ],
+    closer: Animator [ attribute = zoomT, to = 0.15, duration = 200, easing = cubicIn,
+        onStop() { app.desk.remove(classroot.winId) }
+        ],
+
+    onInit() {
+        if (app.tilted || app.scaled) { rollEggs(); tilt = tiltTo; egg = 1 }
+        const o = app.desk.origins.get(winId)
+        let start = 0.85
+        if (o != null && app.isShown(o) && (:grows ?? true)) {
+            const p = this.pivotFrom(o)
+            start = 0.15
+            if (p.x < 0) start = 0.85
+            else zoomPX = p.x
+            if (p.y >= 0) zoomPY = p.y
+            }
+        zoomT = start
+        opener.from = start
+        opener.start()
+        },
+
+    // the center of the view it came from, in the window's own pixels
+
+    pivotFrom(o: View) -> object {
+        const c = o.rootOrigin()
+        const me = app.winLayer.rootOrigin()
+        return ({ x: c.x + o.width / 2 - me.x - (:x ?? 0), y: c.y + o.height / 2 - me.y - (:y ?? 0) })
+        },
+
+    beginClose() {
+        opener.stop()
+        if (minimizedNow) { afterDelay(200, () => app.desk.remove(winId)); return }
+        const o = app.desk.origins.get(winId)
+        if (o != null && app.isShown(o)) {
+            const p = this.pivotFrom(o)
+            zoomPX = p.x < 0 ? recW / 2 : p.x
+            zoomPY = p.y < 0 ? recH / 2 : p.y
+            } else if (:wasMinimized ?? false) { zoomPX = 0; zoomPY = 0 }
+        closer.start()
+        },
+
+    // ── moving: the title bar's drag, kept within reach
+
+    _x0: number = 0,
+    _y0: number = 0,
+    _w0: number = 0,
+    _h0: number = 0,
+
+    // the pointer's travel in the stage's own pixels: the title bar turns with
+    // the window, so its own frame's deltas would turn too
+
+    _px: number = 0,
+    _py: number = 0,
+    moveStart(e: PointerEvent) { _x0 = :x ?? 0; _y0 = :y ?? 0; _px = e.rootX; _py = e.rootY },
+    moveBy(e: PointerEvent) {
+        const nx = Math.max(-200, Math.min(app.stageW - 60, _x0 + e.rootX - _px))
+        const ny = Math.max(0, Math.min(app.stageH - 90, _y0 + e.rootY - _py))
+        app.desk.setRect(winId, nx, ny, recW, recH)
+        },
+    moveEnd(canceled: boolean) { if (canceled) app.desk.setRect(winId, _x0, _y0, recW, recH) },
+
+    // ── resizing along the window's own edges, the opposite edge planted, in
+    //    screen pixels however the window is turned or scaled
+
+    sizeStart() {
+        _x0 = :x ?? 0; _y0 = :y ?? 0; _w0 = recW; _h0 = recH
+        app.desk.activate(winId)
+        },
+
+    // dx and dy arrive in the window's own (turned, scaled) pixels
+
+    sizeBy(edges: string, lx: number, ly: number) {
+        const a = tilt * Math.PI / 180, s = egg
+        const minW = :minW ?? 340, minH = :minH ?? 120
+        let dl = 0, dr = 0, dt = 0, db = 0
+        if (edges.includes("r")) dr = Math.max(minW - _w0, lx)
+        if (edges.includes("l")) dl = Math.min(_w0 - minW, lx)
+        if (edges.includes("b")) db = Math.max(minH - _h0, ly)
+        if (edges.includes("t")) dt = Math.min(_h0 - minH, ly)
+        const w = _w0 + dr - dl, h = _h0 + db - dt
+        // the center moves by half of what each edge moved, turned back to the screen
+        const cx = (dl + dr) / 2 * s, cy = (dt + db) / 2 * s
+        const sx = cx * Math.cos(a) - cy * Math.sin(a), sy = cx * Math.sin(a) + cy * Math.cos(a)
+        let nx = _x0 + _w0 / 2 + sx - w / 2
+        let ny = _y0 + _h0 / 2 + sy - h / 2
+        if (edges.includes("t") && ny < 0 && tilt == 0) { const over = -ny; ny = 0; app.desk.setRect(winId, nx, ny, w, h - over); return }
+        app.desk.setRect(winId, nx, ny, w, h)
+        },
+    sizeEnd(canceled: boolean) { if (canceled) app.desk.setRect(winId, _x0, _y0, _w0, _h0) },
+
+    // ── the window proper
+
+    win: Window [ frame = false, width = 100%, height = 100%,
+        title = { classroot.title != "" ? classroot.title : app.appInfo(classroot.appId)?.title ?? "" },
+        scale = { classroot.zoomT }, pivotX = { classroot.zoomPX }, pivotY = { classroot.zoomPY },
+        pointerEvents = { classroot.inDock || classroot.closingNow ? "none" : "auto" },
+
+        // Tab from outside lands on the window as one stop; it goes straight on in,
+        // to what last had focus there, else the first control (a note has none,
+        // and keeps the focus itself)
+
+        onFocus() { if (this.focused) Focus.focusIn(this) },
+        cornerRadius = { classroot.radius },
+        fill = { classroot.paper ? "#FEF49C" : provided("theme").surface },
+        stroke = { classroot.paper ? Stroke(0.5, "#4E4E52") : Stroke(1, provided("theme").line) },
+        shadow = { classroot.paper
+            ? (classroot.isFront ? Shadow(0, 10, 26, "#00000052") : Shadow(0, 3, 9, "#00000038"))
+            : (classroot.isFront ? Shadow(0, 12, 26, "#0000006B") : Shadow(0, 5, 14, "#00000047")) },
+
+        chrome: TitleBar [ owner = { classroot }, visible = { !classroot.paper } ],
+
+        content: View [ y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH } ],
+
+        // While the window is not front its content takes no presses: the first
+        // one only brings it forward (D-54).
+
+        veil: View [ y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH },
+            visible = { !classroot.isFront && !classroot.inDock },
+            onPointerDown() { }
+            ],
+
+        grip: View [ x = { parent.width - 16 }, y = { parent.height - 16 }, width = 16, height = 16,
+            visible = { classroot.resizable && !classroot.paper && !classroot.shaded && !classroot.inDock },
+            pointerEvents = "none",
+            draw(d: DrawContext) {
+                d.strokeStyle = provided("theme").textFaint
+                d.lineWidth = 1
+                d.beginPath()
+                d.moveTo(6, 14); d.lineTo(14, 6)
+                d.moveTo(10, 14); d.lineTo(14, 10)
+                d.stroke()
+                }
+            ]
+        ],
+
+    // ── in the dock: its application's badge, once it has landed in its tile
+
+    badge: TileBadge [ paintsIn = { app.dock.tileLayer }, appId = { classroot.appId },
+        visible = { classroot.minimizedNow && !classroot.restoringNow && classroot.j >= 1 },
+        m: number = { app.dock.tileMag(classroot.winId) },
+        scale = { this.m },
+        x = { classroot.tile.x + classroot.tile.w - 2 * this.m - 20 * this.m },
+        y = { app.stageH - 19 - 20 * this.m },
+        press() { app.desk.restore(classroot.winId) }
+        ],
+
+    // ── the resize band: 6 px outside the frame to 3 px inside, all round
+
+    band: View [ x = -6, y = -6, width = { parent.width + 12 }, height = { parent.height + 12 },
+        visible = { classroot.resizable && !classroot.shaded && !classroot.inDock && !classroot.closingNow },
+        pointerEvents = "none",
+        ResizeZone [ edges = "l", cursor = "ew-resize", x = 0, y = 25, width = 9, height = { parent.height - 50 } ],
+        ResizeZone [ edges = "r", cursor = "ew-resize", x = { parent.width - 9 }, y = 25, width = 9, height = { parent.height - 50 } ],
+        ResizeZone [ edges = "t", cursor = "ns-resize", x = 25, y = 0, width = { parent.width - 50 }, height = 9 ],
+        ResizeZone [ edges = "b", cursor = "ns-resize", x = 25, y = { parent.height - 9 }, width = { parent.width - 50 }, height = 9 ],
+
+        // a corner is the 25 px of each side nearest it; its own cursor shows in
+        // the 16 px square at the band's corner, the side's along the rest
+
+        ResizeZone [ edges = "tl", cursor = "ns-resize", x = 16, y = 0, width = 9, height = 9 ],
+        ResizeZone [ edges = "tl", cursor = "ew-resize", x = 0, y = 16, width = 9, height = 9 ],
+        ResizeZone [ edges = "tr", cursor = "ns-resize", x = { parent.width - 25 }, y = 0, width = 9, height = 9 ],
+        ResizeZone [ edges = "tr", cursor = "ew-resize", x = { parent.width - 9 }, y = 16, width = 9, height = 9 ],
+        ResizeZone [ edges = "bl", cursor = "ns-resize", x = 16, y = { parent.height - 9 }, width = 9, height = 9 ],
+        ResizeZone [ edges = "bl", cursor = "ew-resize", x = 0, y = { parent.height - 25 }, width = 9, height = 9 ],
+        ResizeZone [ edges = "br", cursor = "ns-resize", x = { parent.width - 25 }, y = { parent.height - 9 }, width = 9, height = 9 ],
+        ResizeZone [ edges = "br", cursor = "ew-resize", x = { parent.width - 9 }, y = { parent.height - 25 }, width = 9, height = 9 ],
+        ResizeZone [ edges = "tl", cursor = "nwse-resize", x = 0, y = 0, width = 16, height = 16 ],
+        ResizeZone [ edges = "tr", cursor = "nesw-resize", x = { parent.width - 16 }, y = 0, width = 16, height = 16 ],
+        ResizeZone [ edges = "bl", cursor = "nesw-resize", x = 0, y = { parent.height - 16 }, width = 16, height = 16 ],
+        ResizeZone [ edges = "br", cursor = "nwse-resize", x = { parent.width - 16 }, y = { parent.height - 16 }, width = 16, height = 16 ]
+        ]
+    ]
+
+
+// One grabbable piece of the band. It drags from the press.
+
+class ResizeZone [ pointerEvents = "auto",
+    edges: string = "",
+    onDragStart(e: PointerEvent) { classroot.owner().sizeStart() },
+    onDrag(e: PointerEvent) { classroot.owner().sizeBy(classroot.edges, e.deltaX, e.deltaY) },
+    onDragEnd(e: DragEndEvent) { classroot.owner().sizeEnd(e.canceled) },
+    owner() -> DeskWin { return (this.parent as View).parent as DeskWin }
+    ]
+
+
+// ── The title bar ───────────────────────────────────────────────────────────
+//
+// 35 tall: a gradient on the front window, the flat background on the rest, a
+// hairline under it either way. Pressing anywhere on it but its controls and
+// dragging moves the window.
+
+class TitleBar [ width = 100%, height = 35,
+    owner: DeskWin? = null,
+    front: boolean = { classroot.owner?.isFront ?? false },
+    fill = { this.front ? Gradient.linear(provided("theme").titleTop, provided("theme").titleBottom) : provided("theme").background },
+    stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+
+    onDragStart(e: PointerEvent) { classroot.owner?.moveStart(e) },
+    onDrag(e: PointerEvent) { classroot.owner?.moveBy(e) },
+    onDragEnd(e: DragEndEvent) { classroot.owner?.moveEnd(e.canceled) },
+    onHold(e: PointerEvent) { if (classroot.owner != null) app.desk.activate(classroot.owner.winId) },
+
+    caption: TextLabel [ x = center, y = center, wrap = false, maxLines = 1, fontSize = 13, fontWeight = semibold,
+        cap: number = { parent.width - ((classroot.owner?.hasArrows ?? false) ? 280 : 152) },
+        width = { Math.min(this.cap, measureText(this.text, providedTextStyle({ fontSize: 13, fontWeight: "semibold" })).width + 1) },
+        textColor = { classroot.front ? provided("theme").text : provided("theme").textMuted },
+        text = { classroot.owner?.title ?? "" }
+        ],
+
+    lights: TrafficLights [ x = 13, y = 10.5, owner = { classroot.owner } ],
+
+    arrows: View [ x = 80, y = 6, visible = { classroot.owner?.hasArrows ?? false },
+        layout: SimpleLayout [ axis = x, spacing = 2 ],
+        back: ArrowButton [ glyph = "‹", accessibilityLabel = "Back",
+            disabled = { !((classroot.owner as HostedWin)?.canBack ?? false) },
+            press() { (classroot.owner as HostedWin).step(-1) },
+
+            // a click leaves the keyboard with the program, as a window's content keeps it
+
+            onClick() { this.press(); (classroot.owner as HostedWin).takeKeyboard() }
+            ],
+        forward: ArrowButton [ glyph = "›", accessibilityLabel = "Forward",
+            disabled = { !((classroot.owner as HostedWin)?.canForward ?? false) },
+            press() { (classroot.owner as HostedWin).step(1) },
+            onClick() { this.press(); (classroot.owner as HostedWin).takeKeyboard() }
+            ]
+        ]
+    ]
+
+
+class ArrowButton extends Control [ width = 26, height = 23, cornerRadius = 6,
+    glyph: string = "‹",
+    fill = { hovered ? provided("theme").controlHovered : null },
+    TextLabel [ x = center, y = { (parent.height - this.height) / 2 - 3 }, fontSize = 22,
+        textColor = { provided("theme").text }, opacity = { classroot.disabled ? 0.45 : 1 },
+        State [ applied = { classroot.disabled }, textColor = { provided("theme").textMuted } ],
+        text = { classroot.glyph }
+        ]
+    ]
+
+
+// ── Close, minimize, zoom ───────────────────────────────────────────────────
+//
+// Lit while the window is front or the pointer is over the block; their glyphs
+// show only under the pointer. On an About box the yellow and green do nothing.
+
+class TrafficLights [ width = 54, height = 14,
+    owner: DeskWin? = null,
+    lit: boolean = { (classroot.owner?.isFront ?? false) || this.hovered },
+    marks: boolean = { this.hovered },
+    canResize: boolean = { classroot.owner?.resizable ?? true },
+    Light [ x = 0, which = "close", accessibilityLabel = "Close",
+        press() { if (classroot.owner != null) app.desk.close(classroot.owner.winId) }
+        ],
+    Light [ x = 20, which = "minimize", accessibilityLabel = "Minimize",
+        press() { if (classroot.owner != null && classroot.canResize) app.desk.minimize(classroot.owner.winId) }
+        ],
+    Light [ x = 40, which = "zoom", accessibilityLabel = "Zoom",
+        press() { if (classroot.owner != null && classroot.canResize) app.desk.toggleZoom(classroot.owner.winId, app.stageW, app.stageH) }
+        ]
+    ]
+
+
+class Light extends Control [ width = 14, height = 14, cornerRadius = 7, focusable = false,
+    which: string = "close",
+    lit: boolean = { (parent as TrafficLights).lit },
+    marks: boolean = { (parent as TrafficLights).marks },
+    draw(d: DrawContext) {
+        const c = lightColors(this.which)
+        d.beginPath()
+        d.arc(7, 7, 6.75, 0, Math.PI * 2)
+        d.fillStyle = this.lit ? c[0] : provided("theme").unlit
+        d.fill()
+        d.lineWidth = 0.5
+        d.strokeStyle = this.lit ? c[1] : "#00000014"
+        d.stroke()
+        if (!this.lit || !this.marks) return
+        d.strokeStyle = c[2]
+        d.fillStyle = c[2]
+        d.lineCap = "round"
+        if (this.which == "close") {
+            d.lineWidth = 1.6
+            d.beginPath(); d.moveTo(4.5, 4.5); d.lineTo(9.5, 9.5); d.moveTo(9.5, 4.5); d.lineTo(4.5, 9.5); d.stroke()
+        } else if (this.which == "minimize") {
+            d.lineWidth = 1.8
+            d.beginPath(); d.moveTo(3.5, 7); d.lineTo(10.5, 7); d.stroke()
+        } else {
+            d.beginPath(); d.moveTo(4.1, 4.1); d.lineTo(8.5, 4.1); d.lineTo(4.1, 8.5); d.closePath(); d.fill()
+            d.beginPath(); d.moveTo(9.9, 9.9); d.lineTo(5.5, 9.9); d.lineTo(9.9, 5.5); d.closePath(); d.fill()
+        }
+        }
+    ]
+
+
+script {
+    function lightColors(which: string): string[] {
+        if (which == "close") return ["#EC6A5E", "#D25349", "#7B1006"]
+        if (which == "minimize") return ["#F5BF4F", "#D9A340", "#8F5B00"]
+        return ["#61C554", "#4CAF45", "#145E14"]
+    }
+    }
+
+
+// ── A Markdown viewer ───────────────────────────────────────────────────────
+//
+// A file it fetches, or text it was handed, rendered as Markdown on the
+// surface: 40 px above and below, 48 at the sides, prose at a 560 px measure and
+// code the full width.
+
+class ViewerWin extends DeskWin [
+    path: string = { :path ?? "" },
+    inline: string = { :doc ?? "" },
+    file: DataSource [ format = "text", autoFetch = true,
+        url = { classroot.path == "" ? "" : app.siteRoot + classroot.path } ],
+    source: string = { classroot.path == "" ? classroot.inline : (classroot.file.loaded ? "" + classroot.file.value : "") },
+    loading: boolean = { classroot.path != "" && !classroot.file.loaded && !classroot.file.failed },
+    failed: boolean = { classroot.path != "" && classroot.file.failed },
+    status: string = { classroot.failed ? "failed" : classroot.loading ? "loading" : "" },
+
+    page: View [ width = 100%, height = 100%, scrolls = y, fill = { provided("theme").surface },
+        padding = [40, 48, 40, 48],
+        doc: Markdown [ width = 100%, visible = { classroot.status == "" },
+            text = { classroot.source },
+            selectable = true, lineHeight = 1.6, fontSize = 14,
+            bodyColor = { provided("theme").bodyInk },
+            codeBackground = { provided("theme").codeTint },
+            codeRule = { provided("theme").codeBar },
+            richTextLayout = { { default: { maxWidth: 560 }, code: { maxWidth: 0 } } },
+            onLink(href: string) { }
+            ],
+        note: Text [ width = 100%, visible = { classroot.status != "" }, fontSize = 13, wrap = true,
+            textColor = { provided("theme").textMuted },
+            text = { classroot.status == "loading" ? "Loading…"
+                : classroot.file.failure == "offline" ? "Could not load — you’re offline." : "Could not load — try again in a moment." } ]
+        ]
+    ]
+
+
+// ── A note ──────────────────────────────────────────────────────────────────
+//
+// Square yellow paper with a 12 px strip for a title bar, its widgets showing
+// only while it is front. Its text is Markdown, read-only, in dark ink in both
+// appearances.
+
+class JotWin extends DeskWin [ paper = true, barH = 12,
+    strip: View [ ignoreLayout = true, y = -12, width = 100%, height = 12,
+        fill = { classroot.isFront ? "#FEEA3D" : "#FEF49C" },
+        onDragStart(e: PointerEvent) { classroot.moveStart(e) },
+        onDrag(e: PointerEvent) { classroot.moveBy(e) },
+        onDragEnd(e: DragEndEvent) { classroot.moveEnd(e.canceled) },
+        onHold(e: PointerEvent) { app.desk.activate(classroot.winId) },
+        closeBox: StripWidget [ x = 11, y = 2.25, width = 7.5, height = 7.5, shape = "close", accessibilityLabel = "Close",
+            visible = { classroot.isFront },
+            press() { app.desk.close(classroot.winId) }
+            ],
+        zoomBox: StripWidget [ x = { parent.width - 33 }, y = 2.25, width = 8, height = 8, shape = "zoom", accessibilityLabel = "Zoom",
+            visible = { classroot.isFront },
+            press() { app.desk.toggleZoom(classroot.winId, app.stageW, app.stageH) }
+            ],
+        shadeBox: StripWidget [ x = { parent.width - 21 }, y = 2.25, width = 8, height = 8, shape = "shade", accessibilityLabel = "Collapse",
+            visible = { classroot.isFront },
+            press() { app.desk.toggleShade(classroot.winId) }
+            ]
+        ],
+    words: View [ x = 12, y = 6, width = { parent.width - 24 }, height = { Math.max(0, classroot.recH - 28) }, clip = true,
+        visible = { !classroot.shaded },
+        Markdown [ width = 100%, fontSize = { 13 * 0.82 }, lineHeight = 1.45, textColor = "#1D1D1F", bodyColor = "#1D1D1F",
+            headingColor = #1D1D1F, text = { :text ?? "" },
+            onLink(href: string) { }
+            ]
+        ]
+    ]
+
+
+class StripWidget extends Control [ focusable = false,
+    shape: string = "close",
+    draw(d: DrawContext) {
+        d.strokeStyle = "#DBC501"
+        d.fillStyle = "#FFF49C"
+        d.lineWidth = 1.4
+        d.lineJoin = "round"
+        if (this.shape == "close") {
+            d.beginPath(); d.rect(0, 0, 7.5, 7.5); d.fill(); d.stroke()
+        } else if (this.shape == "zoom") {
+            d.beginPath(); d.moveTo(0.7, 7.3); d.lineTo(7.3, 7.3); d.lineTo(7.3, 0.7); d.closePath(); d.fill(); d.stroke()
+        } else {
+            d.beginPath(); d.rect(0.7, 0.7, 6.6, 6.6); d.fill(); d.stroke()
+            d.beginPath(); d.moveTo(0.7, 3.1); d.lineTo(7.3, 3.1); d.stroke()
+        }
+        }
+    ]
+
+
+// ── An About box ────────────────────────────────────────────────────────────
+
+class AboutWin extends DeskWin [ resizable = false,
+    subject: string = { :subject ?? "files" },
+    info: AppInfo? = { app.appInfo(classroot.subject) },
+    col: View [ width = 100%, padding = [22, 24, 22, 24],
+        layout: SimpleLayout [ axis = y, spacing = 10, align = center ],
+        AppIcon [ appId = { classroot.subject }, edge = 96 ],
+        Text [ fontSize = 17, fontWeight = bold, text = { classroot.info?.title ?? "" } ],
+        Text [ fontSize = 11, textColor = { provided("theme").textMuted }, text = "Version pre-1.0" ],
+        Text [ width = 100%, padding = [2, 0, 0, 0], fontSize = 11, wrap = true, textAlign = center,
+            textColor = { provided("theme").textMuted }, text = { classroot.info?.blurb ?? "" } ],
+        Text [ padding = [8, 0, 0, 0], fontSize = 10, textColor = { provided("theme").textMuted },
+            text = "Built in Declare · MIT · © 2026 David Temkin" ]
+        ]
+    ]
+
+
+// ── A hosted program ────────────────────────────────────────────────────────
+//
+// The body is another program, running live in an `AppIsland`. Its name titles
+// the window; the window hands it `dark` and `base`, keeps a trail of where it
+// has been for ‹ and ›, and decides what its links that leave it mean.
+
+schema Stop [ location: string, place: string ]
+
+class HostedWin extends DeskWin [
+    hasArrows = { app.appInfo(classroot.appId)?.backForward ?? false },
+    program: string = { :program ?? "" },
+
+    // ── back and forward: a trail of stops and where in it the window is
+
+    trail: Stop[] = [],
+    at: number = -1,
+    stepping: boolean = false,
+    canBack: boolean = { classroot.at > 0 },
+    canForward: boolean = { classroot.at >= 0 && classroot.at < classroot.trail.length - 1 },
+
+    step(d: number) {
+        const i = at + d
+        if (i < 0 || i >= trail.length) return
+        at = i
+        stepping = true
+        island.place = trail[i].place
+        island.location = trail[i].location
+        },
+
+    // the desktop sends it somewhere (a link another window followed)
+
+    goTo(where: string) { island.location = where },
+
+    moved(prev: string, now: string, departed: string) {
+        if (stepping) {
+            // the stop just left keeps where the person was in it
+            const left = trail.findIndex((s, k) => k != at && s.location == prev)
+            if (left >= 0) trail = trail.map((s, k) => k == left ? ({ location: s.location, place: departed }) : s)
+            stepping = false
+            return
+            }
+        let t = trail.slice(0, at + 1)
+        if (t.length == 0) t = [({ location: prev, place: "" })]
+        t = t.map((s, k) => k == t.length - 1 ? ({ location: s.location, place: departed }) : s)
+        t = [...t, ({ location: now, place: "" })]
+        trail = t
+        at = t.length - 1
+        },
+
+    islandWatch: Node [
+        loc: string = { classroot.island.location },
+        named: string = { classroot.island.childName },
+        trackChanges = ["loc", "named"],
+        onChange(e: ChangeEvent) {
+            for (const c of e.changed) {
+                if (c.name == "loc") classroot.moved("" + (c.previousValue ?? ""), "" + c.currentValue, classroot.island.departedPlace)
+                else if (c.name == "named" && this.named != "") {
+                    app.desk.setField(classroot.winId, "title", this.named)
+                    // the program is up: if its window is front, it has the keyboard now
+                    if (c.previousValue == "" && classroot.isFront) classroot.takeKeyboard()
+                    }
+                }
+            }
+        ],
+
+    // the program gets the keyboard: back where it last had focus, else its first
+    // control — so its own keys, and its own shortcuts, are in force
+
+    takeKeyboard() {
+        const inside = island.containsFocus && !island.focused
+        if (!inside && !Focus.focusIn(island)) Focus.focus(island)
+        },
+
+    island: AppIsland [ width = 100%, height = 100%, focusable = true,
+        program = { classroot.program },
+        provides = ["dark", "base", "hosted"],
+        dark: boolean = { app.dark },
+        hosted: boolean = true,
+        base: string = { :base ?? "" },
+        onInit() { this.location = :start ?? "" },
+        onPointerDown() { if (!Focus.holds(this)) Focus.focus(this) },
+        onNavigate(n: IslandNavigation) {
+            if (n.program == "") { app.openURL(n.to); return }
+            app.openProgram(programAddress(n.program), n.location, classroot.appId)
+            }
+        ]
+    ]
+
+
+script {
+    // a program's address as the desktop names its own: relative to the
+    // desktop's folder (`swatches`, `extra/palette`)
+    function programAddress(p: string): string {
+        let s = p.replace(/^[a-z]+:\/\/[^/]+/, "").replace(/^\/+/, "")
+        const i = s.indexOf("apps/desktop/")
+        if (i >= 0) s = s.slice(i + "apps/desktop/".length)
+        return s.replace(/\.declare$/, "")
+    }
+    }

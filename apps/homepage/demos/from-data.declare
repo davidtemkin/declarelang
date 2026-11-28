@@ -1,5 +1,3 @@
-// Three records, and one Gauge written once: the data decides how many.
-
 App [
 
     facts: Dataset { { "rows": [

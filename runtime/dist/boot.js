@@ -23,6 +23,7 @@ import { bridgeFor } from "./inspect.js";
 import { localPoint, watchScrolling, setPageScrollWatch } from "./dom-backend.js";
 import { noteFinger } from "./interaction.js";
 import { kernelReady, observe } from "./reactive.js";
+import { registerProgram, sweepProgram } from "./owners.js";
 /** Is this mount host EMBEDDED inside another Declare app? A top-level app roots on
  *  a bare host (document.body's child); an embedded app is rendered into an
  *  `HTML []` island's box, which lives inside the outer app's marked tree
@@ -62,8 +63,11 @@ export function disposeApp(app) {
     // The program goes when the page is idle: its island is already empty and its
     // wiring gone, so nothing waits on it, and the close that ended it (a window,
     // a pane) is not made slower by tearing a whole program down inside it.
-    const end = () => { if (!app.$tornDown)
-        app.discard(); };
+    // …and then whatever its teardown missed, by owner (owners.ts: the sweep)
+    const end = () => { if (!app.$tornDown) {
+        app.discard();
+        sweepProgram(app);
+    } };
     if (typeof requestIdleCallback === "function")
         requestIdleCallback(end, { timeout: 1000 });
     else
@@ -671,6 +675,7 @@ export function buildProgram(program, opts = {}) {
         throw new DeclareError("a program's root must be 'App [ … ]'", program.root.pos);
     if (base !== null)
         setAppAssetBase(root, base);
+    registerProgram(root, program.root.pos?.file ?? base ?? "program");
     return root;
 }
 /** Like renderProgram(), but first loads the program's own web `font` faces so

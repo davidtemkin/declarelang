@@ -85,6 +85,9 @@ export declare class Clock {
      *  frame — the loop's own re-arm below already covers it — or two frames
      *  would run per browser frame from then on. */
     private ticking;
+    /** When the last frame ran; -1 while the clock is idle, so the first frame
+     *  after a pause has no gap (RuntimeMetrics' frames: a pause is not a stutter). */
+    private lastFrame;
     constructor(sched?: FrameScheduler);
     /** The scheduler's current timestamp — the same value the next frame's
      *  `tick(now)` will be measured against. Lets a ticker seed its own baseline

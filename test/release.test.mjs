@@ -105,9 +105,9 @@ await test("a release that removes public surface needs its Breaking changes; wi
   assert.equal(checkRelease({ ...base, version: "0.6.1", tags: ["v0.6.0"], notes: ["releases/v0.6.1.md"], committed: ["releases/v0.6.1.md"], notesText: "# h\n\n## Breaking changes\n\n### a → b\n" }).ok, true);
 });
 
-await test("the compiler knows the release it is: compiler/src/version.ts says package.json's version", () => {
+await test("the runtime and compiler know the release they are: runtime/src/version.ts says package.json's version", () => {
   const version = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).version;
-  assert.match(readFileSync(resolve(ROOT, "compiler/src/version.ts"), "utf8"), new RegExp(`DECLARE_VERSION = "${version.replace(/\./g, "\\.")}"`));
+  assert.match(readFileSync(resolve(ROOT, "runtime/src/version.ts"), "utf8"), new RegExp(`DECLARE_VERSION = "${version.replace(/\./g, "\\.")}"`));
 });
 
 await test("the live tree: the current version's notes exist, are tracked, and --check passes", () => {

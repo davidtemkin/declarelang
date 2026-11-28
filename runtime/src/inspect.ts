@@ -130,6 +130,7 @@ import { declareName } from "./declare-name.js";
 import { settle, staleRules, type Constraint } from "./reactive.js";
 import { clearTrace, nameCells, readTrace, startTrace, stopTrace, traceText, tracing } from "./wake-trace.js";
 import { Dataset, nameDataCells } from "./data.js";
+import { pageReport } from "./runtime-metrics.js";
 
 // ── the tree as data ────────────────────────────────────────────────────────
 
@@ -648,7 +649,8 @@ export function bridgeFor(root: Node): Record<string, unknown> {
      *  settling, in the program's own terms. */
     profile: (() => {
       const name = (n: object): string => profileName(root, n);
-      const report = (): ProfileReport => profileReport(name, root);
+      const report = (opts?: { browserByTurn?: Record<number, { ms: number; style: number; layout: number; paint: number; raster: number }> }): ProfileReport =>
+        profileReport(name, root, opts?.browserByTurn ?? {});
       return {
         /** `why` records the wake trace beside it (which writes opened each turn);
          *  `frames` (on by default) notes when each frame begins. */
@@ -787,6 +789,10 @@ export function bridgeFor(root: Node): Record<string, unknown> {
      *  an agent used two of eleven calls for a whole build because nothing
      *  here said what existed; anyone who found __declare at all has found
      *  the one place this answer lands). */
+    /** The page's RuntimeMetrics report (runtime-metrics.ts pageReport): what the
+     *  program would read from `RuntimeMetrics.report()`; null in a build that
+     *  leaves RuntimeMetrics out. */
+    metrics: () => pageReport(),
     help: () => BRIDGE_HELP,
     /** The wake trace (wake-trace.ts): what each settle changed and what
      *  opened it — explain()'s other half. `start(n)` records the last n
@@ -812,6 +818,7 @@ export function bridgeFor(root: Node): Record<string, unknown> {
 const BRIDGE_HELP: Record<string, string> = {
   inspect: "inspect(path?) — the node as data: kind, attrs summary, shown (no hidden ancestor) and inView (not clipped away either), children. Start here; paths look like 'app.sidebar.list'",
   find: "find(path) — the live node object itself (attributes readable/writable directly)",
+  metrics: "metrics() — the page's RuntimeMetrics report, as RuntimeMetrics.report() gives it to the program: memory, growth, frames, input, text, failures and the rest (null in a build without RuntimeMetrics)",
   moving: "moving(findable?) — the finite motion in flight now, each named by what it moves and where ('Spring (x) on app.panel'); what clock.settling is true for. moving(true) leaves out motion on views a lookup can neither find nor be blocked by — no role or text in them, and no presses taken (the focus ring)",
   ambiguity: "ambiguity(path) — where a path names nothing because a step names two or more views alike: { at, step, matches } (their addresses), else null",
   explain: "explain(path, attr) — the slot's value AND its provenance: owning constraint or declaration default, source text, line, extracted deps. THE 'why is this value what it is' call",

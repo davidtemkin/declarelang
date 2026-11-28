@@ -1,0 +1,264 @@
+/*
+# Declare Desktop: the art
+
+Everything the desktop shows that is drawn rather than laid out: the wallpaper,
+the application icons and their faces, the window controls, the menus' icons and
+the alert's caution badge. Nothing here is an image; each is a `draw` method, a
+pure function of the attributes it reads. `desktop.declare` includes this file.
+*/
+
+// ── The wallpaper's arithmetic ──────────────────────────────────────────────
+//
+// A seeded generator (mulberry32) and the CSS hsl() spelling: plain functions,
+// so the drawing below is a function of its seed alone.
+
+script {
+    function seeded(seed: number): () => number {
+        let a = (seed >>> 0) || 1
+        return () => {
+            a = (a + 1831565813) | 0
+            let t = Math.imul(a ^ (a >>> 15), 1 | a)
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+    }
+
+    function hsl(h: number, s: number, l: number): string {
+        return "hsl(" + (((h % 360) + 360) % 360) + "," + s + "%," + l + "%)"
+    }
+
+    // the hue of one pole, by the field's color scheme
+    function hueFor(rnd: () => number, hue0: number, scheme: number): number {
+        if (scheme == 0) return hue0 + (rnd() - 0.5) * 100
+        if (scheme == 1) return hue0 + [0, 120, 240][Math.floor(rnd() * 3)] + (rnd() - 0.5) * 26
+        return rnd() < 0.72 ? hue0 + (rnd() - 0.5) * 74 : hue0 + 180 + (rnd() - 0.5) * 40
+    }
+
+    const POLES: number[][] = [[0.17, 0.24], [0.82, 0.20], [0.50, 0.54], [0.20, 0.82], [0.83, 0.80]]
+    }
+
+
+// The mesh-gradient field: drawn once into a fixed 1920 × 1200 frame for its
+// seed, then scaled to cover the stage. A resize changes the scale, never the
+// drawing.
+
+class Wallpaper [ width = 1920, height = 1200,
+    seed: number = 7,
+    stageW: number = 800,
+    stageH: number = 600,
+    k: number = { Math.max(this.stageW / 1920, this.stageH / 1200) },
+    scale = { this.k },
+    pivotX = 0, pivotY = 0,
+    x = { (this.stageW - 1920 * this.k) / 2 },
+    y = { (this.stageH - 1200 * this.k) / 2 },
+
+    draw(d: DrawContext) {
+        const W = 1920, H = 1200
+        const rnd = seeded(this.seed)
+        const hue0 = rnd() * 360
+        const scheme = Math.floor(rnd() * 3)
+        d.fillStyle = hsl(hue0, 52, 5)
+        d.fillRect(0, 0, W, H)
+        d.save()
+        d.filter = "blur(" + Math.round(Math.max(W, H) * 0.05) + "px)"
+        d.globalCompositeOperation = "lighten"
+        for (const pole of POLES) {
+            const px = (pole[0] + (rnd() - 0.5) * 0.18) * W
+            const py = (pole[1] + (rnd() - 0.5) * 0.18) * H
+            const r = (0.36 + rnd() * 0.26) * Math.max(W, H)
+            const h = hueFor(rnd, hue0, scheme)
+            const sat = 70 + rnd() * 22
+            const li = 44 + rnd() * 12
+            const g = d.createRadialGradient(px, py, 0, px, py, r)
+            g.addColorStop(0, hsl(h, sat, li))
+            g.addColorStop(0.5, hsl(h, sat, li * 0.62))
+            g.addColorStop(1, "rgba(0,0,0,0)")
+            d.fillStyle = g
+            d.fillRect(0, 0, W, H)
+            }
+        d.restore()
+        const v = d.createRadialGradient(W / 2, 0.45 * H, 0.1 * H, W / 2, 0.5 * H, 0.72 * W)
+        v.addColorStop(0, "rgba(0,0,0,0)")
+        v.addColorStop(1, "rgba(0,0,6,0.62)")
+        d.fillStyle = v
+        d.fillRect(0, 0, W, H)
+        const s = d.createLinearGradient(0, 0, 0, 48)
+        s.addColorStop(0, "rgba(0,0,0,0.30)")
+        s.addColorStop(1, "rgba(0,0,0,0)")
+        d.fillStyle = s
+        d.fillRect(0, 0, W, 48)
+        }
+    ]
+
+
+// ── Application icons ───────────────────────────────────────────────────────
+//
+// One icon everywhere: the rounded square in the application's two hues, its
+// glossy rim, and its glyph or drawn face — in the dock, an About box, the
+// alert and a tile's badge, drawn at the size it is shown. `appId` picks the
+// record from the roster (`app.roster`).
+
+class AppIcon [
+    appId: string = "files",
+    edge: number = 56,
+    width = { this.edge }, height = { this.edge },
+    info: AppInfo? = { app.appInfo(this.appId) },
+
+    draw(d: DrawContext) {
+        const e = this.edge
+        const a = this.info
+        if (a == null) return
+        const r = 0.23 * e
+        d.save()
+        d.beginPath()
+        d.roundRect(0, 0, e, e, r)
+        d.clip()
+        const g = d.createLinearGradient(0, 0, 0, e)
+        g.addColorStop(0, a.hues[0])
+        g.addColorStop(1, a.hues[1])
+        d.fillStyle = g
+        d.fillRect(0, 0, e, e)
+        d.save()
+        d.scale(e / 48, e / 48)
+        drawFace(d, a.face)
+        d.restore()
+        d.restore()
+        const rim = d.createLinearGradient(0, 0, 0, e)
+        rim.addColorStop(0, "rgba(255,255,255,0.42)")
+        rim.addColorStop(0.34, "rgba(255,255,255,0.07)")
+        rim.addColorStop(1, "rgba(255,255,255,0)")
+        d.strokeStyle = rim
+        d.lineWidth = 1
+        d.beginPath()
+        d.roundRect(0.5, 0.5, e - 1, e - 1, r - 0.5)
+        d.stroke()
+        },
+
+    glyph: Text [ x = center, y = center, visible = { (classroot.info?.glyph ?? "") != "" },
+        fontSize = { classroot.edge * 0.42 }, fontWeight = semibold, textColor = #FFFFFF,
+        wrap = false, text = { classroot.info?.glyph ?? "" } ]
+    ]
+
+
+// The faces, each in a 48 × 48 box.
+
+script {
+    function drawFace(d: any, face: string): void {
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        if (face == "folder") {
+            d.fillStyle = "#D9E7FA"
+            d.beginPath(); d.roundRect(9, 13.5, 14, 8, 2); d.fill()
+            d.beginPath(); d.roundRect(9, 16, 30, 19, 2.5); d.fill()
+            d.fillStyle = "#FFFFFF"
+            d.beginPath(); d.roundRect(9, 20, 30, 15, 2.5); d.fill()
+        } else if (face == "chips") {
+            const chips: Array<[number, number, string]> = [[10, 10, "#FF453A"], [25, 10, "#FFD60A"], [10, 25, "#32D74B"], [25, 25, "#0A84FF"]]
+            for (const c of chips) { d.fillStyle = c[2]; d.beginPath(); d.roundRect(c[0], c[1], 13, 13, 3); d.fill() }
+        } else if (face == "note") {
+            d.fillStyle = "#F3DC49"
+            d.fillRect(0, 0, 48, 10)
+            d.strokeStyle = "#E0CE66"
+            d.lineWidth = 2
+            d.beginPath()
+            d.moveTo(8, 19); d.lineTo(40, 19)
+            d.moveTo(8, 27); d.lineTo(40, 27)
+            d.moveTo(8, 35); d.lineTo(26, 35)
+            d.stroke()
+        } else if (face == "envelope") {
+            d.fillStyle = "#FFFFFF"
+            d.fillRect(9, 15, 30, 19)
+            d.strokeStyle = "#B9C6DB"
+            d.lineWidth = 1.6
+            d.beginPath(); d.moveTo(9.5, 15.8); d.lineTo(24, 26); d.lineTo(38.5, 15.8); d.stroke()
+        } else if (face == "eighth") {
+            d.fillStyle = "#FFFFFF"
+            d.beginPath(); d.ellipse(19.4, 34.2, 7, 5.3, -0.42, 0, Math.PI * 2); d.fill()
+            d.fillRect(23.4, 10, 3.8, 23.6)
+            d.beginPath()
+            d.moveTo(27.2, 10)
+            d.bezierCurveTo(28.6, 15.5, 36.8, 16.8, 35.6, 27.5)
+            d.bezierCurveTo(35.2, 22.8, 31.2, 20.2, 27.2, 19.6)
+            d.closePath()
+            d.fill()
+        } else if (face == "prompt") {
+            d.strokeStyle = "#FFFFFF"
+            d.lineWidth = 3
+            d.beginPath(); d.moveTo(12, 16); d.lineTo(19, 23); d.lineTo(12, 30); d.stroke()
+            d.fillStyle = "#FFFFFF"
+            d.fillRect(23, 28.5, 12, 3)
+        }
+    }
+    }
+
+
+// ── Menu icons ──────────────────────────────────────────────────────────────
+//
+// Drawn in the row's ink on a 16 grid: `ink` follows the provided text color,
+// which a highlighted row turns white.
+
+class BracketsIcon extends Icon [
+    draw(d: DrawContext) {
+        d.scale(unit, unit)
+        d.strokeStyle = ink
+        d.lineWidth = 1.5 / unit
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        d.moveTo(5.4, 3.4); d.lineTo(3.0, 3.4); d.lineTo(3.0, 12.6); d.lineTo(5.4, 12.6)
+        d.moveTo(10.6, 3.4); d.lineTo(13.0, 3.4); d.lineTo(13.0, 12.6); d.lineTo(10.6, 12.6)
+        d.stroke()
+        }
+    ]
+
+
+class HalfCircleIcon extends Icon [
+    draw(d: DrawContext) {
+        d.scale(unit, unit)
+        d.strokeStyle = ink
+        d.fillStyle = ink
+        d.lineWidth = 1.5 / unit
+        d.beginPath(); d.arc(8, 8, 5.4, Math.PI / 2, Math.PI * 3 / 2); d.closePath(); d.fill()
+        d.beginPath(); d.arc(8, 8, 5.4, 0, Math.PI * 2); d.stroke()
+        }
+    ]
+
+
+// ── The alert's caution badge ───────────────────────────────────────────────
+
+class CautionBadge [ width = 30, height = 30,
+    draw(d: DrawContext) {
+        d.scale(30 / 48, 30 / 48)
+        // the white halo: the same triangle grown by 2.6 all round
+        roundedTriangle(d, [[24, 5], [44, 41], [4, 41]], 6)
+        d.strokeStyle = "#FFFFFF"
+        d.lineWidth = 5.2
+        d.lineJoin = "round"
+        d.stroke()
+        const g = d.createLinearGradient(0, 3, 0, 43)
+        g.addColorStop(0, "#FFD426")
+        g.addColorStop(1, "#F5B800")
+        d.fillStyle = g
+        d.fill()
+        d.fillStyle = "#3A2E00"
+        d.fillRect(22, 17, 4, 13)
+        d.beginPath(); d.arc(24, 34, 2.3, 0, Math.PI * 2); d.fill()
+        }
+    ]
+
+
+script {
+    // a triangle with its corners rounded to radius r, as one closed path
+    function roundedTriangle(d: any, p: number[][], r: number): void {
+        d.beginPath()
+        const n = p.length
+        const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+        const start = mid(p[n - 1], p[0])
+        d.moveTo(start[0], start[1])
+        for (let i = 0; i < n; i++) {
+            const c = p[i], nx = p[(i + 1) % n], m = mid(c, nx)
+            d.arcTo(c[0], c[1], m[0], m[1], r)
+        }
+        d.closePath()
+    }
+    }

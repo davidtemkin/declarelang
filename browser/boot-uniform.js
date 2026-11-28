@@ -42,6 +42,8 @@ import { prewarmIsland } from "./prewarm-island.js";
 // SAME runtime instance the booted apps run on — a page that imported a second
 // runtime copy would register its constraints in a graph the apps never notify.
 export { observe } from "../runtime/dist/host-api.js";
+// what the running program could read from RuntimeMetrics.report(), for the page's own script
+export { pageReport as runtimeMetrics } from "../runtime/dist/runtime-metrics.js";
 import { registerServiceWorker } from "./register-sw.js";
 import { loadCompiler, ensureLibrary } from "./compiler-client.js";
 import { loadBuild, relativize } from "./prewarm-cache.js";

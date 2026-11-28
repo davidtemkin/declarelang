@@ -1,6 +1,7 @@
 // `d.drawImage(imageView, …)` — the recording's image handles and the bitmaps
 // they resolve to (graphics-pass.md §7a). Its own file so a production build
 // carries it only for a program that calls drawImage (the `draw-image` capability, compiler/src/capabilities.ts).
+import { setDrawImagesSource } from "./metric-sources.js";
 /** handle → bitmap, wherever a recording is replayed: the loaded element on
  *  the page (registered by the recorder), an ImageBitmap in the raster worker
  *  (registered by its `image` message). */
@@ -18,6 +19,15 @@ function imageHandleOf(el) {
     return o.__drawHandle;
 }
 export function registerDrawImage(h, bitmap) { imageStore.set(h, bitmap); }
+// what the images drawn hold, decoded: an estimate from their sizes (RuntimeMetrics' graphics.images)
+setDrawImagesSource(() => {
+    let bytes = 0;
+    for (const b of imageStore.values()) {
+        const s = b;
+        bytes += (Number(s.width) || 0) * (Number(s.height) || 0) * 4;
+    }
+    return { count: imageStore.size, bytes };
+});
 export function drawImageBitmap(h) { return imageStore.get(h); }
 /** The image handles a recording references — what a raster worker must hold
  *  before it can replay the list. */

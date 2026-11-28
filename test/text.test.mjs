@@ -262,6 +262,34 @@ await test("switching to a font still inside its wait keeps the old family until
   assert.equal(app.t.width, 40, "a loaded font switches at once");
 });
 
+for (const order of ["the font, then its file", "its file, then the font"]) {
+  await test(`a font first reached in the settle that changes its file loads the new file, never the old (${order})`, async () => {
+    FACES.alpha = 10;
+    const app = await boot(`alpha: Font [ family = "Alpha" ],
+      file: string = "gone.woff2",
+      beta: Font [ wait = 800, FontFace [ src = { app.file } ] ],
+      choice: Font = { app.alpha },
+      t: Text [ fontFamily = { app.choice }, text = "abcd" ]`);
+    app.alpha.$start(); app.beta.$start();
+    settle();
+    const before = loads.length;
+    // one update: text reaches the font for the first time, and its file changes;
+    // the rules run in the order their inputs changed, so both orders are cases
+    if (order === "the font, then its file") { app.choice = app.beta; app.file = "here.woff2"; }
+    else { app.file = "here.woff2"; app.choice = app.beta; }
+    settle();
+    await Promise.resolve();
+    const fetched = loads.slice(before).map((l) => l.src);
+    assert.ok(fetched.some((s) => s.includes("here.woff2")), JSON.stringify(fetched));
+    assert.ok(!fetched.some((s) => s.includes("gone.woff2")), "the replaced file is never fetched: " + JSON.stringify(fetched));
+    const name = loads.at(-1).family;
+    await landing(name, 16);
+    assert.equal(app.beta.loaded, true);
+    assert.equal(app.beta.failed, false);
+    assert.equal(app.t.width, 64, "in the new file's face");
+  });
+}
+
 await test("late = keep: a face that arrives after the wait is never used this run", async () => {
   const app = await boot(`slow: Font [ wait = 300, late = keep, FontFace [ src = "slow.woff2" ] ],
     t: Text [ fontFamily = { app.slow }, text = "abcd" ]`);

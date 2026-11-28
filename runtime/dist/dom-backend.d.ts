@@ -510,6 +510,8 @@ export declare class DomSurface implements Surface {
     /** The root's input router: its window listeners go with the program. */
     stopInput: (() => void) | null;
     destroy(): void;
+    /** The backing store this surface's drawing holds, kept in the renderer's totals. */
+    private setRasterBytes;
 }
 /** THE USER'S SCROLL, reported as one fact (`userScrolling`): true from the first
  *  movement until the scroll is completely over — the finger lifted or the

@@ -16,6 +16,7 @@
 // some engines resume it only from inside an input handler. So the first key or pointer
 // press anywhere resumes it, and a voice asked for while it is still suspended is refused,
 // exactly as a media element's refused play() is — never queued to sound later.
+import { counts } from "./metric-sources.js";
 let host;
 /** The page's clip host, or null where there is none. A native host installs its own as
  *  `__declareClipHost` (the Mac env's, over AVAudioEngine) before the runtime loads. */
@@ -46,6 +47,8 @@ function webAudioHost(Ctx) {
             if (!res.ok)
                 throw new Error(`${res.status}`);
             const buf = await decoder().decodeAudioData(await res.arrayBuffer());
+            counts.sounds++;
+            counts.soundBytes += buf.length * buf.numberOfChannels * 4;
             return { clip: buf, duration: buf.duration };
         },
         sink() {

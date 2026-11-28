@@ -112,7 +112,11 @@ it too (`el.__declareTenant`). The page crosses the border with it exactly as an
   withdraws it. The page-visibility fact ([`app.pageVisible`](declare-docs:App.pageVisible)) arrives on its own;
 - **values out** — `tenant.exposed(name, default)` reads one the App lists in
   [`exposes`](declare-docs:App.exposes), and [`observe`](declare-docs:observe)`(() => tenant.exposed("total", 0), v => …)`
-  (the bundle's other export) runs your callback once per settle in which it changed;
+  (one of the bundle's exports) runs your callback once per settle in which it changed;
+- **how it is doing** — [`runtimeMetrics`](declare-docs:runtimeMetrics)`()`, the bundle's third export, returns the report
+  the app could read from `RuntimeMetrics.report()` — memory, growth, frames, input, failures
+  ([Measuring a running program](declare-docs:guide:run-and-check@measuring-a-running-program)) — for your own monitoring;
+  `null` in a production build of a program that does not name `RuntimeMetrics`;
 - **messages both ways** — `boot({ onPost: ({ topic, payload }) => … })` hears the app's
   [`postToHost`](declare-docs:App.method.postToHost), and `tenant.post(topic, payload)` arrives as its
   [`onHostMessage`](declare-docs:App.event.hostMessage);

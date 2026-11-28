@@ -114,6 +114,16 @@ export interface Kernel {
   /** How far the code and constant arenas reach — their high-water marks,
    *  which stay flat while freed blocks are reused (tooling: kernelStats). */
   codeUse(): { code: number; consts: number };
+  /** Per table, in one order (cells, rules, dynamic edges, views, code words,
+   *  constants): what is live now, the most there has been, and the room the
+   *  kernel holds; what one entry costs in bytes; the bytes the kernel holds in
+   *  all. RuntimeMetrics' report reads these (memory.md); nothing else needs them. */
+  live(): readonly number[];
+  highWater(): readonly number[];
+  capacities(): readonly number[];
+  readonly unitBytes: readonly number[];
+  arenaBytes(): number;
+  readonly kind: "wasm" | "js";
   kdirty(): Uint32Array;
   addExprRule(target: number, flags: number, edges: ArrayLike<number>, codeOffset: number, ncode: number): number;
   viewLayout(layout: Record<string, number>): void;
@@ -335,11 +345,16 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   const arenaBytes = x.kernel_arena_size(imgAt, image.length, capsAt);
   if (arenaBytes === 0) throw new Error("kernel: bad image");
   const arenaAt = mem.alloc(arenaBytes);
+  let arenaSize = arenaBytes;   // the arena now; a growth lays the tables out in a larger one
   const k = x.kernel_load(imgAt, image.length, capsAt, arenaAt, arenaBytes, 0);
   if (k === 0) throw new Error("kernel: load failed");
   // what the image itself holds, per table: a capacity is image + extra
   const usageAt = mem.alloc(48);
   const usage = (): Uint32Array => { x.kernel_usage(k, usageAt); return mem.u32(usageAt, 12); };
+  // what each table's entry costs, from the kernel's own layout (kernel_unit_bytes)
+  const liveAt = mem.alloc(24);
+  x.kernel_unit_bytes(liveAt);
+  const unitBytes: readonly number[] = [...mem.u32(liveAt, 6)];
   const u0 = usage();
   const base = { cells: u0[0], rules: u0[2], elems: u0[6], code: u0[8], consts: u0[10] };
   let caps = { ...c };
@@ -435,6 +450,7 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     const at = bytes === 0 ? 0 : mem.alloc(bytes);
     const grew = at !== 0 && x.kernel_grow(k, imgAt, image.length, capsAt, at, bytes) !== 0;
     writeCaps(grew ? next : caps);
+    if (grew) arenaSize = bytes;
     if (!grew) { retake(); return false; }   // the allocation may have moved memory under the views
     caps = next;
     capacity = base.cells + caps.extra_cells;
@@ -464,6 +480,12 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     cells: () => x.kernel_cells(k), rules: () => x.kernel_rules(k),
     tableSize: () => usage()[1],
     codeUse: () => { const u = usage(); return { code: u[8], consts: u[10] }; },
+    live: () => { x.kernel_live(k, liveAt); return [...mem.u32(liveAt, 6)]; },
+    highWater: () => { const u = usage(); return [u[0], u[2], u[4], u[6], u[8], u[10]]; },
+    capacities: () => { const u = usage(); return [u[1], u[3], u[5], u[7], u[9], u[11]]; },
+    unitBytes,
+    arenaBytes: () => arenaSize,
+    kind: "wasm",
     write: (cell, v) => x.kernel_write(k, cell, v),
     set: (cell, v) => x.kernel_set(k, cell, v),
     touch: (cell) => { x.kernel_touch(k, cell); },

@@ -22,6 +22,9 @@
 // developer's checks, so a --native profile measures what ships. `--mac`
 // profiles it in the Mac host instead, for `--for` ms (default 3000), with the
 // host's own frames (tools/internal/profile-mac.mjs); a person may use the window.
+// `--invalidations` also records Chrome's style invalidations, which name the
+// views that changed while a layer repainted; recording them slows the page
+// enough to change its frames, so it is off unless asked for.
 import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,13 +39,13 @@ const scenario = opt("--scenario"), url = opt("--url"), size = opt("--size"), id
 // itemized by default: every rule named and counted, the kernel's native arithmetic
 // included — the counts are the point; --native runs as shipped, for true times
 const mac = flag("--mac"), forMs = Number(opt("--for") ?? 3000);
-const native = flag("--native"), itemize = !native && (flag("--itemize") || true), phone = flag("--phone"), json = flag("--json");
+const invalidations = flag("--invalidations"), native = flag("--native"), itemize = !native && (flag("--itemize") || true), phone = flag("--phone"), json = flag("--json");
 // which writes opened each turn: the wake trace copies the value table each settle, so
 // it is left out of an as-shipped profile, which is for times
 const why = !native && !flag("--no-why");
 const file = argv[0];
 if (!file) {
-  console.error("usage: declare-profile <file.declare> [--scenario <script.mjs>] [--native] [--phone] [--size WxH] [--url <address>] [--fixtures <dir>] [--json] [--idle <ms>]");
+  console.error("usage: declare-profile <file.declare> [--scenario <script.mjs>] [--native] [--invalidations] [--phone] [--size WxH] [--url <address>] [--fixtures <dir>] [--json] [--idle <ms>]");
   console.error("       declare-profile <file.declare> --mac [--for <ms>] [--json]");
   process.exit(2);
 }
@@ -63,7 +66,7 @@ writeFileSync(wrapper, `${scenario ? `import * as scenario from ${JSON.stringify
 export const device = scenario.device ?? ${JSON.stringify(device)};
 export default async (ctx) => {
   const { drive } = ctx;
-  await drive.profileFromBoot({ itemize: ${itemize}, why: ${why} });
+  await drive.profileFromBoot({ itemize: ${itemize}, why: ${why}, invalidations: ${invalidations} });
   if (typeof scenario.default === "function") await scenario.default(ctx);
   // the idle: the program runs live for real time — real frames, its own time
   // keeping pace — as a profile of a page should see it

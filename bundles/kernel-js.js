@@ -78,7 +78,7 @@ function instantiateKernelJS(host, caps = {}) {
   let cellHead = new Uint32Array(capacity), cellTail = new Uint32Array(capacity);
   let edgeCap = Math.max(1024, caps.dyn_edges ?? 1 << 14);
   let eRule = new Int32Array(edgeCap), eCell = new Uint32Array(edgeCap), eNext = new Uint32Array(edgeCap), ePrev = new Uint32Array(edgeCap), eNextRule = new Uint32Array(edgeCap), ePrevRule = new Uint32Array(edgeCap);
-  let edgeCount = 0, edgeFree = 0;
+  let edgeCount = 0, edgeFree = 0, edgesFree = 0;
   const ownerGet = /* @__PURE__ */ __name((cell) => ownerOf[cell] - 1, "ownerGet");
   const ownerSet = /* @__PURE__ */ __name((cell, rule) => {
     ownerOf[cell] = rule + 1;
@@ -122,6 +122,7 @@ function instantiateKernelJS(host, caps = {}) {
   const code = [];
   const CONST_SEEN = 64, CODE_EXACT = 64;
   const codeFree = [];
+  let codeFreeWords = 0;
   const constFree = [];
   const codeSlot = /* @__PURE__ */ __name((n) => {
     if (n <= CODE_EXACT)
@@ -134,8 +135,10 @@ function instantiateKernelJS(host, caps = {}) {
   const codeTake = /* @__PURE__ */ __name((n) => {
     const [slot, size] = codeSlot(n);
     const list = n >= 1 ? codeFree[slot] : void 0;
-    if (list !== void 0 && list.length > 0)
+    if (list !== void 0 && list.length > 0) {
+      codeFreeWords -= size;
       return list.pop();
+    }
     const at = code.length;
     for (let i = 0; i < size; i++)
       code.push(0);
@@ -144,7 +147,9 @@ function instantiateKernelJS(host, caps = {}) {
   const codeGive = /* @__PURE__ */ __name((off, n) => {
     if (n === 0 || off + n > code.length)
       return;
-    (codeFree[codeSlot(n)[0]] ??= []).push(off);
+    const [slot, size] = codeSlot(n);
+    (codeFree[slot] ??= []).push(off);
+    codeFreeWords += size;
   }, "codeGive");
   let ncells = 0;
   const cellFree = [];
@@ -200,6 +205,7 @@ function instantiateKernelJS(host, caps = {}) {
     if (edgeFree !== 0) {
       const e = edgeFree - 1;
       edgeFree = eNextRule[e];
+      edgesFree--;
       return e;
     }
     if (edgeCount === edgeCap) {
@@ -244,6 +250,7 @@ function instantiateKernelJS(host, caps = {}) {
     eNext[e] = 0;
     ePrev[e] = 0;
     edgeFree = e + 1;
+    edgesFree++;
   }, "freeNode");
   const link = /* @__PURE__ */ __name((rule, cell) => {
     if ((rState[rule] & ST_DEAD) !== 0)
@@ -860,7 +867,7 @@ ${new Error().stack ?? ""}`);
   let vl = null;
   let dprCell = NONE;
   const elemBase = [], elemParent = [];
-  let viewFree = NONE;
+  let viewFree = NONE, viewsFree = 0;
   const VS = /* @__PURE__ */ __name((view, field) => table[elemBase[view] + vl[field]], "VS");
   const VB = /* @__PURE__ */ __name((base, field) => table[base + vl[field]], "VB");
   let vlSpan = 0;
@@ -1209,6 +1216,13 @@ ${new Error().stack ?? ""}`);
     cells: /* @__PURE__ */ __name(() => ncells, "cells"),
     tableSize: /* @__PURE__ */ __name(() => capacity, "tableSize"),
     codeUse: /* @__PURE__ */ __name(() => ({ code: code.length, consts: consts.length }), "codeUse"),
+    // kernel.c kernel_live / kernel_usage / kernel_unit_bytes: the same counts, for the same report
+    live: /* @__PURE__ */ __name(() => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length], "live"),
+    highWater: /* @__PURE__ */ __name(() => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length], "highWater"),
+    capacities: /* @__PURE__ */ __name(() => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length], "capacities"),
+    unitBytes: [41, 64, 24, 12, 4, 8],
+    arenaBytes: /* @__PURE__ */ __name(() => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length, "arenaBytes"),
+    kind: "js",
     rules: /* @__PURE__ */ __name(() => nrules, "rules"),
     write: /* @__PURE__ */ __name((cell, v) => {
       drainTrack();
@@ -1471,6 +1485,7 @@ ${new Error().stack ?? ""}`);
       if (viewFree !== NONE) {
         id = viewFree;
         viewFree = elemParent[id];
+        viewsFree--;
       } else {
         id = elemBase.length;
         elemBase.push(NONE);
@@ -1490,6 +1505,7 @@ ${new Error().stack ?? ""}`);
       elemBase[view] = NONE;
       elemParent[view] = viewFree;
       viewFree = view;
+      viewsFree++;
     }, "viewRemove"),
     visAdd: /* @__PURE__ */ __name((view, root) => {
       if (vl === null || view >= elemBase.length)

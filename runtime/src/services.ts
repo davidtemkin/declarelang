@@ -36,6 +36,7 @@ import { Clipboard } from "./clipboard.js";
 import { Commands } from "./commands.js";
 import { Inspect } from "./inspect-service.js";
 import { Accessibility } from "./accessibility-service.js";
+import { RuntimeMetrics } from "./runtime-metrics.js";
 import { measureText } from "./text-measure.js";
 
 // escapeHtml — the one string chore rich text needs and no host global covers.
@@ -64,7 +65,7 @@ setOutsidePressHook(
     return false;
   },
   (x, y, rx, ry) => { const root = Focus.getRoot(); return root !== null && scrollOutside(root, x, y, rx, ry); });
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Inspect, Accessibility, measureText, escapeHtml, ...THEME_PRESETS });
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Inspect, Accessibility, RuntimeMetrics, measureText, escapeHtml, ...THEME_PRESETS });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
 

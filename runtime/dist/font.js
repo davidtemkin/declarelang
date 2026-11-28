@@ -30,6 +30,7 @@
 // `loaded` (every face arrived) and `failed` (a face could not be fetched) are
 // read-only facts, both false while loading — `Image`'s pair.
 import { Node, onDiscard } from "./node.js";
+import { counts } from "./metric-sources.js";
 import { defineAttributes, setBound } from "./attributes.js";
 import { Constraint } from "./reactive.js";
 import { noteLoadedFaces, noteUnloadedFamily } from "./face-table.js";
@@ -122,7 +123,7 @@ function browserHost() {
         return null;
     const set = document.fonts;
     return {
-        load: async (family, src, d) => { const face = new Native(family, src, d); await face.load(); return face; },
+        load: async (family, src, d) => { const face = new Native(family, src, d); await face.load(); counts.faces++; return face; },
         add: (h) => set.add(h),
         remove: (h) => set.delete?.(h),
         setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -156,7 +157,9 @@ export class Font extends Node {
     /** Faces prepared and waiting for the first demand. */
     #deferred = null;
     /** Demanded, the load about to start (a microtask away): already pending, so
-     *  text switching to this font holds its current look from the first read. */
+     *  text switching to this font holds its current look from the first read.
+     *  Until it starts, a change of source replaces the prepared faces: the load
+     *  takes whichever are prepared when it starts. */
     #queued = false;
     #gen = 0;
     #signature = "";
@@ -181,15 +184,20 @@ export class Font extends Node {
             return;
         this.#demanded = true;
         this.$start();
-        const d = this.#deferred;
-        if (d === null)
+        if (this.#deferred === null)
             return;
-        this.#deferred = null;
         this.#queued = true;
         // Asked mid-measurement, inside another constraint's read: the load writes
-        // this font's own slots, so it starts just after, not inside that read.
-        queueMicrotask(() => { if (this.#watch !== null)
-            this.#load(d.gen, d.specs); this.#queued = false; }); // not after a discard
+        // this font's own slots, so it starts just after, not inside that read — and
+        // loads the faces prepared then, so a source changed in the same settle that
+        // first reached the font is the one fetched, not the source it replaced.
+        queueMicrotask(() => {
+            this.#queued = false;
+            const d = this.#deferred;
+            this.#deferred = null;
+            if (d !== null && this.#watch !== null)
+                this.#load(d.gen, d.specs); // not after a discard
+        });
     }
     /** Construction-complete (instantiate.ts): start once the caller's synchronous
      *  setup (the app's asset base) has run. `fontsReady` starts it sooner. */
@@ -211,7 +219,7 @@ export class Font extends Node {
     $ready() {
         this.$start();
         // Faces no text has asked for are not waited on: they may never be needed.
-        return this.#deferred !== null ? Promise.resolve() : this.#ready;
+        return this.#deferred !== null && !this.#queued ? Promise.resolve() : this.#ready;
     }
     #faces() {
         this.$watchChildList();
@@ -251,7 +259,9 @@ export class Font extends Node {
             this.#settle(true, false);
             return;
         }
-        if (!this.#demanded) {
+        // not yet reached, or reached with its load not yet started: these faces
+        // replace the prepared ones, and are what the load fetches
+        if (!this.#demanded || this.#queued) {
             this.#retire(this.#deferred?.gen ?? null);
             this.#deferred = { gen, specs };
             return;

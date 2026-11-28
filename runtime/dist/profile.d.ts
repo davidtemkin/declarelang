@@ -18,12 +18,15 @@ export declare function startProfile(opts?: {
 export declare function stopProfile(): void;
 export declare function profiling(): boolean;
 export interface ProfileRule {
+    /** ms: its own share (self); total: with everything it ran beneath it — the
+     *  runtime's work and the browser's calls it made included */
     label: string;
     source: string | null;
     runs: number;
     changed: number;
     unchanged: number;
     ms: number;
+    total: number;
     turns: number;
     /** its value goes to the page, not a slot: whether a run changed anything is not known */
     pushes: boolean;
@@ -68,6 +71,16 @@ export interface ProfileTurn {
     spent: ProfileSpent[];
     /** the writes that opened it (with why) */
     triggers: string[];
+    /** The browser's work for the frames this turn fed — style, layout, paint, and
+     *  committing and rastering — ms, from Chrome's trace (set by the harness that
+     *  recorded one; a frame fed by several turns is shared by their time in it). */
+    browser?: {
+        ms: number;
+        style: number;
+        layout: number;
+        paint: number;
+        raster: number;
+    };
     top: ProfileRule[];
     /** Why its costliest rule ran: the chain back from that rule, through the
      *  rules whose changes woke it, to the write that opened the turn (with why). */
@@ -77,14 +90,20 @@ export interface ProfileBuild {
     cls: string;
     n: number;
     ms: number;
+    total: number;
     build: number;
     attach: number;
     bind: number;
 }
+/** ms: its own code (self); total: with everything it ran beneath it; opened:
+ *  the turns it opened — the settles its writes set off, and the browser's work
+ *  for their frames — shared with any other code that opened the same turn. */
 export interface ProfileHandler {
     label: string;
     n: number;
     ms: number;
+    total: number;
+    opened: number;
 }
 export interface ProfileDrawing {
     view: string;
@@ -201,7 +220,16 @@ export interface ProfileReport {
  *  costliest turns and where their time went, the drawings, the frames, and what
  *  still keeps the program from settling. `nameOf` names a node by its path;
  *  `root` (the bridge's) lets the report name inputs and outstanding waits. */
-export declare function profileReport(nameOf?: (node: object) => string, root?: Node | null): ProfileReport;
+/** `browserByTurn`: the browser's work for each turn's frames, from a trace the
+ *  harness recorded (verify-behave browserByTurn) — charged to the turns, and
+ *  through them to the user code that opened them. */
+export declare function profileReport(nameOf?: (node: object) => string, root?: Node | null, browserByTurn?: Record<number, {
+    ms: number;
+    style: number;
+    layout: number;
+    paint: number;
+    raster: number;
+}>): ProfileReport;
 /** Draw each recorded drawing (the most drawn first, by area) ALONE, on a canvas
  *  of its own the size of its raster, and wait for its pixels: the GPU's time
  *  to draw it once in this browser — the part a frame pays out of the page's

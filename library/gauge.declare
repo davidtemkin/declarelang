@@ -3,7 +3,8 @@
 
 A labeled horizontal value bar: an optional caption, then a rounded track filled to
 `value`. It follows the theme like every library control — the fill is the theme's
-`accent`, the track its `trackFill`, the caption `textMuted` — and takes a colour of its
+`accent`, the track its `gaugeTrackFill` (else `trackFill`, else `control`), the caption
+`textMuted` — and takes a colour of its
 own through `tint`. It is for demos and dashboards that want a caption; for a meter with
 `min`/`max`, use `ProgressBar`.
 
@@ -53,7 +54,7 @@ class Gauge [ height = 28,
     layout: SimpleLayout [ axis = x ],
     _cap: Text [ y = center, width = { classroot.lead }, maxLines = 1, textColor = { provided("theme").textMuted }, text = { classroot.label } ],
     _rail: View [ flexes = true,
-        height = 100%, cornerRadius = { provided("theme").controlCornerRadius }, fill = { provided("theme").trackFill ?? provided("theme").control },
+        height = 100%, cornerRadius = { provided("theme").controlCornerRadius }, fill = { provided("theme").gaugeTrackFill ?? provided("theme").trackFill ?? provided("theme").control },
         bar: View [ height = 100%, cornerRadius = { parent.cornerRadius }, fill = { classroot.tint },
             width = { parent.width * classroot.value / 100 } ]
         ]

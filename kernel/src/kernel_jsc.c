@@ -189,6 +189,8 @@ FN(js_vis_rewire)   { return N(kernel_vis_rewire(K, U(1))); }
 FN(js_extent_add)   { return N(kernel_extent_add(K, U(1), U(2), (const uint32_t *)P(3), U(4))); }
 FN(js_grow)         { return PTR(kernel_grow(K, P(1), U(2), (const dk_caps *)P(3), P(4), U(5))); }
 FN(js_usage)        { kernel_usage(K, (uint32_t *)P(1)); return JSValueMakeUndefined(ctx); }
+FN(js_live)         { kernel_live(K, (uint32_t *)P(1)); return JSValueMakeUndefined(ctx); }
+FN(js_unit_bytes)   { kernel_unit_bytes((uint32_t *)P(0)); return JSValueMakeUndefined(ctx); }
 FN(js_extent_rewire){ return N(kernel_extent_rewire(K, U(1), (const uint32_t *)P(2), U(3))); }
 FN(js_layout_add)   { return N(kernel_layout_add(K, U(1), (const uint32_t *)P(2), U(3))); }
 FN(js_add_code)     { return N(kernel_add_code(K, (const uint32_t *)P(1), U(2))); }
@@ -238,6 +240,7 @@ void declare_kernel_install(JSGlobalContextRef ctx) {
   def(ctx, o, "kernel_vis_rewire", js_vis_rewire); def(ctx, o, "kernel_extent_add", js_extent_add); def(ctx, o, "kernel_extent_rewire", js_extent_rewire); def(ctx, o, "kernel_layout_add", js_layout_add);
   def(ctx, o, "kernel_add_code", js_add_code); def(ctx, o, "kernel_add_const", js_add_const); def(ctx, o, "kernel_kdirty", js_kdirty);
   def(ctx, o, "kernel_add_rule", js_add_rule); def(ctx, o, "kernel_grow", js_grow); def(ctx, o, "kernel_usage", js_usage);
+  def(ctx, o, "kernel_live", js_live); def(ctx, o, "kernel_unit_bytes", js_unit_bytes);
   const struct { const char *name; double *at; size_t n; } blocks[] = { { "args", h->args, 16 }, { "io", h->io, 8 } };
   for (size_t i = 0; i < 2; i++) {
     JSObjectRef view = JSObjectMakeTypedArrayWithBytesNoCopy(ctx, kJSTypedArrayTypeFloat64Array, blocks[i].at, blocks[i].n * sizeof(double), NULL, NULL, NULL);

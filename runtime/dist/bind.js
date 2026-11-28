@@ -138,6 +138,8 @@ export const exprStats = { kernel: 0, fallback: 0, /** tests: force every body o
 const DATA_CELLS = new WeakMap();
 const FREE_DATA_CELLS = [];
 export const dataCellStats = { cells: 0, escaped: 0 };
+/** The cells the data-cell pool keeps free for reuse (memory.md, RuntimeMetrics). */
+export function pooledDataCells() { return FREE_DATA_CELLS.length; }
 /** A record field as the kernel would hold it: a number as is, a boolean as
  *  1/0 (what JS arithmetic and comparison make of it — `:flag ? a : b`,
  *  `:flag + 1`, `:flag == 1` all agree); anything else has no cell. */

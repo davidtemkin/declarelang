@@ -145,6 +145,16 @@ export interface Kernel {
         code: number;
         consts: number;
     };
+    /** Per table, in one order (cells, rules, dynamic edges, views, code words,
+     *  constants): what is live now, the most there has been, and the room the
+     *  kernel holds; what one entry costs in bytes; the bytes the kernel holds in
+     *  all. RuntimeMetrics' report reads these (memory.md); nothing else needs them. */
+    live(): readonly number[];
+    highWater(): readonly number[];
+    capacities(): readonly number[];
+    readonly unitBytes: readonly number[];
+    arenaBytes(): number;
+    readonly kind: "wasm" | "js";
     kdirty(): Uint32Array;
     addExprRule(target: number, flags: number, edges: ArrayLike<number>, codeOffset: number, ncode: number): number;
     viewLayout(layout: Record<string, number>): void;

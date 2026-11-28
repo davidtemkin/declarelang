@@ -1,7 +1,8 @@
 # Memory: everything given back, and a program that can ask
 
-*Design note, 2026-11-01, from DT's direction after issues #34 and #35. Status: designed,
-not built. The order of work is at the end.*
+*Design note, 2026-11-01, from DT's direction after issues #34 and #35; finalized 2026-11-26.
+Status: the allocator is built (947914fe, 2026-11-01); ownership, the sweep and
+`RuntimeMetrics` are built (2026-11-27). The order of work is at the end.*
 
 ## The goal
 
@@ -20,7 +21,12 @@ Two things follow:
   programs it holds), and the runtime can say when something grows on every return to the
   same state.
 
-## Where it stands (measured 2026-11-01, on `main` after #34)
+## Where it stood (measured 2026-11-01, on `main` after #34)
+
+*All four leaks below were closed by 947914fe: view slot blocks come from one shared pool
+keyed by length, so any class and any later program reuses them, and the code arena reuses
+freed blocks by exact size up to 64 words and by power-of-two class above. The measurements
+are kept as the record of why.*
 
 Every kernel table has a free list (cells, rules, dynamic edges, views, code, constants), and
 the soaks that churn *within* a program are flat. Over hundreds of cycles, calendar
@@ -70,85 +76,97 @@ same kind of thing: an allocation whose owner went away without it.
   per class and no upper limit. Taking and giving are constant time. The waste is at most
   half a block, on long expressions only.
 - **Rules, dynamic-edge nodes and views** are fixed-size records with free lists already.
-  They change only by gaining an owner tag (below).
+  They are unchanged: ownership adds nothing to them (below).
 - **The runtime's own side tables** that grow with the program (`BLOCK_BASE`/`BLOCK_VIEW`,
   the rule table `RULES`) are audited the same way: everything indexed by a freed id is
   cleared, and nothing is only ever appended.
 
 ### Every allocation has an owner
 
-Each allocation records the program, or the island tenant, that made it: one integer,
-written once. Discarding a program, or detaching an island (`program = ""`), sweeps
-everything that program still owns, whatever its individual teardowns missed. The sweep is
-proportional to the program's size, which teardown already is.
+The page's first program is owner 0; every program built after it (an island's tenant, a
+preview, the Inspector) is an owner of its own (`runtime/src/owners.ts`). The number is
+recorded on the program's root and nowhere else. **What belongs to a program is what its
+tree holds**: its views, their slot blocks, and the rules its nodes hold, each found by
+walking up to its root. Nothing is tagged as it is made, so no node, rule or cell grows and
+no path that makes or runs one pays for ownership. A tag on each node and rule, one integer
+written once, measures at about 1% on building and discarding rows: more than the zero-cost
+rule below allows.
 
-The tag gives three more things at no further cost:
-- the invariant tests hold: *after a discard, nothing is attributed to that program*;
-- memory per tenant, for `Diagnostics` and for #36;
-- a later quota per tenant, if #36 needs one.
+There is no "current owner": nothing switches as rules and handlers run, so nothing on those
+paths can be wrong about it either. `RuntimeMetrics`' statics report on the page; a
+`RuntimeMetrics` member reports on the program whose tree it is in.
 
-## Asking: `Diagnostics`
+Ownership is the tree an allocation belongs to, not the program that happened to be running:
+a shared service (focus, measurement) makes cells and rules lazily while some program's rule
+runs, and those are the page's. So:
+- **Rules** are swept after a hosted program's discard when the node they belong to is under
+  that program's root, which a discarded subtree keeps. A rule with no node is never the
+  sweep's.
+- **Cells** are not attributed at all. A lazily made `Cell` belongs to whatever object holds
+  it, often a service that outlives every program. A hosted program's memory counts its
+  views, their slot blocks and its rules.
+- **View slot blocks** are attributed through the view that holds each one, and swept with it.
+- **Views** are counted by the report, not as they are made: it walks every program's tree,
+  per program and per class. A view live in no tree (`memory.outOfTree`) is found from the
+  slot blocks: a view not torn down that still holds a block the walk did not reach. A view
+  that leaked before it was ever laid out holds no block and is not counted; it holds almost
+  nothing either.
 
-`Diagnostics` is a built-in service, used like `Keys`: a static call for a snapshot, or a
-member for live facts.
+This gives three things:
+- the invariant tests hold: *after a discard, nothing is attributed to that program*
+  (`test/owners-browser.test.mjs`);
+- memory per hosted program, for `RuntimeMetrics` and for #36;
+- a later quota per program, if #36 needs one; it would be checked at report intervals, not
+  per allocation.
 
-```declare
-const m = Diagnostics.memory()       // a MemoryReport, as of now
-Diagnostics.checkpoint(app.location) // "this is a state the program returns to"
-```
+## Asking: `RuntimeMetrics`
 
-```declare
-schema MemoryReport [
-    debug: boolean,                // true when a debug build answered (byClass, className and source filled in)
-    memory: MemoryUse,             // the runtime's memory for this program, in bytes
-    viewCount: number,             // views live now
-    tenants[]: TenantMemory,       // one per program hosted in an AppIsland
-    growth[]: Growth,              // what grew on every return to a checkpoint
-    byClass[]?: ClassCount,        // debug only
-    ]
-schema MemoryUse [ used: number, peak: number, reserved: number ]
-schema TenantMemory [ program: string, viewCount: number, memory: MemoryUse ]
-schema Growth [
-    checkpoint: string,            // the checkpoint it grew across
-    visits: number,                // returns it grew on, in a row
-    viewCount: number,             // views added per visit
-    bytes: number,                 // memory added per visit
-    className?: string,            // debug: the class that grew
-    source?: string,               // debug: where those views are declared, "inbox.declare:48:5"
-    ]
-schema ClassCount [ className: string, viewCount: number, source?: string ]
-```
+The reader's account is the guide (chapter 5, "Measuring a running program"); this is the
+design behind it.
 
-- **Bytes, not cells.** Cells and the kernel are not words a developer meets. `memory` is
-  the runtime's memory for the program: its views, values and rules. Strings and records
-  the program makes itself belong to the JavaScript engine, and are not counted.
-  `reserved` is reported so that the block's growth is not mistaken for a leak.
-- **Checkpoints, because only the program knows "the same state".** The runtime records
-  what is live each time a checkpoint recurs. A count that grows on every return is
-  `growth`. Without checkpoints there are facts but no signal.
-- **Two builds, one type.** A production build reports totals, from counters the
-  allocator keeps anyway. A debug build (what the dev server serves and what `declarec
-  --debug` writes) adds what is live per class and where it was declared. Fields only a
-  debug build fills are optional, so one program compiles and runs in both. `debug` says
-  which answered. This is a difference in what is *reported*, never in what the program does.
-- **Facts, as a member, in the `Time` pattern.**
-  `health: Diagnostics [ tick = 5000, onGrowth(g) { … } ]` gives `viewCount`, `memory` and
-  `growth` as facts, refreshed at the tick the program chose and idle until something reads
-  one. `onGrowth` fires once, when a class first grows across a checkpoint. A fact's own
-  cells are allocated once, when the member is made, so watching memory never allocates
-  memory. Facts per class are not offered: that surface stays in the report.
-- **Slimming.** The `Diagnostics` module ships only in a program that names `Diagnostics`,
-  by the `mentions` trigger (an exact signal: a body reaches a global only by naming it, and
-  a direct `eval` keeps everything). It is never reachable through a view member. The
-  counters it reads belong to the allocator and ship always. Tracking per class and per
-  source comes in only under the debug build setting.
+- **The name.** `RuntimeMetrics`: specific, since Declare has one global namespace, and
+  expandable, since it reports more than memory and will report more again (frames, input,
+  startup, failures). `Health` and `Memory` were rejected as too generic (DT, 2026-11-26).
+- **One class, two roles.** A member like `Time`: `metrics: RuntimeMetrics [ tick, onAlert ]`
+  with one fact, `report`, refreshed every `tick` ms while something reads it. A body service
+  like `Keyboard`: `RuntimeMetrics.report()`, `RuntimeMetrics.checkpoint(name)`. Read from
+  outside a program: `runtimeMetrics()` from `declare-boot.js`, and the inspect bridge.
+- **A flat report, by area.** `memory`, `growth`, `graphics`, `data`, `media`, `text`,
+  `failures`, and the performance areas as they are built, directly on the report; the guide
+  groups them under category headings. Areas and fields are only added. `internals`, the
+  runtime's own counters (kernel tables, pools, programs), can change in any release; it is
+  where #35's cell counts live.
+- **Two global type names.** `RuntimeReport` and `RuntimeAlert`; the areas are typed inline.
+- **One event.** `alert`, with `kind` (`growth`, `longFrame`, `slowInput`, `failure`),
+  `message` and `value`. Event names share one payload table across classes, and `error` is
+  already payload-free elsewhere.
+- **Bytes, not cells.** `memory.used` is the kernel's tables that hold the program's views,
+  values, rules and expressions, each entry at its cost in the kernel's layout
+  (`kernel_live`, `kernel_unit_bytes`). The JavaScript heap is `memory.jsHeap` where the
+  browser reports it; graphics bytes are estimated from sizes, and say so.
+- **Counts where things happen, the report when asked.** Every count is kept at an event that
+  is already rare or costly (a measurement that missed the memo, a request, a failure, a
+  decode, a drawing resized) in `runtime/src/metric-sources.ts`, which imports nothing; a
+  renderer, streams and audio register readers there when the build carries them. Views per
+  class, images, datasets and records are found by walking the live trees when a report is
+  asked for, so nothing is paid per view; a view the walk cannot reach is `memory.outOfTree`.
+  A report is read untracked.
+- **Checkpoints.** What is live is recorded after the settle that follows the call, and
+  compared with the last return to the same name: views per class, views in no tree,
+  drawing bytes, images, records, open streams, and memory (on its own only when no count
+  explains it). Larger on three returns in a row is growth; one alert per checkpoint names
+  everything that crossed the line together.
+- **Slimming.** The report module ships only in a program that names `RuntimeMetrics`
+  (`compiler/src/capabilities.ts`); the counters ship always.
 
 ## Performance
 
 Allocation sits on the hot paths: building rows, opening screens, scrolling a virtualized
 list. The design keeps them constant time (a pop by length, a pop by size class, one
 integer written). It goes in only if a measured baseline shows nothing slower beyond
-run-to-run noise. The baseline is taken first, on `main` as it stands, with the machine's
+run-to-run noise: zero penalty is a requirement (DT, 2026-11-26), checked back to back against
+the last pushed commit in a temporary worktree (`alloc-bench.mjs --roots`), with the
+production flag and without, eleven runs each, for every counter added. The baseline is taken first, on `main` as it stands, with the machine's
 load recorded alongside:
 
 - a kernel microbenchmark: cell blocks, rules and code blocks taken and given at volume;
@@ -170,25 +188,35 @@ load recorded alongside:
 
 ## Open questions
 
-1. **The name `Diagnostics`.** In Declare's docs and code, "diagnostics" already means the
-   compiler's errors and warnings (`compiler/src/diagnostics.ts`, `DECLARE` codes,
-   `docs/system-design/diagnostics.md`). A runtime service of the same name may blur the
-   two. Confirmed by DT before this clash was noticed; to be re-confirmed.
-2. **`checkpoint` by string.** A string names a state simply; a program with structured
+1. **`checkpoint` by string.** A string names a state simply; a program with structured
    state composes one (`app.location + "/" + app.mode`).
-3. **Code waste.** Power-of-two classes can waste up to half a long block. If long
+2. **Code waste.** Power-of-two classes can waste up to half a long block. If long
    expressions turn out to be common, an exact-fit allocator with merging can replace it,
    behind the same two calls.
+3. **The Mac host never ends an island's program.** When an island's tenant is replaced or
+   its surface goes, `browser/mac-boot.js` drops its own references but never discards the
+   program, so it stays whole in memory and its owner is never swept. The web host ends it
+   (`disposeApp`) since 947914fe. Found 2026-11-26; not changed, pending a Mac build to test it.
 
 ## Order of work
 
-1. The performance baseline (above), with the machine's load recorded.
-2. The allocator: cell blocks to the kernel by length, with lazy merging; code and constants
-   by size class; owner tags and the sweep on discard. Both kernels, the WebAssembly kernel
-   rebuilt. The baseline run again, and compared.
-3. The invariant and the soak tests.
-4. `Diagnostics`: the static report first, then checkpoints and `growth`, then the member.
-5. Issue #35 answered with what was built; #36's accounting (part 4) on the owner tags.
+1. The performance baseline (above), with the machine's load recorded. *Done.*
+2. The allocator: one pool of view slot blocks by length; code and constants by size class.
+   *Done, 947914fe.*
+3. Live counts in both kernels (each table's free entries, and what an entry costs), the
+   WebAssembly kernel rebuilt. *Done.*
+4. Ownership (by tree) and the sweep on discard, with the invariant (after a discard nothing is
+   attributed to that program) held by the tests that discard programs and by the soaks.
+   *Done.*
+5. `RuntimeMetrics`: memory, growth and `internals`, the member and its alert. *Done.*
+6. The resource areas: graphics, data, media, text, failures. *Done.*
+7. Startup and environment; then frames, input and activity. *Done.*
+8. The page export, the inspect bridge, and the Inspector's Metrics view. *Done.*
+9. The guide and the reference. *Done.* Issue #35 answered with what was built; #36's
+   accounting on per-program holdings.
+10. A metrics pass over the bundled apps, each driven in a loop with checkpoints. *Done*
+    (2026-11-27): it found a class probe's slot block held for the page's life (fixed), and
+    shaped the API (`outOfTreeClasses`, `hidden`, `moving`, `slow`, `cacheClears`).
 
 ## Baseline (2026-11-01, `main` at 8fd24784)
 

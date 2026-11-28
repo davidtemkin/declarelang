@@ -639,4 +639,25 @@ await bothAgree("a long batch of reads lands though only a short free list is sp
 }, { extra_elems: 16, extra_cells: 256, extra_rules: 64, dyn_edges: 12, ring: 64, track_ring: 256, code_words: 64, consts: 16 });
 
 
+// What each table holds live (Health's report, memory.md): the same counts from
+// both kernels, through allocation, freeing and reuse of every table.
+await bothAgree("what is live in each table: counted alike through allocation, freeing and reuse", (K, h, r) => {
+  const live0 = K.live();
+  const cells = []; for (let i = 0; i < 20; i++) cells.push(K.addCell(0, false));
+  const rules = []; for (let i = 0; i < 6; i++) { const rule = K.addRule(-1, KIND.DYNAMIC, 0, [], 0); h.bodies.set(rule, () => { K.trackRing[K.trackCount[0]++] = cells[i]; return 0; }); K.run(rule); rules.push(rule); }
+  const short = K.addCode([1, 2, 3]), long = K.addCode(Array.from({ length: 70 }, (_, i) => i));
+  const c1 = K.addConst(1.5);
+  const delta = () => K.live().map((n, i) => n - live0[i]).join(",");
+  r("after allocating", delta());
+  for (const c of cells.slice(0, 10)) K.freeCell(c);
+  K.dispose(rules[0]); K.dispose(rules[1]);
+  r("after freeing", delta());
+  K.addCell(0, false); K.addRule(-1, KIND.DYNAMIC, 0, [], 0);
+  r("after reuse", delta());
+  assert.equal(K.live().length, 6);
+  assert.ok(K.live().every((n, i) => n <= K.highWater()[i] && K.highWater()[i] <= K.capacities()[i] || i >= 3), `live ≤ high water ≤ capacity: ${K.live()} / ${K.highWater()} / ${K.capacities()}`);
+  r("unit bytes", K.unitBytes.join(","));
+  void short; void long; void c1;
+}, { extra_elems: 16, extra_cells: 256, extra_rules: 64, dyn_edges: 64, ring: 64, track_ring: 256, code_words: 256, consts: 16 });
+
 summarize("kernel-conformance");

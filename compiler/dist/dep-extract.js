@@ -43,7 +43,7 @@ function baseOfChain(n) {
         c = c.expression;
     return c;
 }
-const GLOBALS = new Set(["Inspect", "Math", "Object", "JSON", "Array", "Number", "String", "Boolean", "Date", "console", "parseInt", "parseFloat", "isNaN", "isFinite", "Infinity", "NaN", "undefined", "null", "RegExp", "Symbol", "Map", "Set", "Promise", "Intl", "Error"]);
+const GLOBALS = new Set(["Inspect", "RuntimeMetrics", "Math", "Object", "JSON", "Array", "Number", "String", "Boolean", "Date", "console", "parseInt", "parseFloat", "isNaN", "isFinite", "Infinity", "NaN", "undefined", "null", "RegExp", "Symbol", "Map", "Set", "Promise", "Intl", "Error"]);
 // The builders and the Color operations: pure, their arguments carry any deps.
 const CONSTRUCTORS = new Set(["Stroke", "Shadow", "Gradient", "VisualFilter", "Easing", "Color"]);
 const ITER = new Set(["map", "filter", "find", "findIndex", "some", "every", "reduce", "reduceRight", "forEach", "sort", "flatMap", "slice", "concat", "indexOf", "includes", "join", "keys", "values", "entries", "flat", "at", "reverse", "fill", "findLast"]);

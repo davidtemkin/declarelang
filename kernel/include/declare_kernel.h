@@ -134,6 +134,10 @@ dk_kernel *kernel_grow(dk_kernel *k, const void *image, uint32_t bytes, const dk
  * cells, cell_cap, rules, rule_cap, nodes, node_cap, elems, elem_cap,
  * code, code_cap, consts, const_cap. `nodes` is the high-water mark. */
 void kernel_usage(dk_kernel *k, uint32_t *out);
+/* What is live in each table now (cells, rules, dynamic-edge nodes, views, code
+ * words, constants: six words), and what one entry of each costs in bytes. */
+void kernel_live(dk_kernel *k, uint32_t *out);
+void kernel_unit_bytes(uint32_t *out);
 
 /* The slot table (F64 cells; REF cells hold nothing the host reads). */
 double *kernel_table(dk_kernel *k);

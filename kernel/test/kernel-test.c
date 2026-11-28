@@ -313,9 +313,38 @@ static void test_freed_cell(void) {
   printf("  freed cell ok\n");
 }
 
+/* kernel_live: what each table holds now, kept by counts beside the free lists */
+static void test_live_counts(void) {
+  uint32_t nslots[1] = { 2 }; uint8_t kinds[2] = { 0, 0 }; double init[2] = { 1, 0 };
+  R rules[1] = { { 1, DK_DYNAMIC, 0, 0, 0, 0, 0, 0 } };
+  Buf b = image(1, nslots, kinds, init, rules, 1, 0, 0);
+  dk_kernel *k = load(&b, (dk_caps){ 4, 8, 4, 16, 0, 64, 8, 0 });
+  uint32_t u[6], l0[6], l[6]; kernel_unit_bytes(u);
+  CHECK(u[0] == 41 && u[4] == 4 && u[5] == 8 && u[1] > 0 && u[2] > 0 && u[3] > 0);
+  kernel_live(k, l0);
+  CHECK(l0[0] == 2 && l0[1] == 1);                    /* the image's cells and rule */
+  int32_t c1 = kernel_add_cell(k, 0, 0), c2 = kernel_add_cell(k, 0, 0);
+  int32_t r = kernel_add_rule(k, c1, DK_DYNAMIC, 0, 0, 0, 0, 0, 1);
+  uint32_t words[3] = { 1, 2, 3 }; int32_t code = kernel_add_code(k, words, 3);
+  int32_t cst = kernel_add_const(k, 2.5);
+  int32_t v = kernel_view_add(k, 0, -1);
+  kernel_live(k, l);
+  CHECK(l[0] == l0[0] + 2 && l[1] == l0[1] + 1 && l[3] == l0[3] + 1 && l[4] == l0[4] + 3 && l[5] == l0[5] + 1);
+  kernel_free_cell(k, (uint32_t)c2); kernel_free_cell(k, (uint32_t)c2);   /* a second free is refused */
+  kernel_dispose(k, (uint32_t)r); kernel_view_remove(k, (uint32_t)v);
+  kernel_live(k, l);
+  CHECK(l[0] == l0[0] + 1 && l[1] == l0[1] && l[3] == l0[3]);
+  CHECK(kernel_add_cell(k, 0, 0) == c2);              /* the freed id is reused, and counted live again */
+  kernel_live(k, l);
+  CHECK(l[0] == l0[0] + 2);
+  (void)code; (void)cst;
+  printf("  live counts ok\n");
+}
+
 int main(void) {
   printf("kernel-test\n");
   test_chain(); test_diamond(); test_phases(); test_cycle(); test_abort(); test_ownership(); test_dynamic(); test_close(); test_lifecycle(); test_freed_cell();
+  test_live_counts();
   printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

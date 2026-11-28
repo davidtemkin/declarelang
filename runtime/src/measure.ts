@@ -8,6 +8,7 @@
 // only in the rasterizer that inks it.
 
 import { phasesOn, phased } from "./phase-timer.js";
+import { counts, now as metricNow } from "./metric-sources.js";
 import type { Color, Fill, Shadow, Stroke } from "./value.js";
 import { trackFamilies, faceGenerationNow } from "./face-table.js";
 import { familyOf } from "./font-value.js";
@@ -220,13 +221,17 @@ export function textWidth(text: string, font: string, letterSpacing = 0): number
   }
   return (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("text measure", () => textWidthLive(text, font, letterSpacing)) : textWidthLive(text, font, letterSpacing));
 }
+// The measuring functions count and time themselves (RuntimeMetrics' text.measures
+// and measureMs): they run only on a memo miss, so a hit pays nothing for it.
 function textWidthLive(text: string, font: string, letterSpacing: number): number {
+  const t0 = metricNow(); counts.measures++;
   const m = measurer();
   m.font = font;
   const ls = m as unknown as { letterSpacing: string };
   ls.letterSpacing = `${letterSpacing}px`;
   const w = m.measureText(text).width;
   ls.letterSpacing = "0px"; // the measurer is shared — leave it neutral
+  counts.measureMs += metricNow() - t0;
   return w;
 }
 
@@ -247,9 +252,11 @@ export function fontMetrics(font: string): { ascent: number; descent: number } {
   return (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("text measure", () => fontMetricsLive(font)) : fontMetricsLive(font));
 }
 function fontMetricsLive(font: string): { ascent: number; descent: number } {
+  const t0 = metricNow(); counts.measures++;
   const m = measurer();
   m.font = font;
   const t = m.measureText("");
+  counts.measureMs += metricNow() - t0;
   return { ascent: t.fontBoundingBoxAscent, descent: t.fontBoundingBoxDescent };
 }
 

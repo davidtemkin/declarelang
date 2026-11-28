@@ -1341,6 +1341,22 @@ const TimeSchema: ClassSchema = {
   events: ["tick"],
 };
 
+// RuntimeMetrics (runtime-metrics.ts; memory.md): how a running program is doing.
+// A member keeps `report` as a fact, live while something reads it, refreshed
+// every `tick` ms, and fires `alert` as things happen; `RuntimeMetrics.report()`
+// and `RuntimeMetrics.checkpoint(name)` are the static half (scaffold
+// LANGUAGE_STATICS).
+const RuntimeMetricsSchema: ClassSchema = {
+  name: "RuntimeMetrics",
+  base: NodeSchema,
+  attrs: {
+    tick: { kind: "number" },
+    report: { kind: "record", name: "RuntimeReport" },
+  },
+  readOnly: ["report"],
+  events: ["alert"],
+};
+
 // The runtime SERVICES as classes (sources.ts): non-visual members whose
 // handlers are called from outside the tree. Each declares the events it calls;
 // a handler for one it doesn't is the ordinary typo'd-handler error. Fan-out is
@@ -1493,6 +1509,7 @@ export const SCHEMAS: Readonly<Record<string, ClassSchema>> = {
   AnimatorGroup: AnimatorGroupSchema,
   Spring: SpringSchema,
   Time: TimeSchema,
+  RuntimeMetrics: RuntimeMetricsSchema,
   Font: FontSchema,
   FontFace: FaceSchema,
   KeyListener: KeysSchema,
@@ -1581,6 +1598,7 @@ export const EVENT_PAYLOAD: Readonly<Record<string, string>> = {
   followLink: "string",                            // App: the reference being followed (onFollowLink returns the one to proceed with; "" vetoes)
   arrive: "View",                                  // App: the landed-on view — the destination the followed address names, measured
   tick: "number",                                  // Time: dt — seconds since the previous tick, clamped
+  alert: "RuntimeAlert",                           // RuntimeMetrics: something grew, a frame ran long, an input was slow, something failed
   focusChange: "View",                             // Focus: the newly focused view
   geometry: "FocusGeometry",
   tooltip: "TooltipEvent",

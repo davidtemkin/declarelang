@@ -693,3 +693,34 @@ means beside my program") is unchanged.
 spread, which dropped the program (a non-enumerable property): no program and no error. It now
 copies with `carryProgram`, as the other copies do. Pinned in `diagnostics-hints.test.mjs`.
 
+
+## `RuntimeMetrics`: a program asks how it is doing (2026-11-27)
+
+A new global name, `RuntimeMetrics` (`runtime/src/runtime-metrics.ts`, `owners.ts`,
+`metric-sources.ts`), and two global types, `RuntimeReport` and `RuntimeAlert`. The statics
+`RuntimeMetrics.report()` and `.checkpoint(name)` report on the page; a member
+(`metrics: RuntimeMetrics [ tick, onAlert(a: RuntimeAlert) ]`, fact `report`) on its own
+program. One event, `alert`. The report is flat — memory, growth, frames, input, activity,
+text, graphics, data, media, failures, startup, environment, internals — and its fields are
+only ever added, except inside `internals`. Also exported for the page (`runtimeMetrics()`
+from `declare-boot.js`), on the inspect bridge (`__declare.metrics()`), and in the
+Inspector (a metrics button).
+
+Why: docs/system-design/memory.md (issues #34, #35, #36; PR #40's request for the kernel's
+counters, answered by `internals`). DT 2026-11-26/27: the name ("Runtime…", expandable), a
+flat report, two global types, zero cost and no clever code to get there.
+
+What it changed beneath: nodes and rules carry no owner; a program's number is on its root
+(`owners.ts`), and what it holds is found from its tree when asked. The kernel keeps a
+count beside each free list (`kernel_live`). The motion clock counts the frames it runs;
+input comes from the browser's Event Timing. Measured with a HEAD copy as the control in
+the same interleaved runs: no cost found. Fixed on the way, found by the metrics pass over
+the bundled apps: a class probe's slot block was never freed (one per program built — the
+desktop leaked one per window), and a font first reached in the settle that changed its
+file loaded the old file.
+
+Alternatives not taken: per-node owner tags (about 1% on building rows), a per-view
+counter, a "current owner" switched as code runs, sampling the text-measurement clock,
+reporting dropped frames against a guessed refresh rate. Tests: `runtime-metrics`,
+`runtime-metrics-areas`, `runtime-metrics-browser`, `owners-browser`, `kernel-conformance`,
+`text` (the font case), `page-api`.

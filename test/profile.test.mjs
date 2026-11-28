@@ -104,6 +104,10 @@ await test("declare-profile names the costly turns and what opened them, what re
   const text = profile("fan.declare", "--scenario", join(DIR, "clicks.mjs"), "--idle", "300");
   assert.match(text, /^profile · \d+ turns/m, "a summary line");
   assert.match(text, /turns by cause: .*onClick ×6/, "turns are named by what opened them: six clicks");
+  // a handler is charged with the turns it opened, beyond its own code
+  const h = text.match(/onClick on app\.go ×6 +([\d.]+) ms with the turns they opened · ([\d.]+) ms total · self ([\d.]+)/);
+  assert.ok(h !== null, "the click, with the turns it opened, its total and its own code:\n" + text);
+  assert.ok(Number(h[1]) > Number(h[2]) && Number(h[2]) >= Number(h[3]), "opened ≥ total ≥ self: " + h[0]);
   assert.match(text, /opened by app\.\S+ (?:\S+ → \S+|changed)/, "a costly turn names the writes that opened it, with their values");
   assert.match(text, /where it went: [^\n]*rules [\d.]+/, "and where its time went");
   assert.match(text, /re-ran for nothing: [^\n]*\n[\s\S]*Row\.lit/, "Row.lit: read by all forty, changed for two (under a millisecond, so counted, not listed)");
@@ -145,8 +149,14 @@ await test("a drawing's script and its GPU time are told apart, and a clock's tu
   assert.doesNotMatch(text, /re-ran for nothing[\s\S]*View\.draw/, "so draw() did not re-run for nothing");
 });
 
-await test("painting is named by view: the layer a moving shadow repaints, and the view that moved, with its shadow", () => {
-  const text = profile("ghost.declare", "--native", "--idle", "1200");
+await test("painting is named by view: the layer a moving shadow repaints, and, with --invalidations, the view that moved, with its shadow", () => {
+  const plain = profile("ghost.declare", "--native", "--idle", "1200");
+  assert.doesNotMatch(plain, /changed while they repainted/, "invalidations are not recorded unless asked for: recording them slows the page");
+  assert.doesNotMatch(plain, /recorded with --invalidations/);
+  // a turn's total takes in the browser's work for the frames it fed
+  assert.match(plain, /turn \d+ · [^\n]* total \(Declare [\d.]+ \+ the browser's work for its frame [\d.]+: style [\d.]+ · layout [\d.]+ · paint [\d.]+ · raster [\d.]+\)/, plain);
+  const text = profile("ghost.declare", "--native", "--idle", "1200", "--invalidations");
+  assert.match(text, /recorded with --invalidations: tracking them slows the page/, "the frames say they were recorded with invalidations");
   assert.match(text, /painting \(Chrome's raster\)[^\n]*\n {2}the page's own layer[^\n]*: \d+ tiles? rasterized, [\d.]+ ms recording them/, text);
   assert.match(text, /the GPU process rastered the page's tiles for [\d.]+ ms in all \(\d+ raster calls/, "the GPU's raster, in all");
   assert.match(text, /changed while they repainted: app\.ghost \(View\) ×\d+ \(a shadow \(28 px blur\)\)/, "the view that moved, and its shadow");

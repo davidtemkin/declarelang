@@ -47,7 +47,7 @@ export function instantiateKernelJS(host, caps = {}) {
      *  on its cell's subscriber list (doubly linked, subscription order) and on its
      *  rule's read list (singly linked, NEWEST FIRST). Links are node + 1, 0 = none. */
     let eRule = new Int32Array(edgeCap), eCell = new Uint32Array(edgeCap), eNext = new Uint32Array(edgeCap), ePrev = new Uint32Array(edgeCap), eNextRule = new Uint32Array(edgeCap), ePrevRule = new Uint32Array(edgeCap);
-    let edgeCount = 0, edgeFree = 0; // edgeFree = edge + 1 of the first free edge (0 = none), linked through eNext
+    let edgeCount = 0, edgeFree = 0, edgesFree = 0; // edgeFree = edge + 1 of the first free edge (0 = none), linked through eNext
     const ownerGet = (cell) => ownerOf[cell] - 1;
     const ownerSet = (cell, rule) => { ownerOf[cell] = rule + 1; };
     const FREE_CELL = -2; // ownerGet of a cell on the free list
@@ -91,6 +91,7 @@ export function instantiateKernelJS(host, caps = {}) {
     // later block of its class, however long.
     const CONST_SEEN = 64, CODE_EXACT = 64;
     const codeFree = [];
+    let codeFreeWords = 0; // the words on codeFree's lists (kernel_live's code count)
     const constFree = [];
     const codeSlot = (n) => {
         if (n <= CODE_EXACT)
@@ -103,8 +104,10 @@ export function instantiateKernelJS(host, caps = {}) {
     const codeTake = (n) => {
         const [slot, size] = codeSlot(n);
         const list = n >= 1 ? codeFree[slot] : undefined;
-        if (list !== undefined && list.length > 0)
+        if (list !== undefined && list.length > 0) {
+            codeFreeWords -= size;
             return list.pop();
+        }
         const at = code.length;
         for (let i = 0; i < size; i++)
             code.push(0);
@@ -113,7 +116,9 @@ export function instantiateKernelJS(host, caps = {}) {
     const codeGive = (off, n) => {
         if (n === 0 || off + n > code.length)
             return;
-        (codeFree[codeSlot(n)[0]] ??= []).push(off);
+        const [slot, size] = codeSlot(n);
+        (codeFree[slot] ??= []).push(off);
+        codeFreeWords += size;
     };
     let ncells = 0;
     const cellFree = [];
@@ -170,6 +175,7 @@ export function instantiateKernelJS(host, caps = {}) {
         if (edgeFree !== 0) {
             const e = edgeFree - 1;
             edgeFree = eNextRule[e];
+            edgesFree--;
             return e;
         }
         if (edgeCount === edgeCap) {
@@ -208,7 +214,7 @@ export function instantiateKernelJS(host, caps = {}) {
         else
             cellTail[cell] = pv;
     };
-    const freeNode = (e) => { eRule[e] = -1; eNextRule[e] = edgeFree; ePrevRule[e] = 0; eNext[e] = 0; ePrev[e] = 0; edgeFree = e + 1; };
+    const freeNode = (e) => { eRule[e] = -1; eNextRule[e] = edgeFree; ePrevRule[e] = 0; eNext[e] = 0; ePrev[e] = 0; edgeFree = e + 1; edgesFree++; };
     /** kernel.c link: append to the cell's subscribers, PREPEND to the rule's reads */
     const link = (rule, cell) => {
         if ((rState[rule] & ST_DEAD) !== 0)
@@ -851,7 +857,7 @@ export function instantiateKernelJS(host, caps = {}) {
     let vl = null;
     let dprCell = NONE;
     const elemBase = [], elemParent = [];
-    let viewFree = NONE;
+    let viewFree = NONE, viewsFree = 0;
     const VS = (view, field) => table[elemBase[view] + vl[field]];
     const VB = (base, field) => table[base + vl[field]];
     /** kernel.c block_ok: a child word names a block the cell table holds whole */
@@ -1143,6 +1149,13 @@ export function instantiateKernelJS(host, caps = {}) {
         cells: () => ncells,
         tableSize: () => capacity,
         codeUse: () => ({ code: code.length, consts: consts.length }),
+        // kernel.c kernel_live / kernel_usage / kernel_unit_bytes: the same counts, for the same report
+        live: () => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length],
+        highWater: () => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length],
+        capacities: () => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length],
+        unitBytes: [41, 64, 24, 12, 4, 8],
+        arenaBytes: () => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length,
+        kind: "js",
         rules: () => nrules,
         write: (cell, v) => {
             drainTrack();
@@ -1377,6 +1390,7 @@ export function instantiateKernelJS(host, caps = {}) {
             if (viewFree !== NONE) {
                 id = viewFree;
                 viewFree = elemParent[id];
+                viewsFree--;
             }
             else {
                 id = elemBase.length;
@@ -1394,7 +1408,8 @@ export function instantiateKernelJS(host, caps = {}) {
                 return;
             elemBase[view] = NONE;
             elemParent[view] = viewFree;
-            viewFree = view; // the parent slot doubles as the free link
+            viewFree = view;
+            viewsFree++; // the parent slot doubles as the free link
         },
         visAdd: (view, root) => {
             if (vl === null || view >= elemBase.length)

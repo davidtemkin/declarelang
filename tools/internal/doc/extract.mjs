@@ -49,7 +49,7 @@ const TARGETS = [                                        // the documented class
   "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "DOMIsland", "NativeText",
   "Layout", "TweenLayout",
   "Dataset", "DataSource",
-  "Animator", "AnimatorGroup", "Spring", "Time", "KeyListener", "Keyboard", "Focus",
+  "Animator", "AnimatorGroup", "Spring", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
   "Stream", "EventStream", "Socket",
   "State", "Node",
 ];
@@ -1002,6 +1002,7 @@ const PAGE_API = [];
   const boot = functions.boot;
   await emit("boot", docOf(boot), lineOf(boot), sigOf(boot), interfaces.BootOptions);
   await emit("observe", docOf(functions.observe), lineOf(functions.observe), sigOf(functions.observe), null);
+  await emit("runtimeMetrics", docOf(functions.runtimeMetrics), lineOf(functions.runtimeMetrics), sigOf(functions.runtimeMetrics), null);
   for (const n of ["Tenant", "IslandHandle"]) await emit(n, docOf(interfaces[n]), lineOf(interfaces[n]), null, interfaces[n]);
 }
 
@@ -1041,8 +1042,8 @@ const CLASS_GROUPS = [
   ["Data",          ["Dataset", "DataSource", "Stream", "EventStream", "Socket"]],
   ["Tables",        ["Table", "TableRow", "DataGrid", "DataGridRow", "DataGridHeadingRow", "DataGridHeading", "DataGridCell", "DataGridText", "DataGridEdit"]],
   ["Motion and state", ["Animator", "AnimatorGroup", "Spring", "State", "Time"]],
-  ["Services",      ["KeyListener", "Keyboard", "Shortcuts", "Focus"]],
-  ["Embedding",     ["DOMIsland", "AppIsland", "boot", "observe", "Tenant", "IslandHandle"]],
+  ["Services",      ["KeyListener", "Keyboard", "Shortcuts", "Focus", "RuntimeMetrics"]],
+  ["Embedding",     ["DOMIsland", "AppIsland", "boot", "observe", "runtimeMetrics", "Tenant", "IslandHandle"]],
   ["Themes",        ["SanFrancisco", "SanFranciscoDark", "Cupertino", "CupertinoDark", "MountainView", "MountainViewDark", "Redmond", "RedmondDark", "ThemeDefaults"]],
   ["Icons",         ["Icon", "IconHost", "ArrowIcon", "ChevronIcon", "CheckIcon", "CloseIcon", "PlusIcon", "MinusIcon", "LightbulbIcon", "SunIcon", "MoonIcon", "AutoIcon", "TextSizeIcon", "TextSmallIcon", "TextMediumIcon", "TextLargeIcon"]],
 ];

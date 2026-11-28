@@ -25,6 +25,7 @@ import { bridgeFor } from "./inspect.js";
 import { localPoint, watchScrolling, setPageScrollWatch } from "./dom-backend.js";
 import { noteFinger } from "./interaction.js";
 import { kernelReady, observe } from "./reactive.js";
+import { registerProgram, sweepProgram } from "./owners.js";
 // Type-only — erased by tsc, so no runtime dependency on the parser.
 import type { Program } from "./parser.js";
 
@@ -84,7 +85,8 @@ export function disposeApp(app: App): void {
   // The program goes when the page is idle: its island is already empty and its
   // wiring gone, so nothing waits on it, and the close that ended it (a window,
   // a pane) is not made slower by tearing a whole program down inside it.
-  const end = (): void => { if (!(app as unknown as { $tornDown: boolean }).$tornDown) app.discard(); };
+  // …and then whatever its teardown missed, by owner (owners.ts: the sweep)
+  const end = (): void => { if (!(app as unknown as { $tornDown: boolean }).$tornDown) { app.discard(); sweepProgram(app); } };
   if (typeof requestIdleCallback === "function") requestIdleCallback(end, { timeout: 1000 });
   else setTimeout(end, 0);
 }
@@ -641,6 +643,7 @@ export function buildProgram(program: Program, opts: { deps?: readonly (readonly
   finally { if (base !== null) provideAssetBase(prev); }
   if (!(root instanceof App)) throw new DeclareError("a program's root must be 'App [ … ]'", program.root.pos);
   if (base !== null) setAppAssetBase(root, base);
+  registerProgram(root, program.root.pos?.file ?? base ?? "program");
   return root;
 }
 

@@ -36,6 +36,7 @@ import { defineAttributes, setBound } from "./attributes.js";
 import { currentStreams, defaultEventSource, offlineNow, type StreamCallbacks, type StreamEnd, type StreamHandle, type StreamRequest } from "./stream-seam.js";
 import { declareName } from "./declare-name.js";
 import { diag } from "./errors.js";
+import { setStreamsSource } from "./metric-sources.js";
 
 // ── The classes ───────────────────────────────────────────────────────────
 
@@ -347,6 +348,7 @@ const RETRY_CAP_S = 60;
 /** Every live stream, for the page's lifecycle: back online, or shown again
  *  from the background or the back-forward cache. */
 const LIVE = new Set<Stream>();
+setStreamsSource(() => LIVE.size);
 let lifecycleWatched = false;
 function watchLifecycle(): void {
   if (lifecycleWatched) return;

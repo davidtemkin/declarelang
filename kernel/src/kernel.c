@@ -144,6 +144,9 @@ struct dk_kernel {
   uint32_t code_image, const_image;          /* the image's part of each arena */
   uint32_t code_free[CODE_SLOTS];            /* per exact length, then per power of two: a freed block's first word links the next */
   uint32_t const_free;                       /* a freed slot holds the next index */
+  /* what each free list holds, kept at every push and pop, so what is live is a
+   * subtraction (kernel_live) and never a walk */
+  uint32_t free_cells, free_rules, free_views, free_code, free_consts;
 };
 
 /* A free cell's owner word links the next free cell, and is below -1 for
@@ -355,6 +358,23 @@ void kernel_usage(dk_kernel *k, uint32_t *out) {
   out[0] = k->ncells; out[1] = k->cell_cap; out[2] = k->nrules; out[3] = k->rule_cap;
   out[4] = k->node_hw; out[5] = k->node_cap; out[6] = k->nelems; out[7] = k->elem_cap;
   out[8] = k->ncode; out[9] = k->code_cap; out[10] = k->nconsts; out[11] = k->const_cap;
+}
+
+/* What is live in each table now, beside kernel_usage's high-water marks and
+ * capacities: [0] cells, [1] rules, [2] dynamic-edge nodes, [3] views, [4] code
+ * words, [5] constants. A runtime cell block the host pools for reuse is live here:
+ * the host holds it. */
+void kernel_live(dk_kernel *k, uint32_t *out) {
+  out[0] = k->ncells - k->free_cells; out[1] = k->nrules - k->free_rules; out[2] = k->nodes_used;
+  out[3] = k->nelems - k->free_views; out[4] = k->ncode - k->free_code; out[5] = k->nconsts - k->free_consts;
+}
+
+/* What one entry of each table costs in the arena, in bytes, in kernel_live's order
+ * (layout() is the reference: a cell's slot and its eleven per-cell columns, a
+ * rule's record and its two scheduler-queue entries). */
+void kernel_unit_bytes(uint32_t *out) {
+  out[0] = 8 + 5 + 4 * 7; out[1] = (uint32_t)sizeof(Rule) + 8; out[2] = (uint32_t)sizeof(Node);
+  out[3] = (uint32_t)sizeof(Elem); out[4] = 4; out[5] = 8;
 }
 
 double *kernel_table(dk_kernel *k) { return k->slots; }
@@ -586,7 +606,7 @@ static int32_t code_take(dk_kernel *k, uint32_t n) {
   uint32_t size, s = code_slot(n, &size);
   if (n >= 1 && k->code_free[s] != NONE) {
     uint32_t off = k->code_free[s];
-    k->code_free[s] = k->code[off];
+    k->code_free[s] = k->code[off]; k->free_code -= size;
     return (int32_t)off;
   }
   if (k->ncode + size > k->code_cap) return DK_ERR_FULL;
@@ -598,12 +618,12 @@ static void code_give(dk_kernel *k, uint32_t off, uint32_t n) {
   if (n == 0 || off < k->code_image || off + n > k->ncode) return;   /* the image's own code stays where it is */
   uint32_t size, s = code_slot(n, &size);
   k->code[off] = k->code_free[s];
-  k->code_free[s] = off;
+  k->code_free[s] = off; k->free_code += size;
 }
 static void const_give(dk_kernel *k, uint32_t i) {
   if (i < k->const_image || i >= k->nconsts) return;
   k->consts[i] = (double)k->const_free;
-  k->const_free = i;
+  k->const_free = i; k->free_consts++;
 }
 /* An EXPR rule's constants are the CONST operands of its bytecode — each its
  * own (the binder adds them per rule), though one may be named twice. */
@@ -633,7 +653,7 @@ static void give_rule_storage(dk_kernel *k, Rule *r) {
 static void free_rule(dk_kernel *k, uint32_t rule) {
   Rule *r = &k->rules[rule];
   give_rule_storage(k, r);
-  r->dyn_head = k->rule_free; k->rule_free = rule;
+  r->dyn_head = k->rule_free; k->rule_free = rule; k->free_rules++;
 }
 
 void kernel_dispose(dk_kernel *k, uint32_t rule) {
@@ -966,7 +986,7 @@ int32_t kernel_add_rule(dk_kernel *k, int32_t target, uint8_t kind, uint8_t flag
     if (code0 + ncode > k->ncode) return DK_ERR_BAD;
   }
   uint32_t id;
-  if (k->rule_free != NONE) { id = k->rule_free; k->rule_free = k->rules[id].dyn_head; }
+  if (k->rule_free != NONE) { id = k->rule_free; k->rule_free = k->rules[id].dyn_head; k->free_rules--; }
   else { if (k->nrules >= k->rule_cap) return DK_ERR_FULL; id = k->nrules++; }
   Rule *r = &k->rules[id];
   r->target = target; r->elem = elem_of(k, target); r->kind = kind; r->flags = flags; r->state = 0;
@@ -984,7 +1004,7 @@ int32_t kernel_add_rule(dk_kernel *k, int32_t target, uint8_t kind, uint8_t flag
 /* ── runtime cells, rewiring, state, abort ──────────────────────────────── */
 int32_t kernel_add_cell(dk_kernel *k, uint8_t kind, int structural) {
   uint32_t id;
-  if (k->cell_free != NONE) { id = k->cell_free; k->cell_free = FREE_NEXT(k->cell_owner[id]); }
+  if (k->cell_free != NONE) { id = k->cell_free; k->cell_free = FREE_NEXT(k->cell_owner[id]); k->free_cells--; }
   else { if (k->ncells >= k->cell_cap) return DK_ERR_FULL; id = k->ncells++; k->cell_dirty[id] = 0; k->cell_kdirty[id] = 0; }
   /* a reused id keeps its dirty flags: they mark its entries on the dirty lists */
   k->cell_kind[id] = (uint8_t)((kind & 0x7f) | (structural ? 0x80 : 0));
@@ -1005,7 +1025,7 @@ void kernel_free_cell(dk_kernel *k, uint32_t cell) {
   }
   k->cell_dyn[cell] = NONE; k->cell_dyn_tail[cell] = NONE; k->cell_mark[cell] = 0;   /* its dirty flags stay with their entries (mark_dirty) */
   k->cell_owner[cell] = FREE_LINK(k->cell_free);    /* link into the free list */
-  k->cell_free = cell;
+  k->cell_free = cell; k->free_cells++;
 }
 
 int kernel_rewire(dk_kernel *k, uint32_t rule, const uint32_t *edges, uint32_t nedges) {
@@ -1085,7 +1105,7 @@ void kernel_view_dpr_cell(dk_kernel *k, uint32_t cell) { k->dpr_cell = cell; }
 
 int32_t kernel_view_add(dk_kernel *k, uint32_t base, int32_t parent_view) {
   uint32_t id;
-  if (k->view_free != NONE) { id = k->view_free; k->view_free = k->elems[id].nslots; }
+  if (k->view_free != NONE) { id = k->view_free; k->view_free = k->elems[id].nslots; k->free_views--; }
   else { if (k->nelems >= k->elem_cap) return DK_ERR_FULL; id = k->nelems++; }
   k->elems[id].base = base; k->elems[id].parent = parent_view < 0 ? NONE : (uint32_t)parent_view; k->elems[id].nslots = 0;
   return (int32_t)id;
@@ -1096,7 +1116,7 @@ void kernel_view_parent(dk_kernel *k, uint32_t view, int32_t parent_view) {
 void kernel_view_remove(dk_kernel *k, uint32_t view) {
   if (view >= k->nelems) return;
   k->elems[view].base = NONE; k->elems[view].parent = NONE;
-  k->elems[view].nslots = k->view_free; k->view_free = view;   /* nslots doubles as the free link */
+  k->elems[view].nslots = k->view_free; k->view_free = view; k->free_views++;   /* nslots doubles as the free link */
 }
 
 #define VS(view, field) (k->slots[k->elems[view].base + k->vl.field])
@@ -1401,7 +1421,7 @@ int32_t kernel_add_code(dk_kernel *k, const uint32_t *words, uint32_t n) {
 int32_t kernel_add_const(dk_kernel *k, double v) {
   if (k->const_free != NONE) {
     uint32_t i = k->const_free;
-    k->const_free = (uint32_t)k->consts[i];
+    k->const_free = (uint32_t)k->consts[i]; k->free_consts--;
     k->consts[i] = v;
     return (int32_t)i;
   }

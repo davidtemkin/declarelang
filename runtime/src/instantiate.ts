@@ -98,7 +98,7 @@ import { THEME_PRESETS } from "./themes.js";
 import type { Theme } from "./value.js";
 import { compileBody, compileExpr, withScriptScope, evalScript, bodyLabel } from "./expr.js";
 import { coerce, coerceToken, isPercent, isAlign, nullablePrimitive, type AttrType, type AttrValue } from "./value.js";
-import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf, type AttrSpec, type DeclRecord } from "./attributes.js";
+import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf, freeCells, type AttrSpec, type DeclRecord } from "./attributes.js";
 import { contractGaps, contractMessage } from "./a11y-roles.js";
 import { bindConstraint, bindDeclDefault, provideBind, bindPercent, bindAlign, percentRule, alignRule, bindData, bindDatapath, bindCursor, isTransformSlot } from "./bind.js";
 import { Replicator, type VirtualizePolicy } from "./replicate.js";
@@ -111,7 +111,7 @@ import { validateDoc } from "./data-schema.js";
 import { resolveShapes, shapeNames } from "./shape-resolve.js";
 import { trackedView, unwrapValue, inDataset } from "./data.js";
 import { TAGS, LAYOUTS, LAYOUT_BASES, DATA, ANIMATORS, ANIMATOR_GROUPS, SOURCES, STATES } from "./registry.js";
-import { declareName } from "./declare-name.js";
+import { declareName, noteClassSource } from "./declare-name.js";
 
 type ViewCtor = new () => View;
 
@@ -737,7 +737,10 @@ function buildThemeMap(themes: readonly TopDecl[]): Map<string, Theme> {
  *  one runtime-context guard: a declared name may not collide with a runtime
  *  built-in (`parent`, `attach`, …) — probed on a throwaway base instance,
  *  the same fact checkMethod leaves to the runtime (Views construct free of
- *  side effects, so the probe is safe and the ctor is built exactly once). */
+ *  side effects, so the probe is safe and the ctor is built exactly once).
+ *  The probe is thrown away once its names are read, and its slot block with
+ *  it: an App's constructor takes one, which was otherwise held for the page's
+ *  life, once per program built. */
 function synthesize(
   // A View OR a Layout base (both are Nodes with reactive attributes): the body
   // only reads member names off a probe and installs attributes, so it is base-
@@ -765,6 +768,7 @@ function synthesize(
   // from a minified one, so every user class read back as its base ("View")
   // instead of `Shot`, `Ev`, `DockIcon` — the names introspection documents.
   Object.defineProperty(cls, "name", { value: name, configurable: false });
+  noteClassSource(cls, body.pos);
   // A CLASS's accessibility facts are what the class IS to assistive
   // technology, read by the semantic tree and its platform hosts — and written
   // by nothing. So they are the class's own defaults: a word or a literal
@@ -778,11 +782,13 @@ function synthesize(
   if (a11y !== null && body.decls.length === 0) defineAttributes(cls, a11y as never);
   if (body.decls.length > 0) {
     const probe = new B();
+    const builtIn = new Set(body.decls.map((d) => d.name).filter((n) => n in probe));
+    freeCells(probe);
     const specs: Record<string, AttrSpec<View, unknown>> = a11y !== null ? { ...a11y } : {};
     const declRecords: Record<string, DeclRecord> = {};
     const defs = defaults();
     for (const d of body.decls) {
-      if (d.name in probe) {
+      if (builtIn.has(d.name)) {
         throw new DeclareError(
           `${name}.${d.name}: '${d.name}' is a built-in member of the runtime ${base.name} — choose another name`,
           d.pos

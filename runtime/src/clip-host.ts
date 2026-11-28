@@ -17,6 +17,8 @@
 // press anywhere resumes it, and a voice asked for while it is still suspended is refused,
 // exactly as a media element's refused play() is — never queued to sound later.
 
+import { counts } from "./metric-sources.js";
+
 export interface ClipVoice {
   stop(): void;
   setLoop(on: boolean): void;
@@ -63,6 +65,7 @@ function webAudioHost(Ctx: typeof AudioContext): ClipHost {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${res.status}`);
       const buf = await decoder().decodeAudioData(await res.arrayBuffer());
+      counts.sounds++; counts.soundBytes += buf.length * buf.numberOfChannels * 4;
       return { clip: buf, duration: buf.duration };
     },
     sink() {

@@ -1,0 +1,69 @@
+/*
+# Declare Desktop: the bar's own pieces, and the alert
+
+The brand mark that stands as the menu bar's first title, the Help menu's search
+row, and the "not included" alert a dock click on Mail, Music or Terminal shows.
+*/
+
+// The first title: a white disc with "[ ]" on it. The bar names it "Declare".
+
+class BrandMark [ width = 18, height = 18, cornerRadius = 9, fill = #FFFFFF,
+    TextLabel [ x = center, y = center, fontSize = 9, fontWeight = bold, textColor = #000000, text = "[ ]" ]
+    ]
+
+
+// The Help menu's first row: a real field, typed into and kept while the menu is
+// open, searching nothing. The row's content starts at the menu's text edge
+// (43, with the icon column); the field's left edge sits at 31.
+
+class HelpSearch [ x = -12, width = { parent.width + 10 }, height = 40,
+    field: TextInput [ y = 1, width = 100%, height = 30, cornerRadius = 15, padding = [0, 8, 0, 28],
+        fontSize = 13, placeholder = "Search", accessibilityLabel = "Search help",
+        fill = { provided("theme").surface },
+        stroke = { Stroke(1, this.focused ? provided("theme").accent : provided("theme").line) } ],
+    glass: View [ x = 10, y = 9, width = 14, height = 14, pointerEvents = "none",
+        draw(d: DrawContext) {
+            d.strokeStyle = provided("theme").textFaint
+            d.lineWidth = 1.5
+            d.lineCap = "round"
+            d.beginPath(); d.arc(6, 6, 4.2, 0, Math.PI * 2); d.stroke()
+            d.beginPath(); d.moveTo(9.4, 9.4); d.lineTo(12.5, 12.5); d.stroke()
+            }
+        ]
+    ]
+
+
+// ── "Declare Desktop doesn't include Mail." ─────────────────────────────────
+//
+// A dialog: everything behind it is held back, it takes the keyboard onto OK,
+// and Escape dismisses it as OK does. It appears and goes at once, its panel
+// laid out absolutely as the brief draws it.
+
+class NotIncluded extends Dialog [
+    appId: string = "mail",
+    info: AppInfo? = { app.appInfo(classroot.appId) },
+    accessibilityLabel = { classroot.info?.quip ?? "" },
+    theme = { { ...provided("theme"), line: "#FFFFFF80", dialogCornerRadius: 20, dialogShadow: Shadow(0, 16, 50, "#00000059"),
+        scrimFill: "#000000", scrimOpacity: 0.15 } },
+    fill = { provided("theme").menuFill },
+    width = 300, height = 422,
+    x = { (app.stageW - 300) / 2 },
+    y = { (app.stageH - 422) / 3 },
+    opacity = 1, scale = 1,
+    visible = { this.shown },
+
+    face: View [ ignoreLayout = true, x = -20, y = -20, width = 300, height = 422,
+        AppIcon [ x = 118, y = 26, appId = { classroot.appId }, edge = 64 ],
+        CautionBadge [ x = 162, y = 70 ],
+        Text [ x = 0, y = 112, width = 300, textAlign = center, fontSize = 15, fontWeight = semibold,
+            text = { classroot.info?.quip ?? "" } ],
+        Text [ x = 20, y = 136, width = 260, textAlign = center, wrap = true, fontSize = 12,
+            textColor = { provided("theme").textMuted },
+            text = { "Declare Desktop doesn't include " + (classroot.info?.title ?? "") + "." } ],
+        Image [ x = 22, y = 184, width = 256, height = 160, cornerRadius = 10, clip = true, fit = both,
+            source = "rick.jpeg", stroke = { Stroke(1, provided("theme").pictureBorder) } ],
+        ok: Button [ x = 16, y = 376, width = 268, primary = true, label = "OK",
+            onClick() { classroot.close() }
+            ]
+        ]
+    ]

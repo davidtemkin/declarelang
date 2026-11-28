@@ -28,6 +28,7 @@ import { Animator } from "./animator.js";
 import { AnimatorGroup } from "./animator-group.js";
 import { Spring } from "./spring.js";
 import { Time } from "./time.js";
+import { RuntimeMetrics } from "./runtime-metrics.js";
 import { Font, FontFace } from "./font.js";
 import { KeysSource } from "./sources.js";
 import { EventStream, Socket } from "./streams.js";
@@ -42,6 +43,8 @@ export const TAGS = {
     // the native text element a field is made of (native-text.ts): a node on the generic path
     NativeText: NativeText,
     Time: Time,
+    // How a running program is doing, asked (runtime-metrics.ts): generic path, like Time.
+    RuntimeMetrics: RuntimeMetrics,
     // A typeface as an object in the tree (font.ts): generic path, like Time.
     Font: Font,
     FontFace: FontFace,
@@ -100,6 +103,7 @@ export const REGISTRY_MANIFEST = [
     { name: "HTMLText", table: "TAGS", module: "html-text.js", export: "HTMLText" },
     { name: "Node", table: "TAGS", module: "node.js", export: "Node" },
     { name: "Time", table: "TAGS", module: "time.js", export: "Time" },
+    { name: "RuntimeMetrics", table: "TAGS", module: "runtime-metrics.js", export: "RuntimeMetrics" },
     { name: "Font", table: "TAGS", module: "font.js", export: "Font" },
     { name: "FontFace", table: "TAGS", module: "font.js", export: "FontFace" },
     { name: "Layout", table: "LAYOUT_BASES", module: "layout.js", export: "Layout" },

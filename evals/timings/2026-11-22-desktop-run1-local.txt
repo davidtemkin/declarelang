@@ -1,0 +1,69 @@
+# eval-desktop-2
+total 51.1 min · 208 turns · output 233101 tokens (thinking 84239)
+phases: reading 8.8 · writing 0.7 · checking 41.6 min
+tool time 14.7 min · model time 36.4 min
+tokens: input 366 · cache write 583476 · cache read 73633379 · output 233101 · thinking 84239
+rate: 6399 output tokens per model-minute
+tools:
+  bash      96×  10.73 min  (median 3.9 s)
+  verify    23×   1.94 min  (median 4.3 s)
+  help      17×   1.62 min  (median 3.1 s)
+  read      19×   0.25 min  (median 0.4 s)
+  look       4×   0.14 min  (median 2.0 s)
+model turns, by what came before:
+  after bash     95×  19.29 min  (median 7.8 s)
+  after image    34×   4.73 min  (median 4.7 s)
+  after write     7×   3.85 min  (median 23.3 s)
+  after help     17×   3.35 min  (median 4.0 s)
+  after verify   23×   2.26 min  (median 4.9 s)
+  after read     19×   2.05 min  (median 6.1 s)
+  after edit      3×   0.74 min  (median 1.9 s)
+  after grep      4×   0.25 min  (median 3.6 s)
+  after look      4×   0.17 min  (median 2.2 s)
+app: 0 .declare files, 0 non-blank lines · 3 snapshots changed them: 13 lines added, 13 removed
+verify results mentioning accessibility: 0
+source reads: library 16 file(s), runtime/compiler 6 — each to be audited: never a stand-in for the docs
+            library  library/window.declare
+            library  library/menubar.declare
+            library  library/appisland.declare
+            library  library/menu.declare
+            library  library/shortcutspanel.declare
+            library  library/shortcuts.declare
+            library  library/overlaystrata.declare
+            library  library/contextmenu.declare
+            library  library/themes/cupertino.declare
+            library  library
+            runtime  runtime/src
+            runtime  runtime/src/keys.ts
+            library  library/floating.declare
+            library  library/icons/*.declare
+            library  library/icons/icon.declare
+            library  library/themes/defaults.declare
+            library  library/button.declare
+            runtime  runtime/src/schema.ts
+            runtime  runtime/src/input
+            runtime  runtime/src/input.ts
+            library  library/dialog.declare
+            runtime  runtime/src/
+diagnostic codes, by tool results reporting them: DECLARE1002 6, DECLARE6001 3, DECLARE3005 1, DECLARE2000 1, DECLARE4025 1
+inside the agent's verify and look calls:
+  10.11 min    88×  R5 behavior, in all
+   8.48 min    88×  script: the assert script, in all
+   4.20 min   240×  drive.waitReal
+   1.40 min    88×  open: the app loaded and arrived, in all
+   1.35 min   103×  page: load, compile in the page and boot
+   1.01 min   294×  drive.click
+   0.83 min   366×  drive.wait
+   0.80 min   324×  drive.settleMotion
+   0.64 min   382×  check: scrolling come to rest
+   0.57 min    32×  compile (R1–R3)
+   0.53 min    56×  locator.click
+   0.33 min   370×  drive.key
+   0.29 min   456×  locator: wait a tick for it
+   0.17 min    14×  R4 boot, in all
+   0.17 min   103×  page: a new page
+   0.16 min    25×  drive.drag
+   0.10 min    58×  end: layout questions at the end of the script
+   0.09 min    15×  drive.dblclick
+   0.06 min   382×  check: the layout questions
+   0.05 min   557×  locator: query the page

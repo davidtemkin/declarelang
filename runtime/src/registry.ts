@@ -29,6 +29,7 @@ import { Animator } from "./animator.js";
 import { AnimatorGroup } from "./animator-group.js";
 import { Spring } from "./spring.js";
 import { Time } from "./time.js";
+import { RuntimeMetrics } from "./runtime-metrics.js";
 import { Font, FontFace } from "./font.js";
 import { KeysSource } from "./sources.js";
 import { EventStream, Socket } from "./streams.js";
@@ -46,6 +47,8 @@ export const TAGS: Readonly<Record<string, ViewCtor>> = {
   // the native text element a field is made of (native-text.ts): a node on the generic path
   NativeText: NativeText as unknown as ViewCtor,
   Time: Time as unknown as ViewCtor,
+  // How a running program is doing, asked (runtime-metrics.ts): generic path, like Time.
+  RuntimeMetrics: RuntimeMetrics as unknown as ViewCtor,
   // A typeface as an object in the tree (font.ts): generic path, like Time.
   Font: Font as unknown as ViewCtor,
   FontFace: FontFace as unknown as ViewCtor,
@@ -122,6 +125,7 @@ export const REGISTRY_MANIFEST: readonly RegistryEntry[] = [
   { name: "HTMLText", table: "TAGS", module: "html-text.js", export: "HTMLText" },
   { name: "Node", table: "TAGS", module: "node.js", export: "Node" },
   { name: "Time", table: "TAGS", module: "time.js", export: "Time" },
+  { name: "RuntimeMetrics", table: "TAGS", module: "runtime-metrics.js", export: "RuntimeMetrics" },
   { name: "Font", table: "TAGS", module: "font.js", export: "Font" },
   { name: "FontFace", table: "TAGS", module: "font.js", export: "FontFace" },
   { name: "Layout", table: "LAYOUT_BASES", module: "layout.js", export: "Layout" },

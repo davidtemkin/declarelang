@@ -95,3 +95,11 @@ export default function boot(options: BootOptions): Promise<Tenant | null>;
  *  `onChange` runs with its result once per settle in which that changed. Returns
  *  the unwatch. `import boot, { observe } from "/declare/bundles/declare-boot.js"`. */
 export function observe<T>(read: () => T, onChange: (value: T) => void): () => void;
+
+/** How the running program is doing, for the page's own script: the report the
+ *  program itself reads from `RuntimeMetrics.report()` (memory, growth, frames,
+ *  input, startup, failures and the rest; every field is in the guide's
+ *  "Measuring a running program"), covering every program on the page. `null` when
+ *  the build leaves RuntimeMetrics out: a production build carries it only when
+ *  the program names `RuntimeMetrics`. `import { runtimeMetrics } from "/declare/bundles/declare-boot.js"`. */
+export function runtimeMetrics(): Record<string, unknown> | null;

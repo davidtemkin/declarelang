@@ -1,0 +1,13 @@
+STARTED=2026-11-22T20:21:11Z
+APP=desktop
+MODEL=claude-opus-5-5
+SUBJECT=local tree at 2ec3c432 derived artifacts + 3 changed, 1 new uncommitted (evals/, docs/system-design/ and test/ removed); apps/desktop removed; bundles/cache/51001e78447f1680.json removed; bundles/cache/8450eddd6ca3b8b2.json removed
+TOOLS=Read,Glob,Grep,Bash,Write,Edit,WebSearch,WebFetch,Agent (the only tools that exist; all pre-approved)
+STACK=Declare
+LEVEL=standard
+PERMISSION_MODE=acceptEdits; permission prompts: none (anything else is refused); MCP: none; auto-memory: off
+CWD=/Users/temkin/Code/eval-desktop-2/work (logs outside it)
+PORT=8320 (the brief names none)
+DEV_PORT=8601 (the agent's dev server: PORT in its environment)
+SERVICE=node task/api/server.mjs --port=8320
+AGENT_PID=92307

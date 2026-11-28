@@ -271,6 +271,33 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
         app.consoleH = Math.max(app.consoleH, Math.min(app.winH - 200, Math.round(app.winH * 0.6)))
         },
 
+    // ── metrics ──────────────────────────────────────────────────────────────
+    // How the app is doing now — the RuntimeMetrics report the app could read
+    // about itself — into the console, the areas a line each. The report covers
+    // the page: the app, and the Inspector among the programs it hosts.
+
+    metricsShow() {
+        const r: RuntimeReport = RuntimeMetrics.report()
+        const kb = (n: number) => Math.round(n / 1024) + " KB"
+        const mb = (n: number) => (n / 1048576).toFixed(1) + " MB"
+        const lines = [
+            "memory: " + kb(r.memory.used) + " used · " + kb(r.memory.peak) + " peak · " + r.memory.views + " views (" + r.memory.hidden + " hidden"
+                + (r.memory.outOfTree > 0 ? ", " + r.memory.outOfTree + " in no tree: " + r.memory.outOfTreeClasses.join(", ") : "") + ")",
+            "growth: " + (r.growth.length == 0 ? "none" : r.growth.map((g) => g.what + " +" + g.perVisit + " per return to '" + g.checkpoint + "'").join(" · ")),
+            "frames: " + r.frames.motion + " while moving · " + r.frames.slow + " slow · " + r.frames.long + " long"
+                + (r.frames.lastLong != null ? " (last " + r.frames.lastLong.ms + " ms, moving " + r.frames.lastLong.moving + ")" : ""),
+            "input: " + (r.input == null ? "not measured by this browser"
+                : r.input.slow + " slow" + (r.input.worst != null ? " · worst " + r.input.worst.ms + " ms, a " + r.input.worst.event + " (" + r.input.worst.cause + ")" : "")),
+            "text: " + r.text.measures + " measured, " + r.text.measureMs + " ms · " + r.text.measureHits + " from the cache",
+            "graphics: drawings " + mb(r.graphics.drawings.bytes) + " · images " + r.graphics.images.count + ", " + mb(r.graphics.images.bytes) + " (estimated)",
+            "data: " + r.data.datasets + " datasets, " + r.data.records + " records · " + r.data.network.requests + " requests, " + kb(r.data.network.bytes),
+            "failures: " + (r.failures.total == 0 ? "none" : r.failures.total + " · last: " + r.failures.last!.where + ": " + r.failures.last!.message),
+            "activity: " + r.activity.animations + " moving" + (r.activity.moving.length > 0 ? " (" + r.activity.moving.join(", ") + ")" : "") + " · " + r.activity.overlays + " overlays open",
+            "on: Declare " + r.environment.version + ", " + r.environment.build + " · " + (r.environment.renderer ?? "no") + " renderer · " + r.environment.kernel + " kernel · " + r.environment.host,
+            ]
+        app.say(({ input: "metrics", text: lines.join("\n"), verb: "metrics", ok: true, temp: false, at: app.sel }))
+        },
+
     // ── selection helpers ────────────────────────────────────────────────────
 
     selKind: string = { Inspect.ready() ? Inspect.kindOf(app.sel) : "" },
@@ -565,6 +592,13 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
                 Tool [ glyph = { app.profiling ? "■ stop" : "◉ profile" }, on = { app.profiling },
                     tooltipLabel = "Profile the app while you use it: on stop, the console shows the rules that ran, what was built, the drawings and the frames",
                     onClick() { app.profileToggle() }
+                    ],
+
+                // how the app is doing now: memory, growth, frames, input, failures
+
+                Tool [ glyph = "▤ metrics",
+                    tooltipLabel = "Show how the app is doing now in the console: memory, growth, frames, input, text, failures",
+                    onClick() { app.metricsShow() }
                     ]
                 ],
             crumbBox: View [ x = { parent.row.x + parent.row.width + 18 }, y = 0,

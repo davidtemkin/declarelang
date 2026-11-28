@@ -1204,6 +1204,37 @@ export function freeCells(self) {
         carrier.$base = -1;
     }
 }
+/** The cells view slot blocks hold: every live block's, or those of the views in
+ *  the tree under `root` (a program's, memory.md; RuntimeMetrics). */
+export function blockCellsOf(root) {
+    let n = 0;
+    for (let i = 0; i < BLOCK_VIEW.length; i++) {
+        const v = BLOCK_VIEW[i];
+        if (v !== null && (root === undefined || v.$root === root))
+            n += BLOCK_LEN[i];
+    }
+    return n;
+}
+/** Every instance holding a slot block now (a report's walk: memory.md). */
+export function eachBlockHolder(f) {
+    for (const v of BLOCK_VIEW)
+        if (v !== null)
+            f(v);
+}
+/** The cells the pool keeps free for reuse (held from the kernel, used by nothing). */
+export function pooledBlockCells() { return freeTotal; }
+/** The views under a discarded program's `root` that still hold a slot block:
+ *  each is retired as its teardown would have (freeCells). Returns how many
+ *  there were, which a correct teardown makes zero. */
+export function sweepBlocksUnder(root) {
+    const left = [];
+    for (const v of BLOCK_VIEW)
+        if (v !== null && v.$root === root)
+            left.push(v);
+    for (const v of left)
+        freeCells(v);
+    return left.length;
+}
 /** The constraint (if any) that owns this slot's value. */
 export function ownerOf(self, name) {
     return self.$owners?.[name] ?? null;

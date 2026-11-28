@@ -7,6 +7,7 @@
 // baseline) — so both backends place identical glyph geometry and differ
 // only in the rasterizer that inks it.
 import { phasesOn, phased } from "./phase-timer.js";
+import { counts, now as metricNow } from "./metric-sources.js";
 import { trackFamilies, faceGenerationNow } from "./face-table.js";
 import { familyOf } from "./font-value.js";
 import { featureFamily, featureTags } from "./font-features.js";
@@ -143,13 +144,18 @@ export function textWidth(text, font, letterSpacing = 0) {
     }
     return (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("text measure", () => textWidthLive(text, font, letterSpacing)) : textWidthLive(text, font, letterSpacing));
 }
+// The measuring functions count and time themselves (RuntimeMetrics' text.measures
+// and measureMs): they run only on a memo miss, so a hit pays nothing for it.
 function textWidthLive(text, font, letterSpacing) {
+    const t0 = metricNow();
+    counts.measures++;
     const m = measurer();
     m.font = font;
     const ls = m;
     ls.letterSpacing = `${letterSpacing}px`;
     const w = m.measureText(text).width;
     ls.letterSpacing = "0px"; // the measurer is shared — leave it neutral
+    counts.measureMs += metricNow() - t0;
     return w;
 }
 /** Font-wide ascent/descent (the font bounding box) — a property of the
@@ -173,9 +179,12 @@ export function fontMetrics(font) {
     return (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("text measure", () => fontMetricsLive(font)) : fontMetricsLive(font));
 }
 function fontMetricsLive(font) {
+    const t0 = metricNow();
+    counts.measures++;
     const m = measurer();
     m.font = font;
     const t = m.measureText("");
+    counts.measureMs += metricNow() - t0;
     return { ascent: t.fontBoundingBoxAscent, descent: t.fontBoundingBoxDescent };
 }
 /** The CAP HEIGHT of `font` — the baseline-to-capital band the optical

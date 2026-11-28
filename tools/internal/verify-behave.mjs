@@ -1185,12 +1185,19 @@ bootHost(cfg);
       // profile.viewOf) with what each declares that costs to paint — a view that
       // moves every frame repaints the layer it sits in (Pagemap's drag ghost)
       let frameSession = null, frameEvents = [], frameDone = null, layerSeen = new Map();
+      let framesWithInvalidations = false;
       // One Chrome trace at a time: a second Tracing.start answers only with a
       // protocol error. declare-profile --scenario already profiles the whole
       // script from boot, so a drive.profile (or traceInput) inside it is the
       // nested case, refused here in the script's own terms.
       const nestedTrace = (what) => new VerifyAssertion(`${what} inside a profile that is already recording — declare-profile --scenario profiles the whole script from boot, so drop ${what} from the script (its report covers what it would have), or run the script with declare-verify --assert to profile just that part`);
-      const startFrames = async () => {
+      // `invalidations`: Chrome's record of every style invalidation, with its
+      // stack — what names the views that changed while a layer repainted. It is
+      // costly enough to change what it measures (the calendar's view changes:
+      // 5 slow frames without it, 70 with it, read by RuntimeMetrics), so it is
+      // recorded only when asked for, and the frames then say so.
+      const startFrames = async ({ invalidations = false } = {}) => {
+        framesWithInvalidations = invalidations;
         if (frameSession !== null) throw nestedTrace("drive.profile");
         frameSession = await page.target().createCDPSession();
         frameEvents = []; layerSeen = new Map();
@@ -1202,13 +1209,15 @@ bootHost(cfg);
         await frameSession.send("DOM.enable").catch(() => {});
         await frameSession.send("DOM.getDocument", { depth: -1 }).catch(() => {});
         await frameSession.send("LayerTree.enable").catch(() => {});
-        await frameSession.send("Tracing.start", { traceConfig: { includedCategories: ["cc", "benchmark", "viz", "toplevel", "blink.user_timing", "devtools.timeline", "disabled-by-default-devtools.timeline.frame", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.invalidationTracking", "gpu"] }, transferMode: "ReportEvents" });
+        await frameSession.send("Tracing.start", { traceConfig: { includedCategories: ["cc", "benchmark", "viz", "toplevel", "blink.user_timing", "devtools.timeline", "disabled-by-default-devtools.timeline.frame", "disabled-by-default-devtools.timeline",
+          ...(invalidations ? ["disabled-by-default-devtools.timeline.invalidationTracking"] : []), "gpu"] }, transferMode: "ReportEvents" });
       };
       const stopFrames = async () => {
         if (frameSession === null) return null;
         await frameSession.send("Tracing.end"); await frameDone;
         const s = frameSession;
         const frames = analyzeFrames(frameEvents);
+        if (frames !== null) frames.withInvalidations = framesWithInvalidations;
         // the layers as they stand now: a reload since the start (profileFromBoot)
         // made new ones, which the earlier snapshot does not know
         await s.send("LayerTree.disable").catch(() => {});
@@ -1240,7 +1249,11 @@ bootHost(cfg);
       // the trace's frames, then the drawings measured alone on the GPU, then the report
       const finishProfile = async (drawings) => {
         const frames = await stopFrames();
-        const r = await page.evaluate((d) => { const p = window.__declare.profile; if (d) p.measureDrawings(); const report = p.report(); return { report, text: p.text(report) }; }, drawings);
+        // the browser's work for each turn's frames goes onto the turn before the text is told
+        const r = await page.evaluate((d, byTurn) => {
+          const p = window.__declare.profile; if (d) p.measureDrawings(); const report = p.report({ browserByTurn: byTurn });
+          return { report, text: p.text(report) };
+        }, drawings, frames?.byTurn ?? {});
         return { ...r, frames, text: r.text + (frames !== null ? "\n\n" + framesText(frames) : "") };
       };
       const drive = {
@@ -1266,10 +1279,10 @@ bootHost(cfg);
          *  first layout, first data — is recorded; `itemize` keeps every rule in
          *  JavaScript, so the kernel's native arithmetic is named too (slower);
          *  `why` records which writes opened each turn. */
-        async profileFromBoot({ itemize = false, why = true } = {}) {
+        async profileFromBoot({ itemize = false, why = true, invalidations = false } = {}) {
           step(`profile from boot${itemize ? " (itemized)" : ""}`);
           await page.evaluateOnNewDocument((it, w) => { globalThis.__declareProfileAtBoot = true; globalThis.__declareProfileMark = true; globalThis.__declareProfileFrames = false; if (it) globalThis.__declareProfileItemize = true; if (w) globalThis.__declareProfileWhy = true; }, itemize, why);
-          await startFrames();
+          await startFrames({ invalidations });
           await arrive(() => page.reload({ waitUntil: "load", timeout: 30000 }));
         },
         /** The profile recorded so far (after profileFromBoot), and stop. */
@@ -2635,7 +2648,7 @@ const RENAMED = {
 };
 export function analyzeFrames(events) {
   const sorted = [...events].sort((a, b) => a.ts - b.ts);
-  const marks = sorted.filter((e) => e.name === "declare settle");
+  const marks = sorted.filter((e) => typeof e.name === "string" && e.name.startsWith("declare settle"));
   const reporters = sorted.filter((e) => e.name === "PipelineReporter" && e.ph === "b");
   // the page's own compositor: where Declare marked its settles, else where the
   // main thread did frame work
@@ -2681,8 +2694,9 @@ export function analyzeFrames(events) {
   busy.gpu = merged(busy.gpu); busy.viz = merged(busy.viz);
   const overlap = (list, a, b) => list.reduce((n, [s, t]) => n + Math.max(0, Math.min(b, t) - Math.max(a, s)), 0);
   // Declare's settles, as spans
+  // (each named by its turn when the profiler marked it: `declare settle #12`)
   const spans = [], m0 = new Map();
-  for (const e of marks) { if (e.pid !== pid) continue; const id = e.id2?.local ?? e.id ?? "x"; if (e.ph === "b") m0.set(id, e.ts); else if (e.ph === "e" && m0.has(id)) { spans.push([m0.get(id), e.ts]); m0.delete(id); } }
+  for (const e of marks) { if (e.pid !== pid) continue; const id = e.id2?.local ?? e.id ?? "x"; if (e.ph === "b") m0.set(id, e.ts); else if (e.ph === "e" && m0.has(id)) { const n = Number(/#(\d+)$/.exec(e.name)?.[1] ?? NaN); spans.push([m0.get(id), e.ts, Number.isNaN(n) ? null : n]); m0.delete(id); } }
   const within = (a, b) => spans.reduce((n, [s, t]) => n + Math.max(0, Math.min(b, t) - Math.max(a, s)), 0);
   // a breakdown field Chrome could not measure arrives as an unsigned −1: not a time
   const us = (v) => (typeof v === "number" && v >= 0 && v < 1e10 ? v : 0) / 1000;
@@ -2706,6 +2720,8 @@ export function analyzeFrames(events) {
       gpu: us(f.st.StartDrawToSwapStart),
       swap: us((f.st.BufferAvailableToBufferReady ?? 0) + (f.st.BufferReadyToLatch ?? 0)),
       // after submission, how much of the wait the GPU process and the display compositor were working
+      // the turns whose settles ran inside it, with their time there: its browser work is theirs
+      turns: spans.filter(([s, t2, n]) => n !== null && Math.min(f.submit ?? f.end, t2) > Math.max(f.start, s)).map(([s, t2, n]) => ({ n, us: Math.min(f.submit ?? f.end, t2) - Math.max(f.start, s) })),
       gpuBusy: presented && f.submit !== undefined ? us(overlap(busy.gpu, f.submit, f.presentedAt)) : 0,
       vizBusy: presented && f.submit !== undefined ? us(overlap(busy.viz, f.submit, f.presentedAt)) : 0,
     };
@@ -2741,7 +2757,25 @@ export function analyzeFrames(events) {
     submitMedian: pct(made.map((f) => f.toSubmit), 0.5),
     everyMedian: pct(gaps, 0.5), everyP95: pct(gaps, 0.95),
     declareMs: made.reduce((n, f) => n + f.declare, 0),
+    byTurn: browserByTurn(out),
     slowest: [...shown].sort((a, b) => b.total - a.total).slice(0, 5) };
+}
+/** Each turn's share of the browser's work for the frames it fed — style, layout,
+ *  paint, and committing and rastering — a frame fed by several turns shared by
+ *  their time in it. `{ [turn]: { ms, style, layout, paint, raster } }`. */
+function browserByTurn(frames) {
+  const by = {};
+  for (const f of frames) {
+    const fed = f.turns ?? [];
+    const all = fed.reduce((n, t) => n + t.us, 0);
+    if (all <= 0) continue;
+    for (const t of fed) {
+      const k = t.us / all, b = by[t.n] ?? (by[t.n] = { ms: 0, style: 0, layout: 0, paint: 0, raster: 0 });
+      b.style += f.style * k; b.layout += f.layout * k; b.paint += f.paint * k; b.raster += f.commitRaster * k;
+      b.ms += (f.style + f.layout + f.paint + f.commitRaster) * k;
+    }
+  }
+  return by;
 }
 /** Which layers the browser re-rasterized (its raster tasks, by layer), and which
  *  views changed in the page meanwhile (its style invalidations, by element), each
@@ -2797,7 +2831,8 @@ export function paintingText(p) {
 const ms1 = (n) => n.toFixed(1);
 export function framesText(f) {
   if (f.withPage === 0) return `frames: ${f.frames} drawn, none with work from the page while profiling`;
-  const out = [`frames (Chrome's trace): ${f.withPage} with work from the page, ${f.presented} of them reached the screen${f.dropped > 0 ? `, ${f.dropped} dropped` : ""} · the display refreshes every ${ms1(f.display)} ms`,
+  const out = [`frames (Chrome's trace): ${f.withPage} with work from the page, ${f.presented} of them reached the screen${f.dropped > 0 ? `, ${f.dropped} dropped` : ""} · the display refreshes every ${ms1(f.display)} ms`
+    + (f.withInvalidations ? "\n  recorded with --invalidations: tracking them slows the page, so these frames are slower than the program's own" : ""),
     `  time to display, from a frame's start to its presentation: median ${ms1(f.median)} ms · p95 ${ms1(f.p95)} · worst ${ms1(f.worst)} (the page's part, to submission: median ${ms1(f.submitMedian)})${f.idle > 0 ? ` — ${f.idle} frame${f.idle === 1 ? "" : "s"} that waited on nothing of the page's left out` : ""}`,
     `  a new picture reached the screen every: median ${ms1(f.everyMedian)} ms · p95 ${ms1(f.everyP95)}`];
   for (const x of f.slowest) {

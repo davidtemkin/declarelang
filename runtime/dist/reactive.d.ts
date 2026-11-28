@@ -16,6 +16,8 @@ export declare const S: {
  *  kernel drains the ring before it runs anything; outside a settle we arm
  *  the microtask ourselves, exactly as a kernel write would have. */
 export declare function touchCell(cell: number): void;
+/** Every live rule, for the walks that ask whose each is (a report, the sweep). */
+export declare function eachRule(f: (c: Constraint) => void): void;
 export declare function setOwnershipCheck(check: (c: Constraint, cell: number) => boolean): void;
 export declare function constraintOfRule(id: number): Constraint | null;
 export interface TraceHook {
@@ -57,6 +59,7 @@ export declare function noteEffect(): void;
  *  settle its writes open can say what opened it. `node` is whose code it is,
  *  so a reader sharing the runtime with the subject can keep the subject's. */
 export declare function noteOrigin(label: string, node?: object | null): void;
+export declare function setOriginHook(h: ((label: string) => void) | null): void;
 /** Is a settle running now (a rule body, a step, a change handler)? */
 export declare function isSettling(): boolean;
 export declare function loadJsKernel(): Promise<void>;

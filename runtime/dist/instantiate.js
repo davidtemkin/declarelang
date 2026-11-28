@@ -79,7 +79,7 @@ import { setStyleBundles, bundleRecord } from "./style-bundles.js";
 import { THEME_PRESETS } from "./themes.js";
 import { compileBody, compileExpr, withScriptScope, evalScript, bodyLabel } from "./expr.js";
 import { coerce, coerceToken, isPercent, isAlign, nullablePrimitive } from "./value.js";
-import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf } from "./attributes.js";
+import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf, freeCells } from "./attributes.js";
 import { contractGaps, contractMessage } from "./a11y-roles.js";
 import { bindConstraint, bindDeclDefault, provideBind, bindPercent, bindAlign, percentRule, alignRule, bindData, bindDatapath, bindCursor, isTransformSlot } from "./bind.js";
 import { Replicator } from "./replicate.js";
@@ -92,7 +92,7 @@ import { validateDoc } from "./data-schema.js";
 import { resolveShapes, shapeNames } from "./shape-resolve.js";
 import { trackedView, unwrapValue, inDataset } from "./data.js";
 import { TAGS, LAYOUTS, LAYOUT_BASES, DATA, ANIMATORS, ANIMATOR_GROUPS, SOURCES, STATES } from "./registry.js";
-import { declareName } from "./declare-name.js";
+import { declareName, noteClassSource } from "./declare-name.js";
 /** A SOURCE node — duck-typed on the lifecycle hook rather than imported by
  *  class, so instantiate keeps no static edge to the individual services (which
  *  is what lets an app that never listens drop them entirely). */
@@ -678,7 +678,10 @@ function buildThemeMap(themes) {
  *  one runtime-context guard: a declared name may not collide with a runtime
  *  built-in (`parent`, `attach`, …) — probed on a throwaway base instance,
  *  the same fact checkMethod leaves to the runtime (Views construct free of
- *  side effects, so the probe is safe and the ctor is built exactly once). */
+ *  side effects, so the probe is safe and the ctor is built exactly once).
+ *  The probe is thrown away once its names are read, and its slot block with
+ *  it: an App's constructor takes one, which was otherwise held for the page's
+ *  life, once per program built. */
 function synthesize(
 // A View OR a Layout base (both are Nodes with reactive attributes): the body
 // only reads member names off a probe and installs attributes, so it is base-
@@ -703,6 +706,7 @@ isShapeType = () => false) {
     // from a minified one, so every user class read back as its base ("View")
     // instead of `Shot`, `Ev`, `DockIcon` — the names introspection documents.
     Object.defineProperty(cls, "name", { value: name, configurable: false });
+    noteClassSource(cls, body.pos);
     // A CLASS's accessibility facts are what the class IS to assistive
     // technology, read by the semantic tree and its platform hosts — and written
     // by nothing. So they are the class's own defaults: a word or a literal
@@ -717,11 +721,13 @@ isShapeType = () => false) {
         defineAttributes(cls, a11y);
     if (body.decls.length > 0) {
         const probe = new B();
+        const builtIn = new Set(body.decls.map((d) => d.name).filter((n) => n in probe));
+        freeCells(probe);
         const specs = a11y !== null ? { ...a11y } : {};
         const declRecords = {};
         const defs = defaults();
         for (const d of body.decls) {
-            if (d.name in probe) {
+            if (builtIn.has(d.name)) {
                 throw new DeclareError(`${name}.${d.name}: '${d.name}' is a built-in member of the runtime ${base.name} — choose another name`, d.pos);
             }
             // A `{ }` default becomes the slot's live rank-1 fallback (the ruled

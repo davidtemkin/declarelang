@@ -39,6 +39,7 @@ theme ThemeDefaults [
     focusRingInnerWidth = 0,
     focusRingWidth = 3,
     focusSights = false,
+    gaugeTrackFill = null,
     gridCellCornerRadius = 3,
     gridFontSize = 13,
     gridHeaderFontSize = 12,

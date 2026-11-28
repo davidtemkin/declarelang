@@ -247,6 +247,17 @@ export declare function disown(self: object, name: string): void;
 /** Return a retiring node's kernel cells (view.ts teardown): a freed cell
  *  drops its subscribers, so nothing can ever wake work for a dead view. */
 export declare function freeCells(self: object): void;
+/** The cells view slot blocks hold: every live block's, or those of the views in
+ *  the tree under `root` (a program's, memory.md; RuntimeMetrics). */
+export declare function blockCellsOf(root?: object): number;
+/** Every instance holding a slot block now (a report's walk: memory.md). */
+export declare function eachBlockHolder(f: (holder: object) => void): void;
+/** The cells the pool keeps free for reuse (held from the kernel, used by nothing). */
+export declare function pooledBlockCells(): number;
+/** The views under a discarded program's `root` that still hold a slot block:
+ *  each is retired as its teardown would have (freeCells). Returns how many
+ *  there were, which a correct teardown makes zero. */
+export declare function sweepBlocksUnder(root: object): number;
 /** The constraint (if any) that owns this slot's value. */
 export declare function ownerOf(self: object, name: string): Constraint | null;
 export interface DeclRecord {

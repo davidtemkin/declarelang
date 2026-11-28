@@ -15,12 +15,12 @@ script {
         "Form", "Gauge", "HTMLText", "Icon", "IconHost", "Image", "KeyListener", "Layout",
         "LightbulbIcon", "Markdown", "Menu", "MenuBar", "MinusIcon", "MonthCalendar", "MonthCalendarArrow", "MonthCalendarDay",
         "MoonIcon", "NativeText", "Node", "OverlayStrata", "PlusIcon", "Popover", "ProgressBar", "Radio",
-        "RadioGroup", "RangeSlider", "RangeThumb", "ResponsiveLayout", "SearchField", "Segmented", "SegmentedItem", "SendHold",
-        "Sheet", "Shortcuts", "ShortcutsPanel", "ShortcutsPanelHead", "ShortcutsPanelLine", "ShortcutsPanelRow", "SimpleLayout", "Slider",
-        "Socket", "Spacer", "Splitter", "Spring", "State", "Stepper", "SunIcon", "Switch",
-        "TabBar", "TabBarTab", "Table", "TableRow", "Text", "TextInput", "TextLabel", "TextLargeIcon",
-        "TextMediumIcon", "TextSizeIcon", "TextSizeSwitch", "TextSmallIcon", "Time", "Toast", "ToolButton", "Toolbar",
-        "ToolbarDivider", "Tooltip", "Tree", "TreeRow", "TweenLayout", "ValueControl", "Video", "View",
-        "Window", "WrappingLayout"
+        "RadioGroup", "RangeSlider", "RangeThumb", "ResponsiveLayout", "RuntimeMetrics", "SearchField", "Segmented", "SegmentedItem",
+        "SendHold", "Sheet", "Shortcuts", "ShortcutsPanel", "ShortcutsPanelHead", "ShortcutsPanelLine", "ShortcutsPanelRow", "SimpleLayout",
+        "Slider", "Socket", "Spacer", "Splitter", "Spring", "State", "Stepper", "SunIcon",
+        "Switch", "TabBar", "TabBarTab", "Table", "TableRow", "Text", "TextInput", "TextLabel",
+        "TextLargeIcon", "TextMediumIcon", "TextSizeIcon", "TextSizeSwitch", "TextSmallIcon", "Time", "Toast", "ToolButton",
+        "Toolbar", "ToolbarDivider", "Tooltip", "Tree", "TreeRow", "TweenLayout", "ValueControl", "Video",
+        "View", "Window", "WrappingLayout"
         ]
     }

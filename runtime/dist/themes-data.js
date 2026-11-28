@@ -136,6 +136,7 @@ export const ThemeDefaults = /* @__PURE__ */ Object.freeze({
     focusRingInnerWidth: 0,
     focusRingWidth: 3,
     focusSights: false,
+    gaugeTrackFill: null,
     gridCellCornerRadius: 3,
     gridFontSize: 13,
     gridHeaderFontSize: 12,
@@ -399,6 +400,7 @@ export const SanFrancisco = /* @__PURE__ */ Object.freeze({
     scrimOpacity: 0.32,
     error: 0xC23528,
     segmentedSelectedFill: 0xFFFFFF,
+    gaugeTrackFill: 0x18E99A640,
 });
 export const SanFranciscoDark = /* @__PURE__ */ Object.freeze({
     background: 0x0F1620,
@@ -427,6 +429,7 @@ export const SanFranciscoDark = /* @__PURE__ */ Object.freeze({
     scrimOpacity: 0.5,
     error: 0xFF7A6E,
     segmentedSelectedFill: 0x34465A,
+    gaugeTrackFill: 0x223040,
 });
 export const THEME_RECORDS = /* @__PURE__ */ Object.freeze({
     Cupertino,

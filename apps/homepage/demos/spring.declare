@@ -1,6 +1,3 @@
-// A ball that moves between two places on a Spring: it says where
-// the ball belongs, and finds the way there.
-
 App [
 
     lane: View [ x = center, y = center, width = 80%, height = 60,

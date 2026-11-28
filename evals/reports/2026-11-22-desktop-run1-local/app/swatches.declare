@@ -1,0 +1,408 @@
+/*
+# Swatches
+
+A browser of the CSS named colors — the list of all 148, a page for each, and a
+page for a name it does not know. It is a program of its own, built on its own:
+Declare Desktop runs it in a window through an `AppIsland`, and it runs just as
+well alone at its own address.
+
+What crosses the window's edge, and nothing else:
+
+- **Down**, read with `hostProvided`: `dark` (the desktop's appearance), `base`
+  (the home address it is served from, shown in the list's footer), and `hosted`
+  (the desktop's own hold-⌘ panel stands in for this program's).
+- **Up**: its name (`appName`), which titles the window, and its `location`, which
+  the window keeps a trail of for ‹ and ›. The island carries both, and the scroll
+  positions a page is left at, with nothing named here.
+- **Out**: its links that leave it — `openURL` and `openWindow` — which the desktop
+  decides the meaning of.
+
+Where things are:
+
+- **The colors** — `NamedColors`, a dataset class: the 148 records, written into the
+  program, and what is true of a color whoever is looking (its RGB, its HSL, its
+  nearest neighbours).
+- **Where the person is** — on the App: `location` ("" is the list, a color's name
+  is its page), the filter text and the sort order, which outlive a page.
+- **The page** — one record derived from `location`, its identity the location, so
+  every move builds a fresh page that starts at its top (or where the window hands
+  back a place).
+*/
+
+schema Swatch [ id: string, hex: string ]
+schema Page [ id: string, kind: "list" | "color" | "missing" ]
+schema Pages [ pages[]: Page ]
+schema Shown [ rows[]: Swatch ]
+
+// ── The colors ──────────────────────────────────────────────────────────────
+
+class NamedColors extends Dataset [ schema = [ colors[]: Swatch ],
+    contents = { { colors: CSS_COLORS.map((c) => ({ id: c[0], hex: c[1] })) } },
+
+    all() -> Swatch[] { return this.value?.colors ?? [] },
+    byName(name: string) -> Swatch? { return this.all().find((c) => c.id == name) ?? null },
+
+    rgbOf(hex: string) -> number[] {
+        const n = parseInt(hex.slice(1), 16)
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+        },
+    hslOf(hex: string) -> number[] { return toHsl(this.rgbOf(hex)) },
+
+    // chromatic colors by hue, then lightness, then name; the greys after them,
+    // lightest first
+
+    byHue(list: Swatch[]) -> Swatch[] {
+        return [...list].sort((a, b) => {
+            const p = this.hslOf(a.hex), q = this.hslOf(b.hex)
+            const ga = p[1] == 0, gb = q[1] == 0
+            if (ga != gb) return ga ? 1 : -1
+            if (ga) return q[2] - p[2] || a.id.localeCompare(b.id)
+            return p[0] - q[0] || p[2] - q[2] || a.id.localeCompare(b.id)
+            })
+        },
+
+    // the six nearest by straight-line distance in RGB, leaving out this color
+    // and any of the same value (aqua and cyan are one color under two names)
+
+    nearest(name: string) -> Swatch[] {
+        const me = this.byName(name)
+        if (me == null) return []
+        const a = this.rgbOf(me.hex)
+        return this.all().filter((c) => c.hex != me.hex)
+            .map((c) => ({ c: c, d: rgbDistance(a, this.rgbOf(c.hex)) }))
+            .sort((p, q) => p.d - q.d || p.c.id.localeCompare(q.c.id))
+            .slice(0, 6).map((p) => p.c)
+        }
+    ]
+
+
+// ── The look ────────────────────────────────────────────────────────────────
+
+theme SwatchesLight [ surface = #FFFFFF, text = #1D1D1F, textMuted = #6E6E73, rule = #E5E5EA,
+    link = #007AFF, rowHover = #F2F2F7, accent = #007AFF, line = #E5E5EA
+    ]
+
+
+theme SwatchesDark [ surface = #232326, text = #F2F2F7, textMuted = #98989D, rule = #3A3A3C,
+    link = #0A84FF, rowHover = #2C2C2E, accent = #0A84FF, line = #3A3A3C
+    ]
+
+
+// A link inside the program: words in the link color, a hand over them, and a
+// Control, so the keyboard reaches it too.
+
+class TextLink extends Control [ height = 22, cursor = "pointer",
+    label: string = "",
+    size: number = 13,
+    TextLabel [ y = center, fontSize = { classroot.size }, textColor = { provided("theme").link },
+        underline = { classroot.hovered }, text = { classroot.label } ]
+    ]
+
+
+// A color's chip, bordered so white stays visible on white and black on black.
+
+class Chip [ cornerRadius = 4,
+    hex: string = "#000000",
+    fill = { Color.from(this.hex) },
+    stroke = { Stroke(1, provided("theme").rule) }
+    ]
+
+
+// ── The pages ───────────────────────────────────────────────────────────────
+
+class PageView [ width = 100%, height = 100% ]
+
+// The list: one row per color that passes the filter, in the chosen order.
+// The rows are one Tab stop; the arrows move among them.
+
+class ColorRow extends Control [ width = 100%, height = 32, cursor = "pointer",
+    accessibilityLabel = :id,
+    fill = { hovered ? provided("theme").rowHover : null },
+    stroke = { [null, null, Stroke(1, provided("theme").rule), null] },
+    press() { app.go(:id) },
+    Chip [ x = 16, y = center, width = 20, height = 20, hex = :hex ],
+    TextLabel [ x = 48, y = center, fontSize = 14, text = :id ],
+    TextLabel [ x = { parent.width - this.width - 16 }, y = center, fontSize = 12,
+        fontFamily = { app.mono }, textColor = { provided("theme").textMuted }, text = :hex ]
+    ]
+
+
+class ListPage extends PageView [
+    scroller: View [ width = 100%, height = 100%, scrolls = y,
+        col: View [ width = 100%, padding = [0, 0, 16, 0],
+            layout: SimpleLayout [ axis = y ],
+            rows: View [ width = 100%, focusScope = stop, accessibilityRole = list, accessibilityLabel = "Colors",
+                datapath = { app.shown.value },
+                layout: SimpleLayout [ axis = y ],
+                ColorRow [ datapath = :rows[] ]
+                ],
+            none: View [ width = 100%, height = 80, visible = { app.shownCount == 0 },
+                TextLabel [ x = center, y = center, fontSize = 13, textColor = { provided("theme").textMuted },
+                    text = { "No colors match “" + app.filter + "”." } ]
+                ],
+            footer: View [ width = 100%, height = 36, padding = [0, 16, 0, 16],
+                TextLabel [ y = center, fontSize = 12, textColor = { provided("theme").textMuted },
+                    text = { app.shownCount + " colors · served from " + (app.base == "" ? "—" : app.base) } ]
+                ]
+            ]
+        ]
+    ]
+
+
+class ValueRow [ height = 24,
+    label: string = "",
+    value: string = "",
+    layout: SimpleLayout [ axis = x ],
+    TextLabel [ y = center, width = 56, fontSize = 13, textColor = { provided("theme").textMuted }, text = { classroot.label } ],
+    TextLabel [ y = center, fontSize = 13, fontFamily = { app.mono }, text = { classroot.value } ]
+    ]
+
+
+class Heading extends Text [ fontSize = 13, fontWeight = semibold, accessibilityRole = heading,
+    textColor = { provided("theme").textMuted }
+    ]
+
+
+class NearRow [ height = 28,
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    Chip [ width = 16, height = 16, hex = :hex ],
+    TextLink [ label = :id,
+        press() { app.go(:id) }
+        ]
+    ]
+
+
+class ColorPage extends PageView [
+    name: string = { :id ?? "" },
+    hex: string = { app.colors.byName(classroot.name)?.hex ?? "#000000" },
+    rgb: number[] = { app.colors.rgbOf(classroot.hex) },
+    hsl: number[] = { app.colors.hslOf(classroot.hex) },
+    near: Dataset [ schema = Shown, contents = { { rows: app.colors.nearest(classroot.name) } } ],
+
+    scroller: View [ width = 100%, height = 100%, scrolls = y,
+        col: View [ width = 100%, padding = 24,
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+            Chip [ width = 100%, height = 160, cornerRadius = 12, hex = { classroot.hex } ],
+            Text [ padding = [8, 0, 4, 0], fontSize = 24, fontWeight = semibold, accessibilityRole = heading,
+                text = { classroot.name } ],
+            values: View [ layout: SimpleLayout [ axis = y ],
+                ValueRow [ label = "HEX", value = { classroot.hex } ],
+                ValueRow [ label = "RGB", value = { classroot.rgb.join(", ") } ],
+                ValueRow [ label = "HSL", value = { classroot.hsl[0] + "°, " + classroot.hsl[1] + "%, " + classroot.hsl[2] + "%" } ]
+                ],
+            Heading [ padding = [16, 0, 2, 0], text = "Nearest colors" ],
+            nearList: View [ datapath = { classroot.near.value },
+                layout: SimpleLayout [ axis = y ],
+                NearRow [ datapath = :rows[] ]
+                ],
+            Heading [ padding = [16, 0, 2, 0], text = "Elsewhere" ],
+            elsewhere: View [ layout: SimpleLayout [ axis = y, spacing = 4 ],
+                TextLink [ label = "Look it up on MDN",
+                    press() { app.openURL("https://developer.mozilla.org/en-US/docs/Web/CSS/named-color") }
+                    ],
+                TextLink [ label = "Open in a separate window",
+                    press() { app.openWindow(app.addressOf("extra/palette") + "#" + classroot.name) }
+                    ],
+                TextLink [ label = "Show in Swatches",
+                    press() { app.openWindow(app.addressOf("swatches") + "#" + classroot.name) }
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+
+class MissingPage extends PageView [
+    col: View [ x = 24, y = 24, width = { parent.width - 48 },
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        Text [ width = 100%, fontSize = 15, text = { "No color named “" + app.location + "”." } ],
+        TextLink [ label = "‹ All Colors",
+            press() { app.go("") }
+            ]
+        ]
+    ]
+
+
+// ── The app ─────────────────────────────────────────────────────────────────
+
+defaultFlags [ devices = desktop ]
+
+App [ appName = { app.page == "color" ? app.location : "Swatches" },
+    location = "",
+    fontFamily = ["-apple-system", "system-ui", "sans-serif"],
+    mono: array = { ["ui-monospace", "SF Mono", "Menlo", "monospace"] },
+
+    // what the window provides, with what a standalone run reads instead
+
+    dark: boolean = { app.hostProvided("dark", app.systemDark) },
+    hosted: boolean = { app.hostProvided("hosted", false) },
+    base: string = { app.hostProvided("base", "") },
+    theme = { app.dark ? ({ ...CupertinoDark, ...SwatchesDark }) : ({ ...Cupertino, ...SwatchesLight }) },
+    fill = { provided("theme").surface },
+    textColor = { provided("theme").text },
+
+    colors: NamedColors [ ],
+
+    // ── where the person is
+
+    filter: string = "",
+    sortBy: "name" | "hue" = "name",
+    page: "list" | "color" | "missing" = { app.location == "" ? "list" : app.colors.byName(app.location) != null ? "color" : "missing" },
+    go(name: string) { app.location = name },
+
+    // a sibling program's address, as one written beside this one names it
+    // (this program also runs as extra/palette, one folder down)
+
+    addressOf(program: string) -> string { return program + ".declare" },
+
+    matches(c: Swatch) -> boolean {
+        const q = app.filter.trim().toLowerCase()
+        return q == "" || c.id.includes(q) || c.hex.includes(q)
+        },
+    shown: Dataset [ schema = Shown, contents = { { rows: app.ordered() } } ],
+    ordered() -> Swatch[] {
+        const list = app.colors.all().filter((c) => app.matches(c))
+        return app.sortBy == "hue" ? app.colors.byHue(list) : list
+        },
+    shownCount: number = { app.shown.value?.rows.length ?? 0 },
+
+    // one page record, its identity the location: a move builds a fresh page
+
+    pages: Dataset [ schema = Pages, contents = { { pages: [({ id: app.location, kind: app.page })] } } ],
+
+    // ── keys: ⌘F goes to the filter from anywhere in the program
+
+    keys: Shortcuts [ title = "Swatches",
+        items = { [ ({ id: "filter", key: "Ctrl+F", label: "Filter Colors" }) ] },
+        picked(id: string) { app.focusFilter() }
+        ],
+    focusFilter() {
+        app.location = ""
+        afterSettle(() => {
+            const f = app.bar.filterField
+            Focus.focus(f)
+            f.select("all")
+            })
+        },
+
+    sortMenu: Menu [
+        items = { [ ({ id: "name", label: "Name", group: "sort", checked: app.sortBy == "name" }),
+                    ({ id: "hue", label: "Hue", group: "sort", checked: app.sortBy == "hue" }) ] },
+        picked(id: string) { app.sortBy = id == "hue" ? "hue" : "name" },
+
+        // directly below the button, 4 apart, its right edge on the button's
+
+        openUnder(v: View) {
+            this.showFor(v)
+            const p = this.toLayer(v, v.width - this.width, v.height + 4)
+            this.place(p.x, p.y)
+            }
+        ],
+
+    layout: SimpleLayout [ axis = y ],
+
+    bar: View [ width = 100%, height = 40, padding = [0, 12, 0, 12],
+        stroke = { [null, null, Stroke(1, provided("theme").rule), null] },
+        filterField: TextInput [ visible = { app.page == "list" }, y = center, width = 200, height = 26,
+            cornerRadius = 13, padding = [0, 10, 0, 10], fontSize = 13, placeholder = "Filter",
+            accessibilityLabel = "Filter colors",
+            fill = { provided("theme").surface },
+            stroke = { Stroke(1, this.focused ? provided("theme").accent : provided("theme").rule) },
+            value = { app.filter },
+            commit(v: string) { app.filter = v },
+            keyBindings = { [ ({ key: "Escape", command: "clear" }) ] },
+            clear() -> boolean {
+                if (app.filter == "") return false
+                app.filter = ""
+                return true
+                }
+            ],
+        sort: Control [ visible = { app.page == "list" }, x = end, y = center, height = 26, padding = [0, 10, 0, 10],
+            cornerRadius = 6, stroke = { Stroke(1, provided("theme").rule) },
+            fill = { pressed ? provided("theme").rowHover : null },
+            accessibilityLabel = { "Sort: " + (app.sortBy == "hue" ? "Hue" : "Name") },
+            press() { app.sortMenu.openUnder(this) },
+            TextLabel [ y = center, fontSize = 13, text = { "Sort: " + (app.sortBy == "hue" ? "Hue" : "Name") + " ▾" } ]
+            ],
+        back: TextLink [ visible = { app.page != "list" }, y = center, label = "‹ All Colors",
+            press() { app.go("") }
+            ]
+        ],
+
+    // when a move takes away the view that had focus (a row, a link), focus
+    // stays in the program, on the page, so its keys still answer
+
+    restoresFocusTo = { app.body },
+
+    // in a desktop window, the desktop's hold-⌘ panel lists these keys first; one
+    // panel is enough
+
+    ShortcutsPanel [ active = { !app.hosted } ],
+
+    body: View [ width = 100%, flexes = true, clip = true, datapath = { app.pages.value },
+        focusable = quiet, accessibilityRole = main, accessibilityLabel = "Swatches",
+        PageView [ datapath = :pages[],
+            classFor = { :kind == "list" ? ListPage : :kind == "color" ? ColorPage : MissingPage } ]
+        ]
+    ]
+
+
+// ── The 148 named colors (CSS Color Module Level 4), and two functions of them ──
+
+script {
+    const CSS_COLORS: string[][] = [
+        ["aliceblue", "#f0f8ff"], ["antiquewhite", "#faebd7"], ["aqua", "#00ffff"], ["aquamarine", "#7fffd4"],
+        ["azure", "#f0ffff"], ["beige", "#f5f5dc"], ["bisque", "#ffe4c4"], ["black", "#000000"],
+        ["blanchedalmond", "#ffebcd"], ["blue", "#0000ff"], ["blueviolet", "#8a2be2"], ["brown", "#a52a2a"],
+        ["burlywood", "#deb887"], ["cadetblue", "#5f9ea0"], ["chartreuse", "#7fff00"], ["chocolate", "#d2691e"],
+        ["coral", "#ff7f50"], ["cornflowerblue", "#6495ed"], ["cornsilk", "#fff8dc"], ["crimson", "#dc143c"],
+        ["cyan", "#00ffff"], ["darkblue", "#00008b"], ["darkcyan", "#008b8b"], ["darkgoldenrod", "#b8860b"],
+        ["darkgray", "#a9a9a9"], ["darkgreen", "#006400"], ["darkgrey", "#a9a9a9"], ["darkkhaki", "#bdb76b"],
+        ["darkmagenta", "#8b008b"], ["darkolivegreen", "#556b2f"], ["darkorange", "#ff8c00"], ["darkorchid", "#9932cc"],
+        ["darkred", "#8b0000"], ["darksalmon", "#e9967a"], ["darkseagreen", "#8fbc8f"], ["darkslateblue", "#483d8b"],
+        ["darkslategray", "#2f4f4f"], ["darkslategrey", "#2f4f4f"], ["darkturquoise", "#00ced1"], ["darkviolet", "#9400d3"],
+        ["deeppink", "#ff1493"], ["deepskyblue", "#00bfff"], ["dimgray", "#696969"], ["dimgrey", "#696969"],
+        ["dodgerblue", "#1e90ff"], ["firebrick", "#b22222"], ["floralwhite", "#fffaf0"], ["forestgreen", "#228b22"],
+        ["fuchsia", "#ff00ff"], ["gainsboro", "#dcdcdc"], ["ghostwhite", "#f8f8ff"], ["gold", "#ffd700"],
+        ["goldenrod", "#daa520"], ["gray", "#808080"], ["green", "#008000"], ["greenyellow", "#adff2f"],
+        ["grey", "#808080"], ["honeydew", "#f0fff0"], ["hotpink", "#ff69b4"], ["indianred", "#cd5c5c"],
+        ["indigo", "#4b0082"], ["ivory", "#fffff0"], ["khaki", "#f0e68c"], ["lavender", "#e6e6fa"],
+        ["lavenderblush", "#fff0f5"], ["lawngreen", "#7cfc00"], ["lemonchiffon", "#fffacd"], ["lightblue", "#add8e6"],
+        ["lightcoral", "#f08080"], ["lightcyan", "#e0ffff"], ["lightgoldenrodyellow", "#fafad2"], ["lightgray", "#d3d3d3"],
+        ["lightgreen", "#90ee90"], ["lightgrey", "#d3d3d3"], ["lightpink", "#ffb6c1"], ["lightsalmon", "#ffa07a"],
+        ["lightseagreen", "#20b2aa"], ["lightskyblue", "#87cefa"], ["lightslategray", "#778899"], ["lightslategrey", "#778899"],
+        ["lightsteelblue", "#b0c4de"], ["lightyellow", "#ffffe0"], ["lime", "#00ff00"], ["limegreen", "#32cd32"],
+        ["linen", "#faf0e6"], ["magenta", "#ff00ff"], ["maroon", "#800000"], ["mediumaquamarine", "#66cdaa"],
+        ["mediumblue", "#0000cd"], ["mediumorchid", "#ba55d3"], ["mediumpurple", "#9370db"], ["mediumseagreen", "#3cb371"],
+        ["mediumslateblue", "#7b68ee"], ["mediumspringgreen", "#00fa9a"], ["mediumturquoise", "#48d1cc"], ["mediumvioletred", "#c71585"],
+        ["midnightblue", "#191970"], ["mintcream", "#f5fffa"], ["mistyrose", "#ffe4e1"], ["moccasin", "#ffe4b5"],
+        ["navajowhite", "#ffdead"], ["navy", "#000080"], ["oldlace", "#fdf5e6"], ["olive", "#808000"],
+        ["olivedrab", "#6b8e23"], ["orange", "#ffa500"], ["orangered", "#ff4500"], ["orchid", "#da70d6"],
+        ["palegoldenrod", "#eee8aa"], ["palegreen", "#98fb98"], ["paleturquoise", "#afeeee"], ["palevioletred", "#db7093"],
+        ["papayawhip", "#ffefd5"], ["peachpuff", "#ffdab9"], ["peru", "#cd853f"], ["pink", "#ffc0cb"],
+        ["plum", "#dda0dd"], ["powderblue", "#b0e0e6"], ["purple", "#800080"], ["rebeccapurple", "#663399"],
+        ["red", "#ff0000"], ["rosybrown", "#bc8f8f"], ["royalblue", "#4169e1"], ["saddlebrown", "#8b4513"],
+        ["salmon", "#fa8072"], ["sandybrown", "#f4a460"], ["seagreen", "#2e8b57"], ["seashell", "#fff5ee"],
+        ["sienna", "#a0522d"], ["silver", "#c0c0c0"], ["skyblue", "#87ceeb"], ["slateblue", "#6a5acd"],
+        ["slategray", "#708090"], ["slategrey", "#708090"], ["snow", "#fffafa"], ["springgreen", "#00ff7f"],
+        ["steelblue", "#4682b4"], ["tan", "#d2b48c"], ["teal", "#008080"], ["thistle", "#d8bfd8"],
+        ["tomato", "#ff6347"], ["turquoise", "#40e0d0"], ["violet", "#ee82ee"], ["wheat", "#f5deb3"],
+        ["white", "#ffffff"], ["whitesmoke", "#f5f5f5"], ["yellow", "#ffff00"], ["yellowgreen", "#9acd32"]
+    ]
+
+    // HSL as whole numbers: hue in degrees, saturation and lightness in percent
+    function toHsl(rgb: number[]): number[] {
+        const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255
+        const max = Math.max(r, g, b), min = Math.min(r, g, b)
+        const l = (max + min) / 2
+        if (max == min) return [0, 0, Math.round(l * 100)]
+        const d = max - min
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+        let h = max == r ? (g - b) / d + (g < b ? 6 : 0) : max == g ? (b - r) / d + 2 : (r - g) / d + 4
+        return [Math.round(h * 60) % 360, Math.round(s * 100), Math.round(l * 100)]
+    }
+
+    function rgbDistance(a: number[], b: number[]): number {
+        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    }
+    }

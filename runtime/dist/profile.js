@@ -63,7 +63,17 @@ const stack = [];
 let inner = 0;
 const enter = () => { stack.push(inner); inner = 0; };
 const leave = (ms) => { const self = Math.max(0, ms - inner); inner = (stack.length > 0 ? stack.pop() : 0) + ms; return self; };
+/** A rule's key, computed once per rule: its label and source never change, and
+ *  building it (the patterns below) on every run was most of what profiling cost
+ *  a frame. */
+const KEYS = new WeakMap();
 const ruleKey = (c) => {
+    let k = KEYS.get(c);
+    if (k === undefined)
+        KEYS.set(c, (k = ruleKeyOf(c)));
+    return k;
+};
+const ruleKeyOf = (c) => {
     // a runtime rule names its instance (`Button 'go' (accessibility)`): profile by class
     // …and a layout's per-child rules their index (`Glide[3].x`)
     // …and one the runtime keeps per view (`app.side.….Segmented (accessibility)`) its class
@@ -137,13 +147,14 @@ const HOOK = {
         if (open !== null)
             w.inRuns++;
         const { key, label, source, upkeep } = ruleKey(rule);
-        const s = w.rules.get(key) ?? { label, source, runs: 0, changed: 0, ms: 0, rule, pushes: rule.pushes, upkeep, owners: new Set() };
+        const s = w.rules.get(key) ?? { label, source, runs: 0, changed: 0, ms: 0, total: 0, rule, pushes: rule.pushes, upkeep, owners: new Set() };
         if (rule.owner !== null && s.owners.size < 64)
             s.owners.add(rule.owner);
         s.runs++;
         if (changed)
             s.changed++;
         s.ms += self;
+        s.total += ms;
         w.rules.set(key, s);
         if (open === null)
             w.lead += self;
@@ -151,9 +162,10 @@ const HOOK = {
     spent(kind, label, ms) {
         const w = work(), self = leave(ms);
         const k = `${kind}\u0000${label}`;
-        const a = w.acts.get(k) ?? { kind, label, n: 0, ms: 0 };
+        const a = w.acts.get(k) ?? { kind, label, n: 0, ms: 0, total: 0 };
         a.n++;
         a.ms += self;
+        a.total += ms;
         w.acts.set(k, a);
         if (open === null)
             w.lead += self;
@@ -196,9 +208,10 @@ const HOOK = {
         t.ms = performance.now() - settleAt;
         t.settleSelf = leave(t.ms);
         // the settle, as the browser's own trace sees it: what a frame spent in Declare
+        // …named by its turn, so the browser's work for the frame it fed is charged back to it
         if (marking) {
             try {
-                performance.measure("declare settle", "declare settle start");
+                performance.measure(`declare settle #${t.n}`, "declare settle start");
             }
             catch { /* no mark */ }
         }
@@ -306,11 +319,12 @@ export function stopProfile() {
 export function profiling() { return recording; }
 const ownersOf = new WeakMap();
 const merge = (into, s, k) => {
-    const r = into.get(k) ?? { label: s.label, source: s.source, runs: 0, changed: 0, unchanged: 0, ms: 0, turns: 0, pushes: s.pushes, upkeep: s.upkeep, views: 0, on: [] };
+    const r = into.get(k) ?? { label: s.label, source: s.source, runs: 0, changed: 0, unchanged: 0, ms: 0, total: 0, turns: 0, pushes: s.pushes, upkeep: s.upkeep, views: 0, on: [] };
     r.runs += s.runs;
     r.changed += s.changed;
     r.unchanged = r.runs - r.changed;
     r.ms += s.ms;
+    r.total += s.total;
     r.turns++;
     const o = ownersOf.get(r) ?? new Set();
     for (const x of s.owners)
@@ -365,7 +379,10 @@ const pct = (a, p) => { if (a.length === 0)
  *  costliest turns and where their time went, the drawings, the frames, and what
  *  still keeps the program from settling. `nameOf` names a node by its path;
  *  `root` (the bridge's) lets the report name inputs and outstanding waits. */
-export function profileReport(nameOf = className, root = null) {
+/** `browserByTurn`: the browser's work for each turn's frames, from a trace the
+ *  harness recorded (verify-behave browserByTurn) — charged to the turns, and
+ *  through them to the user code that opened them. */
+export function profileReport(nameOf = className, root = null, browserByTurn = {}) {
     const all = new Map();
     const reps = new Map();
     const ruleTurns = new Map();
@@ -389,15 +406,16 @@ export function profileReport(nameOf = className, root = null) {
             bump(discarded, c, n);
         for (const a of w.acts.values()) {
             if (a.kind === "handler") {
-                const h = handlers.get(a.label) ?? { label: a.label, n: 0, ms: 0 };
+                const h = handlers.get(a.label) ?? { label: a.label, n: 0, ms: 0, total: 0 };
                 h.n += a.n;
                 h.ms += a.ms;
+                h.total += a.total;
                 handlers.set(a.label, h);
                 continue;
             }
             // building is named by the program's tag; attaching and binding by the class
             const name = a.label;
-            const b = cost.get(name) ?? { cls: name, n: 0, ms: 0, build: 0, attach: 0, bind: 0 };
+            const b = cost.get(name) ?? { cls: name, n: 0, ms: 0, total: 0, build: 0, attach: 0, bind: 0 };
             if (a.kind === "build") {
                 b.build += a.ms;
                 b.n += a.n;
@@ -407,6 +425,7 @@ export function profileReport(nameOf = className, root = null) {
             else
                 b.bind += a.ms;
             b.ms += a.ms;
+            b.total += a.total;
             cost.set(name, b);
         }
     };
@@ -487,6 +506,19 @@ export function profileReport(nameOf = className, root = null) {
         forNothing.push(entry);
     }
     forNothing.sort((a, b) => b.wastedMs - a.wastedMs || b.unchanged - a.unchanged);
+    // each turn's whole cost — the settle and its frames' browser work — charged to
+    // the user code that opened it (a turn several opened is shared among them)
+    for (const t of kept)
+        if (browserByTurn[t.n] !== undefined)
+            t.browser = browserByTurn[t.n];
+    const opened = new Map();
+    for (const t of kept) {
+        if (t.origin.length === 0)
+            continue;
+        const share = (t.ms + (t.browser?.ms ?? 0)) / t.origin.length;
+        for (const o of t.origin)
+            opened.set(o, (opened.get(o) ?? 0) + share);
+    }
     const costliest = [...kept].filter((t) => t.ms + t.lead >= 1).sort((a, b) => (b.ms + b.lead) - (a.ms + a.lead)).slice(0, 8).map((t) => {
         const m = new Map();
         for (const [k, s] of t.rules)
@@ -505,7 +537,7 @@ export function profileReport(nameOf = className, root = null) {
             if (s0 !== undefined)
                 topRule.set(r, s0.rule);
         }
-        return { n: t.n, at: t.at, ms: t.ms, lead: t.lead, origin: t.origin, runs: t.hostRuns, kernelRuns: Math.max(0, t.kernelRuns - t.inRuns), changed, built: b, builtBy, spent: spentOf(t), triggers: triggersOf(t).slice(0, 5), top, why: top.length > 0 ? whyOf(t, topRule.get(top[0])) : [] };
+        return { n: t.n, at: t.at, ms: t.ms, lead: t.lead, origin: t.origin, runs: t.hostRuns, kernelRuns: Math.max(0, t.kernelRuns - t.inRuns), changed, built: b, builtBy, spent: spentOf(t), triggers: triggersOf(t).slice(0, 5), top, why: top.length > 0 ? whyOf(t, topRule.get(top[0])) : [], ...(t.browser !== undefined ? { browser: t.browser } : {}) };
     });
     const motion = motionInFlight(nameOf);
     // what is built but hidden, by the hidden view that holds it: kept current
@@ -619,7 +651,7 @@ export function profileReport(nameOf = className, root = null) {
         built: tally(built),
         discarded: tally(discarded),
         buildCost: [...cost.values()].sort((a, b) => b.ms - a.ms).slice(0, 16),
-        handlers: [...handlers.values()].sort((a, b) => b.ms - a.ms).slice(0, 12),
+        handlers: [...handlers.values()].map((h) => ({ ...h, opened: opened.get(h.label) ?? 0 })).sort((a, b) => (b.total + b.opened) - (a.total + a.opened)).slice(0, 12),
         drawings: drawingList(nameOf),
         frames: framesSeen(kept),
         costliest, unsettled: { motion, waiting },
@@ -768,7 +800,7 @@ export function profileText(r) {
     const out = [];
     out.push(`profile · ${r.turns} turns · ${f1(r.ms)} ms in Declare · ${r.runs} rule runs${r.kernelRuns > 0 ? (r.itemized ? ` + ${r.kernelRuns} runs of the kernel's own built-in layouts` : ` + ${r.kernelRuns} arithmetic rules run natively by the kernel (not itemized — profile with itemize to name them)`) : ""}${r.dropped > 0 ? ` · ${r.dropped} oldest turns dropped` : ""}`);
     out.push(r.itemized ? "itemized: every rule named, arithmetic included — times run slower than shipped (profile --native for true times)" : "as shipped: true times; arithmetic rules the kernel runs are counted in total only");
-    out.push("times are exclusive: each part is charged only what the parts inside it did not take");
+    out.push("total: a rule's, handler's or class's time with everything beneath it — the runtime's work and the browser's calls it made · self: its own share");
     if (r.causes.length > 0)
         out.push("turns by cause: " + r.causes.slice(0, 6).map((c) => `${c.cause} ×${c.turns} (${f1(c.ms)} ms)`).join(" · "));
     if (r.repeated.length > 0) {
@@ -781,15 +813,18 @@ export function profileText(r) {
     }
     if (r.costliest.length > 0) {
         out.push("", "costliest turns");
-        for (const t of r.costliest) {
-            out.push(`  turn ${t.n} · ${originText(t.origin)}   ${f1(t.ms + t.lead)} ms${t.lead >= 0.1 ? ` (${f1(t.lead)} before the settle)` : ""} · ${t.runs} runs, ${t.changed} changed${t.built > 0 ? ` · ${t.built} built` : ""}`);
+        // by their total: the browser's work for a turn's frames counts as the turn's
+        const whole = (t) => t.ms + t.lead + (t.browser?.ms ?? 0);
+        for (const t of [...r.costliest].sort((a, b) => whole(b) - whole(a))) {
+            const br = t.browser !== undefined && t.browser.ms >= 0.1 ? t.browser : null;
+            out.push(`  turn ${t.n} · ${originText(t.origin)}   ${f1(t.ms + t.lead + (br?.ms ?? 0))} ms${br !== null ? ` total (Declare ${f1(t.ms + t.lead)} + the browser's work for its frame ${f1(br.ms)}: style ${f1(br.style)} · layout ${f1(br.layout)} · paint ${f1(br.paint)} · raster ${f1(br.raster)})` : ""}${t.lead >= 0.1 ? ` (${f1(t.lead)} before the settle)` : ""} · ${t.runs} runs, ${t.changed} changed${t.built > 0 ? ` · ${t.built} built` : ""}`);
             if (t.triggers.length > 0)
                 out.push(`      opened by ${t.triggers.join(" · ")}`);
             out.push(`      where it went: ${t.spent.filter((s) => s.ms >= 0.05).slice(0, 6).map((s) => `${s.what} ${f1(s.ms)}`).join(" · ")}`);
             if (t.why.length > 0 && t.top[0] !== undefined)
                 out.push(`      why ${t.top[0].label} ran: ${t.why.join(" ← ")}`);
             for (const x of t.top)
-                out.push(`      ${x.label} ×${x.runs} · ${effect(x)} · ${f1(x.ms)} ms${at(x)}`);
+                out.push(`      ${x.label} ×${x.runs} · ${effect(x)} · ${f1(x.total)} ms total · self ${f1(x.ms)}${at(x)}`);
             if (t.built > 0)
                 out.push(`      built ${t.builtBy.map((b) => `${b.cls} ×${b.n}`).join(" · ")}${t.built > t.builtBy.reduce((n, b) => n + b.n, 0) ? " · …" : ""}`);
         }
@@ -812,14 +847,14 @@ export function profileText(r) {
             out.push("  — each reads something that changes for all of them while its own answer changes for few. Where it costs enough to matter, give each one its own answer to read (a field of its record, or an attribute set where the change is made) rather than a shared value they all compare against; whatever holds that answer keeps one writer");
     }
     if (r.buildCost.length > 0) {
-        out.push("", "building, by class (exclusive of what each holds)");
+        out.push("", "building, by class (total: with everything it built and ran beneath it · self: its own share)");
         for (const b of r.buildCost.slice(0, 10))
-            out.push(`  ${b.cls}${b.n > 0 ? ` ×${b.n}` : ""}   ${f1(b.ms)} ms${b.n > 0 ? ` (${f1(b.ms / b.n)} each)` : ""} · building ${f1(b.build)} · attaching ${f1(b.attach)} · binding rules ${f1(b.bind)}`);
+            out.push(`  ${b.cls}${b.n > 0 ? ` ×${b.n}` : ""}   ${f1(b.total)} ms total${b.n > 0 ? ` (${f1(b.total / b.n)} each)` : ""} · self ${f1(b.ms)}: building ${f1(b.build)} · attaching ${f1(b.attach)} · binding rules ${f1(b.bind)}`);
     }
-    if (r.handlers.length > 0 && r.handlers[0].ms >= 0.5) {
-        out.push("", "handlers, by time (their own code, not the turns they open)");
+    if (r.handlers.length > 0 && r.handlers[0].total + r.handlers[0].opened >= 0.5) {
+        out.push("", "handlers, by time (total: with everything they ran beneath them · self: their own code · with the turns they opened: the settles their writes set off, and the browser's work for those frames)");
         for (const h of r.handlers.slice(0, 8))
-            out.push(`  ${h.label} ×${h.n}   ${f1(h.ms)} ms`);
+            out.push(`  ${h.label} ×${h.n}   ${f1(h.total + h.opened)} ms with the turns they opened · ${f1(h.total)} ms total · self ${f1(h.ms)}`);
     }
     if (r.drawings.length > 0) {
         out.push("", "drawings (draw() recorded, then rasterized into its canvas)");
@@ -831,7 +866,7 @@ export function profileText(r) {
     if (r.rules.length > 0) {
         out.push("", "rules, by runs");
         for (const x of r.rules.slice(0, 15))
-            out.push(`  ${x.label}   ×${x.runs} · ${effect(x)} · ${f1(x.ms)} ms${at(x)}`);
+            out.push(`  ${x.label}   ×${x.runs} · ${effect(x)} · ${f1(x.total)} ms total · self ${f1(x.ms)}${at(x)}`);
     }
     if (r.upkeep.length > 0)
         out.push("", `the runtime's own upkeep (nothing you wrote): ${r.upkeep.slice(0, 6).map((u) => `${u.what} ×${u.runs}, ${f1(u.ms)} ms`).join(" · ")}`);

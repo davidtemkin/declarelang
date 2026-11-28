@@ -809,7 +809,7 @@ const TYPE_GROUPS = [
                       "FilesOverEvent", "FilesDropEvent", "ClipboardEvent"]],
   ["Files", ["File", "FilePickOptions"]],
   ["Drawing", ["DrawContext", "DrawGradient", "DrawImageSource"]],
-  ["Inspection", ["TraceSettle", "TraceChange"]],
+  ["Inspection", ["TraceSettle", "TraceChange", "RuntimeReport", "RuntimeAlert"]],
   ["Host", ["Headers", "AbortSignal", "AbortController", "RequestInit", "Response", "Blob", "FormData",
             "URLSearchParams", "URL"]],
 ];

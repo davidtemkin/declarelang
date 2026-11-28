@@ -165,6 +165,76 @@ to see what produced it, pick a view to see which one a click actually reaches, 
 type an expression to see what it evaluates to right now.
 [Introspection](declare-docs:operational:introspection) documents the whole surface.
 
+## Measuring a running program
+
+A program can ask how it is doing: how much memory it holds, whether something grows
+each time it returns to a screen, how smooth its motion is, how quickly it answers a
+click, what failed. `RuntimeMetrics.report()`, from any body, returns the report as data:
+
+```declare
+App [ width = 360, height = 140, fill = white, textColor = black,
+    status: string = "",
+    check: Button [ x = 20, y = 20, label = "How am I doing?",
+        onClick() {
+            const r = RuntimeMetrics.report()
+            app.status = Math.round(r.memory.used / 1024) + " KB · " + r.memory.views + " views · "
+                + r.frames.slow + " slow frames · " + r.failures.total + " failures"
+            } ],
+    Text [ x = 20, y = 80, text = { app.status } ] ]
+```
+
+A value kept on screen reads a member instead: `metrics: RuntimeMetrics [ tick = 2000 ]`
+keeps `metrics.report` current every two seconds while something reads it, and reports
+on its own program; the statics report on the whole page.
+
+**Growth is found by returning.** Memory that rises is not a leak — a program fills its
+caches, opens screens, loads records. A leak is what is still larger *each time* the
+program comes back to the same place. Name those places with `checkpoint`, and the
+report compares each return with the last:
+
+```declare-fragment
+onChange() { RuntimeMetrics.checkpoint(app.location) },
+metrics: RuntimeMetrics [ onAlert(a: RuntimeAlert) { console.log(a.kind, a.message) } ],
+```
+
+On the third return in a row that something is larger — views of a class, views in no
+tree, records, drawing bytes, images, open streams, or memory with no count to account for
+it — it is listed in `report.growth` and alerted once: `on each of the last 3 returns to
+"list": views: Row (list.declare:12:5) +1`. The class and where it was declared say where
+to look.
+
+The alerts — `growth`, `longFrame`, `slowInput`, `failure` — arrive in `onAlert` when they
+happen, never on the tick.
+
+**What the report holds.** The areas sit directly on it:
+
+| Area | Fields |
+|---|---|
+| `memory` | `used`, `peak`, `reserved` (bytes); `views`, `hidden` (built under a hidden view, kept current, unseen), `outOfTree` and `outOfTreeClasses` (live in no tree: a leak), `programs`, `byClass`, `jsHeap` |
+| `growth` | one entry per checkpoint and what grew: `checkpoint`, `what`, `perVisit`, `visits` |
+| `frames` | while something moves: `motion` (frames run), `slow` (over 25 ms), `long` (over 50 ms), `longest`, `interval` (mean), `lastLong` (`ms`, and what was `moving`) |
+| `input` | `interactions`, `slow` (over 200 ms), `worst` (`ms`, `event`, and the handler that took longest — its `cause`); null where the browser does not time events |
+| `activity` | `animations` and what is `moving` now, `overlays` open |
+| `text` | `faces`, `measures` (text measured by the browser) and `measureMs`, `measureHits` (answered from the cache), `cacheClears` |
+| `graphics` | `drawings` and `images` (count, bytes — estimated from their sizes), `layers`, `rasterCache` |
+| `data` | `datasets`, `records`, `sources`, `streams`, `network` (`requests`, `failures`, `bytes`, `ms`), `virtualized` (`lists`, `rows`) |
+| `media` | `audio` (`sounds`, `bytes`), `videos` |
+| `failures` | `total`, `rules`, `handlers`, `fetches`, `last` (`kind`, `where`, `message`) |
+| `startup` | `path`, `compile`, `render`, `firstFrame` (ms); null outside a page's own boot |
+| `environment` | `version`, `build`, `renderer`, `kernel`, `host` |
+| `internals` | the runtime's own counters: their names can change in any release |
+
+Times are wall-clock, so they include everything that ran in them — the runtime's work
+and the browser's style, layout and paint. Frames count only while something moves, and
+only frames the screen showed: a test harness that steps time by hand runs none.
+Measuring costs the program nothing as it runs; a production build carries the report
+only when the program names `RuntimeMetrics`.
+
+**From outside the program**, the same report: the Inspector's **metrics** button puts it
+in the console; `__declare.metrics()` answers it in the page's console or to an agent;
+and a page that hosts a Declare app reads it with `runtimeMetrics()` from
+`declare-boot.js` ([Embedding](declare-docs:guide:embedding)).
+
 ## Formatting
 
 There is one canonical layout for Declare source, and `npx declare-format --write

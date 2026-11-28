@@ -943,7 +943,7 @@ const ES_GLOBALS = new Set([
 /** View's own runtime methods a key binding may name as its command. */
 const RUNTIME_METHODS_VIEW = new Set(["scrollTo", "scrollToX", "scrollIntoView", "focus", "blur", "bringToFront", "sendToBack", "raise"]);
 
-const RUNTIME_SERVICES = new Set(["Focus", "Keyboard", "FilePicker", "Clipboard", "Commands", "Inspect", "Accessibility", ...THEME_PRESET_NAMES]);
+const RUNTIME_SERVICES = new Set(["Focus", "Keyboard", "FilePicker", "Clipboard", "Commands", "Inspect", "Accessibility", "RuntimeMetrics", ...THEME_PRESET_NAMES]);
 
 /** Every name the runtime binds in a { } body's own scope (expr.ts SCOPE): the
  *  value constructors, the literal-lowering helper, the services and presets.

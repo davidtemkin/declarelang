@@ -103,7 +103,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
    *  on its cell's subscriber list (doubly linked, subscription order) and on its
    *  rule's read list (singly linked, NEWEST FIRST). Links are node + 1, 0 = none. */
   let eRule = new Int32Array(edgeCap), eCell = new Uint32Array(edgeCap), eNext = new Uint32Array(edgeCap), ePrev = new Uint32Array(edgeCap), eNextRule = new Uint32Array(edgeCap), ePrevRule = new Uint32Array(edgeCap);
-  let edgeCount = 0, edgeFree = 0;   // edgeFree = edge + 1 of the first free edge (0 = none), linked through eNext
+  let edgeCount = 0, edgeFree = 0, edgesFree = 0;   // edgeFree = edge + 1 of the first free edge (0 = none), linked through eNext
 
   const ownerGet = (cell: number): number => ownerOf[cell] - 1;
   const ownerSet = (cell: number, rule: number): void => { ownerOf[cell] = rule + 1; };
@@ -137,6 +137,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   // later block of its class, however long.
   const CONST_SEEN = 64, CODE_EXACT = 64;
   const codeFree: number[][] = [];
+  let codeFreeWords = 0;   // the words on codeFree's lists (kernel_live's code count)
   const constFree: number[] = [];
   const codeSlot = (n: number): [number, number] => {
     if (n <= CODE_EXACT) return [n, n];
@@ -146,14 +147,15 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   const codeTake = (n: number): number => {
     const [slot, size] = codeSlot(n);
     const list = n >= 1 ? codeFree[slot] : undefined;
-    if (list !== undefined && list.length > 0) return list.pop()!;
+    if (list !== undefined && list.length > 0) { codeFreeWords -= size; return list.pop()!; }
     const at = code.length;
     for (let i = 0; i < size; i++) code.push(0);
     return at;
   };
   const codeGive = (off: number, n: number): void => {
     if (n === 0 || off + n > code.length) return;
-    (codeFree[codeSlot(n)[0]] ??= []).push(off);
+    const [slot, size] = codeSlot(n);
+    (codeFree[slot] ??= []).push(off); codeFreeWords += size;
   };
   let ncells = 0;
   const cellFree: number[] = [];
@@ -185,7 +187,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
 
   // ── subscription ──────────────────────────────────────────────────────────
   const allocEdge = (): number => {
-    if (edgeFree !== 0) { const e = edgeFree - 1; edgeFree = eNextRule[e]; return e; }
+    if (edgeFree !== 0) { const e = edgeFree - 1; edgeFree = eNextRule[e]; edgesFree--; return e; }
     if (edgeCount === edgeCap) {
       const cap = edgeCap * 2;
       const r = new Int32Array(cap); r.set(eRule); eRule = r;
@@ -204,7 +206,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     if (pv !== 0) eNext[pv - 1] = nx; else cellHead[cell] = nx;
     if (nx !== 0) ePrev[nx - 1] = pv; else cellTail[cell] = pv;
   };
-  const freeNode = (e: number): void => { eRule[e] = -1; eNextRule[e] = edgeFree; ePrevRule[e] = 0; eNext[e] = 0; ePrev[e] = 0; edgeFree = e + 1; };
+  const freeNode = (e: number): void => { eRule[e] = -1; eNextRule[e] = edgeFree; ePrevRule[e] = 0; eNext[e] = 0; ePrev[e] = 0; edgeFree = e + 1; edgesFree++; };
   /** kernel.c link: append to the cell's subscribers, PREPEND to the rule's reads */
   const link = (rule: number, cell: number): void => {
     if ((rState[rule] & ST_DEAD) !== 0) return;   // a dead rule takes no edges (kernel.c link)
@@ -585,7 +587,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   let vl: Record<string, number> | null = null;
   let dprCell = NONE;
   const elemBase: number[] = [], elemParent: number[] = [];
-  let viewFree = NONE;
+  let viewFree = NONE, viewsFree = 0;
   const VS = (view: number, field: string): number => table[elemBase[view] + (vl as Record<string, number>)[field]];
   const VB = (base: number, field: string): number => table[base + (vl as Record<string, number>)[field]];
   /** kernel.c block_ok: a child word names a block the cell table holds whole */
@@ -794,6 +796,13 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     cells: () => ncells,
     tableSize: () => capacity,
     codeUse: () => ({ code: code.length, consts: consts.length }),
+    // kernel.c kernel_live / kernel_usage / kernel_unit_bytes: the same counts, for the same report
+    live: () => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length],
+    highWater: () => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length],
+    capacities: () => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length],
+    unitBytes: [41, 64, 24, 12, 4, 8],
+    arenaBytes: () => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length,
+    kind: "js",
     rules: () => nrules,
     write: (cell, v) => {
       drainTrack();
@@ -949,7 +958,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     viewDprCell: (cell) => { dprCell = cell; },
     viewAdd: (base, parent) => {
       let id: number;
-      if (viewFree !== NONE) { id = viewFree; viewFree = elemParent[id]; }
+      if (viewFree !== NONE) { id = viewFree; viewFree = elemParent[id]; viewsFree--; }
       else { id = elemBase.length; elemBase.push(NONE); elemParent.push(NONE); }
       elemBase[id] = base; elemParent[id] = parent < 0 ? NONE : parent;
       return id;
@@ -957,7 +966,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     viewParent: (view, parent) => { if (view < elemBase.length) elemParent[view] = parent < 0 ? NONE : parent; },
     viewRemove: (view) => {
       if (view >= elemBase.length) return;
-      elemBase[view] = NONE; elemParent[view] = viewFree; viewFree = view;   // the parent slot doubles as the free link
+      elemBase[view] = NONE; elemParent[view] = viewFree; viewFree = view; viewsFree++;   // the parent slot doubles as the free link
     },
     visAdd: (view, root) => {
       if (vl === null || view >= elemBase.length) return ERR_BAD;

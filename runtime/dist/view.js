@@ -10,6 +10,7 @@
 // attach the pushes are no-ops (`surface` is null) and attach's flush sends
 // the full state once — literals cost no reactive machinery at all.
 import { Node, onDiscard, runRetire, authoredName, provideCursorRead, provideCursorWrite } from "./node.js";
+import { noteFailure } from "./metric-sources.js";
 import { diag, DeclareError } from "./errors.js";
 /** Whether a view has been built (its init fired) — instantiate.ts supplies it,
  *  for the one attribute that may be written only while a view is built. */
@@ -2524,6 +2525,7 @@ export function fireEvent(view, event, ...args) {
         }
         catch (e) {
             console.error(`[Declare] ${handlerName(event)} on ${nodeLabel(view)} threw: ${e?.message ?? e}`, e);
+            noteFailure("handler", `${handlerName(event)} on ${nodeLabel(view)}`, String(e?.message ?? e));
         }
         finally {
             if (p !== null)

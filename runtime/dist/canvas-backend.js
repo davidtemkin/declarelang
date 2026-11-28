@@ -27,6 +27,7 @@
 // the rest — arrived with the compositing arc (2026-08: `invertPoint` below,
 // so the hit walk tells the truth about a turned or scaled surface).
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
+import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
 import { profileHook } from "./reactive.js";
 import { platformTimeout, clearPlatformTimeout } from "./platform-time.js";
@@ -236,6 +237,7 @@ function giveScratch(c) {
 }
 export class CanvasBackend {
     compositor = new Compositor();
+    constructor() { setGraphicsSource(canvasGraphics); }
     createSurface() {
         return new CanvasSurface(this.compositor);
     }
@@ -257,7 +259,16 @@ let memoGeneration = 0;
  *  under the limit it actually hit. Never raised:
  *  the ceiling is unknowable and a guess that was once too high stays wrong. */
 let budgetScale = 1;
+let budgetShrinks = 0;
 const memoHolders = new Set();
+// what this renderer's drawings hold (RuntimeMetrics' graphics): on the canvas
+// renderer a drawing is kept only as a cached bitmap
+// (registered when a CanvasBackend is made, so the renderer in use answers)
+const canvasGraphics = () => ({
+    renderer: "canvas",
+    drawings: { count: memoHolders.size, bytes: memoBytes }, layers: null,
+    rasterCache: { entries: memoHolders.size, bytes: memoBytes, budgetScale, shrinks: budgetShrinks, paints: memoPaints, rasterized: memoAttempts },
+});
 // ── the admission threshold: THIS backend's constants over the shared quantities ──
 //
 // cost ≈ ops × OP_US + weightedCoveredDevicePx × PX_US_PER_MPX / 1e6, where the
@@ -2163,6 +2174,7 @@ class CanvasSurface {
         catch (err) {
             // a DISCOVERED ceiling: live under it for the rest of the session
             budgetScale = Math.max(0.125, budgetScale * 0.5);
+            budgetShrinks++;
             globalThis.__declareRasterErr = String(err);
             replayOnScene(ctx, list, clip); // a refused allocation is a slow frame, never a wrong one
             return;

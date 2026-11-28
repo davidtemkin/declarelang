@@ -1,0 +1,11 @@
+App [ width = 360, height = 140, fill = white, textColor = black,
+    status: string = "",
+    check: Button [ x = 20, y = 20, label = "How am I doing?",
+        onClick() {
+            const r = RuntimeMetrics.report()
+            app.status = Math.round(r.memory.used / 1024) + " KB · " + r.memory.views + " views · "
+                + r.frames.slow + " slow frames · " + r.failures.total + " failures"
+            }
+        ],
+    Text [ x = 20, y = 80, text = { app.status } ]
+    ]

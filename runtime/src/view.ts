@@ -11,6 +11,7 @@
 // the full state once — literals cost no reactive machinery at all.
 
 import { Node, onDiscard, runRetire, authoredName, provideCursorRead, provideCursorWrite } from "./node.js";
+import { noteFailure } from "./metric-sources.js";
 import { diag, DeclareError } from "./errors.js";
 
 /** Whether a view has been built (its init fired) — instantiate.ts supplies it,
@@ -2739,6 +2740,7 @@ export function fireEvent(view: Node, event: string, ...args: unknown[]): void {
       (h as (...a: unknown[]) => void).call(view, ...args);
     } catch (e) {
       console.error(`[Declare] ${handlerName(event)} on ${nodeLabel(view)} threw: ${(e as Error)?.message ?? e}`, e);
+      noteFailure("handler", `${handlerName(event)} on ${nodeLabel(view)}`, String((e as Error)?.message ?? e));
     } finally {
       if (p !== null) p.spent("handler", `${handlerName(event)} on ${nodeLabel(view)}`, performance.now() - t0);
     }

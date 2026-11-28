@@ -148,6 +148,8 @@ interface DataCell { cell: number; rule: Constraint | null; readers: DataReader[
 const DATA_CELLS = new WeakMap<object, Map<string, DataCell>>();
 const FREE_DATA_CELLS: number[] = [];
 export const dataCellStats = { cells: 0, escaped: 0 };
+/** The cells the data-cell pool keeps free for reuse (memory.md, RuntimeMetrics). */
+export function pooledDataCells(): number { return FREE_DATA_CELLS.length; }
 
 /** A record field as the kernel would hold it: a number as is, a boolean as
  *  1/0 (what JS arithmetic and comparison make of it — `:flag ? a : b`,

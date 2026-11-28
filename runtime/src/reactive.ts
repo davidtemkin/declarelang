@@ -25,6 +25,7 @@
 // before that (a module-level Cell) allocate their ids lazily.
 
 import { phasesOn, phased, registerPhaseHooks, wrapMethods } from "./phase-timer.js";
+import { noteFailure } from "./metric-sources.js";
 import { DeclareError, inLibraryWhere, writtenAt, diag } from "./errors.js";
 import { chainRunners, endChangeChain, fireChanges } from "./change-event.js";
 import {
@@ -90,6 +91,9 @@ const DEFAULT_CAPS: Required<KernelCaps> = { extra_elems: 1 << 16, extra_cells: 
 
 /** Every live Constraint by kernel rule id — the body callback's lookup. */
 const RULES: Array<Constraint | null> = [];
+
+/** Every live rule, for the walks that ask whose each is (a report, the sweep). */
+export function eachRule(f: (c: Constraint) => void): void { for (const c of RULES) if (c != null) f(c); }
 /** The Constraint standing behind a kernel rule id (a cell's `owner`), for
  *  tooling that names what wrote a value — the wake trace. */
 /** Does a constraint still own the slot behind a kernel cell? attributes.ts
@@ -213,7 +217,13 @@ export function noteEffect(): void { profileWrites++; }
 export function noteOrigin(label: string, node: object | null = null): void {
   if (traceHook !== null) traceHook.origin(label, node);
   if (profileHook !== null) profileHook.origin(label, node);
+  if (originHook !== null) originHook(label);
 }
+/** Told the label of the user code about to run, as the hooks above are:
+ *  installed by RuntimeMetrics (when the build carries it), which names the
+ *  handlers that ran inside a slow input. */
+let originHook: ((label: string) => void) | null = null;
+export function setOriginHook(h: ((label: string) => void) | null): void { originHook = h; }
 /** An exception raised inside a step, a change handler, or a nested body: the
  *  kernel is told to abort (a step, a handler), the settle unwinds cleanly on
  *  its side, and this is thrown from settle() (or run()) on ours. */
@@ -264,6 +274,7 @@ const HOST: KernelHost = {
         const p = c.sourcePos;
         const where = p === null ? "" : ` (${p.file !== undefined ? `${p.file}, ` : ""}line ${p.line}, col ${p.col})`;
         console.error(`[Declare] ${c.label}${where} threw: ${(e as Error)?.message ?? e}`, e);
+        noteFailure("rule", c.label + where, String((e as Error)?.message ?? e));
         placeError(e, c.label);
         if (settleError === null) settleError = e;
       }

@@ -37,3 +37,26 @@ export function declareName(n: object): string {
   }
   return registered ?? ((ctor as { name: string }).name || "View");
 }
+
+/** Whether `n` is an instance of the class the program calls `name`, or of a class
+ *  descending from it — asked by name, so the asker need not import the class
+ *  (RuntimeMetrics' walk counts Images and Datasets in a build that may have none). */
+export function descendsFromNamed(n: object, name: string): boolean {
+  if (source !== null) declareName(n);   // registers the tables' names on first use
+  for (let c: unknown = (n as { constructor?: unknown }).constructor; typeof c === "function"; c = Object.getPrototypeOf(c)) {
+    const d = Object.getOwnPropertyDescriptor(c, "name");
+    if (d?.configurable === false && d.value === name) return true;
+    if (NAMED.get(c as object) === name) return true;
+    if (d?.value === name) return true;   // a runtime class by its own name (an unminified build)
+  }
+  return false;
+}
+
+/** Where each program class was declared, "inbox.declare:48:5" — a debug build's
+ *  answer to "which class grew" (RuntimeMetrics' byClass and growth, memory.md). */
+const SOURCE = new WeakMap<object, string>();
+export function noteClassSource(c: object, pos: { file?: string; line: number; col: number } | undefined): void {
+  if (pos === undefined || (typeof __DECLARE_PRODUCTION__ !== "undefined" && __DECLARE_PRODUCTION__)) return;
+  SOURCE.set(c, `${pos.file !== undefined ? pos.file + ":" : ""}${pos.line}:${pos.col}`);
+}
+export function classSource(c: object): string | undefined { return SOURCE.get(c); }

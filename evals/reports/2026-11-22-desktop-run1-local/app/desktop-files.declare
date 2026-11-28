@@ -1,0 +1,360 @@
+/*
+# Declare Desktop: Files
+
+A column browser over the documentation tree (`app.library`, the `browse` array of
+`docs/declare-model.json`). A window's one piece of state is its **selection
+path** — the names from the top level down to the selected item — kept in its
+record (`sel`). The columns derive from it: the top level, then the children of
+every selected folder, then a detail column for a selected document. Each column's
+identity is the place it lists, so a column that keeps its place keeps its scroll,
+and one that changes starts fresh.
+*/
+
+// ── The tree ────────────────────────────────────────────────────────────────
+
+schema LibNode [ name: string, subtitle?: string, kind: string, label?: string,
+    path?: string, doc?: string, loc?: string, preview?: string, children[]?: LibNode ]
+
+// a row: one item of a level
+
+schema FileItem [ id: string, folder: boolean ]
+
+// a column: a level's list, or a document's detail
+
+schema FileColumn [ id: string, kind: "list" | "detail", depth: number,
+    items[]: FileItem, name: string, label: string, preview: string, canOpen: boolean ]
+
+script {
+    function isFolder(n: LibNode): boolean { return (n.children ?? []).length > 0 }
+    }
+
+
+// ── A Files window ──────────────────────────────────────────────────────────
+
+class FilesWin extends DeskWin [ fill = null,
+    sel: string[] = { :sel ?? [] },
+    widths: number[] = { :colW ?? [] },
+    folderDepth: number = { :folderDepth ?? -1 },
+    widthAt(depth: number) -> number { return this.widths[depth] ?? 250 },
+
+    // where the column at a depth ends, from the strip's left
+
+    edgeAt(depth: number) -> number {
+        let x = 0
+        for (let k = 0; k <= depth; k++) x = x + this.widthAt(k)
+        return x
+        },
+
+    columns: Dataset [ schema = [ cols[]: FileColumn ], contents = { { cols: classroot.layOut(classroot.sel) } } ],
+
+    // the levels the selection opens, and the detail of a selected document
+
+    layOut(sel: string[]) -> FileColumn[] {
+        let level: LibNode[] = app.library.value?.browse ?? []
+        const out: FileColumn[] = [classroot.listCol("", 0, level)]
+        for (let i = 0; i < sel.length; i++) {
+            const node = level.find((n) => n.name == sel[i])
+            if (node == null) break
+            const at = sel.slice(0, i + 1).join("/")
+            if (isFolder(node)) {
+                level = node.children ?? []
+                out.push(classroot.listCol(at, i + 1, level))
+            } else {
+                out.push(({ id: "D|" + at, kind: "detail", depth: i + 1, items: [], name: node.name, label: node.label ?? "",
+                    preview: node.preview ?? "", canOpen: (node.doc ?? "") != "" || (node.path ?? "") != "" }))
+                break
+            }
+            }
+        return out
+        },
+    listCol(at: string, depth: number, level: LibNode[]) -> FileColumn {
+        return ({ id: "L|" + at, kind: "list", depth: depth, items: level.map((n) => ({ id: n.name, folder: isFolder(n) })),
+            name: "", label: "", preview: "", canOpen: false })
+        },
+
+    // ── selecting and opening
+
+    select(depth: number, name: string) {
+        app.desk.setField(winId, "sel", [...sel.slice(0, depth), name])
+        },
+    nodeFor(depth: number, name: string) -> LibNode? { return app.nodeAt([...sel.slice(0, depth), name]) },
+
+    // a folder opens a window of its own; a document a viewer
+
+    openItem(depth: number, name: string, from: View?) {
+        const path = [...sel.slice(0, depth), name]
+        const node = app.nodeAt(path)
+        if (node == null) return
+        if (isFolder(node)) app.openFolder(path, from)
+        else app.openDoc(node, from, false)
+        },
+
+    // A click selects at once; the desktop decides a double-click — a second
+    // click within 550 ms and 6 px of the first opens what the first one
+    // clicked, wherever the second lands.
+
+    clicked(depth: number, name: string, row: View?) {
+        const now = Date.now()
+        const c = app.lastClick
+        if (c != null && c.win == winId && now - c.t < 550 && Math.abs(app.pointerX - c.x) < 6 && Math.abs(app.pointerY - c.y) < 6) {
+            app.lastClick = null
+            if (c.name != "") this.openItem(c.depth, c.name, row != null && name == c.name ? row : this.rowView(c.depth, c.name))
+            return
+            }
+        app.lastClick = ({ win: winId, t: now, x: app.pointerX, y: app.pointerY, depth: depth, name: name })
+        if (name != "") this.select(depth, name)
+        },
+
+    // ── the keyboard over the columns
+
+    colView(depth: number) -> FileListColumn? {
+        const kids = this.strip.cols.children as FileColumnView[]
+        const c = kids.find((k) => k.depth == depth && k.isList)
+        return (c ?? null) as FileListColumn?
+        },
+    rowView(depth: number, name: string) -> View? {
+        const c = this.colView(depth)
+        return c == null ? null : c.rowNamed(name)
+        },
+
+    // ── column widths: each depth's own, in this window
+
+    setWidth(depth: number, w: number) {
+        const next = [...widths]
+        while (next.length <= depth) next.push(250)
+        next[depth] = Math.max(150, Math.min(460, w))
+        app.desk.setField(winId, "colW", next)
+        },
+
+    // ── the reveal glide: 440 ms after a column appears at a new depth (or
+    //    changes kind there), the strip glides just far enough to show it
+
+    shapeWatch: Node [
+        shape: string = { (classroot.columns.value?.cols ?? []).map((c) => c.kind == "list" ? "L" : "D").join("") },
+        trackChanges = ["shape"],
+        onChange(e: ChangeEvent) { afterDelay(440, () => classroot.reveal()) },
+
+        // a window that opens on a selection (a folder's) shows it the same way
+
+        onInit() { if (classroot.sel.length > 0) afterDelay(440, () => classroot.reveal()) }
+        ],
+    reveal() {
+        const strip = this.strip
+        const kids = strip.cols.children as View[]
+        if (kids.length == 0) return
+        if (folderDepth >= 0) {
+            const c = kids[Math.min(folderDepth, kids.length - 1)]
+            strip.scrollTo(({ x: c.x }), ({ duration: 260, easing: "cubicOut" }))
+            return
+            }
+        const c = kids[kids.length - 1]
+        const left = strip.scrollX, right = left + strip.width
+        if (c.x + c.width > right + 0.5) strip.scrollTo(({ x: c.x + c.width - strip.width }), ({ duration: 260, easing: "cubicOut" }))
+        else if (c.x < left - 0.5) strip.scrollTo(({ x: c.x }), ({ duration: 260, easing: "cubicOut" }))
+        },
+
+    // ── a row's context menu, in this window's own layer
+
+    rowMenu: ContextMenu [
+        row: FileRow? = { this.opener as FileRow },
+        node: LibNode? = { this.row == null ? null : classroot.nodeFor(this.row.depth, this.row.name) },
+        items = { this.node == null ? [] : isFolder(this.node)
+            ? [({ id: "window", label: "Open in New Window" })]
+            : [({ id: "open", label: "Open" }), ({ id: "text", label: "Open as Text", enabled: (this.node.path ?? "") != "" })] },
+        picked(id: string) {
+            const r = this.row
+            if (r == null) return
+            const path = [...classroot.sel.slice(0, r.depth), r.name]
+            const node = app.nodeAt(path)
+            if (node == null) return
+            if (id == "window") app.openFolder(path, null)
+            else app.openDoc(node, null, id == "text")
+            }
+        ],
+
+    // ── the view: columns side by side, scrolling across
+
+    strip: View [ width = 100%, height = 100%, scrolls = x, fill = { provided("theme").background },
+        cols: View [ height = 100%, datapath = { classroot.columns.value },
+            layout: SimpleLayout [ axis = x ],
+            FileColumnView [ datapath = :cols[], owner = { classroot },
+                classFor = { :kind == "detail" ? FileDetailColumn : FileListColumn } ]
+            ],
+        seams: View [ width = { parent.cols.width }, height = 100%, datapath = { classroot.columns.value },
+            ColumnSeam [ datapath = :cols[], owner = { classroot } ]
+            ]
+        ]
+    ]
+
+
+// ── A column ────────────────────────────────────────────────────────────────
+
+class FileColumnView [ height = 100%, clip = true,
+    owner: FilesWin? = null,
+    depth: number = { :depth ?? 0 },
+    isList: boolean = false,
+    width = { classroot.owner?.widthAt(classroot.depth) ?? 250 },
+    fill = { provided("theme").background },
+
+    // a hairline along its right edge, and the seam that resizes it
+
+    edge: View [ x = { parent.width - 1 }, width = 1, height = 100%, fill = { provided("theme").line } ]
+    ]
+
+
+// The seam on a column's right edge: 8 px centered on it, dragged to resize that
+// depth's columns. The seams lie over all the columns, so each is above its
+// right-hand neighbour too.
+
+class ColumnSeam [ width = 8, height = 100%, cursor = "col-resize",
+    owner: FilesWin? = null,
+    depth: number = { :depth ?? 0 },
+    x = { (classroot.owner?.edgeAt(classroot.depth) ?? 250) - 4 },
+    w0: number = 0,
+    onDragStart(e: PointerEvent) { w0 = classroot.owner?.widthAt(classroot.depth) ?? 250 },
+    onDrag(e: PointerEvent) { classroot.owner?.setWidth(classroot.depth, w0 + e.deltaX) },
+    onDragEnd(e: DragEndEvent) { if (e.canceled) classroot.owner?.setWidth(classroot.depth, w0) }
+    ]
+
+
+// A level's items. One Tab stop, entered at its selected row; the arrows move
+// and select, → opens a folder's column, ← goes back, Enter opens.
+
+class FileListColumn extends FileColumnView [ isList = true,
+    focusScope = stop,
+    accessibilityRole = list,
+    accessibilityLabel = { classroot.depth == 0 ? "Documentation" : (classroot.owner?.sel[classroot.depth - 1] ?? "") },
+
+    rows() -> FileRow[] { return this.pane.list.children as FileRow[] },
+    rowNamed(name: string) -> FileRow? { return this.rows().find((r) => r.name == name) ?? null },
+    focusEntry() -> View? {
+        const sel = this.owner?.sel[this.depth] ?? ""
+        return this.rowNamed(sel) ?? this.rows()[0] ?? null
+        },
+
+    keyBindings = { [ ({ key: "ArrowDown", command: "stepBy", args: [1] }),
+        ({ key: "ArrowUp", command: "stepBy", args: [-1] }),
+        ({ key: "ArrowRight", command: "drill" }),
+        ({ key: "ArrowLeft", command: "backOut" }) ] },
+
+    focusedRow() -> FileRow? { return this.rows().find((r) => r.focused) ?? null },
+    stepBy(d: number) {
+        const rows = this.rows()
+        const at = rows.findIndex((r) => r.focused)
+        const to = rows[at + d]
+        if (at < 0 || to == null) return
+        this.owner?.select(this.depth, to.name)
+        Focus.focus(to)
+        to.scrollIntoView()
+        },
+    drill() {
+        const r = this.focusedRow()
+        const w = this.owner
+        if (r == null || w == null || !r.folder) return
+        w.select(this.depth, r.name)
+        afterSettle(() => {
+            const next = w.colView(this.depth + 1)
+            const first = next?.rows()[0]
+            if (next == null || first == null) return
+            w.select(this.depth + 1, first.name)
+            Focus.focus(first)
+            })
+        },
+    backOut() {
+        const prev = this.owner?.colView(this.depth - 1)
+        const r = prev?.focusEntry()
+        if (r != null) Focus.focus(r)
+        },
+
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        onClick() { classroot.owner?.clicked(classroot.depth, "", null) },
+        list: View [ width = 100%, padding = [6, 0, 6, 0],
+            layout: SimpleLayout [ axis = y, spacing = 1 ],
+            FileRow [ datapath = :items[], depth = { classroot.depth }, owner = { classroot.owner } ]
+            ]
+        ]
+    ]
+
+
+class FileRow extends Control [ width = 100%, height = 24,
+    owner: FilesWin? = null,
+    depth: number = 0,
+    name: string = { :id ?? "" },
+    folder: boolean = { :folder ?? false },
+    accessibilityRole = listItem,
+    accessibilityLabel = { classroot.name },
+    accessibilitySelected = { classroot.lit },
+    lit: boolean = { (classroot.owner?.sel[classroot.depth] ?? "") == classroot.name },
+    menuOn: boolean = { (classroot.owner?.rowMenu.shown ?? false) && classroot.owner?.rowMenu.opener == classroot },
+
+    // a click selects; Enter (or Space) opens, growing out of the row
+
+    onClick() { classroot.owner?.clicked(classroot.depth, classroot.name, classroot) },
+    press() { classroot.owner?.openItem(classroot.depth, classroot.name, classroot) },
+    onContextMenu(e: PointerEvent) { classroot.showMenu(e) },
+    onHold(e: PointerEvent) { classroot.showMenu(e) },
+    showMenu(e: PointerEvent) {
+        const w = this.owner
+        if (w == null) return
+        app.desk.activate(w.winId)
+        w.rowMenu.showAt(this, e)
+        },
+
+    hl: View [ x = 4, y = 2, width = { parent.width - 8 }, height = 20, cornerRadius = 5,
+        fill = { classroot.lit ? provided("theme").accent : null },
+        stroke = { classroot.menuOn && !classroot.lit ? Stroke(2, provided("theme").accent) : null } ],
+    folderIcon: FolderGlyph [ x = 11, y = center, visible = { classroot.folder } ],
+    pageIcon: PageGlyph [ x = 12, y = center, visible = { !classroot.folder } ],
+    label: TextLabel [ x = 34, y = center, fontSize = 13, wrap = false, clip = true,
+        width = { Math.min(this.contentWidth, parent.width - 52) },
+        textColor = { classroot.lit ? provided("theme").accentTextColor : provided("theme").text },
+        text = { classroot.name } ],
+    more: TextLabel [ x = { parent.width - 15 }, y = center, fontSize = 12, visible = { classroot.folder },
+        textColor = { classroot.lit ? provided("theme").accentTextColor : provided("theme").textFaint }, text = "›" ]
+    ]
+
+
+// A document's detail: its name, its kind, its preview, and Open.
+
+class FileDetailColumn extends FileColumnView [
+    col: View [ x = 18, y = 20, width = { parent.width - 36 },
+        layout: SimpleLayout [ axis = y, spacing = 11 ],
+        Text [ width = 100%, fontSize = 14, fontWeight = semibold, wrap = true, text = { :name ?? "" } ],
+        Text [ width = 100%, fontSize = 11, textColor = { provided("theme").textMuted }, text = { :label ?? "" } ],
+        Text [ width = 100%, fontSize = 12, wrap = true, visible = { (:preview ?? "") != "" }, text = { :preview ?? "" } ],
+        open: Button [ width = 92, primary = true, label = "Open", visible = { :canOpen ?? false },
+            onClick() {
+                const w = classroot.owner
+                if (w == null) return
+                const node = app.nodeAt(w.sel.slice(0, classroot.depth))
+                if (node != null) app.openDoc(node, this, false)
+                }
+            ]
+        ]
+    ]
+
+
+// ── The two icons a row shows ───────────────────────────────────────────────
+
+class FolderGlyph [ width = 17, height = 13,
+    draw(d: DrawContext) {
+        d.fillStyle = "#4E9FEA"; d.beginPath(); d.roundRect(0, 0, 7.5, 4, 1.5); d.fill()
+        d.fillStyle = "#6AB2F5"; d.beginPath(); d.roundRect(0, 1.8, 17, 11, 1.5); d.fill()
+        d.fillStyle = "#8CC4F8"; d.beginPath(); d.roundRect(0, 1.8, 17, 3.2, 1.5); d.fill()
+        }
+    ]
+
+
+class PageGlyph [ width = 13, height = 16,
+    draw(d: DrawContext) {
+        d.lineWidth = 1
+        d.strokeStyle = "#B4B4BA"
+        d.fillStyle = "#FFFFFF"
+        d.beginPath()
+        d.moveTo(0.5, 0.5); d.lineTo(8.5, 0.5); d.lineTo(12.5, 4.5); d.lineTo(12.5, 15.5); d.lineTo(0.5, 15.5); d.closePath()
+        d.fill(); d.stroke()
+        d.fillStyle = "#DDDDE2"
+        d.beginPath(); d.moveTo(8.5, 0.5); d.lineTo(8.5, 4.5); d.lineTo(12.5, 4.5); d.closePath()
+        d.fill(); d.stroke()
+        }
+    ]

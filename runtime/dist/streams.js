@@ -35,6 +35,7 @@ import { defineAttributes, setBound } from "./attributes.js";
 import { currentStreams, defaultEventSource, offlineNow } from "./stream-seam.js";
 import { declareName } from "./declare-name.js";
 import { diag } from "./errors.js";
+import { setStreamsSource } from "./metric-sources.js";
 // ── The classes ───────────────────────────────────────────────────────────
 /** The abstract base: everything shared between SSE and WebSocket. Lifecycle
  *  is exactly the source contract (§5): node removal closes the connection,
@@ -340,6 +341,7 @@ const RETRY_CAP_S = 60;
 /** Every live stream, for the page's lifecycle: back online, or shown again
  *  from the background or the back-forward cache. */
 const LIVE = new Set();
+setStreamsSource(() => LIVE.size);
 let lifecycleWatched = false;
 function watchLifecycle() {
     if (lifecycleWatched)

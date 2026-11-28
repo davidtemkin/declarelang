@@ -86,6 +86,12 @@ export const CAPABILITIES = [
     // in every build). The body scope holds the stand-in, never reached.
     { id: "text-measure", describe: "measureText: a run of text measured in a style", modules: ["text-measure"], hostsKeep: true, refusal: "unused",
         when: [{ mentions: ["measureText", "eval"] }] },
+    // RuntimeMetrics: a program that never names it carries none of it — not the
+    // report, the checkpoints, nor the member. The counters it reads (the kernel's,
+    // owners.ts, the renderers' and the data layer's) ship always. The body scope
+    // holds the stand-in.
+    { id: "runtime-metrics", describe: "RuntimeMetrics: how a running program is doing, its checkpoints and alerts", modules: ["runtime-metrics"], hostsKeep: true, refusal: "unused",
+        when: [{ classes: ["RuntimeMetrics"] }, { mentions: ["RuntimeMetrics", "eval"] }], inert: { RuntimeMetrics: { members: {} }, pageReport: "null" } },
     { id: "effects", describe: "the filter, gradient and backdrop constructors", modules: ["effects"], hostsKeep: true, refusal: "unused",
         when: [{ mentions: [...EFFECT_GLOBALS, "eval"] }] },
     { id: "rich-dom", describe: "rich text's DOM flow", modules: ["dom-rich"], hostsKeep: true, refusal: "unused",

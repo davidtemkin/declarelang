@@ -23,7 +23,14 @@ theme SanFrancisco [
     tooltipFill = #1B2733, tooltipTextColor = #F4F6FA,
     menuCornerRadius = 8, menuShadow = Shadow(0, 10, 40, #00000038), menuHighlightFill = Gradient.linear(#306FE6, #2563D6),
     scrimFill = #10151B, scrimOpacity = 0.32, error = #C23528,
-    segmentedSelectedFill = #FFFFFF      // the selected segment: the surface
+    segmentedSelectedFill = #FFFFFF,     // the selected segment: the surface
+
+    // A Gauge's track is a translucent grey rather than the opaque control
+    // fill: on white it is the same pale rail, and a program that names no
+    // theme (so gets this one) still reads when shown on a dark or coloured
+    // ground, as the homepage's demos are.
+
+    gaugeTrackFill = #8E99A640
     ]
 
 
@@ -36,5 +43,6 @@ theme SanFranciscoDark [
     tooltipFill = #E7EEF2, tooltipTextColor = #0F1620,
     menuCornerRadius = 8, menuShadow = Shadow(0, 10, 40, #00000066), menuHighlightFill = Gradient.linear(#306FE6, #2563D6),
     scrimFill = #000000, scrimOpacity = 0.5, error = #FF7A6E,
-    segmentedSelectedFill = #34465A      // the selected segment lifts above the track, as dark themes light what is raised
+    segmentedSelectedFill = #34465A,     // the selected segment lifts above the track, as dark themes light what is raised
+    gaugeTrackFill = #223040             // a Gauge's track: the control fill, as before
     ]

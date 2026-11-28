@@ -256,7 +256,7 @@ function scaffold(version) {
   const raw = readFileSync(pkgPath, "utf8");
   writeFileSync(pkgPath, raw.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`));
   // the compiler's own word for the release it is (a program's declareVersion is compared with it)
-  const verPath = join(ROOT, "compiler", "src", "version.ts");
+  const verPath = join(ROOT, "runtime", "src", "version.ts");
   writeFileSync(verPath, readFileSync(verPath, "utf8").replace(/DECLARE_VERSION = "[^"]*"/, `DECLARE_VERSION = "${version}"`));
   mkdirSync(join(ROOT, RELEASES), { recursive: true });
   writeFileSync(join(ROOT, file), scaffoldText());

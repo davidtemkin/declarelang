@@ -29,6 +29,8 @@ export declare const dataCellStats: {
     cells: number;
     escaped: number;
 };
+/** The cells the data-cell pool keeps free for reuse (memory.md, RuntimeMetrics). */
+export declare function pooledDataCells(): number;
 export declare function bindConstraint(view: Node, name: string, src: string, pos: Pos, classroot: View | null, 
 /** The compiler's extracted dependency read-paths (docs/system-design/constraints.md §5).
  *  When present, the constraint is wired on the static path — edges fixed once,

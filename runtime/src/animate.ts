@@ -13,6 +13,11 @@
 // the ordinary microtask settle + backend paint follow from those, so every
 // intermediate frame value propagates through constraints, layout, and draw
 // bodies (the model-space ruling, HANDOFF 2026-07-01).
+//
+// Its one import is metric-sources, which imports nothing: the clock counts the
+// frames it runs there (RuntimeMetrics' frames).
+
+import { noteMotionFrame } from "./metric-sources.js";
 
 /** The motion vocabulary (animation.md §1) — a curve over normalized progress
  *  `t` ∈ [0,1]. A `Motion` is a small tagged union: a polynomial family (the
@@ -104,6 +109,9 @@ export class Clock {
    *  frame — the loop's own re-arm below already covers it — or two frames
    *  would run per browser frame from then on. */
   private ticking = false;
+  /** When the last frame ran; -1 while the clock is idle, so the first frame
+   *  after a pause has no gap (RuntimeMetrics' frames: a pause is not a stutter). */
+  private lastFrame = -1;
 
   constructor(sched: FrameScheduler = browserScheduler) {
     this.sched = sched;
@@ -138,6 +146,7 @@ export class Clock {
     if (this.tickers.size === 0 && this.handle !== null) {
       this.sched.cancel(this.handle);
       this.handle = null;
+      this.lastFrame = -1;
     }
   }
 
@@ -180,6 +189,7 @@ export class Clock {
     const delta = s.now() - this.sched.now();
     for (const t of this.tickers) t.$rebase?.(delta);
     (this as unknown as { sched: FrameScheduler }).sched = s;
+    this.lastFrame = -1;   // a new timeline: no gap across the handover
     if (this.tickers.size > 0 && !this.ticking) this.handle = this.sched.request(this.frame);
   }
 
@@ -194,6 +204,10 @@ export class Clock {
     this.ticking = true;
     try {
       const running = [...this.tickers];
+      // counted for RuntimeMetrics' frames; a driven clock's frames (a harness
+      // stepping time) are never presented, so they are not frames the screen ran
+      if (!this.driven) noteMotionFrame(this.lastFrame >= 0 ? now - this.lastFrame : -1, running);
+      this.lastFrame = now;
       for (const t of running) {
         // The backstop under every ticker's own guard: one throwing ticker
         // must not kill the frame for the rest, and must not wedge the loop —
@@ -214,6 +228,7 @@ export class Clock {
       queueMicrotask(() => { framePhase = false; });
     }
     if (this.tickers.size > 0) this.handle = this.sched.request(this.frame);
+    else this.lastFrame = -1;
   }
 }
 
