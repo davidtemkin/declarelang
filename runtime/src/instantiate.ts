@@ -54,7 +54,7 @@
 // (INITED), however the view came to exist.
 
 import type { Element, Attr, AttrDecl, ClassDecl, Program, TopDecl, Literal } from "./parser.js";
-import { DeclareError, diag, type Pos } from "./errors.js";
+import { DeclareError, diag, jsonBodyError, type Pos } from "./errors.js";
 import { View, fireEvent, type KeyLayer } from "./view.js";
 import { Node } from "./node.js";
 import { Layout } from "./layout.js";
@@ -881,7 +881,18 @@ function synthesize(
 /** A class body's accessibility facts as the class's own attribute specs (see
  *  synthesize): a literal the class default, a `{ }` a live default — taken out
  *  of the body, so no instance installs them. Null when the body states none. */
+/** Read once per class body: the facts are taken out of the body (they are the
+ *  class's defaults, not writes on each instance), and the body is the compiled
+ *  program's, which every build of that program shares — so a second build,
+ *  finding them gone, would make headings with no role and no level. */
+const CLASS_A11Y = new WeakMap<Element, Record<string, AttrSpec<View, unknown>> | null>();
 function classAccessibility(body: Element, name: string): Record<string, AttrSpec<View, unknown>> | null {
+  if (CLASS_A11Y.has(body)) return CLASS_A11Y.get(body)!;
+  const found = classAccessibilityOf(body, name);
+  CLASS_A11Y.set(body, found);
+  return found;
+}
+function classAccessibilityOf(body: Element, name: string): Record<string, AttrSpec<View, unknown>> | null {
   const a11y: Record<string, AttrSpec<View, unknown>> = {};
   for (const a of body.attrs) {
     if (!a.name.startsWith("accessibility")) continue;
@@ -1537,10 +1548,7 @@ function constructData(el: Element, outer: View | null, ctx: Ctx): Node {
       try {
         value = JSON.parse(el.raw.src);
       } catch (e) {
-        throw new DeclareError(
-          `${el.name ?? el.tag}: the Dataset body is not valid JSON — ${(e as Error).message}`,
-          el.raw.pos
-        );
+        throw jsonBodyError(el.name ?? el.tag, el.raw, e);
       }
       // Validate the EMBEDDED body against a declared schema at build —
       // static data fails loudly and early (B4; a DataSource validates the

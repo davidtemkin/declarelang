@@ -160,7 +160,7 @@ const RULES = [
     // record, and every reader's, stale after any derive that moved the docs.)
     // site-figures.mjs: the calendar's build block by block (`calendarParts`),
     // DOM and canvas, and the Mac backend weighed alone (runtime/dist). The
-    // Architecture page's generated figures file is stamp-stats' output, not
+    // How it works page's generated figures file is stamp-stats' output, not
     // a measured program, so it is left out here.
     inputs: ["tools/internal/prewarm.mjs", "tools/internal/site-figures.mjs", "tools/declarec.mjs", "compiler/dist", "runtime/dist", "library", "browser",
              { dir: "apps", ext: ".declare", exclude: ["dist", "figures.declare"], notPre: "seg_" },
@@ -179,11 +179,11 @@ const RULES = [
     // The counts it reads from the tree (the guide's chapters, the kernel's
     // lines, the Surface interface's methods) and the eval reports the site
     // cites (apps/homepage/evidence.json names them) are inputs too; the
-    // Architecture page's figures file is its one output.
+    // How it works page's figures file is its one output.
     inputs: ["tools/internal/stamp-stats.mjs", "tools/internal/release.mjs", "apps/homepage/stats.json", "package.json", { dir: "releases", ext: ".md" },
              "apps/homepage/evidence.json", { dir: "evals/reports", ext: ".md" }, { dir: "docs/guide", ext: ".md" },
              "kernel/src/kernel.c", "runtime/src/backend.ts"],
-    outputs: ["apps/architecture/parts/figures.declare"],
+    outputs: ["apps/homepage/how-it-works/figures.declare"],
     stamps: ["README.md", "docs/declare.md", "apps/homepage/declare-faq.md", "apps/homepage/why.md", "apps/homepage/getstarted.md",
              "docs/operational/embedding.md", { dir: "releases", ext: ".md" }],
     run: () => run("node", ["tools/internal/stamp-stats.mjs"]),
@@ -206,11 +206,7 @@ const RULES = [
     inputs: ["tools/internal/bake-homepage-crawler.mjs", "compiler/dist", "runtime/dist", "library",
              // the page preloads its artifact and seeds (bake-app-stubs preloadsFor)
              "tools/internal/bake-app-stubs.mjs", "browser/serve-core.js", "browser/prewarm-manifest.js", "browser/prewarm-cache.js",
-             { dir: "apps/homepage", exclude: ["dist", "index.html"] }, "docs/declare.md",
-             // the island TENANTS the page composes: their text is baked INTO
-             // index.html now, so editing the article has to re-bake the artifact
-             // that carries it — otherwise the crawler's copy rots silently
-             { dir: "apps/architecture", exclude: ["dist", "index.html"] }],
+             { dir: "apps/homepage", exclude: ["dist", "index.html"] }, "docs/declare.md"],
     outputs: [],
     stamps: ["index.html"],
     run: () => run("node", ["tools/internal/bake-homepage-crawler.mjs"]),

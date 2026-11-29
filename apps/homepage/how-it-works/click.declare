@@ -29,8 +29,8 @@ class StepNode [ width = 30, height = 30, cornerRadius = 15,
     n: Mono [ x = center, y = center, fontSize = 12, fontWeight = semibold,
         textColor = { classroot.lit ? provided("theme").panel : classroot.hue }, text = { "" + (classroot.rowIndex + 1) } ],
     heads: boolean = true,
-    h: Label [ y = 36, x = center, visible = { classroot.heads }, fontSize = 12.5, fontWeight = medium,
-        textColor = { classroot.lit ? provided("theme").ink : provided("theme").faint }, text = { classroot.head } ]
+    h: FigLabel [ y = 36, x = center, visible = { classroot.heads }, fontSize = 12.5, fontWeight = medium,
+        textColor = { classroot.lit ? provided("theme").text : provided("theme").faint }, text = { classroot.head } ]
     ]
 
 
@@ -65,10 +65,10 @@ class Lanes [ height = 330,
         d.stroke()
         },
 
-    Label [ x = 12, y = { classroot.laneY(0) + 7 }, fontSize = 13, textColor = { classroot.hueOf(0) }, text = "Host" ],
-    Label [ x = 12, y = { classroot.laneY(1) + 7 }, fontSize = 13, textColor = { classroot.hueOf(1) }, text = "Runtime" ],
-    Label [ x = 12, y = { classroot.laneY(2) + 7 }, fontSize = 13, textColor = { classroot.hueOf(2) }, text = "Your code" ],
-    Label [ x = 12, y = { classroot.laneY(3) + 7 }, fontSize = 13, textColor = { classroot.hueOf(3) }, text = "Kernel" ],
+    FigLabel [ x = 12, y = { classroot.laneY(0) + 7 }, fontSize = 13, textColor = { classroot.hueOf(0) }, text = "Host" ],
+    FigLabel [ x = 12, y = { classroot.laneY(1) + 7 }, fontSize = 13, textColor = { classroot.hueOf(1) }, text = "Runtime" ],
+    FigLabel [ x = 12, y = { classroot.laneY(2) + 7 }, fontSize = 13, textColor = { classroot.hueOf(2) }, text = "Your code" ],
+    FigLabel [ x = 12, y = { classroot.laneY(3) + 7 }, fontSize = 13, textColor = { classroot.hueOf(3) }, text = "Kernel" ],
 
     // one disc per step
 
@@ -87,23 +87,18 @@ class Meter extends Plate [ pad = 18, gap = 14, cornerRadius = 12, fill = { prov
     raise() { level = level >= 5 ? 1 : level + 1 },
 
     Eyebrow [ text = "Live: click it" ],
-    Text [ fontSize = 30, fontWeight = semibold, textColor = { provided("theme").ink },
+    Text [ fontSize = 30, fontWeight = semibold, textColor = { provided("theme").text },
         text = { "level " + classroot.level } ],
     track: View [ height = 12, cornerRadius = 6, fill = { provided("theme").line },
         bar: View [ height = 12, cornerRadius = 6, fill = { provided("theme").app },
             width = { parent.width * classroot.t / 5 } ]
         ],
 
-    // A library Button, not a View with an onClick: the figure traces a real
-    // activation, and a Control brings focus, Space and Enter with it. It sits
-    // in a slot of its own because a Button derives its own width from its
-    // content, and `Run` claims `w` on every child it places — one attribute, one
-    // owner — so the row is what the layout sizes and the button fills it.
+    // a library Button, not a View with an onClick: the figure traces a real
+    // activation, and a Control brings focus, Space and Enter with it
 
-    btn: View [ height = 36,
-        Button [ width = 100%, height = 100%, cornerRadius = 8, label = "Raise the level", primary = true,
-            onClick() { classroot.raise() }
-            ]
+    Button [ height = 36, cornerRadius = 8, fontFamily = { app.uiFace }, label = "Raise the level", primary = true,
+        onClick() { classroot.raise() }
         ]
     ]
 
@@ -111,7 +106,7 @@ class Meter extends Plate [ pad = 18, gap = 14, cornerRadius = 12, fill = { prov
 class ClickFig [
     ph: number = 9,
     traced: boolean = false,
-    layout: Run [ spacing = 18 ],
+    layout: SimpleLayout [ axis = y, spacing = 18, align = stretch ],
 
     // the nine steps: which lane, and what happens
 
@@ -147,7 +142,7 @@ class ClickFig [
 
         ctl: View [ height = 36, visible = { classroot.traced },
             layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
-            Button [ label = { classroot.ph < 9 ? "Next step" : "Run again" }, primary = true,
+            Button [ fontFamily = { app.uiFace }, label = { classroot.ph < 9 ? "Next step" : "Run again" }, primary = true,
                 onClick() { classroot.ph = classroot.ph < 9 ? classroot.ph + 1 : 1 }
                 ],
             Note [ fontSize = 13, text = { classroot.ph < 9 ? "step " + classroot.ph + " of 9" : "" } ]

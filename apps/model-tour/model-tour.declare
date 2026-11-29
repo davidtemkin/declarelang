@@ -25,7 +25,7 @@ How it is built:
   the lines a screen adds to the one before it are lit.
 */
 
-include [ "stage.declare" ]
+include [ "stage.declare", "../homepage/fonts.declare" ]
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 //
@@ -49,15 +49,6 @@ script {
         }
         return out + esc(line.slice(last))
     }
-
-    // The appearance the page that sent the reader here was wearing, when its
-    // link said (`?appearance=dark` or `light`); "auto" otherwise, and where there
-    // is no address (the Mac app).
-    function requestedAppearance(): string {
-        const location = (globalThis as { location?: { search: string } }).location
-        const m = location?.search.match(/[?&]appearance=(light|dark)\b/)
-        return m != null ? m[1] : "auto"
-    }
     }
 
 
@@ -80,12 +71,11 @@ schema Knob [ kind: "segmented" | "slider" | "toggle" | "verb", name: string, la
 schema Step [ id: string, part: string, title: string, point: string, hint: string, code[]: string,
     geo?: Geo, knobs[]: Knob, live?: "press" | "toggle", drag?: boolean, core?: number ]
 
-// The colors the lessons' programs give a panel and a light box — the code says
-// them and the stage paints them, read with Color.from — one pair for a light
-// page, one for a dark.
+// The colors the lessons' programs give a panel and a light box: the code says
+// them and the stage paints them, read with Color.from.
 
 schema Paint [ panel: string, box: string ]
-schema Tour [ parts[]: Part, chip: ChipGeo, paint: [ light: Paint, dark: Paint ], steps[]: Step ]
+schema Tour [ parts[]: Part, chip: ChipGeo, paint: Paint, steps[]: Step ]
 
 // What the reader has chosen, screen by screen.
 
@@ -107,95 +97,58 @@ schema CodeRow [ id: string, text: string, gone: boolean, fresh: boolean ]
 
 // ── Colors ──────────────────────────────────────────────────────────────────
 
-theme TourLight [
-    background = #F4F5F7, railFill = #FFFFFF, railStrokeColor = #E6E8EC,
-    railCurrentFill = #EEF2FF, railCurrentTextColor = #3A4FD9,
-    text = #1D2430, textMuted = #5D6673, textFaint = #8A93A0,
-    stageFill = #FFFFFF, stageStrokeColor = #E3E6EB, gridDotFill = #D9DDE4,
-    containerStrokeColor = #B9C1CC,
-    tones = [#3B82F6, #14B8A6, #F59E0B, #EC4899, #8B5CF6, #22C55E],
-    chipFill = #FFFFFF, chipFillHovered = #EEF1F5, chipFillPressed = #DCE2EA, chipStrokeColor = #CBD2DB, chipTextColor = #1D2430,
-    noteInk = #7C3AED, noteTextColor = #5B21B6, noteTagFill = #F3EEFF, noteWarnTextColor = #B42318, noteWarnFill = #FDECEA,
-    glassFill = #FFFFFF66, glassStrokeColor = #FFFFFFB0,
-    cardFill = #FFFFFF, cardStrokeColor = #E1E5EB, hintTextColor = #3A4FD9,
-    tickFill = #DADFE7, tickVisitedFill = #A9B4F5,
-    quietFillHovered = #E9ECF1, quietFillPressed = #DFE3EA,
-    accent = #3A4FD9, accentHovered = #3346C4, accentPressed = #2D3EAE,
-    controlSelected = #E2E7FF,
-    control = #FFFFFF, controlHovered = #F0F2F7, controlPressed = #E4E8F0, buttonStrokeColor = #D3D8E2,
-    trackFill = #E1E5EC, segmentedSelectedFill = #FFFFFF, segmentDividerColor = #00000000,
-    switchWidth = 36, switchHeight = 20, switchThumbOffSize = 16,
-    segmentedHeight = 32, segmentedCornerRadius = 16, segmentedFontSize = 13,
-    segmentedSelectedTextColor = #3A4FD9,
-    buttonHeight = 32, buttonCornerRadius = 16,
-    codeFill = #F7F8FA, codeTextColor = #24292F, codeFreshFill = #ECEFFE
-    ]
+// The site's chalkboard: the homepage's board, panels, rules and yellow.
+// Annotations are drawn in the yellow, as chalk on the board. The stage's
+// pieces take the colors the lessons' code names (`tones`, in piece order), so
+// what the code says is what is drawn.
 
-
-theme TourDark [
-    background = #111318, railFill = #171A20, railStrokeColor = #262A33,
-    railCurrentFill = #232B4A, railCurrentTextColor = #A5B4FC,
-    text = #E8EBF0, textMuted = #A3ABB8, textFaint = #7A8391,
-    stageFill = #1A1D24, stageStrokeColor = #2A2F39, gridDotFill = #2E333D,
-    containerStrokeColor = #4A5363,
-    tones = [#60A5FA, #2DD4BF, #FBBF24, #F472B6, #A78BFA, #4ADE80],
-    chipFill = #242832, chipFillHovered = #2C313C, chipFillPressed = #363C49, chipStrokeColor = #3D4452, chipTextColor = #E8EBF0,
-    noteInk = #A78BFA, noteTextColor = #C4B5FD, noteTagFill = #2A2342, noteWarnTextColor = #FF8A80, noteWarnFill = #3A1F1F,
+theme Tour [
+    background = #263832, railFill = #2C403A, railStrokeColor = #3F534C,
+    railCurrentFill = #47503A, railCurrentTextColor = #F3D25B,
+    text = #EEEDE6, lead = #C6C9C2, textMuted = #AAAFA9, textFaint = #7E8881,
+    grid = #34493F,
+    stageFill = #2E3F39, stageStrokeColor = #3F534C, gridDotFill = #4C625A,
+    containerStrokeColor = #8A9C93,
+    tones = [steelblue, teal, orange, tomato, mediumpurple, darkseagreen],
+    chipFill = #364640, chipFillHovered = #3E4E48, chipFillPressed = #485751, chipStrokeColor = #4C625A, chipTextColor = #EEEDE6,
+    noteInk = #F3D25B, noteTextColor = #F2DA82, noteTagFill = #47503A, noteWarnTextColor = #EF8D92, noteWarnFill = #3E3D39,
     glassFill = #FFFFFF26, glassStrokeColor = #FFFFFF40,
-    cardFill = #171A20, cardStrokeColor = #2A2F39, hintTextColor = #A5B4FC,
-    tickFill = #2E333D, tickVisitedFill = #4B5598,
-    quietFillHovered = #1E222A, quietFillPressed = #262B35,
-    accent = #5563DE, accentHovered = #6170E6, accentPressed = #6E7CEC,
-    controlSelected = #2A3459,
-    control = #2A2F3A, controlHovered = #323845, controlPressed = #3A4150, buttonStrokeColor = #3A4150,
-    trackFill = #313744, sliderThumbFill = #E2E6FF, segmentedSelectedFill = #3B4370, segmentDividerColor = #00000000,
-    switchWidth = 36, switchHeight = 20, switchThumbOffSize = 16, switchThumbFill = #E2E6FF,
+    cardFill = #2C403A, cardStrokeColor = #3F534C, hintTextColor = #F2DA82,
+    tickFill = #3F534C, tickVisitedFill = #C0AC51,
+    quietFillHovered = #34493F, quietFillPressed = #3C4E48,
+    accent = #F3D25B, accentHovered = #F2D774, accentPressed = #CAB353, accentTextColor = #000000,
+    controlSelected = #586041,
+    control = #364640, controlHovered = #3E4E48, controlPressed = #485751, buttonStrokeColor = #4C625A,
+    trackFill = #364640, sliderThumbFill = #EEEDE6, segmentedSelectedFill = #4B5C56, segmentDividerColor = #00000000,
+    switchWidth = 36, switchHeight = 20, switchThumbOffSize = 16, switchThumbFill = #EEEDE6,
     segmentedHeight = 32, segmentedCornerRadius = 16, segmentedFontSize = 13,
-    segmentedSelectedTextColor = #E2E6FF,
+    segmentedSelectedTextColor = #EEEDE6,
     buttonHeight = 32, buttonCornerRadius = 16,
-    codeFill = #191E27, codeTextColor = #D8DEE9, codeFreshFill = #26355A
+    codeFill = #30413B, codeTextColor = #D9DBD3, codeFreshFill = #3F4A36
     ]
 
 
-// A quiet control: smaller, its "on" and its edge greys rather than the tour's ink
-// (the "Show boxes" switch, which is an aid, not part of the lesson).
+// A quiet control: smaller, its "on" and its edge greys rather than the tour's
+// yellow (the "Show boxes" switch, which is an aid, not part of the lesson).
 
-theme QuietLight [ accent = #A3ABB8, line = #D5DAE1, trackFill = #E6E9EE,
+theme Quiet [ accent = #8A9C93, line = #3F534C, trackFill = #34453F, switchThumbFill = #AAAFA9,
     switchWidth = 32, switchHeight = 18, switchThumbOffSize = 14
     ]
 
 
-theme QuietDark [ accent = #5D6573, line = #343A45, trackFill = #2A2F38, switchThumbFill = #A3ABB8,
-    switchWidth = 32, switchHeight = 18, switchThumbOffSize = 14
-    ]
+// the code's colors, one per kind of token (`colored`, above, names them)
 
+style Keyword [ textColor = #E57F94 ]
 
-// the code's colors, one per kind of token (`colored`, above, names them), for a
-// light page and for a dark one
+style TypeName [ textColor = #8FB2F2 ]
 
-style Keyword [ textColor = #8250DF ]
+style StringText [ textColor = #A9D18E ]
 
-style TypeName [ textColor = #0B5FBF ]
+style NumberText [ textColor = #E7AB65 ]
 
-style StringText [ textColor = #0A7D45 ]
+style Comment [ textColor = #7E8881, italic = true ]
 
-style NumberText [ textColor = #B35400 ]
-
-style Comment [ textColor = #6E7781, italic = true ]
-
-style Punctuation [ textColor = #6E7781 ]
-
-style KeywordOnDark [ textColor = #C792EA ]
-
-style TypeNameOnDark [ textColor = #82AAFF ]
-
-style StringTextOnDark [ textColor = #C3E88D ]
-
-style NumberTextOnDark [ textColor = #F78C6C ]
-
-style CommentOnDark [ textColor = #697386, italic = true ]
-
-style PunctuationOnDark [ textColor = #89DDFF ]
+style Punctuation [ textColor = #929A93 ]
 
 // ── The records ─────────────────────────────────────────────────────────────
 
@@ -269,13 +222,13 @@ class Listing extends Node [
             case "first": return this.child(c.swapped ? "b" : "a", g) + ","
             case "second": return this.child(c.swapped ? "a" : "b", g)
             case "clipLine": return this.clipLine(c.clip)
-            case "size": return "" + c.size
+            case "size": return "" + (g.size ?? c.size)       // the screen's own, where it draws at one
             case "open": return "" + c.open
             case "axis": return c.axis
             case "align": return c.align
             case "padding": return "" + c.padding
-            case "fill": return c.fill == "color" ? "steelblue" : "{ Gradient.linear(\"135deg\", 0x3B82F6, 0x8B5CF6) }"
-            case "stroke": return c.sides == "all" ? "{ Stroke(4, 0x3B82F6) }" : "{ [null, null, Stroke(4, 0x3B82F6), null] }"
+            case "fill": return c.fill == "color" ? "steelblue" : "{ Gradient.linear(\"135deg\", steelblue, mediumpurple) }"
+            case "stroke": return c.sides == "all" ? "{ Stroke(4, steelblue) }" : "{ [null, null, Stroke(4, steelblue), null] }"
             case "corners": return this.cornersText(c.corners)
             case "dy": return "" + Math.round(2 + 14 * c.lift)
             case "blur": return "" + Math.round(4 + 36 * c.lift)
@@ -530,6 +483,24 @@ class Progress [ datapath = { app.route.value },
     ]
 
 
+// ── The page's ground ───────────────────────────────────────────────────────
+
+// Graph paper, as the homepage is drawn on: a fine grid every 8 points and a
+// stronger one every 40.
+
+class GraphPaper [ width = 100%, height = 100%,
+    draw(d: DrawContext) {
+        d.fillStyle = provided("theme").grid
+        d.globalAlpha = 0.45
+        for (let gx = 0; gx <= width;  gx += 8) d.fillRect(gx, 0, 1, height)
+        for (let gy = 0; gy <= height; gy += 8) d.fillRect(0, gy, width, 1)
+        d.globalAlpha = 1
+        for (let gx = 0; gx <= width;  gx += 40) d.fillRect(gx, 0, 1, height)
+        for (let gy = 0; gy <= height; gy += 40) d.fillRect(0, gy, width, 1)
+        }
+    ]
+
+
 // ── The contents ────────────────────────────────────────────────────────────
 
 // A screen in the contents: its number and title, a link to it — under its
@@ -572,14 +543,11 @@ class Contents [ width = 100%, datapath = { app.route.value },
 
 App [ appName = "The Declare model", minWidth = 360,
 
-    // the appearance: the one the sending page asked for, else the system's,
-    // until the reader presses the switch, after which theirs holds
+    // the site's one appearance, the chalkboard: its record spread over the
+    // library's dark preset, so the tour's tokens win and the controls it
+    // borrows find the rest
 
-    themeMode: string = { requestedAppearance() },
-    isDark: boolean = { app.themeMode == "auto" ? app.systemDark : app.themeMode == "dark" },
-
-    theme = { { ...(app.isDark ? ({ ...SanFranciscoDark, ...TourDark }) : ({ ...SanFrancisco, ...TourLight })),
-        ...app.fingerSizes } },
+    theme = { { ...SanFranciscoDark, ...Tour, ...app.fingerSizes } },
 
     // on a device built for touch, the stage's controls are a finger's size
 
@@ -587,15 +555,19 @@ App [ appName = "The Declare model", minWidth = 360,
     fingerSizes: object = { app.touchFirst
         ? ({ segmentedHeight: 44, segmentedCornerRadius: 22, buttonHeight: 44, buttonCornerRadius: 22,
             switchWidth: 51, switchHeight: 31, switchThumbOffSize: 27 }) : ({}) },
-    fill = { provided("theme").background },
+    fill = #263832,                 // the board, so the page paints it before the program runs
     textColor = { provided("theme").text },
-    uiFace: string[] = ["-apple-system", "system-ui", "Segoe UI", "Helvetica Neue", "sans-serif"],
-    monoFace: string[] = ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+
+    // the site's faces (the homepage's fonts.declare): Helvetica for the
+    // interface, Alegreya for a screen's title and point, IBM Plex Mono for code
+
+    serif: SiteSerif [ ],
+    mono: SiteMono [ ],
+    serifFace: array = { [app.serif, ...Faces.serifFallback] },
+    monoFace: array = { [app.mono, ...Faces.monoFallback] },
+    uiFace: string[] = { Faces.helvetica },
     fontFamily = { app.uiFace },
-    textStyles = { app.isDark
-        ? ({ Keyword: KeywordOnDark, TypeName: TypeNameOnDark, StringText: StringTextOnDark,
-            NumberText: NumberTextOnDark, Comment: CommentOnDark, Punctuation: PunctuationOnDark })
-        : ({ Keyword, TypeName, StringText, NumberText, Comment, Punctuation }) },
+    textStyles = { { Keyword, TypeName, StringText, NumberText, Comment, Punctuation } },
 
     // ── the screens
 
@@ -609,7 +581,7 @@ App [ appName = "The Declare model", minWidth = 360,
     route: Dataset [ contents = { { steps: app.steps } } ],
     order: string[] = { app.steps.map((s) => s.id) },
     coreCount: number = { app.steps.filter((s) => s.core != null).length },
-    paint: Paint = { (app.isDark ? app.tour.value?.paint.dark : app.tour.value?.paint.light) ?? ({ panel: "whitesmoke", box: "white" }) },
+    paint: Paint = { app.tour.value?.paint ?? ({ panel: "#34453F", box: "#3C4E48" }) },
     partName(id: string) -> string { return app.tour.value?.parts.find((p) => p.id == id)?.name ?? "" },
 
     // where a screen sits: in the ten minutes, by its number; past them, by its part
@@ -735,17 +707,15 @@ App [ appName = "The Declare model", minWidth = 360,
     scrolls = none,
     layout: SimpleLayout [ axis = x, align = stretch ],
 
+    // the homepage's graph paper, behind the page
+
+    paper: GraphPaper [ ignoreLayout = true ],
+
     side: View [ visible = { app.wide }, width = 280, scrolls = y,
         padding = [24, 12, 24, 12], accessibilityRole = navigation, accessibilityLabel = "Contents",
         fill = { provided("theme").railFill }, stroke = { [null, Stroke(1, provided("theme").railStrokeColor), null, null] },
         layout: SimpleLayout [ axis = y, spacing = 4 ],
-        titleRow: View [ width = 100%, padding = [0, 4, 4, 12],
-            layout: SimpleLayout [ axis = x, align = center ],
-            Text [ flexes = true, fontSize = 17, fontWeight = semibold, text = "The Declare model" ],
-            AppearanceSwitch [ dark = { app.isDark },
-                commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
-                ]
-            ],
+        Text [ width = 100%, padding = [4, 12, 6, 12], fontSize = 17, fontWeight = semibold, text = "The Declare model" ],
         Text [ width = 100%, padding = [0, 12, 4, 12], fontSize = 13, textColor = { provided("theme").textMuted },
             text = "How Declare puts things on the screen, one point at a time." ],
         Text [ width = 100%, padding = [0, 12, 8, 12], fontSize = 12, textColor = { provided("theme").textFaint },
@@ -768,18 +738,16 @@ App [ appName = "The Declare model", minWidth = 360,
                 ContentsButton [ press() { app.contentsOpen = true }
                     ],
                 Text [ flexes = true, fontSize = 13, fontWeight = medium, textColor = { provided("theme").textMuted },
-                    text = { app.whereIs(app.index) } ],
-                AppearanceSwitch [ dark = { app.isDark },
-                    commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
-                    ]
+                    text = { app.whereIs(app.index) } ]
                 ],
-            Text [ width = 100%, accessibilityRole = heading, fontSize = { app.width < 600 ? 26 : 34 }, fontWeight = semibold,
-                letterSpacing = -0.5, text = { app.step?.title ?? "" } ],
+            Text [ width = 100%, accessibilityRole = heading, fontFamily = { app.serifFace }, italic = true,
+                fontSize = { app.width < 600 ? 30 : 42 }, text = { app.step?.title ?? "" } ],
 
             // two lines held for the point, whatever it needs, so the lesson
             // below starts in the same place on every screen
 
-            Text [ width = { Math.min(720, parent.width) }, height = { Math.max(50, this.contentHeight) }, fontSize = 18, textColor = { provided("theme").textMuted },
+            Text [ width = { Math.min(720, parent.width) }, height = { Math.max(50, this.contentHeight) },
+                fontFamily = { app.serifFace }, fontSize = 20, textColor = { provided("theme").lead },
                 text = { app.step?.point ?? "" } ]
             ],
 
@@ -795,8 +763,8 @@ App [ appName = "The Declare model", minWidth = 360,
                 ({ from: 820, flow: "row", share: ({ stageSide: 100 }) }),
                 ({ from: 0, flow: "stack", share: ({ stageSide: 100, codeBox: 100 }) }) ] } ],
 
-            // The stage side: above the stage, centred, what to do here and the
-            // screen's controls; the stage; and below it, centred, the switch for
+            // The stage side: above the stage, centered, what to do here and the
+            // screen's controls; the stage; and below it, centered, the switch for
             // how the stage is drawn. Each row is held on every screen, so the
             // stage is the same size on all of them.
 
@@ -812,7 +780,7 @@ App [ appName = "The Declare model", minWidth = 360,
                     Text [ maxLines = 1, fontSize = 16, fontWeight = medium,
                         textColor = { provided("theme").hintTextColor }, text = { :hint ?? "" } ],
 
-                    // (centred by a spacer each side, which give their room up first)
+                    // (centered by a spacer each side, which give their room up first)
 
                     controls: View [ width = 100%, scrolls = x, fontSize = 13,
                         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
@@ -830,8 +798,7 @@ App [ appName = "The Declare model", minWidth = 360,
                 // a quiet aid, not part of the lesson: small, and grey even when on
 
                 foot: View [ width = 100%, height = 44,
-                    theme = { app.isDark ? ({ ...SanFranciscoDark, ...TourDark, ...QuietDark, ...app.fingerSizes })
-                        : ({ ...SanFrancisco, ...TourLight, ...QuietLight, ...app.fingerSizes }) },
+                    theme = { { ...SanFranciscoDark, ...Tour, ...Quiet, ...app.fingerSizes } },
                     boxesSwitch: Switch [ x = center, y = center, label = "Show boxes", fontSize = 12,
                         textColor = { provided("theme").textFaint }, checked = { app.outlines },
                         commit(v: boolean) { app.outlines = v }

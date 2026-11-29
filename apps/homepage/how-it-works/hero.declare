@@ -17,12 +17,14 @@ class Chip [ height = 30, cornerRadius = 7,
     stagger: number = { unit((this.k - rowIndex * 0.035) / 0.72) },
     fill = { this.stagger > 0.5 ? provided("theme").runSoft : provided("theme").hostSoft },
     stroke = { Stroke(1, this.stagger > 0.5 ? provided("theme").run : provided("theme").hostLine) },
-    t: Label [ x = 10, y = center, fontSize = 13.5, fontWeight = medium, text = { classroot.label } ]
+    t: FigLabel [ x = 10, y = center, fontSize = 13.5, fontWeight = medium, text = { classroot.label } ]
     ]
 
 
 // one band of the stack: a name on the left, a note on the right, both of
-// which can say two things (the assumption, the reality) crossfaded by k
+// which can say two things (the assumption, the reality). As k goes 0 → 1 the
+// first fades out over the first half and the second in over the second, so
+// the two never overprint.
 
 class Band [ cornerRadius = 9,
     hue: Color = gray,
@@ -34,11 +36,11 @@ class Band [ cornerRadius = 9,
     kk: number = 0,
     fill = { this.soft },
     stroke = { Stroke(1, this.hue) },
-    a: Label [ x = 16, y = 12, fontSize = 16, opacity = { 1 - classroot.kk }, text = { classroot.nameA } ],
-    b: Label [ x = 16, y = 12, fontSize = 16, opacity = { classroot.kk }, text = { classroot.nameB } ],
-    na: Note [ y = 14, wrap = false, x = { parent.width - this.width - 16 }, opacity = { 1 - classroot.kk },
+    a: FigLabel [ x = 16, y = 12, fontSize = 16, opacity = { unit(1 - classroot.kk * 2) }, text = { classroot.nameA } ],
+    b: FigLabel [ x = 16, y = 12, fontSize = 16, opacity = { unit(classroot.kk * 2 - 1) }, text = { classroot.nameB } ],
+    na: Note [ y = 14, wrap = false, x = { parent.width - this.width - 16 }, opacity = { unit(1 - classroot.kk * 2) },
         visible = { parent.width > 520 }, text = { classroot.noteA } ],
-    nb: Note [ y = 14, wrap = false, x = { parent.width - this.width - 16 }, opacity = { classroot.kk },
+    nb: Note [ y = 14, wrap = false, x = { parent.width - this.width - 16 }, opacity = { unit(classroot.kk * 2 - 1) },
         visible = { parent.width > 520 }, text = { classroot.noteB } ]
     ]
 
@@ -49,7 +51,7 @@ class HostBox [ cornerRadius = 6,
     fill = { provided("theme").panel }, stroke = { Stroke(1, provided("theme").hostLine) },
     col: View [ x = center, y = center,
         layout: SimpleLayout [ axis = y, spacing = 3, align = center ],
-        Label [ fontSize = 14, text = { classroot.label } ],
+        FigLabel [ fontSize = 14, text = { classroot.label } ],
         Note [ fontSize = 12.5, wrap = false, visible = { classroot.height > 52 && classroot.width > 150 },
             text = { classroot.sub } ]
         ]
@@ -100,7 +102,7 @@ class HeroStage [ height = { this.H },
         opacity = { unit(classroot.k * 2 - 0.6) }, kk = 1,
         hue = { provided("theme").ker }, soft = { provided("theme").kerSoft },
         nameA = "", nameB = "Kernel — C, as WebAssembly or linked natively",
-        noteA = "", noteB = { "the settle and the geometry rules: " + Math.round(FIGURES.kernelKB) + " KB gzipped, as shipped" } ],
+        noteA = "", noteB = { "the settle and the geometry rules: " + FIGURES.kernelKB + " KB gzipped, as shipped" } ],
 
     // the render seam — a dashed rule that exists only in the real picture
 

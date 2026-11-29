@@ -1,4 +1,4 @@
-App [ textColor = slategray,
+App [ textColor = silver,
 
     group: View [ x = center, y = center, width = 80%,
         layout: SimpleLayout [ axis = y, spacing = 20 ],

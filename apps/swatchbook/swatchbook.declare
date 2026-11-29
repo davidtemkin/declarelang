@@ -24,7 +24,7 @@ style Big  [ fontSize = 38, fontWeight = bold ]
 
 style Unit [ fontSize = 18, fontWeight = medium ]
 
-App [ minWidth = 340,
+App [ appName = "Swatchbook", minWidth = 340,
     fill = { provided("theme").background },
     textColor = { provided("theme").text },
 

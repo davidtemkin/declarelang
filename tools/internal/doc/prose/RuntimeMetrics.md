@@ -20,8 +20,8 @@ build carries the report only when the program names `RuntimeMetrics`.
 App [ width = 320, height = 120, fill = white, textColor = black,
     metrics: RuntimeMetrics [ tick = 2000 ],
     Text [ x = 20, y = 30, fontSize = 15,
-        text = { (app.metrics.report.memory.used / 1048576).toFixed(1) + " MB · "
-            + app.metrics.report.memory.views + " views" } ] ]
+        text = { app.metrics.report == null ? "measuring…"
+            : (app.metrics.report.memory.used / 1048576).toFixed(1) + " MB · " + app.metrics.report.memory.views + " views" } ] ]
 ```
 
 ## report()

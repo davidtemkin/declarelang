@@ -1,0 +1,110 @@
+/*
+# How it works: the kit
+
+The article's type, its figure frame, and the layer code its figures share.
+Titles are the homepage's `Heading`; reading text is the homepage's serif;
+diagram labels are Avenir Next Condensed; code, opcodes and byte counts are
+the mono. The five layer hues (`app`, `lib`, `run`, `ker`, `host`, in the
+homepage's theme) are the one color system the figures use, so a reader
+learns the code once.
+*/
+
+script {
+    // a linear blend, the one piece of arithmetic every morph uses
+    function mix(a: number, b: number, k: number): number {
+        return a + (b - a) * k
+        }
+
+    // clamp to 0..1: a figure's sub-phase out of one sprung scalar
+    function unit(v: number): number {
+        return Math.max(0, Math.min(1, v))
+        }
+    }
+
+class Title extends Heading [ lineHeight = 1.08, wrap = true, width = 100% ]
+
+class Dek extends Lead [ size = 20, lineHeight = 1.45, wrap = true, width = 100% ]
+
+// a reading paragraph: HTML flow, so <b>, <i> and <code> ride inline
+
+class Para extends HTMLText [ width = 100%, fontSize = { Math.round(17 * app.textScale) }, lineHeight = { app.leading + 0.2 },
+    bodyColor = { provided("theme").lead }, codeColor = { provided("theme").text },
+    codeBackground = { provided("theme").codeBg }, linkColor = { provided("theme").accent }
+    ]
+
+
+class Small extends Text [ fontSize = 13, lineHeight = 1.45, textColor = { provided("theme").muted },
+    wrap = true
+    ]
+
+
+// the diagrams' label faces
+
+class FigLabel extends Text [ fontFamily = ["Avenir Next Condensed", "Avenir Next", "Arial Narrow", "sans-serif"],
+    fontSize = 14, fontWeight = semibold, textColor = { provided("theme").text }, wrap = false
+    ]
+
+
+class Note extends Text [ fontFamily = ["Avenir Next Condensed", "Avenir Next", "Arial Narrow", "sans-serif"],
+    fontSize = 13, fontWeight = medium, lineHeight = 1.3, textColor = { provided("theme").muted }
+    ]
+
+
+class Mono extends Text [ fontFamily = { app.monoFace }, fontSize = 12.5,
+    textColor = { provided("theme").text }, wrap = false
+    ]
+
+
+/*
+## Section
+
+A section of the article: its title, then whatever the use site adds after it.
+The sections follow the program from source to pixels, and their order says
+so without numbers.
+*/
+
+class Section [ width = 100%,
+    head: string = "",
+    layout: SimpleLayout [ axis = y, spacing = 22 ],
+    Title [ size = { app.width < 700 ? 30 : 38 }, text = { classroot.head } ]
+    ]
+
+
+/*
+## Figure
+
+A figure breaks out of the reading column to the wide measure, with air above
+and below it. Its parts (a control, the drawing, a key) are stacked, each as
+wide as the figure.
+*/
+
+class Figure [ width = { app.figureWidth }, x = center,
+    padding = [36, 0, 36, 0],
+    layout: SimpleLayout [ axis = y, spacing = 16, align = stretch ]
+    ]
+
+
+// a plate: a figure's ground
+
+class Plate [ cornerRadius = 12,
+    pad: number = 22,
+    gap: number = 16,
+    padding = { this.pad },
+    layout: SimpleLayout [ axis = y, spacing = { classroot.gap }, align = stretch ],
+    fill = { provided("theme").panel }, stroke = { Stroke(1, provided("theme").line) }
+    ]
+
+
+// a well: a sunken plate for code and specimens
+
+class Well extends Plate [ cornerRadius = 8, pad = 12, gap = 8, fill = { provided("theme").sunk }, stroke = null ]
+
+// the legend's atom: a square in a layer's hue, and the layer's name
+
+class LayerKey [ height = 18,
+    hue: Color = gray,
+    label: string = "",
+    layout: SimpleLayout [ axis = x, spacing = 7, align = center ],
+    View [ width = 12, height = 12, cornerRadius = 3, fill = { classroot.hue } ],
+    Note [ fontSize = 13, textColor = { provided("theme").lead }, text = { classroot.label } ]
+    ]

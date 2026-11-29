@@ -114,7 +114,7 @@ async function run() {
 function showError(host, msg) {
   const p = document.createElement("div");
   p.setAttribute("role", "alert");
-  p.style.cssText = "position:fixed;inset:0;margin:0;padding:24px;background:#0B141B;color:#E7EEF2;"
+  p.style.cssText = "position:fixed;inset:0;margin:0;padding:24px;background:#1E1E20;color:#E8E8EA;"
     + "overflow:auto;box-sizing:border-box;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace";
   const h = document.createElement("div");
   h.textContent = "Declare — source view error";

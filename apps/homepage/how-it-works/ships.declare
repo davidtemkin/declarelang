@@ -18,10 +18,10 @@ the re-snapshot: the arranged view tracks the build and asks for a
 `retarget(true)` once the settle has landed, and every block glides from where
 it is to where the new numbers put it.
 
-Figures: the DOM and canvas builds measured 2026-11-01 from `declarec`
-production builds, gzip default level; per-subsystem bytes from `declarec
---sizes` (each module gzipped alone, scaled to the bundle's runtime part,
-which they match within about 1%). The Mac host loads a
+Figures: the DOM and canvas builds are measured from `declarec` production
+builds each time the site is built, gzip default level; per-subsystem bytes
+from `declarec --sizes` (each module gzipped alone, scaled to the bundle's
+runtime part, which they match within about 1%). The Mac host loads a
 platform runtime bundle rather than a per-app build, so its column reuses the
 DOM build's attribution for the modules the two share and measures its own
 backend minified and gzipped alone, scaled as the DOM backend so measured is to
@@ -106,8 +106,8 @@ class Floorplan extends TweenLayout [
         // each block carries its own size and layer, so the bands are the
         // blocks' sums and no table is kept here
         const kids = this.laid()
-        const layerOf = kids.map((c) => (c as Block).layer)
-        const vals = kids.map((c) => (c as Block).kb)
+        const layerOf = kids.map((c) => (c as SizeBlock).layer)
+        const vals = kids.map((c) => (c as SizeBlock).kb)
         const g = this.gap
         const bands = bandsOf(LAYERS.map((L) => vals.reduce((s, v, i) => layerOf[i] == L ? s + v : s, 0)), H, g)
         const boxes = kids.map(() => ({ x: 0, y: 0, w: W, h: 0, vis: true }))
@@ -129,7 +129,7 @@ class Floorplan extends TweenLayout [
     ]
 
 
-class Block [ cornerRadius = 5, clip = true,
+class SizeBlock [ cornerRadius = 5, clip = true,
     layer: string = "run",
     name: string = "",
     kb: number = 0,
@@ -156,7 +156,7 @@ class Block [ cornerRadius = 5, clip = true,
     stroke = { Stroke(1, this.hue) },
     flat: boolean = { this.height < 58 && this.width > 280 },
     roomy: boolean = { !this.flat && this.width > 40 && this.height > 32 },
-    n: Label [ x = 10, y = { classroot.flat ? (classroot.height - this.height) / 2 : 8 },
+    n: FigLabel [ x = 10, y = { classroot.flat ? (classroot.height - this.height) / 2 : 8 },
         fontSize = { classroot.width > 160 ? 14 : classroot.width > 70 ? 12 : 11 }, visible = { (classroot.roomy || classroot.flat) && classroot.height > 16 },
         width = { classroot.flat ? this.contentWidth : classroot.width - 16 }, wrap = { !classroot.flat },
         text = { classroot.name } ],
@@ -193,7 +193,7 @@ class Dim [ width = 100%,
 
     t: View [ x = 16, y = { classroot.ty - classroot.y },
         layout: SimpleLayout [ axis = y, spacing = 1 ],
-        Label [ fontSize = 13, textColor = { classroot.hue }, text = { classroot.name } ],
+        FigLabel [ fontSize = 13, textColor = { classroot.hue }, text = { classroot.name } ],
         Mono [ fontSize = 11.5, textColor = { provided("theme").muted }, text = { classroot.kb.toFixed(1) + " KB" } ]
         ]
     ]
@@ -218,7 +218,7 @@ class DimBand extends Dim [
 
 // one screenshot above its caption
 
-class Shot [ cornerRadius = 8, clip = true,
+class HostShot [ cornerRadius = 8, clip = true,
     src: string = "",
     aspect: number = 0.7067,
     height = { this.width * this.aspect },
@@ -231,8 +231,8 @@ class Shot [ cornerRadius = 8, clip = true,
 class ShotCol [
     src: string = "",
     caption: string = "",
-    layout: Run [ spacing = 8 ],
-    Shot [ src = { classroot.src } ],
+    layout: SimpleLayout [ axis = y, spacing = 8, align = stretch ],
+    HostShot [ src = { classroot.src } ],
     Note [ fontSize = 13, text = { classroot.caption } ]
     ]
 
@@ -242,7 +242,7 @@ class ShipsFig [
     shown: number = { FIGURES.sizes.totals.calDom },
 
     // gz KB per block, per build: measured (tools/internal/site-figures.mjs) and
-    // carried here by the generated parts/figures.declare.
+    // carried here by the generated figures.declare
 
     sizes: object = { { ...FIGURES.sizes,
         "layers":    { "app": ["app"], "lib": ["lib"], "ker": ["ker"],
@@ -251,12 +251,12 @@ class ShipsFig [
     sizeOf(part: string) -> number { return this.sizes[this.build]?.[part] ?? 0 },
     layerKb(layer: string) -> number { return (this.sizes.layers[layer] as string[]).reduce((s, p) => s + this.sizeOf(p), 0) },
 
-    layout: Run [ spacing = 14 ],
+    layout: SimpleLayout [ axis = y, spacing = 14, align = stretch ],
 
     head: View [
-        Segmented [ x = center, width = { Math.min(420, parent.width) }, height = 32, value = { classroot.build },
+        Segmented [ x = center, width = { Math.min(420, parent.width) }, height = 32, fontFamily = { app.uiFace }, value = { classroot.build },
             items = { [ ({ id: "calDom", label: "DOM" }), ({ id: "calCanvas", label: "Canvas" }), ({ id: "calMac", label: "Mac host" }) ] },
-            commit(v: object) { classroot.build = "" + v }
+            commit(v: string) { classroot.build = v }
             ]
         ],
     Spring [ attribute = shown, to = { classroot.sizes.totals[classroot.build] ?? 0 }, stiffness = 90, damping = 18 ],
@@ -280,7 +280,7 @@ class ShipsFig [
     labelAt(i: number) -> number { return this.labelTops()[i] },
 
     stage: View [ height = { classroot.planH },
-        // the floorplan centred on the figure, its dimension labels to the right:
+        // the floorplan centered on the figure, its dimension labels to the right:
         // an empty column on the left balances the label column on the right
 
         layout: ResponsiveLayout [ plan = { [({ from: 700, flow: "row", gap: 12, share: ({ balance: 11, plan: 78, dimcol: 11 }) }),
@@ -304,34 +304,34 @@ class ShipsFig [
             trackChanges = ["width", "height", "build"],
             onChange(e: ChangeEvent) { this.layout.retarget(e.changed.some((c) => c.name == "build")) },
 
-            Block [ layer = "app", kb = { classroot.sizeOf("app") }, name = "Your program",
+            SizeBlock [ layer = "app", kb = { classroot.sizeOf("app") }, name = "Your program",
                 tooltipLabel = "The compiled program: tree, attributes, dependency lists, kernel code." ],
-            Block [ layer = "lib", kb = { classroot.sizeOf("lib") }, name = "Library classes it uses",
+            SizeBlock [ layer = "lib", kb = { classroot.sizeOf("lib") }, name = "Library classes it uses",
                 tooltipLabel = "Library classes compiled into the same program JSON as yours." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("core") }, name = "Reactive core, instantiation & data",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("core") }, name = "Reactive core, instantiation & data",
                 tooltipLabel = "reactive, attributes, bind, instantiate, replicate, data, value, schema — the graph and the tree." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("backend") },
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("backend") },
                 name = { classroot.build == "calCanvas" ? "Canvas backend & compositor" : classroot.build == "calMac" ? "Mac backend — the bridge to the Swift host" : "DOM backend" },
                 tooltipLabel = { classroot.build == "calMac" ? "Batches Surface calls into one op buffer per settle for the Swift host to apply." : classroot.build == "calCanvas" ? "The canvas renderer, chosen at build time — and today the DOM backend's " + FIGURES.canvasCarriesDomBackendKB + " KB rides along with it." : "The renderer, chosen at build time." } ],
-            Block [ layer = "run", kb = { classroot.sizeOf("view") }, name = "View",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("view") }, name = "View",
                 tooltipLabel = "view.ts — the element every visual thing extends." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("input") }, name = "Input, focus, gestures, scrolling",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("input") }, name = "Input, focus, gestures, scrolling",
                 tooltipLabel = "Click resolution, hover chain, focus & keys, gesture claims; scroll physics on canvas." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("draw") }, name = "Draw & compositing",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("draw") }, name = "Draw & compositing",
                 tooltipLabel = "Display lists, box paint, filters, the compositing pipeline." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("anim") }, name = "Springs & animators",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("anim") }, name = "Springs & animators",
                 tooltipLabel = "Spring, Animator, the frame clock." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("text") }, name = "Text & fonts",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("text") }, name = "Text & fonts",
                 tooltipLabel = "Measurement, wrapping, font loading." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("boot") }, name = "Boot",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("boot") }, name = "Boot",
                 tooltipLabel = "Entry, host wiring, the Surface interface." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("layout") }, name = "Layout",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("layout") }, name = "Layout",
                 tooltipLabel = { FIGURES.layoutKB + " KB: the strategies themselves are Declare, in the library." } ],
-            Block [ layer = "run", kb = { classroot.sizeOf("a11y") }, name = "Accessibility",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("a11y") }, name = "Accessibility",
                 tooltipLabel = "What each view is to assistive technology: role, name, state, kept current." ],
-            Block [ layer = "run", kb = { classroot.sizeOf("themes") }, name = "Themes",
+            SizeBlock [ layer = "run", kb = { classroot.sizeOf("themes") }, name = "Themes",
                 tooltipLabel = "Preset token records, when a program uses library widgets." ],
-            Block [ layer = "ker", kb = { classroot.sizeOf("ker") },
+            SizeBlock [ layer = "ker", kb = { classroot.sizeOf("ker") },
                 name = { classroot.build == "calMac" ? "Kernel — linked into the host as C" : "Kernel — WebAssembly + loader" },
                 tooltipLabel = { classroot.build == "calMac" ? "The same C source, compiled into the executable: 36 KB of native code, none of it JavaScript." : "kernel.wasm (" + FIGURES.kernelWasmRawKB + " KB raw) inlined as base64, plus its " + FIGURES.kernelLoaderKB + " KB loader." } ]
             ],
@@ -356,8 +356,8 @@ class ShipsFig [
     shots: View [
         layout: ResponsiveLayout [ plan = { [({ from: 700, flow: "row", gap: 28, share: ({ sd: 33.33, sc: 33.33, sm: 33.33 }) }),
             ({ from: 0, flow: "stack", gap: 22, share: ({ sd: 100, sc: 100, sm: 100 }) })] } ],
-        sd: ShotCol [ src = "resources/desktop-dom.webp", caption = "Browser · DOM" ],
-        sc: ShotCol [ src = "resources/desktop-canvas.webp", caption = "Browser · drawn to pixels (?render=canvas)" ],
-        sm: ShotCol [ src = "resources/desktop-mac.webp", caption = "Mac host · no browser in the process" ]
+        sd: ShotCol [ src = "how-it-works/desktop-dom.webp", caption = "Browser · DOM" ],
+        sc: ShotCol [ src = "how-it-works/desktop-canvas.webp", caption = "Browser · drawn to pixels (?render=canvas)" ],
+        sm: ShotCol [ src = "how-it-works/desktop-mac.webp", caption = "Mac host · no browser in the process" ]
         ]
     ]

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { test, summarize, tempDir } from "./harness.mjs";
 import { requestType, REQ, viewerTab, runWrapper, programName, directoryProgram, stubPage, launchTarget, isEntryPage } from "../browser/serve-core.js";
-import { preloadsFor } from "../tools/internal/bake-app-stubs.mjs";
+import { preloadsFor, cardFor } from "../tools/internal/bake-app-stubs.mjs";
 import { programDirs } from "../tools/internal/program-dirs.mjs";
 import { programPageColor } from "../compiler/dist/compile-node.js";
 
@@ -204,6 +204,7 @@ await test("every committed app stub matches the current stubPage template", () 
       iconBase: `${toRoot}assets/`,
       preloads: preloadsFor(`${dir}/${basename(dir)}.declare`, toRoot),
       pageColor: programPageColor(readFileSync(join(abs, `${basename(dir)}.declare`), "utf8")),
+      card: cardFor(dir, readFileSync(join(abs, `${basename(dir)}.declare`), "utf8")),
     });
     // committed = one generator marker line + the template (with a stamped ?v=)
     const body = committed.slice(committed.indexOf("\n") + 1);

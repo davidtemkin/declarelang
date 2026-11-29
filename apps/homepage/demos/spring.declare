@@ -9,7 +9,7 @@ App [
             ]
         ],
 
-    hint: Text [ x = center, y = 28, textColor = slategray,
+    hint: Text [ x = center, y = 28, textColor = silver,
         text = "click anywhere to move the ball" ],
 
     right: boolean = false,

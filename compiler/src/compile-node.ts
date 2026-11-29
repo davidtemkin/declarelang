@@ -117,6 +117,18 @@ export function programPageColor(source: string): string | null {
   }
 }
 
+/** The name a page shows for a program before it runs (a link preview reads it
+ *  then): the App's `appName` when it is a literal string; null when it is a
+ *  rule, is absent, or the source does not parse. */
+export function programAppName(source: string): string | null {
+  try {
+    const name = parseProgram(source).root?.attrs.find((a) => a.name === "appName")?.value;
+    return name !== undefined && name.kind === "string" ? name.value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `compile` with the filesystem include+auto-include host and (when `typecheck`
  *  is set) the real typechecker injected. Drop-in for the previous `compile`
  *  import. */

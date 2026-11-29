@@ -231,7 +231,7 @@ class StateCell extends PickCell [ field = "state", choices = { ["open", "triage
 
 class OwnerCell extends PickCell [ field = "owner", choices = { ["ada", "alan", "grace", "edsger"] } ]
 
-App [ fill = { provided("theme").background }, textColor = { provided("theme").text }, minWidth = 320,
+App [ appName = "Sampler", fill = { provided("theme").background }, textColor = { provided("theme").text }, minWidth = 320,
     roboto: Font [
         FontFace [ src = "../../assets/fonts/roboto/roboto-400.woff2" ],
         FontFace [ src = "../../assets/fonts/roboto/roboto-500.woff2", weight = medium ]

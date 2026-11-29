@@ -22,7 +22,7 @@
 //   node tools/internal/bake-homepage-crawler.mjs
 
 import path from "node:path";
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crawlExtract, diskDataResolver } from "../../compiler/dist/compile-node.js";
 import { compileProgram } from "../../compiler/dist/declarec.js";
@@ -44,8 +44,8 @@ const END = "<!--declare-static:end-->";
 const HBEGIN = "<!--declare-head:begin-->";
 const HEND = "<!--declare-head:end-->";
 // The preloads — the homepage's prewarm artifact (derived from the same manifest and key
-// rule boot reads, through the one function the stub baker uses) and the sources of its
-// live demos, which the homepage reads for its editors as it starts — so those fetches
+// rule boot reads, through the one function the stub baker uses) and the sources of the
+// live demos it shows, which the homepage reads for its editors as it starts — so those fetches
 // leave with the HTML (serve-core preloadLinks).
 const PBEGIN = "<!--declare-preload:begin-->";
 const PEND = "<!--declare-preload:end-->";
@@ -65,11 +65,9 @@ if (built.program === null) {
 // crawlExtract, not crawlDocument: it returns the settled `appName` alongside
 // the fragment, which is the single source the <title> and the social cards are
 // stamped from. One boot, both answers.
-// ISLAND TENANTS. The homepage is a COMPOSED page: its Architecture destination
-// is not written in homepage.declare at all — it mounts `apps/architecture` in an
-// `AppIsland`, and the host builds that tenant only in a live browser. Without a
-// resolver the crawl sees the island's empty box, so the longest article on the
-// site indexed as its nav chrome and nothing else. Resolve the name exactly as
+// ISLAND TENANTS. The homepage's live demos are separate programs mounted in
+// `AppIsland`s, which the host builds only in a live browser. Without a
+// resolver the crawl sees each island's empty box. Resolve the name exactly as
 // the host does (browser/host-client.js: `<program>.declare` relative to the host
 // program), and every visible tenant is booted headlessly and
 // inlined where its island sits. A name that does not resolve fails the crawl
@@ -160,8 +158,10 @@ if (pi < 0 || pj < 0 || pj < pi) {
   process.exit(1);
 }
 const relMain = path.relative(ROOT, HOMEPAGE).split(path.sep).join("/");
-const demoSources = readdirSync(path.join(path.dirname(HOMEPAGE), "demos")).filter((f) => f.endsWith(".declare")).sort()
-  .map((f) => `${relMain.slice(0, relMain.lastIndexOf("/") + 1)}demos/${f}`);
+// the demos the front page shows: the `id: "demos/…"` of each sample its
+// program lists (demos/ also holds programs other pages embed)
+const demoSources = [...new Set([...src.matchAll(/\bid: "(demos\/[\w-]+)"/g)].map((m) => m[1]))].sort()
+  .map((id) => `${relMain.slice(0, relMain.lastIndexOf("/") + 1)}${id}.declare`);
 const preload = PBEGIN + "\n" + preloadLinks([...preloadsFor(relMain, ""), ...demoSources]) + PEND;
 next = next.slice(0, pi) + preload + next.slice(pj + PEND.length);
 if (next === idx) { console.log("bake-homepage-crawler: unchanged"); process.exit(0); }

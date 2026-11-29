@@ -289,6 +289,41 @@ export function diag(strings: TemplateStringsArray, ...values: unknown[]): strin
   return out;
 }
 
+/** A Dataset's literal body that JSON.parse refused, as a diagnostic AT the
+ *  offending character rather than at the body's opening brace: the engine's
+ *  own phrase (its "at position N" tail dropped — the position becomes the
+ *  diagnostic's) and the rules a hand-typed body usually breaks. `raw` is the
+ *  body as the parser kept it, `src` starting at `pos`. One wording for the
+ *  checker and the build. */
+export function jsonBodyError(owner: string, raw: { src: string; pos: Pos }, e: unknown): DeclareError {
+  // The engine says where in one of two ways: "… at position N", or a quoted
+  // stretch of the body around the bad token (Unexpected token ']', ..."},
+  //   ] }" is not valid JSON), which is found in the body to recover N.
+  const said = (e as Error).message;
+  const at = /position (\d+)/.exec(said);
+  const near = /^(Unexpected token '(.)'), (?:\.\.\.)?"([\s\S]*?)"(?:\.\.\.)? is not valid JSON/.exec(said);
+  let n = at !== null ? Number(at[1]) : -1;
+  if (near !== null) {
+    const i = raw.src.indexOf(near[3]);
+    if (i >= 0) n = i + near[3].indexOf(near[2]);
+  }
+  let pos = raw.pos;
+  if (n >= 0) {
+    n = Math.min(n, raw.src.length);
+    let line = raw.pos.line, col = raw.pos.col;
+    for (let i = 0; i < n; i++) {
+      if (raw.src[i] === "\n") { line++; col = 1; } else col++;
+    }
+    pos = { ...raw.pos, line, col, offset: raw.pos.offset + n };
+  }
+  const what = near !== null ? near[1]
+    : said.replace(/\s*in JSON at position \d+.*$/s, "").replace(/\s*\(line \d+ column \d+\)$/, "");
+  return new DeclareError(
+    diag`${owner}: the Dataset body is not valid JSON — ${what}. A body is strict JSON: every name in double quotes, no comma after the last item, no comments`,
+    pos
+  );
+}
+
 /** A production stand-in's refusal: the module `which` was slimmed out of
  *  this build (tools/declarec.mjs), `member` was called anyway, and the door
  *  back is named. Every stub declarec emits throws one of these, so the

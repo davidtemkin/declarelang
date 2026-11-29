@@ -131,6 +131,14 @@ class Director extends Node [
             })
         },
 
+    // the closer look a row of chips is seen at, backed off as the row
+    // lengthens so its ends stay on the stage
+
+    rowZoom(labels: string[]) -> number {
+        const w = labels.map((s) => this.chipW(s)).reduce((a, b) => a + b, 0) + 10 * (labels.length - 1)
+        return Math.min(ZOOM, (STAGE_W - 48) / w)
+        },
+
     // six chips on a circle of the glide screen's radius, or in its grid
 
     chipRing() -> Pose[] {
@@ -385,9 +393,9 @@ class Director extends Node [
             case "replicate":
             case "change":
             case "derive": {
-                p = this.open(ZOOM)
                 const y = STAGE_H / 2 - this.chipGeo.chipH / 2
                 const shown = this.recordsShown(step)
+                p = this.open(this.rowZoom(shown.map((r) => r.label)))
                 put(this.chipRow(shown.map((r) => r.label), shown.map((r) => app.labels.indexOf(r.label)), y))
                 // a chip not shown waits, unseen, where it would come in: on the
                 // derive screen, in the other filter's row; else at the row's start
@@ -398,7 +406,7 @@ class Director extends Node [
                     if (shown.some((r) => r.label == l)) return
                     k[i] = ({ ...this.chip(i, otherRow.find((q) => q.id == i)?.x ?? start, y, l), a: 0 })
                     })
-                n.push(this.note("say", "label", 0, y - this.chipGeo.chipH * (ZOOM - 1) / 2 - 44, STAGE_W, 1, this.recordsSay(step, shown.length)))
+                n.push(this.note("say", "label", 0, y - this.chipGeo.chipH * (p.zoom - 1) / 2 - 44, STAGE_W, 1, this.recordsSay(step, shown.length)))
                 break
                 }
             case "kinds": {
@@ -642,7 +650,7 @@ class Piece extends Control [
         fill = { classroot.tone }, opacity = { classroot.chipT * classroot.onT } ],
     row: ChipRow [ height = 100%, opacity = { classroot.chipT } ],
 
-    Outline [ ]
+    Outline [ place = { classroot.chipT > 0.5 ? "below" : "inside" } ]
     ]
 
 
@@ -707,10 +715,20 @@ class Ring [
 
 
 // The x-ray: a hairline round any member and its size, while the reader asks.
+// The size sits inside the box's corner, or just above it or below it where
+// something would cover it there: a parent's corner is its first child's, and
+// a chip's is its words'.
 
 class Outline [ width = 100%, height = 100%, visible = { app.outlines },
+    place: "inside" | "above" | "below" = "inside",
     stroke = { Stroke(1, Color.withAlpha(provided("theme").noteInk, 0.7)) },
-    TextLabel [ x = 4, y = 3, fontSize = 10, fontFamily = { app.monoFace }, textColor = { provided("theme").noteInk },
+
+    // (on a small plate of the stage's color, so it reads on any fill)
+
+    TextLabel [ fontSize = 10, fontFamily = { app.monoFace }, textColor = { provided("theme").noteInk },
+        padding = [1, 3, 1, 3], cornerRadius = 3, fill = { Color.withAlpha(provided("theme").stageFill, 0.85) },
+        x = { classroot.place == "inside" ? 3 : 0 },
+        y = { classroot.place == "above" ? -this.height - 2 : classroot.place == "below" ? classroot.height + 2 : 3 },
         text = { Math.round(classroot.width) + " × " + Math.round(classroot.height) } ]
     ]
 
@@ -916,7 +934,7 @@ class Stage [ width = { STAGE_W }, height = { STAGE_H },
         pieces: View [ width = 100%, height = 100%, datapath = { app.cast.value },
             Piece [ datapath = :k[] ]
             ],
-        Outline [ visible = { app.outlines && parent.paintT > 0.5 } ]
+        Outline [ visible = { app.outlines && parent.paintT > 0.5 }, place = { parent.solidT > 0.5 ? "inside" : "above" } ]
         ],
 
     // a line of words, as large as they are

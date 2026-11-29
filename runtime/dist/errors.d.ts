@@ -130,6 +130,16 @@ export declare function placedAttributeMessage(childClass: string, slot: string,
  *  `error`, which an app reads for its kind and puts in its own words. The
  *  strip never has to guess that from a string's shape. */
 export declare function diag(strings: TemplateStringsArray, ...values: unknown[]): string;
+/** A Dataset's literal body that JSON.parse refused, as a diagnostic AT the
+ *  offending character rather than at the body's opening brace: the engine's
+ *  own phrase (its "at position N" tail dropped — the position becomes the
+ *  diagnostic's) and the rules a hand-typed body usually breaks. `raw` is the
+ *  body as the parser kept it, `src` starting at `pos`. One wording for the
+ *  checker and the build. */
+export declare function jsonBodyError(owner: string, raw: {
+    src: string;
+    pos: Pos;
+}, e: unknown): DeclareError;
 /** A production stand-in's refusal: the module `which` was slimmed out of
  *  this build (tools/declarec.mjs), `member` was called anyway, and the door
  *  back is named. Every stub declarec emits throws one of these, so the

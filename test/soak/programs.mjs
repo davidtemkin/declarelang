@@ -7,7 +7,7 @@ import { build, run, soak, R, RT, ROOT, sleep, extraReading } from "./lib.mjs";
 
 RT.provideTransport(() => Promise.reject(new Error("offline soak")));
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const APPS = ["todo", "calendar", "tracker", "docs", "desktop", "weather", "sampler", "swatchbook", "birds", "marketmap", "architecture", "lzx-calendar", "lzx-weather", "homepage"];
+const APPS = ["todo", "calendar", "tracker", "docs", "desktop", "weather", "sampler", "swatchbook", "birds", "marketmap", "lzx-calendar", "lzx-weather", "homepage"];
 const only = arg("only", null)?.split(",");
 const N = Number(arg("n", 20)), WARM = Number(arg("warm", 6));
 const results = [];

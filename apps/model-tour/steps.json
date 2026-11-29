@@ -43,16 +43,7 @@
     "dotR": 5,
     "fontSize": 15
   },
-  "paint": {
-    "light": {
-      "panel": "whitesmoke",
-      "box": "white"
-    },
-    "dark": {
-      "panel": "#20242C",
-      "box": "#242832"
-    }
-  },
+  "paint": { "panel": "#34453F", "box": "#3C4E48" },
   "steps": [
     {
       "id": "view",
@@ -675,7 +666,7 @@
         "    done: number = {{done}},",
         "    draw(d: DrawContext) {",
         "        d.lineWidth = {{line}}",
-        "        d.strokeStyle = \"#3B82F6\"",
+        "        d.strokeStyle = \"steelblue\"",
         "        d.beginPath()",
         "        d.arc(d.w / 2, d.h / 2, {{r}}, -Math.PI / 2,",
         "            -Math.PI / 2 + 2 * Math.PI * done)",
@@ -907,7 +898,7 @@
         "    layout: SimpleLayout [ axis = x, spacing = {{gap}},",
         "        align = center ],",
         "    View [ width = {{dot}}, height = {{dot}}, cornerRadius = {{dotR}},",
-        "        fill = tomato ],",
+        "        fill = steelblue ],",
         "    Text [ text = \"Design\" ]",
         "    ]"
       ],
@@ -925,7 +916,7 @@
         "    layout: SimpleLayout [ axis = x, spacing = {{gap}},",
         "        align = center ],",
         "    View [ width = {{dot}}, height = {{dot}}, cornerRadius = {{dotR}},",
-        "        fill = tomato ],",
+        "        fill = steelblue ],",
         "    Text [ text = \"Design\" ]",
         "    ]",
         "",
@@ -959,7 +950,7 @@
         "",
         "row: View [",
         "    layout: SimpleLayout [ axis = x, spacing = 10 ],",
-        "    Chip [ label = \"Design\", tone = tomato ],",
+        "    Chip [ label = \"Design\", tone = steelblue ],",
         "    Chip [ label = \"Build\", tone = teal ],",
         "    Chip [ label = \"Ship\", tone = orange ]",
         "    ]"
@@ -985,7 +976,7 @@
         "",
         "row: View [",
         "    layout: SimpleLayout [ axis = x, spacing = 10 ],",
-        "    Chip [ label = \"Design\", tone = tomato,",
+        "    Chip [ label = \"Design\", tone = steelblue,",
         "        press() { app.presses = app.presses + 1 } ],",
         "    // …and the others the same",
         "    ]"

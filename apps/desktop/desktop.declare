@@ -2030,10 +2030,30 @@ class MarkdownApp extends DesktopApp [ id = "markdown", label = "Markdown", titl
     ]
 
 
+// Declare's own mark, as the site and the Mac app wear it: a view's brackets
+// in chalk yellow on the board
+
 class ViewerApp extends HostedApp [ id = "declareviewer", label = "Declare Viewer", title = "Declare Viewer",
     blurb = "Reader, source, and live editor over any Declare program — here, hosted as an embedded app.",
-    glyph = "[  ]", hue1 = #2E6FE0, hue2 = #12A594,
-    prog = "../../library/platform-apps/viewer/viewer", subject = "desktop.declare", src = "../../library/platform-apps/viewer/viewer.declare"
+    hue1 = #46705F, hue2 = #2E5446, drawn = true,
+    ink: Color = #F3D25B,
+    prog = "../../library/platform-apps/viewer/viewer", subject = "desktop.declare", src = "../../library/platform-apps/viewer/viewer.declare",
+    face(d: DrawContext) {
+        d.strokeStyle = ink
+        d.lineWidth = 3.6
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        d.moveTo(18, 13.5)
+        d.lineTo(13.5, 13.5)
+        d.lineTo(13.5, 34.5)
+        d.lineTo(18, 34.5)
+        d.moveTo(30, 13.5)
+        d.lineTo(34.5, 13.5)
+        d.lineTo(34.5, 34.5)
+        d.lineTo(30, 34.5)
+        d.stroke()
+        }
     ]
 
 
@@ -2812,7 +2832,7 @@ It's built with **Declare**, a new language for user interfaces. A Declare progr
 
 **Curious how it's made?** Press the `[ ]` icon in the dock to read this desktop's own source.
 
-**Never, ever, press the 'r' or 's' keys.**
+**Never, ever, press the 'r' or 's' keys.** (If you do, 'R' and 'S' put things back.)
 """,
     newJot(txt: string, v: View?) {
         this.gated(this.jots, () => {

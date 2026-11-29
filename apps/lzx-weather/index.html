@@ -5,10 +5,22 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
 <link rel="icon" type="image/png" sizes="256x256" href="../../assets/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Declare">
+<meta property="og:title" content="Laszlo Weather">
+<meta property="og:description" content="Built in Declare, a UI language for you and your AI.">
+<meta property="og:url" content="https://davidtemkin.github.io/declarelang/apps/lzx-weather/">
+<meta property="og:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Laszlo Weather">
+<meta name="twitter:description" content="Built in Declare, a UI language for you and your AI.">
+<meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
 <style>html,body{margin:0;padding:0;background:#eaeaea}</style>
 <div id="host"></div>
 <script type="module">
-  import boot from "../../bundles/declare-boot.js?v=c1914f4de82e";
+  import boot from "../../bundles/declare-boot.js?v=1ac69d256172";
   import { requestType, REQ, directoryProgram } from "../../browser/serve-core.js";
   const q = new URLSearchParams(location.search);
   if (requestType(q) !== REQ.RUN && "serviceWorker" in navigator)

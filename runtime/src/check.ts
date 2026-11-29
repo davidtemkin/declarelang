@@ -27,7 +27,7 @@
 // namespace.
 
 import type { Element, Attr, AttrDecl, Method, Program, TopDecl, ClassDecl } from "./parser.js";
-import { DeclareError, givenWidthMessage, insetOrRadiusMessage, type Pos, noBaselineMessage, stackBaselineMessage, placedAttributeMessage, diag } from "./errors.js";
+import { DeclareError, jsonBodyError, givenWidthMessage, insetOrRadiusMessage, type Pos, noBaselineMessage, stackBaselineMessage, placedAttributeMessage, diag } from "./errors.js";
 import { SCHEMAS, attrType, isReadOnly, descendsFrom, eventOfHandler, eventsOf, handlerName, type ClassSchema, EVENT_PAYLOAD, BUILTIN_PROVIDED } from "./schema.js";
 import { Diag, nearestName } from "./diagnostics.js";
 import { RUNTIME_METHODS, runtimeFieldsOf, runtimeMethodsOf } from "./runtime-methods.js";
@@ -975,10 +975,7 @@ function checkDataNode(el: Element, schema: ClassSchema, errors: DeclareError[],
       try {
         JSON.parse(el.raw.src);
       } catch (e) {
-        errors.push(new DeclareError(
-          `${el.name ?? el.tag}: the Dataset body is not valid JSON — ${(e as Error).message}`,
-          el.raw.pos
-        ));
+        errors.push(jsonBodyError(el.name ?? el.tag, el.raw, e));
       }
     }
   } else if (el.raw !== undefined) {

@@ -60,7 +60,7 @@ App [ width = 420, height = 240, fill = black,
 
 **Examples** `apps/calendar/calendar.declare`: four sprung scalars morph month, week and
 day · `apps/weather/weather.declare`: `openT`, a row growing into the page ·
-`apps/architecture/parts/ships.declare`: `Floorplan`, a `TweenLayout`.
+`apps/homepage/how-it-works/ships.declare`: `Floorplan`, a `TweenLayout`.
 
 **Guide** Animated layouts (all four sections) · Reading the
 calendar.

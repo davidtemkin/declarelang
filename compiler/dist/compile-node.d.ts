@@ -32,6 +32,10 @@ export declare function programFlags(source: string, originDir: string): Promise
  *  runtime paints the page with the App's live fill (dom-backend setFill); this only
  *  covers the moment before, so a page opens on the color its app declares. */
 export declare function programPageColor(source: string): string | null;
+/** The name a page shows for a program before it runs (a link preview reads it
+ *  then): the App's `appName` when it is a literal string; null when it is a
+ *  rule, is absent, or the source does not parse. */
+export declare function programAppName(source: string): string | null;
 /** `compile` with the filesystem include+auto-include host and (when `typecheck`
  *  is set) the real typechecker injected. Drop-in for the previous `compile`
  *  import. */

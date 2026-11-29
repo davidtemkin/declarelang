@@ -817,7 +817,7 @@ class DayName extends Image [
 
 schema Box [ x: number, y: number, w: number, h: number, vis: boolean ]
 
-App [ width = 835, height = 600, fill = #1E3A49,
+App [ appName = "Laszlo Calendar", width = 835, height = 600, fill = #1E3A49,
     fontFamily = ["Verdana", "Vera", "sans-serif"], fontSize = 11, textColor = #FFFFFF,
 
     events: Events [ ],

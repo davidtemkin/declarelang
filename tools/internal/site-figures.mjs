@@ -1,9 +1,9 @@
 // tools/internal/site-figures.mjs — the calendar's production build, block by
-// block, for the Architecture page's Fig. 4 and the figures its prose quotes.
+// block, for How it works's Fig. 4 and the figures its prose quotes.
 //
 // prewarm (--stats-only) calls calendarParts() and writes the result into
 // apps/homepage/stats.json as `calendarParts`; stamp-stats carries it into
-// apps/architecture/parts/figures.declare, which the page reads. Nothing on the
+// apps/homepage/how-it-works/figures.declare, which the page reads. Nothing on the
 // page is typed by hand: a figure that was (the runtime "~79 KB" when it was 124)
 // is the reason this exists.
 //

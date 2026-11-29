@@ -1,17 +1,26 @@
 /*
-# The site's face
+# The site's faces
 
-The type the homepage and the pages it hosts are set in, named once. A face is a
-**stack** — the families in order of preference, exactly as `fontFamily` itself
-takes them — so it is a theme token like any other, and a program reads one
-with `Faces.helvetica`.
+The type the homepage and the pages it hosts are set in, named once.
+
+- **Alegreya** for reading and for headings: the roman for text, the italic
+  for titles. A calligraphic book face, served from `fonts/` beside this file.
+- **Helvetica** for the interface: navigation, menus, buttons, links, labels,
+  and the "Declare" wordmark. A system face, so a stack of names, and a theme
+  token like any other (`Faces.helvetica`).
+- **IBM Plex Mono** for code.
+
+A face with files is an object in the tree, so each is a class here and each
+program that uses it makes one, usually on its App:
 
 ```declare-fragment
-App [ fontFamily = { Faces.helvetica }, … ]
+App [ serif: SiteSerif [ ], fontFamily = { [app.serif, ...Faces.serifFallback] }, … ]
 ```
 
-A list is a token because a token is bounded, plain data, and an ordered list of
-family names is that — so the fallback order is something the checker can see.
+The files' `src` paths are written from the homepage's folder, so they resolve
+the same from any program in a sibling folder (the hosted How it works
+article included). Both fonts are under the SIL Open Font License; the
+license texts are beside the files.
 */
 
 theme Faces [
@@ -19,5 +28,24 @@ theme Faces [
     // Windows; on Linux, fontconfig maps both names to its metric-compatible
     // lookalikes, and anything else falls to the system sans.
 
-    helvetica = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"]
+    helvetica = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
+
+    // what text in the serif or the mono shows while their files load, or if
+    // they fail
+
+    serifFallback = ["Georgia", "Times New Roman", "serif"],
+    monoFallback = ["ui-monospace", "Menlo", "monospace"]
+    ]
+
+
+class SiteSerif extends Font [ wait = 900,
+    FontFace [ src = "../homepage/fonts/alegreya-400-normal.woff2", weight = regular ],
+    FontFace [ src = "../homepage/fonts/alegreya-700-normal.woff2", weight = bold ],
+    FontFace [ src = "../homepage/fonts/alegreya-400-italic.woff2", weight = regular, italic = true ],
+    FontFace [ src = "../homepage/fonts/alegreya-700-italic.woff2", weight = bold, italic = true ]
+    ]
+
+
+class SiteMono extends Font [ wait = 900,
+    FontFace [ src = "../homepage/fonts/ibm-plex-mono-400-normal.woff2", weight = regular ]
     ]

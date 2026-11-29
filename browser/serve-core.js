@@ -132,9 +132,10 @@ export function runWrapper({ name, bootUrl, staticBlock = "", iconBase = null, m
  *
  * @param cfg {{ name: string, bootUrl: string, serveCoreUrl: string, iconBase?: string|null,
  *              preloads?: string[],      // what boot will fetch before it can render (preloadLinks)
- *              pageColor?: string|null }} // as runWrapper's
+ *              pageColor?: string|null,  // as runWrapper's
+ *              card?: object|null }}     // the link card (cardTags), when the producer knows the page's address
  */
-export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preloads = [], pageColor = null }) {
+export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preloads = [], pageColor = null, card = null }) {
   const script = `<script type="module">
   import boot from ${JSON.stringify(bootUrl)};
   import { requestType, REQ, directoryProgram } from ${JSON.stringify(serveCoreUrl)};
@@ -143,7 +144,31 @@ export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preload
     navigator.serviceWorker.ready.then(() => location.reload());
   boot({ main: directoryProgram(location.pathname) ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend" }[q.get("render")] });
 </script>`;
-  return shell({ name, staticBlock: "", iconBase, title: "", script, bootUrl, preloads, pageColor });
+  return shell({ name, staticBlock: "", iconBase, title: "", script, bootUrl, preloads, pageColor, card });
+}
+
+/** The link card a page carries for previews (Slack, iMessage, LinkedIn, X): the
+ *  Open Graph and Twitter tags a crawler reads from the served HTML without running
+ *  it. Only a page whose producer knows where it is published passes one (the stub
+ *  baker, from the root page's og:url); every URL in it is absolute, as crawlers
+ *  require.
+ *  @param card {{ url: string, title: string, description: string, image: string,
+ *                 imageWidth: number, imageHeight: number } | null} */
+function cardTags(card) {
+  if (card === null) return "";
+  const e = escapeHtml;
+  return `<meta property="og:type" content="website">\n` +
+    `<meta property="og:site_name" content="Declare">\n` +
+    `<meta property="og:title" content="${e(card.title)}">\n` +
+    `<meta property="og:description" content="${e(card.description)}">\n` +
+    `<meta property="og:url" content="${e(card.url)}">\n` +
+    `<meta property="og:image" content="${e(card.image)}">\n` +
+    `<meta property="og:image:width" content="${card.imageWidth}">\n` +
+    `<meta property="og:image:height" content="${card.imageHeight}">\n` +
+    `<meta name="twitter:card" content="summary_large_image">\n` +
+    `<meta name="twitter:title" content="${e(card.title)}">\n` +
+    `<meta name="twitter:description" content="${e(card.description)}">\n` +
+    `<meta name="twitter:image" content="${e(card.image)}">\n`;
 }
 
 /** The `<link rel="preload">` lines for what boot fetches BEFORE it can render — the
@@ -171,7 +196,7 @@ function pageBackground(pageColor) {
 /** The one HTML shell both page kinds share — parameterized ONLY by the script block,
  *  so the stub and the run page cannot drift in shape (the serve-parity oracle locks
  *  this: identical head, identical host element, script differences documented above). */
-function shell({ name, staticBlock, iconBase, title, script, bootUrl, preloads = [], pageColor = null }) {
+function shell({ name, staticBlock, iconBase, title, script, bootUrl, preloads = [], pageColor = null, card = null }) {
   const icons = iconBase
     ? `<link rel="icon" type="image/svg+xml" href="${escapeHtml(iconBase + "favicon.svg")}">\n` +
       `<link rel="icon" type="image/png" sizes="256x256" href="${escapeHtml(iconBase + "favicon.png")}">\n`
@@ -198,7 +223,7 @@ function shell({ name, staticBlock, iconBase, title, script, bootUrl, preloads =
 <title>${escapeHtml(title || name + " · Declare")}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-${icons}${preload}<style>html,body{margin:0;padding:0;background:${pageBackground(pageColor)}}</style>
+${icons}${cardTags(card)}${preload}<style>html,body{margin:0;padding:0;background:${pageBackground(pageColor)}}</style>
 <div id="host">${staticBlock}</div>${clearStatic}
 ${script}`;
 }

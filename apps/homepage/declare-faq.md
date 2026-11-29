@@ -8,7 +8,7 @@ Declare is a programming language for user interfaces — a domain-specific lang
 
 ### Why should I use it?
 
-Because most of what makes UI code hard isn't your application — it's the plumbing. In Declare there is no render lifecycle to manage, no state synchronization to orchestrate, no CSS cascade to fight, no build pipeline to configure. An application is a readable tree of declarations: the flagship calendar — four views, continuous zoom, drag-to-reschedule — is about <!--stat:calendar.codeAbout-->600<!--/stat--> lines of code you can read end to end. Given the same brief, an agent's Declare app came out at <!--stat:venue.codeRatioWord-->half<!--/stat--> the code of its React app. And Declare is built for the era when much code is written by machines: the language is small enough to hand a model in its entirety, and strict enough to verify what comes back.
+Because much of what makes UI code hard is plumbing rather than your application. In Declare there is no render lifecycle to manage, no state synchronization to orchestrate, no CSS cascade to fight, no build pipeline to configure. An application is a readable tree of declarations: the flagship calendar — four views, continuous zoom, drag-to-reschedule — is about <!--stat:calendar.codeAbout-->600<!--/stat--> lines of code you can read end to end. Given the same brief, an agent's Declare app came out at <!--stat:venue.codeRatioWord-->half<!--/stat--> the code of its React app. And Declare is built for the era when much code is written by machines: the language is small enough to hand a model in its entirety, and strict enough to verify what comes back.
 
 ### What kinds of applications is it designed to build?
 
@@ -20,11 +20,11 @@ An AI can produce a standard-looking app easily, and in Declare it can produce o
 
 ### Could Declare's desktop example be built in other toolkits?
 
-Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->2,011<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
+Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->2,028<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
 
 ### What specific features make it well-suited to continuous, dynamic user experiences?
 
-Time and change live in the language instead of being bolted on:
+Time and change are intrinsic to the language:
 
 - **Constraints** — any attribute can be a `{ }` expression; the compiler works out what it depends on, and it stays current. No re-render ceremony, no manual subscriptions.
 - **Animation as declaration** — springs and animators are attributes; states are named bundles of overrides you can be *in* or *not in*.
@@ -37,7 +37,7 @@ Time and change live in the language instead of being bolted on:
 
 ### How is Declare different from current languages and frameworks?
 
-It's a language, not a framework inside JavaScript. In React and its relatives, the UI is a function you re-run: the framework diffs the output and patches the page, and you manage the machinery (hooks, memoization, effects) that keeps re-running affordable. In Declare, the UI is a *standing structure*: values flow through it when things change, and nothing re-renders because nothing was ever a render. There is also no HTML/CSS/JS trinity: structure, style, and behavior are one tree in one language. Its nearest relatives are declarative-tree systems like SwiftUI and QML, but Declare is web-native, compiled, renderer-independent, and uses TypeScript — not a new scripting dialect — for logic.
+It's a language, not a framework inside JavaScript. In React and its relatives, the UI is a function you re-run: the framework diffs the output and patches the page, and you manage the machinery (hooks, memoization, effects) that keeps re-running affordable. In Declare, the UI is a *standing structure*: when a value changes, only what reads it is recomputed, and there is no render step to repeat. There is also no HTML/CSS/JS trinity: structure, style, and behavior are one tree in one language. Its nearest relatives are declarative-tree systems like SwiftUI and QML, but Declare is web-native, compiled, renderer-independent, and uses TypeScript — not a new scripting dialect — for logic.
 
 ## How it works
 
@@ -83,7 +83,7 @@ One program renders through managed DOM elements, directly to a single canvas, o
 
 Concretely, measured from the deployed production artifacts:
 
-- **Wire size**: the entire Declare calendar — application *and* runtime — ships at about <!--stat:calendar.wireKB-->178<!--/stat--> KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).
+- **Wire size**: the entire Declare calendar — application *and* runtime — ships at about <!--stat:calendar.wireKB-->179<!--/stat--> KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).
 - **Source size**: the tracker — a million issues, search as you type, editing in place with undo — is <!--stat:tracker.total-->1,508<!--/stat--> lines: <!--stat:tracker.code-->983<!--/stat--> of code and <!--stat:tracker.comment-->251<!--/stat--> of comments, and no dependencies. It ships at <!--stat:tracker.wireKB-->196<!--/stat--> KB gzipped before its data, which a `DataSource` fetches at run time.
 - **Responsiveness**: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.
 - **Finding what's slow**: the profiler (`declare-profile`, or the Inspector while you use the app) says which of *your* rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.
@@ -99,7 +99,7 @@ When machines write the code, the properties that matter change. Familiarity mat
 
 ### The calendar says "0 lines typed by hand." What did that actually involve?
 
-Human-designed and directed, built with AI. The calendar was built by describing what was wanted and letting an LLM write the Declare — every line — with the compiler in the loop: each attempt was compiled and type-checked, the diagnostics steered the next revision, and the running app was the judge. The human work was product design work — deciding what the calendar should be, reviewing behavior, and pushing back — not typing code. That's the workflow the language is designed around: the human owns intent, the model writes (or revises) the code, and the toolchain keeps the text honest.
+Human-designed and directed, built with AI. The calendar was built by describing what was wanted and letting an LLM write the Declare — every line — with the compiler in the loop: each attempt was compiled and type-checked, the diagnostics steered the next revision, and the running app was the judge. The human work was product design work — deciding what the calendar should be, reviewing behavior, and pushing back — not typing code. That's the workflow the language is designed around: the human owns intent, the model writes (or revises) the code, and the toolchain checks the result.
 
 ### How can Declare, with no training data to speak of, be useful to an LLM — or compete with billions of lines of training corpus?
 
@@ -110,7 +110,7 @@ Two ways. First, the language is small enough that its *entire definition* fits 
 - **Steered toward idiomatic code** — the Declare skill and documentation don't just teach the syntax; they steer the model to use the language's own constructs (constraints, states, layouts, data binding) rather than carrying over habits from other frameworks, so what it writes is shorter, clearer and easier to check.
 - **Mandatory type-checking** — every `{ }` body, every compile, no opt-out; the checker is held to zero false positives across the repository's own corpus (every app, library class, and documentation example it ships), so an error always means something is actually wrong.
 - **Diagnostics that name the fix** — messages are written to steer the *next* attempt, including "did you mean" guidance for common instincts from other frameworks (e.g., reaching for a CSS property).
-- **No magic** — Declare consistently chooses predictability over cleverness: dependencies are extracted statically, events don't bubble, there's one way to say most things. Code that looks right *is* right more often, and code that's wrong fails loudly.
+- **No magic** — Declare consistently chooses predictability over cleverness: dependencies are extracted statically, events don't bubble, there's one way to say most things. Code that looks right *is* right more often, and when it isn't, the compiler says so.
 - **Verification tooling** — a `verify` command compiles, type-checks, boots the program in a real browser at laptop and phone sizes, and drives it with real input, so an agent can prove its output works before handing it back.
 
 ### Does it work? What's the evidence?
@@ -125,13 +125,13 @@ They are single runs, not yet a benchmark, and [every one is published in full](
 
 ### What has been done during Declare's development to optimize for LLM usage? What methodology ensures it works?
 
-Agents are given a brief for a complete app and the repository, cold, and build it start to finish. Hidden acceptance checks they never see then drive the result through its controls' accessible names, both as delivered and at the first build that ran. The same brief goes to React, and to more than one vendor's model, and each run is published in full with the agent's own account of it, word for word. Failures feed back into the language, the diagnostics, and the documentation; several language changes exist specifically because evals showed models tripping. The documentation is written to double as training material: plain declarative prose, and every code fence in the teaching docs is compiled by the test suite, so nothing a model reads is stale or wrong. The result is a feedback loop of spec, diagnostics and evals.
+Agents are given a brief for a complete app and the repository, cold, and build it start to finish. Hidden acceptance checks they never see then drive the result through its controls' accessible names, both as delivered and at the first build that ran. The same brief goes to React, and to more than one vendor's model, and each run is published in full with the agent's own account of it, word for word. Failures feed back into the language, the diagnostics, and the documentation; several language changes exist specifically because evals showed models tripping. The documentation is written to double as training material: plain declarative prose, and every code fence in the teaching docs is compiled by the test suite, so nothing a model reads is stale or wrong.
 
 ## Background and practicalities
 
 ### Where does Declare come from?
 
-Declare is a from-the-ground-up modern successor to OpenLaszlo, the open-source rich-internet-application platform first released in 2002. OpenLaszlo had the core ideas remarkably early: interfaces declared as trees, attributes connected by live constraints, declarative data binding, compiled applications running in the browser — a decade before today's declarative frameworks. Declare keeps those convictions — the declarative tree, constraint-based reactivity, a real compiler — while rebuilding everything else for the modern era: a clean keyword-free syntax, TypeScript for logic, DOM and canvas renderers, in-browser compilation, and a design shaped from day one for the LLM era.
+Declare is a from-the-ground-up modern successor to OpenLaszlo, the open-source rich-internet-application platform first released in 2002. OpenLaszlo had the core ideas remarkably early: interfaces declared as trees, attributes connected by live constraints, declarative data binding, compiled applications running in the browser — a decade before today's declarative frameworks. Declare keeps those convictions — the declarative tree, constraint-based reactivity, a real compiler — while rebuilding everything else: a compact syntax in place of XML, TypeScript for logic, DOM and canvas renderers, in-browser compilation, and a design meant from day one to be written with an AI.
 
 ### Who was crazy enough to do this?
 
@@ -177,7 +177,7 @@ Yes. The library's controls tell a screen reader what they are, what they are ca
 
 ### What do I need to learn in order to use it, with or without an LLM?
 
-The shape of the language: `[ ]` declares structure, `{ }` holds TypeScript, attributes can be constraints, events get handlers. Then about twenty built-in classes and a standard library of controls. Start with [Declare in 10 minutes](https://davidtemkin.github.io/declarelang/apps/model-tour/), a twelve-screen tour of the model. Then the guide, in [the docs](https://davidtemkin.github.io/declarelang/apps/docs/), walks you through building real apps; if you know TypeScript, you'll be productive in an afternoon. The entire language reference is one readable file. Working with an LLM, you hand it that file (or install the packaged agent skill) and describe what you want — the compiler's diagnostics keep the loop honest either way.
+The shape of the language: `[ ]` declares structure, `{ }` holds TypeScript, attributes can be constraints, events get handlers. Then about twenty built-in classes and a standard library of controls. Start with [Declare in 10 minutes](https://davidtemkin.github.io/declarelang/apps/model-tour/), a twelve-screen tour of the model. Then the guide, in [the docs](https://davidtemkin.github.io/declarelang/apps/docs/), walks you through building real apps; if you know TypeScript, you'll be productive in an afternoon. The entire language reference is one readable file. Working with an LLM, you hand it that file (or install the packaged agent skill) and describe what you want — either way, the compiler's diagnostics say what to fix.
 
 ### How do I get data into an app?
 

@@ -13,7 +13,17 @@ reads it, and every doc string is rendered by the runtime's own Markdown view.
 attributes take `#…` / named colors. Every color reads `theme.<token>` — one
 provided record on the App (see it there), so the whole document reskins
 from one place.
+
+It wears the site's identity in its frame and leaves the reading to the
+content: the wordmark in the bar, the board's colors and chalk yellow (green
+ink on light) for links and "you are here", chapter titles in the site's
+Alegreya italic, and code in IBM Plex Mono — the faces from the homepage's
+fonts.declare. Reading text stays in the system face, which scans faster in
+a reference full of code and names. The examples are programs of their own
+and keep their own colors.
 */
+
+include [ "../homepage/fonts.declare" ]
 
 /*
 ## Type tokens
@@ -31,9 +41,33 @@ ship [ compiler = true ]
 
 class Title extends Text [ fontWeight = semibold, textColor = { provided("theme").text } ]
 
+// a chapter's title, in the site's display face (a guide chapter's is its
+// Markdown's h1, which wears the same look through the `chapter` style)
+
+class ChapterTitle extends Text [ fontFamily = { app.serifFace }, italic = true, fontWeight = regular,
+    textColor = { provided("theme").text }
+    ]
+
+
 class Muted extends Text [ textColor = { provided("theme").textMuted } ]
 
 class Mono extends Text [ fontFamily = { app.mono } ]
+
+// a language form's or a type's page title: the name as code, large when it is
+// one name and smaller, wrapping, when it is a run of them
+// (`Stroke(…) · Shadow(…) · Gradient.linear(…) · …`)
+
+class PageName extends Mono [ width = 100%, wrap = true, fontWeight = semibold, textColor = { provided("theme").text },
+    fontSize = { (this.text.length > 24 ? 22 : 32) * app.fontScale }
+    ]
+
+
+// The card a live example runs on: the light house page in both of the docs'
+// appearances, so an example looks exactly as it does run on its own (a bare
+// program's text is black on a light page) and nothing of the docs' own dark
+// theme reaches into it.
+
+class ExampleCard [ cornerRadius = 8, fill = #FFFFFF, theme = SanFrancisco ]
 
 // a class tab in the left rail — selection is one App attribute
 // (`app.selected`, the class name); a tab lights when it matches and writes
@@ -664,7 +698,7 @@ class Example [ width = 100%,
 
     // the editable source card — coheres with a static code block (the same
     // `chipBg` tint, 8px radius, 13px code face) but is marked live/editable by an
-    // amber left bar + label, where a read-only block carries the teal `codeRule`.
+    // amber left bar + label, where a read-only block carries the quiet `codeRule`.
 
     panel: View [ width = 100%, fill = { provided("theme").chipBg },
         height = { Math.min(classroot.elines * 15 * app.fontScale + 105, 900) },   // 15px/line measured; field pad + 60/8 chrome
@@ -730,8 +764,7 @@ class Example [ width = 100%,
 
     stage: View [ width = 100%, height = { classroot.estage + 52 }, fill = { provided("theme").chipBg },
 
-        card: View [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
-            cornerRadius = 8, fill = { provided("theme").surface },
+        card: ExampleCard [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
             run: AppIsland [ x = 12, y = 12, width = { parent.width - 24 }, height = { parent.height - 24 },
                 program = { classroot.live ? classroot.demo : "" },
                 focusable = true,
@@ -775,7 +808,7 @@ class RunIsland [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 0 ],   // the preview frame abuts the code block, no gap
 
     // same code-box grammar as a static block (chipBg tint, 8px radius, 13px face),
-    // marked live/editable by the amber bar + label (a read-only block is teal).
+    // marked live/editable by the amber bar + label (a read-only block has the quiet rule).
 
     // height: 15px per line at the 13px code face, plus the field's padding and
     // the 46+8 header/footer chrome — so the code fits without an inner
@@ -836,8 +869,7 @@ class RunIsland [ width = 100%,
     // inset to match the code field above it, as the reference's Example is
 
     stage: View [ width = 100%, height = { classroot.rstage + 52 }, fill = { provided("theme").chipBg },
-        card: View [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
-            cornerRadius = 8, fill = { provided("theme").surface },
+        card: ExampleCard [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
             run: AppIsland [ x = 12, y = 12, width = { parent.width - 24 }, height = { parent.height - 24 },
                 program = { classroot.live ? classroot.demo : "" },
                 focusable = true,
@@ -865,6 +897,8 @@ class Block [ width = 100%,
 
     anchor = { "" + (:anchor ?? "") },
     md: Markdown [ width = 100%, lineHeight = { classroot.lead }, bodyColor = { classroot.tone }, fontScale = { app.fontScale },
+        textStyles = { { chapter: { fontFamily: app.serifFace, italic: true, fontWeight: "regular", fontSize: 40 * app.fontScale } } },
+        tagStyles = { { h1: "chapter" } },
         visible = { :md != "" }, text = { :md },
         onLink(href: string) { app.openDocLink(href) }
         ],
@@ -1144,7 +1178,7 @@ class FormIndex [ width = 100%,
     header: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
         Eyebrow [ text = "LANGUAGE · docs/declare.md" ],
-        Title [ fontSize = { 32 * app.fontScale }, text = "The language" ],
+        ChapterTitle [ fontSize = { 36 * app.fontScale }, text = "The language" ],
         Block [ datapath = :docSegs[], width = 100%, tone = { provided("theme").refDim }, lead = 1.6 ]
         ],
     groups: View [ width = 100%,
@@ -1170,7 +1204,7 @@ class FormDetail [ width = 100%,
     header: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
         Eyebrow [ width = 100%, wrap = true, text = { "LANGUAGE · " + ("" + :family).toUpperCase() + " · declare.md " + :spec } ],
-        Mono [ fontSize = { 32 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").text }, text = { "" + :name } ],
+        PageName [ text = { "" + :name } ],
         SyntaxBox [ lines = { "" + :syntaxText } ],   // the lines as written (a line may hold a comma)
         Block [ datapath = :docSegs[], width = 100%, live = { classroot.pageLive }, tone = { provided("theme").refDim }, lead = 1.6 ]
         ],
@@ -1290,7 +1324,7 @@ class TypeDetail [ width = 100%,
     header: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
         Eyebrow [ text = { "TYPE · " + ("" + :kind).toUpperCase() + " · " + :group } ],
-        Mono [ fontSize = { 32 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").text }, text = { "" + :name } ],
+        PageName [ text = { "" + :name } ],
         SyntaxBox [ visible = { ("" + :syntaxText) != "" }, lines = { "" + :syntaxText } ],
         prose: Markdown [ width = 100%, lineHeight = 1.6, bodyColor = { provided("theme").refDim },
             fontScale = { app.fontScale }, text = { "" + :doc },
@@ -1648,7 +1682,9 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     // the monospace face the reference and the code blocks use
 
     fontFamily = ["system-ui", "sans-serif"],
-    mono: Font [ family = "ui-monospace, SFMono-Regular, monospace" ],
+    mono: SiteMono [ ],
+    serif: SiteSerif [ ],
+    serifFace: array = { [app.serif, ...Faces.serifFallback] },
 
     /* Navigation is one string — `location`, the URL fragment. The grammar is
        this app's own: `<mode>/<cursor>[@heading]` (`guide/04-structure`,
@@ -1703,6 +1739,19 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     selected: string = { app.mode == "reference" ? (app.page.split("/")[1] || "View") : app.refAt },
     form:     string = { app.mode == "language" ? (app.page.split("/")[1] || "") : app.formAt },
     tname:    string = { app.mode == "type" ? (app.page.split("/")[1] || app.typeAt) : app.typeAt },
+
+    // whether the location names a page there is: an address typed, kept in
+    // history or linked from elsewhere may name none, and the pane then says so
+    // rather than showing nothing (true until the model has loaded)
+
+    pageFound: boolean = { app.docs.value == null || app.pageExists(app.mode) },
+    pageExists(mode: string) -> boolean {
+        if (mode == "guide") return (app.docs.read(["guide"]) || []).some(c => c.id == app.chapter)
+        if (mode == "reference") return (app.docs.read(["tree"]) || []).some(c => c.name == app.selected)
+        if (mode == "language") return app.form == "" || ((app.docs.read(["forms", "pages"]) || {}) as any)[app.form] != null
+        if (mode == "type") return ((app.docs.read(["types", "pages"]) || {}) as any)[app.tname] != null
+        return false
+        },
 
     // Each mode's pane is built the first time that mode is shown, and kept
     // after, so a return to it is instant: a boot on a guide chapter builds the
@@ -1848,7 +1897,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
         const query = ("" + q).trim().toLowerCase()
         const entries = idx != null ? (idx as any).entries : null
         if (query == "" || entries == null) return []
-        const terms = query.split(/\s+/).filter(Boolean)
+        // a term written as a call (`provided()`) matches the name however its
+        // entry spells the call — `provided("name")`, or no parentheses at all
+
+        const terms = query.split(/\s+/).map((t) => t.replace(/\(\)$/, "")).filter(Boolean)
         const out = []
         for (const e of entries) {
             const tl = e.title.toLowerCase(), xl = e.text.toLowerCase()
@@ -1884,7 +1936,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
     openResult(loc: string) {
         const mode = loc.split("/")[0], cursor = loc.split("/")[1]
-        if (mode == "guide") app.goGuide(cursor); else app.goRef(cursor)
+        if (mode == "guide") app.goGuide(cursor)
+        else if (mode == "language") app.goForm(cursor)
+        else if (mode == "type") app.goType(cursor)
+        else app.goRef(cursor)
         app.dismissSearch()
         },
 
@@ -1944,18 +1999,33 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     theme = { { ...(darkUI ? SanFranciscoDark : SanFrancisco), ...app.docsTokens(darkUI) } },
 
     docsTokens(dark: boolean) -> object { return dark
-        ? ({ bg: 0x0B141B, rail: 0x0D1922, surface: 0x0C1620, chipBg: 0x14232E, control: 0x152633, sel: 0x1C2D39, mchipBg: 0x172436, echipBg: 0x241F12, chipHov: 0x1C3243, line: 0x1E313C, rule: 0x345B84, edge: 0x1B2C39, accent: 0x4C8DFF, accentSecondary: 0x37E0C8, chipTeal: 0x9FD9CE, chipBlue: 0xA9C7FF, chipAmber: 0xE7C98A, text: 0xE7EEF2, body: 0xC4CFD8, code: 0xC7D3DC, strong: 0xB7C6D2, mtail: 0x9FB3C2, tabIdle: 0x9BB0BE, refDim: 0x98A7B1, textMuted: 0x8A9BA6, sigDim: 0x6E8494, eyebrow: 0x55707F, live: 0xE6B450, liveInk: 0x1A1A1A, errBg: 0x2A1518, errBar: 0xE0525E, errText: 0xF2A0A6 })
-        : ({ bg: 0xF6F8FA, rail: 0xECF0F4, surface: 0xFFFFFF, chipBg: 0xE9EFF4, control: 0xE4EBF1, sel: 0xDBE5EE, mchipBg: 0xE7EDF6, echipBg: 0xF5EFE0, chipHov: 0xD9E4ED, line: 0xDCE3E9, rule: 0xB6C8DA, edge: 0xE0E6EC, accent: 0x2064DB, accentSecondary: 0x12A594, chipTeal: 0x15806E, chipBlue: 0x3355C2, chipAmber: 0x8F6F28, text: 0x172530, body: 0x2E3B46, code: 0x2B3843, strong: 0x3A4A56, mtail: 0x4F5F6B, tabIdle: 0x55636F, refDim: 0x51606C, textMuted: 0x5A6670, sigDim: 0x84929D, eyebrow: 0x93A0AA, live: 0xE6B450, liveInk: 0x1A1A1A, errBg: 0xFBE9EA, errBar: 0xC93B47, errText: 0x8E2830 }) },
+        ? ({ background: 0x263832, bg: 0x263832, rail: 0x2C403A, surface: 0x22322C, chipBg: 0x30413B, control: 0x364640, sel: 0x47503A,
+            mchipBg: 0x34453F, echipBg: 0x3E3D2E, chipHov: 0x3E4E48, line: 0x3F534C, rule: 0x4C625A, edge: 0x3F534C,
+            accent: 0xF3D25B, accentTextColor: 0x000000, accentSecondary: 0xC0AC51,
+            chipTeal: 0x8CCFBF, chipBlue: 0xA9C1F0, chipAmber: 0xE7C98A,
+            text: 0xEEEDE6, body: 0xC6C9C2, code: 0xD9DBD3, strong: 0xDCDDD6, mtail: 0xAAAFA9, tabIdle: 0xAAAFA9, refDim: 0x9AA19B,
+            textMuted: 0x929A93, sigDim: 0x7E8881, eyebrow: 0x7E8881, live: 0xE6B450, liveInk: 0x1A1A1A,
+            errBg: 0x3E3D39, errBar: 0xF0646E, errText: 0xEF8D92,
+            controlHovered: 0x3E4E48, controlPressed: 0x485751, controlSelected: 0x586041, trackFill: 0x364640,
+            segmentedSelectedFill: 0x4B5C56, segmentedSelectedTextColor: 0xEEEDE6 })
+        : ({ background: 0xF5F6F3, bg: 0xF5F6F3, rail: 0xECEEEA, surface: 0xFFFFFF, chipBg: 0xEEF0EC, control: 0xE6E9E4, sel: 0xF4E7AE,
+            mchipBg: 0xE9ECE7, echipBg: 0xF5EFDA, chipHov: 0xE1E5DF, line: 0xDDE1DA, rule: 0xC3CAC2, edge: 0xE1E4DE,
+            accent: 0x2E5E4E, accentTextColor: 0xFFFFFF, accentSecondary: 0x8A6D12,
+            chipTeal: 0x1E7A68, chipBlue: 0x3A5DB8, chipAmber: 0x8F6F28,
+            text: 0x1E2823, body: 0x2F3A34, code: 0x2B3530, strong: 0x38443D, mtail: 0x56605A, tabIdle: 0x5A645E, refDim: 0x55605A,
+            textMuted: 0x5F6963, sigDim: 0x8A938D, eyebrow: 0x9AA29C, live: 0xE6B450, liveInk: 0x1A1A1A,
+            errBg: 0xFBE9EA, errBar: 0xC93B47, errText: 0x8E2830 }) },
 
     /* Code-vs-prose coherence, matching the source-viewer reader: prose (and
        every non-code block) wraps to a reading measure while code fills the
        column — so code renders wider than prose — and every code block gets a
-       tinted box with a teal left bar. All provided, so every
+       tinted box with a quiet rule down its left, in the code face. All provided, so every
        Markdown/HTMLText below inherits it. */
 
     richTextLayout = { { default: { maxWidth: 560 * app.fontScale }, code: { maxWidth: 0 } } },
     codeBackground = { provided("theme").chipBg },
-    codeRule = { provided("theme").accentSecondary },
+    codeFamily = { app.mono },
+    codeRule = { provided("theme").rule },
 
     // Hosted in another program (the desktop's window), this app's relative
     // data resolves in the host's space, and the host provides where this app
@@ -2063,6 +2133,17 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
             typeCol: View [ width = 100%, visible = { app.mode == "type" }, exists = { app.typeSeen },
                 TypeDetail [ datapath = { ((app.docs.read(["types", "pages"]) || {}) as any)[app.tname] }, tname = { "" + :name } ]
+                ],
+
+            // a location that names no page
+
+            missing: View [ width = 100%, visible = { !app.pageFound },
+                layout: SimpleLayout [ axis = y, spacing = 14 ],
+                ChapterTitle [ fontSize = { 36 * app.fontScale }, text = "No such page" ],
+                Muted [ width = { Math.min(560 * app.fontScale, parent.width) }, wrap = true, fontSize = { 16 * app.fontScale },
+                    text = { "Nothing here is called “" + app.page + "”. Search for it above, or start from the guide." } ],
+                Text [ fontSize = { 15 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").accent },
+                    text = "Open the guide", link = "#guide/01-what-declare-is" ]
                 ]
             ],
 
@@ -2097,7 +2178,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
     /* ## The chrome bar
        The house header — Viewer's and Tracker's bar, on this app: brand at 18
-       (gradient "Declare", solid "Docs"), the search pill centered, and the
+       (the site's wordmark: "Declare" in chalk yellow on dark and board green
+       on light, then "Docs"), the search pill centered, and the
        type-size stepper + theme switch on the right. Undocked, a menu button
        leads, and the pill is a search button until it is pressed. */
 
@@ -2120,10 +2202,12 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
             // distro root, so this works on either host at any mount point
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                textColor = { provided("theme").accent }, text = "Declare",
+                fontFamily = { Faces.helvetica },
+                textColor = { app.darkUI ? 0xF3D25B : 0x263832 }, text = "Declare",
                 onClick() { app.openURL("apps/homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
+                fontFamily = { Faces.helvetica },
                 textColor = { provided("theme").text }, text = "Docs" ]
             ],
 

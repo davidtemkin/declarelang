@@ -17,8 +17,7 @@ the bar's Segmented writes it). `isDark` derives from it: an explicit
 (`app.hostProvided("dark", …)` from a host, else the OS scheme via
 `app.systemDark`). So the stage writes `themeMode` directly — the same cell the
 switch writes — and neither the host nor headless Chrome's color scheme can
-leak in. (The original clip clicked the switch's Dark segment at (273, 29);
-same state, same frame.)
+leak in.
 
 ## The pinned "now" (--today)
 

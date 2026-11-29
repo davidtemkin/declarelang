@@ -3,70 +3,62 @@
 //   node make-icon.mjs [origin]
 //
 // The icon is not redrawn by hand: it is the REAL `AppGlyph` from
-// apps/desktop/desktop.declare, instantiated at icon size and screenshotted, so
-// the gradient, the corner ratio and the glyph's optical centering are whatever
-// the program says they are. Renders through the DOM backend, which is the
-// reference for the other two.
+// apps/desktop/desktop.declare, showing the Declare Viewer app (its plate and
+// its drawn mark), as the desktop's own About window shows it, captured at a
+// device scale that makes its 96 points 1056 pixels, so the plate, the corner
+// ratio and the mark are whatever the program says they are. Renders through
+// the DOM backend, which is the reference for the other two.
 //
 // The AppGlyph clips to its own rounded rect, so the four corners of the capture
-// hold whatever was behind it (the wallpaper). Those pixels are discarded by an
+// hold whatever was behind it (the window). Those pixels are discarded by an
 // alpha mask built from the SAME radius the program uses (edge * 0.23) rather
 // than keyed out by colour, which would fringe.
-import puppeteer from "puppeteer-core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import path from "node:path";
 import { ORIGIN as DEV_ORIGIN } from "./app.mjs";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ORIGIN = process.argv[2] ?? DEV_ORIGIN;
 const HERE = path.dirname(new URL(import.meta.url).pathname);
-const ART = 512;                 // CSS px; at DPR 2 this captures 1024 crisp pixels
+const SCALE = 11;                // the About glyph's 96 points → 1056 pixels
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
-const b = await puppeteer.launch({ executablePath: CHROME, headless: true,
-  args: ["--no-sandbox", "--force-device-scale-factor=2"],
-  defaultViewport: { width: 700, height: 700, deviceScaleFactor: 2 } });
+const b = await launchChrome({ headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage();
+await p.setViewport({ width: 900, height: 700, deviceScaleFactor: SCALE });
 await p.goto(`${ORIGIN}/apps/desktop/desktop.declare`, { waitUntil: "networkidle0" });
 await sleep(4);
 
-// The dock's own Declare Viewer icon, read off the program so the attributes
-// cannot drift from what ships: dvIcon is a DockIcon wrapping an AppGlyph.
-const spec = await p.evaluate(() => {
-  const d = window.__declare;
-  const dv = d.find("app.dock.row.dvIcon");
-  const pick = (v) => v && ({ glyph: v.glyph, gsize: v.gsize, hue1: v.hue1, hue2: v.hue2 });
-  // the DockIcon holds the glyph attributes; find the AppGlyph it drives
-  let g = null;
-  const walk = (v) => { if (!v) return; if (v.constructor && v.constructor.name === "AppGlyph") g = g ?? v;
-                        for (const c of v.children || []) walk(c); };
-  walk(dv);
-  return { dock: pick(dv), glyph: pick(g) };
+// open the viewer's About window, and find its glyph's place on the page
+await p.evaluate(() => {
+  const app = window.__declare.find("app");
+  app.launcher.openAbout(app.launcher.viewer);
 });
-console.log("  program says:", JSON.stringify(spec.glyph ?? spec.dock));
-
-// Instantiate a fresh glyph at icon size, on top of everything, at a known spot.
-const box = await p.evaluate((edge) => {
-  const d = window.__declare;
-  const app = d.find("app");
-  const s = d.find("app.dock.row.dvIcon");
-  const g = (() => { let f = null; const w = (v) => { if (!v) return;
-      if (v.constructor && v.constructor.name === "AppGlyph") f = f ?? v;
-      for (const c of v.children || []) w(c); }; w(s); return f; })();
-  const v = app.createView("AppGlyph", app, {
-    edge, x: 40, y: 40,
-    glyph: g ? g.glyph : "[  ]", gsize: g ? g.gsize : 0.42,
-    hue1: g ? g.hue1 : 0x2E6FE0, hue2: g ? g.hue2 : 0x12A594,
-  });
-  return { x: v.x, y: v.y, w: Math.round(v.width), h: Math.round(v.height) };
-}, ART);
-await sleep(1.5);
+// …once it has finished opening: nothing on the page still moving
+for (let i = 0; i < 50 && await p.evaluate(() => window.__declare.moving().length > 0); i++) await sleep(0.2);
+await sleep(0.5);
+const box = await p.evaluate(() => {
+  const app = window.__declare.find("app");
+  let art = null;
+  const walk = (v) => { if (art !== null || v == null) return;
+    if (v.constructor?.name === "AboutWindow") { art = v.body.col.art; return; }
+    for (const c of v.children ?? []) walk(c); };
+  walk(app);
+  let x = 0, y = 0;
+  // a view's x and y are inside its parent's padding
+  for (let v = art; v != null && v !== app; v = v.parent) {
+    const pad = v.parent?.padding;
+    x += v.x + (Array.isArray(pad) ? pad[3] : 0);
+    y += v.y + (Array.isArray(pad) ? pad[0] : 0);
+  }
+  return { x, y, w: Math.round(art.width), h: Math.round(art.height) };
+});
 
 const raw = path.join(HERE, ".icon-art.png");
 await p.screenshot({ path: raw, clip: { x: box.x, y: box.y, width: box.w, height: box.h } });
 await b.close();
-console.log(`  captured ${box.w}x${box.h} CSS px at DPR 2 -> ${raw}`);
+console.log(`  captured ${box.w}x${box.h} points at scale ${SCALE} -> ${raw}`);
 
 // ── compose the 1024 canvas and mask the corners ────────────────────────────
 // macOS rounded-rect icons are inset in the 1024 grid rather than full-bleed;
@@ -102,4 +94,6 @@ for (const [px, name] of [[16, "icon_16x16"], [32, "icon_16x16@2x"], [32, "icon_
 }
 execFileSync("/usr/bin/iconutil", ["-c", "icns", iconset, "-o", path.join(HERE, "Declare.icns")]);
 rmSync(iconset, { recursive: true });
+rmSync(raw);
+rmSync(src);
 console.log("  wrote mac-host/Declare.icns");

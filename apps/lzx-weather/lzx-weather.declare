@@ -112,7 +112,7 @@ A 240×320 window over a background photo, with two screens: the splash with the
 zip button, shown until the weather has loaded, and the report.
 */
 
-App [ width = 240, height = 320, fill = #EAEAEA,
+App [ appName = "Laszlo Weather", width = 240, height = 320, fill = #EAEAEA,
     chrome: Font [ family = "Tahoma, Geneva, sans-serif" ],
     body: Font [ family = "Helvetica, Arial, sans-serif" ],
     fontFamily = { app.chrome }, fontSize = 9,

@@ -66,7 +66,7 @@ class Block [ kind: string = "",
     // prose reads like a book: left-aligned to the shared spine, capped at the
     // reading measure, with space above it that becomes the section break.
     // A nested aside — a block comment inside a class or instance body — keeps
-    // the code's teal spine running through it and sits inset to the code's own
+    // the code's yellow spine running through it and sits inset to the code's own
     // text gutter, so the declaration it interrupts still reads as one
     // specimen: header card, threaded aside, body card.
 
@@ -92,7 +92,7 @@ class Block [ kind: string = "",
         height = 12, fill = { provided("theme").accentSecondary } ],
 
     // code is the specimen: borderless, on a quiet tint, bonded to the comment
-    // above it, running the full width with a teal spine on the shared left edge.
+    // above it, running the full width with a yellow spine on the shared left edge.
     // The <pre> never wraps — long constraint lines scroll horizontally.
 
     code: View [ visible = { classroot.kind == "code" }, width = 100%,
@@ -645,13 +645,16 @@ App [ fill = { provided("theme").background },
     //
     // `codeBg` is the house backdrop showing through the page — a code well is
     // recessed, which is the same relationship in both modes and needs no value
-    // of its own. `accentSecondary` is the far end of the brand gradient (the
-    // wordmark, a card's spine, the live grip); the house has one accent, and a
-    // second hue is this app's, not the platform's.
+    // of its own. `accentSecondary` is Declare's chalk yellow, the mark's
+    // color, a shade deeper on light ground (the rule under the file name, a
+    // card's spine, the live grip); the house has one accent, the controls',
+    // and a second hue is this app's, not the platform's. The page's ground
+    // and type stay the house's: the viewer shows programs that are not
+    // Declare's own, so only its frame carries the brand.
 
     domainTheme() {
         return ({ codeBg: (app.isDark ? SanFranciscoDark : SanFrancisco).background,
-            accentSecondary: app.isDark ? 0x37E0C8 : 0x12A594 })
+            accentSecondary: app.isDark ? 0xD2B84E : 0xC9A93A })
         },
 
     // scrolling reader; the column fills the window between fixed 48px gutters, so
@@ -688,11 +691,11 @@ App [ fill = { provided("theme").background },
                     fontWeight = { :bold ? "bold" : "normal" }, text = :text ]
                 ],
 
-            // a blue→teal thread of the brand accent, the origin of the code spine
+            // a rule in the mark's yellow, the origin of the code spine
 
             rule: View [ y = { Math.max(34 * app.fontScale, parent.title.height + 8 * app.fontScale) }, width = 100%, height = 2, cornerRadius = 1,
                 opacity = { app.isDark ? 0.72 : 1 },
-                fill = { Gradient.linear("90deg", provided("theme").accent, provided("theme").accentSecondary) } ]
+                fill = { provided("theme").accentSecondary } ]
             ],
 
         // highlighted view: prose + colored code segments
@@ -935,10 +938,13 @@ App [ fill = { provided("theme").background },
             ],
 
         // the running program — an embedded child app in a host island, swapped
-        // to each clean recompile (renderChild); a floor-declaring app pans here
+        // to each clean recompile (renderChild); a floor-declaring app pans here.
+        // It runs on the light house page in either appearance, as it would on
+        // its own: a bare program's text is black on a light page, and none of
+        // the viewer's dark theme reaches into it.
 
         run: AppIsland [ x = 0, y = { parent.editorH + 6 + (app.liveReport != "" ? parent.report.height : 0) },
-            width = 100%,
+            width = 100%, fill = #FFFFFF, theme = SanFrancisco,
             height = { parent.height - this.y },
             program = { app.mode == "edit" ? "__raw__" : "" },
             focusable = true,
@@ -955,8 +961,9 @@ App [ fill = { provided("theme").background },
         ],
 
     // top bar: the brand (left) · Reader / Source / Edit (centre) · type-size
-    // stepper + theme (right). The brand is the house rendition — gradient
-    // "Declare", solid app name — sized and placed as in Calendar and Docs.
+    // stepper + theme (right). The brand is the site's wordmark: "Declare" in
+    // Helvetica, chalk yellow on dark and board green on light, then the app's
+    // name, as in Docs.
 
     bar: View [ x = 0, y = 0, width = { app.hostWidth }, height = { app.barH }, fill = { provided("theme").background },
 
@@ -969,10 +976,12 @@ App [ fill = { provided("theme").background },
             // root, so this works on either host at any mount point
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                textColor = { provided("theme").accent }, text = "Declare",
+                fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
+                textColor = { app.isDark ? 0xF3D25B : 0x263832 }, text = "Declare",
                 onClick() { app.openURL("apps/homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
+                fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
                 textColor = { provided("theme").text }, text = "Viewer" ]
             ],
 

@@ -142,8 +142,8 @@ Then check every need in the plan against
   - **A content site** — a landing page, documents, a long article. →
     `apps/homepage/homepage.declare`: sections in one column, documents fetched as Markdown
     at their own addresses, a header and nav built from records, a narrow-screen sheet,
-    embedded live programs (`live.declare`); `apps/architecture/architecture.declare`: a
-    long article with live figures, standalone or hosted inside another page.
+    embedded live programs (`live.declare`), and a long article with live figures
+    (`how-it-works/article.declare`).
   - **Objects people move and resize on a surface; windows** — a canvas, a board of
     cards, a window system. → `apps/desktop/desktop.declare`, the largest program, best
     read a class at a time: windows as records whose order is their stacking, drag and

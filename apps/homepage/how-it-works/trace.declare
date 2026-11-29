@@ -2,8 +2,8 @@
 # The compiler's trace
 
 One line from the homepage's spring demo, as the compiler leaves it: the
-source, the resolved form, the read-paths, and the kernel code — copied
-verbatim from the compiled artifact, not reconstructed. It sits inline in the
+source, the resolved form, the read-paths, and the kernel code, copied
+verbatim from the compiled artifact. It sits inline in the
 reading column, as a specimen the prose points at.
 */
 
@@ -19,8 +19,8 @@ class TraceRow [
     tag: Eyebrow [ text = { classroot.what }, textColor = { classroot.hue } ],
     code: Well [
         HTMLText [ fontSize = 13, lineHeight = 1.45,
-            fontFamily = ["SF Mono", "ui-monospace", "Menlo", "monospace"],
-            bodyColor = { provided("theme").ink }, html = { classroot.html },
+            fontFamily = { app.monoFace },
+            bodyColor = { provided("theme").text }, html = { classroot.html },
             textStyles = { { p: { textColor: provided("theme").accent, fontWeight: "semibold" },
                 n: { textColor: provided("theme").faint } } } ]
         ]

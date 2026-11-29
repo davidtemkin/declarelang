@@ -598,10 +598,22 @@ function answer() {
   if (code) {
     const known = (SPINE.diagnostics.codes ?? []).includes(code);
     if (!known) { say(`no diagnostic ${code} — the register runs ${SPINE.diagnostics.codes[0]}…${SPINE.diagnostics.codes.at(-1)}`); json = { kind: "diagnostic-miss", code }; return true; }
-    const family = { 1: "syntax", 2: "structure", 3: "type / value", 4: "data", 5: "runtime contract", 6: "typecheck ({ } bodies)", 7: "constraint analysis" }[code.charAt(7)] ?? "";
-    say(`${code} — ${family} family.`);
-    say(`  The compiler's message carries the rule and the fix for the specific site;`);
-    say(`  the register and its contract: docs/system-design/diagnostics.md §4.`);
+    // what each family covers, and where its fix usually lies: the message itself
+    // names the rule and the fix for the site; this says what kind of thing broke
+    const FAMILIES = {
+      1: ["syntax", "The source does not parse: a bracket, brace, comma or quote out of place. The fix is at the position given or just before it."],
+      2: ["structure", "The program parses, but its tree is wrong: a class, attribute, child or member that does not exist or does not belong where it is written, or a Dataset body that is not JSON. `declare-help <Class>` lists what a class takes."],
+      3: ["type / value", "A value of the wrong type or form for where it is written: a string where a number goes, a percentage or a datapath that cannot apply there, an attribute set twice."],
+      4: ["name resolution", "A name inside a { } body that resolves to nothing: not a member, a parameter, or a global a body may use. The message says where it looked."],
+      5: ["module / include", "An include that cannot be found, or files whose names collide when they are merged into one program."],
+      6: ["typecheck", "A { } body that TypeScript rejects against the real interface of what it reads. The hint carries TypeScript's own error number."],
+      7: ["constraint", "A { } constraint whose reads cannot be worked out before it runs. The message names the rewrite that makes them statically known."],
+    };
+    const [family, covers] = FAMILIES[code.charAt(7)] ?? ["", ""];
+    say(`${code} — ${family} family${code.endsWith("000") ? ", its general code: the message itself names the rule" : ""}.`);
+    if (covers) say(`  ${covers}`);
+    say(`  Each message names the rule it broke and the fix for that site; read it whole,`);
+    say(`  and its (line, col). The register: docs/system-design/diagnostics.md §4.`);
     json = { kind: "diagnostic", code, family };
     return true;
   }

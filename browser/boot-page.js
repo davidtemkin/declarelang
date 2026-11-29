@@ -173,7 +173,7 @@ export function errorPanel(msg) {
   const host = document.getElementById("host");
   const p = document.createElement("div");
   p.setAttribute("role", "alert");
-  p.style.cssText = "position:fixed;inset:0;margin:0;padding:24px;background:#0B141B;color:#E7EEF2;overflow:auto;box-sizing:border-box;font:13px/1.55 ui-monospace,Menlo,monospace";
+  p.style.cssText = "position:fixed;inset:0;margin:0;padding:24px;background:#1E1E20;color:#E8E8EA;overflow:auto;box-sizing:border-box;font:13px/1.55 ui-monospace,Menlo,monospace";
   const h = document.createElement("div");
   h.textContent = "Declare — compile error";
   h.style.cssText = "font:600 15px/1.4 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#FF6B6B;margin:0 0 12px";

@@ -1768,7 +1768,13 @@ export function deliverKeys(keys: KeysService, focus: FocusService): () => void 
       if (d !== null && !d.reachedBase && !composing(e)) {
         const plain = !commanded(comboOf(e));
         if (!isTextField(f)) { if (plain || NAV_KEYS.has(e.key)) d.prevent = true; }
-        else if (plain) d.consumedIfFocusLeaves = f;
+        else if (plain) {
+          d.consumedIfFocusLeaves = f;
+          // a navigation key the field's handler answered by moving focus out
+          // of it is spent too: the browser must not also act on it where
+          // focus landed (an arrow's page scroll under a list it walked into)
+          if (NAV_KEYS.has(e.key) && focus.getFocus() !== f) d.prevent = true;
+        }
       }
     } else if (d === null || (!d.walked && !d.skipTables)) {
       // nothing focused: the walk starts at the program's root

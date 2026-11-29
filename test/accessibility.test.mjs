@@ -13,9 +13,10 @@ import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { instantiate, createViewIn } from "../runtime/dist/instantiate.js";
 import { settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
-import { approximateMeasurer } from "../compiler/dist/headless.js";
+import { approximateMeasurer, settleHeadless } from "../compiler/dist/headless.js";
+import { compile as compileNode } from "../compiler/dist/compile-node.js";
 import { semanticTree, formatSemantics, NAMED_BY_CONTENT, PRESSED, STEPPED } from "../runtime/dist/semantics.js";
-import { slotIndex } from "../runtime/dist/attributes.js";
+import { slotIndex, ownValues } from "../runtime/dist/attributes.js";
 import { View } from "../runtime/dist/view.js";
 import { A11Y_MEMBERS, ROLES, ROLE_CONTRACTS } from "../runtime/dist/a11y-roles.js";
 
@@ -541,6 +542,29 @@ await test("a grid's row count is its rows, not its rows plus the cells each row
   const [a, b] = semanticTree(app).children;
   assert.equal(a.rowCount, 3, "rows with a role");
   assert.equal(b.rowCount, 3, "role-less rows: their cells' replications are not more rows");
+});
+
+// A class's accessibility facts are its defaults, taken out of the class body
+// once. The body is the compiled program's, shared by every build of it: a
+// second build (a window opened again, an island remounted, a cached program)
+// must find the same facts, not a body they were already taken from.
+await test("a program built twice keeps its classes' accessibility facts in every build", async () => {
+  // as the dev compile path hands it out (one program object, every build shares
+  // it), and as the homepage writes it: a heading class over one of the program's own
+  const r = await compileNode(`class Display extends Text [ fontSize = 30 ]
+class Heading extends Display [ accessibilityRole = heading, accessibilityLevel = 2 ]
+class Head [ width = 300, Heading [ text = "Title" ] ]
+App [ width = 300, height = 100, s: Head [ ] ]`);
+  assert.deepEqual(r.errors.map((e) => e.message), []);
+  const builds = [];
+  for (let i = 0; i < 2; i++) {
+    const app = settleHeadless(r.program);
+    const h = app.s.children.find((c) => c.constructor.name === "Heading");
+    builds.push([ownValues(h).accessibilityLevel, tree(app)]);
+    app.discard();
+  }
+  assert.equal(builds[0][0], 2);
+  assert.deepEqual(builds[1], builds[0], "the second build is the first");
 });
 
 summarize("accessibility");

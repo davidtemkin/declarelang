@@ -307,7 +307,7 @@ class Chip extends Control [ height = 28, cornerRadius = 8, padding = [6, 12, 0,
         textColor = { classroot.on ? provided("theme").text : provided("theme").textMuted },
         text = { app.issues.statusLabel(classroot.value) } ],
     n: Text [ fontSize = 11, wrap = false, visible = { classroot.count >= 0 && !app.compact },
-        textColor = { provided("theme").textMuted }, text = { "" + Math.round(classroot.anim) } ],
+        textColor = { provided("theme").textMuted }, text = { Math.round(classroot.anim).toLocaleString() } ],
     press() { app.toggleFilter("status", value) }
     ]
 
@@ -1173,7 +1173,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             hitCount: Text [ y = center, fontSize = 11, wrap = false, visible = { app.query != "" },
                 x = { parent.omni.width - this.width - 10 },
                 textColor = { provided("theme").textMuted },
-                text = { app.shownTotal + " match" + (app.shownTotal == 1 ? "" : "es") } ]
+                text = { app.shownTotal.toLocaleString() + " match" + (app.shownTotal == 1 ? "" : "es") } ]
             ],
 
         // the scale demo: at phone widths the search field needs the room

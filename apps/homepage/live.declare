@@ -1,8 +1,8 @@
 /*
 # The live demos
 
-The homepage's numbered sections 02–04 each run a small Declare program beside
-its own source, and the source is editable. This file holds the pieces for that:
+The front page's middle section runs small Declare programs, each beside its
+own source, and the source is editable. This file holds the pieces for that:
 an editable field, the panel around it, the frame the running program sits in,
 and the section that pairs them. Each demo is a program in `demos/`: the
 section reads its source like any file, for the editor, and runs it in an
@@ -10,23 +10,33 @@ section reads its source like any file, for the editor, and runs it in an
 host to recompile, which answers on `app.liveReport` when the edit does not
 compile.
 
-A `CodeField` is a native editable field seeded from the demo’s source — its
-`edited` text follows the source until you type, and its `commit` then keeps the
-edit there (writing a declared default takes it over from its formula), and
-publishes each keystroke on `app.liveSource`. A `SourcePanel` frames it
+A `CodeField` is a native editable field seeded from the demo’s source. What
+you type replaces the source until you revert or show another demo, which
+brings back the pristine source (the preview restarts it too); each keystroke
+is published on `app.liveSource`. A `SourcePanel` frames it
 (its caption, Revert, hairline); a `PreviewFrame` hosts the compiled app
 as an **embedded child app** — an `AppIsland`, no iframe — so the preview can’t
 drift from the source.
 */
 
-class CodeField extends TextInput [ multiline = true, spellcheck = false,
+// (code keeps its lines: a line wider than the field scrolls, so its
+// indentation still reads on a phone)
+
+class CodeField extends TextInput [ multiline = true, wrap = false, spellcheck = false,
     accessibilityLabel = { "Source of the " + editName + " example" },
-    fontFamily = ["ui-monospace", "monospace"], fontSize = 11, textColor = { provided("theme").lead },
+    fontFamily = { app.monoFace }, fontSize = 11.5, textColor = { provided("theme").lead },
     editName: string = "",
     src: string = "",
-    edited: string = { src },
-    value = { edited },
-    commit(t: string) { edited = t; app.liveCard = editName; app.liveSource = t }
+    edited: string? = null,                     // what was typed, null while the source is pristine
+    value = { edited ?? src },
+    commit(t: string) { edited = t; app.liveCard = editName; app.liveSource = t },
+    restore() { edited = null; app.liveCard = editName; app.liveSource = src },
+
+    // when another demo is shown, the edit goes, as the preview's does, and the
+    // compile report stops showing at this demo
+
+    trackChanges = ["editName"],
+    onChange() { edited = null; app.liveCard = "" }
     ]
 
 
@@ -42,13 +52,13 @@ class SourcePanel [
     fill = { provided("theme").panel }, cornerRadius = 12, stroke = { Stroke(1, provided("theme").panelLine) },
 
     // A control surface inside the copy column, so the column's provision
-    // stops at this box: the chip, the Revert label and the compile report are
+    // stops at this box: the caption, the Revert label and the compile report are
     // furniture, and the code itself is a native editable field whose
     // selection is the platform's, not this flag's.
 
     selectable = false,
 
-    // the panel is its field, plus the chip row above it and a margin below —
+    // the panel is its field, plus the caption row above it and a margin below —
     // and, while a broken edit has a report, that report's band: it lands
     // UNDER the code (its own y is parent.height − its height), never over the
     // closing lines, because the page invites you to break the code and read
@@ -65,9 +75,7 @@ class SourcePanel [
         x = { parent.width - this.width - 10 },
         width = { this.contentWidth },
         fill = { hovered ? provided("theme").hover : null },
-        onClick() { classroot.field.edited = classroot.src
-                    app.liveCard = classroot.editName
-                    app.liveSource = classroot.src },
+        onClick() { classroot.field.restore() },
         rlbl: Text [ fontFamily = { app.uiFace }, fontSize = 11, fontWeight = semibold,
             textColor = { parent.hovered ? provided("theme").text : provided("theme").lead }, text = "Revert" ]
         ],
@@ -90,14 +98,13 @@ class SourcePanel [
         height = { this.msg.height + 16 },
         bar: View [ width = 3, height = 100%, fill = { provided("theme").errBar } ],
         msg: Text [ x = 14, y = 8, width = { parent.width - 28 }, wrap = true,
-            fontFamily = ["ui-monospace", "monospace"], fontSize = 11, textColor = { provided("theme").errText },
+            fontFamily = { app.monoFace }, fontSize = 11, textColor = { provided("theme").errText },
             text = { app.liveReport } ]
         ]
     ]
 
 
-// the running demo is transparent: it sits on the stage colour, which follows
-// the page, and draws only in colours that read on either ground
+// the running demo is transparent: it sits on the stage color
 
 class PreviewFrame [ cornerRadius = 12, clip = true, fill = { provided("theme").stage },
     stroke = { Stroke(1, provided("theme").line) },
@@ -112,11 +119,10 @@ class PreviewFrame [ cornerRadius = 12, clip = true, fill = { provided("theme").
 /*
 ## A live demo section
 
-Sections 02–04 share one shape — a `SectionHead`, a caption, and a live
-`SourcePanel` + `PreviewFrame` pair running the demo for real — so they are one
-class, named for that role, and the three use sites are the words that differ.
-`demo` is the demo program's path, from this program: it picks the source the
-editor starts from AND the program the island runs, which is exactly the
+A `SectionHead`, a switch between the samples, the picked sample's caption,
+and a live `SourcePanel` + `PreviewFrame` pair running it for real. A sample's
+`id` is the demo program's path, from this program: it picks the source the
+editor starts from and the program the island runs, which is exactly the
 pairing that must never drift.
 
 The two panels share the row 58/42 and stack below 760; the preview takes the
@@ -124,35 +130,28 @@ source panel's height, so the code is never a scrolling listing and the picture
 beside it is always the same size as the code that makes it.
 */
 
-// One sample a section may offer among several: its program, the switch's
-// label for it, and the caption it is shown with.
+// one sample: its program, the switch's label for it, and its caption
 
 schema Sample [ id: string, label: string, caption: string ]
-
-/* A section's live program. Given `samples`, it offers them on a switch above
-   the panels and shows the one picked (the first, until one is); given none,
-   it shows `demo` with `caption`. */
 
 class DemoSection [ width = 100%,
     head:    string = "",
     lead:    string = "",
-    caption: string = "",
-    demo:    string = "",
     samples: Sample[] = [],
-    picked:  string = "",
-    shown: string = { classroot.samples.length == 0 ? classroot.demo : (classroot.picked || classroot.samples[0].id) },
-    shownCaption: string = { classroot.samples.find((s) => s.id == classroot.shown)?.caption ?? classroot.caption },
+    picked:  string = "",                     // the sample picked, "" for the first
+    shown: string = { classroot.picked || (classroot.samples[0]?.id ?? "") },
+    shownCaption: string = { classroot.samples.find((s) => s.id == classroot.shown)?.caption ?? "" },
     code: DataSource [ url = { classroot.shown + ".declare" }, format = "text", autoFetch = true ],
     layout: SimpleLayout [ axis = y, spacing = 36 ],
     SectionHead [ head = { classroot.head }, lead = { classroot.lead } ],
     demoBody: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
-        Segmented [ visible = { classroot.samples.length > 0 }, accessibilityLabel = "Sample",
+        Segmented [ accessibilityLabel = "Sample", fontFamily = { app.uiFace },
             items = { classroot.samples.map((s) => ({ id: s.id, label: s.label })) },
             value = { classroot.shown },
             commit(v: string) { classroot.picked = v }
             ],
-        Body [ fontSize = 15, width = 100%, text = { classroot.shownCaption } ],
+        Body [ size = 15, width = 100%, text = { classroot.shownCaption } ],
         cards: View [ width = 100%,
             layout: ResponsiveLayout [ plan = { [({ from: 760, flow: "row", gap: 20, share: ({ src: 58, prev: 42 }) }), ({ from: 0, flow: "stack", gap: 20, share: ({ src: 100, prev: 100 }) })] } ],
             src: SourcePanel [ editName = { classroot.shown },

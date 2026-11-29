@@ -112,7 +112,8 @@ await test("a member asked by another platform's name past a spelling slip names
 await test("a diagnostic code answers; an out-of-register code says so", () => {
   const known = help("DECLARE7001");
   assert.equal(known.code, 0);
-  assert.ok(known.out.includes("constraint analysis"), known.out);
+  assert.ok(known.out.includes("DECLARE7001 — constraint family"), known.out);
+  assert.ok(known.out.includes("reads cannot be worked out before it runs"), "and what that family covers: " + known.out);
   const unknown = help("DECLARE9999");
   assert.equal(unknown.code, 0, "an out-of-register code is an ANSWER (the register's bounds), not a miss");
   assert.ok(unknown.out.includes("no diagnostic"), unknown.out);

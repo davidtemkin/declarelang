@@ -25,7 +25,7 @@
 // instance of the class it declares, inline attribute declarations grow an
 // element an anonymous schema, and named children join the one member
 // namespace.
-import { DeclareError, givenWidthMessage, insetOrRadiusMessage, noBaselineMessage, stackBaselineMessage, placedAttributeMessage, diag } from "./errors.js";
+import { DeclareError, jsonBodyError, givenWidthMessage, insetOrRadiusMessage, noBaselineMessage, stackBaselineMessage, placedAttributeMessage, diag } from "./errors.js";
 import { SCHEMAS, attrType, isReadOnly, descendsFrom, eventOfHandler, eventsOf, handlerName, EVENT_PAYLOAD, BUILTIN_PROVIDED } from "./schema.js";
 import { Diag, nearestName } from "./diagnostics.js";
 import { RUNTIME_METHODS, runtimeFieldsOf, runtimeMethodsOf } from "./runtime-methods.js";
@@ -911,7 +911,7 @@ function checkDataNode(el, schema, errors, classRoot) {
                 JSON.parse(el.raw.src);
             }
             catch (e) {
-                errors.push(new DeclareError(`${el.name ?? el.tag}: the Dataset body is not valid JSON — ${e.message}`, el.raw.pos));
+                errors.push(jsonBodyError(el.name ?? el.tag, el.raw, e));
             }
         }
     }

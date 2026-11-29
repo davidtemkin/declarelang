@@ -21,7 +21,7 @@ style err [ fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace" ]
 
 App [ minWidth = 360,
     theme = SanFranciscoDark,                     // the Button styles from the provided theme; dark matches the page
-    fill = #0B141B, textColor = #E7EEF2,
+    fill = #1E1E20, textColor = #E8E8EA,
 
     // what the host provides, each with a default, so an unhosted open (a
     // person double-clicking this file) still renders a sensible page
@@ -47,7 +47,7 @@ App [ minWidth = 360,
         col: View [ width = 100%,
             layout: SimpleLayout [ axis = y, spacing = 12 ],
             head: Text [ fontSize = 15, fontWeight = semibold, textColor = #FF6B6B, text = "Could not load this program" ],
-            where: Text [ visible = { app.subject != "" }, width = 100%, wrap = true, fontSize = 12, textColor = #8FA3B0, text = { app.subject } ],
+            where: Text [ visible = { app.subject != "" }, width = 100%, wrap = true, fontSize = 12, textColor = #9C9CA1, text = { app.subject } ],
 
             // Retry sits up top, before a possibly long list — the action is what
             // a person came back for after fixing the file. The library's real
@@ -60,8 +60,8 @@ App [ minWidth = 360,
             retry: Button [ visible = { app.subject != "" }, height = 34, fontSize = 13, label = "Retry", primary = true,
                 onClick() { app.openURL(app.subject) }
                 ],
-            list: HTMLText [ width = 100%, fontSize = 13, lineHeight = 1.55, bodyColor = #E7EEF2, selectable = true, html = { app.listHtml } ],
-            advice: Text [ width = 100%, wrap = true, fontSize = 12, textColor = #8FA3B0,
+            list: HTMLText [ width = 100%, fontSize = 13, lineHeight = 1.55, bodyColor = #E8E8EA, selectable = true, html = { app.listHtml } ],
+            advice: Text [ width = 100%, wrap = true, fontSize = 12, textColor = #9C9CA1,
                 text = { app.hint } ]
             ]
         ]

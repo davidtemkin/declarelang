@@ -1936,8 +1936,14 @@ export function deliverKeys(keys, focus) {
                     if (plain || NAV_KEYS.has(e.key))
                         d.prevent = true;
                 }
-                else if (plain)
+                else if (plain) {
                     d.consumedIfFocusLeaves = f;
+                    // a navigation key the field's handler answered by moving focus out
+                    // of it is spent too: the browser must not also act on it where
+                    // focus landed (an arrow's page scroll under a list it walked into)
+                    if (NAV_KEYS.has(e.key) && focus.getFocus() !== f)
+                        d.prevent = true;
+                }
             }
         }
         else if (d === null || (!d.walked && !d.skipTables)) {
