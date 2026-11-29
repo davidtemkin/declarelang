@@ -1,11 +1,11 @@
 {
   "homepage": {
-    "total": 1449,
+    "total": 1452,
     "code": 595,
-    "comment": 523,
+    "comment": 526,
     "blank": 331,
-    "wireGzip": 267148,
-    "programGzip": 26757
+    "wireGzip": 267154,
+    "programGzip": 26764
   },
   "calendar": {
     "total": 985,
@@ -28,7 +28,7 @@
     "code": 2028,
     "comment": 941,
     "blank": 580,
-    "wireGzip": 276496,
+    "wireGzip": 276501,
     "programGzip": 24096
   },
   "todo": {

@@ -75,12 +75,14 @@ such as the wordmark stays out of it. What is not copy says so at the control:
 `selectable = false` on a link, a button, a panel chip.
 */
 
-// Display type: the serif's italic at its regular weight. A figure's number
-// wears it as it is; a heading wears it as `Heading`, which adds the role, so
-// the page's outline lists real headings alone. A heading is a section's
-// (level 2) unless its use site says otherwise.
+// Display type: the serif's italic at its regular weight, set tight, since a
+// heading that wraps (on a phone, most of them) is one phrase, not two lines
+// of reading. A figure's number wears it as it is; a heading wears it as
+// `Heading`, which adds the role, so the page's outline lists real headings
+// alone. A heading is a section's (level 2) unless its use site says
+// otherwise.
 
-class Display extends Text [ fontFamily = { app.serifFace }, italic = true,
+class Display extends Text [ fontFamily = { app.serifFace }, italic = true, lineHeight = 1.1,
     size: number = 17,
     fontSize = { Math.round(size * app.displayScale) },
     fontWeight = { app.headWeight }, textColor = { provided("theme").text },
@@ -778,11 +780,12 @@ App [ tagline: string = "a UI language for you and your AI",
     // rich text below (the documents, the hero's paragraph, the figures under
     // the app cards) takes the same faces: headings in the serif's italic,
     // code in the mono. `g` is the product's name inside a sentence, in the
-    // wordmark's face and the accent; `u` a unit in small caps (kb). Links
-    // are set apart by the accent alone.
+    // wordmark's face and accent, a step lighter than its weight (Helvetica
+    // stands taller than the serif, so the full weight shouts); `u` a unit in
+    // small caps (kb). Links are set apart by the accent alone.
 
     codeFamily = { app.monoFace },
-    textStyles = { { g: ({ textColor: provided("theme").accent, fontFamily: app.uiFace }),
+    textStyles = { { g: ({ textColor: provided("theme").accent, fontFamily: app.uiFace, fontWeight: "medium" }),
         u: ({ smallCaps: true }),
         docHead: ({ fontFamily: app.serifFace, fontWeight: app.headWeight, italic: true, textColor: provided("theme").text }) } },
     tagStyles = { { h1: "docHead", h2: "docHead", h3: "docHead" } },

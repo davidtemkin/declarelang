@@ -2178,7 +2178,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
     /* ## The chrome bar
        The house header — Viewer's and Tracker's bar, on this app: brand at 18
-       (the site's wordmark: "Declare" in chalk yellow on dark and board green
+       (the site's wordmark: "Declare" in chalk yellow on dark and the app icon's green
        on light, then "Docs"), the search pill centered, and the
        type-size stepper + theme switch on the right. Undocked, a menu button
        leads, and the pill is a search button until it is pressed. */
@@ -2203,7 +2203,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = { Faces.helvetica },
-                textColor = { app.darkUI ? 0xF3D25B : 0x263832 }, text = "Declare",
+                textColor = { app.darkUI ? 0xF3D25B : 0x46705F }, text = "Declare",
                 onClick() { app.openURL("apps/homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,

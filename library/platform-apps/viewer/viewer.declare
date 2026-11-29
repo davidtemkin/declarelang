@@ -962,7 +962,7 @@ App [ fill = { provided("theme").background },
 
     // top bar: the brand (left) · Reader / Source / Edit (centre) · type-size
     // stepper + theme (right). The brand is the site's wordmark: "Declare" in
-    // Helvetica, chalk yellow on dark and board green on light, then the app's
+    // Helvetica, chalk yellow on dark and the app icon's green on light, then the app's
     // name, as in Docs.
 
     bar: View [ x = 0, y = 0, width = { app.hostWidth }, height = { app.barH }, fill = { provided("theme").background },
@@ -977,7 +977,7 @@ App [ fill = { provided("theme").background },
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
-                textColor = { app.isDark ? 0xF3D25B : 0x263832 }, text = "Declare",
+                textColor = { app.isDark ? 0xF3D25B : 0x46705F }, text = "Declare",
                 onClick() { app.openURL("apps/homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
