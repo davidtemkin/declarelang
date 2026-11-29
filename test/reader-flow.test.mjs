@@ -181,10 +181,12 @@ await test("viewer: the Sizes tab weighs the program's build, file by file, and 
     const a = window.__declare.find("app");
     const v = a.sizeView.value;
     return { mode: a.mode, total: a.sizes.value.total.gzip, parts: v.parts.reduce((t, p) => t + p.gzip, 0),
-      files: [...v.program, ...v.library].map((f) => ({ label: f.label, note: f.note, href: f.href })), modules: v.modules.length,
+      files: [...v.program, ...v.library].map((f) => ({ label: f.label, note: f.note, href: f.href })),
+      core: v.core.map((b) => b.label), included: v.included.map((c) => [c.label, c.note]), excluded: v.excluded.map((c) => c.size), tools: v.tools.map((c) => c.label),
       program: v.program.map((f) => f.label), library: v.library.every((f) => f.label.startsWith("library/")), heads: v.heads,
-      open: ["program", "library", "runtime"].map((k) => a.content.weigh[k].open),
-      runtimeLine: a.content.weigh.runtime._line.more.text,
+      open: ["program", "library", "runtime", "kernel"].map((k) => a.content.weigh[k].open),
+      inner: ["core", "included", "excluded"].map((k) => a.content.weigh.runtime[k].open),
+      coreLine: a.content.weigh.runtime.core._line.more.text,
       hrefs: [...document.querySelectorAll("a")].map((e) => e.getAttribute("href")) };
   });
   assert.equal(st.mode, "sizes");
@@ -203,17 +205,23 @@ await test("viewer: the Sizes tab weighs the program's build, file by file, and 
   assert.equal(await page.evaluate(() => window.__declare.find("app").baseName()), "focusring.declare");
   assert.ok(await page.evaluate(() => window.__declare.find("app").doc.value.segments.some((g) => g.kind == "code")), "the library file reads");
   await page.goBack(); await settled(page);
-  assert.ok(st.modules > 20, "the runtime's modules are listed");
-  // the program's own files, the library's, the runtime: each a fold whose line
-  // sums it; the runtime starts shut
+  // the runtime by part: the core in its blocks, what the program brought in and
+  // why, what it left out and what each would add, the development tools apart
+  assert.ok(st.core.includes("Reactive core, instantiation and data") && st.core.includes("DOM renderer"), st.core.join(", "));
+  assert.ok(st.included.some(([l, n]) => l === "Replication" && n === "uses :items[]"), JSON.stringify(st.included));
+  assert.ok(st.excluded.length > 5 && st.excluded.filter((s) => s.startsWith("+")).length >= 5, "an excluded part says what it would add");
+  assert.ok(st.tools.includes("Runtime checker"), "the development tools are listed apart");
+  // the program's own files, the library's, the runtime, the kernel: each a fold
+  // whose line sums it; within the runtime only Included starts open
   assert.deepEqual(st.program, ["weather.declare", "weather-art.declare"]);
   assert.ok(st.library, "the library's files are the library's");
-  assert.deepEqual(st.open, [true, true, false]);
+  assert.deepEqual(st.open, [true, true, true, false]);
+  assert.deepEqual(st.inner, [false, true, false]);
   assert.match(st.heads.program, /^2 files · \d+\.\d KB$/);
-  assert.equal(st.runtimeLine, st.heads.runtime, "a shut fold still says what it holds");
-  await page.evaluate(() => window.__declare.find("app").content.weigh.runtime.toggle());
+  assert.equal(st.coreLine, st.heads.core, "a shut fold still says what it holds");
+  await page.evaluate(() => window.__declare.find("app").content.weigh.runtime.core.toggle());
   await settled(page);
-  assert.equal(await page.evaluate(() => window.__declare.find("app").content.weigh.runtime.open), true, "the runtime opens");
+  assert.equal(await page.evaluate(() => window.__declare.find("app").content.weigh.runtime.core.open), true, "the core opens");
   // a followed include keeps the tab, and has no App to build
   await page.evaluate(() => window.__declare.find("app").followLink("#sizes/apps/weather/weather-art.declare"));
   await settled(page);

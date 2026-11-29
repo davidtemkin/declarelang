@@ -95,6 +95,8 @@ export interface Trigger {
 
 export interface Capability {
   id: string;
+  /** its name where a reader sees it: the size report's lines */
+  title: string;
   /** what it is, for `--why` and BUILD.json */
   describe: string;
   /** the files it replaces when absent: runtime/dist/<m>.js, or browser/<m>.js with the `browser/` prefix */
@@ -133,27 +135,27 @@ const EFFECT_GLOBALS = ["VisualFilter", "Gradient"] as const;
 
 export const CAPABILITIES: readonly Capability[] = [
   // ── what a production build leaves out unless the build asks ─────────────
-  { id: "checker", describe: "the runtime checker (a program is checked when it is compiled)",
+  { id: "checker", title: "Runtime checker", describe: "the runtime checker (a program is checked when it is compiled)",
     modules: ["check"], when: [{ build: { debug: true } }], refusal: "checker" },
-  { id: "bridge", describe: "the __declare introspection bridge",
+  { id: "bridge", title: "Introspection bridge", describe: "the __declare introspection bridge",
     modules: ["inspect"], when: [{ build: { debug: true } }, { build: { inspector: true } }, { build: { bridge: true } }], refusal: "bridge",
     inert: { bridgeFor: "null", pickAt: "null", dependentsOf: "array", expandValue: "null", slotsOf: "array",
       inspect: "null", find: "null", explain: "null", stats: "null", kindName: "empty-string", clock: "object" } },
-  { id: "inspector-service", describe: "the Inspector's object-browser service",
+  { id: "inspector-service", title: "Inspector service", describe: "the Inspector's object-browser service",
     modules: ["inspect-service"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
     inert: { setInspectionTarget: "noop", provideEvalParser: "noop", inspectionTarget: "null", Inspect: { members: { ready: "false" } } } },
-  { id: "inspector-boot", describe: "the Inspector's page wiring",
+  { id: "inspector-boot", title: "Inspector page wiring", describe: "the Inspector's page wiring",
     modules: ["browser/inspector-boot"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
     inert: { openInspector: "noop", provideInspectorProgram: "noop", closeInspector: "noop", originOfElement: "noop", wireInspector: "noop" } },
-  { id: "datapath-scanner", describe: "the datapath scanner (compile-time work a built program never repeats)",
+  { id: "datapath-scanner", title: "Datapath scanner", describe: "the datapath scanner (compile-time work a built program never repeats)",
     modules: ["datapath"], when: [{ build: { debug: true } }], hostsKeep: true, refusal: "unused",
     inert: { rewriteDatapaths: { wrap: "src" }, scanDatapaths: "array" } },
-  { id: "compiler", describe: "the in-page compiler and live edit", modules: ["browser/compiler-client", "browser/live-edit"],
+  { id: "compiler", title: "In-page compiler", describe: "the in-page compiler and live edit", modules: ["browser/compiler-client", "browser/live-edit"],
     when: [{ build: { compiler: true } }], refusal: "unused", debugKeeps: false,
     inert: { COMPILER_ABOARD: "false", loadCompiler: "rejects", loadCompilerInline: "rejects",
       ensureLibrary: { resolves: "identity" }, loadLibraryOnce: { resolves: "object" },
       installLiveEdit: { returns: { members: { watchAll: "noop", watchChild: "noop" } } } } },
-  { id: "canvas-renderer", describe: "the canvas renderer", modules: ["canvas-backend"],
+  { id: "canvas-renderer", title: "Canvas renderer", describe: "the canvas renderer", modules: ["canvas-backend"],
     when: [{ build: { render: "canvas" } }], refusal: "unused", debugKeeps: false },
 
   // ── what the program reaches ─────────────────────────────────────────────
@@ -166,42 +168,42 @@ export const CAPABILITIES: readonly Capability[] = [
   // its source contains. Anything a view's member can reach (an attribute, a
   // method, a handler), whether set in the tree, by code or from data, is not
   // here: it ships in every build.
-  { id: "theme-table", describe: "the Themes preset records, whole (a build ships the presets its program names)",
+  { id: "theme-table", title: "Theme presets", describe: "the Themes preset records, whole (a build ships the presets its program names)",
     // the default preset is the runtime's own answer to a theme read with none set
     modules: ["themes-data"], when: [], hostsKeep: true, refusal: "unused", subset: { export: "THEME_RECORDS", keys: "mentions", always: ["SanFrancisco"] } },
   // Color's operations, behind the one global a body reaches them by: a program
   // whose code never names `Color` carries none (an 0xRRGGBBAA literal compiles
   // to its number, not a call). The body scope holds the stand-in, never reached.
-  { id: "color", describe: "Color's operations: withAlpha, mix, lighter, darker, contrast, components", modules: ["color"], hostsKeep: true, refusal: "unused",
+  { id: "color", title: "Color", describe: "Color's operations: withAlpha, mix, lighter, darker, contrast, components", modules: ["color"], hostsKeep: true, refusal: "unused",
     when: [{ mentions: ["Color", "eval"] }], inert: { ColorOps: { members: {} } } },
   // measureText, behind its own name: a program whose code never writes
   // `measureText` carries no measurer of its own (a Text's measuring is measure.ts,
   // in every build). The body scope holds the stand-in, never reached.
-  { id: "text-measure", describe: "measureText: a run of text measured in a style", modules: ["text-measure"], hostsKeep: true, refusal: "unused",
+  { id: "text-measure", title: "Text measuring", describe: "measureText: a run of text measured in a style", modules: ["text-measure"], hostsKeep: true, refusal: "unused",
     when: [{ mentions: ["measureText", "eval"] }] },
   // RuntimeMetrics: a program that never names it carries none of it — not the
   // report, the checkpoints, nor the member. The counters it reads (the kernel's,
   // owners.ts, the renderers' and the data layer's) ship always. The body scope
   // holds the stand-in.
-  { id: "runtime-metrics", describe: "RuntimeMetrics: how a running program is doing, its checkpoints and alerts", modules: ["runtime-metrics"], hostsKeep: true, refusal: "unused",
+  { id: "runtime-metrics", title: "Runtime metrics", describe: "RuntimeMetrics: how a running program is doing, its checkpoints and alerts", modules: ["runtime-metrics"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["RuntimeMetrics"] }, { mentions: ["RuntimeMetrics", "eval"] }], inert: { RuntimeMetrics: { members: {} }, pageReport: "null" } },
-  { id: "effects", describe: "the filter, gradient and backdrop constructors", modules: ["effects"], hostsKeep: true, refusal: "unused",
+  { id: "effects", title: "Effects", describe: "the filter, gradient and backdrop constructors", modules: ["effects"], hostsKeep: true, refusal: "unused",
     when: [{ mentions: [...EFFECT_GLOBALS, "eval"] }] },
-  { id: "rich-dom", describe: "rich text's DOM flow", modules: ["dom-rich"], hostsKeep: true, refusal: "unused",
+  { id: "rich-dom", title: "Rich text on the DOM", describe: "rich text's DOM flow", modules: ["dom-rich"], hostsKeep: true, refusal: "unused",
     when: [{ classes: RICH_TEXT }],
     inert: { richInlineSlots: "false", richBlocks: "false", revealRichAnchor: "false" } },
-  { id: "rich-views", describe: "rich text laid out as views (canvas, and a line budget)", modules: ["rich-views"],
+  { id: "rich-views", title: "Rich text as views", describe: "rich text laid out as views (canvas, and a line budget)", modules: ["rich-views"],
     hostsKeep: true, refusal: "unused",
     // the DOM lays rich text out itself; a clamped rich text needs the view path
     // there, and a clamp can arrive from data, so any rich text carries it
     when: [{ build: { render: "canvas" } }, { classes: RICH_TEXT }] },
-  { id: "rich-doc", describe: "rich text laid out by the DOM", modules: ["rich-doc"], hostsKeep: true, refusal: "unused",
+  { id: "rich-doc", title: "Rich text laid out by the DOM", describe: "rich text laid out by the DOM", modules: ["rich-doc"], hostsKeep: true, refusal: "unused",
     when: [{ build: { render: "dom" } }] },
   // Literal TEXT reaches the runtime only in rich text's inline-view tags,
   // read as the text arrives, and in a literal the compile could not ship as its
   // value (program-build.ts: none in the corpus). Everywhere else the program
   // carries values, and the parsers — with the color names — stay out.
-  { id: "literal-parsing", describe: "the literal parsers: every literal as written — colors and their names, decoration constructors, motion, shapes",
+  { id: "literal-parsing", title: "Literal parsing", describe: "the literal parsers: every literal as written — colors and their names, decoration constructors, motion, shapes",
     modules: ["literal-parse"], requires: ["easing", "effects"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["RichText"] }, { syntax: ["raw-literal", "unrouted"] }], inert: { FILL: "empty-string" } },
   // A compiled program arrives routed: how each attribute is wired is on the
@@ -209,12 +211,12 @@ export const CAPABILITIES: readonly Capability[] = [
   // schemas — comes aboard for what arrives unrouted: a rich text's inline
   // views (read from the text as it arrives), the Inspector's evaluation, and a
   // wiring the compile could not decide.
-  { id: "routing", describe: "the router: the class schemas, for a tree that arrives unrouted",
+  { id: "routing", title: "Routing", describe: "the router: the class schemas, for a tree that arrives unrouted",
     modules: ["route"], hostsKeep: true, refusal: "checker",
     when: [{ classes: ["RichText"] }, { syntax: ["unrouted"] }, { build: { debug: true } }, { build: { inspector: true } }] },
-  { id: "schema-table", describe: "the built-in class schemas, whole (a build ships the ones its program constructs)",
+  { id: "schema-table", title: "Class schemas", describe: "the built-in class schemas, whole (a build ships the ones its program constructs)",
     modules: ["schema"], when: [], hostsKeep: true, refusal: "unused", subset: { export: "SCHEMAS", keys: "classes" } },
-  { id: "size-report", describe: "the authoring reports of a size nothing decides: a child sized from a parent with no size to give, a container whose children all take their size from it",
+  { id: "size-report", title: "Size reports", describe: "the authoring reports of a size nothing decides: a child sized from a parent with no size to give, a container whose children all take their size from it",
     modules: ["size-report"], when: [{ build: { debug: true } }], refusal: "unused",
     inert: { noteNegativeSize: "noop", judgeNegativeSizes: "noop", judgeEmptyContainers: "array" } },
   // ── classes and constructs the core recognises but need not carry ─────────
@@ -223,7 +225,7 @@ export const CAPABILITIES: readonly Capability[] = [
   // props, which no signal bounds, and core reads it through the data module)
   // (typed data — the shape validator and resolver — ships too: data checks a
   // document against a dataset's `schema`, and a member can hold one)
-  { id: "replication", describe: "replication: one instance per record", modules: ["replicate"],
+  { id: "replication", title: "Replication", describe: "replication: one instance per record", modules: ["replicate"],
     hostsKeep: true, refusal: "unused", when: [{ syntax: ["replication"] }],
     // only a Replicator writes the blocks table, so with none aboard it is empty
     // and semantics' role walk (list, grid, menu, tree) reads none
@@ -233,30 +235,30 @@ export const CAPABILITIES: readonly Capability[] = [
   // of the tree or a class body, which the compile sees whole (rich text cannot
   // make one: a path written as text is refused). Present at all, with any value,
   // is the signal: `virtualize = false` still hands replication the windowing.
-  { id: "virtualize", describe: "virtualize: windowing a long replication", modules: ["virtualize"], requires: ["replication"],
+  { id: "virtualize", title: "Virtualized lists", describe: "virtualize: windowing a long replication", modules: ["virtualize"], requires: ["replication"],
     hostsKeep: true, refusal: "unused", when: [{ slots: ["virtualize"] }] },
-  { id: "class-for", describe: "classFor: a class per record in replication", modules: ["class-for"], requires: ["replication"],
+  { id: "class-for", title: "classFor", describe: "classFor: a class per record in replication", modules: ["class-for"], requires: ["replication"],
     hostsKeep: true, refusal: "unused", when: [{ slots: ["classFor"] }] },
-  { id: "state", describe: "State: a named set of overrides", modules: ["state"], hostsKeep: true, refusal: "unused",
+  { id: "state", title: "State", describe: "State: a named set of overrides", modules: ["state"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["State"] }] },
-  { id: "islands", describe: "islands: DOMIsland, AppIsland, the tenant link, and the page's island mounting",
+  { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link, and the page's island mounting",
     modules: ["island", "browser/host-islands"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["DOMIsland"] }],
     inert: { wireIslands: { returns: { members: { renderChild: "noop", retry: "noop", discover: "noop", dispose: "noop" } } } } },
   // motion: a Spring follows physics; the timed run, its curves, groups and the
   // tweening layout come only with the classes that use them (`easing` is an
   // Animator's and an AnimatorGroup's attribute, so the class carries the curves)
-  { id: "animator", describe: "Animator: the motion family's shared base", modules: ["animator"], hostsKeep: true, refusal: "unused",
+  { id: "animator", title: "Animator", describe: "Animator: the motion family's shared base", modules: ["animator"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["Animator"] }] },
-  { id: "spring", describe: "Spring: physics toward a reactive target", modules: ["spring"], requires: ["animator"],
+  { id: "spring", title: "Spring", describe: "Spring: physics toward a reactive target", modules: ["spring"], requires: ["animator"],
     hostsKeep: true, refusal: "unused", when: [{ classes: ["Spring"] }], inert: { arriveSubtree: "noop" } },
-  { id: "tween", describe: "an Animator's timed run", modules: ["tween"], requires: ["animator", "easing"], hostsKeep: true, refusal: "unused",
+  { id: "tween", title: "Tweens", describe: "an Animator's timed run", modules: ["tween"], requires: ["animator", "easing"], hostsKeep: true, refusal: "unused",
     when: [{ ownClasses: ["Animator"] }, { classes: ["AnimatorGroup", "TweenLayout"] }] },
-  { id: "easing", describe: "the easing curves an Animator follows", modules: ["easing"], hostsKeep: true, refusal: "unused",
+  { id: "easing", title: "Easing", describe: "the easing curves an Animator follows", modules: ["easing"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["Animator", "AnimatorGroup", "TweenLayout"] }, { build: { render: "canvas" } }], inert: { MOTION_TOKENS: "array" } },
-  { id: "animator-group", describe: "AnimatorGroup", modules: ["animator-group"], requires: ["tween"], hostsKeep: true, refusal: "unused",
+  { id: "animator-group", title: "Animator groups", describe: "AnimatorGroup", modules: ["animator-group"], requires: ["tween"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["AnimatorGroup"] }] },
-  { id: "tween-layout", describe: "TweenLayout: animated reflow", modules: ["tween-layout"], requires: ["tween"], hostsKeep: true,
+  { id: "tween-layout", title: "TweenLayout", describe: "TweenLayout: animated reflow", modules: ["tween-layout"], requires: ["tween"], hostsKeep: true,
     refusal: "unused", when: [{ classes: ["TweenLayout"] }] },
 ];
 
@@ -398,6 +400,53 @@ export function programFacts(program: ProgramLike, usedClasses: Iterable<string>
   return f;
 }
 
+/** Each construct as a reader would name what in a program it is. */
+const CONSTRUCT_SAYS: Record<Construct, string> = {
+  "replication": "uses :items[]", "two-way": "uses <->", "selector-path": "a selector in a datapath",
+  "schema": "declares a schema", "data-read": "reads data", "raw-literal": "a literal the compiler cannot pre-read",
+  "unrouted": "a tree that arrives unrouted",
+};
+
+/** A development tool: a capability only a build that asks for it carries (a
+ *  `--debug` build, the Inspector, the in-page compiler, the bridge), so no
+ *  program brings it in by what it writes. Another renderer is not one: a
+ *  program chooses its renderer. */
+export function isBuildTool(c: Capability): boolean {
+  return c.when.length > 0 && c.when.every((t) => Object.keys(t).length === 1 && t.build !== undefined && t.build.render === undefined);
+}
+
+/** What in a program would bring a capability in, said once and plainly, for the
+ *  size report's excluded parts: the construct it exists for when it has one (a
+ *  literal the compiler cannot pre-read, `:items[]`), else its first trigger. One
+ *  with no trigger of its own comes in with the capabilities that require it. */
+export function triggerSays(c: Capability): string {
+  const t = c.when.find((w) => (w.syntax?.length ?? 0) > 0) ?? c.when[0];
+  if (t === undefined) {
+    const by = CAPABILITIES.filter((o) => o.requires?.includes(c.id)).map((o) => o.id);
+    return by.length > 0 ? `comes in with ${by.join(" or ")}` : "";
+  }
+  // (`eval` is the escape every body-reading trigger keeps, not a name an author writes)
+  const some = (xs: readonly string[] | undefined) => {
+    const named = (xs ?? []).filter((x) => x !== "eval");
+    return named.length > 0 ? named.slice(0, 2).join(" or ") : null;
+  };
+  if (some(t.classes) !== null) return `constructs ${some(t.classes)}`;
+  if (some(t.ownClasses) !== null) return `constructs ${some(t.ownClasses)} itself`;
+  if (some(t.methods) !== null) return `declares ${some(t.methods)}()`;
+  if (some(t.attributes) !== null) return `sets ${some(t.attributes)}`;
+  if (some(t.mentions) !== null) return `names ${some(t.mentions)}`;
+  if (some(t.calls) !== null) return `calls ${some(t.calls)}()`;
+  if (some(t.writes) !== null) return `writes .${some(t.writes)}`;
+  if (some(t.slots) !== null) return `sets ${some(t.slots)}`;
+  if (some(t.dynamicSlots) !== null) return `sets ${some(t.dynamicSlots)} to a value known only at run time`;
+  if (t.scoped !== undefined) return `sets ${t.scoped.attributes[0]} on ${t.scoped.on[0]}`;
+  if (t.syntax !== undefined && t.syntax.length > 0) return CONSTRUCT_SAYS[t.syntax[0]];
+  if (t.build?.render !== undefined) return `render = ${t.build.render}`;
+  if (t.build?.compiler) return "ship [ compiler ]";
+  if (t.build?.inspector) return "ship [ inspector ]";
+  return "a --debug build";
+}
+
 /** Does this trigger match? Returns what matched, for `--why`, or null. */
 function matches(t: Trigger, f: ProgramFacts, b: BuildContext): string | null {
   for (const n of t.classes ?? []) if (f.classes.has(n)) {
@@ -428,7 +477,7 @@ function matches(t: Trigger, f: ProgramFacts, b: BuildContext): string | null {
       if (built !== undefined && (f.mentions.has(n) || f.writes.has(n))) return `constructs ${built}, and a body names ${n}`;
     }
   }
-  for (const s of t.syntax ?? []) if (f.syntax.has(s)) return `uses ${s}`;
+  for (const s of t.syntax ?? []) if (f.syntax.has(s)) return CONSTRUCT_SAYS[s];
   if (t.build !== undefined) {
     const w = t.build;
     if (w.render !== undefined && b.render === w.render) return `renders on ${w.render}`;

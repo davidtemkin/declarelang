@@ -33,19 +33,21 @@ include [ "reference.declare" ]
 schema SizePart [ raw: number, gzip: number ]
 schema SizePiece [ kind: string, name: string, gzip: number ]
 schema SizeFile [ file: string, how: string, by?: string, name?: string, gzip: number, pieces[]: SizePiece ]
-schema SizeModule [ module: string, gzip: number, status: string, capability?: string, reason?: string ]
+schema SizeBlock [ label: string, gzip: number ]
+schema SizeIncluded [ title: string, reason: string, gzip: number ]
+schema SizeExcluded [ title: string, describe: string, trigger: string, tool: boolean, adds: number ]
 schema SizeReport [ program: string,
     settings: [ render: string, kernel: string, accessibility: boolean ],
     total: SizePart,
     parts: [ program: SizePart, runtime: SizePart, kernel: SizePart, page: SizePart ],
     files[]: SizeFile,
-    modules[]: SizeModule,
-    capabilities: [ left[]: [ id: string, describe: string ] ],
+    runtimeParts: [ core[]: SizeBlock, included[]: SizeIncluded, excluded[]: SizeExcluded, standIns: [ count: number, gzip: number ] ],
     beside[]: [ file: string, what: string, gzip: number ] ]
 
-// one line of it, as the Sizes tab shows it: `part` names the bar's color
+// one line of it, as the Sizes tab shows it: `size` is the figure as it reads
+// ("2.7 KB", "+22.8 KB"), and `part` names the bar's color
 
-schema SizeLine [ label: string, href: string, note: string, gzip: number, share: number, detail: string, part: string ]
+schema SizeLine [ label: string, href: string, note: string, gzip: number, size: string, share: number, detail: string, part: string ]
 
 // the appearance switch names its icons in data, so the build keeps the classes
 
@@ -141,14 +143,14 @@ class Block [ kind: string = "",
 
 
 // one line of the Sizes tab: what it is (a link, when it is a file the reader
-// can open), what brought it aboard, its compressed size, a bar of its share
-// of its list, and what it holds
+// can open), why it is there, its compressed size, a bar of its share of its
+// list, and what it holds
 
 class SizeRow [ width = 100%,
     label: string = "",
     href: string = "",
     note: string = "",
-    gzip: number = 0,
+    size: string = "",
     share: number = 0,
     detail: string = "",
     part: string = "program",
@@ -158,7 +160,7 @@ class SizeRow [ width = 100%,
     top: View [ width = 100%, fontSize = { 13 * app.fontScale },
         name: Text [ wrap = false, fontWeight = medium, text = { classroot.label }, link = { classroot.href },
             textColor = { classroot.href != "" ? provided("theme").linkColor : provided("theme").text } ],
-        size: Text [ x = end, wrap = false, textColor = { provided("theme").text }, text = { app.kb(classroot.gzip) } ],
+        size: Text [ x = end, wrap = false, textColor = { provided("theme").text }, text = { classroot.size } ],
         note: Text [ x = { parent.name.width + 10 }, width = { Math.max(0, parent.width - this.x - parent.size.width - 16) },
             maxLines = 1, textColor = { provided("theme").textMuted }, text = { classroot.note } ]
         ],
@@ -171,10 +173,11 @@ class SizeRow [ width = 100%,
 
 // a fold of the Sizes tab — the program's files, the library's, the runtime —
 // whose line names it and sums it, open or shut: a step above its rows, on a
-// band of its own
+// band of its own. A fold inside the runtime's is a step smaller.
 
 class SizeGroup extends Disclosure [ width = 100%,
-    theme = { { ...provided("theme"), accordionFontSize: 15 * app.fontScale, accordionHeaderHeight: 40 * app.fontScale } },
+    inner: boolean = false,
+    theme = { { ...provided("theme"), accordionFontSize: (inner ? 14 : 15) * app.fontScale, accordionHeaderHeight: (inner ? 34 : 40) * app.fontScale } },
 
     // the band under the line, drawn beneath it: the page's backdrop, so it
     // recedes in either appearance as a recess, not a raised card
@@ -366,18 +369,19 @@ App [ fill = { provided("theme").background },
         // standalone, the file is named by the seeds, which land after boot
         return app.demoSources && app.demoSources["__path__"] ? app.baseName() + "?sizes" : ""
         },
-    sizeView: Dataset [ schema = [ parts[]: SizeLine, program[]: SizeLine, library[]: SizeLine, modules[]: SizeLine, beside[]: SizeLine,
-            heads: [ program: string, library: string, runtime: string ] ],
+    sizeView: Dataset [ schema = [ parts[]: SizeLine, program[]: SizeLine, library[]: SizeLine,
+            core[]: SizeLine, included[]: SizeLine, excluded[]: SizeLine, tools[]: SizeLine, beside[]: SizeLine,
+            heads: [ program: string, library: string, runtime: string, core: string, included: string, excluded: string, kernel: string ] ],
         contents = { app.sizeLines() } ],
 
     kb(n: number) -> string { return (n / 1024).toFixed(1) + " KB" },
     partTint(part: string) -> Color {
         const t = provided("theme")
-        return part == "program" ? t.accent : part == "runtime" ? t.accentSecondary : part == "kernel" ? t.textMuted : t.textFaint
+        return part == "program" ? t.accent : part == "library" ? Color.mix(t.accent, t.background, 0.45) : part == "runtime" ? t.accentSecondary
+            : part == "kernel" ? t.textMuted : t.textFaint
         },
     sizesSettings: string = { app.sizes.value == null ? "" : app.sizes.value.settings.render + " · " + app.sizes.value.settings.kernel + " kernel · accessibility "
         + (app.sizes.value.settings.accessibility ? "on" : "off") },
-    sizesLeftOut: string = { app.sizes.value == null ? "" : app.sizes.value.capabilities.left.map((c) => c.id).join(", ") },
 
     // where the reader opens a file the report names: the program's own files from
     // the viewed file's folder, the library's from where the library is served
@@ -402,33 +406,62 @@ App [ fill = { provided("theme").background },
         },
     sizeLines() {
         const r = app.sizes.value
-        if (r == null) return ({ parts: [], program: [], library: [], modules: [], beside: [], heads: ({ program: "", library: "", runtime: "" }) })
+        const none = ({ program: "", library: "", runtime: "", core: "", included: "", excluded: "", kernel: "" })
+        if (r == null) return ({ parts: [], program: [], library: [], core: [], included: [], excluded: [], tools: [], beside: [], heads: none })
         const line = (label: string, gzip: number, share: number, part: string, note: string, href: string, detail: string) =>
-            ({ label: label, gzip: gzip, share: share, part: part, note: note, href: href, detail: detail })
-        const total = Math.max(1, r.total.gzip)
-        const parts = [["program", "its declarations, its tree and its bodies"], ["runtime", r.modules.length + " modules"], ["kernel", "the reactive kernel"], ["page", "index.html"]]
-            .map(([k, note]) => line(k, r.parts[k].gzip, r.parts[k].gzip / total, k, note, "", ""))
-        const files = [...r.files].sort((a, b) => b.gzip - a.gzip)
-        const fileMax = Math.max(1, ...files.map((f) => f.gzip))
-        const fromLibrary = (f: SizeFile) => f.file.startsWith("library/")
-        const fileLine = (f: SizeFile) => line(f.file, f.gzip, f.gzip / fileMax, "program", app.howOf(f), app.sizeHref(f),
-            f.pieces.filter((q) => q.gzip >= 52).map((q) => q.name + " " + (q.gzip / 1024).toFixed(1)).join(" · "))
+            ({ label: label, gzip: gzip, size: app.kb(gzip), share: share, part: part, note: note, href: href, detail: detail })
+        const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
         const head = (n: number, one: string, many: string, bytes: number) => n + " " + (n == 1 ? one : many) + " · " + app.kb(bytes)
-        const sum = (fs: SizeFile[]) => fs.reduce((s, f) => s + f.gzip, 0)
+
+        // the program's files and the library's: a file's figure is what removing
+        // it would save; the program part splits between them by those figures
+        const files = [...r.files].sort((a, b) => b.gzip - a.gzip)
+        const fromLibrary = (f: SizeFile) => f.file.startsWith("library/")
         const own = files.filter((f) => !fromLibrary(f)), lib = files.filter(fromLibrary)
-        const modules = r.modules.filter((m) => m.status != "stand-in")
-        const standIns = r.modules.filter((m) => m.status == "stand-in")
-        const modMax = Math.max(1, ...modules.map((m) => m.gzip))
-        const why = (m: SizeModule) => m.status == "core" ? "core" : m.status == "cut" ? m.capability + ": cut to what the program names" : m.capability + ": " + (m.reason ?? "")
+        const fileMax = Math.max(1, ...files.map((f) => f.gzip))
+        const holds = (f: SizeFile) => {
+            const shown = f.pieces.filter((q) => q.gzip >= 52)
+            const top = shown.slice(0, 6).map((q) => q.name + " " + (q.gzip / 1024).toFixed(1)).join(" · ")
+            const rest = f.pieces.length - Math.min(6, shown.length)
+            return f.pieces.length < 2 ? "" : top + (rest > 0 ? " · and " + rest + " smaller" : "")
+            }
+        const fileLine = (f: SizeFile) => line(f.file, f.gzip, f.gzip / fileMax, fromLibrary(f) ? "library" : "program", app.howOf(f), app.sizeHref(f), holds(f))
+        const ownSum = sum(own.map((f) => f.gzip)), libSum = sum(lib.map((f) => f.gzip))
+        const libPart = Math.round(r.parts.program.gzip * libSum / Math.max(1, ownSum + libSum))
+
+        const total = Math.max(1, r.total.gzip)
+        const part = (k: string, g: number) => line(k, g, g / total, k, "", "", "")
+        const parts = [part("program", r.parts.program.gzip - libPart), part("library", libPart), part("runtime", r.parts.runtime.gzip),
+            part("kernel", r.parts.kernel.gzip), part("page", r.parts.page.gzip)]
+
+        // the runtime: the core every program carries, by block; what this program
+        // brought in, and why; what it left out, and what each would add
+        const rp = r.runtimeParts
+        const core = rp.core.filter((b) => b.gzip > 0)
+        const coreMax = Math.max(1, ...core.map((b) => b.gzip))
+        const inc = rp.included.filter((c) => c.gzip >= 52)
+        const incMax = Math.max(1, ...inc.map((c) => c.gzip))
+        const feats = rp.excluded.filter((c) => !c.tool && c.adds >= 52)
+        const tools = rp.excluded.filter((c) => c.tool && c.adds > 0)
+        const exMax = Math.max(1, ...feats.map((c) => c.adds), ...tools.map((c) => c.adds))
+        const would = (c: SizeExcluded, note: string) => ({ ...line(c.title, c.adds, c.adds / exMax, "excluded", note, "", ""), size: "+" + app.kb(c.adds) })
+        // a tool's note is the why its description gives in parentheses, if any
+        const tool = (c: SizeExcluded) => line(c.title, c.adds, c.adds / exMax, "excluded", c.describe.match(/\((.*)\)$/)?.[1] ?? "", "", "")
         return ({
             parts: parts,
             program: own.map(fileLine),
             library: lib.map(fileLine),
-            heads: ({ program: head(own.length, "file", "files", sum(own)), library: head(lib.length, "file", "files", sum(lib)),
-                runtime: head(r.modules.length - standIns.length, "module", "modules", r.parts.runtime.gzip) }),
-            modules: [...modules.map((m) => line(m.module, m.gzip, m.gzip / modMax, "runtime", why(m), "", "")),
-                ...(standIns.length == 0 ? [] : [line(standIns.length + " stand-ins", standIns.reduce((t, m) => t + m.gzip, 0),
-                    standIns.reduce((t, m) => t + m.gzip, 0) / modMax, "runtime", "in place of what was left out", "", "")])],
+            core: core.map((b) => line(b.label, b.gzip, b.gzip / coreMax, "runtime", "", "", "")),
+            included: inc.map((c) => line(c.title, c.gzip, c.gzip / incMax, "runtime", c.reason, "", "")),
+            excluded: [...feats.map((c) => would(c, c.trigger)),
+                ...(rp.standIns.count == 0 ? [] : [line("Stand-ins", rp.standIns.gzip, 0, "runtime", "small replacements for what was left out, in this build", "", "")])],
+            tools: tools.map(tool),
+            heads: ({ program: head(own.length, "file", "files", ownSum), library: head(lib.length, "file", "files", libSum),
+                runtime: app.kb(r.parts.runtime.gzip),
+                core: "every program carries it · " + app.kb(sum(core.map((b) => b.gzip))),
+                included: "because of the program · " + app.kb(sum(inc.map((c) => c.gzip))),
+                excluded: "would add, if the program used them",
+                kernel: app.kb(r.parts.kernel.gzip) }),
             beside: r.beside.map((b) => line(b.file, b.gzip, 0, "page", b.what, "", ""))
             })
         },
@@ -766,34 +799,61 @@ App [ fill = { provided("theme").background },
                     PartKey [ datapath = :parts[], part = :part, gzip = :gzip ]
                     ],
                 Text [ width = 100%, wrap = true, fontSize = { 12 * app.fontScale }, textColor = { provided("theme").textMuted },
-                    text = "A file's figure is what removing it would save, and a module's its share of the runtime's bytes: estimates, since gzip compresses each piece against the others." ]
+                    text = "A file's figure is what removing it would save, a part of the runtime its share of the runtime's bytes, and an excluded part what it would add: estimates, since gzip compresses each piece against the others." ]
                 ],
 
-            // the program's own files, the library's, and the runtime: each a
-            // section whose line sums it, open or shut
+            // the program's own files, the library's, the runtime and the kernel:
+            // each a fold whose line sums it, open or shut
 
             program: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Program", open = true,
                 detail = { app.sizeView.value.heads.program },
                 View [ width = 100%, datapath = { app.sizeView.value },
                     layout: SimpleLayout [ axis = y, spacing = 14 ],
-                    SizeRow [ datapath = :program[], label = :label, href = :href, gzip = :gzip, share = :share, part = :part, note = :note, detail = :detail ]
+                    SizeRow [ datapath = :program[], label = :label, href = :href, size = :size, share = :share, part = :part, note = :note, detail = :detail ]
                     ]
                 ],
             library: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Library", open = true,
                 detail = { app.sizeView.value.heads.library },
                 View [ width = 100%, datapath = { app.sizeView.value },
                     layout: SimpleLayout [ axis = y, spacing = 14 ],
-                    SizeRow [ datapath = :library[], label = :label, href = :href, gzip = :gzip, share = :share, part = :part, note = :note, detail = :detail ]
+                    SizeRow [ datapath = :library[], label = :label, href = :href, size = :size, share = :share, part = :part, note = :note, detail = :detail ]
                     ]
                 ],
-            runtime: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Runtime",
+
+            // the runtime: the core every program carries, what this one brought
+            // in (open: the part a program decides), and what it left out
+
+            runtime: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Runtime", open = true,
                 detail = { app.sizeView.value.heads.runtime },
-                View [ width = 100%, datapath = { app.sizeView.value },
-                    layout: SimpleLayout [ axis = y, spacing = 10 ],
-                    SizeRow [ datapath = :modules[], label = :label, gzip = :gzip, share = :share, part = :part, note = :note ]
+                core: SizeGroup [ inner = true, label = "Core", detail = { app.sizeView.value.heads.core },
+                    View [ width = 100%, datapath = { app.sizeView.value },
+                        layout: SimpleLayout [ axis = y, spacing = 10 ],
+                        SizeRow [ datapath = :core[], label = :label, size = :size, share = :share, part = :part ]
+                        ]
                     ],
-                Text [ width = 100%, wrap = true, fontSize = { 12 * app.fontScale }, textColor = { provided("theme").textMuted },
-                    text = { "Left out: " + app.sizesLeftOut } ]
+                included: SizeGroup [ inner = true, label = "Included", open = true, detail = { app.sizeView.value.heads.included },
+                    View [ width = 100%, datapath = { app.sizeView.value },
+                        layout: SimpleLayout [ axis = y, spacing = 10 ],
+                        SizeRow [ datapath = :included[], label = :label, size = :size, share = :share, part = :part, note = :note ]
+                        ]
+                    ],
+                excluded: SizeGroup [ inner = true, label = "Excluded", detail = { app.sizeView.value.heads.excluded },
+                    View [ width = 100%, datapath = { app.sizeView.value },
+                        layout: SimpleLayout [ axis = y, spacing = 10 ],
+                        SizeRow [ datapath = :excluded[], label = :label, size = :size, share = :share, part = :part, note = :note ]
+                        ],
+                    SizeSection [ title = "Development tools", blurb = "Never in a production build: a program cannot bring them in.",
+                        View [ width = 100%, datapath = { app.sizeView.value },
+                            layout: SimpleLayout [ axis = y, spacing = 10 ],
+                            SizeRow [ datapath = :tools[], label = :label, size = :size, share = :share, part = :part, note = :note ]
+                            ]
+                        ]
+                    ]
+                ],
+            kernel: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude && (app.sizes.value?.parts.kernel.gzip ?? 0) > 0 }, label = "Kernel",
+                detail = { app.sizeView.value.heads.kernel },
+                Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
+                    text = "The reactive kernel, in WebAssembly, carried inline in the bundle." ]
                 ],
 
             beside: SizeSection [ hasRows: boolean = { (app.sizes.value?.beside.length ?? 0) > 0 },
@@ -801,7 +861,7 @@ App [ fill = { provided("theme").background },
                 title = "Beside the bundle", blurb = "Fetched when needed, and not in the total.",
                 View [ width = 100%, datapath = { app.sizeView.value },
                     layout: SimpleLayout [ axis = y, spacing = 10 ],
-                    SizeRow [ datapath = :beside[], label = :label, gzip = :gzip, share = :share, part = :part, note = :note ]
+                    SizeRow [ datapath = :beside[], label = :label, size = :size, share = :share, part = :part, note = :note ]
                     ]
                 ]
             ],

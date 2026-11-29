@@ -22,7 +22,8 @@ import * as esbuild from "esbuild";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { programFromCompiled } from "../compiler/dist/program-build.js";
 import { stripPos } from "../compiler/dist/program-build.js";
-import { CAPABILITIES, neededCapabilities, standIn, subsetModule } from "../compiler/dist/capabilities.js";
+import { CAPABILITIES, neededCapabilities, standIn, subsetModule, isBuildTool, triggerSays } from "../compiler/dist/capabilities.js";
+import { BLOCK_LABELS, blockOf } from "./internal/runtime-blocks.mjs";
 import { REGISTRY_MANIFEST } from "../runtime/dist/registry.js";
 
 import { parseArgvFlags, FLAG_SPECS, FLAG_NAMES, flagWords } from "../compiler/dist/flags.js";
@@ -800,9 +801,10 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   const fns = await Promise.all((made.fns ?? []).map((f) => small(`x=${f}`)));
   const scriptFns = await Promise.all((made.scriptFns ?? []).map((f) => small(`x=${f}`)));
 
-  // the program's pieces: every declaration, the App's tree, and the tables
-  // the build writes beside them — each as it ships, with the functions its
-  // bodies were precompiled to (a function two pieces share goes to the first)
+  // the program's pieces: every declaration, and its structure — the App's tree
+  // with the tables the build writes beside it — each as it ships, with the
+  // functions its bodies were precompiled to (a function two pieces share goes
+  // to the first)
   const taken = new Set();
   const fnsOf = (x, script) => {
     let out = "";
@@ -820,9 +822,9 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   const pieces = [];
   for (const [k, kind] of DECLARATION_KINDS)
     (shipped[k] ?? []).forEach((d, i) => pieces.push({ kind, name: d.name ?? (kind === "script" ? "script" : "?"), file: declaredIn[k][i], json: JSON.stringify(d, compactValue) + fnsOf(d, kind === "script") }));
-  pieces.push({ kind: "tree", name: shipped.root.tag, file: "", json: JSON.stringify(shipped.root, compactValue) + fnsOf(shipped.root, false) });
   const rest = Object.fromEntries(Object.entries(shipped).filter(([k]) => k !== "root" && k !== "flags" && !DECLARATION_KINDS.some(([d]) => d === k)));
-  pieces.push({ kind: "tables", name: "the program's tables", file: "", json: JSON.stringify(rest, compactValue) + fnsOf(rest, false) });
+  pieces.push({ kind: "structure", name: "structure (the compiled tree)", file: "",
+    json: JSON.stringify(shipped.root, compactValue) + fnsOf(shipped.root, false) + JSON.stringify(rest, compactValue) + fnsOf(rest, false) });
   const programPart = part(programJson.length + bodies.length, gz(programJson) + (bodies === "" ? 0 : gz(bodies)));
   const rawSum = pieces.reduce((t, p) => t + p.json.length, 0);
   const whole = gz(pieces.map((p) => p.json).join(""));
@@ -861,11 +863,41 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   for (const m of runtimeModules) m.gzip = Math.round(m.raw * runtime.gzip / Math.max(1, runtimeRaw));
   runtimeModules.sort((a, b) => b.raw - a.raw);
 
+  // The runtime by what a reader can do about it: the core every program carries,
+  // in its blocks; each capability this program brought in, with what brought it;
+  // each one it left out, with what it would add (its modules minified and gzipped
+  // alone, since a build without them cannot weigh them), the development tools
+  // apart from the features a program could use.
+  const blocks = new Map();
+  for (const m of runtimeModules.filter((x) => x.status === "core")) {
+    const b = blockOf(m.module);
+    const e = blocks.get(b) ?? { block: b, label: BLOCK_LABELS[b], raw: 0, gzip: 0, modules: [] };
+    if (b === "backend") e.label = settings.render === "canvas" ? "Canvas renderer" : "DOM renderer";
+    e.raw += m.raw; e.gzip += m.gzip; e.modules.push(m.module);
+    blocks.set(b, e);
+  }
+  const sumOf = (ms, k) => ms.reduce((t, m) => t + m[k], 0);
+  const brought = CAPABILITIES.filter((c) => needed.has(c.id) || cut.has(c.id)).map((c) => {
+    const ms = runtimeModules.filter((m) => m.capability === c.id);
+    return { id: c.id, title: c.title, describe: c.describe, reason: cut.has(c.id) ? "cut to what the program names" : needed.get(c.id),
+      raw: sumOf(ms, "raw"), gzip: sumOf(ms, "gzip") };
+  }).sort((a, b) => b.gzip - a.gzip);
+  const leftOut = await Promise.all(absent.filter((c) => c.subset === undefined).map(async (c) => ({
+    id: c.id, title: c.title, describe: c.describe, trigger: triggerSays(c), tool: isBuildTool(c), adds: await aloneGzip(c.modules) })));
+  leftOut.sort((a, b) => b.adds - a.adds);
+  const standIns = runtimeModules.filter((m) => m.status === "stand-in");
+
   return {
     program: `${name}.declare`, settings,
     total: part(appJs.length + html.length, sizes.totalGzip),
     parts: { program: programPart, runtime, kernel, page },
     files, modules: runtimeModules,
+    runtimeParts: {
+      core: [...blocks.values()].sort((a, b) => b.gzip - a.gzip),
+      included: brought,
+      excluded: leftOut,
+      standIns: { count: standIns.length, raw: sumOf(standIns, "raw"), gzip: sumOf(standIns, "gzip") },
+    },
     capabilities: {
       aboard: Object.fromEntries(needed),
       left: absent.filter((c) => c.subset === undefined).map((c) => ({ id: c.id, describe: c.describe })),
@@ -874,6 +906,22 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
     // fetched beside the bundle when needed, never part of the total
     beside,
   };
+}
+
+/** A runtime module's weight on its own, minified and gzipped: what a capability
+ *  the build left out would add. Measured once per module per process. */
+const ALONE = new Map();
+async function aloneGzip(modules) {
+  let total = 0;
+  for (const m of modules) {
+    if (!ALONE.has(m)) {
+      const file = m.startsWith("browser/") ? join(BROWSER, m.slice("browser/".length) + ".js") : join(RUNTIME, m + ".js");
+      const code = existsSync(file) ? (await esbuild.transform(readFileSync(file, "utf8"), { minify: true, format: "esm", target: "es2022" })).code : "";
+      ALONE.set(m, code === "" ? 0 : gz(code));
+    }
+    total += ALONE.get(m);
+  }
+  return total;
 }
 
 /** The sizes report as text, for a terminal. */
@@ -905,6 +953,16 @@ export function renderSizes(r) {
   for (const m of r.modules) if (m.status !== "stand-in") out.push(`  ${m.module.padEnd(w)}${k(m.gzip)}   ${say(m)}`);
   const stand = r.modules.filter((m) => m.status === "stand-in");
   if (stand.length > 0) out.push(`  ${`${stand.length} stand-ins`.padEnd(w)}${k(stand.reduce((t, m) => t + m.gzip, 0))}   for what was left out: ${r.capabilities.left.map((c) => c.id).join(", ")}`);
+  const rp = r.runtimeParts;
+  const lw = Math.max(...rp.core.map((b) => b.label.length), ...rp.included.map((c) => c.title.length), ...rp.excluded.map((c) => c.title.length)) + 2;
+  out.push("", "Runtime by part — the core every program carries");
+  for (const b of rp.core) out.push(`  ${b.label.padEnd(lw)}${k(b.gzip)}`);
+  out.push("", "Included — because of the program");
+  for (const c of rp.included.filter((x) => x.gzip > 0)) out.push(`  ${c.title.padEnd(lw)}${k(c.gzip)}   ${c.reason}`);
+  out.push("", "Excluded — what each would add, if the program used it");
+  for (const c of rp.excluded.filter((x) => !x.tool)) out.push(`  ${c.title.padEnd(lw)}${k(c.adds)}   ${c.trigger}`);
+  out.push("", "Development tools — never in a production build");
+  for (const c of rp.excluded.filter((x) => x.tool)) out.push(`  ${c.title.padEnd(lw)}${k(c.adds)}`);
   if (r.beside.length > 0) {
     out.push("", "Beside the bundle — fetched when needed, not in the total");
     for (const b of r.beside) out.push(`  ${b.file.padEnd(w)}${k(b.gzip)}   ${b.what}`);

@@ -123,6 +123,23 @@ await test("an app with no includes is unaffected: calendar", async () => {
   assert.ok(r.nodes > 200, `calendar rendered almost nothing (${r.nodes} nodes)`);
 });
 
+// THE SIZES TAB'S DATA — a static host cannot build, so the service worker
+// answers `?sizes` for a prewarmed program from the report prewarm stored
+// (tools/internal/prewarm.mjs); without it the Viewer's Sizes tab says "No sizes".
+await test("a prewarmed program's ?sizes is answered on a static host", async () => {
+  const page = await browser.newPage();
+  await page.goto(`${BASE}/apps/calendar/`, { waitUntil: "load" });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, { timeout: 30000 });
+  const r = await page.evaluate(async () => {
+    const res = await fetch("/apps/calendar/calendar.declare?sizes");
+    const j = await res.json().catch(() => null);
+    return { status: res.status, total: j?.total?.gzip, core: j?.runtimeParts?.core?.length };
+  });
+  await page.close();
+  assert.equal(r.status, 200);
+  assert.ok(r.total > 100000 && r.core > 5, `the stored report: ${JSON.stringify(r)}`);
+});
+
 await browser.close();
 server.close();
 summarize("static-host");

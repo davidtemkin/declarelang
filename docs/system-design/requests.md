@@ -31,11 +31,11 @@ URL surface.
 | **build** | `?build` | the standalone, minified, self-contained deployable (the `declarec` artifact). A *directory* of files — see the transport note below. |
 | **reader** | `?viewer=reader` | the **viewer** app, reader tab: highlighted source with `/* */` prose rendered as Markdown. |
 | **source** | `?viewer=source` | the **viewer** app, **Source** tab: the verbatim source shown *in the viewer*. (Distinct from `?file`.) |
-| **sizes-tab** | `?viewer=sizes` | the **viewer** app, **Sizes** tab: the `sizes` report presented — the total and its parts, every file with how it came in, every runtime module with what brought it aboard. Needs the dev server for its data. |
+| **sizes-tab** | `?viewer=sizes` | the **viewer** app, **Sizes** tab: the `sizes` report presented — the total and its parts, every file with how it came in, and the runtime by part: its core, what the program brought in and why, what it left out and what each would add. Needs the dev server for its data, or, for a prewarmed program, the report prewarm stores. |
 | **edit** | `?viewer=edit` | the **viewer** app, live-edit tab: source in an editor, the running program below, compile errors between. |
 | **file** | `?file` | the raw source **bytes** (`text/plain`) — what an `include`, the compiler, or `curl` reads. |
 | **segments** | `?segments` | the highlighter's output as **JSON** (`highlight()` segments — the reader's data alone). |
-| **sizes** | `?sizes` | what the **production build** is made of and what each part weighs, as **JSON** (`declarec --sizes --json`). Takes the build's modifiers (`?sizes&render=canvas`). Dev server only, as `?build` is: a static host has no compiler to build with. |
+| **sizes** | `?sizes` | what the **production build** is made of and what each part weighs, as **JSON** (`declarec --sizes --json`). Takes the build's modifiers (`?sizes&render=canvas`). Dev server only, as `?build` is: a static host has no compiler to build with, so there the service worker answers a prewarmed program's from the report prewarm stores beside its segments. |
 | **extract** | `?extract` | the **static-extraction** document alone (`text/html`) — the program's content as semantic HTML at its t=0 snapshot, for crawlers and AI readers (capabilities.md §5). |
 
 `source` vs `file` is the split that removes the old collision: `?viewer=source` is the

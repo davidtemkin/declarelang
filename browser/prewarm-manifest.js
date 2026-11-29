@@ -89,8 +89,9 @@ export function prewarmedEntry(relMain, props) {
   return e;
 }
 
-/** Does this program ship its viewer artifacts (`?segments`)? Every prewarmed
- *  program does — prewarm.mjs writes both kinds for each entry. */
-export function hasSegments(relMain) {
+/** Does this program ship its viewer artifacts — the reader's segments
+ *  (`?segments`) and the Sizes tab's report (`?sizes`)? Every prewarmed program
+ *  does: prewarm.mjs writes each kind for each entry. */
+export function hasViewerArtifacts(relMain) {
   return BY_MAIN.has(relMain);
 }

@@ -61,6 +61,8 @@ export interface Trigger {
 }
 export interface Capability {
     id: string;
+    /** its name where a reader sees it: the size report's lines */
+    title: string;
     /** what it is, for `--why` and BUILD.json */
     describe: string;
     /** the files it replaces when absent: runtime/dist/<m>.js, or browser/<m>.js with the `browser/` prefix */
@@ -159,6 +161,16 @@ interface ProgramLike {
 /** ONE walk over the program — its tree, its classes, every `{ }` body, and its
  *  script, whose helpers a body calls and which can do what a body would. */
 export declare function programFacts(program: ProgramLike, usedClasses: Iterable<string>): ProgramFacts;
+/** A development tool: a capability only a build that asks for it carries (a
+ *  `--debug` build, the Inspector, the in-page compiler, the bridge), so no
+ *  program brings it in by what it writes. Another renderer is not one: a
+ *  program chooses its renderer. */
+export declare function isBuildTool(c: Capability): boolean;
+/** What in a program would bring a capability in, said once and plainly, for the
+ *  size report's excluded parts: the construct it exists for when it has one (a
+ *  literal the compiler cannot pre-read, `:items[]`), else its first trigger. One
+ *  with no trigger of its own comes in with the capabilities that require it. */
+export declare function triggerSays(c: Capability): string;
 /** The capabilities a program needs, closed over `requires`, each with why. */
 export declare function neededCapabilities(f: ProgramFacts, b: BuildContext, manifest?: readonly Capability[]): Map<string, string>;
 /** A module's exports, read with TypeScript's parser from its built JavaScript. */

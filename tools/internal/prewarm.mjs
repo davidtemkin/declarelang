@@ -20,6 +20,8 @@
 //     BUILD_ID. An earlier note here claimed they were dropped; they never were.)
 //   • segments — { path, segments } for the code viewer, served by the
 //     service worker's `?segments` route (it builds the key itself).
+//   • sizes — the production build's size report for the Viewer's Sizes tab,
+//     served by the service worker's `?sizes` route the same way.
 //
 // (The `crawler` kind was removed 2026-08-12 — nothing ever read it. See the
 // note at the write site.)
@@ -236,6 +238,22 @@ for (const prog of PROGRAMS) {
     sizes.push(`segments ${(gzipSync(Buffer.from(JSON.stringify(payload))).length / 1024).toFixed(1)}KB gz`);
   }
   step(`${prog.main} · segments`);
+  {
+    // The Sizes tab's report — the production build the dev server makes on
+    // `?sizes`, which a static host cannot: the same build (the program's own
+    // flags, report on, nothing written), committed beside the segments and
+    // validated the same way, by the program's own source.
+    const name = path.basename(prog.main, ".declare");
+    const built = await buildProduction(src, { name, originDir: path.join(ROOT, path.dirname(prog.main)), sizes: true });
+    if (!built.ok) throw new Error(`prewarm: ${prog.main} failed the production build\n${built.report}`);
+    writeArtifact(prewarmKey(prog.main, "sizes", {}), {
+      main: prog.main, kind: "sizes", props: {},
+      payload: built.sizesReport,
+      closure: { entries: [{ id: prog.main, kind: "file", v: { hash: fnv1a(src) } }], props: {} },
+    });
+    sizes.push(`sizes ${(gzipSync(Buffer.from(JSON.stringify(built.sizesReport))).length / 1024).toFixed(1)}KB gz`);
+  }
+  step(`${prog.main} · sizes`);
   // The `crawler` kind was removed 2026-08-12 — the ONLY one that was truly dead.
   // It was unreachable (boot-extract.js asked loadPrewarm for kind "seo"; this
   // wrote "crawler", so the key never matched, and the identity guard would have

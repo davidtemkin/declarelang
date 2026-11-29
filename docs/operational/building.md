@@ -172,6 +172,9 @@ same names and values as in a URL and in the block ([Modifiers](declare-docs:ope
   `tooltipLabel`). Under each file are its declarations and what each weighs.
 - **Every runtime module**, with the capability that brought it aboard and what in the
   program asked for it (as `--why` gives).
+- **The runtime by part**: its core in blocks (views, input, drawing, the renderer …),
+  each capability the program brought in and why, and each it left out with what it would
+  add (its modules minified and gzipped alone), the development tools apart.
 
 ```bash
 npx declarec apps/calendar/calendar.declare --sizes
@@ -186,7 +189,9 @@ compresses each piece against its neighbors and no piece has a compressed size o
 
 The dev server answers the same report as JSON at the program's address with `?sizes`, and
 presents it in the Viewer's Sizes tab, `?viewer=sizes`
-([the dev server](declare-docs:operational:dev-server)).
+([the dev server](declare-docs:operational:dev-server)); the tab shows the runtime by part,
+not module by module. On a static host the service worker answers `?sizes` for each
+prewarmed program from a report the derive step stores beside its other artifacts.
 
 ## Two ways to deploy
 

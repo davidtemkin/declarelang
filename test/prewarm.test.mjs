@@ -28,7 +28,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test, summarize } from "./harness.mjs";
 import { prewarmKey, relativize, loadBuild } from "../browser/prewarm-cache.js";
-import { PREWARMED, prewarmedEntry, hasSegments } from "../browser/prewarm-manifest.js";
+import { PREWARMED, prewarmedEntry, hasViewerArtifacts } from "../browser/prewarm-manifest.js";
 import { fnv1a, isUpToDate } from "../compiler/dist/closure.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -140,9 +140,9 @@ await test("malformed JSON falls through rather than throwing", async () => {
 // artifact exists that the manifest does not name, it is dead weight nothing
 // loads (which is exactly how the `crawler` kind survived unread).
 
-await test("every manifest entry has both its committed artifacts", async () => {
+await test("every manifest entry has each of its committed artifacts", async () => {
   for (const p of PREWARMED) {
-    for (const kind of ["run", "segments"]) {
+    for (const kind of ["run", "segments", "sizes"]) {
       const f = artFile(p.main, kind, kind === "run" ? p.props : {});
       assert.ok(existsSync(f), `${p.main} is in the manifest but has no ${kind} artifact — run \`npm run derive\``);
     }
@@ -177,7 +177,7 @@ await test("stats.json's over-the-wire figures are production builds of the cite
 await test("every committed artifact is named by the manifest", async () => {
   for (const f of readdirSync(CACHE_DIR).filter((n) => n.endsWith(".json"))) {
     const art = JSON.parse(readFileSync(join(CACHE_DIR, f), "utf8"));
-    const known = art.kind === "segments" ? hasSegments(art.main) : prewarmedEntry(art.main, art.props ?? {}) !== null;
+    const known = art.kind === "segments" || art.kind === "sizes" ? hasViewerArtifacts(art.main) : prewarmedEntry(art.main, art.props ?? {}) !== null;
     assert.ok(known, `${f} (${art.kind} ${art.main}) is committed but no manifest entry names it — nothing will ever load it`);
   }
 });

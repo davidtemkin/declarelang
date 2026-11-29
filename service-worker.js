@@ -30,7 +30,7 @@
 
 import { requestType, REQ, runWrapper, programName, escapeHtml, directoryProgram } from "./browser/serve-core.js";
 import { prewarmKey, relativize } from "./browser/prewarm-cache.js";
-import { hasSegments } from "./browser/prewarm-manifest.js";
+import { hasViewerArtifacts } from "./browser/prewarm-manifest.js";
 import { fnv1a } from "./compiler/dist/closure.js";
 // the segmenter the dev server and the source page run: dependency-free (no
 // compiler), so a `?segments` with no prebaked artifact is computed here
@@ -39,7 +39,7 @@ import { highlight, programIndex } from "./compiler/dist/highlight.js";
 // BUILD_ID — a content hash of the platform (runtime + compiler bundle + web client +
 // this worker + index.html), stamped by tools/internal/stamp-version.mjs. Left "dev" when unstamped
 // (local serving); a real deploy stamps it so cache-busting + the SW self-update engage.
-const BUILD_ID = "eab4a63d3e42";
+const BUILD_ID = "f806282c1966";
 
 const ROOT = new URL("./", self.location);            // <origin>/…/  (this worker's dir == the distro root)
 const ORIGIN = ROOT.origin;
@@ -91,6 +91,16 @@ self.addEventListener("fetch", (event) => {
   // stale artifact falls through to the raw bytes, the viewer's plain-code fallback.
   if (url.pathname.endsWith(".declare") && requestType(url.searchParams) === REQ.SEGMENTS) {
     event.respondWith(segmentsResponse(url, req));
+    return;
+  }
+
+  // SIZES — the Viewer's Sizes tab: the production build's report, which a static
+  // host cannot make, PREBAKED for every prewarmed program beside its segments
+  // (tools/internal/prewarm.mjs) and served after the same one-hash check against
+  // the deployed source. A program off the list, or a stale report, falls through
+  // to the host, and the tab says it has no sizes.
+  if (url.pathname.endsWith(".declare") && requestType(url.searchParams) === REQ.SIZES) {
+    event.respondWith(sizesResponse(url, req));
     return;
   }
 
@@ -155,12 +165,32 @@ async function segmentsResponse(url, req) {
     const segments = (segs) => new Response(JSON.stringify({ path: rel, segments: segs, metrics, defs }), { headers: { "content-type": "application/json" } });
     // Ask the manifest first, at no request cost: only prewarmed programs ship
     // viewer artifacts (browser/prewarm-manifest.js).
-    if (hasSegments(rel)) {
+    if (hasViewerArtifacts(rel)) {
       const art = await (await revalidate(new Request(new URL("bundles/cache/" + prewarmKey(rel, "segments", {}) + ".json", ROOT).href))).json().catch(() => null);
       const want = art?.closure?.entries?.[0]?.v?.hash;
       if (art?.payload?.segments != null && want != null && fnv1a(src) === want) return segments(art.payload.segments);
     }
     return segments(highlight(src));
+  } catch {
+    return revalidate(req);
+  }
+}
+
+// SIZES: the prebaked report a prewarmed program ships, once its source is proven
+// to be the deployed one (the same check as its segments); anything else goes to
+// the host.
+async function sizesResponse(url, req) {
+  try {
+    const mainUrl = new URL(url.pathname, url.origin);
+    const rel = relativize(mainUrl.href, ROOT.href);
+    if (!hasViewerArtifacts(rel)) return revalidate(req);
+    const res = await revalidate(new Request(mainUrl.href));
+    if (!res.ok) return revalidate(req);
+    const src = await res.text();
+    const art = await (await revalidate(new Request(new URL("bundles/cache/" + prewarmKey(rel, "sizes", {}) + ".json", ROOT).href))).json().catch(() => null);
+    const want = art?.closure?.entries?.[0]?.v?.hash;
+    if (art?.payload == null || want == null || fnv1a(src) !== want) return revalidate(req);
+    return new Response(JSON.stringify(art.payload), { headers: { "content-type": "application/json" } });
   } catch {
     return revalidate(req);
   }
