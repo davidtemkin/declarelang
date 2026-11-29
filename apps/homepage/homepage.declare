@@ -946,7 +946,7 @@ App [ tagline: string = "a UI language for you and your AI",
                         layout: SimpleLayout [ axis = y, spacing = { Math.round(19 * app.textScale * (app.leading - 0.12)) } ],
                         HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.textScale) },
                             lineHeight = { app.leading - 0.12 }, bodyColor = { provided("theme").lead },
-                            html = "Just as SQL is a domain-specific language for database queries, <span class='g'>Declare</span> is a DSL for user interfaces — built to take the custom, fluid experience you have in mind past a prototype and into a real app, in verifiable code that reads like the design." ],
+                            html = "Just as SQL is a domain-specific language for database queries, <span class='g'>Declare</span> is a DSL for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design." ],
                         Lead [ width = { Math.min(700, parent.width) }, lineHeight = { app.leading - 0.12 },
                             text = "This page is written in Declare." ]
                         ]
@@ -1121,7 +1121,7 @@ App [ tagline: string = "a UI language for you and your AI",
                each editable in place. The tour carries the rest of the model. */
 
             craft: DemoSection [ head = "Concise and readable",
-                lead = "Declare was designed first for the people who make interfaces. Layout, motion, states, theming and drawing are the language itself, not libraries bolted on, so the experience you have in mind is something you can write down directly, and read back later as it was meant.",
+                lead = "Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly, in code that captures your intent.",
                 samples = { [
                     ({ id: "demos/reactivity", label: "Rules",
                         caption: "Three things follow one value: the number, the bar’s length and its color. Click to change v and all three update together, because each is a relationship that stays true and runs every time." }),

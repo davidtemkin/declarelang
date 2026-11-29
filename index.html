@@ -9,7 +9,7 @@
 <link rel="preload" href="apps/homepage/demos/reactivity.declare" as="fetch" crossorigin>
 <link rel="preload" href="apps/homepage/demos/spring.declare" as="fetch" crossorigin>
 <!--declare-preload:end-->
-<meta name="description" content="A UI language for you and your AI: take the custom, fluid experience you have in mind past a prototype and into a real app, in verifiable code that reads like the design.">
+<meta name="description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
 <!-- Real icon FILES (not a data: URI): link crawlers — iMessage/Slack/etc. — ignore
      data-URI SVG favicons and fall back to a cached domain icon, so ship actual files. -->
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -20,14 +20,14 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Declare">
 
-<meta property="og:description" content="A UI language for you and your AI: take the custom, fluid experience you have in mind past a prototype and into a real app, in verifiable code that reads like the design.">
+<meta property="og:description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
 <meta property="og:url" content="https://davidtemkin.github.io/declarelang/">
 <meta property="og:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 
-<meta name="twitter:description" content="A UI language for you and your AI: take the custom, fluid experience you have in mind past a prototype and into a real app, in verifiable code that reads like the design.">
+<meta name="twitter:description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
 <meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
 <style>html,body{margin:0;padding:0;background:#263832}</style>
 <!-- The host holds the homepage's static extraction (baked by tools/bake-homepage-crawler.mjs
@@ -39,7 +39,7 @@
 <div id="host"><!--declare-static:begin--><noscript><style>#declare-static{display:block !important}</style></noscript><div id="declare-static" style="display:none">
 <h1>Declare</h1>
 <p>is a UI language for you and your AI.</p>
-<p>Just as SQL is a domain-specific language for database queries, <span>Declare</span> is a DSL for user interfaces — built to take the custom, fluid experience you have in mind past a prototype and into a real app, in verifiable code that reads like the design.</p>
+<p>Just as SQL is a domain-specific language for database queries, <span>Declare</span> is a DSL for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.</p>
 <p>This page is written in Declare.</p>
 <a href="apps/model-tour/model-tour.declare"><p>Declare in 10 minutes →</p></a>
 <a href="#language"><p>The language, in one file</p></a>
@@ -74,7 +74,7 @@
 <a href="apps/todo/todo.declare"><p>To-do</p></a>
 <a href="apps/games/asteroids/asteroids.declare"><p>Asteroids</p></a>
 <p>Concise and readable</p>
-<p>Declare was designed first for the people who make interfaces. Layout, motion, states, theming and drawing are the language itself, not libraries bolted on, so the experience you have in mind is something you can write down directly, and read back later as it was meant.</p>
+<p>Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly, in code that captures your intent.</p>
 <p>Rules</p>
 <p>Data</p>
 <p>Motion</p>
@@ -853,7 +853,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=59213cf54149";
+  import boot from "./bundles/declare-boot.js?v=eab4a63d3e42";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().
