@@ -1,4 +1,6 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8"><!--declare-head:begin--><title>Declare — a UI language for you and your AI</title><meta property="og:title" content="Declare — a UI language for you and your AI"><meta name="twitter:title" content="Declare — a UI language for you and your AI"><!--declare-head:end-->
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -30,6 +32,8 @@
 <meta name="twitter:description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
 <meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
 <style>html,body{margin:0;padding:0;background:#263832}</style>
+</head>
+<body>
 <!-- The host holds the homepage's static extraction (baked by tools/bake-homepage-crawler.mjs
      — the SEO exception for the root page). A crawler that doesn't run JS reads this
      content in the served HTML; the SYNCHRONOUS script just below removes it BEFORE the
@@ -853,9 +857,11 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=f806282c1966";
+  import boot from "./bundles/declare-boot.js?v=e1448ef1b5f4";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().
   boot({ main: "./apps/homepage/homepage.declare", launcher: true, demos: ["components", "reactivity", "spring", "states", "derived"] });
 </script>
+</body>
+</html>
