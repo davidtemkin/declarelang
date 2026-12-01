@@ -24,13 +24,12 @@
 
 <meta property="og:description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
 <meta property="og:url" content="https://davidtemkin.github.io/declarelang/">
-<meta property="og:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png?v=2">
+<meta property="og:image:alt" content="Declare is a UI language for you and your AI.">
 <meta name="twitter:card" content="summary_large_image">
 
 <meta name="twitter:description" content="Declare is a domain-specific language for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design.">
-<meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
+<meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png?v=2">
 <style>html,body{margin:0;padding:0;background:#263832}</style>
 </head>
 <body>
@@ -857,7 +856,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=e1448ef1b5f4";
+  import boot from "./bundles/declare-boot.js?v=57aa61a7d2ad";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().
