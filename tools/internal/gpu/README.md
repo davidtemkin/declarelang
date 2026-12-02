@@ -50,8 +50,9 @@ compositor worker   the engine on the canvas, and the host's platform side:
                     while the runtime is sending them)
   fonts.ts          the fallback table: every family name resolves to a face the engine has
 engine (Rust→wasm)  the host (engine/src/host/: the tree the ops build, the paint walk,
-                    damage, the scroll process and scroll layers, frames — what the Mac host
-                    is to share); Parley (shaping, per-character fallback, bidi), skrifa
+                    damage, the scroll process and scroll layers, frames; built to be shared
+                    with the Mac host, which in the end does not use it: mac-engine-trial.md
+                    in docs/system-design); Parley (shaping, per-character fallback, bidi), skrifa
                     (metrics), wuff (WOFF/WOFF2); the quads (paint.rs: boxes, borders,
                     shadows, gradients, text from a glyph atlas, images, clips, opacity
                     groups) and Vello (paths, drawings, blend groups, shape clips, and the

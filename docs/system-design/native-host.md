@@ -243,11 +243,14 @@ renderer to the same output as the first two.
   tracking, own text shaping (the decade-deep part), own accessibility
   bridge. This is Flutter's road; Flutter proves it is feasible and proves
   what it costs. Metal returns as an *escape hatch* for hot `draw()`
-  surfaces (`CAMetalLayer`), never as the foundation.
+  surfaces (`CAMetalLayer`), never as the foundation. (Tried in 2026-10 with the
+  browser's GPU engine — as the window's compositor, as planes, and as the
+  drawings' painter — and dropped on 2026-11-01: [mac-engine-trial.md](mac-engine-trial.md).)
 - *Compile bodies to native (no JS engine)* — not yet. Bodies are analyzable
   by design (static dep extraction, effect signatures), so an AOT subset is
   imaginable — but it is an optimization of a working JSC host, not the
-  first move. Recorded as an open item (§11).
+  first move. Recorded as an open item (§11); assessed, with measurements and a
+  gated plan for finding out, in [compiled-tier.md](compiled-tier.md) (2026-10-29).
 
 
 **Engine selection and the JIT boundary.** On the Mac there is no dilemma:
@@ -443,6 +446,14 @@ layer stack, and the native field comes back on a press or on focus — so a pag
 fields costs no planes, and the field and its picture are placed by the same rule, so
 nothing moves when one replaces the other. A native view answers a press only where
 nothing of Declare's paints over it.
+
+The bar planes were held to (DT, 2026-10-25 and 10-27): **no performance regression
+against a single plane, in any scenario**, frost over a web view included — even though
+the single-plane window never showed that frost, since the web view covered it. And the
+rendering stays faithful: a frost samples Declare's own content beneath it in the same
+frame, never a frame late to save time (a web page's own pixels are the exception, below,
+because they are out of process). Checked with both arms run back to back, alternating,
+and a consistent gap profiled per arm before it is fixed.
 
 Ruled: **no bundled Blink.** Chromium-in-app is Electron re-entering through
 the side door (~100 MB + a security-update treadmill, for minority content),

@@ -211,6 +211,35 @@ hit, and the session lives under it from then on.
 **Frost is approximate in motion and exact at rest** (§3.1) — the same
 tolerance as a stretched raster, applied to a blur.
 
+**Drawings stacked on drawings keep a raster each.** Considered and measured on
+2026-10-31: a RUN, drawings that follow one another in paint order with nothing else
+painting between them (a fill, a shadow, a border, text, an image, a field, an
+embed), drawn into one canvas in the members' nearest common ancestor, each under
+the transforms and box clips between that ancestor and it. Text and images inside
+a `draw()` are the drawing's own operations and never break a run; a view's own
+text or image does. Built as a DOM-backend prototype behind a URL flag, then
+removed. Across 13 corpus programs in Chrome at dpr 2:
+- **No program gained.** The programs with large runs on the Mac host (tempest:
+  26–29 drawings in one run, about ten redrawn a frame; stargate: 21) declare the
+  canvas renderer, so on the web they already draw into one surface.
+- **The only DOM runs were small pairs, and merging them cost memory.** desktop's
+  10 icon pairs: canvas bytes 24.65 → 25.38 MB. architecture's one pair: +1.25 MB,
+  because its members were 256 pt apart and the shared canvas covered the gap
+  between them.
+- **A shared raster redraws when any member, or any container above one, changes:**
+  150 redraws of desktop's static icons in five seconds, and 41 of architecture's
+  pair while it was off screen.
+- **Pixels were the same** with and without the merge.
+
+The rule it would need is that merging saves pixels: the members' shared rectangle
+no larger than their areas added together (tempest: 0.85 against 1.96 Mpx). Under
+that rule no program in the corpus merges anything on the DOM. The runtime has no
+reason to carry it: the drawing-heavy programs already choose the canvas renderer,
+and DOM programs rarely stack drawings. Its size would have been about 1.5–3 KB gzip
+in nearly every build, since a run cannot be found from the program's source (views
+made at run time, and runs of siblings and cousins, not only nested drawings). The
+Mac host's side of the question is open (§8).
+
 **`ctx.filter` is provided where the engine lacks it**, and shipped only where a
 program can reach it: the production build carries the fallback when a body sets
 `d.filter` or the build targets the canvas renderer (frost needs it with no
@@ -312,6 +341,20 @@ both engines cull; Chrome under contention timing out a byte-identical capture.
   from inside a page. Firefox's gradient cost is above the shared weight and is
   covered by the memo rather than by a number.
 - Mac: culling in `DrawReplay`; memory awareness (`os_proc_available_memory`).
+- **Mac: a run of drawings as one layer.** The Mac host gives every drawing a layer
+  of its own, so a program drawn entirely in `draw()` (tempest, stargate) is 21–29
+  layers with about ten new bitmaps a frame. The host could draw a run that passes
+  the area rule (§5) into one layer, with no change to the runtime: it already
+  holds each drawing's recording (`DrawReplay`), and the runtime's DRAW ops stay
+  per view. MEASURED 2026-10-31, and not the lever: tempest under Core Graphics
+  spends 81% of the runtime thread rastering drawings (about 12 rasters a frame),
+  and 70% of that raster time is the paths' shadows, 52% their Gaussian blur on
+  the CPU (vImage). Setting up each bitmap is about 5%, and the main thread is
+  nearly idle (50 ms in 4 s). One layer for the run draws the same paths and the
+  same blurred glows, plus the members that did not change. The cost to go after
+  is the blur: describe a path with a shadow as a `CAShapeLayer` with a shadow, so
+  the render server draws it (a host-only widening of LayerDescribe; tempest's
+  recordings are not described today), or blur on the GPU.
 - The desktop's reference-box workarounds (wallpaper, dock `face`) — §5 says why
   they can go; the file is the desktop owner's.
 - `prod-parity`'s settings-panel capture is load-sensitive (a fixed settle

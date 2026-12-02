@@ -406,7 +406,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
             }
             let mult = CGFloat((b["lineHeight"] as? NSNumber)?.doubleValue ?? 0)
             let lineHeight = mult > 0 ? (maxRunSize * mult).rounded() : 0
-            if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil {
+            if Debug.rich {
                 NSLog("[rich-block] id=%d tag=%@ pre=%@ fontSize=%.2f mult=%.3f -> lh=%.1f gap=%.1f",
                       id, (b["tag"] as? String) ?? "-", String(describing: b["pre"] ?? "-"),
                       fontSize, mult, lineHeight, gap)
@@ -454,7 +454,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                         // line; lift the cap for this block so its line grows to fit
                         // (min stays, so the block's other lines do not shrink).
                         if para.maximumLineHeight > 0, h > para.maximumLineHeight { para.maximumLineHeight = 0 }
-                        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil {
+                        if Debug.rich {
                             NSLog("[rich-image] id=%d %.0fx%.0f (natural %dx%d) src=%@", id, w, h, cg.width, cg.height, String(src.prefix(48)))
                         }
                         let a = NSMutableAttributedString(attachment: att)
@@ -511,7 +511,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                     attrs[.strokeWidth] = TextEngine.fakeBoldStroke(size: Double(size))
                     attrs[.strokeColor] = attrs[.foregroundColor]
                 }
-                if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil {
+                if Debug.rich {
                     NSLog("[rich-run] id=%d css=%@ tracking=%@ keys=%@", id, css,
                           String(describing: r["tracking"] ?? "ABSENT"),
                           r.keys.sorted().joined(separator: ","))
@@ -564,7 +564,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         lm.ensureLayout(for: tc)
         let used = lm.usedRect(for: tc)
         if RichStats.on { RichStats.ensureMs += (CFAbsoluteTimeGetCurrent() - __e0) * 1000 }
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil {
+        if Debug.rich {
             NSLog("[rich-measure] chars=%d container=%@ used=%@ glyphs=%d",
                   s.length, NSStringFromSize(tc.containerSize), NSStringFromRect(used), lm.numberOfGlyphs)
         }

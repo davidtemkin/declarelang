@@ -322,7 +322,7 @@ is always on.
 ## Compile flags
 
 `runtime/src/flags.ts` is the single registry, `FLAG_SPECS` — exactly **four modifiers**,
-`render` (dom/canvas), `crawler`, `kernel` (wasm/js, for a build) and `accessibility` — with `DEFAULT_FLAGS`.
+`render` (dom/canvas/gpu; gpu experimental), `crawler`, `kernel` (wasm/js, for a build) and `accessibility` — with `DEFAULT_FLAGS`.
 Three readers derive from it: the program parser's `defaultFlags [ … ]`, and in
 `compiler/src/flags.ts` `parseFlags(URLSearchParams-like)` for the server and browser URL
 queries and `parseArgvFlags(argv)` for the CLI. Every modifier is written `name=value`, with

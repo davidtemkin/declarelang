@@ -238,6 +238,23 @@ starts nothing; one that acts with no session attached starts an anonymous one, 
 silence ends a session (30 s named, 5 s anonymous). `attach NAME input` lets real input
 through, for a rig that posts system events. `ctl automation` reports the state.
 
+**A locked or sleeping screen still runs the tests.** The display link stops while the
+screen is locked or asleep, so the host keeps a stand-in clock: when a wanted frame has
+had no display tick for 100 ms (or at once, once the display is known to be stopped), it
+drives the same frame code at 60 Hz until the display link returns, and costs nothing while
+the host is idle. Conformance, the shell and clipboard suites pass this way.
+`DECLARE_NO_DISPLAY=1` starts the host without a display link, to reproduce it on demand.
+What still needs the screen awake and unlocked: the native gate, whose captures go through
+`screencapture`, and anything that measures.
+
+**Timing is refused on the stand-in clock.** Frames it paces are not the display's — no
+refresh paced them, nothing was shown, the machine is in its locked power state — so
+`stats` and `maintrace` answer with an error instead of numbers when the stand-in ticked
+since `statsreset`, and `ctl clock` says which clock ran (`display`, or `stand-in N`). The
+interactive benchmark checks `clock` after each measurement and stops with the reason.
+`DECLARE_STANDIN_OK=1` on the host lets `stats` through for a reader that wants only
+counts, its clock line marked "not the display's timing".
+
 **A hang is logged.** A watchdog thread logs any stretch over 250 ms in which the main
 thread did not answer, with what it was doing — `[hang] main thread blocked 402 ms (in:
 layer commit (2790 ops))`. Launch the host from a terminal to see it.

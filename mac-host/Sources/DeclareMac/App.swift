@@ -165,7 +165,7 @@ final class DeclareView: NSView {
     /// secondary press from activating or dragging anything.
     private func send(_ type: String, _ e: NSEvent, button: Int = 0) {
         let p = pt(e)
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_INPUT"] != nil, type != "pointermove" {
+        if Debug.input, type != "pointermove" {
             NSLog("[input] %@ model=(%.0f,%.0f) viewH=%.0f", type, p.x, p.y, bounds.height)
         }
         // NB: no pump() here. Input updates the model; the DISPLAY LINK decides
@@ -228,7 +228,7 @@ final class DeclareView: NSView {
             ed.press(e); return
         }
         if overlayOwns(pt(e)) {
-            if ProcessInfo.processInfo.environment["DECLARE_DEBUG_SEL"] != nil {
+            if Debug.sel {
                 NSLog("[sel] down SWALLOWED by an overlay at (%.0f,%.0f)", pt(e).x, pt(e).y)
             }
             super.mouseDown(with: e); return
@@ -239,7 +239,7 @@ final class DeclareView: NSView {
         let tree = bridge?.tree
         tree?.allFlows().forEach { $0.selectionClear() }
         selecting = nil
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_SEL"] != nil {
+        if Debug.sel {
             let all = tree?.allFlows() ?? []
             NSLog("[sel] down model=(%.0f,%.0f) flows=%d selectable=%d hit=%@", m.x, m.y,
                   all.count, all.filter { $0.acceptsHits }.count,

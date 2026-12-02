@@ -407,7 +407,7 @@ final class LayerTree {
             caCommitMsTotal += (CFAbsoluteTimeGetCurrent() - ct0) * 1000
             caCommitCpuMsTotal += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cc0) / 1_000_000
         }
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_TREE"] != nil, let r = root, !dumped {
+        if Debug.tree, let r = root, !dumped {
             dumped = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 guard let self else { return }
@@ -1240,7 +1240,7 @@ final class LayerTree {
     /// them (a scroll just happened); otherwise they only re-place, so a resize
     /// does not make them appear.
     private func updateBars(_ n: Node, flash: Bool) {
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_BAR"] != nil {
+        if Debug.bar {
             NSLog("[bar] id=%d box=%@ vExtent=%.0f off=%.0f scrolls=%d flash=%d",
                   n.id, NSStringFromSize(n.box.size), n.scrollExtent, n.scrollOffset, n.scrolls ? 1 : 0, flash ? 1 : 0)
         }
@@ -3027,7 +3027,7 @@ final class LayerTree {
         n.rich?.place(inBox: n.box.size, scale: scale)
         applyClip(n)                         // the content's ink bleed may have changed
         refreshBand(n)                       // paint it NOW if it is on screen
-        if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil {
+        if Debug.rich {
             NSLog("[rich] id=%d blocks=%d width=%.0f -> h=%.0f box=%@", id, blocks.count, width, h, NSStringFromRect(n.box))
         }
         return Double(h)

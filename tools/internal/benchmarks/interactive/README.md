@@ -115,6 +115,15 @@ two trees side by side, the whole order reversing each round. The report gives t
 the paired changes and their range. This machine's load varies, so this is the comparison to
 trust; a result file saved earlier is a record, and comparing against it is only indicative.
 
+**Before calling a regression on the Mac host, attribute it.** Raw counts — a dropped
+frame, a worst pause — swing with machine load and have flipped between builds from one
+round to the next. The host's main-thread trace (`DECLARE_MAINTRACE=1`, read with
+`ctl maintrace`) records each display tick and each commit applied, so a missed frame can be
+charged to our own commit, or to something else (load, input arriving late). In 2026-11 an
+apparent scroll regression on the homepage was load and wheel arrival: attributed, our
+commits caused no misses in either build. Compare two flows inside one binary where a
+switch allows it, so the instrumentation is identical.
+
 A second revision is a separate copy of the tree at that commit (not a git worktree), built
 with `npm run build`. Its Mac app, built under
 its own name (`DECLARE_MAC_APP`), goes with `--b-app`. Without `--b-app`, the Mac host isn't

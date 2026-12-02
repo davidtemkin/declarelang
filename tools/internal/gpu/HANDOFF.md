@@ -213,7 +213,7 @@ rests (desktop drag window compositor 1.19 → 0.90 ms, GPU 1.51 → 1.11; swatc
 dock icons' glyph edges differ kept and not kept (up to 67 levels; since step 3), likely
 size-ladder text under the dock's magnification.
 
-The Mac (a plan of its own, after): the crate native, a Metal backend, Core Text, scrolling
+**Superseded 2026-11-01: the engine is not used in the Mac host at all** — tried as the window's compositor, as planes and as the drawings' painter, and dropped; the record is [docs/system-design/mac-engine-trial.md](../../../docs/system-design/mac-engine-trial.md). The plan as it stood: the crate native, a Metal backend, Core Text, scrolling
 driven by AppKit (native momentum, elasticity and scrollbars: an NSScrollView per scroller over
 the surface, drawn in step with presentsWithTransaction). Candidates: the drawing replay
 (drawing.ts) into the crate, reading the recording MacBackend already sends; swap-buffer
@@ -230,7 +230,7 @@ damage by buffer age instead of the present copy.
   Chrome's GPU process (BENCHMARKS.md § GPU time by stage); outliers vortex play (fill),
   swatchbook Effects. Then scroll with changes beside it, frost over moving content, damage
   as several rectangles, large still drawings kept.
-- The Mac host (DT, 2026-10-17): the plan is to port or rewrite this renderer there. Proposed:
+- The Mac host (DT, 2026-10-17; **superseded 2026-11-01**, see mac-engine-trial.md above): the plan was to port or rewrite this renderer there. Proposed:
   the whole window one Metal surface; overlays only for web views; video drawn in the surface
   (AVPlayerItemVideoOutput → CVMetalTexture); text input through NSTextInputClient on our own
   view, drawing the text ourselves (the accessibility element, spelling and the context menu

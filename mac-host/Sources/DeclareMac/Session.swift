@@ -30,6 +30,17 @@ enum Launch {
     static var ignoreOcclusion = ProcessInfo.processInfo.environment["DECLARE_IGNORE_OCCLUSION"] != nil
 }
 
+/// The diagnostic switches, read once at launch. Reading `ProcessInfo.environment` builds the
+/// whole environment as a dictionary each time (about 18 µs), and these are checked on
+/// per-frame and per-event paths: a scroll frame's bars, every commit, every input event.
+enum Debug {
+    static let input = ProcessInfo.processInfo.environment["DECLARE_DEBUG_INPUT"] != nil
+    static let sel = ProcessInfo.processInfo.environment["DECLARE_DEBUG_SEL"] != nil
+    static let rich = ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil
+    static let bar = ProcessInfo.processInfo.environment["DECLARE_DEBUG_BAR"] != nil
+    static let tree = ProcessInfo.processInfo.environment["DECLARE_DEBUG_TREE"] != nil
+}
+
 /// The windows that were open, so they can be offered back.
 ///
 /// This is a convenience, not a document: losing it costs a person one trip
