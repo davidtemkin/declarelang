@@ -38,6 +38,9 @@ struct ScrollGlide {
     let start: CFTimeInterval
     let duration: CFTimeInterval
     let bezier: (CGFloat, CGFloat, CGFloat, CGFloat)
+    /// A mouse wheel's own glide (LayerTree.wheelGlide), not a program's request: the next
+    /// tick adds to where this one was going.
+    var byWheel = false
 }
 
 final class Node {
@@ -48,10 +51,15 @@ final class Node {
     var content: CALayer
     var gradient: CAGradientLayer?
     var draw: CALayer?
+    /// Where the drawing sits in the model's coordinates (its x, its top, its height). Its
+    /// layer is placed mirrored against the box's height, so a box that changes height
+    /// re-places it (applyGeom) — a drawing that does not read the height is not redrawn.
+    var drawAt: (x: CGFloat, y: CGFloat, h: CGFloat)?
     var image: CALayer?
     var text: TextLayer?
     var rich: RichOverlay?
     var editable: EditableOverlay?
+    var web: WebIsland?
     var children: [Node] = []
     weak var parent: Node?
     /// `scaling = pixelated` set on THIS node (case 50); the subtree follows
@@ -177,6 +185,8 @@ final class Node {
     /// This surface hosts an EMBEDDED app (an island). Its interior belongs to
     /// the tenant, so it clips to the box like the web's island element does.
     var isEmbedHost = false
+    /// What the rounded mask on this node's native view was last made from (LayerTree.roundNative).
+    var nativeClipKey: [CGFloat] = []
     /// Present only when this surface both clips AND has an exempt child: a
     /// CALayer's masksToBounds is all-or-nothing, so the clipped children move
     /// into this sublayer and the exempt ones stay beside it.
@@ -213,6 +223,7 @@ final class LayerTree {
     private(set) weak var view: DeclareView?
     private var nodes: [Int: Node] = [:]
     private(set) var root: Node?
+    lazy var planes = Planes(tree: self)
     /// Surfaces whose drawing must be re-rasterized after a geometry change.
     private var pendingDraw = Set<Int>()
     private var dumped = false
@@ -303,13 +314,33 @@ final class LayerTree {
         return ops
     }
     func apply(_ json: String) { apply(ops: LayerTree.decode(json)) }
-    func apply(ops: [[Any]]) {
-        guard !ops.isEmpty else { return }
+    /// Ops that move, fade or turn what is already in place, and so never change which plane a
+    /// layer belongs in (Planes.update): GEOM, FILL, OPACITY, SCALE, ROTATE, TRANSFORM, the scroll
+    /// positions, the cursor, a field's focus and selection. TEXT is in place unless it adds or
+    /// removes the text layer (textRestacked). Any other op may add, remove or restack layers.
+    private static let inPlaceOps: Set<Int> = [5, 6, 12, 13, 38, 46, 22, 31, 23, 25, 41]
+
+    /// `geoms`: GEOM ops as records of six numbers — seq, id, x, y, width, height — each
+    /// applied right before the JSON op at index `seq`, so the one order holds.
+    func apply(ops: [[Any]], geoms: [Double] = []) {
+        guard !ops.isEmpty || !geoms.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)          // the runtime owns motion
         sawGeom = false
+        textRestacked = false
+        var g = 0
+        let geomsBefore = { (seq: Int) in
+            while g + 6 <= geoms.count, Int(geoms[g]) <= seq {
+                let t = self.statsOn ? CFAbsoluteTimeGetCurrent() : 0
+                self.frostEpoch &+= 1
+                self.applyGeom(Int(geoms[g + 1]), CGRect(x: geoms[g + 2], y: geoms[g + 3], width: max(0, geoms[g + 4]), height: max(0, geoms[g + 5])))
+                if self.statsOn { self.opHist[5, default: 0] += 1; self.opMs[5, default: 0] += (CFAbsoluteTimeGetCurrent() - t) * 1000 }
+                g += 6
+            }
+        }
         if statsOn {
-            for op in ops {
+            for (i, op) in ops.enumerated() {
+                geomsBefore(i)
                 let t = CFAbsoluteTimeGetCurrent()
                 applyOne(op)
                 if let c = op.first as? NSNumber {
@@ -317,8 +348,9 @@ final class LayerTree {
                 }
             }
         } else {
-            for op in ops { applyOne(op) }
+            for (i, op) in ops.enumerated() { geomsBefore(i); applyOne(op) }
         }
+        geomsBefore(ops.count)
         if statsOn {
             rasterCount += pendingDraw.count
             // WHICH view is re-rastering, and how big it is — "one DRAW per
@@ -327,7 +359,11 @@ final class LayerTree {
         }
         // The frost re-samples ONCE per commit, after the ops — never per op,
         // and never per frosted node per op, which is what made the old CPU
-        // sampler quadratic. See Frost.swift.
+        // sampler quadratic. See Frost.swift. The native views are placed first: the frost
+        // samples them where they now are, and the planes sort them below (Planes.update).
+        let ro0 = statsOn ? CFAbsoluteTimeGetCurrent() : 0
+        view?.repositionOverlays()
+        if statsOn { overlayMsTotal += (CFAbsoluteTimeGetCurrent() - ro0) * 1000 }
         let fr = refreshFrosts()
         refreshBlends()
         frostLastN = fr.n; frostLastMs = fr.ms
@@ -360,6 +396,10 @@ final class LayerTree {
         // is ours to fix, and `commit ms` cannot tell them apart — a commit that
         // is 34ms wall and 2ms CPU is the window server pacing us, not the host
         // being slow.
+        planes.update(restructured: textRestacked || ops.contains {
+            let c = ($0.first as? NSNumber)?.intValue ?? -1
+            return c != 16 && !LayerTree.inPlaceOps.contains(c)
+        })
         let ct0 = statsOn ? CFAbsoluteTimeGetCurrent() : 0
         let cc0 = statsOn ? clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) : 0
         CATransaction.commit()
@@ -367,9 +407,6 @@ final class LayerTree {
             caCommitMsTotal += (CFAbsoluteTimeGetCurrent() - ct0) * 1000
             caCommitCpuMsTotal += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cc0) / 1_000_000
         }
-        let ro0 = statsOn ? CFAbsoluteTimeGetCurrent() : 0
-        view?.repositionOverlays()
-        if statsOn { overlayMsTotal += (CFAbsoluteTimeGetCurrent() - ro0) * 1000 }
         if ProcessInfo.processInfo.environment["DECLARE_DEBUG_TREE"] != nil, let r = root, !dumped {
             dumped = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -414,6 +451,36 @@ final class LayerTree {
     /// Did the commit just applied carry GEOMETRY? A gap only means a dropped
     /// frame of MOTION if motion was in flight either side of it.
     var sawGeom = false
+    /// Did a TEXT op in the commit just applied add or remove a text layer? Otherwise TEXT
+    /// changes only what a layer shows (Planes.update).
+    private var textRestacked = false
+
+    /// GEOM: the node's whole box, and everything fitted to it.
+    private func applyGeom(_ id: Int, _ box: CGRect) {
+        sawGeom = true
+        guard let n = nodes[id] else { return }
+        n.box = box
+        place(n)
+        for c in n.children { place(c) }      // their flip depends on this height
+        layoutContent(n)
+        if n.rich != nil { refreshBand(n) }
+        if n.frostLayer != nil { syncFrost(n) }
+        if n.blendLayer != nil { syncBlend(n) }
+        if n.scaleK != 1 || n.rotation != 0 || n.affine != nil || n.rot3D != nil { applyScale(n) }    // the pivot mirrors against the new height
+        // NOT re-rasterized here. A recording is in the view's own
+        // coordinates and does not depend on the box, so moving or
+        // resizing a view can never invalidate it — the rendering model's
+        // rule 3, which both web backends also honor. Re-rastering on
+        // geometry made every magnifying dock icon redraw its art each
+        // frame (measured: 151ms average commit, 457ms worst).
+        if n.clipPath != nil || n.boxClip || n.rich != nil { applyClip(n) }
+        // the drawing keeps its place from the top: its layer is mirrored against the height
+        if let l = n.draw, let at = n.drawAt { l.position = CGPoint(x: at.x, y: n.box.height - at.y - at.h) }
+        if n.layer.shadowOpacity > 0 { applyShadowPath(n) }
+        if n.shapeBg != nil { syncShape(n) }
+        if n.radius > 0 { applyRadius(n) }     // the fit is against the box
+        if n.strokeSides != nil { syncSides(n) }
+    }
 
     private func applyOne(_ op: [Any]) {
         frostEpoch &+= 1
@@ -478,26 +545,7 @@ final class LayerTree {
             // between two programs. Sweep whatever the new root cannot reach.
             if old !== nil, old !== n { sweepUnreachable(from: n) }
         case 5: // GEOM
-            guard let n = nodes[id] else { return }
-            n.box = CGRect(x: num(a(0)), y: num(a(1)), width: max(0, num(a(2))), height: max(0, num(a(3))))
-            place(n)
-            for c in n.children { place(c) }      // their flip depends on this height
-            layoutContent(n)
-            if n.rich != nil { refreshBand(n) }
-            if n.frostLayer != nil { syncFrost(n) }
-            if n.blendLayer != nil { syncBlend(n) }
-            if n.scaleK != 1 || n.rotation != 0 || n.affine != nil || n.rot3D != nil { applyScale(n) }    // the pivot mirrors against the new height
-            // NOT re-rasterized here. A recording is in the view's own
-            // coordinates and does not depend on the box, so moving or
-            // resizing a view can never invalidate it — the rendering model's
-            // rule 3, which both web backends also honor. Re-rastering on
-            // geometry made every magnifying dock icon redraw its art each
-            // frame (measured: 151ms average commit, 457ms worst).
-            if n.clipPath != nil || n.boxClip || n.rich != nil { applyClip(n) }
-            if n.layer.shadowOpacity > 0 { applyShadowPath(n) }
-            if n.shapeBg != nil { syncShape(n) }
-            if n.radius > 0 { applyRadius(n) }     // the fit is against the box
-            if n.strokeSides != nil { syncSides(n) }
+            applyGeom(id, CGRect(x: num(a(0)), y: num(a(1)), width: max(0, num(a(2))), height: max(0, num(a(3)))))
         case 32: // PAGEFILL — the page behind a TOP-LEVEL app wears the app's
             // own background (the DOM paints documentElement/body; the canvas
             // backend mirrors it). Natively "the page" is the hosting view and
@@ -613,7 +661,7 @@ final class LayerTree {
             applyText(n)
         case 17: // TEXTSTYLE
             guard let n = nodes[id], let s = a(0) as? [String: Any] else { return }
-            let st = parseTextStyle(s)
+            let st = Self.parseTextStyle(s)
             n.textStyle = st
             applyText(n)
             // An editable already configured must pick up the new face: the two
@@ -630,7 +678,7 @@ final class LayerTree {
             let made = ((a(0) as? [String: Any])?["h"] as? NSNumber).flatMap { bridge.takeDrawing(abs($0.intValue)) }
             guard let n = nodes[id] else { return }
             if made == nil {
-                n.draw?.removeFromSuperlayer(); n.draw = nil; n.drawList = nil; n.drawBitmap = nil
+                n.draw?.removeFromSuperlayer(); n.draw = nil; n.drawAt = nil; n.drawList = nil; n.drawBitmap = nil
             } else {
                 // NOT worth a content check. The obvious cheap fix for a resize
                 // storm is to notice the recording did not change and skip the
@@ -726,13 +774,14 @@ final class LayerTree {
         case 24: // EDIT
             guard let n = nodes[id], let v = view else { return }
             if let spec = a(0) as? [String: Any] {
-                if n.editable == nil { n.editable = EditableOverlay(id: id, view: v, bridge: bridge) }
+                if n.editable == nil { n.editable = EditableOverlay(id: id, view: v, bridge: bridge); overlayIds.insert(id) }
                 // An editable carries its OWN style — the DOM styles its element
                 // from `spec.style` rather than from the surface's text style, and
                 // a `TextInput` never emits a TEXTSTYLE of its own. Falling back
                 // to the surface's left the Viewer's code editor proportional.
-                let style = (spec["style"] as? [String: Any]).map(parseTextStyle) ?? n.textStyle
+                let style = (spec["style"] as? [String: Any]).map(Self.parseTextStyle) ?? n.textStyle
                 n.editable?.configure(spec, style: style)
+                if n.editable?.idleLayer.superlayer == nil { restack(n) }
             } else { n.editable?.remove(); n.editable = nil }
         case 25: // EDITFOCUS
             nodes[id]?.editable?.setFocus(num(a(0)) != 0)
@@ -748,6 +797,7 @@ final class LayerTree {
             // contains it (and past the window's own edge).
             guard let n = nodes[id] else { return }
             n.isEmbedHost = !(str(a(0)) ?? "").isEmpty
+            if !n.isEmbedHost { n.web?.remove(); n.web = nil }
             applyClip(n)
         case 29: // IGNORECLIP — this surface escapes its PARENT's box clip
             guard let n = nodes[id] else { return }
@@ -1078,6 +1128,7 @@ final class LayerTree {
         if let p = n.player { order.append(p) }
         if let t = n.text { order.append(t) }
         if let rf = n.rich { order.append(rf.contentLayer) }
+        if let e = n.editable { order.append(e.idleLayer) }
         if n.content !== n.layer { order.append(n.content) }
 
         // An exempt child has to sit OUTSIDE whatever does the clipping, so the
@@ -1307,7 +1358,7 @@ final class LayerTree {
         "semibold": "600", "bold": "700", "extrabold": "800", "black": "900",
     ]
 
-    private func parseTextStyle(_ s: [String: Any]) -> TextStyleSpec {
+    static func parseTextStyle(_ s: [String: Any]) -> TextStyleSpec {
         var st = TextStyleSpec()
         let family = s["family"] as? String ?? "system-ui"
         let size = (s["size"] as? NSNumber)?.doubleValue ?? 13
@@ -1368,7 +1419,7 @@ final class LayerTree {
 
     private func applyText(_ n: Node) {
         if n.textString.isEmpty {
-            n.text?.removeFromSuperlayer(); n.text = nil; restack(n); return
+            n.text?.removeFromSuperlayer(); n.text = nil; restack(n); textRestacked = true; return
         }
         let t: TextLayer
         if let existing = n.text { t = existing } else {
@@ -1376,6 +1427,7 @@ final class LayerTree {
             t.anchorPoint = .zero
             n.text = t
             restack(n)
+            textRestacked = true
         }
         t.contentsScale = scale
         // The baseline contract: ascent+descent line box, first baseline AT the
@@ -1954,6 +2006,7 @@ final class LayerTree {
         host.contentsScale = scale
         host.bounds = CGRect(x: 0, y: 0, width: out.w, height: out.h)
         host.position = CGPoint(x: out.bx, y: n.box.height - out.by - out.h)
+        n.drawAt = (out.bx, out.by, out.h)
         for l in out.layers { host.addSublayer(l) }
         describedN += 1        // unconditional: two ints, and coverage is only
         return true            // legible if it counts the LOAD, not just a gesture
@@ -2001,6 +2054,7 @@ final class LayerTree {
         l.contents = img
         l.bounds = CGRect(x: 0, y: 0, width: w, height: h)
         l.position = CGPoint(x: bx, y: n.box.height - by - h)   // the model's y, mirrored
+        n.drawAt = (bx, by, h)
     }
 
     // ── overlay geometry (selection + editables live in AppKit) ─────────────
@@ -2068,6 +2122,31 @@ final class LayerTree {
         return out.joined(separator: "\n")
     }
 
+    /// Does anything that paints after `n` paint at `p` (host space)? A native view between
+    /// planes answers a press only where nothing of Declare's is over it.
+    func paintedOver(_ n: Node, at p: CGPoint) -> Bool {
+        guard let host = view?.layer else { return false }
+        func paints(_ m: Node) -> Bool {
+            if m.layer.isHidden || m.layer.opacity <= 0.01 { return false }
+            let r = m.layer.convert(CGRect(origin: .zero, size: m.box.size), to: host)
+            let own = (m.layer.backgroundColor?.alpha ?? 0) > 0.01 || m.draw != nil || m.image != nil || m.text != nil
+                || m.rich != nil || m.gradient != nil || m.shapeBg != nil || m.player != nil || m.nativeView != nil
+                || m.editable != nil
+            if own && r.contains(p) { return true }
+            if (m.boxClip || m.clipPath != nil) && !r.contains(p) { return false }
+            return m.children.contains(where: paints)
+        }
+        var child: Node = n
+        var cur: Node? = n.parent
+        while let par = cur {
+            if let i = par.children.firstIndex(where: { $0 === child }), i + 1 < par.children.count,
+               par.children[(i + 1)...].contains(where: paints) { return true }
+            child = par
+            cur = par.parent
+        }
+        return false
+    }
+
     private func occluders(_ n: Node) -> [CGRect] {
         guard let host = view?.layer else { return [] }
         var out: [CGRect] = []
@@ -2109,7 +2188,7 @@ final class LayerTree {
     /// not part of the layer tree, so it ignores masksToBounds entirely — which
     /// is why a shaded window kept showing its text. The overlay is therefore
     /// sized to this intersection and its document scrolled to compensate.
-    func visibleRect(_ n: Node) -> CGRect {
+    func visibleRect(_ n: Node, occluded: Bool = true) -> CGRect {
         guard let host = view?.layer else { return windowRect(n) }
         if hiddenAnywhere(n) { return .zero }
         var vis = windowRect(n)
@@ -2134,6 +2213,7 @@ final class LayerTree {
             cur = p.parent
         }
         // …and after anything painting OVER it (see occluders).
+        guard occluded else { return vis }
         for o in occluders(n) {
             vis = largestRemainder(vis, minus: o)
             if vis.isEmpty { return .zero }
@@ -2141,13 +2221,157 @@ final class LayerTree {
         return vis
     }
 
+    /// Show page content in an island's web view, or take it down (`json` empty) — the
+    /// runtime's word on what a DOMIsland shows (mac-boot.js linkPage). The island's
+    /// surface can arrive in a later commit than the word, so a missing node is
+    /// asked again on the next turns.
+    func mountWeb(_ id: Int, _ json: String, tries: Int = 30) {
+        guard let n = nodes[id], let v = view else {
+            if tries > 0, !json.isEmpty { DispatchQueue.main.async { [weak self] in self?.mountWeb(id, json, tries: tries - 1) } }
+            return
+        }
+        n.web?.remove(); n.web = nil
+        let held = webHeld.removeValue(forKey: id) ?? []
+        if let c = WebIsland.Content(json: json) {
+            let w = WebIsland(id: id, content: c, in: v, bridge: bridge)
+            n.web = w
+            overlayIds.insert(id)
+            hasWebIslands = true
+            for m in held { w.fromRuntime(m) }
+        }
+        view?.repositionOverlays()
+        planes.arrange()
+    }
+
+    /// Round a native view to the rounded clips it sits in, as the layers around it are: its
+    /// own box when it clips its interior (an island), and each clipping ancestor's — what a
+    /// layer's masksToBounds and corner radius do to the layers inside it. The mask is made
+    /// again only when the view's frame or one of those boxes changes.
+    func roundNative(_ n: Node, _ v: NSView) {
+        var shapes: [(CGRect, [CGFloat])] = []
+        func add(_ m: Node) {
+            let c = m.radii ?? [m.radius, m.radius, m.radius, m.radius]
+            if c.contains(where: { $0 > 0 }) { shapes.append((windowRect(m), c)) }
+        }
+        func clips(_ m: Node) -> Bool { m.boxClip || m.scrolls || m.scrollsX || m.isEmbedHost }
+        if clips(n) { add(n) }
+        var a = n.parent
+        while let m = a { if clips(m) { add(m) }; a = m.parent }
+        // keyed relative to the view, so a scroll that carries the view and its clips
+        // together keeps the mask it has
+        let f = v.frame
+        var key: [CGFloat] = [f.width, f.height]
+        for (r, c) in shapes { key += [r.minX - f.minX, r.minY - f.minY, r.width, r.height] + c }
+        // the key is kept only once the mask is in place: a view placed before it has its
+        // layer gets its mask on a later pass
+        guard key != n.nativeClipKey || (v.layer?.mask == nil) != shapes.isEmpty else { return }
+        guard !shapes.isEmpty, let layer = v.layer else { v.layer?.mask = nil; n.nativeClipKey = []; return }
+        n.nativeClipKey = key
+        var path = CGPath(rect: f, transform: nil)
+        for (r, c) in shapes { path = path.intersection(Self.roundedPath(r, c)) }
+        var t = CGAffineTransform(translationX: -f.minX, y: -f.minY)
+        let m = (layer.mask as? CAShapeLayer) ?? CAShapeLayer()
+        m.actions = ["path": NSNull(), "position": NSNull(), "bounds": NSNull()]
+        m.frame = CGRect(origin: .zero, size: f.size)
+        m.path = path.copy(using: &t)
+        if layer.mask !== m { layer.mask = m }
+    }
+
+    /// A rectangle in the host's y-up space with the model's corners [tl, tr, br, bl].
+    static func roundedPath(_ r: CGRect, _ c: [CGFloat]) -> CGPath {
+        let lim = min(r.width, r.height) / 2
+        let tl = min(c[0], lim), tr = min(c[1], lim), br = min(c[2], lim), bl = min(c[3], lim)
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: r.minX + tl, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - tr, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX, y: r.maxY - tr), radius: tr)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + br))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX - br, y: r.minY), radius: br)
+        p.addLine(to: CGPoint(x: r.minX + bl, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX, y: r.minY + bl), radius: bl)
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - tl))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX + tl, y: r.maxY), radius: tl)
+        p.closeSubpath()
+        return p
+    }
+
+    /// The view changed size: re-place the surfaces that hang from the view itself. A
+    /// layer's place is measured from the bottom of its parent (`place`), so a root the
+    /// runtime does not resize — an app of a fixed size — would otherwise keep the bottom
+    /// it had and move with the window's bottom edge, where the model's top-left origin
+    /// means it stays put.
+    func viewResized() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (_, n) in nodes where n.parent == nil { place(n) }
+        view?.repositionOverlays()
+        planes.update(restructured: false)
+        CATransaction.commit()
+    }
+
+    /// Sample the frosts again on the next frame, unless a commit or a scroll frame does it
+    /// first: what changed outside the ops (a web page under a frost) asks for a pass this
+    /// way, so passes stay at one a frame (Bridge.onFrame calls flushFrostSoon after the
+    /// frame's scroll tick, whose pass, if it ran, has taken the change).
+    func frostSoon() {
+        frostPending = true
+        bridge.needsFrame()
+    }
+    func flushFrostSoon() {
+        guard frostPending else { return }
+        frostPending = false
+        guard frostEpoch != frostAppliedEpoch else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let fr = refreshFrosts()
+        CATransaction.commit()
+        frostLastN = fr.n; frostLastMs = fr.ms
+        frostTotalN += fr.n; frostTotalMs += fr.ms
+    }
+    private var frostPending = false
+
+    /// The link's messages for an island whose web view is not up yet, in order.
+    private var webHeld: [Int: [String]] = [:]
+
+    /// A message from an island's link to its page (mac-boot.js linkPage).
+    func webMessage(_ id: Int, _ json: String) {
+        if let w = nodes[id]?.web { w.fromRuntime(json) } else { webHeld[id, default: []].append(json) }
+    }
+
+    /// The field drawn as a picture (EditableOverlay's idle picture) under a point in
+    /// the view's space, where nothing of Declare's paints over it.
+    func idleEditable(at p: CGPoint) -> EditableOverlay? {
+        for (n, r) in overlays() {
+            guard let e = n.editable, !e.active, r.contains(p),
+                  visibleRect(n, occluded: false).contains(p), !paintedOver(n, at: p) else { continue }
+            return e
+        }
+        return nil
+    }
+
+    /// Does any node show a native view now (Planes)?
+    func forEachOverlay(_ f: (Node) -> Void) { for id in overlayIds { if let n = nodes[id] { f(n) } } }
+    /// Has any node shown a web view (the frost's per-pass reset of `sampled` is for them alone)?
+    private(set) var hasWebIslands = false
+    func showsNativeView() -> Bool { overlayIds.contains { nodes[$0]?.nativeView != nil } }
+    /// The native views on show now (Planes.update).
+    func shownNatives() -> Set<ObjectIdentifier> {
+        var out = Set<ObjectIdentifier>()
+        for id in overlayIds { if let v = nodes[id]?.nativeView { out.insert(ObjectIdentifier(v)) } }
+        return out
+    }
+
     func overlays() -> [(Node, CGRect)] {
         var out: [(Node, CGRect)] = []
-        for (_, n) in nodes where n.rich != nil || n.editable != nil {
+        for id in overlayIds {
+            guard let n = nodes[id], n.rich != nil || n.editable != nil || n.web != nil else { overlayIds.remove(id); continue }
             out.append((n, windowRect(n)))
         }
         return out
     }
+    /// The nodes that have had an overlay — a rich flow, an editable, a web view — so the
+    /// per-commit and per-event walks over overlays visit those few rather than every node.
+    /// An id whose node or overlay has gone leaves on the next walk.
+    private var overlayIds = Set<Int>()
 
     /// The topmost SELECTABLE flow under a model point, with the point mapped
     /// into that flow's own top-left space — what the layout manager wants in
@@ -2174,7 +2398,7 @@ final class LayerTree {
     }
 
     /// Every flow, so a fresh press can clear the others' selections.
-    func allFlows() -> [RichOverlay] { nodes.values.compactMap { $0.rich } }
+    func allFlows() -> [RichOverlay] { overlayIds.compactMap { nodes[$0]?.rich } }
 
     /// Diagnostic: every VISIBLE text node carrying a given substring, with its
     /// ancestor chain — enough to tell "rendered twice" from "one render".
@@ -2323,7 +2547,8 @@ final class LayerTree {
     // the motion. What does cross is a CLAIMANT's stream (`onWheel`), which is
     // the program's to hear. The trackpad's own momentum arrives as deltas
     // (momentumPhase), applied as delivered — no physics, no rubber band, the
-    // desktop rule. Glides (a request's `{ duration, easing }`) run here too.
+    // desktop rule. A mouse wheel's ticks glide (wheelGlide), as the browsers
+    // animate them. Glides (a request's `{ duration, easing }`) run here too.
     //
     // Why not an NSScrollView per scroller: every surface is a CALayer under
     // one view, composed through its ancestors' clips, opacity, transforms and
@@ -2419,22 +2644,47 @@ final class LayerTree {
             let legacy = phase.isEmpty && momentum.isEmpty
             var owners: [Node] = []
             if dy != 0, let ny = axisScroller(from: n, vertical: true) {
-                cancelGlide(ny, vertical: true)
-                let lim = Swift.max(0, pageExtentY(ny) - viewport(ny).height)
-                let next = min(lim, Swift.max(0, ny.scrollOffset + dy))
-                if next != ny.scrollOffset { ny.scrollOffset = next; pendingMoves.insert(ny.id) }
+                if legacy { wheelGlide(ny, vertical: true, by: dy) } else {
+                    cancelGlide(ny, vertical: true)
+                    let lim = Swift.max(0, pageExtentY(ny) - viewport(ny).height)
+                    let next = min(lim, Swift.max(0, ny.scrollOffset + dy))
+                    if next != ny.scrollOffset { ny.scrollOffset = next; pendingMoves.insert(ny.id) }
+                }
                 owners.append(ny)                        // CONTAIN: owned even at its limit
             }
             if dx != 0, let nx = axisScroller(from: n, vertical: false) {
-                cancelGlide(nx, vertical: false)
-                let lim = Swift.max(0, pageExtentX(nx) - viewport(nx).width)
-                let next = min(lim, Swift.max(0, nx.scrollXOffset + dx))
-                if next != nx.scrollXOffset { nx.scrollXOffset = next; pendingMoves.insert(nx.id) }
+                if legacy { wheelGlide(nx, vertical: false, by: dx) } else {
+                    cancelGlide(nx, vertical: false)
+                    let lim = Swift.max(0, pageExtentX(nx) - viewport(nx).width)
+                    let next = min(lim, Swift.max(0, nx.scrollXOffset + dx))
+                    if next != nx.scrollXOffset { nx.scrollXOffset = next; pendingMoves.insert(nx.id) }
+                }
                 if !owners.contains(where: { $0 === nx }) { owners.append(nx) }
             }
             for m in owners { streamEvent(m, phase: phase, momentum: momentum, gesture: !legacy, legacy: legacy) }
             if !owners.isEmpty { bridge.needsFrame() }
         }
+    }
+
+    /// A mouse wheel's tick, animated as the browsers animate it: a wheel steps a line at a
+    /// time, and a step applied at once is a jump — one frame per tick where a browser shows
+    /// the page sliding between ticks. The offset glides there over a short ease-out instead;
+    /// a tick arriving mid-glide re-aims it at where the last one was going plus its own delta,
+    /// so a fast spin goes as far as it would have jumped. A trackpad's deltas (and its
+    /// momentum) already arrive a frame at a time, and stay applied as delivered.
+    static let wheelGlideSeconds: CFTimeInterval = 0.15
+    private func wheelGlide(_ n: Node, vertical: Bool, by d: CGFloat) {
+        let current = vertical ? n.scrollOffset : n.scrollXOffset
+        let prior = vertical ? n.glideY : n.glideX
+        let base = prior?.byWheel == true ? prior!.to : current
+        let lim = vertical ? Swift.max(0, pageExtentY(n) - viewport(n).height) : Swift.max(0, pageExtentX(n) - viewport(n).width)
+        let to = min(lim, Swift.max(0, base + d))
+        guard to != current || prior != nil else { return }
+        var g = ScrollGlide(from: current, to: to, start: CACurrentMediaTime(), duration: Self.wheelGlideSeconds,
+                            bezier: (0, 0, 0.58, 1))          // ease-out
+        g.byWheel = true
+        if vertical { n.glideY = g } else { n.glideX = g }
+        gliding.insert(n.id)
     }
 
     /// Stream bookkeeping for one scroller: `userScrolling` rises with the first
@@ -2506,8 +2756,22 @@ final class LayerTree {
     /// One CATransaction for every scroller that moved: the content-layer
     /// translate, the bars, the bands, the overlays — the SCROLLPOS body,
     /// batched. Nothing here reads the runtime.
+    /// The scroll process's frames while stats are on: how long each took on main, and
+    /// the gaps between them (Bridge.statsReport's SCROLL line).
+    var moveMs: [Double] = [], moveGaps: [Double] = []
+    private var lastMoveAt: CFAbsoluteTime = 0
+
     private func commitMoves() {
         guard !pendingMoves.isEmpty else { return }
+        let mt0 = statsOn ? CFAbsoluteTimeGetCurrent() : 0
+        defer {
+            if statsOn {
+                let now = CFAbsoluteTimeGetCurrent()
+                moveMs.append((now - mt0) * 1000)
+                if lastMoveAt > 0, mt0 - lastMoveAt < 0.25 { moveGaps.append((mt0 - lastMoveAt) * 1000) }
+                lastMoveAt = mt0
+            }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for id in pendingMoves {
@@ -2522,13 +2786,14 @@ final class LayerTree {
         // content just moved under every frost: the sampler re-captures in
         // this same transaction, exactly as an op commit does (apply)
         frostEpoch &+= 1
+        view?.repositionOverlays()
         let fr = refreshFrosts()
         refreshBlends()
         refreshMasks()
         frostLastN = fr.n; frostLastMs = fr.ms
         frostTotalN += fr.n; frostTotalMs += fr.ms
+        planes.update(restructured: false)
         CATransaction.commit()
-        view?.repositionOverlays()
     }
 
     /// The facts, once per frame, after the frame that showed them:
@@ -2634,6 +2899,7 @@ final class LayerTree {
         if recurse { for c in n.children { tearDown(c) } }
         n.rich?.remove()
         n.editable?.remove()
+        n.web?.remove()
         n.vbar?.layer.removeFromSuperlayer()
         n.hbar?.layer.removeFromSuperlayer()
         n.clipHost?.removeFromSuperlayer()
@@ -2746,7 +3012,7 @@ final class LayerTree {
         // runs with the timer disarmed and reports zero.
         RichOverlay.RichStats.on = statsOn
         let n = nodes[id] ?? { let fresh = Node(id: id); nodes[id] = fresh; return fresh }()
-        if n.rich == nil { n.rich = RichOverlay(id: id, view: v, bridge: bridge); restack(n); applyClip(n) }
+        if n.rich == nil { n.rich = RichOverlay(id: id, view: v, bridge: bridge); overlayIds.insert(id); restack(n); applyClip(n) }
         // Cache first: the JSON parse below is the expensive part.
         if let cached = n.rich?.cachedHeight(json: blocksJson, width: width, selectable: selectable) {
             n.rich?.place(inBox: n.box.size, scale: scale)

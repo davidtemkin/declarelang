@@ -28,7 +28,7 @@
 
 import type { Element, Attr, AttrDecl, Method, Program, TopDecl, ClassDecl } from "./parser.js";
 import { DeclareError, jsonBodyError, givenWidthMessage, insetOrRadiusMessage, type Pos, noBaselineMessage, stackBaselineMessage, placedAttributeMessage, diag } from "./errors.js";
-import { SCHEMAS, attrType, isReadOnly, descendsFrom, eventOfHandler, eventsOf, handlerName, type ClassSchema, EVENT_PAYLOAD, BUILTIN_PROVIDED } from "./schema.js";
+import { SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, descendsFrom, eventOfHandler, eventsOf, handlerName, type ClassSchema, EVENT_PAYLOAD, BUILTIN_PROVIDED } from "./schema.js";
 import { Diag, nearestName } from "./diagnostics.js";
 import { RUNTIME_METHODS, runtimeFieldsOf, runtimeMethodsOf } from "./runtime-methods.js";
 import { cssAttributeHint, hintedForeignName, renamedClassMember } from "./teach.js";
@@ -241,13 +241,15 @@ export function check(input: Element | Program): DeclareError[] {
   // The `use` keep-list (composition.md §1c): every name must resolve to a known
   // class — a built-in, or a class the program declares or auto-includes —
   // else it is a typo that would silently keep nothing. `schemas` is the merged
-  // name→schema table (built-ins + user/auto-included classes). `Layout` IS in
-  // the table now (a class may extend it), but as a use-entry it names no
-  // buildable class — reject it with the pointed reason, like the other
-  // absent abstract bases (`RichText`).
+  // name→schema table (built-ins + user/auto-included classes). `Layout` is in
+  // the table (a class may extend it), but as a use-entry it names no
+  // buildable class — reject it with the pointed reason, as for the abstract
+  // bases (ABSTRACT_SCHEMAS: Island, Media, Stream, RichText).
   for (const name of program.uses) {
     if (name === "Layout") {
       errors.push(new DeclareError(`use [ Layout ]: 'Layout' is the abstract base — it names no arrangement to keep. Name a concrete strategy (SimpleLayout, WrappingLayout, ResponsiveLayout, …)`, program.root.pos));
+    } else if (ABSTRACT_SCHEMAS.has(name)) {
+      errors.push(new DeclareError(`use [ ${name} ]: '${name}' is an abstract base — it names nothing to keep. Name its concrete members (${ABSTRACT_CONCRETE[name] ?? "a built-in that descends from it"})`, program.root.pos));
     } else if (!Object.hasOwn(schemas, name)) {
       errors.push(new DeclareError(`use [ ${name} ]: unknown class '${name}' — a use entry names a built-in or a declared/included class`, program.root.pos));
     }
@@ -577,6 +579,15 @@ function checkElement(
     } else {
       errors.push(Diag.unknownClass(el.tag, el.pos, tagCandidates(schemas)));
     }
+  } else if (ABSTRACT_SCHEMAS.has(schema.name) && !classRoot) {
+    // An abstract base names a family, not a thing to make (Island, Media, Stream,
+    // RichText): write one of its concrete members. (Extending one is refused where the
+    // class is registered, program-schema.ts.)
+    errors.push(new DeclareError(
+      `'${el.tag}' is an abstract base — it names no class to construct; write one of its concrete members (${ABSTRACT_CONCRETE[el.tag] ?? "a built-in that descends from it"})`,
+      el.pos
+    ));
+    return;
   } else if (descendsFrom(schema, "Layout") && !classRoot) {
     // A layout reached as an element in the tree — anonymous, mis-named, or
     // the root. The doc's ruling (language §5, Appendix A): a layout is an
@@ -605,15 +616,7 @@ function checkElement(
     checkAnimatorGroupNode(el, eff, schemas, parentSchema, errors, false);
     return; // a group judges its whole subtree (its members are animators)
   } else if (descendsFrom(schema, "Stream")) {
-    // A stream is a source with attributes (streams.md): the same shape
-    // check, plus the abstract-base refusal Layout gets.
-    if (schema.name === "Stream") {
-      errors.push(new DeclareError(
-        `'Stream' is the abstract base — it names no transport. Declare an EventStream (SSE) or a Socket (WebSocket)`,
-        el.pos
-      ));
-      return;
-    }
+    // A stream is a source with attributes (streams.md): the same shape check.
     checkSourceNode(el, eff, errors);
     return; // a stream's whole surface is judged here — no subtree
   } else if (isSourceSchema(schema)) {

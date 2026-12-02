@@ -33,7 +33,7 @@ expensive mistake on this page is assuming a green test run means the tree is cu
 | `npm run test:derived` | nothing — it *checks* artifacts against a fresh assembly | anything; only meaningful straight after a derive |
 | `npm run build:mac` | the Mac app, via `derive --only tsc,bundles` then Swift | the rest of the derive chain |
 | `npm run test:ladder` | nothing — it drives real input and real pixels in headless Chromium (rungs 5–6) | anything; minutes, not seconds |
-| `npm run test:conform` | nothing — it compares the renderers against each other | anything |
+| `npm run test:conform` | nothing — it compares the renderers against each other (DOM and canvas; `--gpu` and `--mac` add the experimental two) | anything |
 | `npm run test:mac` | the Mac app first (`build:mac`), then the native gate and the three-renderer conformance | the rest of the derive chain |
 | `npm start`, `tools/reload-dev.mjs` | serves the tree — and rebuilds a *stale platform bundle in place* when a page asks for one | anything else; it stages nothing |
 

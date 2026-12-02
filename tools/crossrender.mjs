@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// crossrender — one program, every renderer, compared by LAYOUT.
+// crossrender — one program on the DOM, canvas and Mac renderers, compared by LAYOUT.
 //
 // A pixel diff cannot tell a haze of anti-aliasing from a line box two pixels
 // too tall, and a likeness gate cannot see a feature that is simply absent. The

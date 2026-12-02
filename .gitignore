@@ -99,23 +99,32 @@ test/artifacts/
 # a scratch copy of the native host for the native-partition experiment (2026-09-16)
 mac-host-test/
 
-# render=gpu (gpu/): the engine's Rust build tree and the built engine and scripts are
-# per-machine, built by `node gpu/build.mjs` (gpu/README.md § Building and looking), as the
-# Mac app is; the sources, the vendored Vello and the fonts are tracked. The baseline's
-# pictures are saved per machine (`node gpu/baseline.mjs --save`), as are the test data a
-# script makes.
+# render=gpu: the engine's Rust build tree. The built engine and the faces it draws with are
+# committed (runtime/engine/, rebuilt by `node gpu/build.mjs`). The GPU tools' baseline
+# pictures are saved per machine (`node tools/internal/gpu/baseline.mjs --save`), as are the
+# test data a script makes.
 gpu/engine/target/
-gpu/dist/
-gpu/test/baseline/
-gpu/test/calendar-busy/data/
+tools/internal/gpu/test/baseline/
+tools/internal/gpu/test/calendar-busy/data/
 
-# eval screenshots stay on disk beside their reports, never in the repository
-evals/**/*.png
-evals/**/*.jpg
-evals/**/*.jpeg
-evals/**/*.gif
-evals/**/*.webp
-evals/**/*.avif
+# an eval report keeps source and its report — text only. A run's screenshots, fonts, audio
+# and video are not kept. (An eval's own fixtures, outside reports/, are kept, binaries
+# included: running the eval depends on them.)
+evals/reports/**/*.png
+evals/reports/**/*.jpg
+evals/reports/**/*.jpeg
+evals/reports/**/*.gif
+evals/reports/**/*.webp
+evals/reports/**/*.avif
+evals/reports/**/*.woff2
+evals/reports/**/*.woff
+evals/reports/**/*.ttf
+evals/reports/**/*.otf
+evals/reports/**/*.wav
+evals/reports/**/*.mp3
+evals/reports/**/*.mp4
+evals/reports/**/*.webm
+evals/reports/**/*.mov
 # per run, a report keeps its program, report.md, prompt.txt and started.txt; the rest stays on disk
 evals/reports/*/drive/
 evals/reports/*/drive-results*.json

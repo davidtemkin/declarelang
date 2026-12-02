@@ -19,6 +19,7 @@ import { SCHEMAS, RichTextSchema } from "../runtime/dist/schema.js";
 import * as reg from "../runtime/dist/registry.js";
 import { Media } from "../runtime/dist/media.js";
 import { Stream } from "../runtime/dist/streams.js";
+import { Island } from "../runtime/dist/island.js";
 import { KeyboardService } from "../runtime/dist/sources.js";
 import { RichText } from "../runtime/dist/rich-text.js";
 import { RUNTIME_METHODS, RUNTIME_FIELDS, runtimeMethodsOf, runtimeFieldsOf } from "../runtime/dist/runtime-methods.js";
@@ -217,7 +218,7 @@ App [ width = 1, height = 1, s: Spring [ attribute = x, to = 1 ], onInit() { thi
 
 // ── The table is pinned against the runtime classes ───────────────────────────
 await (async () => {
-  const classes = { ...reg.TAGS, ...reg.LAYOUT_BASES, ...reg.DATA, ...reg.ANIMATORS, ...reg.ANIMATOR_GROUPS, ...reg.SOURCES, ...reg.STATES, Media, Stream, Keyboard: KeyboardService, RichText };
+  const classes = { ...reg.TAGS, ...reg.LAYOUT_BASES, ...reg.DATA, ...reg.ANIMATORS, ...reg.ANIMATOR_GROUPS, ...reg.SOURCES, ...reg.STATES, Media, Stream, Island, Keyboard: KeyboardService, RichText };
   const schemas = { ...SCHEMAS, RichText: RichTextSchema };
   // Every function on the prototype chain below Object.prototype, minus
   // `constructor` and `$`-names — the runtime's own rule (instantiate.ts

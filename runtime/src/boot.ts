@@ -15,6 +15,7 @@ import { onDiscard } from "./node.js";
 import { applyDeps } from "./deps.js";
 import { fontsReady } from "./font-value.js";
 import { provideAssetBase, setAppAssetBase } from "./asset-base.js";
+import { provideBuildingDataBase, setAppDataBase } from "./data.js";
 import type { RenderBackend } from "./backend.js";
 import { DeclareError, notAboard } from "./errors.js";
 import { Keys } from "./keys.js";
@@ -323,9 +324,20 @@ function wireEnvironment(app: App, host: HTMLElement, embedded: boolean): void {
   // window resizes — and on desktop they exclude a classic scrollbar, which
   // is the width the app can actually use. A pinch must never change what a
   // Declare app considers its host's size.
+  //
+  // A FRACTIONAL viewport is ROUNDED by `client*`: at 125% display scaling a
+  // window 937.6 CSS px tall reads clientHeight 938, so an App sized to it
+  // overflows by 0.4 px, and the page's classic scrollbars come on; they take
+  // 15 px, the App re-sizes to fit inside them, the overflow goes, they go,
+  // and it repeats every frame (issue #41, a maximized window on Windows). The
+  // unzoomed visual viewport keeps the fraction, so where it sits less than a
+  // pixel inside the layout viewport, the App takes its floor.
+  const fits = (client: number, visual: number | undefined) =>
+    visual !== undefined && client - visual > 0 && client - visual < 1 ? Math.floor(visual) : client;
   const size = () => {
     const de = w.document.documentElement;
-    app.hostWidth = de.clientWidth;
+    const unzoomed = w.visualViewport != null && w.visualViewport.scale <= 1.01 ? w.visualViewport : null;
+    app.hostWidth = fits(de.clientWidth, unzoomed?.width);
     // HEIGHT is the layout viewport's, WIDENED to the unzoomed visual
     // viewport when that is larger: iOS lets content occupy zones the layout
     // viewport excludes (behind collapsed bar chrome, the home-indicator
@@ -336,8 +348,8 @@ function wireEnvironment(app: App, host: HTMLElement, embedded: boolean): void {
     // (or the keyboard, which SHRINKS the visual viewport) must never change
     // what an app considers its host's size.
     const vv = w.visualViewport;
-    const vvH = vv != null && vv.scale <= 1.01 ? Math.round(vv.height) : 0;
-    app.hostHeight = Math.max(de.clientHeight, vvH);
+    const vvH = unzoomed !== null ? Math.floor(unzoomed.height) : 0;
+    app.hostHeight = Math.max(fits(de.clientHeight, unzoomed?.height), vvH);
     // …and the same widening, kept as its own fact: the difference IS the
     // browser's retracted chrome. `hostHeight` alone cannot answer "may a
     // finger reach here" — it reads the same number whether the bottom band
@@ -625,7 +637,7 @@ export function renderProgram(program: Program, host: HTMLElement, backend: Rend
  *  this way. `deps` zips an extracted dependency list on when the
  *  program does not carry one already; `provides` are the topmost host's
  *  values, there from the first evaluation. */
-export function buildProgram(program: Program, opts: { deps?: readonly (readonly string[])[]; provides?: Readonly<Record<string, unknown>>; host?: HTMLElement; size?: { width: number; height: number }; assetBase?: string | null } = {}): App {
+export function buildProgram(program: Program, opts: { deps?: readonly (readonly string[])[]; provides?: Readonly<Record<string, unknown>>; host?: HTMLElement; size?: { width: number; height: number }; assetBase?: string | null; dataBase?: string | null } = {}): App {
   if (opts.deps !== undefined) applyDeps(program, opts.deps);
   // the size the app starts at: its host element's (the window at top level), or
   // a size stated outright — an island's, which is its view's, not an element's
@@ -638,11 +650,16 @@ export function buildProgram(program: Program, opts: { deps?: readonly (readonly
   // it as the page's base, and the root holds it from then on.
   const base = opts.assetBase ?? null;
   const prev = base !== null ? provideAssetBase(base) : null;
+  // its relative DATA likewise (`dataBase`): a source that fetches while the app is built
+  // resolves beside the program, and the root holds the base from then on
+  const dataBase = opts.dataBase ?? null;
+  const prevData = dataBase !== null ? provideBuildingDataBase(dataBase) : null;
   let root: View;
   try { root = starting !== null ? withStartingHost(starting, build) : build(); }
-  finally { if (base !== null) provideAssetBase(prev); }
+  finally { if (base !== null) provideAssetBase(prev); if (dataBase !== null) provideBuildingDataBase(prevData); }
   if (!(root instanceof App)) throw new DeclareError("a program's root must be 'App [ … ]'", program.root.pos);
   if (base !== null) setAppAssetBase(root, base);
+  if (dataBase !== null) setAppDataBase(root, dataBase);
   registerProgram(root, program.root.pos?.file ?? base ?? "program");
   return root;
 }

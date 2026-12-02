@@ -2,7 +2,7 @@
 # TextInput
 
 An editable text field, realized as a **native** editable element (an input on the page, an
-overlay in canvas mode, a native field on the Mac), so the caret, selection, input methods,
+overlay on the canvas and GPU renderers, a native field on the Mac), so the caret, selection, input methods,
 the clipboard, undo and accessibility are the platform's. It is a value control like any
 other: its value is `value`, a string, and what the person types is theirs until they stop.
 

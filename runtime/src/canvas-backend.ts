@@ -27,6 +27,8 @@
 // the rest — arrived with the compositing arc (2026-08: `invertPoint` below,
 // so the hit walk tells the truth about a turned or scaled surface).
 
+import type { App, View } from "./view.js";
+import { feedPointer as feedComposed } from "./feed-pointer.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
@@ -136,8 +138,6 @@ import { rasterWorkerAvailable, rasterInWorker } from "./raster-client.js";
 import { onDprChange } from "./dpr.js";
 import { routeInput, fingerHeldByDrag, SLOP_TOUCH as TOUCH_SLOP, type HitTarget } from "./input.js";
 import { hitWalk, wheelWalk, fieldWalk, contentExtentOf, cursorAt, type SceneSurface } from "./scene-walk.js";
-import { App, View } from "./view.js";
-import { rootToLocal, type InteractionView } from "./interaction.js";
 import { applyPurpose } from "./purpose.js";
 
 
@@ -396,6 +396,11 @@ function evictLeastValuable(except: CanvasSurface): boolean {
 type Glide = { duration?: number; easing?: string };
 interface Tween { axis: "x" | "y"; from: number; to: number; start: number; duration: number; curve: Motion }
 interface TouchSession { s: CanvasSurface; physics: ScrollPhysics; started: boolean; x0: number; y0: number; last: number }
+
+/** The pointer for a program composed into an island (feed-pointer.ts). Declared here, not
+ *  re-exported, so a DOM build's stand-in for this module stands in for it too, as one module;
+ *  render=gpu's worker imports feed-pointer.ts itself. */
+export function feedPointer(app: App, island: View): () => void { return feedComposed(app, island); }
 
 /** The overlay scrollbar, the fallback for a pane the browser does not scroll (render=gpu's
  *  scroll.rs keeps the same numbers). Under a mouse, the Mac's (as Chromium's cocoa_scroll_bar
@@ -3828,50 +3833,3 @@ function replayOnScene(ctx: CanvasRenderingContext2D, list: DisplayList, clip?: 
   ctx.restore();
 }
 
-/** The pointer for a tenant composed into `island` — its root surface a child of the island's
- *  (boot.ts mountEmbeddedApp; the Mac's mac-boot.js `mountCompiled`). Such a tenant has no
- *  element and no input router of its own, so nothing hands it the pointer as
- *  `wireEnvironmentEmbedded` hands an element-mounted one: these listeners do, until the
- *  returned function stops them. Window, capture phase, added after its host's
- *  (wireEnvironment, or the host tenant's own), so each event finds the host's facts current
- *  and lands before the event is routed (a press-then-drag inside one frame must not read
- *  the press point). Its coordinates are its island box's frame (the hit walk's mapping,
- *  rootToLocal: scroll, scale, rotation, 3D) and follow the pointer out of the box, so a drag
- *  that leaves it continues (the DOM's pointer capture); the press is its own only when it
- *  began inside the box; hover is inside the box. Only the renderers that compose call it,
- *  so it lives with the canvas renderer, and a DOM build carries none of it. */
-export function feedPointer(app: App, island: View): () => void {
-  let top: View = island;
-  while (top.parent instanceof View) top = top.parent;
-  if (!(top instanceof App)) return () => {};
-  const host = top;
-  const feed = (type: "move" | "down" | "up" | "out"): void => {
-    if (island.$surface === null) return;
-    const [lx, ly] = rootToLocal(island as unknown as InteractionView, host.pointerX + host.scrollX, host.pointerY + host.scrollY);
-    const inside = lx >= 0 && ly >= 0 && lx < island.width && ly < island.height;
-    if (app.pointerX !== lx) app.pointerX = lx;
-    if (app.pointerY !== ly) app.pointerY = ly;
-    if (type !== "out" && app.lastPointerType !== host.lastPointerType) app.lastPointerType = host.lastPointerType;
-    if (type === "down" && inside && !app.pointerDown) app.pointerDown = true;
-    if (type === "up" && app.pointerDown) app.pointerDown = false;
-    const hovering = type !== "out" && host.pointerHovering && inside;
-    if (app.pointerHovering !== hovering) app.pointerHovering = hovering;
-    const overText = hovering && host.pointerOverText;
-    if (app.pointerOverText !== overText) app.pointerOverText = overText;
-  };
-  const move = () => feed("move"), down = () => feed("down"), up = () => feed("up");
-  const out = (e: PointerEvent) => { if (e.relatedTarget === null) feed("out"); };
-  const w = window;
-  w.addEventListener("pointermove", move, { passive: true, capture: true });
-  w.addEventListener("pointerdown", down, { passive: true, capture: true });
-  w.addEventListener("pointerup", up, { passive: true, capture: true });
-  w.addEventListener("pointercancel", up, { passive: true, capture: true });
-  w.addEventListener("pointerout", out);
-  return () => {
-    w.removeEventListener("pointermove", move, { capture: true });
-    w.removeEventListener("pointerdown", down, { capture: true });
-    w.removeEventListener("pointerup", up, { capture: true });
-    w.removeEventListener("pointercancel", up, { capture: true });
-    w.removeEventListener("pointerout", out);
-  };
-}

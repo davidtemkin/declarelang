@@ -786,7 +786,7 @@ function answer() {
 
   const answerHostGlobal = () => {
     const hostHint = hostGlobalHint(query);
-    say(`'${query}' is the host's, not Declare's — a program runs on three renderers and names none of their globals. ${hostHint.charAt(0).toUpperCase()}${hostHint.slice(1)}`);
+    say(`'${query}' is the host's, not Declare's — a program runs on every renderer and names none of their globals. ${hostHint.charAt(0).toUpperCase()}${hostHint.slice(1)}`);
     say(`  what code may name, and where (bodies, handlers, script): declare-help globals`);
     json = { kind: "host-global", name: query, hint: hostHint };
     return true;

@@ -21,7 +21,7 @@ export const BLOCKS = {
   themes:  ["themes-data", "themes"],
   a11y:    ["semantics-dom", "semantics", "accessibility-service", "a11y-roles"],
   ker:     ["kernel-loader", "kernel-js"],
-  backend: ["dom-backend", "dom-visibility", "canvas-backend"],
+  backend: ["dom-backend", "dom-visibility", "canvas-backend", "mac-backend"],
 };
 
 /** What each block is called where a reader sees it. */
@@ -40,4 +40,4 @@ export const BLOCK_LABELS = {
   ker: "The kernel's loader",
 };
 
-export const blockOf = (module) => Object.keys(BLOCKS).find((b) => BLOCKS[b].includes(module)) ?? "core";
+export const blockOf = (module) => module.startsWith("gpu/") ? "backend" : Object.keys(BLOCKS).find((b) => BLOCKS[b].includes(module)) ?? "core";

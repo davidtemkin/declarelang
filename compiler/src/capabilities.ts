@@ -90,7 +90,7 @@ export interface Trigger {
   scoped?: { attributes: readonly string[]; on: readonly string[] };
   syntax?: readonly Construct[];
   /** the build itself: its renderer, and what it was asked to carry */
-  build?: { render?: "dom" | "canvas"; debug?: true; inspector?: true; compiler?: true; bridge?: true };
+  build?: { render?: "dom" | "canvas" | "gpu"; debug?: true; inspector?: true; compiler?: true; bridge?: true };
 }
 
 export interface Capability {
@@ -196,7 +196,7 @@ export const CAPABILITIES: readonly Capability[] = [
     hostsKeep: true, refusal: "unused",
     // the DOM lays rich text out itself; a clamped rich text needs the view path
     // there, and a clamp can arrive from data, so any rich text carries it
-    when: [{ build: { render: "canvas" } }, { classes: RICH_TEXT }] },
+    when: [{ build: { render: "canvas" } }, { build: { render: "gpu" } }, { classes: RICH_TEXT }] },
   { id: "rich-doc", title: "Rich text laid out by the DOM", describe: "rich text laid out by the DOM", modules: ["rich-doc"], hostsKeep: true, refusal: "unused",
     when: [{ build: { render: "dom" } }] },
   // Literal TEXT reaches the runtime only in rich text's inline-view tags,
@@ -243,7 +243,7 @@ export const CAPABILITIES: readonly Capability[] = [
     when: [{ classes: ["State"] }] },
   { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link, and the page's island mounting",
     modules: ["island", "browser/host-islands"], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["DOMIsland"] }],
+    when: [{ classes: ["DOMIsland", "AppIsland"] }],
     inert: { wireIslands: { returns: { members: { renderChild: "noop", retry: "noop", discover: "noop", dispose: "noop" } } } } },
   // motion: a Spring follows physics; the timed run, its curves, groups and the
   // tweening layout come only with the classes that use them (`easing` is an
@@ -255,7 +255,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: "tween", title: "Tweens", describe: "an Animator's timed run", modules: ["tween"], requires: ["animator", "easing"], hostsKeep: true, refusal: "unused",
     when: [{ ownClasses: ["Animator"] }, { classes: ["AnimatorGroup", "TweenLayout"] }] },
   { id: "easing", title: "Easing", describe: "the easing curves an Animator follows", modules: ["easing"], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["Animator", "AnimatorGroup", "TweenLayout"] }, { build: { render: "canvas" } }], inert: { MOTION_TOKENS: "array" } },
+    when: [{ classes: ["Animator", "AnimatorGroup", "TweenLayout"] }, { build: { render: "canvas" } }, { build: { render: "gpu" } }], inert: { MOTION_TOKENS: "array" } },
   { id: "animator-group", title: "Animator groups", describe: "AnimatorGroup", modules: ["animator-group"], requires: ["tween"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["AnimatorGroup"] }] },
   { id: "tween-layout", title: "TweenLayout", describe: "TweenLayout: animated reflow", modules: ["tween-layout"], requires: ["tween"], hostsKeep: true,
@@ -284,7 +284,7 @@ export interface ProgramFacts {
 }
 
 export interface BuildContext {
-  render: "dom" | "canvas";
+  render: "dom" | "canvas" | "gpu";
   debug: boolean;
   inspector: boolean;
   compiler: boolean;

@@ -54,9 +54,15 @@ await test("every hand-declared method takes the parameters its runtime method t
   for (const [cls, lines] of Object.entries(LANGUAGE_API)) {
     const methods = rt.get(cls);
     if (methods === undefined) continue;
+    // overloads: the widest reading, as for the runtime's
+    const declared = new Map();
     for (const line of lines) {
       const s = scaffoldMethod(line);
       if (s === null) continue;
+      const cur = declared.get(s.name);
+      declared.set(s.name, cur === undefined ? s : { name: s.name, min: Math.min(cur.min, s.min), max: Math.max(cur.max, s.max) });
+    }
+    for (const s of declared.values()) {
       const r = methods.get(s.name);
       if (r === undefined) continue;
       compared++;

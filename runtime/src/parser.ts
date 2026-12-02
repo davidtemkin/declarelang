@@ -1857,7 +1857,7 @@ class Parser {
       const v = this.parseLiteral();
       const words = FLAG_WORDS[name];
       if (v.kind !== "ident" || !words.includes(v.name)) {
-        throw new DeclareError(`defaultFlags' ${name} is ${words.join(" or ")}`, v.pos);
+        throw new DeclareError(`defaultFlags' ${name} is ${words.length > 2 ? words.slice(0, -1).join(", ") + " or " + words[words.length - 1] : words.join(" or ")}`, v.pos);
       }
       (flags as Record<string, unknown>)[name] = flagValue(FLAG_SPECS.find((s) => s.name === name)!, v.name);
       if (this.peek().kind === "comma") this.next();

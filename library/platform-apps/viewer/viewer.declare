@@ -39,7 +39,7 @@ schema SizeExcluded [ title: string, describe: string, trigger: string, tool: bo
 schema SizeReport [ program: string,
     settings: [ render: string, kernel: string, accessibility: boolean ],
     total: SizePart,
-    parts: [ program: SizePart, runtime: SizePart, kernel: SizePart, page: SizePart ],
+    parts: [ program: SizePart, runtime: SizePart, kernel: SizePart, page: SizePart, engine?: SizePart, fonts?: SizePart ],
     files[]: SizeFile,
     runtimeParts: [ core[]: SizeBlock, included[]: SizeIncluded, excluded[]: SizeExcluded, standIns: [ count: number, gzip: number ] ],
     beside[]: [ file: string, what: string, gzip: number ] ]
@@ -364,22 +364,27 @@ App [ fill = { provided("theme").background },
     sizes: DataSource [ autoFetch = true, schema = SizeReport, url = { app.sizesUrl() } ],
     sizesUrl() -> string {
         if (app.mode != "sizes" || app.isInclude) return ""
-        if (app.fileRel != "") return app.srcUrl("?sizes")
-        if (app.hostProgram != "") return app.hostProgram + "?sizes"
+        // the build the page was opened for (`?render=canvas`): the server seeds its flags
+        const flags = (app.demoSources && app.demoSources["__flags__"]) || ""
+        const q = "?sizes" + (flags == "" ? "" : "&" + flags)
+        if (app.fileRel != "") return app.srcUrl(q)
+        if (app.hostProgram != "") return app.hostProgram + q
         // standalone, the file is named by the seeds, which land after boot
-        return app.demoSources && app.demoSources["__path__"] ? app.baseName() + "?sizes" : ""
+        return app.demoSources && app.demoSources["__path__"] ? app.baseName() + q : ""
         },
     sizeView: Dataset [ schema = [ parts[]: SizeLine, program[]: SizeLine, library[]: SizeLine,
-            core[]: SizeLine, included[]: SizeLine, excluded[]: SizeLine, tools[]: SizeLine, beside[]: SizeLine,
-            heads: [ program: string, library: string, runtime: string, core: string, included: string, excluded: string, kernel: string ] ],
+            core[]: SizeLine, included[]: SizeLine, excluded[]: SizeLine, tools[]: SizeLine,
+            heads: [ program: string, library: string, runtime: string, core: string, included: string, excluded: string, kernel: string, engine: string ] ],
         contents = { app.sizeLines() } ],
 
     kb(n: number) -> string { return (n / 1024).toFixed(1) + " KB" },
     partTint(part: string) -> Color {
         const t = provided("theme")
         return part == "program" ? t.accent : part == "library" ? Color.mix(t.accent, t.background, 0.45) : part == "runtime" ? t.accentSecondary
-            : part == "kernel" ? t.textMuted : t.textFaint
+            : part == "kernel" ? t.textMuted : part == "engine" ? Color.mix(t.accentSecondary, t.background, 0.5)
+            : part == "fonts" ? Color.mix(t.textMuted, t.background, 0.5) : t.textFaint
         },
+    sizesOnMac: boolean = { app.sizes.value?.settings.render == "mac" },
     sizesSettings: string = { app.sizes.value == null ? "" : app.sizes.value.settings.render + " · " + app.sizes.value.settings.kernel + " kernel · accessibility "
         + (app.sizes.value.settings.accessibility ? "on" : "off") },
 
@@ -406,8 +411,8 @@ App [ fill = { provided("theme").background },
         },
     sizeLines() {
         const r = app.sizes.value
-        const none = ({ program: "", library: "", runtime: "", core: "", included: "", excluded: "", kernel: "" })
-        if (r == null) return ({ parts: [], program: [], library: [], core: [], included: [], excluded: [], tools: [], beside: [], heads: none })
+        const none = ({ program: "", library: "", runtime: "", core: "", included: "", excluded: "", kernel: "", engine: "" })
+        if (r == null) return ({ parts: [], program: [], library: [], core: [], included: [], excluded: [], tools: [], heads: none })
         const line = (label: string, gzip: number, share: number, part: string, note: string, href: string, detail: string) =>
             ({ label: label, gzip: gzip, size: app.kb(gzip), share: share, part: part, note: note, href: href, detail: detail })
         const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
@@ -431,8 +436,11 @@ App [ fill = { provided("theme").background },
 
         const total = Math.max(1, r.total.gzip)
         const part = (k: string, g: number) => line(k, g, g / total, k, "", "", "")
+        // render=gpu's engine and the faces it draws with, beside the bundles
+        const engine = r.parts.engine?.gzip ?? 0, fonts = r.parts.fonts?.gzip ?? 0
         const parts = [part("program", r.parts.program.gzip - libPart), part("library", libPart), part("runtime", r.parts.runtime.gzip),
-            part("kernel", r.parts.kernel.gzip), part("page", r.parts.page.gzip)]
+            part("kernel", r.parts.kernel.gzip), part("page", r.parts.page.gzip),
+            ...(engine > 0 ? [part("engine", engine)] : []), ...(fonts > 0 ? [part("fonts", fonts)] : [])]
 
         // the runtime: the core every program carries, by block; what this program
         // brought in, and why; what it left out, and what each would add
@@ -461,8 +469,8 @@ App [ fill = { provided("theme").background },
                 core: "every program carries it · " + app.kb(sum(core.map((b) => b.gzip))),
                 included: "because of the program · " + app.kb(sum(inc.map((c) => c.gzip))),
                 excluded: "would add, if the program used them",
-                kernel: app.kb(r.parts.kernel.gzip) }),
-            beside: r.beside.map((b) => line(b.file, b.gzip, 0, "page", b.what, "", ""))
+                kernel: app.kb(r.parts.kernel.gzip),
+                engine: app.kb(engine + fonts) })
             })
         },
     plainMarks: Dataset [ contents = { { marks: app.marksIn(app.plainHtml()) } } ],
@@ -786,7 +794,10 @@ App [ fill = { provided("theme").background },
                 Text [ fontSize = { 30 * app.fontScale }, fontWeight = semibold, wrap = false, textColor = { provided("theme").text },
                     text = { app.sizes.value == null ? "" : app.kb(app.sizes.value.total.gzip) } ],
                 Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
-                    text = { "over the wire, compressed · " + app.sizesSettings } ],
+                    // what the figures are of: a production build's download, or what the Mac
+                    // host holds compiled; one report shape for both
+
+                    text = { (app.sizesOnMac ? "as this Mac holds it compiled, compressed · " : "over the wire, compressed · ") + app.sizesSettings } ],
 
                 // the four parts, end to end in one bar, and a key to it
 
@@ -823,7 +834,7 @@ App [ fill = { provided("theme").background },
             // the runtime: the core every program carries, what this one brought
             // in (open: the part a program decides), and what it left out
 
-            runtime: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Runtime", open = true,
+            runtime: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude }, label = "Runtime",
                 detail = { app.sizeView.value.heads.runtime },
                 core: SizeGroup [ inner = true, label = "Core", detail = { app.sizeView.value.heads.core },
                     View [ width = 100%, datapath = { app.sizeView.value },
@@ -832,12 +843,14 @@ App [ fill = { provided("theme").background },
                         ]
                     ],
                 included: SizeGroup [ inner = true, label = "Included", open = true, detail = { app.sizeView.value.heads.included },
+                    visible = { app.sizeView.value.included.length > 0 },
                     View [ width = 100%, datapath = { app.sizeView.value },
                         layout: SimpleLayout [ axis = y, spacing = 10 ],
                         SizeRow [ datapath = :included[], label = :label, size = :size, share = :share, part = :part, note = :note ]
                         ]
                     ],
                 excluded: SizeGroup [ inner = true, label = "Excluded", detail = { app.sizeView.value.heads.excluded },
+                    visible = { app.sizeView.value.excluded.length + app.sizeView.value.tools.length > 0 },
                     View [ width = 100%, datapath = { app.sizeView.value },
                         layout: SimpleLayout [ axis = y, spacing = 10 ],
                         SizeRow [ datapath = :excluded[], label = :label, size = :size, share = :share, part = :part, note = :note ]
@@ -855,14 +868,11 @@ App [ fill = { provided("theme").background },
                 Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
                     text = "The reactive kernel, in WebAssembly, carried inline in the bundle." ]
                 ],
-
-            beside: SizeSection [ hasRows: boolean = { (app.sizes.value?.beside.length ?? 0) > 0 },
-                visible = { app.sizes.loaded && !app.isInclude && this.hasRows },
-                title = "Beside the bundle", blurb = "Fetched when needed, and not in the total.",
-                View [ width = 100%, datapath = { app.sizeView.value },
-                    layout: SimpleLayout [ axis = y, spacing = 10 ],
-                    SizeRow [ datapath = :beside[], label = :label, size = :size, share = :share, part = :part, note = :note ]
-                    ]
+            engine: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude && (app.sizes.value?.parts.engine?.gzip ?? 0) > 0 }, label = "Engine",
+                detail = { app.sizeView.value.heads.engine },
+                Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
+                    text = { "The GPU renderer's engine, in WebAssembly (" + app.kb(app.sizes.value?.parts.engine?.gzip ?? 0)
+                        + "), and the faces it draws with (" + app.kb(app.sizes.value?.parts.fonts?.gzip ?? 0) + "), loaded beside the bundles as the page starts." } ]
                 ]
             ],
 

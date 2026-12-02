@@ -54,6 +54,12 @@ export const MAC_BUNDLES = [
     inputs: ["browser", "runtime/dist", "tools/internal/build-mac.mjs"],
   },
   {
+    // what that runtime bundle weighs, by module (the Mac's Sizes tab)
+    out: "mac-host/.build/bundles/declare-mac-sizes.json",
+    build: "tools/internal/build-mac.mjs",
+    inputs: ["browser", "runtime/dist", "tools/internal/build-mac.mjs"],
+  },
+  {
     // the one compiler, bundles/declare-compiler.js, wrapped as a script for
     // JavaScriptCore, which has no module loader
     out: "mac-host/.build/bundles/declare-compiler-mac.js",

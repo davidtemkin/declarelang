@@ -157,8 +157,8 @@ async function tenantsOf(app, opts, refusals, depth) {
     const scan = (v) => {
         if (v.visible === false)
             return;
-        if (typeof v.slot === "string" && v.slot.startsWith("run:")) {
-            found.push({ view: v, name: v.slot.slice(4) });
+        if (typeof v.$embedKey === "string" && v.$embedKey.startsWith("run:")) {
+            found.push({ view: v, name: v.$embedKey.slice(4) });
             return;
         }
         for (const c of v.children ?? [])

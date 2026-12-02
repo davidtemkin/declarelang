@@ -493,14 +493,16 @@ function startupOf() {
     };
 }
 /** What this program runs on: the release, the kind of build, the renderer (the
- *  one that registered its figures; the Mac host's own otherwise), the kernel, the host. */
+ *  one that registered its figures; the GPU renderer's or the Mac host's own otherwise), the kernel, the host. */
 function environmentOf(g) {
-    const host = globalThis.__declareMacHost !== undefined ? "mac"
+    // render=gpu's worker names itself (gpu/env.ts) and runs the Mac host's backend, so it is asked first
+    const gpu = globalThis.__declareHostName === "gpu";
+    const host = gpu ? "web" : globalThis.__declareMacHost !== undefined ? "mac"
         : typeof document !== "undefined" ? "web" : "headless";
     return {
         version: DECLARE_VERSION,
         build: typeof __DECLARE_PRODUCTION__ !== "undefined" && __DECLARE_PRODUCTION__ ? "production" : "debug",
-        renderer: g?.renderer ?? (host === "mac" ? "mac" : null),
+        renderer: g?.renderer ?? (gpu ? "gpu" : host === "mac" ? "mac" : null),
         kernel: kernel().kind,
         host,
     };

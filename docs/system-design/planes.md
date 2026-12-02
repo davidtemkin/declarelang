@@ -514,8 +514,9 @@ the program's paint guests, open overlays and keyboard claims, and a discarded i
 disposes its program in the browser host as it did on the Mac. Modality (4): blocking is per
 context, so a hosted program's dialog holds back its own window only.
 
-`DOMIsland` (foreign DOM, not views) stays outside this — not for security (its content also
-runs in the page's realm), but because foreign DOM is not views and cannot paint in a layer: a
+`DOMIsland` (web content, not views) stays outside this — not for security (on the web a
+module's content runs in the page's realm, though a page `source` is framed and the Mac shows
+it in a separate web view), but because web content is not views and cannot paint in a layer: a
 cross-boundary overlay is a **service** — the tenant asks with data, the host builds and owns the dialog, the choice comes
 back (the island bridge's `post` and exposed methods). A web page likewise cannot draw over the
 browser's chrome and calls `alert()` or a file picker; a sandboxed Mac app's open panel is drawn

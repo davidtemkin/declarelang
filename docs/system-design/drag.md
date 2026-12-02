@@ -343,7 +343,7 @@ pressure and tilt, are not exposed — §10); two drags at once (one press is tr
 apps — calendar, desktop, lzx-calendar, lzx-dashboard (applets, chrome), todo; library —
 carousel, datagrid (column resize), sheet, slider, splitter, switch, window, the inspector and
 viewer apps; guide — chapters 07, 09, 10, 13, 17, 21; the docs demos `seg_ch_09/17/21` and
-`form-handler`; `test/soak/rows-edit.declare`; `gpu/test/calendar-busy`;
+`form-handler`; `test/soak/rows-edit.declare`; `tools/internal/gpu/test/calendar-busy`;
 `tools/internal/sim/touchlab*.declare`; the live eval seeds
 `evals/modes/seeds/venue/declare/venue.declare:664`,
 `evals/modes/seeds/cadence/declare/cadence-parts.declare:297`,

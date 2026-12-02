@@ -69,7 +69,7 @@ export interface RuntimeReport {
   input: { interactions: number | null; slow: number; worst: { ms: number; event: string; cause: string } | null } | null;
   activity: { animations: number; moving: string[]; overlays: number };
   startup: { path: string | null; compile: number | null; render: number | null; firstFrame: number | null };
-  environment: { version: string; build: "production" | "debug"; renderer: "dom" | "canvas" | "mac" | null; kernel: "wasm" | "js"; host: "web" | "mac" | "headless" };
+  environment: { version: string; build: "production" | "debug"; renderer: "dom" | "canvas" | "gpu" | "mac" | null; kernel: "wasm" | "js"; host: "web" | "mac" | "headless" };
   internals: Record<string, unknown>;
 }
 export interface RuntimeAlert { kind: "growth" | "longFrame" | "slowInput" | "failure"; message: string; value: number }
@@ -499,14 +499,16 @@ function startupOf(): RuntimeReport["startup"] {
 }
 
 /** What this program runs on: the release, the kind of build, the renderer (the
- *  one that registered its figures; the Mac host's own otherwise), the kernel, the host. */
+ *  one that registered its figures; the GPU renderer's or the Mac host's own otherwise), the kernel, the host. */
 function environmentOf(g: GraphicsFigures | null): RuntimeReport["environment"] {
-  const host = (globalThis as { __declareMacHost?: unknown }).__declareMacHost !== undefined ? "mac"
+  // render=gpu's worker names itself (gpu/env.ts) and runs the Mac host's backend, so it is asked first
+  const gpu = (globalThis as { __declareHostName?: string }).__declareHostName === "gpu";
+  const host = gpu ? "web" : (globalThis as { __declareMacHost?: unknown }).__declareMacHost !== undefined ? "mac"
     : typeof document !== "undefined" ? "web" : "headless";
   return {
     version: DECLARE_VERSION,
     build: typeof __DECLARE_PRODUCTION__ !== "undefined" && __DECLARE_PRODUCTION__ ? "production" : "debug",
-    renderer: g?.renderer ?? (host === "mac" ? "mac" : null),
+    renderer: g?.renderer ?? (gpu ? "gpu" : host === "mac" ? "mac" : null),
     kernel: kernel().kind,
     host,
   };

@@ -53,8 +53,8 @@ substantially real:
 - **Embed markers** are handled (`setEmbed` → island views), so `AppIsland` has a
   native path.
 
-**Not present:** `NSAccessibility` (phase 5, untouched) and `WKWebView` (no web-content
-island, so `DOMIsland` has no native tenant).
+**Not present:** `NSAccessibility` (phase 5, untouched). (`WKWebView` came later: a
+`DOMIsland` shows its content in one, between Declare's layers — §4, *Web content islands*.)
 
 ### The seam held while the runtime moved — and the drift is now mostly closed
 
@@ -327,6 +327,8 @@ Component by component:
   last thing benchmarks capture, so it is bought, not built.
 - **Islands.** `DOMIsland` has no meaning without a DOM; its native analogue
   is an **NSViewIsland** (same slot contract, tenant is an NSView), and
+  *(Answered: a `DOMIsland` shows its `source` natively in a WKWebView, §4 *Web content
+  islands*; no NSViewIsland exists.)*
   `AppIsland` — a Declare program in a box — works natively by mounting a
   second layer subtree from a second program, likely *cheaper* than the web
   version since there is no iframe-adjacent machinery at all.
@@ -413,9 +415,34 @@ pixels in a test run, not spec debate.
 exactly like the other overlays: the island's box drives its frame per
 transaction; transforms, opacity, and corner-radius masks applied on our
 side compose correctly because its layer is composited by the same render
-server. Input inside it is its own — which *is* the island contract. The
-slot protocol extends naturally (`url:` tenants), and
-`WKScriptMessageHandler` provides the `childName`-style reverse channel.
+server. Input inside it is its own — which *is* the island contract.
+
+**As built (2026-11).** A DOMIsland names what it shows with `source`: a module (a `.js` or
+`.mjs` file, its export after `#`, `default` when none) called with the island's box, as a
+page mounts a tenant, or a page to load — resolved as an Image's source is. Every renderer
+and host shows it the same way: the browser renderers in the island's element
+(`island-source.ts`), render=gpu in its page-side box, and the Mac host in a web view in
+the island's box. An island without a `source` is left to the page hosting the program,
+which finds it by its `slot`; a Mac window has no such page, so there it shows nothing.
+Served content needs no change: a page loads as it is, and a module is mounted by a small
+page of the host's own (from disk, through a URL scheme of the host's, so the module and
+its imports share one origin).
+A module gets the island's handle as on the web — provides, watchProvided, expose, post,
+onPost — built in the host's own page and crossing through `WKScriptMessageHandler`
+(`WebIsland.swift`, `mac-boot.js` linkPage); a page named by `source` is shown as it is,
+as a browser frames it.
+
+**Between Declare's layers.** An AppKit subview paints above every layer of its view, so
+a native view — a text field being edited, a web page — cannot sit between two of
+Declare's layers by itself. The window is split into planes (`Planes.swift`): the layer
+tree is the bottom one, and above each native view a layer-hosting view holds what paints
+after it, with stand-ins for its ancestors' geometry, clips and opacity. With no native
+view on show there is one plane and no work. A text field nobody is editing is not a
+native view at all: it is drawn as a picture, by the control's own drawing, in its node's
+layer stack, and the native field comes back on a press or on focus — so a page of idle
+fields costs no planes, and the field and its picture are placed by the same rule, so
+nothing moves when one replaces the other. A native view answers a press only where
+nothing of Declare's paints over it.
 
 Ruled: **no bundled Blink.** Chromium-in-app is Electron re-entering through
 the side door (~100 MB + a security-update treadmill, for minority content),
@@ -426,10 +453,12 @@ webview, everywhere, always.
 Caveats, ruled into the model: the webview renders **out of process** — the
 app cannot read its pixels per frame (`takeSnapshot` is an async one-shot:
 right for thumbnails and minimize-morph stills, never a texture stream).
-Platform backdrop **materials** (`NSVisualEffectView`) still frost over
-islands — the render server has the pixels even though the app does not.
-Custom draw()-side effects therefore treat islands as **effect-opaque**:
-compose over and around them, never read them. And `WKWebsiteDataStore`'s
+A frost over a page samples the page's latest snapshot, retaken when the page
+changes (`WebIsland.frostSnapshot`), so it trails the page by a snapshot.
+Custom draw()-side effects otherwise treat islands as **effect-opaque**:
+compose over and around them, never read them. A page that refuses to be
+framed on the web still loads here (it is a top-level load), and plain `http:`
+needs an App Transport Security exception. And `WKWebsiteDataStore`'s
 cookie jar is separate from URLSession's — bridge the two deliberately or an
 authenticated origin sees two sessions (register, §11).
 
@@ -734,9 +763,8 @@ would make drift a report rather than an archaeology exercise.
    the behaviour is pinned by test either way.
 5. NSViewIsland scope: arbitrary NSViews, or a curated set (web view, map,
    video) mirroring the sanctioned-escape philosophy of DOMIsland? — **Open.**
-   The embed marker is handled (so `AppIsland` has a path) but there is no
-   `WKWebView`, so `DOMIsland` has no native tenant and the scope question is
-   still entirely unforced.
+   `DOMIsland` has its native tenant (a WKWebView, §4 *Web content islands*), and
+   `AppIsland` mounts natively; whether other NSViews join them is still unforced.
 6. iOS: nothing above is Mac-specific except the overlays (UIKit
    equivalents exist) — but touch input, the keyboard, and scroll gestures
    are their own fidelity project. Out of scope here; the architecture

@@ -6986,8 +6986,8 @@ await test("defaultFlags [ … ]: the registry's members, each a word, once per 
     assert.match(err.errors ? err.errors.map((e) => e.message).join("\n") : err.message, re);
   };
   bad("defaultFlags [ density = 1 ]\nApp [ ]", /defaultFlags has no member 'density' — render, crawler, kernel/);
-  bad("defaultFlags [ render = mac ]\nApp [ ]", /defaultFlags' render is dom or canvas/);
-  bad('defaultFlags [ render = { "canvas" } ]\nApp [ ]', /defaultFlags' render is dom or canvas/);
+  bad("defaultFlags [ render = mac ]\nApp [ ]", /defaultFlags' render is dom, canvas or gpu/);
+  bad('defaultFlags [ render = { "canvas" } ]\nApp [ ]', /defaultFlags' render is dom, canvas or gpu/);
   bad("defaultFlags [ crawler = yes ]\nApp [ ]", /defaultFlags' crawler is true or false/);
   bad("defaultFlags [ render = dom, render = canvas ]\nApp [ ]", /defaultFlags names 'render' twice/);
   bad("defaultFlags [ render = dom ]\ndefaultFlags [ kernel = js ]\nApp [ ]", /a program has one defaultFlags block, and this is a second/);

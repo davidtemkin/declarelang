@@ -212,10 +212,10 @@ async function tenantsOf(app: App, opts: CrawlOptions, refusals: Map<string, str
   const out = new Map<unknown, string>();
   if (opts.islands === undefined || depth >= ISLAND_DEPTH) return out;
   const found: { view: Island; name: string }[] = [];
-  const scan = (v: { visible?: unknown; slot?: unknown; children?: unknown[] }): void => {
+  const scan = (v: { visible?: unknown; $embedKey?: unknown; children?: unknown[] }): void => {
     if (v.visible === false) return;
-    if (typeof v.slot === "string" && v.slot.startsWith("run:")) {
-      found.push({ view: v as unknown as Island, name: v.slot.slice(4) });
+    if (typeof v.$embedKey === "string" && v.$embedKey.startsWith("run:")) {
+      found.push({ view: v as unknown as Island, name: v.$embedKey.slice(4) });
       return;
     }
     for (const c of v.children ?? []) if (c !== null && typeof c === "object") scan(c as never);

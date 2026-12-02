@@ -112,6 +112,7 @@ type Transport = (url: string, init?: RequestInit) => Promise<Response>;
  *  Returns the PREVIOUS transport so a scoped caller can restore it. */
 export declare function provideTransport(fn: Transport): Transport;
 export declare function setAppDataBase(root: object, base: string | null): void;
+export declare function provideBuildingDataBase(base: string | null): string | null;
 /** Why a request failed — DataSource.failure, and a Stream's. A closed set, so
  *  `onError` can tell retry from report, and a write's caller whether it was
  *  carried out: not for `unsent`, `rejected`; unknown for `offline`,

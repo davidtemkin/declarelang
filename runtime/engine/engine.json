@@ -1,0 +1,6 @@
+{
+  "about": "render=gpu's engine, built by gpu/build.mjs from gpu/engine. `source`: the digest of that source (tools/internal/gpu-engine.mjs); `wasm`: of engine_bg.wasm.",
+  "source": "8e992985a7779c52c5f7e2f070e09ecd82cdb85e97c41126118db940d8fd36d6",
+  "wasm": "1ac42146b09c1a8b13936c88af138622c3aeebfd0b49bc41ee5ad045f760ad77",
+  "names": false
+}

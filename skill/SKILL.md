@@ -111,7 +111,7 @@ Then check every need in the plan against
     thousand records and a million on demand: one dataset class holds them and makes every
     write; the list is a dataset derived from it, virtualized, with headings as a second
     row class; editing through a draft; menus, shortcuts, undo. It is
-    <!--stat:tracker.code-->983<!--/stat--> lines of code, and worth reading whole.
+    <!--stat:tracker.code-->1,002<!--/stat--> lines of code, and worth reading whole.
   - **A form people fill in and send** — a sign-up, a checkout, settings that are judged
     before they are saved. → the `SignUp` class in `apps/sampler/sampler.declare` (its
     Forms page), with `docs/guide/14-data.md` § A form beside it.
@@ -125,7 +125,7 @@ Then check every need in the plan against
     springs that every cell reads, records edited in place. Its month surface is a scene
     whose geometry is mapped through those springs, which is where hand-written `x` and
     `y` belong; an ordinary page's cards and rows are a layout's job (see the drift
-    check). It is <!--stat:calendar.code-->568<!--/stat--> lines of code.
+    check). It is <!--stat:calendar.code-->570<!--/stat--> lines of code.
   - **Status to take in at a glance, on phone and desktop alike** — conditions, a dashboard
     of instruments, a list whose rows open into pages. → `apps/weather/weather.declare` and
     its drawn instruments in `weather-art.declare`: one program in two designs, a row that
@@ -150,10 +150,12 @@ Then check every need in the plan against
     resize, a window manager and launcher as classes with no view, menus and shortcuts
     from one set of records, other programs running in windows.
   - **Another library's widget inside your program** — a map, a video player, a code
-    editor, a chart library. → `apps/two-way/crossings.declare` hosts two plain-JavaScript
-    apps in `DOMIsland`s: values go down with `provides`, come back with `exposed(…)`, and
-    commands cross with `post`. (`dial.declare` and `pulse.declare` are the other
-    direction: Declare programs inside an HTML page.)
+    editor, a chart library. → a `DOMIsland` whose `source` names a module beside the
+    program (`apps/docs/demos/DOMIsland.declare` and its `DOMIsland-content.js`).
+    `apps/two-way/crossings.declare` shows the boundary at size — two plain-JavaScript apps,
+    which its page (`index.html`) mounts by `slot`: values go down with `provides`, come
+    back with `exposed(…)`, and commands cross with `post`. (`dial.declare` and
+    `pulse.declare` are the other direction: Declare programs inside an HTML page.)
 
   Two programs are references rather than models (the sampler's `SignUp` aside, above):
   `apps/sampler` shows every library control under four themes, and `apps/swatchbook` shows everything a view can look like,
@@ -204,7 +206,7 @@ build it: the guide section that teaches it, a program that does it, and names t
 | Motion that can be interrupted and redirected | `21-motion.md` | tracker: `ListRow`'s height spring; calendar: `DetailSection`'s spring; desktop: `DockIcon`'s `magSpring` | `Spring` |
 | Clocks, a later call, one action when something changes | `22-time.md` | calendar: the App's `clock: Time [ tick = day ]`; tracker: `Toast` (`afterDelay`), the App's `trackChanges` and `onChange` | `Time`, `afterDelay`, `onChange` |
 | A whole arrangement moving from one view to another; one view becoming the next | `23-animated-arrangements.md` | calendar: the App's four springs (`c0`, `r0`, `nc`, `nr`) that every cell reads; weather: `CityView`, carried by one spring (`openT`); marketmap: the App's `flight` and `zoomer` | `Spring`, `TweenLayout` |
-| Another program inside yours; yours inside a page | `25-embedding.md` | desktop: `AppWindow`'s `island: AppIsland`; two-way: `crossings` — values go down with `provides`, come back up with the method `exposed(…)` (what the tenant `exposes`), and commands cross with `post` | `AppIsland`, `DOMIsland`, `provides`, `exposes`, `DOMIsland.exposed` |
+| Another program inside yours; web content inside yours; yours inside a page | `25-embedding.md` | desktop: `AppWindow`'s `island: AppIsland`; two-way: `crossings` — values go down with `provides`, come back up with the method `exposed(…)` (what the tenant `exposes`), and commands cross with `post` | `AppIsland`, `DOMIsland`, `DOMIsland.source`, `Island`, `provides`, `exposes`, `Island.exposed` |
 
 The rows follow the guide's order. For anything else, each chapter opens with a `# ` title
 that says what it covers.

@@ -128,7 +128,7 @@ export interface RuntimeReport {
     environment: {
         version: string;
         build: "production" | "debug";
-        renderer: "dom" | "canvas" | "mac" | null;
+        renderer: "dom" | "canvas" | "gpu" | "mac" | null;
         kernel: "wasm" | "js";
         host: "web" | "mac" | "headless";
     };

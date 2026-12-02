@@ -20,10 +20,10 @@
 <style>html,body{margin:0;padding:0;background:#eaeaea}</style>
 <div id="host"></div>
 <script type="module">
-  import boot from "../../bundles/declare-boot.js?v=57aa61a7d2ad";
+  import boot from "../../bundles/declare-boot.js?v=5ceeb4458365";
   import { requestType, REQ, directoryProgram } from "../../browser/serve-core.js";
   const q = new URLSearchParams(location.search);
   if (requestType(q) !== REQ.RUN && "serviceWorker" in navigator)
     navigator.serviceWorker.ready.then(() => location.reload());
-  boot({ main: directoryProgram(location.pathname) ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend" }[q.get("render")] });
+  boot({ main: directoryProgram(location.pathname) ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend", gpu: "GpuBackend" }[q.get("render")] });
 </script>

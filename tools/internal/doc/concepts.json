@@ -383,7 +383,17 @@
     "getBoundingClientRect": "View.method.rootOrigin",
     "localToGlobal": "View.method.rootOrigin",
     "convert point": "View.method.rootOrigin",
-    "convertPoint": "View.method.rootOrigin"
+    "convertPoint": "View.method.rootOrigin",
+    "iframe": "DOMIsland",
+    "webview": "DOMIsland",
+    "web view": "DOMIsland",
+    "web page": "DOMIsland",
+    "web content": "DOMIsland",
+    "embed web content": "DOMIsland",
+    "app inside an app": "AppIsland",
+    "embed a program": "AppIsland",
+    "child app": "AppIsland",
+    "embedded app": "AppIsland"
   },
   "negative": [
     {

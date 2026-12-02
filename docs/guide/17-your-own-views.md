@@ -244,7 +244,8 @@ because:
 body's read of `app.level` is a dependency exactly as it would be in your own `{ }`.
 Sitting still, the gauge costs nothing. What it records is a list of plain drawing
 operations that every renderer replays, so a drawing is not tied to a canvas: the same
-view paints identically as DOM, on a canvas, or in the native Mac host.
+view paints the same on every renderer, the DOM's, the canvas's, the GPU renderer's and the
+native Mac host's.
 
 - **It pairs with attributes.** The gauge still has a position and size, lays out, and
   takes clicks. Draw the part that is genuinely a shape; leave the box to attributes.

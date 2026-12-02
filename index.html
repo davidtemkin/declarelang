@@ -50,8 +50,8 @@
 <p>A calendar that zooms through time, a desktop with real windows: complete programs, each readable end to end and checked by the compiler. Open one, or edit it live in the browser you’re using.</p>
 <a href="apps/calendar/calendar.declare"><p>Declare Calendar</p></a>
 <p>Day, week, month and year views are one surface, zooming continuously; a view doesn’t so much switch as become the next view, and every motion can be interrupted. It runs on real data: drag an event to another day, and it’s moved.</p>
-<p>568</p>
-<p>lines of code, plus 228 of comments — four views, zoom, drag and edit</p>
+<p>570</p>
+<p>lines of code, plus 237 of comments — four views, zoom, drag and edit</p>
 <p>179</p>
 <p>kb</p>
 <p>over the wire as deployed, gzipped — app (structure, logic, styling) and runtime</p>
@@ -63,12 +63,12 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3549 lines — 2028 code, 941 comment · 270 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3549 lines — 2028 code, 941 comment · 271 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
 <p>1,000,000 issues · search as you type · edit in place, with undo · virtualization built in</p>
-<p>1508 lines — 983 code, 251 comment · 196 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
+<p>1543 lines — 1002 code, 259 comment · 197 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
 <a href="apps/tracker/tracker.declare?viewer"><p>View &amp; edit source</p></a>
 <p>And more:</p>
 <a href="apps/weather/weather.declare"><p>Weather</p></a>
@@ -577,7 +577,7 @@ Slider   [ value = { app.volume },
 <h1>Declare: Frequently Asked Questions</h1>
 <h2>The basics</h2>
 <h3>What is Declare?</h3>
-<p>Declare is a programming language for user interfaces — a domain-specific language, the way SQL is a domain-specific language for querying data. You describe an interface as a tree of views with attributes; any attribute can be a live expression, and when the things it reads change, everything that depends on it updates. All real logic is ordinary TypeScript. Programs compile in the browser or ahead of time, and one program renders to the DOM, directly to pixels on a canvas, or as a native Mac app.</p>
+<p>Declare is a programming language for user interfaces — a domain-specific language, the way SQL is a domain-specific language for querying data. You describe an interface as a tree of views with attributes; any attribute can be a live expression, and when the things it reads change, everything that depends on it updates. All real logic is ordinary TypeScript. Programs compile in the browser or ahead of time, and one program renders to the DOM or directly to pixels on a canvas, and, experimentally, with WebGPU or as a native Mac app.</p>
 <h3>Why should I use it?</h3>
 <p>Because much of what makes UI code hard is plumbing rather than your application. In Declare there is no render lifecycle to manage, no state synchronization to orchestrate, no CSS cascade to fight, no build pipeline to configure. An application is a readable tree of declarations: the flagship calendar — four views, continuous zoom, drag-to-reschedule — is about 600 lines of code you can read end to end. Given the same brief, an agent's Declare app came out at half the code of its React app. And Declare is built for the era when much code is written by machines: the language is small enough to hand a model in its entirety, and strict enough to verify what comes back.</p>
 <h3>What kinds of applications is it designed to build?</h3>
@@ -609,11 +609,11 @@ Slider   [ value = { app.volume },
 <h3>What benefits does in-browser compilation bring? Can I ship a Declare site without the compiler?</h3>
 <p>Because the compiler runs in the page, the page can edit and re-run itself: every sample on this site is live-editable — change the source and the app re-renders as you type. It restores view-source culture: "View and edit source" on any app here opens the viewer — a highlighted reader, the verbatim source, and a live-edit tab (<code>?viewer=edit</code> on the program's URL). And it means development needs no build step — the dev server and the browser use the <em>same</em> compiler with byte-identical output. For production you don't ship the compiler: the <code>declarec</code> build precompiles everything into a small artifact, no compiler aboard.</p>
 <h3>What does Declare's renderer-independence bring to the table?</h3>
-<p>One program renders through managed DOM elements, directly to a single canvas, or in a native Mac host — same tree, same layout, same input handling, the three held to each other by a conformance suite (append <code>?render=canvas</code> to any app URL to see it). The Mac host is a native macOS application, AppKit layers in place of DOM nodes, with the runtime's kernel linked in natively; you build it from the repository with one command (<code>npm run build:mac</code>). What this buys: the language owns its semantics, so no DOM assumptions leak into your program; the canvas path suits environments where a DOM isn't available or isn't fast enough; and future renderers can be added without rewriting applications. Programs also run headlessly — no screen, no renderer at all — which is what powers static extraction and testing.</p>
+<p>One program renders through managed DOM elements, directly to a single canvas, and, experimentally, with WebGPU from a worker or in a native Mac host — same tree, same layout, same input handling, held to each other by a conformance suite (append <code>?render=canvas</code> to any app URL to see it, or <code>?render=gpu</code> in a browser with WebGPU). The Mac host is a native macOS application, Core Animation layers in place of DOM nodes, with the runtime's kernel linked in natively; you build it from the repository with one command (<code>npm run build:mac</code>). What this buys: the language owns its semantics, so no DOM assumptions leak into your program; the canvas path suits environments where a DOM isn't available or isn't fast enough; and future renderers can be added without rewriting applications. Programs also run headlessly — no screen, no renderer at all — which is what powers static extraction and testing.</p>
 <h2>Performance</h2>
 <h3>What should I expect in terms of performance — download size and interactive responsiveness?</h3>
 <p>Concretely, measured from the deployed production artifacts:</p>
-<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 179 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,508 lines: 983 of code and 251 of comments, and no dependencies. It ships at 196 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
+<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 179 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 197 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
 <p>Live numbers are on the homepage, measured from the deployed artifacts themselves.</p>
 <h2>Declare and LLMs</h2>
 <h3>What benefits does Declare bring for LLM coding, where a human may never read or write the code?</h3>
@@ -650,9 +650,9 @@ npm start</code></pre>
 <h3>Can I save or share something I've edited in the browser?</h3>
 <p>Your live edits belong to the session; copy the source out to keep it (it's one file). There's no playground permalink service yet: this site runs on a static host with no server to store shared snippets. The durable path is the ordinary one — save the <code>.declare</code> file, serve it from the dev server or any static host, and the program's URL is shareable from there.</p>
 <h3>How do I test a Declare app?</h3>
-<p>With <code>verify</code>, which climbs six rungs, cheapest first, and stops at the first failure. The first three read the program: structure, names, types. The fourth boots it in Chrome, at a laptop's size and a phone's, and notes what it can see wrong in the layout — a control clipped out of reach, a child spilling out of its box, text running past its edge, a phone target smaller than 44 × 44. The fifth drives the app with real input from a script and checks what happens; the sixth compares screenshots against baselines. It suits CI and an agent's loop alike. Because programs settle deterministically, you can also drive one headlessly and assert on the resulting tree — that's how Declare's own test suite works. And a Declare app is a web page, so standard end-to-end tooling (Playwright, Puppeteer) applies unchanged. The platform itself is held to a stricter bar: a conformance suite holds the DOM, canvas and Mac renderers to the same answers.</p>
+<p>With <code>verify</code>, which climbs six rungs, cheapest first, and stops at the first failure. The first three read the program: structure, names, types. The fourth boots it in Chrome, at a laptop's size and a phone's, and notes what it can see wrong in the layout — a control clipped out of reach, a child spilling out of its box, text running past its edge, a phone target smaller than 44 × 44. The fifth drives the app with real input from a script and checks what happens; the sixth compares screenshots against baselines. It suits CI and an agent's loop alike. Because programs settle deterministically, you can also drive one headlessly and assert on the resulting tree — that's how Declare's own test suite works. And a Declare app is a web page, so standard end-to-end tooling (Playwright, Puppeteer) applies unchanged. The platform itself is held to a stricter bar: a conformance suite holds the DOM and canvas renderers to the same answers on every change, and the experimental GPU and Mac renderers when asked.</p>
 <h3>Is Declare accessible?</h3>
-<p>Yes. The library's controls tell a screen reader what they are, what they are called and what state they are in, and keep it current; dialogs, sheets and menus hold and return the focus as their kind should; text fields are native, and say what they hold so autofill works. A control you draw yourself is given a role, and the compiler holds it to that role, as it does the library's. This is on the DOM renderer, the default; the canvas renderer does not yet carry it. The guide's Accessibility chapter has the detail.</p>
+<p>Yes. The library's controls tell a screen reader what they are, what they are called and what state they are in, and keep it current; dialogs, sheets and menus hold and return the focus as their kind should; text fields are native, and say what they hold so autofill works. A control you draw yourself is given a role, and the compiler holds it to that role, as it does the library's. This is on the DOM renderer, the default; the canvas renderer, the experimental GPU renderer and the Mac host do not yet carry it. The guide's Accessibility chapter has the detail.</p>
 <h3>What do I need to learn in order to use it, with or without an LLM?</h3>
 <p>The shape of the language: <code>[ ]</code> declares structure, <code>{ }</code> holds TypeScript, attributes can be constraints, events get handlers. Then about twenty built-in classes and a standard library of controls. Start with <a href="https://davidtemkin.github.io/declarelang/apps/model-tour/">Declare in 10 minutes</a>, a twelve-screen tour of the model. Then the guide, in <a href="https://davidtemkin.github.io/declarelang/apps/docs/">the docs</a>, walks you through building real apps; if you know TypeScript, you'll be productive in an afternoon. The entire language reference is one readable file. Working with an LLM, you hand it that file (or install the packaged agent skill) and describe what you want — either way, the compiler's diagnostics say what to fix.</p>
 <h3>How do I get data into an app?</h3>
@@ -797,11 +797,11 @@ npm start</code></pre>
 <p>Canvas</p>
 <p>Mac host</p>
 <p>App</p>
-<p>13.1 KB</p>
+<p>13.2 KB</p>
 <p>Library</p>
-<p>14.4 KB</p>
+<p>14.3 KB</p>
 <p>Runtime</p>
-<p>138.6 KB</p>
+<p>138.8 KB</p>
 <p>Kernel</p>
 <p>12.6 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -813,7 +813,7 @@ npm start</code></pre>
 <p>Living alongside other code</p>
 <p>A web page embeds a Declare app with one attribute on a sized element; inside a Declare program, a <code>DOMIsland</code> gives a video player, an editor or a React widget a box of its own, and an <code>AppIsland</code> hosts another Declare program, as the desktop’s windows do. In every direction the contract is the same: values provided, values exposed, and messages posted both ways.</p>
 <p>Still a web page</p>
-<p>In a browser a Declare app is a web page, not an imitation of one: text selects and finds, fields are native, scroll is the page’s own, links ⌘-click and Back goes back, and a crawler reads a static extraction from a plain host. The second renderer is the check on this: the DOM and the pixel renderer are held to the same picture on every change.</p>
+<p>In a browser a Declare app is a web page, not an imitation of one: text selects and finds, fields are native, scroll is the page’s own, links ⌘-click and Back goes back, and a crawler reads a static extraction from a plain host. The second renderer is the check on this: the DOM and the canvas renderer are held to the same picture on every change.</p>
 <a href="apps/homepage/homepage.declare?render=canvas#architecture"><p>Reopen this page on the canvas renderer</p></a>
 <a href="apps/homepage/homepage.declare?viewer=reader"><p>Read this page’s source</p></a>
 <p>This page is a Declare program; every figure on it is made of views. Sizes are measured from declarec production builds, gzipped at the default level, each time the site is built.</p>
@@ -856,7 +856,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=57aa61a7d2ad";
+  import boot from "./bundles/declare-boot.js?v=5ceeb4458365";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

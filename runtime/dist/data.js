@@ -896,9 +896,18 @@ export function setAppDataBase(root, base) {
     else
         appDataBases.set(root, base);
 }
+/** The data base of the program being BUILT (buildProgram's `dataBase`): its root is not
+ *  known until the build returns, and a source that fetches while the app is built
+ *  resolves against it, as every later fetch does through the app's registered base. */
+let buildingDataBase = null;
+export function provideBuildingDataBase(base) {
+    const prev = buildingDataBase;
+    buildingDataBase = base;
+    return prev;
+}
 /** Resolve a source's url through its app's base (identity when none). */
 function appResolve(root, url) {
-    const base = appDataBases.get(root);
+    const base = appDataBases.get(root) ?? buildingDataBase ?? undefined;
     if (base === undefined)
         return mapUrl(url);
     try {

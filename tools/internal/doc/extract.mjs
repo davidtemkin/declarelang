@@ -46,7 +46,7 @@ const DOC_SCHEMAS = { ...SCHEMAS, RichText: RichTextSchema,
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const TARGETS = [                                        // the documented class surface
-  "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "DOMIsland", "NativeText",
+  "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "Island", "DOMIsland", "AppIsland", "NativeText",
   "Layout", "TweenLayout",
   "Dataset", "DataSource",
   "Animator", "AnimatorGroup", "Spring", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
@@ -431,7 +431,12 @@ for (const [cls, lines] of Object.entries(LANGUAGE_API)) {
     // prose of whatever method reads it (Layout.view, in `laid()`).
     if (/^\s*readonly\b/.test(line) || !line.includes("(")) continue;
     const n = sigName(line);
-    if (n) CALLABLE[cls].set(n, { signature: line.trim().replace(/;$/, ""), isStatic: false });
+    if (!n) continue;
+    // an overloaded method keeps every form, in the scaffold's order (`exposed` with a
+    // typed default, then without)
+    const sig = line.trim().replace(/;$/, "");
+    const had = CALLABLE[cls].get(n);
+    CALLABLE[cls].set(n, { signature: had === undefined ? sig : `${had.signature} · ${sig}`, isStatic: false });
   }
 }
 for (const [cls, lines] of Object.entries(LANGUAGE_STATICS)) {
@@ -1043,7 +1048,7 @@ const CLASS_GROUPS = [
   ["Tables",        ["Table", "TableRow", "DataGrid", "DataGridRow", "DataGridHeadingRow", "DataGridHeading", "DataGridCell", "DataGridText", "DataGridEdit"]],
   ["Motion and state", ["Animator", "AnimatorGroup", "Spring", "State", "Time"]],
   ["Services",      ["KeyListener", "Keyboard", "Shortcuts", "Focus", "RuntimeMetrics"]],
-  ["Embedding",     ["DOMIsland", "AppIsland", "boot", "observe", "runtimeMetrics", "Tenant", "IslandHandle"]],
+  ["Embedding",     ["Island", "DOMIsland", "AppIsland", "boot", "observe", "runtimeMetrics", "Tenant", "IslandHandle"]],
   ["Themes",        ["SanFrancisco", "SanFranciscoDark", "Cupertino", "CupertinoDark", "MountainView", "MountainViewDark", "Redmond", "RedmondDark", "ThemeDefaults"]],
   ["Icons",         ["Icon", "IconHost", "ArrowIcon", "ChevronIcon", "CheckIcon", "CloseIcon", "PlusIcon", "MinusIcon", "LightbulbIcon", "SunIcon", "MoonIcon", "AutoIcon", "TextSizeIcon", "TextSmallIcon", "TextMediumIcon", "TextLargeIcon"]],
 ];

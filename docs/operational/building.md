@@ -10,7 +10,7 @@ npx declarec apps/calendar/calendar.declare -o dist
 
 ## What it emits, and why it's small
 
-The output is a directory with an `index.html`, a content-hashed `app.<hash>.js`, the files
+The output is a directory with an `index.html`, a content-hashed `app.<hash>.js` (with `--render=gpu`, also the worker's and the compositor's bundles, the engine's `.wasm` and a `fonts/` folder), the files
 beside your program copied alongside it, and whatever the program's `ship` block names
 (below): a `programs/` folder with one compiled program per island, a `files/` folder for
 what it reads from elsewhere, the compiler and the library's source when it compiles at run
@@ -147,7 +147,7 @@ prose that remains is one sentence — the `.error` an app may show.
 | flag | effect |
 |---|---|
 | `-o <dir>` | output directory (default `dist`) |
-| `--render=canvas` | canvas backend instead of DOM (`--render=dom` the reverse) |
+| `--render=canvas` | canvas backend instead of DOM (`--render=dom` the reverse); `--render=gpu` (experimental): the program in a worker, drawn with WebGPU — three bundles, with the engine and its faces beside them |
 | `--crawler=true` | bake the extracted static document into `index.html` (crawlers read it; the client clears it at boot) |
 | `--kernel=js` | carry the JavaScript reactive kernel instead of the WebAssembly one: about 9 KB gzipped smaller, the same results, somewhat slower on view-heavy work and at startup on phones. `wasm` is the default |
 | `--extract` | also write the static document standalone as `<name>.extract.html` |
@@ -164,8 +164,9 @@ same names and values as in a URL and in the block ([Modifiers](declare-docs:ope
 
 `--sizes` accounts for every byte the build ships, compressed:
 
-- **The four parts.** The program (its declarations, its App's tree, its precompiled
-  bodies), the runtime, the kernel and the page.
+- **The parts.** The program (its declarations, its App's tree, its precompiled
+  bodies), the runtime, the kernel and the page — and for a `--render=gpu` build, the
+  engine and the faces it draws with.
 - **Every file the program was made from**, and how it came in: the program's own, named
   in an `include`, pulled in for a class it declares (and which file named that class),
   or provided by the library (the focus ring with any control, the tooltip with any

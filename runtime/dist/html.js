@@ -210,12 +210,19 @@ function inlineOf(kids) {
             // attributes by the flow engine against the class's `styles`); an
             // unknown/absent class just unwraps. The one styling hook — reference to a
             // style the app defines, no CSS in the content itself.
+            // runs are appended one at a time: a large document's runs number in the tens of
+            // thousands, too many to pass as a spread's arguments on a small stack
             case "span":
-                k.attrs.class ? out.push({ t: "styled", name: k.attrs.class.trim(), inline: inlineOf(k.kids) }) : out.push(...inlineOf(k.kids));
+                if (k.attrs.class)
+                    out.push({ t: "styled", name: k.attrs.class.trim(), inline: inlineOf(k.kids) });
+                else
+                    for (const r of inlineOf(k.kids))
+                        out.push(r);
                 break;
             default: for (const b of blocksOf([k]))
                 if (b.t === "paragraph" || b.t === "heading")
-                    out.push(...b.inline);
+                    for (const r of b.inline)
+                        out.push(r);
         }
     }
     return out;

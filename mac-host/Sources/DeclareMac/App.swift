@@ -69,6 +69,22 @@ final class DeclareView: NSView {
         return true
     }
 
+    /// DECLARE_DEBUG_RICH, read once: placing the overlays runs on every commit, scroll frame
+    /// and resize step, and reading the environment builds it afresh each time.
+    private static let debugRich = ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil
+
+    /// Between planes, a native view answers only where nothing of Declare's paints over it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard let hit, hit !== self, let tree = bridge?.tree else { return hit }
+        let p = convert(point, from: superview)
+        for (node, _) in tree.overlays() {
+            guard let v = node.nativeView, hit === v || hit.isDescendant(of: v) else { continue }
+            return tree.paintedOver(node, at: p) ? self : hit
+        }
+        return hit
+    }
+
     func setRoot(_ l: CALayer) {
         rootLayer?.removeFromSuperlayer()
         rootLayer = l
@@ -206,6 +222,11 @@ final class DeclareView: NSView {
         // A scrollbar is drawn ABOVE the content it scrolls, so it gets the press
         // first — and it is not in the model tree, so nothing else would claim it.
         if barGrab(atModel: pt(e)) { return }       // swallowed: not app input
+        // a field drawn as a picture: its native view comes back and takes the press
+        if e.clickCount == 1,
+           let ed = bridge?.tree?.idleEditable(at: convert(e.locationInWindow, from: nil)) {
+            ed.press(e); return
+        }
         if overlayOwns(pt(e)) {
             if ProcessInfo.processInfo.environment["DECLARE_DEBUG_SEL"] != nil {
                 NSLog("[sel] down SWALLOWED by an overlay at (%.0f,%.0f)", pt(e).x, pt(e).y)
@@ -250,7 +271,19 @@ final class DeclareView: NSView {
         // extend the selection here too rather than trusting the event kind.
         if selecting != nil { extendSelection(e) }
         if barDrag == nil { bridge?.tree?.setHotBar(bridge?.tree?.scrollbarHit(atModel: pt(e))) }
+        pictureCursor(e)
         send("pointermove", e)
+    }
+
+    /// Over a field drawn as a picture (EditableOverlay's idle picture) the pointer is an
+    /// I-beam, as AppKit shows it over the native field.
+    private var overPicture = false
+    private func pictureCursor(_ e: NSEvent) {
+        guard window?.isKeyWindow == true else { return }
+        let over = bridge?.tree?.idleEditable(at: convert(e.locationInWindow, from: nil)) != nil
+        guard over != overPicture else { return }
+        overPicture = over
+        (over ? NSCursor.iBeam : cursorFor(cursorName)).set()
     }
 
     private func extendSelection(_ e: NSEvent) {
@@ -508,10 +541,10 @@ final class DeclareView: NSView {
         // also what let injected test input disturb the real cursor.
         guard window?.isKeyWindow == true else { return }
         window?.invalidateCursorRects(for: self)
-        cursorFor(name).set()
+        (overPicture ? NSCursor.iBeam : cursorFor(name)).set()
     }
 
-    override func cursorUpdate(with event: NSEvent) { cursorFor(cursorName).set() }
+    override func cursorUpdate(with event: NSEvent) { (overPicture ? NSCursor.iBeam : cursorFor(cursorName)).set() }
 
     private func cursorFor(_ n: String) -> NSCursor {
         switch n {
@@ -556,12 +589,14 @@ final class DeclareView: NSView {
         // — the same convention this (unflipped) view uses for subviews, so the
         // rect transfers directly. No second flip: that was the bug.
         for (node, rect) in tree.overlays() {
-            if ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil, node.rich != nil {
+            if Self.debugRich, node.rich != nil {
                 NSLog("[rich-place] id=%d rect=%@ inView=%@", node.id, NSStringFromRect(rect),
                       node.rich!.isMounted ? "y" : "n")
             }
-            let vis = tree.visibleRect(node)
+            let vis = tree.visibleRect(node, occluded: false)
             node.editable?.place(rect, clippedTo: vis)
+            node.web?.place(rect, clippedTo: vis)
+            if let v = node.nativeView { tree.roundNative(node, v) }
             // A tall flow rasters only the slice that is on screen, so it needs
             // telling where that is — on every settle and every scroll, which is
             // exactly when this runs.

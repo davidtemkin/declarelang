@@ -52,7 +52,7 @@ export interface Trigger {
     syntax?: readonly Construct[];
     /** the build itself: its renderer, and what it was asked to carry */
     build?: {
-        render?: "dom" | "canvas";
+        render?: "dom" | "canvas" | "gpu";
         debug?: true;
         inspector?: true;
         compiler?: true;
@@ -111,7 +111,7 @@ export interface ProgramFacts {
     attributeOn: Map<string, Set<string>>;
 }
 export interface BuildContext {
-    render: "dom" | "canvas";
+    render: "dom" | "canvas" | "gpu";
     debug: boolean;
     inspector: boolean;
     compiler: boolean;

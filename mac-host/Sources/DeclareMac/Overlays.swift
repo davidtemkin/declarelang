@@ -1099,9 +1099,27 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
     /// monospace, its TEXTSTYLE having landed after its EDIT.
     private var spec: [String: Any]?
 
+    /// While nobody edits it, the field is a PICTURE: AppKit's own drawing of the
+    /// field, in a layer in its node's stack, painted in Declare's order like any
+    /// text. The native view is put away, so it takes no plane. A press on the
+    /// picture, or focus from the program, brings the native view back; the end of
+    /// editing puts it away again.
+    let idleLayer = IdleFieldLayer()
+    /// Is the native view showing (editing, or about to)?
+    private(set) var active = false
+    /// Nothing of the box survives its ancestors' clips.
+    private var clippedAway = true
+    /// The control's frame inside the box, in the layer's y-up space.
+    fileprivate var pictureFrame = CGRect.zero
+    /// Set while the host itself takes focus away, so the end of editing it
+    /// causes is not reported a second time.
+    private var resigning = false
+
     init(id: Int, view: DeclareView, bridge: Bridge) {
         self.id = id; self.view = view; self.bridge = bridge
         super.init()
+        idleLayer.owner = self
+        idleLayer.isHidden = active
         // The read half of the selection (TextInput.selectionStart/End): the
         // multi-line text view, or the single-line field's field editor while it
         // edits, reports each move; only a change crosses the bridge.
@@ -1141,6 +1159,7 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
     }
 
     func configure(_ spec: [String: Any], style: TextStyleSpec) {
+        Self.configures += 1
         self.spec = spec
         showsCaret = (spec["caret"] as? NSNumber)?.boolValue ?? true
         defer { applyCaret() }
@@ -1214,7 +1233,12 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
                 f.drawsBackground = false
                 f.focusRingType = .none
                 f.delegate = self
-                f.cell?.usesSingleLineMode = true
+                // One line that scrolls sideways. Not `usesSingleLineMode`: in it, the cell and
+                // the field editor set every face on the system font's line (16 pt, baseline 13),
+                // so a larger face sits high and is cut off at the top, where the picture of the
+                // field shows it whole. Line breaks are kept out of the value instead
+                // (controlTextDidChange), as a web input strips them.
+                f.cell?.isScrollable = true
                 f.cell?.wraps = false
                 if clipBox.superview == nil { view.addSubview(clipBox) }
                 clipBox.addSubview(f)
@@ -1228,15 +1252,192 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             default: field?.contentType = nil
             }
             field?.font = font
+            if lineFont !== font, lineFont != font { lineFont = font; lineH = nil }
             field?.textColor = style.color ?? .labelColor
             field?.placeholderString = placeholder
             field?.alignment = style.align
             if field?.stringValue != value { field?.stringValue = value }
             reported = value
         }
+        // the picture changes only when something it shows does: a settle that sends the
+        // same spec again draws nothing
+        let concealed = field is NSSecureTextField
+        let shown = "\(ml)|\(concealed)|\(value)|\(placeholder)|\(style.fontCSS)|\(String(describing: style.color))|\(style.align.rawValue)|\(pad.top),\(pad.left),\(pad.bottom),\(pad.right)"
+        if shown != pictureShows {
+            pictureShows = shown
+            if !active { redrawPicture() }
+        }
+    }
+    /// What the picture last drew, as a key (configure).
+    private var pictureShows = ""
+
+    /// The picture as an image, for the frost's sample: drawn once per change of the picture,
+    /// at one point per pixel, which is finer than the sample ever is.
+    func pictureImage() -> CGImage? {
+        let size = idleLayer.bounds.size
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        if let c = pictureCache, c.version == pictureVersion, c.size == size { return c.img }
+        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: Int(ceil(size.width)), height: Int(ceil(size.height)), bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        drawPicture(in: ctx)
+        guard let img = ctx.makeImage() else { return nil }
+        pictureCache = (pictureVersion, size, img)
+        return img
+    }
+    private var pictureCache: (version: Int, size: CGSize, img: CGImage)?
+    /// Bumped whenever the picture is to be drawn again.
+    private var pictureVersion = 0
+
+    /// The text system a single-line picture is set with, shared: pictures are drawn on the
+    /// main thread one at a time, and a layout manager is not free to make per picture.
+    private static let setter: (NSTextStorage, NSLayoutManager, NSTextContainer) = {
+        let storage = NSTextStorage(), lm = NSLayoutManager(), tc = NSTextContainer()
+        tc.lineFragmentPadding = 2
+        tc.maximumNumberOfLines = 1
+        tc.lineBreakMode = .byClipping
+        lm.addTextContainer(tc)
+        storage.addLayoutManager(lm)
+        return (storage, lm, tc)
+    }()
+
+    /// How often pictures are drawn and asked for, and the time drawing them (the `planes` verb).
+    nonisolated(unsafe) static var pictureDraws = 0, pictureMs = 0.0, configures = 0, redrawAsks = 0
+
+    /// Draw the field as it stands, by the control's own drawing, where the native
+    /// view sits in the box: into a context in the box's y-up space — the idle
+    /// picture's, or the frost's sample (Frost.swift).
+    func drawPicture(in ctx: CGContext) {
+        guard !pictureFrame.isEmpty else { return }
+        let t0 = CACurrentMediaTime()
+        defer { Self.pictureDraws += 1; Self.pictureMs += (CACurrentMediaTime() - t0) * 1000 }
+        if multiline {
+            // the scroll view clips its document, so its cached display is all of it
+            guard let v = scroll, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            if let img = rep.cgImage { ctx.draw(img, in: pictureFrame) }
+            return
+        }
+        guard let f = field, let cell = f.cell else { return }
+        // Text is set the way the field editor sets it once editing begins — a layout
+        // manager over the field's own attributed string, its container the field's
+        // bounds, two points of line padding, no inset — so nothing moves at the swap.
+        // A concealed field's text is never set: its cell draws it as dots, below.
+        if !f.stringValue.isEmpty, !(f is NSSecureTextField) {
+            let (storage, lm, tc) = Self.setter
+            storage.setAttributedString(f.attributedStringValue)
+            tc.size = NSSize(width: pictureFrame.width, height: CGFloat.greatestFiniteMagnitude)
+            let glyphs = lm.glyphRange(for: tc)
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: pictureFrame.minX, y: 0, width: pictureFrame.width, height: 10_000))
+            ctx.translateBy(x: pictureFrame.minX, y: pictureFrame.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+            f.effectiveAppearance.performAsCurrentDrawingAppearance {
+                lm.drawGlyphs(forGlyphRange: glyphs, at: .zero)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            ctx.restoreGState()
+            return
+        }
+        // The placeholder (and a concealed field's dots) is the cell's in both states. A
+        // large face may reach past the field's bounds, as the native view shows it, so the
+        // cell draws straight into the layer, unclipped, in the view's own coordinates and
+        // appearance.
+        ctx.saveGState()
+        ctx.translateBy(x: pictureFrame.minX, y: pictureFrame.minY)
+        if f.isFlipped { ctx.translateBy(x: 0, y: pictureFrame.height); ctx.scaleBy(x: 1, y: -1) }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: f.isFlipped)
+        f.effectiveAppearance.performAsCurrentDrawingAppearance {
+            cell.draw(withFrame: CGRect(origin: .zero, size: pictureFrame.size), in: f)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        ctx.restoreGState()
     }
 
-    func controlTextDidChange(_ obj: Notification) { report(field?.stringValue ?? "") }
+    /// Draw the picture again — now, or, while the field is clipped away (its controls
+    /// hidden draw nothing), when it comes back into view. Scrolling in and out of view
+    /// alone never redraws it.
+    private func redrawPicture() {
+        Self.redrawAsks += 1
+        pictureVersion &+= 1
+        if clippedAway { pictureStale = true } else { idleLayer.setNeedsDisplay() }
+    }
+    private var pictureStale = false
+
+    /// Show the native view in place of the picture.
+    func activate() {
+        guard !active else { return }
+        active = true
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        // the native view was left where it was while the picture stood in: place it now
+        if let (r, vis) = lastPlace { place(r, clippedTo: vis) }
+        clipBox.isHidden = clippedAway
+        idleLayer.isHidden = true
+        bridge.tree?.planes.arrange()
+        CATransaction.commit()
+    }
+
+    /// Put the native view away and show the picture of where editing left it.
+    func deactivate() {
+        guard active else { return }
+        active = false
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        redrawPicture()
+        idleLayer.isHidden = false
+        clipBox.isHidden = true
+        bridge.tree?.planes.arrange()
+        CATransaction.commit()
+    }
+
+    /// A press on the picture: the native view comes back and takes the press
+    /// itself, so the caret lands where the click did; then the program hears the
+    /// focus, as a browser's input reports its own.
+    func press(_ e: NSEvent) {
+        activate()
+        // Straight to the view under the press, as the window's own dispatch would
+        // hand it (sendEvent would spend a background window's first click on
+        // bringing it forward). A single-line field begins editing first, which
+        // puts its field editor in place to take the press and set the caret.
+        if let w = view.window, let root = w.contentView, let base = root.superview {
+            let p = base.convert(e.locationInWindow, from: nil)
+            if let h = root.hitTest(p), h.acceptsFirstResponder, w.firstResponder !== h { w.makeFirstResponder(h) }
+            root.hitTest(p)?.mouseDown(with: e)
+        }
+        applyCaret()
+        bridge.call("__declareEditFocus", [id, true])
+        bridge.needsFrame()
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) { endedEditing() }
+    func textDidEndEditing(_ notification: Notification) { endedEditing() }
+    /// Editing ended because focus went elsewhere (a press outside, another
+    /// window's field): back to the picture, and the program hears the blur.
+    private func endedEditing() {
+        guard active, !resigning else { return }
+        bridge.call("__declareEditFocus", [id, false])
+        bridge.needsFrame()
+        // The picture is taken on the next turn: during this notification the field
+        // editor is still attached, and the cell draws no placeholder while it is.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.ownsFirstResponder else { return }
+            self.deactivate()
+        }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        // one line: a line break pasted or typed in is taken out, the caret kept where it was
+        if let f = field, f.stringValue.contains(where: \.isNewline) {
+            let s = f.stringValue as NSString
+            let caret = f.currentEditor()?.selectedRange.location ?? s.length
+            let before = s.substring(to: min(caret, s.length)).filter { !$0.isNewline }
+            f.stringValue = f.stringValue.filter { !$0.isNewline }
+            f.currentEditor()?.selectedRange = NSRange(location: (before as NSString).length, length: 0)
+        }
+        report(field?.stringValue ?? "")
+    }
     func textDidChange(_ notification: Notification) { report(textView?.string ?? "") }
     /// A change has landed: told to the runtime, `checked` when `admit` saw it first.
     private func report(_ v: String) {
@@ -1381,8 +1582,18 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
 
     func setFocus(_ on: Bool) {
         let responder: NSView? = multiline ? textView : field
-        if on { view.window?.makeFirstResponder(responder); applyCaret() }
-        else if ownsFirstResponder { view.window?.makeFirstResponder(view) }
+        if on {
+            activate()
+            // already editing (the program answering a press's focus): taking it
+            // again would select the whole text
+            if !ownsFirstResponder { view.window?.makeFirstResponder(responder) }
+            applyCaret()
+        } else {
+            resigning = true
+            if ownsFirstResponder { view.window?.makeFirstResponder(view) }
+            resigning = false
+            deactivate()
+        }
         bridge.call("__declareEditFocus", [id, on])
     }
 
@@ -1412,14 +1623,97 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         return false
     }
 
+    /// The picture's frame and the field's own frame and face, for the control channel.
+    var pictureGeometry: String {
+        guard let f = field else { return "" }
+        let fr = f.convert(f.bounds, to: clipBox)
+        let (storage, lm, tc) = Self.setter
+        storage.setAttributedString(f.attributedStringValue)
+        tc.size = NSSize(width: pictureFrame.width, height: CGFloat.greatestFiniteMagnitude)
+        lm.ensureLayout(for: tc)
+        let mine = lm.numberOfGlyphs > 0 ? "myfrag=\(NSStringFromRect(lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil))) myloc=\(lm.location(forGlyphAt: 0).y) myLeading=\(lm.usesFontLeading) mytb=\(lm.typesetterBehavior.rawValue)" : ""
+        return mine + " pic=\(NSStringFromRect(pictureFrame)) fieldInBox=\(NSStringFromRect(fr)) box=\(NSStringFromRect(clipBox.frame)) font=\(f.font.map { "\($0.fontName) \($0.pointSize) asc \($0.ascender) desc \($0.descender)" } ?? "nil") lh=\(f.font.map { NSLayoutManager().defaultLineHeight(for: $0) } ?? 0)"
+    }
+
+    /// Where the field editor sits while it edits, for the control channel.
+    var editorGeometry: String? {
+        guard let f = field, let ed = f.currentEditor() as? NSTextView, let tc = ed.textContainer else { return nil }
+        let fr = f.convert(ed.bounds, from: ed)
+        let title = f.cell?.titleRect(forBounds: f.bounds) ?? .zero
+        let base: String = ed.layoutManager.map { lm -> String in
+            lm.ensureLayout(for: tc)
+            guard lm.numberOfGlyphs > 0 else { return "-" }
+            return "frag=\(NSStringFromRect(lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil))) loc=\(lm.location(forGlyphAt: 0).y) origin=\(NSStringFromPoint(ed.textContainerOrigin)) sv=\(ed.superview.map { "\(type(of: $0)) \(NSStringFromRect($0.bounds))" } ?? "-") fontLeading=\(lm.usesFontLeading) tb=\(lm.typesetterBehavior.rawValue) para=\(String(describing: ed.defaultParagraphStyle?.minimumLineHeight)) \(String(describing: ed.typingAttributes[.paragraphStyle]))"
+        } ?? "-"
+        let held: String = (ed.textStorage?.length ?? 0) > 0
+            ? (ed.textStorage!.attributes(at: 0, effectiveRange: nil).map { "\($0.key.rawValue)=\($0.value)" }.sorted().joined(separator: "; "))
+                .replacingOccurrences(of: "\n", with: " ")
+            : "-"
+        return "editor=\(NSStringFromRect(fr)) inset=\(NSStringFromSize(ed.textContainerInset)) pad=\(tc.lineFragmentPadding)"
+            + " held=[\(held)]"
+            + " title=\(NSStringFromRect(title)) field=\(NSStringFromRect(f.bounds)) flipped=\(f.isFlipped) edFlipped=\(ed.isFlipped) baseline=\(base)"
+    }
+
+    /// The native text, for the control channel.
+    var nativeText: String { textView?.string ?? field?.stringValue ?? "" }
+
+    /// The native selection, for the control channel.
+    var nativeSelection: NSRange? { textView?.selectedRange() ?? field?.currentEditor()?.selectedRange }
+
+    /// The view this editable shows, while it shows one.
+    var mountedView: NSView? { clipBox.superview != nil && !clipBox.isHidden ? clipBox : nil }
+
+    /// Where the field was last placed: the native view is placed from it when it comes back.
+    private var lastPlace: (CGRect, CGRect)?
+    /// The single-line field's height in its face, measured once per face (`intrinsicContentSize`
+    /// sets the text to measure it); configure forgets it when the face changes.
+    private var lineFont: NSFont?
+    private var lineH: CGFloat?
+    private func fieldHeight(_ fallback: CGFloat) -> CGFloat {
+        guard let f = field else { return fallback }
+        if let h = lineH { return h }
+        let h = f.intrinsicContentSize.height
+        lineH = h
+        return h
+    }
+
     func place(_ r: CGRect, clippedTo vis: CGRect) {
+        lastPlace = (r, vis)
         // An editable is clipped the same way a flow is: gone when nothing of it
         // survives, and CUT DOWN to what does when only part does.
         let vr = r.intersection(vis)
         let hidden = vis.isEmpty || vr.isNull || vr.isEmpty
-        clipBox.isHidden = hidden
+        if hidden != clippedAway {
+            clippedAway = hidden
+            if !hidden, pictureStale { pictureStale = false; idleLayer.setNeedsDisplay() }
+        }
+        // Idle, the picture is what shows: only it is placed. The native view stays as it was
+        // until it comes back (activate), except a multi-line field's size, which its picture
+        // is drawn from.
+        if !active {
+            if !clipBox.isHidden { clipBox.isHidden = true }
+            let b = CGRect(origin: .zero, size: r.size)
+            if idleLayer.frame != b { idleLayer.frame = b }
+            if hidden { return }
+            if multiline {
+                if let sc = scroll, sc.frame.size != r.size { sc.frame.size = r.size }
+                if docDirty || r.size != lastViewport {
+                    lastViewport = r.size
+                    docDirty = false
+                    sizeDocument(toViewport: r.size)
+                }
+                setPictureFrame(CGRect(origin: .zero, size: r.size))
+            } else {
+                let (top, h) = lineFrame(r)
+                setPictureFrame(CGRect(x: pad.left, y: r.height - top - h, width: max(0, r.width - pad.left - pad.right), height: h))
+            }
+            return
+        }
+        clipBox.isHidden = hidden || !active
         field?.isHidden = hidden
         scroll?.isHidden = hidden
+        let b = CGRect(origin: .zero, size: r.size)
+        if idleLayer.frame != b { idleLayer.frame = b }
         if hidden { return }
         // The container takes the visible part; the editable keeps its FULL size
         // and slides within it, so what is on screen stays put and the field's
@@ -1445,29 +1739,44 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
                 docDirty = false
                 sizeDocument(toViewport: r.size)
             }
+            setPictureFrame(CGRect(origin: .zero, size: r.size))
         } else {
-            // The LINE centred in the content box, as the web's input centres it —
-            // not the field's own box, whose cell insets sat the text 2–3 pt above a
-            // label beside it, and off the baseline TextInput reports for a row's
-            // `align = baseline`. The line is the font's (ascent + descent + leading,
-            // the measure a Text's line takes here); the field is placed so its own
-            // first baseline lands where that centred line's does.
-            let h = (field?.intrinsicContentSize.height ?? r.height)
-            let inner = r.height - pad.top - pad.bottom
-            var top = pad.top + (inner - h) / 2
-            if let f = field, let font = f.font {
-                let line = font.ascender - font.descender + font.leading
-                let baseline = pad.top + (inner - line) / 2 + font.ascender
-                // the cell draws its text from the top of its title rect, so the field's
-                // own baseline sits an ascender below that (its reported first-baseline
-                // offset, 15 for an 18-tall field at 15 pt, is not where the glyphs land)
-                let title = f.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: max(1, r.width), height: h)) ?? .zero
-                top = baseline - (title.minY + font.ascender)
-            }
+            let (top, h) = lineFrame(r)
+            let w = max(0, r.width - pad.left - pad.right)
             let y = clipBox.isFlipped ? top : r.height - top - h
-            field?.frame = CGRect(x: off.x + pad.left, y: off.y + y,
-                                  width: max(0, r.width - pad.left - pad.right), height: h)
+            field?.frame = CGRect(x: off.x + pad.left, y: off.y + y, width: w, height: h)
+            setPictureFrame(CGRect(x: pad.left, y: r.height - top - h, width: w, height: h))
         }
+    }
+
+    /// Where the single-line field sits in a box `r`: its top, measured down from the box's
+    /// top, and its height. The LINE centred in the content box, as the web's input centres
+    /// it — not the field's own box, whose cell insets sat the text 2–3 pt above a label
+    /// beside it, and off the baseline TextInput reports for a row's `align = baseline`. The
+    /// line is the font's (ascent + descent + leading, the measure a Text's line takes here);
+    /// the field is placed so its own first baseline lands where that centred line's does.
+    /// The field and its picture are both placed here, so nothing moves when one replaces
+    /// the other.
+    private func lineFrame(_ r: CGRect) -> (top: CGFloat, h: CGFloat) {
+        let h = fieldHeight(r.height)
+        let inner = r.height - pad.top - pad.bottom
+        var top = pad.top + (inner - h) / 2
+        if let f = field, let font = f.font {
+            let line = font.ascender - font.descender + font.leading
+            let baseline = pad.top + (inner - line) / 2 + font.ascender
+            // the cell draws its text from the top of its title rect, so the field's
+            // own baseline sits an ascender below that (its reported first-baseline
+            // offset, 15 for an 18-tall field at 15 pt, is not where the glyphs land)
+            let title = f.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: max(1, r.width), height: h)) ?? .zero
+            top = baseline - (title.minY + font.ascender)
+        }
+        return (top, h)
+    }
+
+    private func setPictureFrame(_ f: CGRect) {
+        guard f != pictureFrame else { return }
+        pictureFrame = f
+        if !active { redrawPicture() }
     }
 
     // the observers live as long as the overlay: `remove()` also runs when a
@@ -1479,6 +1788,7 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
 
     func remove() {
         clipBox.removeFromSuperview()
+        idleLayer.removeFromSuperlayer()
         field?.removeFromSuperview(); field = nil
         scroll?.removeFromSuperview(); scroll = nil; textView = nil
     }
@@ -1509,6 +1819,20 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         tv.frame.size = NSSize(width: max(viewport.width, ceil(used.width) + insetW),
                                height: max(viewport.height, ceil(used.height) + insetH))
     }
+}
+
+/// An editable's picture while nobody edits it (EditableOverlay.idleLayer).
+final class IdleFieldLayer: CALayer {
+    weak var owner: EditableOverlay?
+    override init() {
+        super.init()
+        anchorPoint = .zero
+        contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+        actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+    }
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draw(in ctx: CGContext) { owner?.drawPicture(in: ctx) }
 }
 
 /// A text view whose text container sits at its own top-left inset, so a field

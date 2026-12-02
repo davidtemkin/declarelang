@@ -54,7 +54,6 @@
   "Menu": "menu.declare",
   "MenuBar": "menubar.declare",
   "Dialog": "dialog.declare",
-  "AppIsland": "appisland.declare",
   "SimpleLayout": "simplelayout.declare",
   "WrappingLayout": "wrappinglayout.declare",
   "ResponsiveLayout": "responsive.declare",

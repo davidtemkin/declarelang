@@ -8,6 +8,12 @@ Each cell is just its grid slot mapped through that rectangle, so changing view 
 one continuous zoom. As a cell grows its events reshape from stacked chips into
 placed time-blocks; drag one to reschedule. Year is the same surface a step
 further out, each month folding into a mini.
+
+A narrow window has no Week view: a week's seven columns do not fit a phone, so
+the tabs offer Day, Month and Year there. The view the person chose (`chosen`) is
+kept apart from the view shown (`mode`): while the window is narrow, a chosen Week
+shows as Day, on the same day, and widening the window returns to Week. A window
+narrowed while it shows a week moves to that day as any change of view moves.
 */
 
 
@@ -483,7 +489,7 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
     showBrand: boolean = { app.width >= 800 },
     showToday: boolean = { app.width >= 480 },
     tabW: number = { app.tabsCompact ? 44 : 74 },
-    tabsW: number = { 4 * app.tabW },
+    tabsW: number = { (app.narrow ? 3 : 4) * app.tabW },
 
     // The date block is at most a fixed width per view, from the widest label that
     // view can ever show — measured, in the face the title renders in, so a font or
@@ -507,7 +513,13 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
 
     // view + paging state
 
-    mode: "day" | "week" | "month" | "year" = "week",
+    // The view the person chose, which every navigation writes, and the view shown,
+    // which follows it except that a narrow window has no Week: there a chosen
+    // Week shows as Day, and widening the window brings the week back.
+
+    narrow: boolean = { app.width < 600 },
+    chosen: "day" | "week" | "month" | "year" = "week",
+    mode: "day" | "week" | "month" | "year" = { app.narrow && app.chosen == "week" ? "day" : app.chosen },
 
     // Where the user has paged to: the only date state, and all navigation
     // writes here. `0` / `""` mean "today".
@@ -695,12 +707,12 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
        a new navYear/navMonth/navKey. The model derives from those, so navigation
        only sets state — and `today()` is a return to the defaults. */
 
-    goMode(m: "day" | "week" | "month" | "year") { this.selectedId = -1; this.mode = m; if (m == "year") this.yearSeen = true },
+    goMode(m: "day" | "week" | "month" | "year") { this.selectedId = -1; this.chosen = m; if (m == "year") this.yearSeen = true },
     pickDay(key: string) {
         const d = parseKey(key)
-        this.navKey = key; this.navYear = d.getFullYear(); this.navMonth = d.getMonth() + 1; this.selectedId = -1; this.mode = "day"
+        this.navKey = key; this.navYear = d.getFullYear(); this.navMonth = d.getMonth() + 1; this.selectedId = -1; this.chosen = "day"
         },
-    pickMonth(m: number) { this.navMonth = m; this.selectedId = -1; this.mode = "month" },
+    pickMonth(m: number) { this.navMonth = m; this.selectedId = -1; this.chosen = "month" },
     today()       { this.navYear = 0; this.navMonth = 0; this.navKey = "" },
     step(dir: number) {
         const a = parseKey(this.anchorKey)      // paging keeps the anchor day coherent
@@ -976,8 +988,11 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
         tabs: Segmented [ height = 34, width = { app.tabsW },
             value = { app.mode },
             commit(v: object) { app.goMode(v as "day" | "week" | "month" | "year") },
+
+            // a narrow window offers no Week (see `mode`)
+
             items = { [ ({ id: "day",   label: app.tabsCompact ? "D" : "Day" }),
-                        ({ id: "week",  label: app.tabsCompact ? "W" : "Week" }),
+                        ...(app.narrow ? [] : [ ({ id: "week",  label: app.tabsCompact ? "W" : "Week" }) ]),
                         ({ id: "month", label: app.tabsCompact ? "M" : "Month" }),
                         ({ id: "year",  label: app.tabsCompact ? "Y" : "Year" }) ] }
             ]

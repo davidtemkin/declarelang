@@ -10,7 +10,7 @@ in the size of the text around it. A space between two large figures
 (`<span class='big'>1</span>h <span class='big'>24</span>m`) is a small one, so space them with a
 `span` of their own that sets its size.
 
-This is **not** a `DOMIsland` (that mounts arbitrary host DOM you manage yourself):
+This is **not** a `DOMIsland` (which holds web content you supply — a page, or a module that builds it):
 `HTMLText` is *sanitized rich text*, with defined, safe behaviour on anything outside the
 whitelist — so it is the right choice for content that arrives from data. `html = { post.body }`
 re-parses and re-renders reactively.

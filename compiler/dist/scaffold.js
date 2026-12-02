@@ -317,7 +317,7 @@ interface RuntimeReport {
   readonly input: { readonly interactions: number | null; readonly slow: number; readonly worst: { readonly ms: number; readonly event: string; readonly cause: string } | null } | null;
   readonly activity: { readonly animations: number; readonly moving: readonly string[]; readonly overlays: number };
   readonly startup: { readonly path: string | null; readonly compile: number | null; readonly render: number | null; readonly firstFrame: number | null };
-  readonly environment: { readonly version: string; readonly build: "production" | "debug"; readonly renderer: "dom" | "canvas" | "mac" | null; readonly kernel: "wasm" | "js"; readonly host: "web" | "mac" | "headless" };
+  readonly environment: { readonly version: string; readonly build: "production" | "debug"; readonly renderer: "dom" | "canvas" | "gpu" | "mac" | null; readonly kernel: "wasm" | "js"; readonly host: "web" | "mac" | "headless" };
   readonly internals: any;
 }
 /** What a RuntimeMetrics member's onAlert receives: something grew, a frame ran long,
@@ -1048,12 +1048,11 @@ export const LANGUAGE_API = {
     // calling you. The shared stream surface (url/active/retry + the read-only
     // intrinsics) flows from the Stream schema's attrs, not from here.
     Socket: [`  send(text: string): void;`],
-    // the island bridge's host-side verb: this island → its linked tenant's
-    // onHostMessage. The state channel is the instance's `external` declarations.
-    // the island's host-side verb (this island → what it hosts: onPost), and
-    // the host's read of a value the hosted side EXPOSES — typed by the default,
-    // like hostProvided on the other side (the hosted side compiles separately).
-    DOMIsland: [
+    // the island's boundary, both kinds alike: its host-side verb (this island →
+    // what it hosts: onPost), and the host's read of a value the hosted side
+    // EXPOSES — typed by the default, like hostProvided on the other side (the
+    // hosted side compiles separately).
+    Island: [
         `  post(topic: string, payload?: unknown): void;`,
         `  exposed<T>(name: string, dflt: T): T;`,
         `  exposed(name: string): any;`,

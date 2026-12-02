@@ -42,7 +42,9 @@ compiler, no source library, no server — and nothing beyond it is ever asked f
 - **`app.<hash>.js`**, one file carrying the runtime, the program with every `{ }` body
   already a function, and the page host that runs it — the address bar and Back, islands,
   the window title. It holds only the classes your program can construct and one
-  renderer (DOM, or `--render=canvas`), and one reactive kernel — the WebAssembly one by default, or
+  renderer (DOM, `--render=canvas`, or the experimental `--render=gpu`, whose build adds its
+  worker's and compositor's modules, its WebAssembly engine and the faces it draws with), and
+  one reactive kernel — the WebAssembly one by default, or
   with `--kernel=js` the JavaScript one, about 9 KB gzipped smaller and somewhat slower on
   view-heavy work. For the flagship calendar it is about
   <!--stat:calendar.wireKB-->179<!--/stat--> KB gzipped, the figure the homepage reports;
@@ -128,7 +130,8 @@ the build's flags and layout.
 A package runs on Safari and iOS 16.4 or later, Chrome and Edge 94 or later, and Firefox 93
 or later: about 98% of the browsers people use today. That holds for a DOM build and a
 `--render=canvas` build alike. Below Safari 18, a canvas build draws text without its
-`letterSpacing`; everything else is the same.
+`letterSpacing`; everything else is the same. A `--render=gpu` build needs a browser that
+offers WebGPU, and says so in place of the program where there is none.
 
 The same floor covers your own `script` code, which is bundled with the program: any
 JavaScript those browsers run is fine to write there.

@@ -283,7 +283,9 @@ class Tag [ height = 18, cornerRadius = 9, padding = [0, 9, 0, 7],
 // a status filter chip: the status, its live count, and the on state —
 // pressing toggles the filter (a Control: tab stop, Space/Enter, the ring)
 
-class Chip extends Control [ height = 28, cornerRadius = 8, padding = [6, 12, 0, 12],
+class Chip extends Control [ cornerRadius = 8,
+    height = { app.phone ? 44 : 28 },
+    padding = { app.phone ? [14, 14, 0, 14] : [6, 12, 0, 12] },
     value: string = "",
     count: number = -1,         // -1 hides the count
     on: boolean = false,
@@ -346,10 +348,10 @@ class ListRow extends TableRow [
 // the group; a click collapses instead of selecting
 
 class GroupRow extends ListRow [
-    targetH = 42,
+    targetH = { app.phone ? 48 : 42 },
     fill = { provided("theme").background },
 
-    hdrRow: View [ y = 12, height = 24, padding = [0, 0, 0, 23],
+    hdrRow: View [ y = { app.phone ? 15 : 12 }, height = 24, padding = [0, 0, 0, 23],
         layout: SimpleLayout [ axis = x, spacing = 8 ],
 
         // collapsed points right, open points down: the same chevron the rest
@@ -379,24 +381,29 @@ class GroupRow extends ListRow [
 
 class IssueRow extends ListRow [
     exp = { :id == app.expandedId },
-    targetH = { exp ? 356 : 44 },
 
-    // the row's one line, the top 44px whatever height the row springs to:
+    // the line's height: on a phone, room for a title of two lines and a finger
+
+    lineH: number = { app.phone ? 60 : 44 },
+    targetH = { exp ? (app.phone ? 440 : 356) : lineH },
+
+    // the row's one line, the top of the row whatever height it springs to:
     //
     //   status ring ▸ priority bars ▸ title … labels ▸ avatar ▸ date
     //
     // In the grouped view the line indents, so every status ring hangs on one
     // vertical line under its group's header.
 
-    line: View [ width = 100%, height = 44,
-        padding = { [0, 24, 0, app.groupBy == "status" ? 42 : 24] },
+    line: View [ width = 100%, height = { classroot.lineH },
+        padding = { [0, app.phone ? 16 : 24, 0, app.groupBy == "status" ? (app.phone ? 34 : 42) : (app.phone ? 16 : 24)] },
         layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
         stat: StatusIcon [ s = :status ],
         prio: PrioIcon [ p = { :priority ?? "P3" } ],
 
-        // the title takes the room the line leaves, and an over-long one ellipsizes
+        // the title takes the room the line leaves; an over-long one ellipsizes,
+        // after its second line on a phone, where the line is narrow
 
-        title: Text [ flexes = true, fontSize = 13.5, wrap = false, maxLines = 1, text = { :title ?? "" } ],
+        title: Text [ flexes = true, fontSize = 13.5, wrap = { app.phone }, maxLines = { app.phone ? 2 : 1 }, text = { :title ?? "" } ],
 
         // labels, assignee and date, flush right
 
@@ -423,19 +430,19 @@ class IssueRow extends ListRow [
     // selection announces itself with the accent bar, not a heavy fill
 
     bar: View [ visible = { parent.selected && !parent.exp }, x = 0, y = 6, width = 3, cornerRadius = 1.5,
-        height = { Math.min(parent.height, 44) - 12 },
+        height = { Math.min(parent.height, classroot.lineH) - 12 },
         fill = { provided("theme").accent } ],
 
     // the open-in-place editor, below the row's own line while the height
     // spring makes room. It exists only on the open row: a hidden editor in
     // every row would be most of what the list builds.
 
-    card: EditorCard [ exists = { classroot.exp }, x = 12, y = 48, clip = true,
+    card: EditorCard [ exists = { classroot.exp }, x = 12, y = { classroot.lineH + 4 }, clip = true,
         // opened from the list (Return): the editor takes focus, as a new issue's does
 
         onInit() { if (app.focusOpened) { app.focusOpened = false; afterSettle(() => this.focusTitle()) } },
         width = { parent.width - 24 },
-        height = { Math.max(0, parent.height - 56) },
+        height = { Math.max(0, parent.height - classroot.lineH - 12) },
         fill = { provided("theme").surface }, cornerRadius = 10,
         stroke = { Stroke(1, provided("theme").line) },
         shadow = { Shadow(0, 4, 16, 0x00000018) }
@@ -446,7 +453,7 @@ class IssueRow extends ListRow [
     // it is a press inside the editor.
 
     onClick(e: PointerEvent) {
-        if (disabled || (exp && e.y >= 44)) return
+        if (disabled || (exp && e.y >= lineH)) return
         if (exp) { app.closeDetail(); return }
         super.onClick()
         app.openDetail()
@@ -537,14 +544,15 @@ class PerfLine [ width = 100%, height = 16,
 // dot before them. `on` marks a filter that is set. The toolbar's filters and
 // sort use it, and the editor's facets extend it.
 
-class DropButton extends Control [ height = 28, cornerRadius = 8, padding = [0, 4, 0, 13],
+class DropButton extends Control [ cornerRadius = 8, padding = [0, 4, 0, 13],
+    height = { app.phone ? 44 : 28 },
     label: string = "",
     on: boolean = false,
     muted: boolean = true,              // the label recedes unless the filter is on
     tint: number = 0,                   // 0 = no dot
     fill = { on ? provided("theme").controlSelected : hovered || pressed ? provided("theme").control : null },
     layout: SimpleLayout [ axis = x, spacing = 8 ],
-    dot: View [ visible = { classroot.tint != 0 }, y = 10, width = 8, height = 8, cornerRadius = 4, fill = { classroot.tint } ],
+    dot: View [ visible = { classroot.tint != 0 }, y = center, width = 8, height = 8, cornerRadius = 4, fill = { classroot.tint } ],
     t: Text [ y = center, fontSize = 12.5, wrap = false,
         fontWeight = { classroot.on ? "semibold" : "normal" },
         textColor = { classroot.on || !classroot.muted ? provided("theme").text : provided("theme").textMuted },
@@ -566,14 +574,19 @@ class KeyHint [ width = 100%, height = 18, padding = [1, 0, 0, 0],
 
 // an editable label tag for the detail panel — the list Tag plus a remove ×
 
-class EditTag [ height = 22, cornerRadius = 7, padding = [4, 10, 0, 8],
+class EditTag [ cornerRadius = 7,
+    // on a phone, a finger's room: a taller tag, and the × a square of its own
+
+    height = { app.phone ? 32 : 22 },
+    padding = { app.phone ? [0, 0, 0, 12] : [4, 10, 0, 8] },
     t: string = "",
     fill = { provided("theme").control },
-    layout: SimpleLayout [ axis = x, spacing = 4 ],
+    layout: SimpleLayout [ axis = x, spacing = 4, align = { app.phone ? "center" : "start" } ],
     cap: Text [ fontSize = 11.5, textColor = { provided("theme").textMuted }, text = { t } ],
     x2: Control [ fill = null,
+        width = { app.phone ? 32 : contentWidth }, height = { app.phone ? 32 : contentHeight },
         accessibilityLabel = { "Remove " + classroot.t },
-        g: Text [ fontSize = 11, textColor = { provided("theme").textMuted }, text = "×" ],
+        g: Text [ x = { app.phone ? 12 : 0 }, y = { app.phone ? 8 : 0 }, fontSize = 11, textColor = { provided("theme").textMuted }, text = "×" ],
         press() { app.setDraftField("labels", (app.draft.value.it?.labels ?? []).filter((l) => l != classroot.t)) }
         ]
     ]
@@ -596,11 +609,11 @@ class EditorCard [
     col: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 12 ],
 
-        titleF: TextInput [ width = 100%, height = 36, fontSize = 16, fontWeight = semibold,
+        titleF: TextInput [ width = 100%, height = { app.phone ? 44 : 36 }, fontSize = 16, fontWeight = semibold,
             value <-> :it.title,
             placeholder = "Issue title" ],
 
-        facets: View [ width = 100%, height = 28,
+        facets: View [ width = 100%, height = { app.phone ? 44 : 28 },
             layout: SimpleLayout [ axis = x, spacing = 8 ],
             st: Facet [ field = "status", label = { app.issues.statusLabel(:it.status ?? "open") }, tint = { app.statusColor(:it.status ?? "open") } ],
             pr: Facet [ field = "priority", label = { :it.priority ?? "P2" }, tint = { app.prioColor(:it.priority ?? "P2") } ],
@@ -613,11 +626,11 @@ class EditorCard [
         labels: View [ width = 100%,
             layout: WrappingLayout [ spacing = 6 ],
             EditTag [ datapath = :it.labels[], t = :@ ],
-            add: Control [ height = 22, cornerRadius = 7, width = 26,
+            add: Control [ height = { app.phone ? 32 : 22 }, cornerRadius = 7, width = { app.phone ? 32 : 26 },
                 accessibilityLabel = "Add label",
                 fill = { hovered ? provided("theme").control : null },
                 stroke = { Stroke(1, provided("theme").line) },
-                t: Text [ x = 8, y = 3, fontSize = 12, textColor = { provided("theme").textMuted }, text = "+" ],
+                t: Text [ x = { app.phone ? 11 : 8 }, y = { app.phone ? 8 : 3 }, fontSize = 12, textColor = { provided("theme").textMuted }, text = "+" ],
                 menu = { app.addLabelMenu }
                 ]
             ],
@@ -632,21 +645,21 @@ class EditorCard [
 
         foot: View [ width = 100%, height = { app.footRowH },
             layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
-            save: Button [ width = 96, height = { app.footRowH }, label = { app.creating ? "Create" : "Save" }, primary = true,
+            save: Button [ width = { app.phone ? 88 : 96 }, height = { app.footRowH }, label = { app.creating ? "Create" : "Save" }, primary = true,
                 disabled = { !app.draftDirty },
                 onClick() { if (!disabled) app.commitDraft() }
                 ],
-            cancel: Button [ width = 84, height = { app.footRowH }, label = "Cancel",
+            cancel: Button [ width = { app.phone ? 96 : 84 }, height = { app.footRowH }, label = "Cancel",
                 onClick() { app.closeDetail() }
                 ],
-            meta: Text [ fontSize = 11, wrap = false, textColor = { provided("theme").textMuted }, visible = { !app.creating },
+            meta: Text [ fontSize = 11, wrap = false, textColor = { provided("theme").textMuted }, visible = { !app.creating && !app.phone },
                 text = { "Created " + trkDate(:it.created ?? 0) + " · Updated " + trkDate(:it.updated ?? 0) + " · " + (:it.comments ?? 0) + " comments" } ],
             sp: Spacer [ ],
 
             // the destructive action wears the same button as its neighbours and
             // says what it is in its ink and outline
 
-            del: Button [ width = 84, height = { app.footRowH }, visible = { !app.creating }, label = "Delete…",
+            del: Button [ width = { app.phone ? 108 : 84 }, height = { app.footRowH }, visible = { !app.creating }, label = "Delete…",
                 ink = { provided("theme").danger }, stroke = { Stroke(1, provided("theme").danger) },
                 onClick() { app.deleteSelection() }
                 ]
@@ -671,9 +684,10 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // ── the responsive facts ───────────────────────────────────────────────
 
     compact: boolean = { app.width < 640 },      // narrow windows drop the extras: the brand word, the scale control, chip counts and row labels
+    phone: boolean = { app.width < 520 },        // a phone: finger-sized controls, two-line rows, New issue at the thumb
 
     barH: number = 56,
-    footRowH: number = 32,        // the editor footer's one row height
+    footRowH: number = { app.phone ? 44 : 32 },   // the editor footer's one row height: a finger's on a phone
     railW: number = 300,
     railOn: boolean = { app.width >= 1100 },     // below this the rail yields to the list
 
@@ -1139,7 +1153,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
 
     // ── the bar — brand · search · scale · appearance ─────────────────────
 
-    bar: View [ width = 100%, height = { app.barH }, padding = [0, 14, 0, 24],
+    bar: View [ width = 100%, height = { app.barH }, padding = { app.phone ? [0, 8, 0, 16] : [0, 14, 0, 24] },
         fill = { provided("theme").surface }, stroke = { [null, null, Stroke(1, provided("theme").line), null] },
         layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
 
@@ -1158,8 +1172,8 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         // count keeps score. Its slot takes the room the bar has left; the field
         // fills it up to 380.
 
-        search: View [ height = 32, flexes = true,
-            omni: TextInput [ height = 32, width = { Math.min(380, Math.max(110, parent.width)) },
+        search: View [ height = { app.phone ? 44 : 32 }, flexes = true,
+            omni: TextInput [ height = { app.phone ? 44 : 32 }, width = { Math.min(380, Math.max(110, parent.width)) },
                 placeholder = { app.compact ? "Search" : "Search issues…   ⌘K" },
                 value = { app.query },
                 commit(t: string) { app.search(t) },
@@ -1189,6 +1203,9 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         // then `themeMode` stays "auto" and the OS decides
 
         appear: AppearanceSwitch [
+            // a finger's target on a phone: the switch takes its size from the theme
+
+            theme = { app.phone ? { ...provided("theme"), appearanceSwitchSize: 44 } : provided("theme") },
             dark = { app.darkUI },
             commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
             ]
@@ -1203,7 +1220,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // long assignee name or a wider locale moves the meeting point without
     // moving the window — and the flow measures it.
 
-    tools: View [ width = 100%, padding = [13, 24, 13, 24],
+    tools: View [ width = 100%, padding = { app.phone ? [10, 16, 10, 16] : [13, 24, 13, 24] },
         fill = { provided("theme").background }, stroke = { [null, null, Stroke(1, provided("theme").line), null] },
         layout: WrappingLayout [ justify = end, align = center, spacing = 16, rowSpacing = 12 ],
 
@@ -1212,7 +1229,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         // keeps every filter reachable by scrolling sideways (the phone
         // chip-row idiom) instead of spilling off-screen
 
-        chips: View [ height = 28, flexes = true,
+        chips: View [ height = { app.phone ? 44 : 28 }, flexes = true,
             scrolls = x, clip = true,
             layout: SimpleLayout [ axis = x, spacing = 8 ],
             byStatus: View [ datapath = { app.issues.byStatus.value }, padding = [0, 14, 0, 0],
@@ -1235,9 +1252,9 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         // the actions sit at the right end of their row: beside the filters,
         // or on a row of their own (the flow justifies it to the end)
 
-        acts: View [ height = 30,
+        acts: View [ height = { app.phone ? 44 : 30 },
             layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
-            groupCheck: Checkbox [ height = 24, size = 15, fontSize = 12.5,
+            groupCheck: Checkbox [ height = { app.phone ? 44 : 24 }, size = { app.phone ? 20 : 15 }, fontSize = 12.5,
                 label = "Grouped",
                 textColor = { provided("theme").textMuted },
                 checked = { app.groupBy == "status" },
@@ -1247,7 +1264,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                 layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
                 sortBtn: DropButton [ menu = { app.sortMenu },
                     label = { "Sort: " + app.sortOn.charAt(0).toUpperCase() + app.sortOn.slice(1) } ],
-                dirBtn: Control [ height = 28, width = 28, cornerRadius = 8, tooltipLabel = "Toggle sort direction",
+                dirBtn: Control [ height = { app.phone ? 44 : 28 }, width = { app.phone ? 44 : 28 }, cornerRadius = 8, tooltipLabel = "Toggle sort direction",
                     accessibilityLabel = { app.sortDir == "desc" ? "Sorted descending" : "Sorted ascending" },
                     fill = { hovered || pressed ? provided("theme").control : null },
                     t: ArrowIcon [ iconSize = 13, ink = { provided("theme").textMuted },
@@ -1256,7 +1273,10 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                     press() { app.toggleSortDir() }
                     ]
                 ],
-            newBtn: Button [ height = 30, fontSize = 12.5, primary = true, label = "New issue",
+
+            // on a phone, New issue is the round button at the thumb (newFab, below)
+
+            newBtn: Button [ visible = { !app.phone }, height = 30, fontSize = 12.5, primary = true, label = "New issue",
                 onClick() { app.newIssue() }
                 ]
             ]
@@ -1282,7 +1302,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             layout: SimpleLayout [ axis = y ],
 
             creator: View [ visible = { app.creating }, width = 100%, padding = [8, 24, 8, 24],
-                sheet: View [ width = 100%, height = 340, clip = true,
+                sheet: View [ width = 100%, height = { app.phone ? 360 : 340 }, clip = true,
                     fill = { provided("theme").surface }, cornerRadius = 10,
                     stroke = { Stroke(1, provided("theme").line) },
                     shadow = { Shadow(0, 4, 16, 0x00000018) },
@@ -1481,10 +1501,25 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         fill = { provided("theme").surface }, stroke = { [Stroke(1, provided("theme").line), null, null, null] },
         stats: Text [ y = center, fontSize = 11.5, wrap = false, textColor = { provided("theme").textMuted },
             text = { app.issues.total.toLocaleString() + " issues   ·   " + app.shownTotal.toLocaleString() + " shown" } ],
-        perf: Text [ y = center, fontSize = 10.5, wrap = false, visible = { app.ready && !app.railOn },
+        perf: Text [ y = center, fontSize = 10.5, wrap = false, visible = { app.ready && !app.railOn && !app.compact },
             x = end,
             textColor = { provided("theme").textMuted },
             text = { "load " + app.loadMs + " ms · ingest " + app.ingestMs + " ms" } ]
+        ],
+
+    // New issue on a phone: a round button at the thumb, over the list's lower
+    // right, where the toolbar's button would be out of reach. It stands down
+    // while an issue is being written or edited, as the toolbar's does not need to.
+
+    newFab: Control [ ignoreLayout = true, visible = { app.phone && app.ready && !app.editing },
+        width = 56, height = 56, cornerRadius = 28,
+        x = { parent.width - this.width - 20 },
+        y = { parent.height - this.height - app.foot.height - 20 },
+        accessibilityLabel = "New issue",
+        fill = { pressed ? provided("theme").accentPressed : provided("theme").accent },
+        shadow = { Shadow(0, 4, 12, 0x00000030) },
+        PlusIcon [ x = center, y = center, iconSize = 20, ink = { provided("theme").accentTextColor } ],
+        press() { app.newIssue() }
         ],
 
     // the undo toast: eight seconds to change your mind; a newer delete replaces it

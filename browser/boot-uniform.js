@@ -45,6 +45,7 @@ export { observe } from "../runtime/dist/host-api.js";
 // what the running program could read from RuntimeMetrics.report(), for the page's own script
 export { pageReport as runtimeMetrics } from "../runtime/dist/runtime-metrics.js";
 import { registerServiceWorker } from "./register-sw.js";
+import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { loadCompiler, ensureLibrary } from "./compiler-client.js";
 import { loadBuild, relativize } from "./prewarm-cache.js";
 import { prewarmedEntry } from "./prewarm-manifest.js";
@@ -268,7 +269,7 @@ async function serverCompile(mainUrl, source) {
 /**
  * @param cfg {{
  *   main: string,                  // page's .declare, relative to the page (e.g. "./calendar.declare")
- *   backend?: "DomBackend"|"CanvasBackend",
+ *   backend?: "DomBackend"|"CanvasBackend"|"GpuBackend",
  *   pageWeight?: number, sourceLines?: number,
  *   launcher?: boolean,            // entry page: a bare-path query launches that program (see launchTarget)
  *   program?: { program: object, deps?: any, source?: string },
@@ -295,10 +296,14 @@ export default async function boot(cfg) {
 
   const mainUrl = new URL(cfg.main, location.href);
   const mainId = mainUrl.href;
+  // a flag given a value it does not take (`?render=cavas`) is a mistake to show, not to run past
+  // on the default — the page would look right and be the wrong renderer
+  const badFlags = showingErrorPage ? null : invalidFlagValues(location.search);
+  if (badFlags !== null) return failed(badFlags, mainUrl.href);
   // The renderer the REQUEST names (`?render=`), if it names one; otherwise the
   // program's own default decides (its `defaultFlags [ render = … ]`, below) — known only once the
   // program is in hand, so a request that names none compiles and caches as such.
-  const props = cfg.backend === undefined ? {} : { render: cfg.backend === "CanvasBackend" ? "canvas" : "dom" };
+  const props = cfg.backend === undefined ? {} : { render: { CanvasBackend: "canvas", GpuBackend: "gpu" }[cfg.backend] ?? "dom" };
   const sVersion = perfStage("version");
   const build = await platformBuild();
   sVersion.end();
@@ -411,16 +416,21 @@ export default async function boot(cfg) {
     }
   }
 
+  // The renderer: the request's, else the program's own default, else the DOM.
+  const renderer = cfg.backend ?? { canvas: "CanvasBackend", gpu: "GpuBackend" }[programObj.flags?.render];
   // render=gpu: the program, resolved as above, runs in a worker drawing on WebGPU
-  // (gpu/). Loaded by address, so none of it is in this bundle; it is built on each machine
-  // (`node gpu/build.mjs`), so a tree may not have it. The error page itself runs in the DOM.
-  if (!showingErrorPage && new URLSearchParams(location.search).get("render") === "gpu") {
+  // (runtime/dist/gpu/). Loaded by address, so none of it is in this bundle. The error page
+  // itself runs in the DOM.
+  if (!showingErrorPage && renderer === "GpuBackend") {
     if (!("gpu" in navigator)) return failed("render=gpu draws with WebGPU, which this browser does not offer.", mainUrl.href);
     let shell;
-    try { shell = await import(new URL("../gpu/dist/shell.js", import.meta.url).href); }
-    catch { return failed("render=gpu is not built in this tree. Build it with `node gpu/build.mjs` (it needs Rust; see gpu/README.md), then reload.", mainUrl.href); }
+    try { shell = await import(new URL("../runtime/dist/gpu/shell.js", import.meta.url).href); }
+    catch (e) { return failed("render=gpu could not load its renderer:\n\n" + ((e && e.stack) || e), mainUrl.href); }
+    // the error page, if the program fails in its worker before it is up, runs in the DOM
+    currentCfg = { ...cfg, backend: undefined };
     return shell.bootGpu({ program: programObj, main: mainUrl.href, host: cfg.host, provides: cfg.provides, externalValue,
       onPost: cfg.onPost, onNavigate: cfg.onNavigate,
+      onError: (msg) => failed("boot failed — the program compiled but did not come up:\n\n" + msg, mainUrl.href),
       island: { prewarm: (u) => prewarmIsland(u, ROOT), serverCompile, compiler: () => loadCompiler().then(ensureLibrary) } });
   }
 
@@ -430,8 +440,8 @@ export default async function boot(cfg) {
   // compile for a live edit on the dev server (the server's, not the browser's
   // bundle), islands from the builds it ships, and the error PAGE — a program,
   // booted through this same entry — in place of the bare panel.
-  // The renderer: the request's, else the program's own default, else the DOM.
-  const backend = cfg.backend ?? (programObj.flags?.render === "canvas" ? "CanvasBackend" : undefined);
+  // (the error page always runs in the DOM)
+  const backend = renderer === "GpuBackend" ? undefined : renderer;
   currentCfg = { ...cfg, backend };
 
   let app;

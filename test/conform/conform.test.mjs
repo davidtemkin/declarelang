@@ -2,6 +2,8 @@
 // renderers, and the LANGUAGE's answers compared directly.
 //
 //   npm run test:conform            DOM + canvas (+ Mac, if a host is running)
+//   … --gpu (or CONFORM_GPU=1)       + render=gpu, the experimental GPU renderer: run at
+//                                   intervals, after a major runtime change, not per commit
 //
 // OPT-IN, never per-commit: the third column needs the native host launched with
 // DECLARE_CONTROL=1 and a window server. Without it the run says so and proves
@@ -34,7 +36,7 @@ import puppeteer from "puppeteer-core";
 import { test, summarize } from "../harness.mjs";
 import http from "node:http";
 import { createDeclareServer } from "../../server/create.mjs";
-import { browserDriver, macDriver, macRequested, macLive } from "./driver.mjs";
+import { browserDriver, gpuDriver, gpuRequested, macDriver, macRequested, macLive } from "./driver.mjs";
 import { hostBinary, APP_NAME, NO_HOST } from "../../mac-host/app.mjs";
 import { launchChrome } from "../../tools/internal/chrome.mjs";
 
@@ -60,6 +62,7 @@ const W = 1280, H = 800;
 
 // Requested, never inferred (driver.mjs macRequested).
 const MAC = macRequested();
+const GPU = gpuRequested();
 
 // The caller owns the http.Server (create.mjs's contract), so the conformance
 // run brings its own on a private port rather than assuming a dev server.
@@ -113,6 +116,13 @@ async function hosts(program) {
     await page.waitForFunction(() => globalThis.__declare !== undefined, { timeout: 30000 });
     await new Promise((r) => setTimeout(r, 1200));
     out.push(browserDriver(page, render));
+  }
+  if (GPU) {
+    const page = await browser.newPage();
+    await page.goto(`${url}?render=gpu`, { waitUntil: "networkidle2", timeout: 60000 });
+    await page.waitForFunction(() => globalThis.__declareGpu?.ready === true, { timeout: 30000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    out.push(gpuDriver(page));
   }
   if (MAC) {
     const mac = macDriver();

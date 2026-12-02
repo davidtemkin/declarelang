@@ -352,7 +352,8 @@ export function instantiate(input: Element | Program): View {
   const here = (globalThis as { __declareHostName?: string }).__declareHostName ?? "browser";
   for (const s of program.scripts) {
     if (s.hosts !== undefined && !s.hosts.includes(here)) {
-      throw new DeclareError(`this program has a script written for ${s.hosts.join(" or ")} (script [ host = ${s.hosts.length === 1 ? s.hosts[0] : `[${s.hosts.join(", ")}]`} ]) — it does not run on the ${here} host`, s.pos);
+      const where = here === "gpu" ? "render=gpu, which runs the program in a worker with no page to reach (run it with render=dom or render=canvas)" : `the ${here} host`;
+      throw new DeclareError(`this program has a script written for ${s.hosts.join(" or ")} (script [ host = ${s.hosts.length === 1 ? s.hosts[0] : `[${s.hosts.join(", ")}]`} ]) — it does not run on ${where}`, s.pos);
     }
   }
   const compiledBlocks = program.scripts.filter((s) => s.compiled === true);

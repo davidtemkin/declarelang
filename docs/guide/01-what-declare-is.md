@@ -241,9 +241,10 @@ so there is no motion library. And the outside world — a server, the clock, a 
 arrives as members of the tree ([`DataSource`](declare-docs:DataSource), `Time`), not as host globals called from
 code; a `{ }` body that names `fetch` or `setTimeout` is refused, with the member named.
 
-It also reaches past the browser tab. The same program renders as DOM elements, as
-pixels on a canvas, or in a native Mac application with no web view, held to the same
-picture by a conformance suite ([Renderers and hosts](declare-docs:guide:renderers)).
+It also reaches past the browser tab. The same program renders as DOM elements or as
+pixels on a canvas, held to the same picture and the same behavior by the test suites; and,
+experimentally, with WebGPU from a worker, or in a native Mac application that draws it with no
+browser ([Renderers and hosts](declare-docs:guide:renderers)).
 Whatever a host's own features ask for, the platform provides. In a browser, the
 renderer makes the tree a screen reader reads and the fields autofill fills, from the
 roles, names and purposes the program declares. The elements it makes are the
@@ -263,8 +264,9 @@ from first. [Writing with an LLM](declare-docs:guide:with-an-llm) is that workfl
 
 Declare is young, and this guide will not pretend otherwise. The first visit to a
 live-editing page downloads the compiler, so it is slower than a framework site's
-first load; production builds are precompiled and do not pay that cost. The canvas renderer
-does not yet carry what a screen reader reads; the default DOM renderer does. The
+first load; production builds are precompiled and do not pay that cost. The canvas renderer,
+the experimental GPU renderer and the Mac host do not yet carry what a screen reader reads;
+the default DOM renderer does. The
 library is small and growing, and there is no decade of answers online. What
 compensates is that the whole surface is small enough to know, and the compiler
 answers most of the questions a corpus would.
@@ -286,8 +288,8 @@ where that is taught.
 - **Continuity** is motion, time, and arrangements that move as one.
 - **Where it runs** covers renderers, hosts, and embedding.
 - **Shipping and working** covers packaging, working with an LLM, and a full reading
-  of the calendar app — <!--stat:calendar.code-->568<!--/stat--> lines of code, about
-  <!--stat:calendar.total-->985<!--/stat--> with its comments — which you will be able to read end to end.
+  of the calendar app — <!--stat:calendar.code-->570<!--/stat--> lines of code, about
+  <!--stat:calendar.total-->1,000<!--/stat--> with its comments — which you will be able to read end to end.
 - **The appendix** holds the formatting rules, a glossary, and
   [a phrasebook for readers coming from React, CSS, SwiftUI and others](declare-docs:guide:coming-from).
 

@@ -28,10 +28,11 @@ export const RUNTIME_METHODS = {
     Media: ["play"],
     Video: [],
     Audio: [],
-    // THE BOUNDARY lives on the base Island, which is not itself a schema
-    // (islands.md): the provides list going down, the exposed values coming up,
-    // and the verbs both ways — so they are listed on the concrete island.
-    DOMIsland: ["exposed", "post"],
+    // THE BOUNDARY lives on the base Island (islands.md): the provides list going
+    // down, the exposed values coming up, and the verbs both ways.
+    Island: ["exposed", "post"],
+    DOMIsland: [],
+    AppIsland: [],
     NativeText: ["select"],
     RichText: [],
     Markdown: [],
@@ -66,7 +67,9 @@ export const RUNTIME_FIELDS = {
     Image: ["bitmap", "loadSeq", "natural"],
     Media: ["el", "loadSeq"],
     Video: ["natural"],
-    DOMIsland: ["exposedValues", "handle", "tenantSink"],
+    Island: ["exposedValues", "handle", "tenantSink"],
+    DOMIsland: [],
+    AppIsland: [],
     NativeText: [],
     Layout: ["authorSized", "bases", "discarded", "extentRead", "lengths", "rearming", "reported", "stackReported", "stretching", "undo", "view"],
     TweenLayout: ["from", "placed", "to", "tween"],

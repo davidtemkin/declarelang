@@ -1,0 +1,16 @@
+// island-source — a DOMIsland whose `source` names its content (test/island-source.test.mjs):
+// a module mounted into the box on every renderer, the boundary crossing both ways, and a
+// page in a frame once `source` names one.
+
+App [ width = 600, height = 400, fill = #F4F6FA,
+    hue: number = 30,
+    src: string = "island-source-tenant.js#mount",
+    log: string = "",
+    island: DOMIsland [ x = 20, y = 20, width = 300, height = 200, fill = #FFFFFF,
+        source = { app.src },
+        provides = ["hue"],
+        hue: number = { app.hue },
+        onPost(m: IslandMessage) { app.log = app.log + m.topic + ";" }
+        ],
+    count: Text [ x = 20, y = 240, text = { "count=" + String(app.island.exposed("count", 0)) } ]
+    ]

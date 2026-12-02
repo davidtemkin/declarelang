@@ -27,6 +27,7 @@
 // one microtask drain instead of unwinding to a run loop and back per file.
 
 import AppKit
+import Compression
 import JavaScriptCore
 
 final class CompileService {
@@ -82,6 +83,116 @@ final class CompileService {
             let r = self.runCompile(url: url, source: source, originDir: originDir, distro: distro, since: t0)
             completion(r)
         }
+    }
+
+    // ── the Sizes tab ───────────────────────────────────────────────────────
+
+    /// The Sizes tab's report for a program, answered on the compile queue: what this cache
+    /// holds for it (compiled first when it holds nothing), weighed as declarec's report
+    /// weighs a production build on the web, in the same shape, so the Viewer reads it
+    /// unchanged. The program part and its files are the cached program, split by
+    /// declaration; the runtime part is the runtime this app carries for every program
+    /// (declare-mac-sizes.json, written when the app was built). "" when the program does
+    /// not compile.
+    func sizesReport(url: String, source: String, originDir: String, distro: String,
+                     completion: @escaping (String) -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            var program = self.cacheLookup(url: url, source: source, distro: distro)
+            if program == nil {
+                let r = self.runCompile(url: url, source: source, originDir: originDir, distro: distro, since: CFAbsoluteTimeGetCurrent())
+                if r.ok { program = r.program }
+            }
+            guard let program, let split = self.split(program, distro: distro) else { completion(""); return }
+            completion(Self.sizesJSON(name: (url as NSString).lastPathComponent, dir: originDir, program: program, pieces: split))
+        }
+    }
+
+    /// A compiled program in its pieces (the compiler bundle's sizePieces).
+    private func split(_ program: String, distro: String) -> [[String: Any]]? {
+        guard let c = context(for: distro),
+              let fn = c.objectForKeyedSubscript("__declareCompiler")?.objectForKeyedSubscript("sizePieces"), !fn.isUndefined,
+              let json = fn.call(withArguments: [program])?.toString(),
+              let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+              let pieces = o["pieces"] as? [[String: Any]] else { return nil }
+        return pieces
+    }
+
+    /// Bytes a gzip of these bytes takes: zlib's deflate (the Compression framework's
+    /// COMPRESSION_ZLIB is raw deflate) and gzip's 18 bytes of header and trailer.
+    static func gzipSize(_ bytes: [UInt8]) -> Int {
+        guard !bytes.isEmpty else { return 20 }
+        let cap = bytes.count + 4096
+        var out = [UInt8](repeating: 0, count: cap)
+        return compression_encode_buffer(&out, cap, bytes, bytes.count, nil, COMPRESSION_ZLIB) + 18
+    }
+
+    /// An included file as the web's report names it: relative to the program's own
+    /// directory (`../homepage/fonts.declare`); a library file keeps its library path.
+    private static func relative(_ file: String, to dir: String) -> String {
+        guard let f = URL(string: file), f.scheme != nil, let d = URL(string: dir) else { return file }
+        let a = d.standardized.pathComponents.filter { $0 != "/" }, b = f.standardized.pathComponents.filter { $0 != "/" }
+        var i = 0
+        while i < a.count, i < b.count - 1, a[i] == b[i] { i += 1 }
+        return (Array(repeating: "..", count: a.count - i) + b[i...]).joined(separator: "/")
+    }
+
+    private static func sizesJSON(name: String, dir: String, program: String, pieces: [[String: Any]]) -> String {
+        let part = { (raw: Int, gzip: Int) -> [String: Int] in ["raw": raw, "gzip": gzip] }
+        let programBytes = Array(program.utf8)
+        let programPart = part(programBytes.count, gzipSize(programBytes))
+        // each piece's share, as the web's report takes it: its raw bytes in proportion, and
+        // what the whole loses in gzip without it (pieces compress against each other)
+        let jsons = pieces.map { Array(($0["json"] as? String ?? "").utf8) }
+        let whole = gzipSize(jsons.flatMap { $0 })
+        let gzOf = jsons.indices.map { i -> Int in
+            var rest: [UInt8] = []
+            rest.reserveCapacity(jsons.reduce(0) { $0 + $1.count })
+            for (j, b) in jsons.enumerated() where j != i { rest.append(contentsOf: b) }
+            return Swift.max(0, whole - gzipSize(rest))
+        }
+        let rawSum = Swift.max(1, jsons.reduce(0) { $0 + $1.count }), gzSum = Swift.max(1, gzOf.reduce(0, +))
+        var order: [String] = []
+        var byFile: [String: [[String: Any]]] = [:]
+        for (i, p) in pieces.enumerated() {
+            let file = p["file"] as? String ?? ""
+            if byFile[file] == nil { order.append(file); byFile[file] = [] }
+            byFile[file]!.append(["kind": p["kind"] ?? "", "name": p["name"] ?? "",
+                                  "raw": Int((Double(jsons[i].count) * Double(programPart["raw"]!) / Double(rawSum)).rounded()),
+                                  "gzip": Int((Double(gzOf[i]) * Double(programPart["gzip"]!) / Double(gzSum)).rounded())])
+        }
+        let files: [[String: Any]] = order.map { f -> [String: Any] in
+            let mine = byFile[f]!.sorted { ($0["gzip"] as! Int) > ($1["gzip"] as! Int) }
+            // a library file comes in for a class the program names by its tag (the web's
+            // "auto", with what named it; the cache keeps the classes, not who named them)
+            let lib = f.hasPrefix("library/")
+            let largest = mine.first { ($0["kind"] as? String) == "class" }?["name"] as? String
+            var entry: [String: Any] = ["file": f.isEmpty ? name : relative(f, to: dir),
+                    "how": f.isEmpty ? "program" : lib ? (largest == nil ? "provided" : "auto") : "include",
+                    "raw": mine.reduce(0) { $0 + ($1["raw"] as! Int) }, "gzip": mine.reduce(0) { $0 + ($1["gzip"] as! Int) },
+                    "pieces": mine]
+            if lib, let largest { entry["name"] = largest }
+            return entry
+        }
+        // the runtime: the whole of it, in every program on the Mac
+        var runtime = part(0, 0)
+        var core: [[String: Any]] = []
+        if let u = Bridge.resource("declare-mac-sizes.json"), let d = try? Data(contentsOf: u),
+           let t = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            runtime = part(t["raw"] as? Int ?? 0, t["gzip"] as? Int ?? 0)
+            core = (t["core"] as? [[String: Any]] ?? []).map { ["label": $0["label"] ?? "", "raw": $0["raw"] ?? 0, "gzip": $0["gzip"] ?? 0] }
+        }
+        let report: [String: Any] = [
+            "program": name,
+            "settings": ["render": "mac", "kernel": "native", "accessibility": true],
+            "total": part(programPart["raw"]! + runtime["raw"]!, programPart["gzip"]! + runtime["gzip"]!),
+            "parts": ["program": programPart, "runtime": runtime, "kernel": part(0, 0), "page": part(0, 0)],
+            "files": files,
+            "runtimeParts": ["core": core, "included": [Any](), "excluded": [Any](), "standIns": ["count": 0, "raw": 0, "gzip": 0]],
+            "beside": [Any](),
+        ]
+        guard let out = try? JSONSerialization.data(withJSONObject: report) else { return "" }
+        return String(decoding: out, as: UTF8.self)
     }
 
     // ── the compile itself ──────────────────────────────────────────────────

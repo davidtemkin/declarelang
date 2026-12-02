@@ -1,70 +1,34 @@
-A foreign-content island: a leaf `View` that Declare **sizes and positions like any view**
-(it obeys constraints and layout), but whose *interior* is host-managed DOM — an `<iframe>`,
-a `<textarea>`, a `<video>`, a map widget. It is the **one sanctioned escape to raw DOM**,
-kept behind a named view so `{ }` bodies stay DOM-free. The DOM backend reflects `slot` as a
-`data-declare-slot` attribute; the host finds that box and mounts content into it, with Declare's
-width/height driving the tenant's size and no coordinate sync to maintain.
+Web content inside your program — a map widget, a video player, a code editor, a chart
+library, a page from another site. On the outside it is a view like any other: it has a box,
+sits in a layout, and moves, resizes and hides with constraints and springs. Its inside is
+web content that Declare does not draw or know about.
+
+`source` names the content: a page, or a module and the function in it that builds the
+content into the box.
 
 ```declare-fragment
-preview: DOMIsland [ width = { parent.width }, height = 300, slot = "run:demo" ]
+help: DOMIsland [ width = 480, height = 320, source = "https://example.com/help.html" ]
+player: DOMIsland [ width = 480, height = 320, source = "player.js#mountPlayer" ]
 ```
 
-**What crosses, and which way.** Each name says its direction. DOWN: the island lists
-names in `provides = ["volume"]`, and each resolves *at the island* the way `provided()`
-does — the island's own attribute of that name first (`volume: number = { app.masterVolume }`),
-then its ancestors' provisions. A Declare tenant reads one with
-`app.hostProvided("volume", 0)`. UP: the tenant lists names in its App's `exposes`, and the
-host reads them with `island.exposed("pos", 0)`. Each value has one owner — the tenant
-cannot write what the island provides, the host cannot write what the tenant exposes —
-and only data crosses (numbers, strings, booleans, arrays, plain objects): a class is
-an identity in one program's graph and cannot cross. A foreign (raw-JS) tenant reaches
-the same boundary through the element's one sanctioned handle, `el.__declareIsland` —
-`provides()`, `app.hostProvided(name)`, `watchProvided(name, cb)`, `expose(name, value)`,
-`post`, `onPost`.
+The boundary is an island's (`Island`): `provides` down, `exposed()` up, `post()` and
+`onPost` both ways. A module reaches it through one handle, the second argument its
+function is called with: `provides()`, `hostProvided(name)`, `watchProvided(name, cb)`,
+`expose(name, value)`, `post(topic, payload)` and `onPost(cb)`. A page is shown as it is;
+content that talks to the program is a module (one that frames a page, if that is what it
+shows).
 
-## provides
-The names this island offers DOWN to its tenant — `provides = ["dark", "base"]`. Each
-resolves at the island: its own attribute of that name if it has one, else the nearest
-ancestor provision (the same walk as `provided()`). A name not on the list is never
-offered, however the island is declared. `[]` (the default) offers nothing.
-
-## exposed()
-The host's read of a value the tenant EXPOSES — `island.exposed("docH", 0)`: a Declare
-tenant's `exposes` name, or foreign content's `expose(name, value)`. Reactive like any
-attribute read. The default types it: an absent value, or one of another kind (with a
-console warning), answers the default. With no default an absent value throws, naming it.
+## source
+What the island shows. A module — a `.js` or `.mjs` file, with the function to call after
+`#` (`"player.js#mountPlayer"`; `default` when none) — whose function is called once with
+the island's box and its handle: an empty element the size of the island, which follows the
+island wherever it goes. If the function returns a function, that is called when the content
+goes, because `source` changed or the island closed. Or a page, shown in a frame filling the
+box. A relative source is found beside the program, as an image's is. `""` (the default)
+shows nothing of the island's own.
 
 ## slot
-The host key — reflected onto the element as `data-declare-slot`, so the host can locate this box
-and mount foreign content into it. Set it to `""` to mount nothing (a closed island); flip it
-to show or swap the tenant reactively.
-
-## childName
-**Read-only.** The name a hosted child app reports up — the host's name-mirror writes it
-per child settle, so a hosting window can title itself by what it is showing (the viewer
-names its window by the open file). `""` until a child is up. It is the inbound twin of
-the child's own `appName`; the child changes it by changing *its* `appName`.
-
-## post()
-The bridge's verb, host → tenant: `post(topic, payload)` delivers to the tenant —
-`onHostMessage({ topic, payload })` on a Declare tenant's App, or a foreign tenant's
-`__declareIsland.onPost(cb)`. Data-shaped payloads. Dropped with a console note when no
-tenant is linked. Verbs are consumed once and never re-readable — "do this", never
-"this is so"; continuous state belongs on the provided/exposed facts.
-
-## onPost
-The verb's inbound half: the tenant's `post(topic, payload)` (a Declare tenant's
-`app.postToHost`, a foreign tenant's handle `.post`) lands here as `onPost(m: IslandMessage)`,
-with `m.topic` and `m.payload`. Declare it like any event handler.
-
-## onNavigate
-The hosted program asked to go somewhere — its `openURL(to)` or `openWindow(to)`, the
-links that leave it. Declare `onNavigate(n: IslandNavigation)` and the host decides what
-such a link means (a desktop opens the program in a window); without it, the page
-navigates. Declaring it is the claim, as for any input handler. `n.to` is the address
-made absolute; `n.program` the Declare program it names — its `.declare` path without
-the extension, a directory taken as its same-named program — or `""` when it names
-none; `n.location` the place after its `#`; `n.newWindow` whether it asked for a window
-of its own. The program inside changes nothing: it calls `openURL` as it would running
-alone. An `AppIsland` can open the named program at that place with its own `program`
-and `location`.
+The name a web page embedding your program finds this island's box by — the box carries it
+as `data-declare-slot` — to fill it with content of its own. Give an island a slot and no
+`source` when that page supplies what it shows; it stays empty wherever no page embeds the
+program. The box's handle is `box.__declareIsland`.

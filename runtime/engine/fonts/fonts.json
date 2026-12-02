@@ -1,0 +1,17 @@
+{
+  "about": "The faces render=gpu draws with (runtime/src/gpu/fonts.ts), committed beside this file with their licenses: each as published at its release tag (url), checked against its digest by test/gpu-engine.test.mjs.",
+  "fonts": [
+    { "file": "InterVariable.woff2", "url": "https://raw.githubusercontent.com/rsms/inter/v4.1/docs/font-files/InterVariable.woff2",
+      "sha256": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3" },
+    { "file": "InterVariable-Italic.woff2", "url": "https://raw.githubusercontent.com/rsms/inter/v4.1/docs/font-files/InterVariable-Italic.woff2",
+      "sha256": "e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a" },
+    { "file": "JetBrainsMonoVariable.ttf", "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/fonts/variable/JetBrainsMono%5Bwght%5D.ttf",
+      "sha256": "662a196d58f1183bf2d77428b6d5283fe3f45161ab021bea4036bc98e5cac016" },
+    { "file": "JetBrainsMonoVariable-Italic.ttf", "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/fonts/variable/JetBrainsMono-Italic%5Bwght%5D.ttf",
+      "sha256": "f115aaa12113718c02ce72864fe6823b87241bc23d3e44cf1220155f861063f2" },
+    { "file": "SourceSerif4Variable.woff2", "url": "https://raw.githubusercontent.com/adobe-fonts/source-serif/4.005R/WOFF2/VAR/SourceSerif4Variable-Roman.ttf.woff2",
+      "sha256": "940a76eda1388de39d38c8e7a79bf6ea058a387faee0a9f33c8d25c6ba05e1be" },
+    { "file": "SourceSerif4Variable-Italic.woff2", "url": "https://raw.githubusercontent.com/adobe-fonts/source-serif/4.005R/WOFF2/VAR/SourceSerif4Variable-Italic.ttf.woff2",
+      "sha256": "9d28b5749a1ad096a295cb607c521bd1af4cd9979b6f37332daf70143149fb44" }
+  ]
+}

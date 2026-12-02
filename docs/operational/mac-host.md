@@ -1,9 +1,9 @@
 # The Mac host
 
 A native macOS application that runs Declare programs — the same language, the same
-standard library, the same compiler. It is a third *renderer* (AppKit layers instead of
-DOM nodes or a canvas), not a different platform: nothing in a program knows which one it
-is running on, and `npm run test:conform` holds all three to the same answers.
+standard library, the same compiler. It is an experimental *renderer* (Core Animation layers
+instead of DOM nodes or a canvas), not a different platform: nothing in a program knows which
+one it is running on, and `npm run test:conform -- --mac` holds it to the browser renderers' answers.
 
 **It is not bundled with this repo.** There is no `.app` in the tree and none is
 committed — the Swift sources are tracked, the built application is a per-machine

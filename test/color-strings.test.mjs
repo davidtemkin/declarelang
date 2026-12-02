@@ -75,10 +75,13 @@ await test("a color name that arrives at run time is read; text that is no color
 });
 
 await test("the runtime's built-in color attributes are exactly the schemas' color and fill attributes", async () => {
-  const { SCHEMAS } = await import("../runtime/dist/schema.js");
+  const { SCHEMAS, ABSTRACT_SCHEMAS } = await import("../runtime/dist/schema.js");
   const { BUILTIN_COLOR_ATTRS } = await import("../runtime/dist/attributes.js");
   const want = new Set();
-  for (const sc of Object.values(SCHEMAS)) for (const [n, t] of Object.entries(sc.attrs)) if (t.kind === "color" || t.kind === "fill") want.add(n);
+  // an abstract base's own attributes are its members' alone: RichText's heading, link
+  // and code colors belong to rich text, not to every class
+  for (const sc of Object.values(SCHEMAS)) if (!ABSTRACT_SCHEMAS.has(sc.name))
+    for (const [n, t] of Object.entries(sc.attrs)) if (t.kind === "color" || t.kind === "fill") want.add(n);
   assert.deepEqual([...BUILTIN_COLOR_ATTRS].sort(), [...want].sort());
 });
 

@@ -163,6 +163,7 @@ const SUITE = [
   "test/verify-requests.test.mjs",  // an assert script checks what the program sent
   "test/chrome-cleanup.test.mjs",   // a Chrome the tools start leaves no profile and no process behind
   "test/boot-bundle.test.mjs",      // the boot bundle carries no compiler; no web host imports the runtime barrel
+  "test/gpu-engine.test.mjs",       // the committed render=gpu engine is the one gpu/engine builds
   "test/package.test.mjs",          // a production package is a self-contained folder: what ship [ ] names rides in it
   "test/forms.test.mjs",            // a form gathers its fields, judges them on submit, lays a service's refusal back
   "test/typed-fields.test.mjs",     // a combobox picks what was typed; Return under enterMoves walks the fields

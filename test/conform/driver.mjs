@@ -6,6 +6,7 @@
 // DOM, a compositor — is plumbing the conformance question does not care about.
 //
 //   drive(step)   ["click", x, y] ["move", x, y] ["scroll", x, y, dy, dx]
+//                 ["down", x, y] ["up", x, y] ["drag", x1, y1, x2, y2, steps?]
 //                 ["wait", seconds]
 //   ask(expr)     any `__declare` expression, evaluated in the program's own
 //                 context, returning plain JSON
@@ -37,6 +38,8 @@ import { hostWindows } from "../../mac-host/win.mjs";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+/** Seconds a Mac wheel tick's glide takes to arrive, with a frame or two to spare. */
+const WHEEL_GLIDE = 0.2;
 
 /** Modifier spellings: the control channel's vocabulary (Control.swift) mapped
  *  to the browser's. One `["key", "Tab", "shift"]` step, two transports. */
@@ -58,6 +61,16 @@ export function browserDriver(page, label) {
       const [verb, ...a] = step;
       if (verb === "wait") return sleep(a[0]);
       if (verb === "move") return page.mouse.move(a[0], a[1]);
+      if (verb === "down") { await page.mouse.move(a[0], a[1]); return page.mouse.down(); }
+      if (verb === "up") { await page.mouse.move(a[0], a[1]); return page.mouse.up(); }
+      if (verb === "drag") {
+        const [x1, y1, x2, y2, steps = 5] = a;
+        await page.mouse.move(x1, y1);
+        await page.mouse.down();
+        for (let i = 1; i <= steps; i++) await page.mouse.move(x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps);
+        await page.mouse.up();
+        return sleep(0.25);
+      }
       if (verb === "click") {
         await page.mouse.move(a[0], a[1]);
         await sleep(0.05);
@@ -142,10 +155,22 @@ export function macDriver({ inPath = CTL_IN, outPath = CTL_OUT } = {}) {
       const [verb, ...a] = step;
       if (verb === "wait") return sleep(a[0]);
       if (verb === "move") return void (await ctl(`move ${a[0]} ${a[1]}`));
+      if (verb === "down") return void (await ctl(`down ${a[0]} ${a[1]}`));
+      if (verb === "up") return void (await ctl(`up ${a[0]} ${a[1]}`));
+      if (verb === "drag") {
+        const [x1, y1, x2, y2, steps = 5] = a;
+        await ctl(`move ${x1} ${y1}`);
+        await ctl(`down ${x1} ${y1}`);
+        for (let i = 1; i <= steps; i++) await ctl(`move ${x1 + ((x2 - x1) * i) / steps} ${y1 + ((y2 - y1) * i) / steps}`);
+        await ctl(`up ${x2} ${y2}`);
+        return sleep(0.25);
+      }
       if (verb === "click") return void (await ctl(`click ${a[0]} ${a[1]}`));
-      if (verb === "scroll") return void (await ctl(`scroll ${a[0]} ${a[1]} ${a[2] ?? 0} ${a[3] ?? 0} ${a[4] ? 1 : 0}`));
+      // a wheel tick glides on the Mac host, as a mouse wheel's does in a browser
+      // (LayerTree.wheelGlide, 150 ms): what a step moves is read once it has arrived
+      if (verb === "scroll") { await ctl(`scroll ${a[0]} ${a[1]} ${a[2] ?? 0} ${a[3] ?? 0} ${a[4] ? 1 : 0}`); return sleep(WHEEL_GLIDE); }
       if (verb === "key") return void (await ctl(`key ${a.join(" ")}`));
-      if (verb === "flick") { for (let i = 0; i < 30; i++) await ctl(`scroll ${a[0]} ${a[1]} ${a[2] * 60} 0 0`); return; }
+      if (verb === "flick") { for (let i = 0; i < 30; i++) await ctl(`scroll ${a[0]} ${a[1]} ${a[2] * 60} 0 0`); return sleep(WHEEL_GLIDE); }
       if (verb === "resize") return void (await ctl(`resize ${a[0]} ${a[1]}`));
       throw new Error(`conform: unknown step ${verb}`);
     },
@@ -207,6 +232,53 @@ export function macDriver({ inPath = CTL_IN, outPath = CTL_OUT } = {}) {
  *
  *  Asked for but not there is an ERROR, not a skip: a run that was told to
  *  prove three renderers must never quietly prove two. */
+/** The GPU renderer (`?render=gpu`, experimental): a browser page like the DOM's and the
+ *  canvas's, whose program runs in a worker — so its questions are answered there
+ *  (`__declareGpu.ask`, the same expression string), not in the page. */
+export function gpuDriver(page) {
+  const d = browserDriver(page, "gpu");
+  d.ask = (expr) => page.evaluate((e) => globalThis.__declareGpu.ask(e), expr);
+  return d;
+}
+
+/** Was the GPU renderer asked for? Requested, never inferred: it is experimental, and run at
+ *  intervals — after a major runtime change — not per commit. */
+export function gpuRequested() {
+  return process.argv.includes("--gpu") || process.env.CONFORM_GPU === "1";
+}
+
+/** Wait for a program to come to rest, on any host: no finite motion in flight (the bridge's
+ *  `clock.settling`, asked where the program runs), then a beat for the frame and any fetch it
+ *  started. settle.mjs's `settled(page)` also watches a page's requests; a worker's and the
+ *  Mac host's are not the page's, so this asks the program instead. */
+export async function settledOn(d, { timeout = 15000, beat = 0.3 } = {}) {
+  const t0 = Date.now();
+  let calm = 0;
+  while (Date.now() - t0 < timeout) {
+    const moving = await d.ask("globalThis.__declare?.clock?.settling === true").catch(() => false);
+    calm = moving ? 0 : calm + 1;
+    if (calm >= 3) break;
+    await sleep(0.05);
+  }
+  await sleep(beat);
+}
+
+/** Poll a question, asked where the program runs, until it answers true. */
+export async function until(d, expr, what, timeout = 30000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    if (await d.ask(expr).catch(() => false) === true) return;
+    await sleep(0.1);
+  }
+  throw new Error(`${d.label}: timed out waiting for ${what}`);
+}
+
+/** The hosts a behavioural suite runs on: DOM and canvas always; GPU and the Mac when asked
+ *  (`--gpu`, `--mac`), never inferred. */
+export function requestedRenders() {
+  return ["dom", "canvas", ...(gpuRequested() ? ["gpu"] : []), ...(macRequested() ? ["mac"] : [])];
+}
+
 export function macRequested() {
   return process.argv.includes("--mac") || process.env.CONFORM_MAC === "1";
 }

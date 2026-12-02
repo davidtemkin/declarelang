@@ -263,7 +263,9 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
   }
 
   // ── the VIEWER (reader / source / edit) ────────────────────────────────────
-  async function serveSource(res, absPath, relPath, rt, backendClass) {
+  /** `flags`: the build flags the request named (`render=canvas`), which the Viewer's Sizes
+   *  tab asks its `?sizes` with, so it weighs the build the page was opened for. */
+  async function serveSource(res, absPath, relPath, rt, backendClass, flags = "") {
     let source;
     try { source = readFileSync(absPath, "utf8"); }
     catch { return send(res, 404, "not found: " + relPath, "text/plain"); }
@@ -276,7 +278,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
     if (rt === REQ.SEGMENTS)
       return send(res, 200, JSON.stringify({ path: relPath, segments, metrics, defs }), "application/json");
     const mode = viewerTab(rt);
-    return send(res, 200, withServerMarker(await sourcePage(relPath, segments, source, metrics, defs, backendClass, mode)));
+    return send(res, 200, withServerMarker(await sourcePage(relPath, segments, source, metrics, defs, backendClass, mode, flags)));
   }
 
 
@@ -291,7 +293,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
     } catch { return {}; }
   }
 
-  async function sourcePage(relPath, segments, rawSource, metrics, defs, backendClass, mode = "") {
+  async function sourcePage(relPath, segments, rawSource, metrics, defs, backendClass, mode = "", flags = "") {
     // the PROGRAM form — the page instantiates it with no parser of its own
     const r = await toolchain.compileProgram(readFileSync(path.join(VIEWER_DIR, "viewer.declare"), "utf8"), { originDir: VIEWER_DIR });
     if (r.program === null) {
@@ -310,7 +312,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
       // the child's render outright and leave the edit pane blank
       assetBase: "/" + relPath.replace(/^\/+/, "").replace(/[^/]*$/, ""),
       seeds: { __source__: JSON.stringify(segments), __raw__: rawSource, __path__: relPath,
-        __metrics__: JSON.stringify(metrics), __defs__: JSON.stringify(defs),
+        __metrics__: JSON.stringify(metrics), __defs__: JSON.stringify(defs), __flags__: flags,
         // the class library's tag → file manifest, with the URL the files are
         // served at, so the viewer can link a bare `Button [` to button.declare
         __library__: JSON.stringify({ base: platURL("library/"), manifest: libraryManifest() }) },
@@ -744,7 +746,8 @@ bootHost(cfg);
         const real = hit && existsSync(hit.abs) && statSync(hit.abs).isFile();
         if (real) {
           if (rt === REQ.READER || rt === REQ.SOURCE || rt === REQ.EDIT || rt === REQ.SIZES_TAB || rt === REQ.SEGMENTS) {
-            serveSource(res, hit.abs, hit.rel, rt, "DomBackend")
+            serveSource(res, hit.abs, hit.rel, rt, "DomBackend",
+              FLAG_NAMES.filter((n) => params.has(n)).map((n) => `${n}=${encodeURIComponent(params.get(n))}`).join("&"))
               .catch((e) => { if (!res.headersSent) send(res, 500, String((e && e.stack) || e), "text/plain"); });
             return;
           }

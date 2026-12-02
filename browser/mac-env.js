@@ -22,6 +22,8 @@
   // ── console + clocks ──────────────────────────────────────────────────────
   const fmt = (args) => args.map((a) => {
     if (typeof a === "string") return a;
+    // an Error's fields are not its own enumerable ones: JSON gives "{}"; its stack says where
+    if (a instanceof Error) return a.stack ? `${a.name}: ${a.message}\n${a.stack}` : String(a);
     try { return JSON.stringify(a); } catch { return String(a); }
   }).join(" ");
   g.console = {

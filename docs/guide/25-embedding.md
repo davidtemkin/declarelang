@@ -4,17 +4,17 @@
 # Embedding
 
 Real work has borders: a product page that wants one live Declare widget in the middle of
-ordinary HTML; a Declare app that needs a box of foreign DOM — a video, a map,
+ordinary HTML; a Declare app that needs web content inside it — a video player, a map,
 your existing React widget; an app that wants a *whole other Declare app*
 running inside it. Three directions, one principle each time: **the boundary
 is a box**. Declare sizes and positions the box like any view; whatever is
 inside keeps its own model, and neither side reaches across.
 
-Two of the three need a browser: a page hosting an app, and an app hosting
-foreign DOM, each want a document to put an element in — on the canvas renderer a
-foreign island is realized as an overlay above the sealed surface, and the
-native Mac host embeds no web engine at all. An app inside an app needs no
-element, and runs on every renderer.
+A box whose inside belongs to someone else is an **island**. There are two kinds:
+[`DOMIsland`](declare-docs:DOMIsland) holds web content, and
+[`AppIsland`](declare-docs:AppIsland) holds another Declare program. Both cross the
+same boundary ([`Island`](declare-docs:Island)): values offered down, values exposed
+up, and messages both ways.
 
 One boundary this chapter does *not* own: bringing foreign **code** into a
 program, rather than a foreign **rendering** into a box. A JS/TS library —
@@ -141,13 +141,89 @@ mounts, the dev server, production builds — see
 [Embedding Declare in a project](declare-docs:operational:embedding); that
 page is the project-level half of this story.
 
-## Your page inside a Declare app
+## Web content inside a Declare app
 
-The opposite direction is [`DOMIsland`](declare-docs:DOMIsland): a leaf view whose **box Declare owns
-and whose interior it refuses to know about**. It is the one sanctioned
-escape to raw DOM, kept behind a named view so `{ }` bodies stay DOM-free —
-the island renders as an element carrying `data-declare-slot`, and the page
-that booted the app mounts whatever it wants into that element.
+Some things are already built for the web: a map widget, a video player, a code
+editor, a chart library, a page from another site. [`DOMIsland`](declare-docs:DOMIsland)
+brings one into your program. On the outside it is a view like any other: it has a
+box, sits in a layout, and moves, resizes and hides with constraints and springs. Its
+inside is web content that Declare does not draw or know about. Your program owns the
+box; the content owns what is in it.
+
+[`source`](declare-docs:DOMIsland.source) names the content. It can be a page:
+
+```declare-fragment
+App [ fill = #F4F5F7,
+    help: DOMIsland [ x = 20, y = 20, width = 480, height = 320,
+        source = "https://example.com/help.html" ]
+    ]
+```
+
+or a JavaScript module and the function in it that builds the content, after `#`:
+
+```declare-fragment
+App [ fill = #F4F5F7,
+    player: DOMIsland [ x = 20, y = 20, width = 480, height = 320,
+        source = "player.js#mountPlayer" ]
+    ]
+```
+
+```js
+// player.js, beside the program
+export function mountPlayer(box) {
+  const video = document.createElement("video");
+  video.src = "intro.mp4";
+  video.style.cssText = "width: 100%; height: 100%";
+  box.append(video);
+}
+```
+
+A relative `source` is found beside the program, as an image's is. The function is
+called once, with the island's **box**: an empty element the size of the island, which
+follows the island wherever it goes — fill it, and size what you put there to it. If
+the function returns a function, that one is called when the content goes away,
+because `source` changed or the island closed. Change `source` and the island shows the
+new content.
+
+### Values in, values out
+
+The island is a boundary, and only plain data crosses it, each value in one direction:
+the island lists names in `provides` and the content can read and watch them; the
+content exposes values and the program reads them with `island.exposed(name, default)`;
+and one-off messages go both ways (`island.post(topic, payload)` down, `onPost` up).
+
+```declare-fragment
+App [
+    volume: number = 0.8,
+    player: DOMIsland [ width = 480, height = 320, source = "player.js#mountPlayer",
+        provides = ["volume"],
+        volume: number = { app.volume },
+        onPost(m: IslandMessage) { if (m.topic == "ended") app.next() }
+        ],
+    Text [ text = { "at " + String(app.player.exposed("time", 0)) + "s" } ]
+    ]
+```
+
+```js
+export function mountPlayer(box, island) {
+  const video = document.createElement("video");
+  box.append(video);
+  island.watchProvided("volume", (v) => { video.volume = v; });
+  video.ontimeupdate = () => island.expose("time", Math.round(video.currentTime));
+  video.onended = () => island.post("ended");
+}
+```
+
+The second argument, `island`, is the content's side of the boundary, and the only
+thing it may reach. A page named by `source` is shown as it is; content that talks to
+the program is a module — one that frames a page, if a page is what it shows.
+
+### When a page embeds your program
+
+A program can itself run inside a web page ([A Declare app inside your page](declare-docs:guide:embedding@a-declare-app-inside-your-page),
+above), and that page can fill an island instead of the island naming its content.
+Give the island a [`slot`](declare-docs:DOMIsland.slot) and no `source`; the page
+finds the box by its slot and fills it:
 
 ```declare
 App [ fill = #F4F5F7,
@@ -166,20 +242,16 @@ App [ fill = #F4F5F7,
 </script>
 ```
 
-The division of labor is strict and useful: constraints and layout drive the
-box — the island resizes, hides, and moves like any view — while the tenant
-manages its own interior with no coordinate sync. Set `slot = ""` and the
-island is closed; flip it reactively to swap tenants. (The empty box above
-renders as just that — a styled, empty frame — which is the honest preview of
-an island whose page hasn't mounted anything.)
+An island with a slot and no `source` shows only what the page puts there, so it stays empty wherever
+no page embeds the program — as the box above does, here, where nothing fills it.
 
-**Foreign tenants reach the same boundary.** A raw-JS tenant in a `DOMIsland`
-reaches it through the island element's one sanctioned handle, an
-[`IslandHandle`](declare-docs:IslandHandle), whose verbs keep the island's own names
+**The handle, whoever fills the box.** The content's side of the boundary is an
+[`IslandHandle`](declare-docs:IslandHandle) — a module's second argument, and, for a
+page filling a slot, `box.__declareIsland` — whose verbs keep the island's own names
 (`post`, `onPost`):
 
 ```js
-const h = box.__declareIsland;         // the island's element, after mount
+const h = box.__declareIsland;         // or the module's second argument
 h.provides();                          // ["volume"] — what the host provides here
 h.hostProvided("volume");              // read it now
 h.watchProvided("volume", v => audio.volume = v);   // now, then on every change
@@ -191,15 +263,15 @@ h.onPost(m => { … });                  // ← the island's post()
 Three handles are sanctioned, and only three: `el.__declareTenant` (the page's handle
 on the app it booted into this element, which `boot()` also returns), `el.__declareIsland` (the foreign
 tenant's handle, above), and `__childApp` on an island's element — or, on
-canvas, its view — (the Declare tenant an island mounted). Everything else a
+canvas and the Mac host, its view — (the Declare tenant an island mounted). Everything else a
 backend or host plants is internal and may vanish without notice. None of
 them is a global: a page's own scripts share no names with Declare.
 
 ## A Declare app inside a Declare app
 
-[`AppIsland`](declare-docs:AppIsland) (standard library) composes the island into the strongest form:
-the tenant is a **whole Declare program**, named by URL, with its own
-reactive graph, input router, and stage — sized to the box like any view.
+[`AppIsland`](declare-docs:AppIsland) is the other kind of island: its tenant is a
+**whole Declare program**, named by its path, with its own reactive graph, input
+router, and stage — sized to the box like any view.
 
 ```declare-fragment
 App [ fill = #F4F5F7,
@@ -252,7 +324,7 @@ produce is a reported error at run time, naming the fix — never a blank box.
 Here is the boundary rule in code, from both sides of an `AppIsland`.
 
 **Down, from host to tenant.** The island lists the names it offers in
-[`provides`](declare-docs:DOMIsland.provides), and each resolves *at the island* the way `provided()` does: the
+[`provides`](declare-docs:Island.provides), and each resolves *at the island* the way `provided()` does: the
 island's own attribute of that name first, then whatever its ancestors
 provide. The tenant reads one with `app.hostProvided(name, default)`.
 
@@ -337,7 +409,7 @@ too, and a constraint would claim a value two sides move.
 **Where it wants to go.** A program's [`openURL(to)`](declare-docs:App.method.openURL)
 and [`openWindow(to)`](declare-docs:App.method.openWindow) are its links leaving it.
 Inside an island they come to the island first, as
-[`onNavigate`](declare-docs:DOMIsland.event.navigate), and the host decides what a
+[`onNavigate`](declare-docs:AppIsland.event.navigate), and the host decides what a
 link means; declaring the handler is the claim, and without one the page navigates.
 The tenant writes nothing different — it calls `openURL` as it would running alone.
 
@@ -372,11 +444,11 @@ page's own Back.
 
 An island's interior is not Declare's to ship — that is the whole point of the
 boundary, and it has a consequence worth stating outright: **a heavy foreign
-dependency never has to enter your artifact at all.** Mount a small loader in
-the slot, provide what the app knows, and let the loader act on it.
+dependency never has to enter your artifact at all.** Name a small loader module
+as the island's `source`, provide what the app knows, and let the loader act on it.
 
 ```declare-fragment
-signin: DOMIsland [ slot = "auth", width = 320, height = 420,
+signin: DOMIsland [ source = "auth-loader.js#mount", width = 320, height = 420,
     provides = ["wanted"],
     wanted: boolean = { app.destinationOf(app.location) == "signin" },
     onPost(m: IslandMessage) { app.signedIn = true }
@@ -384,15 +456,17 @@ signin: DOMIsland [ slot = "auth", width = 320, height = 420,
 ```
 
 ```js
-const h = box.__declareIsland;
-let started = false;
-h.watchProvided("wanted", async (want) => {              // the constraint IS the cue
-  if (!want || started) return;
-  started = true;
-  const sdk = await import("https://cdn.example/auth.js");   // fetched now, not at boot
-  sdk.mount(box, { onToken: (t) => h.post("token", t) });
-  h.expose("ready", true);
-});
+// auth-loader.js, beside the program
+export function mount(box, h) {
+  let started = false;
+  h.watchProvided("wanted", async (want) => {            // the constraint IS the cue
+    if (!want || started) return;
+    started = true;
+    const sdk = await import("https://cdn.example/auth.js");   // fetched now, not at boot
+    sdk.mount(box, { onToken: (t) => h.post("token", t) });
+    h.expose("ready", true);
+  });
+}
 ```
 
 Nothing in the Declare program names the SDK, so nothing in the build can

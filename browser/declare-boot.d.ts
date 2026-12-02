@@ -36,9 +36,9 @@ export interface BootOptions {
   /** The program's starting location — what its `app.location` reads before anything
    *  moves it. A whole-page app takes the URL's fragment first. */
   location?: string;
-  /** The renderer, when the page chooses: `"DomBackend"` or `"CanvasBackend"`.
-   *  Otherwise the address's `?render=` decides, then the program's own default. */
-  backend?: "DomBackend" | "CanvasBackend";
+  /** The renderer, when the page chooses: `"DomBackend"`, `"CanvasBackend"`, or (experimental)
+   *  `"GpuBackend"`. Otherwise the address's `?render=` decides, then the program's own default. */
+  backend?: "DomBackend" | "CanvasBackend" | "GpuBackend";
 }
 
 /** The page's handle on a program it booted: what `boot()` resolves to, and what the
@@ -62,9 +62,10 @@ export interface Tenant {
   exposed<T>(name: string, dflt?: T): T;
 }
 
-/** The handle foreign content inside a `DOMIsland` uses to reach the program around
- *  it — the island element's `el.__declareIsland`, there once the island has mounted.
- *  It reaches what a Declare tenant reaches; its verbs keep the island's own names. */
+/** The handle web content inside a `DOMIsland` uses to reach the program around it —
+ *  the second argument the function a `source` module names is called with, or, for a
+ *  page filling the island by its `slot`, the box's `el.__declareIsland`. It reaches
+ *  what a Declare tenant reaches; its verbs keep the island's own names. */
 export interface IslandHandle {
   /** The names the island offers down, from its `provides` list. */
   provides(): string[];

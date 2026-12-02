@@ -976,15 +976,20 @@ impl Host {
         m
     }
 
-    /// Children in paint order: a scroller's pinned children (ignoreScroll) sit over the
-    /// content that scrolls under them, as on the Mac host.
+    /// Children in paint order, as on the Mac host (LayerTree.swift): a scroller's pinned
+    /// children (ignoreScroll) declared before its first scrolling child stay under the
+    /// content (a backdrop — a sky, a tint); those declared after it sit over the content
+    /// that scrolls under them. The content keeps its own order.
     pub(crate) fn stacked(&self, id: u32) -> Vec<u32> { self.order(id).into_owned() }
     /// The same, lent when it is the children's own order (no pinned child to move up).
     pub(crate) fn order(&self, id: u32) -> std::borrow::Cow<'_, [u32]> {
         let n = self.nd(id);
-        if !(n.scrolls || n.scrolls_x) || !n.children.iter().any(|k| self.nd(*k).ignore_scroll) { return std::borrow::Cow::Borrowed(&n.children); }
-        let mut v: Vec<u32> = n.children.iter().copied().filter(|k| !self.nd(*k).ignore_scroll).collect();
-        v.extend(n.children.iter().copied().filter(|k| self.nd(*k).ignore_scroll));
+        if !(n.scrolls || n.scrolls_x) { return std::borrow::Cow::Borrowed(&n.children); }
+        let first = n.children.iter().position(|k| !self.nd(*k).ignore_scroll).unwrap_or(n.children.len());
+        if !n.children[first..].iter().any(|k| self.nd(*k).ignore_scroll) { return std::borrow::Cow::Borrowed(&n.children); }
+        let mut v: Vec<u32> = n.children[..first].to_vec();
+        v.extend(n.children[first..].iter().copied().filter(|k| !self.nd(*k).ignore_scroll));
+        v.extend(n.children[first..].iter().copied().filter(|k| self.nd(*k).ignore_scroll));
         std::borrow::Cow::Owned(v)
     }
     /// A scroller clips its children to its box, as a box clip does (the root clips to the window anyway).

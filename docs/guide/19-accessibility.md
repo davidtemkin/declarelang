@@ -212,9 +212,10 @@ fields that say their `purpose` (an email and a password), in a `Form` that send
 
 All of this is realized on the DOM renderer, the default: the browser's accessibility tree
 is what this chapter describes, and VoiceOver, NVDA and the rest read it. The canvas
-renderer draws one opaque element, and does not yet carry the tree; ship the DOM renderer
-where accessibility matters, which costs nothing, since the same program runs on both. The
-Mac host's text fields are the platform's own; the rest of its tree is still to come.
+renderer and the experimental GPU renderer each draw one opaque element, and do not yet
+carry the tree; ship the DOM renderer where accessibility matters, which costs nothing,
+since the same program runs on all of them. The Mac host's text fields are the platform's
+own; the rest of its tree is still to come.
 
 A program with nothing to say to a screen reader — an arcade game — can leave the layer
 out of its build with `accessibility = false` in its `defaultFlags`.

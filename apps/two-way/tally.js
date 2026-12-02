@@ -1,7 +1,7 @@
 // tally.js — a FOREIGN web app: no Declare anywhere in this file. It is
 // mounted (by index.html) into the crossings app's `tally` island, and talks
 // to its Declare host exclusively through the island element's one sanctioned
-// handle, `box.__declareIsland` (guide ch. 18):
+// handle, `box.__declareIsland` (the guide's Embedding chapter):
 //
 //   h.provides()              discovery — the names the host provides here
 //   h.hostProvided(name)      read a provided value now

@@ -90,6 +90,7 @@ export declare function buildProgram(program: Program, opts?: {
         height: number;
     };
     assetBase?: string | null;
+    dataBase?: string | null;
 }): App;
 /** What renderProgramAsync takes beside the program: the program's own
  *  directory for its relative bitmaps and faces (`assetBase`), the host's

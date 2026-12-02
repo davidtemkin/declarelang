@@ -104,6 +104,8 @@ const BAKE = [
   // the runtime with the Mac backend, and the one compiler wrapped for JavaScriptCore
   { from: "mac-host/.build/bundles/declare-mac.js", to: "Contents/Resources/declare-mac.js",
     inputs: bundleInputs("mac-host/.build/bundles/declare-mac.js") },
+  { from: "mac-host/.build/bundles/declare-mac-sizes.json", to: "Contents/Resources/declare-mac-sizes.json",
+    inputs: bundleInputs("mac-host/.build/bundles/declare-mac-sizes.json") },
   { from: "mac-host/.build/bundles/declare-compiler-mac.js", to: "Contents/Resources/bundles/declare-compiler-mac.js",
     inputs: bundleInputs("mac-host/.build/bundles/declare-compiler-mac.js") },
   // NOT bundles/version.json — that one is WRITTEN, not copied. See `toolchain`.

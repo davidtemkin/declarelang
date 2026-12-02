@@ -537,6 +537,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // THREAD): these are posts, and the resize timings that used to be
         // taken here measured main-thread JS that no longer exists.
         bridge.cachedScale = window.backingScaleFactor
+        bridge.tree?.viewResized()
         bridge.call("__declareResize", [Double(s.width), Double(s.height), Double(window.backingScaleFactor)])
         bridge.call("__declareSettle", [])
         bridge.pump()

@@ -1,11 +1,13 @@
-// island — the boundary box (Island) and its foreign-content kind (DOMIsland),
-// the link to a Declare tenant, and the provisions an island offers it. Its
-// own module so a program that hosts no island carries none of it (the
-// `islands` capability, compiler/src/capabilities.ts); nothing in the core
-// imports it — the registry names DOMIsland, and a host links a tenant.
+// island — the boundary box (Island) and its two kinds, web content (DOMIsland) and a
+// Declare program (AppIsland); the link to a Declare tenant, and the provisions an
+// island offers it. Its own module so a program that hosts no island carries none of it
+// (the `islands` capability, compiler/src/capabilities.ts); nothing in the core imports
+// it — the registry names the two kinds, and a host links a tenant.
 
 import { View, fireEvent, type App } from "./view.js";
-import type { Surface } from "./backend.js";
+import { onIslandSlot, type Surface } from "./backend.js";
+import { resolveAsset } from "./asset-base.js";
+import { mountSource } from "./island-source.js";
 import { declarationsOf, defineAttributes, localProvision } from "./attributes.js";
 import { observe } from "./reactive.js";
 import { BoundaryValues } from "./boundary.js";
@@ -67,8 +69,8 @@ function providesOf(island: Island): string[] {
 
 // ═══ Islands — the boundary is a box, and the box has a typed surface ════════
 //
-// An Island is a View whose INTERIOR belongs to a TENANT — foreign DOM
-// (DOMIsland) or a whole other Declare program (AppIsland, library). The
+// An Island is a View whose INTERIOR belongs to a TENANT — web content
+// (DOMIsland) or a whole other Declare program (AppIsland). The
 // bridge across that boundary is two channels with two natures (islands
 // design, ruled 2026-08-20):
 //
@@ -100,12 +102,26 @@ interface TenantSink {
 
 
 
-/** Island — the abstract boundary box. Concrete kinds decide what the tenant
- *  IS (DOMIsland: foreign DOM; AppIsland: a Declare program); this base owns
- *  the bridge — the external-fact surface and the message verbs. */
+/** Island — the abstract boundary box (a schema no program constructs). Concrete kinds
+ *  decide what the tenant IS (DOMIsland: web content; AppIsland: a Declare program);
+ *  this base owns the bridge — the external-fact surface and the message verbs — and
+ *  marks the box with the key its host mounts the tenant by (`$embedKey`). */
 export class Island extends View {
   /** An embedded program runs, and is read, while hidden. */
   protected override $eagerSurface(): boolean { return true; }
+
+  /** The key the host mounts this island's tenant by; "" mounts nothing. Each kind says
+   *  its own. */
+  get $embedKey(): string { return ""; }
+
+  protected $flush(s: Surface): void {
+    super.$flush(s);
+    const key = this.$embedKey;
+    if (key !== "") s.setEmbed(key, this);
+  }
+
+  /** @internal the key changed: mark the box again (or clear it). */
+  $reembed(): void { this.$surface?.setEmbed(this.$embedKey, this); }
   declare provides: readonly string[];
   /** @internal the linked tenant's delivery sink (null = nothing linked). */
   tenantSink: TenantSink | null = null;
@@ -121,8 +137,8 @@ export class Island extends View {
    *  side changes it. The default types the read: an absent value, or one of a
    *  different kind, answers the default (the latter with a warning). With no
    *  default an absent value throws, naming it. */
-  exposed(name: string, ...dflt: unknown[]): unknown {
-    return this.exposedValues.read(name, dflt.length > 0, dflt[0]);
+  exposed(name: string, dflt?: unknown): unknown {
+    return this.exposedValues.read(name, arguments.length > 1, dflt);
   }
 
   /** The message verb, host → tenant (`post`, in the postMessage lineage —
@@ -307,26 +323,74 @@ export function linkIslandTenant(island: Island, tenant: App, box: IslandBox | n
   return () => { for (const fn of undo.splice(0)) { try { fn(); } catch { /* torn down */ } } };
 }
 
-/** DOMIsland — the FOREIGN-CONTENT island (design: the `DOMIsland [ … ]` view). A leaf
- *  whose box Declare lays out and constrains normally, but whose interior is
- *  host-managed DOM: the `slot` key is reflected onto the element (DOM backend)
- *  so the host can mount an iframe / textarea / any element into the Declare-sized
- *  box — its width/height follow this view's constraints with no coordinate
- *  sync. Carries the Island boundary: `provides` down, `exposed` up, and the
- *  post/onPost verbs, reachable from the foreign side through the element's
+/** DOMIsland — web content in a box. A leaf whose box Declare lays out and constrains
+ *  normally, but whose interior is web content: what `source` names (a module mounted
+ *  into the box, or a page in a frame — island-source.ts), or, when the program is
+ *  embedded in a page, what that page mounts into the box it finds by `slot` (reflected
+ *  onto the element by the DOM backend). Its width/height follow this view's constraints
+ *  with no coordinate sync. Carries the Island boundary: `provides` down, `exposed` up,
+ *  and the post/onPost verbs, reachable from the content through the element's
  *  `__declareIsland`. */
 export class DOMIsland extends Island {
   declare slot: string;
-  declare childName: string;
+  declare source: string;
 
-  protected $flush(s: Surface): void {
-    super.$flush(s);
-    if (this.slot !== "") s.setEmbed(this.slot, this);
-  }
+  /** The slot, or, for content named by `source` alone, SOURCE_SLOT. */
+  override get $embedKey(): string { return this.slot !== "" ? this.slot : this.source !== "" ? SOURCE_SLOT : ""; }
+
+  /** `source` resolved as an Image's is: against this program's folder. "" when none. */
+  $sourceUrl(): string { return this.source === "" ? "" : resolveAsset(this.source, this.$root); }
 }
 
+/** The slot an island whose content is named by `source` alone is marked with. */
+const SOURCE_SLOT = "source";
+
 defineAttributes(DOMIsland, {
-  slot: { def: "", push: (v, id) => v.$surface?.setEmbed(id, v) },
+  slot: { def: "", push: (v) => v.$reembed() },
+  source: { def: "", push: (v) => v.$reembed() },
+});
+
+/** AppIsland — a Declare program running inside a box. Its host mounts the program it
+ *  names by the key `run:<program>` (the page's island host, the canvas and Mac hosts'
+ *  surface composition); `""` detaches it. The program's own `appName` comes back up as
+ *  `childName`, its navigation as `onNavigate`; `location`, `place` and `departedPlace`
+ *  carry where it is, both ways (linkIslandTenant). */
+export class AppIsland extends Island {
+  declare program: string;
+  declare containOverlays: boolean;
+  declare location: string;
+  declare place: string;
+  declare departedPlace: string;
+  declare childName: string;
+
+  override get $embedKey(): string { return this.program === "" ? "" : "run:" + this.program; }
+}
+
+defineAttributes(AppIsland, {
+  program: { def: "", push: (v) => v.$reembed() },
+  containOverlays: { def: false },
+  location: { def: "" },
+  place: { def: "" },
+  departedPlace: { def: "" },
   childName: { def: "" },
+});
+
+// In a browser, an island with a `source` shows it in its element (DOM backend, and the
+// canvas backend's overlay element); a host with no element (the Mac host, which shows it in
+// a web view) reads `source` itself. What a source mounted goes when it changes or the
+// island closes.
+const MOUNTED = new WeakMap<HTMLElement, { url: string; stop: () => void }>();
+onIslandSlot((ev) => {
+  const el = ev.el;
+  if (el === null) return;
+  const v = ev.view;
+  const url = ev.slot !== "" && v instanceof DOMIsland ? v.$sourceUrl() : "";
+  const had = MOUNTED.get(el);
+  if (had !== undefined && had.url === url) return;
+  had?.stop();
+  MOUNTED.delete(el);
+  if (url === "") return;
+  const href = new URL(url, el.ownerDocument.baseURI).href;
+  MOUNTED.set(el, { url, stop: mountSource(el, href, (el as HTMLElement & { __declareIsland?: unknown }).__declareIsland) });
 });
 

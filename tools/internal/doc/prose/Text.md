@@ -159,7 +159,7 @@ measured.
 ## baseline
 The y of the **first baseline** inside this view — the fact cross-font, cross-size
 baseline alignment needs: `y = { title.y + title.baseline - this.baseline }` sits two
-different runs on one line, no hand arithmetic. Both renderers place the first line's
+different runs on one line, no hand arithmetic. The DOM and canvas renderers place the first line's
 baseline at the font ascent; a declared `lineHeight` changes the stride between lines,
 never where the first baseline sits. Read-only, reactive.
 

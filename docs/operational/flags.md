@@ -8,7 +8,7 @@ They compose onto a run or a build; `kernel` matters only to a build.
 <!-- generated:flags-table -->
 | modifier | what it does | values | default |
 |---|---|---|---|
-| **render** | render through managed DOM or a single <canvas>; unset, the program's flags decide | `dom`, `canvas` | `dom` |
+| **render** | render through managed DOM, a single <canvas>, or (experimental) WebGPU with the program in a worker; unset, the program's flags decide | `dom`, `canvas`, `gpu` | `dom` |
 | **crawler** | embed the crawled document in the host page, for crawlers; unset, the program's flags decide | `true`, `false` | `false` |
 | **kernel** | the reactive kernel a build carries: the C kernel as WebAssembly, or the JavaScript one (a smaller download); unset, the program's flags decide | `wasm`, `js` | `wasm` |
 | **accessibility** | carry the accessibility layer: what screen readers and the platform's accessibility API are given, the accessibility warnings, and the accessibility settings an app can read; unset, the program's flags decide | `true`, `false` | `true` |
@@ -33,7 +33,7 @@ defaultFlags [ render = canvas ]
 A flag the request or the command names wins; one it leaves out, the program's block
 decides; one neither names takes the default in the table. So the games, which declare
 `render = canvas`, open on the canvas, and `?render=dom` or `declarec --render=dom` still runs
-them on the DOM. The block takes the values in the table, as every surface does: `render = dom | canvas`,
+them on the DOM. The block takes the values in the table, as every surface does: `render = dom | canvas | gpu`,
 `kernel = wasm | js`, `crawler = true | false` and `accessibility = true | false`.
 
 Where each is read:

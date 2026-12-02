@@ -67,10 +67,10 @@ name the same thing, the one here is the one the platform means.
   attributes and content, never by redeclaring its named children.
 - **retire** — a view's presence ending: its record leaves the data or it is discarded,
   and `onRetire` fires once. A virtualized row scrolling out of view does not retire.
-- **island** — a leaf view whose interior is foreign: [`DOMIsland`](declare-docs:DOMIsland) holds host-managed DOM,
-  [`AppIsland`](declare-docs:AppIsland) holds another Declare program (the **tenant**). Values cross by name —
-  [`provides`](declare-docs:DOMIsland.provides) / `hostProvided` down, [`exposes`](declare-docs:App.exposes) / `exposed` up — and messages cross with
-  [`post`](declare-docs:DOMIsland.method.post) / [`postToHost`](declare-docs:App.method.postToHost) / `onHostMessage`. → [Embedding](declare-docs:guide:embedding)
+- **island** — a leaf view whose interior is foreign ([`Island`](declare-docs:Island)): [`DOMIsland`](declare-docs:DOMIsland) holds web content,
+  [`AppIsland`](declare-docs:AppIsland) holds another Declare program; whatever an island holds is its **tenant**. Values cross by name —
+  [`provides`](declare-docs:Island.provides) / `hostProvided` down, [`exposes`](declare-docs:App.exposes) / `exposed` up — and messages cross with
+  [`post`](declare-docs:Island.method.post) / [`postToHost`](declare-docs:App.method.postToHost) / `onHostMessage`. → [Embedding](declare-docs:guide:embedding)
 - **inline view** — a real view placed in rich text by a tag naming one of the program's
   view classes. → [Text and fonts](declare-docs:guide:text)
 
@@ -176,5 +176,5 @@ name the same thing, the one here is the one the platform means.
   → [Packaging for production](declare-docs:guide:packaging)
 - **the crawl** — the build booting the program headlessly at every location to emit the
   document crawlers read.
-- **renderer / host** — a renderer paints a program (DOM, canvas, native layers); a host
-  runs it (the browser, the Mac app). → [Renderers and hosts](declare-docs:guide:renderers)
+- **renderer / host** — a renderer paints a program (DOM, canvas, and, experimentally, WebGPU
+  and native layers); a host runs it (the browser, the Mac app). → [Renderers and hosts](declare-docs:guide:renderers)

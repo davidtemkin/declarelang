@@ -7,7 +7,8 @@ Text comes in two kinds. A [`Text`](declare-docs:Text) is one run in one style �
 [`Markdown`](declare-docs:Markdown) and [`HTMLText`](declare-docs:HTMLText) are flowing, structured prose — headings, paragraphs, lists,
 links — parsed from a string. Both read the text face their container provides
 ([Paint and themes](declare-docs:guide:paint-and-themes@provided-values)), and both render identically
-on every renderer.
+on every renderer (the GPU renderer, which carries its own faces, draws a system face with
+the nearest of them).
 
 > **A `Text` is one run. Structured prose is rich text. A look reused across views is a
 > class; a look for words inside prose is a named style.**

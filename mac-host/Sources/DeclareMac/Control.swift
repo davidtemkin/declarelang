@@ -177,6 +177,15 @@ final class ControlChannel {
         NSLog("[control] listening on %@", inPath)
     }
 
+    /// Why a timing verb answers nothing when the stand-in clock paced frames since `statsreset`
+    /// (Bridge.swift, the stand-in clock); nil when the display's clock did, or the host was
+    /// launched with DECLARE_STANDIN_OK=1 for a reader that wants only the counts.
+    static func standInRefusal(_ ticks: Int) -> String? {
+        guard ticks > 0, ProcessInfo.processInfo.environment["DECLARE_STANDIN_OK"] != "1" else { return nil }
+        return "error: no measurement — the display's clock did not run since statsreset (the stand-in clock ticked \(ticks) times: "
+            + "a locked or sleeping screen, or DECLARE_NO_DISPLAY). Wake and unlock the screen and measure again."
+    }
+
     private func poll() {
         // ATOMIC TAKE. The old shape — read the inbox, THEN overwrite it empty —
         // had a window between the two where a client's write was silently
@@ -304,6 +313,21 @@ final class ControlChannel {
                 target()?.pushVisibility()   // un-idle a now-covered window at once
             }
             return "occlusion " + (Launch.ignoreOcclusion ? "ignored — renders while covered" : "honored")
+        case "raise":
+            // the window in front of every other app's, without activating the app or taking key
+            // focus: a benchmark's window on show, as a window just opened in the background is
+            guard let w = target()?.window else { return "no window" }
+            w.orderFrontRegardless()
+            return "ok"
+        case "minimize":
+            // minimize on|off — the window into the Dock and back, as its yellow button does
+            guard let w = target()?.window else { return "no window" }
+            if a.count > 1 && a[1] == "off" { w.deminiaturize(nil) } else { w.miniaturize(nil) }
+            return "ok"
+        case "hideapp":
+            // hideapp on|off — the whole app hidden (⌘H) and shown again, without activating it
+            if a.count > 1 && a[1] == "off" { NSApp.unhideWithoutActivation() } else { NSApp.hide(nil) }
+            return "ok"
         case "move", "down", "up":
             let type = verb == "move" ? "pointermove" : verb == "down" ? "pointerdown" : "pointerup"
             if verb == "down" { buttons = 1 } else if verb == "up" { buttons = 0 }
@@ -375,6 +399,60 @@ final class ControlChannel {
                 v.keyDown(with: e)
             }
             return "ok"
+        case "nativeclick":
+            // `nativeclick X Y` (model space) — a real mouse-down handed to the
+            // view's own mouseDown, its mouse-up queued behind it, so a press on a
+            // native field (or its idle picture) runs AppKit's path without the
+            // pointer moving or the app coming forward.
+            guard let v = view, let w = v.window else { return "no window" }
+            let loc = v.convert(NSPoint(x: num(1), y: v.bounds.height - num(2)), to: nil)
+            func ev(_ t: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: t, location: loc, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            guard let down = ev(.leftMouseDown), let up = ev(.leftMouseUp) else { return "bad event" }
+            NSApp.postEvent(up, atStart: false)
+            v.mouseDown(with: down)
+            return "ok responder \(w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")"
+        case "webeval":
+            // `webeval <nodeId> <js…>` — run script in an island's page (WebIsland) and
+            // answer with its result: press a tenant's button, read its state.
+            guard a.count > 2, let t = bridge.tree, let w = t.node(Int(num(1)))?.web else { return "no web island \(a.count > 1 ? a[1] : "")" }
+            let src = a[2...].joined(separator: " ")
+            let sem = DispatchSemaphore(value: 0)
+            var out = "(no answer)"
+            w.web.evaluateJavaScript(src) { v, e in
+                out = e.map { "ERROR \($0.localizedDescription)" } ?? String(describing: v ?? "undefined")
+                sem.signal()
+            }
+            let until = Date().addingTimeInterval(5)
+            while sem.wait(timeout: .now()) == .timedOut && Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+            return out
+        case "webislands":
+            guard let t = bridge.tree else { return "no tree" }
+            var lines: [String] = []
+            for (n, r) in t.overlays() {
+                guard let w = n.web else { continue }
+                var parts: [String] = ["#\(n.id)", "rect=\(NSStringFromRect(r))", "container=\(NSStringFromRect(w.container.frame))",
+                                       "hidden=\(w.container.isHidden)", "web=\(NSStringFromRect(w.web.frame))"]
+                let visible: Bool = w.web.window?.occlusionState.contains(.visible) ?? false
+                parts.append("windowVisible=\(visible)")
+                parts.append("mask=\(w.container.layer?.mask.map { NSStringFromRect($0.frame) } ?? "none") key=\(n.nativeClipKey.prefix(6).map { Int($0) })")
+                parts.append("snapshots=\(w.snapshotsTaken) changed=\(w.snapshotsChanged) ms=\(Int(w.snapshotMs)) sampled=\(w.sampled)")
+                lines.append(parts.joined(separator: " "))
+            }
+            // "none" when there are none, so the reply is never empty
+            return lines.isEmpty ? "none" : lines.joined(separator: "\n")
+        case "editables":
+            // every native field: its node, whether it shows (or is drawn idle), where
+            guard let t = bridge.tree else { return "no tree" }
+            let eds = t.overlays().compactMap { (n, r) -> String? in
+                guard let e = n.editable else { return nil }
+                return "#\(n.id) active=\(e.active) idleHidden=\(e.idleLayer.isHidden) rect=\(NSStringFromRect(r)) text=\(e.nativeText.debugDescription)"
+                    + (e.nativeSelection.map { " sel=\($0.location)+\($0.length)" } ?? "")
+                    + (e.editorGeometry.map { " " + $0 } ?? "") + " " + e.pictureGeometry
+            }
+            return eds.isEmpty ? "none" : eds.joined(separator: "\n")
         case "trace":
             bridge.call("__declareTraceHit", [num(1), num(2)])
             return "ok (see the log)"
@@ -629,9 +707,29 @@ final class ControlChannel {
             bridge.resetStats()
             return "ok"
         case "stats":
-            return bridge.statsReport()
+            // timings across the stand-in clock are not the display's: refused, so a locked or
+            // sleeping screen can never pass for a measurement (DECLARE_STANDIN_OK=1 on the host
+            // reports them anyway, for a reader that wants only the counts)
+            let standIn = bridge.standInTicksSinceReset
+            if let refused = ControlChannel.standInRefusal(standIn) { return refused }
+            return bridge.statsReport() + "\n  clock: " + (standIn > 0 ? "stand-in (\(standIn) ticks since statsreset) — not the display's timing" : "display")
+        case "clock":
+            // which clock has paced frames since statsreset: the display's, or the stand-in's
+            let standIn = bridge.standInTicksSinceReset
+            return standIn > 0 ? "stand-in \(standIn)" : "display"
+        case "maintrace":
+            if let refused = ControlChannel.standInRefusal(bridge.standInTicksSinceReset) { return refused }
+            // main's ticks and commit applies since `statsreset` (DECLARE_MAINTRACE), s:
+            // "T vsync period entry stepEnd live moved" and "A start end commits" per line
+            let ticks = bridge.mainTicks.map {
+                String(format: "T %.6f %.6f %.6f %.6f %d %d", $0.vsync, $0.period, $0.entry, $0.stepEnd, $0.live ? 1 : 0, $0.moved ? 1 : 0)
+            }
+            let applies = bridge.mainApplies.map { String(format: "A %.6f %.6f %d", $0.start, $0.end, $0.n) }
+            let all = ticks + applies
+            return all.isEmpty ? "none" : all.joined(separator: "\n")
         case "sweep":
-            // sweep X0 X1 Y N HZ — inject N pointer moves from X0 to X1 at HZ,
+            // sweep X0 X1 Y N HZ — inject N pointer moves from X0 to X1 at HZ, with the
+            // buttons `down` left held (a drag after `down`, a hover otherwise),
             // RETURNING TO THE RUN LOOP between each so the display link commits
             // frames in between, exactly as it does under a real mouse. (Driving
             // this from the control channel's own reply loop would serialize the
@@ -639,10 +737,11 @@ final class ControlChannel {
             let x0 = num(1), x1 = num(2), y = num(3)
             let n = max(2, Int(num(4))), hz = max(1.0, num(5))
             var i = 0
+            let held = buttons
             let t = Timer.scheduledTimer(withTimeInterval: 1.0 / hz, repeats: true) { [weak bridge] timer in
                 guard let bridge else { timer.invalidate(); return }
                 let f = Double(i) / Double(n - 1)
-                bridge.call("__declarePointer", ["pointermove", x0 + (x1 - x0) * f, y, 0, 0])
+                bridge.call("__declarePointer", ["pointermove", x0 + (x1 - x0) * f, y, held, 0])
                 bridge.needsFrame()
                 i += 1
                 if i >= n { timer.invalidate() }
@@ -766,6 +865,16 @@ final class ControlChannel {
                           w, h, scale, reps, subtree, bridge.tree?.layerCount() ?? -1,
                           best(renderMs), med(renderMs), best(blurMs), med(blurMs),
                           best(renderMs) + best(blurMs), img == nil ? "FAILED" : "ok")
+        case "planes":
+            guard let t = bridge.tree else { return "no tree" }
+            let pl = t.planes
+            return String(format: "planes views=%d stand-ins=%d moved=%d  arrange n=%d %.3fms each  follow n=%d %.3fms each",
+                          pl.planeCount, pl.copyCount, pl.movedCount,
+                          pl.arrangeN, pl.arrangeN > 0 ? pl.arrangeMs / Double(pl.arrangeN) : 0,
+                          pl.followN, pl.followN > 0 ? pl.followMs / Double(pl.followN) : 0)
+                + String(format: "\n  fields: configures=%d redraw asks=%d pictures drawn=%d in %.1fms", EditableOverlay.configures,
+                         EditableOverlay.redrawAsks, EditableOverlay.pictureDraws, EditableOverlay.pictureMs)
+                + (a.count > 1 && a[1] == "dump" ? "\n" + pl.describe() : "")
         case "froststats":
             let bl = String(format: "  blur batches=%d jobs=%d  setup(CPU)=%.0fms gpu(wait)=%.0fms readback=%.0fms  per job: setup %.2f gpu %.2f read %.2f ms\n",
                             LayerTree.blurBatches, LayerTree.blurJobsN, LayerTree.blurSetupMs, LayerTree.blurGpuMs, LayerTree.blurReadMs,
@@ -889,6 +998,14 @@ final class ControlChannel {
             w.firstResponder?.doCommand(by: NSSelectorFromString(a[1]))
             let after = w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
             return "sent \(a[1]) responder \(before) -> \(after)"
+        case "inserttext":
+            // inserttext <text> — text typed or pasted into the FIRST RESPONDER (a native field's
+            // editor), as insertText: takes it; `\n` in the text is a line break.
+            guard let w = view?.window, a.count > 1 else { return "usage: inserttext <text>" }
+            let text = a.dropFirst().joined(separator: " ").replacingOccurrences(of: "\\n", with: "\n")
+            guard let r = w.firstResponder as? NSTextView else { return "first responder is not a text view" }
+            r.insertText(text, replacementRange: r.selectedRange())
+            return "inserted \(text.count) characters"
         case "editfocus":
             // editfocus <nodeId> — make a native field first responder through
             // the host's own EDITFOCUS path (the runtime hears __declareEditFocus),

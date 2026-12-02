@@ -252,7 +252,7 @@ export const Diag = {
     // and no reader could ever have seen it — state that changes lives on a node.
     // A body names a host global (document, window, process, …). Refused by name,
     // with the Declare way beside it (teach.ts HOST_GLOBAL_HINTS).
-    hostGlobal: (name, hint, pos) => err(code4(4004), `'${name}' is the host's, not Declare's — a program runs on three renderers and names none of their globals. ${hint.charAt(0).toUpperCase()}${hint.slice(1)}`, pos),
+    hostGlobal: (name, hint, pos) => err(code4(4004), `'${name}' is the host's, not Declare's — a program runs on every renderer and names none of their globals. ${hint.charAt(0).toUpperCase()}${hint.slice(1)}`, pos),
     // A bare enum token inside a { } body (`{ active ? semibold : regular }`):
     // the slot's own word, which is a string inside an expression.
     enumTokenInExpr: (token, slot, pos, quoted = false) => quoted
@@ -387,7 +387,7 @@ export const Diag = {
     // A WARNING: a browser script that looks up elements in the page. The page is
     // what the runtime drew, not the program's: it differs by renderer and does not
     // exist on the Mac, and what a script reaches into it for is a Declare word.
-    scriptSearchesPage: (lookup, pos) => err(code4(4033), `this script looks up elements in the page (${lookup}) — the views a program draws belong to the runtime: they differ between renderers and are not there on the Mac, so a lookup finds nothing, or the wrong thing, as the program changes. What a script reaches into the page for — focus, a field's value or autofill, scrolling, a size, a form — is a Declare attribute or class: ask npx declare-help <what you need> first. A script that hosts something of its own takes the element it is given (DOMIsland), never one it looks up`, pos),
+    scriptSearchesPage: (lookup, pos) => err(code4(4033), `this script looks up elements in the page (${lookup}) — the views a program draws belong to the runtime: they differ between renderers and are not there on the Mac or under render=gpu, so a lookup finds nothing, or the wrong thing, as the program changes. What a script reaches into the page for — focus, a field's value or autofill, scrolling, a size, a form — is a Declare attribute or class: ask npx declare-help <what you need> first. A script that hosts something of its own takes the element it is given (DOMIsland), never one it looks up`, pos),
     // A WARNING: a label on a view that has no role. A name belongs to a role —
     // ARIA forbids naming a plain group of nothing — so the label reaches no
     // screen reader and no locator, and nothing said so.

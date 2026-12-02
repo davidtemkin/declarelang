@@ -35,6 +35,15 @@ final class Bridge {
         set { frameLock.lock(); _frameRequested = newValue; frameLock.unlock() }
     }
     private var caLink: CADisplayLink?
+    /// DECLARE_MAINTRACE (dev): main's ticks and commit applies since `statsreset`, for telling
+    /// whether a refresh main missed was spent applying the runtime's commits (`maintrace`).
+    static let mainTrace = ProcessInfo.processInfo.environment["DECLARE_MAINTRACE"] != nil
+    /// A main tick: its vsync, its period, when the callback ran, when its scroll step ended,
+    /// and whether a scroll is live or moved (s, CACurrentMediaTime's clock).
+    struct MainTick { var vsync, period, entry, stepEnd: Double; var live, moved: Bool }
+    var mainTicks: [MainTick] = []
+    /// Commit applies on main: start, end (s), and how many commits each held.
+    var mainApplies: [(start: Double, end: Double, n: Int)] = []
     private var images: [Int: CGImage] = [:]
     private let imagesLock = NSLock()
     /// A drawing finished on the runtime thread (`drawRaster`): its recording
@@ -80,11 +89,14 @@ final class Bridge {
     private final class RuntimeThread: Thread {
         let ready = DispatchSemaphore(value: 0)
         private(set) var loop: CFRunLoop!
+        /// The same loop as a RunLoop, for the runtime's display link.
+        private(set) var runLoop: RunLoop!
         /// This thread's mach port, for its CPU time (`Bridge.threadCPU`).
         private(set) var port: thread_act_t = 0
         override func main() {
             port = mach_thread_self()
             loop = CFRunLoopGetCurrent()
+            runLoop = RunLoop.current
             // a port keeps the loop alive with nothing else scheduled
             RunLoop.current.add(Port(), forMode: .common)
             ready.signal()
@@ -94,6 +106,10 @@ final class Bridge {
     private let runtimeThread: RuntimeThread = {
         let t = RuntimeThread()
         t.name = "com.davidtemkin.declare.runtime"
+        // A browser page's script runs on a main thread with an 8 MB stack; a secondary
+        // thread's default is 512 KB, and JavaScriptCore's stack limit is set from it. The
+        // same program has to find the same room here.
+        t.stackSize = 8 << 20
         t.qualityOfService = .userInteractive
         t.start()
         t.ready.wait()
@@ -136,8 +152,11 @@ final class Bridge {
     /// Where the process's CPU goes, by layer (`stats` LAYERS line): each thread's CPU time
     /// (mach thread_info), the process's (getrusage), and the runtime thread's calls into
     /// the host that are not JavaScript — text measuring and decoding commits. Those two are
-    /// timed per call, so only in a host launched with DECLARE_METER (gpu/costs.mjs).
+    /// timed per call, so only in a host launched with DECLARE_METER (tools/internal/gpu/costs.mjs).
     static let meter = ProcessInfo.processInfo.environment["DECLARE_METER"] != nil
+    /// DECLARE_STATS_AFTER: seconds after boot before commits are recorded (`stats`). Read
+    /// once: an environment read per commit, on main, is measurable.
+    static let statsAfter = Double(ProcessInfo.processInfo.environment["DECLARE_STATS_AFTER"] ?? "0") ?? 0
     static func threadCPU(_ port: thread_act_t) -> Double {
         var info = thread_basic_info()
         var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info_data_t>.size / MemoryLayout<integer_t>.size)
@@ -306,7 +325,10 @@ final class Bridge {
             CACurrentMediaTime() * 1000
         } as @convention(block) () -> Double, forKeyedSubscript: "now")
 
-        host.setObject({ [weak self] (json: String) in
+        // A commit: the ops as JSON, and the GEOM ops as records of six numbers (mac-backend.ts
+        // emitGeom) when the runtime sends them that way — the bulk of a moving frame, kept
+        // out of JSON on both sides.
+        let enqueue: (String, [Double]) -> Void = { [weak self] json, geoms in
             guard let self else { return }
             // the JSON is decoded HERE, on the runtime thread; the layer tree
             // applies the decoded ops on main, in order, one hop later
@@ -315,12 +337,15 @@ final class Bridge {
             if Bridge.meter { self.decodeMs += (CFAbsoluteTimeGetCurrent() - d0) * 1000 }
             let bytes = json.utf8.count
             let head = self.statsTracing ? String(json.prefix(180)) : ""
-            DispatchQueue.main.async { [weak self] in
+            // the target of the runtime tick that produced these ops
+            let due = self.runtimeTick.target
+            let apply: () -> Void = { [weak self] in
             guard let self else { return }
             let t0 = CFAbsoluteTimeGetCurrent()
-            let due = self.frameTime / 1000            // the target of the tick that produced these ops
+            // the host's tick follows what the runtime shows (frost, scroll facts)
+            self.wantHostTick()
             if self.statsTracing, self.firstCommits.count < 4 { self.firstCommits.append(head) }
-            Watchdog.shared.during("layer commit (\(ops.count) ops)") { self.tree.apply(ops: ops) }
+            Watchdog.shared.during("layer commit (\(ops.count) ops)") { self.tree.apply(ops: ops, geoms: geoms) }
             let dt = (CFAbsoluteTimeGetCurrent() - t0) * 1000
             if due > 0 {
                 let late = (CACurrentMediaTime() - due) * 1000
@@ -333,7 +358,7 @@ final class Bridge {
             // Only record once boot has settled: boot flushes directly (mounting
             // islands, rich-text heights) and would otherwise dominate the
             // percentiles for a gesture that happens seconds later.
-            let recording = (t0 - self.startedAt) > (Double(ProcessInfo.processInfo.environment["DECLARE_STATS_AFTER"] ?? "0") ?? 0)
+            let recording = (t0 - self.startedAt) > Bridge.statsAfter
             if recording, self.commitDurations.count < 4000 {
                 self.commitDurations.append(dt)
                 if self.lastCommitAt > 0 { self.commitGaps.append((t0 - self.lastCommitAt) * 1000) }
@@ -354,7 +379,19 @@ final class Bridge {
             self.settleBoot()                      // something is on screen now
             ControlChannel.reporting(for: self.program)?.noteCommitted()   // a rig waiting on this load hears `ok`
             }
-        } as @convention(block) (String) -> Void, forKeyedSubscript: "commit")
+            self.commitLock.lock()
+            self.waiting.append(apply)
+            let schedule = !self.drainScheduled
+            self.drainScheduled = true
+            self.commitLock.unlock()
+            if schedule { DispatchQueue.main.async { [weak self] in self?.drainCommits() } }
+        }
+        host.setObject({ (json: String) in enqueue(json, []) } as @convention(block) (String) -> Void, forKeyedSubscript: "commit")
+        host.setObject({ (json: String, geoms: JSValue, n: Int) in
+            // copied out of the typed array in place, on the runtime thread
+            let g = Self.withTypedArray(geoms, kJSTypedArrayTypeFloat64Array, as: Double.self, { Array($0.prefix(n * 6)) }) ?? []
+            enqueue(json, g)
+        } as @convention(block) (String, JSValue, Int) -> Void, forKeyedSubscript: "commitGeom")
 
         host.setObject({ [weak self] (text: String, font: String, ls: Double) -> [Double] in
             guard Bridge.meter else { return TextEngine.measure(text: text, font: font, letterSpacing: ls, scale: self?.cachedScale ?? 2) }
@@ -478,6 +515,20 @@ final class Bridge {
         host.setObject({ [weak self] (loc: String, step: String, id: String) in
             DispatchQueue.main.async { self?.onHistorySquare?(loc, step, id) }
         } as @convention(block) (String, String, String) -> Void, forKeyedSubscript: "historySquare")
+
+        // PAGE ISLANDS (WebIsland): the runtime's link to each DOMIsland's web view —
+        // what a view shows ("" takes it down), and the link's messages to the page
+        // (mac-boot.js linkPage).
+        host.setObject({ [weak self] (id: Int, json: String) in
+            DispatchQueue.main.async {
+                self?.tree?.mountWeb(id, json)
+            }
+        } as @convention(block) (Int, String) -> Void, forKeyedSubscript: "webMount")
+        host.setObject({ [weak self] (id: Int, json: String) in
+            DispatchQueue.main.async {
+                self?.tree?.webMessage(id, json)
+            }
+        } as @convention(block) (Int, String) -> Void, forKeyedSubscript: "webSend")
 
         // The Inspector opened or closed. PUSHED from JS rather than polled:
         // mounting is async (compile, then mount), so the titlebar control read
@@ -676,6 +727,14 @@ final class Bridge {
             return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
         } as @convention(block) (Int, Int) -> Double, forKeyedSubscript: "richClamp")
 
+        // SIZES, off this thread too: the Viewer's Sizes tab, for a program as the compile
+        // cache holds it (CompileService.sizesReport) — "" when it does not compile.
+        host.setObject({ [weak self] (id: Int, url: String, source: String, originDir: String, distro: String) in
+            CompileService.shared.sizesReport(url: url, source: source, originDir: originDir, distro: distro) { json in
+                self?.onRuntime { self?.call("__declareSizesDone", [id, json]) }
+            }
+        } as @convention(block) (Int, String, String, String, String) -> Void, forKeyedSubscript: "sizes")
+
         // COMPILE, off this thread (CompileService). The runtime hands over a
         // source string and hears back the program, as JSON; everything between —
         // the cache, the second JSContext, the include walk — happens on
@@ -849,12 +908,120 @@ final class Bridge {
     /// DispatchQueue.main.async, where ticks PILE UP behind a busy main thread
     /// and then run back-to-back — measured as commits ~5.5ms apart on an
     /// 8.3ms display, which is exactly what uneven motion looks like.
+    ///
+    /// The runtime's frames have a clock of their own: a second CADisplayLink on the view's
+    /// display, on the runtime thread's run loop (`onRuntimeFrame`), so a frame starts on time
+    /// however busy main is applying the last one, and what it changed goes to main as soon as
+    /// it is done. Main's link (`onFrame`) is the host's: its scroll process, frost, the scroll
+    /// facts — first in every refresh, never behind the runtime's work.
     private func startDisplayLink() {
         guard let v = view else { return }
+        // DECLARE_NO_DISPLAY=1: no display link at all, as under a locked screen — every frame
+        // comes from the stand-in clock (a test of it)
+        if ProcessInfo.processInfo.environment["DECLARE_NO_DISPLAY"] == "1" { return }
         let link = v.displayLink(target: self, selector: #selector(onFrame))
         link.add(to: .main, forMode: .common)
         caLink = link
+        let rt = v.displayLink(target: self, selector: #selector(onRuntimeFrame))
+        rt.isPaused = true
+        runtimeLink = rt
+        let loop = runtimeThread.runLoop!
+        onRuntime { rt.add(to: loop, forMode: .common) }
     }
+    /// The runtime's frame clock (runtime thread), its last tick, and its quiet ticks in a row.
+    private var runtimeLink: CADisplayLink?
+    private var runtimeTick: (at: CFTimeInterval, target: CFTimeInterval, period: CFTimeInterval) = (0, 0, 0)
+    private var runtimeIdle = 0
+
+    /// The runtime's tick (runtime thread): its frame, when one was asked for. The clock pauses
+    /// after three quiet ticks, as main's does, and a request (`needsFrame`) resumes it.
+    @objc private func onRuntimeFrame(_ link: CADisplayLink) {
+        runtimeTicked(at: link.timestamp, target: link.targetTimestamp, link: link)
+    }
+    /// The runtime's tick, from its display link or, with the display stopped, the stand-in clock
+    /// (`link` nil: nothing to pause).
+    private func runtimeTicked(at timestamp: CFTimeInterval, target targetTimestamp: CFTimeInterval, link: CADisplayLink?) {
+        frameLock.lock(); runtimeTickedAt = CACurrentMediaTime(); if link != nil { displayStopped = false }; frameLock.unlock()
+        guard frameRequested else {
+            runtimeIdle += 1
+            if runtimeIdle >= 3, let link { runtimeIdle = 0; link.isPaused = true; if frameRequested { link.isPaused = false } }
+            return
+        }
+        runtimeIdle = 0
+        runtimeTick = (timestamp, targetTimestamp, max(0.001, targetTimestamp - timestamp))
+        // MAIN'S PACE. A frame starts only while none of this thread's commits waits for main (one
+        // may be being applied: the runtime makes the next while main shows this one). Main
+        // behind, the frame waits, and main starts it once it has caught up (drainCommits) —
+        // frames made faster than main can show them only queue, each shown later than the last.
+        commitLock.lock()
+        let behind = !waiting.isEmpty
+        if behind { frameHeld = true }
+        commitLock.unlock()
+        if behind { return }
+        frameRequested = false
+        // animation is sampled at the time the frame will be SHOWN (the browser's rAF argument)
+        runFrame(targetTimestamp * 1000)
+    }
+    /// A frame the runtime's tick held back while main was behind (under `commitLock`).
+    private var frameHeld = false
+
+    /// The frame the runtime's tick held back, now that main has caught up (runtime thread): aimed
+    /// at the next refresh.
+    private func runHeldFrame() {
+        guard frameRequested else { return }
+        frameRequested = false
+        let now = CACurrentMediaTime(), last = runtimeTick, p = last.period > 0 ? last.period : 1.0 / 120
+        let target = last.target + max(0, ceil((now - last.target) / p)) * p
+        runtimeTick = (now, target, p)
+        runFrame(target * 1000)
+    }
+
+    /// A runtime frame (runtime thread): its rAF callbacks, then what it changed sent to main at
+    /// once (`__declareFrameEnd`), to be shown at the next refresh.
+    private func runFrame(_ t: Double) {
+        guard let fn = ctx.objectForKeyedSubscript("__declareFrame"), !fn.isUndefined else { return }
+        frameLock.lock(); pumps += 1; frameLock.unlock()
+        fn.call(withArguments: [t])
+        if let end = ctx.objectForKeyedSubscript("__declareFrameEnd"), !end.isUndefined { end.call(withArguments: []) }
+    }
+
+    /// The runtime's commits not yet applied, and whether main has a drain of them coming
+    /// (under `commitLock`).
+    private var waiting: [() -> Void] = []
+    private var drainScheduled = false
+    private let commitLock = NSLock()
+
+    /// Apply every commit that has arrived, in order, inside one Core Animation transaction (main):
+    /// all of each is applied, but the window is rendered once, at the newest of them — a commit
+    /// that arrived while main was busy is not drawn on its own, only the state after it.
+    /// (The layer tree's own transactions nest inside this one and send nothing until it commits.)
+    private func drainCommits() {
+        commitLock.lock()
+        let batch = waiting
+        waiting.removeAll()
+        drainScheduled = false
+        let held = frameHeld
+        frameHeld = false
+        commitLock.unlock()
+        // main has taken everything waiting: a frame the runtime held for it starts now
+        if held { onRuntime { [weak self] in self?.runHeldFrame() } }
+        guard !batch.isEmpty else { return }
+        let a0 = Bridge.mainTrace ? CACurrentMediaTime() : 0
+        defer { if Bridge.mainTrace, mainApplies.count < 40000 { mainApplies.append((a0, CACurrentMediaTime(), batch.count)) } }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for apply in batch { apply() }
+        let on = tree.statsOn
+        let ct0 = on ? CFAbsoluteTimeGetCurrent() : 0, cc0 = on ? clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) : 0
+        CATransaction.commit()
+        if on {
+            tree.caCommitMsTotal += (CFAbsoluteTimeGetCurrent() - ct0) * 1000
+            tree.caCommitCpuMsTotal += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cc0) / 1_000_000
+            coalesced += batch.count - 1
+        }
+    }
+    /// Commits applied in a transaction with a newer one, so never rendered on their own (`stats`).
+    private var coalesced = 0
 
     /// Per-display-frame trace for the first moments of a gesture: (tick,
     /// ms since reset, did it commit, ops bytes). A gap in the commit column is
@@ -862,6 +1029,13 @@ final class Bridge {
     var tickLog: [(Int, Double, Bool, Int)] = []
 
     @objc private func onFrame(_ link: CADisplayLink) {
+        hostTicked(at: link.timestamp, target: link.targetTimestamp, link: link)
+    }
+    /// The host's tick (main), from its display link or, with the display stopped, the stand-in
+    /// clock (`link` nil: nothing to pause).
+    private func hostTicked(at timestamp: CFTimeInterval, target targetTimestamp: CFTimeInterval, link: CADisplayLink?) {
+        hostTickedAt = CACurrentMediaTime()
+        if link != nil { frameLock.lock(); displayStopped = false; frameLock.unlock() }
         Watchdog.shared.set("frame")
         defer { Watchdog.shared.set("untagged") }
         linkTicks += 1
@@ -879,47 +1053,129 @@ final class Bridge {
         // even when every frame is presented perfectly on cadence — the browser
         // gets this right by construction (rAF's argument is the frame time),
         // and we were passing the wall clock.
-        frameTime = link.targetTimestamp * 1000
+        frameTime = targetTimestamp * 1000
+        let entry = Bridge.mainTrace ? CACurrentMediaTime() : 0
         // The host's scroll process runs FIRST in the frame — glides advance,
-        // batched wheel deltas commit — then reports its facts to the runtime,
-        // and only then does the runtime's own frame run (scrolling.md).
+        // batched wheel deltas commit — then reports its facts to the runtime
+        // (scrolling.md). The runtime's own frame runs on its own tick
+        // (onRuntimeFrame).
+        hostWanted = false
         var scrollLive = false
         if let t = tree {
-            scrollLive = t.tickScroll(now: link.targetTimestamp)
+            let moves = t.moveMs.count
+            scrollLive = t.tickScroll(now: targetTimestamp)
+            if Bridge.mainTrace, mainTicks.count < 40000 {
+                mainTicks.append(MainTick(vsync: timestamp, period: max(0.001, targetTimestamp - timestamp), entry: entry,
+                                          stepEnd: CACurrentMediaTime(), live: scrollLive, moved: t.moveMs.count > moves))
+            }
+            // a frost whose page changed under it (LayerTree.frostSoon), unless the scroll step
+            // has just sampled it
+            t.flushFrostSoon()
             t.flushScrollFacts()
         }
-        pump()
-        // a glide in flight books the next frame itself — AFTER pump(), which
-        // consumes the request flag for the frame it just served
-        if scrollLive { frameRequested = true }
-        // PAUSE ONLY AFTER A FEW IDLE TICKS. The runtime asks for its next
-        // animation frame from ITS thread, one async hop after this tick has
-        // posted `__declareFrame`; pausing the moment nothing is requested
-        // would lose that race on every frame of an animation. Three quiet
-        // ticks (~25 ms) then pause keeps the idle-zero contract below.
-        if frameRequested { idleTicks = 0 } else { idleTicks += 1 }
+        if scrollLive { hostWanted = true }    // a glide in flight books the next tick itself
+        // PAUSE ONLY AFTER A FEW IDLE TICKS. What wants this tick (an event, a
+        // commit applied, a glide)
+        // asks again by the next; pausing the moment nothing is asked would lose
+        // that race on every frame of an animation. Three quiet ticks (~25 ms),
+        // then pause, keeps the idle-zero contract below.
+        if hostWanted { idleTicks = 0 } else { idleTicks += 1 }
         if idleTicks < 3 { return }
         idleTicks = 0
         // Nobody asked for the next frame: stop the clock. A link left running
         // wakes the process at every refresh forever — measured at idle as the
         // ONLY thing the host does, ~250 context switches a second of QuartzCore
-        // servicing a callback whose pump() immediately returns. Pausing here
-        // costs nothing on the wake side: every source of work funnels through
-        // needsFrame(), which resumes the link, and a resumed link fires at the
-        // next vsync — exactly when a never-paused link would have fired.
-        if !frameRequested { link.isPaused = true }
+        // servicing a callback with nothing to do. Pausing here costs nothing
+        // on the wake side: every source of work funnels through needsFrame()
+        // or wantHostTick(), which resume the link, and a resumed link fires at
+        // the next vsync — exactly when a never-paused link would have fired.
+        if !hostWanted { link?.isPaused = true }
     }
     private var frameTime: Double = 0
     private var idleTicks = 0
+    /// Something wants the host's next tick (main).
+    private var hostWanted = false
 
-    /// Ask for a frame without forcing one now — the display link will pick it
-    /// up on the next refresh, which is what keeps motion vsync-aligned.
-    /// Main thread only (AppKit events, run-loop timers, and the completion
-    /// hops in fetch/loadImage all arrive there) — isPaused is not guarded.
+    /// Ask for a frame without forcing one now — the clock picks it up at the
+    /// next refresh, which is what keeps motion vsync-aligned. From the runtime
+    /// (its next animation frame) that is the runtime's clock alone; from
+    /// anywhere else (an event, a timer, a completion) the host's tick too, for
+    /// what the host does with it (a wheel's scroll).
     func needsFrame() {
         frameRequested = true                   // visible to the next tick, whichever thread asks
-        guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.caLink?.isPaused = false }; return }
+        if onRuntimeThread {
+            runtimeLink?.isPaused = false
+            // a clock that has not ticked lately may be a stopped display: main checks (standIn)
+            frameLock.lock(); let quiet = displayStopped || CACurrentMediaTime() - runtimeTickedAt > Bridge.standInAfter; frameLock.unlock()
+            if quiet { DispatchQueue.main.async { [weak self] in self?.armStandIn() } }
+            return
+        }
+        guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.needsFrame() }; return }
+        wantHostTick()
+        onRuntime { [weak self] in self?.runtimeLink?.isPaused = false }
+    }
+    /// The host's next tick is wanted (main): a commit applied, an event.
+    func wantHostTick() {
+        hostWanted = true
         caLink?.isPaused = false
+        armStandIn()
+    }
+
+    // ── the stand-in clock ──────────────────────────────────────────────────
+    //
+    // CADisplayLink follows the display: a display that sleeps or locks stops it, and with it
+    // every frame — glides never arrive, motion never settles, and a test run under a locked
+    // screen waits for frames that do not come. When a tick has been asked for and a clock has
+    // not delivered one for `standInAfter`, this ticks in its place at 60 Hz, until the link is
+    // back or nothing is asked. It is armed only by a request, so an idle host has no timer.
+
+    /// How long a wanted clock may stay silent before the stand-in ticks for it.
+    static let standInAfter: CFTimeInterval = 0.1
+    /// When each clock last ticked: main's (main) and the runtime's (under `frameLock`).
+    private var hostTickedAt: CFTimeInterval = 0
+    private var runtimeTickedAt: CFTimeInterval = 0
+    /// A check is due (main).
+    private var standInArmed = false
+    /// The stand-in has had to tick, and no display link has since (under `frameLock`): the
+    /// display is stopped, so a request is met at the next frame rather than after a silence.
+    private var displayStopped = false
+    /// The stand-in's ticks since `statsreset` (under `frameLock`). Timings taken across them
+    /// are not the display's — no refresh paced the frames and nothing was shown — so `stats`
+    /// refuses to report them (Control.swift), and a measurement is never quietly one of these.
+    private var standInTicks = 0
+    var standInTicksSinceReset: Int { frameLock.lock(); defer { frameLock.unlock() }; return standInTicks }
+
+    /// Check the clocks once, `standInAfter` from now (main).
+    private func armStandIn() {
+        guard !standInArmed else { return }
+        standInArmed = true
+        frameLock.lock(); let stopped = displayStopped; frameLock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + (stopped ? 1.0 / 60 : Bridge.standInAfter)) { [weak self] in self?.standInCheck() }
+    }
+    /// Tick for a wanted clock that has been silent, and look again a frame later while one is (main).
+    private func standInCheck() {
+        standInArmed = false
+        let now = CACurrentMediaTime(), next = now + 1.0 / 60
+        frameLock.lock(); let stopped = displayStopped; frameLock.unlock()
+        // a stopped display is silent by definition; otherwise a clock is silent past `standInAfter`
+        let silence = stopped ? 0 : Bridge.standInAfter
+        var again = false, ticked = false
+        if hostWanted, caLink.map({ !$0.isPaused }) ?? true, now - hostTickedAt > silence {
+            frameLock.lock(); standInTicks += 1; frameLock.unlock()
+            hostTicked(at: now, target: next, link: nil)
+            again = hostWanted; ticked = true
+        }
+        frameLock.lock(); let runtimeSilent = now - runtimeTickedAt > silence; frameLock.unlock()
+        if frameRequested, runtimeSilent {
+            frameLock.lock(); standInTicks += 1; frameLock.unlock()
+            ticked = true
+            onRuntime { [weak self] in self?.runtimeTicked(at: now, target: next, link: nil) }
+            again = true
+        }
+        if ticked { frameLock.lock(); displayStopped = true; frameLock.unlock() }
+        guard again else { return }
+        standInArmed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in self?.standInCheck() }
     }
 
     // ── gesture statistics ──────────────────────────────────────────────────
@@ -934,7 +1190,8 @@ final class Bridge {
         commitCount = 0; commitMsTotal = 0; commitMsMax = 0; commitBytes = 0
         commitDurations.removeAll(); commitGaps.removeAll()
         madeFrame = 0; missedFrame = 0; missedByMs.removeAll()
-        lastCommitAt = 0; linkTicks = 0; pumps = 0
+        lastCommitAt = 0; linkTicks = 0; frameLock.lock(); pumps = 0; standInTicks = 0; frameLock.unlock(); coalesced = 0
+        mainTicks.removeAll(); mainApplies.removeAll(); tree.moveMs = []; tree.moveGaps = []
         geomGaps.removeAll(); lastGeomCommitAt = 0
         tickLog.removeAll(); firstCommits.removeAll(); statsTracing = true
         resizeN = 0; resizeMs = 0; resizeJsMs = 0; resizeSettleMs = 0; resizePumpMs = 0; resizeMaxMs = 0
@@ -961,11 +1218,11 @@ final class Bridge {
         let d = commitDurations, g = commitGaps
         let budget = 1000.0 / max(1.0, Double(view?.window?.screen?.maximumFramesPerSecond ?? 60))
         return String(format:
-            "commits=%d over %.2fs (%.1f/s)  linkTicks=%d (%.1f Hz)  pumps=%d\n" +
+            "commits=%d over %.2fs (%.1f/s)  linkTicks=%d (%.1f Hz)  pumps=%d  coalesced=%d\n" +
             "  commit ms  p50=%.2f p95=%.2f max=%.2f  avgBytes=%d\n" +
             "  gap ms     p50=%.2f p95=%.2f max=%.2f  (display budget %.2f) over=%d",
             commitCount, elapsed, Double(commitCount) / elapsed,
-            linkTicks, Double(linkTicks) / elapsed, pumps,
+            linkTicks, Double(linkTicks) / elapsed, pumps, coalesced,
             pct(d, 0.5), pct(d, 0.95), d.max() ?? 0, commitCount > 0 ? commitBytes / commitCount : 0,
             pct(g, 0.5), pct(g, 0.95), g.max() ?? 0,
             budget, g.filter { $0 > budget * 1.5 }.count)
@@ -973,6 +1230,10 @@ final class Bridge {
           + String(format: "\n  MOTION gap ms p50=%.2f p95=%.2f max=%.2f  over=%d  (n=%d)",
                     pct(geomGaps, 0.5), pct(geomGaps, 0.95), geomGaps.max() ?? 0,
                     geomGaps.filter { $0 > budget * 1.5 }.count, geomGaps.count)
+          + String(format: "\n  SCROLL frames n=%d  ms p50=%.2f p99=%.2f max=%.2f  gap ms p50=%.2f p95=%.2f max=%.2f  over=%d",
+                    tree.moveMs.count, pct(tree.moveMs, 0.5), pct(tree.moveMs, 0.99), tree.moveMs.max() ?? 0,
+                    pct(tree.moveGaps, 0.5), pct(tree.moveGaps, 0.95), tree.moveGaps.max() ?? 0,
+                    tree.moveGaps.filter { $0 > budget * 1.5 }.count)
           + String(format: "\n  RESIZE path n=%d  total=%.1fms  avg=%.2f max=%.2f   of which __declareResize=%.1fms  __declareSettle=%.1fms  pump+apply=%.1fms",
                    resizeN, resizeMs, resizeN > 0 ? resizeMs / Double(resizeN) : 0, resizeMaxMs,
                    resizeJsMs, resizeSettleMs, resizePumpMs)
@@ -1054,12 +1315,13 @@ final class Bridge {
             .map { "\(names[$0.key] ?? "op\($0.key)")=\($0.value)" }.joined(separator: " ")
     }
 
-    /// One tick: run due rAF callbacks (which include the op flush).
+    /// A frame now (main), outside the runtime's clock (boot, a live-resize step): on the
+    /// runtime's thread, its rAF callbacks and then what they changed.
     func pump() {
         guard frameRequested else { return }
-        pumps += 1
         frameRequested = false
-        call("__declareFrame", [frameTime > 0 ? frameTime : CACurrentMediaTime() * 1000])
+        let t = frameTime > 0 ? frameTime : CACurrentMediaTime() * 1000
+        onRuntime { [weak self] in self?.runFrame(t) }
     }
 
     /// Call into the runtime — an ASYNC post to its thread, in order (see THE

@@ -201,8 +201,8 @@ directory. `boot()` resolves to the page's handle on the app (also on
 `observe(() => tenant.exposed(…), cb)`), `boot({ onPost })` and `tenant.post`
 carry messages, and `boot({ onNavigate })` takes over the app's `openURL` /
 `openWindow` for your own router. The guide's
-[Crossing boundaries](declare-docs:guide:embedding) chapter walks all three
-embedding directions — app-in-page, page-in-app (`DOMIsland`), and
+[Embedding](declare-docs:guide:embedding) chapter walks all three
+embedding directions — app-in-page, web content in an app (`DOMIsland`), and
 app-in-app (`AppIsland`).
 
 ## Where next

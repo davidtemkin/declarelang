@@ -1418,7 +1418,7 @@ class FilesWindow extends DeskWindow [
 /*
 ## AppWindow — a whole Declare app inside a desktop window
 
-The window frame around an `AppIsland` — the library's app-embedding primitive.
+The window frame around an `AppIsland` — the platform's view for an app inside an app.
 Give the island a `program` and it mounts that app as its own child: its own
 reactive graph, input router, sized to the island's box. The path is relative,
 so `"../calendar/calendar"` reaches the real calendar app: no copy, no shim.

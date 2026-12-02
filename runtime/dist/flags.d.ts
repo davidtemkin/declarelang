@@ -2,7 +2,7 @@
 export interface CompileFlags {
     /** Which RENDERER a web host bundles / mounts: managed DOM or one
      *  `<canvas>`. The Mac host renders natively whatever this says. */
-    render: "dom" | "canvas";
+    render: "dom" | "canvas" | "gpu";
     /** Static extraction (docs/system-design/capabilities.md §5): embed the
      *  program's content as semantic HTML in the run/build wrapper's host element
      *  (`#declare-static`), for crawlers and AI readers that don't run the app.
@@ -52,6 +52,10 @@ export declare const DEFAULT_FLAGS: CompileFlags;
 export declare const FLAG_NAMES: readonly (keyof CompileFlags)[];
 /** The words a modifier's value may be — the same on every surface. */
 export declare function flagWords(spec: FlagSpec): readonly string[];
+/** The flags an address gives a value they do not take (`?render=cavas`, `?render=GPU`), as one
+ *  message naming each and what it takes; null when every flag it names is well formed. A name
+ *  that is no flag passes: the page's address carries its own parameters too. */
+export declare function invalidFlagValues(query: string): string | null;
 /** A word as the modifier's value (`"true"` → true), or undefined when the
  *  word is not one of its values. */
 export declare function flagValue(spec: FlagSpec, word: string): boolean | string | undefined;

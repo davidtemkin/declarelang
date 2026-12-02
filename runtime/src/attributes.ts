@@ -188,6 +188,14 @@ function longerFree(n: number): number {
   for (const [len, list] of FREE_BY_LEN) if (len >= n && list.length > 0 && (best < 0 || len < best)) best = len;
   return best;
 }
+/** `to` made a copy of `from`, in place, an element at a time. A spread (`to.push(...from)`)
+ *  passes every element as an argument, on the stack: the block tables grow with the program,
+ *  and tens of thousands of arguments overflow a thread's stack — JavaScriptCore on the Mac
+ *  host's runtime thread first (the viewer's Source tab, ~30k blocks). */
+function refill<T>(to: T[], from: readonly T[]): void {
+  to.length = from.length;
+  for (let i = 0; i < from.length; i++) to[i] = from[i];
+}
 /** Merge every run of neighbouring free blocks into one, and list them again. */
 function mergeFree(): void {
   const base: number[] = [], len: number[] = [], view: (Carrier | null)[] = [];
@@ -196,9 +204,7 @@ function mergeFree(): void {
     if (BLOCK_VIEW[i] === null && j >= 0 && view[j] === null && base[j] + len[j] === BLOCK_BASE[i]) { len[j] += BLOCK_LEN[i]; continue; }
     base.push(BLOCK_BASE[i]); len.push(BLOCK_LEN[i]); view.push(BLOCK_VIEW[i]);
   }
-  BLOCK_BASE.length = 0; BLOCK_BASE.push(...base);
-  BLOCK_LEN.length = 0; BLOCK_LEN.push(...len);
-  BLOCK_VIEW.length = 0; BLOCK_VIEW.push(...view);
+  refill(BLOCK_BASE, base); refill(BLOCK_LEN, len); refill(BLOCK_VIEW, view);
   FREE_BY_LEN.clear(); freeTotal = 0;
   for (let i = 0; i < base.length; i++) if (view[i] === null) giveBlock(base[i], len[i]);
   mergeable = false;

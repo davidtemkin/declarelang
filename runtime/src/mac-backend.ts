@@ -153,6 +153,12 @@ function emit(op: number, id: number, ...args: unknown[]): void {
   scheduleFlush();
 }
 
+/** The host ends its frames (`__declareFrameEnd`, the Mac host's own runtime tick): then every
+ *  change — made in a frame, or between frames by an event or a timer — goes as a frame ends,
+ *  one flush a frame, and the frame callback only asks for the frame. */
+let frameEnds = false;
+function flushFromFrame(): void { if (!frameEnds) flushOps(); }
+
 /** One flush per displayed frame, however many ops it carries. */
 function scheduleFlush(): void {
   if (!flushScheduled) {
@@ -160,9 +166,17 @@ function scheduleFlush(): void {
     // The frame pump: rAF is the display link on the native side, so a flush
     // lands exactly once per displayed frame (never per attribute write).
     const raf = (globalThis as unknown as { requestAnimationFrame?: (cb: () => void) => void }).requestAnimationFrame;
-    if (typeof raf === "function") raf(flushOps);
+    if (typeof raf === "function") raf(flushFromFrame);
     else queueMicrotask(flushOps);
   }
+}
+
+/** The host's frame is done — its callbacks run and settled (`__declareFrameEnd`, called by the
+ *  Mac host once a frame's callbacks and their microtasks have run): what changed is sent now,
+ *  to be shown at the next refresh, rather than by the next frame's callbacks a refresh later. */
+export function macFrameEnd(): void {
+  frameEnds = true;
+  if (flushScheduled) flushOps();
 }
 
 /** How many ops the current (unflushed) settle produced — benchmarks only. */
@@ -185,6 +199,7 @@ export function flushOps(): void {
   reclampScrollers();
   const json = JSON.stringify(ops);
   ops.length = 0;
+  geomAt.clear();
   commitOps(json);
 }
 
@@ -199,9 +214,25 @@ const GEOM_REC = 6;
 let geomBuf = new Float64Array(GEOM_REC * 4096);
 let geomN = 0;
 let binaryGeom: boolean | null = null;
+/** Each surface's geometry record in the pending flush: its index in `ops` (JSON) or its
+ *  record number (binary). A surface gets ONE record a flush — setX, setY and a size change
+ *  in the same frame each used to add a whole one, and the host applies every one in full,
+ *  its children re-placed each time (the market map's scrub: 54% of its records). A second
+ *  change overwrites the first record's numbers where it stands: the final box arrives at
+ *  the first record's place, which ends in the same state — INSERT places a view with the
+ *  box it has, and a parent's own GEOM re-places its children. */
+const geomAt = new Map<number, number>();
 function emitGeom(id: number, x: number, y: number, w: number, h: number): void {
   if (binaryGeom === null) binaryGeom = typeof host().commitGeom === "function" && (globalThis as { __declareJsonGeom?: boolean }).__declareJsonGeom !== true;
-  if (!binaryGeom) { emit(OP.GEOM, id, x, y, w, h); return; }
+  const at = geomAt.get(id);
+  if (!binaryGeom) {
+    if (at !== undefined) { const op = ops[at]; op[2] = x; op[3] = y; op[4] = w; op[5] = h; return; }
+    geomAt.set(id, ops.length);
+    emit(OP.GEOM, id, x, y, w, h);
+    return;
+  }
+  if (at !== undefined) { const o = at * GEOM_REC; geomBuf[o + 2] = x; geomBuf[o + 3] = y; geomBuf[o + 4] = w; geomBuf[o + 5] = h; return; }
+  geomAt.set(id, geomN);
   if ((geomN + 1) * GEOM_REC > geomBuf.length) { const b = new Float64Array(geomBuf.length * 2); b.set(geomBuf); geomBuf = b; }
   const o = geomN * GEOM_REC;
   geomBuf[o] = ops.length; geomBuf[o + 1] = id; geomBuf[o + 2] = x; geomBuf[o + 3] = y; geomBuf[o + 4] = w; geomBuf[o + 5] = h;

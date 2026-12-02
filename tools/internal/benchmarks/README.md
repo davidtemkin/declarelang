@@ -1,4 +1,12 @@
-# benchmarks — OpenLaszlo startup profiling
+# benchmarks
+
+**Interactive performance across Declare's renderers** — DOM, canvas, GPU and the Mac host,
+the work each frame costs and where it happens, across renderers or across revisions — is
+[`interactive/`](interactive/README.md).
+
+The rest of this directory is OpenLaszlo startup profiling, below.
+
+## OpenLaszlo startup profiling
 
 Reusable, app-agnostic machinery for measuring OpenLaszlo app **startup** — "where the
 time goes between navigation and the app being on screen." Tracked as part of the

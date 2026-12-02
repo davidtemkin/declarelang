@@ -100,6 +100,10 @@ export interface MacHost {
      *  -1 when that node has no flow. */
     richClamp(id: number, lines: number): number;
 }
+/** The host's frame is done — its callbacks run and settled (`__declareFrameEnd`, called by the
+ *  Mac host once a frame's callbacks and their microtasks have run): what changed is sent now,
+ *  to be shown at the next refresh, rather than by the next frame's callbacks a refresh later. */
+export declare function macFrameEnd(): void;
 /** How many ops the current (unflushed) settle produced — benchmarks only. */
 export declare function countOps(): number;
 /** The serialized size of the pending buffer, for measuring the crossing. */

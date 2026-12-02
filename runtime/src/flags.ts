@@ -16,7 +16,7 @@
 export interface CompileFlags {
   /** Which RENDERER a web host bundles / mounts: managed DOM or one
    *  `<canvas>`. The Mac host renders natively whatever this says. */
-  render: "dom" | "canvas";
+  render: "dom" | "canvas" | "gpu";
   /** Static extraction (docs/system-design/capabilities.md §5): embed the
    *  program's content as semantic HTML in the run/build wrapper's host element
    *  (`#declare-static`), for crawlers and AI readers that don't run the app.
@@ -53,8 +53,8 @@ export type FlagSpec =
   | { readonly name: keyof CompileFlags; readonly kind: "enum"; readonly values: readonly string[]; readonly default: string; readonly description: string };
 
 export const FLAG_SPECS: readonly FlagSpec[] = [
-  { name: "render", kind: "enum", values: ["dom", "canvas"], default: "dom",
-    description: "render through managed DOM or a single <canvas>; unset, the program's flags decide" },
+  { name: "render", kind: "enum", values: ["dom", "canvas", "gpu"], default: "dom",
+    description: "render through managed DOM, a single <canvas>, or (experimental) WebGPU with the program in a worker; unset, the program's flags decide" },
   { name: "crawler", kind: "bool", default: false,
     description: "embed the crawled document in the host page, for crawlers; unset, the program's flags decide" },
   { name: "kernel", kind: "enum", values: ["wasm", "js"], default: "wasm",
@@ -78,6 +78,22 @@ export const FLAG_NAMES: readonly (keyof CompileFlags)[] = FLAG_SPECS.map((s) =>
 /** The words a modifier's value may be — the same on every surface. */
 export function flagWords(spec: FlagSpec): readonly string[] {
   return spec.kind === "bool" ? ["true", "false"] : spec.values;
+}
+
+/** The flags an address gives a value they do not take (`?render=cavas`, `?render=GPU`), as one
+ *  message naming each and what it takes; null when every flag it names is well formed. A name
+ *  that is no flag passes: the page's address carries its own parameters too. */
+export function invalidFlagValues(query: string): string | null {
+  const q = new URLSearchParams(query);
+  const bad: string[] = [];
+  for (const spec of FLAG_SPECS) {
+    for (const word of q.getAll(spec.name)) {
+      if (flagValue(spec, word) !== undefined) continue;
+      const words = flagWords(spec);
+      bad.push(`?${spec.name}=${word} — ${spec.name} takes ${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`);
+    }
+  }
+  return bad.length === 0 ? null : `This address gives a flag a value it does not take:\n\n${bad.join("\n")}`;
 }
 
 /** A word as the modifier's value (`"true"` → true), or undefined when the

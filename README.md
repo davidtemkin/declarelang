@@ -31,8 +31,9 @@ text updates, resize and it stays centered — you wrote no update logic for eit
 no re-render, no diffing, no dependency array, no hook.
 
 It's reactive by construction and statically typed, with all real logic in ordinary
-TypeScript. One tree renders to the DOM or directly to pixels on a canvas — and targets
-beyond them, WebGL and dedicated mobile runtimes among the options, are within
+TypeScript. One tree renders to the DOM or directly to pixels on a canvas, and,
+experimentally, with WebGPU from a worker or as a native Mac application — and targets
+beyond them, dedicated mobile runtimes among the options, are within
 reach given the nature of the language and runtime. And the compiler runs in the browser as readily as in a Node server,
 which is what removes the build step: a page can edit and re-run itself, every live
 example on the homepage is genuinely compiling, and the same program deploys to a static
@@ -103,7 +104,7 @@ you can reach for casually, and trust, because the compiler checks it like every
 The reference app is a calendar whose four views are one surface seen through a moving,
 zooming rectangle — normally a bespoke project on its own:
 
-| <!--stat:calendar.code-->568<!--/stat--> | lines of Declare — four views, continuous zoom, drag, and edit |
+| <!--stat:calendar.code-->570<!--/stat--> | lines of Declare — four views, continuous zoom, drag, and edit |
 |----:|:---|
 | **<!--stat:calendar.wireKB-->179<!--/stat--> KB** | over the wire, gzipped — the whole app and its runtime |
 | **0** | lines written by hand — an LLM wrote it; the compiler kept it honest |
@@ -168,7 +169,9 @@ the hooks refuse is one page:
 
 | dir | what |
 |-----|------|
-| `runtime/` | the framework — parser, reactive core, layout, animation, DOM/Canvas backends (zero external deps) |
+| `runtime/` | the framework — parser, reactive core, layout, animation, the DOM, canvas and GPU renderers (zero external deps; `runtime/engine/` holds the GPU renderer's prebuilt engine and faces) |
+| `gpu/` | the GPU renderer's engine, in Rust (only to change the engine; the distro carries it built) |
+| `mac-host/` | the native Mac host, in Swift (`npm run build:mac`) |
 | `compiler/` | the thin `.declare` → JS compiler; depends one-way on `runtime/` |
 | `library/` | classes and theme records authored in `.declare` |
 | `apps/` | the complete applications — `calendar`, `tracker`, `desktop`, `birds`, `weather` and more |

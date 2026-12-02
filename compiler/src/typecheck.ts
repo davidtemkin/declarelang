@@ -832,7 +832,7 @@ function explainTs(d: TsDiag, u: Unit, synthTags: ReadonlyMap<string, string>, b
     case 2584:
     case 2591:
       m = msg.match(/Cannot find name '(.+?)'/s);
-      if (m !== null) return `'${m[1]}' is the host's, not Declare's — a program runs on three renderers and names none of their globals; see Vocabulary → Types and functions for what a body may name`;
+      if (m !== null) return `'${m[1]}' is the host's, not Declare's — a program runs on every renderer and names none of their globals; see Vocabulary → Types and functions for what a body may name`;
       return msg;
     // A bare name that resolved to nothing (scope resolution already rewrote
     // members, so what is left must be a parameter, a local, or a global).

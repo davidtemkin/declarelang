@@ -13,7 +13,7 @@
 
 import { View, App } from "./view.js";
 import { nameClassesFrom } from "./declare-name.js";
-import { DOMIsland } from "./island.js";
+import { DOMIsland, AppIsland } from "./island.js";
 import { Node } from "./node.js";
 import { Text } from "./text.js";
 import { Image } from "./image.js";
@@ -42,7 +42,7 @@ type ViewCtor = new () => View;
  *  a Node class on the same generic path — carrying declarations and
  *  subclassable — rather than a SOURCE, which the source path would seal. */
 export const TAGS: Readonly<Record<string, ViewCtor>> = {
-  App, View, Text, Image, Video, Audio, DOMIsland, Markdown, HTMLText,
+  App, View, Text, Image, Video, Audio, DOMIsland, AppIsland, Markdown, HTMLText,
   Node: Node as unknown as ViewCtor,
   // the native text element a field is made of (native-text.ts): a node on the generic path
   NativeText: NativeText as unknown as ViewCtor,
@@ -120,6 +120,7 @@ export const REGISTRY_MANIFEST: readonly RegistryEntry[] = [
   { name: "Video", table: "TAGS", module: "video.js", export: "Video" },
   { name: "Audio", table: "TAGS", module: "audio.js", export: "Audio" },
   { name: "DOMIsland", table: "TAGS", module: "island.js", export: "DOMIsland" },
+  { name: "AppIsland", table: "TAGS", module: "island.js", export: "AppIsland" },
   { name: "NativeText", table: "TAGS", module: "native-text.js", export: "NativeText" },
   { name: "Markdown", table: "TAGS", module: "markdown.js", export: "Markdown" },
   { name: "HTMLText", table: "TAGS", module: "html-text.js", export: "HTMLText" },

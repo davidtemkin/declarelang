@@ -1,5 +1,5 @@
 The platform's own editable text, inside a view of yours: placed as a child, it makes **that
-view** a native text field (an input on the page, an overlay in canvas mode, an AppKit field on
+view** a native text field (an input on the page, an overlay on the canvas and GPU renderers, an AppKit field on
 the Mac), so the caret, selection, input methods, the clipboard, undo, autofill and
 accessibility are the platform's. It is what the library's `TextInput` is made of; use
 `TextInput` unless you are building a field of your own.

@@ -52,7 +52,7 @@ export const perfDone = (() => {
  *   program: object,               // the compiled program OBJECT — parsed, checked, its dependencies applied
  *                                  //   (a build's, an artifact's, a compile's): instantiated, never parsed here
  *   pageSource?: string|null,      // the program's raw text, for the seeds (`__page__`); the build has none
- *   backend?: "DomBackend"|"CanvasBackend",
+ *   backend?: "DomBackend"|"CanvasBackend",   // (render=gpu boots through runtime/dist/gpu/shell.js)
  *   host?: HTMLElement, location?: string, provides?: object,
  *   pageWeight?: number, sourceLines?: number,
  *   compile?: (src: string, origin: URL) => Promise<object|null>,

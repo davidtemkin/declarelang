@@ -29,7 +29,7 @@ selects what the URL returns; exactly one applies, and their absence runs the ap
 Three modifiers change *how* a program compiles, and compose onto a run or a build:
 
 - `?render=canvas` — render through a single `<canvas>` instead of managed DOM; `?render=dom`
-  the reverse. Without either, the program's own flags (`defaultFlags [ render = canvas ]`)
+  the reverse; `?render=gpu` (experimental) runs the program in a worker, drawn with WebGPU. Without one, the program's own flags (`defaultFlags [ render = canvas ]`)
   decide, and DOM when they say nothing.
 - `?crawler=true` — embed the extracted static document in the run page (the client clears it at boot);
   without it, the program's own `defaultFlags [ crawler = true ]` asks for the same.

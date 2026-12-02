@@ -54,15 +54,20 @@ the same shape:
   tree, interior host-managed, environment crosses by contract (§4). Not
   instantiable bare: an island's *kind* is load-bearing information at the use
   site, and a generic `Island [ … ]` would hide it.
-- **`DOMIsland extends Island`** (concrete, today) — the interior is
-  host-managed DOM: foreign markup, a chart library, a map.
-- **`AppIsland extends Island`** (concrete, planned — §7) — the interior is an
+- **`DOMIsland extends Island`** (concrete) — the interior is web content: a
+  chart library, a map, a page. The island names it (`source`: a module mounted
+  into the box, or a page), or a page embedding the program fills the box it
+  finds by `slot`.
+- **`AppIsland extends Island`** (concrete — §7) — the interior is an
   embedded Declare app: a child App with its own tree, reached only through
   the boundary contract.
 - Future kinds subclass rather than rename: a native runtime's platform-view
   island, a WebGL surface, whatever a host someday hands boxes to.
 
 ## 4. The environment boundary
+
+*Superseded in its mechanism: values cross by `provides` / `hostProvided` down and
+`exposes` / `exposed` up (island.ts), not as typed attributes of the child App.*
 
 An embedded app's environment IS its host. This is already the design's grain:
 `hostWidth`/`hostHeight` detect the container instead of the window
@@ -136,6 +141,9 @@ class into a compile-time conversation.
 
 ## 6. Messaging across the boundary
 
+*Superseded: the boundary has verbs — `post(topic, payload)` / `onPost` on the island,
+`postToHost` / `onHostMessage` in a hosted program — beside the values of §4.*
+
 Declare does not need a message system; the boundary contract falls out of the
 language's grain, in both directions:
 
@@ -154,6 +162,8 @@ applied at an island's edge. What §7's `AppIsland` adds is only the WIRING —
 who instantiates the child, when, and against which compile.
 
 ## 7. The `AppIsland` trajectory
+
+*Built: `AppIsland` is a runtime class beside `DOMIsland` (island.ts), as §3 describes.*
 
 Embedded Declare apps exist today — the homepage's live panels and the docs'
 runnable islands are child apps mounted through hand-rolled host plumbing

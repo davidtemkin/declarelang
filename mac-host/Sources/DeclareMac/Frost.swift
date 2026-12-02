@@ -131,6 +131,15 @@ extension LayerTree {
                 renderMaybeCached(aux, at: at.origin, into: ctx, scale: frostCanvasScale)
             }
         }
+        // a field drawn as a picture, from the image of it the field keeps (its layer may
+        // not have displayed yet)
+        if let e = a.editable, !e.idleLayer.isHidden, frame.intersects(clip), let img = e.pictureImage() {
+            ctx.saveGState()
+            ctx.translateBy(x: o.x, y: o.y + a.box.height)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(img, in: CGRect(origin: .zero, size: e.idleLayer.bounds.size))
+            ctx.restoreGState()
+        }
     }
 
     /// Draw a layer into the canvas, reusing a cached rendition where the layer's
@@ -591,12 +600,51 @@ extension LayerTree {
                 frostLastCanvas = c.ctx.makeImage()
             }
             for k in node.children { walk(k) }
+            if node.nativeView != nil, reach.intersects(c.reach) { drawNative(node, box: box, into: c) }
             if group { c.ctx.endTransparencyLayer() }
             c.ctx.restoreGState()
         }
         walk(floor)
         flushDeferredFrosts(c)
         return (n, (CFAbsoluteTimeGetCurrent() - t0) * 1000)
+    }
+
+    /// A native view in the sample, where it paints: after its node's subtree, inside its
+    /// node's clip. A field being edited is drawn by its own control; a web page is its
+    /// latest snapshot (WebIsland.frostSnapshot), which asking for here keeps fresh.
+    private func drawNative(_ node: Node, box: CGRect, into c: Canvas) {
+        let ctx = c.ctx
+        if let e = node.editable {
+            ctx.saveGState()
+            ctx.translateBy(x: box.minX, y: box.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            e.drawPicture(in: ctx)
+            ctx.restoreGState()
+        } else if let w = node.web {
+            // the part of the page a frost still to come can sample, in the page's own space
+            let need = box.intersection(c.reach)
+            guard !need.isNull, !need.isEmpty else { return }
+            w.sampled = true
+            w.wantSnapshot(for: self, of: need.offsetBy(dx: -box.minX, dy: -box.minY))
+            guard let img = w.frostSnapshot else { return }
+            let r = w.frostSnapshotRect
+            // on whole canvas pixels: at the canvas's scale the snapshot is then a copy, not a
+            // resample (the page sits at a fraction of a pixel through most of a scroll)
+            let at = CGRect(x: box.minX + r.minX, y: box.minY + r.minY, width: r.width, height: r.height)
+            let dev = at.applying(ctx.userSpaceToDeviceSpaceTransform)
+            // (its own size in pixels when it was taken at this scale; until a retake catches up
+            // with a new scale, the size it should cover)
+            let fits = abs(CGFloat(img.width) - dev.width) < 2 && abs(CGFloat(img.height) - dev.height) < 2
+            let snapped = CGRect(x: dev.minX.rounded(), y: dev.minY.rounded(),
+                                 width: fits ? CGFloat(img.width) : dev.width.rounded(), height: fits ? CGFloat(img.height) : dev.height.rounded())
+                .applying(ctx.userSpaceToDeviceSpaceTransform.inverted())
+            ctx.saveGState()
+            ctx.translateBy(x: snapped.minX, y: snapped.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(img, in: CGRect(origin: .zero, size: snapped.size))
+            ctx.restoreGState()
+        } else { return }
+        c.dirty = c.dirty.union(box)
     }
 
     /// Land every deferred frost: ONE GPU submission for all their crops, then
@@ -795,6 +843,7 @@ extension LayerTree {
         guard LayerTree.frostEnabled else { return (0, 0) }
         guard frostEpoch != frostAppliedEpoch else { return (0, 0) }
         frostAppliedEpoch = frostEpoch
+        if hasWebIslands { forEachOverlay { $0.web?.sampled = false } }
         // OFFSCREEN FROSTS ARE NOT SAMPLED. Weather declares 45 and shows about
         // thirteen; sampling the other thirty-two would be the old sampler's
         // mistake in a new place. One that scrolls back into view is stale by an

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // declarec — Declare's production build (the emit half + CLI).
 //
-//   node tools/declarec.mjs <app.declare> [-o dist] [--render=dom|canvas] [--crawler=true|false] [--kernel=wasm|js] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]
+//   node tools/declarec.mjs <app.declare> [-o dist] [--render=dom|canvas|gpu] [--crawler=true|false] [--kernel=wasm|js] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]
 //   node tools/declarec.mjs check <file.declare…> [--json]   # compile + report, emit nothing
 //
 // Precompiles an app (compiler/dist/declarec.js: parse + resolve + typecheck at
@@ -34,6 +34,7 @@ import { hashValidator } from "../compiler/dist/compile-node.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNTIME = resolve(HERE, "../runtime/dist"); // the run-path lives here
+const ENGINE = resolve(HERE, "../runtime/engine"); // render=gpu's engine and its faces, prebuilt
 const BROWSER = resolve(HERE, "../browser");      // the web host (boot-uniform, host-client) a SITE module carries
 const TABLES = ["TAGS", "LAYOUTS", "LAYOUT_BASES", "DATA", "ANIMATORS", "ANIMATOR_GROUPS", "SOURCES", "STATES"];
 
@@ -403,7 +404,7 @@ export async function buildProduction(source, opts = {}) {
   // program's own default (its `defaultFlags [ … ]`, known once it compiles), else the
   // platform's. A build asked for none is keyed as such, so it never stands in
   // for one that was.
-  const asked = opts.render === "canvas" || opts.render === "dom" ? opts.render : undefined;
+  const asked = opts.render === "canvas" || opts.render === "dom" || opts.render === "gpu" ? opts.render : undefined;
   const askedKernel = opts.kernel === "js" || opts.kernel === "wasm" ? opts.kernel : undefined;
   const askedCrawler = typeof opts.crawler === "boolean" ? opts.crawler : undefined;
   const askedAccessibility = typeof opts.accessibility === "boolean" ? opts.accessibility : undefined;
@@ -447,8 +448,12 @@ export async function buildProduction(source, opts = {}) {
   const crawler = askedCrawler ?? flags.crawler ?? false;
   const accessibility = askedAccessibility ?? flags.accessibility ?? true;
   const canvas = render === "canvas";
+  // render=gpu (experimental): the program runs in a worker, drawn by the compositor worker
+  // with the engine — three bundles and the engine's files, below
+  const gpu = render === "gpu";
   const backend = canvas
     ? { cls: "CanvasBackend", file: "canvas-backend.js" }
+    : gpu ? { cls: "GpuBackend", file: null }
     : { cls: "DomBackend", file: "dom-backend.js" };
   // Compact the embedded program (production only; --debug ships it verbatim):
   // strip comments and whitespace from every { } body (they are byte-for-byte
@@ -471,6 +476,7 @@ export async function buildProduction(source, opts = {}) {
   // program that compiles at run time needs the compiler aboard its host too
   const ship = { ...declared, compiler: declared.compiler || isl.compiler, inspector: declared.inspector || isl.inspector };
   if (!keepPos && !ship.inspector) stripPos(built.program);
+  if (gpu && ship.inspector) throw new Error("render=gpu: a package with the Inspector aboard is not built for the GPU renderer yet — build it with render=dom or render=canvas");
   const inspector = ship.inspector ? await buildInspector(keepPos) : null;
   // a page that runs programs it did not compile ahead — its tenants, the
   // Inspector, or whatever its compiler is handed — carries what any of them may need
@@ -511,12 +517,13 @@ export async function buildProduction(source, opts = {}) {
   // whereabouts (compiler-client provideCompilerRoot), the Inspector's program
   // (inspector-boot provideInspectorProgram). `here` is the package folder —
   // the program's own directory, since the page boots `./<name>.declare`.
-  const shipEntry =
+  const urlMapEntry =
     (shippedFiles.length === 0 ? "" :
       `import { provideUrlMap } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
       `{ const here = new URL(".", import.meta.url); const FILES = ${JSON.stringify(Object.fromEntries(shippedFiles.map((f) => [f.path, f.file])))};\n` +
       `  const map = new Map(Object.entries(FILES).map(([k, v]) => [new URL(k, here).href, new URL(v, here).href]));\n` +
-      `  provideUrlMap((u) => { const q = u.indexOf("?"); return map.get(u) ?? map.get(q < 0 ? u : u.slice(0, q)) ?? u; }); }\n`) +
+      `  provideUrlMap((u) => { const q = u.indexOf("?"); return map.get(u) ?? map.get(q < 0 ? u : u.slice(0, q)) ?? u; }); }\n`);
+  const shipEntry = urlMapEntry +
     (!ship.compiler ? "" :
       `import { provideCompilerRoot } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
       `provideCompilerRoot(new URL(".", import.meta.url));\n`) +
@@ -596,7 +603,7 @@ export async function buildProduction(source, opts = {}) {
   // hosts other programs keeps what they may need; --debug keeps everything but
   // another renderer and an unasked-for compiler.
   const facts = built.facts;   // read from the program as written, before its literals became values
-  const context = { render: canvas ? "canvas" : "dom", debug: !!opts.debug, inspector: !!ship.inspector, compiler: !!ship.compiler, hosts, bridge: !!opts.bridge };
+  const context = { render, debug: !!opts.debug, inspector: !!ship.inspector, compiler: !!ship.compiler, hosts, bridge: !!opts.bridge };
   const needed = neededCapabilities(facts, context);
   // `keepAll`: every capability aboard — the corpus gate's reference build
   const absent = opts.keepAll ? [] : CAPABILITIES.filter((c) => !needed.has(c.id));
@@ -624,8 +631,8 @@ export async function buildProduction(source, opts = {}) {
     },
   };
 
-  const result = await esbuild.build({
-    stdin: { contents: entry, resolveDir: RUNTIME, loader: "js", sourcefile: name + ".entry.js" },
+  const bundle = (contents, sourcefile) => esbuild.build({
+    stdin: { contents, resolveDir: RUNTIME, loader: "js", sourcefile },
     // ES2022, the target every other web bundle in the toolchain uses: class
     // fields stay native (lowered, each field of each view was a helper call),
     // and the floor it implies — Safari 16.4, Chrome 94, Firefox 93 — is the
@@ -657,6 +664,65 @@ export async function buildProduction(source, opts = {}) {
     write: false, legalComments: "none", metafile: true,
     plugins: [...(slim ? [slimPlugin] : []), capabilityPlugin, ...(opts.debug || ship.inspector ? [] : [errorCodePlugin])],
   });
+  // render=gpu: the program, its bodies and the runtime go to the WORKER (the entry a DOM
+  // build's page carries, bound to the worker); the compositor draws with the engine; the page
+  // carries the shell. Each bundle passes through the same capability, registry and
+  // error-code plugins, so a GPU build leaves out what a DOM or canvas build of the program would.
+  let result, metafile, gpuOut = null;
+  if (!gpu) { result = await bundle(entry, name + ".entry.js"); metafile = result.metafile; }
+  else {
+    const workerEntry =
+      `import { provideProgram } from ${JSON.stringify(join(RUNTIME, "gpu/worker.js"))};\n` +
+      `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
+      (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
+      urlMapEntry +
+      `provideProgram(hydrateProgram(JSON.parse(${JSON.stringify(programJson)})));\n`;
+    const worker = await bundle(workerEntry, name + ".entry.js");
+    const compositor = await bundle(`import ${JSON.stringify(join(RUNTIME, "gpu/compositor.js"))};\n`, name + ".compositor.entry.js");
+    const workerJs = worker.outputFiles[0].text, compositorJs = compositor.outputFiles[0].text;
+    const engine = readFileSync(join(ENGINE, "engine_bg.wasm"));
+    const fonts = (await readdir(join(ENGINE, "fonts"))).filter((f) => f !== "fonts.json").sort()
+      .map((f) => ({ name: "fonts/" + f, contents: readFileSync(join(ENGINE, "fonts", f)) }));
+    const names = { worker: `worker.${shortHash(workerJs)}.js`, compositor: `compositor.${shortHash(compositorJs)}.js`, engine: `engine.${shortHash(engine)}.wasm` };
+    // the islands' programs, by the address the worker asks for (worker.ts mountAppIsland)
+    const islands = tenants.map((t) => [t.name + ".declare", "programs/" + t.key + ".json"]);
+    const pageEntry =
+      `import { bootGpu } from ${JSON.stringify(join(RUNTIME, "gpu/shell.js"))};\n` +
+      (islands.length === 0 ? "" : `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n`) +
+      (!ship.compiler ? "" :
+        `import { provideCompilerRoot, loadCompiler, ensureLibrary } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
+        `provideCompilerRoot(new URL(".", import.meta.url));\n`) +
+      `const here = new URL(".", import.meta.url);\n` +
+      `const parts = { worker: new URL(${JSON.stringify("./" + names.worker)}, here), compositor: new URL(${JSON.stringify("./" + names.compositor)}, here),\n` +
+      `  engine: new URL(${JSON.stringify("./" + names.engine)}, here), fonts: new URL("./fonts/", here) };\n` +
+      `const ISLANDS = new Map(${JSON.stringify(islands)}.map(([k, v]) => [new URL(k, here).href, v]));\n` +
+      `const island = {\n` +
+      `  prewarm: async (u) => { const rel = ISLANDS.get(u.href.split(/[?#]/)[0]); if (rel === undefined) return null;\n` +
+      `    const r = await fetch(new URL(rel, here)); return r.ok ? { program: ${islands.length === 0 ? "null" : "hydrateProgram(await r.json())"} } : null; },\n` +
+      `  serverCompile: () => Promise.reject(new Error("a package has no server")),\n` +
+      `  compiler: ${ship.compiler ? "() => loadCompiler().then(ensureLibrary)" : `() => Promise.reject(new Error("this package carries no compiler"))`},\n` +
+      `};\n` +
+      `export default (cfg) => {\n` +
+      `  if (!("gpu" in navigator)) { (cfg.host ?? document.body).textContent = "This page draws with WebGPU, which this browser does not offer."; return Promise.resolve(null); }\n` +
+      `  return bootGpu({ program: null, main: cfg.main ?? location.href, host: cfg.host ?? null, provides: cfg.provides, onPost: cfg.onPost, onNavigate: cfg.onNavigate, island, parts,\n` +
+      `    onError: (msg) => { (cfg.host ?? document.body).textContent = "This program could not start: " + msg; return null; } });\n` +
+      `};\n`;
+    result = await bundle(pageEntry, name + ".page.entry.js");
+    // one account of the three bundles: each module's bytes in every bundle that carries it
+    const inputs = {};
+    for (const m of [result.metafile, worker.metafile, compositor.metafile])
+      for (const [f, v] of Object.entries(Object.values(m.outputs)[0].inputs)) {
+        if (f.endsWith(".page.entry.js") || f.endsWith(".compositor.entry.js")) continue;
+        inputs[f] = { bytesInOutput: (inputs[f]?.bytesInOutput ?? 0) + v.bytesInOutput };
+      }
+    metafile = { inputs: { ...result.metafile.inputs, ...worker.metafile.inputs, ...compositor.metafile.inputs }, outputs: { [name + ".gpu"]: { inputs } } };
+    gpuOut = {
+      files: [{ name: names.worker, contents: workerJs }, { name: names.compositor, contents: compositorJs }, { name: names.engine, contents: engine }, ...fonts],
+      js: [workerJs, compositorJs],
+      engine: { raw: engine.length, gzip: gz(engine) },
+      fonts: { raw: fonts.reduce((t, f) => t + f.contents.length, 0), gzip: fonts.reduce((t, f) => t + gz(f.contents), 0) },
+    };
+  }
   const appJs = result.outputFiles[0].text;
   const moduleName = `app.${shortHash(appJs)}.js`;
 
@@ -725,18 +791,22 @@ export async function buildProduction(source, opts = {}) {
   const sizes = {
     programRaw: programJson.length,
     programGzip: gz(programJson),   // the app ALONE (compiled, pre-bundle) — the runtime's share is the rest of appGzip
-    appRaw: appJs.length,
-    appGzip: gz(appJs),
+    // the script: the one bundle, or render=gpu's three (page, worker, compositor)
+    appRaw: appJs.length + (gpuOut?.js.reduce((t, j) => t + j.length, 0) ?? 0),
+    appGzip: gz(appJs) + (gpuOut?.js.reduce((t, j) => t + gz(j), 0) ?? 0),
     htmlRaw: html.length,
     htmlGzip: gz(html),
-    totalGzip: gz(appJs) + gz(html),
+    // render=gpu's engine and the faces it draws with, loaded beside the bundles at boot
+    engineRaw: gpuOut?.engine.raw ?? 0, engineGzip: gpuOut?.engine.gzip ?? 0,
+    fontsRaw: gpuOut?.fonts.raw ?? 0, fontsGzip: gpuOut?.fonts.gzip ?? 0,
   };
+  sizes.totalGzip = sizes.appGzip + sizes.htmlGzip + sizes.engineGzip + sizes.fontsGzip;
   return {
     ok: true, errors: [], warnings: built.warnings, diagnostics: built.diagnostics, report: built.report,
-    closure: built.closure, program: built.program, sizes, metafile: result.metafile, extract,
+    closure: built.closure, program: built.program, sizes, metafile, extract,
     // what the build is made of and what each part weighs (--sizes, ?sizes)
     ...(opts.sizes ? { sizesReport: await sizesReport({
-      name, built, shipped: opts.debug ? shipped : carried, made, declaredIn: declared_in, programJson, precompiled, metafile: result.metafile, appJs, html, sizes,
+      name, built, shipped: opts.debug ? shipped : carried, made, declaredIn: declared_in, programJson, precompiled, metafile, appJs, html, sizes,
       needed, absent, settings: { render, kernel, accessibility },
       beside: [...tenants.map((t) => ({ file: "programs/" + t.key + ".json", what: "island " + t.name, gzip: gz(t.contents) })),
                ...(inspector === null ? [] : [{ file: "programs/" + inspector.key + ".json", what: "the Inspector", gzip: gz(inspector.contents) }]),
@@ -752,7 +822,7 @@ export async function buildProduction(source, opts = {}) {
     // --debug, which keeps the sentences). `declare-help E42` reads the
     // committed catalog; this rides out for a caller that wants the build's own.
     errorCodes: errorCatalog,
-    files: [{ name: "index.html", contents: html }, { name: moduleName, contents: appJs },
+    files: [{ name: "index.html", contents: html }, { name: moduleName, contents: appJs }, ...(gpuOut?.files ?? []),
             ...tenants.map((t) => ({ name: "programs/" + t.key + ".json", contents: t.contents })),
             ...(inspector === null ? [] : [{ name: "programs/" + inspector.key + ".json", contents: inspector.contents }]),
             ...shippedFiles.map((f) => ({ name: f.file, contents: f.contents })),
@@ -788,8 +858,9 @@ function declarationFiles(program) {
 
 /** A module's name as the capability table spells it: `view`, `browser/host-client`. */
 function moduleName(input) {
-  const m = /(?:^|[/\\])(runtime[/\\]dist|browser)[/\\](.+)\.js$/.exec(input);
+  const m = /(?:^|[/\\])(runtime[/\\]dist|runtime[/\\]engine|browser)[/\\](.+)\.js$/.exec(input);
   if (m === null) return input;
+  if (/engine$/.test(m[1])) return "gpu/engine-glue";
   return (m[1] === "browser" ? "browser/" : "") + m[2].replace(/\\/g, "/");
 }
 
@@ -857,6 +928,7 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   const kernelModule = modules.find((m) => m.module === "kernel-wasm");
   const kernel = kernelModule === undefined ? part(0, 0) : part(kernelModule.raw, gz(readFileSync(join(RUNTIME, "kernel-wasm.js"), "utf8")));
   const page = part(html.length, sizes.htmlGzip);
+  const engine = part(sizes.engineRaw, sizes.engineGzip), fonts = part(sizes.fontsRaw, sizes.fontsGzip);
   const runtimeRaw = modules.reduce((t, m) => t + m.raw, 0) - kernel.raw;
   const runtime = part(runtimeRaw, Math.max(0, sizes.appGzip - programPart.gzip - kernel.gzip));
   const runtimeModules = modules.filter((m) => m !== kernelModule);
@@ -872,7 +944,7 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   for (const m of runtimeModules.filter((x) => x.status === "core")) {
     const b = blockOf(m.module);
     const e = blocks.get(b) ?? { block: b, label: BLOCK_LABELS[b], raw: 0, gzip: 0, modules: [] };
-    if (b === "backend") e.label = settings.render === "canvas" ? "Canvas renderer" : "DOM renderer";
+    if (b === "backend") e.label = settings.render === "canvas" ? "Canvas renderer" : settings.render === "gpu" ? "GPU renderer (page, worker and compositor)" : "DOM renderer";
     e.raw += m.raw; e.gzip += m.gzip; e.modules.push(m.module);
     blocks.set(b, e);
   }
@@ -889,8 +961,8 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
 
   return {
     program: `${name}.declare`, settings,
-    total: part(appJs.length + html.length, sizes.totalGzip),
-    parts: { program: programPart, runtime, kernel, page },
+    total: part(sizes.appRaw + html.length + engine.raw + fonts.raw, sizes.totalGzip),
+    parts: { program: programPart, runtime, kernel, page, engine, fonts },
     files, modules: runtimeModules,
     runtimeParts: {
       core: [...blocks.values()].sort((a, b) => b.gzip - a.gzip),
@@ -940,6 +1012,8 @@ export function renderSizes(r) {
     `  runtime  ${k(r.parts.runtime.gzip)}   ${r.modules.length} modules`,
     `  kernel   ${k(r.parts.kernel.gzip)}`,
     `  page     ${k(r.parts.page.gzip)}   index.html`,
+    ...(r.parts.engine.gzip > 0 ? [`  engine   ${k(r.parts.engine.gzip)}   the GPU renderer's engine, WebAssembly`] : []),
+    ...(r.parts.fonts.gzip > 0 ? [`  fonts    ${k(r.parts.fonts.gzip)}   the faces the GPU renderer draws with`] : []),
     "",
     "Files — each one's share of the program (estimated)",
   ];

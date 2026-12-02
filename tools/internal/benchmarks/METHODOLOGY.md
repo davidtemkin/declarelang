@@ -1,5 +1,8 @@
 # OpenLaszlo startup benchmarking — methodology
 
+> Interactive performance across Declare's renderers has its own method, in
+> [`interactive/README.md`](interactive/README.md). This file covers OpenLaszlo startup.
+
 This directory holds everything related to benchmarking OpenLaszlo app **startup** —
 "where does the time go between navigation and the app being on screen."
 

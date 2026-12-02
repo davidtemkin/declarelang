@@ -105,7 +105,7 @@ class HowItWorks [ width = { app.articleWidth }, padding = [72, 0, 72, 0], selec
         ],
 
     Section [ head = "Still a web page",
-        Para [ html = "In a browser a Declare app is a web page, not an imitation of one: text selects and finds, fields are native, scroll is the page’s own, links ⌘-click and Back goes back, and a crawler reads a static extraction from a plain host. The second renderer is the check on this: the DOM and the pixel renderer are held to the same picture on every change." ],
+        Para [ html = "In a browser a Declare app is a web page, not an imitation of one: text selects and finds, fields are native, scroll is the page’s own, links ⌘-click and Back goes back, and a crawler reads a static extraction from a plain host. The second renderer is the check on this: the DOM and the canvas renderer are held to the same picture on every change." ],
         links: View [ width = 100%,
             layout: WrappingLayout [ spacing = 22, rowSpacing = 10 ],
             SmallLink [ fontSize = 15, text = "Reopen this page on the canvas renderer",

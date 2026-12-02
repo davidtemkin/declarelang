@@ -3,6 +3,8 @@
 export const ABSTRACT_CONCRETE: Readonly<Record<string, string>> = {
   Media: "Video, Audio",
   Stream: "EventStream, Socket",
+  Island: "DOMIsland, AppIsland",
+  RichText: "Markdown, HTMLText",
 };
 /** The schemas NO runtime class implements — the abstract family bases. They
  *  are in SCHEMAS so the reference documents each once and its concrete
@@ -11,7 +13,7 @@ export const ABSTRACT_CONCRETE: Readonly<Record<string, string>> = {
  *  concrete members). Every other schema is a base a program class may
  *  extend. A test pins this set against the registry (SCHEMAS − REGISTRY_NAMES),
  *  so it cannot drift when a class joins either table. */
-export const ABSTRACT_SCHEMAS: ReadonlySet<string> = new Set(["Media", "Stream"]);
+export const ABSTRACT_SCHEMAS: ReadonlySet<string> = new Set(["Media", "Stream", "Island", "RichText"]);
 // Class schemas — the typed-attribute declarations of the built-in
 // classes, shared by the checker (check.ts) and the runtime bridge
 // (instantiate.ts). A schema is pure data: the class's name, its base
@@ -929,42 +931,70 @@ const AudioSchema: ClassSchema = {
   },
 };
 
-// DOMIsland (foreign-content island): a leaf View whose BOX is owned by Declare — it
-// lays out and obeys constraints like any view — but whose INTERIOR is
-// host-managed foreign DOM (an iframe, a textarea, a <video>, a map widget).
-// `slot` is a host key: the DOM backend reflects it as `data-declare-slot`, the
-// host mounts DOM into the Declare-sized div, and Declare's width/height drive the
-// tenant's size with no coordinate sync (canvas realizes it as a positioned
-// DOM overlay — deferred). The one sanctioned escape to raw DOM, kept behind a
-// named view so bodies stay DOM-free.
-const DOMIslandSchema: ClassSchema = {
-  name: "DOMIsland",
+// Island — the abstract boundary box (schema-only, like Media and Stream: documented,
+// inherited, never constructed). A leaf View whose BOX is owned by Declare — it lays out
+// and obeys constraints like any view — and whose INTERIOR belongs to a tenant: web
+// content (DOMIsland) or a Declare program (AppIsland). What both share is the
+// boundary: values offered down (`provides`), values exposed up (`exposed(…)`), and the
+// verbs both ways (`post(…)`, onPost).
+const IslandSchema: ClassSchema = {
+  name: "Island",
   base: ViewSchema,
   attrs: {
-    slot: { kind: "string" },
     // The names of the values this island offers what it HOSTS (islands.md):
     // each resolves as `provided("name")` would at the island — its own value
     // first, then its ancestors — and the hosted side reads it with
     // `app.hostProvided("name", default)` (a Declare program) or the handle's
-    // `hostProvided` / `watchProvided` (foreign content). Values only; a name
+    // `hostProvided` / `watchProvided` (web content). Values only; a name
     // not listed here never crosses.
     provides: { kind: "array", of: "string" },
-    // the mounted child app's `appName`,
-    // reflected UP by the host so a hosting window can title itself by the
-    // child (the viewer names its window by the file it is showing). Host-fed,
-    // like the read-only environment channels; "" until a child is up.
+  },
+  // `post` — the island's inbound verb: the hosted side's post(topic,
+  // payload) lands here as onPost({ topic, payload }). The outbound half is
+  // the island's own post() method; standing values cross as `provides`
+  // (down) and `exposed(…)` (up).
+  events: ["post"],
+};
+
+// DOMIsland (web content in a box): `source` names what it shows — a module (`.js`/
+// `.mjs`, its export after `#`) mounted into the box, or a page shown in a frame — on
+// every renderer and host alike, resolved as an Image's source is. `slot` is the key a
+// page embedding the program finds the box by (the DOM backend reflects it as
+// `data-declare-slot`) to mount content of its own into it. The one sanctioned way to
+// web content, kept behind a named view so bodies stay DOM-free.
+const DOMIslandSchema: ClassSchema = {
+  name: "DOMIsland",
+  base: IslandSchema,
+  attrs: {
+    source: { kind: "string" },
+    slot: { kind: "string" },
+  },
+};
+
+// AppIsland (a Declare program in a box): `program` names it, and its host mounts it as
+// a child app (island.ts AppIsland). `location`, `place` and `departedPlace` carry where
+// the program is, both ways; `containOverlays` keeps its overlays inside the box.
+const AppIslandSchema: ClassSchema = {
+  name: "AppIsland",
+  base: IslandSchema,
+  attrs: {
+    program: { kind: "string" },
+    containOverlays: { kind: "boolean" },
+    location: { kind: "string" },
+    place: { kind: "string" },
+    departedPlace: { kind: "string" },
+    // the mounted program's `appName`, reflected UP by the host so a hosting
+    // window can title itself by the child (the viewer names its window by
+    // the file it is showing). Host-fed; "" until a child is up.
     childName: { kind: "string" },
   },
   // The host mirrors the child's name up (dom-backend name-mirror); a program
   // write would be overwritten at the child's next settle.
   readOnly: ["childName"],
-  // `post` — the island's inbound verb: the hosted side's post(topic,
-  // payload) lands here as onPost({ topic, payload }). The outbound half is
-  // the island's own post() method; standing values cross as `provides`
-  // (down) and `exposed(…)` (up). `navigate` — the hosted program's
-  // openURL(to) / openWindow(to), delivered to the island when it declares
-  // onNavigate (island.ts islandNavigation), else carried out by the page.
-  events: ["post", "navigate"],
+  // `navigate` — the hosted program's openURL(to) / openWindow(to), delivered to
+  // the island when it declares onNavigate (island.ts islandNavigation), else
+  // carried out by the page.
+  events: ["navigate"],
 };
 
 // NativeText (native-text.ts; docs/system-design/editing-values.md §4.9): the native
@@ -1004,11 +1034,11 @@ const NativeTextSchema: ClassSchema = {
 };
 
 // RichText (docs/system-design/text-and-markdown.md): the ABSTRACT family of flowing,
-// structured, styled text. Like `Layout`, it names no format — `RichText [ ]` is
-// deliberately NOT in the name table (writing it reports "unknown class") —
-// but it anchors the chain and holds what `Markdown` and `HTMLText` share: the
-// prose tuning attributes and the `link` event. You always write one of its two
-// concrete formats, which differ ONLY in how they parse their source.
+// structured, styled text. An abstract base (ABSTRACT_SCHEMAS): it names no format, so
+// neither `RichText [ ]` nor `class X extends RichText` is accepted — but it anchors the
+// chain and holds what `Markdown` and `HTMLText` share: the prose tuning attributes and
+// the `link` event. You always write one of its two concrete formats, which differ ONLY
+// in how they parse their source.
 export const RichTextSchema: ClassSchema = {
   name: "RichText",
   base: ViewSchema,
@@ -1497,8 +1527,11 @@ export const SCHEMAS: Readonly<Record<string, ClassSchema>> = {
   Media: MediaSchema,
   Video: VideoSchema,
   Audio: AudioSchema,
+  Island: IslandSchema,
   DOMIsland: DOMIslandSchema,
+  AppIsland: AppIslandSchema,
   NativeText: NativeTextSchema,
+  RichText: RichTextSchema,
   Markdown: MarkdownSchema,
   HTMLText: HTMLTextSchema,
   Layout: LayoutSchema,

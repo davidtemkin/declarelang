@@ -19,7 +19,8 @@ import { buildProgram, mountApp, settle, observe, provideTransport, provideMeasu
          scrollPlaces, holdScrollPlaces, dropScrollPlaces, islandNavigation, provideHostServices,
          provideFilesHost, deliverFiles, feedPointer,
          provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../runtime/dist/index.js";
-import { MacBackend, flushOps, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
+import { invalidFlagValues } from "../runtime/dist/flags.js";
+import { MacBackend, flushOps, macFrameEnd, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
          macEditInput, macEditAdmit, macEditFocus, macEditEnter, macEditSelect, embedsPending, mountEmbed, clearEmbed, surfaceById,
          publishChildName, islandViewById, macScrollTo, surfaceOrigin, createOverlaySurface, rootBox,
          countOps, peekOps, macTraceHit } from "../runtime/dist/mac-backend.js";
@@ -140,11 +141,18 @@ provideTransport((url, opts) => {
  *
  *  Returns null when the request is not one of these, so the caller falls
  *  through to the ordinary fetch. */
+let sizesSeq = 1;
+const sizesPending = new Map();
+globalThis.__declareSizesDone = (id, json) => {
+  const resolve = sizesPending.get(id);
+  if (resolve) { sizesPending.delete(id); resolve(json); }
+};
+
 function readerRequest(href) {
   const q = href.lastIndexOf("?");
   if (q < 0) return null;
   const kind = href.slice(q + 1);
-  if (kind !== "file" && kind !== "segments") return null;
+  if (kind !== "file" && kind !== "segments" && kind !== "sizes") return null;
   const path = href.slice(0, q);
   if (!/\.(declare|ts)$/i.test(path)) return null;
   // ⚠ THE SHIM'S SHAPE, not `new Response`. There is no Response class in this
@@ -164,6 +172,18 @@ function readerRequest(href) {
     if (!res.ok) return reply(404, "not found: " + path, "text/plain");
     const source = await res.text();
     if (kind === "file") return reply(200, source, "text/plain");
+    // `?sizes`: what the program weighs as this host holds it — its compiled form in the
+    // compile cache and the runtime the app carries (CompileService.sizesReport), in the
+    // report's shape the dev server gives for a production build
+    if (kind === "sizes") {
+      if (typeof H.sizes !== "function") return reply(404, "this host does not weigh programs", "text/plain");
+      const json = await new Promise((resolve) => {
+        const id = sizesSeq++;
+        sizesPending.set(id, resolve);
+        H.sizes(id, path, source, path.replace(/[^/]*$/, ""), platformBase());
+      });
+      return json ? reply(200, json, "application/json") : reply(500, "the program does not compile", "text/plain");
+    }
     // The compiler is loaded on demand; the reader is often the first thing to
     // want it in a window that booted from cache.
     if (!(await loadCompiler(platformBase()))) return reply(503, "no compiler", "text/plain");
@@ -316,6 +336,9 @@ let currentApp = null;
 let backend = null;
 
 export async function macBoot(url) {
+  // a flag given a value it does not take (`?render=cavas`) is a mistake to show, as on the web
+  const badFlags = invalidFlagValues(new URL(String(url), "file:///").search);
+  if (badFlags !== null) throw new Error(badFlags);
   const { program, base } = await resolveProgram(url);
   // Assets (images, data) resolve against the program's own directory — the
   // same rule the web client uses, expressed through the transport's base.
@@ -748,13 +771,83 @@ const stopPointer = (child) => { pointerStops.get(child)?.(); pointerStops.delet
 // debug handle: the mounted child apps, for `ctl.mjs eval`
 globalThis.__children = () => [...liveApps.keys()].filter((a) => childIslands.has(a));
 
+/** What an island hosts: a Declare program (`run:…`, AppIsland) or page content
+ *  (DOMIsland). The one place the kind is read from the slot. */
+const islandKind = (slot) => (slot.startsWith("run:") ? "program" : "page");
+
+// ── page content: a web view, linked to its island ──────────────────────────
+//
+// A DOMIsland whose `source` names its content shows it in a web view the host places over
+// the island's box (WebIsland.swift), as a browser shows it in the island's element
+// (island.ts mountSource): a `.js` or `.mjs` source is a module whose export (after `#`,
+// `default` when none) is called with the island's box, as a page mounts its tenants;
+// anything else is a page to load. It resolves as an Image's source does, against the
+// program's folder. An island with no `source` shows nothing here — on the web its page may
+// mount content into it; a window has no page. The island's foreign handle — the same one
+// `__declareIsland` is on the web — is linked across: what the island provides and its
+// posts go down as messages, the page's expose and post come up through
+// `__declareWebMessage`.
+
+/** Surface id → { key, off } for each linked page island. */
+const webLinks = new Map();
+
+/** The island's content, from its `source`; null when it names none. */
+function webContent(id) {
+  const v = islandViewById(id);
+  const src = typeof v?.$sourceUrl === "function" ? v.$sourceUrl() : "";
+  if (src === "") return null;
+  const u = new URL(src, globalThis.__declareBase || "file:///");
+  const exp = decodeURIComponent(u.hash.slice(1));
+  if (/\.m?js$/.test(u.pathname)) { u.hash = ""; return { kind: "module", url: u.href, export: exp || "default" }; }
+  return { kind: "url", url: u.href };
+}
+/** What a page island's link is keyed by: its slot and its content, so a changed source
+ *  links again. */
+const webKey = (id, slot) => slot + "\n" + JSON.stringify(webContent(id));
+
+function linkPage(id, slot) {
+  const content = webContent(id);
+  const h = islandViewById(id)?.$foreignHandle?.();
+  if (content === null || !h) return;
+  const send = (m) => H.webSend(id, JSON.stringify(m));
+  H.webMount(id, JSON.stringify(content));
+  const names = h.provides();
+  send({ k: "provides", names });
+  const offs = names.map((n) => h.watchProvided(n, (v) => send({ k: "provided", name: n, value: v })));
+  offs.push(h.onPost((m) => send({ k: "post", topic: m.topic, payload: m.payload })));
+  send({ k: "linked" });
+  webLinks.set(id, { key: webKey(id, slot), off: () => offs.forEach((f) => { try { f?.(); } catch { /* torn down */ } }) });
+}
+
+function unlinkPage(id) {
+  const w = webLinks.get(id);
+  if (!w) return;
+  w.off();
+  webLinks.delete(id);
+  wiredEmbeds.delete(id);
+  H.webMount(id, "");
+}
+
+globalThis.__declareWebMessage = (id, json) => {
+  const h = islandViewById(id)?.$foreignHandle?.();
+  if (!h) return;
+  const m = JSON.parse(json);
+  if (m.k === "expose") h.expose(m.name, m.value);
+  else if (m.k === "post") h.post(m.topic, m.payload);
+  settle();
+  flushOps();
+};
+
 function wireEmbeds() {
   const pend = embedsPending();
+  for (const [id, w] of webLinks) if (!pend.some((p) => p.id === id && webKey(p.id, p.slot) === w.key)) unlinkPage(id);
   if (pend.length === 0) return;
   for (const { id, slot } of pend) {
+    const key = islandKind(slot) === "page" ? webKey(id, slot) : slot;
     const prev = wiredEmbeds.get(id);
-    if (prev === slot) continue;
-    wiredEmbeds.set(id, slot);
+    if (prev === key) continue;
+    wiredEmbeds.set(id, key);
+    if (slot && islandKind(slot) === "page") { linkPage(id, slot); continue; }
     if (!slot || !slot.startsWith("run:")) continue;
     const name = slot.slice(4);
     if (!name || name.startsWith("__")) continue;      // live-edit channels: not on this path yet
@@ -807,7 +900,7 @@ function watchLive(app, scopeBox) {
   if (id < 0) return;
   liveSigs.set(app, sig);
   compileLive(body).then((r) => {
-    if (r && r.program) { app.liveReport = ""; mountCompiled(id, r); }
+    if (r && r.program) { app.liveReport = ""; mountCompiled(id, r, r.origin || undefined); }
     else if (r && r.report != null) app.liveReport = String(r.report);
     else liveSigs.delete(app);                   // compiler not warm — retry
   }).catch(() => liveSigs.delete(app));
@@ -831,12 +924,19 @@ function watchLive(app, scopeBox) {
 async function compileLive(src) {
   const main = globalThis.__declareMain || "";
   const distro = platformBase();
-  const dir = main.replace(/[^/]*$/, "");
+  // the edited text's includes resolve against the FILE being edited: under View Source the
+  // window's program is the Viewer, which names that file as its `subject`
+  // (…/viewer.declare?docs=&subject=file:///…/apps/docs/docs.declare)
+  let origin = main;
+  try { const subject = new URL(main).searchParams.get("subject"); if (subject) origin = subject; } catch { /* not a URL */ }
+  const dir = origin.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
   try {
     // "" as the cache key: nothing to cache against, and the host skips the
     // cache entirely for an empty url.
     const out = await compileSource("", src, dir, distro);
-    return out.program !== null ? { program: out.program }
+    // the edited file's URL goes with the program: its relative data and assets resolve
+    // against it, as they do when that file runs on its own
+    return out.program !== null ? { program: out.program, origin: origin.replace(/[?#].*$/, "") }
                                 : { report: out.report || "compile failed" };
   } catch (e) {
     return { report: e && e.message ? e.message : String(e) };
@@ -862,7 +962,7 @@ async function mountChild(surfaceId, name) {
  *  the live-edit channel, which differ only in where the source came from.
  *  `assetUrl` is the child's own program URL — the base its relative assets
  *  resolve against (host-client's childAssetBase rule); the live-edit channel
- *  has no program URL and leaves it unset. */
+ *  passes the URL of the file being edited. */
 function mountCompiled(surfaceId, compiled, assetUrl) {
   const box = surfaceById(surfaceId);
   if (!box) return null;
@@ -879,7 +979,11 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   kernelReadySync();
   const linkable = islView && typeof islView.post === "function";
   const child = buildProgram(compiled.program, { provides: linkable ? islandProvisions(islView) : undefined,
-    size: { width: islView.width, height: islView.height }, assetBase: assetUrl || null });
+    size: { width: islView.width, height: islView.height }, assetBase: assetUrl || null,
+    // its relative DATA resolves against its own program too, from its first fetch (which
+    // can start while it is built): a calendar in a desktop window fetches its events.json,
+    // not the desktop's
+    dataBase: assetUrl || null });
   // THE ISLAND BOUNDARY (islands.md) — the native runner is a full peer of the
   // web hosts: what the island `provides` goes down, what the tenant
   // `exposes` comes up, and the post/onPost verbs. Built WITH what the island
@@ -987,6 +1091,8 @@ globalThis.__declareBoot = (url) => {
   H.bootFailed(String(e && e.message || e));
   });
 };
+// the host's frame is done: what it changed goes now (macFrameEnd)
+globalThis.__declareFrameEnd = () => macFrameEnd();
 // The wheel a CLAIMANT hears (gestures.md's desktop contract): the host's own
 // walk found an onWheel view nearest under the point and delivers the stream
 // here — `pinch` true for a trackpad magnify or ctrl+wheel. Scrolling itself

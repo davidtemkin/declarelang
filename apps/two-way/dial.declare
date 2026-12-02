@@ -4,7 +4,7 @@
 // The whole conversation with the page happens through TWO channels, and
 // neither of them appears in this file as plumbing — that is the point:
 //
-//   page → app   the page holds the boot handle (also el.__declareApp) and
+//   page → app   the page holds the app (`(await boot(…)).app`) and
 //                simply WRITES `app.hue = v`. A declared attribute is a fact;
 //                assigning it re-derives every constraint below, exactly as if
 //                the slider here had moved. No API on this side, no event.

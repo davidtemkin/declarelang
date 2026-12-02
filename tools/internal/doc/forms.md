@@ -1059,7 +1059,7 @@ URL (`?render=canvas`) and `declarec` takes (`--render=canvas`), with the same v
 or the command names wins; one it leaves out, the program's block decides; one neither names
 takes the platform's default.
 
-- `render` — `dom` or `canvas`: the renderer a browser runs the program on. A program whose
+- `render` — `dom`, `canvas` or, experimentally, `gpu`: the renderer a browser runs the program on. A program whose
   screen is all drawing, redrawn every frame — a game — can run smoother as one canvas.
 - `kernel` — `wasm` or `js`: the reactive kernel a production build carries.
 - `crawler` — `true` or `false`: whether a production build, or a run page on the dev server,
@@ -1077,11 +1077,11 @@ the root.
 
 ### rules
 
-- A member is one of the three.
-  > says: defaultFlags has no member 'density' — render, crawler, kernel
+- A member is one of the platform's flags.
+  > says: defaultFlags has no member 'density' — render, crawler, kernel, accessibility, lint, devices
   > probe: defaultFlags [ density = 1 ]\nApp [ ]
 - A value is one of its member's words.
-  > says: defaultFlags' render is dom or canvas
+  > says: defaultFlags' render is dom, canvas or gpu
   > probe: defaultFlags [ render = mac ]\nApp [ ]
 - Each member is named once.
   > says: defaultFlags names 'render' twice
