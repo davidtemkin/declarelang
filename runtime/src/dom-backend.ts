@@ -1942,6 +1942,8 @@ export class DomSurface implements Surface {
     el.dataset.declareNobar = "";
   }
 
+  hasNativeLink(): boolean { return this.linkEl !== null; }
+
   setLink(href: string, label = ""): void {
     // linkBase "" = an EMBEDDED app (§0.9): fragment refs realize NO native
     // anchor — one inside an island would target the host page's fragment

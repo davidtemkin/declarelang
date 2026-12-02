@@ -616,6 +616,10 @@ export interface Surface {
      *  Backends without it (canvas, headless) still follow via the router —
      *  they lose only the browser-native affordances. */
     setLink?(href: string, label?: string): void;
+    /** A real `<a href>` is in place over this box (setLink realized one): the browser owns
+     *  every gesture on it but a plain left click — a modified click opens where the user
+     *  asked, and the view does not also follow (view.ts, the click's follow). */
+    hasNativeLink?(): boolean;
     /** OPTIONAL — true when this backend measures rich text ASYNCHRONOUSLY (the
      *  DOM's ResizeObserver reports the flowed height after layout, a frame
      *  behind the render — §12.1's measured mechanism). The reveal machinery

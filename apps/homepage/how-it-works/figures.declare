@@ -9,7 +9,7 @@ script {
                 "app": 13.2,
                 "lib": 14.3,
                 "core": 47.4,
-                "view": 13.6,
+                "view": 13.7,
                 "backend": 16.6,
                 "input": 22.7,
                 "draw": 17.4,
@@ -41,7 +41,7 @@ script {
                 "app": 13.2,
                 "lib": 14.3,
                 "core": 47.4,
-                "view": 13.6,
+                "view": 13.7,
                 "backend": 8.9,
                 "input": 22.7,
                 "draw": 17.4,
@@ -54,18 +54,18 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 178.8,
-                "calCanvas": 204.2,
-                "calMac": 155.6
+                "calDom": 178.9,
+                "calCanvas": 204.3,
+                "calMac": 155.7
             }
         },
-        "runtimeKB": 138.7,
+        "runtimeKB": 138.8,
         "kernelKB": 12.6,
         "kernelWasmRawKB": 24,
         "kernelLoaderKB": 2.7,
         "layoutKB": 2.6,
         "canvasCarriesDomBackendKB": 16.1,
         "kernelLines": "1,400",
-        "surfaceMethods": 71
+        "surfaceMethods": 72
     }
     }

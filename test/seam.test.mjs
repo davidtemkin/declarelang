@@ -322,6 +322,12 @@ const TABLE = {
     mac: "GAP (not yet built) — AppKit could carry the link affordances (NSAccessibility link role; the pointing-hand cursor is already native there), but nothing is wired. Routing works; the natives are absent",
     headless: NOT_APPLICABLE,
   },
+  hasNativeLink: {
+    dom: true,
+    canvas: "deliberate — no anchor (setLink's row), so the answer is always no: a linked view follows every click, modified or not. Emulating the browser's modified clicks (a new tab, a window) is planned, issue #42",
+    mac: "deliberate — no anchor, as canvas: the view follows every click",
+    headless: NOT_APPLICABLE,
+  },
   scrollToY: {
     dom: true, canvas: true, mac: true,
     headless: NOT_APPLICABLE,
@@ -476,7 +482,8 @@ for (const member of members) {
 // interaction.ts's, shared, so input honesty never depends on this row.
 await test("the size of the silent-failure surface is stated, not drifting", () => {
   const total = [...src("backend.ts").matchAll(/^ {2}[a-zA-Z][a-zA-Z0-9]*\??\(/gm)].length;
-  assert.equal(members.length, 43,   // +reassertScroll (2026-11-06): requests a detached tree's scrollers could not take, put back once it is in the document — dom only
+  assert.equal(members.length, 44,   // +hasNativeLink (2026-12-02): a real anchor is in place, so a modified click is the browser's and the view does not follow (issue #42) — dom only
+                                     // +reassertScroll (2026-11-06): requests a detached tree's scrollers could not take, put back once it is in the document — dom only
                                      // +applyEditableText (2026-11-05): a correction admit made after a change landed — all three implement
                                      // +setScrollbar (2026-10-25): hideScrollbars, a scroller that draws no bars
                                      // +setEndAnchor (2026-10-23): a page-pinned view at the window's end edge, held there by the browser

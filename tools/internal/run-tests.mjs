@@ -30,6 +30,8 @@ import { dirname } from "node:path";
 
 const SUITE = [
   "test/unit.test.mjs",
+  "test/fractional-viewport.test.mjs", // a fractional window: the App fits, no scrollbars (issue #41)
+  "test/link-modifiers.test.mjs",   // a modified click on a real link is the browser's (issue #42)
   "test/seam.test.mjs",
   "test/perceptual.test.mjs",
   "test/scaffold.test.mjs",

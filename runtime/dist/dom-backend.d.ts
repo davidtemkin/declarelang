@@ -319,6 +319,7 @@ export declare class DomSurface implements Surface {
     linkBase: string | null;
     private linkEl;
     setScrollbar(on: boolean): void;
+    hasNativeLink(): boolean;
     setLink(href: string, label?: string): void;
     /** `within` is the canvas path's concern; the flow scrolls its heading (dom-rich.ts). */
     revealRichAnchor(slug: string, _within: number, inset?: number): boolean;

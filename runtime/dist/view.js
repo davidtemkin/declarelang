@@ -1871,7 +1871,12 @@ export class View extends Node {
                 this.$pressHome = null;
                 this.$freezeHome(false);
             }
-            if (type === "click" && this.link !== "") {
+            // a modified click on a REAL anchor is the browser's (⌘/Ctrl-click: a new tab,
+            // Shift-click: a window) — following it here too would also move this page
+            // (issue #42); with no anchor (canvas, GPU, the Mac, an embedded app's `#…`
+            // link) the view follows every click, as before
+            const m = modifiersNow();
+            if (type === "click" && this.link !== "" && !((m.meta || m.ctrl || m.shift || m.alt) && this.$surface?.hasNativeLink?.() === true)) {
                 const app = this.$root;
                 app?.followLink?.(this.link, this.replace);
             }

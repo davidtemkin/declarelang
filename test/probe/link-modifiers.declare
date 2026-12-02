@@ -1,0 +1,8 @@
+// Two linked views: one leaves the app, one moves within it (issue #42's test,
+// test/link-modifiers.test.mjs).
+
+App [ fill = #F4F4F1,
+    out: View [ x = 40, y = 40, width = 200, height = 40, fill = #2A78D6, link = "https://example.invalid/away" ],
+    inside: View [ x = 40, y = 120, width = 200, height = 40, fill = #1BAF7A, link = "#there" ],
+    there: View [ x = 40, y = 200, width = 200, height = 40, fill = #EB6834, anchor = "there" ]
+    ]

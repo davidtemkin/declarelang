@@ -2080,6 +2080,7 @@ export class DomSurface {
         ruleNoScrollbar(el.ownerDocument);
         el.dataset.declareNobar = "";
     }
+    hasNativeLink() { return this.linkEl !== null; }
     setLink(href, label = "") {
         // linkBase "" = an EMBEDDED app (§0.9): fragment refs realize NO native
         // anchor — one inside an island would target the host page's fragment
