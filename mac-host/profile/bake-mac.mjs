@@ -20,9 +20,10 @@
 // and then VERIFIES what was signed, exactly as the real build does.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pipeForTree } from "./exec-mac.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAIN = path.resolve(HERE, "../..");
@@ -31,9 +32,10 @@ const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 && argv
 
 const TREE = path.resolve(flag("tree", ""));
 const APP_NAME = flag("app", "");
-const PIPE = flag("pipe", "");
+// the measured tree's own channel, in its declare-cache/ (exec-mac.mjs pipeForTree)
+const PIPE = flag("pipe", "") || (TREE ? pipeForTree(TREE) : "");
 if (!TREE || !APP_NAME) {
-  console.error("usage: bake-mac.mjs --tree <dir> --app \"Declare Mac Before\" [--pipe /tmp/declare-ctl-before.in]");
+  console.error("usage: bake-mac.mjs --tree <dir> --app \"Declare Mac Before\" [--pipe <file>.in]   (default: <tree>/declare-cache/tmp/mac/ctl.in)");
   process.exit(2);
 }
 if (!existsSync(path.join(TREE, "runtime/src/meters.ts"))) {
@@ -49,7 +51,7 @@ if (!existsSync(METERED)) {
 }
 
 const env = { ...process.env, DECLARE_MAC_APP: APP_NAME };
-if (PIPE) env.DECLARE_CTL_PIPE = PIPE;
+if (PIPE) { env.DECLARE_CTL_PIPE = PIPE; mkdirSync(path.dirname(PIPE), { recursive: true }); }
 
 // ── 1. the app, built honestly from its own tree ────────────────────────────
 console.log(`bake-mac: building ${APP_NAME} from ${TREE}`);

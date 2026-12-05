@@ -10,8 +10,8 @@
 import { withLocators, parseChord, pressChord, heldBy, inFlight } from "./verify-locators.mjs";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync, existsSync, statSync, mkdirSync, rmSync } from "node:fs";
+import { runDir } from "./scratch.mjs";
 import { join, resolve, dirname, extname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sharedChrome } from "./chrome.mjs";
@@ -32,7 +32,7 @@ function authorTextOf(program, appDir) {
     let names = [];
     try { names = readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of names) {
-      if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+      if (e.name === "node_modules" || e.name === "declare-cache" || e.name.startsWith(".")) continue;
       const f = join(d, e.name);
       if (e.isDirectory()) { if (depth > 0) walk(f, depth - 1); }
       else if (e.name.endsWith(".declare")) files.add(f);
@@ -1640,7 +1640,7 @@ bootHost(cfg);
          *  text }` (`text` read as UTF-8). Waits up to `timeout` ms of real time
          *  for the file; none is said, never taken for an empty one. */
         async download(fn, { timeout = 5000 } = {}) {
-          const dir = mkdtempSync(join(tmpdir(), "declare-download-"));
+          const dir = runDir("download-");
           // Browser-level commands and events go over the connection's ROOT
           // session, which every connection has: no target is attached, so
           // nothing can race the other calls sharing this Chrome.
@@ -1681,7 +1681,7 @@ bootHost(cfg);
          *  runs, or absolute) or `{ name, text }` made up in the script. */
         async chooseFiles(files, fn) {
           const list = Array.isArray(files) ? files : [files];
-          const dir = mkdtempSync(join(tmpdir(), "declare-choose-"));
+          const dir = runDir("choose-");
           try {
             const paths = list.map((f) => {
               if (typeof f === "string") return resolve(f);

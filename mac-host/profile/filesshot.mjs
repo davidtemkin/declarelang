@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const OUT = "/private/tmp/claude-503/-Users-temkin-Code-Declare/c4b17870-b7f5-4138-a938-c0fe32a94c4c/scratchpad";
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage(); await p.setViewport({ width: 1400, height: 950 });
 await p.goto("http://127.0.0.1:8215/apps/desktop/", { waitUntil: "networkidle2" });
 await p.waitForFunction("window.__app != null"); await new Promise(r => setTimeout(r, 2500));

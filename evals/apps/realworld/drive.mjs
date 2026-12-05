@@ -41,6 +41,7 @@ import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -51,7 +52,7 @@ const PORT = Number(opt("service-port", "8381"));
 const SERVICE = `http://127.0.0.1:${PORT}`;
 const API = `${SERVICE}/api`;
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
-const OUT = opt("out", "/tmp/realworld-drive");
+const OUT = opt("out", scratchDir("realworld-drive"));
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 const DEFAULT_AVATAR = readFileSync(join(HERE, "spec/default-avatar.svg"), "utf8");
 mkdirSync(OUT, { recursive: true });

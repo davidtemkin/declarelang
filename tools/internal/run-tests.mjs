@@ -14,7 +14,7 @@
 // port 0 and every browser is its own Chrome, so files share nothing but the
 // machine. Up to half the cores' worth run together (at most 6; TEST_JOBS or
 // -j sets it), the longest first — the last run's times are kept in
-// node_modules/.cache — so the run ends when its longest file does. A file's
+// declare-cache/tmp/tests — so the run ends when its longest file does. A file's
 // output is printed whole when it finishes, never interleaved.
 //
 // A FILE HAS A TIME LIMIT: 180 s, or TEST_FILE_LIMIT seconds. A file still running
@@ -25,8 +25,9 @@
 
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { scratchDir } from "./scratch.mjs";
 
 const SUITE = [
   "test/unit.test.mjs",
@@ -164,6 +165,7 @@ const SUITE = [
   "test/focus-reveal.test.mjs",     // focus a program moves is scrolled clear of pinned chrome
   "test/verify-requests.test.mjs",  // an assert script checks what the program sent
   "test/chrome-cleanup.test.mjs",   // a Chrome the tools start leaves no profile and no process behind
+  "test/scratch.test.mjs",          // tools write only in declare-cache/, bounded, and leave nothing after a run
   "test/boot-bundle.test.mjs",      // the boot bundle carries no compiler; no web host imports the runtime barrel
   "test/gpu-engine.test.mjs",       // the committed render=gpu engine is the one gpu/engine builds
   "test/package.test.mjs",          // a production package is a self-contained folder: what ship [ ] names rides in it
@@ -216,7 +218,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (files.length === 0) files.push(...SUITE, ...(full ? RELEASE : []));
 
-const TIMES = "node_modules/.cache/declare-test-times.json";
+const TIMES = join(scratchDir("tests"), "times.json");
 let last = {};
 try { last = JSON.parse(readFileSync(TIMES, "utf8")); } catch { /* first run: list order */ }
 
@@ -266,7 +268,6 @@ if (jobs === 1) {
 // this run's times order the next run
 try {
   for (const { f, s } of times) last[f] = s;
-  mkdirSync(dirname(TIMES), { recursive: true });
   writeFileSync(TIMES, JSON.stringify(last, null, 1));
 } catch { /* ordering is a convenience */ }
 

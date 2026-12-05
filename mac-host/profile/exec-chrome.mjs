@@ -12,6 +12,7 @@ import http from "node:http";
 import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                 "/usr/bin/google-chrome", "/usr/bin/chromium"]
@@ -45,7 +46,7 @@ export async function runCaseInChrome(desc, treeDir, { render = "dom", viewport 
 
   // The in-page pass measures frame PACING, so vsync stays on: an unthrottled
   // frame loop answers a question nobody asked.
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: null, args: ["--no-sandbox"] });
+  const browser = await launchChrome({ executablePath: CHROME, headless: true, defaultViewport: null, args: ["--no-sandbox"] });
   const errors = [];
   try {
     const page = await browser.newPage();

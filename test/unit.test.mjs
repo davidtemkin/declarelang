@@ -1765,10 +1765,9 @@ App [ width = 10, height = 10, d: Dataset [ schema = [ rows[]: T ] ] { { "rows":
 });
 
 await test("compile: one message at sites in two files names the other file with its line", async () => {
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
+  const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "declare-collapse-"));
+  const dir = tempDir("declare-collapse-");
   writeFileSync(join(dir, "a.declare"), `class A [ Checkbox [ label = "A", checked = { app.m } ] ]\n`);
   writeFileSync(join(dir, "b.declare"), `\n\nclass B [ Checkbox [ label = "B", checked = { app.m } ] ]\n`);
   const r = await compile(`include [ "a.declare", "b.declare" ]\nApp [ width = 100, height = 100, m: boolean = false, A [ ], B [ ] ]`, { originDir: dir, mainId: "app.declare" });

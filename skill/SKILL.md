@@ -310,6 +310,12 @@ and compiler come built.
 | It holds up in use | the deeper bars are flows too: drive the scroll, the thumb drag, the resize, dark mode and touch in a script, or check them in a look. |
 | A person can try it | `npm start` serves a program at its file's path, at the address it prints (`my-apps/app.declare` at `http://127.0.0.1:8200/my-apps/app.declare` when 8200 is free). Start it before you give anyone the address. |
 
+**Scratch.** A shot, a probe, a log, anything written only to check, goes in
+`declare-cache/tmp/agent/` (make it if it is not there yet): the folder beside the Declare
+install that its own tools write in. Git ignores it. Whatever sits there unused for a week
+is removed the next time a Declare tool runs. Not `/tmp` or the system's temp folder. The
+scripts that establish a bar are not scratch: they stay with the program.
+
 **When a bar fails and the reason isn't plain**, the running program can say why: why a
 value is what it is, which view is under a point, where a value came from
 (`05-run-and-check.md` § Debugging a running program; `docs/operational/introspection.md`).

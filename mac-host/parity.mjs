@@ -33,13 +33,14 @@
 // re-launch to a plausible-looking number.
 
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
-import { CTL_IN, CTL_OUT, ORIGIN } from "./app.mjs";
+import { CTL_IN, CTL_OUT, ORIGIN, MAC_SCRATCH } from "./app.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { hostWindow } from "./win.mjs";
 import { hostBinary, NO_HOST, stopStrayHosts } from "./app.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const URL_DOM = `${ORIGIN}/apps/desktop/desktop.declare?render=dom`;
@@ -95,7 +96,7 @@ async function runNative(shots) {
   for (const [verb, ...a] of steps) {
     if (verb === "wait") await sleep(a[0]);
     else if (verb === "shot") {
-      const f = `/tmp/parity-nat-${n++}.png`;
+      const f = `${MAC_SCRATCH}/parity-nat-${n++}.png`;
       execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", id, f]);
       // Crop the title bar so both sides frame the same content, AND convert out
       // of the display profile. screencapture tags its output with the panel's
@@ -122,7 +123,7 @@ async function runNative(shots) {
 
 // ── the reference side ──────────────────────────────────────────────────────
 async function runDom(shots) {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: true,
+  const b = await launchChrome({ executablePath: CHROME, headless: true,
     args: ["--no-sandbox", "--force-device-scale-factor=2"],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
   const p = await b.newPage();
@@ -135,7 +136,7 @@ async function runDom(shots) {
   for (const [verb, ...a] of steps) {
     if (verb === "wait") await sleep(a[0]);
     else if (verb === "shot") {
-      const f = `/tmp/parity-web-${n++}.png`;
+      const f = `${MAC_SCRATCH}/parity-web-${n++}.png`;
       writeFileSync(f, Buffer.from(await p.screenshot({ encoding: "base64" }), "base64"));
       shots.push(f);
     } else if (verb === "click") {

@@ -28,11 +28,12 @@ import http from "node:http";
 import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sleep, procs, descendants, windowServer, cpuMs, windowServerIdle, treeBuild, machine, load, median } from "./common.mjs";
 import { openChrome, fitWindow, closeChrome } from "./chrome.mjs";
 import { macApp, channel, stopStray } from "./mac.mjs";
+import { runDir } from "../../scratch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../../..");
@@ -144,7 +145,7 @@ async function macStartup({ origin, item, app }) {
   const launch = (url) => {
     for (const f of [app.pipe, app.out]) if (existsSync(f)) unlinkSync(f);
     const h = spawn(app.binary, [], { detached: true, stdio: "ignore",
-      env: { ...process.env, DECLARE_CONTROL: "1", INTERACTIVE_BENCH: "1", DECLARE_APPEARANCE: "light", DECLARE_MAINTRACE: "1", DECLARE_URL: url } });
+      env: { ...process.env, DECLARE_CONTROL: "1", DECLARE_CTL_PIPE: app.pipe, INTERACTIVE_BENCH: "1", DECLARE_APPEARANCE: "light", DECLARE_MAINTRACE: "1", DECLARE_URL: url } });
     h.unref();
     return h;
   };
@@ -271,7 +272,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outDir = path.resolve(opt("--out", path.join(ROOT, "my-apps/bench-results", `startup-${stamp}`)));
   mkdirSync(outDir, { recursive: true });
-  const scratch = mkdtempSync(path.join(os.tmpdir(), "declare-bench-"));
+  const scratch = runDir("bench-");
   const appName = opt("--app", process.env.DECLARE_MAC_APP ?? "Declare Mac");
   const mac = renderers.includes("mac") ? macApp(appName.includes("/") ? path.resolve(appName) : path.join("/Applications", appName.endsWith(".app") ? appName : `${appName}.app`)) : null;
   const { createDeclareServer } = await import(pathToFileURL(path.join(ROOT, "server/create.mjs")).href);

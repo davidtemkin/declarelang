@@ -13,7 +13,9 @@ import http from "node:http";
 import path from "node:path";
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "../../tools/internal/scratch.mjs";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -42,7 +44,7 @@ function findChrome() {
 const VSYNC = argv.includes("--inpage") && !argv.includes("--no-vsync");
 // --headful: a real window on screen (the in-page pass DT watches); the viewport is still emulated at 1280x828
 const HEADFUL = argv.includes("--headful");
-const browser = await puppeteer.launch({ executablePath: findChrome(), headless: !HEADFUL, defaultViewport: null,
+const browser = await launchChrome({ executablePath: findChrome(), headless: !HEADFUL, defaultViewport: null,
   args: ["--no-sandbox", ...(HEADFUL ? ["--window-size=1300,960", "--window-position=40,40"] : []), ...(VSYNC ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]),
     // the damage CHECK compares pixels across canvases: Chrome picks GPU or software per canvas (and they antialias
     // differently), so the check runs every canvas in software
@@ -113,7 +115,7 @@ if (INPAGE) {
   memoTally = await page.evaluate(() => globalThis.__declareProvidedMemo ?? null);
   census = await page.evaluate(() => { const c = globalThis.__declareProvidedCensus; return c && typeof c === "object" ? { reads: c.reads, hops: c.hops, sameAnswer: c.sameAnswer, firstRead: c.firstRead, changed: c.changed, byHops: c.byHops, byKind: c.byKind } : null; });
   const shots = await page.evaluate(() => globalThis.__declareDamageShots ?? null);
-  if (shots) { const fs = await import("node:fs"); shots.forEach((u, i) => fs.writeFileSync(`${process.env.SHOTDIR ?? "/tmp"}/damage-${i ? "full" : "screen"}.png`, Buffer.from(u.split(",")[1], "base64"))); console.log("damage shots written"); }
+  if (shots) { const fs = await import("node:fs"); shots.forEach((u, i) => fs.writeFileSync(`${process.env.SHOTDIR ?? scratchDir("profile")}/damage-${i ? "full" : "screen"}.png`, Buffer.from(u.split(",")[1], "base64"))); console.log("damage shots written"); }
 } else if (STIM === "resize") {
   for (let i = 1; i <= 60; i++) {
     const f = i / 60;

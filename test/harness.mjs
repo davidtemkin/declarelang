@@ -65,24 +65,12 @@ export function inlineAppPage(build) {
 }
 
 // ── temporary folders ─────────────────────────────────────────────────────────
-// A test that needs a folder of its own gets one here, and it is removed when
-// the test's process exits — passed, failed or thrown. Folders made with a bare
-// mkdtemp were never removed, and a few hundred accumulated per machine.
-import { mkdtempSync as mkdtemp, rmSync as rmTree } from "node:fs";
-import { tmpdir as osTmpdir } from "node:os";
-import { join as joinPath } from "node:path";
+// A test that needs a folder of its own gets one here: in declare-cache/tmp/
+// (tools/internal/scratch.mjs), removed when the test's process exits — passed,
+// failed or thrown — or by the next tool to start if it was killed outright.
+import { runDir } from "../tools/internal/scratch.mjs";
 
-const TEMP_DIRS = [];
-let tempHook = false;
-/** A fresh folder in the system's temp folder, removed when this process exits. */
+/** A fresh folder of this test's own, removed when this process exits. */
 export function tempDir(prefix) {
-  const dir = mkdtemp(joinPath(osTmpdir(), prefix));
-  TEMP_DIRS.push(dir);
-  if (!tempHook) {
-    tempHook = true;
-    const clean = () => { for (const d of TEMP_DIRS.splice(0)) { try { rmTree(d, { recursive: true, force: true }); } catch { /* best effort */ } } };
-    process.on("exit", clean);
-    for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clean(); process.exit(130); });
-  }
-  return dir;
+  return runDir(prefix);
 }

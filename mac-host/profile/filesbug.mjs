@@ -10,13 +10,14 @@
 // says, and what the selected row's label color is.
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const URL_ = flag("url", "http://127.0.0.1:8215/apps/desktop/");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: flag("headful", "") ? false : true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: CHROME, headless: flag("headful", "") ? false : true, args: ["--no-sandbox"] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1400, height: 950 });
 const errors = [];

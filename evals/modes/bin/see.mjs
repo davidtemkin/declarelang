@@ -29,11 +29,11 @@
 // Points are read off this tool's own pictures: x and y are the picture's pixels, whatever
 // the screen's density (a phone's picture is twice its points; that is undone here).
 //
-// Downloads land in <profile or tmp>/downloads and are listed in the report.
+// Downloads land in <profile, or declare-cache/tmp/see/look-…>/downloads and are listed in the report.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (n) => { const i = argv.indexOf(n); if (i < 0) return false; argv.splice(i, 1); return true; };
@@ -44,7 +44,7 @@ const URL = argv.shift();
 if (!URL) { console.error("usage: see.mjs <url> [--phone] [--dark] [--profile dir] [step …]"); process.exit(2); }
 const STEPS = argv;
 
-const base = PROFILE ? resolve(PROFILE) : mkdtempSync(join(tmpdir(), "see-"));
+const base = PROFILE ? resolve(PROFILE) : mkdtempSync(join(scratchDir("see"), "look-"));
 mkdirSync(base, { recursive: true });
 const downloads = join(base, "downloads");
 mkdirSync(downloads, { recursive: true });

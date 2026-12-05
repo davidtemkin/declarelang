@@ -18,6 +18,7 @@
 // idle, native ticks ~126Hz under the recorder; headless Chrome ~120Hz. So both
 // sides are reporting the same thing — how long the main thread went dark.
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 import { CTL_IN, CTL_OUT, APP_NAME, ORIGIN } from "./app.mjs";
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
 
@@ -86,7 +87,7 @@ async function runNative() {
 
 // ── the browser renderers ───────────────────────────────────────────────────
 async function runWeb(mode) {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: !HEADED,
+  const b = await launchChrome({ executablePath: CHROME, headless: !HEADED,
     args: ["--no-sandbox", "--force-device-scale-factor=2",
            ...(HEADED ? ["--window-size=1300,960", "--window-position=0,0"] : [])],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });

@@ -8,7 +8,7 @@
 // confident wrong suggestion is worse than none.
 import assert from "node:assert/strict";
 import { compile } from "../compiler/dist/compile-node.js";
-import { test, summarize } from "./harness.mjs";
+import { test, summarize, tempDir } from "./harness.mjs";
 
 const errText = async (src) => {
   const r = await compile(src, { originDir: process.cwd() });
@@ -621,10 +621,9 @@ await test("a browser script that looks up elements in the page is warned; one t
 // Presentify run 1's audit (2026-10-31): where a refusal points, and two things
 // the compiler accepted that could never work.
 await test("an included file's parse error names the file, and says an expression goes in braces", async () => {
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(join(tmpdir(), "declare-include-"));
+  const dir = tempDir("declare-include-");
   writeFileSync(join(dir, "part.declare"), "class P [ width = 100, height = 50,\n    graveyard: any = ({}) ]\n");
   writeFileSync(join(dir, "dup.declare"), "class R [ width = 1, height = 1 ]\n");
   const r = await compile(`include [ "part.declare" ]\nApp [ width = 300, height = 200, P [ ] ]`, { originDir: dir });

@@ -1,4 +1,5 @@
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT="/Users/temkin/Code/Declare-Optimize";
 const MIME={".html":"text/html",".js":"text/javascript",".json":"application/json",".declare":"text/plain",".txt":"text/plain",".wasm":"application/wasm",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".woff2":"font/woff2",".mp4":"video/mp4",".ico":"image/x-icon"};
 const seen=[];
@@ -7,7 +8,7 @@ const s=http.createServer((q,r)=>{let rel;try{rel=decodeURIComponent(new URL(q.u
  let fp=path.join(ROOT,rel); try{const st=fs.statSync(fp); if(st.isDirectory())fp=path.join(fp,"index.html");
  r.writeHead(200,{"content-type":MIME[path.extname(fp).toLowerCase()]??"application/octet-stream","cache-control":"no-store"}); r.end(fs.readFileSync(fp));}catch{r.writeHead(404);r.end("404")}});
 await new Promise(r=>s.listen(0,"127.0.0.1",r)); const B=`http://127.0.0.1:${s.address().port}`;
-const b=await puppeteer.launch({executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless:true,args:["--no-sandbox"]});
+const b=await launchChrome({executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless:true,args:["--no-sandbox"]});
 const p=await b.newPage(); await p.setViewport({width:1200,height:800});
 await p.goto(`${B}/apps/calendar/`,{waitUntil:"networkidle2",timeout:90000});
 await p.waitForFunction("window.__app != null",{timeout:60000}); await new Promise(r=>setTimeout(r,3000));

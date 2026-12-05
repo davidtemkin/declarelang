@@ -7,9 +7,12 @@
 // Prints one JSON line: per-phase {frames, mean/median/p95 interval ms, fps, longest ms}.
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
+import { runDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [url, outPrefix] = [process.argv[2], process.argv[3]];
 // default click points: June grid (idx5, gcol1/grow1) centre ~ (340,353); "Year" header button ~ (767,36)
@@ -17,7 +20,7 @@ const GX = +(process.argv[4] || 340), GY = +(process.argv[5] || 353);
 const YX = +(process.argv[6] || 767), YY = +(process.argv[7] || 36);
 
 async function launch() { for (let i = 0; i < 8; i++) { try {
-  return await pp.launch({ executablePath: CHROME, headless: "new", userDataDir: "/tmp/anim-" + Date.now() + "-" + i,
+  return await launchChrome({ executablePath: CHROME, headless: "new", userDataDir: RUN + "/anim-" + Date.now() + "-" + i,
     args: ["--no-sandbox", "--force-device-scale-factor=1", "--window-size=900,640"] });
 } catch (e) { await sleep(1200); } } throw new Error("launch failed x8"); }
 

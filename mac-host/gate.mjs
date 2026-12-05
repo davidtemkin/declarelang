@@ -35,6 +35,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDeclareServer } from "../server/create.mjs";
+import { runDir } from "../tools/internal/scratch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -257,11 +258,11 @@ async function measure(prog, send, windowId, outDir, booted = false) {
   return { name, via: via(prog), differing, structural, err, scheme };
 }
 
-// Each run captures into directories of its own: /tmp/fidelity is shared by
-// every fidelity run on the machine, and a second tree's gate running at the
-// same time overwrote this run's pictures between capture and compare (a
-// calendar shot scored against an arc page, 99.9% differing).
-const OUT_BASE = `/tmp/fidelity-gate-${process.pid}`;
+// Each run captures into directories of its own (removed when it ends): a
+// shared fidelity folder let a second gate running at the same time overwrite
+// this run's pictures between capture and compare (a calendar shot scored
+// against an arc page, 99.9% differing).
+const OUT_BASE = path.join(runDir("fidelity-gate-"), "out");
 const todo = CORPUS.filter((prog) => !only || only.includes(path.basename(prog, ".declare")));
 const results = new Array(todo.length);
 // a run that throws still leaves no host of its own behind, nor lanes open

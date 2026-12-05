@@ -3,10 +3,11 @@
 // GPU: the boot handing over to the shell, then the worker's milestones (ms from navigation).
 // DOM: the boot's own stages (performance measures `declare:*`) and the first painted frame.
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 const args = process.argv.slice(2);
 const app = args.find((a) => !a.startsWith("--") && !/^\d/.test(a)) ?? "apps/calendar/";
 const runs = Number(args.includes("--runs") ? args[args.indexOf("--runs") + 1] : "5");
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"], defaultViewport: { width: 1440, height: 900, deviceScaleFactor: 2 } });
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const gpu = [], dom = [];

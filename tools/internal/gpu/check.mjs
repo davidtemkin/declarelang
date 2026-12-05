@@ -5,11 +5,14 @@
 //                                            same steps on the DOM renderer, for comparison)
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
+import { scratchDir } from "../scratch.mjs";
+const OUT = scratchDir("gpu");
 
 const dom = process.argv.includes("--dom");
 const app = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "apps/calendar/";
 const tag = dom ? "dom" : "gpu";
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 },
 });
@@ -33,14 +36,14 @@ console.log(`cursor: over a button "${overButton}", over the grid "${overGround}
 // Escape: open an event's panel in Week view, then close it from the keyboard
 await page.mouse.click(1075, 30); await pause(900);
 await page.mouse.click(326, 211); await pause(900);
-await page.screenshot({ path: `/tmp/chk-open-${tag}.png`, clip: { x: 900, y: 60, width: 380, height: 200 } });
+await page.screenshot({ path: `${OUT}/chk-open-${tag}.png`, clip: { x: 900, y: 60, width: 380, height: 200 } });
 await page.keyboard.press("Escape"); await pause(900);
-await page.screenshot({ path: `/tmp/chk-closed-${tag}.png`, clip: { x: 900, y: 60, width: 380, height: 200 } });
-console.log(`escape: /tmp/chk-open-${tag}.png → /tmp/chk-closed-${tag}.png`);
+await page.screenshot({ path: `${OUT}/chk-closed-${tag}.png`, clip: { x: 900, y: 60, width: 380, height: 200 } });
+console.log(`escape: ${OUT}/chk-open-${tag}.png → ${OUT}/chk-closed-${tag}.png`);
 
 // a live resize: narrower, then the shot
 await page.setViewport({ width: 760, height: 640, deviceScaleFactor: 2 }); await pause(900);
-await page.screenshot({ path: `/tmp/chk-resized-${tag}.png` });
-console.log(`resize: /tmp/chk-resized-${tag}.png`);
+await page.screenshot({ path: `${OUT}/chk-resized-${tag}.png` });
+console.log(`resize: ${OUT}/chk-resized-${tag}.png`);
 console.log(errors.length === 0 ? "no errors" : "errors:\n  " + errors.join("\n  "));
 await browser.close();

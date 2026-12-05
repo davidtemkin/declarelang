@@ -8,6 +8,7 @@ import http from "node:http";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const WASM = readFileSync(path.join(ROOT, "kernel/build/kernel.wasm"));
@@ -55,7 +56,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const B = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
 async function run(url) {
   const page = await browser.newPage();
   await page.goto(url, { waitUntil: "load" });

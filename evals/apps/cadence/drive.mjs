@@ -20,6 +20,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
@@ -27,7 +28,7 @@ const APP = args.find((a) => !a.startsWith("--"));
 if (!APP) { console.error("usage: drive.mjs <app-url> [--service=…] [--only=a,b] [--out=dir] [--headful]"); process.exit(2); }
 const SERVICE = opt("service", "http://127.0.0.1:8320");
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
-const OUT = opt("out", "/tmp/cadence-drive");
+const OUT = opt("out", scratchDir("cadence-drive"));
 mkdirSync(OUT, { recursive: true });
 
 const api = async (path, body, method = body === undefined ? "GET" : "POST") =>

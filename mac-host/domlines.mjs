@@ -7,10 +7,11 @@
 // watching the client rect's top jump — the browser will not name its own line
 // breaks, but it will place every character.
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 import { ORIGIN } from "./app.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const b = await puppeteer.launch({ executablePath: CHROME, headless: true,
+const b = await launchChrome({ executablePath: CHROME, headless: true,
   args: ["--no-sandbox", "--force-device-scale-factor=2"],
   defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
 const p = await b.newPage();

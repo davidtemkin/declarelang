@@ -9,6 +9,7 @@
 // state now names another (a launch that replaced it) is stopped too: nothing
 // can reach it.
 import { statSync, rmSync, readFileSync } from "node:fs";
+import { removeProfileDir } from "./chrome-profile.mjs";
 
 const [state, pidText, idleText, slotDir] = process.argv.slice(2);
 const pid = Number(pidText), idle = Number(idleText);
@@ -36,5 +37,6 @@ const timer = setInterval(() => {
 }, 30_000);
 
 function removeSlot() {
-  try { rmSync(slotDir ?? state, { recursive: true, force: true }); } catch { /* best effort */ }
+  if (slotDir) removeProfileDir(slotDir);
+  else { try { rmSync(state, { force: true }); } catch { /* best effort */ } }
 }

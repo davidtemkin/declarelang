@@ -7,9 +7,9 @@ node_modules/
 # Python bytecode cache (the eval scripts in evals/craft/ write one when run)
 __pycache__/
 
-# server /prod/ on-demand build cache (regenerated per request; the committed prebuilt/ is the real artifact).
-# one dir per backend/variant — .prod-cache/, .prod-cache-canvas/, … — all regenerated, none committed.
-.prod-cache*/
+# what Declare's tools write for themselves: caches (bounded) and run scratch
+# (tools/internal/scratch.mjs). It carries its own .gitignore too; delete it any time.
+declare-cache/
 
 # porting scratch area (OL5 references + comparison goldens): local-only, deletable
 workshop/
@@ -28,7 +28,7 @@ tools/internal/pointer
 # apps in progress, experiments that are themselves apps — and a published
 # port's working record (<app>-port/: its reference material, checks, notes
 # and history). It never holds tests, probes, benchmarks, bug repros or one-off
-# scripts: those live in a session's scratch space and go with it; a test worth
+# scripts: those go in declare-cache/tmp/agent/ and go with it; a test worth
 # keeping goes into test/, a tool into tools/, an eval's output into evals/runs/.
 my-apps/
 

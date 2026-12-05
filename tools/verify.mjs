@@ -374,11 +374,11 @@ if (failedRung === null && flags.rung >= 5 && flags.assert !== null) {
     // restarted) are no news about this one (Cadence run 23 was told of writes
     // it never made).
     try {
-      const { tmpdir } = await import("node:os");
+      const { scratchDir } = await import("./internal/scratch.mjs");
       const { readFileSync: rd, writeFileSync: wr, mkdirSync: mk } = await import("node:fs");
       const { join: jn, resolve: rs } = await import("node:path");
       const program = rs(file);
-      const dir = jn(tmpdir(), "declare-verify"), rec = jn(dir, "writes.json");
+      const dir = scratchDir("verify"), rec = jn(dir, "writes.json");
       let past = [];
       try { past = JSON.parse(rd(rec, "utf8")); } catch { /* none yet */ }
       const now = Date.now(), hour = 3600_000;

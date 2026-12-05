@@ -5,11 +5,10 @@
 // the compiler.
 
 import assert from "node:assert/strict";
-import { test, summarize } from "./harness.mjs";
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, copyFileSync, symlinkSync } from "node:fs";
+import { test, summarize, tempDir } from "./harness.mjs";
+import { readFileSync, readdirSync, statSync, writeFileSync, copyFileSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve, dirname, join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readChanges, findLines } from "../tools/internal/changes.mjs";
 import { releases, plan, writtenFor, nameClashes } from "../tools/declare-changes.mjs";
@@ -77,7 +76,7 @@ await test("declare-changes on an old program: what applies, in its own files an
 });
 
 await test("declare-changes runs through a symlink, as npx runs it from node_modules/.bin", () => {
-  const dir = mkdtempSync(join(tmpdir(), "declare-changes-bin-"));
+  const dir = tempDir("declare-changes-bin-");
   symlinkSync(join(ROOT, "tools/declare-changes.mjs"), join(dir, "declare-changes"));
   const out = execFileSync("node", [join(dir, "declare-changes"), "--since", "0.5.3", "--json"], { encoding: "utf8" });
   assert.ok(JSON.parse(out).entries.length > 0, "the list, not silence");
@@ -92,7 +91,7 @@ await test("a class of the program's own named as a library class now is listed 
 });
 
 await test("--done writes the declareVersion line, once; a migrated program's list starts after it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "declare-changes-"));
+  const dir = tempDir("declare-changes-");
   const f = join(dir, "app.declare");
   copyFileSync(join(ROOT, "test/fixtures/migration/old-app.declare"), f);
   execFileSync("node", [join(ROOT, "tools/declare-changes.mjs"), "--done", f], { encoding: "utf8" });

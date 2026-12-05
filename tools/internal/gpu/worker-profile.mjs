@@ -6,6 +6,7 @@
 // render=gpu runs in two workers: the runtime's (the default) and, with --compositor, the one
 // that draws (the host and the engine).
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import fs from "node:fs";
 
 const args = process.argv.slice(2);
@@ -21,7 +22,7 @@ const app = spec.find((a) => a.app.includes(only));
 const sc = app.scenarios.find((s) => s.name === scName) ?? app.scenarios[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
   args: ["--no-sandbox", "--mute-audio", "--autoplay-policy=no-user-gesture-required"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
 
 async function act(p, a) {

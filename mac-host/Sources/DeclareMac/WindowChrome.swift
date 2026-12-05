@@ -134,7 +134,7 @@ final class AutomationBadge: NSButton {
         self.target = target
         self.action = action
         title = "Automated"
-        toolTip = "This window is being driven through the control channel (/tmp/declare-ctl.in). Press to stop it."
+        toolTip = "This window is being driven through the control channel (\(ControlChannel.mainPath)). Press to stop it."
         isBordered = false
         bezelStyle = .regularSquare
         font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)

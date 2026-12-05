@@ -11,11 +11,15 @@
 // offset to convert every trace event onto the app's timeline.
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
+import { runDir, scratchDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
+const OUT = scratchDir("bench");
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function L(o){ for(let i=0;i<8;i++){ try{ return await pp.launch(o);}catch(e){ await sleep(1200);} } throw new Error("launch x8"); }
+async function L(o){ for(let i=0;i<8;i++){ try{ return await launchChrome(o);}catch(e){ await sleep(1200);} } throw new Error("launch x8"); }
 
 const [url, label, outJson] = [process.argv[2], process.argv[3], process.argv[4]];
 // HiDPI: CAP_DPR=2 forces deviceScaleFactor 2 (Retina), matching capture.mjs/interact.mjs/timeline.mjs.
@@ -29,10 +33,10 @@ const CAT = { UpdateLayoutTree:"style", RecalculateStyles:"style", Layout:"layou
   UpdateLayer:"composite", UpdateLayerTree:"composite" };
 const ORDER = ["style","layout","paint","composite"];
 
-const b = await L({ executablePath: CHROME, headless: "new", userDataDir: "/tmp/bp-" + label + "-" + Date.now(), args: ["--no-sandbox","--force-device-scale-factor=" + DPR,"--window-size=1000,700"] });
+const b = await L({ executablePath: CHROME, headless: "new", userDataDir: RUN + "/bp-" + label + "-" + Date.now(), args: ["--no-sandbox","--force-device-scale-factor=" + DPR,"--window-size=1000,700"] });
 const p = await b.newPage(); await p.setViewport({ width: 1000, height: 700, deviceScaleFactor: DPR });
 await p.evaluateOnNewDocument(HOOK);
-const tracePath = "/tmp/bptrace-" + label + ".json";
+const tracePath = OUT + "/bptrace-" + label + ".json";
 await p.tracing.start({ path: tracePath, screenshots: false,
   categories: ["devtools.timeline","disabled-by-default-devtools.timeline","blink","blink.user_timing","cc","gpu","v8.execute"] });
 await p.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -69,7 +73,7 @@ for (const e of trace) {
 const out = { label, marks, metricsMs: { Script:+(metrics.ScriptDuration*1000).toFixed(1), RecalcStyle:+(metrics.RecalcStyleDuration*1000).toFixed(1),
   Layout:+(metrics.LayoutDuration*1000).toFixed(1), Task:+(metrics.TaskDuration*1000).toFixed(1), LayoutCount: metrics.LayoutCount, RecalcStyleCount: metrics.RecalcStyleCount },
   total, phases: phases.map((ph,i)=>({ label: (i===0?"start":bnames[i-1]) + " → " + (bnames[i]||"(end)"), render: ph })) };
-fs.writeFileSync(outJson || `/tmp/browserprof-${label}.json`, JSON.stringify(out,null,1));
+fs.writeFileSync(outJson || `${OUT}/browserprof-${label}.json`, JSON.stringify(out,null,1));
 await b.close();
 
 const pad=(s,n)=>String(s).padStart(n);
@@ -78,4 +82,4 @@ console.log(`  totals(ms): style ${(total.style||0).toFixed(1)}  layout ${(total
 console.log(`  page.metrics: Script ${out.metricsMs.Script}  RecalcStyle ${out.metricsMs.RecalcStyle} (${out.metricsMs.RecalcStyleCount}×)  Layout ${out.metricsMs.Layout} (${out.metricsMs.LayoutCount}×)`);
 for (const ph of out.phases) { const sum=ORDER.reduce((a,c)=>a+(ph.render[c]||0),0); if(sum<0.05) continue;
   console.log(`  ${ph.label.padEnd(34)} ` + ORDER.map(c=>c+" "+(ph.render[c]||0).toFixed(1)).join("  ")); }
-console.log(`  → ${outJson || `/tmp/browserprof-${label}.json`}`);
+console.log(`  → ${outJson || `${OUT}/browserprof-${label}.json`}`);

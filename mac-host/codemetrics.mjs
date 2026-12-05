@@ -3,8 +3,9 @@
 // prints Core Text's raw ascender/descender for the same string, to see which
 // rounding rule Chrome is actually applying.
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage();
 const out = await p.evaluate(() => {
   const c = document.createElement("canvas").getContext("2d");

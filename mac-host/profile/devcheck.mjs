@@ -1,11 +1,12 @@
 import http from "node:http"; import path from "node:path"; import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT = "/Users/temkin/Code/Declare-Optimize";
 const { createDeclareServer } = await import(path.join(ROOT, "server/create.mjs"));
 const server = createDeclareServer({ mountSpecs: [{ prefix: "/", dir: ROOT }, { prefix: "/declare/", dir: ROOT, platform: true }], mode: "distro" });
 const hs = http.createServer(server.handler).on("upgrade", server.upgrade);
 await new Promise((r) => hs.listen(0, "127.0.0.1", r));
 const B = `http://127.0.0.1:${hs.address().port}`;
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const pg = await b.newPage(); const reqs = [], errs = [];
 pg.on("request", (r) => reqs.push(new URL(r.url()).pathname));
 pg.on("pageerror", (e) => errs.push("pageerror: " + String(e).split("\n")[0].slice(0, 200)));

@@ -8,12 +8,11 @@
 // holds every phase to it at once: the same mistake, written in an included
 // file and in the main file below an include, must name that file and line.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { compile } from "../compiler/dist/compile-node.js";
 import { buildProgram, settle } from "../runtime/dist/index.js";
-import { test, summarize } from "./harness.mjs";
+import { test, summarize, tempDir } from "./harness.mjs";
 
 // Each case: a class body line (it lands on line 3 of its file) that one phase
 // refuses or warns about, and what the message should say.
@@ -37,7 +36,7 @@ async function diagnosticsOf(src, dir) {
 
 for (const c of CASES) {
   await test(`${c.phase}: named by its file and line, in an included file and below an include`, async () => {
-    const dir = mkdtempSync(join(tmpdir(), "declare-loc-"));
+    const dir = tempDir("declare-loc-");
     // 1. in an included file
     writeFileSync(join(dir, "part.declare"), `${PAD}class P [ width = 100, height = 50,\n${c.line}\n    ]\n`);
     writeFileSync(join(dir, "other.declare"), `${PAD}class Q [ width = 1, height = 1 ]\n`);
@@ -59,7 +58,7 @@ for (const c of CASES) {
 
 // A top-level declaration, not a class body: a schema naming one that doesn't exist.
 await test("schema: a schema's refusal is named by its file and line", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "declare-loc-"));
+  const dir = tempDir("declare-loc-");
   writeFileSync(join(dir, "shapes.declare"), `${PAD}\nschema Row [ id: string, owner: Nobody ]\n`);
   const d = (await diagnosticsOf(`include [ "shapes.declare" ]\nApp [ width = 300, height = 200 ]`, dir)).filter((x) => /Nobody/.test(x.message));
   assert.ok(d.length > 0, "no diagnostic named Nobody");
@@ -68,7 +67,7 @@ await test("schema: a schema's refusal is named by its file and line", async () 
 });
 
 await test("an include inside an included file: named by the innermost file", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "declare-loc-"));
+  const dir = tempDir("declare-loc-");
   writeFileSync(join(dir, "a.declare"), `include [ "b.declare" ]\nclass A [ width = 1, height = 1 ]\n`);
   writeFileSync(join(dir, "b.declare"), `${PAD}class B [ width = 1, height = 1,\n    widht = 3 ]\n`);
   const d = (await diagnosticsOf(`include [ "a.declare" ]\nApp [ width = 300, height = 200, B [ ] ]`, dir)).filter((x) => /widht/.test(x.message));

@@ -18,13 +18,14 @@ import { hostWindow } from "./win.mjs";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
-import { ORIGIN } from "./app.mjs";
+import { launchChrome } from "../tools/internal/chrome.mjs";
+import { ORIGIN, GEOM, MAC_SCRATCH } from "./app.mjs";
 
 const URL_ARG = process.argv.find((a) => a.startsWith("http")) ??
   `${ORIGIN}/apps/desktop/desktop.declare`;
 const OUT = (() => {
   const i = process.argv.indexOf("--out");
-  return i > 0 ? process.argv[i + 1] : "/tmp/fidelity";
+  return i > 0 ? process.argv[i + 1] : path.join(MAC_SCRATCH, "fidelity");
 })();
 mkdirSync(OUT, { recursive: true });
 
@@ -43,7 +44,7 @@ const W = 1280, H = 800;      // the content size both sides render at
  *  unmoved by stashing the working tree, and entirely false. So the web side is
  *  told which theme to emulate rather than left to assume. */
 function hostState() {
-  const parts = readFileSync("/tmp/declare-geom.txt", "utf8").trim().split(" ");
+  const parts = readFileSync(GEOM, "utf8").trim().split(" ");
   return {
     chrome: Number(parts[4] ?? 32),          // the app publishes its own chrome height
     scheme: parts[6] === "dark" ? "dark" : "light",
@@ -82,7 +83,7 @@ function nativeShot(file) {
 
 // ── the web side ────────────────────────────────────────────────────────────
 async function webShot(file, render, scheme) {
-  const b = await puppeteer.launch({
+  const b = await launchChrome({
     executablePath: CHROME, headless: true, args: ["--no-sandbox", "--force-device-scale-factor=2"],
     defaultViewport: { width: W, height: H, deviceScaleFactor: 2 },
   });
@@ -99,7 +100,7 @@ async function webShot(file, render, scheme) {
 
 // ── the comparison (decode both PNGs in a browser, diff pixels) ─────────────
 async function compare(aFile, bFile) {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+  const b = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
   const p = await b.newPage();
   const a64 = readFileSync(aFile).toString("base64");
   const b64 = readFileSync(bFile).toString("base64");

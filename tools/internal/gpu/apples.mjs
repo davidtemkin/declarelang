@@ -33,12 +33,14 @@
 // Needs bundles/declare-boot.js built with its source map (BOOT_SOURCEMAP=1 node tools/internal/build-boot.mjs).
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import { readFileSync, rmSync, existsSync, readdirSync, statfsSync } from "node:fs";
 import { spawn, execFileSync } from "node:child_process";
 import { SourceMap } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runDir } from "../scratch.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const args = process.argv.slice(2);
@@ -49,7 +51,8 @@ const headed = args.includes("--headed");
 const only = opt("--only", null)?.split(",") ?? null;
 const WITH_GPU = !args.includes("--no-gpu-trace");
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const traceFile = path.join(os.tmpdir(), `declare-apples-${process.pid}.json`);
+const RUN = runDir("gpu-apples-");
+const traceFile = path.join(RUN, "trace.json");
 const HOST = (process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "http://127.0.0.1:8200")) + "/";
 const BUSY = "tools/internal/gpu/test/calendar-busy/", LIGHT = "apps/calendar/";
 const RENDERERS = { dom: "", canvas: "?render=canvas", gpu: "?render=gpu" };
@@ -263,12 +266,12 @@ const gpuPidOf = (browser) => {
     .find((l) => { const f = l.trim().split(/\s+/); return f[1] === root && l.includes("--type=gpu-process"); });
   return line ? line.trim().split(/\s+/)[0] : null;
 };
-const mstFile = path.join(os.tmpdir(), `declare-apples-${process.pid}.trace`);
+const mstFile = path.join(RUN, "metal.trace");
 
 // xctrace leaves its raw kernel trace (instruments*.ktrace, 1–3 GB each) in the temp folder
 // after every recording: each recording removes the ones it made, and an interrupted run
 // removes them on the way out. A recording does not start with under 10 GB free.
-const tmp = os.tmpdir();
+const tmp = os.tmpdir();   // xctrace's own ktrace files land there: cleared below (scratch: system temp on purpose)
 const ktraces = () => new Set(readdirSync(tmp).filter((f) => f.startsWith("instruments")));
 let recorder = null, before = null;
 function sweep() {
@@ -354,7 +357,7 @@ if (!existsSync(path.join(ROOT, "bundles/declare-boot.js.map"))) {
   console.error("bundles/declare-boot.js.map is missing: BOOT_SOURCEMAP=1 node tools/internal/build-boot.mjs");
   process.exit(1);
 }
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: !headed, args: headed ? ["--window-position=40,40", `--window-size=${W},${H + 90}`] : [],
   defaultViewport: { width: W, height: H, deviceScaleFactor: 2 } });
 console.log(`Chrome ${await browser.version()}, ${headed ? "on screen" : "headless"}, ${W}×${H} @2x, ${runs} rounds (renderers interleaved), medians.\n`);

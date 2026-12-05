@@ -18,14 +18,18 @@
 // Off-main-thread rasterization is not counted (it doesn't block); that matches METHODOLOGY.md.
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
 // the profile this run makes goes when it ends, however it ends
 import { rmSync as rmProfile } from "node:fs";
+import { runDir, scratchDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
+const OUT = scratchDir("bench");
 const PROFILES = [];
 const keepProfile = (dir) => { PROFILES.push(dir); return dir; };
 process.on("exit", () => { for (const d of PROFILES) { try { rmProfile(d, { recursive: true, force: true }); } catch { /* best effort */ } } });
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [url, label, outJson, lzprofJson] = process.argv.slice(2);
 // HiDPI timeline: CAP_DPR=2 forces deviceScaleFactor 2 (Retina) via
@@ -55,8 +59,8 @@ const HOOK = `(function(){
     window.__olmark('canvas-init'); clearInterval(iv); } }catch(e){} },2);
 })();`;
 
-const b = await (async()=>{ for(let i=0;i<8;i++){ try{ return await pp.launch({ executablePath: CHROME,
-  headless:"new", userDataDir:keepProfile("/tmp/tl-"+label+"-"+Date.now()), args:["--no-sandbox","--force-device-scale-factor="+DPR,"--window-size=1000,700"] }); }
+const b = await (async()=>{ for(let i=0;i<8;i++){ try{ return await launchChrome({ executablePath: CHROME,
+  headless:"new", userDataDir:keepProfile(RUN + "/tl-"+label+"-"+Date.now()), args:["--no-sandbox","--force-device-scale-factor="+DPR,"--window-size=1000,700"] }); }
   catch(e){ await sleep(1200); } } throw new Error("launch x8"); })();
 const p = await b.newPage(); await p.setViewport({ width:1000, height:700, deviceScaleFactor:DPR });
 await p.evaluateOnNewDocument(HOOK);
@@ -176,7 +180,7 @@ for (let i=0;i<Mu.length;i++){ const m=Mu[i], prev=i?Mu[i-1]:null;
               lzx: prev?lzxDetail(prev.name,m.name):"" });
 }
 const out = { label, url, offsetMs:offset, marks, milestones:Mu, rows };
-fs.writeFileSync(outJson||`/tmp/timeline-${label}.json`, JSON.stringify(out,null,1));
+fs.writeFileSync(outJson||`${OUT}/timeline-${label}.json`, JSON.stringify(out,null,1));
 
 // ── print: markdown timeline table ───────────────────────────────────────────────────────────
 const f = (x)=> x>=0.05 ? x.toFixed(1) : (x>0?"·":"");
@@ -191,4 +195,4 @@ for (const r of rows){
 const T = rows.reduce((a,r)=>({js:a.js+r.js,style:a.style+r.style,layout:a.layout+r.layout,paint:a.paint+r.paint,composite:a.composite+r.composite,idle:a.idle+r.idle}),{js:0,style:0,layout:0,paint:0,composite:0,idle:0});
 const total = rows.length?rows[rows.length-1].t:0;
 console.log(`| **${total.toFixed(0)}** | **TOTAL** | ${total.toFixed(0)} | **${T.js.toFixed(1)}** | ${T.style.toFixed(1)} | ${T.layout.toFixed(1)} | ${T.paint.toFixed(1)} | ${T.composite.toFixed(1)} | ${T.idle.toFixed(1)} | JS+browser=${(T.js+T.style+T.layout+T.paint+T.composite).toFixed(0)} ms main-thread |`);
-console.log(`\n  → ${outJson||`/tmp/timeline-${label}.json`}`);
+console.log(`\n  → ${outJson||`${OUT}/timeline-${label}.json`}`);

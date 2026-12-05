@@ -2,12 +2,13 @@
 // Chrome's native blur (mean/max channel Δ over a grid) and render cost, DOM and
 // canvas renderers. `node mac-host/profile/wideblur.mjs`
 import http from "node:http"; import path from "node:path"; import { fileURLToPath } from "node:url"; import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { createDeclareServer } = await import(path.join(ROOT, "server/create.mjs"));
 const server = createDeclareServer({ mountSpecs: [{ prefix: "/", dir: ROOT }, { prefix: "/declare/", dir: ROOT, platform: true }], mode: "distro" });
 const hs = http.createServer(server.handler).on("upgrade", server.upgrade); await new Promise((r) => hs.listen(0, "127.0.0.1", r));
 const B = `http://127.0.0.1:${hs.address().port}`;
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 async function grab(render, fallback) {
   const pg = await browser.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e))); pg.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); }); await pg.setViewport({ width: 600, height: 400, deviceScaleFactor: 2 });
   await pg.evaluateOnNewDocument(`window.__declareForceFilterFallback = ${fallback}`);

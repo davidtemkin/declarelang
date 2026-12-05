@@ -4,10 +4,11 @@
 //   node mac-host/profile/evalcount.mjs [apps…]
 import http from "node:http"; import path from "node:path"; import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { buildProduction } = await import(path.join(ROOT, "tools/declarec.mjs"));
 const apps = process.argv.slice(2).length ? process.argv.slice(2) : ["calendar", "desktop", "tracker", "weather", "marketmap"];
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 for (const app of apps) {
   const dir = path.join(ROOT, "apps", app);
   const out = await buildProduction(readFileSync(path.join(dir, app + ".declare"), "utf8"), { name: app, originDir: dir, precompile: !process.env.TEXT, debug: !!process.env.DEBUG });

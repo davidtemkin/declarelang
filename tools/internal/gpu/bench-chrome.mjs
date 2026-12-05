@@ -1,10 +1,11 @@
 // tools/internal/gpu/bench-chrome.mjs — run runtime/dist/gpu/bench.js in headless Chrome against a ?render=gpu page; print its timing.
 //   node tools/internal/gpu/bench-chrome.mjs [app path] [--size 1440x900] [--headed]
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 const args = process.argv.slice(2);
 const app = args.find((a) => !a.startsWith("--") && !/^\d+x\d+$/.test(a)) ?? "apps/calendar/";
 const [w, h] = (args.includes("--size") ? args[args.indexOf("--size") + 1] : "1440x900").split("x").map(Number);
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: !args.includes("--headed"), args: ["--no-sandbox"], defaultViewport: { width: w, height: h, deviceScaleFactor: 2 } });
 const page = await browser.newPage();
 await page.goto(`${process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "http://127.0.0.1:8200")}/${app}${app.includes("?") ? "&" : "?"}render=gpu`, { waitUntil: "load" });

@@ -5,12 +5,13 @@
 // Each round runs both, in alternating order, after a page that is not measured (the first
 // page in a browser runs cold).
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 const app = process.argv[2] ?? "apps/tracker/";
 const [x, y] = (process.argv[3] ?? "600,500").split(",").map(Number);
 const steps = Number(process.argv[4] && !process.argv[4].startsWith("--") ? process.argv[4] : 40);
 const ri = process.argv.indexOf("--rounds");
 const rounds = ri > 0 ? Number(process.argv[ri + 1]) : 1;
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox", "--mute-audio"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox", "--mute-audio"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const order = ["warm"];
 for (let r = 0; r < rounds; r++) order.push(...(r % 2 === 0 ? ["", "&nolayers"] : ["&nolayers", ""]));

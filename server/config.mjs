@@ -11,7 +11,6 @@
 // table `npm start` has effectively always used. (embeddable-server.md §3, §7)
 
 import path from "node:path";
-import os from "node:os";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -23,14 +22,6 @@ export const CONFIG_NAME = "declare.json";
  *  directory. Derived from this file's own location, so it is correct whether the
  *  distro was cloned, npm-installed into a project, or vendored. */
 export const PLATFORM_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-/** A build cache belongs to the MACHINE, not to a project: keeping it in the
- *  workspace makes it per-root (the thing being removed), and keeping it under
- *  node_modules means `npm ci` discards it. */
-export function defaultBuildCache() {
-  const base = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
-  return path.join(base, "declare", "builds");
-}
 
 /** Walk up from `from` looking for declare.json. Returns its path, or null. */
 export function findConfig(from = process.cwd()) {
@@ -69,7 +60,7 @@ function parseProxyFlag(value, into) {
  *   argv   flags, already sliced past `node script`
  *   cwd    where discovery starts
  *
- * Returns { mountSpecs, proxy, port, buildCache, configPath, mode }.
+ * Returns { mountSpecs, proxy, port, host, configPath, mode }.
  * `mode` is "distro" or "workspace", used only for the banner and for deciding
  * whether an on-demand bundle rebuild is meaningful (a node_modules platform has
  * no sources to rebuild from).
@@ -84,7 +75,6 @@ export function loadConfig({ argv = [], cwd = process.cwd() } = {}) {
     else if (a === "--port") flags.port = Number(argv[++i]);
     else if (a === "--host") flags.host = argv[++i];
     else if (a === "--platform-prefix") flags.platformPrefix = argv[++i];
-    else if (a === "--build-cache") flags.buildCache = argv[++i];
     else if (a === "--no-config") flags.noConfig = true;
     else if (/^\d+$/.test(a)) flags.port = Number(a);            // `node server/index.mjs 8300`
     else if (a.startsWith("-")) throw new ConfigError(`unknown flag: ${a}`);
@@ -128,7 +118,6 @@ export function loadConfig({ argv = [], cwd = process.cwd() } = {}) {
     // unless told otherwise; `--host 0.0.0.0` (or $HOST, or config `host`)
     // opens it to the LAN, e.g. to point a phone at a touch build.
     host: flags.host ?? process.env.HOST ?? file.host ?? "127.0.0.1",
-    buildCache: path.resolve(flags.buildCache ?? file.buildCache ?? defaultBuildCache()),
     configPath,
     mode: path.resolve(root) === PLATFORM_DIR ? "distro" : "workspace",
   };

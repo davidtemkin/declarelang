@@ -66,11 +66,12 @@ pacing is choreographed rather than left to whatever a screenshot costs. The
 transitions are the app's own springs, captured as they run.
 */
 import pp from "puppeteer-core";
+import { launchChrome } from "../../../../tools/internal/chrome.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runDir } from "../../../../tools/internal/scratch.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -93,13 +94,14 @@ const CHROME = process.env.CHROME || (() => {
 const W = 1120, H = 700, FPS = 25;          // 1.6 aspect — the Shot plate's ratio
 const OUT_W = 840, OUT_H = 526;             // what ships: the same ratio, halved-ish
 const SEAM = 20;                            // frames of stillness across the loop point
-const FRAMES = join(tmpdir(), "declare-calclip-" + process.pid);
+const RUN = runDir("calclip-");
+const FRAMES = join(RUN, "frames");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 rmSync(FRAMES, { recursive: true, force: true });
 mkdirSync(FRAMES, { recursive: true });
 
-const b = await pp.launch({ executablePath: CHROME, headless: "new", userDataDir: join(tmpdir(), "declare-calclip-profile-" + process.pid),
+const b = await launchChrome({ executablePath: CHROME, headless: "new", userDataDir: join(RUN, "profile"),
   args: ["--no-sandbox", "--force-device-scale-factor=1", "--window-size=" + W + "," + H] });
 const p = await b.newPage();
 await p.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
@@ -216,7 +218,7 @@ execFileSync("ffmpeg", ["-v", "error", "-framerate", String(FPS), "-start_number
   "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", "-y", OUT], { stdio: "inherit" });
 
 // prove the seam: the last ENCODED frame against the first
-const probe = (i) => { const f = join(tmpdir(), `seam-${process.pid}-${i}.png`);
+const probe = (i) => { const f = join(RUN, `seam-${i}.png`);
   execFileSync("ffmpeg", ["-v", "error", "-i", OUT, "-vf", `select=eq(n\\,${i})`, "-frames:v", "1", "-y", f]); return f; };
 const ssim = execFileSync("ffmpeg", ["-v", "error", "-i", probe(count - 1), "-i", probe(0),
   "-lavfi", "ssim=stats_file=-", "-f", "null", "-"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

@@ -12,6 +12,7 @@
 // never reach that counter.
 import http from "node:http"; import path from "node:path"; import { readFileSync, existsSync } from "node:fs"; import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)); const ROOT = path.resolve(HERE, "../..");
 const APPS = process.argv.slice(2).length ? process.argv.slice(2) : ["calendar", "tracker", "weather", "desktop", "marketmap", "sampler", "docs", "homepage"];
 const { emitExpr } = await import(path.join(ROOT, "compiler/dist/expr-emit.js"));
@@ -20,7 +21,7 @@ const { createDeclareServer } = await import(path.join(ROOT, "server/create.mjs"
 const server = createDeclareServer({ mountSpecs: [{ prefix: "/", dir: ROOT }, { prefix: "/declare/", dir: ROOT, platform: true }], mode: "distro" });
 const hs = http.createServer(server.handler).on("upgrade", server.upgrade); await new Promise((r) => hs.listen(0, "127.0.0.1", r));
 const B = `http://127.0.0.1:${hs.address().port}`;
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 
 // the compile-time gate's reasons, most specific first (the same rules as exprcensus.mjs)
 const COMPILE = [

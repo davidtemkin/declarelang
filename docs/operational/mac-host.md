@@ -79,8 +79,8 @@ SwiftPM's `.build/release` symlink, whose target moves between SwiftPM versions.
 the installed app (`mac-host/app.mjs` is the one place that answers "where is it?"), so
 what they measure is what ships. A second tree on the same machine builds and drives its
 own app under its own name (`DECLARE_MAC_APP="Declare Mac Overlay"`), with its own bundle
-identifier and its own control pipe (`/tmp/declare-overlay-ctl.in`), so it never touches
-the first tree's.
+identifier and its own control pipe (`overlay-ctl.in` in the driving tree's
+`declare-cache/tmp/mac/`), so it never touches the first tree's.
 
 ### The app is independent of the tree
 
@@ -92,6 +92,12 @@ checkout and it compiles and runs programs.
 
 The only thing it reads from outside itself is **the program** — which is the document,
 not the platform.
+
+It writes nothing outside its own caches, either, unless a rig starts it. A rig starts it
+with `DECLARE_CONTROL=1` and names the control channel's file in `DECLARE_CTL_PIPE`, in
+the rig's own tree (`mac-host/app.mjs` names it for every rig). The app then reads
+commands there and writes beside it the files a rig reads, such as `declare-geom.txt`.
+Started any other way, the app has no channel open and writes none of them.
 
 ### The toolchain id
 

@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const [url, out, w = "1180"] = process.argv.slice(2);
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage(); await p.setViewport({ width: Number(w), height: 900, deviceScaleFactor: 1 });
 const errs = []; p.on("pageerror", e => errs.push(String(e).slice(0, 160))); p.on("console", m => { if (m.type() === "error") errs.push("console: " + m.text().slice(0, 160)); });
 await p.goto(url, { waitUntil: "networkidle2", timeout: 90000 });

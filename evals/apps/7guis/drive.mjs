@@ -20,13 +20,14 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const APP = args.find((a) => !a.startsWith("--"));
 if (!APP) { console.error("usage: drive.mjs <app-url> [--only=a,b] [--out=dir] [--headful]"); process.exit(2); }
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
-const OUT = opt("out", "/tmp/7guis-drive");
+const OUT = opt("out", scratchDir("7guis-drive"));
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 mkdirSync(OUT, { recursive: true });
 

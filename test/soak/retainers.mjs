@@ -9,10 +9,10 @@
 import v8 from "node:v8";
 import { readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
-import { tmpdir } from "node:os";
+import { runDir } from "../../tools/internal/scratch.mjs";
 
 export function snapshot() {
-  const file = v8.writeHeapSnapshot(path.join(tmpdir(), `soak-${process.pid}-${Date.now()}.heapsnapshot`));
+  const file = v8.writeHeapSnapshot(path.join(runDir("soak-"), `${Date.now()}.heapsnapshot`));
   const snap = JSON.parse(readFileSync(file, "utf8"));
   unlinkSync(file);
   return snap;

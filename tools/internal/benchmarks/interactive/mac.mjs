@@ -9,6 +9,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { scratchDir } from "../../scratch.mjs";
 import { sleep, procs, windowServer, cpuMs, windowServerIdle, settle, frameStats, threadCpu, threadDelta, resolveStep } from "./common.mjs";
 
 /** An app bundle's executable, control pipe and toolchain stamp, from its Info.plist. */
@@ -17,7 +18,9 @@ export function macApp(appPath) {
   if (!existsSync(plist)) throw new Error(`no app at ${appPath}`);
   const key = (k) => { try { return execFileSync("/usr/libexec/PlistBuddy", ["-c", `Print :${k}`, plist], { encoding: "utf8" }).trim(); } catch { return ""; } };
   const exe = key("CFBundleExecutable");
-  const pipe = key("DeclareCtlPipe") || "/tmp/declare-ctl.in";
+  // a measurement build stamps its channel; any other app is given one at launch
+  const slug = exe.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^declare-mac-?/, "");
+  const pipe = key("DeclareCtlPipe") || path.join(scratchDir("mac"), slug === "" ? "ctl.in" : `${slug}-ctl.in`);
   return { app: appPath, binary: path.join(appPath, "Contents/MacOS", exe), name: exe, pipe, out: pipe.replace(/\.in$/, "") + ".out", toolchain: key("DeclareToolchain") };
 }
 
@@ -80,7 +83,7 @@ export async function macRun({ origin, scenario: sc, app, size: [W, H], inputEve
   const isWebKit = ([, v]) => /com\.apple\.WebKit/.test(v.comm);
   const othersWebKit = new Set([...procs()].filter(isWebKit).map(([p]) => p));
   const host = spawn(app.binary, [], { detached: true, stdio: "ignore",
-    env: { ...process.env, DECLARE_CONTROL: "1", INTERACTIVE_BENCH: "1", DECLARE_APPEARANCE: "light",
+    env: { ...process.env, DECLARE_CONTROL: "1", DECLARE_CTL_PIPE: app.pipe, INTERACTIVE_BENCH: "1", DECLARE_APPEARANCE: "light",
       DECLARE_MAINTRACE: "1", DECLARE_URL: `${origin}/${sc.app}${sc.app.includes("?") ? "&" : "?"}render=mac` } });
   host.unref();
   let exited = null;

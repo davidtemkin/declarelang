@@ -15,9 +15,11 @@ import puppeteer from "puppeteer-core";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, utimesSync, rmSync, statSync } from "node:fs";
-import { tmpdir, homedir } from "node:os";
+import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
+import { removeProfileDir } from "./chrome-profile.mjs";
 
 // NEVER THE PERSON'S OWN CHROME, ON A MAC. A headless Chrome started from
 // /Applications/Google Chrome.app is, to macOS, a running instance of the app the
@@ -87,22 +89,26 @@ function stopChromesOn(profile) {
 // crash, a timeout, a kill, a test that throws past its close) leaves it, and
 // such leftovers ran to gigabytes. So a launch here makes its own profile under
 // a marked name, removes it when the browser closes or this process exits, and
-// first clears the profiles earlier launches left behind.
-const PROFILE_PREFIX = "declare-chrome-run-";
+// first clears the profiles earlier launches left behind. Profiles, and the kept
+// Chromes' slots below, live in declare-cache/tmp/chrome (scratch.mjs).
+const PROFILE_PREFIX = "run-";
+const chromeDir = () => scratchDir("chrome");
 const LIVE_PROFILES = new Set();
 const LIVE_CHROMES = new Set();   // Chrome processes this process started and has not seen close
 let exitHook = false;
 function removeProfile(dir) {
-  try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+  removeProfileDir(dir);
   LIVE_PROFILES.delete(dir);
 }
 /** Clear profiles whose launching process is gone (its pid is in the name's
- *  marker file). */
+ *  marker file), and kept-Chrome slots whose Chrome is gone (a reboot ends the
+ *  Chrome and its reaper together, and leaves the slot). */
 function sweepProfiles() {
   let names = [];
-  try { names = readdirSync(tmpdir()).filter((n) => n.startsWith(PROFILE_PREFIX)); } catch { return; }
+  try { names = readdirSync(chromeDir()).filter((n) => n.startsWith(PROFILE_PREFIX)); } catch { return; }
+  sweepSlots();
   for (const n of names) {
-    const dir = join(tmpdir(), n);
+    const dir = join(chromeDir(), n);
     let pid = NaN;
     try { pid = Number(readFileSync(join(dir, "declare-owner"), "utf8")); } catch { /* unmarked */ }
     if (Number.isFinite(pid) && alive(pid)) continue;
@@ -118,7 +124,7 @@ function sweepProfiles() {
  *  profile its own — removed when it closes or this process exits. */
 export async function launchChrome(opts = {}) {
   sweepProfiles();
-  const profile = opts.userDataDir ?? mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
+  const profile = opts.userDataDir ?? mkdtempSync(join(chromeDir(), PROFILE_PREFIX));
   const ours = opts.userDataDir === undefined;
   if (ours) {
     writeFileSync(join(profile, "declare-owner"), String(process.pid));
@@ -162,10 +168,27 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-/** One Chrome per launch-flag set, kept in the temp folder. */
+/** Remove kept-Chrome slots with no Chrome running on them: its state names a
+ *  process that is gone, or it has no state and has sat untouched ten minutes (a
+ *  launch that never finished). A slot being launched holds its lock: left alone. */
+function sweepSlots() {
+  const kept = join(chromeDir(), "kept");
+  let keys = [];
+  try { keys = readdirSync(kept); } catch { return; }
+  for (const k of keys) {
+    const dir = join(kept, k);
+    if (existsSync(join(dir, "lock"))) continue;
+    let gone;
+    try { gone = !alive(JSON.parse(readFileSync(join(dir, "state.json"), "utf8")).pid); }
+    catch { try { gone = Date.now() - statSync(dir).mtimeMs > 600_000; } catch { continue; } }
+    if (gone) removeProfileDir(dir);
+  }
+}
+
+/** One Chrome per launch-flag set, kept in declare-cache/tmp/chrome/kept. */
 function slotFor(args) {
   const key = createHash("sha1").update(JSON.stringify(args)).digest("hex").slice(0, 10);
-  const dir = join(tmpdir(), "declare-chrome", key);
+  const dir = join(chromeDir(), "kept", key);
   mkdirSync(dir, { recursive: true });
   return { dir, state: join(dir, "state.json"), lock: join(dir, "lock"), profile: join(dir, "profile") };
 }

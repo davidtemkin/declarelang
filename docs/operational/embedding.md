@@ -22,7 +22,7 @@ Declare dev server → http://127.0.0.1:8200/
   proxy
     /intent  /data   →  http://127.0.0.1:8000
   build cache
-    ~/.cache/declare/builds
+    declare-cache/cache/builds
 
   config: declare.json
 ```
@@ -73,10 +73,29 @@ Fields, all optional:
 | `platformPrefix` | `/declare/` | rename the platform prefix if your project already uses `declare/` |
 | `mounts` | none | extra `{ "/prefix": "dir" }` mounts, e.g. a shared design system |
 | `port` | `8200` | the port |
-| `buildCache` | `~/.cache/declare/builds` | where `?build` artifacts are cached |
 
 Flags override the file, so `--root`, `--proxy /p=URL` (repeatable), and `--port` work for a
 one-off without editing anything.
+
+## What Declare writes, and where
+
+Everything Declare's tools write for themselves goes in one folder, `declare-cache/`,
+in your project beside `node_modules`: the dev server's `?build` output, the checking
+tools' compile cache, the Chrome profiles `declare-verify` drives, and each run's scratch.
+Delete your project and it all goes with it. Delete the folder and nothing is lost but
+some recompiling. The folder carries its own `.gitignore`, so git never sees it.
+
+- **`cache/`** is kept between runs and held to 256 MB in all. Past that, the least
+  recently used entries go. Entries made by an earlier version of Declare go as soon as
+  the new version is in use. To set another limit, give `DECLARE_CACHE_LIMIT_MB`.
+- **`tmp/`** holds each run's scratch, removed when the run ends. If a run is killed
+  outright, the next tool to start removes what it left. What a tool keeps there between
+  runs goes after a week unused.
+
+Outside the project, three things are the machine's: Chrome for Testing, which the
+checking tools drive, is installed once in `~/.cache/puppeteer`; on a Mac it keeps a crash
+database for the whole machine (`~/Library/Application Support/Google/Chrome for
+Testing/Crashpad`), which no flag moves or turns off; and npm keeps its own download cache.
 
 ## Getting the platform into your project
 

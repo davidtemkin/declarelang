@@ -3,6 +3,7 @@
 // kernel answered, what the page fetched, and whether the module arrived
 // readable (named functions, not minified).
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const APP = process.argv[2] ?? "apps/calendar/";
 const MIME = { ".html":"text/html;charset=utf-8",".js":"text/javascript;charset=utf-8",".mjs":"text/javascript;charset=utf-8",".json":"application/json",".css":"text/css;charset=utf-8",".declare":"text/plain;charset=utf-8",".txt":"text/plain;charset=utf-8",".wasm":"application/wasm",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".woff2":"font/woff2",".ico":"image/x-icon",".mp4":"video/mp4" };
@@ -13,7 +14,7 @@ const s = http.createServer((req,res)=>{ let rel; try{rel=decodeURIComponent(new
     res.writeHead(200,{ "content-type":MIME[path.extname(fp).toLowerCase()]??"application/octet-stream","cache-control":"no-store"}); res.end(fs.readFileSync(fp));
   } catch { res.writeHead(404); res.end("404"); } });
 await new Promise(r=>s.listen(0,"127.0.0.1",r)); const B=`http://127.0.0.1:${s.address().port}`;
-const b = await puppeteer.launch({ executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless:true, args:["--no-sandbox"] });
+const b = await launchChrome({ executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless:true, args:["--no-sandbox"] });
 for (const useJs of [false, true]) {
   sent.length = 0;
   const p = await b.newPage(); await p.setViewport({width:1200,height:800});

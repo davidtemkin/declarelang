@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { Clock, setClock } from "../runtime/dist/animate.js";
 import { readFileSync, readdirSync } from "node:fs";
-import { test, summarize } from "./harness.mjs";
+import { test, summarize, tempDir } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { instantiate, createViewIn } from "../runtime/dist/instantiate.js";
 import { settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
@@ -232,10 +232,9 @@ App [ width = 400, height = 400, layout: SimpleLayout [ axis = y ],
 });
 
 await test("the warnings cover a program's own included files, and leave the class library out", async () => {
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
+  const { writeFileSync } = await import("node:fs");
   const { nodeIncludeHost } = await import("../compiler/dist/include-node.js");
-  const dir = mkdtempSync(tmpdir() + "/a11y-");
+  const dir = tempDir("a11y-");
   writeFileSync(`${dir}/part.declare`, `class Part [ Checkbox [ ] ]\n`);
   const b = await compileProgram(`include [ "part.declare" ]\nApp [ width = 200, height = 200, Part [ ] ]`,
     { originDir: dir, stripPos: false, host: nodeIncludeHost(process.cwd() + "/library") });

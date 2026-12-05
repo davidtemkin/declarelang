@@ -23,6 +23,7 @@ import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -34,7 +35,7 @@ const TODAY_ARG = opt("today", "");
 if (TODAY_ARG && !/^\d{4}-\d{2}-\d{2}$/.test(TODAY_ARG)) { console.error("--today must be YYYY-MM-DD"); process.exit(2); }
 const SERVICE = `http://127.0.0.1:${PORT}`;
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
-const OUT = opt("out", "/tmp/ledger-drive");
+const OUT = opt("out", scratchDir("ledger-drive"));
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 mkdirSync(OUT, { recursive: true });
 

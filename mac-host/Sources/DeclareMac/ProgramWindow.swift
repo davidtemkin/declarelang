@@ -514,9 +514,10 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // guard and wrote nothing. The remaining callers are a resize and a
         // focus change, and a gate run does neither: it never resizes, and an
         // app launched into the background never becomes key. So the file held
-        // whatever the last resize left in /tmp. Found 2026-08-18 holding a line
+        // whatever the last resize left there. Found 2026-08-18 holding a line
         // 21 hours old, which is a stale CHROME HEIGHT (a mis-cropped shot) and,
         // now that the theme rides along, a stale THEME.
+        guard ControlChannel.driven else { return }   // only a rig reads it
         let adopted = owner?.windows.contains(where: { $0 === self }) ?? false
         guard !adopted || owner?.front === self else { return }
         let wf = window.frame
@@ -524,7 +525,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         let chrome = wf.height - cv.frame.height
         let line = "\(Int(wf.width)) \(Int(wf.height)) \(Int(cv.frame.width)) \(Int(cv.frame.height))"
                  + " \(Int(chrome)) \(Int(view.bounds.height)) \(Bridge.appearance())"
-        try? line.write(toFile: "/tmp/declare-geom.txt", atomically: true, encoding: .utf8)
+        try? line.write(toFile: ControlChannel.scratchDir + "/declare-geom.txt", atomically: true, encoding: .utf8)
     }
 
     func syncSize() {

@@ -15,6 +15,7 @@
 // whether ?render=gpu still draws what it drew. Pictures are compared in the browser (no PNG library).
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -54,7 +55,7 @@ const CASES = [
 ].filter((c) => only.length === 0 || only.some((o) => c.name.includes(o)));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox", "--mute-audio"],
   defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 },

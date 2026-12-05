@@ -20,16 +20,20 @@
 // headed GPU (see the report's caveat).
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
+import { runDir, scratchDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
+const OUT = scratchDir("bench");
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [url, label] = [process.argv[2], process.argv[3]];
 const DPR = +(process.argv[4] || 2) || 2;
 const VSYNC = 1000 / 60; // 16.67 ms
 
 async function launch() { for (let i = 0; i < 8; i++) { try {
-  return await pp.launch({ executablePath: CHROME, headless: "new", userDataDir: "/tmp/animtr-" + Date.now() + "-" + i,
+  return await launchChrome({ executablePath: CHROME, headless: "new", userDataDir: RUN + "/animtr-" + Date.now() + "-" + i,
     args: ["--no-sandbox", "--force-device-scale-factor=" + DPR, "--window-size=920,660"] });
 } catch (e) { await sleep(1200); } } throw new Error("launch failed x8"); }
 
@@ -222,7 +226,7 @@ const out = {
   offthreadEventCount: offthread.length,
   drawFrameEvents: drawFrames.length,
 };
-const outPath = `/tmp/animtr-${label}.json`;
+const outPath = `${OUT}/animtr-${label}.json`;
 fs.writeFileSync(outPath, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out));
 console.error("→ " + outPath);

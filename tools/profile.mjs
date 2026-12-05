@@ -26,10 +26,10 @@
 // views that changed while a layer repainted; recording them slows the page
 // enough to change its frames, so it is off unless asked for.
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runDir } from "./internal/scratch.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -60,7 +60,7 @@ if (mac) {
 const [w, h] = (size ?? (phone ? "390x844" : "1280x800")).split("x").map(Number);
 const device = { width: w, height: h, touch: phone };
 
-const dir = mkdtempSync(join(tmpdir(), "declare-profile-"));
+const dir = runDir("profile-");
 const wrapper = join(dir, "profile.mjs");
 writeFileSync(wrapper, `${scenario ? `import * as scenario from ${JSON.stringify(pathToFileURL(resolve(scenario)).href)};` : "const scenario = {};"}
 export const device = scenario.device ?? ${JSON.stringify(device)};

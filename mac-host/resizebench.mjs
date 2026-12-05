@@ -13,6 +13,7 @@
 // 60Hz (16.7ms), the native host at 120Hz (8.3ms). So each renderer's own
 // median interval is reported as its baseline, and "long" is >1.5x that.
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 import { ORIGIN } from "./app.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -21,7 +22,7 @@ const MODES = only.length ? only : ["dom", "canvas"];
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
 async function run(mode) {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: true,
+  const b = await launchChrome({ executablePath: CHROME, headless: true,
     args: ["--no-sandbox", "--force-device-scale-factor=2"],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
   const p = await b.newPage();

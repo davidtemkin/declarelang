@@ -7,12 +7,15 @@
 // --probe text (or #id) reports the GPU host's matching nodes. --wheel x,y,dy[,steps], --type text and --key Key act on the page, in order, before the shot.
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
+import path from "node:path";
+import { scratchDir } from "../scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const app = args.find((a) => !a.startsWith("--") && !args[args.indexOf(a) - 1]?.startsWith("--")) ?? "apps/calendar/";
 const [w, h] = opt("--size", "1280x800").split("x").map(Number);
-const out = opt("--out", "/tmp/gpu-look.png");
+const out = opt("--out", path.join(scratchDir("gpu"), "look.png"));
 const dom = opt("--dom", null);
 const wait = Number(opt("--wait", "1500"));
 const dark = args.includes("--dark");
@@ -20,7 +23,7 @@ const clipArg = opt("--clip", null);
 const clip = clipArg === null ? undefined : (([x, y, width, height]) => ({ x, y, width, height }))(clipArg.split(",").map(Number));
 const base = `${process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "http://127.0.0.1:8200")}/${app}`;
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"],
   defaultViewport: { width: w, height: h, deviceScaleFactor: 2 },

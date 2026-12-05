@@ -8,6 +8,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import fs from "node:fs";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const APP = process.argv[2] ?? "apps/weather/";
@@ -36,7 +37,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const B = `http://127.0.0.1:${server.address().port}`;
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
 
 const visit = async (q) => {
   log = [];

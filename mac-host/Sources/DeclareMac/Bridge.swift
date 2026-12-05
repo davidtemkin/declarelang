@@ -435,7 +435,7 @@ final class Bridge {
                 guard let made = DrawReplay.bitmap(list, density: CGFloat(density), bridge: self) else { return 0 }
                 bitmap = made
                 if let dumpId = ProcessInfo.processInfo.environment["DECLARE_DUMP_DRAW"], Int(dumpId) == id {
-                    let url = URL(fileURLWithPath: "/tmp/draw-\(id).png")
+                    let url = URL(fileURLWithPath: ControlChannel.scratchDir + "/draw-\(id).png")
                     if let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
                         CGImageDestinationAddImage(dest, made.image, nil); CGImageDestinationFinalize(dest)
                         NSLog("[draw] dumped id=%d to %@", id, url.path)

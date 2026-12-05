@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 import { ORIGIN } from "./app.mjs";
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox","--force-device-scale-factor=2"],
   defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
 const p = await b.newPage();

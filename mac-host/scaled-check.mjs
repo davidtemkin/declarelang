@@ -18,7 +18,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostWindow } from "./win.mjs";
-import { hostBinary, NO_HOST, stopStrayHosts } from "./app.mjs";
+import { hostBinary, NO_HOST, stopStrayHosts, GEOM, MAC_SCRATCH } from "./app.mjs";
 import { createDeclareServer } from "../server/create.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,9 +44,9 @@ if (!up) { console.error("no host window"); process.exit(1); }
 await sleep(3);                                   // past the at-rest beat, twice over
 
 const { id } = hostWindow();
-const shot = "/tmp/scaled-mac.png";
+const shot = path.join(MAC_SCRATCH, "scaled-mac.png");
 execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", String(id), shot]);
-const chromePt = Number(readFileSync("/tmp/declare-geom.txt", "utf8").trim().split(" ")[4] ?? 32);
+const chromePt = Number(readFileSync(GEOM, "utf8").trim().split(" ")[4] ?? 32);
 const out = execFileSync("/usr/bin/python3", ["-c", `
 from PIL import Image
 im = Image.open(${JSON.stringify(shot)}).convert("RGB")

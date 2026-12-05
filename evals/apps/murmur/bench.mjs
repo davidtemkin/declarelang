@@ -25,12 +25,12 @@
 import http from "node:http";
 import net from "node:net";
 import { spawn, execSync } from "node:child_process";
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdtempSync, cpSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, cpSync } from "node:fs";
 import { join, resolve, dirname, extname, normalize } from "node:path";
-import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { runDir } from "../../../tools/internal/scratch.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
@@ -62,7 +62,7 @@ const THREADS = [
 { const i = THREADS.findIndex((t) => t.id === FIRST); if (i > 0) THREADS.unshift(...THREADS.splice(i, 1)); }
 
 // ── building each arm ────────────────────────────────────────────────────────
-const WORK = mkdtempSync(join(tmpdir(), "murmur-bench-"));
+const WORK = runDir("murmur-bench-");
 function build(arm) {
   const files = readdirSync(arm.path);
   if (files.includes("index.html")) return { dir: arm.path, kind: "static" };

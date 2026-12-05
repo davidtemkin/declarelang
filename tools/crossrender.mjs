@@ -21,10 +21,10 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync, statSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import puppeteer from "puppeteer-core";
 import { hostBinary, CTL_IN, CTL_OUT } from "../mac-host/app.mjs";
 import { launchChrome } from "./internal/chrome.mjs";
+import { runDir } from "./internal/scratch.mjs";
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
@@ -292,7 +292,7 @@ async function macPixels(browser, file) {
   const [top, vh] = band;
   const diffs = [], done = new Set(), shots = [];
   let s = 0;
-  const tmp = path.join(tmpdir(), `crossrender-mac-${process.pid}`);
+  const tmp = path.join(runDir("crossrender-"), "mac");
   for (let guard = 0; guard < 200 && done.size < all.length; guard++) {
     await page.evaluate(scrollTo(s));
     await ctl("eval " + scrollTo(s));

@@ -3,6 +3,7 @@
 // other, so a difference can only be the platform.
 //   node mac-host/profile/hybrid.mjs <appTree> <platformTree>
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const APPS = process.argv[2], PLAT = process.argv[3];
 const MIME = { ".html":"text/html;charset=utf-8",".js":"text/javascript;charset=utf-8",".mjs":"text/javascript;charset=utf-8",".json":"application/json",".css":"text/css;charset=utf-8",".declare":"text/plain;charset=utf-8",".txt":"text/plain;charset=utf-8",".wasm":"application/wasm",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".woff2":"font/woff2",".ico":"image/x-icon",".mp4":"video/mp4",".md":"text/markdown;charset=utf-8" };
 const s = http.createServer((req,res)=>{
@@ -16,7 +17,7 @@ const s = http.createServer((req,res)=>{
   } catch { res.writeHead(404); res.end("404"); }
 });
 await new Promise(r=>s.listen(0,"127.0.0.1",r)); const B=`http://127.0.0.1:${s.address().port}`;
-const b = await puppeteer.launch({ executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless:true, args:["--no-sandbox"] });
+const b = await launchChrome({ executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless:true, args:["--no-sandbox"] });
 const p = await b.newPage(); await p.setViewport({width:1400,height:950});
 const errs=[]; p.on("pageerror",e=>errs.push(String(e).slice(0,140)));
 await p.goto(`${B}/apps/desktop/`, { waitUntil:"networkidle2", timeout:90000 });

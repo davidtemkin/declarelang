@@ -25,6 +25,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchChrome } from "../../../tools/internal/chrome.mjs";
+import { scratchDir } from "../../../tools/internal/scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
@@ -32,7 +33,7 @@ const APP = args.find((a) => !a.startsWith("--"));
 if (!APP) { console.error("usage: drive.mjs <app-url> [--service=…] [--only=a,b] [--out=dir] [--headful]"); process.exit(2); }
 const SERVICE = opt("service", "http://127.0.0.1:8330");
 const ONLY = opt("only", "")?.split(",").filter(Boolean);
-const OUT = opt("out", "/tmp/murmur-drive");
+const OUT = opt("out", scratchDir("murmur-drive"));
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const maybe = async (p) => { try { return await p; } catch { return null; } };

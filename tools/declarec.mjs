@@ -1046,13 +1046,13 @@ export function renderSizes(r) {
 
 // Dev-only siblings that must never land in a production build (they'd clobber
 // the generated files or bloat the deploy): the app source, the generated
-// files, dev host artifacts, VCS/OS cruft, and any dotdir (e.g. the server's
-// own `.prod-cache` output dir, which must not recurse into itself).
+// files, dev host artifacts, VCS/OS cruft, any dotdir, and declare-cache/ (the
+// tools' own caches and scratch, beside a program kept at a project's root).
 // `tests/` holds a program's verify fixtures (baselines, assert scripts) —
 // read beside the source by `verify`, never by the running program — and
 // `scratch/` is the developer's own: notes, probes, experiments, anything that
 // stays behind (docs/operational/building.md).
-const SKIP_DIRS = new Set(["dist", "prebuilt", "node_modules", "tests", "scratch"]);
+const SKIP_DIRS = new Set(["dist", "prebuilt", "node_modules", "tests", "scratch", "declare-cache"]);
 const SKIP_FILES = new Set(["index.html", ".DS_Store"]);
 
 /** Would the build's copy carry this top-level sibling of the source? */

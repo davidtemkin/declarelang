@@ -49,6 +49,7 @@
 // Build first: `BOOT_SOURCEMAP=1 node tools/internal/build-boot.mjs` (the DOM bundle's map),
 // `node tools/internal/gpu/build.mjs`, and for the Mac `npm run build:mac`.
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import fs from "node:fs";
 import { execSync, spawn } from "node:child_process";
 
@@ -216,7 +217,7 @@ function psCpu() {
 
 async function runChrome(app, sc, mode) {
   if (browser === null) {
-    browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
+    browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
       args: ["--no-sandbox", "--mute-audio", "--autoplay-policy=no-user-gesture-required"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
     root = browser.process().pid;
     const w = await browser.newPage(); await w.goto(`${BASE}/apps/tracker/`, { waitUntil: "load" }); await sleep(1500); await w.close();

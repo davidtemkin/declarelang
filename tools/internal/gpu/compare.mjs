@@ -16,9 +16,11 @@
 // Input is Chrome's real input (CDP Input), the same for both renderers.
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import { readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runDir } from "../scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -33,9 +35,9 @@ const [W, H] = opt("--size", "1440x900").split("x").map(Number);
 const base = `${process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "http://127.0.0.1:8200")}/${app}`;
 const SLOT = 1000 / 60;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const traceFile = path.join(os.tmpdir(), `declare-compare-${process.pid}.json`);
+const traceFile = path.join(runDir("gpu-compare-"), "trace.json");
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"], defaultViewport: { width: W, height: H, deviceScaleFactor: 2 },
 });
@@ -208,7 +210,7 @@ for (const [k, r] of Object.entries(st)) {
 }
 
 console.log(`\nINTERACTION${throttle > 1 ? ` (CPU slowed ${throttle}×)` : ""} — frames shown; busy per frame shown; the critical thread's busy per 16.7 ms slot (medians across rounds)`);
-const browsers = { dom: browser, gpu: await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+const browsers = { dom: browser, gpu: await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"], defaultViewport: { width: W, height: H, deviceScaleFactor: 2 } }) };
 const res = {};
 for (let i = 0; i < runs; i++) {

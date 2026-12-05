@@ -12,9 +12,9 @@
 // nothing here passes or fails.
 import { execFileSync } from "node:child_process";
 import { writeFileSync, readFileSync, openSync, closeSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runDir } from "../../tools/internal/scratch.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (name, d) => { const i = process.argv.indexOf("--" + name); return i < 0 ? d : process.argv[i + 1]; };
@@ -108,7 +108,7 @@ if (ROOTS !== null) {
   // the browser half, back to back: each app's scenario under every version in turn
   if (process.argv.includes("--browser") || process.argv.includes("--browser-only")) {
     const profileOnce = (dir, a, script) => {
-      const file = path.join(tmpdir(), `alloc-bench-${process.pid}.json`), fd = openSync(file, "w");
+      const file = path.join(runDir("alloc-bench-"), "profile.json"), fd = openSync(file, "w");
       execFileSync(process.execPath, [path.join(dir, "tools/profile.mjs"), `apps/${a}/${a}.declare`, "--native",
         "--scenario", `apps/${a}/tests/${script}.mjs`, "--json"], { cwd: dir, stdio: ["ignore", fd, "ignore"] });
       closeSync(fd);
@@ -157,7 +157,7 @@ if (process.argv.includes("--browser") || process.argv.includes("--browser-only"
     for (let run = 0; run < RUNS; run++) {
       // to a file, not a pipe: the profiler exits as it finishes writing, and a
       // pipe keeps only what the reader had drained (a large report was cut at 64 KB)
-      const file = path.join(tmpdir(), `alloc-bench-${process.pid}.json`), fd = openSync(file, "w");
+      const file = path.join(runDir("alloc-bench-"), "profile.json"), fd = openSync(file, "w");
       execFileSync(process.execPath, [path.join(ROOT, "tools/profile.mjs"), `apps/${a}/${a}.declare`, "--native",
         "--scenario", `apps/${a}/tests/${script}.mjs`, "--json"], { cwd: ROOT, stdio: ["ignore", fd, "ignore"] });
       closeSync(fd);

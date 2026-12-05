@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const [url, out, scheme] = process.argv.slice(2);
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage(); await p.setViewport({ width: 1180, height: 900, deviceScaleFactor: 1 });
 await p.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
 const errs = []; p.on("pageerror", e => errs.push(String(e).slice(0, 160)));

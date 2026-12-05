@@ -20,6 +20,7 @@
 //   node tools/internal/gpu/versus.mjs [scenarios.json] [app filter] [--rounds N] [--base URL] [--json out]
 //   GPU_SWITCHES="&notiming" node tools/internal/gpu/versus.mjs …   the same with switches on render=gpu's pages
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 
@@ -33,7 +34,7 @@ const only = args[1];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const med = (v) => { if (!v.length) return 0; const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true,
   args: ["--no-sandbox", "--mute-audio", "--autoplay-policy=no-user-gesture-required"], defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 2 } });
 const root = b.process().pid;
 

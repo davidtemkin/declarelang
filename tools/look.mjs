@@ -13,10 +13,10 @@
 // `declare-verify app.declare --assert check.mjs`, and it stays as a test.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runDir } from "./internal/scratch.mjs";
 
 const HELP = `declare-look — open a Declare program in a real browser, use it, read it, picture it.
 
@@ -323,7 +323,7 @@ export default async ({ page, drive, expect }) => {
 };
 `;
 
-const dir = mkdtempSync(join(tmpdir(), "declare-look-"));
+const dir = runDir("look-");
 const assert = join(dir, "look.mjs");
 writeFileSync(assert, script);
 // looking at a served page with no file: the rungs before the look check a stand-in

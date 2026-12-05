@@ -8,6 +8,7 @@
 // encode-and-submit times.
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 
 const args = process.argv.slice(2);
 const app = args.find((a) => !a.startsWith("--")) ?? "apps/calendar/";
@@ -17,7 +18,7 @@ const base = `${process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "ht
 const seg = { day: [w - 340, 30], week: [w - 250, 30], month: [w - 160, 30], year: [w - 72, 30] };
 const steps = ["week", "day", "year", "month", "week", "month"];
 
-const browser = await puppeteer.launch({
+const browser = await launchChrome({
   executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: true, args: ["--no-sandbox"], defaultViewport: { width: w, height: h, deviceScaleFactor: 2 },
 });

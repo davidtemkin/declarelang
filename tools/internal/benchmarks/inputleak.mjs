@@ -9,14 +9,17 @@
 // correctly occludes.  Prints the field + window rects it found.
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
 // the profile this run makes goes when it ends, however it ends
 import { rmSync as rmProfile } from "node:fs";
+import { runDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
 const PROFILES = [];
 const keepProfile = (dir) => { PROFILES.push(dir); return dir; };
 process.on("exit", () => { for (const d of PROFILES) { try { rmProfile(d, { recursive: true, force: true }); } catch { /* best effort */ } } });
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [url, W, H, out] = [process.argv[2], +process.argv[3], +process.argv[4], process.argv[5]];
 const DPR = +(process.env.CAP_DPR || 1) || 1;
@@ -48,8 +51,8 @@ const MOVE = `(function(){
   return { fields: fields, window: wrect };
 })()`;
 
-async function launch(){ for(let i=0;i<8;i++){ try{ return await pp.launch({ executablePath:CHROME,
-  headless:"new", userDataDir:keepProfile("/tmp/leak-"+Date.now()+"-"+i),
+async function launch(){ for(let i=0;i<8;i++){ try{ return await launchChrome({ executablePath:CHROME,
+  headless:"new", userDataDir:keepProfile(RUN + "/leak-"+Date.now()+"-"+i),
   args:["--no-sandbox","--force-device-scale-factor="+DPR,"--window-size="+W+","+H] }); }
   catch(e){ await sleep(1200); } } throw new Error("chrome launch failed x8"); }
 

@@ -8,9 +8,10 @@
 import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
-import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+import { runDir } from "../../tools/internal/scratch.mjs";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -37,7 +38,7 @@ function serve(dir) {
 async function emit(opts) {
   const out = await buildProduction(src, { name: "calendar", originDir: path.join(ROOT, "apps/calendar"), ...opts });
   if (!out.ok) throw new Error("build failed: " + out.errors?.map((e) => e.message).join("; "));
-  const dir = mkdtempSync(path.join(tmpdir(), "declare-deploy-"));
+  const dir = runDir("deploy-");
   for (const f of out.files) writeFileSync(path.join(dir, f.name), f.contents);
   return { dir, files: out.files };
 }
@@ -61,7 +62,7 @@ async function load(browser, url) {
 }
 
 // NO --allow-file-access-from-files: this is what a double-clicked page really gets
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
 const rows = [];
 for (const [label, opts] of [["separate kernel file", {}], ["inlineKernel: true", { inlineKernel: true }]]) {
   const { dir, files } = await emit(opts);

@@ -4,9 +4,10 @@
 // follow no edit at all: the same program checked with another script, at
 // another size, after a screenshot. Each call is its own process, so each one
 // compiled the program from nothing (1–2 s on a program of a few thousand
-// lines, most of it TypeScript's checker). This keeps the result on disk, per
-// machine, beside the dev server's build cache, and hands it back while it is
-// still true.
+// lines, most of it TypeScript's checker). This keeps the result on disk, in
+// declare-cache/ beside the dev server's builds (scratch.mjs: one generation per
+// toolchain, the whole folder held to its size limit), and hands it back while
+// it is still true.
 //
 // A stored compile is used only when everything it was made from is unchanged:
 // the program's own source text (a class-only file is wrapped before compiling,
@@ -19,16 +20,14 @@
 // written is no cache, never an error.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { generationDir, touch, trimCaches } from "./scratch.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "declare", "verify");
 const OFF = process.env.DECLARE_COMPILE_CACHE === "0";
 const VERSION = 1;
-const KEEP = 300;          // entries kept: an edit makes a new one, so the oldest go
 
 function toolchain() {
   let acc = "";
@@ -53,11 +52,12 @@ export function compileKey(mainId, source, options) {
 export function cachedCompile(key, { isUpToDate, diskProbe }) {
   if (OFF) return null;
   try {
-    const file = join(DIR, key + ".json");
+    const file = join(generationDir("compile", toolchain()), key + ".json");
     if (!existsSync(file)) return null;
     const e = JSON.parse(readFileSync(file, "utf8"));
     if (e.v !== VERSION || e.closure == null || e.out == null) return null;
     if (!isUpToDate(e.closure, e.closure.props, diskProbe)) return null;
+    touch(file);
     return { out: { ...e.out, closure: e.closure }, program: e.program ?? null };
   } catch {
     return null;
@@ -69,15 +69,10 @@ export function cachedCompile(key, { isUpToDate, diskProbe }) {
 export function storeCompile(key, out, program = null) {
   if (OFF || out?.closure == null) return;
   try {
-    mkdirSync(DIR, { recursive: true });
     const { closure, ...rest } = out;
-    const file = join(DIR, key + ".json"), tmp = `${file}.${process.pid}.tmp`;
+    const file = join(generationDir("compile", toolchain()), key + ".json"), tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ v: VERSION, closure, out: rest, program }));
     renameSync(tmp, file);
-    const all = readdirSync(DIR).filter((f) => f.endsWith(".json"));
-    if (all.length > KEEP + 50) {
-      const byAge = all.map((f) => [f, statSync(join(DIR, f)).mtimeMs]).sort((a, b) => a[1] - b[1]);
-      for (const [f] of byAge.slice(0, all.length - KEEP)) rmSync(join(DIR, f), { force: true });
-    }
+    trimCaches({ keep: file });
   } catch { /* no cache */ }
 }

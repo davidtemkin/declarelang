@@ -5,13 +5,14 @@
 //   node mac-host/profile/prodboot.mjs [--n 7] [apps…]
 import http from "node:http"; import path from "node:path"; import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const argv = process.argv.slice(2);
 const N = argv.includes("--n") ? +argv[argv.indexOf("--n") + 1] : 7;
 const apps = argv.filter((a, i) => !a.startsWith("--") && argv[i - 1] !== "--n");
 const APPS = apps.length ? apps : ["calendar", "desktop", "tracker", "weather", "marketmap", "sampler", "docs", "lzx-weather"];
 const { buildProduction } = await import(path.join(ROOT, "tools/declarec.mjs"));
-const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[(s.length - 1) >> 1]; };
 console.log(`| app | text: exec → paint (median of ${N}) | precompiled | change |\n|---|---|---|---|`);
 for (const app of APPS) {

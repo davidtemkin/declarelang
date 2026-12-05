@@ -1,7 +1,8 @@
 // filescount — how many Files windows does ONE newFiles() open?
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 const URL_ = process.argv[2] ?? "http://127.0.0.1:8215/apps/desktop/";
-const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const b = await launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
 const p = await b.newPage(); await p.setViewport({ width: 1400, height: 950 });
 await p.goto(URL_, { waitUntil: "networkidle2", timeout: 60000 });
 await p.waitForFunction("window.__app != null"); await new Promise(r => setTimeout(r, 3000));

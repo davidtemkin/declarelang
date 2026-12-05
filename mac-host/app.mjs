@@ -18,6 +18,7 @@ import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "../tools/internal/scratch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,12 +35,24 @@ export const APP_NAME = process.env.DECLARE_MAC_APP ?? "Declare Mac";
  *  gated is the tree it serves (`node tools/reload-dev.mjs`). Override with
  *  DECLARE_ORIGIN, as the conformance and crossrender rigs do. */
 export const ORIGIN = process.env.DECLARE_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "8200"}`;
-// A variant app listens on its own pipe by default, named from the app ("Declare Mac
-// Overlay" → /tmp/declare-overlay-ctl.in), so two trees' hosts never share one.
+// The control channel belongs to the RIG, not the app: a rig names its file when it
+// starts the app (DECLARE_CTL_PIPE in the app's environment), in its own tree's
+// declare-cache/tmp/mac, and the app knows no tree. A variant app's channel is named
+// from the app ("Declare Mac Overlay" → overlay-ctl.in), so two hosts never share one.
 const VARIANT_SLUG = APP_NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^declare-mac-?/, "");
+/** Whether the caller named the channel itself (a measurement build stamps that one
+ *  into its app; build-mac-app.mjs). */
+export const PIPE_NAMED = process.env.DECLARE_CTL_PIPE !== undefined;
+/** The folder the rigs keep the host's control channel and files in. */
+export const MAC_SCRATCH = PIPE_NAMED ? path.dirname(process.env.DECLARE_CTL_PIPE) : scratchDir("mac");
 export const CTL_IN = process.env.DECLARE_CTL_PIPE
-  ?? (VARIANT_SLUG === "" ? "/tmp/declare-ctl.in" : `/tmp/declare-${VARIANT_SLUG}-ctl.in`);
+  ?? path.join(MAC_SCRATCH, VARIANT_SLUG === "" ? "ctl.in" : `${VARIANT_SLUG}-ctl.in`);
 export const CTL_OUT = CTL_IN.replace(/\.in$/, "") + ".out";
+// Every rig starts the app with `{ ...process.env, DECLARE_CONTROL: "1", … }`, so
+// naming the channel here names it for all of them.
+process.env.DECLARE_CTL_PIPE = CTL_IN;
+/** The host's last window geometry, for the rigs that crop its screenshots. */
+export const GEOM = path.join(path.dirname(CTL_IN), "declare-geom.txt");
 
 export const SEARCH = [
   "/Applications",
@@ -77,7 +90,7 @@ export function stopStrayHosts(pipe = CTL_IN) {
   for (const pid of pids) {
     let cmd = "";
     try { cmd = execFileSync("/bin/ps", ["-E", "-ww", "-o", "command=", "-p", pid], { encoding: "utf8" }); } catch { continue; }
-    const listens = cmd.match(/DECLARE_CTL_PIPE=(\S+)/)?.[1] ?? "/tmp/declare-ctl.in";
+    const listens = cmd.match(/DECLARE_CTL_PIPE=(\S+)/)?.[1] ?? CTL_IN;
     if (cmd.startsWith(bin) && /\bDECLARE_CONTROL=1\b/.test(cmd) && listens === pipe) {
       try { process.kill(Number(pid)); } catch { /* gone */ }
     }

@@ -17,9 +17,11 @@
 // --headed runs Chrome on screen (the display's real frame clock); default is headless.
 
 import puppeteer from "../../../node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome } from "../chrome.mjs";
 import { readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runDir } from "../scratch.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -29,7 +31,7 @@ const headed = args.includes("--headed");
 const only = opt("--only", null)?.split(",") ?? null;
 const SLOT = 1000 / 60;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const traceFile = path.join(os.tmpdir(), `declare-profile-${process.pid}.json`);
+const traceFile = path.join(runDir("gpu-profile-"), "trace.json");
 const HOST = (process.env.DECLARE_ORIGIN ?? (process.env.DECLARE_ORIGIN ?? "http://127.0.0.1:8200")) + "/";
 const BUSY = "tools/internal/gpu/test/calendar-busy/", LIGHT = "apps/calendar/";
 const RENDERERS = { dom: "", canvas: "?render=canvas", gpu: "?render=gpu&trace" };
@@ -132,7 +134,7 @@ const WORK = {
 };
 
 async function launch() {
-  return puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  return launchChrome({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     headless: !headed, args: headed ? ["--window-position=40,40", `--window-size=${W},${H + 90}`] : [],
     defaultViewport: { width: W, height: H, deviceScaleFactor: 2 } });
 }

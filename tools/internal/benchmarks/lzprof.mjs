@@ -12,12 +12,16 @@
 // so app marks, paint timing, and the meter stream share one clock.
 
 import pp from "/Users/temkin/Code/OpenLaszlo/openlaszlo-5.0/compiler/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+import { launchChrome, findChrome } from "../chrome.mjs";
 import fs from "node:fs";
 import { categoryOf, ORDER } from "./categories.mjs";
+import { runDir, scratchDir } from "../scratch.mjs";
+const RUN = runDir("bench-");
+const OUT = scratchDir("bench");
 
-const CHROME = "/Users/temkin/.cache/puppeteer/chrome/mac_arm-146.0.7680.31/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+const CHROME = findChrome();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function L(o){ for(let i=0;i<8;i++){ try{ return await pp.launch(o);}catch(e){ await sleep(1200);} } throw new Error("launch x8"); }
+async function L(o){ for(let i=0;i<8;i++){ try{ return await launchChrome(o);}catch(e){ await sleep(1200);} } throw new Error("launch x8"); }
 
 const [url, label, outJson] = [process.argv[2], process.argv[3], process.argv[4]];
 
@@ -55,7 +59,7 @@ const HOOK = `(function(){
   };
 })();`;
 
-const b = await L({ executablePath: CHROME, headless: "new", userDataDir: "/tmp/lzp-" + label + "-" + Date.now(), args: ["--no-sandbox","--window-size=1000,700"] });
+const b = await L({ executablePath: CHROME, headless: "new", userDataDir: RUN + "/lzp-" + label + "-" + Date.now(), args: ["--no-sandbox","--window-size=1000,700"] });
 const p = await b.newPage(); await p.setViewport({ width: 1000, height: 700 });
 await p.evaluateOnNewDocument(HOOK);
 await p.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -82,7 +86,7 @@ const phases = raw.self.map((selfMap, i) => {
            selfMs: Object.values(C).reduce((a,b)=>a+b,0), callTotal: Object.values(N).reduce((a,b)=>a+b,0) };
 });
 const out = { label, marks: raw.marks, events: raw.events, phases };
-const dest = outJson || `/tmp/lzprof-${label}.json`;
+const dest = outJson || `${OUT}/lzprof-${label}.json`;
 fs.writeFileSync(dest, JSON.stringify(out, null, 1));
 
 // ── print ────────────────────────────────────────────────────────────────────────────

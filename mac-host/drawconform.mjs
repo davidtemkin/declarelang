@@ -40,13 +40,14 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 import { hostWindow } from "./win.mjs";
-import { hostBinary, NO_HOST, stopStrayHosts } from "./app.mjs";
+import { hostBinary, NO_HOST, stopStrayHosts, GEOM, MAC_SCRATCH } from "./app.mjs";
 import { createDeclareServer } from "../server/create.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
-const OUT = (() => { const i = process.argv.indexOf("--out"); return i > 0 ? process.argv[i + 1] : "/tmp/drawconform"; })();
+const OUT = (() => { const i = process.argv.indexOf("--out"); return i > 0 ? process.argv[i + 1] : path.join(MAC_SCRATCH, "drawconform"); })();
 const ONLY = (() => { const i = process.argv.indexOf("--only"); return i > 0 ? process.argv[i + 1] : ""; })();
 mkdirSync(OUT, { recursive: true });
 
@@ -104,13 +105,13 @@ async function launchNative(url) {
 
 function hostState() {
   try {
-    const parts = readFileSync("/tmp/declare-geom.txt", "utf8").trim().split(" ");
+    const parts = readFileSync(GEOM, "utf8").trim().split(" ");
     return { chrome: Number(parts[4] ?? 32), scheme: parts[6] === "dark" ? "dark" : "light" };
   } catch { return { chrome: 32, scheme: "light" }; }
 }
 
 async function webShot(file, render, scheme, readCells) {
-  const b = await puppeteer.launch({
+  const b = await launchChrome({
     executablePath: CHROME, headless: true,
     args: ["--no-sandbox", "--force-device-scale-factor=2"],
     defaultViewport: { width: W, height: H, deviceScaleFactor: SCALE },
@@ -142,7 +143,7 @@ function nativeShot(file) {
 /** Diff two PNGs cell by cell, returning one row per cell. Decoding happens in
  *  a browser because that is the one PNG decoder already on hand. */
 async function compareCells(aFile, bFile, cells, cols, cw, ch) {
-  const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
+  const b = await launchChrome({ executablePath: CHROME, headless: true, args: ["--no-sandbox"] });
   const p = await b.newPage();
   const A = readFileSync(aFile).toString("base64");
   const B = readFileSync(bFile).toString("base64");

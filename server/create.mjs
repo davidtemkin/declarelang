@@ -31,7 +31,8 @@ const UNSET = Object.fromEntries(FLAG_NAMES.map((n) => [n, undefined]));
 import { rebuildStale, BUNDLES } from "../tools/internal/bundle-freshness.mjs";
 import { createMounts, describeMounts } from "./mounts.mjs";
 import { createProxy } from "./proxy.mjs";
-import { PLATFORM_DIR, defaultBuildCache } from "./config.mjs";
+import { PLATFORM_DIR } from "./config.mjs";
+import { generationDir, storeDir, touch, trimCaches } from "../tools/internal/scratch.mjs";
 
 // The dev server's compiled-program cache — the server-side half of Path B (see
 // POST /compile). Keyed by toolchain fingerprint + file + body hash; the value
@@ -155,7 +156,11 @@ export function createDeclareServer(config = {}) {
     { prefix: "/declare/", dir: PLATFORM_DIR, name: "platform", platform: true },
   ]);
   const proxy = createProxy(config.proxy ?? {});
-  const buildCache = path.resolve(config.buildCache ?? defaultBuildCache());
+  // Builds go in declare-cache/ beside the install (scratch.mjs), one generation per
+  // toolchain, held to its size limit with the other caches. `buildCache` names
+  // another folder — a test's own, kept apart from the real one.
+  const ownCache = config.buildCache ? path.resolve(config.buildCache) : null;
+  const buildCache = ownCache ?? storeDir("builds");
   const watch = !!config.watch;
   const canRebuildBundles = config.mode !== "workspace";   // node_modules platform has no sources to rebuild
   // The RELOADABLE toolchain realm (toolchain.mjs): every compile-consuming
@@ -416,7 +421,7 @@ bootHost(cfg);
     const dir = path.dirname(srcPath);
     const tc = toolchain.fingerprint();
     const key = buildKey(srcPath, flags, tc);
-    const outDir = path.join(buildCache, key);
+    const outDir = path.join(ownCache ?? generationDir("builds", tc), key);
     const manPath = path.join(outDir, "manifest.json");
     const propsNow = { ...asKeyed(flags), slim: "true", stripPos: "true", typecheck: "true", toolchain: tc };
     const fresh = async (m) => {
@@ -424,9 +429,9 @@ bootHost(cfg);
       try { return await toolchain.fresh(m.closure, propsNow); } catch { return false; }
     };
     let man = prodMem.get(key);
-    if (await fresh(man)) return man;
+    if (await fresh(man)) { touch(outDir); return man; }
     if (existsSync(manPath)) {
-      try { const d = JSON.parse(readFileSync(manPath, "utf8")); if (await fresh(d)) { prodMem.set(key, d); return d; } } catch { /* rebuild */ }
+      try { const d = JSON.parse(readFileSync(manPath, "utf8")); if (await fresh(d)) { prodMem.set(key, d); touch(outDir); return d; } } catch { /* rebuild */ }
     }
     // ONE build per key at a time: a page and the assets it asks for arrive
     // together, each found no fresh build, and each started one into the same
@@ -443,6 +448,7 @@ bootHost(cfg);
         mkdirSync(outDir, { recursive: true });
         writeFileSync(manPath, JSON.stringify(m, null, 2));
         prodMem.set(key, m);
+        if (!ownCache) trimCaches({ keep: outDir });
         return m;
       })().finally(() => prodInflight.delete(key));
       prodInflight.set(key, pending);

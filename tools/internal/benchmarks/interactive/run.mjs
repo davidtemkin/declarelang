@@ -21,12 +21,13 @@
 import http from "node:http";
 import path from "node:path";
 import os from "node:os";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { treeBuild, machine, load } from "./common.mjs";
 import { chromeRun } from "./chrome.mjs";
 import { macApp, macRun } from "./mac.mjs";
 import { summarize, writeReport } from "./report.mjs";
+import { runDir } from "../../scratch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../../..");
@@ -44,7 +45,7 @@ const rounds = Number(opt("--rounds", 3));
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const outDir = path.resolve(opt("--out", path.join(ROOT, "my-apps/bench-results", `interactive-${stamp}`)));
 mkdirSync(outDir, { recursive: true });
-const scratch = mkdtempSync(path.join(os.tmpdir(), "declare-bench-"));
+const scratch = runDir("bench-");
 
 // the trees being measured: this one, and a second when comparing revisions
 const variants = [{ label: opt("--label-a", "A"), root: ROOT, app: opt("--app", process.env.DECLARE_MAC_APP ?? "Declare Mac") }];

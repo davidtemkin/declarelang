@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../tools/internal/chrome.mjs";
 const CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const b=await puppeteer.launch({executablePath:CHROME,headless:true,args:["--no-sandbox"],
+const b=await launchChrome({executablePath:CHROME,headless:true,args:["--no-sandbox"],
   defaultViewport:{width:1280,height:800,deviceScaleFactor:2}});
 const p=await b.newPage();
 await p.goto(process.argv[2]+"/test/probe/blur.declare?render=dom",{waitUntil:"networkidle0"});

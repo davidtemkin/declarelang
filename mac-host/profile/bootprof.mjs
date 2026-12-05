@@ -14,6 +14,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { launchChrome } from "../../tools/internal/chrome.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -43,7 +44,7 @@ const ONLY = (() => { const i = process.argv.indexOf("--only"); return i >= 0 ? 
 const APPS_FROM = flag("apps-from", null);
 
 const chrome = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ["--no-sandbox"] });
+const browser = await launchChrome({ executablePath: chrome, headless: true, args: ["--no-sandbox"] });
 
 async function serve(root) {
   const { createDeclareServer } = await import(path.join(root, "server/create.mjs"));

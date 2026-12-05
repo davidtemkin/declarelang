@@ -17,7 +17,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostWindow } from "./win.mjs";
-import { hostBinary, NO_HOST, stopStrayHosts } from "./app.mjs";
+import { hostBinary, NO_HOST, stopStrayHosts, GEOM, MAC_SCRATCH } from "./app.mjs";
 import { createDeclareServer } from "../server/create.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,13 +43,13 @@ if (!up) { console.error("no host window"); process.exit(1); }
 await sleep(2.5);
 
 const { id } = hostWindow();
-const shot = "/tmp/textbounds-mac.png";
+const shot = path.join(MAC_SCRATCH, "textbounds-mac.png");
 execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-l", String(id), shot]);
 // The host opens at its RESTORED window size, not the App's — the 420x220
 // program sits at the top-left of whatever window the session had. So the
 // content origin is the published chrome height (the same file drawconform
 // reads), never derived from the App's size.
-const chromePt = Number(readFileSync("/tmp/declare-geom.txt", "utf8").trim().split(" ")[4] ?? 32);
+const chromePt = Number(readFileSync(GEOM, "utf8").trim().split(" ")[4] ?? 32);
 const out = execFileSync("/usr/bin/python3", ["-c", `
 from PIL import Image
 im = Image.open(${JSON.stringify(shot)}).convert("RGB")

@@ -182,7 +182,7 @@ Declare dev server → http://127.0.0.1:8200/
   proxy
     /intent  /data  /schema   →  http://127.0.0.1:8000
   build cache
-    ~/.cache/declare/builds/
+    declare-cache/cache/builds/
 ```
 
 A 404 should name the mount it used and the disk path it tried:
@@ -258,14 +258,18 @@ where `/` and `/declare/` point at one directory,
 single absolute path and share one cache entry. Keying on URL would silently produce two
 identical copies.
 
-Home: user-level (`~/.cache/declare/builds/`). A build cache belongs to the machine, not
-to a project; putting it under `node_modules/` means `npm ci` discards it, and putting it
-in the workspace makes it per-root, which is the thing being removed. An entry keeps a
-manifest recording its closure and source path so the store stays debuggable.
+Home: `declare-cache/cache/builds/`, in the project that owns the Declare install (the
+folder above its `node_modules`, or the clone itself), with every other cache and scratch
+file the tools write (`tools/internal/scratch.mjs`). Not under `node_modules/`, which
+`npm ci` discards; not per-source, which scattered scratch through a product's repo; and
+not per-machine, where nothing could say which project an entry belonged to or remove it
+with the project. The folder carries its own `.gitignore`, so a project lists nothing. An
+entry keeps a manifest recording its closure and source path so the store stays
+debuggable.
 
-Loose end: **eviction**. `.prod-cache` was self-limiting by living beside each source; a
-machine-level store grows without bound and nothing prunes it. Not a blocker, recorded so
-it is not discovered later.
+**Eviction.** Entries sit in one folder per toolchain fingerprint; an older fingerprint's
+folder goes once a newer one has been in use ten minutes. All the caches together are held
+to 256 MB (`DECLARE_CACHE_LIMIT_MB`), least recently used first: a hit refreshes an entry.
 
 ## 6. The proxy
 
@@ -298,7 +302,7 @@ free, since the handler can be mounted inside another Node server.
 export function createDeclareHandler({
   mounts,          // [{ prefix, dir }] — exactly one with prefix "/"
   proxy = {},      // { "/intent": "http://127.0.0.1:8000", … }
-  buildCache,      // default ~/.cache/declare/builds
+  buildCache,      // a folder of the caller's own (a test's); default declare-cache/cache/builds
   watch = false,
 }) → { handler, upgrade }
 ```
@@ -364,7 +368,6 @@ the platform root, which vendoring beside an app breaks. Out of scope here.
   its owner must agree to.
 - **Does `declare dev` serve the distro's docs/guide apps?** Under mounts this stops being
   policy and becomes a line: `{"/declare/apps/" → <distro>/apps}`. Default on or off?
-- **Build cache eviction** (§5).
 - **`declare.json` vs `declare.config.mjs`** (§7).
 - **CLI now or later** (§7.2 step 5).
 - Inherited from `packaging-options.md` §9: `declare verify` through the CLI; package

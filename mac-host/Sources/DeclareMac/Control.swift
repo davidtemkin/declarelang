@@ -12,8 +12,10 @@
 // checks still want real events. Everything above that seam — hit resolution,
 // layout, painting, scrolling — is exercised exactly as in normal use.
 //
-// Protocol: write newline-separated commands to /tmp/declare-ctl.in; replies
-// appear in /tmp/declare-ctl.out. Commands:
+// Protocol: write newline-separated commands to the channel's `.in` file; replies
+// appear in its `.out`. The channel is open only when the app is started with
+// DECLARE_CONTROL, and the rig that starts it names the file (DECLARE_CTL_PIPE,
+// in the rig's own tree); the app itself knows no tree. Commands:
 //   move X Y · down X Y · up X Y · click X Y · scroll X Y DY
 //   key NAME [cmd|shift|ctrl|alt ...]
 //   trace X Y   (narrate the hit walk)      flows   (dump rich flows)
@@ -30,10 +32,16 @@ import CoreImage
 import ImageIO
 
 final class ControlChannel {
-    /// `/tmp/declare-ctl.in` unless the bundle names another (`DeclareCtlPipe`
-    /// in Info.plist — a VARIANT app built beside the main one, so two trees
-    /// can drive two apps on one machine without crossing wires).
-    static let mainPath: String = (Bundle.main.infoDictionary?["DeclareCtlPipe"] as? String) ?? "/tmp/declare-ctl.in"
+    /// Started by a rig: the channel is open, and the app writes the files a rig
+    /// reads. Started any other way, it writes none of them.
+    static let driven = ProcessInfo.processInfo.environment["DECLARE_CONTROL"] != nil
+    /// The file the rig names (`DECLARE_CTL_PIPE`), else one a measurement build
+    /// stamped (`DeclareCtlPipe` in Info.plist), else `/tmp/declare-ctl.in`.
+    static let mainPath: String = ProcessInfo.processInfo.environment["DECLARE_CTL_PIPE"]
+        ?? (Bundle.main.infoDictionary?["DeclareCtlPipe"] as? String) ?? "/tmp/declare-ctl.in"
+    /// The folder the channel lives in: where the rigs' other files from this
+    /// host go too (`declare-geom.txt`, draw and frost dumps).
+    static var scratchDir: String { (mainPath as NSString).deletingLastPathComponent }
     let inPath: String
     private var outPath: String { inPath.hasSuffix(".in") ? String(inPath.dropLast(3)) + ".out" : inPath + ".out" }
     private var timer: Timer?
@@ -170,6 +178,7 @@ final class ControlChannel {
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
             reason: "driven through the control channel")
+        try? FileManager.default.createDirectory(atPath: Self.scratchDir, withIntermediateDirectories: true)
         try? "".write(toFile: inPath, atomically: true, encoding: .utf8)
         let t = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in self?.poll(); self?.automation.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -905,7 +914,7 @@ final class ControlChannel {
                 LayerTree.frostDumpWanted = true
                 return "armed — run a frame (scroll), then ask again"
             }
-            let path = a.count > 1 ? a[1] : "/tmp/frost-canvas.png"
+            let path = a.count > 1 ? a[1] : ControlChannel.scratchDir + "/frost-canvas.png"
             let url = URL(fileURLWithPath: path) as CFURL
             guard let dest = CGImageDestinationCreateWithURL(url, "public.png" as CFString, 1, nil)
             else { return "could not write" }

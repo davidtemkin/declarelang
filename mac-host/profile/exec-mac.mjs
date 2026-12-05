@@ -22,6 +22,7 @@
 
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import { CTL_IN as DEFAULT_PIPE } from "../app.mjs";
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
@@ -30,15 +31,14 @@ const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 // pipe — so the pipe is a PARAMETER, never the ambient one from app.mjs.
 // Reading the ambient pipe here is how a round measures one app twice and
 // labels the second run with the other tree's name.
-let CTL_IN = process.env.DECLARE_CTL_PIPE ?? "/tmp/declare-ctl.in";
+let CTL_IN = process.env.DECLARE_CTL_PIPE ?? DEFAULT_PIPE;
 let CTL_OUT = CTL_IN.replace(/\.in$/, "") + ".out";
 export function usePipe(pipe) {
   CTL_IN = pipe;
   CTL_OUT = pipe.replace(/\.in$/, "") + ".out";
 }
 /** The pipe a measurement tree's host listens on. */
-export const pipeForTree = (treeDir) =>
-  `/tmp/declare-ctl-${path.basename(treeDir).toLowerCase()}.in`;
+export const pipeForTree = (treeDir) => path.join(treeDir, "declare-cache", "tmp", "mac", "ctl.in");
 
 /** One control-channel round trip. The pipe is request/response with the reply
  *  written to a second file, so a missing reply means the host is wedged or was

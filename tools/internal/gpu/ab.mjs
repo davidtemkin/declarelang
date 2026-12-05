@@ -6,10 +6,11 @@
 // (busy less encode), the compositor worker's busy time a frame, encode and GPU time — A, then B.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { runDir } from "../scratch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -20,7 +21,7 @@ const sw = { A: opt("--a", ""), B: opt("--b", "") };
 const [only = ""] = args;
 if (sw.A === sw.B) { console.error("usage: node tools/internal/gpu/ab.mjs [app] --a \"&sw\" --b \"&sw\" [--rounds N] [--scenarios f]"); process.exit(1); }
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "ab-"));
+const tmp = runDir("gpu-ab-");
 const runs = { A: [], B: [] };
 for (let r = 0; r < rounds; r++) {
   for (const k of r % 2 === 0 ? ["A", "B"] : ["B", "A"]) {
