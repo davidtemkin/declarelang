@@ -199,7 +199,9 @@ Pagemap (unchanged, through its own `checks/flow.mjs`).
   the typical and the worst), which is how a developer reasons about a drag.
 - **Times and counts both**, in the default report; counts are the stable measure for
   budgets.
-- **Causality stops at `script`.** A turn a callback opens is named by the program's body
-  it came from (`a callback in App.onInit (line 4)`), found from the stack once per such
-  turn while recording (bodies are named for stacks, expr.ts `bodyLabel`); script code's
-  own functions are never named.
+- **Causes reach into script code.** A turn a callback opens is named by the program's
+  body it came from (`a callback in App.onInit (line 4)`), or by the script function that
+  wrote and the library that called it (`watchCatalog (cloud.ts:77), called by
+  @firebase/database`), read from the stack once a task while recording (bodies are named
+  for stacks, expr.ts `bodyLabel`; script code is `declare-scripts`, and the compile
+  records which file and line each run of its lines came from, runtime script-map.ts).

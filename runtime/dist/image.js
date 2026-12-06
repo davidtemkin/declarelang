@@ -17,6 +17,7 @@ import { defineAttributes, isSet, ownerOf, setBound } from "./attributes.js";
 import { resolveAsset } from "./asset-base.js";
 import { pathOf } from "./node-path.js";
 import { declareName } from "./declare-name.js";
+import { noteOrigin, originWanted, profileAnswered, profileRequest } from "./reactive.js";
 // The asset base lives in its own leaf module (asset-base.ts) — the render glue
 // needs the same rule for a font face, and importing it from here would pin the
 // Image class into every bundle.
@@ -92,9 +93,15 @@ export class Image extends View {
         // global inside its own module.
         const img = document.createElement("img");
         const addr = this.source;
+        const resolved = resolveAsset(this.source, this.$root);
+        const asked = profileRequest("image", this, resolved);
         img.onload = () => {
+            profileAnswered(asked, true);
             if (seq !== this.loadSeq || this.$surface === null)
                 return; // superseded or detached
+            // the turn it opens is named by the view and the file that arrived
+            if (originWanted())
+                noteOrigin(`Image loaded on ${this.$root != null ? pathOf(this.$root, this) : declareName(this)} (${addr.slice(addr.lastIndexOf("/") + 1, addr.lastIndexOf("/") + 61)})`, this);
             if (addr === this.$lastFailed) {
                 this.$lastFailed = this.$wentTo = "";
                 this.$returns = 0;
@@ -118,6 +125,7 @@ export class Image extends View {
             this.$surface.setImage(img);
         };
         img.onerror = () => {
+            profileAnswered(asked, false);
             if (seq !== this.loadSeq || this.$surface === null)
                 return; // superseded or detached
             if (addr !== this.$lastFailed) {
@@ -128,7 +136,7 @@ export class Image extends View {
             this.$failedAt = Date.now();
             setBound(this, "failed", true);
         };
-        img.src = resolveAsset(this.source, this.$root);
+        img.src = resolved;
     }
     /** Whether this load is the source turning back to the address that just
      *  failed, once too often (above) — said once, and then not asked for. */

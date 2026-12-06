@@ -16,6 +16,7 @@ import { join, resolve, dirname, extname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sharedChrome } from "./chrome.mjs";
 import { timing } from "./timing.mjs";
+import { analyzeTime, timeText, frameGroupText, browserTimeline, functionsText } from "./profile-time.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -1185,7 +1186,12 @@ bootHost(cfg);
       // profile.viewOf) with what each declares that costs to paint — a view that
       // moves every frame repaints the layer it sits in (Pagemap's drag ghost)
       let frameSession = null, frameEvents = [], frameDone = null, layerSeen = new Map();
-      let framesWithInvalidations = false;
+      let framesWithInvalidations = false, framesWithoutSamples = false, sampling = false;
+      // the Network domain's events while profiling (profile-time.mjs browserTimeline), and
+      // the page clock's time the recording began (a profile from boot: its reload, 0)
+      let netEvents = [], profileFrom = 0, lastExtra = [];
+      // asked for by the caller: the functions section, and a folder to save the raw profile and trace in
+      let profileAsk = { functions: false, save: null }, lastSaved = null;
       // One Chrome trace at a time: a second Tracing.start answers only with a
       // protocol error. declare-profile --scenario already profiles the whole
       // script from boot, so a drive.profile (or traceInput) inside it is the
@@ -1196,8 +1202,9 @@ bootHost(cfg);
       // costly enough to change what it measures (the calendar's view changes:
       // 5 slow frames without it, 70 with it, read by RuntimeMetrics), so it is
       // recorded only when asked for, and the frames then say so.
-      const startFrames = async ({ invalidations = false } = {}) => {
+      const startFrames = async ({ invalidations = false, samples = true } = {}) => {
         framesWithInvalidations = invalidations;
+        framesWithoutSamples = !samples;
         if (frameSession !== null) throw nestedTrace("drive.profile");
         frameSession = await page.target().createCDPSession();
         frameEvents = []; layerSeen = new Map();
@@ -1206,18 +1213,58 @@ bootHost(cfg);
           for (const l of e.layers ?? []) { const was = layerSeen.get(l.layerId); layerSeen.set(l.layerId, { node: l.backendNodeId ?? null, w: l.width, h: l.height, first: was?.first ?? l.paintCount, last: l.paintCount }); }
         });
         frameDone = new Promise((r) => frameSession.once("Tracing.tracingComplete", r));
+        netEvents = []; lastExtra = [];
+        for (const ev of ["Network.requestWillBeSent", "Network.loadingFinished", "Network.loadingFailed", "Network.webSocketCreated", "Network.webSocketFrameReceived", "Network.webSocketFrameSent"])
+          frameSession.on(ev, (p) => netEvents.push([ev, p]));
+        await frameSession.send("Network.enable").catch(() => {});
         await frameSession.send("DOM.enable").catch(() => {});
         await frameSession.send("DOM.getDocument", { depth: -1 }).catch(() => {});
         await frameSession.send("LayerTree.enable").catch(() => {});
         await frameSession.send("Tracing.start", { traceConfig: { includedCategories: ["cc", "benchmark", "viz", "toplevel", "blink.user_timing", "devtools.timeline", "disabled-by-default-devtools.timeline.frame", "disabled-by-default-devtools.timeline",
           ...(invalidations ? ["disabled-by-default-devtools.timeline.invalidationTracking"] : []), "gpu"] }, transferMode: "ReportEvents" });
+        // …and the JavaScript engine's sampler on the page's main thread, for where ALL
+        // its time went, whoever's code it was (profile-time.mjs), every millisecond.
+        // Like any sampling profiler it slows JavaScript: with it running, V8 records
+        // each function it compiles, and a Declare boot compiles thousands (the
+        // calendar's: 138 ms → 163 ms in Declare). `samples: false` leaves it off.
+        sampling = !samples ? false : await frameSession.send("Profiler.enable")
+          .then(() => frameSession.send("Profiler.setSamplingInterval", { interval: 1000 }))
+          .then(() => frameSession.send("Profiler.start")).then(() => true, () => false);
       };
       const stopFrames = async () => {
         if (frameSession === null) return null;
+        const samples = sampling ? await frameSession.send("Profiler.stop").then((r) => r.profile, () => null) : null;
+        sampling = false;
         await frameSession.send("Tracing.end"); await frameDone;
         const s = frameSession;
         const frames = analyzeFrames(frameEvents);
         if (frames !== null) frames.withInvalidations = framesWithInvalidations;
+        // where all the time went, and each slow frame's time outside Declare and drawing, by whose it was
+        const scriptMap = await page.evaluate(() => globalThis.__declareScriptMap ?? {}).catch(() => ({}));
+        const time = samples !== null ? analyzeTime(frameEvents, samples, { pid: frames?.pid ?? null, scriptMap }) : null;
+        // the browser's part of the timeline: the page's load, others' requests, websockets
+        const clock = await page.evaluate(() => {
+          const n = performance.getEntriesByType("navigation")[0], fcp = performance.getEntriesByName("first-contentful-paint")[0];
+          return { timeOrigin: performance.timeOrigin, origin: location.origin, response: n?.responseEnd ?? null, dcl: n?.domContentLoadedEventEnd ?? null, load: n?.loadEventEnd ?? null, fcp: fcp?.startTime ?? null };
+        }).catch(() => null);
+        lastExtra = browserTimeline(netEvents, clock, scriptMap, profileFrom);
+        // the raw recordings, for a standard tool: the samples as a .cpuprofile
+        // (Chrome DevTools › Performance, speedscope), the trace as JSON (Perfetto)
+        lastSaved = null;
+        if (profileAsk.save !== null) {
+          mkdirSync(profileAsk.save, { recursive: true });
+          const cpu = join(profileAsk.save, "profile.cpuprofile"), trace = join(profileAsk.save, "trace.json");
+          if (samples !== null) writeFileSync(cpu, JSON.stringify(samples));
+          writeFileSync(trace, JSON.stringify({ traceEvents: frameEvents }));
+          lastSaved = { cpu: samples !== null ? cpu : null, trace };
+        }
+        if (frames !== null) {
+          frames.time = time;
+          if (time !== null) for (const x of frames.slowest) if (x.mainAt !== null) {
+            x.inMain = time.within(x.mainAt[0], x.mainAt[1]).groups;
+            if (x.waitMain > 0.1) x.before = time.within(x.at, x.mainAt[0]).groups;
+          }
+        }
         // the layers as they stand now: a reload since the start (profileFromBoot)
         // made new ones, which the earlier snapshot does not know
         await s.send("LayerTree.disable").catch(() => {});
@@ -1242,6 +1289,7 @@ bootHost(cfg);
         if (frameSession === null) return;
         const s = frameSession;
         frameSession = null;
+        if (sampling) { sampling = false; await s.send("Profiler.stop").catch(() => {}); }
         await s.send("Tracing.end").catch(() => {});
         await Promise.race([frameDone, new Promise((r) => setTimeout(r, 2000))]);
         await s.detach().catch(() => {});
@@ -1250,20 +1298,26 @@ bootHost(cfg);
       const finishProfile = async (drawings) => {
         const frames = await stopFrames();
         // the browser's work for each turn's frames goes onto the turn before the text is told
-        const r = await page.evaluate((d, byTurn) => {
-          const p = window.__declare.profile; if (d) p.measureDrawings(); const report = p.report({ browserByTurn: byTurn });
+        const r = await page.evaluate((d, byTurn, timeline) => {
+          const p = window.__declare.profile; if (d) p.measureDrawings(); const report = p.report({ browserByTurn: byTurn, timeline });
           return { report, text: p.text(report) };
-        }, drawings, frames?.byTurn ?? {});
-        return { ...r, frames, text: r.text + (frames !== null ? "\n\n" + framesText(frames) : "") };
+        }, drawings, frames?.byTurn ?? {}, lastExtra);
+        const time = frames?.time ?? null;
+        const fnText = profileAsk.functions && time !== null ? functionsText(time) + "\n\n" : "";
+        const saved = lastSaved !== null ? `\n\nsaved: ${[lastSaved.cpu !== null ? `${lastSaved.cpu} (the samples: Chrome DevTools › Performance, or speedscope)` : null, `${lastSaved.trace} (the trace: Perfetto, or DevTools)`].filter(Boolean).join(" · ")}` : "";
+        const head = time !== null ? timeText(time) + "\n\n" + fnText : framesWithoutSamples ? "recorded without the JavaScript engine's samples: true times, and the time outside Declare not named by whose it was\n\n" : "";
+        return { ...r, frames, time, text: head + r.text + (frames !== null ? "\n\n" + framesText(frames) : "") + saved };
       };
       const drive = {
         /** Run `fn` and answer what the program did meanwhile, in its own terms
          *  (runtime/src/profile.ts): the turns, the rules each ran — how often, how
          *  often to any effect, how long — what was built, and what keeps it from
          *  settling. `{ report, text }`. */
-        async profile(fn, { why = true, drawings = true } = {}) {
+        async profile(fn, { why = true, drawings = true, samples = true, functions = false, save = null } = {}) {
           step("profile");
-          await startFrames();
+          profileAsk = { functions, save };
+          profileFrom = await page.evaluate(() => performance.now()).catch(() => 0);
+          await startFrames({ samples });
           await page.evaluate((w) => window.__declare.profile.start({ mark: true, why: w, frames: false }), why);
           try { await fn(); }
           catch (e) {
@@ -1279,10 +1333,12 @@ bootHost(cfg);
          *  first layout, first data — is recorded; `itemize` keeps every rule in
          *  JavaScript, so the kernel's native arithmetic is named too (slower);
          *  `why` records which writes opened each turn. */
-        async profileFromBoot({ itemize = false, why = true, invalidations = false } = {}) {
+        async profileFromBoot({ itemize = false, why = true, invalidations = false, samples = true, functions = false, save = null } = {}) {
+          profileAsk = { functions, save };
           step(`profile from boot${itemize ? " (itemized)" : ""}`);
           await page.evaluateOnNewDocument((it, w) => { globalThis.__declareProfileAtBoot = true; globalThis.__declareProfileMark = true; globalThis.__declareProfileFrames = false; if (it) globalThis.__declareProfileItemize = true; if (w) globalThis.__declareProfileWhy = true; }, itemize, why);
-          await startFrames({ invalidations });
+          profileFrom = 0;
+          await startFrames({ invalidations, samples });
           await arrive(() => page.reload({ waitUntil: "load", timeout: 30000 }));
         },
         /** The profile recorded so far (after profileFromBoot), and stop. */
@@ -2705,7 +2761,7 @@ export function analyzeFrames(events) {
     const end = presented ? f.presentedAt : (f.submit ?? f.end);
     const b = f.breakdown ?? {};
     return {
-      at: f.start, presentedAt: presented ? f.presentedAt : null, total: us(end - f.start), toSubmit: us((f.submit ?? f.end) - f.start), presented, state: f.state,
+      at: f.start, mainAt: f.mainSpan ?? null, presentedAt: presented ? f.presentedAt : null, total: us(end - f.start), toSubmit: us((f.submit ?? f.end) - f.start), presented, state: f.state,
       waitMain: us(f.st.BeginImplFrameToSendBeginMainFrame), main: us(f.st.SendBeginMainFrameToCommit),
       declare: us(within(f.start, f.submit ?? f.end)),
       declareInMain: us(f.mainSpan ? within(f.mainSpan[0], f.mainSpan[1]) : 0),
@@ -2843,9 +2899,19 @@ export function framesText(f) {
     // steps): counted once, as Declare, and the callbacks show only the rest
     const animOther = Math.max(0, x.animate - x.declareInMain);
     const other = Math.max(0, x.main - Math.max(x.declareInMain, x.animate) - x.style - x.layout - x.paint - x.input);
+    // With the engine's samples (profile-time.mjs), the main thread's time is named
+    // by whose it was: Declare's and everyone else's, with Chrome's own phases
+    const declareOf = (gs) => gs.find((g) => g.group === "declare")?.ms ?? 0;
+    const othersOf = (gs) => gs.filter((g) => g.group !== "declare" && g.group !== "render" && g.ms >= 0.1).map(frameGroupText);
+    const inMain = x.inMain != null
+      ? [`Declare ${ms1(declareOf(x.inMain))}`, `style ${ms1(x.style)}`, `layout ${ms1(x.layout)}`, `paint ${ms1(x.paint)}`, x.input > 0.1 ? `input ${ms1(x.input)}` : null, ...othersOf(x.inMain)]
+      : [`Declare ${ms1(x.declareInMain)}`, animOther > 0.1 ? `other animation callbacks ${ms1(animOther)}` : null, `style ${ms1(x.style)}`, `layout ${ms1(x.layout)}`, `paint ${ms1(x.paint)}`, x.input > 0.1 ? `input ${ms1(x.input)}` : null, other > 0.1 ? `other script and tasks ${ms1(other)}` : null];
+    const before = x.before != null
+      ? [declareOf(x.before) > 0.1 ? `Declare ${ms1(declareOf(x.before))}` : null, ...othersOf(x.before)].filter(Boolean).join(" · ")
+      : declareBefore > 0.1 ? `Declare ${ms1(declareBefore)}` : "";
     const parts = [
-      x.waitMain > 0.1 ? `main thread busy before the frame ${ms1(x.waitMain)}${declareBefore > 0.1 ? ` (Declare ${ms1(declareBefore)})` : ""}` : null,
-      `main thread ${ms1(x.main)}: ${[`Declare ${ms1(x.declareInMain)}`, animOther > 0.1 ? `other animation callbacks ${ms1(animOther)}` : null, `style ${ms1(x.style)}`, `layout ${ms1(x.layout)}`, `paint ${ms1(x.paint)}`, x.input > 0.1 ? `input ${ms1(x.input)}` : null, other > 0.1 ? `other script and tasks ${ms1(other)}` : null].filter(Boolean).join(" · ")}`,
+      x.waitMain > 0.1 ? `main thread busy before the frame ${ms1(x.waitMain)}${before !== "" ? ` (${before})` : ""}` : null,
+      `main thread ${ms1(x.main)}: ${inMain.filter(Boolean).join(" · ")}`,
       `commit and raster ${ms1(x.commitRaster)}`, `submit ${ms1(x.submit)}`,
       `waiting for the display compositor ${ms1(x.toDraw)}`, `the GPU drawing it ${ms1(x.gpu)}`, x.swap > 0.1 ? `swap ${ms1(x.swap)}` : null,
       `after submission the GPU process was busy ${ms1(x.gpuBusy)} and the display compositor ${ms1(x.vizBusy)}`,

@@ -325,6 +325,10 @@ final class Bridge {
             CACurrentMediaTime() * 1000
         } as @convention(block) () -> Double, forKeyedSubscript: "now")
 
+        // declare-profile --mac records from the first settle, as in a browser: the
+        // runtime reads this before it loads (mac-env.js → __declareProfileAtBoot)
+        host.setObject(ProcessInfo.processInfo.environment["DECLARE_PROFILE_AT_BOOT"] != nil, forKeyedSubscript: "profileAtBoot")
+
         // A commit: the ops as JSON, and the GEOM ops as records of six numbers (mac-backend.ts
         // emitGeom) when the runtime sends them that way — the bulk of a moving frame, kept
         // out of JSON on both sides.

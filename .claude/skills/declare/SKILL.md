@@ -319,9 +319,7 @@ scripts that establish a bar are not scratch: they stay with the program.
 **When a bar fails and the reason isn't plain**, the running program can say why: why a
 value is what it is, which view is under a point, where a value came from
 (`05-run-and-check.md` § Debugging a running program; `docs/operational/introspection.md`).
-When it is slow or won't settle, `npx declare-profile app.declare --scenario <script.mjs>`
-names the rules that ran, how often to no effect, what opened each costly turn, what was
-built, what drawings cost the GPU, and how long each frame took to reach the screen;
-`expect.budget` holds a script to it (`docs/operational/profile.md`).
+When it is slow: `npx declare-profile app.declare --scenario <script.mjs>`
+(`docs/operational/profile.md`); `expect.budget` holds a script to it.
 
 **When you hand it over**, say which level you worked to and how you established each bar.

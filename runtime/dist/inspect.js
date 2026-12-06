@@ -614,7 +614,7 @@ export function bridgeFor(root) {
          *  settling, in the program's own terms. */
         profile: (() => {
             const name = (n) => profileName(root, n);
-            const report = (opts) => profileReport(name, root, opts?.browserByTurn ?? {});
+            const report = (opts) => profileReport(name, root, opts?.browserByTurn ?? {}, opts?.timeline ?? []);
             return {
                 /** `why` records the wake trace beside it (which writes opened each turn);
                  *  `frames` (on by default) notes when each frame begins. */

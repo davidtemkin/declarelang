@@ -42,7 +42,7 @@ import { formBody } from "./files.js";
 import { noteFailure, noteRequest, now as metricNow } from "./metric-sources.js";
 import { mapUrl } from "./asset-base.js";
 import { Node, authoredName } from "./node.js";
-import { Cell, isSettling, isTracking, noteOrigin, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
+import { Cell, isSettling, isTracking, noteOrigin, profileAnswered, profileRequest, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
 import { DeclareError, diag } from "./errors.js";
 import { defineAttributes, setBound } from "./attributes.js";
 import type { AttrType } from "./value.js";
@@ -1125,6 +1125,7 @@ export class DataSource extends Dataset {
     const waiting = <T>(p: Promise<T>): Promise<T> => { p.catch(() => {}); return Promise.race([p, stalled]); };
     let sent = false;
     let answered = false;   // a 2xx arrived: a write was carried out, whatever happens to the reply
+    let asked = -1;         // the profiler's record of this request (reactive.ts profileRequest)
     try {
       const init = this.$requestInit();
       // a body holding the person's files goes as a form, a file in each file
@@ -1150,6 +1151,7 @@ export class DataSource extends Dataset {
       }
       sent = true;
       quiet();
+      asked = profileRequest("data", this, url);
       const t0 = metricNow();
       const res = await waiting(transport(url, ctl === null ? init : { ...init, signal: ctl.signal }));
       quiet();
@@ -1206,7 +1208,9 @@ export class DataSource extends Dataset {
         if (err !== null) throw new RequestFailure("unreadable", diag`the response does not match the schema — ${err}`);
       }
       if (timer !== null) clearTimeout(timer);
-      noteOrigin(`${sourceLabel(this)} arrived`, this);
+      profileAnswered(asked, true, Number(res.headers?.get?.("content-length")) || 0);
+      // with how long it waited: a screen slow because it waits shows here, not in any turn
+      noteOrigin(`${sourceLabel(this)} arrived (waited ${waitedText(metricNow() - t0)})`, this);
       setBound(this, "value", value);
       setBound(this, "loading", false);
       // the arrival EVENT (`onLoad`), after value+flags settle: the hook for
@@ -1240,6 +1244,7 @@ export class DataSource extends Dataset {
         : e instanceof RequestFailure ? e.kind
         : !sent ? "unsent"
         : offline ? "offline" : "networkError";
+      profileAnswered(asked, false);
       noteOrigin(`${sourceLabel(this)} failed`, this);
       const said = e instanceof Error ? e.message : String(e);
       noteFailure("fetch", `${sourceLabel(this)} (${url})`, said);
@@ -1340,6 +1345,11 @@ function headerRecord(h: unknown): Record<string, string> | null {
   const out: Record<string, string> = {};
   (h as { forEach(fn: (v: string, k: string) => void): void }).forEach((v, k) => { out[String(k).toLowerCase()] = String(v); });
   return out;
+}
+
+/** A request's wait, as a turn's cause names it: "38 ms", "1.4 s". */
+function waitedText(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
 /** "DataSource 'weather'" — the source as a trace or a report names it. */

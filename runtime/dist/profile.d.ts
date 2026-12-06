@@ -82,6 +82,11 @@ export interface ProfileTurn {
         raster: number;
     };
     top: ProfileRule[];
+    /** What the cause led to, in the runtime's work: lists replicated, layouts run,
+     *  text measured, views built — and of those, how many are hidden now. */
+    ledTo: string[];
+    /** its heading: the cause, or for a build of the program's own, the parts it built */
+    head: string;
     /** Why its costliest rule ran: the chain back from that rule, through the
      *  rules whose changes woke it, to the write that opened the turn (with why). */
     why: string[];
@@ -214,6 +219,36 @@ export interface ProfileReport {
             n: number;
         }[];
     };
+    /** Every request the program made while recording: a data source's fetch, an
+     *  image's load — when, how long, and what set it off. */
+    requests: ProfileRequest[];
+    /** What happened when, on the page's clock: the turns, the requests and their
+     *  answers, and what a harness adds (the page's load, other requests). */
+    timeline: {
+        at: number;
+        text: string;
+    }[];
+}
+export interface ProfileRequest {
+    kind: "data" | "image";
+    view: string;
+    url: string;
+    at: number;
+    ms: number | null;
+    ok: boolean | null;
+    bytes: number;
+    /** of `ms`, the network's part (to its last byte), where the browser says; the rest the
+     *  answer waited for the main thread to be free */
+    netMs: number | null;
+    turn: number;
+    answeredTurn: number | null;
+    origin: string;
+    /** the part of the tree the view is in, and whether it is hidden now (a load no one sees) */
+    where: string;
+    hidden: boolean;
+    /** the rule that computed its address, and what that rule read when it left */
+    rule: string | null;
+    reads: string[];
 }
 /** What was recorded, summed: the rules by how often they ran, the ones that
  *  re-ran for nothing, what each class cost to build, the
@@ -229,7 +264,10 @@ export declare function profileReport(nameOf?: (node: object) => string, root?: 
     layout: number;
     paint: number;
     raster: number;
-}>): ProfileReport;
+}>, extraTimeline?: {
+    at: number;
+    text: string;
+}[]): ProfileReport;
 /** Draw each recorded drawing (the most drawn first, by area) ALONE, on a canvas
  *  of its own the size of its raster, and wait for its pixels: the GPU's time
  *  to draw it once in this browser — the part a frame pays out of the page's

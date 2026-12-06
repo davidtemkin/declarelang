@@ -20,6 +20,7 @@ import { resolveAsset } from "./asset-base.js";
 import type { Node } from "./node.js";
 import { pathOf } from "./node-path.js";
 import { declareName } from "./declare-name.js";
+import { noteOrigin, originWanted, profileAnswered, profileRequest } from "./reactive.js";
 import type { Color } from "./value.js";
 
 // The asset base lives in its own leaf module (asset-base.ts) — the render glue
@@ -123,8 +124,13 @@ export class Image extends View {
     // global inside its own module.
     const img = document.createElement("img");
     const addr = this.source;
+    const resolved = resolveAsset(this.source, this.$root);
+    const asked = profileRequest("image", this, resolved);
     img.onload = () => {
+      profileAnswered(asked, true);
       if (seq !== this.loadSeq || this.$surface === null) return; // superseded or detached
+      // the turn it opens is named by the view and the file that arrived
+      if (originWanted()) noteOrigin(`Image loaded on ${this.$root != null ? pathOf(this.$root as Node, this) : declareName(this)} (${addr.slice(addr.lastIndexOf("/") + 1, addr.lastIndexOf("/") + 61)})`, this);
       if (addr === this.$lastFailed) { this.$lastFailed = this.$wentTo = ""; this.$returns = 0; }
       // Natural size lands through the reactive write path (setBound: the
       // runtime is the writer, so was-set stays false) and only into slots
@@ -145,12 +151,13 @@ export class Image extends View {
       this.$surface.setImage(img);
     };
     img.onerror = () => {
+      profileAnswered(asked, false);
       if (seq !== this.loadSeq || this.$surface === null) return; // superseded or detached
       if (addr !== this.$lastFailed) { this.$lastFailed = addr; this.$wentTo = ""; this.$returns = 0; }
       this.$failedAt = Date.now();
       setBound(this, "failed", true);
     };
-    img.src = resolveAsset(this.source, this.$root);
+    img.src = resolved;
   }
 
   /** Whether this load is the source turning back to the address that just

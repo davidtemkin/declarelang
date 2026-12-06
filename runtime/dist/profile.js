@@ -36,10 +36,29 @@ import { setProfileHook } from "./reactive.js";
 import { sharedClock } from "./animate.js";
 import { replay } from "./draw.js";
 import { waitsOf } from "./node.js";
-import { ownerOf } from "./attributes.js";
+import { ownerOf, slotOfCell } from "./attributes.js";
 import { findPath } from "./node-path.js";
 import { nameCells, readTrace, startTrace, stopTrace, clearTrace, traceSeq, tracing } from "./wake-trace.js";
-const fresh = () => ({ rules: new Map(), acts: new Map(), built: new Map(), discarded: new Map(), hostRuns: 0, inRuns: 0, rasters: 0, rasterMs: 0, lead: 0 });
+import { scriptFrames } from "./script-map.js";
+const fresh = () => ({ rules: new Map(), acts: new Map(), built: new Map(), discarded: new Map(), hostRuns: 0, inRuns: 0, rasters: 0, rasterMs: 0, lead: 0, nodes: [] });
+let requests = [];
+/** armed() has read the stack in this task already (it clears at the task's end). */
+let lookedThisTask = false;
+/** The facts a view reports about being seen: they read their defaults until first measured. */
+const SEEN = new Set(["onScreen", "visibleRect", "apparentScale"]);
+const NOT_READ = new Set(["rotateX", "rotateY", "translateZ"]);
+const valText = (v) => {
+    if (v === null || typeof v === "boolean")
+        return String(v);
+    if (typeof v === "number")
+        return String(Math.round(v * 100) / 100);
+    if (typeof v === "string")
+        return JSON.stringify(v.length > 40 ? v.slice(0, 40) + "…" : v);
+    const r = v;
+    if (typeof r === "object" && typeof r.width === "number" && typeof r.x === "number")
+        return `{ x ${Math.round(r.x)}, y ${Math.round(r.y)}, ${Math.round(r.width)}×${Math.round(r.height)} }`;
+    return Array.isArray(v) ? `a list of ${v.length}` : typeof v;
+};
 let turns = [];
 let open = null;
 let pendingOrigin = [];
@@ -187,7 +206,8 @@ const HOOK = {
         d.transform = transform;
         drawings.set(key, d);
     },
-    built(node) { bump(work().built, className(node)); },
+    built(node) { const w = work(); bump(w.built, className(node)); if (w.nodes.length < 50000)
+        w.nodes.push(node); },
     discarded(node) { bump(work().discarded, className(node)); },
     before() {
         if (open !== null)
@@ -196,7 +216,7 @@ const HOOK = {
         settleAt = performance.now();
         if (marking)
             performance.mark("declare settle start");
-        open = { ...between, n: ++count, at: settleAt - t0, ms: 0, origin: pendingOrigin, kernelRuns: 0, settleSelf: 0, traceN: 0 };
+        open = { ...between, n: ++count, at: settleAt - t0, abs: settleAt, ms: 0, origin: pendingOrigin, kernelRuns: 0, settleSelf: 0, traceN: 0 };
         pendingOrigin = [];
         between = fresh();
     },
@@ -237,17 +257,87 @@ const HOOK = {
         if (pendingOrigin.length < 64)
             pendingOrigin.push(label);
     },
+    request(kind, node, url) {
+        if (!recording || (only !== null && !inside(node)) || requests.length >= 5000)
+            return -1;
+        const rule = ownerOf(node, kind === "image" ? "source" : "url");
+        const reads = [];
+        if (rule !== null) {
+            for (const c of rule.deps) {
+                const sl = slotOfCell(c);
+                // the runtime's own cells (`$visOn`, feeding `onScreen`), and the 3D check the
+                // visibility feed reads along the chain, are not the program's to read
+                if (sl === null || sl.name.startsWith("$") || NOT_READ.has(sl.name))
+                    continue;
+                reads.push({ node: sl.view, attr: sl.name, value: valText(sl.view[sl.name]),
+                    unmeasured: SEEN.has(sl.name) && sl.view.$visMeasured !== true });
+            }
+            // what is seen first (the facts a load is gated on), then the rest; ten at most
+            reads.sort((a, b) => Number(SEEN.has(b.attr)) - Number(SEEN.has(a.attr)));
+            reads.length = Math.min(reads.length, 10);
+        }
+        requests.push({ kind, node, url, at: performance.now(), end: null, ok: null, bytes: 0, netEnd: null, cells: rule !== null ? [...rule.deps] : [], turn: open !== null ? open.n : count + 1, inSettle: open !== null, answeredTurn: null,
+            origin: open !== null ? originText(open.origin) : pendingOrigin[0] ?? "", rule: rule !== null ? (() => { const k = ruleKey(rule); return k.source !== null ? `${k.label} (${k.source})` : k.label; })() : null, reads });
+        return requests.length - 1;
+    },
+    answered(id, ok, bytes) {
+        const q = requests[id];
+        if (q === undefined || q.end !== null)
+            return;
+        q.end = performance.now();
+        q.ok = ok;
+        q.bytes = bytes;
+        q.answeredTurn = open !== null ? open.n : count + 1;
+        // the browser's own record of it: when its last byte arrived
+        try {
+            const href = new URL(q.url, globalThis.location?.href).href;
+            const e = performance.getEntriesByName?.(href, "resource").at(-1);
+            if (e !== undefined && typeof e.responseEnd === "number" && e.responseEnd > 0) {
+                q.netEnd = e.responseEnd;
+                if (q.bytes === 0)
+                    q.bytes = e.transferSize ?? 0;
+            }
+        }
+        catch { /* no resource timing here (the Mac host) */ }
+    },
     armed() {
         // A callback the program handed to a promise, a timer or script code ran
         // and wrote: no handler named the cause. A development body is named on the
         // stack (expr.ts bodyLabel, `declare/App.onInit@main:4`); the first one is
         // the program's code that wrote. The search stops at the program's code:
         // script a program imports is never named inside.
-        if (pendingOrigin.length > 0)
+        // Script code is named by its function and file (script-map.ts), with the
+        // library that called it: `watchCatalog (cloud.ts), called by @firebase/database`.
+        // Asked on every write outside a settle (one may join a settle another write
+        // already scheduled), and answered once a task: a callback is one task.
+        if (pendingOrigin.length > 0 || lookedThisTask)
             return;
-        const m = /declare\/([^\s@]+)@([^\s:]+):(\d+)/.exec(new Error().stack ?? "");
-        if (m !== null)
-            pendingOrigin.push(`a callback in ${m[1]} (${m[2] === "main" ? "" : m[2] + ":"}line ${m[3]})`);
+        lookedThisTask = true;
+        queueMicrotask(() => { lookedThisTask = false; });
+        const E = Error;
+        const limit = E.stackTraceLimit;
+        E.stackTraceLimit = 60; // the runtime's own frames come first
+        let stack = "";
+        try {
+            stack = new Error().stack ?? "";
+        }
+        finally {
+            E.stackTraceLimit = limit;
+        }
+        const m = /declare\/([^\s@]+)@([^\s:]+):(\d+)/.exec(stack);
+        const body = m !== null ? `a callback in ${m[1]} (${m[2] === "main" ? "" : m[2] + ":"}line ${m[3]})` : null;
+        const frames = scriptFrames(stack);
+        const i = frames.findIndex((f) => f.pkg === null);
+        const mine = i >= 0 ? frames[i] : null;
+        const lib = frames.slice(i >= 0 ? i + 1 : 0).find((f) => f.pkg !== null) ?? null;
+        const fnText = (f) => { const where = f.line !== null ? `${f.file}:${f.line}` : f.file; return f.fn !== "" ? `${f.fn} (${where})` : `a function at ${where}`; };
+        const from = lib !== null ? `${mine !== null || body !== null ? ", called by" : "a callback from"} ${lib.pkg}` : "";
+        if (body !== null)
+            pendingOrigin.push(`${body}${mine !== null ? `, called by ${fnText(mine)}` : ""}${from}`);
+        else if (mine !== null)
+            pendingOrigin.push(`${fnText(mine)}${from}`);
+        else if (lib !== null)
+            pendingOrigin.push(from);
     },
 };
 // ── frames, as the page sees them: when each one begins ──────────────────────
@@ -277,6 +367,7 @@ export function startProfile(opts = {}) {
     count = 0;
     dropped = 0;
     rasterCount = 0;
+    requests = [];
     between = fresh();
     stack.length = 0;
     inner = 0;
@@ -374,6 +465,110 @@ const changeText = (c) => {
 };
 const pct = (a, p) => { if (a.length === 0)
     return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+/** Hidden now: it, or a view it sits in, is `visible = false`. */
+const hiddenNow = (n) => {
+    for (let c = n; c != null; c = c.parent)
+        if (c.visible === false)
+            return true;
+    return false;
+};
+const n0 = (n) => n.toLocaleString("en-US");
+/** The part of the tree a view is in, by its path's first two steps (`app.catalog`). */
+const subtreeOf = (path) => path.split(".").slice(0, 2).join(".");
+/** The views a turn built, by the part of the tree each is in, with how many of
+ *  them are hidden now: the costliest parts first. */
+function builtWhere(t, name) {
+    const by = new Map();
+    for (const n of t.nodes) {
+        const w = subtreeOf(name(n));
+        const e = by.get(w) ?? { where: w, n: 0, hidden: 0 };
+        e.n++;
+        if (hiddenNow(n))
+            e.hidden++;
+        by.set(w, e);
+    }
+    return [...by.values()].sort((a, b) => b.n - a.n);
+}
+const whereText = (w) => `${w.where} ×${n0(w.n)}${w.hidden === 0 ? "" : w.hidden === w.n ? " (all hidden now)" : ` (${n0(w.hidden)} hidden now)`}`;
+/** What a turn with no user code did: motion, a first build, or a layout. */
+function noUserCode(t) {
+    for (const st of t.rules.values())
+        if (/Spring|Animator|motion|\bTime\b/.test(st.label))
+            return "motion";
+    let built = 0;
+    for (const n of t.built.values())
+        built += n;
+    if (built > 0)
+        return "a first build";
+    for (const st of t.rules.values())
+        if (/Layout|\(measured\)/.test(st.label))
+            return "a layout";
+    return "the runtime's own steps";
+}
+/** A turn's heading: its cause; a build turn of the program's own (its views' first
+ *  onInit, or no user code) by the parts it built. */
+function turnHead(t, name) {
+    const built = t.nodes.length;
+    const onlyInit = t.origin.length > 0 && t.origin.every((o) => o.startsWith("onInit"));
+    if (built >= 50 && (onlyInit || t.origin.length === 0)) {
+        const w = builtWhere(t, name).slice(0, 3);
+        return `building ${w.map(whereText).join(", ")}${w.length < builtWhere(t, name).length ? ", …" : ""}`;
+    }
+    return t.origin.length === 0 ? `(no user code ran: ${noUserCode(t)})` : originText(t.origin);
+}
+/** What a turn's cause led to, in the runtime's work. */
+function ledTo(t, built, name) {
+    let rep = 0, lay = 0, meas = 0;
+    const lists = new Set();
+    for (const st of t.rules.values()) {
+        if (/replication/.test(st.label)) {
+            rep += st.runs;
+            const m = /\((:[^)]+)\)/.exec(st.label);
+            if (m !== null)
+                lists.add(m[1]);
+        }
+        else if (/Layout/.test(st.label))
+            lay += st.runs;
+        else if (/\(measured\)/.test(st.label))
+            meas += st.runs;
+    }
+    const out = [];
+    if (rep > 0)
+        out.push(`${lists.size > 0 ? [...lists].slice(0, 3).join(", ") + " " : ""}replicated ×${n0(rep)}`);
+    if (lay > 0)
+        out.push(`layouts ×${n0(lay)}`);
+    if (meas > 0)
+        out.push(`text measured ×${n0(meas)}`);
+    if (built > 0) {
+        const w = builtWhere(t, name);
+        const hidden = w.reduce((k, x) => k + x.hidden, 0);
+        out.push(`${n0(built)} views built${hidden > 0 ? `, ${n0(hidden)} of them hidden now (\`exists\` builds a part only when it is wanted)` : ""}: ${w.slice(0, 4).map(whereText).join(" · ")}${w.length > 4 ? " · …" : ""}`);
+        if (hidden > 0)
+            out.push(`hidden now, by the hidden view that holds them: ${hiddenBy(t, name)}`);
+    }
+    return out;
+}
+/** The hidden views a turn built, by the outermost hidden view that holds each,
+ *  grouped by its class: `22 Section (app.catalog.5, app.catalog.9, …) holding 1,200`. */
+function hiddenBy(t, name) {
+    const holder = new Map();
+    for (const n of t.nodes) {
+        let top = null;
+        for (let c = n; c != null; c = c.parent)
+            if (c.visible === false)
+                top = c;
+        if (top !== null)
+            holder.set(top, (holder.get(top) ?? 0) + 1);
+    }
+    const byClass = new Map();
+    for (const [h, k] of holder) {
+        const g = byClass.get(className(h)) ?? { holders: [], n: 0 };
+        g.holders.push(h);
+        g.n += k;
+        byClass.set(className(h), g);
+    }
+    return [...byClass].sort((a, b) => b[1].n - a[1].n).slice(0, 4).map(([cls, g]) => `${g.holders.length > 1 ? `${g.holders.length} ` : ""}${cls} (${g.holders.slice(0, 2).map(name).join(", ")}${g.holders.length > 2 ? ", …" : ""}) holding ${n0(g.n)}`).join(" · ") + (byClass.size > 4 ? " · …" : "");
+}
 /** What was recorded, summed: the rules by how often they ran, the ones that
  *  re-ran for nothing, what each class cost to build, the
  *  costliest turns and where their time went, the drawings, the frames, and what
@@ -382,7 +577,7 @@ const pct = (a, p) => { if (a.length === 0)
 /** `browserByTurn`: the browser's work for each turn's frames, from a trace the
  *  harness recorded (verify-behave browserByTurn) — charged to the turns, and
  *  through them to the user code that opened them. */
-export function profileReport(nameOf = className, root = null, browserByTurn = {}) {
+export function profileReport(nameOf = className, root = null, browserByTurn = {}, extraTimeline = []) {
     const all = new Map();
     const reps = new Map();
     const ruleTurns = new Map();
@@ -519,6 +714,12 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
         for (const o of t.origin)
             opened.set(o, (opened.get(o) ?? 0) + share);
     }
+    const name = (n) => { try {
+        return nameOf(n);
+    }
+    catch {
+        return className(n);
+    } };
     const costliest = [...kept].filter((t) => t.ms + t.lead >= 1).sort((a, b) => (b.ms + b.lead) - (a.ms + a.lead)).slice(0, 8).map((t) => {
         const m = new Map();
         for (const [k, s] of t.rules)
@@ -537,7 +738,7 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
             if (s0 !== undefined)
                 topRule.set(r, s0.rule);
         }
-        return { n: t.n, at: t.at, ms: t.ms, lead: t.lead, origin: t.origin, runs: t.hostRuns, kernelRuns: Math.max(0, t.kernelRuns - t.inRuns), changed, built: b, builtBy, spent: spentOf(t), triggers: triggersOf(t).slice(0, 5), top, why: top.length > 0 ? whyOf(t, topRule.get(top[0])) : [], ...(t.browser !== undefined ? { browser: t.browser } : {}) };
+        return { n: t.n, at: t.at, ms: t.ms, lead: t.lead, origin: t.origin, runs: t.hostRuns, kernelRuns: Math.max(0, t.kernelRuns - t.inRuns), changed, built: b, builtBy, spent: spentOf(t), triggers: triggersOf(t).slice(0, 5), top, ledTo: ledTo(t, b, name), head: turnHead(t, name), why: top.length > 0 ? whyOf(t, topRule.get(top[0])) : [], ...(t.browser !== undefined ? { browser: t.browser } : {}) };
     });
     const motion = motionInFlight(nameOf);
     // what is built but hidden, by the hidden view that holds it: kept current
@@ -581,7 +782,7 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
     }
     const byCause = new Map();
     for (const t of kept) {
-        const k = t.origin.length === 0 ? "no user code (motion, layout, a first run)" : t.origin[0].replace(/ on .*$/, "").replace(/ '[^']*'/, "");
+        const k = t.origin.length === 0 ? `no user code (${noUserCode(t)})` : t.origin[0].replace(/ on .*$/, "").replace(/ '[^']*'/, "").replace(/ \(waited [^)]*\)$/, "");
         const e = byCause.get(k) ?? { turns: 0, ms: 0 };
         e.turns++;
         e.ms += t.ms + t.lead;
@@ -590,9 +791,11 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
     const causes = [...byCause].map(([cause, e]) => ({ cause, ...e })).sort((a, b) => b.ms - a.ms);
     const repeated = [];
     for (let i = 0; i < kept.length;) {
-        const cause = originText(kept[i].origin);
+        // one cause, however long each arrival waited
+        const same = (o) => originText(o).replace(/ \(waited [^)]*\)/g, "");
+        const cause = same(kept[i].origin);
         let j = i + 1;
-        while (j < kept.length && originText(kept[j].origin) === cause)
+        while (j < kept.length && same(kept[j].origin) === cause)
             j++;
         if (j - i >= 3) {
             const run = kept.slice(i, j), ms = run.map((t) => t.ms + t.lead), worst = run.reduce((a, t) => (t.ms + t.lead > a.ms + a.lead ? t : a));
@@ -639,6 +842,27 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
             u.ms += r.ms;
             up.set(r.upkeep, u);
         }
+    const reqs = requests.map((q) => ({
+        kind: q.kind, view: name(q.node), url: q.url, at: q.at, ms: q.end !== null ? q.end - q.at : null, ok: q.ok, bytes: q.bytes,
+        netMs: q.netEnd !== null ? Math.max(0, q.netEnd - q.at) : null,
+        turn: q.turn, answeredTurn: q.answeredTurn, origin: q.origin, rule: q.rule, where: subtreeOf(name(q.node)), hidden: hiddenNow(q.node),
+        reads: (() => {
+            const valued = q.reads.map((x) => `${name(x.node)}.${x.attr} = ${x.value}${x.unmeasured ? " (its default: not measured yet)" : ""}`);
+            // its other inputs (a record's field, a reference), by name
+            let others = [];
+            if (root !== null) {
+                try {
+                    others = nameCells(root, (n) => nameOf(n), q.cells).filter((c) => !/\.\$|\.(rotateX|rotateY|translateZ)$/.test(c) && !valued.some((v) => v.startsWith(c + " =")));
+                }
+                catch { /* a retired rule */ }
+            }
+            return [...valued, ...others.slice(0, 10 - Math.min(valued.length, 10))];
+        })(),
+    }));
+    // the page's clock counts from its load where it has one (a browser's timeOrigin);
+    // elsewhere (the Mac host's clock counts from the machine's start) from the recording's
+    const base = typeof performance.timeOrigin === "number" ? 0 : t0;
+    const timeline = timelineOf(kept, reqs, extraTimeline.map((e) => ({ at: e.at + base, text: e.text })), base, name).map((e) => ({ at: e.at - base, text: e.text }));
     return {
         upkeep: [...up.values()].sort((a, b) => b.ms - a.ms),
         peak,
@@ -656,7 +880,78 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
         frames: framesSeen(kept),
         costliest, unsettled: { motion, waiting },
         hidden: { views: hiddenViews, parts: groupParts(hiddenParts).slice(0, 6) },
+        requests: reqs, timeline,
     };
+}
+/** What happened when, on the page's clock: turns worth a line (2 ms or more, and
+ *  each one a request's answer opened), the requests — a run of like ones (the same
+ *  kind, set by the same rule, within 100 ms) as one line — and their answers, and
+ *  what a harness adds. */
+function timelineOf(kept, reqs, extra, base, name) {
+    const T = (x) => Math.round(x - base);
+    const out = [...extra];
+    const opened = new Set(reqs.map((q) => q.answeredTurn).filter((n) => n !== null));
+    // a run of small turns of one kind of cause (each image as it lands, a drag's
+    // moves) is one line: three or more in a row, each under 5 ms
+    const kind = (t) => t.origin.length === 0 ? "" : [...new Set(t.origin.map((o) => o.replace(/ on .*$| \(.*$/, "")))].sort().join(" + ");
+    const shown = kept.filter((t) => t.ms + t.lead >= 2 || opened.has(t.n));
+    for (let i = 0; i < shown.length;) {
+        const t = shown[i], ms = t.ms + t.lead;
+        let j = i + 1;
+        if (ms < 5)
+            while (j < shown.length && shown[j].ms + shown[j].lead < 5 && kind(shown[j]) === kind(t))
+                j++;
+        if (j - i >= 3) {
+            const run = shown.slice(i, j), all = run.reduce((n, x) => n + x.ms + x.lead, 0), last = run[run.length - 1];
+            out.push({ at: t.abs - t.lead, text: `turns ${t.n}–${last.n} · ${run.length} turns opened by ${kind(t) || "no user code"} (${originText(t.origin)}, …) · ${f1(all / run.length)} ms each, ${f1(all)} ms in all, done at ${T(last.abs + last.ms)}` });
+            i = j;
+            continue;
+        }
+        out.push({ at: t.abs - t.lead, text: `turn ${t.n} · ${turnHead(t, name)} · ${f1(ms)} ms, done at ${T(t.abs + t.ms)}` });
+        i++;
+    }
+    const file = (u) => { const q = u.split("?")[0]; return q.slice(q.lastIndexOf("/") + 1) || u; };
+    // an answer the main thread kept waiting: how much was the network, how much the wait
+    const split = (q) => q.netMs !== null && q.ms !== null && q.ms - q.netMs >= 5 ? ` (the network ${f1(q.netMs)} ms, then ${f1(q.ms - q.netMs)} ms waiting for the main thread)` : "";
+    const kb = (b) => b >= 1024 ? `${Math.round(b / 1024)} KB` : b > 0 ? `${b} B` : "";
+    const runs = [];
+    for (const q of [...reqs].sort((a, b) => a.at - b.at)) {
+        const g = runs.find((r) => r[0].kind === q.kind && r[0].rule === q.rule && r[0].where === q.where && q.at - r[r.length - 1].at <= 100);
+        if (g !== undefined)
+            g.push(q);
+        else
+            runs.push([q]);
+    }
+    for (const g of runs) {
+        const q = g[0];
+        const what = q.kind === "image" ? "image" : "data";
+        const by = q.rule !== null ? `, its address from ${q.rule}` : "";
+        const reads = q.reads.length > 0 ? `; that rule read ${q.reads.join(", ")}` : "";
+        const unseen = g.filter((x) => x.hidden).length;
+        const hiddenViews = g.filter((x) => x.hidden).map((x) => x.view);
+        const hid = unseen === 0 ? "" : unseen === g.length ? ` — ${g.length === 1 ? "its view is" : "all by views"} hidden now: a load no one sees` : ` — ${unseen} of them by views hidden now: ${hiddenViews.slice(0, 3).join(", ")}${hiddenViews.length > 3 ? ", …" : ""}`;
+        if (g.length === 1) {
+            out.push({ at: q.at, text: `${q.view} requests ${file(q.url)} (${what})${by}${reads}${hid}` });
+            if (q.ms !== null)
+                out.push({ at: q.at + q.ms, text: `  ↳ ${file(q.url)} ${q.ok ? "answered" : "failed"} after ${f1(q.ms)} ms${split(q)}${kb(q.bytes) ? ` (${kb(q.bytes)})` : ""}${q.answeredTurn !== null ? `, opening turn ${q.answeredTurn}` : ""}` });
+            else
+                out.push({ at: q.at, text: `  ↳ ${file(q.url)}: no answer while recording` });
+            continue;
+        }
+        const last = g[g.length - 1];
+        out.push({ at: q.at, text: `${g.length} ${what === "image" ? "images" : "requests"} requested under ${q.where} over ${f1(last.at - q.at)} ms, by ${q.view} and ${g.length - 1} more${by}${reads}${hid}` });
+        const done = g.filter((x) => x.ms !== null), failed = done.filter((x) => x.ok === false).length;
+        if (done.length > 0) {
+            const ends = done.map((x) => x.at + x.ms), each = done.map((x) => x.ms);
+            const nets = done.filter((x) => x.netMs !== null).map((x) => x.netMs);
+            const waited = done.filter((x) => x.netMs !== null).map((x) => x.ms - x.netMs);
+            const netText = nets.length > 0 && Math.max(...waited) >= 5 ? `; the network ${f1(Math.min(...nets))}–${f1(Math.max(...nets))} ms of it, the rest waiting for the main thread (up to ${f1(Math.max(...waited))} ms)` : "";
+            out.push({ at: Math.min(...ends), text: `  ↳ ${done.length} answered${failed > 0 ? ` (${failed} failed)` : ""} by ${T(Math.max(...ends))}, ${f1(Math.min(...each))}–${f1(Math.max(...each))} ms each${netText}` });
+        }
+        if (done.length < g.length)
+            out.push({ at: q.at, text: `  ↳ ${g.length - done.length} with no answer while recording` });
+    }
+    return out.sort((a, b) => a.at - b.at);
 }
 /** Hidden parts of one class (a list's hidden rows) as one entry: how many, holding
  *  how many views, and the first by name. */
@@ -802,7 +1097,7 @@ export function profileText(r) {
     out.push(r.itemized ? "itemized: every rule named, arithmetic included — times run slower than shipped (profile --native for true times)" : "as shipped: true times; arithmetic rules the kernel runs are counted in total only");
     out.push("total: a rule's, handler's or class's time with everything beneath it — the runtime's work and the browser's calls it made · self: its own share");
     if (r.causes.length > 0)
-        out.push("turns by cause: " + r.causes.slice(0, 6).map((c) => `${c.cause} ×${c.turns} (${f1(c.ms)} ms)`).join(" · "));
+        out.push("turns by cause: " + r.causes.slice(0, 8).map((c) => `${c.cause} ×${c.turns} (${f1(c.ms)} ms)`).join(" · "));
     if (r.repeated.length > 0) {
         out.push("", "repeated causes: one cause turn after turn");
         for (const x of r.repeated) {
@@ -811,15 +1106,27 @@ export function profileText(r) {
                 out.push(`      opened by ${x.openedBy.map((o) => `${o.write} (${o.turns})`).join(", ")}`);
         }
     }
+    if (r.timeline.length > 0) {
+        out.push("", typeof performance.timeOrigin === "number" ? "timeline (ms since the page began loading)" : "timeline (ms since recording began)");
+        for (const e of r.timeline.slice(0, 60))
+            out.push(`  ${String(Math.round(e.at)).padStart(6)}  ${e.text}`);
+        if (r.timeline.length > 60)
+            out.push(`  … and ${r.timeline.length - 60} more`);
+    }
     if (r.costliest.length > 0) {
         out.push("", "costliest turns");
         // by their total: the browser's work for a turn's frames counts as the turn's
         const whole = (t) => t.ms + t.lead + (t.browser?.ms ?? 0);
         for (const t of [...r.costliest].sort((a, b) => whole(b) - whole(a))) {
             const br = t.browser !== undefined && t.browser.ms >= 0.1 ? t.browser : null;
-            out.push(`  turn ${t.n} · ${originText(t.origin)}   ${f1(t.ms + t.lead + (br?.ms ?? 0))} ms${br !== null ? ` total (Declare ${f1(t.ms + t.lead)} + the browser's work for its frame ${f1(br.ms)}: style ${f1(br.style)} · layout ${f1(br.layout)} · paint ${f1(br.paint)} · raster ${f1(br.raster)})` : ""}${t.lead >= 0.1 ? ` (${f1(t.lead)} before the settle)` : ""} · ${t.runs} runs, ${t.changed} changed${t.built > 0 ? ` · ${t.built} built` : ""}`);
+            out.push(`  turn ${t.n} · ${t.head}   ${f1(t.ms + t.lead + (br?.ms ?? 0))} ms${br !== null ? ` total (Declare ${f1(t.ms + t.lead)} + the browser's work for its frame ${f1(br.ms)}: style ${f1(br.style)} · layout ${f1(br.layout)} · paint ${f1(br.paint)} · raster ${f1(br.raster)})` : ""}${t.lead >= 0.1 ? ` (${f1(t.lead)} before the settle)` : ""} · ${t.runs} runs, ${t.changed} changed${t.built > 0 ? ` · ${t.built} built` : ""}`);
             if (t.triggers.length > 0)
                 out.push(`      opened by ${t.triggers.join(" · ")}`);
+            const hid = t.ledTo.filter((x) => x.startsWith("hidden now")), led = t.ledTo.filter((x) => !x.startsWith("hidden now"));
+            if (led.length > 0)
+                out.push(`      led to: ${led.join(" · ")}`);
+            for (const x of hid)
+                out.push(`      ${x}`);
             out.push(`      where it went: ${t.spent.filter((s) => s.ms >= 0.05).slice(0, 6).map((s) => `${s.what} ${f1(s.ms)}`).join(" · ")}`);
             if (t.why.length > 0 && t.top[0] !== undefined)
                 out.push(`      why ${t.top[0].label} ran: ${t.why.join(" ← ")}`);
@@ -906,6 +1213,7 @@ export function clearProfile() {
     frameAt = [];
     frameSettles = [];
     frameRasters = [];
+    requests = [];
     if (ownTrace) {
         clearTrace();
         ownTrace = false;

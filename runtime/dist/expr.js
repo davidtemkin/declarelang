@@ -27,6 +27,7 @@
 // calls). `$` is outside the language's identifier grammar, so `$data` can
 // never collide with a member.
 import { phasesOn, phased } from "./phase-timer.js"; // dependency-free: the measurement timer, dev builds only
+import { noteScriptLead } from "./script-map.js"; // dependency-free: where the program's script lines came from
 import { rewriteDatapaths } from "./datapath.js";
 import { diag } from "./errors.js";
 import { keysCaller } from "./keys.js";
@@ -129,7 +130,13 @@ export function withScriptScope(scope, build) {
  *  shadow those names rather than collide with them. */
 export function evalScript(js) {
     const pre = PRE_MAKE !== null && js.charCodeAt(0) === 0 ? PRE_SCRIPTS[parseInt(js.slice(1), 10)] : undefined;
-    const fn = pre ?? new Function("$d", `"use strict"; ${PRELUDE} return (function () { ${js}\n })();`);
+    // named for a profiler: the program's own script code (a bundle of its imports
+    // names itself `declare-scripts/bundle`, compile.ts), with how many lines come
+    // before the code (script-map.ts)
+    const head = `"use strict"; ${PRELUDE} return (function () { `;
+    if (pre === undefined)
+        noteScriptLead("declare-scripts", head.split("\n").length - 1);
+    const fn = pre ?? new Function("$d", `${head}${js}\n })();\n//# sourceURL=declare-scripts`);
     const out = fn(SCOPE);
     return out !== null && typeof out === "object" ? out : {};
 }

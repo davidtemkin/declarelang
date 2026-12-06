@@ -18,6 +18,8 @@
   if (!H) throw new Error("mac-env: host bridge missing");
   // the host's name, as a script's `host` mark names it (instantiate.ts)
   g.__declareHostName = "mac";
+  // declare-profile --mac: record from the first settle, with which writes opened each turn
+  if (H.profileAtBoot === true) { g.__declareProfileAtBoot = true; g.__declareProfileWhy = true; }
 
   // ── console + clocks ──────────────────────────────────────────────────────
   const fmt = (args) => args.map((a) => {

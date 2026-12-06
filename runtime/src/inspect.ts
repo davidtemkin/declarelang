@@ -649,8 +649,8 @@ export function bridgeFor(root: Node): Record<string, unknown> {
      *  settling, in the program's own terms. */
     profile: (() => {
       const name = (n: object): string => profileName(root, n);
-      const report = (opts?: { browserByTurn?: Record<number, { ms: number; style: number; layout: number; paint: number; raster: number }> }): ProfileReport =>
-        profileReport(name, root, opts?.browserByTurn ?? {});
+      const report = (opts?: { browserByTurn?: Record<number, { ms: number; style: number; layout: number; paint: number; raster: number }>; timeline?: { at: number; text: string }[] }): ProfileReport =>
+        profileReport(name, root, opts?.browserByTurn ?? {}, opts?.timeline ?? []);
       return {
         /** `why` records the wake trace beside it (which writes opened each turn);
          *  `frames` (on by default) notes when each frame begins. */

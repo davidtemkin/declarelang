@@ -6,7 +6,7 @@
 // expect.budget holds a script to it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, summarize, tempDir } from "./harness.mjs";
@@ -91,6 +91,28 @@ App [ width = 300, height = 200,
     Text [ text = { app.word + " " + app.n } ] ]`);
 writeFileSync(join(DIR, "wait.mjs"), `export default async ({ drive }) => { await drive.wait(400); };`);
 
+// where all the time went: a script of the program's own that spins, a library it
+// imports (markdown-it) that renders, and data that arrives after a wait
+writeFileSync(join(DIR, "work.ts"), `import MarkdownIt from "markdown-it";
+export function render(n: number): string { const md = new MarkdownIt(); let s = ""; for (let i = 0; i < n; i++) s = md.render("# a heading *with* emphasis " + i); return s.slice(0, 8); }
+export function spin(n: number): number { let k = 0; for (let i = 0; i < n; i++) k += Math.sqrt(i); return Math.round(k) % 10; }
+export function feed(target: { fed: number }): void { setTimeout(function feedNow() { target.fed = 7; }, 60); }`);
+// a 1×1 picture, for an image's request and its arrival
+writeFileSync(join(DIR, "dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+writeFileSync(join(DIR, "lazy.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+writeFileSync(join(DIR, "rows.json"), JSON.stringify({ rows: Array.from({ length: 300 }, (_, i) => ({ id: i })) }));
+writeFileSync(join(DIR, "whose.declare"), `script [ "work.ts", host = browser ]
+App [ width = 300, height = 200, out: string = "", fed: number = 0, want: boolean = true,
+    onInit() { feed(this) },
+    d: DataSource [ url = "rows.json", autoFetch = true ],
+    pic: Image [ x = 200, width = 10, height = 10, source = { app.want ? "dot.png" : "" } ],
+    lazy: Image [ x = 220, width = 10, height = 10, source = { this.onScreen ? "lazy.png" : "" } ],
+    later: View [ visible = false, datapath = { app.d.value }, Text [ datapath = :rows[], text = { "kept " + :id } ] ],
+    go: Button [ label = "Go", onClick() { app.out = render(3000) + spin(30000000) } ],
+    Text [ y = 40, text = { app.out + " " + app.fed } ],
+    list: View [ y = 60, datapath = { app.d.value }, layout: SimpleLayout [ axis = y ], Text [ datapath = :rows[], text = { "row " + :id } ] ] ]`);
+writeFileSync(join(DIR, "go.mjs"), `export default async ({ drive }) => { await drive.click('app.."Go"'); await drive.wait(100); };`);
+
 function run(tool, file, ...args) {
   return spawnSync("node", [join(ROOT, tool), join(DIR, file), ...args], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 });
 }
@@ -119,6 +141,57 @@ await test("declare-profile names the costly turns and what opened them, what re
   assert.doesNotMatch(text, /frames, as the page sees them/, "where Chrome's trace records the frames, the page keeps no clock of its own: it would be work on every frame");
   assert.match(text, /frames \(Chrome's trace\): \d+ with work from the page, \d+ of them reached the screen/, "Chrome's frames");
   assert.match(text, /time to display, from a frame's start to its presentation: median [\d.]+ ms/, "time to display, to presentation");
+});
+
+await test("it starts with where all the time went: Declare, the program's scripts, each library by package, the browser, and the network, adding up to what was recorded", () => {
+  const text = profile("whose.declare", "--scenario", join(DIR, "go.mjs"), "--idle", "200");
+  assert.match(text, /^where the time went: [\d.]+ m?s recorded · the main thread busy [\d.]+ m?s, idle [\d.]+ m?s$/m, "the account leads:\n" + text);
+  assert.match(text, /^ {2}Declare [\d.]+ m?s: [^\n]*the runtime/m, "Declare's share, by the runtime and the program's rules and handlers");
+  assert.match(text, /^ {2}libraries [\d.]+ m?s: [^\n]*markdown-it/m, "the library the script imports, by its package");
+  assert.match(text, /^ {2}your scripts [\d.]+ m?s: [^\n]*work\.ts/m, "the program's own script code, by its file");
+  assert.match(text, /waiting on the network: \d+ requests? from the program, the longest [^\n]*rows\.json/, "the program's requests, by name");
+  assert.match(text, /DataSource 'd' arrived \(waited \d+ ms\)/, "a data source's turn says how long it waited");
+  const r = JSON.parse(profile("whose.declare", "--json", "--scenario", join(DIR, "go.mjs"), "--idle", "200"));
+  const sum = r.time.groups.reduce((n, g) => n + g.ms, 0);
+  assert.ok(Math.abs(sum - r.time.busyMs) < 0.5, `the lines add up to the busy time: ${sum} vs ${r.time.busyMs}`);
+  assert.ok(Math.abs(r.time.busyMs + r.time.idleMs - r.time.recordedMs) < 2, `busy and idle add up to what was recorded: ${r.time.busyMs} + ${r.time.idleMs} vs ${r.time.recordedMs}`);
+  const lib = r.time.groups.find((g) => g.group === "libraries"), mine = r.time.groups.find((g) => g.group === "scripts");
+  assert.ok(lib.parts.some((p) => p.part === "markdown-it" && p.ms > 5), "markdown-it's rendering is its own: " + JSON.stringify(lib.parts));
+  assert.ok(mine.ms > 5, "the spin is the program's: " + JSON.stringify(mine));
+  // the timeline: the page's load, each request with the rule that set its address, and the turns
+  assert.match(text, /^timeline \(ms since the page began loading\)$/m, "a timeline");
+  assert.match(text, /^ +\d+ {2}the page's HTML arrived$/m, "the page's own load, from the browser");
+  assert.match(text, /app\.d requests rows\.json \(data\)[^\n]*/, "the data source's request");
+  assert.match(text, /↳ rows\.json answered after [\d.]+ ms[^\n]*, opening turn \d+/, "its answer, and the turn it opened");
+  assert.match(text, /app\.pic requests dot\.png \(image\), its address from Image\.source \(line \d+\); that rule read app\.want = true/, "the image's request, with the rule that set its address and what that rule read");
+  // a load gated on what is seen: the fact it read, with its value, where the load starts
+  assert.match(text, /app\.lazy requests lazy\.png \(image\), its address from Image\.source \(line \d+\); that rule read app\.lazy\.onScreen = true/, "an image gated on onScreen says what onScreen said when it loaded");
+  // causes: a script's own function, by file and line; an image by its view and file
+  assert.match(text, /turns by cause: [^\n]*feedNow \(work\.ts:4\)/, "a write from script code names its function, file and line:\n" + text.split("\n").filter((l) => /turn|cause/.test(l)).join("\n"));
+  assert.match(text, /Image loaded on app\.pic \(dot\.png\)/, "an image's arrival names its view and its file");
+  // what the arrival led to: views built, and how many of them no one sees
+  assert.match(text, /led to: [^\n]*:rows\[\][^\n]*\d+ views built, \d+ of them hidden now/, "the views a cause built, and the hidden ones among them");
+  // functions, on request; the raw recordings, on request
+  const fn = profile("whose.declare", "--functions", "--save", "--scenario", join(DIR, "go.mjs"), "--idle", "200");
+  assert.match(fn, /^functions, the program's and its libraries', by self time/m, "--functions lists them");
+  assert.match(fn, /^ +[\d.]+ +[\d.]+ {2}spin {2}work\.ts:3$/m, "the program's own, by file and line");
+  assert.match(fn, /markdown-it/, "a library's, by its package");
+  const saved = /^saved: (\S+profile\.cpuprofile)[^·]*· (\S+trace\.json)/m.exec(fn);
+  assert.ok(saved !== null && existsSync(saved[1]) && existsSync(saved[2]), "--save writes the samples and the trace: " + (saved?.[0] ?? fn.slice(-300)));
+  const plain = profile("whose.declare", "--no-samples", "--idle", "200");
+  assert.match(plain, /^recorded without the JavaScript engine's samples/m, "--no-samples says what it leaves out");
+  assert.doesNotMatch(plain, /^where the time went:/m);
+});
+
+await test("--runs gives each measure's median and range, saved, and --baseline puts a later run beside it", () => {
+  const first = profile("fan.declare", "--native", "--runs", "2", "--idle", "200");
+  assert.match(first, /^over 2 runs — the median \(and the range\)$/m);
+  assert.match(first, /^ {2}Declare's turns \(instrumented[^)]*\): [\d.]+ ms \([\d.]+–[\d.]+\)$/m, "Declare's turns, labelled as the instrumented figure");
+  assert.match(first, /^the last run:$/m, "then the last run's report");
+  const saved = /saved as (\S+\.json)/.exec(first)?.[1];
+  assert.ok(saved !== undefined && existsSync(saved), "the summary is saved");
+  const second = profile("fan.declare", "--native", "--runs", "2", "--baseline", saved, "--idle", "200");
+  assert.match(second, /^ {2}Declare's turns \(instrumented[^)]*\): [\d.]+ → [\d.]+ ms \([+-][\d.]+\)/m, "before → after, and the change");
 });
 
 await test("--json gives the same report as data; itemized (the default) names the rules the kernel runs natively under --native", () => {

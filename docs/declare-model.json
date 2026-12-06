@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "9ec16c9294bb",
+  "buildId": "6f0e9d125421",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -5278,51 +5278,51 @@
    },
    "EA70E74": {
     "message": "HTTP … for … — its body does not match errorSchema: …",
-    "at": "data.ts:1195"
+    "at": "data.ts:1197"
    },
    "E011786": {
     "message": "HTTP … for …",
-    "at": "data.ts:1195"
+    "at": "data.ts:1197"
    },
    "E443A3F": {
     "message": "the response does not match the schema — …",
-    "at": "data.ts:1206"
+    "at": "data.ts:1208"
    },
    "ECACACC": {
     "message": "[Declare] onLoad on ……'` : \"\"} threw: …",
-    "at": "data.ts:1223"
+    "at": "data.ts:1227"
    },
    "E5E70FD": {
     "message": "the reply from … could not be read (…) — the request itself was carried out",
-    "at": "data.ts:1247"
+    "at": "data.ts:1252"
    },
    "E780C61": {
     "message": "[Declare] onError on ……'` : \"\"} threw: …",
-    "at": "data.ts:1259"
+    "at": "data.ts:1264"
    },
    "EB24383": {
     "message": "[Declare] … was removed while its … was in flight — the request may still be carried out, but its answer is lost: onLoad and onError will not run. Keep a write's source where it outlives what it sends from (a sheet, a screen).",
-    "at": "data.ts:1311"
+    "at": "data.ts:1316"
    },
    "E359942": {
     "message": "…: a datapath is a place in a dataset — got … (point at an object or array; read leaf fields with :path)",
-    "at": "data.ts:1386"
+    "at": "data.ts:1396"
    },
    "E06FC67": {
     "message": "…: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'",
-    "at": "data.ts:1392"
+    "at": "data.ts:1402"
    },
    "EFD2DDD": {
     "message": "…: this value is no longer anywhere in its dataset",
-    "at": "data.ts:1409"
+    "at": "data.ts:1419"
    },
    "E6BE3C0": {
     "message": "'…' refuses this … — … computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)",
-    "at": "data.ts:1439"
+    "at": "data.ts:1449"
    },
    "E4BEB70": {
     "message": "'…' refuses this … — the record … holds is no longer in …",
-    "at": "data.ts:1446"
+    "at": "data.ts:1456"
    },
    "E3F233B": {
     "message": "[Declare] a mask stencil on the DOM renderer must be an Image or a view with draw() — its alpha is what CSS mask-image can take; other stencils mask on the canvas and Mac renderers only.",
@@ -5506,27 +5506,27 @@
    },
    "EC02F87": {
     "message": "… — inside { } a color is a string or a number: write \"…\" (or …), not a bare …",
-    "at": "expr.ts:333"
+    "at": "expr.ts:339"
    },
    "E19FCF6": {
     "message": "… — there are no percentages: read the parent and scale, so …% is { parent.… * … }",
-    "at": "expr.ts:347"
+    "at": "expr.ts:353"
    },
    "E363861": {
     "message": "… — a value in braces is a constraint, so an object's own braces would be the constraint's: write = { … }, the outer pair the constraint and the inner the object (a number, a string or an array can stand bare; an object can't)",
-    "at": "expr.ts:362"
+    "at": "expr.ts:368"
    },
    "E0292A2": {
     "message": "… — 'as T?' at the end of a line reads as the start of a ? : that the next line continues; end that line with ; or put the cast in parentheses: (v as Choice?)",
-    "at": "expr.ts:373"
+    "at": "expr.ts:379"
    },
    "E1694C2": {
     "message": "… — an attribute value is one expression, not statements; move the logic into a method and call it (e.g. { classroot.compute() })",
-    "at": "expr.ts:378"
+    "at": "expr.ts:384"
    },
    "E634BE1": {
     "message": "is not a valid method body — …",
-    "at": "expr.ts:459"
+    "at": "expr.ts:465"
    },
    "E4A1FB5": {
     "message": "FilePicker.save needs a file name: save(contents, { name: \"report.csv\" })",
@@ -5610,7 +5610,7 @@
    },
    "ECB8526": {
     "message": "[Declare] …: its source keeps turning back to \"…\", whose load failed — a source that reads the Image's own \\`failed\\` (\\`source = { failed ? other : url }\\`) clears it by moving away, so it turns back again. It now holds \"…\". \\`failed\\` speaks about the current source: put the other picture under this one instead (\\`Image [ source = other ]\\`, then this Image with \\`source = { url }\\` and \\`visible = { !this.failed }\\`)",
-    "at": "image.ts:172"
+    "at": "image.ts:179"
    },
    "E4D43BA": {
     "message": "… — \"…\" and \"…\" each have one",
@@ -6326,75 +6326,75 @@
    },
    "E8612CE": {
     "message": "[Declare] …… threw: …",
-    "at": "reactive.ts:276"
+    "at": "reactive.ts:293"
    },
    "E22F953": {
     "message": "constraint cycle: these values kept changing each other and never settled — …. (…, which reads them, reached the limit of … runs in one settle.)",
-    "at": "reactive.ts:325"
+    "at": "reactive.ts:342"
    },
    "E05055F": {
     "message": "constraint cycle: ……)` : \"\"} re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:326"
+    "at": "reactive.ts:343"
    },
    "E3C0F6D": {
     "message": "afterSettle: steps kept one settle going for … rounds — a step (transitively) registers itself again",
-    "at": "reactive.ts:331"
+    "at": "reactive.ts:348"
    },
    "EE00CFC": {
     "message": "onChange: change handlers kept one settle going for … rounds — …: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands",
-    "at": "reactive.ts:332"
+    "at": "reactive.ts:349"
    },
    "E7B03FB": {
     "message": "kernel: settle failed (…) at …`}",
-    "at": "reactive.ts:334"
+    "at": "reactive.ts:351"
    },
    "E641483": {
     "message": "the kernel rides alongside the bundle as …, and this page has no origin to fetch it from (…) — build with inlineKernel to compile the kernel into the bundle instead",
-    "at": "reactive.ts:402"
+    "at": "reactive.ts:420"
    },
    "E1D2613": {
     "message": "the kernel did not load: … answered … (it rides alongside the bundle — a deploy that copies only the .js files will miss it)",
-    "at": "reactive.ts:410"
+    "at": "reactive.ts:428"
    },
    "E747ADA": {
     "message": "the kernel at … arrived as … bytes, not the … it was built as — something between the file and here rewrote it (a host or proxy that \"fixes\" text assets: a trailing newline, a BOM, a re-encoding). Serve it verbatim, or build with inlineKernel.",
-    "at": "reactive.ts:424"
+    "at": "reactive.ts:442"
    },
    "E1A16AC": {
     "message": "the kernel at … is not a WebAssembly module (… bytes, starting …) — a proxy or host that rewrites text assets will have altered it",
-    "at": "reactive.ts:435"
+    "at": "reactive.ts:453"
    },
    "E05D8C1": {
     "message": "the kernel is not loaded yet — await kernelReady() before instantiating a program (this build fetches the kernel alongside the bundle)",
-    "at": "reactive.ts:449"
+    "at": "reactive.ts:467"
    },
    "E9CAC26": {
     "message": "this is the Mac host's runtime, and the host installed no kernel — the app's build is incomplete (mac-host/build.sh links the kernel; Bridge.swift installs it)",
-    "at": "reactive.ts:535"
+    "at": "reactive.ts:553"
    },
    "EFCF742": {
     "message": "the JavaScript kernel was asked for but is not loaded yet — await kernelReady() (a page: set globalThis.__declareKernelJS before boot and reload)",
-    "at": "reactive.ts:601"
+    "at": "reactive.ts:619"
    },
    "EC32436": {
     "message": "the kernel is not loaded — await kernelReady() before instantiating a program (…)",
-    "at": "reactive.ts:676"
+    "at": "reactive.ts:694"
    },
    "E9E8D8A": {
     "message": "…: a disposed constraint cannot run",
-    "at": "reactive.ts:1079"
+    "at": "reactive.ts:1097"
    },
    "EAB267A": {
     "message": "kernel: out of rules — the program exceeds the runtime's rule capacity",
-    "at": "reactive.ts:1081"
+    "at": "reactive.ts:1099"
    },
    "E6BFAE9": {
     "message": "…: wire() after the constraint already ran",
-    "at": "reactive.ts:1105"
+    "at": "reactive.ts:1123"
    },
    "E9CD748": {
     "message": "kernel: settle failed (…)",
-    "at": "reactive.ts:1377"
+    "at": "reactive.ts:1395"
    },
    "E3D0EC5": {
     "message": "a selective path replicates its selection fully (windowing over selections is a later increment)",
@@ -27769,7 +27769,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 184
+    "line": 191
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27793,7 +27793,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 185
+    "line": 192
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27817,7 +27817,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 186
+    "line": 193
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27841,7 +27841,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 187
+    "line": 194
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27865,7 +27865,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 188
+    "line": 195
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27889,7 +27889,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 189
+    "line": 196
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27913,7 +27913,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 190
+    "line": 197
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27937,7 +27937,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 191
+    "line": 198
    },
    "parent": "Image",
    "seeAlso": [],
@@ -27961,7 +27961,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/image.ts",
-    "line": 192
+    "line": 199
    },
    "parent": "Image",
    "seeAlso": [],
@@ -31910,7 +31910,7 @@
    "api": true,
    "source": {
     "file": "runtime/src/data.ts",
-    "line": 1322
+    "line": 1327
    },
    "parent": "DataSource",
    "seeAlso": [],
@@ -83407,7 +83407,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 184
+      "line": 191
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83431,7 +83431,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 185
+      "line": 192
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83455,7 +83455,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 186
+      "line": 193
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83479,7 +83479,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 187
+      "line": 194
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83503,7 +83503,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 188
+      "line": 195
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83527,7 +83527,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 189
+      "line": 196
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83551,7 +83551,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 190
+      "line": 197
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83575,7 +83575,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 191
+      "line": 198
      },
      "parent": "Image",
      "seeAlso": [],
@@ -83599,7 +83599,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/image.ts",
-      "line": 192
+      "line": 199
      },
      "parent": "Image",
      "seeAlso": [],
@@ -87385,7 +87385,7 @@
      "api": true,
      "source": {
       "file": "runtime/src/data.ts",
-      "line": 1322
+      "line": 1327
      },
      "parent": "DataSource",
      "seeAlso": [],
@@ -132796,7 +132796,7 @@
      "kind": "doc",
      "label": "Markdown file",
      "path": "docs/operational/profile.md",
-     "preview": "When something is slow, or a program won't settle, the profiler says which of your rules ran, how often, how often to any effect and how long they took; what each class cost to build; which write set each costly turn off; what your drawings…"
+     "preview": "When something is slow, or a program won't settle, the profiler says where all the time went: Declare's share, the browser's, your scripts', each library's, and what was spent waiting on the network. Then, in Declare's share, which of your…"
     },
     {
      "name": "Developing the platform",

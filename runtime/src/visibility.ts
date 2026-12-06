@@ -283,6 +283,8 @@ function scheduleFlush(v: View, f: Feed): void {
 }
 
 function deliverVisibility(v: View, f: Feed, on: boolean, rect: Rect | null, scale: number): void {
+  // measured now: until this, the facts read their defaults (the profiler says so)
+  (v as unknown as { $visMeasured?: boolean }).$visMeasured = true;
   if (v.onScreen !== on) setBound(v, "onScreen", on);
   const shaped = on && rect !== null ? rect : EMPTY_RECT;
   // MID-GLIDE: hold the latest, flush at rest. A glide is finite motion

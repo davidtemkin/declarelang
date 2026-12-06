@@ -88,6 +88,7 @@ export interface CompileOptions {
      *  refused there with the reason. */
     bundleScripts?: (entry: string, resolveDir: string) => Promise<{
         code: string;
+        map?: string;
     } | {
         error: string;
     }>;

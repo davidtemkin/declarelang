@@ -144,13 +144,16 @@ export async function compile(source: string, opts: CompileOptions = {}): Promis
  *  over the concatenated script sources, resolving relative files from disk and
  *  bare specifiers from node_modules, emitting one CommonJS text the compile
  *  re-embeds. Lazy import — a program with no script imports never loads it. */
-async function nodeBundleScripts(entry: string, resolveDir: string, tracker?: DiskTracker): Promise<{ code: string } | { error: string }> {
+async function nodeBundleScripts(entry: string, resolveDir: string, tracker?: DiskTracker): Promise<{ code: string; map?: string } | { error: string }> {
   try {
     const esbuild = await import("esbuild");
     const r = await esbuild.build({
       stdin: { contents: entry, resolveDir, loader: "ts" },
       bundle: true, write: false, format: "cjs", platform: "browser", target: "es2022",
       logLevel: "silent", metafile: tracker !== undefined,
+      // a map, so the compile can say which file each line of the bundle came from
+      // (a profiler names a script's functions by it); the outfile only names it
+      sourcemap: "external", outfile: "scripts.js", sourceRoot: "", absWorkingDir: resolveDir,
     });
     // The program's own files the bundle read (a `./plan.ts` and what it imports)
     // join the closure, as an include does: the bundle is inside the compiled
@@ -160,10 +163,12 @@ async function nodeBundleScripts(entry: string, resolveDir: string, tracker?: Di
     if (tracker !== undefined && r.metafile !== undefined) {
       for (const input of Object.keys(r.metafile.inputs)) {
         if (input.startsWith("<") || /(^|[\\/])node_modules[\\/]/.test(input)) continue;
-        tracker.file(resolve(input));   // esbuild names an input from the working directory
+        tracker.file(resolve(resolveDir, input));   // esbuild names an input from its working directory (absWorkingDir)
       }
     }
-    return { code: r.outputFiles[0].text };
+    const js = r.outputFiles.find((f) => !f.path.endsWith(".map")) ?? r.outputFiles[0];
+    const map = r.outputFiles.find((f) => f.path.endsWith(".map"));
+    return { code: js.text, ...(map !== undefined ? { map: map.text } : {}) };
   } catch (e) {
     return { error: String((e as Error)?.message ?? e) };
   }

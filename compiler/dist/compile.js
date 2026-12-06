@@ -1500,6 +1500,18 @@ async function compileUnquieted(source, opts, seen) {
             }
         };
         const scripts = program.scripts;
+        // the file a script block came from, as its author names it: a `script [ "x.ts" ]`
+        // file, or the program's own for an inline block
+        const blockWhere = (b) => {
+            // its first written character: a block's text starts at the brace's newline,
+            // a character before the file it came from begins
+            const at = merged.indexOf(b.src, b.span.start);
+            const lead = b.src.length - b.src.trimStart().length;
+            const p = posMap?.(posOf(merged, (at >= 0 ? at : b.span.start) + lead)) ?? posOf(merged, (at >= 0 ? at : b.span.start) + lead);
+            // the line its text starts on: the first written line, less the blank ones before it
+            return { file: p.file ?? "the program's script", fileLine: p.line - (b.src.slice(0, lead).split("\n").length - 1) };
+        };
+        const blockFile = (b) => blockWhere(b).file;
         if (scripts.length > 0 && opts.bundleScripts !== undefined
             && scripts.some((s) => s.compiled !== true && hasImports(s.src))) {
             // IMPORTS PRESENT → the program's script module is real: every block, in
@@ -1517,8 +1529,19 @@ async function compileUnquieted(source, opts, seen) {
                 const es = rbAll([new DeclareError(`script imports failed to bundle — ${bundled.error}`, posOf(merged, blocks[0].span.start))]);
                 return { source: null, errors: es, warnings: [], ...diagnose(es, [], "module") };
             }
-            // the module shares the runtime scope the block runs in (`$d`, expr.ts evalScript)
-            const blockSrc = ` const js = ${JSON.stringify(bundled.code)}; const module = { exports: {} }; new Function("module", "exports", "$d", "const { " + Object.keys($d).join(", ") + " } = $d; return (function () {\\n" + js + "\\n})();")(module, module.exports, $d); ${BINDINGS_MARK} return module.exports; `;
+            // the module shares the runtime scope the block runs in (`$d`, expr.ts evalScript).
+            // Named for a profiler (`declare-scripts/bundle`), with the file each run of
+            // its lines came from (scriptRuns): a block's own file, a file it imports, or a
+            // package. The bundle starts one line into the function's body (after the
+            // destructuring line); script-map.ts measures the engine's own header.
+            const starts = [];
+            let at = 0;
+            for (const b of blocks) {
+                starts.push({ line: at, ...blockWhere(b) });
+                at += b.src.split("\n").length + 1;
+            }
+            const runs = scriptRuns(bundled.code, bundled.map, starts);
+            const blockSrc = ` const js = ${JSON.stringify(bundled.code)}; { const m = (globalThis.__declareScriptMap = globalThis.__declareScriptMap || {}); m["declare-scripts/bundle"] = { lead: 1, runs: ${JSON.stringify(runs)} }; } const module = { exports: {} }; new Function("module", "exports", "$d", "const { " + Object.keys($d).join(", ") + " } = $d; return (function () {\\n" + js + "\\n})();\\n//# sourceURL=declare-scripts/bundle")(module, module.exports, $d); ${BINDINGS_MARK} return module.exports; `;
             for (const s of blocks)
                 s.src = keepLines(s === blocks[0] ? blockSrc : " ", s.src);
             blocks[0].compiled = true;
@@ -1537,14 +1560,22 @@ async function compileUnquieted(source, opts, seen) {
             const blocks = [...scripts].sort((a, b) => a.span.start - b.span.start);
             // comments dropped: the bindings tail goes on the last line, where a
             // script's own trailing `// …` would swallow it ("A is not defined")
-            const js = blocks.map((s) => ts.transpileModule(s.src, {
+            const jsOf = blocks.map((s) => ts.transpileModule(s.src, {
                 compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, isolatedModules: true, removeComments: true },
                 reportDiagnostics: false,
-            }).outputText.trim()).join("\n;");
+            }).outputText.trim());
+            const js = jsOf.join("\n;");
             const names = [...new Set(blocks.flatMap((s) => topLevelBindings(s.src)))];
             const tail = names.length > 0 ? ` ${BINDINGS_MARK} return { ${names.join(", ")} };` : "";
+            // the file each block's lines came from, for a profiler (expr.ts evalScript
+            // names the function `declare-scripts` and records where its lines start);
+            // on the first line, so no line moves
+            const runs = [];
+            let line = 0;
+            blocks.forEach((b, i) => { runs.push([line, blockFile(b)]); line += (jsOf[i] ?? "").split("\n").length; });
+            const map = `{ const m = (globalThis.__declareScriptMap = globalThis.__declareScriptMap || {}); m["declare-scripts"] = Object.assign(m["declare-scripts"] || {}, { runs: ${JSON.stringify(runs)} }); }`;
             for (const s of blocks)
-                s.src = keepLines(s === blocks[0] ? " " + js + tail + " " : " ", s.src);
+                s.src = keepLines(s === blocks[0] ? " " + map + " " + js + tail + " " : " ", s.src);
             if (tail !== "")
                 blocks[0].compiled = true;
         }
@@ -2066,6 +2097,93 @@ function carryBack(spliced, splices, file, display) {
 }
 /** Line/col/offset for a byte offset into `source` — positions a dep-residue
  *  error (a rare path, so a linear scan is fine). */
+/** Where each run of a script bundle's lines came from: `[firstLine, file]`, a new
+ *  run where the file changes. From the bundler's source map, where it gave one:
+ *  a line of its input (`<stdin>`, the blocks joined) is the block's file (`starts`:
+ *  the line each block starts on in that input, and its file); any other source is
+ *  the file the bundle read (a relative import, `node_modules/<package>/…`).
+ *  Without a map, from the bundler's own `// path` comments, the blocks unnamed. */
+function scriptRuns(code, map, starts) {
+    // `[firstLine, file]`, or for the program's own files `[firstLine, file, itsLine]`:
+    // a new run wherever the file changes, or (with a line) where the two stop moving together
+    const runs = [];
+    const add = (line, file, fileLine) => {
+        const last = runs[runs.length - 1];
+        if (last !== undefined && last[1] === file && (fileLine === undefined || (last[2] !== undefined && last[2] - last[0] === fileLine - line)))
+            return;
+        runs.push(fileLine === undefined ? [line, file] : [line, file, fileLine]);
+    };
+    const blockAt = (line) => {
+        let b0 = starts[0];
+        for (const b of starts) {
+            if (b.line > line)
+                break;
+            b0 = b;
+        }
+        return b0 === undefined ? { file: "the program's script" } : { file: b0.file, ...(b0.fileLine !== undefined ? { fileLine: b0.fileLine + (line - b0.line) } : {}) };
+    };
+    let parsed = null;
+    try {
+        parsed = map !== undefined ? JSON.parse(map) : null;
+    }
+    catch {
+        parsed = null;
+    }
+    if (parsed !== null && typeof parsed.mappings === "string") {
+        const sources = parsed.sources ?? [];
+        let src = 0, orig = 0;
+        parsed.mappings.split(";").forEach((line, g) => {
+            let first = null;
+            for (const seg of line.split(",")) {
+                if (seg === "")
+                    continue;
+                const v = vlq(seg);
+                if (v.length >= 4) {
+                    src += v[1];
+                    orig += v[2];
+                    if (first === null)
+                        first = [src, orig];
+                }
+            }
+            if (first === null)
+                return;
+            const name = sources[first[0]] ?? "";
+            // a package's own files are the package (its source map may name dozens)
+            const pkg = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(name);
+            if (/(^|\/)<stdin>$/.test(name)) {
+                const b = blockAt(first[1]);
+                add(g, b.file, b.fileLine);
+            }
+            else if (pkg !== null)
+                add(g, `node_modules/${pkg[1]}`);
+            else
+                add(g, name.replace(/^(\.\/)+/, ""), first[1] + 1);
+        });
+        return runs;
+    }
+    code.split("\n").forEach((l, i) => { const m = /^\/\/ (<stdin>|\S+\.[cm]?[jt]sx?)$/.exec(l); if (m !== null)
+        add(i, m[1] === "<stdin>" ? starts[0]?.file ?? "the program's script" : (/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(m[1]) !== null ? `node_modules/${/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(m[1])[1]}` : m[1])); });
+    return runs;
+}
+/** A source map segment's Base64 VLQ values. */
+function vlq(seg) {
+    const out = [];
+    let value = 0, shift = 0;
+    for (const ch of seg) {
+        const d = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".indexOf(ch);
+        if (d < 0)
+            break;
+        value += (d & 31) << shift;
+        if (d & 32) {
+            shift += 5;
+            continue;
+        }
+        out.push(value & 1 ? -(value >>> 1) : value >>> 1);
+        value = 0;
+        shift = 0;
+    }
+    return out;
+}
 function posOf(source, offset) {
     let line = 1;
     let lineStart = 0;

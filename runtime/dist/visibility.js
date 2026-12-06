@@ -294,6 +294,8 @@ function scheduleFlush(v, f) {
     f.flushTimer = later();
 }
 function deliverVisibility(v, f, on, rect, scale) {
+    // measured now: until this, the facts read their defaults (the profiler says so)
+    v.$visMeasured = true;
     if (v.onScreen !== on)
         setBound(v, "onScreen", on);
     const shaped = on && rect !== null ? rect : EMPTY_RECT;

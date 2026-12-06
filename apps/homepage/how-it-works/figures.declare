@@ -6,9 +6,9 @@ script {
     const FIGURES = {
         "sizes": {
             "calDom": {
-                "app": 13.2,
+                "app": 13.3,
                 "lib": 14.3,
-                "core": 47.4,
+                "core": 47.6,
                 "view": 13.7,
                 "backend": 16.6,
                 "input": 22.7,
@@ -22,10 +22,10 @@ script {
                 "ker": 12.6
             },
             "calCanvas": {
-                "app": 13.2,
+                "app": 13.3,
                 "lib": 14.3,
-                "core": 46.8,
-                "view": 13.4,
+                "core": 47,
+                "view": 13.5,
                 "backend": 37,
                 "input": 26.2,
                 "draw": 19.3,
@@ -38,9 +38,9 @@ script {
                 "ker": 12.5
             },
             "calMac": {
-                "app": 13.2,
+                "app": 13.3,
                 "lib": 14.3,
-                "core": 47.4,
+                "core": 47.6,
                 "view": 13.7,
                 "backend": 8.9,
                 "input": 22.7,
@@ -54,12 +54,12 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 178.9,
-                "calCanvas": 204.3,
-                "calMac": 155.7
+                "calDom": 179.2,
+                "calCanvas": 204.6,
+                "calMac": 156
             }
         },
-        "runtimeKB": 138.8,
+        "runtimeKB": 139,
         "kernelKB": 12.6,
         "kernelWasmRawKB": 24,
         "kernelLoaderKB": 2.7,

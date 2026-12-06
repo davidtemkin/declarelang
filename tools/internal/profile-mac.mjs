@@ -39,7 +39,8 @@ export async function profileOnMac({ file, forMs = 3000, why = true }) {
   const httpServer = http.createServer(server.handler).on("upgrade", server.upgrade);
   await new Promise((r) => httpServer.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${httpServer.address().port}/${encodeURIComponent(path.basename(file))}`;
-  const host = spawn(bin, [], { detached: true, stdio: "ignore", env: { ...process.env, DECLARE_CONTROL: "1", DECLARE_URL: url } });
+  // recording from the first settle, as a browser profile does (mac-env.js)
+  const host = spawn(bin, [], { detached: true, stdio: "ignore", env: { ...process.env, DECLARE_CONTROL: "1", DECLARE_URL: url, DECLARE_PROFILE_AT_BOOT: "1" } });
   const ctl = channel(CTL_IN);
   try {
     // up, and the program booted with its bridge
@@ -54,9 +55,8 @@ export async function profileOnMac({ file, forMs = 3000, why = true }) {
       if (!booted) await sleep(100);
     }
     if (!booted) throw new Error("the program did not boot in the Mac host (or its bridge lacks the profiler: rebuild the app with npm run build:mac)");
-    await sleep(500);   // past the first frames
+    // it has recorded since the first settle; the host's frames count from here
     await ctl.send("statsreset");
-    await ctl.send(`eval __declare.profile.start({ why: ${why} }), 'ok'`);
     await sleep(forMs);
     const raw = await ctl.send("eval __declare.profile.stop(), JSON.stringify(__declare.profile.report())", 60000);
     const stats = await ctl.send("stats");

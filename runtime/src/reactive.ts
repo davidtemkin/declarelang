@@ -197,6 +197,11 @@ export interface ProfileHook {
   /** A write outside any settle armed one: when nothing has named the cause,
    *  the profiler looks for the program's code on the stack (a callback). */
   armed(): void;
+  /** A request leaves: a data source's fetch or an image's load, for `node`, of
+   *  `url`. Answers an id for `answered` (−1: not recorded). */
+  request(kind: "data" | "image", node: object, url: string): number;
+  /** That request's answer arrived (`ok`), `bytes` long when known. */
+  answered(id: number, ok: boolean, bytes: number): void;
 }
 export type ProfileActivity = "handler" | "build" | "attach" | "install";
 export let profileHook: ProfileHook | null = null;
@@ -218,6 +223,18 @@ export function noteOrigin(label: string, node: object | null = null): void {
   if (traceHook !== null) traceHook.origin(label, node);
   if (profileHook !== null) profileHook.origin(label, node);
   if (originHook !== null) originHook(label);
+}
+/** Whether anyone reads causes (noteOrigin): a label costly to build is built only then. */
+export function originWanted(): boolean {
+  return traceHook !== null || profileHook !== null || originHook !== null;
+}
+/** A request leaving, for the profiler (ProfileHook.request): its id, −1 unrecorded. */
+export function profileRequest(kind: "data" | "image", node: object, url: string): number {
+  return profileHook !== null ? profileHook.request(kind, node, url) : -1;
+}
+/** Its answer arriving. */
+export function profileAnswered(id: number, ok: boolean, bytes = 0): void {
+  if (id >= 0 && profileHook !== null) profileHook.answered(id, ok, bytes);
 }
 /** Told the label of the user code about to run, as the hooks above are:
  *  installed by RuntimeMetrics (when the build carries it), which names the
@@ -363,9 +380,10 @@ function rethrow(): void {
 }
 
 function schedule(): void {
+  // the profiler names what wrote, though a settle is already on its way (profile.ts armed)
+  if (profileHook !== null) profileHook.armed();
   if (scheduled) return;
   scheduled = true;
-  if (profileHook !== null) profileHook.armed();
   queueMicrotask(() => { scheduled = false; settle(); });
 }
 

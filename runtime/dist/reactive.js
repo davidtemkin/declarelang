@@ -202,6 +202,19 @@ export function noteOrigin(label, node = null) {
     if (originHook !== null)
         originHook(label);
 }
+/** Whether anyone reads causes (noteOrigin): a label costly to build is built only then. */
+export function originWanted() {
+    return traceHook !== null || profileHook !== null || originHook !== null;
+}
+/** A request leaving, for the profiler (ProfileHook.request): its id, −1 unrecorded. */
+export function profileRequest(kind, node, url) {
+    return profileHook !== null ? profileHook.request(kind, node, url) : -1;
+}
+/** Its answer arriving. */
+export function profileAnswered(id, ok, bytes = 0) {
+    if (id >= 0 && profileHook !== null)
+        profileHook.answered(id, ok, bytes);
+}
 /** Told the label of the user code about to run, as the hooks above are:
  *  installed by RuntimeMetrics (when the build carries it), which names the
  *  handlers that ran inside a slow input. */
@@ -376,11 +389,12 @@ function rethrow() {
     throw e;
 }
 function schedule() {
+    // the profiler names what wrote, though a settle is already on its way (profile.ts armed)
+    if (profileHook !== null)
+        profileHook.armed();
     if (scheduled)
         return;
     scheduled = true;
-    if (profileHook !== null)
-        profileHook.armed();
     queueMicrotask(() => { scheduled = false; settle(); });
 }
 /** Load the kernel (once). Every program entry awaits this before it

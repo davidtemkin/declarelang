@@ -47,6 +47,11 @@ export interface ProfileHook {
     /** A write outside any settle armed one: when nothing has named the cause,
      *  the profiler looks for the program's code on the stack (a callback). */
     armed(): void;
+    /** A request leaves: a data source's fetch or an image's load, for `node`, of
+     *  `url`. Answers an id for `answered` (−1: not recorded). */
+    request(kind: "data" | "image", node: object, url: string): number;
+    /** That request's answer arrived (`ok`), `bytes` long when known. */
+    answered(id: number, ok: boolean, bytes: number): void;
 }
 export type ProfileActivity = "handler" | "build" | "attach" | "install";
 export declare let profileHook: ProfileHook | null;
@@ -59,6 +64,12 @@ export declare function noteEffect(): void;
  *  settle its writes open can say what opened it. `node` is whose code it is,
  *  so a reader sharing the runtime with the subject can keep the subject's. */
 export declare function noteOrigin(label: string, node?: object | null): void;
+/** Whether anyone reads causes (noteOrigin): a label costly to build is built only then. */
+export declare function originWanted(): boolean;
+/** A request leaving, for the profiler (ProfileHook.request): its id, −1 unrecorded. */
+export declare function profileRequest(kind: "data" | "image", node: object, url: string): number;
+/** Its answer arriving. */
+export declare function profileAnswered(id: number, ok: boolean, bytes?: number): void;
 export declare function setOriginHook(h: ((label: string) => void) | null): void;
 /** Is a settle running now (a rule body, a step, a change handler)? */
 export declare function isSettling(): boolean;
