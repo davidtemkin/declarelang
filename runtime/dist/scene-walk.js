@@ -52,7 +52,12 @@ const PRESS = (s) => (s.sink === null ? "passed over — holds no input" : point
  *  DOM: it takes a press, or shows a cursor of its own (the DOM gives such a
  *  view `pointer-events: auto` for its cursor alone). */
 const POINTABLE = (s) => pointerOff(s) ? "passed over — pointerEvents = \"none\"" : s.sink !== null || s.cursorStyle !== "" ? null : "neither takes a press nor shows a cursor";
-const WHEEL = (s) => (s.wants?.wantsWheel === true && s.sink !== null) || (scroller(s) && s.pageRoot !== true) ? null : "neither claims the wheel nor scrolls";
+/** What takes a wheel: a claimant, or a scroller along an axis it scrolls — a pane
+ *  that scrolls only up and down lets a sideways wheel go on to a claimant above it
+ *  (the DOM backend's rule, dom-backend.ts wheelListener). A pinch is any scroller's. */
+const wheelAccept = (deltaX, deltaY, pinch) => (s) => (s.wants?.wantsWheel === true && s.sink !== null)
+    || (scroller(s) && s.pageRoot !== true && (pinch || !passesWheel(s.scrolls && s.scrollsX ? "both" : s.scrollsX ? "x" : "y", deltaX, deltaY)))
+    ? null : "neither claims the wheel nor scrolls along it";
 /** The cursor shown at a point in `s`'s parent frame, as CSS shows it on the
  *  DOM: the topmost view there that takes a press or shows a cursor of its own
  *  shows its own, else the nearest ancestor's — `""` inherits. A view with no
@@ -125,7 +130,7 @@ export function fieldWalk(s, px, py) {
  *  hears beside its own. */
 export function wheelWalk(s, px, py, deltaX, deltaY, pinch, root) {
     const [lx, ly] = local(s, px, py);
-    const t = walkHit(s, lx, ly, SURFACES, WHEEL);
+    const t = walkHit(s, lx, ly, SURFACES, wheelAccept(deltaX, deltaY, pinch));
     if (t === null)
         return null;
     if (t.wants?.wantsWheel === true && t.sink !== null) {

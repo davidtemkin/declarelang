@@ -2332,11 +2332,16 @@ export class DomSurface implements Surface {
       this.wheelListener = (e: WheelEvent) => {
         // Nearest claim wins, and delegation beats a claim: walk from the real
         // target up to this element — an intervening native scroller keeps its
-        // wheel (a `scrolls` pane inside a claiming subtree still scrolls), a
-        // nearer onWheel view has already taken it, an editable or an island
+        // wheel along an axis it scrolls (a `scrolls` pane inside a claiming
+        // subtree still scrolls; one that scrolls only up and down lets a sideways
+        // wheel go on to the claim, a Carousel's scrolling pages, and the reverse),
+        // a nearer onWheel view has already taken it, an editable or an island
         // keeps its native interior.
         for (let t = e.target instanceof HTMLElement ? e.target : null; t !== null && t !== el; t = t.parentElement) {
-          if (t.dataset.declareScroll !== undefined) return;
+          if (t.dataset.declareScroll !== undefined) {
+            const sx = t.style.overflowX === "auto", sy = t.style.overflowY === "auto";
+            if (e.ctrlKey || !passesWheel(sx && sy ? "both" : sx ? "x" : "y", e.deltaX, e.deltaY)) return;
+          }
           if (t.dataset.declareSlot !== undefined) return;
           if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
           if (WANTS.get(t)?.wantsWheel === true) return;

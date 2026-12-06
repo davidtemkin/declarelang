@@ -95,8 +95,13 @@ const PRESS: HitAccept<SceneSurface> = (s) => (s.sink === null ? "passed over �
  *  view `pointer-events: auto` for its cursor alone). */
 const POINTABLE: HitAccept<SceneSurface> = (s) =>
   pointerOff(s) ? "passed over — pointerEvents = \"none\"" : s.sink !== null || s.cursorStyle !== "" ? null : "neither takes a press nor shows a cursor";
-const WHEEL: HitAccept<SceneSurface> = (s) =>
-  (s.wants?.wantsWheel === true && s.sink !== null) || (scroller(s) && s.pageRoot !== true) ? null : "neither claims the wheel nor scrolls";
+/** What takes a wheel: a claimant, or a scroller along an axis it scrolls — a pane
+ *  that scrolls only up and down lets a sideways wheel go on to a claimant above it
+ *  (the DOM backend's rule, dom-backend.ts wheelListener). A pinch is any scroller's. */
+const wheelAccept = (deltaX: number, deltaY: number, pinch: boolean): HitAccept<SceneSurface> => (s) =>
+  (s.wants?.wantsWheel === true && s.sink !== null)
+    || (scroller(s) && s.pageRoot !== true && (pinch || !passesWheel(s.scrolls && s.scrollsX ? "both" : s.scrollsX ? "x" : "y", deltaX, deltaY)))
+    ? null : "neither claims the wheel nor scrolls along it";
 
 /** The cursor shown at a point in `s`'s parent frame, as CSS shows it on the
  *  DOM: the topmost view there that takes a press or shows a cursor of its own
@@ -160,7 +165,7 @@ export function fieldWalk(s: SceneSurface, px: number, py: number): SceneSurface
 export function wheelWalk(s: SceneSurface, px: number, py: number, deltaX: number, deltaY: number, pinch: boolean,
                           root: { x: number; y: number }): "claimed" | "scroller" | null {
   const [lx, ly] = local(s, px, py);
-  const t = walkHit(s, lx, ly, SURFACES, WHEEL);
+  const t = walkHit(s, lx, ly, SURFACES, wheelAccept(deltaX, deltaY, pinch));
   if (t === null) return null;
   if (t.wants?.wantsWheel === true && t.sink !== null) {
     // the axis its `claim` leaves goes on, to the scroller beneath (dom-backend)

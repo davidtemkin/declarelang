@@ -4,7 +4,7 @@
     "code": 595,
     "comment": 526,
     "blank": 331,
-    "wireGzip": 268352,
+    "wireGzip": 268429,
     "programGzip": 26630
   },
   "calendar": {
@@ -12,7 +12,7 @@
     "code": 570,
     "comment": 237,
     "blank": 193,
-    "wireGzip": 183520,
+    "wireGzip": 183571,
     "programGzip": 14044
   },
   "tracker": {
@@ -20,7 +20,7 @@
     "code": 1002,
     "comment": 259,
     "blank": 282,
-    "wireGzip": 202181,
+    "wireGzip": 202242,
     "programGzip": 20461
   },
   "desktop": {
@@ -28,7 +28,7 @@
     "code": 2028,
     "comment": 941,
     "blank": 580,
-    "wireGzip": 277611,
+    "wireGzip": 277670,
     "programGzip": 23997
   },
   "todo": {
@@ -36,7 +36,7 @@
     "code": 664,
     "comment": 235,
     "blank": 176,
-    "wireGzip": 202732,
+    "wireGzip": 202794,
     "programGzip": 22574,
     "codeWithParts": 849
   },
@@ -62,7 +62,7 @@
       "lib": 14.3,
       "core": 47,
       "view": 13.5,
-      "backend": 37,
+      "backend": 37.1,
       "input": 26.2,
       "draw": 19.3,
       "anim": 3.9,
@@ -90,11 +90,11 @@
       "ker": 0
     },
     "totals": {
-      "calDom": 179.2,
-      "calCanvas": 204.6,
+      "calDom": 179.3,
+      "calCanvas": 204.7,
       "calMac": 156
     },
-    "runtimeKB": 139,
+    "runtimeKB": 139.1,
     "kernelWasmGzipKB": 9.9,
     "kernelWasmRawKB": 24,
     "kernelLoaderKB": 2.7,

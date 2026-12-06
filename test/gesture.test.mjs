@@ -955,6 +955,14 @@ await test("dom: an intervening scroller keeps its wheel — delegation beats th
   assert.equal(await page.evaluate(() => window.__app.wdy), before, "the claimant never heard it");
 });
 
+await test("dom: an intervening scroller keeps only the axis it scrolls — a sideways wheel over a vertical pane reaches the claimant", async () => {
+  const sy = await page.evaluate(() => window.__app.zoomer.pane.scrollY);
+  await page.mouse.move(460, 200);
+  await page.mouse.wheel({ deltaX: 50 });
+  await page.waitForFunction(() => window.__app.wdx === 50, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__app.zoomer.pane.scrollY), sy, "the pane did not move");
+});
+
 await test("dom: while pinch-zoomed, scroller containment yields to viewport panning", async () => {
   // The measured iOS trap (2026-07-28): zoomed panning is scroll chaining, so
   // a full-height pane's `overscroll-behavior: contain` makes the app's bottom
@@ -1062,6 +1070,11 @@ await test("canvas: onWheel hears the wheel; an intervening scroller keeps its o
   await wheel(460, 200, 60);
   await page.waitForFunction(() => window.__app.zoomer.pane.scrollY > 0, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.__app.wdy), before, "the claimant never heard it");
+  // …along the axis it scrolls only: a sideways wheel over the vertical pane reaches the claimant
+  const sy = await page.evaluate(() => window.__app.zoomer.pane.scrollY);
+  await page.evaluate(() => document.querySelector("canvas").dispatchEvent(new WheelEvent("wheel", { deltaX: 50, bubbles: true, cancelable: true, clientX: 460, clientY: 200 })));
+  await page.waitForFunction(() => window.__app.wdx === 50, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__app.zoomer.pane.scrollY), sy, "the pane did not move");
 });
 
 // ── The focus-zoom lock ─────────────────────────────────────────────────────
