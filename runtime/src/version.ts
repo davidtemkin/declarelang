@@ -2,4 +2,4 @@
 // here by `release.mjs --scaffold` and held equal to it by test/release.test.mjs.
 // The compiler compares a program's `declareVersion [ "…" ]` with it (migration.md
 // §2.1, compiler/src/version.ts); RuntimeMetrics reports it (environment.version).
-export const DECLARE_VERSION = "0.7.1";
+export const DECLARE_VERSION = "0.7.2";
