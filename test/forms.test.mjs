@@ -276,6 +276,40 @@ await test("a Form with a source: the service's refusal reaches it, though submi
   } finally { provideTransport(prev); }
 });
 
+await test("a refusal the source's onLoad lays (a 200 with errors in its body) stays: the send's end does not wipe it (#43)", async () => {
+  const { provideTransport } = await import("../runtime/dist/data.js");
+  const prev = provideTransport(async () => ({ ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }),
+    text: async () => "{\"success\":false,\"field\":\"email\",\"message\":\"No account uses that email.\"}" }));
+  try {
+    for (const lay of ["app.f.refuse(p)", "afterSettle(() => app.f.refuse(p))"]) {
+      const app = await boot(`App [ width = 400, height = 300,
+        login: DataSource [ url = "/api/login", method = "POST", body = { { email: app.f.email } },
+          onLoad() {
+            const r = this.value
+            if (r == null || r.success) return
+            const p = [({ name: r.field, message: r.message }), ({ name: "", message: "Sign in could not be completed." })]
+            ${lay}
+            } ],
+        f: Form [ source = { app.login }, email: string = "a@b.co",
+          TextInput [ width = 200, name = "email", value <-> app.f.email ] ] ]`);
+      app.f.submit(); settle();
+      for (let i = 0; i < 20 && app.f.pending; i++) { await new Promise((r) => setTimeout(r, 5)); settle(); }
+      await new Promise((r) => setTimeout(r, 20)); settle();
+      assert.equal(app.f.pending, false, `${lay}: the send is over`);
+      assert.equal(app.f.error, "Sign in could not be completed.", `${lay}: the form's error stays`);
+      assert.equal(field(app.f, "email").error, "No account uses that email.", `${lay}: the field shows its refusal without a focus change`);
+    }
+    // a refusal that says nothing is no refusal: the send still ends as a success
+    const ok = await boot(`App [ width = 400, height = 300,
+      login: DataSource [ url = "/api/login", method = "POST", body = { { a: 1 } }, onLoad() { app.f.refuse([]) } ],
+      f: Form [ source = { app.login } ] ]`);
+    ok.f.submit(); settle();
+    for (let i = 0; i < 20 && ok.f.pending; i++) { await new Promise((r) => setTimeout(r, 5)); settle(); }
+    await new Promise((r) => setTimeout(r, 20)); settle();
+    assert.equal(ok.f.submitted, false, "refuse([]) in onLoad: the send ends as a success");
+  } finally { provideTransport(prev); }
+});
+
 await test("a Form says what a failure means for what was sent: no answer, or an unreadable yes", async () => {
   const { provideTransport } = await import("../runtime/dist/data.js");
   const run = async (transport) => {

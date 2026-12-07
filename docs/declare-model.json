@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "304cd0bff745",
+  "buildId": "fb8902349588",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -1042,6 +1042,7 @@
      "submitted": "boolean",
      "_sending": "boolean",
      "_asked": "boolean",
+     "_laid": "boolean",
      "pending": "boolean",
      "_overlay": "object"
     },
@@ -11299,6 +11300,11 @@
    "Form._form": {
     "path": "docs/declare-model.json",
     "title": "Form._form",
+    "kind": "reference"
+   },
+   "Form._laid": {
+    "path": "docs/declare-model.json",
+    "title": "Form._laid",
     "kind": "reference"
    },
    "Form._members": {
@@ -60102,6 +60108,30 @@
    "readOnly": false,
    "inheritedFrom": null
   },
+  "Form._laid": {
+   "id": "Form._laid",
+   "name": "_laid",
+   "kind": "attribute",
+   "doc": "**Internal.** A refusal was laid while the form's request was out, from the source's `onLoad`\n(a service that answers success with errors in its body): the send's end shows it rather than\nclearing it as a success.",
+   "docSegs": [
+    {
+     "md": "**Internal.** A refusal was laid while the form's request was out, from the source's `onLoad`\n(a service that answers success with errors in its body): the send's end shows it rather than\nclearing it as a success.",
+     "code": []
+    }
+   ],
+   "api": false,
+   "internal": true,
+   "source": {
+    "file": "library/form.declare",
+    "line": 0
+   },
+   "parent": "Form",
+   "seeAlso": [],
+   "type": "boolean",
+   "default": "false",
+   "readOnly": false,
+   "inheritedFrom": null
+  },
   "Form.pending": {
    "id": "Form.pending",
    "name": "pending",
@@ -60727,6 +60757,7 @@
     "Form.submitted",
     "Form._sending",
     "Form._asked",
+    "Form._laid",
     "Form.pending",
     "Form._overlay"
    ],

@@ -191,6 +191,11 @@ unreadable`): the send *was* carried out — sending again would do it twice.
 **Internal.** A submit is under way and has not yet sent: a second `submit()` before the
 first has sent (two in one turn) does nothing, as one while `pending` does.
 
+## _laid
+**Internal.** A refusal was laid while the form's request was out, from the source's `onLoad`
+(a service that answers success with errors in its body): the send's end shows it rather than
+clearing it as a success.
+
 ## _heard()
 **Internal.** For a form with no `source`: `pending` turning false after a submit.
 
@@ -319,6 +324,11 @@ class Form [
     submitted: boolean = false,
     _sending: boolean = false,
     _asked: boolean = false,
+
+    // a refusal laid while the send was out (from the source's onLoad: a service
+    // that answers success with errors in its body); the send's end keeps it
+
+    _laid: boolean = false,
     pending: boolean = { this._sending },
 
     submit() {
@@ -361,6 +371,7 @@ class Form [
     send() {
         if (source == null) return
         _sending = true
+        _laid = false
         // its end is the request's own: sent from inside a settle, the request
         // starts only once the settle is over, so until then its flags still say
         // nothing is loading, and read as an answer they ended the send at once
@@ -381,6 +392,8 @@ class Form [
     refusedWith(body: any) { },
 
     refuse(list: FormProblem[]) {
+        // only a refusal that says something: refuse([]) lays nothing
+        if (_sending && list.some((p) => p.message != "")) _laid = true
         const rest: string[] = []
         for (const p of list) {
             const c = p.name == "" ? null : _members.find((m) => m.name == p.name && this._counts(m))
@@ -441,6 +454,9 @@ class Form [
         if (!src.failed) {
             // stopped by the program (`clear()`), not answered: nothing landed
             if (src.statusCode == 0) return
+            // answered yes, but the program refused it on arrival (its onLoad called
+            // refuse): a refusal, shown, not a success that clears it
+            if (_laid) { afterSettle(() => this.showProblems()); return }
             _succeeded()
             return
             }
