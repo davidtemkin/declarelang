@@ -1,4 +1,7 @@
 export declare function setBodyServices(services: Record<string, unknown>): void;
+/** More services, beside the ones in scope (a tool's: the Inspector's `Inspect`, provided as its
+ *  program boots — bodies compiled from then on have it). */
+export declare function addBodyServices(services: Record<string, unknown>): void;
 /** The names every body has in scope from the runtime (the prelude's list) —
  *  what a build that precompiles bodies (declarec) must put in scope too. */
 export declare function bodyScopeNames(): string[];
@@ -7,6 +10,8 @@ type PreMake = ($d: Record<string, unknown>, $s: Record<string, unknown>) => rea
  *  longer shows by name (see askingKeys). */
 export declare function providePrecompiled(make: PreMake, scripts: readonly (($d: Record<string, unknown>) => unknown)[], keyed?: readonly number[]): void;
 /** Run `build` with `scope` as the active script scope. */
+/** The script scope bodies compile against now (a lowering that runs later re-enters it). */
+export declare function currentScriptScope(): Record<string, unknown>;
 export declare function withScriptScope<T>(scope: Record<string, unknown>, build: () => T): T;
 /** Evaluate one compiled `script { … }` body, returning the bindings it
  *  declares. The compiler appended the `return { … }` that makes this possible

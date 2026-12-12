@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { parseProgram } from "../runtime/dist/parser.js";
 import { check } from "../runtime/dist/check.js";
 import {
-  REGISTRY_MANIFEST, REGISTRY_NAMES,
+  REGISTRY_MANIFEST, REGISTRY_NAMES, ENGINE_ONLY_CLASSES,
   TAGS, LAYOUTS, LAYOUT_BASES, DATA, ANIMATORS, ANIMATOR_GROUPS, STATES,
 } from "../runtime/dist/registry.js";
 import { compileProgram, usedClassNames } from "../compiler/dist/declarec.js";
@@ -110,8 +110,9 @@ test("REGISTRY_MANIFEST matches the runtime tables exactly (no drift)", () => {
     const tableNames = new Set(Object.keys(table));
     assert.deepEqual([...manifestNames].sort(), [...tableNames].sort(), `table ${name} drifted from the manifest`);
   }
-  // Every manifest name is a known registry name and vice versa.
-  assert.deepEqual([...new Set(REGISTRY_MANIFEST.map((e) => e.name))].sort(), [...new Set(REGISTRY_NAMES)].sort());
+  // Every manifest name is a known registry name and vice versa (but the classes only the engine
+  // constructs, which this module's manifest has no class of)
+  assert.deepEqual([...new Set(REGISTRY_MANIFEST.map((e) => e.name))].sort(), [...new Set(REGISTRY_NAMES)].filter((n) => !ENGINE_ONLY_CLASSES.includes(n)).sort());
 });
 
 // ── compile MODIFIERS: two of them (render, crawler), one model, three surfaces ───
@@ -310,7 +311,11 @@ if (!CHROME) {
       d: Dataset { { "label": "x" } },
       v: View [ datapath = { d.value }, Text [ text = { "" + :label } ] ],
     ]`, {});
-    assert.ok(modsOf(without)["select.js"] > STUBBED, `a name-only program carries select.js too, was ${modsOf(without)["select.js"]}`);
+    // (the evaluator: the object model's select.js, or the engine's own, in engine/data.js)
+    const m = modsOf(without);
+    const ins = without.metafile.outputs[Object.keys(without.metafile.outputs)[0]].inputs;
+    const engineData = Object.entries(ins).find(([k]) => k.endsWith("/engine/data.js"))?.[1].bytesInOutput ?? 0;
+    assert.ok(m["select.js"] > STUBBED || engineData > STUBBED, `a name-only program carries the selector evaluator too, was ${m["select.js"]}`);
     const src = `App [ width = 200, fill = white,
       d: Dataset { { "rows": ["a", "b", "c", "d"] } },
       v: View [ datapath = { d.value }, Text [ x = 10, y = 10, text = { (:rows[1:3]).join("+") } ] ],
@@ -387,7 +392,9 @@ App [ width = 200, fill = white, Deep [ html = "<p>prose</p>" ] ]`;
     assert.ok((plain["rich-views.js"] ?? 0) < STUBBED, `no rich text, no rich-views.js, was ${plain["rich-views.js"]}`);
     const canvas = modsOf(await buildProduction(md, { render: "canvas" }));
     assert.ok(canvas["rich-views.js"] > STUBBED, "canvas lays documents out from views: rich-views.js rides");
-    assert.ok((canvas["rich-doc.js"] ?? 0) < STUBBED, `canvas never builds a document flow: rich-doc.js should be stubbed, was ${canvas["rich-doc.js"]}`);
+    // (the object model lays a canvas document out from views of its own; the engine builds the one
+    // document on every renderer and lays it out as views there — engine/rich-views.ts)
+    assert.ok(canvas["rich-doc.js"] > STUBBED, "the engine's canvas lays its document out: rich-doc.js rides");
     await renders(md);
     await renders(`App [ width = 200, fill = white, Markdown [ width = 180, maxLines = 1, text = "one two three four five six seven eight nine ten eleven twelve" ] ]`);
   });

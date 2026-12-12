@@ -1,0 +1,250 @@
+// classes/app — App: the root of a program. A View whose box is the page (or its host's frame),
+// which the page's environment feeds: its size, the pointer, the device, the safe areas, the
+// keyboard, the system's appearance, where the program is (`location`, `waypoint`).
+//
+// The environment's facts are written by the runtime (the page-environment service), never by the
+// program: they are read only. An App scrolls by default — the page itself is its scroller.
+//
+// ITS HOST — the page, an island, the native host — gives it values (`hostProvided(name, …)`, a
+// set of named values crossing the boundary: boundary.ts), takes its messages (`postToHost`), and
+// does what a program asks of the world outside it: open an address (`openURL`), a new window
+// (`openWindow`), the Inspector (`inspect`). `provideHost` is the host's door; with none, an address
+// is opened by the page itself.
+//
+// LINKS. `followLink(ref)` is every arrival: the program's `onFollowLink(ref)` may rewrite or veto
+// it; an external reference leaves through `openURL`; `#…` writes `location` (a bare name that is a
+// view's `anchor` becomes its destination's `…@name`). An arrival with no anchor lands at the
+// destination's top, or is the program's own `onArrive(view)` when it declares one.
+
+import { focusedViewOf, focusGeometryOf, tooltipRequestOf } from "../engine/facts.js";
+import { defineClass } from "../engine/describe.js";
+import { addClassRule } from "../engine/rules.js";
+import { tmplOf, kids, parentOf, alive, onForget, type Handle } from "../engine/store.js";
+import { read, value, write } from "../engine/values.js";
+import { callHandler, objectOf } from "../engine/objects.js";
+import { afterSettle } from "../reactive.js";
+import { allowedRef } from "../backend.js";
+import { hostValuesFor, type BoundaryValues } from "../boundary.js";
+import { View, putScrolls, scrollsOn, contentOf } from "./view.js";
+import { whenShown, shown, RD } from "../engine/host.js";
+import { descends } from "../engine/describe.js";
+import { observe } from "../reactive.js";
+import { bindLayout } from "../engine/layout.js";
+import { bindDraw } from "../engine/drawing.js";
+import { replaceNextEntry, departing } from "../engine/page-location.js";
+import { resolveReveal, scheduleReveal, rearmReveal, cancelReveal, revealTarget } from "../reveal.js";
+
+// ── its host ─────────────────────────────────────────────────────────────────────────────────
+
+/** What a host does for its program (each optional: a page without one opens addresses itself). */
+export interface HostServices {
+  navigate?(to: string): void;
+  openWindow?(to: string): void;
+  inspect?(slot: string): void;
+  /** A message the program posts (`postToHost`). */
+  post?(topic: string, payload: unknown): void;
+}
+interface Host { values: BoundaryValues; services: HostServices }
+const HOSTS = new Map<Handle, Host>();
+onForget((h) => { HOSTS.delete(h); });
+const hostOf = (app: Handle): Host => {
+  let x = HOSTS.get(app);
+  if (x === undefined) HOSTS.set(app, (x = { values: hostValuesFor(null), services: {} }));
+  return x;
+};
+/** The host's door: its services, and the values it provides (each later change through
+ *  `provideHostValue`). */
+export function provideHost(app: Handle, services: HostServices, values: Readonly<Record<string, unknown>> = {}): void {
+  const x = hostOf(app);
+  x.services = services;
+  for (const [k, v] of Object.entries(values)) provideHostValue(app, k, v);
+}
+/** The host makes `v` available as `name` (undefined: withdrawn). */
+export function provideHostValue(app: Handle, name: string, v: unknown): void {
+  if (v === undefined) hostOf(app).values.clear(name); else hostOf(app).values.write(name, v);
+}
+
+function openURL(h: Handle, to: string): void {
+  const nav = hostOf(h).services.navigate;
+  if (nav !== undefined) { nav(to); return; }
+  if (typeof window !== "undefined") window.location.assign(to);
+}
+function openWindow(h: Handle, to: string): void {
+  const open = hostOf(h).services.openWindow;
+  if (open !== undefined) { open(to); return; }
+  if (typeof window !== "undefined") window.open(to, "_blank", "noopener");
+}
+
+// ── links ────────────────────────────────────────────────────────────────────────────────────
+
+const destinationOf = (loc: string): string => { const at = loc.indexOf("@"); return at >= 0 ? loc.slice(0, at) : loc; };
+
+/** Every view under `h`, depth first (for the rare walk a link makes: anchors, destinations). */
+function* views(h: Handle): Generator<Handle> {
+  yield h;
+  for (const k of kids[h]) if (k >= 0) yield* views(k);
+}
+/** The destination an anchored view sits in: null, no such anchor; "", none around it. */
+function destinationOfAnchor(app: Handle, name: string): string | null {
+  for (const v of views(app)) {
+    if (value(v, "anchor") !== name) continue;
+    for (let x = v; x >= 0; x = parentOf[x]) { const s = String(value(x, "shows") ?? ""); if (s !== "") return s; }
+    return "";
+  }
+  return null;
+}
+/** The view an anchorless location lands on: the one that `shows` it, else the App. */
+function destinationView(app: Handle): Handle {
+  const dest = destinationOf(String(value(app, "location") ?? ""));
+  if (dest !== "") for (const v of views(app)) if (value(v, "shows") === dest) return v;
+  return app;
+}
+
+function followLink(h: Handle, ref: string, replace = false): void {
+  if (!allowedRef(ref)) return;
+  const t = tmplOf[h]!;
+  const hook = t.methods.get("onFollowLink") ?? t.handlers.get("onFollowLink");
+  if (hook !== undefined) {
+    const out = callHandler(hook, h, [ref]);
+    if (typeof out !== "string" || out === "" || !allowedRef(out)) return;
+    ref = out;
+  }
+  if (!ref.startsWith("#")) { openURL(h, ref); return; }
+  let loc = ref.slice(1);
+  // a bare name that is a view's anchor: the anchored view's destination, revealing it
+  if (loc !== "" && !loc.includes("@") && !loc.includes("/")) {
+    const dest = destinationOfAnchor(h, loc);
+    if (dest !== null) loc = (dest === "" ? destinationOf(String(value(h, "location") ?? "")) : dest) + "@" + loc;
+  }
+  // (the page's history replaces its entry rather than adding one: page-location.ts)
+  if (replace) replaceNextEntry();
+  const same = value(h, "location") === loc;
+  write(h, "location", loc);
+  // anchorless: the destination starts at its top — or `onArrive` is handed it, at the close of
+  // this follow's settle; anchored: the reveal's intent re-arms on the change (reveal.ts), and a
+  // re-follow of the same reference re-arms it here (no dead clicks)
+  if (!loc.includes("@")) {
+    const arrive = t.handlers.get("onArrive");
+    if (arrive !== undefined) afterSettle(() => { if (alive(h)) callHandler(arrive, h, [objectOf(destinationView(h))]); });
+    else (objectOf(h) as unknown as { scrollIntoView(a: string): void }).scrollIntoView("start");
+  } else if (same) rearmReveal(objectOf(h) as never);
+}
+
+/** An App the program gives no size fills its host: its width and height follow the host's (at
+ *  least its minimum), a default the program's own size replaces. */
+function fillHost(h: Handle): void {
+  const t = tmplOf[h]!;
+  if (!t.written.has("width")) addClassRule(h, "width", () => Math.max(read(h, "hostWidth") as number, read(h, "minWidth") as number));
+  if (!t.written.has("height")) addClassRule(h, "height", () => Math.max(read(h, "hostHeight") as number, read(h, "minHeight") as number));
+}
+
+// ── the page's scroll ───────────────────────────────────────────────────────────────────────
+//
+// An App's size is its host's; what it draws may be more. Along an axis it scrolls, the host's
+// root is as large as what is drawn (setPageExtent): the page — or an island's box — scrolls
+// through it. Its axes, from `scrolls`, and the extent, kept as the content changes.
+const PAGE_EXTENT: ((() => void) | undefined)[] = [];
+onForget((h) => { const u = PAGE_EXTENT[h]; if (u !== undefined) { PAGE_EXTENT[h] = undefined; u(); } });
+// (a program shown with `@name` in its location — a cold deep link — reveals it once it is there)
+whenShown((h) => { if (parentOf[h] < 0 && descends(tmplOf[h]!.cls, "App")) scheduleReveal(objectOf(h) as never); });
+whenShown((h) => {
+  if (parentOf[h] >= 0 || PAGE_EXTENT[h] !== undefined || !descends(tmplOf[h]!.cls, "App")) return;
+  putScrolls(h);
+  const put = ([w, hh]: number[]): void => RD.setPageExtent?.(h, w, hh);
+  PAGE_EXTENT[h] = observe(() => [contentOf(h, "width"), contentOf(h, "height")], put, "App.pageExtent", true);
+  put([contentOf(h, "width"), contentOf(h, "height")]);
+});
+
+export const App = defineClass("App", View, {
+  attrs: {
+    // ── the page it runs in ───────────────────────────────────────────────────────────────────
+    hostWidth: { def: 0, kind: "number", readOnly: true },
+    hostHeight: { def: 0, kind: "number", readOnly: true },
+    pageVisible: { def: true, kind: "boolean", readOnly: true },
+    // (asked of the host as it changes: page-environment.ts wireFullScreen)
+    fullScreen: { def: false, kind: "boolean", put: (h) => { (objectOf(h) as unknown as { $fullScreenHost?: ((on: boolean) => void) | null }).$fullScreenHost?.(value(h, "fullScreen") === true); } },
+    // (the window's edited mark, where a host keeps one: the Mac's — closing it then asks)
+    unsavedChanges: { def: false, kind: "boolean", put: (h) => { (objectOf(h) as unknown as { $unsavedHost?: ((on: boolean) => void) | null }).$unsavedHost?.(value(h, "unsavedChanges") === true); } },
+    systemDark: { def: false, kind: "boolean", readOnly: true },
+    accessibilitySettings: { def: Object.freeze({ reduceMotion: false, increaseContrast: false, reduceTransparency: false, textScale: 1 }), kind: "value", readOnly: true },
+    // the page's language (an embedded program's: its own box's), for a screen reader's voice
+    language: { def: "en", kind: "value", put: putLanguage },
+    appName: { def: "", kind: "value" },
+    // INTERIM host-fed live-demo channels (main's view.ts): the name→source map the host seeds
+    // every editor from, and the last live recompile's report
+    demoSources: { def: Object.freeze({}), kind: "value" },
+    liveReport: { def: "", kind: "value" },
+
+    // ── the pointer and the device ────────────────────────────────────────────────────────────
+    pointerX: { def: 0, kind: "number", readOnly: true },
+    pointerY: { def: 0, kind: "number", readOnly: true },
+    pointerDown: { def: false, kind: "boolean", readOnly: true },
+    pointerHovering: { def: false, kind: "boolean", readOnly: true },
+    pointerOverText: { def: false, kind: "boolean", readOnly: true },
+    touchFirst: { def: false, kind: "boolean", readOnly: true },
+    hasTouch: { def: false, kind: "boolean", readOnly: true },
+    hasMouse: { def: true, kind: "boolean", readOnly: true },
+    lastPointerType: { def: "mouse", kind: "value", readOnly: true },
+
+    // ── focus and tooltips, for the program to read ───────────────────────────────────────────
+    focusedView: { def: null, kind: "value", readOnly: true, get: focusedViewOf },
+    focusGeometry: { def: null, kind: "value", readOnly: true, get: focusGeometryOf },
+    tooltipRequest: { def: null, kind: "value", readOnly: true, get: tooltipRequestOf },
+
+    // ── the screen's edges ────────────────────────────────────────────────────────────────────
+    edges: { def: "safe", kind: "value" },
+    safeTop: { def: 0, kind: "number", readOnly: true },
+    safeBottom: { def: 0, kind: "number", readOnly: true },
+    safeLeft: { def: 0, kind: "number", readOnly: true },
+    safeRight: { def: 0, kind: "number", readOnly: true },
+    underlapBottom: { def: 0, kind: "number", readOnly: true },
+    keyboardHeight: { def: 0, kind: "number", readOnly: true },
+
+    // ── where the program is, and what it exposes ─────────────────────────────────────────────
+    // (a location carrying `@name` arms its reveal: reveal.ts)
+    location: { def: "", kind: "value", put: (h) => { departing(h); scheduleReveal(objectOf(h) as never); } },
+    waypoint: { def: "", kind: "value", put: departing },
+    revealInset: { def: 0, kind: "number" },
+    crawlSeeds: { def: Object.freeze([]), kind: "value" },
+
+    // an App scrolls by default: the page is its scroller (pageScroll, below)
+    scrolls: { def: "y", kind: "value", alsoSets: scrollsOn, put: putScrolls },
+  },
+  // its size is its host's, not its children's (View's auto-extent is replaced)
+  ruleAttrs: ["width", "height"],
+  rules: [fillHost, bindLayout, bindDraw],
+  replacesRules: true,
+  methods: {
+    hostProvided: ((h: Handle, name: string, ...fallback: unknown[]) => hostOf(h).values.read(name, fallback.length > 0, fallback[0])) as never,
+    postToHost: ((h: Handle, topic: string, payload?: unknown) => {
+      const post = hostOf(h).services.post;
+      if (post === undefined) { console.warn(`[Declare] app.postToHost("${topic}"): no host is listening (an island, or a page that passed boot({ onPost })) — message dropped`); return; }
+      post(topic, payload);
+    }) as never,
+    openURL: openURL as never,
+    openWindow: openWindow as never,
+    // (no host service: the request waits on the App for a host that polls it — the Mac host's
+    // `$pendingInspect`, as main's)
+    inspect: ((h: Handle, slot = "") => { const i = hostOf(h).services.inspect; if (i !== undefined) i(slot); else (objectOf(h) as unknown as { $pendingInspect: string | null }).$pendingInspect = slot; }) as never,
+    destinationOf: ((_h: Handle, loc: string) => destinationOf(loc)) as never,
+    followLink: followLink as never,
+    // the default landing, and the reveal's seams for the host and the tools (reveal.ts)
+    reveal: ((h: Handle, target: unknown) => revealTarget(objectOf(h) as never, target as never)) as never,
+    $resolveReveal: ((h: Handle) => resolveReveal(objectOf(h) as never)) as never,
+    $scheduleReveal: ((h: Handle) => scheduleReveal(objectOf(h) as never)) as never,
+    $cancelReveal: ((h: Handle) => cancelReveal(objectOf(h) as never)) as never,
+    // what this program exposes under `name` — one of its `exposes` names — else undefined: the page's
+    // read of it (a tenant handle's `exposed`; tracked, so an observe follows), as main's App.$exposed
+    // the host's write of a value it provides (a page's tenant handle `provide`, the native host's launch values)
+    $provideHostValue: ((h: Handle, name: string, v: unknown) => provideHostValue(h, name, v)) as never,
+    $exposed: ((h: Handle, name: string) => { const list = read(h, "exposes"); return Array.isArray(list) && list.includes(name) ? read(h, name) : undefined; }) as never,
+  },
+});
+
+/** The program's language, where its host says it: the page's <html>, or an embedded box's own. */
+function putLanguage(h: Handle): void {
+  if (parentOf[h] >= 0 || !shown(h)) return;
+  const lang = String(value(h, "language") ?? "");
+  if (lang !== "") RD.setLanguage?.(h, lang);
+}
+whenShown((h) => { if (parentOf[h] < 0 && tmplOf[h]?.cls.family === "view" && descends(tmplOf[h]!.cls, "App")) putLanguage(h); });

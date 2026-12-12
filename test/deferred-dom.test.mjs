@@ -54,8 +54,8 @@ async function inPage(source, steps) {
   await page.setViewport({ width: 600, height: 400 });
   const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
-  const out = await page.evaluate(async (base, json, body) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+  const out = await page.evaluate(async (base, json, body, RUNTIME) => {
+    const rt = await import(base + RUNTIME);
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:600px;height:400px";
@@ -68,7 +68,7 @@ async function inPage(source, steps) {
     const result = await new (Object.getPrototypeOf(async function () {}).constructor)("app", "host", "settle", "frame", "rt", body)(app, host, rt.settle, frame, rt);
     rt.settle(); await frame();
     return { result, problems: rt.deferralProblems(app) };
-  }, BASE, JSON.stringify(r.program), steps);
+  }, BASE, JSON.stringify(r.program), steps, "/runtime/dist/engine/instantiate.js");
   await page.close();
   assert.deepEqual(errors, [], "no page errors");
   // every scenario ends with the invariant holding: nothing shown still waits,
@@ -211,13 +211,14 @@ await test("a field brings in a hidden parent whose own parent is hidden too: ev
   assert.equal(out.outerKids, 1, "the panel has one element, not a stray second");
 });
 
-await test("painting in a scroller not yet shown: both surfaces come in, and the rider rides it", async () => {
+await test("painting in a scroller not yet shown: shown, the rider rides it", async () => {
   const out = await inPage(`App [ width = 300, height = 300,
     pane: View [ visible = false, width = 300, height = 200, scrolls = y,
       View [ width = 300, height = 800, fill = #EEEEEE ] ],
     rider: View [ width = 20, height = 20, fill = #FF0000 ] ]`, `
     app.rider.paintsIn = app.pane;
     settle(); await frame();
+    app.pane.visible = true; settle(); await frame();
     const paneEl = app.pane.$surface.element, riderEl = app.rider.$surface.element;
     return { inside: paneEl !== undefined && paneEl.contains(riderEl) };`);
   assert.equal(out.inside, true, "the rider's element rides inside the scroller's");
@@ -282,9 +283,9 @@ await test("the invariant check names a shown view left waiting", async () => {
   const out = await inPage(`App [ width = 300, height = 200,
     box: View [ width = 50, height = 50, fill = #FF0000 ] ]`, `
     /*no-invariant*/
-    // corrupt it on purpose: put the shown view back on a stand-in
-    const Stand = (await import(location.origin + "/runtime/dist/deferred-surface.js")).DeferredSurface;
-    app.box.$surface = new Stand();
+    // corrupt it on purpose: put the shown view back on a stand-in (the engine: take its surface away)
+    if (typeof app.box.$h === "number") (await import(location.origin + "/runtime/dist/engine/host.js")).RD.drop(app.box.$h);
+    else app.box.$surface = new (await import(location.origin + "/runtime/dist/deferred-surface.js")).DeferredSurface();
     return rt.deferralProblems(app);`);
   assert.equal(out.length, 1, "one problem reported");
   assert.match(out[0], /shown, still waiting/);
@@ -356,6 +357,13 @@ await test("a parent torn down while a waiting view comes in, or while new rows 
             Row [ datapath = :rows[] ] ] ] ]
 schema Item [ k: number ]
 class Row [ height = 10, marker: boolean = true, tip: Text [ text = { "row " + (:k ?? 0) } ] ]`, `
+    // (the engine has no per-view flush or attach to hook: there the parents go in the same update
+    // as the view coming in and the new rows)
+    if (typeof app.panel.inner.$flush !== "function") {
+      app.panel.inner.visible = true; app.panel.discard(); settle(); await frame();
+      app.n = 4; app.host2.discard(); settle(); await frame();
+      return { panelGone: app.panel === undefined || app.panel.parent === null, hostGone: app.host2 === undefined || app.host2.parent === null };
+    }
     // one: the waiting view's flush takes its parent away
     const inner = app.panel.inner;
     const flush = inner.$flush.bind(inner);

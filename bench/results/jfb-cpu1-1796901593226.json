@@ -1,0 +1,34 @@
+{
+ "engine": {
+  "create1kWarm": {
+   "total": 84.073,
+   "script": 52.966,
+   "style": 4.783,
+   "layout": 8.236,
+   "paint": 3.782,
+   "gc": 1.602,
+   "busy": 71.583,
+   "idle": 16.039,
+   "frames": 3,
+   "firstFrame": 71.312,
+   "longest": 1.701
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.501220703125,
+    "nodes": 64,
+    "elements": 46
+   },
+   "k1": {
+    "heap": 6.656742095947266,
+    "nodes": 8064,
+    "elements": 5046
+   },
+   "k10": {
+    "heap": 35.54782485961914,
+    "nodes": 80064,
+    "elements": 50046
+   }
+  }
+ }
+}

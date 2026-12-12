@@ -50,9 +50,9 @@ await (async () => {
     assert.equal(row.beat.running, true);
   });
   test("two levels of non-view nesting resolve to the same view", () => {
-    // addressed through the group's children: an AnimatorGroup does not install
-    // its members by name (pre-existing, unrelated to the cursor reach)
-    const deep = row.group.children[0];
+    // (by its name: a named member of a group is the group's, as any named child is its parent's —
+    // main does not install it so, a bug: docs/system-design/engine.md, MAIN BUGS)
+    const deep = row.group.deep;
     assert.equal(deep.to, 0.4);
     app.d.set(["rows", 0, "unread"], 3); settle();
     assert.equal(deep.to, 1, "the spring two levels down re-targets from the same record");

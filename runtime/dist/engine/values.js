@@ -1,0 +1,463 @@
+// engine/values — an instance's attribute values, read and written by handle.
+//
+// A block attribute (a number or boolean) is a kernel cell: `base[h] + slot`. Its value is the
+// kernel's table (`table[cell]`, with the null flag beside it for a nullable number). Any other
+// attribute is the store's side value (store.ts), or — while nothing has set it — its class's
+// default, or its `derive` (View's `centerY`: half its height), or its `get` (computed, never
+// stored).
+//
+// READS: `value` reads without subscribing (a handler, a host write); `read` subscribes the rule
+// that is running, as a `{ }` body's read does (a side value subscribes through its cell, made
+// on first tracked read: `sideCell`).
+//
+// WRITES: `write` is a write from script or the runtime. It stores the value, wakes what reads
+// it, and runs the attribute's `put` (its host write) at once. A rule's value lands in the kernel
+// instead, and its `put` runs from `landed`, which the kernel's push hook calls after the settle.
+//
+// BLOCKS: each instance's block is taken from the kernel (`addCells`) or from a pool of freed
+// blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
+import { settleForRead, kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending } from "../reactive.js";
+import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY } from "./store.js";
+import { VIEW_EXT_INDEX, viewExt } from "./describe.js";
+import { providedAbove } from "./provide.js";
+import { wroteOwn, rowWrote } from "./plans.js";
+import { runDue, CLASS_RULE_ATTRS } from "./rules.js";
+import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
+import { toColor } from "../value.js";
+import { labelOf } from "./facts.js";
+import { shown } from "./host.js";
+import { inDataset, trackedView, unwrapValue } from "../data.js";
+// ── blocks ───────────────────────────────────────────────────────────────────────────────────
+/** Freed blocks by size, for reuse. */
+const POOL = new Map();
+/** The handle whose block holds each cell (-1: none). Grown as the kernel's table grows. */
+let CELL_OWNER = new Int32Array(1024).fill(-1);
+/** A block of `n` cells for `h`. */
+export function takeBlock(h, n) {
+    if (n === 0)
+        return -1;
+    const pooled = POOL.get(n);
+    const at = pooled !== undefined && pooled.length > 0 ? pooled.pop() : kernel().addCells(n);
+    if (at + n > CELL_OWNER.length) {
+        const grown = new Int32Array(Math.max(at + n, CELL_OWNER.length * 2)).fill(-1);
+        grown.set(CELL_OWNER);
+        CELL_OWNER = grown;
+    }
+    CELL_OWNER.fill(h, at, at + n);
+    return at;
+}
+/** Give back `h`'s block of `n` cells, cleared, for the next instance of that size. */
+export function freeBlock(at, n) {
+    if (n === 0 || at < 0)
+        return;
+    kernel().clearCells(at, n);
+    CELL_OWNER.fill(-1, at, at + n);
+    let pooled = POOL.get(n);
+    if (pooled === undefined)
+        POOL.set(n, (pooled = []));
+    pooled.push(at);
+}
+/** The handle whose block holds `cell`, or -1. */
+export function ownerOfCell(cell) { return cell < CELL_OWNER.length ? CELL_OWNER[cell] : -1; }
+// ── a view's extension ───────────────────────────────────────────────────────────────────────
+//
+// THE EXTENSION (classes/view.ts EXT_FIELDS): a view's transform, scroll and visibility fields,
+// which the kernel reads at fixed offsets but most views never move. They are not in its block:
+// its `$xbase` slot names where they are — >= 0 a block of its own, < 0 its template's shared block
+// at -(v + 1), which holds the template's values and never changes (the kernel links nothing
+// there: declare_kernel.h dk_view_layout.xbase). An instance of a template that moves one has its
+// own from the start (lower.ts compactBlock); any other takes its own the first time one is
+// written (ownExtension): its parent's layout and extent rules re-link it, and what read the shared
+// cells reads again. A reader of a shared cell, in a row, reads the row's own instance's (plans.ts,
+// as a template constant's cell).
+const EXT_N = () => viewExt().length;
+/** Each shared extension cell's template and attribute. */
+const SHARED_EXT = new Map();
+/** What re-links a view whose extension moved: its parent's layout and extent (layout.ts, extent.ts;
+ *  the list is store.ts's, which every module loads first). */
+export function onExtensionMoved(f) { EXT_MOVED.push(f); }
+/** Where `h`'s extension is, and whether it is its template's shared one. */
+function extOf(h) {
+    const v = table[base[h] + tmplOf[h].slots.index.$xbase];
+    return v < 0 ? { at: -v - 1, shared: true } : { at: v, shared: false };
+}
+const xbaseOf = (h) => { const v = table[base[h] + tmplOf[h].slots.index.$xbase]; return v < 0 ? -v - 1 : v; };
+/** Give a new view of `t` its extension (build.ts make). */
+export function placeExtension(h, t) {
+    const e = t.ext;
+    if (e === null)
+        return;
+    const slot = base[h] + t.slots.index.$xbase;
+    if (e.own) {
+        const at = takeBlock(h, EXT_N());
+        table.set(e.init, at);
+        nulls.set(e.initNulls, at);
+        table[slot] = at;
+        return;
+    }
+    if (e.shared < 0) {
+        const at = kernel().addCells(EXT_N());
+        table.set(e.init, at);
+        nulls.set(e.initNulls, at);
+        viewExt().forEach((n, j) => { SHARED_EXT.set(at + j, [t, n]); });
+        e.shared = at;
+    }
+    table[slot] = -(e.shared + 1);
+}
+/** `h`'s own extension, from its template's shared one: re-linked, and the shared cells' readers woken. */
+function ownExtension(h) {
+    const t = tmplOf[h], shared = xbaseOf(h), n = EXT_N();
+    const at = takeBlock(h, n);
+    for (let j = 0; j < n; j++) {
+        table[at + j] = table[shared + j];
+        nulls[at + j] = nulls[shared + j];
+    }
+    table[base[h] + t.slots.index.$xbase] = at;
+    for (const f of EXT_MOVED)
+        f(h);
+    for (let j = 0; j < n; j++)
+        touchCell(shared + j);
+}
+/** `h` holds its own extension from now on (a view whose kernel visibility rule writes there). */
+export function ownExtensionNow(h) { if (tmplOf[h]?.ext != null && extOf(h).shared)
+    ownExtension(h); }
+/** Give back `h`'s own extension (its discard). */
+export function freeExtension(h) {
+    if (tmplOf[h]?.ext == null)
+        return;
+    const x = extOf(h);
+    if (!x.shared)
+        freeBlock(x.at, EXT_N());
+}
+/** The template and attribute a shared extension cell stands for. */
+export const sharedExtOf = (cell) => SHARED_EXT.get(cell);
+/** The attribute `h`'s cell `c` holds: in its block, or its own extension. */
+export function attrOfCell(h, c) {
+    const t = tmplOf[h];
+    if (t === undefined)
+        return undefined;
+    const i = c - base[h];
+    if (i >= 0 && i < t.slots.names.length)
+        return t.slots.names[i];
+    if (t.ext === null)
+        return undefined;
+    const j = c - xbaseOf(h);
+    return j >= 0 && j < EXT_N() ? viewExt()[j] : undefined;
+}
+// ── reading ──────────────────────────────────────────────────────────────────────────────────
+/** `h`'s cell for block attribute `name`, or -1 (not in its block: not a block attribute of its
+ *  class, or one its template holds as a constant). */
+export function cellOf(h, name) {
+    const t = tmplOf[h], i = t.slots.index[name];
+    if (i !== undefined)
+        return base[h] + i;
+    if (t.ext === null)
+        return -1;
+    const j = VIEW_EXT_INDEX[name];
+    return j === undefined ? -1 : xbaseOf(h) + j;
+}
+// ── a template's constants ───────────────────────────────────────────────────────────────────
+//
+// A block attribute the template leaves out of its instances' blocks (template.ts `consts`) is read
+// from the template, and a rule reading it subscribes to ONE cell for the whole template. Script
+// writing it on an instance gives that instance its own value (a side value, with its own cell); the
+// template's cell is touched, so a rule that read the constant reads again and finds the instance's.
+const CONST_CELLS = new WeakMap();
+/** Each template cell's template and attribute: a row plan reads it as its own row's (plans.ts). */
+const CONST_OF = new Map();
+function constCell(t, name) {
+    let m = CONST_CELLS.get(t);
+    if (m === undefined)
+        CONST_CELLS.set(t, (m = new Map()));
+    let c = m.get(name);
+    if (c === undefined) {
+        m.set(name, (c = kernel().addCell(0, false)));
+        CONST_OF.set(c, [t, name]);
+    }
+    return c;
+}
+/** The template and attribute `cell` stands for, if it is a template's cell. */
+export const constCellOf = (cell) => CONST_OF.get(cell);
+/** Has `h` its own value of `name` (not its template's)? */
+const ownsConst = (h, name) => { const s = side[h]; return s !== null && name in s; };
+function specOf(h, name) { return tmplOf[h].cls.attrs[name]; }
+/** Does a rule of `t`'s compute `name` (one of its own, or its class's)? */
+const COMPUTED = new WeakMap();
+function computedHere(t, name) {
+    let s = COMPUTED.get(t);
+    if (s === undefined)
+        COMPUTED.set(t, (s = new Set([...t.rules.map((r) => r.attr), ...t.cls.ruleAttrs])));
+    return s.has(name) || (CLASS_RULE_ATTRS.get(t)?.has(name) ?? false);
+}
+/** `h`'s value of `name`, without subscribing. */
+/** A reader for `name` on `t`'s instances when the table holds it — a slot of its block, or of a
+ *  view's extension — made once per template: `read(h, name)` with the slot already found (an
+ *  object's attribute getter, read wherever script and the tools read a view — a hit walk reads a
+ *  dozen a view). Null: `read` itself answers (a computed value, a record, a side value). */
+export function slotReader(t, name) {
+    const spec = t.cls.attrs[name];
+    if (spec === undefined || spec.get !== undefined || spec.record === true)
+        return null;
+    const i = t.slots.index[name];
+    const finish = (h, c, nullable, bool) => {
+        runDue(h, name);
+        // (read-your-writes, as value(): a handler's read of what a rule computes from its own writes)
+        if (settlePending() && PUTTING === 0 && !isTracking() && !isSettling() && computedHere(t, name))
+            settleForRead();
+        if (nullable && nulls[c] === 1)
+            return null;
+        return bool ? table[c] !== 0 : table[c];
+    };
+    if (i !== undefined) {
+        const nullable = t.slots.nullable[i], bool = t.slots.kinds[i] === "b";
+        return (h) => { const c = base[h] + i; if (isTracking())
+            trackCell(c); return finish(h, c, nullable, bool); };
+    }
+    const j = t.ext !== null ? VIEW_EXT_INDEX[name] : undefined;
+    if (j === undefined)
+        return null;
+    const nullable = t.ext.nullable[j], bool = t.ext.kinds[j] === "b";
+    // (the extension's cell: the instance's own, or its template's shared one — xbaseOf follows it)
+    return (h) => { const c = xbaseOf(h) + j; if (isTracking())
+        trackCell(c); return finish(h, c, nullable, bool); };
+}
+/** `h`'s `name` as the table holds it, for a reader that runs once the settle is done (every rule has
+ *  run: nothing is due, nothing to settle first) and asks often — a walk over many views (the scroll
+ *  anchor's pick, on every scroll event). A value the table does not hold is `value`'s answer. */
+export function settledValue(h, name) {
+    const t = tmplOf[h], i = t.slots.index[name];
+    if (i !== undefined) {
+        const c = base[h] + i;
+        if (t.slots.nullable[i] && nulls[c] === 1)
+            return null;
+        return t.slots.kinds[i] === "b" ? table[c] !== 0 : table[c];
+    }
+    if (t.ext !== null) {
+        const j = VIEW_EXT_INDEX[name];
+        if (j !== undefined) {
+            const c = xbaseOf(h) + j;
+            if (t.ext.nullable[j] && nulls[c] === 1)
+                return null;
+            return t.ext.kinds[j] === "b" ? table[c] !== 0 : table[c];
+        }
+    }
+    return value(h, name, false);
+}
+export function value(h, name, settleFirst = true) {
+    runDue(h, name);
+    const t = tmplOf[h];
+    // READ-YOUR-WRITES: a handler that wrote, then reads what a rule computes from it (`selected` from
+    // the selection it just set), reads it settled — the settle its writes scheduled runs now. (Not
+    // for a write's own look at what is there: a burst of writes settles once, after them.)
+    if (settleFirst && PUTTING === 0 && !isTracking() && !isSettling() && settlePending() && computedHere(t, name))
+        settleForRead();
+    const i = t.slots.index[name];
+    if (i !== undefined) {
+        const c = base[h] + i;
+        if (t.slots.nullable[i] && nulls[c] === 1)
+            return null;
+        return t.slots.kinds[i] === "b" ? table[c] !== 0 : table[c];
+    }
+    if (t.ext !== null) {
+        const j = VIEW_EXT_INDEX[name];
+        if (j !== undefined) {
+            const c = xbaseOf(h) + j;
+            if (t.ext.nullable[j] && nulls[c] === 1)
+                return null;
+            return t.ext.kinds[j] === "b" ? table[c] !== 0 : table[c];
+        }
+    }
+    if (name in t.consts) {
+        const s = side[h];
+        return s !== null && name in s ? s[name] : t.consts[name];
+    }
+    const spec = t.cls.attrs[name];
+    if (spec?.get !== undefined)
+        return spec.get(h);
+    const s = side[h];
+    if (s !== null && name in s)
+        return s[name];
+    if (name in t.values)
+        return t.values[name];
+    // inherited from the nearest provider above, while the instance sets nothing itself
+    if (spec?.provided === true)
+        return providedAbove(h, name, spec.def);
+    if (spec?.derive !== undefined)
+        return spec.derive(h);
+    return spec?.def;
+}
+/** `h`'s value of `name` as a number (`dflt` when it is not one). */
+export function num(h, name, dflt = 0) {
+    const v = value(h, name);
+    return typeof v === "number" ? v : dflt;
+}
+/** The names of the record slots any program declares (lower.ts): a read checks its spec only
+ *  for these — most programs declare none, and a read is the hottest path there is. */
+export const RECORD_SLOTS = new Set();
+/** `h`'s value of `name`, subscribing the running rule to it. */
+export function read(h, name) {
+    if (isTracking()) {
+        const c = cellOf(h, name);
+        if (c >= 0)
+            trackCell(c);
+        else if (tmplOf[h].cls.attrs[name]?.get !== undefined) { /* (a computed value subscribes itself) */ }
+        // (one the instance holds itself: its own cell; else the template's one cell, which its
+        // first own value touches — a Text's font, read by every row's measure, costs no cell per row)
+        else
+            trackCell(ownsConst(h, name) ? sideCell(h, name) : constCell(tmplOf[h], name));
+        // (a record slot: a record a dataset holds reads as its tracked view — its edits wake this reader)
+        if (RECORD_SLOTS.has(name) && tmplOf[h].cls.attrs[name]?.record === true) {
+            const v = value(h, name);
+            return inDataset(v) ? trackedView(v) : v;
+        }
+    }
+    return value(h, name);
+}
+/** The cell a side value is watched by: made on its first tracked read, written (`touchCell`)
+ *  whenever the value changes. One map per attribute name, by handle (a map per handle would cost
+ *  each instance a table); HAS_SIDE_CELL marks the handles that have any, for their discard. */
+const SIDE_CELLS = new Map();
+const HAS_SIDE_CELL = [];
+function sideCell(h, name) {
+    let m = SIDE_CELLS.get(name);
+    if (m === undefined)
+        SIDE_CELLS.set(name, (m = new Map()));
+    let c = m.get(h);
+    if (c === undefined) {
+        m.set(h, (c = ownCell(kernel().addCell(0, false), h, name)));
+        HAS_SIDE_CELL[h] = true;
+    }
+    return c;
+}
+/** `h`'s own value of side value `name`, stored, and its readers woken: its own cell's — and, its
+ *  first, the template's (what read the template's value reads again, and finds `h`'s). */
+/** A tool recording writes (the wake trace): each value held outside the table, as it changes —
+ *  set by the bridge while a trace records, null otherwise. */
+/** A scroller's offset moved (the hit walk's reach is stale: interaction.ts markGeometry, given by
+ *  facts.ts, which wires the walk). */
+// (hoisted: facts.ts, in the import cycle, provides it while this module is still loading)
+// eslint-disable-next-line no-var
+var GEOMETRY_MARK;
+export function provideGeometryMark(f) { GEOMETRY_MARK = f; }
+let WRITE_NOTER = null;
+export function setWriteNoter(f) { WRITE_NOTER = f; }
+export function landOwn(h, name, v) {
+    const first = !ownsConst(h, name);
+    if (WRITE_NOTER !== null)
+        WRITE_NOTER(h, name, value(h, name, false), v);
+    setSideValue(h, name, v);
+    const k = SIDE_CELLS.get(name)?.get(h);
+    if (k !== undefined)
+        touchCell(k);
+    if (first) {
+        const cc = CONST_CELLS.get(tmplOf[h])?.get(name);
+        if (cc !== undefined)
+            touchCell(cc);
+    }
+}
+// ── writing ──────────────────────────────────────────────────────────────────────────────────
+const same = (spec, a, b) => (spec?.equal !== undefined ? spec.equal(a, b) : a === b);
+/** Write `name` on `h` from script or the runtime: stored, its readers woken, its host write made. */
+const GEOM = new Set(["x", "y", "width", "height"]);
+export function write(h, name, v) {
+    const spec = specOf(h, name);
+    // (text reaching a color — from data, at run time — is read as its color, as main's write reads it)
+    if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(name)))
+        v = toColor(v, () => `${labelOf(h)}.${name}`);
+    if (spec?.set !== undefined) {
+        spec.set(h, v);
+        wroteOwn(h, name);
+        return;
+    }
+    // (a record slot holds the raw record: a tracked view written in is the same record)
+    if (spec?.record === true)
+        v = unwrapValue(v);
+    const was = value(h, name, false);
+    if (same(spec, was, v))
+        return;
+    let c = cellOf(h, name);
+    if (c >= 0) {
+        const t = tmplOf[h];
+        // (its extension's field, while it shares its template's: its own extension first)
+        const j = t.ext !== null ? VIEW_EXT_INDEX[name] : undefined;
+        if (j !== undefined && extOf(h).shared) {
+            ownExtension(h);
+            c = cellOf(h, name);
+        }
+        const nullable = j !== undefined ? t.ext.nullable[j] : t.slots.nullable[c - base[h]];
+        if (v === null && nullable) {
+            nulls[c] = 1;
+            table[c] = 0;
+        }
+        else {
+            nulls[c] = 0;
+            table[c] = typeof v === "boolean" ? (v ? 1 : 0) : v;
+        }
+        touchCell(c);
+        // (given before it is shown, and none of what its show writes of itself: kept for its show)
+        if (spec?.put !== undefined && !GEOM.has(name) && !t.written.has(name) && !shown(h))
+            (EARLY[h] ??= new Set()).add(name);
+    }
+    else {
+        landOwn(h, name, v);
+    }
+    if (spec?.alsoSets !== undefined)
+        for (const [n, w] of Object.entries(spec.alsoSets(v)))
+            write(h, n, w);
+    // (a kernel stack's axis or alignment: its view is arranged again — store.ts STACKS)
+    const sv = STACKS[h];
+    if (sv !== undefined && (name === "axis" || name === "align"))
+        for (const f of RESTACK)
+            f(sv, h);
+    wroteOwn(h, name);
+    rowWrote(h, name, true);
+    if (name === "scrollY" || name === "scrollX")
+        GEOMETRY_MARK?.(null);
+    // (a host write, inside the write: what it reads is not a read of the program's — no settle)
+    if (spec?.put !== undefined) {
+        PUTTING++;
+        try {
+            spec.put(h);
+        }
+        finally {
+            PUTTING--;
+        }
+    }
+}
+/** Inside a write's host write (its `put`): reads there settle nothing — a burst of writes settles
+ *  once, after them. */
+// (hoisted: a module in the import cycle may read a value while this one is still loading)
+// eslint-disable-next-line no-var
+var PUTTING = 0;
+/** The kernel landed rule values in these cells (its push hook, after a settle): each changed
+ *  attribute's host write. */
+export function landed(cells) {
+    for (let i = 0; i < cells.length; i++) {
+        const c = cells[i], h = ownerOfCell(c);
+        if (h < 0)
+            continue;
+        const t = tmplOf[h];
+        if (t === undefined)
+            continue;
+        const name = attrOfCell(h, c);
+        if (name === undefined)
+            continue;
+        rowWrote(h, name); // (a value a rule of its own landed: in a row, the row's own)
+        t.cls.attrs[name]?.put?.(h);
+    }
+}
+/** Forget `h`'s side cells (its discard). */
+export function forgetValues(h) {
+    if (HAS_SIDE_CELL[h] !== true)
+        return;
+    HAS_SIDE_CELL[h] = undefined;
+    for (const m of SIDE_CELLS.values()) {
+        const c = m.get(h);
+        if (c === undefined)
+            continue;
+        disownCell(c);
+        kernel().freeCell(c);
+        m.delete(h);
+    }
+}
+//# sourceMappingURL=values.js.map

@@ -67,19 +67,18 @@ await page.setViewport({ width: 600, height: 600 });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
 await page.evaluate(async (base, json) => {
-  const rt = await import(base + "/runtime/dist/index.js");
+  const rt = await import(base + "/test/probe/neutral-rt.js");
   const sem = await import(base + "/runtime/dist/semantics.js");
   const dom = await import(base + "/runtime/dist/semantics-dom.js");
   await rt.kernelReady?.();
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:0;top:0;width:500px;height:500px";
   document.body.appendChild(host);
-  const app = rt.buildProgram(JSON.parse(json));
-  rt.mountApp(app, host, new rt.DomBackend());
+  const app = await rt.boot(JSON.parse(json), host);
   rt.settle();
   const frame = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
   const ready = async () => { rt.settle(); await frame(); dom.flushAnnotations(); rt.settle(); await frame(); };
-  window.__t = { rt, sem, app, frame, ready, el: (v) => v.$surface.element };
+  window.__t = { rt, sem, app, frame, ready, el: (v) => rt.elementOfView(v) };
   await ready();
 }, BASE, JSON.stringify(r.program));
 const cdp = await page.createCDPSession();
@@ -176,15 +175,14 @@ await test("a tabOrder() orders what is read: Chrome's tree, the runtime's, and 
   await p2.setViewport({ width: 500, height: 400 });
   await p2.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   const ours = await p2.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+    const rt = await import(base + "/test/probe/neutral-rt.js");
     const sem = await import(base + "/runtime/dist/semantics.js");
     const dom = await import(base + "/runtime/dist/semantics-dom.js");
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:300px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = await rt.boot(JSON.parse(json), host);
     const frame = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
     rt.settle(); await frame(); dom.flushAnnotations(); rt.settle(); await frame();
     const out = [];
@@ -364,14 +362,13 @@ await test("composites: focus follows overlays by key and by pointer, and the it
   const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
   await pg.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await pg.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+    const rt = await import(base + "/test/probe/neutral-rt.js");
     const dom = await import(base + "/runtime/dist/semantics-dom.js");
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:500px;height:500px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = await rt.boot(JSON.parse(json), host);
     rt.settle();
     const frame = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
     rt.settle(); await frame(); dom.flushAnnotations(); rt.settle(); await frame();
@@ -410,7 +407,7 @@ await test("composites: focus follows overlays by key and by pointer, and the it
   await key("ArrowDown");
   assert.equal((await at()).item, "Beta", "the menu names the row the keys are on");
   await key("Escape");
-  assert.equal((await at()).name, "More", "closing it gives the focus back");
+  assert.equal((await at()).name, "More", "closing it gives the focus back" + (errs.length ? " — page errors: " + errs.join(" | ") : ""));
 
   await key("Tab");
   await pg.keyboard.type("Be"); await wait();
@@ -471,14 +468,13 @@ await test("a toast: its action reachable, held while hovered, announced once", 
   await pg.setViewport({ width: 400, height: 300 });
   await pg.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await pg.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+    const rt = await import(base + "/test/probe/neutral-rt.js");
     const dom = await import(base + "/runtime/dist/semantics-dom.js");
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:300px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = await rt.boot(JSON.parse(json), host);
     rt.settle(); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); dom.flushAnnotations(); rt.settle();
     window.__toast = app;
   }, BASE, JSON.stringify(c.program));
@@ -507,14 +503,13 @@ await test("a grid's row headers are rowheaders, and a labelled scroller is a na
   const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
   await pg.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await pg.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+    const rt = await import(base + "/test/probe/neutral-rt.js");
     const dom = await import(base + "/runtime/dist/semantics-dom.js");
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:300px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = await rt.boot(JSON.parse(json), host);
     const frame = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
     rt.settle(); await frame(); dom.flushAnnotations(); rt.settle(); await frame();
   }, BASE, JSON.stringify(c.program));
@@ -541,13 +536,12 @@ await test("a run cut short with an ellipsis is named and copied whole; a narrow
         whole: Button [ label = "Comfortable" ],
         line: Text [ width = 60, maxLines = 1, text = "Comfortable chairs" ] ] ]`;
   const out = await pg.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
+    const rt = await import(base + "/test/probe/neutral-rt.js");
     await rt.kernelReady?.();
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:200px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = await rt.boot(JSON.parse(json), host);
     rt.settle();
     await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 50)));
     rt.settle();

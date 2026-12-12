@@ -9,7 +9,11 @@
 // Browser-safe by construction (the runtime graph is zero-dep), so the browser
 // compiler can do everything the Node one can — the parity principle.
 
-import { buildProgram, settle, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } from "../../runtime/dist/index.js";
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+import type * as RuntimeIndex from "../../runtime/dist/index.js";
+// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+const { buildProgram, settle, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime as unknown as typeof RuntimeIndex;
+type App = RuntimeIndex.App;
 import type { Program } from "../../runtime/dist/parser.js";
 
 /** The explicit environment vector (capabilities.md §3). The defaults are ONE

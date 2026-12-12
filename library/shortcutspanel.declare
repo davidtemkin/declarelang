@@ -50,7 +50,7 @@ The rows `grouped()` makes: one line per binding, a heading per group.
 **Internal.** Hears ⌘ held alone, and let go.
 */
 
-include [ "simplelayout.declare", "spacer.declare" ]
+include [ "spacer.declare" ]
 
 class ShortcutsPanel [ x = center, y = center, width = 340, ignoreLayout = true,
     active: boolean = true,

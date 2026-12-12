@@ -26,7 +26,7 @@
 // not scoped — a press anywhere closes an open menu — except for a modal
 // overlay (`focusScope = modal`, a sheet): it is its context's, so a press in
 // another window goes on and the sheet stays.
-import { View, fireEvent } from "./view.js";
+import { isView, fireEvent } from "./view-facts.js";
 import { leafAt, paintParentOf, paintsAbove, rootToLocal } from "./interaction.js";
 /** The open overlays, oldest first. */
 const OPEN = [];
@@ -112,7 +112,7 @@ export function leafAcross(app, x, y, rx = x, ry = y) {
     let leaf = leafAt(app, x, y);
     for (let guard = 0; leaf !== null && guard < 8; guard++) {
         const t = leaf.$tenant;
-        if (!(t instanceof View))
+        if (!(isView(t)))
             break;
         const [lx, ly] = rootToLocal(leaf, rx, ry);
         const inner = leafAt(t, lx, ly);
@@ -133,7 +133,7 @@ function inContext(leaf, o) {
 export function withdrawOpen(root) {
     for (let i = OPEN.length - 1; i >= 0; i--) {
         let r = OPEN[i];
-        while (r.parent instanceof View)
+        while (isView(r.parent))
             r = r.parent;
         if (r === root)
             OPEN.splice(i, 1);

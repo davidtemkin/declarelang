@@ -56,8 +56,17 @@ const DECOR = { Stroke: stroke, Shadow: shadow, Gradient, VisualFilter, Easing, 
 // object and prelude are rebuilt on injection, never per body evaluation.
 let SCOPE = { ...DECOR };
 let PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
+let ADDED = {};
 export function setBodyServices(services) {
-    SCOPE = { ...DECOR, ...services };
+    // (services a runtime added before this ran keep their place)
+    SCOPE = { ...DECOR, ...services, ...ADDED };
+    PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
+}
+/** More services, beside the ones in scope (a tool's: the Inspector's `Inspect`, provided as its
+ *  program boots — bodies compiled from then on have it). */
+export function addBodyServices(services) {
+    ADDED = { ...ADDED, ...services };
+    SCOPE = { ...SCOPE, ...services };
     PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
 }
 /** The names every body has in scope from the runtime (the prelude's list) —
@@ -111,6 +120,8 @@ function precompiled(src) {
 let SCRIPT_SCOPE = {};
 const SCRIPT_STACK = [];
 /** Run `build` with `scope` as the active script scope. */
+/** The script scope bodies compile against now (a lowering that runs later re-enters it). */
+export function currentScriptScope() { return SCRIPT_SCOPE; }
 export function withScriptScope(scope, build) {
     SCRIPT_STACK.push(SCRIPT_SCOPE);
     SCRIPT_SCOPE = scope;
@@ -236,7 +247,7 @@ function pathFn(src) {
         steps.push({ name: m[1], args });
         rest = rest.slice(m[0].length);
     }
-    return function (parent, classroot) {
+    const f = function (parent, classroot) {
         let cur = lookup !== null ? lookup() : root === "this" ? this : root === "parent" ? parent : classroot;
         for (const st of steps) {
             const v = cur[st.name];
@@ -244,6 +255,10 @@ function pathFn(src) {
         }
         return cur;
     };
+    // (`this` here is only walked from, never kept: a runtime that lends a body a stand-in for its
+    // receiver may lend this one — engine/objects.ts runBody)
+    f.$thisSafe = true;
+    return f;
 }
 /** A compiled body's NAME for a stack: `//# sourceURL=` on its function, so a
  *  frame reads `declare/Form.showProblems@library/form.declare:295` instead of

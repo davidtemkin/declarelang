@@ -53,6 +53,9 @@ export interface TextStyle {
     readonly numeralWidth?: NumeralWidth;
     readonly slashedZero?: boolean;
 }
+/** Is there a real measurer — a page's, or one provided — and not the approximation? (A drawing's
+ *  text extent falls back to its anchor without one, as it did before the approximation.) */
+export declare function measuresForReal(): boolean;
 /** Counters, for the profile rig (never read by the runtime). */
 export declare const measureMemoStats: {
     hits: number;

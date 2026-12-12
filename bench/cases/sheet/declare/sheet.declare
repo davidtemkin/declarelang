@@ -1,0 +1,40 @@
+/*
+# A spreadsheet — 900 cells derived from 60 inputs
+
+The inputs are a dataset; the grid is a dataset derived from them, one record per
+cell with its own id, so a recompute keeps every cell's view and changes its value.
+*/
+
+script {
+    import { N, inputs, compute } from "../../../shared/sheet.js"
+    function start(): object { return inputs() }
+    function grid(inp: object): number[][] { return compute(inp) }
+    }
+
+schema Cell [ id: number, v: number ]
+schema SheetRow [ id: number, cells[]: Cell ]
+schema Grid [ rows[]: SheetRow ]
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    inp: Dataset { { "top": [], "left": [] } },
+    onInit() { app.inp.set([], start()) },
+    sheet: Dataset [ schema = Grid, contents = { app.build() } ],
+    build() -> Grid {
+        const g = grid(app.inp.value as object)
+        return ({ rows: g.map((row, r) => ({ id: r, cells: row.map((v, c) => ({ id: r * 1000 + c, v: v })) })) })
+        },
+    bump() { app.inp.set(["top", 0], ((app.inp.value as { top: number[] }).top[0] + 1) % 1000) },
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ padding = 8,
+        Button [ label = "Bump",
+            onClick() { app.bump() }
+            ]
+        ],
+    table: View [ datapath = { app.sheet.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[],
+            layout: SimpleLayout [ axis = x ],
+            Text [ datapath = :cells[], width = 40, height = 22, fontSize = 12, textAlign = end, text = { "" + :v } ]
+            ]
+        ]
+    ]

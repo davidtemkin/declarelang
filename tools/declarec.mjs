@@ -12,7 +12,7 @@
 // can produce (and cache) the same artifact on demand.
 
 import { readFile, writeFile, mkdir, cp, rm, readdir } from "node:fs/promises";
-import { existsSync, statSync, realpathSync, readFileSync } from "node:fs";
+import { existsSync, statSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve, basename, join, relative, sep, extname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -503,46 +503,102 @@ export async function buildProduction(source, opts = {}) {
   // shipped `image.js` and `text-input.js` to apps that name neither, undoing
   // slim-registry's correct exclusion through a second door. The dev path still
   // imports index.js, which imports services.js, so nothing there changes.
-  // THE BUILD IS A PAGE. The program in hand, booted through the page boot
-  // every host runs (browser/boot-page.js): the app-relative data and asset
-  // base, the host client — the location↔history mirror (Back, the URL),
-  // islands, the page title. A program that could not answer Back or mount an
-  // island would not be a smaller build; it would be a broken one. Nothing of
-  // the distro rides: no compiler, no compiler loader, no live edit, no
-  // service worker, no launcher — a package runs what it was built with
-  // (hosting.md, the three models). The module's default export IS the page
-  // boot with the program bound; the emitted page calls it as a site stub does.
-  // What the ship block adds to the entry, each a one-time statement to the
-  // seam it names: the files map (asset-base provideUrlMap), the compiler's
-  // whereabouts (compiler-client provideCompilerRoot), the Inspector's program
-  // (inspector-boot provideInspectorProgram). `here` is the package folder —
-  // the program's own directory, since the page boots `./<name>.declare`.
+  // THE BUILD IS A PAGE: the program in hand, booted on the engine with what a page needs — the
+  // app-relative data and asset base, the location↔history mirror (Back, the URL), islands, the
+  // page title. Nothing of the distro rides: no compiler unless the program ships it, no service
+  // worker, no launcher — a package runs what it was built with (hosting.md, the three models). The
+  // module's default export IS the page boot with the program bound; the emitted page calls it as a
+  // site stub does. The files map a program ships (asset-base provideUrlMap) is stated once, with
+  // `here` the package folder — the program's own directory, since the page boots `./<name>.declare`.
   const urlMapEntry =
     (shippedFiles.length === 0 ? "" :
       `import { provideUrlMap } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
       `{ const here = new URL(".", import.meta.url); const FILES = ${JSON.stringify(Object.fromEntries(shippedFiles.map((f) => [f.path, f.file])))};\n` +
       `  const map = new Map(Object.entries(FILES).map(([k, v]) => [new URL(k, here).href, new URL(v, here).href]));\n` +
       `  provideUrlMap((u) => { const q = u.indexOf("?"); return map.get(u) ?? map.get(q < 0 ? u : u.slice(0, q)) ?? u; }); }\n`);
-  const shipEntry = urlMapEntry +
-    (!ship.compiler ? "" :
-      `import { provideCompilerRoot } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
-      `provideCompilerRoot(new URL(".", import.meta.url));\n`) +
-    (inspector === null ? "" :
-      `import { provideInspectorProgram } from ${JSON.stringify(join(BROWSER, "inspector-boot.js"))};\n` +
-      `provideInspectorProgram(async () => hydrateProgram(await (await fetch(new URL(${JSON.stringify("programs/" + inspector.key + ".json")}, import.meta.url))).json()));\n`);
-  const entry =
-    `import { bootPage } from ${JSON.stringify(join(BROWSER, "boot-page.js"))};\n` +
-    `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
-    (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
-    shipEntry +
-    `const PROGRAM = hydrateProgram(JSON.parse(${JSON.stringify(programJson)}));\n` +
-    (tenants.length === 0
-      ? `export default (cfg) => bootPage({ ...cfg, program: PROGRAM, path: "build" });\n`
-      // the islands' programs, by the name the island spells (host-client's slot
-      // name): fetched beside this module the first time an island names one
-      : `const ISLANDS = ${JSON.stringify(Object.fromEntries(tenants.map((t) => [t.name, "programs/" + t.key + ".json"])))};\n` +
-        `const island = async (u, name) => { const rel = ISLANDS[name]; if (rel === undefined) return null; const r = await fetch(new URL(rel, import.meta.url)); return r.ok ? { program: hydrateProgram(await r.json()) } : null; };\n` +
-        `export default (cfg) => bootPage({ ...cfg, program: PROGRAM, path: "build", prewarm: island });\n`);
+  let entry;
+
+  // THE ENTRY (engine.md): the program-relative data and asset base, the classes it names
+  // (engine/classes.ts: each one's module; Node, View and App are boot's), then the page boot.
+  let engineClassImports = "";
+  {
+    // (render=gpu: the program's worker is the engine's — gpu/engine-worker.ts, below)
+    const { CLASS_MODULES } = await import(join(RUNTIME, "engine/classes.js"));
+    const used = new Set([...built.usedClasses, ...alsoUses]);
+    // (unslimmed — `slim: false` — and a page that compiles programs at run time: every class)
+    const every = opts.slim === false || ship.compiler;
+    const mods = [...new Set(Object.entries(CLASS_MODULES).filter(([c]) => every || used.has(c)).map(([, m]) => m))];
+    engineClassImports = mods.map((m) => `import ${JSON.stringify(join(RUNTIME, m))};\n`).join("");
+    entry =
+      `import { bootEnginePage } from ${JSON.stringify(join(RUNTIME, "engine/page.js"))};\n` +
+      `import { perfStage, perfDone } from ${JSON.stringify(join(BROWSER, "boot-perf.js"))};\n` +
+      `import { errorPanel } from ${JSON.stringify(join(BROWSER, "boot-panel.js"))};\n` +
+      (canvas ? `import { CanvasBackend } from ${JSON.stringify(join(RUNTIME, "canvas-backend.js"))};\n` : "") +
+      mods.map((m) => `import ${JSON.stringify(join(RUNTIME, m))};\n`).join("") +
+      `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
+      `import { provideTransport } from ${JSON.stringify(join(RUNTIME, "data.js"))};\n` +
+      `import { provideAssetBase, mapUrl } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+      (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
+      urlMapEntry +
+      // (the compiler, shipped: its whereabouts, live editing, and an island's program compiled on the page)
+      (!ship.compiler ? "" :
+        `import { provideCompilerRoot, loadCompiler, ensureLibrary } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
+        `import { installLiveEdit } from ${JSON.stringify(join(BROWSER, "live-edit.js"))};\n` +
+        `import { observe } from ${JSON.stringify(join(RUNTIME, "reactive.js"))};\n` +
+        `import { remountIsland, onTenantMounted, provideIslandPrograms as provideCompiled } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
+        `import { objectOf as liveObjectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
+        `provideCompilerRoot(new URL(".", import.meta.url));\n`) +
+      // (the Inspector, shipped: its program built ahead, the page bridge, the ⌥⌘D toggle)
+      (inspector === null ? "" :
+        `import { provideInspectorProgram, wireEngineInspector } from ${JSON.stringify(join(BROWSER, "inspector-boot-engine.js"))};\n` +
+        `import { engineBridge } from ${JSON.stringify(join(RUNTIME, "engine/bridge.js"))};\n` +
+        `import { objectOf as inspectorObjectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
+        `provideInspectorProgram(async () => hydrateProgram(await (await fetch(new URL(${JSON.stringify("programs/" + (inspector?.key ?? "") + ".json")}, import.meta.url))).json()));\n`) +
+      `const PROGRAM = hydrateProgram(JSON.parse(${JSON.stringify(programJson)}));\n` +
+      // the islands' programs, by the name an island gives: fetched beside this module the first
+      // time one is named; its assets beside its own source (an island in a tenant: that
+      // tenant's folder)
+      (tenants.length === 0 ? "" :
+        `import { provideIslandPrograms } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
+        `import { objectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
+        `import { rootOf } from ${JSON.stringify(join(RUNTIME, "engine/store.js"))};\n` +
+        `import { assetBaseFor } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+        `const ISLANDS = ${JSON.stringify(Object.fromEntries(tenants.map((t) => [t.name, "programs/" + t.key + ".json"])))};\n` +
+        // (a program the build never saw: compiled on the page when the package carries the compiler)
+        `let LATE = null;\n`) +
+      `export default (cfg) => {\n` +
+      `  const dir = new URL(".", new URL(cfg.main, location.href));\n` +
+      `  provideTransport((url, init) => fetch(mapUrl(new URL(url, dir).href), init));\n` +
+      `  provideAssetBase(dir.href);\n` +
+      (tenants.length === 0 ? "" :
+        `  provideIslandPrograms(async (name, island) => {\n` +
+        `    const rel = ISLANDS[name]; if (rel === undefined) return LATE === null ? null : LATE(name);\n` +
+        `    const r = await fetch(new URL(rel, import.meta.url)); if (!r.ok) return null;\n` +
+        `    const base = assetBaseFor(objectOf(rootOf(island))); const at = base !== null ? new URL(".", base) : dir;\n` +
+        `    return { program: hydrateProgram(await r.json()), assetBase: new URL(name + ".declare", at).href };\n` +
+        `  });\n`) +
+      (!ship.compiler ? "" :
+        `  const compile = (src, name) => loadCompiler().then(ensureLibrary).then((c) => c.compileProgram(src, { mainId: new URL((name && !name.startsWith("__") ? name : "main") + ".declare", dir).href })).catch(() => null);\n` +
+        `  let live = null; const early = [];\n` +
+        `  onTenantMounted((child, box, undo) => { if (live === null) early.push([child, box, undo]); else { live.watchChild(child, box, undo); live.watchAll(); } });\n` +
+        `  const compiled = async (name) => { const r = await fetch(new URL(name + ".declare", dir)).catch(() => null); if (r === null || !r.ok) return null; const out = await compile(await r.text(), name); return out && out.program ? { program: out.program, assetBase: new URL(name + ".declare", dir).href } : null; };\n` +
+        (tenants.length === 0
+          ? `  provideCompiled(compiled);\n`
+          : `  LATE = compiled;\n`) +
+        `  const withLive = (root) => { const app = liveObjectOf(root); const host = document.getElementById("host") ?? document.body;\n` +
+        `    live = installLiveEdit({ app, host, compile: () => compile, renderChild: (box, r, name) => { void remountIsland(box, r.program, name); }, hasProgram: (r) => r != null && r.program != null, observe, isStopped: () => false, undo: [] });\n` +
+        `    for (const [c, b, u] of early.splice(0)) live.watchChild(c, b, u); live.watchAll(); return root; };\n`) +
+      // (the render a stage on the timeline, and done at the first painted frame after it: __declarePerf)
+      `  const stage = perfStage("render");\n` +
+      `  return bootEnginePage(PROGRAM, document.getElementById("host") ?? document.body${canvas ? ", new CanvasBackend()" : ""})` +
+      `.then((root) => { stage.end(); requestAnimationFrame(() => requestAnimationFrame(() => perfDone("build"))); return root; })` +
+      (ship.compiler ? `.then(withLive)` : "") +
+      (inspector === null ? "" : `.then((root) => { const app = inspectorObjectOf(root); window.__declare = engineBridge(app); wireEngineInspector(app); return root; })`) +
+      // (a boot that fails gets the panel, never a blank page — as boot-page's; the panel logs the report)
+      `.catch((e) => { errorPanel("boot failed — the program compiled but did not come up:\\n\\n" + ((e && e.stack) || e)); return null; })` +
+      `;\n` +
+      `};\n`;
+  }
 
   // Registry slimming (on by default; opts.slim === false keeps the full set):
   // substitute the runtime's registry.js with a subset carrying only the
@@ -584,10 +640,10 @@ export async function buildProduction(source, opts = {}) {
   const errorCodePlugin = {
     name: "error-codes",
     setup(build) {
-      // the runtime, and the web host's own sources (their boot and island
+      // the runtime (the engine's own modules and classes in their folders), and the web host's own sources (their boot and island
       // reports are Declare diagnostics too, and ship in the same bundle)
       const host = HOST_SOURCES.map((f) => f.replace(/\.js$/, "").replace(/[-]/g, "\\-")).join("|");
-      build.onLoad({ filter: new RegExp(`[/\\\\](?:runtime[/\\\\]dist[/\\\\][^/\\\\]+|browser[/\\\\](?:${host}))\\.js$`) }, async (args) => {
+      build.onLoad({ filter: new RegExp(`[/\\\\](?:runtime[/\\\\]dist[/\\\\](?:(?:engine|classes)[/\\\\])?[^/\\\\]+|browser[/\\\\](?:${host}))\\.js$`) }, async (args) => {
         const raw = await readFile(args.path, "utf8");
         const { src: out, entries } = stripSource(raw);
         for (const e of entries) errorCatalog[e.code] = { message: e.message, file: args.path.split("/").pop(), line: e.line };
@@ -637,7 +693,8 @@ export async function buildProduction(source, opts = {}) {
     // fields stay native (lowered, each field of each view was a helper call),
     // and the floor it implies — Safari 16.4, Chrome 94, Firefox 93 — is the
     // platform's stated one (guide: Packaging § Browsers)
-    bundle: true, minify: true, format: "esm", target: opts.esTarget ?? "es2022",
+    // (DECLAREC_MINIFY=0: readable, for a profile — names and all; never a shipped build)
+    bundle: true, minify: process.env.DECLAREC_MINIFY !== "0", format: "esm", target: opts.esTarget ?? "es2022",
     // the compiler stays a lazy, external fetch (compiler-client) — a live edit's,
     // never on the path to first paint
     external: ["*declare-compiler.js"],
@@ -672,7 +729,7 @@ export async function buildProduction(source, opts = {}) {
   if (!gpu) { result = await bundle(entry, name + ".entry.js"); metafile = result.metafile; }
   else {
     const workerEntry =
-      `import { provideProgram } from ${JSON.stringify(join(RUNTIME, "gpu/worker.js"))};\n` +
+      `import { provideProgram } from ${JSON.stringify(join(RUNTIME, "gpu/engine-worker.js"))};\n` + engineClassImports +
       `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
       (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
       urlMapEntry +
@@ -918,8 +975,13 @@ async function sizesReport({ name, built, shipped, made, declaredIn, programJson
   const capOf = new Map(CAPABILITIES.flatMap((c) => c.modules.map((m) => [m, c])));
   const cut = new Set(absent.filter((c) => c.subset !== undefined).map((c) => c.id));
   const left = new Set(absent.map((c) => c.id));
+  // (the engine's own modules for a capability it always carries — its list replication, part of every
+  // build — are weighed under that capability when the program uses it, else in the core)
+  const REPORTED_AS = { "engine/replicate": "replication", "engine/plans": "replication", "engine/list-facts": "replication" };
   const modules = inputs.filter(([f]) => !f.endsWith(entry)).map(([f, v]) => {
-    const module = moduleName(f), cap = capOf.get(module);
+    const module = moduleName(f);
+    const reportedAs = REPORTED_AS[module] !== undefined && needed.has(REPORTED_AS[module]) ? CAPABILITIES.find((c) => c.id === REPORTED_AS[module]) : undefined;
+    const cap = capOf.get(module) ?? reportedAs;
     const status = cap === undefined ? "core" : cut.has(cap.id) ? "cut" : left.has(cap.id) ? "stand-in" : "aboard";
     return { module, raw: v.bytesInOutput, status, ...(cap === undefined ? {} : { capability: cap.id }),
       ...(status === "aboard" ? { reason: needed.get(cap.id) } : {}) };
@@ -1055,6 +1117,15 @@ export function renderSizes(r) {
 const SKIP_DIRS = new Set(["dist", "prebuilt", "node_modules", "tests", "scratch", "declare-cache"]);
 const SKIP_FILES = new Set(["index.html", ".DS_Store"]);
 
+/** A folder that holds a build (its BUILD.json, or an app.<hash>.js) is never an
+ *  asset, at any depth: copied, each build beside the source would carry every
+ *  earlier one, doubling the output at each step. */
+const BUILT_APP = /^app\.[0-9a-f]+\.js$/;
+function holdsBuild(names) { return names.includes("BUILD.json") || names.some((n) => BUILT_APP.test(n)); }
+function isBuildFolder(abs) {
+  try { return holdsBuild(readdirSync(abs)); } catch { return false; }
+}
+
 /** Would the build's copy carry this top-level sibling of the source? */
 function copiesBeside(name, isDir) {
   if (name.startsWith(".") || name.endsWith(".declare") || name.startsWith("app.")) return false;
@@ -1069,6 +1140,7 @@ function copiedAlready(srcDir, abs) {
   if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
   const parts = rel.split(sep);
   if (parts.some((p) => p.startsWith("."))) return false;
+  for (let i = 1; i < parts.length; i++) if (isBuildFolder(join(srcDir, ...parts.slice(0, i)))) return false;
   return copiesBeside(parts[0], parts.length > 1);
 }
 
@@ -1084,7 +1156,8 @@ async function copyAssets(srcDir, outDir) {
     if (!copiesBeside(name, entry.isDirectory())) continue;
     const from = resolve(srcDir, name);
     if (from === out) continue;
-    await cp(from, join(outDir, name), { recursive: true, filter: (src) => resolve(src) !== out });
+    if (entry.isDirectory() && isBuildFolder(from)) continue;
+    await cp(from, join(outDir, name), { recursive: true, filter: (src) => resolve(src) !== out && !isBuildFolder(src) });
     copied.push(name);
   }
   return copied;
@@ -1102,7 +1175,7 @@ async function clearOutput(outDir, srcDir) {
   }
   if (!existsSync(out)) return;
   const names = await readdir(out);
-  if (names.length > 0 && !names.includes("BUILD.json") && !names.some((n) => /^app\.[0-9a-f]+\.js$/.test(n)))
+  if (names.length > 0 && !holdsBuild(names))
     throw new Error(`declarec: ${out} is not empty and holds no earlier build — a build empties its output folder first, so it will only use one it made (choose another -o, or empty it)`);
   await rm(out, { recursive: true, force: true });
 }

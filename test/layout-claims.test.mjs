@@ -16,8 +16,6 @@ import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { instantiate } from "../runtime/dist/instantiate.js";
 import { settle, provideMeasurer } from "../runtime/dist/index.js";
-import { Layout } from "../runtime/dist/layout.js";
-import { TweenLayout } from "../runtime/dist/tween-layout.js";
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 import { compile, settleHeadless } from "../compiler/dist/compile-node.js";
 
@@ -205,122 +203,36 @@ await test("a plan's share sizes a named child, and share: 0 shows and hides it 
   assert.ok(errs.some((e) => /View\.visible — .*a plan drops it \(share: 0\)/.test(e)), "c's visible");
 });
 
-// ── 4 · What only exists at run time: the runtime holds the line ────────────
+// ── 4 · A layout written in Declare: the same line, at compile time ─────────
+//
+// A program's layout is declared, so what it places and sizes is known as the program compiles —
+// a layout the program writes itself as much as the library's. (A layout attached from script at
+// run time, the object model's `app.layout = new X()`, is no part of the language.)
 
-/** A two-tier plan in miniature, assigned at run time: narrow, it only places;
- *  wide, it allocates 40/60 of the run. Shares are keyed by TREE index, so a
- *  child leaving the arrangement does not shift its sibling's share. */
-class Tiers extends Layout {
-  place() {
-    const kids = this.laid();
-    const W = this.contentExtent("width");
-    const wide = W >= 500;
-    const share = [0.4, 0.6];
-    let x = 0;
-    return kids.map((c) => {
-      if (!wide) {
-        const b = { x };
-        x += c.width + 10;
-        return b;
-      }
-      const w = share[this.view.children.indexOf(c)] * W;
-      const b = { x, w };
-      x += w + 10;
-      return b;
-    });
-  }
-}
-
-await test("a tier flip that cannot size a child leaves NO HOLE, and reports binding and literal alike", async () => {
-  const { value: app, lines } = await said(async () => {
-    const app = await boot(`App [ width = 400, height = 100,
+await test("a Layout the program writes refuses a child's own position and size at their lines, binding and literal alike", async () => {
+  const errs = await refusals(`class Tiers extends Layout [ place() -> any {
+      const W = this.contentExtent("width"); let x = 0
+      return this.laid().map((c: any, i: number) => { const w = W >= 500 ? [0.4, 0.6][i] * W : c.width; const b = ({ x: x, w: w }); x += w + 10; return b }) } ]
+    App [ width = 400, height = 100, layout: Tiers [ ],
       logo: View [ width = { parent.width / 4 }, height = 20 ],
       nav: View [ width = 50, height = 20 ],
-    ]`);
-    app.layout = new Tiers();
-    settle();
-    assert.equal(app.logo.width, 100, "narrow: the child's own width");
-    assert.equal(app.nav.x, 110, "…and the run advanced over it");
-    app.width = 800;
-    settle();
-    settle(); // a second wave must not re-report
-    return app;
-  });
-  const bound = bindingLines(lines);
-  assert.equal(bound.length, 1, "the binding, once across two waves: " + JSON.stringify(lines));
-  assert.match(bound[0], /View\.width .*App's Tiers sizes its children, so this child does not declare its width/);
-  assert.match(bound[0], /\(line \d+, col \d+\)/, "the author's line");
-  const lit = literalLines(lines);
-  assert.equal(lit.length, 1, "the sibling's literal, once, in the same words");
-  assert.match(lit[0], /View\.width = 50 .*does not declare its width/);
-  assert.ok(lines.every((l) => !/^\s*$/.test(l)));
-  assert.equal(app.logo.width, 200, "the author keeps the width");
-  assert.equal(app.nav.x, 0, "the run does not advance over a child it does not lay");
-  assert.equal(app.nav.width, 480, "…and the child it does lay gets its share");
+      at: View [ width = 10, height = 10, x = { 40 }, y = { 40 } ] ]`);
+  const of = (re) => errs.filter((e) => re.test(e));
+  assert.equal(of(/View\.width — App's Tiers sizes its children, so this child does not declare its width/).length, 3, "each child's width, the binding and the literals alike: " + JSON.stringify(errs));
+  assert.equal(of(/View\.x — App's Tiers places its children, so this child does not declare its x/).length, 1, "a position it gives: " + JSON.stringify(errs));
+  assert.equal(of(/View\.y/).length, 0, "and only what its place() gives: its y stays the child's");
+  assert.ok(errs.every((e) => /ignoreLayout = true/.test(e)), "each offers the way out");
+  assert.ok(of(/View\.width/).some((e) => /@5$/.test(e)), "at the child's own line");
 });
 
-await test("a refused POSITION at run time leaves the child in the arrangement", async () => {
-  class Stack extends Layout {
-    place() {
-      let y = 0;
-      return this.laid().map((c) => { const b = { y }; y += c.height + 2; return b; });
-    }
-  }
-  const { value: app, lines } = await said(async () => {
-    const app = await boot(`App [ width = 100, height = 300,
-      a: View [ width = 10, height = 10, y = { 40 } ],
-      b: View [ width = 10, height = 10 ],
-      c: View [ width = 10, height = 10 ],
-    ]`);
-    app.layout = new Stack();
-    settle();
-    return app;
-  });
-  assert.equal(layoutLines(lines).length, 1, "one report: " + JSON.stringify(lines));
-  assert.equal(app.a.y, 40, "the author keeps the position");
-  assert.equal(app.b.y, 12, "…and the run still counts the child's place (10 + 2)");
-  assert.equal(app.c.y, 24);
-});
-
-class Pair extends TweenLayout {
-  place() {
-    return this.laid().map((c, i) => ({ x: i * 50, y: 0, w: 40, h: 20, vis: true }));
-  }
-}
-
-await test("a TweenLayout conflict names the strategy and offers the way out", async () => {
-  await assert.rejects(
-    async () => {
-      const app = await boot(`App [ width = 200, height = 100,
-        a: View [ width = { 33 }, height = 10 ],
-        b: View [ width = 10, height = 10 ],
-      ]`);
-      app.layout = new Pair();
-      settle();
-    },
-    (e) => {
-      assert.match(e.message, /View\.width/);
-      assert.match(e.message, /App's Pair sizes its children, so this child does not declare its width/);
-      assert.match(e.message, /ignoreLayout = true/);
-      return true;
-    }
-  );
-});
-
-await test("a TweenLayout reports a literal it places, in the same words", async () => {
-  const { value: app, lines } = await said(async () => {
-    const app = await boot(`App [ width = 200, height = 100,
-      a: View [ width = 33, height = 10 ],
-      b: View [ width = 10, height = 10 ],
-    ]`);
-    app.layout = new Pair();
-    settle();
-    return app;
-  });
-  const lit = literalLines(lines);
-  assert.ok(lit.some((l) => /View\.width = 33/.test(l)), "the literal is named: " + JSON.stringify(lines));
-  assert.ok(lit.every((l) => /App's Pair/.test(l)), "every line names the strategy");
-  assert.equal(app.a.width, 40, "the arrangement places it");
+await test("a TweenLayout the program writes refuses a size it gives, binding and literal alike, naming the strategy", async () => {
+  const errs = await refusals(`class Pair extends TweenLayout [ place() -> any { return this.laid().map((c: any, i: number) => ({ x: i * 50, y: 0, w: 40, h: 20, vis: true })) } ]
+    App [ width = 200, height = 100, layout: Pair [ ],
+      a: View [ width = { 33 }, height = 10 ],
+      b: View [ width = 33, height = 10 ] ]`);
+  const widths = errs.filter((e) => /View\.width/.test(e));
+  assert.equal(widths.length, 2, JSON.stringify(errs));
+  assert.ok(widths.every((e) => /App's Pair sizes its children, so this child does not declare its width/.test(e)), "every line names the strategy");
 });
 
 await test("a TweenLayout glides when its children reorder, and an arrival waits hidden at its place", async () => {

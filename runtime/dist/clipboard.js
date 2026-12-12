@@ -14,7 +14,7 @@
 // through `deliverCopy` / `deliverPaste` and writes for `Clipboard.copy`
 // through its ClipboardHost. Reading the clipboard from code is not offered:
 // pasting is something the person does.
-import { View, fireEvent } from "./view.js";
+import { isView, fireEvent } from "./view-facts.js";
 import { Focus } from "./focus.js";
 import { adopt, fromBrowser } from "./files.js";
 /** What onClipboardCopy, onClipboardCut and onClipboardPaste receive. */
@@ -64,13 +64,13 @@ function takerIn(app, handler, from = null) {
     let start = app;
     if (f !== null) {
         let top = f;
-        while (top.parent instanceof View)
+        while (isView(top.parent))
             top = top.parent;
         if (top !== app)
             return null;
         start = f;
     }
-    for (let v = start; v !== null; v = v.parent instanceof View ? v.parent : null) {
+    for (let v = start; v !== null; v = isView(v.parent) ? v.parent : null) {
         if (handles(v, handler))
             return v;
     }

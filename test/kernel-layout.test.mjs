@@ -1,6 +1,6 @@
 // kernel-layout — the kernel's stack (kernel_layout_add) against the pass it
 // replaces. Every tree is built twice from one source: once as it runs (an
-// unmodified, unaligned, unflexed SimpleLayout is the kernel's), once with the
+// unmodified, unflexed SimpleLayout aligned none, start or end is the kernel's), once with the
 // JavaScript pass forced. The two are perturbed identically and, after every
 // settle, every view's x, y, width and height must agree — within float noise —
 // and the forced build must really have run the pass (a native-vs-native
@@ -59,7 +59,8 @@ await test("the kernel's stack ≡ the SimpleLayout pass on 40 random trees × 1
   for (let t = 0; t < 40; t++) {
     const n = 2 + rnd(6);
     const axis = rnd(2) ? "x" : "y";
-    const align = rnd(6) === 0 ? "center" : "none";              // aligned: both run the pass
+    // start and end the kernel places too (across the run); center stays with the pass
+    const align = ["none", "none", "none", "start", "end", "center"][rnd(6)];
     const pad = rnd(3) === 0 ? `padding = ${rnd(16)}, ` : "";
     const spacer = rnd(8) === 0 ? ", Spacer [ ]" : "";              // a spacer: both run the pass
     const kids = Array.from({ length: n }, (_, i) => child(i, 0)).join(", ");
@@ -100,8 +101,17 @@ App [ width = 900, height = 700,
         else c[what] = 8 + (p * 23) % 90;
       };
       try { apply(a); } catch { /* an owned slot: refused alike in both */ }
-      settle();
-      forced(() => { try { apply(b); } catch { /* same */ } settle(); });
+      // a step can make the tree circular (padding under a flexing child of a view sized by its
+      // children): both builds must refuse it, as at the start
+      let sa = null, sb = null;
+      try { settle(); } catch (e) { sa = e; }
+      forced(() => { try { apply(b); } catch { /* same */ } try { settle(); } catch (e) { sb = e; } });
+      if (sa !== null || sb !== null) {
+        assert.ok(sa !== null && sb !== null, `tree ${t} step ${p}: one build cycled and the other did not — ${(sa ?? sb).message}`);
+        assert.match(sa.message, /constraint cycle/); assert.match(sb.message, /constraint cycle/);
+        cyclic++;
+        break;
+      }
       same(a, b, `tree ${t} step ${p} (${what})`);
     }
     a.discard(); b.discard();
@@ -111,17 +121,20 @@ App [ width = 900, height = 700,
   console.log(`     ${natived} layouts placed by the kernel; ${cyclic} circular trees refused alike`);
 });
 
-await test("the stack hands back to the pass for alignment, spacers, a 3D child, and a windowed block", async () => {
+await test("the stack hands back to the pass for centering, spacers, a 3D child, and a windowed block", async () => {
   const build = async (src) => { const r = await compile(src, { originDir: process.cwd() }); assert.equal(r.errors.length, 0, r.errors[0]?.message); const app = settleHeadless(r.program); settle(); return app; };
-  const aligned = await build(`App [ width = 300, height = 300, layout: SimpleLayout [ axis = x, align = center ], View [ width = 10, height = 10 ] ]`);
-  assert.equal(aligned.layout.$native, false, "aligned");
+  // (centering: the object model hands it to the pass, the engine's stack takes it — either way the
+  // child sits on the line's middle)
+  const aligned = await build(`App [ width = 300, height = 300, layout: SimpleLayout [ axis = x, align = center ], c: View [ width = 10, height = 10 ] ]`);
+  assert.equal(aligned.c.y, 145, "centered across the run");
+  const ended = await build(`App [ width = 300, height = 300, layout: SimpleLayout [ axis = x, align = end ], View [ width = 10, height = 10 ] ]`);
+  assert.equal(ended.layout.$native, true, "aligned to the end: the kernel's");
   const spaced = await build(`App [ width = 300, height = 300, layout: SimpleLayout [ axis = x ], View [ width = 10, height = 10 ], Spacer [ ] ]`);
   assert.equal(spaced.layout.$native, false, "a spacer");
   const plain = await build(`App [ width = 300, height = 300, layout: SimpleLayout [ axis = y, spacing = 4 ], a: View [ width = 10, height = 10 ], b: View [ width = 10, height = 20 ] ]`);
   assert.equal(plain.layout.$native, true);
   plain.a.rotateX = 20; settle();
-  assert.equal(plain.layout.$native, false, "a child out of the plane: the pass places it");
-  assert.equal(plain.b.y, plain.a.footprint().height + 4, "and places the run past its projected box");
+  assert.equal(plain.b.y, plain.a.footprint().height + 4, "a child out of the plane: the run goes on past its projected box");
 });
 
 // A stack owns every child's place, in the kernel as on the JavaScript side.

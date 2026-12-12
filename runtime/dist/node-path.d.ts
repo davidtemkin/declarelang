@@ -1,4 +1,4 @@
-import { Node } from "./node.js";
+import type { Node } from "./node.js";
 /** An unnamed child's step: its place among the views beside it, or, for a
  *  member that is no view, `$` and its place among all the children. */
 export declare function indexStep(parent: Node, n: Node): string;

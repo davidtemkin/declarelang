@@ -10,8 +10,18 @@
 // noted when the app leaves the entry and landed when a traversal comes back to it; the table
 // lives in the page's sessionStorage (the shell keeps it), so a reload and Back still find it.
 
-import { observe, settle } from "../index.js";
-import { scrollPlaces, holdScrollPlaces, dropScrollPlaces, type Place } from "../scroll-places.js";
+import { observe, settle } from "../reactive.js";
+
+/** Where the reader was on each entry, kept and restored (the object model's scroll-places.ts);
+ *  a runtime without them passes none. */
+export type Place = unknown;
+export interface Places {
+  live(app: unknown): Place;
+  hold(app: unknown, p: Place, rootTo: (y: number) => number): void;
+  drop(app: unknown): void;
+}
+/** The program asked its next move to replace the entry, not add one (taken once). */
+export type NextVerb = () => "push" | "replace";
 
 export interface AddressSeed {
   /** The page's fragment, decoded, without the '#'. */
@@ -61,11 +71,18 @@ export function seedAddress(app: App, seed: AddressSeed): string {
 }
 
 /** After mount: the mirror outward per settle, and Back/Forward inward (`pop`). */
-export function wireAddress(app: App, initial: string, seed: AddressSeed, post: Post): { pop(state: unknown, fragment: string): void; userScrolled(): void; keep(): void } {
+export function wireAddress(app: App, initial: string, seed: AddressSeed, post: Post, places$: Places | null = null, nextVerb: NextVerb | null = null): { pop(state: unknown, fragment: string): void; userScrolled(): void; keep(): void } {
   let entryId = idOf(seed.state) ?? newId();
   // where the user was, per entry: here the root is the app's own scroll
   const places: Record<string, Place> = { ...(seed.places ?? {}) };
-  const live = (): Place => ({ s: app.scrollY, v: scrollPlaces(app as never) });
+  const live = (): Place => ({ s: app.scrollY, v: places$?.live(app) ?? null });
+  const dropPlaces = (): void => { places$?.drop(app); };
+  const verbNow = (): "push" | "replace" => {
+    if (nextVerb !== null) return nextVerb();
+    const v = app.$pendingHistoryVerb === "replace" ? "replace" : "push";
+    if (app.$pendingHistoryVerb !== undefined) app.$pendingHistoryVerb = "push";
+    return v;
+  };
   const note = (id: string, place: Place): void => {
     delete places[id];
     places[id] = place;                                   // newest last, so the cap drops the oldest
@@ -74,7 +91,7 @@ export function wireAddress(app: App, initial: string, seed: AddressSeed, post: 
     post({ t: "places", places });
   };
   const rootTo = (y: number): number => { app.scrollTo?.(y); return app.scrollY; };
-  const land = (id: string): void => { const p = places[id]; if (p) holdScrollPlaces(app as never, p, rootTo); };
+  const land = (id: string): void => { const p = places[id]; if (p && places$ !== null) places$.hold(app, p, rootTo); };
   // the app's first location or waypoint write of a settle is the moment it leaves the entry
   let departing: Place | null = null;
   app.$onDepart = () => { departing = live(); };
@@ -90,11 +107,10 @@ export function wireAddress(app: App, initial: string, seed: AddressSeed, post: 
   let traversing = false;
   observe(() => [app.location, app.waypoint], () => {
     if (traversing || (app.location === mirrored && app.waypoint === mirroredW)) return;
-    const verb = app.$pendingHistoryVerb === "replace" ? "replace" : "push";
-    if (app.$pendingHistoryVerb !== undefined) app.$pendingHistoryVerb = "push";
+    const verb = verbNow();
     if (app.waypoint.length > 64 * 1024)
       console.error("[Declare] waypoint exceeds 64KB — a waypoint is coordinates in the session, not the session's data; derive the data from it instead (guide: URLs, links and history)");
-    dropScrollPlaces(app as never);                    // the app moved on: no late landing
+    dropPlaces();                                      // the app moved on: no late landing
     if (verb === "push") { note(entryId, departing ?? live()); entryId = newId(); }
     departing = null;
     post({ t: "history", verb, state: entry(), frag: frag(app.location) });
@@ -108,7 +124,7 @@ export function wireAddress(app: App, initial: string, seed: AddressSeed, post: 
     // whatever followLink decides is squared to this entry by replace — a traversal never pushes.
     pop(state: unknown, fragment: string): void {
       note(entryId, live());
-      dropScrollPlaces(app as never);
+      dropPlaces();
       entryId = idOf(state) ?? newId();
       traversing = true;
       try {
@@ -124,7 +140,7 @@ export function wireAddress(app: App, initial: string, seed: AddressSeed, post: 
       if ((fragment || initial).indexOf("@") < 0) land(entryId);
     },
     // the user's own scroll drops a held landing and a held reveal
-    userScrolled(): void { dropScrollPlaces(app as never); app.$cancelReveal?.(); },
+    userScrolled(): void { dropPlaces(); app.$cancelReveal?.(); },
     // the page is going away: the place on this entry is kept
     keep(): void { note(entryId, live()); },
   };

@@ -1,0 +1,29 @@
+/*
+# A long note being typed into
+
+One multi-line field holding a few hundred wrapped lines, sized to its text (no height of
+its own), so every keystroke asks how many lines it now has. A count beside it reads the
+text too.
+*/
+
+script {
+    function seed(n: number): string {
+        const words = ["the", "quick", "brown", "fox", "jumps", "over", "a", "lazy", "dog", "while", "rain", "falls", "softly"]
+        const lines: string[] = []
+        for (let i = 0; i < n; i++) {
+            let s = ""
+            for (let j = 0; j < 18; j++) s += words[(i * 7 + j * 3) % words.length] + " "
+            lines.push(s.trim())
+            }
+        return lines.join("\n")
+        }
+    }
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    text: string = { seed(300) },
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    count: Text [ x = 8, text = { "" + app.text.length + " characters" } ],
+    note: TextInput [ x = 8, width = 520, multiline = true, wrap = true,
+        accessibilityLabel = "Note",
+        value <-> app.text ]
+    ]

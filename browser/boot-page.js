@@ -12,38 +12,16 @@
 // app has no artifacts to load, no worker file, no server to ask.
 //
 // Relative imports resolve against THIS module's URL (…/browser/) → subpath-portable.
-import { bootHost, tenantOf } from "./host-client.js";
+import { bootEngineHost, tenantOf } from "./host-client.js";
 import { loadCompiler, ensureLibrary, COMPILER_ABOARD } from "./compiler-client.js";
-import { provideTransport, provideAssetBase, mapUrl } from "../runtime/dist/host-api.js";
+import { provideTransport } from "../runtime/dist/data.js";
+import { provideAssetBase, mapUrl } from "../runtime/dist/asset-base.js";
 
 // ── Stage instrumentation (always on — performance.mark/measure is ~free) ────
-// Every boot stage lands on the PERFORMANCE TIMELINE as a `declare:<stage>`
-// measure (startTime is relative to navigation start, so overlapping stages —
-// the compiler load and the source fetch run in parallel — read as a real
-// waterfall in devtools or from a harness). `window.__declarePerf` carries the
-// summary: { stages, path, completed } and a `done` promise that resolves at
-// the first PAINTED frame after render — the number everything leads to.
-export const perfStage = (name) => {
-  const startMark = `declare:${name}:start`;
-  performance.mark(startMark);
-  return {
-    end() {
-      try { performance.measure(`declare:${name}`, startMark); } catch { /* timeline API absent */ }
-    },
-  };
-};
-export const perfDone = (() => {
-  let signal;
-  const done = new Promise((r) => { signal = r; });
-  window.__declarePerf = { done, completed: false };
-  return (path) => {
-    const stages = performance.getEntriesByType("measure")
-      .filter((m) => m.name.startsWith("declare:"))
-      .map((m) => ({ stage: m.name.slice(8), start: +m.startTime.toFixed(1), dur: +m.duration.toFixed(1) }));
-    Object.assign(window.__declarePerf, { stages, path, completed: true });
-    signal(window.__declarePerf);
-  };
-})();
+export { perfStage, perfDone } from "./boot-perf.js";
+export { errorPanel } from "./boot-panel.js";
+import { errorPanel } from "./boot-panel.js";
+import { perfStage, perfDone } from "./boot-perf.js";
 
 /**
  * @param cfg {{
@@ -95,7 +73,7 @@ export async function bootPage(cfg) {
   // keep the page as their origin. An island's `program` is a path relative to the
   // program that names it, like any address in a program: the page's own islands
   // resolve against the page program's directory, and an island inside an embedded
-  // app against THAT app's (`dir`, host-islands islandDirFor).
+  // app against THAT app's (`dir`).
   const islandBase = mainDir.href;                                // where an island's program is fetched from
   const liveCompile = async (src, name, dir = null) => {
     try {
@@ -127,21 +105,16 @@ export async function bootPage(cfg) {
     : async () => null;
 
   const sRender = perfStage("render");
+  // THE PROGRAM, ON THE ENGINE (runtime/src/engine; docs/system-design/engine.md), drawn by the DOM's
+  // own renderer or the canvas backend, with the engine's `__declare`.
   let app;
   try {
-    app = await bootHost({                                         // render first — nothing below delays first paint
-      program: cfg.program, backend: cfg.backend,
-      host: cfg.host,                                              // an explicit mount element — several apps per page, each in its own marked div
-      location: cfg.location,
-      provides: cfg.provides,                                      // the page as the topmost host: values the app reads with hostProvided("name", …)
-      onPost: cfg.onPost, onNavigate: cfg.onNavigate,              // …and its verbs: the app's postToHost, and its navigation
-      mainAssetBase: mainDir.href,                                 // per-app asset AND data base — N tenants, each its own program dir
-      pageWeight: cfg.pageWeight, sourceLines: cfg.sourceLines,
+    const canvas = cfg.backend === "CanvasBackend" || new URL(location.href).searchParams.get("render") === "canvas";
+    app = await bootEngineHost({ ...cfg, backend: canvas ? "CanvasBackend" : undefined, mainAssetBase: mainDir.href,
       seeds, islandBase, compile: liveCompile, prewarm: prewarmChild,
-      // a host with its own compile (the dev server) or the compiler bundle
-      // aboard can produce any program; a production build can produce none
-      canCompile: !!cfg.compile || COMPILER_ABOARD,
-    });
+      // a host with its own compile (the dev server) or the compiler bundle aboard can produce any
+      // program; a production build can produce none
+      canCompile: !!cfg.compile || COMPILER_ABOARD });
   } catch (e) {
     // A RUNTIME boot failure gets a banner, never a blank page with an empty
     // console — the one outcome a page must never produce (field report
@@ -163,22 +136,3 @@ export async function bootPage(cfg) {
   return tenantOf(app) ?? app;                                     // the page's handle on the app (host-client)
 }
 
-/** The last-resort error panel: needs no compiler, no program, nothing but the
- *  document. Shown once; a second failure never stacks a second panel. */
-let panelShown = false;
-export function errorPanel(msg) {
-  console.error("[Declare] " + msg);
-  if (panelShown) return;
-  panelShown = true;
-  const host = document.getElementById("host");
-  const p = document.createElement("div");
-  p.setAttribute("role", "alert");
-  p.style.cssText = "position:fixed;inset:0;margin:0;padding:24px;background:#1E1E20;color:#E8E8EA;overflow:auto;box-sizing:border-box;font:13px/1.55 ui-monospace,Menlo,monospace";
-  const h = document.createElement("div");
-  h.textContent = "Declare — compile error";
-  h.style.cssText = "font:600 15px/1.4 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#FF6B6B;margin:0 0 12px";
-  const m = document.createElement("div");
-  m.style.whiteSpace = "pre-wrap"; m.textContent = String(msg);
-  p.appendChild(h); p.appendChild(m);
-  (host || document.body).appendChild(p);
-}

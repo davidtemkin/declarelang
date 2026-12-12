@@ -1,4 +1,3 @@
-import { Node } from "./node.js";
 import type { AttrType } from "./value.js";
 import { type ShapeField } from "./data-schema.js";
 import { type DataShape } from "./shape-resolve.js";
@@ -15,12 +14,34 @@ export declare function trackedView(v: unknown): unknown;
  *  cells. A freshly computed object belongs to no dataset; a change to it is a
  *  new object, which its holder's own cell already announces. */
 export declare function inDataset(v: unknown): boolean;
+/** A tracked read of `container[key]`: the running rule subscribes to that key's region cell, as
+ *  a `{ }` reading through the tracked view does (the engine's `:field` reads, engine/data.ts). */
+export declare function readKey(container: object, key: string): unknown;
+export interface StoreHost {
+    /** The class the program declared it as (`DataSource`, `Events`). */
+    className(): string;
+    /** The name it was declared by (`events`), or null. */
+    name(): string | null;
+    /** Its handler for an event (`onLoad`), or undefined. */
+    handler(name: "onLoad" | "onError"): (() => unknown) | undefined;
+    /** Fetch as the program would: its own declared `fetch()` when it has one. */
+    fetch(): unknown;
+    /** Its program's App (a relative address resolves against that program's data base). */
+    root(): object;
+    /** Itself, as the program sees it (the tools name what its writes changed by it). */
+    node?(): object;
+}
 /** A Dataset holds embedded JSON (language §9: `events: Dataset { … }` — the
  *  `{ }` carries its JSON meaning there) and is the data half every source
  *  shares: the reactive `value` slot, region reads, and the mutation API.
  *  A Node, not a View — it sits in the tree (a named member, so bindings
  *  reach it by name) with no visual incarnation. */
-export declare class Dataset extends Node {
+export declare class Dataset {
+    /** The instance this store is the data of (its name, its handlers). */
+    readonly $host: StoreHost;
+    /** Its instance was discarded: a step queued for the settle's close is dropped. */
+    $gone: boolean;
+    constructor(host?: StoreHost);
     /** The data itself. Replacing it wholesale is one reactive write: every
      *  `:path` read tracks this slot too, so arrival/clear wakes them all. */
     value: unknown;

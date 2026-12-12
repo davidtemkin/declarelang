@@ -1,5 +1,9 @@
 /** For the refusal above: the concrete members an abstract base's would-be
  *  subclass should extend instead. */
+/** The built-in color attributes, by name: a name means one thing on every
+ *  class (a program cannot redeclare `fill` as a string). Pinned against the
+ *  schemas' color and fill attributes by test/color-strings.test.mjs. */
+export { BUILTIN_COLOR_ATTRS } from "./color-attrs.js";
 export declare const ABSTRACT_CONCRETE: Readonly<Record<string, string>>;
 /** The schemas NO runtime class implements — the abstract family bases. They
  *  are in SCHEMAS so the reference documents each once and its concrete

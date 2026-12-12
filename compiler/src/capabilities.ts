@@ -138,15 +138,18 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: "checker", title: "Runtime checker", describe: "the runtime checker (a program is checked when it is compiled)",
     modules: ["check"], when: [{ build: { debug: true } }], refusal: "checker" },
   { id: "bridge", title: "Introspection bridge", describe: "the __declare introspection bridge",
-    modules: ["inspect"], when: [{ build: { debug: true } }, { build: { inspector: true } }, { build: { bridge: true } }], refusal: "bridge",
+    // (the engine's bridge, and the tools' cores it shares with main's: engine/bridge.ts)
+    modules: ["inspect", "engine/bridge", "bridge-core", "evaluate-core", "boot-check-core", "wake-trace-core", "profile-core", "driven-clock"],
+    when: [{ build: { debug: true } }, { build: { inspector: true } }, { build: { bridge: true } }], refusal: "bridge",
     inert: { bridgeFor: "null", pickAt: "null", dependentsOf: "array", expandValue: "null", slotsOf: "array",
-      inspect: "null", find: "null", explain: "null", stats: "null", kindName: "empty-string", clock: "object" } },
+      inspect: "null", find: "null", explain: "null", stats: "null", kindName: "empty-string", clock: "object", BRIDGE_HELP: "object" } },
   { id: "inspector-service", title: "Inspector service", describe: "the Inspector's object-browser service",
-    modules: ["inspect-service"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
-    inert: { setInspectionTarget: "noop", provideEvalParser: "noop", inspectionTarget: "null", Inspect: { members: { ready: "false" } } } },
+    modules: ["inspect-service", "engine/inspect-service"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
+    inert: { setInspectionTarget: "noop", provideEvalParser: "noop", inspectionTarget: "null", Inspect: { members: { ready: "false" } }, EngineInspect: { members: { ready: "false" } } } },
   { id: "inspector-boot", title: "Inspector page wiring", describe: "the Inspector's page wiring",
-    modules: ["browser/inspector-boot"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
-    inert: { openInspector: "noop", provideInspectorProgram: "noop", closeInspector: "noop", originOfElement: "noop", wireInspector: "noop" } },
+    modules: ["browser/inspector-boot", "browser/inspector-boot-engine"], when: [{ build: { debug: true } }, { build: { inspector: true } }], refusal: "inspector",
+    inert: { openInspector: "noop", provideInspectorProgram: "noop", closeInspector: "noop", originOfElement: "noop", wireInspector: "noop",
+      openEngineInspector: "noop", closeEngineInspector: "noop", wireEngineInspector: "noop" } },
   { id: "datapath-scanner", title: "Datapath scanner", describe: "the datapath scanner (compile-time work a built program never repeats)",
     modules: ["datapath"], when: [{ build: { debug: true } }], hostsKeep: true, refusal: "unused",
     inert: { rewriteDatapaths: { wrap: "src" }, scanDatapaths: "array" } },
@@ -185,8 +188,8 @@ export const CAPABILITIES: readonly Capability[] = [
   // report, the checkpoints, nor the member. The counters it reads (the kernel's,
   // owners.ts, the renderers' and the data layer's) ship always. The body scope
   // holds the stand-in.
-  { id: "runtime-metrics", title: "Runtime metrics", describe: "RuntimeMetrics: how a running program is doing, its checkpoints and alerts", modules: ["runtime-metrics"], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["RuntimeMetrics"] }, { mentions: ["RuntimeMetrics", "eval"] }], inert: { RuntimeMetrics: { members: {} }, pageReport: "null" } },
+  { id: "runtime-metrics", title: "Runtime metrics", describe: "RuntimeMetrics: how a running program is doing, its checkpoints and alerts", modules: ["runtime-metrics", "runtime-metrics-core", "classes/runtime-metrics"], hostsKeep: true, refusal: "unused",
+    when: [{ classes: ["RuntimeMetrics"] }, { mentions: ["RuntimeMetrics", "eval"] }], inert: { RuntimeMetrics: { members: {} }, RuntimeMetricsService: { members: {} }, pageReport: "null" } },
   { id: "effects", title: "Effects", describe: "the filter, gradient and backdrop constructors", modules: ["effects"], hostsKeep: true, refusal: "unused",
     when: [{ mentions: [...EFFECT_GLOBALS, "eval"] }] },
   { id: "rich-dom", title: "Rich text on the DOM", describe: "rich text's DOM flow", modules: ["dom-rich"], hostsKeep: true, refusal: "unused",
@@ -197,8 +200,10 @@ export const CAPABILITIES: readonly Capability[] = [
     // the DOM lays rich text out itself; a clamped rich text needs the view path
     // there, and a clamp can arrive from data, so any rich text carries it
     when: [{ build: { render: "canvas" } }, { build: { render: "gpu" } }, { classes: RICH_TEXT }] },
-  { id: "rich-doc", title: "Rich text laid out by the DOM", describe: "rich text laid out by the DOM", modules: ["rich-doc"], hostsKeep: true, refusal: "unused",
-    when: [{ build: { render: "dom" } }] },
+  // (the document a rich text is: the DOM lays it out whole, and the engine builds it on every
+  // renderer — laid out as views where the renderer lays out no document, engine/rich-views.ts)
+  { id: "rich-doc", title: "Rich text's document", describe: "rich text as one document, which the DOM lays out", modules: ["rich-doc"], hostsKeep: true, refusal: "unused",
+    when: [{ build: { render: "dom" } }, { classes: RICH_TEXT }] },
   // Literal TEXT reaches the runtime only in rich text's inline-view tags,
   // read as the text arrives, and in a literal the compile could not ship as its
   // value (program-build.ts: none in the corpus). Everywhere else the program
@@ -217,8 +222,8 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: "schema-table", title: "Class schemas", describe: "the built-in class schemas, whole (a build ships the ones its program constructs)",
     modules: ["schema"], when: [], hostsKeep: true, refusal: "unused", subset: { export: "SCHEMAS", keys: "classes" } },
   { id: "size-report", title: "Size reports", describe: "the authoring reports of a size nothing decides: a child sized from a parent with no size to give, a container whose children all take their size from it",
-    modules: ["size-report"], when: [{ build: { debug: true } }], refusal: "unused",
-    inert: { noteNegativeSize: "noop", judgeNegativeSizes: "noop", judgeEmptyContainers: "array" } },
+    modules: ["size-report", "engine/negative-size"], when: [{ build: { debug: true } }], refusal: "unused",
+    inert: { noteNegativeSize: "noop", judgeNegativeSizes: "noop", judgeEmptyContainers: "array", noteNegative: "noop" } },
   // ── classes and constructs the core recognises but need not carry ─────────
   // (data — Dataset, cursors, region cells and the path selectors — ships in
   // every build: a datapath can arrive as a view's member, from createView's
@@ -235,23 +240,25 @@ export const CAPABILITIES: readonly Capability[] = [
   // of the tree or a class body, which the compile sees whole (rich text cannot
   // make one: a path written as text is refused). Present at all, with any value,
   // is the signal: `virtualize = false` still hands replication the windowing.
-  { id: "virtualize", title: "Virtualized lists", describe: "virtualize: windowing a long replication", modules: ["virtualize"], requires: ["replication"],
+  { id: "virtualize", title: "Virtualized lists", describe: "virtualize: windowing a long replication",
+    // (the engine's window, and the ledger both runtimes' windows measure by)
+    modules: ["virtualize", "engine/window", "window-ledger"], requires: ["replication"],
+    inert: { DEFAULT_UNIT: "zero", POOL_SCREENS: "zero", POOL_QUIET: "zero", LOOKAHEAD_PER_PASS: "zero", JUMP_QUIET: "zero", HAS_FRAMES: "false", EXTENT_CAP: "zero", ExtentLedger: "class" },
     hostsKeep: true, refusal: "unused", when: [{ slots: ["virtualize"] }] },
   { id: "class-for", title: "classFor", describe: "classFor: a class per record in replication", modules: ["class-for"], requires: ["replication"],
     hostsKeep: true, refusal: "unused", when: [{ slots: ["classFor"] }] },
   { id: "state", title: "State", describe: "State: a named set of overrides", modules: ["state"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["State"] }] },
-  { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link, and the page's island mounting",
-    modules: ["island", "browser/host-islands"], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["DOMIsland", "AppIsland"] }],
-    inert: { wireIslands: { returns: { members: { renderChild: "noop", retry: "noop", discover: "noop", dispose: "noop" } } } } },
+  { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link",
+    modules: ["island"], hostsKeep: true, refusal: "unused",
+    when: [{ classes: ["DOMIsland", "AppIsland"] }] },
   // motion: a Spring follows physics; the timed run, its curves, groups and the
   // tweening layout come only with the classes that use them (`easing` is an
   // Animator's and an AnimatorGroup's attribute, so the class carries the curves)
   { id: "animator", title: "Animator", describe: "Animator: the motion family's shared base", modules: ["animator"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["Animator"] }] },
-  { id: "spring", title: "Spring", describe: "Spring: physics toward a reactive target", modules: ["spring"], requires: ["animator"],
-    hostsKeep: true, refusal: "unused", when: [{ classes: ["Spring"] }], inert: { arriveSubtree: "noop" } },
+  { id: "spring", title: "Spring", describe: "Spring: physics toward a reactive target", modules: ["spring", "classes/spring"], requires: ["animator"],
+    hostsKeep: true, refusal: "unused", when: [{ classes: ["Spring"] }], inert: { arriveSubtree: "noop", Spring: { members: {} } } },
   { id: "tween", title: "Tweens", describe: "an Animator's timed run", modules: ["tween"], requires: ["animator", "easing"], hostsKeep: true, refusal: "unused",
     when: [{ ownClasses: ["Animator"] }, { classes: ["AnimatorGroup", "TweenLayout"] }] },
   { id: "easing", title: "Easing", describe: "the easing curves an Animator follows", modules: ["easing"], hostsKeep: true, refusal: "unused",

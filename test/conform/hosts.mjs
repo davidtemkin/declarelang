@@ -80,7 +80,8 @@ export async function openHosts({ renders = requestedRenders(), suite = "hosts" 
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text().slice(0, 300)); });
     const sep = url.includes("?") ? "&" : "?";
-    await page.goto(`${url}${sep}render=${render}`, { waitUntil: "networkidle2", timeout: 60000 });
+    // (DECLARE_ENGINE=1: the program on the engine — browser/boot-page.js)
+    await page.goto(`${url}${sep}render=${render}${process.env.DECLARE_ENGINE === "1" ? "&engine=1" : ""}`, { waitUntil: "networkidle2", timeout: 60000 });
     if (!wait) { /* the caller waits */ }
     else if (render === "gpu") await page.waitForFunction(() => globalThis.__declareGpu?.ready === true, { timeout: 30000 });
     else await page.waitForFunction(() => globalThis.__declare !== undefined, { timeout: 30000 });

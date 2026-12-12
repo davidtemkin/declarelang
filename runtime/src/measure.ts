@@ -89,7 +89,39 @@ export interface TextStyle {
 // browser-only, attach-time activity.
 let measureCtx: CanvasRenderingContext2D | null = null;
 function measurer(): CanvasRenderingContext2D {
-  return (measureCtx ??= document.createElement("canvas").getContext("2d")!);
+  return (measureCtx ??= typeof document !== "undefined" ? document.createElement("canvas").getContext("2d")! : (APPROX = approximate()));
+}
+/** Where there is no document and nothing was provided (a headless run that never asked for real
+ *  text): an approximation, as the headless tools' — 0.6 em an advance, the face's ascent 0.8 em
+ *  and descent 0.2 em — so a rule that measures answers rather than throws. */
+let APPROX: CanvasRenderingContext2D | null = null;
+/** Is there a real measurer — a page's, or one provided — and not the approximation? (A drawing's
+ *  text extent falls back to its anchor without one, as it did before the approximation.) */
+export function measuresForReal(): boolean {
+  return typeof document !== "undefined" || (measureCtx !== null && measureCtx !== APPROX);
+}
+function approximate(): CanvasRenderingContext2D {
+  let size = 16;
+  const ctx = {
+    set font(f: string) { const m = /(\d+(?:\.\d+)?)px/.exec(f); size = m !== null ? Number(m[1]) : 16; },
+    get font() { return `${size}px sans-serif`; },
+    letterSpacing: "0px",
+    measureText(text: string) {
+      const w = [...text].length * size * 0.6;
+      return { width: w, actualBoundingBoxAscent: size * 0.72, actualBoundingBoxDescent: size * 0.2, fontBoundingBoxAscent: size * 0.8, fontBoundingBoxDescent: size * 0.2,
+        actualBoundingBoxLeft: 0, actualBoundingBoxRight: w } as TextMetrics;
+    },
+  };
+  return ctx as unknown as CanvasRenderingContext2D;
+}
+/** The measurer's font and tracking as last set: a canvas parses a font each time one is assigned,
+ *  so an unchanged one is not assigned again. (Reset when a measurer is provided.) */
+let lastFont = "", lastSpacing = 0;
+function measureIn(font: string, letterSpacing: number): CanvasRenderingContext2D {
+  const m = measurer();
+  if (font !== lastFont) { m.font = font; lastFont = font; }
+  if (letterSpacing !== lastSpacing) { (m as unknown as { letterSpacing: string }).letterSpacing = `${letterSpacing}px`; lastSpacing = letterSpacing; }
+  return m;
 }
 
 // ── THE MEASURE MEMO ─────────────────────────────────────────────────────────
@@ -143,6 +175,7 @@ function memoFresh(): void {
   measureMemoStats.clears++;
   memoGen = g; memoSeen = memoEpoch;
   BUCKETS.clear(); memoEntries = 0;
+  lastFont = "";   // (a face that landed may change what the same font names)
 }
 /** Measure live, bypassing the memo (tests; the A/B switch). */
 const NO_MEMO = typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && (globalThis as { __declareNoMeasureMemo?: boolean }).__declareNoMeasureMemo === true;
@@ -155,6 +188,7 @@ const NO_MEMO = typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV
  *  lazily-created off-screen context above measures as always. */
 export function provideMeasurer(ctx: CanvasRenderingContext2D): void {
   measureCtx = ctx;
+  lastFont = ""; lastSpacing = 0;
   memoEpoch++;   // a different measurer measures differently
 }
 
@@ -225,12 +259,7 @@ export function textWidth(text: string, font: string, letterSpacing = 0): number
 // and measureMs): they run only on a memo miss, so a hit pays nothing for it.
 function textWidthLive(text: string, font: string, letterSpacing: number): number {
   const t0 = metricNow(); counts.measures++;
-  const m = measurer();
-  m.font = font;
-  const ls = m as unknown as { letterSpacing: string };
-  ls.letterSpacing = `${letterSpacing}px`;
-  const w = m.measureText(text).width;
-  ls.letterSpacing = "0px"; // the measurer is shared — leave it neutral
+  const w = measureIn(font, letterSpacing).measureText(text).width;
   counts.measureMs += metricNow() - t0;
   return w;
 }
@@ -253,9 +282,7 @@ export function fontMetrics(font: string): { ascent: number; descent: number } {
 }
 function fontMetricsLive(font: string): { ascent: number; descent: number } {
   const t0 = metricNow(); counts.measures++;
-  const m = measurer();
-  m.font = font;
-  const t = m.measureText("");
+  const t = measureIn(font, 0).measureText("");
   counts.measureMs += metricNow() - t0;
   return { ascent: t.fontBoundingBoxAscent, descent: t.fontBoundingBoxDescent };
 }
@@ -279,8 +306,7 @@ function probe(which: string, font: string, live: (font: string) => number): num
   return v;
 }
 function capHeightLive(font: string): number {
-  const m = measurer();
-  m.font = font;
+  const m = measureIn(font, 0);
   const t = m.measureText("H") as TextMetrics & { actualBoundingBoxAscent?: number };
   if (typeof t.actualBoundingBoxAscent === "number" && t.actualBoundingBoxAscent > 0) return t.actualBoundingBoxAscent;
   const size = /(\d+(?:\.\d+)?)px/.exec(font);
@@ -297,8 +323,7 @@ export function xHeight(font: string): number {
   return probe("x", font, xHeightLive);
 }
 function xHeightLive(font: string): number {
-  const m = measurer();
-  m.font = font;
+  const m = measureIn(font, 0);
   const t = m.measureText("x") as TextMetrics & { actualBoundingBoxAscent?: number };
   if (typeof t.actualBoundingBoxAscent === "number" && t.actualBoundingBoxAscent > 0) return t.actualBoundingBoxAscent;
   const size = /(\d+(?:\.\d+)?)px/.exec(font);
@@ -460,8 +485,7 @@ export function breakUnits(word: string): string[] {
 
 function wrapBy(text: string, font: string, width: number, letterSpacing: number, rule: WrapRule): string[] {
   if (width <= 0) return text.split("\n");
-  const m = measurer();
-  m.font = font;
+  const m = measureIn(font, 0);
   const ls = m as unknown as { letterSpacing: string };
   ls.letterSpacing = `${letterSpacing}px`;
   const out: string[] = [];

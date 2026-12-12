@@ -16,22 +16,20 @@ import { compileProgram } from "../compiler/dist/declarec.js";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = tempDir("declare-layout-facts-");
 
-// Every named view's box as [x, y, width, height], by path.
+// Every named view's box as [x, y, width, height], by path — from the bridge's own tree (inspect:
+// each node's name, and its box), as any runtime answers it.
 writeFileSync(join(DIR, "probe.mjs"), `export default async ({ drive }) => {
   const out = await drive.page.evaluate(() => {
-    const D = window.__declare, rows = {};
+    const rows = {};
     const walk = (n, path) => {
       for (const c of n.children ?? []) {
-        if (typeof c.width !== "number") continue;
-        let name = null;
-        for (const h of [n, c.classroot]) { if (!h) continue; for (const k of Object.keys(h)) { if (k.startsWith("$") || k === "parent" || k === "children" || k === "classroot") continue; if (h[k] === c) { name = k; break; } } if (name) break; }
-        if (!name) continue;
-        const p = path + "." + name;
+        if (c.name === null || c.name === undefined) continue;
+        const p = path + "." + c.name;
         rows[p] = [c.x, c.y, c.width, c.height].map((v) => Math.round(v));
         walk(c, p);
       }
     };
-    walk(D.find("app"), "app");
+    walk(window.__declare.inspect("app"), "app");
     return rows;
   });
   console.log("GEOM " + JSON.stringify(out));

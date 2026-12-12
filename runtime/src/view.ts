@@ -106,6 +106,7 @@ import { rowPlace, standOnPlace, type Cursor } from "./data.js";
 import { noteOverlay } from "./outside.js";
 import { DeferredSurface, isDeferred } from "./deferred-surface.js";
 import { declareName } from "./declare-name.js";
+import { currentStartingHost, currentHostProvides } from "./starting-host.js";
 
 /** What a layout strategy is to the View — the whole protocol: begin
  *  arranging this view (get back the undo), and re-arrange when the CHILDREN
@@ -251,19 +252,8 @@ export function clearRetiredTree(v: View): void {
   for (const c of v.children) if (c instanceof View) clearRetiredTree(c);
 }
 /** The values an App constructed during one build starts with (build's
- *  `provides`): set around that instantiate by withHostProvides. */
-let SEED_PROVIDES: Record<string, unknown> | null = null;
-
-/** Run `fn` (a build) with `values` as the host values its root App starts
- *  with. What makes a hosted program's first evaluation see what its host
- *  provides — a DataSource url or anything else evaluated at instantiate
- *  runs before any link could deliver them. */
-export function withHostProvides<T>(values: Readonly<Record<string, unknown>> | undefined, fn: () => T): T {
-  if (values === undefined) return fn();
-  const prev = SEED_PROVIDES;
-  SEED_PROVIDES = { ...values };
-  try { return fn(); } finally { SEED_PROVIDES = prev; }
-}
+ *  `provides`): set around that instantiate by withHostProvides (starting-host.ts). */
+export { withHostProvides } from "./starting-host.js";
 
 export function fireRetireTree(v: View): void {
   if (RETIRED.has(v)) return;
@@ -2874,12 +2864,7 @@ const NO_SETTINGS: AccessibilitySettings = Object.freeze({ reduceMotion: false, 
  *  fetch or an ad sized by width is right the first time rather than worked out
  *  for a zero-width screen and redone. The runtime's own feed (wireEnvironment)
  *  takes over at mount. */
-let startingHost: { width: number; height: number } | null = null;
-export function withStartingHost<T>(size: { width: number; height: number } | null, build: () => T): T {
-  const was = startingHost;
-  startingHost = size;
-  try { return build(); } finally { startingHost = was; }
-}
+export { withStartingHost } from "./starting-host.js";
 
 export class App extends View {
   /** The view that holds keyboard focus in this program, or null. */
@@ -2890,6 +2875,7 @@ export class App extends View {
   get tooltipRequest(): unknown { return readTooltipRequest(this); }
   constructor() {
     super();
+    const startingHost = currentStartingHost();
     if (startingHost !== null && startingHost.width > 0) {
       this.hostWidth = startingHost.width;
       this.hostHeight = startingHost.height;
@@ -3315,7 +3301,7 @@ export class App extends View {
    *  Seeded from build's `provides` when there are any, so the app's very
    *  first evaluation — at instantiate, before any settle or link — reads them.
    *  Null in a build without host values (boundary.ts): no read could reach them. */
-  readonly $hostValues: BoundaryValues | null = hostValuesFor(SEED_PROVIDES);
+  readonly $hostValues: BoundaryValues | null = hostValuesFor(currentHostProvides());
 
   /** The HOST's write: make `value` available to this app under `name` — what
    *  an `app.hostProvided("name", …)` read in the program returns. Called by the
@@ -3537,7 +3523,7 @@ initInteraction((n): n is InteractionView => n instanceof View);
 // tells the hit walk its reach is stale (interaction.ts markGeometry)
 afterPush(View, ["x", "y", "width", "height", "visible", "padding", "$insetX", "$insetY",
   "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY", "pivotX", "pivotY", "rotateX", "rotateY", "translateZ",
-  "scrollX", "scrollY", "scrolls", "clip", "ignoreClip", "ignoreScroll", "paintsIn"], () => markGeometry());
+  "scrollX", "scrollY", "scrolls", "clip", "ignoreClip", "ignoreScroll", "paintsIn", "pointerEvents", "link", "tooltipLabel"], () => markGeometry());
 
 defineAttributes(App, {
   // An App SCROLLS BY DEFAULT, and its scroller is the page (ruled

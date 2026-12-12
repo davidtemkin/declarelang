@@ -136,8 +136,11 @@ const CLASSIFIED = {
   "view→size-report": "build (debug); inert",
   "boot-check→size-report": "build (debug); inert: the stand-in judges nothing and returns no findings",
   "boot→bridge": "build; inert", "expr→datapath-scanner": "build (debug, hosting); inert",
-  "services→inspector-service": "build; the Inspect façade answers ready() false",
-  "semantics→replication": "inert, proven: only a Replicator writes the blocks table",
+  // (the object model's tools over the shared cores: imported by inspect.js and inspect-service.js
+  // alone, which are the bridge's and the Inspector's — reached only under those signals)
+  "boot-check→bridge": "build (debug, inspector, bridge): only the bridge imports it",
+  "profile→bridge": "build (debug, inspector, bridge): only the bridge and the Inspector import it",
+  "wake-trace→bridge": "build (debug, inspector, bridge): only the bridge and the Inspector import it",
 };
 await test("every import from core into a slimmable module is classified", () => {
   const RT = resolve(HERE, "../runtime/dist");

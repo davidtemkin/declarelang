@@ -193,6 +193,9 @@ FN(js_live)         { kernel_live(K, (uint32_t *)P(1)); return JSValueMakeUndefi
 FN(js_unit_bytes)   { kernel_unit_bytes((uint32_t *)P(0)); return JSValueMakeUndefined(ctx); }
 FN(js_extent_rewire){ return N(kernel_extent_rewire(K, U(1), (const uint32_t *)P(2), U(3))); }
 FN(js_layout_add)   { return N(kernel_layout_add(K, U(1), (const uint32_t *)P(2), U(3))); }
+FN(js_layout_rewire){ return N(kernel_layout_rewire(K, U(1), (const uint32_t *)P(2), U(3))); }
+FN(js_dirty_list)   { return PTR(kernel_dirty_list(K)); }
+FN(js_kdirty_list)  { return PTR(kernel_kdirty_list(K)); }
 FN(js_add_code)     { return N(kernel_add_code(K, (const uint32_t *)P(1), U(2))); }
 FN(js_add_const)    { return N(kernel_add_const(K, A(1))); }
 FN(js_kdirty)       { return N(kernel_kdirty(K, (uint32_t *)P(1), U(2))); }
@@ -237,7 +240,7 @@ void declare_kernel_install(JSGlobalContextRef ctx) {
   def(ctx, o, "kernel_cell_dyn_ptr", js_cell_dyn_ptr); def(ctx, o, "kernel_static_cells", js_static_cells);
   def(ctx, o, "kernel_view_layout", js_view_layout); def(ctx, o, "kernel_view_dpr_cell", js_view_dpr_cell); def(ctx, o, "kernel_view_add", js_view_add);
   def(ctx, o, "kernel_view_parent", js_view_parent); def(ctx, o, "kernel_view_remove", js_view_remove); def(ctx, o, "kernel_vis_add", js_vis_add);
-  def(ctx, o, "kernel_vis_rewire", js_vis_rewire); def(ctx, o, "kernel_extent_add", js_extent_add); def(ctx, o, "kernel_extent_rewire", js_extent_rewire); def(ctx, o, "kernel_layout_add", js_layout_add);
+  def(ctx, o, "kernel_vis_rewire", js_vis_rewire); def(ctx, o, "kernel_extent_add", js_extent_add); def(ctx, o, "kernel_extent_rewire", js_extent_rewire); def(ctx, o, "kernel_layout_add", js_layout_add); def(ctx, o, "kernel_layout_rewire", js_layout_rewire); def(ctx, o, "kernel_dirty_list", js_dirty_list); def(ctx, o, "kernel_kdirty_list", js_kdirty_list);
   def(ctx, o, "kernel_add_code", js_add_code); def(ctx, o, "kernel_add_const", js_add_const); def(ctx, o, "kernel_kdirty", js_kdirty);
   def(ctx, o, "kernel_add_rule", js_add_rule); def(ctx, o, "kernel_grow", js_grow); def(ctx, o, "kernel_usage", js_usage);
   def(ctx, o, "kernel_live", js_live); def(ctx, o, "kernel_unit_bytes", js_unit_bytes);

@@ -33,6 +33,8 @@ import { test, summarize } from "./harness.mjs";
 import { launchChrome } from "../tools/internal/chrome.mjs";
 import { settled } from "./settle.mjs";
 
+const ENGINE_Q = "";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function findChrome() {
@@ -89,7 +91,7 @@ async function boot(app) {
   // what the program SAYS — a runtime warning is a defect; the browser's own
   // resource reports ("Failed to load resource") are network events, not this
   page.on("console", (m) => { if ((m.type() === "warning" || m.type() === "error") && !m.text().startsWith("Failed to load resource")) errors.push(m.type().toUpperCase() + " " + m.text().slice(0, 200)); });
-  await page.goto(`${BASE}/apps/${app}/`, { waitUntil: "load" });
+  await page.goto(`${BASE}/apps/${app}/${ENGINE_Q}`, { waitUntil: "load" });
   // the in-browser path is fetch + compile + instantiate: wait until it has
   // mounted the app or put up the compile-error panel, then for rest
   await page.waitForFunction(() => globalThis.__app != null || document.querySelector('[role="alert"]') !== null, { timeout: 30000 });
@@ -98,7 +100,9 @@ async function boot(app) {
     const panel = document.querySelector('[role="alert"]');
     return {
       error: panel === null ? null : panel.innerText.replace(/\s+/g, " ").trim(),
-      nodes: document.querySelectorAll("*").length,
+      // (the program's views, as either runtime holds them: a renderer that makes elements only for
+      // what is shown — the engine's — renders the same page with far fewer)
+      nodes: (() => { let n = 0; const walk = (v) => { n++; for (const c of v?.children ?? []) walk(c); }; walk(globalThis.__app); return n; })(),
     };
   });
   await page.close();
@@ -128,7 +132,7 @@ await test("an app with no includes is unaffected: calendar", async () => {
 // (tools/internal/prewarm.mjs); without it the Viewer's Sizes tab says "No sizes".
 await test("a prewarmed program's ?sizes is answered on a static host", async () => {
   const page = await browser.newPage();
-  await page.goto(`${BASE}/apps/calendar/`, { waitUntil: "load" });
+  await page.goto(`${BASE}/apps/calendar/${ENGINE_Q}`, { waitUntil: "load" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, { timeout: 30000 });
   const r = await page.evaluate(async () => {
     const res = await fetch("/apps/calendar/calendar.declare?sizes");

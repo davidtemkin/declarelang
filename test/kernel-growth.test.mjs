@@ -40,7 +40,8 @@ app.discard();
 
 function boot(file, caps, kernel) {
   const env = { ...process.env, ...(kernel === "js" ? { DECLARE_KERNEL: "js" } : {}) };
-  const raw = execFileSync(process.execPath, ["--input-type=module", "-e", CHILD, ROOT, file, caps], { env, encoding: "utf8", maxBuffer: 64 << 20 });
+  // (the parent's own flags — the runtime it was asked to run on, test/engine-hooks.mjs — go with it)
+  const raw = execFileSync(process.execPath, [...process.execArgv, "--input-type=module", "-e", CHILD, ROOT, file, caps], { env, encoding: "utf8", maxBuffer: 64 << 20 });
   return JSON.parse(raw.trim().split("\n").pop());
 }
 

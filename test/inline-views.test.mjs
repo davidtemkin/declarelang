@@ -62,12 +62,17 @@ async function boot(src, { views = true } = {}) {
   return app;
 }
 
-/** Every flow under a rich text, in tree order. */
-const flowsOf = (rt) => rt.children.filter((c) => c.constructor.name === "TextFlow");
+/** Every flow under a rich text, in tree order. (A runtime that lays the document out as the rich
+ *  text's own views — the engine's — is one flow: the rich text, its first line's baseline its own.) */
+const flowsOf = (rt) => {
+  const flows = rt.children.filter((c) => c.constructor.name === "TextFlow");
+  return flows.length > 0 || typeof rt.$inlineSlots !== "function" ? flows : [{ children: rt.children, firstBaseline: rt.baseline }];
+};
 /** The rich text's inline views (its children that are not flows/blocks). */
 const chipsOf = (rt, cls) => rt.children.filter((c) => c.constructor.name === cls);
 /** The published geometry fact, merged across this rich text's flows. */
 function factOf(rt) {
+  if (typeof rt.$inlineSlots === "function") return rt.$inlineSlots();
   const out = {};
   const walk = (v) => {
     if (v.constructor.name === "TextFlow") Object.assign(out, v.slots());
@@ -223,7 +228,7 @@ await test("a read-only slot is refused through the policy — never thrown from
       ]`;
   const { value: app, said } = await withDiagnostics(() => boot(src("strip")));
   assert.equal(chipsOf(app.m, "Ro").length, 1, "the view is still built — the rest of the tag stands");
-  assert.equal(app.m.children.filter((c) => c.constructor.name === "TextFlow").length >= 1, true, "and the prose rendered");
+  assert.equal(flowsOf(app.m).length >= 1, true, "and the prose rendered");
   assert.ok(said.some((m) => /hovered.*is read-only/.test(m)), said.join(" | "));
   await assert.rejects(() => boot(src(error_())), /hovered.*is read-only/);
   // …and a slot the class itself declares `readonly`.
@@ -690,7 +695,9 @@ if (!CHROME) {
         };
         const ph0 = phs[0];
         const lineBaseline = baselineIn(ph0.parentElement, ph0);
-        const label = chips[0]?.querySelector("span");
+        // (the element holding the label's text: a span inside it, or — a renderer that writes a Text's
+        // words straight into its element — the label itself)
+        const label = chips[0]?.querySelector("span") ?? chips[0];
         // The rich text's own element, and which of its children each branch is:
         // the flows must come FIRST and the inline views after, so a view paints
         // on top of the line it sits in — under it, the flow's selectable box

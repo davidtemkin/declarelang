@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 /** One node of the semantic tree. Absent fields are absent facts. */
 export interface SemNode {
     /** The view's id, or -1 for a node the runtime made from a rich document. */

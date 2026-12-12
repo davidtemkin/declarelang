@@ -38,6 +38,8 @@ import { test, summarize } from "./harness.mjs";
 import { launchChrome } from "../tools/internal/chrome.mjs";
 import { settled } from "./settle.mjs";
 
+const ENGINE_Q = "";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const THIS_TREE = path.resolve(HERE, "..");
 const MAIN_TREE = process.env.MAIN_TREE ?? path.resolve(THIS_TREE, "../Declare");
@@ -155,7 +157,7 @@ async function runScenario(browser, base, sc) {
   await page.setViewport({ width: 1400, height: 950 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 140)));
-  await page.goto(base + sc.app, { waitUntil: "networkidle2", timeout: 90000 });
+  await page.goto(base + sc.app + ENGINE_Q, { waitUntil: "networkidle2", timeout: 90000 });
   await page.waitForFunction("window.__app != null", { timeout: 60000 });
   // the app is mounted; wait until its first windows exist rather than guessing
   await page.waitForFunction("(globalThis.__app.wm?.windows?.() ?? []).length > 0", { timeout: 60000 }).catch(() => {});

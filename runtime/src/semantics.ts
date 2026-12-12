@@ -12,12 +12,11 @@
 // and an author's Waveform reads exactly as the library's Slider does. The
 // runtime's own leaves (Text, rich text, TextInput, Image) are what they are.
 
-import { View } from "./view.js";
-import { readRowIndex, isReplica } from "./view.js";
-import { blocksOf } from "./replicate.js";
+import type { View } from "./view.js";
+import { isView, readRowIndex, isReplica, recordsListed } from "./view-facts.js";
 import { rootFrameBox, paintedAbove, type InteractionView } from "./interaction.js";
 import { untracked } from "./reactive.js";
-import { providedRead } from "./attributes.js";
+import { providedRead } from "./view-facts.js";
 import type { Block, Inline, ReadOptions } from "./md.js";
 
 // What the tree needs of a rich document, from the runtime's own class: its
@@ -98,7 +97,7 @@ function topModal(root: View): View | null {
   const visit = (v: View): void => {
     if (!v.visible) return;
     if (v !== root && v.focusScope === "modal") found = v;
-    for (const c of v.children) if (c instanceof View) visit(c);
+    for (const c of v.children) if (isView(c)) visit(c);
   };
   visit(root);
   return found;
@@ -144,12 +143,12 @@ const PRESENTATIONAL = new Set(["button", "toggle", "checkbox", "switch", "radio
  *  the view's own children are placed: a `tabOrder()` naming a view elsewhere
  *  moves Tab there, not what is read. */
 export function readingOrder(v: View): View[] {
-  const own = v.children.filter((c): c is View => c instanceof View);
+  const own = v.children.filter((c): c is View => isView(c));
   const fn = (v as unknown as { tabOrder?: () => unknown }).tabOrder;
   if (typeof fn !== "function") return own;
   const listed = fn.call(v);
   if (!Array.isArray(listed)) return own;
-  const first = listed.filter((c): c is View => c instanceof View && c.parent === v);
+  const first = listed.filter((c): c is View => isView(c) && c.parent === v);
   return first.length === 0 ? own : [...new Set([...first, ...own])];
 }
 
@@ -168,7 +167,7 @@ function walk(v: View, out: SemNode[]): void {
     for (const b of documentOf(v)) blockNodes(b, out);
     // inline views the document placed in its lines read after it (a known
     // defect of reading order: text-selection.md)
-    for (const c of v.children) if (c instanceof View && !isFlowView(v, c)) walk(c, out);
+    for (const c of v.children) if (isView(c) && !isFlowView(v, c)) walk(c, out);
     return;
   }
   const role = roleOf(v);
@@ -265,10 +264,9 @@ function nodeFor(v: View, role: string): SemNode {
  *  is not more rows. Null when nothing under it replicates. */
 export function rowsUnder(v: View): number | null {
   let n: number | null = null;
-  const blocks = blocksOf(v);
-  if (blocks.length > 0) n = blocks.reduce((k, b) => k + b.logicalCount(), 0);
+  n = recordsListed(v);
   for (const c of v.children) {
-    if (!(c instanceof View) || roleOf(c) !== "none" || isText(c) || isReplica(c)) continue;
+    if (!(isView(c)) || roleOf(c) !== "none" || isText(c) || isReplica(c)) continue;
     const m = rowsUnder(c);
     if (m !== null) n = (n ?? 0) + m;
   }
@@ -306,7 +304,7 @@ export function contentOf(v: View): { words: string; marks: string } {
     // a field inside says what it holds, not what it is called (as a browser names a cell holding one)
     if (x !== v) { const r = roleOf(x); if (r === "textField" || r === "searchBox") { const t = (x as unknown as Any).concealed === true ? "" : String((x as unknown as Any).text ?? "").trim(); if (t !== "") words.push(t); return; } }
     if (x !== v && x.accessibilityLabel !== "") { (x.accessibilityRole === "none" && x.children.length === 0 ? marks : words).push(x.accessibilityLabel); return; }
-    for (const c of x.children) if (c instanceof View) visit(c);
+    for (const c of x.children) if (isView(c)) visit(c);
   };
   visit(v);
   return { words: words.filter((p) => p !== "").join(" "), marks: marks.join(" ") };

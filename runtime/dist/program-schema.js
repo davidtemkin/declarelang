@@ -15,14 +15,13 @@
 // Everything here leans only on the schemas (schema.ts), the value vocabulary
 // (value.ts), and the expression validator (expr.ts).
 import { DeclareError, diag, insetOrRadiusMessage } from "./errors.js";
-import { SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema } from "./schema.js";
+import { BUILTIN_COLOR_ATTRS, SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema } from "./schema.js";
 import { fontObjectHint } from "./font-value.js";
 import { coerce, coerceToken, declaredType, describeLiteral, noteLiteral, nullablePrimitive, parseLiteralUnion, DECLARED_TYPE_NAMES } from "./value.js";
 export { coerceToken };
 /** The default (no schemas declared) — one shared frozen set. */
 const EMPTY_SHAPES = new Set();
 import { validateExpr } from "./expr.js";
-import { BUILTIN_COLOR_ATTRS } from "./attributes.js";
 /** The text face a container provides by declaring it (schema.ts FACE_ATTRS). */
 const PROVIDED_FACE = ["textColor", "fontSize", "fontFamily", "fontWeight", "letterSpacing"];
 /** The reserved words of language §3 — never legal as member or parameter names.

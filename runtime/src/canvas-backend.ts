@@ -27,8 +27,6 @@
 // the rest — arrived with the compositing arc (2026-08: `invertPoint` below,
 // so the hit walk tells the truth about a turned or scaled surface).
 
-import type { App, View } from "./view.js";
-import { feedPointer as feedComposed } from "./feed-pointer.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
@@ -397,10 +395,6 @@ type Glide = { duration?: number; easing?: string };
 interface Tween { axis: "x" | "y"; from: number; to: number; start: number; duration: number; curve: Motion }
 interface TouchSession { s: CanvasSurface; physics: ScrollPhysics; started: boolean; x0: number; y0: number; last: number }
 
-/** The pointer for a program composed into an island (feed-pointer.ts). Declared here, not
- *  re-exported, so a DOM build's stand-in for this module stands in for it too, as one module;
- *  render=gpu's worker imports feed-pointer.ts itself. */
-export function feedPointer(app: App, island: View): () => void { return feedComposed(app, island); }
 
 /** The overlay scrollbar, the fallback for a pane the browser does not scroll (render=gpu's
  *  scroll.rs keeps the same numbers). Under a mouse, the Mac's (as Chromium's cocoa_scroll_bar

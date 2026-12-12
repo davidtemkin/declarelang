@@ -1,0 +1,347 @@
+// engine/build — instances made from templates, and discarded.
+//
+// BUILDING an instance of template `t` under `parent`:
+//   1. a handle and a block (values.ts takeBlock), the block filled from the template's `init`;
+//   2. its record, where its template names one (`datapath`);
+//   3. its members and children, every source's in order; a named one registered in its scope
+//      (`named[classroot]`: a class body's in the instance's, a use site's in the enclosing one);
+//      a replicated child handed to the replicator (replicate.ts);
+//   4. its object, if its class's instances are objects in their own right (`make`);
+//   5. once the whole subtree exists, every instance's rules bound and run, parents first (a body
+//      may name a member anywhere in its scope, so the scope is complete before any body runs).
+//
+// SHOWING it (`realize`) happens after the first settle: the renderer makes a surface per view,
+// every attribute with a host write writes it once, and the surface goes under its parent's.
+//
+// DISCARDING an instance takes its subtree down, deepest first: rules disposed, surface dropped,
+// each module's table for it forgotten, block and handle returned for reuse.
+//
+//   MEMBERS[h]   its members that are not views (a Dataset, a layout, a Spring), in order
+//   VIEW_ID[h]   its id in the kernel's view table (kernel_view_add), for a view
+
+import { markGeometry } from "../interaction.js";
+import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
+import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
+import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension } from "./values.js";
+import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS } from "./rules.js";
+import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf } from "./objects.js";
+import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
+import { RD, justShown } from "./host.js";
+import { startRows, setChildSlot, forgetSlots, childGone } from "./replicate.js";
+import { bindProvisions, runProvisions, forgetProvisions } from "./provide.js";
+import { takesPointerNow, sinkOf, wantsOf, scrollsAxis, claimsPlatform } from "./input.js";
+import { forgetExtent } from "./extent.js";
+import { forgetLayout } from "./layout.js";
+import { forgetReport } from "./stack-pass.js";
+import { noteMade } from "./plans.js";
+import { leaving, goLive } from "./facts.js";
+import type { ChildSpec, Template } from "./template.js";
+
+const MEMBERS: (Handle[] | undefined)[] = [];
+/** A `datapath = :path` answer below `from`'s record: by its selector plan (`:tasks[0]`) when it has one. */
+function pathRecord(from: Handle, dp: { path: string; plan?: readonly unknown[] }): unknown {
+  return dp.plan !== undefined ? readPlanRaw(from, dp.plan) : readDataRaw(from, dp.path.split("."));
+}
+export { viewIdOf } from "./store.js";
+
+/** Build `t` under `parent` (-1: a root) in the scope of `classroot`, its subtree with it. `before`
+ *  runs once the instance is made and before any rule (a row shown its record). Rules are bound
+ *  once the whole subtree stands, then its lists start (each reads its parent's record). */
+export function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit = false): Handle {
+  // (timed, by class, while a profile records — and each instance made reported: main's construct)
+  const p = profileHook;
+  if (p === null) return buildNow(t, parent, classroot, before, null, quietInit);
+  p.begin();
+  const t0 = performance.now();
+  let h = -1;
+  try { h = buildNow(t, parent, classroot, before, p, quietInit); return h; }
+  finally { p.spent("build", t.tag, performance.now() - t0); }
+}
+function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, p: ProfileHook | null = null, quietInit = false): Handle {
+  const made: Handle[] = [];
+  const lists: ListDue[] = [];
+  const h = make(t, parent, classroot, made, lists);
+  before?.(h);
+  for (const x of made) bindProvisions(x);
+  // once every rule is bound: records first, parents first — a datapath's body answers before
+  // anything below reads it, and what it reads that a rule computes is computed first (runDue)
+  bindAll(made, () => {
+    for (const x of made) {
+      const dp = tmplOf[x]!.datapath;
+      if (dp === null) continue;
+      if ("fn" in dp) addInternalRule(x, () => showRecord(x, anchoring(x, () => callBody(dp.fn, x, dp.outer))), true, "datapath");
+      // a path below its parent's record, kept: a lone view on `:rows[0]` shows what is there after an
+      // insert, a removal or a move ahead of it (its record was read once at make, for its children)
+      else if ("path" in dp) { const from = parentOf[x] >= 0 ? parentOf[x] : x; addInternalRule(x, () => showRecord(x, pathRecord(from, dp)), true, "datapath"); }
+    }
+    runProvisions(made);
+  });
+  // each class's own rules (a Text's style and measured size), after what the program wrote
+  for (const x of made) for (const r of tmplOf[x]!.cls.rules) r(x);
+  if (p !== null) for (const x of made) if (alive(x)) p.built(objectOf(x));
+  for (const l of lists) startRows(l.h, l.i, l.spec, l.classroot);
+  // LIVE: what was made here hears `init`, each view after its children, as main's does (a list's
+  // rows, made as it started, had theirs as they were built) — unless its record's membership has
+  // heard it already (`quietInit`: a windowed row built again for a record it once showed)
+  const mine = new Set(made);
+  const init = (x: Handle): void => {
+    if (!mine.has(x)) return;
+    for (const k of kids[x]) if (k >= 0) init(k);
+    for (const m of MEMBERS[x] ?? []) init(m);
+    goLive(x, quietInit);
+  };
+  init(h);
+  return h;
+}
+
+interface ListDue { h: Handle; i: number; spec: ChildSpec; classroot: Handle }
+
+/** Make one instance and everything beneath it (no rules yet: `made` collects them, and `lists`
+ *  the replicated children to start). */
+function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], lists: ListDue[]): Handle {
+  const n = t.slots.names.length;
+  const h = takeHandle(t, parent, -1, classroot);
+  if (!RETIRES && (t.handlers.has("onRetire") || t.methods.has("onRetire"))) RETIRES = true;
+  const at = takeBlock(h, n);
+  base[h] = at;
+  if (n > 0) { table.set(t.init, at); nulls.set(t.initNulls, at); }
+  placeExtension(h, t);
+  if (t.cls.family === "view") VIEW_ID[h] = kernel().viewAdd(at, parent >= 0 && VIEW_ID[parent] !== undefined ? VIEW_ID[parent] : -1);
+  noteMade(h);
+  made.push(h);
+  // its record: a path below its parent's, or a body's answer (a rule of its own, bound with the rest)
+  // its record, where its template names a path below its parent's (a body's: a rule, at build)
+  const dp = t.datapath;
+  if (dp !== null && "path" in dp) showRecord(h, pathRecord(parent >= 0 ? parent : h, dp));
+  if (t.cls.make !== null) t.cls.make(h, t);
+  if (t.layout !== null) member(h, t.layout.t, t.layout.outer ? classroot : h, made, lists, null);
+  // (a State's children — its members too: a Node, a Spring — are its view's while it is applied:
+  // classes/state.ts)
+  if (t.cls.family !== "state") for (const m of t.members) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
+  if (t.cls.family !== "state") t.children.forEach((c, i) => {
+    if (c.rows !== undefined) { lists.push({ h, i, spec: c, classroot }); return; }
+    if (c.stateSlot !== undefined) { setChildSlot(h, i, []); return; }
+    // (a placed child's scope is its own source's: classroot here is the instance's own)
+    const scope = c.placed === "site" ? croot[classroot] : c.placed === "body" ? classroot : c.outer ? classroot : h;
+    const k = make(c.t, h, scope, made, lists);
+    ownKids(h).push(k);
+    setChildSlot(h, i, k);
+    if (c.name !== null) {
+      nameIn(scope, c.name, k); (ownNamed[h] ??= {})[c.name] = k;
+      // a placed child's name is reached from the instance too, as if written on it
+      if (c.placed !== undefined && classroot >= 0) (ownNamed[classroot] ??= {})[c.name] = k;
+    }
+  });
+  return h;
+}
+
+function member(h: Handle, t: Template, scope: Handle, made: Handle[], lists: ListDue[], name: string | null): void {
+  const m = make(t, h, scope, made, lists);
+  (MEMBERS[h] ??= []).push(m);
+  if (name !== null) { nameIn(scope, name, m); (ownNamed[h] ??= {})[name] = m; }
+}
+
+/** `k` (built on its own: a State's member, while it is applied) is a member of `owner`; and is no longer. */
+export function adoptMember(owner: Handle, k: Handle): void { (MEMBERS[owner] ??= []).push(k); }
+export function releaseMember(owner: Handle, k: Handle): void { const ms = MEMBERS[owner]; if (ms === undefined) return; const i = ms.indexOf(k); if (i >= 0) ms.splice(i, 1); }
+
+/** `name` reaches `h` from `scope`'s bodies (`app.rows`) — unless an element placed inside `h`
+ *  holds that name already: a subclass's own element, placed into its base's (defaultPlacement),
+ *  is the one its name means (it was made inside, so it was named first). */
+function nameIn(scope: Handle, name: string, h: Handle): void {
+  if (scope < 0) return;
+  const names = (named[scope] ??= {});
+  const was = names[name];
+  if (was !== undefined && was !== h) for (let x = parentOf[was]; x >= 0; x = parentOf[x]) if (x === h) return;
+  names[name] = h;
+}
+
+/** The members of `h` that are not views. */
+export function membersOf(h: Handle): readonly Handle[] { return MEMBERS[h] ?? []; }
+provideMembersOf(membersOf);
+
+// ── showing ──────────────────────────────────────────────────────────────────────────────────
+
+/** What a view's first show writes: a fresh surface already shows every class default, so only the
+ *  attributes that can differ — the ones its template writes, the ones its rules and its class's
+ *  rules compute, and its geometry (a layout places it) — each attribute's host write once. Made per
+ *  template, on its first show (its first instance's class rules have bound by then). */
+const FIRST = new WeakMap<Template, ((h: Handle) => void)[]>();
+const GEOMETRY = ["x", "y", "width", "height"];
+function firstWrites(t: Template): readonly ((h: Handle) => void)[] {
+  let w = FIRST.get(t);
+  if (w === undefined) {
+    const names = new Set<string>([...GEOMETRY, ...t.written, ...t.rules.map((r) => r.attr), ...(CLASS_RULE_ATTRS.get(t) ?? [])]);
+    w = [];
+    const seen = new Set<unknown>();
+    for (const n of names) {
+      const put = t.cls.attrs[n]?.put;
+      if (put !== undefined && !seen.has(put)) { seen.add(put); w.push(put); }
+    }
+    FIRST.set(t, w);
+  }
+  return w;
+}
+
+/** Does `t` make views the renderer serves with a full surface (its class says so; it scrolls, or is
+ *  pinned against a scroller; it hears the wheel)? */
+const FULL = new WeakMap<Template, boolean>();
+function fullSurface(t: Template): boolean {
+  let v = FULL.get(t);
+  if (v === undefined) {
+    v = t.cls.fullSurface || scrollsAxis(t)
+      // (pinned against its scroller: the surface moves it into the pane's sticky frame)
+      || t.written.has("ignoreScroll")
+      // (it hears the wheel: the surface's input carries the wheel listener)
+      || t.handlers.has("onWheel");
+    FULL.set(t, v);
+  }
+  return v;
+}
+
+/** Give `h` and its subtree surfaces, each written whole, under `h`'s parent's surface (or, for
+ *  a root, in `host`) — before `before` among its parent's (null: last).
+ *
+ *  A HIDDEN SUBTREE WAITS (main's deferred DOM): a view below `h` that is not visible gets no
+ *  surface, nor does anything in it, until it is shown (realizeWaiting, from its `visible`) — a
+ *  menu, a sheet, a phone's bar on a desktop cost nothing until they open. */
+export function realize(h: Handle, host: HTMLElement | null, before: Handle | null = null): void {
+  // a view arriving under a hidden ancestor that was shown once (a row added to a list in a panel
+  // hidden since) waits too: filed under the nearest hidden one, it comes in when that one shows
+  if (parentOf[h] >= 0 && RD.has(parentOf[h])) {
+    for (let a = parentOf[h]; a >= 0; a = parentOf[a]) if (value(a, "visible") === false) { (WAITING_UNDER[a] ??= new Set()).add(h); DEFERRAL.deferred++; return; }
+  }
+  const show = (x: Handle, parent: Handle, at: Handle | null): void => {
+    const t = tmplOf[x]!;
+    if (t.cls.family !== "view") return;
+    if (x !== h && value(x, "visible") === false) { WAITING_DOM[x] = true; DEFERRAL.deferred++; return; }
+    WAITING_DOM[x] = undefined;
+    // a view the host's own machinery serves (a scroller) is made as a full surface from the start;
+    // any other is cloned from its template's RECIPE where the renderer keeps one (the first view
+    // made there, as its values left it: what the clone already holds is not written again)
+    const full = RD.makeSurface !== undefined && fullSurface(t);
+    const cloned = !full && RD.makeFrom !== undefined && RD.makeFrom(x, t);
+    if (!cloned && !RD.has(x)) { if (full) RD.makeSurface!(x); else RD.make(x); }
+    const puts = firstWrites(t);
+    for (const put of puts) put(x);
+    // (and what the program gave it before it was shown that its template does not name)
+    const sd = side[x];
+    if (sd !== null && sd !== undefined) for (const n in sd) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) put(x); }
+    // (and what it was given before now that its template does not name: values.ts write)
+    const early = EARLY[x];
+    if (early !== undefined) { EARLY[x] = undefined; for (const n of early) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) put(x); } }
+    justShown(x);
+    // a view that takes the pointer: its sink is asked for on the first event that reaches it — but
+    // one whose handlers claim something of the platform is wired at once: the wheel's listener, and
+    // a drag, a hold or a touch, which a finger's gesture is decided for at touchdown (touch-action)
+    if (takesPointerNow(x)) { if (RD.setInputLater !== undefined && !claimsPlatform(t)) RD.setInputLater(x); else RD.setInput(x, sinkOf(x), wantsOf(t)); }
+    // (the first view of its template, written whole and wired: the recipe its later ones are cloned
+    // from, so a clone holds what it would be given)
+    if (!cloned && !full) RD.keepRecipe?.(x, t);
+    // its subtree is built before it goes into its parent: one insertion into the live page per
+    // subtree, not one per view (each costs the browser — WebKit most — style and layer work)
+    for (const k of kids[x]) if (k >= 0) show(k, x, null);
+    if (parent >= 0) RD.insert(parent, x, at);
+    for (const m of MEMBERS[x] ?? []) tmplOf[m]!.cls.shown?.(m);
+  };
+  show(h, parentOf[h] >= 0 && RD.has(parentOf[h]) ? parentOf[h] : -1, before);
+  // (a child list changed: what the parent holds — its reach, and its ancestors' — is stale)
+  markGeometry(parentOf[h] >= 0 ? objectOf(parentOf[h]) as never : undefined);
+  if (parentOf[h] < 0 && host !== null) RD.attachRoot(host, h);
+}
+
+/** The deferral's counts (engine/deferral.ts reads them, for tests and tools): views whose surface
+ *  waited, and views given one under a hidden ancestor (a stencil the renderer reads). */
+export const DEFERRAL = { deferred: 0, hiddenCame: 0, stencil: 0 };
+
+/** Hidden views whose subtree has no surfaces yet (realize). */
+const WAITING_DOM: (true | undefined)[] = [];
+/** Views made under a hidden ancestor that has its surface, filed under that ancestor (realize). */
+const WAITING_UNDER: (Set<Handle> | undefined)[] = [];
+onForget((h) => { if (WAITING_DOM[h] !== undefined) WAITING_DOM[h] = undefined; if (WAITING_UNDER[h] !== undefined) WAITING_UNDER[h] = undefined; });
+/** `h`, shown once and hidden since, is shown again: the views made under it meanwhile come in, in
+ *  their places (one under another ancestor still hidden is filed under that one instead). */
+export function realizeUnder(h: Handle): void {
+  const w = WAITING_UNDER[h];
+  if (w === undefined) return;
+  WAITING_UNDER[h] = undefined;
+  for (const k of w) if (alive(k) && !RD.has(k)) inPlace(k);
+}
+function inPlace(h: Handle): void {
+  const p = parentOf[h];
+  if (p < 0 || !RD.has(p)) return;
+  const sibs = kids[p], i = sibs.indexOf(h);
+  let before: Handle | null = null;
+  for (let j = i + 1; j < sibs.length && before === null; j++) if (sibs[j] >= 0 && RD.has(sibs[j])) before = sibs[j];
+  realize(h, null, before);
+  RD.reassertScroll?.(h);
+}
+/** `h` is shown: if its subtree waited for its surfaces, it gets them now, in its place among its
+ *  parent's (a parent still waiting itself keeps it waiting with it). */
+export function realizeWaiting(h: Handle): void {
+  if (WAITING_DOM[h] !== true) return;
+  inPlace(h);
+}
+
+// ── discarding ───────────────────────────────────────────────────────────────────────────────
+
+/** Take `h` and its subtree down, deepest first. Its presence ends — `onRetire` down the subtree,
+ *  children first, while everything is still alive — unless it is only leaving a virtualized
+ *  window (`evicted`: its record is still in the list, and a row will show it again). */
+export function discard(h: Handle, alone = true, evicted = false): void {
+  if (!alive(h)) return;
+  markGeometry(parentOf[h] >= 0 ? objectOf(parentOf[h]) as never : undefined);
+  if (!evicted) retire(h);
+  if (!alive(h)) return;
+  leaving(h);
+  const p = parentOf[h];
+  GOING.push(h);
+  try { takeDown(h); } finally { GOING.pop(); }
+  // taken down on its own (script, a view made at run time): out of its parent's children. A list's
+  // rows, a State's children (`alone` false) are let go by what rebuilds the parent's children itself.
+  if (alone && p >= 0 && alive(p)) childGone(p, h);
+}
+/** `onInit` down `h`'s subtree, each view after its children (a re-pointed row arriving at a record
+ *  whose membership has not heard it). */
+export function fireInitTree(h: Handle): void {
+  for (const k of [...kids[h]]) if (k >= 0 && alive(k)) fireInitTree(k);
+  for (const m of [...(MEMBERS[h] ?? [])]) if (alive(m)) fireInitTree(m);
+  if (alive(h)) fireHandler(h, "onInit");
+}
+/** `onRetire` down `h`'s subtree, children first: its record left the list (a row parked or dropped
+ *  after hears no more). */
+export function retireTree(h: Handle): void { if (alive(h)) retire(h); }
+/** Has any view been built with an `onRetire`? Until one is, a retirement has no one to tell. */
+let RETIRES = false;
+function retire(h: Handle): void {
+  if (!RETIRES) return;
+  for (const k of [...kids[h]]) if (k >= 0 && alive(k)) retire(k);
+  for (const m of [...(MEMBERS[h] ?? [])]) if (alive(m)) retire(m);
+  const t = tmplOf[h]!, f = t.handlers.get("onRetire") ?? t.methods.get("onRetire");
+  if (f !== undefined) callHandler(f, h, []);
+}
+function takeDown(h: Handle): void {
+  for (const k of [...kids[h]]) if (k >= 0 && alive(k)) takeDown(k);
+  for (const m of MEMBERS[h] ?? []) if (alive(m)) takeDown(m);
+  MEMBERS[h] = undefined;
+  dropRules(h);
+  if (RD !== null && RD.has(h)) RD.drop(h);
+  if (VIEW_ID[h] !== undefined) { kernel().viewRemove(VIEW_ID[h]); VIEW_ID[h] = -1; }
+  forgetObject(h);   // (first: it keeps what the view last was, read while its values stand)
+  forgetValues(h);
+  forgetRecord(h);
+  forgetSlots(h);
+  forgetProvisions(h);
+  forgetExtent(h);
+  forgetLayout(h);
+  forgetReport(h);
+  forgetEverywhere(h);
+  const p = parentOf[h];
+  if (p >= 0 && alive(p)) { const ks = kids[p], i = ks.indexOf(h); if (i >= 0) ks.splice(i, 1); }
+  freeExtension(h);
+  freeBlock(base[h], tmplOf[h]!.slots.names.length);
+  // (its object once more, last: a forget hook above may have asked for it — a stale object would
+  // answer for the next view this handle is given, with this one's class; nothing left to keep)
+  forgetObject(h, false);
+  releaseHandle(h);
+}

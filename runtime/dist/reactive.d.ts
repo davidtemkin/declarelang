@@ -73,6 +73,46 @@ export declare function profileAnswered(id: number, ok: boolean, bytes?: number)
 export declare function setOriginHook(h: ((label: string) => void) | null): void;
 /** Is a settle running now (a rule body, a step, a change handler)? */
 export declare function isSettling(): boolean;
+/** Settle now, unless a settle is under way (it will reach what was just written): what a host's
+ *  event, a frame or a load does after it writes. */
+export declare function settleIfIdle(): void;
+export declare function setEngineBody(f: (rule: number) => number): void;
+/** What an engine rule is to the profiler (its label, owner, source; the cell it lands in), given
+ *  by the engine while a profile records. */
+export type EngineRuleDesc = {
+    rule: {
+        label: string;
+        owner: object | null;
+        pushes: boolean;
+        source: string | null;
+        sourcePos: {
+            line: number;
+            col?: number;
+            file?: string;
+        } | null;
+        readonly deps: readonly number[];
+    };
+    cell: number;
+};
+export declare function setEngineRuleNaming(label: (rule: number) => string, cell: (rule: number) => number): void;
+export declare function setEngineRuleDescriber(f: ((rule: number) => EngineRuleDesc | null) | null): void;
+export declare function setEngineCycle(f: (rule: number) => {
+    label: string;
+    loop: string | null;
+}): void;
+/** An engine rule landing in `target` (a cell, or -1 for one that stores its own result): DYNAMIC,
+ *  its reads found as it runs. `yielding`: a default a later owner takes the slot from. `percent`:
+ *  a size taken from the parent's, which the parent's own size from its children leaves out. */
+export declare function addEngineRule(target: number, yielding: boolean, percent?: boolean): number;
+/** Run an engine rule now (its first run), as Constraint.run does: under its own tracking, the
+ *  outer tracker restored after, a value landed outside a settle pushed at the next one's close. */
+export declare function runEngineRule(id: number): void;
+/** An engine rule's body answered null for a nullable number: the kernel lands the null. */
+export declare function landNull(): void;
+export declare function disposeEngineRule(id: number): void;
+/** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
+export declare function settlePending(): boolean;
+export declare function settleForRead(): void;
 export declare function loadJsKernel(): Promise<void>;
 /** THE KERNEL A BUILD CARRIES (build-flags.d.ts __DECLARE_KERNEL__). A
  *  `--kernel=js` build imports the JavaScript kernel and nothing else: the
@@ -98,6 +138,7 @@ export declare function kernelStats(top?: number): {
 /** The kernel, for the modules that hold cells directly (attributes.ts's
  *  slot table access in the next phase). */
 export declare function kernel(): Kernel;
+export declare function onEngineDecline(f: (rule: number) => void): void;
 /** Is a computation currently recording reads? Callers (attributes.ts) check
  *  this before materializing a Cell, so unobserved slots never allocate one. */
 export declare function isTracking(): boolean;

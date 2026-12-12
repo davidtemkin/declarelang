@@ -3,14 +3,14 @@
 // page restores where the user was in every build, not only one carrying the
 // Inspector's bridge, whose `find` also matches a step by what a view says.
 
-import { Node, authoredName } from "./node.js";
-import { View } from "./view.js";
+import type { Node } from "./node.js";
 import { setAddressOf } from "./reactive.js";
+import { isNode, isView, authoredNameOf as authoredName } from "./view-facts.js";
 
 /** An unnamed child's step: its place among the views beside it, or, for a
  *  member that is no view, `$` and its place among all the children. */
 export function indexStep(parent: Node, n: Node): string {
-  return n instanceof View ? String(parent.children.filter((c) => c instanceof View).indexOf(n)) : "$" + parent.children.indexOf(n);
+  return isView(n) ? String(parent.children.filter((c) => isView(c)).indexOf(n)) : "$" + parent.children.indexOf(n);
 }
 
 /** The dotted address of a live node under `root` — the inverse of find(). */
@@ -48,10 +48,10 @@ export function findPath(root: Node, path: string, said?: (from: Node, words: st
     // Shortcuts or Spring it also holds; `$N` is any child by its place (a member
     // that is no view, unnamed)
     const asIndex = quoted ? undefined
-      : /^\d+$/.test(seg) ? cur.children.filter((c) => c instanceof View)[Number(seg)]
+      : /^\d+$/.test(seg) ? cur.children.filter((c) => isView(c))[Number(seg)]
       : /^\$\d+$/.test(seg) ? cur.children[Number(seg.slice(1))] : undefined;
     const asName = quoted ? undefined : (cur as unknown as Record<string, unknown>)[seg];
-    const next = asIndex ?? (asName instanceof Node ? asName : undefined) ?? said?.(cur, seg);
+    const next = asIndex ?? (isNode(asName) ? asName as Node : undefined) ?? said?.(cur, seg);
     if (next === undefined) return null;
     cur = next;
   }
@@ -60,8 +60,8 @@ export function findPath(root: Node, path: string, said?: (from: Node, words: st
 
 // a rule's owner by its address, for the messages that say where a rule is
 setAddressOf((o) => {
-  if (!(o instanceof Node)) return null;
-  let root: Node = o;
+  if (!isNode(o)) return null;
+  let root: Node = o as Node;
   while (root.parent !== null) root = root.parent;
-  return pathOf(root, o);
+  return pathOf(root, o as Node);
 });

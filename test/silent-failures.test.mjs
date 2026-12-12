@@ -85,13 +85,13 @@ await test("textAlign: start and end follow the run's direction; left and right 
     rtl: View [ width = 300, height = 80, direction = rtl, layout: SimpleLayout [ axis = y ],
         Text [ width = 200, text = "b1" ], Text [ width = 200, text = "b2", textAlign = end ],
         Text [ width = 200, text = "b3", textAlign = right ] ] ]`);
-  const r = run("look.mjs", f, "--js", "['a1','a2','b1','b2','b3'].map((t) => getComputedStyle([...document.querySelectorAll('span')].find((d) => d.textContent === t)).textAlign).join(' ')");
+  const r = run("look.mjs", f, "--js", "['a1','a2','b1','b2','b3'].map((t) => getComputedStyle([...document.querySelectorAll('*')].find((d) => d.textContent === t && d.children.length === 0)).textAlign).join(' ')");
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /js: "left right right left right"/, r.out);
 });
 
 await test("--semantics prints the whole tree, and direction reaches the page", () => {
-  const r = run("look.mjs", BOOK, "--semantics", "--js", "document.querySelector('[data-declare-app]').dir + ' ' + getComputedStyle([...document.querySelectorAll('span')].find((d) => d.textContent === 'مرحبا')).textAlign");
+  const r = run("look.mjs", BOOK, "--semantics", "--js", "document.querySelector('[data-declare-app]').dir + ' ' + getComputedStyle([...document.querySelectorAll('*')].find((d) => d.textContent === 'مرحبا' && d.children.length === 0)).textAlign");
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /^ {6}text "row/m, "a fourth-level node is printed");
   assert.match(r.out, /js: "rtl right"/, "the App's direction is the element's dir, and its Text starts at the right");

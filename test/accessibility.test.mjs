@@ -16,7 +16,7 @@ import { settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.
 import { approximateMeasurer, settleHeadless } from "../compiler/dist/headless.js";
 import { compile as compileNode } from "../compiler/dist/compile-node.js";
 import { semanticTree, formatSemantics, NAMED_BY_CONTENT, PRESSED, STEPPED } from "../runtime/dist/semantics.js";
-import { slotIndex, ownValues } from "../runtime/dist/attributes.js";
+import { slotIndex } from "../runtime/dist/attributes.js";
 import { View } from "../runtime/dist/view.js";
 import { A11Y_MEMBERS, ROLES, ROLE_CONTRACTS } from "../runtime/dist/a11y-roles.js";
 
@@ -559,7 +559,7 @@ App [ width = 300, height = 100, s: Head [ ] ]`);
   for (let i = 0; i < 2; i++) {
     const app = settleHeadless(r.program);
     const h = app.s.children.find((c) => c.constructor.name === "Heading");
-    builds.push([ownValues(h).accessibilityLevel, tree(app)]);
+    builds.push([h.accessibilityLevel, tree(app)]);
     app.discard();
   }
   assert.equal(builds[0][0], 2);

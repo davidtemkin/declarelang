@@ -16,7 +16,7 @@ export const BLOCKS = {
   anim:    ["spring", "animate", "animator", "easing", "time", "wallclock", "animator-group", "tween"],
   text:    ["text", "measure", "text-clamp", "font-value", "font-features", "font-derive", "text-measure", "face-table"],
   boot:    ["boot", "browser/host-client", "browser/boot-page", "backend", "boot-deferrals", "host-api", "hydrate",
-            "browser/inspector-boot", "browser/host-islands", "browser/compiler-client", "browser/live-edit", "stand-in"],
+            "browser/inspector-boot", "browser/compiler-client", "browser/live-edit", "stand-in"],
   layout:  ["layout"],
   themes:  ["themes-data", "themes"],
   a11y:    ["semantics-dom", "semantics", "accessibility-service", "a11y-roles"],

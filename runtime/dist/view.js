@@ -65,6 +65,7 @@ import { rowPlace, standOnPlace } from "./data.js";
 import { noteOverlay } from "./outside.js";
 import { DeferredSurface, isDeferred } from "./deferred-surface.js";
 import { declareName } from "./declare-name.js";
+import { currentStartingHost, currentHostProvides } from "./starting-host.js";
 // view → the installed strategy's detach. Module-private bookkeeping rather
 // than a View field: only the pusher below touches it, and a layout-free
 // view (the common case) carries nothing.
@@ -201,24 +202,8 @@ export function clearRetiredTree(v) {
             clearRetiredTree(c);
 }
 /** The values an App constructed during one build starts with (build's
- *  `provides`): set around that instantiate by withHostProvides. */
-let SEED_PROVIDES = null;
-/** Run `fn` (a build) with `values` as the host values its root App starts
- *  with. What makes a hosted program's first evaluation see what its host
- *  provides — a DataSource url or anything else evaluated at instantiate
- *  runs before any link could deliver them. */
-export function withHostProvides(values, fn) {
-    if (values === undefined)
-        return fn();
-    const prev = SEED_PROVIDES;
-    SEED_PROVIDES = { ...values };
-    try {
-        return fn();
-    }
-    finally {
-        SEED_PROVIDES = prev;
-    }
-}
+ *  `provides`): set around that instantiate by withHostProvides (starting-host.ts). */
+export { withHostProvides } from "./starting-host.js";
 export function fireRetireTree(v) {
     if (RETIRED.has(v))
         return;
@@ -2663,17 +2648,7 @@ const NO_SETTINGS = Object.freeze({ reduceMotion: false, increaseContrast: false
  *  fetch or an ad sized by width is right the first time rather than worked out
  *  for a zero-width screen and redone. The runtime's own feed (wireEnvironment)
  *  takes over at mount. */
-let startingHost = null;
-export function withStartingHost(size, build) {
-    const was = startingHost;
-    startingHost = size;
-    try {
-        return build();
-    }
-    finally {
-        startingHost = was;
-    }
-}
+export { withStartingHost } from "./starting-host.js";
 export class App extends View {
     /** The view that holds keyboard focus in this program, or null. */
     get focusedView() { return readFocusedView(this); }
@@ -2683,6 +2658,7 @@ export class App extends View {
     get tooltipRequest() { return readTooltipRequest(this); }
     constructor() {
         super();
+        const startingHost = currentStartingHost();
         if (startingHost !== null && startingHost.width > 0) {
             this.hostWidth = startingHost.width;
             this.hostHeight = startingHost.height;
@@ -3012,7 +2988,7 @@ export class App extends View {
      *  Seeded from build's `provides` when there are any, so the app's very
      *  first evaluation — at instantiate, before any settle or link — reads them.
      *  Null in a build without host values (boundary.ts): no read could reach them. */
-    $hostValues = hostValuesFor(SEED_PROVIDES);
+    $hostValues = hostValuesFor(currentHostProvides());
     /** The HOST's write: make `value` available to this app under `name` — what
      *  an `app.hostProvided("name", …)` read in the program returns. Called by the
      *  island bridge for each name the island `provides`, by a page embedding
@@ -3210,7 +3186,7 @@ initInteraction((n) => n instanceof View);
 // tells the hit walk its reach is stale (interaction.ts markGeometry)
 afterPush(View, ["x", "y", "width", "height", "visible", "padding", "$insetX", "$insetY",
     "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY", "pivotX", "pivotY", "rotateX", "rotateY", "translateZ",
-    "scrollX", "scrollY", "scrolls", "clip", "ignoreClip", "ignoreScroll", "paintsIn"], () => markGeometry());
+    "scrollX", "scrollY", "scrolls", "clip", "ignoreClip", "ignoreScroll", "paintsIn", "pointerEvents", "link", "tooltipLabel"], () => markGeometry());
 defineAttributes(App, {
     // An App SCROLLS BY DEFAULT, and its scroller is the page (ruled
     // 2026-07-29): the App is the outermost view, so its scroll regime is the

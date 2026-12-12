@@ -57,10 +57,8 @@ export interface AttrSpec<S, V> {
      *  no carrier of this hook follows or defBinds. */
     tracked?: (self: S, v: V) => V;
 }
-/** The built-in color attributes, by name: a name means one thing on every
- *  class (a program cannot redeclare `fill` as a string). Pinned against the
- *  schemas' color and fill attributes by test/color-strings.test.mjs. */
-export declare const BUILTIN_COLOR_ATTRS: ReadonlySet<string>;
+import { BUILTIN_COLOR_ATTRS } from "./schema.js";
+export { BUILTIN_COLOR_ATTRS };
 /** The instance and slot a kernel cell belongs to, when it is a numeric block
  *  slot — the push sweep's lookup, exposed for tooling that names cells (the
  *  wake trace). null for a cell that is no instance slot. */

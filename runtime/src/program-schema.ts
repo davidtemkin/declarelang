@@ -17,7 +17,7 @@
 
 import type { Element, Attr, AttrDecl, ClassDecl } from "./parser.js";
 import { DeclareError, diag, insetOrRadiusMessage, type Pos } from "./errors.js";
-import { SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema, type ClassSchema } from "./schema.js";
+import { BUILTIN_COLOR_ATTRS, SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema, type ClassSchema } from "./schema.js";
 import { fontObjectHint } from "./font-value.js";
 import { coerce, coerceToken, declaredType, describeLiteral, noteLiteral, nullablePrimitive, parseLiteralUnion, DECLARED_TYPE_NAMES, type AttrType, type AttrValue } from "./value.js";
 export { coerceToken };
@@ -25,7 +25,6 @@ export { coerceToken };
 /** The default (no schemas declared) — one shared frozen set. */
 const EMPTY_SHAPES: ReadonlySet<string> = new Set();
 import { validateExpr } from "./expr.js";
-import { BUILTIN_COLOR_ATTRS } from "./attributes.js";
 /** The text face a container provides by declaring it (schema.ts FACE_ATTRS). */
 const PROVIDED_FACE: readonly string[] = ["textColor", "fontSize", "fontFamily", "fontWeight", "letterSpacing"];
 

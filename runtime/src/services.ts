@@ -24,8 +24,8 @@
 
 import { setBodyServices } from "./expr.js";
 import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
-import { Node, onDiscard } from "./node.js";
-import { View } from "./view.js";
+import { isView, onDiscard } from "./view-facts.js";
+import type { View } from "./view.js";
 import { THEME_PRESETS } from "./themes.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";
@@ -34,10 +34,9 @@ import type { InteractionView } from "./interaction.js";
 import { FilePicker } from "./files.js";
 import { Clipboard } from "./clipboard.js";
 import { Commands } from "./commands.js";
-import { Inspect } from "./inspect-service.js";
 import { Accessibility } from "./accessibility-service.js";
-import { RuntimeMetrics } from "./runtime-metrics.js";
 import { measureText } from "./text-measure.js";
+import { RuntimeMetricsService } from "./runtime-metrics-core.js";
 
 // escapeHtml — the one string chore rich text needs and no host global covers.
 // Content assembled by concatenation (`html = { "<Person name='" + app.me +
@@ -65,44 +64,48 @@ setOutsidePressHook(
     return false;
   },
   (x, y, rx, ry) => { const root = Focus.getRoot(); return root !== null && scrollOutside(root, x, y, rx, ry); });
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Inspect, Accessibility, RuntimeMetrics, measureText, escapeHtml, ...THEME_PRESETS });
+// (`RuntimeMetrics`: the page's report and a checkpoint, over whichever runtime the page runs —
+// runtime-metrics-core.ts. Inspect, the Inspector's service, joins when the engine carries it: engine.md)
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ...THEME_PRESETS });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
 
 // The keyboard's view of the program tree (keys.ts KeysPrograms): which
 // program a node is in, which one has the keyboard, which view polls a key,
 // and when that view is shown. Focus moving may move the keyboard.
+// (a node as script holds it: `parent` is its parent node, null at the App)
+type Held = { parent: Held | null; visible?: boolean };
 setKeysPrograms({
   programOf: (node) => {
-    let n = node as Node;
+    let n = node as Held;
     while (n.parent !== null) n = n.parent;
     return n;
   },
   keyboardProgram: () => Focus.keyboardProgram(),
   viewOf: (node) => {
-    for (let n: Node | null = node as Node; n !== null; n = n.parent) if (n instanceof View) return n;
+    for (let n: Held | null = node as Held; n !== null; n = n.parent) if (isView(n)) return n;
     return null;
   },
   shown: (view) => {
-    for (let v: Node | null = view as Node; v instanceof View; v = v.parent) if (!v.visible) return false;
+    for (let v: Held | null = view as Held; v !== null && isView(v); v = v.parent) if (!v.visible) return false;
     return true;
   },
-  onGone: (node, fn) => onDiscard(node as Node, fn),
+  onGone: (node, fn) => onDiscard(node as object, fn),
   inside: (node, ancestor) => {
-    for (let n: Node | null = node as Node; n !== null; n = n.parent) if (n === ancestor) return true;
+    for (let n: Held | null = node as Held; n !== null; n = n.parent) if (n === ancestor) return true;
     return false;
   },
   claimHolds: (owner) => {
-    if (!(owner instanceof View)) return true;
+    if (!isView(owner)) return true;
     const c = contextOf(owner), f = Focus.getFocus();
     return c === null || f === null || insideAcross(f as unknown as InteractionView, c);
   },
   focusChain: () => {
     const out: object[] = [];
-    let n: Node | null = (Focus.getFocus() as Node | null) ?? (Focus.keyboardProgram() as Node | null);
+    let n: Held | null = (Focus.getFocus() as Held | null) ?? (Focus.keyboardProgram() as Held | null);
     while (n !== null) {
       out.push(n);
-      n = n.parent ?? ((n as unknown as { $hostIsland?: Node | null }).$hostIsland ?? null);
+      n = n.parent ?? ((n as unknown as { $hostIsland?: Held | null }).$hostIsland ?? null);
     }
     return out;
   },

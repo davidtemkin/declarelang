@@ -12,6 +12,7 @@ import { parseProgram } from "../runtime/dist/parser.js";
 import { extractProgram, annotateProgram } from "../compiler/dist/dep-extract.js";
 import { instantiate, settle } from "../runtime/dist/index.js";
 import { Constraint } from "../runtime/dist/reactive.js";
+import { ruleReads } from "../runtime/dist/inspect.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -369,7 +370,7 @@ function cellsOf(node, readPath) {
   probe.dispose();
   return cells;
 }
-const runtimeDeps = (node, attr) => [...(node.$owners?.[attr]?.deps ?? [])];
+const runtimeDeps = (node, attr) => ruleReads(node, attr);
 
 test("static read-paths resolve to a SUPERSET of the runtime-discovered deps", async () => {
   const src = `App [ width = 200, height = 100,

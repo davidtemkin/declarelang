@@ -47,7 +47,7 @@ if (!only || only === "wasm") {
   const objs = [];
   for (const c of SRC) {
     const o = path.join(OUT, path.basename(c, ".c") + ".wasm.o");
-    run("clang", [...COMMON, "--target=wasm32", "-Os", "-c", c, "-o", o]); objs.push(o);
+    run("clang", [...COMMON, "--target=wasm32", "-mbulk-memory", "-Os", "-c", c, "-o", o]); objs.push(o);
   }
   const wasm = path.join(OUT, "kernel.wasm");
   // the ABI is the export list: every kernel_* function the header declares

@@ -141,10 +141,12 @@ export interface Kernel {
    *  its slot is an author's. Absent where the host binds no such rule (the Mac's
    *  native kernel) — the layout's own pass places those. */
   layoutAdd?(axis: number, words: ArrayLike<number>): number;
+  /** the layout's words given again (a child's extension moved: its fields re-linked) */
+  layoutRewire?(rule: number, words: ArrayLike<number>): number;
 }
 /** dk_view_layout, field order (declare_kernel.h). */
 export const VIEW_LAYOUT_FIELDS = ["x", "y", "width", "height", "visible", "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY", "pivotX", "pivotY",
-  "scrollX", "scrollY", "ignoreScroll", "$scrollsOn", "rotateX", "rotateY", "translateZ", "$visOn", "$visScale", "$visX", "$visY", "$visW", "$visH", "$visMode", "ignoreClip"] as const;
+  "scrollX", "scrollY", "ignoreScroll", "$scrollsOn", "rotateX", "rotateY", "translateZ", "$visOn", "$visScale", "$visX", "$visY", "$visW", "$visH", "$visMode", "ignoreClip", "xbase"] as const;
 
 /** An empty image: no compiled elements — everything is added at runtime.
  *  (Phase B's compiler output replaces this with the program's tables.) */
@@ -230,6 +232,9 @@ type Exports = Record<string, (...a: number[]) => number> & { memory: WebAssembl
  *  views over C memory. */
 interface Mem {
   alloc(bytes: number): number;
+  /** Grow the allocation at `at` from `was` to `bytes` where it stands, if it is the last one
+   *  (true); a memory that cannot (the native host's) has none. */
+  extend?(at: number, was: number, bytes: number): boolean;
   u8(at: number, n: number): Uint8Array;
   u32(at: number, n: number): Uint32Array;
   i32(at: number, n: number): Int32Array;
@@ -238,6 +243,9 @@ interface Mem {
 type Calls = Record<string, (...a: number[]) => number>;
 /** declare_kernel.h: a capacity is spent */
 const DK_ERR_FULL = -7;
+const EMPTY_U32 = new Uint32Array(0);
+/** dk_view_layout.xbase when a runtime's views keep their extension in their own block */
+const NO_SLOT = 0xffffffff;
 /** What an allocating call is about to take from each table (kernel_usage's order). */
 interface Need { cells?: number; rules?: number; nodes?: number; elems?: number; code?: number; consts?: number }
 const NO_NEED: Need = {};
@@ -257,6 +265,13 @@ function wasmMem(x: Exports): Mem {
     // 8-byte alignment in ARITHMETIC — `& ~7` is a 32-bit signed op, and past
     // 2 GB it wraps the heap negative
     alloc(bytes) { const at = heap; const end = at + bytes; if (end > mem.buffer.byteLength) mem.grow(Math.ceil((end - mem.buffer.byteLength) / 65536)); heap = Math.ceil(end / 8) * 8; return at; },
+    extend(at, was, bytes) {
+      if (heap !== Math.ceil((at + was) / 8) * 8) return false;
+      const end = at + bytes;
+      if (end > mem.buffer.byteLength) mem.grow(Math.ceil((end - mem.buffer.byteLength) / 65536));
+      heap = Math.ceil(end / 8) * 8;
+      return true;
+    },
     u8: (at, n) => new Uint8Array(buf(), at >>> 0, n),
     u32: (at, n) => new Uint32Array(buf(), at >>> 0, n),
     i32: (at, n) => new Int32Array(buf(), at >>> 0, n),
@@ -344,15 +359,20 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   writeCaps(c);
   const arenaBytes = x.kernel_arena_size(imgAt, image.length, capsAt);
   if (arenaBytes === 0) throw new Error("kernel: bad image");
-  const arenaAt = mem.alloc(arenaBytes);
-  let arenaSize = arenaBytes;   // the arena now; a growth lays the tables out in a larger one
+  // (the loader's own small buffers before the arena: the arena is the LAST allocation, so a growth
+  // extends it where it stands — reserve below — and leaves nothing behind)
+  const usageAt = mem.alloc(48);
+  const liveAt = mem.alloc(24);
+  const ringCapAt = mem.alloc(4);
+  let scratchCap = SCRATCH_START;
+  let scratchAt = mem.alloc(4 * scratchCap);
+  let arenaAt = mem.alloc(arenaBytes);
+  let arenaSize = arenaBytes;   // the arena now; a growth extends it, or lays the tables out in a larger one
   const k = x.kernel_load(imgAt, image.length, capsAt, arenaAt, arenaBytes, 0);
   if (k === 0) throw new Error("kernel: load failed");
   // what the image itself holds, per table: a capacity is image + extra
-  const usageAt = mem.alloc(48);
   const usage = (): Uint32Array => { x.kernel_usage(k, usageAt); return mem.u32(usageAt, 12); };
   // what each table's entry costs, from the kernel's own layout (kernel_unit_bytes)
-  const liveAt = mem.alloc(24);
   x.kernel_unit_bytes(liveAt);
   const unitBytes: readonly number[] = [...mem.u32(liveAt, 6)];
   const u0 = usage();
@@ -363,11 +383,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   let capacity = base.cells + c.extra_cells;
   let tableAt = x.kernel_table(k);
   let nullsAt = x.kernel_nulls(k);
-  let scratchCap = SCRATCH_START;
-  let scratchAt = mem.alloc(4 * scratchCap);
-  let dirtyAt = mem.alloc(4 * capacity);
-  let kdirtyAt = mem.alloc(4 * capacity);
-  const ringCapAt = mem.alloc(4);
   let ringAt = x.kernel_ring(k, ringCapAt);
   const ringCap = mem.u32(ringCapAt, 1)[0];
   let trackAt = x.kernel_track_ring(k, ringCapAt);
@@ -376,7 +391,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   const ruleStride = mem.u32(ringCapAt, 1)[0];
   let ruleCap = x.kernel_rule_cap(k);
   // Views are taken after every allocation, and again after the kernel grows (retake).
-  let kdirty = mem.u32(kdirtyAt, capacity);
   const table0 = mem.f64(tableAt, capacity);
   const active0 = mem.i32(x.kernel_active_ptr(k), 1);
   const ring0 = mem.u32(ringAt, ringCap);
@@ -388,7 +402,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   let cellDyn = mem.u32(x.kernel_cell_dyn_ptr(k), capacity);
   const staticCells = x.kernel_static_cells(k);
   let scratch = mem.u32(scratchAt, scratchCap);
-  let dirtyView = mem.u32(dirtyAt, capacity);
   let onGrow: (() => void) | null = null;
 
   /** Re-take every view and hand the fresh ones back to whoever cached them.
@@ -396,7 +409,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
   const retake = (): void => {
     self.capacity = capacity;
     scratch = mem.u32(scratchAt, scratchCap);
-    dirtyView = mem.u32(dirtyAt, capacity);
     self.table = mem.f64(tableAt, capacity);
     self.nulls = mem.u8(nullsAt, capacity);
     self.bodyNull = mem.u8(x.kernel_body_null(k), 1);
@@ -408,7 +420,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     self.pendingFlag = mem.i32(x.kernel_pending_ptr(k), 1);
     ruleState = mem.u8(stateAt, ruleCap * ruleStride);
     cellDyn = mem.u32(x.kernel_cell_dyn_ptr(k), capacity);
-    kdirty = mem.u32(kdirtyAt, capacity);
     onGrow?.();
   };
 
@@ -438,8 +449,9 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
    *  Returns whether the kernel grew. */
   const reserve = (need: Need = NO_NEED): boolean => {
     const u = usage();
-    // a table doubles until what it holds — plus what the call about to be made needs — fills at most half of it
-    const grown = (used: number, cap: number, more = 0): number => { let n = cap; while ((used + more) * 2 > n) n *= 2; return n; };
+    // a table doubles until what it holds — plus what the call about to be made needs — fills at most
+    // three quarters of it
+    const grown = (used: number, cap: number, more = 0): number => { let n = cap; while ((used + more) * 4 > n * 3) n *= 2; return n; };
     const cells = grown(u[0], u[1], need.cells), rules = grown(u[2], u[3], need.rules), nodes = grown(u[4], u[5], need.nodes);
     const elems = grown(u[6], u[7], need.elems), code = grown(u[8], u[9], need.code), consts = grown(u[10], u[11], need.consts);
     if (cells === u[1] && rules === u[3] && nodes === u[5] && elems === u[7] && code === u[9] && consts === u[11]) return false;
@@ -447,10 +459,12 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
       extra_elems: elems - base.elems, code_words: code - base.code, consts: consts - base.consts };
     writeCaps(next);
     const bytes = x.kernel_arena_size(imgAt, image.length, capsAt);
-    const at = bytes === 0 ? 0 : mem.alloc(bytes);
+    // where it stands when it can (kernel_grow moves the tables up within it), else a larger one
+    const inPlace = bytes !== 0 && mem.extend?.(arenaAt, arenaSize, bytes) === true;
+    const at = bytes === 0 ? 0 : inPlace ? arenaAt : mem.alloc(bytes);
     const grew = at !== 0 && x.kernel_grow(k, imgAt, image.length, capsAt, at, bytes) !== 0;
     writeCaps(grew ? next : caps);
-    if (grew) arenaSize = bytes;
+    if (grew) { arenaSize = bytes; arenaAt = at; }
     if (!grew) { retake(); return false; }   // the allocation may have moved memory under the views
     caps = next;
     capacity = base.cells + caps.extra_cells;
@@ -458,7 +472,6 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     nullsAt = x.kernel_nulls(k);
     ringAt = x.kernel_ring(k, ringCapAt); trackAt = x.kernel_track_ring(k, ringCapAt);
     stateAt = x.kernel_state_ptr(k, ringCapAt); ruleCap = x.kernel_rule_cap(k);
-    dirtyAt = mem.alloc(4 * capacity); kdirtyAt = mem.alloc(4 * capacity);
     retake();
     return true;
   };
@@ -503,7 +516,8 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     track: (cell) => roomy({ nodes: 1 }, () => x.kernel_track(k, cell)),
     settle: () => { const r = x.kernel_settle(k); reserve(); return r; },
     pending: () => x.kernel_pending(k) === 1,
-    dirty: () => { const n = x.kernel_dirty(k, dirtyAt, capacity); return dirtyView.subarray(0, Math.min(n, capacity)); },
+    // (drained without a copy into a buffer of ours: the kernel's own list, read where it is)
+    dirty: () => { const n = x.kernel_dirty(k, 0, 0); return n === 0 ? EMPTY_U32 : mem.u32(x.kernel_dirty_list(k), n).slice(); },
     /** Re-read the views after a growth — the runtime caches them (reactive.ts bindKernel). */
     onGrow: (cb) => { onGrow = cb; },
     addCell: (kind, structural) => roomy({ cells: 1 }, () => x.kernel_add_cell(k, kind, structural ? 1 : 0)),
@@ -520,9 +534,9 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     // A copy, not a view of the buffer: the push sweep runs pushes that can
     // build views (a State applying), whose own rules drain this list again
     // into the same buffer while the outer sweep is still reading it.
-    kdirty: () => { const n = x.kernel_kdirty(k, kdirtyAt, capacity); return kdirty.slice(0, Math.min(n, capacity)); },
+    kdirty: () => { const n = x.kernel_kdirty(k, 0, 0); return n === 0 ? EMPTY_U32 : mem.u32(x.kernel_kdirty_list(k), n).slice(); },
     addExprRule: (target, flags, edges, codeOffset, ncode) => roomy({ rules: 1, nodes: edges.length }, () => { const n = edgesIn(edges); return x.kernel_add_rule(k, target, 0, flags, scratchAt, n, codeOffset, ncode, 0); }),
-    viewLayout: (layout) => { scratch.set(VIEW_LAYOUT_FIELDS.map((f) => layout[f] ?? 0)); x.kernel_view_layout(k, scratchAt); },
+    viewLayout: (layout) => { scratch.set(VIEW_LAYOUT_FIELDS.map((f) => layout[f] ?? (f === "xbase" ? NO_SLOT : 0))); x.kernel_view_layout(k, scratchAt); },
     viewDprCell: (cell) => { x.kernel_view_dpr_cell(k, cell); },
     viewAdd: (at, parent) => roomy({ elems: 1 }, () => x.kernel_view_add(k, at, parent)),
     viewParent: (view, parent) => { x.kernel_view_parent(k, view, parent); },
@@ -534,6 +548,7 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     extentAdd: (axis, target, words) => roomy(extentNeed(words.length, 1), () => { const n = edgesIn(words); return x.kernel_extent_add(k, axis, target, scratchAt, n); }),
     extentRewire: (rule, words) => roomy(extentNeed(words.length, 0), () => { const n = edgesIn(words); return x.kernel_extent_rewire(k, rule, scratchAt, n); }),
     layoutAdd: (axis, words) => roomy(extentNeed(words.length, 1), () => { const n = edgesIn(words); return x.kernel_layout_add(k, axis, scratchAt, n); }),
+    layoutRewire: (rule, words) => roomy(extentNeed(words.length, 0), () => { const n = edgesIn(words); return x.kernel_layout_rewire(k, rule, scratchAt, n); }),
     freeCell: (cell) => { x.kernel_free_cell(k, cell); },
     state: (rule) => x.kernel_state(k, rule),
     deps: (rule) => { const n = x.kernel_deps(k, rule, scratchAt, scratchCap); return Array.from(scratch.subarray(0, Math.min(n, scratchCap))); },

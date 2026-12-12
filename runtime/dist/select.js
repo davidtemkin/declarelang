@@ -27,7 +27,7 @@
 // after `:` — so the tracked prefix is never empty.)
 const isObj = (v) => typeof v === "object" && v !== null;
 /** RFC 9535 §2.3.4.2.2 — the slice bounds algorithm, verbatim. */
-function sliceIndices(len, [start, end, step0]) {
+export function sliceIndices(len, [start, end, step0]) {
     const step = step0 ?? 1;
     if (step === 0)
         return []; // RFC: step 0 selects nothing

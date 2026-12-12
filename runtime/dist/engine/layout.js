@@ -1,0 +1,309 @@
+// engine/layout — a view's children arranged by its layout member.
+//
+// THE KERNEL'S STACK. An unmodified SimpleLayout (the library's class, nothing added at its use
+// site) is placed by the kernel natively (kernel_layout_add): each laid child at the run's position
+// less its footprint's lead, the run advancing by footprint and spacing; and, aligned `start`,
+// `center` or `end`, across the run too. Its words are the layout member's spacing cell, the view's
+// cross room (its size and padding cells, or none when the view is sized by these children), and
+// each laid child's block — one whose placed slot the program sets itself stays in the run unwritten.
+//
+// THE STACK WRITER FOR THE REST. A SimpleLayout the kernel's stack does not reach — a flexing or
+// shrinking child, a child with its own center, a stretch or baseline alignment, computed settings —
+// runs its own place() (classes/simple-layout.ts), written by stack-pass.ts. A subclass's runs
+// through the place pass, as any layout's does.
+//
+// THE PLACE PASS. Every other layout — a library one (WrappingLayout, ResponsiveLayout…), a
+// SimpleLayout a use site changes, a layout of the program's own — runs its own `place()`
+// (place-pass.ts).
+//
+//   STACK[h]   the kernel rule arranging `h`'s children (-1: none)
+import { kernel } from "../reactive.js";
+import { tmplOf, kids, base, parentOf, paintsElsewhere, STACKS, RESTACK, onForget } from "./store.js";
+import { maySet } from "./template.js";
+import { cellOf, value, onExtensionMoved } from "./values.js";
+import { report, bindStackPass, stackLetGo } from "./stack-pass.js";
+import { bindPlacePass, placeHeld, setPlaceHeld, passGave, releaseSlot, slotTaken, LAYOUT_OFF } from "./place-pass.js";
+import { bindTweenPass } from "./tween-pass.js";
+import { nameNativeRule } from "./rules.js";
+import { descends } from "./describe.js";
+import { windowed } from "./list-facts.js";
+import { membersOf } from "./build.js";
+import { kidsChanged } from "./extent.js";
+import { provideArranged, objectOf } from "./objects.js";
+import { DeclareError, layoutConflictMessage } from "../errors.js";
+const STACK = [];
+const NOWRITE = 0x80000000, NONE = -1;
+const ALIGN = { none: 0, start: 1, center: 2, end: 3 };
+/** The member that is `h`'s layout, or -1. */
+export function layoutMember(h) {
+    const t = tmplOf[h];
+    if (t.layout === null || LAYOUT_OFF.has(h))
+        return -1;
+    for (const m of membersOf(h))
+        if (tmplOf[m]?.cls.family === "layout")
+            return m;
+    return -1;
+}
+/** View's own rule: arrange `h`'s children by its layout member, if it has one. */
+export function bindLayout(h) {
+    const m = layoutMember(h);
+    if (m < 0 || windowed(h))
+        return; // (a windowed list's rows are the window's to place: window.ts)
+    BOUND.add(h);
+    const lt = tmplOf[m];
+    if (descends(lt.cls, "SimpleLayout"))
+        refuseDeclaredPlaces(h, m);
+    const plain = lt.plainLayout;
+    if (descends(lt.cls, "TweenLayout")) {
+        RUNTIME.add(h);
+        bindTweenPass(h, m);
+        return;
+    }
+    if (!plain) {
+        RUNTIME.add(h);
+        bindPlacePass(h, m);
+        return;
+    }
+    // the kernel's stack where it reaches (fixed axis and alignment, no child flexing or with its own
+    // center); the runtime's pass for the rest
+    if (lt.rules.some((r) => r.attr === "axis" || r.attr === "align") || !install(h, m)) {
+        RUNTIME.add(h);
+        bindStackPass(h, m);
+    }
+}
+/** Views whose layout is bound, and those of them it runs as a runtime pass (the rest: the kernel's
+ *  stack, STACK). */
+const BOUND = new Set(), RUNTIME = new Set();
+onForget((h) => { BOUND.delete(h); RUNTIME.delete(h); });
+/** A list that windows now (window.ts): its layout stands aside — the window places its rows. */
+export function suspendLayout(h) {
+    if (!BOUND.has(h))
+        return;
+    LAYOUT_OFF.add(h);
+    const id = STACK[h];
+    if (id !== undefined && id >= 0) {
+        kernel().dispose(id);
+        STACK[h] = -1;
+    }
+}
+/** …and arranges the list again once it no longer does (bound now, if it never was). */
+export function resumeLayout(h) {
+    LAYOUT_OFF.delete(h);
+    if (!BOUND.has(h))
+        bindLayout(h);
+    else if (!RUNTIME.has(h) && STACK[h] === -1) {
+        const m = layoutMember(h);
+        if (m >= 0 && !install(h, m)) {
+            RUNTIME.add(h);
+            bindStackPass(h, m);
+        }
+    }
+    kidsChanged(h);
+}
+/** Does `t`'s own rule for `size` read its content's size (`contentWidth`/`contentHeight`)? */
+const CONTENT_READ = /content(Width|Height)\b/;
+export function readsContent(t, size) {
+    const r = t.rules.find((x) => x.attr === size);
+    if (r === undefined || (r.kind !== "body" && r.kind !== "default"))
+        return false;
+    return CONTENT_READ.test(r.src ?? Function.prototype.toString.call(r.fn));
+}
+/** Can a view of `t` flex or shrink in a run — written so, or set so by a State of its own? */
+const MAY_FLEX = new WeakMap();
+export function mayFlex(t) {
+    let m = MAY_FLEX.get(t);
+    if (m === undefined) {
+        MAY_FLEX.set(t, (m = maySet(t, "flexes") || maySet(t, "shrinks")));
+    }
+    return m;
+}
+/** The kernel's stack over `h`'s children: false when it cannot take them (the pass does). */
+function install(h, m) {
+    // (a development build may force the pass everywhere: the tools compare the stack against it)
+    if (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && globalThis.__declareNoNativeLayout === true)
+        return false;
+    const axis = value(m, "axis") === "x" ? "x" : "y", cross = axis === "x" ? "y" : "x";
+    const align = ALIGN[String(value(m, "align") ?? "none")];
+    if (align === undefined)
+        return false;
+    const t = tmplOf[h];
+    const words = [NONE, cellOf(m, "spacing")];
+    if (align !== 0) {
+        const crossSize = axis === "x" ? "height" : "width";
+        // the room the line aligns in: the view's own size less its padding, or none when its children size it
+        // (a size it states — not one taken from these very children, `{ this.contentWidth + 32 }`:
+        // aligning within that would be a cycle, so the line is the widest child's)
+        const sized = t.written.has(crossSize) && !readsContent(t, crossSize);
+        words.push(sized ? cellOf(h, crossSize) : NONE, sized ? cellOf(h, axis === "x" ? "$insetY" : "$insetX") : NONE);
+    }
+    for (const k of kids[h]) {
+        const kt = tmplOf[k];
+        if (kt === undefined || kt.cls.family !== "view" || value(k, "ignoreLayout") === true || paintsElsewhere(k))
+            continue;
+        if (mayFlex(kt))
+            return false;
+        // (a place its class body computes gives way to the run while it places it: the pass suspends that
+        // rule — place-pass.ts takeSlot — which the kernel's stack cannot)
+        if (kt.rules.some((r) => (r.attr === axis || (align !== 0 && r.attr === cross)) && !kt.atSite.has(r.attr)))
+            return false;
+        if (align === 2 && kt.written.has(cross === "y" ? "centerY" : "centerX"))
+            return false;
+        // (a position its use site states is the program's word; its class body's is a default the run replaces)
+        // (…and one held for a while — an Animator moving it — stays in the run unwritten too)
+        words.push(kt.atSite.has(axis) || (align !== 0 && kt.atSite.has(cross)) || placeHeld(k, axis) || placeHeld(k, cross) ? base[k] + NOWRITE : base[k]);
+    }
+    const K = kernel();
+    const id = K.layoutAdd((axis === "x" ? 0 : 1) | (align << 1), words);
+    if (id < 0)
+        return false;
+    nameNativeRule(id, h, "layout (its stack)");
+    STACK[h] = id;
+    STACKS[m] = h;
+    K.run(id);
+    return true;
+}
+/** `h`'s children changed: its stack is laid again over the new ones. */
+export function layoutKidsChanged(h) {
+    if (windowed(h))
+        return;
+    const id = STACK[h];
+    if (id === undefined || id < 0)
+        return;
+    kernel().dispose(id);
+    STACK[h] = -1;
+    const m = layoutMember(h);
+    // (children the kernel's stack does not reach — a list's rows that flex — go to the pass, for good)
+    if (m >= 0 && !install(h, m))
+        bindStackPass(h, m);
+}
+/** The axis `h`'s parent's SimpleLayout runs along (a child its run may size: stack-pass.ts), or
+ *  null. */
+export function runAxisOf(h) {
+    const p = parentOf[h];
+    if (p < 0)
+        return null;
+    const m = layoutMember(p);
+    return m >= 0 && tmplOf[m].tag === "SimpleLayout" ? (value(m, "axis") === "x" ? "x" : "y") : null;
+}
+/** Hold `c`'s `slot` from its parent's layout, or give it back: the layout lays its children again. */
+export function holdPlace(c, slot, on) {
+    if (placeHeld(c, slot) === on)
+        return;
+    setPlaceHeld(c, slot, on);
+    const p = parentOf[c];
+    if (p < 0)
+        return;
+    layoutKidsChanged(p);
+    kidsChanged(p);
+}
+/** Drop `h`'s stack (its discard). */
+export function forgetLayout(h) {
+    const id = STACK[h];
+    if (id !== undefined && id >= 0)
+        kernel().dispose(id);
+    STACK[h] = -1;
+}
+// a child whose extension moved (values.ts ownExtension): its parent's rule reads it where it is now
+onExtensionMoved((h) => { const p = parentOf[h]; if (p >= 0)
+    layoutKidsChanged(p); });
+/** WHO PLACES A CHILD (layout-ownership.md §1–§2): the arranger that places `c`'s position `slot`
+ *  now — named as main names it, `App's SimpleLayout` — or null. A script may not write what its
+ *  parent's layout places while it arranges the child (objects.ts refuses it, in main's words). A
+ *  SimpleLayout places its axis, and its cross axis when it aligns; a layout of `place()` what its
+ *  last answer gave. Not a child the layout leaves (`ignoreLayout`, painting elsewhere, a place an
+ *  Animator holds), nor a windowed list's rows (the window's). */
+export function arrangedBy(c, slot) {
+    const p = parentOf[c];
+    if (p < 0 || tmplOf[p] === undefined || windowed(p))
+        return null;
+    const m = layoutMember(p);
+    if (m < 0 || placeHeld(c, slot) || value(c, "ignoreLayout") === true || paintsElsewhere(c))
+        return null;
+    const lt = tmplOf[m];
+    let owns;
+    // a size: the layout's while its run has taken it (a child that flexes, shrinks or is stretched),
+    // or its own place() gave it
+    if (slot === "width" || slot === "height")
+        owns = !descends(lt.cls, "TweenLayout") && (slotTaken(c, slot) || passGave(p, c, slot));
+    else if (lt.plainLayout) {
+        const axis = value(m, "axis") === "x" ? "x" : "y";
+        owns = slot === axis || (slot === (axis === "x" ? "y" : "x") && String(value(m, "align") ?? "none") !== "none");
+    }
+    else
+        owns = !descends(lt.cls, "TweenLayout") && passGave(p, c, slot);
+    return owns ? `${tmplOf[p].cls.name}'s ${lt.cls.name}` : null;
+}
+/** A plain SimpleLayout's axis or alignment written at run time: the kernel's stack is let go and
+ *  the view is arranged by the pass, which reads them as they change (main: axis is structural —
+ *  the old axis's places are the children's own again). */
+RESTACK.push((h, m) => {
+    const id = STACK[h];
+    STACKS[m] = undefined;
+    if (id === undefined || id < 0)
+        return;
+    kernel().dispose(id);
+    STACK[h] = -1;
+    // (what the stack aligned across the flow, the pass gives back once it no longer aligns)
+    stackLetGo(h, value(m, "axis") === "x" ? "y" : "x");
+    bindStackPass(h, m);
+});
+provideArranged(arrangedBy);
+/** A script stopped `h`'s arrangement (`layout = null` at run time): its passes run no more, the
+ *  kernel's stack is let go, what it took — a size it gave in place of a child's own measure —
+ *  goes back, and the places it gave stay as they were, the children's own now (main's uninstall).
+ *  The view's `layout` reads null from then. */
+export function cancelLayout(h) {
+    const m = layoutMember(h);
+    if (m < 0)
+        return;
+    LAYOUT_OFF.add(h);
+    const id = STACK[h];
+    if (id !== undefined && id >= 0) {
+        kernel().dispose(id);
+        STACK[h] = -1;
+    }
+    STACKS[m] = undefined;
+    for (const k of kids[h])
+        if (k >= 0 && tmplOf[k] !== undefined)
+            for (const slot of ["width", "height"])
+                releaseSlot(k, slot);
+    report(h, "width", undefined);
+    report(h, "height", undefined);
+    kidsChanged(h);
+}
+/** WHAT A LAYOUT PLACES A CHILD DOES NOT DECLARE (layout-ownership.md §1): a laid child that writes
+ *  its place on a SimpleLayout's axis — or across it, when it aligns — is refused as the program is
+ *  built, at the line that declares it (the checker refuses it in the program's own source; this is
+ *  what it cannot see: a library class's children under a layout its use site gives it). */
+/** The (view template, layout template) pairs already judged: a template's children are every
+ *  instance's, so one judgment serves all of them (the run-time made ones are judged as they come). */
+const JUDGED = new WeakMap();
+function refuseDeclaredPlaces(h, m) {
+    const th = tmplOf[h], tm = tmplOf[m];
+    let seen = JUDGED.get(th);
+    if (seen !== undefined && seen.has(tm) && kids[h].length === th.children.length)
+        return;
+    refuseDeclaredPlacesNow(h, m);
+    if (seen === undefined)
+        JUDGED.set(th, (seen = new WeakSet()));
+    seen.add(tm);
+}
+function refuseDeclaredPlacesNow(h, m) {
+    const axis = value(m, "axis") === "x" ? "x" : "y", cross = axis === "x" ? "y" : "x";
+    const slots = String(value(m, "align") ?? "none") !== "none" ? [axis, cross] : [axis];
+    for (const k of kids[h]) {
+        const t = tmplOf[k];
+        if (t === undefined || t.cls.family !== "view" || value(k, "ignoreLayout") === true || paintsElsewhere(k))
+            continue;
+        // (one that may paint in another view's frame declares its place there: `paintsIn`)
+        if (t.written.has("paintsIn") || t.rules.some((r) => r.attr === "paintsIn"))
+            continue;
+        for (const slot of slots) {
+            if (!t.atSite.has(slot))
+                continue;
+            const decl = t.el?.attrs.find((a) => a.name === slot);
+            throw new DeclareError(layoutConflictMessage(t.cls.name, slot, `${tmplOf[h].cls.name}'s ${tmplOf[m].cls.name}`, null, (decl?.pos ?? t.pos), false, objectOf(k)));
+        }
+    }
+}
+//# sourceMappingURL=layout.js.map

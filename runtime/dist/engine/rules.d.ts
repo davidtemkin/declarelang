@@ -1,0 +1,60 @@
+import { type Handle } from "./store.js";
+import type { OverrideSpec, RuleSpec } from "./template.js";
+/** A read of `h`'s `attr` (values.ts): its rule's first run, if it is still due. */
+export declare function runDue(h: Handle, attr: string): void;
+/** Bind the rules of every instance a build made, then run each once, in order — unless a read ran
+ *  it first (runDue). */
+export declare function bindAll(made: readonly Handle[], first?: () => void): void;
+/** An engine rule of the runtime's own on `h` (a list's reconcile, a datapath's record): `run` is
+ *  called whenever what it read changes, and lands nothing (it writes what it computes itself).
+ *  Run once now. Dropped with `h`'s other rules. `what`: what the tools call it, after its owner's
+ *  class (`View.datapath`). */
+export declare function addInternalRule(h: Handle, run: () => void, now?: boolean, what?: string): number;
+/** A class's own rule for `attr` on `h` (a Text's measured width): `compute(h)` lands in the
+ *  attribute as a template's rule does. `yielding`: a default anything else that sets the
+ *  attribute replaces. Run once now. */
+/** Per template, the attributes its class's rules compute (what a first show must write: build.ts). */
+export declare const CLASS_RULE_ATTRS: WeakMap<object, Set<string>>;
+export declare function addClassRule(h: Handle, attr: string, compute: (h: Handle) => unknown, yielding?: boolean): number;
+export declare function ruleYields(id: number): boolean;
+/** Is rule `id` a place or size taken from the parent's (the kernel's percent mark: left out of the
+ *  parent's size from its children)? */
+export declare function rulePercent(id: number): boolean;
+/** Bind a State's override on `h` and run it: a body as `h`'s with `scope` its classroot, or a
+ *  percentage or alignment as `h`'s own would be. */
+export declare function bindOverride(h: Handle, o: OverrideSpec, scope: Handle): number;
+/** The rule of `h`'s that computes `attr` (a template's or its class's), or -1. */
+export declare function ruleComputing(h: Handle, attr: string): number;
+/** Retire one rule of its instance's: disposed, and out of the instance's list (the kernel may hand
+ *  its id to another rule). */
+export declare function retireRule(id: number): void;
+/** Drop `h`'s rules (its discard). */
+export declare function dropRules(h: Handle): void;
+/** `h`'s content size `size` was read: by its own size rule, that rule now reads its content. */
+export declare function noteContentRead(h: Handle, size: string): void;
+/** The cell `h`'s size rules' branch turns touch (tracked by what asks which way they went). */
+export declare function sizeBranchCell(h: Handle): number;
+export declare const runningRule: () => number;
+export declare function noteLateRow(row: Handle): void;
+export declare function nameNativeRule(id: number, h: Handle, what: string): void;
+export declare function nameRule(id: number, name: () => string): void;
+/** A rule's name for diagnostics (the view and what it computes). */
+export declare const describeRule: (id: number) => string;
+/** A side value landed (a rule's, or a row plan's copy of its leader's): stored, what it decides
+ *  with it set (a padding's totals), its readers woken, its host write queued. */
+export declare function landSide(h: Handle, attr: string, v: unknown): void;
+/** `h`'s `attr` changed outside the kernel's landing (a side value; a row plan's copy into a
+ *  follower's cell): its host write at the settle's close. */
+export declare function putLater(h: Handle, attr: string): void;
+/** What computes rule `id` (tooling: explain): its spec where a template's, else the attribute a
+ *  class's own rule computes (`classRule`), and whether it was bound at run time (`live`). */
+export declare function ruleInfo(id: number): {
+    spec: RuleSpec | null;
+    classRule: string | null;
+    live: boolean;
+    h: Handle;
+    internal: boolean;
+    what: string | null;
+    label: string | null;
+};
+export declare function markLive(id: number): void;

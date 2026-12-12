@@ -8,7 +8,7 @@ import type { Block } from "./md.js";
 import {
   BODY, C, CODEBG, CODEFAM, CODERULE, CODESIZE, PROSE, HEADINGC, HEADINGW,
   base, codeBlock, codeChrome, enterQuote, geoEqual, geoFor, listMarker, proseBlock, richRunsOf, sz, tableCells, tagged, type Ctx,
-} from "./rich-text.js";
+} from "./prose.js";
 
 
 /** The block tree as ONE document flow, for a backend that lays documents out

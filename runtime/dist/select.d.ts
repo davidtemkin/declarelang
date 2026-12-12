@@ -7,6 +7,8 @@ export interface PathNode {
     path: readonly string[];
     value: unknown;
 }
+/** RFC 9535 §2.3.4.2.2 — the slice bounds algorithm, verbatim. */
+export declare function sliceIndices(len: number, [start, end, step0]: [number | null, number | null, number | null]): number[];
 /** The strict evaluator over a plain value — every segment RFC-semantics,
  *  leading names included. This is the conformance surface the compliance
  *  tier tests; the reactive entries below ride it after the tracked prefix. */

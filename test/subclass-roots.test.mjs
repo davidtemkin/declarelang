@@ -18,9 +18,8 @@ import { provideTransport } from "../runtime/dist/data.js";
 import { Keys } from "../runtime/dist/keys.js";
 import { Focus } from "../runtime/dist/focus.js";
 import { Spring } from "../runtime/dist/spring.js";
-import { Animator } from "../runtime/dist/animator.js";
-import { AnimatorGroup } from "../runtime/dist/animator-group.js";
-import { Dataset, DataSource } from "../runtime/dist/data.js";
+// (the classes from the runtime's index: what a program's `instanceof` asks of either runtime)
+import { Animator, AnimatorGroup, Dataset, DataSource } from "../runtime/dist/index.js";
 import { State } from "../runtime/dist/state.js";
 import { SCHEMAS, ABSTRACT_SCHEMAS } from "../runtime/dist/schema.js";
 import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
@@ -146,16 +145,18 @@ App [ width = 100, height = 100,
 await (async () => {
   const app = await build(`
 class Group extends AnimatorGroup [ process = simultaneous, duration = 10, attribute = width,
-    Animator [ to = 50 ] ]
+    wide: Animator [ to = 50 ] ]
 App [ width = 100, height = 100,
     v: View [ width = 10, height = 10,
-        g: Group [ Animator [ attribute = height, to = 20 ] ] ] ]`);
+        g: Group [ tall: Animator [ attribute = height, to = 20 ] ] ] ]`);
   await test("AnimatorGroup: the class body's members precede the use site's; the cascade reaches both", () => {
     assert.ok(app.v.g instanceof AnimatorGroup);
     assert.equal(app.v.g.process, "simultaneous");
-    assert.equal(app.v.g.children.length, 2);
-    assert.deepEqual(app.v.g.children.map((m) => m.attribute), ["width", "height"]);
-    assert.deepEqual(app.v.g.children.map((m) => m.duration), [10, 10]);
+    // (its members by name: the class body's and the use site's)
+    const members = [app.v.g.wide, app.v.g.tall];
+    assert.ok(members.every((m) => m instanceof Animator), "both are the group's members");
+    assert.deepEqual(members.map((m) => m.attribute), ["width", "height"]);
+    assert.deepEqual(members.map((m) => m.duration), [10, 10], "the cascade reaches both");
   });
 })();
 
@@ -205,10 +206,11 @@ App [ width = 100, height = 100,
     assert.equal(app.a.s.applied, true);
     assert.equal(String(app.a.s.parent.fill), String(app.a.fill), "the class body's override drives the enclosing view");
     assert.equal(app.a.fill, 0xff0000);
-    assert.deepEqual(app.a.children.map((c) => c.constructor.name), ["Wide", "Text"], "the class body's child materialized");
+    const said = (v) => v.children.filter((c) => c.text === "wide").length;
+    assert.equal(said(app.a), 1, "the class body's child materialized");
     assert.equal(app.b.s.applied, false, "the default threshold gates the other instance off");
     assert.equal(app.b.fill, 0x0000ff);
-    assert.equal(app.b.children.length, 1);
+    assert.equal(said(app.b), 0, "…and not where the state is off");
   });
   await test("State: a use site adds an override and reaches the class's handler through super", () => {
     assert.equal(app.c.s.applied, true);

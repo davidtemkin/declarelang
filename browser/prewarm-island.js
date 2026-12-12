@@ -10,7 +10,7 @@
 // deployed app has no artifacts and never imports this.
 import { loadBuild, relativize } from "./prewarm-cache.js";
 import { prewarmedEntry } from "./prewarm-manifest.js";
-import { hydrateProgram } from "../runtime/dist/host-api.js";
+import { hydrateProgram } from "../runtime/dist/hydrate.js";
 
 // Islands always render on the DOM backend (host-client renderChild), so the
 // key uses render:dom regardless of the page's own backend.

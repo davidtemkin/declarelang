@@ -113,9 +113,13 @@ if (!isMainThread) {
     else consoleError(...a);
   };
   try {
-    const { buildProgram, settle } = await import("../../runtime/dist/index.js");
+    // (the program on the engine, as a page runs it)
+    const { settle } = await import("../../runtime/dist/reactive.js");
     const t0 = performance.now();
-    const app = buildProgram(program);
+    await import("../../runtime/dist/engine/all-classes.js");
+    const [{ instantiate }, { write }, { handleOf }] = await Promise.all([import("../../runtime/dist/engine/instantiate.js"), import("../../runtime/dist/engine/values.js"), import("../../runtime/dist/engine/objects.js")]);
+    const app = instantiate(program);
+    const setBound = (o, name, v) => write(handleOf(o), name, v);
     // THE APP FILLS ITS HOST, as it does once a page mounts it — bound here
     // without attaching (an attached boot would also draw, and drawing code
     // meets the schema samples below, which are shaped right but say nothing
@@ -124,7 +128,6 @@ if (!isMainThread) {
     // A HOST TO FILL. A page feeds the App its window's size at mount; with no
     // window it would be 0 × 0, and every app sized from its host would boot
     // with no geometry for the checks below to read. A laptop window stands in.
-    const { setBound } = await import("../../runtime/dist/attributes.js");
     setBound(app, "hostWidth", hostW);
     setBound(app, "hostHeight", hostH);
     if (touch) setBound(app, "touchFirst", true);
@@ -132,7 +135,7 @@ if (!isMainThread) {
     record.ms = Math.round((performance.now() - t0) * 10) / 10;
     // what rung 4 asks of the booted program — the same questions, in the
     // same words, as a boot in a browser (runtime/src/boot-check.ts)
-    const { bootCheck } = await import("../../runtime/dist/boot-check.js");
+    const { bootCheck } = await import("../../runtime/dist/engine/boot-check-module.js");
     const own = (program.classes ?? []).filter((c) => !String(c.pos?.file ?? "").startsWith("library/")).map((c) => c.name);
     const r = bootCheck(app, { touch, realText: false, classes: own, feed: true, queries });
     record.nodes = r.nodes;

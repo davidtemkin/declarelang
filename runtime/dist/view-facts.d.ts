@@ -1,0 +1,81 @@
+import type { View } from "./view.js";
+/** A view or node as the services hold it: the program's own object for it. */
+export type ViewObject = object;
+export interface ViewFacts {
+    /** Is `n` one of the program's views (not a node without a view, not a value)? */
+    isView(n: unknown): boolean;
+    /** Is `n` one of the program's nodes (a view or not)? */
+    isNode(n: unknown): boolean;
+    /** Run `n`'s handler for `event` (`"focus"` runs `onFocus`), if it has one, with `args`. */
+    fire(n: ViewObject, event: string, args: readonly unknown[]): void;
+    /** Has `n` a handler of its own for `event` (its program's or a library class's, not View's)? */
+    handles(n: ViewObject, event: string): boolean;
+    /** A name for `n` in a message: its path from the App (`app.list.row`). */
+    label(n: ViewObject): string;
+    /** Call `fn` when `n` is discarded. */
+    onDiscard(n: ViewObject, fn: () => void): void;
+    /** Does the program set `name` on `v` — written where it is declared, by a rule, or by script? */
+    isSet(v: ViewObject, name: string): boolean;
+    /** Is `v`'s `name` computed by a rule (an author's, or a layout arranging it)? Then the rule's
+     *  owner — `arrangedBy` names a layout that sets it — else null. */
+    ownerOf(v: ViewObject, name: string): {
+        arrangedBy?: string | null;
+    } | null;
+    /** The value of provided `name` at `v` (its own, or its nearest provider's), read tracked when
+     *  `tracked`, else `dflt`. */
+    provided(v: ViewObject, name: string, tracked: boolean, dflt: unknown): unknown;
+    /** `v`'s place in its list (tracked), or -1: not a list's row. */
+    rowIndex(v: ViewObject): number;
+    /** How many records `v`'s own lists hold (every record, built as a row or not), or null: it has
+     *  no list. */
+    listed(v: ViewObject): number | null;
+    /** The name `n` was declared with (`row: Row [ … ]`), or null: it has none. */
+    named(n: ViewObject): string | null;
+    /** On the DOM: `v`'s element, and the element that holds its focus (a link's <a>), and its
+     *  annotations written there. Absent: the view's own surface answers (the object model's). */
+    element?(v: ViewObject): HTMLElement | null;
+    focusElement?(v: ViewObject): HTMLElement | null;
+    setSemantics?(v: ViewObject, attrs: Readonly<Record<string, string>> | null): void;
+}
+/** The runtime gives its answers (once, at boot). */
+export declare function provideViewFacts(f: ViewFacts): void;
+export declare const isView: (n: unknown) => n is View;
+export declare const isNode: (n: unknown) => boolean;
+export declare const fireEvent: (n: ViewObject, event: string, ...args: unknown[]) => void;
+export declare const handles: (n: ViewObject, event: string) => boolean;
+export declare const nodeLabel: (n: ViewObject) => string;
+export declare const authoredNameOf: (n: ViewObject) => string | null;
+export declare const onDiscard: (n: ViewObject, fn: () => void) => void;
+export declare const isSet: (v: ViewObject, name: string) => boolean;
+export declare const ownerOf: (v: ViewObject, name: string) => {
+    arrangedBy?: string | null;
+} | null;
+export declare const providedRead: (v: ViewObject, name: string, tracked: boolean, dflt: unknown) => unknown;
+export declare const readRowIndex: (v: ViewObject) => number;
+export declare const recordsListed: (v: ViewObject) => number | null;
+/** `v`'s element on the DOM, or null. */
+export declare const elementOfView: (v: ViewObject) => HTMLElement | null;
+/** The element that holds `v`'s DOM focus: the <a> a link view is read through, else its own. */
+export declare const focusElementOfView: (v: ViewObject) => HTMLElement | null;
+/** Write `v`'s annotations (its role, name, states) on its element. */
+export declare const writeSemantics: (v: ViewObject, attrs: Readonly<Record<string, string>> | null) => void;
+/** Is `v` a list's row? */
+export declare const isReplica: (v: ViewObject) => boolean;
+/** `v`'s parent when that is a view (else null): the walk most services make up the tree. */
+export declare function viewParent<V extends ViewObject>(v: V): V | null;
+export declare function setFocusDiscardHook(fn: (v: View) => void): void;
+export declare function focusLeaving(v: View): void;
+export declare function setKeyDefaultHook(fn: (v: View, e: unknown) => void): void;
+export declare function keyDefaulted(v: View, e: unknown): void;
+export declare function provideAnnotator(fn: (v: View) => void): void;
+export declare function annotate(v: View): void;
+export declare function provideFocusedNote(fn: (now: View | null, byKeyboard: boolean) => void): void;
+export declare function noteFocused(now: View | null, byKeyboard?: boolean): void;
+export declare function provideGeometryNote(fn: (g: {
+    readonly root?: unknown;
+} | null) => void): void;
+export declare function noteFocusGeometry(g: {
+    readonly root?: unknown;
+} | null): void;
+export declare function provideGeometryDemand(fn: () => void): void;
+export declare function geometryWanted(): void;

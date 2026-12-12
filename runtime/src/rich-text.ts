@@ -16,229 +16,28 @@
 import { isDeferred } from "./deferred-surface.js";
 import { View, onDiscard, fireEvent, inlineViewHost } from "./view.js";
 import { Image } from "./image.js";
-import { isStructural, type RenderBackend, type RichBlock, type RichNode, type RichRun, type SlotBox, type Surface } from "./backend.js";
+import { isStructural, type RenderBackend, type RichBlock, type RichNode, type SlotBox, type Surface } from "./backend.js";
 import { Layout, type Box } from "./layout.js";
 import { Cell, Constraint } from "./reactive.js";
 import { defineAttributes, isSet, ownerOf, provideWrite, providedDefault, providedRead, setBound } from "./attributes.js";
 import { DeclareError } from "./errors.js";
-import { coerce, isAlign, isAuthoredUnion, type AttrType } from "./value.js";
-import { fontMetrics, fontString, type FontWeight, type TextTransform } from "./measure.js";
-import { featureFamily, featureTags, type NumeralStyle, type NumeralWidth } from "./font-features.js";
+import type { FontWeight } from "./measure.js";
 import { faceGeneration, familiesGeneration, collectFamilies } from "./face-table.js";
-import { familyCss, heldFamily, isFontValue, type FamilyValue } from "./font-value.js";
+import { heldFamily, type FamilyValue } from "./font-value.js";
 import type { Block, Inline, ReadOptions } from "./md.js";
-import { headingSlug } from "./slug.js";
 import type { Unsupported } from "./html.js";
 import { resolveAsset } from "./asset-base.js";
-import type { Fill, Shadow, Stroke, Color } from "./value.js";
-import type { Attr, Literal } from "./parser.js";
-import { percentAxis } from "./bind.js";
-import { physicalAlign, runDirection } from "./text.js";
-import { styleBundles, bundleRecord } from "./style-bundles.js";
-import { budgetTruncated, flowRichCanvas, layoutBlocks, startBudget, type ImageInfo } from "./rich-views.js";
+import type { Color } from "./value.js";
+import { classOfTag, vetTagAttrs, runFace } from "./inline-tags.js";
+import { physicalAlign, runDirection, Text } from "./text.js";
+import { budgetTruncated, flowRichCanvas, layoutBlocks, startBudget, type ImageInfo, type FlowPiece } from "./rich-views.js";
 import { docNodes } from "./rich-doc.js";
 import { declareName } from "./declare-name.js";
-
-// ── prose style map ──────────────────────────────────────────────────────────
-// The role → style map that makes rendered Markdown look good with zero author
-// effort, on the theme tokens. A design artifact, deliberately data (not code).
-export const PROSE = {
-  heading: [32, 24, 20, 18, 16, 15], // px by level 1..6
-  headingGap: [40, 38, 30, 24, 20, 18], // space ABOVE a heading (not first), by level
-  headingBelow: 10,                    // space below a heading, before its content
-  body: 16,
-  codeSize: 13,   // the house code rendition size — shared by inline, fenced, and <pre> code
-  codeRadius: 8,
-  codePad: 14,
-  codeRuleWidth: 2,   // the `codeRule` left accent bar's thickness
-  codeRuleGap: 12,    // extra left padding for code text when a `codeRule` bar is present
-  mono: "ui-monospace, SFMono-Regular, monospace",
-  blockGap: 16,
-  itemGap: 6,
-  indent: 28,     // list item body's hanging indent (text left)
-  markerGap: 7,   // gap between the marker's right edge and the item text
-  quoteIndent: 20,
-  cellGap: 18,
-};
-
-// The rich-element colors, resolved per rebuild (RichText.palette): body and
-// headings take the text's ink (`textColor`, inherited like every text's), and
-// links, code, quotes and rules take the provided theme's tokens — so a document
-// wears the scheme its app provides, light or dark, with nothing else to set.
-// The explicit slots (`bodyColor`, `headingColor`, `linkColor`, `codeColor`,
-// `codeBackground`) override their part.
-interface Palette { headingColor: number; bodyColor: number; code: number; codeFg: number; codeBg: number; rule: number; link: number; quoteRule: number; quoteColor: number }
-export let C: Palette = { headingColor: 0, bodyColor: 0, code: 0, codeFg: 0, codeBg: 0, rule: 0, link: 0, quoteRule: 0, quoteColor: 0 };   // set at the top of each rebuild
-let SCALE = 1;                                   // font-size multiplier (the `fontScale` attr), set per rebuild
-// A named style a `<span class="…">` selects: a bundle of TEXT'S OWN style
-// attributes, named exactly as on `Text` (no terse parallel vocabulary — the skin
-// pattern), applied to the run. All optional; absent = inherit. `accents` retired
-// into this (a fill is just `textFill`, one field among many).
-export interface RunStyle {
-  fontSize?: number;
-  fontFamily?: string;
-  fontWeight?: FontWeight;
-  italic?: boolean;
-  textColor?: number;
-  textFill?: Fill;
-  letterSpacing?: number;
-  // typographical treatments (paint/decoration; a run wears them like any Text)
-  textShadow?: Shadow | null;
-  textStroke?: Stroke | null;
-  textTransform?: TextTransform;
-  smallCaps?: boolean;
-  numeralStyle?: NumeralStyle;
-  numeralWidth?: NumeralWidth;
-  slashedZero?: boolean;
-  underline?: boolean;
-  strike?: boolean;
-}
-
-let STYLES: Record<string, RunStyle> = {};       // named styles (HTMLText local `textStyles`), set per rebuild
-/** The kinds of element rich text styles, each of which may wear a named style (`tagStyles`). */
-export type TagKind = "strong" | "em" | "strike" | "code" | "link" | "quote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-let TAGS: Partial<Record<TagKind, string>> = {};  // `tagStyles` for this render, set per rebuild
-/** How many quotes enclose the block being built: what is inside one wears `tagStyles.quote`. */
-export let QUOTED = 0;
-export const enterQuote = (d: 1 | -1): void => { QUOTED += d; };
-
-// A `<span class>` resolves the by-name cascade: LOCAL inline `textStyles` first,
-// then a global `style` bundle (from style-bundles.js) — so `style hero [ … ]`
-// serves a `<span class='hero'>` anywhere in the program with no palette. A field is read
-// into the run from the bundle's record (style-bundles.ts) — plain literal values,
-// like a theme's tokens — so a run style is read once per Element (a WeakMap,
-// collected with it).
-type BundleEl = { attrs: readonly { name: string; value: Literal }[] };
-const bundleCache = new WeakMap<object, RunStyle>();
-
-/** A palette record as a key: a Font in it stands for its family, since a font is
- *  a live object (circular — it holds its faces) and no part of a style's identity. */
-export function textStylesKey(styles: unknown): string {
-  return JSON.stringify(styles ?? {}, (_k, v) => (isFontValue(v) ? familyCss(v) : v));
-}
-
-/** Set one RunStyle field from a runtime value (shared by static + dynamic). */
-function assignRunField(rs: RunStyle, name: string, val: unknown): void {
-  switch (name) {
-    case "fontSize": if (typeof val === "number") rs.fontSize = val; break;
-    case "letterSpacing": if (typeof val === "number") rs.letterSpacing = val; break;
-    // a family as a view takes one: a name, a Font, or a list of either (familyCss)
-    case "fontFamily": { const f = familyCss(val); if (f !== "") rs.fontFamily = f; break; }
-    case "fontWeight": if (typeof val === "string" || typeof val === "number") rs.fontWeight = val as FontWeight; break;
-    case "italic": rs.italic = val === true; break;
-    case "smallCaps": rs.smallCaps = val === true; break;
-    case "numeralStyle": if (typeof val === "string") rs.numeralStyle = val as NumeralStyle; break;
-    case "numeralWidth": if (typeof val === "string") rs.numeralWidth = val as NumeralWidth; break;
-    case "slashedZero": rs.slashedZero = val === true; break;
-    case "underline": rs.underline = val === true; break;
-    case "strike": rs.strike = val === true; break;
-    case "textColor": if (typeof val === "number" || val === null) rs.textColor = val as number; break;
-    case "textFill": rs.textFill = val as Fill; break;
-    case "textShadow": rs.textShadow = val as Shadow | null; break;
-    case "textStroke": rs.textStroke = val as Stroke | null; break;
-    case "textTransform": if (typeof val === "string") rs.textTransform = val as TextTransform; break;
-  }
-}
-
-const TEXT_ATTR = new Set(["fontSize", "fontFamily", "fontWeight", "italic", "textColor", "textFill", "letterSpacing",
-  "textShadow", "textStroke", "textTransform", "smallCaps", "numeralStyle", "numeralWidth", "slashedZero",
-  "underline", "strike"]);
-/** A `style` bundle's text attributes read into a RunStyle — from the bundle's
- *  record (style-bundles.ts), the same values a drawing or a body reads by name. */
-function bundleToRunStyle(el: BundleEl): RunStyle {
-  const rs: RunStyle = {};
-  const rec = bundleRecord(el as unknown as Parameters<typeof bundleRecord>[0]);
-  for (const [name, val] of Object.entries(rec)) if (TEXT_ATTR.has(name)) assignRunField(rs, name, val);
-  return rs;
-}
-// The running-text style pulled from the provided text slots (fontSize/
-// fontWeight/letterSpacing), set per rebuild — so ALL prose body (paragraphs
-// AND list/quote/table text) obeys the ambient text style, like a `Text`.
-export let BODY: { size: number; weight: FontWeight; tracking: number } = { size: 16, weight: "normal", tracking: 0 };
-// The rich-text STRUCTURE style, resolved per rebuild from the provided
-// structural slots (headingColor/headingWeight/linkColor/codeColor) with the
-// theme-aware house token as the fallback — so headings/links/inline-code obey
-// an app-wide override but look right with zero config.
-export let HEADINGW: FontWeight = "bold";
-export let HEADINGC = 0, LINKC = 0, CODEC = 0;
-/** How prose lines sit across the width for this render (`textAlign`, made physical). */
-let ALIGN: "left" | "center" | "right" = "left";
-let LINKU = true;                                // underline links (schema `linkUnderline`)
-// Code face + size — resolved per rebuild from the provided codeSize/codeFamily
-// slots, with the house code style (PROSE.codeSize / PROSE.mono) as the fallback.
-// One value drives every monospace region: inline code, fenced blocks, and the
-// `<pre>` HTMLText path — so the reader view and fenced code share one rendition.
-export let CODESIZE = 0, CODEFAM = "";
-// Code-block box paint, resolved per rebuild from the provided codeBackground/
-// codeRule slots (null = the house look). CODEBG null ⇒ fenced code keeps its
-// themed tint and a `<pre>` stays bare; CODERULE null ⇒ no left bar on either.
-export let CODEBG: number | null = null, CODERULE: number | null = null;
-// Resolve an inline image's `src` against the document's asset base (the same
-// rebase an `Image [ source ]` gets), set per rebuild from the class's root.
-// Absolute/protocol-relative/root-relative/data: srcs pass through untouched.
-let RESOLVE_SRC: (src: string) => string = (s) => s;
-// Per-block-type layout geometry (the richTextLayout map), set per rebuild — an
-// empty map means every block flows full-width and left-aligned, exactly as before.
-type BlockGeo = { maxWidth?: number; margin?: readonly [number, number]; align?: "left" | "center" | "right" };
-let LAYOUT: Readonly<Record<string, BlockGeo>> = {};
-
-/** Resolve a block type's geometry from the map: its own entry, then `default`,
- *  field by field (a `pre` with no own entry shares `code`). Zero maxWidth = the
- *  full track; the house result for an empty map is full-width, left, no margin. */
-export function geoFor(t: string): { maxWidth: number; ml: number; mr: number; align: "left" | "center" | "right" } {
-  const d = LAYOUT.default ?? {};
-  const own = LAYOUT[t] ?? (t === "pre" ? LAYOUT.code : undefined) ?? {};
-  const margin = own.margin ?? d.margin ?? [0, 0];
-  return {
-    maxWidth: own.maxWidth ?? d.maxWidth ?? 0,
-    ml: margin[0] ?? 0,
-    mr: margin[1] ?? 0,
-    align: own.align ?? d.align ?? "left",
-  };
-}
-
-/** Place a built block-view in its track: given the column `width` and the block
- *  type's geometry, size it to the (possibly measure-capped) content width and set
- *  its x by the alignment. `apply(width, geo)` returns the content width the block
- *  should be BUILT at; then `pos` offsets the finished view. One helper so the flow
- *  group and every structural block share identical geometry. */
-export function contentWidth(width: number, g: ReturnType<typeof geoFor>): number {
-  const track = Math.max(0, width - g.ml - g.mr);
-  return g.maxWidth > 0 ? Math.min(track, g.maxWidth) : track;
-}
-export function placeX(width: number, cw: number, g: ReturnType<typeof geoFor>): number {
-  if (g.align === "center") return g.ml + (width - g.ml - g.mr - cw) / 2;
-  if (g.align === "right") return width - g.mr - cw;
-  return g.ml;
-}
-/** The geometry of a whole-document flow: the full width (its blocks carry their own). */
-const WHOLE: ReturnType<typeof geoFor> = { maxWidth: 0, ml: 0, mr: 0, align: "left" };
-export const geoEqual = (a: ReturnType<typeof geoFor>, b: ReturnType<typeof geoFor>): boolean =>
-  a.maxWidth === b.maxWidth && a.ml === b.ml && a.mr === b.mr && a.align === b.align;
-
-/** Resolve a `<span class="…">` name through the by-name cascade — local inline
- *  `textStyles` first, then a global `style` bundle — the whole class, else its
- *  first matching token (`"hero big"`); no match ⇒ undefined (plain text). */
-function resolveStyle(name: string): RunStyle | undefined {
-  const bundles = styleBundles();
-  for (const tok of [name, ...name.split(/\s+/)]) {
-    if (tok in STYLES) return STYLES[tok];               // local inline (nearest)
-    const b = bundles.get(tok);
-    if (b !== undefined) {                               // global `style` bundle
-      // A bundle is a record of literals: its run style is read once per Element.
-      let rs = bundleCache.get(b as object);
-      if (rs === undefined) { rs = bundleToRunStyle(b as BundleEl); bundleCache.set(b as object, rs); }
-      return rs;
-    }
-  }
-  return undefined;
-}
-export const sz = (n: number) => Math.round(n * SCALE); // scale a prose size, keeping whole pixels
-
-/** The face rich text uses when nothing provides one — the same generic a plain
- *  Text defaults to, so an app that names no font draws its labels and its prose
- *  in one face. The language imposes no face of its own on a bare view. */
-export const FALLBACK_FAMILY = "sans-serif";
+import {
+  PROSE, FALLBACK_FAMILY, WHOLE, beginProse, endProse, inlineViewsNow, textStylesKey, geoFor, contentWidth, placeX,
+  type Ctx, type Palette, type RunStyle, type Style, type TagKind,
+} from "./prose.js";
+export * from "./prose.js";
 
 // ── inline views ─────────────────────────────────────────────────────────────
 // A tag whose name is a class the program declares (`<Issue id='142'/>`) is ONE
@@ -278,52 +77,6 @@ interface Slot {
   shape: string;
   values: Map<string, unknown>;
   flow: TextFlow | null;
-}
-
-const NUMERIC = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-const HEXCOLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-const HEXNUM = /^0[xX][0-9a-fA-F]+$/;
-const PERCENT = /^[+-]?(?:\d+\.?\d*|\.\d+)%$/;
-const TOKEN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const NOPOS = { line: 0, col: 0, offset: 0 };
-
-/** A tag attribute's string as THE LITERAL ITS DECLARED TYPE EXPECTS, so the one
- *  coercion (value.ts `coerce`) converts it exactly as it converts a literal
- *  written in source — no second vocabulary. Type-directed because the same text
- *  means different things in different slots: `text='142'` is the string "142"
- *  while `id='142'` is the number 142, and a bare token is an enum member in an
- *  enum slot and a named color in a Color one. A bare attribute (`<Chip loud/>`)
- *  is `true`. */
-function literalFor(type: AttrType, raw: string | true): Literal {
-  if (raw === true) return { kind: "ident", name: "true", pos: NOPOS };
-  const t = raw.trim();
-  // A string slot takes the text AS WRITTEN (untrimmed) — it is the value.
-  if (type.kind === "string" || type.kind === "font" || type.kind === "faceSource") return { kind: "string", value: raw, pos: NOPOS };
-  if (type.kind === "enum") {
-    // A declaration's own spelling (the ruling): a built-in vocabulary declares
-    // bare tokens, an authored literal union declares quoted members.
-    if (isAuthoredUnion(type.name)) return { kind: "string", value: t, pos: NOPOS };
-    if (type.numeric !== undefined && NUMERIC.test(t)) return { kind: "number", value: parseFloat(t), hex: false, pos: NOPOS };
-    return { kind: "ident", name: t, pos: NOPOS };
-  }
-  if (HEXCOLOR.test(t)) return { kind: "hexColor", raw: t, pos: NOPOS };
-  if (HEXNUM.test(t)) return { kind: "number", value: parseInt(t.slice(2), 16), hex: true, hexLen: t.length - 2, pos: NOPOS };
-  if (PERCENT.test(t)) return { kind: "percent", value: parseFloat(t), pos: NOPOS };
-  if (NUMERIC.test(t)) return { kind: "number", value: parseFloat(t), hex: false, pos: NOPOS };
-  return TOKEN.test(t) ? { kind: "ident", name: t, pos: NOPOS } : { kind: "string", value: raw, pos: NOPOS };
-}
-
-/** The five provided face names an inline view inherits from the run it sits in
- *  — so a chip in a heading is heading-sized unless it sets its own size, and
- *  `providedTextStyle()` inside the view answers the run's style. */
-function runFace(s: Style, family: string): Record<string, unknown> {
-  return {
-    fontSize: s.size,
-    fontFamily: s.family ?? family,
-    fontWeight: s.weight,
-    textColor: s.color,
-    letterSpacing: s.tracking,
-  };
 }
 
 /** THE BASELINE AN INLINE VIEW SITS BY, measured down from the top of its own
@@ -384,21 +137,9 @@ class SlotHost {
    *  turns a tag into a view — no entry, no view, and the tag stays the text it
    *  is today. An entry naming something else is refused once, at its tag. */
   classOf(tag: string): string | null {
-    const map = (this.owner as RichText).tagViews;
     const host = inlineViewHost(this.owner);
     if (host === null) return null;
-    if (map === null || map === undefined || !Object.hasOwn(map, tag)) {
-      // A tag spelled exactly as one of your view classes, with no entry: said
-      // once, never thrown — content from elsewhere may name a class on purpose.
-      if (host.declares(tag)) this.note(`<${tag}/> names your class ${tag}, but no tagViews entry maps it, so it stays text — to build it, set tagViews = { { ${tag}: ${tag} } } here or on a view above`);
-      return null;
-    }
-    const cls = host.nameOf(map[tag]);
-    if (cls === null || !host.declares(cls)) {
-      this.refuse(`tagViews.${tag} is not one of your view classes — the map's values are classes, written as names: { ${tag}: ${/^[A-Za-z_$][\w$]*$/.test(String(map[tag])) ? String(map[tag]) : "Chip"} }`);
-      return null;
-    }
-    return cls;
+    return classOfTag(tag, (this.owner as RichText).tagViews, host, (m) => this.note(m), (m) => this.refuse(m));
   }
 
   /** The reader options for this rich text's parse. */
@@ -457,55 +198,7 @@ class SlotHost {
     // class-body `width = { 40 }` on the same slot never installs. Every
     // attribute is vetted before anything is created: a refusal under `error`
     // must throw first, and nothing a tag says may be quietly dropped.
-    const attrs: Attr[] = [];
-    // The plain values that landed, for the rewrite comparison below. A percent
-    // is deliberately absent: it lands as a standing constraint, not a value,
-    // and `shape` is what decides whether it is still the same one.
-    const values = new Map<string, unknown>();
-    for (const [name, raw] of Object.entries(node.attrs)) {
-      // The flow owns placement, exactly as a layout owns its children's.
-      if (name === "x" || name === "y") {
-        this.refuse(`<${tag} ${name}='…'/>: the text flow places an inline view — '${name}' is not yours to set here`);
-        continue;
-      }
-      const type = host.attrType(cls, name);
-      if (type === null) {
-        this.refuse(`<${tag} ${name}='…'/>: ${cls} has no attribute '${name}'`);
-        continue;
-      }
-      // A computed slot (View's `hovered`, `contentWidth`, a class's own
-      // `readonly`) refuses assignment from anywhere; through a tag that would
-      // throw out of the render, so it is a refusal like any other.
-      if (host.readOnly(cls, name)) {
-        this.refuse(`<${tag} ${name}='…'/>: ${cls}.${name} is read-only — it is computed from its declaration and cannot be set`);
-        continue;
-      }
-      const lit = literalFor(type, raw);
-      const c = coerce(type, lit);
-      if (!c.ok) {
-        this.refuse(`<${tag} ${name}='${raw === true ? "" : raw}'/>: ${name} expects ${c.expected}${c.found === undefined ? "" : ` — found ${c.found}`}`);
-        continue;
-      }
-      // A percent resolves against the parent's extent on its own axis, like
-      // any child's — the parent here is the rich text, so `width='50%'` is half
-      // the content width. A slot with no axis to resolve against is refused
-      // rather than bound (bindPercent would throw mid-render).
-      if (lit.kind === "percent" && percentAxis(name) === null) {
-        this.refuse(`<${tag} ${name}='${String(raw)}'/>: no axis to resolve a percent against — ${name} is not a width or a height`);
-        continue;
-      }
-      // `center` / `end` align a view against its parent's box; the flow places
-      // an inline view, and x/y are refused above, so an align literal has no
-      // reading here (it would silently bind the wrong axis).
-      if (isAlign(c.value)) {
-        this.refuse(`<${tag} ${name}='${String(raw)}'/>: the text flow places an inline view — center and end have no meaning on ${name}`);
-        continue;
-      }
-      attrs.push({ name, value: lit, pos: NOPOS });
-      if (lit.kind !== "percent") values.set(name, c.value);
-    }
-    // Which slots this tag claims (a percent's number included — see Slot).
-    const shape = attrs.map((a) => a.name + (a.value.kind === "percent" ? `=${a.value.value}%` : "")).sort().join(" ");
+    const { attrs, values, shape } = vetTagAttrs(tag, cls, node.attrs, host, (m) => this.refuse(m));
     // The run's face, and `selectable = false`: an inline view is a view, not
     // text — a selection passes over it and a copy carries nothing for it, as
     // for an image or a control in a browser's paragraph (text-selection.md §6).
@@ -570,125 +263,6 @@ class SlotHost {
 
 /** The slot host of the rich text being built, for the duration of the build —
  *  the same per-rebuild module scope `C`, `STYLES` and `RESOLVE_SRC` use. */
-let SLOTS: SlotHost | null = null;
-
-// ── inline tier ────────────────────────────────────────────────────────────
-// A run's resolved style, flattened from the inline tree for the seam.
-export interface Style { size: number; weight: FontWeight; italic: boolean; mono: boolean; strike: boolean; color: number; tracking: number; link?: string; fill?: Fill; family?: string; shadow?: Shadow | null; outline?: Stroke | null; transform?: TextTransform; smallCaps?: boolean; numeralStyle?: NumeralStyle; numeralWidth?: NumeralWidth; slashedZero?: boolean; underline?: boolean }
-export function base(size: number, weight: FontWeight, color: number, tracking = 0): Style {
-  return { size: sz(size), weight, italic: false, mono: false, strike: false, color, tracking };
-}
-
-/** Apply a named `RunStyle` (Text's own attribute names) onto the ambient
- *  style. Each field maps to its internal Style twin; a size is SCALE-multiplied
- *  like every prose size so the `fontScale` attr still governs. */
-function applyStyle(style: Style, rs: RunStyle): Style {
-  const s: Style = { ...style };
-  // a family named for code replaces the code face
-  if (rs.fontFamily !== undefined) s.mono = false;
-  if (rs.fontSize !== undefined) s.size = sz(rs.fontSize);
-  // a style record's family may be a Font or a list, as a view's is (`textStyles`
-  // reaches here unread): its CSS family, which also asks the font to load
-  if (rs.fontFamily !== undefined) { const f = familyCss(rs.fontFamily); if (f !== "") s.family = f; }
-  if (rs.fontWeight !== undefined) s.weight = rs.fontWeight;
-  if (rs.italic !== undefined) s.italic = rs.italic;
-  if (rs.textColor !== undefined) s.color = rs.textColor;
-  if (rs.textFill !== undefined) s.fill = rs.textFill;
-  if (rs.letterSpacing !== undefined) s.tracking = rs.letterSpacing;
-  if (rs.textShadow !== undefined) s.shadow = rs.textShadow;
-  if (rs.textStroke !== undefined) s.outline = rs.textStroke;
-  if (rs.textTransform !== undefined) s.transform = rs.textTransform;
-  if (rs.smallCaps !== undefined) s.smallCaps = rs.smallCaps;
-  if (rs.numeralStyle !== undefined) s.numeralStyle = rs.numeralStyle;
-  if (rs.numeralWidth !== undefined) s.numeralWidth = rs.numeralWidth;
-  if (rs.slashedZero !== undefined) s.slashedZero = rs.slashedZero;
-  if (rs.underline !== undefined) s.underline = rs.underline;
-  if (rs.strike !== undefined) s.strike = rs.strike;
-  return s;
-}
-
-type Atom = { text: string; style: Style } | { br: true } | { img: { src: string; alt: string; title?: string; href?: string } }
-  // An inline view's SLOT — resolved to a live view as the tree is walked (the
-  // run that reaches the renderer carries only the slot's identity and size).
-  | { slot: string };
-/** An element's style with the named style its kind wears (`tagStyles`) laid
- *  over it — after the element's own effect (bold, italic, the link colour), so a
- *  named style adds to what the element does, and nesting composes outside in:
- *  `<b><i>…</i></b>` is the strong style, then the em style over it. */
-export function tagged(kind: TagKind, style: Style): Style {
-  const name = TAGS[kind];
-  if (name === undefined || name === "") return style;
-  const rs = resolveStyle(name);
-  return rs !== undefined ? applyStyle(style, rs) : style;
-}
-
-/** Walk the inline tree, resolving each leaf's effective style. */
-function flatten(ns: Inline[], style: Style, out: Atom[], family: string): void {
-  for (const n of ns) {
-    switch (n.t) {
-      case "text": out.push({ text: n.value, style }); break;
-      case "code": out.push({ text: n.value, style: tagged("code", { ...style, mono: true, color: CODEC }) }); break;
-      case "br": out.push({ br: true }); break;
-      case "strong": flatten(n.inline, tagged("strong", { ...style, weight: "bold" }), out, family); break;
-      case "em": flatten(n.inline, tagged("em", { ...style, italic: true }), out, family); break;
-      case "strike": flatten(n.inline, tagged("strike", { ...style, strike: true }), out, family); break;
-      case "link": flatten(n.inline, tagged("link", { ...style, color: LINKC, link: n.href }), out, family); break;
-      // An inline image is an atomic box, not styled text; it carries the ambient
-      // link (an image that is a link's content) so the box is clickable.
-      case "image": out.push({ img: { src: RESOLVE_SRC(n.src), alt: n.alt, title: n.title, href: style.link } }); break;
-      // An inline VIEW is an atomic box too, and not styled text at all: the tag
-      // becomes one real view of that class, which sees THIS run's face as its
-      // provided values. A refused tag yields nothing and the text flows on.
-      case "view": { const key = SLOTS?.resolve(n, style, family) ?? null; if (key !== null) out.push({ slot: key }); break; }
-      case "styled": { const rs = resolveStyle(n.name); flatten(n.inline, rs !== undefined ? applyStyle(style, rs) : style, out, family); break; }
-    }
-  }
-}
-
-// ── rich text: native flow ───────────────────────────────────────────────────
-// A flowing run of styled text — the read-only sibling of the editable field.
-// The DOM backend realizes it as real flowing HTML, so selection, copy, find,
-// a11y and baselines are the browser's own; where that is unavailable (canvas)
-// RichText lays the same runs out as child views itself. EVERY text region is one
-// of these — a paragraph/heading group, but also each list item, table cell and
-// quote line — which is what makes prose selection contiguous per region instead
-// of word-by-word. Only the STRUCTURE around them (markers, rules, the code box)
-// is plain views.
-
-/** Flatten an inline tree to fully-resolved runs for the seam — the effective
- *  font, color, and (for `code`) chip are baked in so a backend just realizes
- *  what it is told. Mirrors `flatten`, then bakes the per-run family. */
-export function richRunsOf(inline: Inline[], style: Style, family: string): RichRun[] {
-  const atoms: Atom[] = [];
-  flatten(inline, style, atoms, family);
-  return atoms.map((a): RichRun => {
-    if ("br" in a) return { br: true };
-    if ("img" in a) return { img: a.img };
-    // The size is stamped from the live view on every render (TextFlow.render):
-    // the flow needs a box to reserve, and the view owns how big it is.
-    if ("slot" in a) return { view: { slot: a.slot, width: 0, height: 0 } };
-    const s = a.style;
-    const run: RichRun = {
-      text: a.text, size: s.size, weight: s.weight, italic: s.italic,
-      // THE FEATURES RIDE THE FAMILY NAME (font-features.ts), so deriving it
-      // once here is all the plumbing there is: every fontString in the flow,
-      // the DOM run block and the Mac payload all read `run.family`.
-      family: featureFamily(s.mono ? CODEFAM : (s.family ?? family), featureTags(s)),
-      strike: s.strike, color: s.color, tracking: s.tracking,
-    };
-    // inline code reads as a colored mono word, not a filled chip/button
-    // a link's underline is `linkUnderline`'s unless its named style says otherwise
-    if (s.link !== undefined) { run.href = s.link; if (LINKU && s.underline !== false) run.underline = true; }
-    if (s.fill !== undefined) run.fill = s.fill;   // a themed accent fill (gradient/solid) overrides `color`
-    // typographical treatments carried through to the backend (paint/decoration)
-    if (s.underline) run.underline = true;
-    if (s.shadow != null) run.shadow = s.shadow;
-    if (s.outline != null) run.outline = s.outline;
-    if (s.transform !== undefined && s.transform !== "none") run.transform = s.transform;
-    if (s.smallCaps) run.smallCaps = true;
-    return run;
-  });
-}
 
 /** TextFlow — the internal native-flow renderer (NOT a user class; see the
  *  RichText family below). A flowing block of styled text: `content` (resolved
@@ -1005,21 +579,22 @@ export class TextFlow extends View {
     this.anchorYs = anchors;
     this.firstBaseline = firstBaseline;
     let at = 0;
-    for (const v of views) { this.$insertChild(v, at++); this.manual.push(v); if (this.$backend !== null) v.$attach(this.$backend, this.$surface); }
+    for (const p of views) { const v = viewOfPiece(p); this.$insertChild(v, at++); this.manual.push(v); if (this.$backend !== null) v.$attach(this.$backend, this.$surface); }
     this.height = height;
     this.$childrenMutated();
   }
 }
 
-// ── block → reactive view ─────────────────────────────────────────────────────
-// Each structural block becomes its OWN sub-view, stacked in a reactive `yStack`
-// so a TextFlow measuring late (font load, becoming visible) re-flows the blocks
-// below it and grows its container through auto-extent — no synchronous height
-// guess. Every text region (paragraph, list item, table cell, quote body) is a
-// native TextFlow: one contiguous, selectable run, not a word-per-view scatter.
-// Style globals (C/BODY/HEADING/SCALE) are set per rebuild and read directly; the
-// per-render family, body line-height, and link dispatcher ride this Ctx.
-export interface Ctx { family: string; lead: number; onLink: (href: string) => void }
+
+/** A piece the flow laid out (rich-flow.ts), as the view that shows it: a run as a Text, a rule as
+ *  a filled View, its click (a link's) a handler of its own. */
+function viewOfPiece(p: FlowPiece): View {
+  const { kind, onClick, href: _href, ...props } = p as FlowPiece & { href?: string };
+  const v = kind === "text" ? new Text() : new View();
+  Object.assign(v, props);
+  if (onClick !== undefined) (v as unknown as Record<string, unknown>).onClick = onClick;
+  return v;
+}
 
 /** The vertical stacking spine every prose container uses. Owns only its children's
  *  y (SimpleLayout leaves the cross axis and sizes alone), so a child growing after
@@ -1119,10 +694,11 @@ export function flowView(content: RichNode[], width: number, ctx: Ctx): TextFlow
   setRewidth(rt, (w) => rt.reflow(w));
   // Whose inline views these are: the slot host binds each key to THIS flow, so
   // the rich text's Layout knows where to read its box from.
-  if (SLOTS !== null) {
+  const slots = inlineViewsNow() as SlotHost | null;
+  if (slots !== null) {
     const keys: string[] = [];
     eachBlock(content, (b) => { for (const r of b.runs) if ("view" in r) keys.push(r.view.slot); });
-    if (keys.length > 0) SLOTS.bind(rt, keys);
+    if (keys.length > 0) slots.bind(rt, keys);
   }
   return rt;
 }
@@ -1134,33 +710,6 @@ export function flowView(content: RichNode[], width: number, ctx: Ctx): TextFlow
 type Rewidth = (contentWidth: number) => void;
 export const REWIDTH = new WeakMap<View, Rewidth>();
 export function setRewidth<T extends View>(v: T, f: Rewidth): T { REWIDTH.set(v, f); return v; }
-
-/** The plain text of an inline sequence — for a heading's anchor slug. Drops
- *  emphasis/link wrappers and keeps the readable characters (matches what a
- *  reader sees, so the slug reads like the heading). */
-function inlineText(inline: Inline[]): string {
-  let s = "";
-  for (const n of inline) {
-    if (n.t === "text" || n.t === "code") s += n.value;
-    else if (n.t === "br") s += " ";
-    else if (n.t === "image") s += n.alt;
-    // An inline view contributes no text to a heading's slug: it is a view.
-    else if ("inline" in n) s += inlineText(n.inline);
-  }
-  return s;
-}
-
-/** One paragraph or heading resolved to the seam's RichBlock shape. A heading
- *  also carries its `anchor` — the deterministic slug of its text (location.md §6:
- *  a heading IS its anchor) — so a fragment `@name` can bring it into view. */
-export function proseBlock(b: Extract<Block, { t: "paragraph" }> | Extract<Block, { t: "heading" }>, gapBefore: number, bodyColor: number, ctx: Ctx): RichBlock {
-  if (b.t === "heading") {
-    const size = PROSE.heading[b.level - 1];
-    return { tag: `h${b.level}`, runs: richRunsOf(b.inline, tagged(`h${b.level}` as TagKind, base(size, HEADINGW, HEADINGC)), ctx.family), gapBefore, lineHeight: 1.2, fontSize: sz(size), family: ctx.family, weight: HEADINGW, anchor: headingSlug(inlineText(b.inline)) || undefined, ...(ALIGN !== "left" ? { align: ALIGN } : {}) };
-  }
-  const body = base(BODY.size, BODY.weight, bodyColor, BODY.tracking);
-  return { ...(ALIGN !== "left" ? { align: ALIGN } : {}), tag: "p", runs: richRunsOf(b.inline, QUOTED > 0 ? tagged("quote", body) : body, ctx.family), gapBefore, lineHeight: ctx.lead, fontSize: sz(BODY.size), family: ctx.family, weight: BODY.weight };
-}
 
 /** A laid-out top-level block: the view, and the geometry its width/x derive
  *  from — kept so a width change can redo that arithmetic without rebuilding. */
@@ -1183,45 +732,6 @@ export function relayoutEntries(entries: Laid[], width: number): boolean {
     e.view.x = placeX(width, cw, e.geo);
   }
   return true;
-}
-
-// The code text's left indent inside a box: the base pad, plus room for the
-// `codeRule` bar when one is drawn.
-const codePadLeft = (bar: boolean): number => PROSE.codePad + (bar ? PROSE.codeRuleWidth + PROSE.codeRuleGap : 0);
-
-/** The code box's chrome — tint (`codeBackground`, else the themed house
- *  tint), rounding, padding and the optional `codeRule` bar — shared by a
- *  fenced block and a highlighted `<pre>`, and by both flows. */
-export function codeChrome(): { fill: number; radius: number; pad: number; padLeft: number; bar: { width: number; color: number } | null } {
-  const bar = CODERULE !== null ? { width: PROSE.codeRuleWidth, color: CODERULE } : null;
-  return { fill: CODEBG ?? C.codeBg, radius: PROSE.codeRadius, pad: PROSE.codePad, padLeft: codePadLeft(bar !== null), bar };
-}
-
-/** Code as a `pre` block: whitespace kept, the runs' own `\n`s the line breaks,
- *  set at the code face's natural line box (ascent + descent), not the prose
- *  lead. The runs carry the code family and each token's color. */
-export function codeBlock(runs: RichRun[]): RichBlock {
-  const fm = fontMetrics(fontString({ fontFamily: CODEFAM, fontSize: sz(CODESIZE), fontWeight: "normal" }));
-  return { tag: "pre", runs, gapBefore: 0, lineHeight: (fm.ascent + fm.descent) / sz(CODESIZE), fontSize: sz(CODESIZE), pre: true };
-}
-
-/** An item's marker: its number in an ordered list, else a bullet, or a task box. */
-export function listMarker(b: Extract<Block, { t: "list" }>, it: Extract<Block, { t: "list" }>["items"][number], i: number): string {
-  return b.ordered ? `${b.start + i}.` : it.task === null ? "•" : it.task ? "☑" : "☐";
-}
-
-/** One table row's cells as blocks, each in its column's GFM alignment. */
-export function tableCells(b: Extract<Block, { t: "table" }>, cells: Inline[][], weight: FontWeight, color: number, ctx: Ctx): RichBlock[] {
-  const out: RichBlock[] = [];
-  for (let c = 0; c < b.header.length; c++) {
-    const al = b.align[c];
-    out.push({
-      tag: "p", runs: richRunsOf(cells[c] ?? [], base(BODY.size, weight, color, BODY.tracking), ctx.family),
-      gapBefore: 0, lineHeight: ctx.lead, fontSize: sz(BODY.size), family: ctx.family, weight,
-      align: al === "center" || al === "right" ? al : undefined,
-    });
-  }
-  return out;
 }
 
 // ── the classes ───────────────────────────────────────────────────────────
@@ -1463,17 +973,12 @@ export abstract class RichText extends View {
   private slotHost: SlotHost | null = null;
 
   private $rebuild(): void {
-    C = this.$palette();                               // resolve the palette for this render
+    const palette = this.$palette();
     // A renderer that lays whole documents out takes this one as ONE flow — one
     // region to wrap, select and find in — unless a line budget is in force,
     // which the view path spends block by block as it builds.
     const whole = this.$surface?.richBlocks === true && !(this.maxLines > 0);
     if (!whole) startBudget(this.maxLines);
-    SCALE = this.fontScale || 1;                      // font-size multiplier for this render
-    STYLES = this.$stylesOf();                         // named styles for this render
-    TAGS = this.tagStyles ?? EMPTY_TAGS;               // which named style each element wears
-    ALIGN = physicalAlign(this.textAlign ?? "start", runDirection(this));
-    QUOTED = 0;
     for (const v of this.built) { this.$removeChild(v); v.discard(); }
     this.built = [];
     const width = this.$ownWidth() || !(this.width > 0) ? this.$wrapAt() : this.width;
@@ -1481,26 +986,7 @@ export abstract class RichText extends View {
     // inside its wait, exactly as the render key above read it (font-value.ts).
     const family = heldFamily(this, "fontFamily", this.fontFamily) || FALLBACK_FAMILY;
     const lead = this.lineHeight || 1;
-    const bodyColor = this.bodyColor ?? C.bodyColor;
-    // Running text obeys the ambient text style, exactly like a
-    // `Text` does — so rich text honors its inherited style like every other
-    // run. Size/weight/tracking follow fontSize/fontWeight/
-    // letterSpacing; their View defaults (16/normal/0) match the house body, so
-    // prose that sets nothing renders unchanged. Colour is the text's ink too
-    // (`textColor`, through the palette), with `bodyColor` overriding the body
-    // alone.
-    BODY = { size: this.fontSize || PROSE.body, weight: this.fontWeight || "normal", tracking: this.letterSpacing || 0 };
-    HEADINGW = this.headingWeight || "bold";
-    HEADINGC = this.headingColor ?? C.headingColor;
-    LINKC = this.linkColor ?? C.link;
-    LINKU = this.linkUnderline === true;
-    CODEC = this.codeColor ?? C.code;
-    CODESIZE = this.codeSize || PROSE.codeSize;
-    CODEFAM = heldFamily(this, "codeFamily", this.codeFamily) || PROSE.mono;
-    CODEBG = this.codeBackground;
-    CODERULE = this.codeRule;
-    LAYOUT = this.richTextLayout ?? {};
-    RESOLVE_SRC = (src) => resolveAsset(src, this.$root);
+    const bodyColor = this.bodyColor ?? palette.bodyColor;
     const ctx: Ctx = { family, lead, onLink: (href) => this.$dispatchLink(href) };
 
     // THE INLINE VIEWS of this build. The host is the identity across content
@@ -1509,7 +995,20 @@ export abstract class RichText extends View {
     // changed are rewritten; a vanished tag's view is discarded at `end()`.
     const host = (this.slotHost ??= new SlotHost(this));
     host.begin();
-    SLOTS = host;
+
+    // Running text obeys the ambient text style, exactly like a `Text` does: size, weight and
+    // tracking follow fontSize/fontWeight/letterSpacing (their defaults match the house body);
+    // colour is the text's ink (the palette), `bodyColor` overriding the body alone.
+    beginProse({
+      palette, scale: this.fontScale || 1, styles: this.$stylesOf(), tags: this.tagStyles ?? EMPTY_TAGS,
+      align: physicalAlign(this.textAlign ?? "start", runDirection(this)),
+      body: { size: this.fontSize || PROSE.body, weight: this.fontWeight || "normal", tracking: this.letterSpacing || 0 },
+      headingWeight: this.headingWeight || "bold", headingColor: this.headingColor ?? palette.headingColor,
+      linkColor: this.linkColor ?? palette.link, linkUnderline: this.linkUnderline === true, codeColor: this.codeColor ?? palette.code,
+      codeSize: this.codeSize || PROSE.codeSize, codeFamily: heldFamily(this, "codeFamily", this.codeFamily) || PROSE.mono,
+      codeBackground: this.codeBackground, codeRule: this.codeRule, layout: this.richTextLayout ?? {},
+      resolveSrc: (src) => resolveAsset(src, this.$root), inlineViews: host,
+    });
 
     // Render the block tree: as one document flow, or (the view path) as a flat
     // list of stacked sub-views — paragraphs and headings coalesce into
@@ -1523,7 +1022,7 @@ export abstract class RichText extends View {
         children = nodes.length > 0 ? [{ view: flowView(nodes, width, ctx), geo: WHOLE }] : [];
       } else children = layoutBlocks(blocks, width, bodyColor, ctx);
     } finally {
-      SLOTS = null;
+      endProse();
     }
     let at = 0;
     for (const e of children) {

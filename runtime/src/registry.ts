@@ -97,9 +97,15 @@ nameClassesFrom(() => [TAGS, LAYOUT_BASES, DATA, ANIMATORS, SOURCES, ANIMATOR_GR
  *  set intersects to decide which classes a production bundle keeps. (Includes
  *  each name maps to its export.) Consumed by the compiler side (declarec), never by the
  *  slimmed runtime, so it stays out of instantiate.ts's import surface. */
+/** The built-in classes only the engine constructs (engine/classes.ts): no class of this module's —
+ *  SimpleLayout, the library's until the runtime took it over. Built-in all the same: a program
+ *  names and constructs them. */
+export const ENGINE_ONLY_CLASSES: readonly string[] = ["SimpleLayout"];
+
 export const REGISTRY_NAMES: readonly string[] = [
   ...Object.keys(TAGS), ...Object.keys(LAYOUTS), ...Object.keys(LAYOUT_BASES),
   ...Object.keys(DATA), ...Object.keys(ANIMATORS), ...Object.keys(ANIMATOR_GROUPS), ...Object.keys(SOURCES), ...Object.keys(STATES),
+  ...ENGINE_ONLY_CLASSES,
 ];
 
 /** One table entry as DATA — its markup name, its table, and the module + export

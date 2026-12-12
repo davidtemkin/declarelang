@@ -1,0 +1,64 @@
+/*
+# Rows of three classes in one list
+
+One dataset of records, each with a `kind`; the list makes each row with the class its kind
+names (`classFor`). The three classes share a base, and the base's caption reads the row
+class's own literal title beside the record's label — so rows of one class answer alike,
+and rows of different classes do not. Buttons for building, relabelling and clearing.
+*/
+
+schema Item [ id: number, kind: string, label: string ]
+
+script {
+    function itemsOf(n: number): Item[] {
+        const kinds = ["alpha", "beta", "gamma"]
+        const out: Item[] = []
+        for (let i = 0; i < n; i++) out.push({ id: i + 1, kind: kinds[i % 3], label: "item " + (i + 1) })
+        return out
+        }
+    }
+
+class Line [ width = 100%, height = 24, padding = [0, 8, 0, 8],
+    title: string = "",
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 80, text = { classroot.title } ],
+    Text [ width = 320, text = :label ]
+    ]
+
+
+class AlphaLine extends Line [ title = "Alpha" ]
+
+class BetaLine extends Line [ title = "Beta", fill = 0xEEF2FF ]
+
+class GammaLine extends Line [ title = "Gamma", fill = 0xEEFFF2 ]
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    items: Dataset [ schema = [ list[]: Item ] ] { { "list": [] } },
+
+    all() -> Item[] { return app.items.read(["list"]) ?? [] },
+    build() { app.items.set(["list"], itemsOf(3000)) },
+    relabel() {
+        const a = app.all()
+        for (let i = 0; i < a.length; i += 10) app.items.set(["list", i, "label"], a[i].label + " !!!")
+        },
+    clear() { app.items.set(["list"], []) },
+
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Build",
+            onClick() { app.build() }
+            ],
+        Button [ label = "Relabel",
+            onClick() { app.relabel() }
+            ],
+        Button [ label = "Clear",
+            onClick() { app.clear() }
+            ]
+        ],
+    list: View [ width = 100%, datapath = { app.items.value },
+        layout: SimpleLayout [ axis = y ],
+        Line [ datapath = :list[],
+            classFor = { ({ alpha: AlphaLine, beta: BetaLine, gamma: GammaLine })[:kind] ?? Line } ]
+        ]
+    ]

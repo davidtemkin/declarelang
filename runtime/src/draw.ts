@@ -33,7 +33,7 @@
 
 import { DeclareError } from "./errors.js";
 import { applyFilterFallback, ctxFilterSupported, isIdentity, parseFilter, type FilterSpec } from "./canvas-filter.js";
-import { fontMetrics, textWidth, type FontWeight, type TextTransform } from "./measure.js";
+import { fontMetrics, textWidth, measuresForReal, type FontWeight, type TextTransform } from "./measure.js";
 import { drawImageBitmap, drawImageOp } from "./draw-image.js";
 import { styledRun } from "./draw-text.js";
 import { colorToCss, type Color, type Shadow } from "./value.js";
@@ -479,6 +479,7 @@ export class DrawContext {
    *  falls back to the anchor point, which is what every call did before. */
   private textExtent(text: string, x: number, y: number, maxWidth: number | undefined, pen: number): void {
     let w: number, asc: number, desc: number;
+    if (!measuresForReal()) { this.mark(x, y, x, y); return; }
     try {
       w = textWidth(text, this.tFont, this.tLetter);
       if (this.tWord !== 0) w += this.tWord * (text.match(/ /g)?.length ?? 0);

@@ -1,0 +1,45 @@
+/*
+# A chat stream — a message arrives every frame
+
+A conversation of 500 messages; while running, one message is appended each
+frame. Each message wraps to its bubble; the list follows its newest line.
+*/
+
+script {
+    import { message, backlog } from "../../../shared/chat.js"
+    function first(): Msg[] { return backlog(500) as Msg[] }
+    function one(): Msg { return message() as Msg }
+    }
+
+schema Msg [ id: number, who: string, text: string ]
+
+class Bubble [ width = 420, padding = [6, 10, 6, 10], cornerRadius = 10, fill = 0xF1F3F5,
+    layout: SimpleLayout [ axis = y ],
+    Text [ fontSize = 12, textColor = 0x666666, text = :who ],
+    Text [ width = 100%, text = :text ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco }, scrolls = none,
+    msgs: Dataset [ schema = [ items[]: Msg ] ] { { "items": [] } },
+    running: boolean = false,
+    onInit() { app.msgs.set(["items"], first()) },
+    clock: Time [ tick = frame,
+        onTick(dt: number) { if (app.running && dt >= 0) app.msgs.set("/items/-", one()) }
+        ],
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Start",
+            onClick() { app.running = true }
+            ],
+        Button [ label = "Stop",
+            onClick() { app.running = false }
+            ]
+        ],
+    list: View [ width = 100%, flexes = true, scrolls = y, scrollAnchor = end, datapath = { app.msgs.value },
+        padding = 8,
+        layout: SimpleLayout [ axis = y, spacing = 6 ],
+        Bubble [ datapath = :items[] ]
+        ]
+    ]

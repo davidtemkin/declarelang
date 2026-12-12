@@ -1,0 +1,50 @@
+/*
+# Filter as you type — 5,000 people, a query, and a sort
+
+The people in one dataset; the list is a dataset derived from them and from the
+query and the sort, holding the source's own records. Written the plain way.
+*/
+
+script {
+    import { people, matches } from "../../../shared/people.js"
+    function load(): Person[] { return people(5000) as Person[] }
+    function keep(p: Person, q: string): boolean { return matches(p, q) }
+    }
+
+schema Person [ id: number, name: string, email: string, city: string, amount: number ]
+schema People [ items[]: Person ]
+
+class PersonRow [ width = 100%, height = 24, padding = [0, 8, 0, 8],
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 180, text = :name ],
+    Text [ width = 260, text = :email ],
+    Text [ width = 80, text = :city ],
+    Text [ width = 80, textAlign = end, text = { (:amount ?? 0).toFixed(2) } ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    all: Dataset [ schema = People ] { { "items": [] } },
+    onInit() { app.all.set(["items"], load()) },
+    query: string = "",
+    byAmount: boolean = false,
+    shown: Dataset [ schema = People, contents = { app.pick() } ],
+    pick() -> People {
+        const q = app.query.trim().toLowerCase()
+        const list = (app.all.value?.items ?? []).filter((p) => keep(p, q))
+        return ({ items: app.byAmount ? [...list].sort((a, b) => a.amount - b.amount) : list })
+        },
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+        TextInput [ width = 260, placeholder = "Filter", value <-> app.query ],
+        Button [ label = "Sort by amount",
+            onClick() { app.byAmount = !app.byAmount }
+            ],
+        Text [ text = { (app.shown.value?.items.length ?? 0) + " shown" } ]
+        ],
+    list: View [ width = 100%, datapath = { app.shown.value },
+        layout: SimpleLayout [ axis = y ],
+        PersonRow [ datapath = :items[] ]
+        ]
+    ]

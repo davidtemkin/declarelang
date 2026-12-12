@@ -20,6 +20,11 @@ import ts from "typescript";
 import { formatSource } from "../../format.mjs";
 import { sectionAnchor, sectionHeadings } from "./links.mjs";
 import { SCHEMAS, RichTextSchema, EVENT_PAYLOAD } from "../../../runtime/dist/schema.js";
+import { DECLARED_TYPE_NAMES } from "../../../runtime/dist/value.js";
+// (a built-in the runtime alone describes — SimpleLayout — has no object-model source to read a
+// default from: its class description has it)
+import "../../../runtime/dist/engine/all-classes.js";
+import { builtIn } from "../../../runtime/dist/engine/describe.js";
 
 /** Canon a generated demo, or leave it exactly as-is if the formatter cannot take
  *  it. A guide fence may legitimately use surface the formatter's grammar does not
@@ -47,7 +52,7 @@ const DOC_SCHEMAS = { ...SCHEMAS, RichText: RichTextSchema,
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const TARGETS = [                                        // the documented class surface
   "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "Island", "DOMIsland", "AppIsland", "NativeText",
-  "Layout", "TweenLayout",
+  "Layout", "SimpleLayout", "TweenLayout",
   "Dataset", "DataSource",
   "Animator", "AnimatorGroup", "Spring", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
   "Stream", "EventStream", "Socket",
@@ -187,6 +192,19 @@ async function segmentize(md, idBase, sections = false) {
 }
 
 // ── type rendering: an AttrType (value.ts) → a readable reference string ──
+/** A default the object model's source does not decorate, from the engine's class description:
+ *  only for a class the engine alone carries (its own attribute, not a base's). */
+/** The classes the runtime took over from the library: documented as the library documented them
+ *  (their named types, their defaults), which no object-model source decorates. */
+const FROM_LIBRARY = new Set(["SimpleLayout"]);
+const engineOnly = (cls) => FROM_LIBRARY.has(cls) && builtIn(cls) !== undefined;
+function engineDefault(cls, attr) {
+  const d = builtIn(cls);
+  if (!engineOnly(cls) || d.base?.attrs[attr] === d.attrs[attr]) return null;
+  const v = d.attrs[attr]?.def;
+  return v === undefined || v === null ? null : String(v);
+}
+
 function renderType(t) {
   switch (t.kind) {
     case "length": return "Length";
@@ -523,8 +541,10 @@ for (const name of TARGETS) {
       doc, docSegs: await segmentize(doc, id), api: !internal, internal,
       source: d ? { file: d.file, line: d.line } : { file: "runtime/src/schema.ts", line: 0 },
       parent: clsId, seeAlso: [],
-      type: renderType(schema.attrs[attr]),
-      default: d?.default ?? null,
+      // (a vocabulary of Declare's own, named — LayoutAxis, CrossAlign — reads by its name, as a
+      // library declaration of it did)
+      type: engineOnly(name) && schema.attrs[attr].kind === "enum" && DECLARED_TYPE_NAMES.includes(schema.attrs[attr].name) ? schema.attrs[attr].name : renderType(schema.attrs[attr]),
+      default: d?.default ?? engineDefault(name, attr),
       readOnly: (schema.readOnly ?? []).includes(attr),
       inheritedFrom: null,
     };

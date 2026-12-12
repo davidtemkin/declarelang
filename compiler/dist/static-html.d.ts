@@ -1,4 +1,6 @@
-import { View } from "../../runtime/dist/index.js";
+import type * as RuntimeIndex from "../../runtime/dist/index.js";
+declare const View: typeof RuntimeIndex.View;
+type View = RuntimeIndex.View;
 import { type Block } from "../../runtime/dist/md.js";
 import type { Program } from "../../runtime/dist/parser.js";
 import { type CompileOptions, type Compiled } from "./compile.js";
@@ -30,3 +32,4 @@ export declare function extractStatic(source: string, opts?: ExtractOptions): Pr
 /** The fragment as a complete crawler-facing document (`?extract`, and the
  *  committed-page artifact). One shape on every host. */
 export declare function crawlerDocument(html: string, title: string): string;
+export {};

@@ -29,7 +29,12 @@
 // fixed measurer, same data bytes — so the browser and Node crawls are byte-identical,
 // extending the oracle discipline to the whole document.
 
-import { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, type Island, provideMeasurer, provideTransport, provideStreams } from "../../runtime/dist/index.js";
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+import type * as RuntimeIndex from "../../runtime/dist/index.js";
+// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime as unknown as typeof RuntimeIndex;
+type App = RuntimeIndex.App;
+type Island = RuntimeIndex.Island;
 import { approximateMeasurer, DEFAULT_ENV, type Environment } from "./headless.js";
 import type { Program } from "../../runtime/dist/parser.js";
 import { staticHtml } from "./static-html.js";
@@ -214,8 +219,10 @@ async function tenantsOf(app: App, opts: CrawlOptions, refusals: Map<string, str
   const found: { view: Island; name: string }[] = [];
   const scan = (v: { visible?: unknown; $embedKey?: unknown; children?: unknown[] }): void => {
     if (v.visible === false) return;
-    if (typeof v.$embedKey === "string" && v.$embedKey.startsWith("run:")) {
-      found.push({ view: v as unknown as Island, name: v.$embedKey.slice(4) });
+    // (the key a runtime gives its island: a getter, or a method that answers it)
+    const key = typeof v.$embedKey === "function" ? (v.$embedKey as () => unknown).call(v) : v.$embedKey;
+    if (typeof key === "string" && key.startsWith("run:")) {
+      found.push({ view: v as unknown as Island, name: key.slice(4) });
       return;
     }
     for (const c of v.children ?? []) if (c !== null && typeof c === "object") scan(c as never);

@@ -22,7 +22,8 @@
 // The scroll is the program's motion, not the user's scroll: `userScrolling` stays
 // false, and the anchor never holds the dragged view still (scroll-anchor.ts).
 
-import { View } from "./view.js";
+import type { View } from "./view.js";
+import { isView } from "./view-facts.js";
 
 const BAND = 48;          // px from a scroller's edge where scrolling begins
 const MAX_STEP = 20;      // px per frame at the very edge (and beyond it)
@@ -52,13 +53,13 @@ export function dragScrolling(): boolean { return scrolling; }
 /** The scrollers around `v`, nearest first. */
 function scrollersAround(v: View): View[] {
   const out: View[] = [];
-  for (let n: unknown = v.parent; n instanceof View; n = n.parent) if (n.scrolls !== "none") out.push(n);
+  for (let n: unknown = v.parent; isView(n); n = n.parent) if (n.scrolls !== "none") out.push(n);
   return out;
 }
 
 /** Is `v` the dragged view or inside it? */
 function within(v: View, dragged: View): boolean {
-  for (let n: unknown = v; n instanceof View; n = n.parent) if (n === dragged) return true;
+  for (let n: unknown = v; isView(n); n = n.parent) if (n === dragged) return true;
   return false;
 }
 
@@ -79,7 +80,9 @@ function visible(s: View): { x0: number; y0: number; x1: number; y1: number } {
 function candidates(d: Drag): View[] {
   const out: View[] = [];
   const add = (v: View): void => { if (!out.includes(v) && !within(v, d.view)) out.push(v); };
-  const app = d.view.$root as unknown as View | null;
+  // (the root, up its parents: either runtime's view answers `parent`)
+  let app: View | null = d.view;
+  while (app !== null && isView(app.parent)) app = app.parent as View;
   const under = app !== null && typeof (app as View).viewAt === "function" ? (app as View).viewAt(d.x, d.y, d.view) : null;
   if (under !== null) {
     if (under.scrolls !== "none") add(under);
@@ -160,7 +163,7 @@ function scaleOf(p: View | null): number {
 
 /** A drag began on `view`: note its parent's frame and its scrollers' offsets. */
 export function dragStarted(view: View): void {
-  const parent = view.parent instanceof View ? view.parent : null;
+  const parent = isView(view.parent) ? view.parent : null;
   frame = { view, scale: scaleOf(parent), scrolls: scrollersAround(view).map((s) => ({ s, x: s.scrollX, y: s.scrollY })) };
 }
 

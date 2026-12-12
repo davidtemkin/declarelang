@@ -206,7 +206,10 @@ await test("--json gives the same report as data; itemized (the default) names t
   assert.ok(lit !== undefined, "itemized, Row.lit re-ran for nothing: " + JSON.stringify(it.reranForNothing.map((x) => x.label)));
   assert.ok(lit.reads.some((x) => x === "app.picked"), "what it reads, named: " + lit.reads.join(", "));
   assert.ok(lit.wastedMs >= 0 && lit.unchanged >= 0.8 * lit.runs, "how much of it changed nothing");
-  assert.ok(it.kernelRuns < r.kernelRuns, `itemized, the rules the kernel would run natively are named (${r.kernelRuns} unnamed → ${it.kernelRuns}, its own layouts)`);
+  // (a runtime whose kernel runs no rule bodies of its own — every rule in JavaScript — has none to name:
+  // its kernel's runs are its built-in layouts either way)
+  if (r.nativeRules) assert.ok(it.kernelRuns < r.kernelRuns, `itemized, the rules the kernel would run natively are named (${r.kernelRuns} unnamed → ${it.kernelRuns}, its own layouts)`);
+  else assert.equal(it.kernelRuns, r.kernelRuns, "no rule bodies run natively: the kernel's own layouts, itemized or not");
 });
 
 await test("a drawing's script and its GPU time are told apart, and a clock's turns are named by the clock and folded together", () => {

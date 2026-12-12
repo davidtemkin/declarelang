@@ -26,7 +26,6 @@
 // from declared handlers). Rotation/scale inverses — originally left out with
 // the rest — arrived with the compositing arc (2026-08: `invertPoint` below,
 // so the hit walk tells the truth about a turned or scaled surface).
-import { feedPointer as feedComposed } from "./feed-pointer.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
@@ -336,10 +335,6 @@ function evictLeastValuable(except) {
     releaseRaster(victim);
     return true;
 }
-/** The pointer for a program composed into an island (feed-pointer.ts). Declared here, not
- *  re-exported, so a DOM build's stand-in for this module stands in for it too, as one module;
- *  render=gpu's worker imports feed-pointer.ts itself. */
-export function feedPointer(app, island) { return feedComposed(app, island); }
 /** The overlay scrollbar, the fallback for a pane the browser does not scroll (render=gpu's
  *  scroll.rs keeps the same numbers). Under a mouse, the Mac's (as Chromium's cocoa_scroll_bar
  *  and native_theme_mac measure it): a `thin` thumb `inset` from the edge; under the pointer a

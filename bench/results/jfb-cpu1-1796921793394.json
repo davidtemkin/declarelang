@@ -1,0 +1,234 @@
+{
+ "main": {
+  "create1k": {
+   "total": 427.116,
+   "script": 371.816,
+   "style": 11.869,
+   "layout": 14.123,
+   "paint": 8.344,
+   "gc": 15.949,
+   "busy": 425.926,
+   "idle": 1.2930000000000064,
+   "frames": 3,
+   "firstFrame": 427.041,
+   "longest": 22.039
+  },
+  "create1kWarm": {
+   "total": 387.959,
+   "script": 351.316,
+   "style": 9.403,
+   "layout": 9.844,
+   "paint": 6.35,
+   "gc": 43.962,
+   "busy": 384.67,
+   "idle": 3.2889999999999873,
+   "frames": 3,
+   "firstFrame": 387.381,
+   "longest": 16.924
+  },
+  "create10k": {
+   "total": 4277.1,
+   "script": 3815.492,
+   "style": 121.18,
+   "layout": 147.847,
+   "paint": 90.086,
+   "gc": 150.769,
+   "busy": 4270.841,
+   "idle": 6.583999999999833,
+   "frames": 3,
+   "firstFrame": 4216.097,
+   "longest": 661.778
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.0472755432128906,
+    "nodes": 57,
+    "elements": 39
+   },
+   "k1": {
+    "heap": 34.02667236328125,
+    "nodes": 11057,
+    "elements": 8039
+   },
+   "k10": {
+    "heap": 302.9069938659668,
+    "nodes": 110057,
+    "elements": 80039
+   }
+  }
+ },
+ "early": {
+  "create1k": {
+   "total": 122.713,
+   "script": 77.812,
+   "style": 5.187,
+   "layout": 8.523,
+   "paint": 4.165,
+   "gc": 4.982,
+   "busy": 109.941,
+   "idle": 14.96499999999999,
+   "frames": 3,
+   "firstFrame": 109.403,
+   "longest": 16.455
+  },
+  "create1kWarm": {
+   "total": 88.84,
+   "script": 59.08,
+   "style": 4.502,
+   "layout": 8.178,
+   "paint": 4.21,
+   "gc": 1.524,
+   "busy": 76.928,
+   "idle": 7.152000000000001,
+   "frames": 3,
+   "firstFrame": 75.278,
+   "longest": 2.315
+  },
+  "create10k": {
+   "total": 687.295,
+   "script": 472.94,
+   "style": 50.663,
+   "layout": 85.602,
+   "paint": 35.902,
+   "gc": 18.869,
+   "busy": 671.966,
+   "idle": 10.17999999999995,
+   "frames": 3,
+   "firstFrame": 671.422,
+   "longest": 28.547
+  },
+  "memory": {
+   "ready": {
+    "heap": 4.275890350341797,
+    "nodes": 61,
+    "elements": 39
+   },
+   "k1": {
+    "heap": 8.09625244140625,
+    "nodes": 8066,
+    "elements": 5039
+   },
+   "k10": {
+    "heap": 32.333194732666016,
+    "nodes": 80066,
+    "elements": 50039
+   }
+  }
+ },
+ "engine": {
+  "create1k": {
+   "total": 121.045,
+   "script": 80.228,
+   "style": 5.406,
+   "layout": 8.57,
+   "paint": 3.932,
+   "gc": 4.415,
+   "busy": 113.929,
+   "idle": 7.116,
+   "frames": 3,
+   "firstFrame": 114.419,
+   "longest": 16.853
+  },
+  "create1kWarm": {
+   "total": 89.314,
+   "script": 56.352,
+   "style": 4.726,
+   "layout": 8.787,
+   "paint": 3.882,
+   "gc": 1.373,
+   "busy": 74.352,
+   "idle": 10.107,
+   "frames": 3,
+   "firstFrame": 74.163,
+   "longest": 1.712
+  },
+  "create10k": {
+   "total": 838.254,
+   "script": 544.438,
+   "style": 55.186,
+   "layout": 101.473,
+   "paint": 56.539,
+   "gc": 24.19,
+   "busy": 836.087,
+   "idle": 2.2549999999999955,
+   "frames": 3,
+   "firstFrame": 774.643,
+   "longest": 44.738
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.3502578735351562,
+    "nodes": 52,
+    "elements": 34
+   },
+   "k1": {
+    "heap": 6.955543518066406,
+    "nodes": 8052,
+    "elements": 5034
+   },
+   "k10": {
+    "heap": 39.93470001220703,
+    "nodes": 80052,
+    "elements": 50034
+   }
+  }
+ },
+ "react": {
+  "create1k": {
+   "total": 58.377,
+   "script": 9.072,
+   "style": 2.348,
+   "layout": 9.302,
+   "paint": 3.473,
+   "gc": 1.167,
+   "busy": 46.986,
+   "idle": 11.411000000000001,
+   "frames": 3,
+   "firstFrame": 46.864,
+   "longest": 23.835
+  },
+  "create1kWarm": {
+   "total": 28.226,
+   "script": 3.556,
+   "style": 3.01,
+   "layout": 9.575,
+   "paint": 3.07,
+   "gc": 0,
+   "busy": 20.064,
+   "idle": 9.114999999999998,
+   "frames": 3,
+   "firstFrame": 20.032,
+   "longest": 1.089
+  },
+  "create10k": {
+   "total": 342.579,
+   "script": 164.492,
+   "style": 22.255,
+   "layout": 99.854,
+   "paint": 22.774,
+   "gc": 6.731,
+   "busy": 326.845,
+   "idle": 15.69399999999996,
+   "frames": 3,
+   "firstFrame": 326.118,
+   "longest": 21.946
+  },
+  "memory": {
+   "ready": {
+    "heap": 1.1484413146972656,
+    "nodes": 31,
+    "elements": 16
+   },
+   "k1": {
+    "heap": 2.6291351318359375,
+    "nodes": 7031,
+    "elements": 4016
+   },
+   "k10": {
+    "heap": 13.141510009765625,
+    "nodes": 70031,
+    "elements": 40016
+   }
+  }
+ }
+}

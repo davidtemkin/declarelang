@@ -1,0 +1,18 @@
+// 5,000 of one kind of view, built on a press: what each costs to build and to hold.
+
+schema Item [ id: number, label: string ]
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    n: number = 0,
+    data: Dataset [ schema = [ items[]: Item ] ] { { "items": [] } },
+    make() { const out: Item[] = []; for (let i = 0; i < 5000; i++) out.push(({ id: i + 1, label: "item " + (i + 1) })); app.data.set(["items"], out) },
+    layout: SimpleLayout [ axis = y ],
+    Button [ label = "Make",
+        onClick() { app.make() }
+        ],
+    list: View [ datapath = { app.data.value },
+        layout: SimpleLayout [ axis = y ],
+        Control [ datapath = :items[], width = 20, height = 2,
+            press() { app.n = app.n + 1 }
+            ]
+        ]
+    ]

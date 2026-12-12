@@ -1,0 +1,248 @@
+{
+ "declare": {
+  "create1k": {
+   "total": 103.1,
+   "script": 72.41,
+   "style": 6.544,
+   "layout": 7.478,
+   "paint": 4.111,
+   "gc": 4.1,
+   "busy": 100.501,
+   "idle": 0.715999999999994,
+   "frames": 3,
+   "firstFrame": 103.1,
+   "longest": 11.828
+  },
+  "create1kWarm": {
+   "total": 88.899,
+   "script": 56.456,
+   "style": 6.757,
+   "layout": 8.436,
+   "paint": 4.89,
+   "gc": 1.895,
+   "busy": 77.177,
+   "idle": 12.932000000000002,
+   "frames": 3,
+   "firstFrame": 85.534,
+   "longest": 9.873
+  },
+  "replace1kWarm": {
+   "total": 84.002,
+   "script": 60.035,
+   "style": 5.93,
+   "layout": 6.748,
+   "paint": 4.991,
+   "gc": 2.197,
+   "busy": 80.864,
+   "idle": 3.7809999999999917,
+   "frames": 3,
+   "firstFrame": 84.002,
+   "longest": 8.864
+  },
+  "update10thWarm": {
+   "total": 29.766,
+   "script": 3.865,
+   "style": 0.067,
+   "layout": 2.317,
+   "paint": 1.453,
+   "gc": 0,
+   "busy": 11.209,
+   "idle": 18.753999999999998,
+   "frames": 3,
+   "firstFrame": 10.896,
+   "longest": 2.144
+  },
+  "select": {
+   "total": 22.26,
+   "script": 2.165,
+   "style": 0.069,
+   "layout": 0,
+   "paint": 1.076,
+   "gc": 0,
+   "busy": 4.316,
+   "idle": 18,
+   "frames": 3,
+   "firstFrame": 4.046,
+   "longest": 1.093
+  },
+  "create10k": {
+   "total": 613.791,
+   "script": 415.654,
+   "style": 64.074,
+   "layout": 73.841,
+   "paint": 36.712,
+   "gc": 24.902,
+   "busy": 611.96,
+   "idle": 1.86099999999999,
+   "frames": 3,
+   "firstFrame": 613.422,
+   "longest": 95.39
+  },
+  "append1k": {
+   "total": 83.52,
+   "script": 58.879,
+   "style": 6.789,
+   "layout": 9.024,
+   "paint": 4.974,
+   "gc": 3.637,
+   "busy": 82.951,
+   "idle": 2.1030000000000086,
+   "frames": 3,
+   "firstFrame": 83.52,
+   "longest": 8.998
+  },
+  "clear1kWarm": {
+   "total": 32.628,
+   "script": 17.191,
+   "style": 0.177,
+   "layout": 0.058,
+   "paint": 0.342,
+   "gc": 2.048,
+   "busy": 19.682,
+   "idle": 14.120000000000001,
+   "frames": 3,
+   "firstFrame": 18.248,
+   "longest": 2.09
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.4137229919433594,
+    "nodes": 68,
+    "elements": 40
+   },
+   "k1": {
+    "heap": 7.760719299316406,
+    "nodes": 8073,
+    "elements": 5040
+   },
+   "k10": {
+    "heap": 38.69457244873047,
+    "nodes": 80073,
+    "elements": 50040
+   }
+  }
+ },
+ "engine": {
+  "create1k": {
+   "total": 133.117,
+   "script": 81.443,
+   "style": 4.699,
+   "layout": 7.285,
+   "paint": 3.294,
+   "gc": 5.232,
+   "busy": 107.048,
+   "idle": 24.171999999999997,
+   "frames": 4,
+   "firstFrame": 107.011,
+   "longest": 10.533
+  },
+  "create1kWarm": {
+   "total": 106.849,
+   "script": 67.807,
+   "style": 3.781,
+   "layout": 7.327,
+   "paint": 3.391,
+   "gc": 1.649,
+   "busy": 83.711,
+   "idle": 25.198999999999998,
+   "frames": 4,
+   "firstFrame": 83.493,
+   "longest": 1.601
+  },
+  "replace1kWarm": {
+   "total": 102.493,
+   "script": 80.475,
+   "style": 3.766,
+   "layout": 6.675,
+   "paint": 3.35,
+   "gc": 2.208,
+   "busy": 97.377,
+   "idle": 9.722999999999999,
+   "frames": 3,
+   "firstFrame": 94.718,
+   "longest": 2.273
+  },
+  "update10thWarm": {
+   "total": 29.395,
+   "script": 5.044,
+   "style": 0.066,
+   "layout": 2.183,
+   "paint": 0.983,
+   "gc": 0,
+   "busy": 11.674,
+   "idle": 17.721,
+   "frames": 3,
+   "firstFrame": 11.414,
+   "longest": 1.702
+  },
+  "select": {
+   "total": 21.925,
+   "script": 1.214,
+   "style": 0.036,
+   "layout": 0,
+   "paint": 0.654,
+   "gc": 0,
+   "busy": 2.238,
+   "idle": 19.484,
+   "frames": 3,
+   "firstFrame": 2.012,
+   "longest": 0.667
+  },
+  "create10k": {
+   "total": 951.015,
+   "script": 730.861,
+   "style": 47.744,
+   "layout": 75.809,
+   "paint": 38.127,
+   "gc": 27.484,
+   "busy": 948.903,
+   "idle": 1.981999999999971,
+   "frames": 4,
+   "firstFrame": 911.724,
+   "longest": 36.839
+  },
+  "append1k": {
+   "total": 186.397,
+   "script": 137.856,
+   "style": 6.38,
+   "layout": 10.55,
+   "paint": 4.476,
+   "gc": 4.902,
+   "busy": 163.928,
+   "idle": 25.143,
+   "frames": 4,
+   "firstFrame": 162.374,
+   "longest": 4.053
+  },
+  "clear1kWarm": {
+   "total": 46.727,
+   "script": 17.682,
+   "style": 0.028,
+   "layout": 0.042,
+   "paint": 0.436,
+   "gc": 0,
+   "busy": 20.36,
+   "idle": 26.370999999999995,
+   "frames": 4,
+   "firstFrame": 19.986,
+   "longest": 0.491
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.3691558837890625,
+    "nodes": 64,
+    "elements": 46
+   },
+   "k1": {
+    "heap": 9.766952514648438,
+    "nodes": 8064,
+    "elements": 5046
+   },
+   "k10": {
+    "heap": 67.07235717773438,
+    "nodes": 80064,
+    "elements": 50046
+   }
+  }
+ }
+}

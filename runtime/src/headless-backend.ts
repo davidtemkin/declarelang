@@ -32,7 +32,19 @@ class HeadlessSurface implements Surface {
   setScale(_scale: number, _pivotX: number, _pivotY: number): void {}
   setClip(_pathData: string | null): void {}
   setBoxClip(_on: boolean): void {}
-  setScroll(_on: boolean, _onScroll: (y: number) => void): void {}
+  /** what the platform reports a scroll through (kept: a test plays a person's scroll, userScrollTo) */
+  private onScroll: ((y: number) => void) | null = null;
+  private onScrolling: ((active: boolean) => void) | null = null;
+  setScroll(on: boolean, onScroll: (y: number) => void, scrolling?: (active: boolean) => void): void {
+    this.onScroll = on ? onScroll : null;
+    this.onScrolling = on ? scrolling ?? null : null;
+  }
+  /** A person's scroll to `y`, as a platform reports one: it starts, the offset moves, it ends. */
+  userScrollTo(y: number): void {
+    this.onScrolling?.(true);
+    this.onScroll?.(y);
+    this.onScrolling?.(false);
+  }
   setScrollX(_on: boolean, _onScroll?: (x: number) => void): void {}
   /** -1 = "this backend cannot flow native rich content" — RichText then lays
    *  its runs out as child views through the shared measurer, exactly the

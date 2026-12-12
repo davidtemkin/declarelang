@@ -14,7 +14,9 @@ import { readFileSync } from "node:fs";
 import { compile, settleHeadless } from "../compiler/dist/compile-node.js";
 import { settle } from "../runtime/dist/reactive.js";
 import { provideMeasurer } from "../runtime/dist/measure.js";
-import { provideTransport, DataSource } from "../runtime/dist/data.js";
+import { provideTransport } from "../runtime/dist/data.js";
+import { DataSource } from "../runtime/dist/index.js";
+import * as RUNTIME from "../runtime/dist/index.js";   // (the class a program's instanceof asks, of either runtime)
 import { SCHEMAS, RichTextSchema } from "../runtime/dist/schema.js";
 import * as reg from "../runtime/dist/registry.js";
 import { Media } from "../runtime/dist/media.js";
@@ -233,17 +235,20 @@ await (async () => {
     }
     return out;
   };
+  // (a runtime that answers its classes' methods by name — the engine — is pinned by that answer;
+  // else by the class's prototype chain)
+  const methodsOf = (name) => RUNTIME.runtimeMethodNames?.(name) ?? chainMethods(classes[name]);
   await test("every schema has a runtime class to pin against, and every table key is a schema", () => {
-    for (const s of Object.keys(schemas)) assert.ok(typeof classes[s] === "function", `${s} has no runtime class here — add it to the pin`);
+    for (const s of Object.keys(schemas)) assert.ok(typeof classes[s] === "function" || RUNTIME.runtimeMethodNames?.(s) != null, `${s} has no runtime class here — add it to the pin`);
     for (const k of Object.keys(RUNTIME_METHODS)) assert.ok(schemas[k] !== undefined, `RUNTIME_METHODS.${k} names no schema`);
   });
   await test("RUNTIME_METHODS: each schema's OWN list is exactly its class's methods beyond its nearest schema base's", () => {
     for (const s of Object.keys(schemas)) {
       let b = schemas[s].base;
       while (b !== null && classes[b.name] === undefined) b = b.base;
-      const beneath = b === null ? new Set() : chainMethods(classes[b.name]);
-      const expected = [...chainMethods(classes[s])].filter((n) => !beneath.has(n)).sort();
-      assert.deepEqual([...(RUNTIME_METHODS[s] ?? [])].sort(), expected, `RUNTIME_METHODS.${s} drifted from ${classes[s].name}.prototype`);
+      const beneath = b === null ? new Set() : methodsOf(b.name);
+      const expected = [...methodsOf(s)].filter((n) => !beneath.has(n)).sort();
+      assert.deepEqual([...(RUNTIME_METHODS[s] ?? [])].sort(), expected, `RUNTIME_METHODS.${s} drifted from ${classes[s]?.name ?? s}'s methods`);
     }
   });
   // An instance's non-method members that are not declared attributes: its own
@@ -261,6 +266,9 @@ await (async () => {
   await test("RUNTIME_FIELDS: each schema's OWN list is exactly its instances' fields beyond its nearest schema base's", () => {
     for (const k of Object.keys(RUNTIME_FIELDS)) assert.ok(schemas[k] !== undefined, `RUNTIME_FIELDS.${k} names no schema`);
     for (const s of Object.keys(schemas)) {
+      // (a class only the engine carries — a built-in that was the library's — has no instance of the
+      // object model's to construct, and an engine instance holds no fields beyond its attributes)
+      if (classes[s] === undefined && RUNTIME.runtimeMethodNames?.(s) != null) { assert.equal(RUNTIME_FIELDS[s], undefined, `RUNTIME_FIELDS.${s}`); continue; }
       let b = schemas[s].base;
       while (b !== null && classes[b.name] === undefined) b = b.base;
       const beneath = b === null ? new Set() : chainFields(b.name);
@@ -271,7 +279,7 @@ await (async () => {
   });
   await test("runtimeMethodsOf(schema) is the whole prototype chain", () => {
     for (const s of Object.keys(schemas)) {
-      assert.deepEqual([...runtimeMethodsOf(s)].sort(), [...chainMethods(classes[s])].sort(), `runtimeMethodsOf(${s})`);
+      assert.deepEqual([...runtimeMethodsOf(s)].sort(), [...methodsOf(s)].sort(), `runtimeMethodsOf(${s})`);
     }
     assert.ok(runtimeMethodsOf("Spring").has("start"), "a Spring reaches Animator's start");
     assert.ok(runtimeMethodsOf("KeyListener").has("discard"), "a source reaches Node's methods through Source");

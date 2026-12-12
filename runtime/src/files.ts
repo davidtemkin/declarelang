@@ -17,7 +17,8 @@
 // This module ships only in a program that names `FilePicker` or a file-drop
 // handler (compiler capabilities "files"); everywhere else a stand-in answers.
 
-import { View, fireEvent } from "./view.js";
+import type { View } from "./view.js";
+import { isView, fireEvent } from "./view-facts.js";
 import { diag } from "./errors.js";
 
 /** A file the person chose or dropped. */
@@ -165,7 +166,7 @@ const handles = (v: View, name: string): boolean => typeof (v as unknown as Reco
 /** The view a drag at root point (x, y) is over that takes files: the deepest
  *  one there, or the nearest of its ancestors, declaring onFilesDrop. */
 function takerAt(app: View, x: number, y: number): View | null {
-  for (let v: View | null = app.viewAt(x, y); v !== null; v = v.parent instanceof View ? v.parent : null) {
+  for (let v: View | null = app.viewAt(x, y); v !== null; v = isView(v.parent) ? v.parent : null) {
     if (handles(v, "onFilesDrop")) return v;
   }
   return null;

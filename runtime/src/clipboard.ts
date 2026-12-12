@@ -15,7 +15,8 @@
 // through its ClipboardHost. Reading the clipboard from code is not offered:
 // pasting is something the person does.
 
-import { View, fireEvent } from "./view.js";
+import type { View } from "./view.js";
+import { isView, fireEvent } from "./view-facts.js";
 import { Focus } from "./focus.js";
 import { adopt, fromBrowser, type FileRecord } from "./files.js";
 
@@ -72,11 +73,11 @@ function takerIn(app: View, handler: string, from: View | null = null): View | n
   let start: View | null = app;
   if (f !== null) {
     let top: View = f;
-    while (top.parent instanceof View) top = top.parent;
+    while (isView(top.parent)) top = top.parent;
     if (top !== app) return null;
     start = f;
   }
-  for (let v: View | null = start; v !== null; v = v.parent instanceof View ? v.parent : null) {
+  for (let v: View | null = start; v !== null; v = isView(v.parent) ? v.parent : null) {
     if (handles(v, handler)) return v;
   }
   return null;

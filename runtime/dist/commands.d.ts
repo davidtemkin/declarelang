@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 /** The command service. */
 export declare const Commands: {
     /** Run a command by name, from `from` (else the command target). True when a

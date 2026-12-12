@@ -21,7 +21,7 @@
 // on the part of a scroller that can be seen, inside every scroller around it.
 // The scroll is the program's motion, not the user's scroll: `userScrolling` stays
 // false, and the anchor never holds the dragged view still (scroll-anchor.ts).
-import { View } from "./view.js";
+import { isView } from "./view-facts.js";
 const BAND = 48; // px from a scroller's edge where scrolling begins
 const MAX_STEP = 20; // px per frame at the very edge (and beyond it)
 const TOWARD = 12; // px a drag must travel toward an edge, along its axis, before it scrolls
@@ -37,14 +37,14 @@ export function dragScrolling() { return scrolling; }
 /** The scrollers around `v`, nearest first. */
 function scrollersAround(v) {
     const out = [];
-    for (let n = v.parent; n instanceof View; n = n.parent)
+    for (let n = v.parent; isView(n); n = n.parent)
         if (n.scrolls !== "none")
             out.push(n);
     return out;
 }
 /** Is `v` the dragged view or inside it? */
 function within(v, dragged) {
-    for (let n = v; n instanceof View; n = n.parent)
+    for (let n = v; isView(n); n = n.parent)
         if (n === dragged)
             return true;
     return false;
@@ -69,7 +69,10 @@ function candidates(d) {
     const out = [];
     const add = (v) => { if (!out.includes(v) && !within(v, d.view))
         out.push(v); };
-    const app = d.view.$root;
+    // (the root, up its parents: either runtime's view answers `parent`)
+    let app = d.view;
+    while (app !== null && isView(app.parent))
+        app = app.parent;
     const under = app !== null && typeof app.viewAt === "function" ? app.viewAt(d.x, d.y, d.view) : null;
     if (under !== null) {
         if (under.scrolls !== "none")
@@ -154,7 +157,7 @@ function scaleOf(p) {
 }
 /** A drag began on `view`: note its parent's frame and its scrollers' offsets. */
 export function dragStarted(view) {
-    const parent = view.parent instanceof View ? view.parent : null;
+    const parent = isView(view.parent) ? view.parent : null;
     frame = { view, scale: scaleOf(parent), scrolls: scrollersAround(view).map((s) => ({ s, x: s.scrollX, y: s.scrollY })) };
 }
 /** The payload's deltas, per R4, from the root-space travel the router reports. */

@@ -18,14 +18,14 @@
 // is target → nearest sinked surface; the pairing/click rule is shared
 // (input.ts), so both backends decide clicks identically.
 
+import { localPoint, declareTransformed, throughTransforms, watchScrolling, pageScrollWatch, TRANSFORMS, TX, type ScrollWatch } from "./page-scroll.js";
+export { localPoint, watchScrolling, setPageScrollWatch, type ScrollWatch } from "./page-scroll.js";
 import { sharedClock } from "./animate.js";
 import { setGraphicsSource } from "./metric-sources.js";
-import { watchSelection } from "./edit-selection.js";
-import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { type MaskSpec, allowedRef, notifyIslandSlot, type Bitmap, type EditableSpec, type InputSink, type InputWants, type RenderBackend, type RichBlock, type SlotBox, type Stretch, type Surface } from "./backend.js";
-import { domTransform3D, unproject, type Homography } from "./projective.js";
-import { IDENTITY as IDENTITY_AFFINE, apply as applyAffine, cssMatrix, fromParts as affineFromParts, invert as invertAffine, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf, type Affine } from "./affine.js";
-import { colorToCss, insetCss, insetSides, isGradient, radiusIsSquare, strokeUniform, type BoxStroke, type Fill, type Inset, type Radius, type Shadow, gradientCss, type Filter } from "./value.js";
+import { domTransform3D } from "./projective.js";
+import { IDENTITY as IDENTITY_AFFINE, cssMatrix, fromParts as affineFromParts, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf, type Affine } from "./affine.js";
+import { colorToCss, insetSides, isGradient, radiusIsSquare, strokeUniform, type BoxStroke, type Fill, type Inset, type Radius, type Shadow, gradientCss, type Filter } from "./value.js";
 import { filterCss } from "./filter-css.js";
 import { sideShadows } from "./stroke-sides.js";
 import { applyDomMask, tintFilterRef } from "./dom-effects.js";
@@ -37,20 +37,15 @@ import { profileHook } from "./reactive.js";
 import { replay, rasterEntryCap, rasterPad, RASTER_MAX_DIM, RASTER_MAX_AREA, type DisplayList } from "./draw.js";
 import { onDprChange } from "./dpr.js";
 import { routeInput, fingerHeldByDrag, passesWheel } from "./input.js";
-import { dragScrolling } from "./drag-autoscroll.js";
 import { lockFocusZoom } from "./viewport-lock.js";
 import { observeVisibility, refreshObserved, type VisibilityCb } from "./dom-visibility.js";
 import { installDomSemantics } from "./semantics-dom.js";
-import { applyPurpose } from "./purpose.js";
-import { platformTimeout, clearPlatformTimeout, type PlatformTimer } from "./platform-time.js";
+import { EditBox, luminanceOf } from "./editable-dom.js";
+import { platformTimeout, type PlatformTimer } from "./platform-time.js";
 
 /** A child is being moved (insertChild): a native blur it causes is not the
  *  person leaving the field. */
 let MOVING_FOCUS = false;
-/** True while an editable element is replaced in place (input ↔ textarea) and its
- *  focus carried across: neither the old element's blur nor the new one's focus is
- *  something the person did. */
-let SWAPPING = false;
 
 /** Move `el` (by `move`) without losing a focused field inside it. */
 /** A drawing's raster area held to its view's box, for a view that clips: the
@@ -96,55 +91,6 @@ function keepingFocus(el: HTMLElement, move: () => void): void {
   MOVING_FOCUS = held !== null;
   try { move(); } finally { MOVING_FOCUS = false; }
   if (held !== null && el.ownerDocument.activeElement !== held) held.focus({ preventScroll: true });
-}
-
-/** Style a native editable element to match the view's painted text metrics, so
- *  the caret and glyphs sit exactly where the static measure would place them. */
-/** Field-wise equality over exactly what applyEditStyle writes — the spec
- *  object is rebuilt per push, so identity can never gate it. */
-function editStyleEq(a: TextStyle, b: TextStyle): boolean {
-  return a.fontFamily === b.fontFamily && a.fontSize === b.fontSize &&
-    a.fontWeight === b.fontWeight && a.letterSpacing === b.letterSpacing &&
-    a.color === b.color && a.align === b.align && a.italic === b.italic;
-}
-
-function applyEditStyle(el: HTMLElement, st: TextStyle): void {
-  const s = el.style;
-  // The EFFECTIVE family, not the authored one: OpenType figures ride the
-  // family name (font-features.ts), and this element must paint in the family
-  // the shared measurer measured, or its width is a lie.
-  s.fontFamily = effectiveFamily(st);
-  s.fontSize = st.fontSize + "px";
-  s.fontWeight = cssWeight(st.fontWeight);
-  s.letterSpacing = st.letterSpacing === 0 ? "normal" : st.letterSpacing + "px";
-  s.color = colorToCss(st.color);
-  s.textAlign = st.align ?? "left";
-  s.fontStyle = st.italic === true ? "italic" : "normal";
-  const m = fontMetrics(fontString(st));
-  s.lineHeight = m.ascent + m.descent + "px";
-}
-
-/** Perceived lightness of a solid color, 0 (black) → 1 (white) — sRGB relative
- *  luminance, the same weights the contrast math everywhere uses. */
-function luminanceOf(c: number): number {
-  const ch = (v: number): number => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
-  return 0.2126 * ch((c >> 16) & 0xFF) + 0.7152 * ch((c >> 8) & 0xFF) + 0.0722 * ch(c & 0xFF);
-}
-
-/** Tell the platform which scheme the editable's own box is, so the chrome only
- *  the BROWSER draws follows it: the scrollbar inside a multiline field, the
- *  selection highlight, the placeholder, autofill. Declare styles the text, but
- *  none of those are ours to paint — left unset they render light-on-light
- *  inside a dark field. Read from the field's resolved fill rather than any
- *  app-level dark flag: the box's own background is the thing they sit on, and
- *  it is a fact the surface already has. A gradient or an unfilled field keeps
- *  the platform default. */
-const EDIT_SCHEME_FILL = new WeakMap<HTMLElement, Fill>();
-function applyEditScheme(el: HTMLElement, fill: Fill): void {
-  if (EDIT_SCHEME_FILL.get(el) === fill) return;
-  EDIT_SCHEME_FILL.set(el, fill);
-  if (fill === null || typeof fill !== "number") { el.style.colorScheme = ""; return; }
-  el.style.colorScheme = luminanceOf(fill) < 0.4 ? "dark" : "light";
 }
 
 // ── THE SELECTION REALIZATION (ruled 2026-07-30, superseding the COARSE
@@ -231,6 +177,20 @@ const SINKS = new WeakMap<HTMLElement, InputSink>();
  *  (input.ts HitTarget) — a parallel map so SINKS keeps its "is this a hit
  *  target" meaning exactly. */
 const WANTS = new WeakMap<HTMLElement, InputWants>();
+/** A bare element's input (core/dom-renderer.ts): its sink and wants asked for when the router
+ *  first meets it, so a view nobody touches makes neither. Its SINKS entry, till then, is a mark. */
+const LAZY = new WeakMap<HTMLElement, (el: HTMLElement) => { sink: InputSink; wants: InputWants } | null>();
+const UNASKED: InputSink = () => {};
+function resolveLazy(from: HTMLElement | null, to: HTMLElement): void {
+  for (let x = from; x !== null; x = x === to ? null : x.parentElement) {
+    const f = LAZY.get(x);
+    if (f === undefined) continue;
+    LAZY.delete(x);
+    const got = f(x);
+    if (got === null) SINKS.delete(x);
+    else { SINKS.set(x, got.sink); WANTS.set(x, got.wants); }
+  }
+}
 
 /** While the page is pinch-zoomed, a scroller's containment must yield to the
  *  user's viewport panning — measured on iPad (2026-07-28): iOS implements
@@ -457,7 +417,9 @@ function restackFrames(scrollerEl: HTMLElement): void {
     if (k.dataset.declareScrollframe !== undefined) {
       const z = contentAfter ? "" : "2";
       if (k.style.zIndex !== z) k.style.zIndex = z;
-    } else if (DOM_SURFACE.has(k) && k.style.zIndex === "") contentAfter = true;   // a view's element, not a guest or the strut
+    // a view's element (a surface's, or a bare one the kernel-first renderer keeps by handle), not a
+    // guest or the strut
+    } else if ((DOM_SURFACE.has(k) || (k as { $dk?: number }).$dk !== undefined) && k.style.zIndex === "") contentAfter = true;
   }
 }
 
@@ -508,7 +470,7 @@ function refreshPointerBelow(el: HTMLElement): void {
 // router rides the same path through its rootEl, which is how an island inside
 // a rotated host window hears honest coordinates. Zero live transforms —
 // almost every app, almost all the time — is the untouched fast path.
-const TRANSFORMS = new WeakMap<HTMLElement, { m: Affine; tx: number; ty: number; h?: Homography }>();
+// (kept in page-scroll.ts, beside the point mapping that walks it: TRANSFORMS, and how many are live)
 // The DOM backend's raster LEDGER: every per-view drawing canvas is retained-
 // mode bytes (the canvas IS the content), so there is nothing to evict — but
 // what is held should be visible, and a density request the cap refused should
@@ -522,7 +484,6 @@ let domDrawings = 0;   // surfaces holding a drawing's backing store now
 const domGraphics = () => ({ renderer: "dom" as const, drawings: { count: domDrawings, bytes: domRasterBytes }, layers: PROMOTED.size, rasterCache: null });
 (globalThis as { __declareDomRasterStats?: () => { bytes: number; clamped: number } }).__declareDomRasterStats =
   () => ({ bytes: domRasterBytes, clamped: domRasterClamped });
-let liveTransforms = 0;
 
 // The scroll offset each marked scroller was last TOLD to hold — the model's
 // answer, kept because the element's own is not always available to give
@@ -560,56 +521,6 @@ function reassertScroll(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach(put);
 }
 
-/** Is any live declare transform on el's ancestor chain (self included)? */
-function declareTransformed(el: HTMLElement): boolean {
-  if (liveTransforms === 0) return false;
-  for (let a: HTMLElement | null = el; a !== null; a = a.parentElement) {
-    if (TRANSFORMS.has(a)) return true;
-  }
-  return false;
-}
-
-/** Client point → el's view-local (pre-transform layout) coordinates.
- *  Exported for the embedded-app environment wiring (boot.ts): an island's
- *  box-relative pointer must come through the same inversion, or a child app
- *  inside a transformed host subtree hears skewed coordinates. */
-export function localPoint(el: HTMLElement, cx: number, cy: number): { x: number; y: number } {
-  if (declareTransformed(el)) return throughTransforms(el, cx, cy);
-  const r = el.getBoundingClientRect();
-  return { x: cx - r.left, y: cy - r.top };
-}
-
-function throughTransforms(el: HTMLElement, cx: number, cy: number): { x: number; y: number } {
-  const op = el.offsetParent;
-  let x: number, y: number;
-  if (op instanceof HTMLElement) {
-    // op's local space first (recursion bottoms out at the first hop with a
-    // clean chain, where the rect is honest), then across the layout offset:
-    // offsetLeft is unscrolled layout, so the scroll rejoins here.
-    const p = localPoint(op, cx, cy);
-    x = p.x - op.clientLeft + op.scrollLeft - el.offsetLeft;
-    y = p.y - op.clientTop + op.scrollTop - el.offsetTop;
-  } else {
-    // No offsetParent (fixed against the viewport): a transformed ancestor
-    // would itself be a containing block, so the chain above is clean and the
-    // rect is honest.
-    const r = el.getBoundingClientRect();
-    x = cx - r.left;
-    y = cy - r.top;
-  }
-  const t = TRANSFORMS.get(el);
-  if (t !== undefined) {
-    // Forward is TRANSLATE-then-the-matrix (about the pivot, folded into the
-    // matrix — affine.ts): a transformed box carries its position in the
-    // transform (setX/setY pin left/top to 0), so the layout offset subtracted
-    // above is 0 and the translation is undone HERE, then the matrix inverse.
-    // A view out of its plane unprojects instead (projective.ts) — its
-    // homography carries the position too.
-    if (t.h !== undefined) [x, y] = unproject(t.h, x, y);
-    else [x, y] = applyAffine(invertAffine(t.m), x - t.tx, y - t.ty);
-  }
-  return { x, y };
-}
 
 /** Shared 2D context for Path2D point tests (the canvas backend's hitCtx twin). */
 let carveCtx: CanvasRenderingContext2D | null = null;
@@ -630,6 +541,9 @@ function paintedAbove(a: HTMLElement, b: HTMLElement): boolean {
 
 export class DomBackend implements RenderBackend {
   readonly defersHidden = true;
+  /** the renderer it is: the kernel-first core shows a program through its own DOM renderer where
+   *  this backend is handed it (core/mount.ts) */
+  readonly renderer = "dom";
   /** Fragment-href realization base (location.md §0.9). null (the default,
    *  top level) = this document's own page. "" = an EMBEDDED app: fragment
    *  refs realize no native anchor at all (they would target the HOST page's
@@ -831,6 +745,11 @@ export class DomBackend implements RenderBackend {
           if (!surf.carvedHit(e.clientX, e.clientY)) continue;
           if (el === null || paintedAbove(cel, el)) el = cel;
         }
+        if (el === null) return null;
+        // a bare element's sink, asked for now (core/dom-renderer.ts), and its ancestors', whose
+        // wants the walk below reads; one that turns out to have none passes the press up
+        resolveLazy(el, rootEl);
+        while (el !== null && !SINKS.has(el)) el = el === rootEl ? null : el.parentElement;
         if (el === null) return null;
         // The nearest PINCH OWNER over this point (input.ts HitTarget.pinch):
         // the claim covers a subtree, so the walk climbs past interactive
@@ -1037,8 +956,6 @@ function unpromoteCovered(): void {
 export class DomSurface implements Surface {
   readonly element: HTMLDivElement;
   private textEl: HTMLSpanElement | null = null;
-  private editEl: HTMLInputElement | HTMLTextAreaElement | null = null;
-  private edit: EditableSpec | null = null;
   /** package-private: the rich-text flow module (dom-rich.ts) owns these four —
    *  the flowing content element, the observer watching its height, and the two
    *  callbacks a flow reports through (`onRichSlots` is set per setRichContent;
@@ -1211,7 +1128,7 @@ export class DomSurface implements Surface {
     this.fillV = f;
     // an editable already mounted here re-reads the scheme: a themed field's
     // fill arrives (and flips light↔dark) after the element exists
-    if (this.editEl !== null) applyEditScheme(this.editEl, f);
+    this.editBox?.fill(f);
     // a scroller's scrollbar likewise: the theme's bg lands after attach
     if (this.scrollYOn || this.scrollXOn) this.applyScrollScheme();
     if (isGradient(f)) {
@@ -1455,12 +1372,12 @@ export class DomSurface implements Surface {
       this.element.style.transformOrigin = "";
       this.element.style.left = this.posX + "px";   // hand position back to layout
       this.element.style.top = this.posY + "px";
-      if (TRANSFORMS.delete(this.element)) liveTransforms--;
+      if (TRANSFORMS.delete(this.element)) TX.live--;
       return;
     }
     this.element.style.left = "0px";
     this.element.style.top = "0px";
-    if (!TRANSFORMS.has(this.element)) liveTransforms++;
+    if (!TRANSFORMS.has(this.element)) TX.live++;
     const t3 = this.spec3D === null ? null : domTransform3D(this.xform, this.posX, this.posY, pivotX, pivotY, this.spec3D);
     TRANSFORMS.set(this.element, { m: this.xform, tx: this.posX, ty: this.posY, h: t3?.h });
     // the pivot is folded into the matrix, so the CSS origin is the corner
@@ -1602,7 +1519,7 @@ export class DomSurface implements Surface {
         : SINKS.has(el) || this.selectableRegion || el.style.cursor !== "" ? "auto" : "none";
     // An editable's native element is the press target itself: a `"none"` on it
     // or above it reaches it too, or the field still takes the press.
-    if (this.editEl !== null) this.editEl.style.pointerEvents = off ? "none" : "auto";
+    this.editBox?.pointer(off);
   }
 
   /** Does the viewport point fall in this carved sink's clipped region?
@@ -1795,7 +1712,7 @@ export class DomSurface implements Surface {
     // and takes the ordinary path.)
     const page = this.pageScroller();
     if (page !== null) {
-      if (Math.abs(page.scrollY - t) > 0.5) { PAGE_WATCH?.program(); page.scrollTo({ top: t, left: page.scrollX, behavior }); }
+      if (Math.abs(page.scrollY - t) > 0.5) { pageScrollWatch()?.program(); page.scrollTo({ top: t, left: page.scrollX, behavior }); }
       // the box's rule, below, for the window: a page with no room to go there
       // clamps the request and sends no scroll event, and the model kept an
       // offset the page never took (hits landed that far off). Once the update
@@ -1879,40 +1796,8 @@ export class DomSurface implements Surface {
     // horizontal one — so "nearest" reveals minimally and "start" pins the
     // element to the container's leading edge (a Miller strip's left). smooth animates.
     // `inset` — land short of the top, clearing fixed chrome (location.md
-    // §0.5.4): realized as scroll-margin, which native scrollIntoView honors.
-    //
-    // The inline axis follows `align` ONLY when some scroller above actually
-    // scrolls x. A `scrolls = y` pane is `overflow-x: hidden`, and hidden is
-    // still a scroll container that native scrollIntoView will shift — so a
-    // "start" jump inside one whose content overran its width (one unwrapped
-    // line is enough) pinned the target to the pane's LEFT edge and ate the
-    // margin (docs reference, 2026-09-11). The scroll model says a y-scroller's
-    // x is never the platform's to move; "nearest" on a target that fits is inert.
-    // (set each time: an earlier reveal's inset is not this one's)
-    this.element.style.scrollMarginTop = inset > 0 ? `${inset}px` : "";
-    // the scrolls this causes are the PROGRAM's, on every scroller it moves —
-    // unmarked, a smooth one's events read as the user's scroll
-    PAGE_WATCH?.program();
-    for (let e = this.element.parentElement; e !== null; e = e.parentElement) PANE_WATCH.get(e)?.program();
-    const inline = this.inlineAxisScrolls() ? align : "nearest";
-    this.element.scrollIntoView({ block: align, inline, behavior: smooth ? "smooth" : "auto" });
-  }
-
-
-  /** Does any scroller above this element scroll HORIZONTALLY? Inner panes
-   *  carry Declare's own truth as their inline `overflow-x` (applyScrollStyle:
-   *  `auto` iff `scrolls` includes x); the page root scrolls the document, whose
-   *  width exceeds the viewport only when the App declared an x axis
-   *  (applyRootSize sizes the clipped root to its extent on declared axes only). */
-  private inlineAxisScrolls(): boolean {
-    for (let el = this.element.parentElement; el !== null; el = el.parentElement) {
-      if (el.style.overflowX === "auto") return true;
-      if (el.dataset.declareApp !== undefined) {
-        const d = el.ownerDocument.scrollingElement ?? el.ownerDocument.documentElement;
-        return d.scrollWidth > d.clientWidth;
-      }
-    }
-    return false;
+    // §0.5.4). The inline axis and the program's mark: revealElement.
+    revealElement(this.element, align, smooth, inset);
   }
 
   /** Rich text measures ASYNCHRONOUSLY here — the ResizeObserver in
@@ -2067,7 +1952,7 @@ export class DomSurface implements Surface {
       ob.overscrollBehavior = "";       // clear any shorthand from a previous axis pair
       ob.overscrollBehaviorX = this.scrollXOn ? "contain" : "auto";
       ob.overscrollBehaviorY = this.scrollYOn ? "contain" : "auto";
-      el.style.touchAction = paneTouchAction(el);
+      el.style.touchAction = paneTouchAction(el); this.touchActionWritten = null;
       // A scroll container accepts pointer/wheel events (its children stay
       // inert, so clicks still resolve to the sink under the pointer). Native
       // wheel then drives the box directly: abs children DO register
@@ -2086,7 +1971,7 @@ export class DomSurface implements Surface {
       ob.overscrollBehaviorY = "";
       el.style.pointerEvents = "none";
       delete el.dataset.declareScroll;
-      this.refreshTouchAction(); // back to whatever this view's own claim says
+      this.touchActionWritten = null; this.refreshTouchAction(); // back to whatever this view's own claim says
     }
   }
 
@@ -2165,8 +2050,8 @@ export class DomSurface implements Surface {
   }
   /** Is the user's scroll of this scroller (or of the page, for the root)
    *  finger-driven right now? (scroll-anchor.ts holds corrections then.) */
-  userScrollByTouch(): boolean { return this.pageScroller() !== null ? (PAGE_WATCH?.touchDriven() ?? false) : (this.scrollWatch?.touchDriven() ?? false); }
-  scrollbarHeld(): boolean { return this.pageScroller() !== null ? (PAGE_WATCH?.barHeld() ?? false) : (this.scrollWatch?.barHeld() ?? false); }
+  userScrollByTouch(): boolean { return this.pageScroller() !== null ? (pageScrollWatch()?.touchDriven() ?? false) : (this.scrollWatch?.touchDriven() ?? false); }
+  scrollbarHeld(): boolean { return this.pageScroller() !== null ? (pageScrollWatch()?.barHeld() ?? false) : (this.scrollWatch?.barHeld() ?? false); }
 
   private wheelXListener: ((e: WheelEvent) => void) | undefined;
   private scrollXListener: (() => void) | undefined;
@@ -2268,112 +2153,10 @@ export class DomSurface implements Surface {
   }
 
   setInput(sink: InputSink | null, wants?: InputWants): void {
-    if (sink !== null) SINKS.set(this.element, sink);
-    else SINKS.delete(this.element);
-    if (sink !== null && wants !== undefined) WANTS.set(this.element, wants);
-    else WANTS.delete(this.element);
-    // Declaring a handler CLAIMS from the browser exactly what that handler
-    // needs to fire (refreshTouchAction realizes it as this element's
-    // touch-action, covering the subtree by CSS's own chain rule).
-    this.refreshTouchAction();
-    // The wheel claim is not a touch-action: it is a non-passive listener that
-    // takes the wheel stream — trackpad pinch included, which arrives as
-    // ctrlKey wheels — before the browser scrolls the page or zooms it.
-    // A drag's live half (docs/system-design/drag.md R3): from the moment a
-    // drag holds the finger — at its start, or at a hold-gated owner's hold —
-    // until release, every touchmove is refused, pinch and multi-finger pan
-    // included, so no scroll can take a started drag back. Non-passive and in
-    // place before touchstart (the browser decides there whether the sequence's
-    // moves can be canceled); costs nothing to views that declare no drag.
-    const gate = sink !== null && wants?.wantsDrag === true;
-    if (gate && this.holdGateListener === undefined) {
-      this.holdGateListener = (e: TouchEvent) => { if (fingerHeldByDrag() && e.cancelable) e.preventDefault(); };
-      this.element.addEventListener("touchmove", this.holdGateListener, { passive: false });
-    } else if (!gate && this.holdGateListener !== undefined) {
-      this.element.removeEventListener("touchmove", this.holdGateListener);
-      this.holdGateListener = undefined;
-    }
-    // a drag owner is marked, so a pane that is one, or sits inside one, pans
-    // only on its own axes (paneTouchAction) and a pinch-zoomed page's relaxing
-    // rule leaves the claim alone
-    const wasDrag = this.element.dataset.declareDrag !== undefined;
-    if (gate) this.element.dataset.declareDrag = "1";
-    else delete this.element.dataset.declareDrag;
-    if (gate !== wasDrag) {
-      if (this.element.dataset.declareScroll !== undefined) this.element.style.touchAction = paneTouchAction(this.element);
-      this.element.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((p) => { p.style.touchAction = paneTouchAction(p); });
-    }
-    // A drag view owns the press's MEANING on itself — immediately, or at the
-    // hold. The platform's long-press defaults over text (iOS selection + the
-    // Copy/Translate callout) fire on the same stationary press and would win
-    // the race (measured: a window title bar's hold-drag became a 570-char
-    // selection, simulator 2026-07-29), so the claim suppresses them HERE —
-    // per element, derived from the declared drag pair (claim-surface.md).
-    // `user-select` inherits, so the claim covers the drag view's SUBTREE:
-    // selectable content under a drag view is unselectable while the claim
-    // stands — two claims on one finger, and the drag was declared. (The
-    // measured race itself is doubly covered now: label runs carry leaf
-    // `none` under the subtractive realization, so a title bar's text offers
-    // the long-press nothing to bind to even before this element-level claim.)
-    const dragOwns = sink !== null && wants?.wantsDrag === true;
-    const st = this.element.style as CSSStyleDeclaration & { webkitUserSelect: string; webkitTouchCallout: string };
-    if (dragOwns) {
-      st.userSelect = "none";
-      st.webkitUserSelect = "none";
-      st.webkitTouchCallout = "none";
-    } else if (st.webkitTouchCallout === "none") {
-      st.userSelect = "";
-      st.webkitUserSelect = "";
-      st.webkitTouchCallout = "";
-    }
-    const wantsWheel = sink !== null && wants?.wantsWheel === true;
-    if (wantsWheel && this.wheelListener === undefined) {
-      const el = this.element;
-      this.wheelListener = (e: WheelEvent) => {
-        // Nearest claim wins, and delegation beats a claim: walk from the real
-        // target up to this element — an intervening native scroller keeps its
-        // wheel along an axis it scrolls (a `scrolls` pane inside a claiming
-        // subtree still scrolls; one that scrolls only up and down lets a sideways
-        // wheel go on to the claim, a Carousel's scrolling pages, and the reverse),
-        // a nearer onWheel view has already taken it, an editable or an island
-        // keeps its native interior.
-        for (let t = e.target instanceof HTMLElement ? e.target : null; t !== null && t !== el; t = t.parentElement) {
-          if (t.dataset.declareScroll !== undefined) {
-            const sx = t.style.overflowX === "auto", sy = t.style.overflowY === "auto";
-            if (e.ctrlKey || !passesWheel(sx && sy ? "both" : sx ? "x" : "y", e.deltaX, e.deltaY)) return;
-          }
-          if (t.dataset.declareSlot !== undefined) return;
-          if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
-          if (WANTS.get(t)?.wantsWheel === true) return;
-        }
-        const s = SINKS.get(el);
-        if (s === undefined) return;
-        // `claim = x` (or `y`) claims that axis of the wheel, as it does of a
-        // drag: a scroll along the other goes on to the page — a chart that pans
-        // sideways leaves a vertical wheel scrolling past it. A pinch is the view's.
-        if (!e.ctrlKey && passesWheel(WANTS.get(el)?.claimAxis, e.deltaX, e.deltaY)) return;
-        const p = localPoint(el, e.clientX, e.clientY);
-        // The app root's point beside it, as the router gives every other
-        // pointer event (input.ts rootPoint): the view's payload carries both.
-        const appEl = el.closest<HTMLElement>("[data-declare-app]");
-        const r = appEl !== null ? localPoint(appEl, e.clientX, e.clientY) : p;
-        // View-local point, root point, the raw deltas, and `pinch`: a trackpad
-        // pinch arrives on the wheel stream with the zoom-intent flag set (a
-        // mouse user's ctrl+wheel zoom reports the same way) — one handler
-        // hears wheels, trackpad scrolls, and trackpad pinches.
-        s("wheel", p.x, p.y, { deltaX: e.deltaX, deltaY: e.deltaY, pinch: e.ctrlKey, rootX: r.x, rootY: r.y });
-        e.preventDefault();
-      };
-      el.addEventListener("wheel", this.wheelListener, { passive: false });
-    } else if (!wantsWheel && this.wheelListener !== undefined) {
-      this.element.removeEventListener("wheel", this.wheelListener);
-      this.wheelListener = undefined;
-    }
+    if (claimInput(this.element, sink, wants, () => this.refreshTouchAction())) this.touchActionWritten = null;
     this.updateCarved();
   }
 
-  private wheelListener: ((e: WheelEvent) => void) | undefined;
-  private holdGateListener: ((e: TouchEvent) => void) | undefined;
 
   /** Realize this element's gesture CLAIM as its `touch-action` — the language
    *  rule "the browser owns a gesture until a view claims it, and declaring
@@ -2394,32 +2177,9 @@ export class DomSurface implements Surface {
   refreshTouchAction(): void {
     const el = this.element;
     if (el.dataset.declareScroll !== undefined) return;
-    const w = WANTS.get(el);
-    let ta = "";
-    if (w?.wantsTouch === true) ta = "none";
-    // The PINCH claim (compositing.md §II.2): declaring the onPinch family
-    // retires exactly the browser's pinch — `pan-x pan-y` keeps single-finger
-    // pan with the enclosing regime (the same narrowing `claim = x` performs
-    // for drags). Composed with an unheld drag claim below: drag takes the
-    // claimed pan axis, pinch takes pinch-zoom, and what remains is the
-    // cross-axis pan (or nothing).
-    else if (w?.wantsPinch === true && !(w?.wantsDrag === true && w?.wantsHold !== true)) ta = "pan-x pan-y";
-    // A drag view that ALSO holds is HOLD-GATED (ruled 2026-07-29): it claims
-    // nothing at touchdown — the quick swipe stays the browser's pan — and
-    // takes the finger only when the hold fires (the non-passive touchmove
-    // suppressor below, keyed on input.ts holdCaptureActive).
-    else if (w?.wantsDrag === true && w?.wantsHold !== true) {
-      // The axis-scoped claim (claim-surface.md, D8 RULED): `claim = x`
-      // keeps vertical pan with the enclosing regime — the browser's own
-      // arbitration runs the cross axis natively.
-      ta = w.claimAxis === "x" ? "pan-y pinch-zoom" : w.claimAxis === "y" ? "pan-x pinch-zoom" : "pinch-zoom";
-      // …and a drag view that ALSO pinches keeps the drag's pan claim and
-      // retires pinch-zoom too: what remains is the cross-axis pan, or none.
-      if (w?.wantsPinch === true) {
-        ta = w.claimAxis === "x" ? "pan-y" : w.claimAxis === "y" ? "pan-x" : "none";
-      }
-    }
-    else if (this.isRoot) {
+    // the claims the view's handlers make (claimedTouchAction); else, a root's default
+    let ta = claimedTouchAction(WANTS.get(el));
+    if (ta === "" && this.isRoot) {
       // The ROOT default keys on the App's reactive page-scrollability fact
       // (setPageScrollable — geometry, never any attribute): pan stays with
       // the user exactly when the page has somewhere to go; when it doesn't,
@@ -2435,19 +2195,22 @@ export class DomSurface implements Surface {
       // attachRoot's own (stamped there): the element is not yet in the host
       // when the attach-time refresh runs, so ancestry can't answer here.
       if (this.embeddedRoot) {
-        el.style.touchAction = "manipulation";
+        el.style.touchAction = "manipulation"; this.touchActionWritten = "manipulation";
         return;
       }
       // pan stays with the user exactly when the page has somewhere to go:
       // the REALIZED root box (frame stretched to content on scroll axes)
       // against the live viewport
-      const de = el.ownerDocument.documentElement;
       const effW = this.scrollXOn ? Math.max(this.frameW, this.extentW) : this.frameW;
       const effH = this.scrollYOn ? Math.max(this.frameH, this.extentH) : this.frameH;
-      ta = effW > de.clientWidth + 1 || effH > de.clientHeight + 1 ? "manipulation" : "pinch-zoom";
+      const vp = viewportOf(el.ownerDocument);
+      ta = effW > vp.w + 1 || effH > vp.h + 1 ? "manipulation" : "pinch-zoom";
     }
-    el.style.touchAction = ta;
+    if (ta !== this.touchActionWritten) { el.style.touchAction = ta; this.touchActionWritten = ta; }
   }
+  /** The touch-action refreshTouchAction last wrote (an element starts with none);
+   *  null once a pane's own value replaced it, so the next refresh writes. */
+  private touchActionWritten: string | null = "";
 
   /** `ignoreScroll` (backend.ts): this surface rides its nearest enclosing
    *  scroll FRAME. Realization by altitude, read off the element's ancestry:
@@ -2531,122 +2294,15 @@ export class DomSurface implements Surface {
 
   isTraveling(): boolean { return this.travelHomeEl !== null; }
 
+  /** The field this view holds, when it holds one (editable-dom.ts). */
+  private editBox: EditBox | null = null;
   setEditable(spec: EditableSpec | null): void {
-    if (spec === null) {
-      this.editEl?.remove();
-      this.editEl = null;
-      this.edit = null;
-      return;
-    }
-    const tag = spec.multiline ? "textarea" : "input";
-    let el = this.editEl;
-    const fresh = el === null || el.tagName.toLowerCase() !== tag;
-    // An input swapped for a textarea (multiline arriving after the field was
-    // made) while it holds focus: the swap is not the person leaving the field.
-    // Its blur is not reported, and the focus moves to the new element
-    // (Presentify run 5: a text box focused in onInit lost focus to its own
-    // swap a moment later, and an onBlur that ended the edit ended it).
-    const hadFocus = fresh && el !== null && document.activeElement === el;
-    if (fresh) {
-      if (hadFocus) SWAPPING = true;
-      try { el?.remove(); } finally { SWAPPING = false; }
-      el = document.createElement(tag) as HTMLInputElement | HTMLTextAreaElement;
-      const s = el.style;
-      // Fill the surface box; transparent so the view's own box paint shows
-      // through, and interactive (it IS the editable). No native chrome.
-      s.position = "absolute";
-      s.left = "0";
-      s.top = "0";
-      s.width = "100%";
-      s.height = "100%";
-      s.margin = "0";
-      s.padding = "0";
-      s.border = "0";
-      s.boxSizing = "border-box";
-      s.background = "transparent";
-      s.outline = "none";
-      // An editable opts back INTO selection (the root turned it off); the
-      // caret/selection is the whole point of a text field.
-      s.userSelect = "text";
-      (s as CSSStyleDeclaration & { webkitUserSelect: string }).webkitUserSelect = "text";
-      s.touchAction = "auto";
-      (s as CSSStyleDeclaration & { resize: string }).resize = "none";
-      // interactive (it IS the editable), unless the author said pointerEvents = "none"
-      s.pointerEvents = this.pointerOff() ? "none" : "auto";
-      // Native scrollbar for a scrolling code field (the platform's own).
-      const self = el;
-      // what the person does to the text: checked before it lands where the
-      // platform says beforehand, reported after it lands either way (editable-input.ts)
-      wireEditableInput(self, () => this.edit);
-      el.addEventListener("focus", () => { if (!SWAPPING) this.edit?.onFocus(); });
-      el.addEventListener("blur", () => { if (!MOVING_FOCUS && !SWAPPING) this.edit?.onBlur(); });
-      watchSelection(el, (s, e) => this.edit?.onSelect?.(s, e));
-      el.addEventListener("keydown", (e) => {
-        const k = e as KeyboardEvent;
-        if (k.key !== "Enter" || k.isComposing) return;
-        const ml = this.edit?.multiline ?? false;
-        if (!ml) { this.edit?.onEnter?.(); return; }
-        // a multi-line field that submits on Return: Shift-Return is the line break
-        if (this.edit?.enterSubmits === true && !k.shiftKey) { k.preventDefault(); this.edit?.onEnter?.(); }
-      });
-      this.element.appendChild(el);
-      this.editEl = el;
-      if (hadFocus) { SWAPPING = true; try { el.focus({ preventScroll: true }); } finally { SWAPPING = false; } }
-    }
-    if (el === null) return;
-    // a new element (first, or an input swapped for a textarea) has none of the
-    // previous spec's properties: everything is applied to it
-    const prev = fresh ? null : this.edit;
-    this.edit = spec;
-    setEditableValue(el, spec.value); // only when it differs, never mid-composition, the caret kept
-    // Dirty-guarded against the previous spec: syncEditable pushes the WHOLE
-    // spec on any model change, and re-applying an unchanged style is not
-    // free — applyEditStyle runs a fontMetrics MEASURE per call, and every
-    // style write invites a recalc. The scrub bench (recycled editor cells)
-    // made the blanket reapply visible.
-    if (prev === null || prev.spellcheck !== spec.spellcheck || prev.purpose !== spec.purpose || prev.concealed !== spec.concealed || prev.enterHint !== spec.enterHint)
-      applyPurpose(el, spec.purpose, spec.concealed, spec.spellcheck, spec.enterHint ?? "");
-    if (prev === null || insetCss(prev.padding) !== insetCss(spec.padding)) el.style.padding = insetCss(spec.padding);
-    if (prev === null || prev.caret !== spec.caret) applyCaret(el, spec.caret !== false);
-    // no-wrap = one line per line + horizontal scroll (both native to a textarea
-    // whose wrap attribute is "off"); soft = the wrapping default.
-    if (el instanceof HTMLTextAreaElement && (prev === null || prev.wrap !== spec.wrap)) {
-      el.wrap = spec.wrap ? "soft" : "off";
-      el.style.whiteSpace = spec.wrap ? "pre-wrap" : "pre";
-      el.style.overflow = "auto";
-    }
-    if (prev === null || prev.placeholder !== spec.placeholder) (el as HTMLInputElement).placeholder = spec.placeholder;
-    if (prev === null || (prev.disabled === true) !== (spec.disabled === true)) el.disabled = spec.disabled === true;
-    if (prev === null || !editStyleEq(prev.style, spec.style)) applyEditStyle(el, spec.style);
-    applyEditScheme(el, this.fillV);
+    if (spec === null && this.editBox === null) return;
+    (this.editBox ??= new EditBox(this.element, () => MOVING_FOCUS, () => this.pointerOff())).set(spec, this.fillV);
   }
-
-  applyEditableText(text: string): void {
-    if (this.editEl !== null) applyEditableText(this.editEl, text);
-  }
-
-  /** The caret/selection write half (TextInput.select, #22): land the range on
-   *  the native element. For a collapsed range at either extreme, bring the
-   *  caret's end of the box into view — the platform reveals mid-text carets
-   *  itself once typing starts. */
-  setSelection(start: number, end: number): void {
-    const el = this.editEl;
-    if (el === null) return;
-    const len = el.value.length;
-    const s = Math.max(0, Math.min(len, start));
-    const e = Math.max(0, Math.min(len, end));
-    try { el.setSelectionRange(s, e, "forward"); } catch { return; }   // input types without selection
-    if (s === e) {
-      if (e <= 0) { el.scrollTop = 0; el.scrollLeft = 0; }
-      else if (e >= len) { el.scrollTop = el.scrollHeight; }
-    }
-  }
-
-  activateEditable(active: boolean): void {
-    if (this.editEl === null) return;
-    if (active) this.editEl.focus({ preventScroll: true });   // the focus service reveals (planes.md §14), bounded by contexts
-    else this.editEl.blur();
-  }
+  applyEditableText(text: string): void { this.editBox?.text(text); }
+  setSelection(start: number, end: number): void { this.editBox?.select(start, end); }
+  activateEditable(active: boolean): void { this.editBox?.activate(active); }
 
   /** The text as written, and whether this run is capitalized by us (below). */
   private rawText = "";
@@ -3063,9 +2719,6 @@ export class DomSurface implements Surface {
     // scrollers (setScroll/setScrollX) and restore them, making a raise a pure
     // z-order change (the dock-focus expectation).
     const el = (child as DomSurface).element;
-    const scrollers: HTMLElement[] = el.dataset.declareScroll ? [el] : [];
-    el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((s) => scrollers.push(s));
-    const saved = scrollers.map((s) => [s, s.scrollLeft, s.scrollTop] as const);
     // An ignoreClip child stays on the OUTER element (marked so ensureClipBox
     // never adopts it); ordinary children live in the clip box once one exists.
     // `before` may live in the other container — then fall back to append (the
@@ -3083,13 +2736,21 @@ export class DomSurface implements Surface {
     const moving = inFrame(el);
     // already there: no move (a move relayouts the subtree and costs focus care)
     if (moving.parentElement === target && (beforeEl !== null && beforeEl.parentElement === target ? moving.nextElementSibling === beforeEl : moving === target.lastElementChild)) return;
+    // a childless element (most arrivals: a view's element as it is first placed)
+    // holds no pane, no pointer-off region and no layer to look for
+    const leaf = el.firstElementChild === null;
+    const scrollers: HTMLElement[] = el.dataset.declareScroll ? [el] : [];
+    if (!leaf) el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((s) => scrollers.push(s));
+    const saved = scrollers.map((s) => [s, s.scrollLeft, s.scrollTop] as const);
     // A move also blurs a focused field inside the moved subtree: the native
     // blur is not the person leaving it, so it is not passed on, and the field
     // is focused again where it now is (a dialog's field while the page's
     // children re-order under it).
-    keepingFocus(el, () => target.insertBefore(moving, beforeEl !== null && beforeEl.parentElement === target ? beforeEl : null));
+    const at = beforeEl !== null && beforeEl.parentElement === target ? beforeEl : null;
+    if (el.isConnected) keepingFocus(el, () => target.insertBefore(moving, at));
+    else target.insertBefore(moving, at);   // not in the document: nothing in it can hold focus
     // a subtree arriving under a view switched off for the pointer (or leaving one)
-    if (target.closest("[data-declare-pe]") !== null || el.querySelector("[data-declare-pe]") !== null) refreshPointerBelow(el);
+    if (target.closest("[data-declare-pe]") !== null || (!leaf && el.querySelector("[data-declare-pe]") !== null)) refreshPointerBelow(el);
     for (const [s, l, t] of saved) { if (s.scrollLeft !== l) s.scrollLeft = l; if (s.scrollTop !== t) s.scrollTop = t; }
     // an ignoreScroll child's realization depends on the ancestry it just
     // gained — resolve it now that the context exists, and any pinned element
@@ -3098,7 +2759,7 @@ export class DomSurface implements Surface {
     if (PIN_PENDING.size > 0 && el.isConnected) for (const p of [...PIN_PENDING]) if (p.isConnected) realizeIgnoreScroll(p);
     // a child arriving in a pane can put content after a pinned child's frame
     if (target.dataset.declareScroll !== undefined && target.querySelector(":scope > [data-declare-scrollframe]") !== null) restackFrames(target);
-    if (PROMOTED.size > 0) { unpromoteCovered(); if (el.matches(LAYER_WOULD_CHANGE) || el.querySelector(LAYER_WOULD_CHANGE) !== null) unpromoteAbove(el); }
+    if (PROMOTED.size > 0) { unpromoteCovered(); if (el.matches(LAYER_WOULD_CHANGE) || (!leaf && el.querySelector(LAYER_WOULD_CHANGE) !== null)) unpromoteAbove(el); }
   }
 
   watchVisibility(cb: VisibilityCb): () => void {
@@ -3114,7 +2775,7 @@ export class DomSurface implements Surface {
   /** The root's input router: its window listeners go with the program. */
   stopInput: (() => void) | null = null;
 
-  destroy(): void {
+  destroy(within?: Surface): void {
     this.gone = true;
     this.stopInput?.();
     this.stopInput = null;
@@ -3128,9 +2789,12 @@ export class DomSurface implements Surface {
     this.onRichResize = undefined;
     this.onRichSlots = undefined;
     CARVED.delete(this.element);
-    if (TRANSFORMS.delete(this.element)) liveTransforms--;
+    if (TRANSFORMS.delete(this.element)) TX.live--;
     this.setRasterBytes(0);   // its drawing's backing store goes with it
-    this.element.remove();
+    // inside a subtree that goes with the top of this teardown, it leaves with
+    // that element, in one removal, rather than one of its own
+    const top = within as DomSurface | undefined;
+    if (top === undefined || top === this || !top.element.contains(this.element)) this.element.remove();
   }
 
   /** The backing store this surface's drawing holds, kept in the renderer's totals. */
@@ -3154,215 +2818,42 @@ function naturalSize(el: Bitmap): { width: number; height: number } {
 }
 
 
-/** THE USER'S SCROLL, reported as one fact (`userScrolling`): true from the first
- *  movement until the scroll is completely over — the finger lifted or the
- *  scrollbar thumb let go, and any momentum after it come to rest. A finger
- *  resting on the pane partway through is still scrolling.
- *
- *  `scrollend` says exactly that where the browser has it (CSSOM View: a user
- *  gesture is not complete "until pointers or keys have released", and
- *  momentum is a pending update), so a touch, thumb or keyboard scroll ends on
- *  it alone — a long backstop keeps the fact from sticking if it never comes
- *  (a pane hidden mid-scroll). Two things it cannot settle:
- *
- *  - THE WHEEL HAS NO END: a wheel stream — trackpad momentum
- *    especially — is a decaying series of events, and discrete wheel input
- *    gets a `scrollend` after every event. So a wheel event marks the stream
- *    live, and nothing ends it until WHEEL_QUIET ms pass with no wheel — the
- *    Mac host's rule for a plain wheel. (`WheelEvent.momentum`, specified in
- *    2026, would let the fingers' part be told from the momentum's.)
- *  - A BROWSER WITHOUT `scrollend` (Safari before 26.2): touch events still
- *    report the finger, so a touch holds the fact until it lifts; a thumb or
- *    trackpad falls back to QUIET ms without movement.
- *
- *  The platform's report of its own process; the program reads it, never sets it. */
-export interface ScrollWatch {
-  /** Stop watching (the fact settles false). */
-  stop(): void;
-  /** This user's scroll began under a finger (touch) — where a scroll-offset
-   *  write mid-gesture stops the browser's momentum (scroll-anchor defers). */
-  touchDriven(): boolean;
-  /** A hand is on the scrollbar (pressed, not yet released). */
-  barHeld(): boolean;
-  /** The PROGRAM is about to move this scroller (a request, a glide): the
-   *  scroll events it causes are not the user's scroll. The mark lasts until
-   *  that motion ends (`scrollend`, or a quiet spell), and a wheel or a touch
-   *  ends it at once — the user has taken the scroller back. */
-  program(): void;
-}
 
-export function watchScrolling(target: HTMLElement | Window, report: (active: boolean) => void): ScrollWatch {
-  const WHEEL_QUIET = 160, QUIET = 160, BACKSTOP = 3000;
-  const endsItself = "onscrollend" in target;
-  let active = false, touches = 0, wheelLast = -1e9, held = false;
-  let program = false, byTouch = false;
-  // A FINGER: while one is down, whatever moves the scroller is the user's (the
-  // browser may scroll before the page hears a touchmove). Past the lift, only
-  // one that TRAVELLED may still be scrolling it — the first frames of a fling;
-  // a tap's lift is not a scroll, and what moves after it (the page clamping as
-  // the tap's change shrinks it) is not the user's.
-  let moved = false, liftLast = -1e9, movedLast = false;
-  const LIFT_GRACE = 250;
-  let programTimer: PlatformTimer | undefined;
-  const programEnds = (): void => { program = false; if (programTimer !== undefined) { clearPlatformTimeout(programTimer); programTimer = undefined; } };
-  let timer: PlatformTimer | undefined;
-  const arm = (ms: number): void => { if (timer !== undefined) clearPlatformTimeout(timer); timer = platformTimeout(settle, ms); };
-  const settle = (): void => {
-    if (timer !== undefined) { clearPlatformTimeout(timer); timer = undefined; }
-    if (touches > 0 || held) return;                      // a finger, or a hand on the scrollbar: the release settles
-    const since = performance.now() - wheelLast;
-    if (since < WHEEL_QUIET) { arm(WHEEL_QUIET - since); return; }
-    if (active) { active = false; byTouch = false; report(false); }
-  };
-  const live = (): void => {
-    if (!active) { byTouch = touches > 0; active = true; report(true); }
-    const wheel = performance.now() - wheelLast < WHEEL_QUIET;
-    arm(endsItself && !wheel ? BACKSTOP : QUIET);
-  };
-  // THE USER'S HAND: a scroll is the user's only while a hand can be driving
-  // it — a finger that moved (or just lifted from moving), a wheel, a key, the
-  // scrollbar. Everything else that moves the offset is not a scroll the user
-  // is making, and marking it live would hold every program request until the
-  // backstop: the ENGINE'S CLAMP (content shrinking under the offset moves it
-  // to the new end, with no `scrollend`), the browser bringing a focused field
-  // into view, scroll anchoring. The page's scroller is the window, so this is
-  // decided by the hand, not by measuring the element.
-  // A key is a hand on the scroller only when it scrolls: the arrows, the page
-  // keys, Home/End and Space — and not while a text field takes them. Typing a
-  // name is not scrolling the page.
-  let keyLast = -1e9;
-  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " "]);
-  const onKey = (e: Event): void => {
-    const k = e as KeyboardEvent, t = k.target;
-    if (!SCROLL_KEYS.has(k.key)) return;
-    if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
-    keyLast = performance.now();
-  };
-  const handOn = (): boolean => {
-    const now = performance.now();
-    return touches > 0 || (movedLast && now - liftLast < LIFT_GRACE) || held
-      || now - wheelLast < WHEEL_QUIET || now - keyLast < 1000;
-  };
-  // During the user's scroll (momentum after the lift, no hand on it any more)
-  // a clamp still ends nothing: it is not the user's motion, so it re-arms
-  // nothing either. Read from the scroller's own range, the window's included.
-  const range = (): { h: number; box: number; top: number } => target instanceof HTMLElement
-    ? { h: target.scrollHeight, box: target.clientHeight, top: target.scrollTop }
-    : { h: document.documentElement.scrollHeight, box: document.documentElement.clientHeight, top: window.scrollY };
-  let last = range();
-  const clamped = (): boolean => {
-    const r = range(), was = last.h - last.box;
-    last = r;
-    if (handOn()) return false;
-    return r.h - r.box < was - 0.5 && r.top >= r.h - r.box - 1;
-  };
-  // A finger the program's drag holds is not scrolling anything: what moves the
-  // scroller under it is the program's (a drag's edge scrolling) — counted as the
-  // user's, it held every request, the edge scrolling's own, until the drag ended.
-  const dragHolds = (): boolean => dragScrolling() || fingerHeldByDrag();
-  const onScroll = (): void => {
-    if (touches > 0 && dragHolds()) { last = range(); return; }
-    if (touches > 0) programEnds();                       // a finger is down: whatever moved, the user did
-    if (program) {
-      // the program's own motion: not the user's scroll. Without scrollend a
-      // quiet spell ends the mark (the motion has stopped).
-      if (!endsItself) { if (programTimer !== undefined) clearPlatformTimeout(programTimer); programTimer = platformTimeout(programEnds, QUIET); }
-      last = range();
-      return;
-    }
-    if (clamped()) return;
-    if (!active && !handOn()) return;                     // no hand on it: moved, not scrolled by the user
-    live();
-  };
-  // A wheel a view has claimed (onWheel, a trackpad pinch on a chart) moves
-  // nothing here: it is that view's gesture, not the user scrolling this pane.
-  const onWheel = (e: Event): void => { if (e.defaultPrevented) return; programEnds(); wheelLast = performance.now(); live(); };
-  const onTouch = (e: Event): void => {
-    programEnds();
-    touches = (e as TouchEvent).touches?.length ?? 0;
-    if (e.type === "touchstart") { if (touches === 1) moved = false; followTouch(e.target); }
-    if (e.type === "touchmove") moved = true;
-    if (touches === 0 && e.type !== "touchmove") { liftLast = performance.now(); movedLast = moved; moved = false; }
-    if (touches === 0 && active) arm(endsItself ? BACKSTOP : QUIET);
-  };
-  // A touch's later events go to the element it began on, wherever that element
-  // is by then. When a screen change takes it out of the page under the finger,
-  // its end never reaches this target, and a finger would stay down here for
-  // good, holding every program scroll; so the end is heard on that element too.
-  const followTouch = (el: EventTarget | null): void => {
-    if (!(el instanceof Node) || el === target) return;
-    const end = (ev: Event): void => {
-      el.removeEventListener("touchend", end);
-      el.removeEventListener("touchcancel", end);
-      if (!el.isConnected) onTouch(ev);
-    };
-    el.addEventListener("touchend", end, { passive: true });
-    el.addEventListener("touchcancel", end, { passive: true });
-  };
-  const onEnd = (): void => { if (program) { programEnds(); return; } settle(); };
-  // A HAND ON THE SCROLLBAR: a press on the element's own scrollbar (past its
-  // client box) holds the scroll live until the pointer lifts. The engine's
-  // `scrollend` cannot be trusted mid-drag — a program write to the offset
-  // (a correction, a payback) ends ITS motion with one, and that is not the
-  // user letting go.
-  const onRelease = (): void => {
-    held = false;
-    removeEventListener("pointerup", onRelease, true);
-    removeEventListener("pointercancel", onRelease, true);
-    if (active) arm(QUIET);
-  };
-  const onPress = (e: Event): void => {
-    if (!(target instanceof HTMLElement) || e.target !== target) return;
-    const p = e as PointerEvent;
-    // The bar: past the client box (a classic scrollbar), or — an OVERLAY
-    // scrollbar takes no room, so Safari reports its press inside the client
-    // box — the band along the far edges where an overlay bar draws. Only a
-    // press on the scroller element itself counts: a row is never the bar.
-    const BAND = 20;
-    if (p.offsetX < target.clientWidth - BAND && p.offsetY < target.clientHeight - BAND) return;
-    programEnds();
-    held = true;
-    addEventListener("pointerup", onRelease, true);
-    addEventListener("pointercancel", onRelease, true);
-    live();
-  };
-  const opts = { passive: true } as const;
-  target.addEventListener("scroll", onScroll, opts);
-  target.addEventListener("wheel", onWheel, opts);
-  target.addEventListener("scrollend", onEnd, opts);
-  for (const t of ["touchstart", "touchmove", "touchend", "touchcancel"]) target.addEventListener(t, onTouch, opts);
-  target.addEventListener("pointerdown", onPress, opts);
-  addEventListener("keydown", onKey, { capture: true, passive: true });
-  return {
-    stop: () => {
-      removeEventListener("keydown", onKey, true);
-      target.removeEventListener("scroll", onScroll);
-      target.removeEventListener("wheel", onWheel);
-      target.removeEventListener("scrollend", onEnd);
-      for (const t of ["touchstart", "touchmove", "touchend", "touchcancel"]) target.removeEventListener(t, onTouch);
-      target.removeEventListener("pointerdown", onPress);
-      if (held) onRelease();
-      if (timer !== undefined) clearPlatformTimeout(timer);
-      programEnds();
-      if (active) { active = false; report(false); }
-    },
-    touchDriven: () => active && byTouch,
-    barHeld: () => held,
-    program: () => {
-      if (active || touches > 0) return;               // the user holds it: their scroll, not ours
-      program = true;
-      if (programTimer !== undefined) clearPlatformTimeout(programTimer);
-      programTimer = platformTimeout(programEnds, endsItself ? BACKSTOP : QUIET);
-    },
-  };
-}
 
-/** The page scroll's watch (boot.ts), so a request to the page marks its motion. */
-let PAGE_WATCH: ScrollWatch | null = null;
 /** Each scrolling pane's watcher, by its element — a scrollIntoView marks every
  *  scroller it will move. */
 const PANE_WATCH = new WeakMap<HTMLElement, ScrollWatch>();
-export function setPageScrollWatch(w: ScrollWatch): void { PAGE_WATCH = w; }
+
+/** Bring `element` into view in whatever scrolls around it (a view's scrollIntoView; the engine's
+ *  DOM renderer's too): `inset` lands it short of the top as scroll-margin, which the platform
+ *  honors; the scrolls it causes are marked the program's on every scroller it moves (unmarked, a
+ *  smooth one's events read as the user's); and the inline axis follows `align` only when a scroller
+ *  above actually scrolls x — a `scrolls = y` pane is `overflow-x: hidden`, still a scroll container
+ *  the platform would shift (the scroll model: a y-scroller's x is never the platform's to move). */
+export function revealElement(element: HTMLElement, align: "start" | "nearest" = "start", smooth = false, inset = 0): void {
+  // (set each time: an earlier reveal's inset is not this one's)
+  element.style.scrollMarginTop = inset > 0 ? `${inset}px` : "";
+  pageScrollWatch()?.program();
+  for (let e = element.parentElement; e !== null; e = e.parentElement) PANE_WATCH.get(e)?.program();
+  const inline = inlineAxisScrolls(element) ? align : "nearest";
+  element.scrollIntoView({ block: align, inline, behavior: smooth ? "smooth" : "auto" });
+}
+
+/** Does any scroller above `element` scroll HORIZONTALLY? Inner panes carry Declare's own truth as
+ *  their inline `overflow-x` (applyScrollStyle: `auto` iff `scrolls` includes x); the page root
+ *  scrolls the document, whose width exceeds the viewport only when the App declared an x axis
+ *  (applyRootSize sizes the clipped root to its extent on declared axes only). */
+function inlineAxisScrolls(element: HTMLElement): boolean {
+  for (let el = element.parentElement; el !== null; el = el.parentElement) {
+    if (el.style.overflowX === "auto") return true;
+    if (el.dataset.declareApp !== undefined) {
+      const d = el.ownerDocument.scrollingElement ?? el.ownerDocument.documentElement;
+      return d.scrollWidth > d.clientWidth;
+    }
+  }
+  return false;
+}
+
 
 // What a view is to assistive technology, on its own element (semantics-dom.ts):
 // the attributes last written are removed when the next set no longer has them.
@@ -3374,8 +2865,8 @@ if (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY_
     // a field says it on its native editable, which is what holds the focus; a
     // view that is a link, on the <a> that covers it — what is focused and followed
     // (its role there, so a button that navigates is one control, not two)
-    const own = this as unknown as { editEl: HTMLElement | null; linkEl: HTMLElement | null };
-    const el = own.editEl ?? own.linkEl ?? this.element;
+    const own = this as unknown as { editBox: EditBox | null; linkEl: HTMLElement | null };
+    const el = own.editBox?.el ?? own.linkEl ?? this.element;
     const last = SEM.get(this);
     // written to another element last time (a link that arrived since): take them off it
     if (last !== undefined && last.el !== el && last.attrs !== null) for (const k of Object.keys(last.attrs)) last.el.removeAttribute(k);
@@ -3397,3 +2888,178 @@ if (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY_
     if (!(sem?.el === this.element && sem.attrs?.["aria-hidden"] === "true")) this.element.removeAttribute("aria-hidden");
   };
 }
+
+
+/** AN ELEMENT'S INPUT (DomSurface.setInput's, and a bare element's): its sink and wants, and the
+ *  claims its handlers make of the platform — its touch-action (refreshTouchAction), the hold gate
+ *  a drag needs from touchdown, the long-press defaults a drag view takes over, and the wheel
+ *  stream an onWheel view takes. True when a pane's own touch-action was rewritten. */
+const GATE_L = new WeakMap<HTMLElement, (e: TouchEvent) => void>();
+const WHEEL_L = new WeakMap<HTMLElement, (e: WheelEvent) => void>();
+function claimInput(el: HTMLElement, sink: InputSink | null, wants: InputWants | undefined, refreshTouchAction: () => void): boolean {
+    let paneReplaced = false;
+    if (sink !== null) SINKS.set(el, sink);
+    else SINKS.delete(el);
+    if (sink !== null && wants !== undefined) WANTS.set(el, wants);
+    else WANTS.delete(el);
+    // Declaring a handler CLAIMS from the browser exactly what that handler
+    // needs to fire (refreshTouchAction realizes it as this element's
+    // touch-action, covering the subtree by CSS's own chain rule).
+    refreshTouchAction();
+    // The wheel claim is not a touch-action: it is a non-passive listener that
+    // takes the wheel stream — trackpad pinch included, which arrives as
+    // ctrlKey wheels — before the browser scrolls the page or zooms it.
+    // A drag's live half (docs/system-design/drag.md R3): from the moment a
+    // drag holds the finger — at its start, or at a hold-gated owner's hold —
+    // until release, every touchmove is refused, pinch and multi-finger pan
+    // included, so no scroll can take a started drag back. Non-passive and in
+    // place before touchstart (the browser decides there whether the sequence's
+    // moves can be canceled); costs nothing to views that declare no drag.
+    const gate = sink !== null && wants?.wantsDrag === true;
+    const gl = GATE_L.get(el);
+    if (gate && gl === undefined) {
+      const l = (e: TouchEvent): void => { if (fingerHeldByDrag() && e.cancelable) e.preventDefault(); };
+      GATE_L.set(el, l);
+      el.addEventListener("touchmove", l, { passive: false });
+    } else if (!gate && gl !== undefined) {
+      el.removeEventListener("touchmove", gl);
+      GATE_L.delete(el);
+    }
+    // a drag owner is marked, so a pane that is one, or sits inside one, pans
+    // only on its own axes (paneTouchAction) and a pinch-zoomed page's relaxing
+    // rule leaves the claim alone
+    const wasDrag = el.dataset.declareDrag !== undefined;
+    if (gate) el.dataset.declareDrag = "1";
+    else delete el.dataset.declareDrag;
+    if (gate !== wasDrag) {
+      if (el.dataset.declareScroll !== undefined) { el.style.touchAction = paneTouchAction(el); paneReplaced = true; }
+      el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((p) => { p.style.touchAction = paneTouchAction(p); });
+    }
+    // A drag view owns the press's MEANING on itself — immediately, or at the
+    // hold. The platform's long-press defaults over text (iOS selection + the
+    // Copy/Translate callout) fire on the same stationary press and would win
+    // the race (measured: a window title bar's hold-drag became a 570-char
+    // selection, simulator 2026-07-29), so the claim suppresses them HERE —
+    // per element, derived from the declared drag pair (claim-surface.md).
+    // `user-select` inherits, so the claim covers the drag view's SUBTREE:
+    // selectable content under a drag view is unselectable while the claim
+    // stands — two claims on one finger, and the drag was declared. (The
+    // measured race itself is doubly covered now: label runs carry leaf
+    // `none` under the subtractive realization, so a title bar's text offers
+    // the long-press nothing to bind to even before this element-level claim.)
+    const dragOwns = sink !== null && wants?.wantsDrag === true;
+    const st = el.style as CSSStyleDeclaration & { webkitUserSelect: string; webkitTouchCallout: string };
+    if (dragOwns) {
+      st.userSelect = "none";
+      st.webkitUserSelect = "none";
+      st.webkitTouchCallout = "none";
+    } else if (st.webkitTouchCallout === "none") {
+      st.userSelect = "";
+      st.webkitUserSelect = "";
+      st.webkitTouchCallout = "";
+    }
+    const wantsWheel = sink !== null && wants?.wantsWheel === true;
+    const wl = WHEEL_L.get(el);
+    if (wantsWheel && wl === undefined) {
+      const l = (e: WheelEvent): void => {
+        // Nearest claim wins, and delegation beats a claim: walk from the real
+        // target up to this element — an intervening native scroller keeps its
+        // wheel along an axis it scrolls (a `scrolls` pane inside a claiming
+        // subtree still scrolls; one that scrolls only up and down lets a sideways
+        // wheel go on to the claim, and the reverse), a nearer onWheel view has
+        // already taken it, an editable or an island keeps its native interior.
+        for (let t = e.target instanceof HTMLElement ? e.target : null; t !== null && t !== el; t = t.parentElement) {
+          if (t.dataset.declareScroll !== undefined) {
+            const sx = t.style.overflowX === "auto", sy = t.style.overflowY === "auto";
+            if (e.ctrlKey || !passesWheel(sx && sy ? "both" : sx ? "x" : "y", e.deltaX, e.deltaY)) return;
+          }
+          if (t.dataset.declareSlot !== undefined) return;
+          if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+          if (WANTS.get(t)?.wantsWheel === true) return;
+        }
+        const s = SINKS.get(el);
+        if (s === undefined) return;
+        // `claim = x` (or `y`) claims that axis of the wheel, as it does of a
+        // drag: a scroll along the other goes on to the page — a chart that pans
+        // sideways leaves a vertical wheel scrolling past it. A pinch is the view's.
+        if (!e.ctrlKey && passesWheel(WANTS.get(el)?.claimAxis, e.deltaX, e.deltaY)) return;
+        const p = localPoint(el, e.clientX, e.clientY);
+        // The app root's point beside it, as the router gives every other
+        // pointer event (input.ts rootPoint): the view's payload carries both.
+        const appEl = el.closest<HTMLElement>("[data-declare-app]");
+        const r = appEl !== null ? localPoint(appEl, e.clientX, e.clientY) : p;
+        // View-local point, root point, the raw deltas, and `pinch`: a trackpad
+        // pinch arrives on the wheel stream with the zoom-intent flag set (a
+        // mouse user's ctrl+wheel zoom reports the same way) — one handler
+        // hears wheels, trackpad scrolls, and trackpad pinches.
+        s("wheel", p.x, p.y, { deltaX: e.deltaX, deltaY: e.deltaY, pinch: e.ctrlKey, rootX: r.x, rootY: r.y });
+        e.preventDefault();
+      };
+      WHEEL_L.set(el, l);
+      el.addEventListener("wheel", l, { passive: false });
+    } else if (!wantsWheel && wl !== undefined) {
+      el.removeEventListener("wheel", wl);
+      WHEEL_L.delete(el);
+    }
+    return paneReplaced;
+}
+
+
+
+/** The touch-action a view's declared handlers claim (the language rule: the browser owns a gesture
+ *  until a view claims it); "" for none. A root's default is its own (refreshTouchAction). */
+function claimedTouchAction(w: InputWants | undefined): string {
+  if (w?.wantsTouch === true) return "none";
+  if (w?.wantsPinch === true && !(w?.wantsDrag === true && w?.wantsHold !== true)) return "pan-x pan-y";
+  if (w?.wantsDrag === true && w?.wantsHold !== true) {
+    if (w.wantsPinch === true) return w.claimAxis === "x" ? "pan-y" : w.claimAxis === "y" ? "pan-x" : "none";
+    return w.claimAxis === "x" ? "pan-y pinch-zoom" : w.claimAxis === "y" ? "pan-x pinch-zoom" : "pinch-zoom";
+  }
+  return "";
+}
+
+/** The page's viewport (its layout viewport: the root element's client box), read once and again
+ *  only after the window resizes. Reading it forces a layout, and a layout forced in the middle of
+ *  an update — between building a thousand views and placing them — leaves WebKit painting them
+ *  slowly until they are laid out again (jfb's 10k rows: 2.7 s a frame in Safari): never read it
+ *  where an update writes. */
+const VIEWPORT = new WeakMap<Document, { w: number; h: number }>();
+function viewportOf(doc: Document): { w: number; h: number } {
+  let v = VIEWPORT.get(doc);
+  if (v === undefined) {
+    const de = doc.documentElement;
+    v = { w: de.clientWidth, h: de.clientHeight };
+    VIEWPORT.set(doc, v);
+    doc.defaultView?.addEventListener("resize", () => { VIEWPORT.delete(doc); }, { once: true, passive: true });
+  }
+  return v;
+}
+
+/** What DomSurface's own setters do beyond their style write, for a view realized as a bare
+ *  element, with no surface object (core/dom-renderer.ts). */
+export const bare = {
+  /** it moved: a box that moves every frame gets a layer (noteMoved) */
+  moved: noteMoved,
+  /** it is shown again: layers it covers give theirs up, and panes in it take their offsets */
+  shown(el: HTMLElement): void { if (PROMOTED.size > 0) unpromoteCovered(); if (SCROLL_WANT_ANY) reassertScroll(el); },
+  /** its pointerEvents changed: the surfaces below read it again */
+  pointerBelow: refreshPointerBelow,
+  /** its input: asked for when the router first meets it (null: none) */
+  input(el: HTMLElement, resolve: ((el: HTMLElement) => { sink: InputSink; wants: InputWants } | null) | null): void {
+    if (resolve === null) { LAZY.delete(el); SINKS.delete(el); WANTS.delete(el); return; }
+    LAZY.set(el, resolve);
+    SINKS.set(el, UNASKED);
+  },
+  /** its input given at once, with the claims its handlers make of the platform */
+  claim(el: HTMLElement, sink: InputSink | null, wants?: InputWants): void {
+    LAZY.delete(el);
+    claimInput(el, sink, wants, () => { if (el.dataset.declareScroll === undefined) el.style.touchAction = claimedTouchAction(WANTS.get(el)); });
+  },
+  /** its input, now (it was a bare element's, and is a surface's) */
+  resolve(el: HTMLElement): { sink: InputSink; wants: InputWants } | null {
+    const f = LAZY.get(el);
+    if (f === undefined) return null;
+    LAZY.delete(el);
+    return f(el);
+  },
+};

@@ -22,7 +22,7 @@
 // - What the page must do (a cursor, a field placed, an island opened), and the scroll
 //   facts the runtime hears, which the engine queues and this file hands on.
 import { fontString, textWidth, fontMetrics, wrapLines, clampLines } from "../measure.js";
-import { resolveFamilies } from "./fonts.js";
+import { resolveFamilies, onDeclared } from "./fonts.js";
 import { ScrollPhysics } from "../scroll-physics.js";
 /** Mark the frame's phases for Chrome's trace (`?render=gpu&trace`): console.time spans are
  *  recorded with the trace clock, so a profile can split the worker's time precisely. */
@@ -101,6 +101,8 @@ const WEIGHTS = { thin: 100, extralight: 200, light: 300, regular: 400, normal: 
 /** Parse the measurer's font string — `[italic ][small-caps ]weight sizepx families`
  *  (measure.ts fontString) — into what the engine shapes with. */
 const fontCache = new Map();
+// (a family declared after a string was parsed — a program's face, landed — resolves anew)
+onDeclared(() => fontCache.clear());
 export function parseFont(font) {
     const hit = fontCache.get(font);
     if (hit !== undefined)

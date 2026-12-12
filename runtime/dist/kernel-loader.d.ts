@@ -172,9 +172,11 @@ export interface Kernel {
      *  its slot is an author's. Absent where the host binds no such rule (the Mac's
      *  native kernel) — the layout's own pass places those. */
     layoutAdd?(axis: number, words: ArrayLike<number>): number;
+    /** the layout's words given again (a child's extension moved: its fields re-linked) */
+    layoutRewire?(rule: number, words: ArrayLike<number>): number;
 }
 /** dk_view_layout, field order (declare_kernel.h). */
-export declare const VIEW_LAYOUT_FIELDS: readonly ["x", "y", "width", "height", "visible", "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY", "pivotX", "pivotY", "scrollX", "scrollY", "ignoreScroll", "$scrollsOn", "rotateX", "rotateY", "translateZ", "$visOn", "$visScale", "$visX", "$visY", "$visW", "$visH", "$visMode", "ignoreClip"];
+export declare const VIEW_LAYOUT_FIELDS: readonly ["x", "y", "width", "height", "visible", "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY", "pivotX", "pivotY", "scrollX", "scrollY", "ignoreScroll", "$scrollsOn", "rotateX", "rotateY", "translateZ", "$visOn", "$visScale", "$visX", "$visY", "$visW", "$visH", "$visMode", "ignoreClip", "xbase"];
 /** An empty image: no compiled elements — everything is added at runtime.
  *  (Phase B's compiler output replaces this with the program's tables.) */
 export declare function emptyImage(): Uint8Array;

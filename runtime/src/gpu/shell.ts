@@ -57,8 +57,9 @@ async function compileIsland(c: IslandCompile, url: string): Promise<unknown> {
 
 /** The renderer's files: the two workers' modules, the engine and the folder of its faces. */
 export interface GpuParts { worker: string | URL; compositor: string | URL; engine: string | URL; fonts: string | URL }
+// (the program's worker is the engine's — engine-worker.ts)
 const HERE: GpuParts = {
-  worker: new URL("./worker.js", import.meta.url), compositor: new URL("./compositor.js", import.meta.url),
+  worker: new URL("./engine-worker-all.js", import.meta.url), compositor: new URL("./compositor.js", import.meta.url),
   engine: new URL("../../engine/engine_bg.wasm", import.meta.url), fonts: new URL("../../engine/fonts/", import.meta.url),
 };
 

@@ -41,14 +41,11 @@
 import { formBody } from "./files.js";
 import { noteFailure, noteRequest, now as metricNow } from "./metric-sources.js";
 import { mapUrl } from "./asset-base.js";
-import { Node, authoredName } from "./node.js";
-import { Cell, isSettling, isTracking, noteOrigin, profileAnswered, profileRequest, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
+import { Cell, afterSettle, isSettling, isTracking, noteOrigin, noteWrite, profileAnswered, profileRequest, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
 import { DeclareError, diag } from "./errors.js";
-import { defineAttributes, setBound } from "./attributes.js";
 import type { AttrType } from "./value.js";
 import { validateDoc, fieldValueError, type ShapeField } from "./data-schema.js";
 import { isArrayDoc, type DataShape } from "./shape-resolve.js";
-import { declareName } from "./declare-name.js";
 
 /** A place in a dataset: the `datapath` attribute's value. Interned per
  *  dataset (see Dataset.cursorAt), so equal places are equal values. */
@@ -126,6 +123,9 @@ export function unwrapValue<T>(v: T): T {
 }
 export function trackedView(v: unknown): unknown {
   if (!isContainer(v)) return v;
+  // (a view already: the same one — a record reached through a view is not wrapped twice, so it is
+  // the same object however it was reached)
+  if ((v as Record<symbol, unknown>)[RAW as unknown as symbol] !== undefined) return v;
   let view = VIEWS.get(v);
   if (view === undefined) {
     view = new Proxy(v, {
@@ -150,6 +150,13 @@ export function trackedView(v: unknown): unknown {
  *  new object, which its holder's own cell already announces. */
 export function inDataset(v: unknown): boolean {
   return isContainer(v) && TAGS.has(unwrapValue(v));
+}
+
+/** A tracked read of `container[key]`: the running rule subscribes to that key's region cell, as
+ *  a `{ }` reading through the tracked view does (the engine's `:field` reads, engine/data.ts). */
+export function readKey(container: object, key: string): unknown {
+  if (isTracking()) cellAt(unwrapValue(container), key).track();
+  return (unwrapValue(container) as Record<string, unknown>)[key];
 }
 
 function cellAt(container: object, key: string): Cell {
@@ -261,13 +268,16 @@ function adoptTree(data: Dataset, v: unknown, path: string[]): unknown {
   return adoptUnder(data, v, { data, up: null, key: "", at: path });
 }
 
-/** The derived datasets that refer to a record another dataset owns — where
- *  the record is still found once its own dataset has moved on (toCursor). */
-const REFERRERS = new WeakMap<object, WeakRef<Dataset>[]>();
-function noteReferrer(v: object, data: Dataset): void {
-  const list = REFERRERS.get(v) ?? [];
-  if (!list.some((r) => r.deref() === data)) list.push(new WeakRef(data));
-  REFERRERS.set(v, list);
+/** The derived datasets, in the order they first computed — where a record is
+ *  still found once its own dataset has moved on (toCursor searches them). A
+ *  per-record list of referrers cost a WeakRef and an array per record held (a
+ *  100,000-row projection: 100,000 of each) for a lookup that is rare. */
+const DERIVED_LIST: WeakRef<Dataset>[] = [];
+function noteDerived(d: Dataset): void {
+  if (DERIVED.has(d)) return;
+  DERIVED.add(d);
+  for (let i = DERIVED_LIST.length - 1; i >= 0; i--) if (DERIVED_LIST[i].deref() === undefined) DERIVED_LIST.splice(i, 1);
+  DERIVED_LIST.push(new WeakRef(d));
 }
 
 // A container the program made and still holds (an attribute's records, an
@@ -288,7 +298,7 @@ const same = (a: unknown, b: unknown): boolean =>
 function adoptUnder(data: Dataset, v: unknown, place: Tag): unknown {
   const got = unwrapValue(v);
   if (!isContainer(got)) return got;
-  if (foreign(data, got)) { noteReferrer(got, data); return got; }
+  if (foreign(data, got)) return got;
   let own = got;
   if (MADE.get(got) !== data) {
     own = Array.isArray(got) ? got.slice() as unknown as Record<string, unknown>
@@ -350,12 +360,87 @@ function toSegs(path: string | readonly (string | number)[]): string[] {
   );
 }
 
+// ── the store's host, and its slots ─────────────────────────────────────────────────────────
+//
+// A Dataset here is the data machinery of one Dataset (or DataSource) instance: the store. The
+// runtime that holds the instance makes it and gives it a HOST — the instance's name for messages,
+// and its handlers (`onLoad`, `onError`) and its own `fetch` (a declared `fetch()` replaces the
+// runtime's, so the store's own calls reach it). The store's attributes — its value, its address,
+// its flags — are its SLOTS: each a value with a cell made on the first tracked read, and the
+// runtime's attributes of the same names read and write them.
+
+export interface StoreHost {
+  /** The class the program declared it as (`DataSource`, `Events`). */
+  className(): string;
+  /** The name it was declared by (`events`), or null. */
+  name(): string | null;
+  /** Its handler for an event (`onLoad`), or undefined. */
+  handler(name: "onLoad" | "onError"): (() => unknown) | undefined;
+  /** Fetch as the program would: its own declared `fetch()` when it has one. */
+  fetch(): unknown;
+  /** Its program's App (a relative address resolves against that program's data base). */
+  root(): object;
+  /** Itself, as the program sees it (the tools name what its writes changed by it). */
+  node?(): object;
+}
+const NO_HOST: StoreHost = { className: () => "Dataset", name: () => null, handler: () => undefined, fetch: () => undefined, root: () => NO_HOST };
+
+interface SlotSpec<D> {
+  def: unknown;
+  /** After a write that changed it. */
+  push?: (d: D, v: unknown) => void;
+  /** What a tracked read gets in its place. */
+  tracked?: (d: D, v: unknown) => unknown;
+}
+/** Give `cls`'s instances these slots, as properties. */
+function defineSlots<D extends object>(cls: { prototype: D }, specs: Record<string, SlotSpec<D>>): void {
+  for (const [name, spec] of Object.entries(specs)) {
+    Object.defineProperty(cls.prototype, name, {
+      configurable: true,
+      get(this: D & Slotted) {
+        const own = this.$slots;
+        const v = own !== undefined && name in own ? own[name] : spec.def;
+        if (!isTracking()) return v;
+        cellOf(this, name).track();
+        return spec.tracked !== undefined ? spec.tracked(this, v) : v;
+      },
+      set(this: D & Slotted, v: unknown) {
+        const own = (this.$slots ??= {});
+        const was = name in own ? own[name] : spec.def;
+        if (Object.is(was, v)) return;
+        own[name] = v;
+        this.$slotCells?.get(name)?.changed();
+        // (told as a write that changed a value: the wake trace names it, the profiler counts it)
+        noteWrite((this as unknown as Dataset).$host?.node?.() ?? this, name, was, v);
+        spec.push?.(this, v);
+      },
+    });
+  }
+}
+interface Slotted { $slots?: Record<string, unknown>; $slotCells?: Map<string, Cell> }
+function cellOf(d: Slotted, name: string): Cell {
+  const m = (d.$slotCells ??= new Map());
+  let c = m.get(name);
+  if (c === undefined) m.set(name, (c = new Cell()));
+  return c;
+}
+/** A runtime write of a slot (as the program's would be). */
+function setBound(d: object, name: string, v: unknown): void { (d as Record<string, unknown>)[name] = v; }
+/** "DataSource 'weather'" — a store as a trace or a report names it. */
+function labelOf(d: Dataset): string { const nm = d.$host.name(); return `${d.$host.className()}${nm !== null ? ` '${nm}'` : ""}`; }
+
 /** A Dataset holds embedded JSON (language §9: `events: Dataset { … }` — the
  *  `{ }` carries its JSON meaning there) and is the data half every source
  *  shares: the reactive `value` slot, region reads, and the mutation API.
  *  A Node, not a View — it sits in the tree (a named member, so bindings
  *  reach it by name) with no visual incarnation. */
-export class Dataset extends Node {
+export class Dataset {
+  /** The instance this store is the data of (its name, its handlers). */
+  readonly $host: StoreHost;
+  /** Its instance was discarded: a step queued for the settle's close is dropped. */
+  $gone = false;
+  constructor(host: StoreHost = NO_HOST) { this.$host = host; }
+
   /** The data itself. Replacing it wholesale is one reactive write: every
    *  `:path` read tracks this slot too, so arrival/clear wakes them all. */
   declare value: unknown;
@@ -379,9 +464,10 @@ export class Dataset extends Node {
    *  collector to find the records, so a program built after a discarded one
    *  found them still held, and the cell table's high-water mark crept with each
    *  program discarded (2026-11-01). */
-  override $teardown(): void {
+  $teardown(): void {
+    this.$gone = true;
     retireAll(unwrapValue(untracked(() => this.value)));
-    super.$teardown();
+    for (const c of (this as Slotted).$slotCells?.values() ?? []) c.free();
   }
 
   /** Counts changes to the dataset's SHAPE — a record inserted, removed,
@@ -656,7 +742,7 @@ export class Dataset extends Node {
  *  program's container — already landed, so its push does not walk it again. */
 let landing: unknown = null;
 
-defineAttributes(Dataset, {
+defineSlots(Dataset, {
   // Adopting a value tags its containers with their locations, which is what
   // lets `datapath = { … }` expressions turn dereferenced values back into
   // places. The write itself is ordinary reactive machinery: every data read
@@ -688,7 +774,7 @@ defineAttributes(Dataset, {
   // recompute tags the new tree and wakes every `:path` reader and replicator,
   // exactly as a wholesale `.value` replacement does. `contents` itself is
   // never read back (nothing tracks it); it is the author-facing write slot.
-  contents: { def: null, push: (d: Dataset, v: unknown) => { DERIVED.add(d); d.$adopt(v); } },
+  contents: { def: null, push: (d: Dataset, v: unknown) => { noteDerived(d); d.$adopt(v); } },
 });
 
 /** STRUCTURAL MERGE for a derived dataset's recompute. Without it one
@@ -757,15 +843,20 @@ function mergeTree(data: Dataset, old: object, next: object, path: string[], cha
  *  merging was tried first and broke exactly this: a sort flip overwrote row
  *  A's object with row B's fields, and everything holding A now held B. */
 function mergeRows(data: Dataset, old: unknown[], next: unknown[], path: string[], chain: [object, string][]): boolean | unknown[] {
-  const keyOf = (v: unknown): string | null => {
+  // the key is the id as its string reads (1 and "1" are one key) — kept as a number
+  // where it is one: a numeric Map key costs far less than a string's
+  const keyOf = (v: unknown): string | number | null => {
     if (!isContainer(v) || Array.isArray(v)) return null;
     const id = (v as Record<string, unknown>).id;
-    return typeof id === "string" || typeof id === "number" ? String(id) : null;
+    if (typeof id === "number") return id;
+    if (typeof id !== "string") return null;
+    const n = Number(id);
+    return id !== "" && String(n) === id ? n : id;
   };
   if (next.length === 0 && old.length === 0) return true;
-  const byKey = new Map<string, unknown>();
+  const byKey = new Map<string | number, unknown>();
   for (const v of old) { const k = keyOf(v); if (k === null || byKey.has(k)) return false; byKey.set(k, v); }
-  const seen = new Set<string>();
+  const seen = new Set<string | number>();
   const merged: unknown[] = new Array(next.length);
   let structural = old.length !== next.length;
   for (let i = 0; i < next.length; i++) {
@@ -773,16 +864,17 @@ function mergeRows(data: Dataset, old: unknown[], next: unknown[], path: string[
     if (k === null || seen.has(k)) return false;
     seen.add(k);
     const ov = byKey.get(k);
-    const at = [...path, String(i)];
+    // its place, made only where it is used (a source's record held here needs none)
+    const at = (): string[] => [...path, String(i)];
     if (ov !== undefined && (same(ov, nv) || (!foreign(data, ov) && !foreign(data, nv)))) {
-      if (!same(ov, nv) && !mergeTree(data, ov as object, nv as object, at, [...chain, [old, String(i)]])) return false;
-      if (ov !== old[i]) { structural = true; if (!foreign(data, ov)) tagTree(data, ov, at); }   // moved: re-tag its place (a source's record keeps its own)
+      if (!same(ov, nv) && !mergeTree(data, ov as object, nv as object, at(), [...chain, [old, String(i)]])) return false;
+      if (ov !== old[i]) { structural = true; if (!foreign(data, ov)) tagTree(data, ov, at()); }   // moved: re-tag its place (a source's record keeps its own)
       merged[i] = ov;
     } else {
       // new here — or a source's record replaced by another with the same key,
       // whose readers here held the old one
       if (ov !== undefined) { byKey.delete(k); wakeTree(ov, data); }
-      merged[i] = adoptTree(data, nv, at);
+      merged[i] = foreign(data, nv) ? nv : adoptTree(data, nv, at());
       structural = true;
     }
   }
@@ -979,7 +1071,7 @@ export class DataSource extends Dataset {
     // (Node.afterSettle); one still alive decides on the address as it was left.
     if (!this.$autoQueued) {
       this.$autoQueued = true;
-      this.afterSettle(() => { this.$autoQueued = false; this.$autoNow(); });
+      afterSettle(() => { this.$autoQueued = false; if (!this.$gone) this.$autoNow(); });
     }
   }
   private $autoQueued = false;
@@ -997,7 +1089,7 @@ export class DataSource extends Dataset {
     if (this.url === this.autoUrl) return;
     this.autoUrl = this.url;
     this.autoCalling = true;
-    try { void this.fetch(); } finally { this.autoCalling = false; }
+    try { void this.$host.fetch(); } finally { this.autoCalling = false; }
   }
 
   /** Discards a superseded request: only the latest fetch/clear may land
@@ -1083,7 +1175,7 @@ export class DataSource extends Dataset {
     // Resolved through THIS APP's data base (setAppDataBase): on a page
     // running several programs, relative means beside MY file, not the last
     // booted one's.
-    const url = appResolve(this.$root, this.url);
+    const url = appResolve(this.$host.root(), this.url);
     setBound(this, "loading", true);
     setBound(this, "failed", false);
     setBound(this, "failure", "none");
@@ -1151,7 +1243,7 @@ export class DataSource extends Dataset {
       }
       sent = true;
       quiet();
-      asked = profileRequest("data", this, url);
+      asked = profileRequest("data", this.$host.node?.() ?? this, url);
       const t0 = metricNow();
       const res = await waiting(transport(url, ctl === null ? init : { ...init, signal: ctl.signal }));
       quiet();
@@ -1168,10 +1260,10 @@ export class DataSource extends Dataset {
         if (seq !== this.seq) return;
         if (this.inFlight === ctl) this.inFlight = null;
         setBound(this, "loading", false);
-        const h = (this as unknown as Record<string, unknown>)["onLoad"];
-        if (typeof h === "function") {
-          try { h.call(this); }
-          catch (e) { console.error(`[Declare] onLoad on ${sourceLabel(this)} threw: ${(e as Error)?.message ?? e}`, e); }
+        const h = this.$host.handler("onLoad");
+        if (h !== undefined) {
+          try { h(); }
+          catch (e) { console.error(`[Declare] onLoad on ${labelOf(this)} threw: ${(e as Error)?.message ?? e}`, e); }
         }
         return;
       }
@@ -1216,16 +1308,13 @@ export class DataSource extends Dataset {
       // the arrival EVENT (`onLoad`), after value+flags settle: the hook for
       // work a constraint must not do — publish, chain a dependent fetch. The
       // flags stay the constraint-facing surface.
-      const h = (this as unknown as Record<string, unknown>)["onLoad"];
+      const h = this.$host.handler("onLoad");
       // Its OWN catch: a throwing onLoad used to fall into the fetch's catch
       // below and mark the SOURCE as failed — the data had arrived; the
       // handler was the problem. Loud, attributed, never re-labelled.
-      if (typeof h === "function") {
-        try { h.call(this); }
-        catch (e) {
-          const nm = authoredName(this);
-          console.error(`[Declare] onLoad on ${declareName(this)}${nm !== null ? ` '${nm}'` : ""} threw: ${(e as Error)?.message ?? e}`, e);
-        }
+      if (h !== undefined) {
+        try { h(); }
+        catch (e) { console.error(`[Declare] onLoad on ${labelOf(this)} threw: ${(e as Error)?.message ?? e}`, e); }
       }
     } catch (e) {
       if (timer !== null) clearTimeout(timer);
@@ -1256,13 +1345,10 @@ export class DataSource extends Dataset {
       // the failure EVENT (`onError`), onLoad's mirror: once per failed fetch,
       // after the flags are set — so work that follows a reply either way (the
       // next write in a queue, a retry) has a handler for each outcome
-      const h = (this as unknown as Record<string, unknown>)["onError"];
-      if (typeof h === "function") {
-        try { h.call(this); }
-        catch (e2) {
-          const nm = authoredName(this);
-          console.error(`[Declare] onError on ${declareName(this)}${nm !== null ? ` '${nm}'` : ""} threw: ${(e2 as Error)?.message ?? e2}`, e2);
-        }
+      const h = this.$host.handler("onError");
+      if (h !== undefined) {
+        try { h(); }
+        catch (e2) { console.error(`[Declare] onError on ${labelOf(this)} threw: ${(e2 as Error)?.message ?? e2}`, e2); }
       }
     }
   }
@@ -1352,13 +1438,9 @@ function waitedText(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-/** "DataSource 'weather'" — the source as a trace or a report names it. */
-function sourceLabel(d: DataSource): string {
-  const nm = authoredName(d);
-  return `${declareName(d)}${nm !== null ? ` '${nm}'` : ""}`;
-}
+const sourceLabel = labelOf;
 
-defineAttributes(DataSource, {
+defineSlots(DataSource, {
   // both pushes route through maybeAuto, so `autoFetch = true` + a url that lands
   // later (or the reverse order) fetches exactly once per distinct address
   url: { def: "", push: (d, _v) => (d as DataSource).$maybeAuto() },
@@ -1407,9 +1489,9 @@ export function toCursor(v: unknown, context: string): Cursor | null {
     const healed = locateByIdentity(unwrapValue(tag.data.value), v, []);
     if (healed === null) {
       // its own dataset moved on; a derived dataset that holds it is its place now
-      for (const ref of REFERRERS.get(v) ?? []) {
+      for (const ref of DERIVED_LIST) {
         const d = ref.deref();
-        if (d === undefined) continue;
+        if (d === undefined || d === tag.data) continue;
         const at = locateByIdentity(unwrapValue(d.value), v, []);
         if (at === null) continue;
         TAGS.set(v, { data: d, up: null, key: "", at });
@@ -1443,7 +1525,7 @@ function resolveTracked(data: Dataset, path: readonly string[]): unknown {
  *  (writes are rare; the walk is paid only then). */
 function homeOf(data: Dataset, container: object, segs: readonly string[], verb: string): { data: Dataset; path: string[] } {
   const t = TAGS.get(container);
-  const name = authoredName(data) ?? "this dataset";
+  const name = data.$host.name() ?? "this dataset";
   if (t === undefined || t.data === data) {
     throw new DeclareError(
       `'${showPath(segs)}' refuses this ${verb} — ${name} computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)`
@@ -1453,7 +1535,7 @@ function homeOf(data: Dataset, container: object, segs: readonly string[], verb:
   if (resolveRaw(t.data, path) !== container) {
     const healed = locateByIdentity(unwrapValue(t.data.value), container, []);
     if (healed === null) {
-      throw new DeclareError(`'${showPath(segs)}' refuses this ${verb} — the record ${name} holds is no longer in ${authoredName(t.data) ?? "its source"}`);
+      throw new DeclareError(`'${showPath(segs)}' refuses this ${verb} — the record ${name} holds is no longer in ${t.data.$host.name() ?? "its source"}`);
     }
     t.at = path = healed;
   }

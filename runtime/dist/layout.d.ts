@@ -1,20 +1,6 @@
 import { Node } from "./node.js";
 import { Constraint } from "./reactive.js";
 import { View, type LayoutStrategy } from "./view.js";
-/** The geometry a layout places one child in: any subset of position, size,
- *  and visibility. `w`/`h` name the sizes so a box is a plain record, distinct
- *  from the child's live `width`/`height` slots the layout writes. A strategy
- *  OWNS exactly the slots its boxes carry — PER CHILD, probed at install: a box
- *  without `h` leaves that child's height to the child, and the shape may
- *  differ from box to box (a ResponsiveLayout carries a width for a child its
- *  plan gives a `share` and none for a child it does not; a Spacer carries its
- *  flexed size where its siblings carry only a position). It may also differ
- *  from install to install, which is what the shape watcher exists for.
- *  `vis: false` hides — the zero-size-is-hidden idiom made explicit. */
-/** What a place() may return instead of its bare boxes: the boxes, and the
- *  content length of the view along the axis it knows, its run with nothing in
- *  it giving way (`null`: the view has none, its arrangement chosen by the width
- *  it is given). */
 export interface Arrangement {
     boxes: Box[];
     contentWidth?: number | null;
@@ -317,9 +303,12 @@ export declare abstract class Layout extends Node implements LayoutStrategy {
      *  read at install (tree mutation is R8's rearm). TweenLayout overrides
      *  this with its interpolating write path over the same place(). */
     /** THE KERNEL'S STACK (kernel_layout_add): an unmodified SimpleLayout with
-     *  nothing aligned and nothing flexing places exactly the flow position of
-     *  every laid child — a run of footprints and spacing the kernel computes
-     *  itself, with no place() in JavaScript. The claims are the pass's own: each
+     *  nothing flexing places every laid child — a run of footprints and spacing
+     *  the kernel computes itself, with no place() in JavaScript — and, aligned
+     *  `start` or `end`, its place across the run: the line is the widest child,
+     *  and for end at least the view's content room (viewExtent: the view's size
+     *  less its padding, or none when it is sized by these children). Centered
+     *  stacks stay with place() here (see below). The claims are the pass's own: each
      *  child's flow slot, a child whose slot an author owns reported once and left
      *  in the run unwritten, a literal on the slot reported as discarded. Anything
      *  else — another strategy, alignment, a spacer, a windowed block, no kernel

@@ -1,5 +1,10 @@
 /** For the refusal above: the concrete members an abstract base's would-be
  *  subclass should extend instead. */
+/** The built-in color attributes, by name: a name means one thing on every
+ *  class (a program cannot redeclare `fill` as a string). Pinned against the
+ *  schemas' color and fill attributes by test/color-strings.test.mjs. */
+export { BUILTIN_COLOR_ATTRS } from "./color-attrs.js";
+
 export const ABSTRACT_CONCRETE: Readonly<Record<string, string>> = {
   Media: "Video, Audio",
   Stream: "EventStream, Socket",
@@ -1119,6 +1124,18 @@ const LayoutSchema: ClassSchema = {
   base: NodeSchema,
   attrs: {},
 };
+// SimpleLayout — the stacking layout, built in (classes/simple-layout.ts): its settings typed by
+// Declare's own value types, so `axis = x` and `align = center` are the same bare tokens they were
+// when the library declared them.
+const SimpleLayoutSchema: ClassSchema = {
+  name: "SimpleLayout",
+  base: LayoutSchema,
+  attrs: {
+    axis: enumType("LayoutAxis", "x", "y"),
+    spacing: { kind: "number" },
+    align: enumType("CrossAlign", "none", "start", "center", "end", "baseline", "stretch"),
+  },
+};
 
 // TweenLayout (R7) — the animated-reflow base a custom layout extends to glide
 // its children between two whole layouts through one scalar `t` (layout.ts). A
@@ -1535,6 +1552,7 @@ export const SCHEMAS: Readonly<Record<string, ClassSchema>> = {
   Markdown: MarkdownSchema,
   HTMLText: HTMLTextSchema,
   Layout: LayoutSchema,
+  SimpleLayout: SimpleLayoutSchema,
   TweenLayout: TweenLayoutSchema,
   Dataset: DatasetSchema,
   DataSource: DataSourceSchema,

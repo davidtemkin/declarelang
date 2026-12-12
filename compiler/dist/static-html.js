@@ -16,14 +16,19 @@
 // Browser-safe (runtime graph + compile.ts only) and exported by BOTH
 // compile-node and compile-browser — the browser compiler does everything the
 // Node one can, as architecture and as principle.
-import { Image, Text, View } from "../../runtime/dist/index.js";
-import { Markdown } from "../../runtime/dist/markdown.js";
-import { HTMLText } from "../../runtime/dist/html-text.js";
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+const { Image, Text, View } = Runtime;
 import { parse as parseMd } from "../../runtime/dist/md.js";
 import { parseHtml } from "../../runtime/dist/html.js";
 import { compileExpr } from "../../runtime/dist/expr.js";
 import { cssWeight } from "../../runtime/dist/measure.js";
 import { compile } from "./compile.js";
+/** A rich text — a Markdown or an HTMLText — by what either runtime's views of one answer (a
+ *  reader of its source, `$parseSource`), and its source: an HTMLText's `html`, else a Markdown's
+ *  `text`. Its own views (the runs a surface renderer lays it out as) are not content: its source is. */
+const isDocument = (v) => typeof v.$parseSource === "function";
+const htmlOf = (v) => { const h = v.html; return typeof h === "string" ? h : null; };
 import { programFromCompiled } from "./program-build.js";
 import { settleHeadless } from "./headless.js";
 // ── HTML text, escaped once, here ───────────────────────────────────────────
@@ -162,10 +167,11 @@ function classifyHeadings(root) {
         // wordmark became the largest thing in the document and took the h1. Count
         // the flow's text at the flow's own size, then stop: its children are not
         // Text views to rank.
-        if (v instanceof Markdown || v instanceof HTMLText) {
-            const words = v instanceof Markdown ? v.text : plainTextOfHtml(v.html);
+        if (isDocument(v)) {
+            const html = htmlOf(v), words = html !== null ? plainTextOfHtml(html) : String(v.text ?? "");
+            const size = Number(v.fontSize) || 0;
             if (words !== "")
-                charsBySize.set(v.fontSize, (charsBySize.get(v.fontSize) ?? 0) + words.length);
+                charsBySize.set(size, (charsBySize.get(size) ?? 0) + words.length);
             return;
         }
         if (v.$native != null || v instanceof Image)
@@ -278,6 +284,10 @@ function navHref(v) {
  *  a sheet, a popover, a dialog): a Declare class, so it is known by the name
  *  the program stamped on it, found up the instance's class chain. */
 function isOverlay(v) {
+    // (a runtime that answers the class chain by name — the engine's views — is asked so)
+    const asked = v.$descends;
+    if (typeof asked === "function")
+        return asked.call(v, "Floating");
     for (let c = v.constructor; typeof c === "function"; c = Object.getPrototypeOf(c)) {
         const d = Object.getOwnPropertyDescriptor(c, "name");
         if (d?.configurable === false && d.value === "Floating")
@@ -343,14 +353,14 @@ function walk(v, out, headingOf, tenants) {
 /** The class-semantics emission for one node (its content, or its children
  *  walked) — separated from `walk` so the anchor wrapping composes over it. */
 function emit(v, out, headingOf, tenants) {
-    if (v instanceof Markdown) {
-        if (v.text !== "")
-            out.push(blocksHtml(parseMd(v.text)));
-        return;
-    }
-    if (v instanceof HTMLText) {
-        if (v.html !== "")
-            out.push(blocksHtml(parseHtml(v.html, v.unsupported)));
+    if (isDocument(v)) {
+        const html = htmlOf(v), text = String(v.text ?? "");
+        if (html !== null) {
+            if (html !== "")
+                out.push(blocksHtml(parseHtml(html, v.unsupported)));
+        }
+        else if (text !== "")
+            out.push(blocksHtml(parseMd(text)));
         return;
     }
     if (v.$native != null)

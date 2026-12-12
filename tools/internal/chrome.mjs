@@ -93,6 +93,23 @@ function stopChromesOn(profile) {
 // Chromes' slots below, live in declare-cache/tmp/chrome (scratch.mjs).
 const PROFILE_PREFIX = "run-";
 const chromeDir = () => scratchDir("chrome");
+
+// Chrome on a Mac clones its own app bundle into the temp folder at each launch,
+// so that an update can land while it runs, and leaves the clone there even when
+// it exits cleanly: run headless thousands of times, the clones held gigabytes.
+// A Chrome launched here is never updated, so it is launched without one. Chrome
+// honors only the last --disable-features it is given, so the name is merged into
+// any the caller passes (puppeteer.launch also merges them with its own).
+const NO_CLONE = "MacAppCodeSignClone";
+function withoutClone(args) {
+  const features = [NO_CLONE];
+  const rest = [];
+  for (const a of args) {
+    const m = /^--disable-features=(.*)$/.exec(a);
+    if (m) features.push(...m[1].split(",").filter(Boolean)); else rest.push(a);
+  }
+  return [...rest, `--disable-features=${[...new Set(features)].join(",")}`];
+}
 const LIVE_PROFILES = new Set();
 const LIVE_CHROMES = new Set();   // Chrome processes this process started and has not seen close
 let exitHook = false;
@@ -141,7 +158,7 @@ export async function launchChrome(opts = {}) {
     }
   }
   const quiet = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
-  const browser = await puppeteer.launch({ headless: true, ...opts, executablePath: driven(opts.executablePath), args: [...(opts.args ?? []), ...quiet], userDataDir: profile });
+  const browser = await puppeteer.launch({ headless: true, ...opts, executablePath: driven(opts.executablePath), args: withoutClone([...(opts.args ?? []), ...quiet]), userDataDir: profile });
   const proc = browser.process();
   for (const s of [proc?.stdin, proc?.stdout, proc?.stderr]) s?.unref?.();
   // the profile goes once Chrome has exited (it writes to it while closing)
@@ -213,7 +230,7 @@ function startReaper(slot, s) {
 
 async function launchKept(slot, args, scrollbars) {
   rmSync(join(slot.profile, "DevToolsActivePort"), { force: true });
-  const proc = spawn(findChrome(), [
+  const proc = spawn(findChrome(), withoutClone([
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${slot.profile}`,
     "--no-first-run", "--no-default-browser-check", "--mute-audio",
     // never the login keychain: a Chrome that is not the person's own asks for
@@ -228,7 +245,7 @@ async function launchKept(slot, args, scrollbars) {
     "--disk-cache-size=52428800",
     ...(scrollbars ? [] : ["--hide-scrollbars"]),
     ...args,
-  ], { detached: true, stdio: "ignore" });
+  ]), { detached: true, stdio: "ignore" });
   proc.unref();
   // the port Chrome chose is written to its profile
   for (let i = 0; i < 200; i++) {

@@ -27,7 +27,8 @@
 // overlay (`focusScope = modal`, a sheet): it is its context's, so a press in
 // another window goes on and the sheet stays.
 
-import { View, fireEvent } from "./view.js";
+import type { View } from "./view.js";
+import { isView, fireEvent } from "./view-facts.js";
 import { leafAt, paintParentOf, paintsAbove, rootToLocal, type InteractionView } from "./interaction.js";
 
 /** The open overlays, oldest first. */
@@ -109,7 +110,7 @@ export function leafAcross(app: View, x: number, y: number, rx = x, ry = y): Int
   let leaf = leafAt(app as unknown as InteractionView, x, y);
   for (let guard = 0; leaf !== null && guard < 8; guard++) {
     const t = (leaf as unknown as { $tenant?: View | null }).$tenant;
-    if (!(t instanceof View)) break;
+    if (!(isView(t))) break;
     const [lx, ly] = rootToLocal(leaf, rx, ry);
     const inner = leafAt(t as unknown as InteractionView, lx, ly);
     if (inner === null) break;
@@ -129,7 +130,7 @@ function inContext(leaf: InteractionView | null, o: View): boolean {
 export function withdrawOpen(root: View): void {
   for (let i = OPEN.length - 1; i >= 0; i--) {
     let r: View = OPEN[i];
-    while (r.parent instanceof View) r = r.parent;
+    while (isView(r.parent)) r = r.parent;
     if (r === root) OPEN.splice(i, 1);
   }
 }

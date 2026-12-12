@@ -47,7 +47,11 @@ const declared = new Map();
 const warned = new Set();
 const cache = new Map();
 export function setRegistered(cat, family) { registered[cat] = family; cache.clear(); }
-export function setDeclared(name, family) { declared.set(name.toLowerCase(), family); cache.clear(); }
+export function setDeclared(name, family) { declared.set(name.toLowerCase(), family); cache.clear(); for (const f of ON_DECLARED)
+    f(); }
+/** Hear a family declared: what resolved a name before it (a font string's parse) resolves again. */
+const ON_DECLARED = [];
+export function onDeclared(f) { ON_DECLARED.push(f); }
 const quote = (f) => /^[\w-]+$/.test(f) ? f : `"${f.replace(/"/g, "")}"`;
 /** A CSS family list as written → the list the engine shapes with. */
 export function resolveFamilies(list) {

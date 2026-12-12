@@ -10,7 +10,7 @@
 // fact to subscribers: the active tip (text + the target's root-space box),
 // or null. The library Tooltip singleton renders it (`Tooltips [ onTooltip(e) { … } ]`),
 // the same wiring contract as Focus/Keys (sources.ts).
-import { providedRead } from "./attributes.js";
+import { providedRead } from "./view-facts.js";
 import { rootFrameBox } from "./interaction.js";
 // The default show delay; a theme overrides per preset (`tooltipDelay` —
 // desktop help tags conventionally wait ~1s, Material ~500ms).

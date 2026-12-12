@@ -858,12 +858,34 @@ export function instantiateKernelJS(host, caps = {}) {
     let dprCell = NONE;
     const elemBase = [], elemParent = [];
     let viewFree = NONE, viewsFree = 0;
-    const VS = (view, field) => table[elemBase[view] + vl[field]];
-    const VB = (base, field) => table[base + vl[field]];
+    /** kernel.c's EXTENSION: every field but these is read from the block the view's `xbase` slot
+     *  names (>= 0 its own, < 0 a shared one at -(v + 1), never linked), or its own block when the
+     *  layout has no such slot */
+    const CORE = new Set(["x", "y", "width", "height", "visible", "ignoreClip"]);
+    let xbaseOff = -1;
+    const xbOf = (base) => { if (xbaseOff < 0)
+        return base; const v = table[base + xbaseOff]; return v < 0 ? -v - 1 : v; };
+    const xbShared = (base) => xbaseOff >= 0 && table[base + xbaseOff] < 0;
+    /** where `field` of the block at `base` is */
+    const at = (base, field) => (CORE.has(field) ? base : xbOf(base)) + vl[field];
+    const VS = (view, field) => table[at(elemBase[view], field)];
+    const VB = (base, field) => table[at(base, field)];
+    /** link `fields` of the block at `base` (a shared extension's: none — its cells never change) */
+    const linkFields = (rule, base, fields) => {
+        const shared = xbShared(base);
+        for (const f of fields) {
+            if (shared && !CORE.has(f))
+                continue;
+            const e = linkChecked(rule, at(base, f));
+            if (e !== OK)
+                return e;
+        }
+        return OK;
+    };
     /** kernel.c block_ok: a child word names a block the cell table holds whole */
     let vlSpan = 0;
     const blockOk = (base) => base >= 0 && base < ncells && ncells - base >= vlSpan;
-    const setField = (base, field, v) => { setValue(base + vl[field], v); };
+    const setField = (base, field, v) => { setValue(at(base, field), v); };
     const DEG = Math.PI / 180;
     /** localAffine by block base; null when identity */
     const ownAffine = (base) => {
@@ -967,11 +989,9 @@ export function instantiateKernelJS(host, caps = {}) {
         for (let n = selfView; n !== NONE; n = elemParent[n]) {
             if (elemBase[n] === NONE)
                 break;
-            for (const f of VIS_FIELDS) {
-                const e = linkChecked(rule, elemBase[n] + L[f]);
-                if (e !== OK)
-                    return e;
-            }
+            const e = linkFields(rule, elemBase[n], VIS_FIELDS);
+            if (e !== OK)
+                return e;
         }
         let e = linkChecked(rule, elemBase[selfView] + L.width);
         if (e !== OK)
@@ -1017,15 +1037,12 @@ export function instantiateKernelJS(host, caps = {}) {
             link(rule, code[w0]);
         if (n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells)
             link(rule, code[w0 + 1]);
-        const L = vl;
         for (let i = 2; i < n; i++) {
             if (!blockOk(code[w0 + i]))
                 continue;
-            for (const f of EXTENT_FIELDS) {
-                const e = linkChecked(rule, code[w0 + i] + L[f]);
-                if (e !== OK)
-                    return e;
-            }
+            const e = linkFields(rule, code[w0 + i], EXTENT_FIELDS);
+            if (e !== OK)
+                return e;
         }
         return OK;
     };
@@ -1080,65 +1097,97 @@ export function instantiateKernelJS(host, caps = {}) {
         return max;
     };
     // the stack layout (kernel.c layout_link / layout_run): a child's footprint
-    // fields are its edges, never its position, which the rule writes
+    // fields are its edges, never its position, which the rule writes. The mode
+    // (rElem): bit 0 the flow axis, the rest the cross alignment (ALIGN_*); an
+    // aligned rule's words carry the view's cross size and padding cells before
+    // the children.
     const LAYOUT_FIELDS = ["width", "height", "visible", "scale", "scaleX", "scaleY",
         "rotation", "skewX", "skewY", "pivotX", "pivotY", "rotateX", "rotateY", "translateZ"];
+    const ALIGN_NONE = 0, ALIGN_CENTER = 2, ALIGN_END = 3;
+    const kidsAt = (rule) => (rElem[rule] >>> 1) !== ALIGN_NONE ? 4 : 2;
+    const cellOr = (cell, dflt) => cell !== NONE && cell < ncells ? table[cell] : dflt;
     const layoutLink = (rule) => {
-        const w0 = rCode0[rule], n = rBody[rule];
-        if (code[w0] !== NONE && code[w0] < ncells)
-            link(rule, code[w0]);
-        if (n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells)
-            link(rule, code[w0 + 1]);
-        const L = vl;
-        for (let i = 2; i < n; i++) {
+        const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
+        if (n < first)
+            return ERR_BAD;
+        // the list, the spacing and (aligned) the room the line aligns in
+        for (let i = 0; i < first; i++)
+            if (code[w0 + i] !== NONE && code[w0 + i] < ncells)
+                link(rule, code[w0 + i]);
+        for (let i = first; i < n; i++) {
             const base = code[w0 + i] >= LAYOUT_NOWRITE ? code[w0 + i] - LAYOUT_NOWRITE : code[w0 + i];
             if (!blockOk(base))
                 continue;
-            for (const f of LAYOUT_FIELDS) {
-                const e = linkChecked(rule, base + L[f]);
-                if (e !== OK)
-                    return e;
-            }
+            const e = linkFields(rule, base, LAYOUT_FIELDS);
+            if (e !== OK)
+                return e;
         }
         return OK;
     };
+    /** A child's footprint (kernel.c footprint_of): the box its own transform makes of it. */
+    const footprintOf = (base) => {
+        const wd = VB(base, "width"), ht = VB(base, "height");
+        const m = ownAffine(base);
+        if (m === null)
+            return { leadX: 0, leadY: 0, extX: wd, extY: ht };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const pxs = [0, wd, 0, wd], pys = [0, 0, ht, ht];
+        for (let c = 0; c < 4; c++) {
+            const fx = m[0] * pxs[c] + m[2] * pys[c] + m[4], fy = m[1] * pxs[c] + m[3] * pys[c] + m[5];
+            if (fx < minX)
+                minX = fx;
+            if (fx > maxX)
+                maxX = fx;
+            if (fy < minY)
+                minY = fy;
+            if (fy > maxY)
+                maxY = fy;
+        }
+        return { leadX: minX, leadY: minY, extX: maxX - minX, extY: maxY - minY };
+    };
     const layoutRun = (rule) => {
-        const w0 = rCode0[rule], n = rBody[rule];
-        const axis = rElem[rule];
+        const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
+        const axis = rElem[rule] & 1, align = rElem[rule] >>> 1;
         const L = vl;
-        const spacing = n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells ? table[code[w0 + 1]] : 0;
+        const spacing = n > 1 ? cellOr(code[w0 + 1], 0) : 0;
+        const baseOf = (word) => word < LAYOUT_NOWRITE ? word : word - LAYOUT_NOWRITE;
+        // the line across the flow (aligned only)
+        let line = 0;
+        if (align !== ALIGN_NONE) {
+            for (let i = first; i < n; i++) {
+                const base = baseOf(code[w0 + i]);
+                if (!blockOk(base) || VB(base, "visible") === 0)
+                    continue;
+                const f = footprintOf(base), ext = axis === 0 ? f.extY : f.extX;
+                if (ext > line)
+                    line = ext;
+            }
+            if ((align === ALIGN_CENTER || align === ALIGN_END) && code[w0 + 2] !== NONE) {
+                const room = cellOr(code[w0 + 2], 0) - cellOr(code[w0 + 3], 0);
+                if (room > line)
+                    line = room;
+            }
+        }
         let pos = 0;
-        for (let i = 2; i < n; i++) {
+        for (let i = first; i < n; i++) {
             const word = code[w0 + i];
-            const write = word < LAYOUT_NOWRITE, base = write ? word : word - LAYOUT_NOWRITE;
+            const write = word < LAYOUT_NOWRITE, base = baseOf(word);
             if (!blockOk(base))
                 continue;
             if (VB(base, "rotateX") !== 0 || VB(base, "rotateY") !== 0 || VB(base, "translateZ") !== 0) {
                 host.decline(rule); // out of the plane: the host's footprint3D
                 return 0;
             }
-            const wd = VB(base, "width"), ht = VB(base, "height");
-            let lead = 0, ext = axis === 0 ? wd : ht;
-            const m = ownAffine(base);
-            if (m !== null) {
-                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                const pxs = [0, wd, 0, wd], pys = [0, 0, ht, ht];
-                for (let c = 0; c < 4; c++) {
-                    const fx = m[0] * pxs[c] + m[2] * pys[c] + m[4], fy = m[1] * pxs[c] + m[3] * pys[c] + m[5];
-                    if (fx < minX)
-                        minX = fx;
-                    if (fx > maxX)
-                        maxX = fx;
-                    if (fy < minY)
-                        minY = fy;
-                    if (fy > maxY)
-                        maxY = fy;
-                }
-                lead = axis === 0 ? minX : minY;
-                ext = axis === 0 ? maxX - minX : maxY - minY;
-            }
-            if (write)
+            const f = footprintOf(base);
+            const lead = axis === 0 ? f.leadX : f.leadY, ext = axis === 0 ? f.extX : f.extY;
+            if (write) {
                 setValue(base + (axis === 0 ? L.x : L.y), pos - lead);
+                if (align !== ALIGN_NONE) {
+                    const cext = axis === 0 ? f.extY : f.extX, clead = axis === 0 ? f.leadY : f.leadX;
+                    const off = align === ALIGN_CENTER ? (line - cext) / 2 : align === ALIGN_END ? line - cext : 0;
+                    setValue(base + (axis === 0 ? L.y : L.x), off - clead);
+                }
+            }
             if (VB(base, "visible") !== 0)
                 pos += ext + spacing;
         }
@@ -1383,7 +1432,14 @@ export function instantiateKernelJS(host, caps = {}) {
             return consts.length - 1;
         },
         // ── the built-in VIEW rules: the view table, visibility, auto-extent ────
-        viewLayout: (layout) => { vl = { ...layout }; vlSpan = Math.max(0, ...Object.values(layout).map((f) => f + 1)); },
+        viewLayout: (layout) => {
+            vl = { ...layout };
+            const xb = layout.xbase;
+            xbaseOff = xb === undefined || xb === 0xffffffff ? -1 : xb;
+            // (with an extension slot, the block holds only the core fields and that slot)
+            const counted = Object.entries(layout).filter(([f, o]) => o !== 0xffffffff && (xbaseOff < 0 || CORE.has(f) || f === "xbase")).map(([, o]) => o + 1);
+            vlSpan = Math.max(0, ...counted);
+        },
         viewDprCell: (cell) => { dprCell = cell; },
         viewAdd: (base, parent) => {
             let id;
@@ -1453,13 +1509,21 @@ export function instantiateKernelJS(host, caps = {}) {
             extentStore(rule, words);
             return extentLink(rule);
         },
-        layoutAdd: (axis, words) => {
-            if (vl === null || words.length < 2 || axis > 1)
+        layoutRewire: (rule, words) => {
+            if (!known(rule) || rKind[rule] !== K_LAYOUT || (rState[rule] & ST_DEAD) !== 0)
+                return ERR_BAD;
+            unlinkAll(rule);
+            extentStore(rule, Array.from(words, (w) => w >>> 0));
+            return layoutLink(rule);
+        },
+        layoutAdd: (mode, words) => {
+            const align = mode >>> 1;
+            if (vl === null || align > ALIGN_END || words.length < (align !== ALIGN_NONE ? 4 : 2))
                 return ERR_BAD;
             const id = self.addRule(-1, K_LAYOUT, 0, [], 0);
             if (id < 0)
                 return id;
-            rElem[id] = axis;
+            rElem[id] = mode;
             extentStore(id, Array.from(words, (w) => w >>> 0));
             const e = layoutLink(id);
             if (e !== OK) {

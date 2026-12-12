@@ -1,0 +1,77 @@
+/*
+# The keyed table — the js-framework-benchmark's operations in Declare
+
+Rows of { id, label } in one dataset; buttons for the benchmark's operations; a
+row selects on its label and removes on its ×. Written the way an author would
+write it, not tuned.
+*/
+
+script {
+    import { buildData } from "../../../shared/data.js"
+    function rowsOf(n: number): Row[] { return buildData(n) as Row[] }
+    }
+
+schema Row [ id: number, label: string ]
+
+class RowView [ width = 100%, height = 32, padding = [0, 8, 0, 8],
+    fill = { app.selected == :id ? 0xDDEEFF : null },
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 60, text = { "" + :id } ],
+    Text [ width = 320, text = :label,
+        onClick() { app.selected = :id }
+        ],
+    Control [ width = 24, height = 24,
+        press() { app.removeRow(:id) },
+        TextLabel [ x = center, y = center, text = "×" ]
+        ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    rows: Dataset [ schema = [ items[]: Row ] ] { { "items": [] } },
+    selected: number = 0,
+
+    all() -> Row[] { return app.rows.read(["items"]) ?? [] },
+    run() { app.rows.set(["items"], rowsOf(1000)); app.selected = 0 },
+    runLots() { app.rows.set(["items"], rowsOf(10000)); app.selected = 0 },
+    add() { app.rows.set(["items"], [...app.all(), ...rowsOf(1000)]) },
+    update() {
+        const a = app.all()
+        for (let i = 0; i < a.length; i += 10) app.rows.set(["items", i, "label"], a[i].label + " !!!")
+        },
+    clear() { app.rows.set(["items"], []); app.selected = 0 },
+    swapRows() {
+        if (app.all().length > 998) { app.rows.move(["items"], 1, 998); app.rows.move(["items"], 997, 1) }
+        },
+    removeRow(id: number) {
+        const i = app.all().findIndex((r) => r.id == id)
+        if (i >= 0) app.rows.removeAt(["items"], i)
+        },
+
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Create 1,000 rows",
+            onClick() { app.run() }
+            ],
+        Button [ label = "Create 10,000 rows",
+            onClick() { app.runLots() }
+            ],
+        Button [ label = "Append 1,000 rows",
+            onClick() { app.add() }
+            ],
+        Button [ label = "Update every 10th row",
+            onClick() { app.update() }
+            ],
+        Button [ label = "Clear",
+            onClick() { app.clear() }
+            ],
+        Button [ label = "Swap Rows",
+            onClick() { app.swapRows() }
+            ]
+        ],
+    table: View [ width = 100%, datapath = { app.rows.value },
+        layout: SimpleLayout [ axis = y ],
+        RowView [ datapath = :items[] ]
+        ]
+    ]

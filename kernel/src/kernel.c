@@ -131,6 +131,7 @@ struct dk_kernel {
   uint32_t code_cap, const_cap;            /* arenas (image + runtime) */
   uint8_t  *cell_kdirty; uint32_t *kdirty_list; uint32_t nkdirty;
   uint32_t view_free;
+  uint8_t *arena;             /* where the tables' layout begins (the struct heads the first one) */
   uint32_t stamp;
   int32_t  active;
   int      flushing;
@@ -197,7 +198,9 @@ static void *take(Bump *b, uint32_t bytes) {
   return p;
 }
 
-static uint32_t layout(dk_kernel **out, const Image *im, const dk_caps *caps, uint8_t *base) {
+/* `into` (growth in place): the struct to fill, in place of the one at the arena's head — which is
+ * the live kernel's own, and must not be overwritten. */
+static uint32_t layout(dk_kernel **out, const Image *im, const dk_caps *caps, uint8_t *base, dk_kernel *into) {
   Bump b = { 0, base };
   uint32_t cells = im->ncells + caps->extra_cells, rules = im->nrules + caps->extra_rules;
   uint32_t elems = im->nelems + caps->extra_elems, nodes = caps->dyn_edges;
@@ -223,6 +226,7 @@ static uint32_t layout(dk_kernel **out, const Image *im, const dk_caps *caps, ui
   uint32_t *ring = (uint32_t *)take(&b, 4 * ring_cap);
   uint32_t tring_cap = caps->track_ring ? caps->track_ring : 4096;
   uint32_t *tring = (uint32_t *)take(&b, 4 * tring_cap);
+  if (base && into) k = into;
   if (base) {
     zero(k, sizeof(dk_kernel));
     k->cell_cap = cells; k->rule_cap = rules; k->elem_cap = elems; k->node_cap = nodes;
@@ -233,7 +237,7 @@ static uint32_t layout(dk_kernel **out, const Image *im, const dk_caps *caps, ui
     k->ring = ring; k->ring_cap = ring_cap; k->ring_count = 0;
     k->tring = tring; k->tring_cap = tring_cap; k->tring_count = 0;
     k->code_cap = code_cap; k->const_cap = const_cap; k->cell_kdirty = kdirty; k->kdirty_list = kdlist; k->nkdirty = 0;
-    k->vl_set = 0; k->dpr_cell = NONE; k->view_free = NONE;
+    k->vl_set = 0; k->dpr_cell = NONE; k->view_free = NONE; k->arena = base;
     *out = k;
   }
   return b.off;
@@ -242,7 +246,7 @@ static uint32_t layout(dk_kernel **out, const Image *im, const dk_caps *caps, ui
 uint32_t kernel_arena_size(const void *image, uint32_t bytes, const dk_caps *caps) {
   Image im; dk_kernel *k = 0;
   if (read_image(image, bytes, &im) != DK_OK) return 0;
-  return layout(&k, &im, caps, (uint8_t *)0);
+  return layout(&k, &im, caps, (uint8_t *)0, (dk_kernel *)0);
 }
 
 static uint32_t elem_of(dk_kernel *k, int32_t cell) { return cell < 0 ? NONE : k->cell_elem[cell]; }
@@ -251,9 +255,9 @@ dk_kernel *kernel_load(const void *image, uint32_t bytes, const dk_caps *caps,
                        void *arena, uint32_t arena_bytes, const dk_host *host) {
   Image im; dk_kernel *k = 0;
   if (read_image(image, bytes, &im) != DK_OK) return 0;
-  uint32_t need = layout(&k, &im, caps, (uint8_t *)0);
+  uint32_t need = layout(&k, &im, caps, (uint8_t *)0, (dk_kernel *)0);
   if (need > arena_bytes) return 0;
-  layout(&k, &im, caps, (uint8_t *)arena);
+  layout(&k, &im, caps, (uint8_t *)arena, (dk_kernel *)0);
   if (host) k->host = *host;
   k->ncells = im.ncells; k->nrules = im.nrules; k->nelems = im.nelems;
   k->nedges_static = im.nedges; k->ncode = im.ncode; k->nconsts = im.nconsts;
@@ -300,10 +304,11 @@ dk_kernel *kernel_load(const void *image, uint32_t bytes, const dk_caps *caps,
 }
 
 /* ── growth: the same kernel in a larger arena ──────────────────────────── */
-static void copy(void *to, const void *from, uint32_t n) {
-  uint8_t *d = (uint8_t *)to; const uint8_t *f = (const uint8_t *)from;
-  for (uint32_t i = 0; i < n; i++) d[i] = f[i];
-}
+/* (one memory.copy in WebAssembly, built with bulk memory; the platform's memcpy natively — a byte
+   loop here moved a long list's tables a byte at a time, most of the time it took to build) */
+static void copy(void *to, const void *from, uint32_t n) { __builtin_memcpy(to, from, n); }
+static void move(void *to, const void *from, uint32_t n) { if (to != from && n) __builtin_memmove(to, from, n); }
+static void reverse(uint32_t *a, uint32_t i, uint32_t j) { while (i + 1 < j) { j--; uint32_t t = a[i]; a[i] = a[j]; a[j] = t; i++; } }
 
 dk_kernel *kernel_grow(dk_kernel *k, const void *image, uint32_t bytes, const dk_caps *caps,
                        void *arena, uint32_t arena_bytes) {
@@ -314,8 +319,33 @@ dk_kernel *kernel_grow(dk_kernel *k, const void *image, uint32_t bytes, const dk
       im.nelems + caps->extra_elems < k->nelems || caps->dyn_edges < k->node_hw ||
       im.ncode + caps->code_words < k->ncode || im.nconsts + caps->consts < k->nconsts) return 0;
   if ((caps->ring ? caps->ring : 4096) < k->ring_count || (caps->track_ring ? caps->track_ring : 4096) < k->tring_count) return 0;
-  if (layout(&n, &im, caps, (uint8_t *)0) > arena_bytes) return 0;
-  layout(&n, &im, caps, (uint8_t *)arena);
+  if (layout(&n, &im, caps, (uint8_t *)0, (dk_kernel *)0) > arena_bytes) return 0;
+  /* IN PLACE: the arena is the kernel's own, grown at its end. Every table's new
+   * place is at or past its old one (no capacity shrinks), so moving them last
+   * to first never overwrites one not yet moved. The queues are rings: each is
+   * first turned in place (three reversals) to start at its head. */
+  if ((uint8_t *)arena == k->arena) {
+    dk_kernel tmp;
+    layout(&n, &im, caps, (uint8_t *)arena, &tmp);
+    for (int ph = 0; ph < 2; ph++) {
+      uint32_t h = k->qhead[ph], len = (k->qtail[ph] + k->qcap - h) % k->qcap;
+      if (h != 0) { reverse(k->q[ph], 0, h); reverse(k->q[ph], h, k->qcap); reverse(k->q[ph], 0, k->qcap); }
+      k->qhead[ph] = 0; k->qtail[ph] = len;
+    }
+    uint32_t c = k->ncells;
+    move(n->tring, k->tring, 4 * k->tring_count); move(n->ring, k->ring, 4 * k->ring_count);
+    move(n->q[1], k->q[1], 4 * k->qtail[1]); move(n->q[0], k->q[0], 4 * k->qtail[0]);
+    move(n->nodes, k->nodes, sizeof(Node) * k->node_hw);
+    move(n->kdirty_list, k->kdirty_list, 4 * k->nkdirty); move(n->cell_kdirty, k->cell_kdirty, c);
+    move(n->consts, k->consts, 8 * k->nconsts); move(n->code, k->code, 4 * k->ncode);
+    move(n->edges, k->edges, 4 * im.nedges); move(n->sub, k->sub, 4 * im.nedges); move(n->sub_off, k->sub_off, 4 * (im.ncells + 1));
+    move(n->rules, k->rules, sizeof(Rule) * k->nrules); move(n->elems, k->elems, sizeof(Elem) * k->nelems);
+    move(n->cell_mark, k->cell_mark, 4 * c); move(n->cell_dyn_tail, k->cell_dyn_tail, 4 * c); move(n->cell_dyn, k->cell_dyn, 4 * c);
+    move(n->dirty_list, k->dirty_list, 4 * k->ndirty); move(n->cell_elem, k->cell_elem, 4 * c); move(n->cell_owner, k->cell_owner, 4 * c);
+    move(n->cell_null, k->cell_null, c); move(n->cell_dirty, k->cell_dirty, c); move(n->cell_set, k->cell_set, c); move(n->cell_kind, k->cell_kind, c);
+    move(n->slots, k->slots, 8 * c);
+  } else {
+  layout(&n, &im, caps, (uint8_t *)arena, (dk_kernel *)0);
   /* The kernel itself stays where it is — the host holds its address, and a
    * settle in progress holds it on the stack — and only its tables move: `n`
    * is the new arena's copy of the struct, used here for the new table
@@ -340,6 +370,8 @@ dk_kernel *kernel_grow(dk_kernel *k, const void *image, uint32_t bytes, const dk
     uint32_t len = 0;
     for (uint32_t i = k->qhead[ph]; i != k->qtail[ph]; i = (i + 1) % k->qcap) n->q[ph][len++] = k->q[ph][i];
     k->qhead[ph] = 0; k->qtail[ph] = len;
+  }
+  k->arena = (uint8_t *)arena;
   }
   /* k now points at the new tables, with the new capacities */
   k->cell_cap = n->cell_cap; k->rule_cap = n->rule_cap; k->elem_cap = n->elem_cap; k->node_cap = n->node_cap;
@@ -969,6 +1001,8 @@ out:
   return runs;
 }
 
+const uint32_t *kernel_dirty_list(dk_kernel *k) { return k->dirty_list; }
+const uint32_t *kernel_kdirty_list(dk_kernel *k) { return k->kdirty_list; }
 uint32_t kernel_dirty(dk_kernel *k, uint32_t *out, uint32_t cap) {
   uint32_t n = k->ndirty;
   for (uint32_t i = 0; i < n; i++) { if (i < cap) out[i] = k->dirty_list[i]; k->cell_dirty[k->dirty_list[i]] = 0; }
@@ -1096,9 +1130,13 @@ void kernel_view_layout(dk_kernel *k, const dk_view_layout *layout) {
   k->vl = *layout; k->vl_set = 1;
   /* one past the deepest field: a block whose base leaves this much room is
      a block (the extent and the stack check a child word against it) */
+  /* (with an extension slot, the block itself holds only the core fields and that slot) */
   const uint32_t *f = (const uint32_t *)layout;
   uint32_t span = 0;
-  for (uint32_t i = 0; i < sizeof *layout / sizeof f[0]; i++) if (f[i] + 1 > span) span = f[i] + 1;
+  if (layout->xbase != NONE) {
+    const uint32_t core[] = { layout->x, layout->y, layout->width, layout->height, layout->visible, layout->ignoreClip, layout->xbase };
+    for (uint32_t i = 0; i < sizeof core / sizeof core[0]; i++) if (core[i] + 1 > span) span = core[i] + 1;
+  } else for (uint32_t i = 0; i < sizeof *layout / sizeof f[0]; i++) if (f[i] != NONE && f[i] + 1 > span) span = f[i] + 1;
   k->vl_span = span;
 }
 void kernel_view_dpr_cell(dk_kernel *k, uint32_t cell) { k->dpr_cell = cell; }
@@ -1120,12 +1158,30 @@ void kernel_view_remove(dk_kernel *k, uint32_t view) {
 }
 
 #define VS(view, field) (k->slots[k->elems[view].base + k->vl.field])
+/* THE EXTENSION (declare_kernel.h dk_view_layout.xbase): a view's transform, scroll and visibility
+ * fields, in its own block or a shared one. A shared one never changes: nothing links its cells. */
+static inline uint32_t xb_of(const dk_kernel *k, uint32_t base) {
+  if (k->vl.xbase == NONE) return base;
+  double v = k->slots[base + k->vl.xbase];
+  return v < 0 ? (uint32_t)(-v - 1) : (uint32_t)v;
+}
+static inline int xb_shared(const dk_kernel *k, uint32_t base) { return k->vl.xbase != NONE && k->slots[base + k->vl.xbase] < 0; }
+#define VX(view, field) (k->slots[xb_of(k, k->elems[view].base) + k->vl.field])
+#define VBX(base, field) (k->slots[xb_of(k, (base)) + k->vl.field])
+/* link a block's fields: its core ones, then its extension's (unless shared) */
+static int link_fields(dk_kernel *k, uint32_t rule, uint32_t base, const uint32_t *core, uint32_t ncore, const uint32_t *ext, uint32_t next) {
+  for (uint32_t i = 0; i < ncore; i++) { int e = link(k, rule, base + core[i]); if (e != DK_OK) return e; }
+  if (next == 0 || xb_shared(k, base)) return DK_OK;
+  uint32_t xb = xb_of(k, base);
+  for (uint32_t i = 0; i < next; i++) { int e = link(k, rule, xb + ext[i]); if (e != DK_OK) return e; }
+  return DK_OK;
+}
 
 /* The affine walk — affine.ts fromParts/compose/boxThrough/scaleOf, term for term. */
 static int vis_own(dk_kernel *k, uint32_t n, double m[6]) {   /* localAffine(n); returns 0 when identity */
-  double sc = VS(n, scale), sx = VS(n, scaleX), sy = VS(n, scaleY), rot = VS(n, rotation), kx = VS(n, skewX), ky = VS(n, skewY);
+  double sc = VX(n, scale), sx = VX(n, scaleX), sy = VX(n, scaleY), rot = VX(n, rotation), kx = VX(n, skewX), ky = VX(n, skewY);
   if (sc == 1 && sx == 1 && sy == 1 && rot == 0 && kx == 0 && ky == 0) return 0;
-  double px = VS(n, pivotX), py = VS(n, pivotY);
+  double px = VX(n, pivotX), py = VX(n, pivotY);
   double SX = sc * sx, SY = sc * sy;
   double tkx = dk_tan((kx * 3.141592653589793) / 180), tky = dk_tan((ky * 3.141592653589793) / 180);
   double r = (rot * 3.141592653589793) / 180, cr = dk_cos(r), sr = dk_sin(r);
@@ -1145,11 +1201,11 @@ static void vis_compose(const double *m1, const double *m2, double *o) {   /* co
 static double vis_run(dk_kernel *k, Rule *r) {
   uint32_t self = r->body, root = r->elem;   /* elem field carries the root view here */
   if (!k->vl_set || self >= k->nelems || k->elems[self].base == NONE) return 0;
-  uint32_t b = k->elems[self].base;
+  uint32_t b = xb_of(k, k->elems[self].base);   /* (its outputs: in its extension) */
   double dpr = k->dpr_cell != NONE && k->dpr_cell < k->ncells ? k->slots[k->dpr_cell] : 1;
   /* 3D anywhere on the chain: the host's walk owns this view */
   for (uint32_t n = self; n != NONE; n = k->elems[n].parent)
-    if (VS(n, rotateX) != 0 || VS(n, rotateY) != 0 || VS(n, translateZ) != 0) { set_value(k, b + k->vl.visMode, 0); return 0; }
+    if (VX(n, rotateX) != 0 || VX(n, rotateY) != 0 || VX(n, translateZ) != 0) { set_value(k, b + k->vl.visMode, 0); return 0; }
   /* rootTransform */
   double m[6] = { 1, 0, 0, 1, 0, 0 }, own[6], t[6];
   for (uint32_t n = self; n != NONE; ) {
@@ -1158,8 +1214,8 @@ static double vis_run(dk_kernel *k, Rule *r) {
     double tr[6] = { 1, 0, 0, 1, VS(n, x), VS(n, y) };
     vis_compose(tr, m, t); for (int i = 0; i < 6; i++) m[i] = t[i];
     if (p == NONE) break;
-    if (VS(p, scrollsOn) != 0 && VS(n, ignoreScroll) == 0) {
-      double sc[6] = { 1, 0, 0, 1, -VS(p, scrollX), -VS(p, scrollY) };
+    if (VX(p, scrollsOn) != 0 && VX(n, ignoreScroll) == 0) {
+      double sc[6] = { 1, 0, 0, 1, -VX(p, scrollX), -VX(p, scrollY) };
       vis_compose(sc, m, t); for (int i = 0; i < 6; i++) m[i] = t[i];
     }
     n = p;
@@ -1199,11 +1255,12 @@ static double vis_run(dk_kernel *k, Rule *r) {
 
 /* The chain's read set: every slot the walk may read, on every ancestor. */
 static int vis_link_chain(dk_kernel *k, uint32_t rule, uint32_t self, uint32_t root) {
-  const uint32_t fields[] = { k->vl.x, k->vl.y, k->vl.visible, k->vl.scale, k->vl.scaleX, k->vl.scaleY, k->vl.rotation, k->vl.skewX, k->vl.skewY,
-                              k->vl.pivotX, k->vl.pivotY, k->vl.scrollX, k->vl.scrollY, k->vl.ignoreScroll, k->vl.scrollsOn, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
+  const uint32_t core[] = { k->vl.x, k->vl.y, k->vl.visible };
+  const uint32_t ext[] = { k->vl.scale, k->vl.scaleX, k->vl.scaleY, k->vl.rotation, k->vl.skewX, k->vl.skewY,
+                           k->vl.pivotX, k->vl.pivotY, k->vl.scrollX, k->vl.scrollY, k->vl.ignoreScroll, k->vl.scrollsOn, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
   for (uint32_t n = self; n != NONE; n = k->elems[n].parent) {
     if (k->elems[n].base == NONE) break;
-    for (uint32_t i = 0; i < sizeof fields / sizeof fields[0]; i++) { int e = link(k, rule, k->elems[n].base + fields[i]); if (e != DK_OK) return e; }
+    int e = link_fields(k, rule, k->elems[n].base, core, 3, ext, sizeof ext / sizeof ext[0]); if (e != DK_OK) return e;
   }
   int e = link(k, rule, k->elems[self].base + k->vl.width); if (e != DK_OK) return e;
   e = link(k, rule, k->elems[self].base + k->vl.height); if (e != DK_OK) return e;
@@ -1243,9 +1300,10 @@ static int block_ok(const dk_kernel *k, uint32_t base) {
 
 /* The child's own affine, by block base (vis_own by view id). */
 static int own_affine(dk_kernel *k, uint32_t base, double m[6]) {
-  double sc = VB(base, scale), sx = VB(base, scaleX), sy = VB(base, scaleY), rot = VB(base, rotation), kx = VB(base, skewX), ky = VB(base, skewY);
+  uint32_t xb = xb_of(k, base);
+  double sc = k->slots[xb + k->vl.scale], sx = k->slots[xb + k->vl.scaleX], sy = k->slots[xb + k->vl.scaleY], rot = k->slots[xb + k->vl.rotation], kx = k->slots[xb + k->vl.skewX], ky = k->slots[xb + k->vl.skewY];
   if (sc == 1 && sx == 1 && sy == 1 && rot == 0 && kx == 0 && ky == 0) return 0;
-  double px = VB(base, pivotX), py = VB(base, pivotY);
+  double px = k->slots[xb + k->vl.pivotX], py = k->slots[xb + k->vl.pivotY];
   double SX = sc * sx, SY = sc * sy;
   double tkx = dk_tan((kx * 3.141592653589793) / 180), tky = dk_tan((ky * 3.141592653589793) / 180);
   double r = (rot * 3.141592653589793) / 180, cr = dk_cos(r), sr = dk_sin(r);
@@ -1279,11 +1337,11 @@ static int extent_link(dk_kernel *k, uint32_t rule) {
   if (n == 0) return DK_OK;
   if (w[0] != NONE && w[0] < k->ncells) { int e = link(k, rule, w[0]); if (e != DK_OK) return e; }
   if (n > 1 && w[1] != NONE && w[1] < k->ncells) { int e = link(k, rule, w[1]); if (e != DK_OK) return e; }
-  const uint32_t fields[] = { k->vl.x, k->vl.y, k->vl.width, k->vl.height, k->vl.visible, k->vl.ignoreClip, k->vl.scale, k->vl.scaleX, k->vl.scaleY,
-                              k->vl.rotation, k->vl.skewX, k->vl.skewY, k->vl.pivotX, k->vl.pivotY, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
+  const uint32_t core[] = { k->vl.x, k->vl.y, k->vl.width, k->vl.height, k->vl.visible, k->vl.ignoreClip };
+  const uint32_t ext[] = { k->vl.scale, k->vl.scaleX, k->vl.scaleY, k->vl.rotation, k->vl.skewX, k->vl.skewY, k->vl.pivotX, k->vl.pivotY, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
   for (uint32_t i = 2; i < n; i++) {
     if (!block_ok(k, w[i])) continue;
-    for (uint32_t f = 0; f < sizeof fields / sizeof fields[0]; f++) { int e = link(k, rule, w[i] + fields[f]); if (e != DK_OK) return e; }
+    int e = link_fields(k, rule, w[i], core, 6, ext, sizeof ext / sizeof ext[0]); if (e != DK_OK) return e;
   }
   return DK_OK;
 }
@@ -1305,7 +1363,7 @@ static double extent_run(dk_kernel *k, Rule *r) {
        placed in that (view.ts extentOf) */
     if (percent_owned(k, base + (axis == 0 ? k->vl.width : k->vl.height))) continue;
     int placed = percent_owned(k, base + (axis == 0 ? k->vl.x : k->vl.y));
-    if (VB(base, rotateX) != 0 || VB(base, rotateY) != 0 || VB(base, translateZ) != 0) {
+    if (VBX(base, rotateX) != 0 || VBX(base, rotateY) != 0 || VBX(base, translateZ) != 0) {
       /* out of the plane: the host's footprint3D — decline, leave the value */
       int32_t target = r->target;
       CALL_DECLINE(k, (uint32_t)(r - k->rules));
@@ -1350,66 +1408,121 @@ int kernel_extent_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uin
 }
 
 /* ── stack layout ───────────────────────────────────────────────────────── */
-/* The words: [ list cell | NONE, spacing cell | NONE, child word… ]; a child
- * word is its block base, with DK_LAYOUT_NOWRITE set when its slot is not the
- * layout's to write (an author owns it) — it still takes its place in the run. */
+/* The words: [ list cell | NONE, spacing cell | NONE, (aligned:) room size
+ * cell | NONE, room padding cell | NONE, child word… ]; a child word is its
+ * block base, with DK_LAYOUT_NOWRITE set when its slot is not the layout's to
+ * write (an author owns it) — it still takes its place in the run. The rule's
+ * `elem` holds the mode (kernel_layout_add). */
+#define LAYOUT_AXIS(r)   ((r)->elem & 1u)
+#define LAYOUT_ALIGN(r)  ((r)->elem >> 1)
+/* where the child words start: after the two room cells when aligned */
+#define LAYOUT_KIDS(r)   (LAYOUT_ALIGN(r) != DK_ALIGN_NONE ? 4u : 2u)
 static int layout_link(dk_kernel *k, uint32_t rule) {
   Rule *r = &k->rules[rule];
   const uint32_t *w = &k->code[r->code0];
-  uint32_t n = r->body;
-  if (w[0] != NONE && w[0] < k->ncells) { int e = link(k, rule, w[0]); if (e != DK_OK) return e; }
-  if (n > 1 && w[1] != NONE && w[1] < k->ncells) { int e = link(k, rule, w[1]); if (e != DK_OK) return e; }
+  uint32_t n = r->body, first = LAYOUT_KIDS(r);
+  if (n < first) return DK_ERR_BAD;
+  /* the list, the spacing and (aligned) the room the line aligns in */
+  for (uint32_t i = 0; i < first; i++) if (w[i] != NONE && w[i] < k->ncells) { int e = link(k, rule, w[i]); if (e != DK_OK) return e; }
   /* what a child's footprint is made of — never its position, which the rule writes */
-  const uint32_t fields[] = { k->vl.width, k->vl.height, k->vl.visible, k->vl.scale, k->vl.scaleX, k->vl.scaleY,
-                              k->vl.rotation, k->vl.skewX, k->vl.skewY, k->vl.pivotX, k->vl.pivotY, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
-  for (uint32_t i = 2; i < n; i++) {
+  const uint32_t core[] = { k->vl.width, k->vl.height, k->vl.visible };
+  const uint32_t ext[] = { k->vl.scale, k->vl.scaleX, k->vl.scaleY, k->vl.rotation, k->vl.skewX, k->vl.skewY, k->vl.pivotX, k->vl.pivotY, k->vl.rotateX, k->vl.rotateY, k->vl.translateZ };
+  for (uint32_t i = first; i < n; i++) {
     uint32_t base = w[i] & ~DK_LAYOUT_NOWRITE;
     if (!block_ok(k, base)) continue;
-    for (uint32_t f = 0; f < sizeof fields / sizeof fields[0]; f++) { int e = link(k, rule, base + fields[f]); if (e != DK_OK) return e; }
+    int e = link_fields(k, rule, base, core, 3, ext, sizeof ext / sizeof ext[0]); if (e != DK_OK) return e;
   }
   return DK_OK;
 }
-/* SimpleLayout's place() with nothing aligned and nothing flexing: each child
- * sits at the run's position less its footprint's lead, and a visible child
- * advances the run by its footprint's extent and the spacing. */
+/* A child's footprint — the box its own transform makes of it, in its parent's
+ * coordinates: the lead (where it starts) and extent along each axis. */
+typedef struct { double leadX, leadY, extX, extY; } Footprint;
+static Footprint footprint_of(dk_kernel *k, uint32_t base) {
+  double wd = VB(base, width), ht = VB(base, height), m[6];
+  Footprint f = { 0, 0, wd, ht };
+  if (own_affine(k, base, m)) {
+    double minX = 1.0 / 0.0, minY = 1.0 / 0.0, maxX = -1.0 / 0.0, maxY = -1.0 / 0.0;
+    const double px[4] = { 0, wd, 0, wd }, py[4] = { 0, 0, ht, ht };
+    for (int c = 0; c < 4; c++) {
+      double fx = m[0] * px[c] + m[2] * py[c] + m[4], fy = m[1] * px[c] + m[3] * py[c] + m[5];
+      if (fx < minX) minX = fx; if (fx > maxX) maxX = fx;
+      if (fy < minY) minY = fy; if (fy > maxY) maxY = fy;
+    }
+    f.leadX = minX; f.leadY = minY; f.extX = maxX - minX; f.extY = maxY - minY;
+  }
+  return f;
+}
+static int out_of_plane(dk_kernel *k, uint32_t base) {
+  return VBX(base, rotateX) != 0 || VBX(base, rotateY) != 0 || VBX(base, translateZ) != 0;
+}
+static double cell_or(dk_kernel *k, uint32_t cell, double dflt) { return cell != NONE && cell < k->ncells ? k->slots[cell] : dflt; }
+
+/* SimpleLayout's place() with nothing flexing. Along the flow: each child sits
+ * at the run's position less its footprint's lead, and a visible child
+ * advances the run by its footprint's extent and the spacing. Across it, when
+ * aligned: the line is the widest visible child (and for center and end at
+ * least the view's own cross room); each child is placed at the line's start,
+ * its middle or its end, less its footprint's cross lead — place()'s `start`,
+ * `center` and `end`. */
 static double layout_run(dk_kernel *k, Rule *r) {
   const uint32_t *w = &k->code[r->code0];
-  uint32_t n = r->body, axis = r->elem;
-  double spacing = n > 1 && w[1] != NONE && w[1] < k->ncells ? k->slots[w[1]] : 0;
+  uint32_t n = r->body, axis = LAYOUT_AXIS(r), align = LAYOUT_ALIGN(r), first = LAYOUT_KIDS(r);
+  double spacing = cell_or(k, n > 1 ? w[1] : NONE, 0);
+  /* the line across the flow (aligned only) */
+  double line = 0;
+  if (align != DK_ALIGN_NONE) {
+    for (uint32_t i = first; i < n; i++) {
+      uint32_t base = w[i] & ~DK_LAYOUT_NOWRITE;
+      if (!block_ok(k, base) || VB(base, visible) == 0) continue;
+      Footprint f = footprint_of(k, base);
+      double ext = axis == 0 ? f.extY : f.extX;
+      if (ext > line) line = ext;
+    }
+    if ((align == DK_ALIGN_CENTER || align == DK_ALIGN_END) && w[2] != NONE) {
+      double room = cell_or(k, w[2], 0) - cell_or(k, w[3], 0);
+      if (room > line) line = room;
+    }
+  }
   double pos = 0;
-  for (uint32_t i = 2; i < n; i++) {
+  for (uint32_t i = first; i < n; i++) {
     uint32_t word = w[i], base = word & ~DK_LAYOUT_NOWRITE;
     if (!block_ok(k, base)) continue;
-    if (VB(base, rotateX) != 0 || VB(base, rotateY) != 0 || VB(base, translateZ) != 0) {
+    if (out_of_plane(k, base)) {
       CALL_DECLINE(k, (uint32_t)(r - k->rules));   /* out of the plane: the host's footprint3D */
       return 0;
     }
-    double wd = VB(base, width), ht = VB(base, height), lead = 0, ext = axis == 0 ? wd : ht;
-    double m[6];
-    if (own_affine(k, base, m)) {
-      double minX = 1.0 / 0.0, minY = 1.0 / 0.0, maxX = -1.0 / 0.0, maxY = -1.0 / 0.0;
-      const double px[4] = { 0, wd, 0, wd }, py[4] = { 0, 0, ht, ht };
-      for (int c = 0; c < 4; c++) {
-        double fx = m[0] * px[c] + m[2] * py[c] + m[4], fy = m[1] * px[c] + m[3] * py[c] + m[5];
-        if (fx < minX) minX = fx; if (fx > maxX) maxX = fx;
-        if (fy < minY) minY = fy; if (fy > maxY) maxY = fy;
+    Footprint f = footprint_of(k, base);
+    double lead = axis == 0 ? f.leadX : f.leadY, ext = axis == 0 ? f.extX : f.extY;
+    if (!(word & DK_LAYOUT_NOWRITE)) {
+      set_value(k, base + (axis == 0 ? k->vl.x : k->vl.y), pos - lead);
+      if (align != DK_ALIGN_NONE) {
+        double cext = axis == 0 ? f.extY : f.extX, clead = axis == 0 ? f.leadY : f.leadX;
+        double off = align == DK_ALIGN_CENTER ? (line - cext) / 2 : align == DK_ALIGN_END ? line - cext : 0;
+        set_value(k, base + (axis == 0 ? k->vl.y : k->vl.x), off - clead);
       }
-      lead = axis == 0 ? minX : minY; ext = axis == 0 ? maxX - minX : maxY - minY;
     }
-    if (!(word & DK_LAYOUT_NOWRITE)) set_value(k, base + (axis == 0 ? k->vl.x : k->vl.y), pos - lead);
     if (VB(base, visible) != 0) pos += ext + spacing;
   }
   return 0;
 }
-int32_t kernel_layout_add(dk_kernel *k, uint32_t axis, const uint32_t *words, uint32_t n) {
-  if (!k->vl_set || n < 2 || axis > 1) return DK_ERR_BAD;
+int32_t kernel_layout_add(dk_kernel *k, uint32_t mode, const uint32_t *words, uint32_t n) {
+  uint32_t align = mode >> 1;
+  if (!k->vl_set || align > DK_ALIGN_END || n < (align != DK_ALIGN_NONE ? 4u : 2u)) return DK_ERR_BAD;
   int32_t id = kernel_add_rule(k, -1, DK_LAYOUT, 0, (const uint32_t *)0, 0, (const uint32_t *)0, 0, 0);
   if (id < 0) return id;
-  k->rules[id].elem = axis; k->rules[id].code0 = 0; k->rules[id].ncode = 0;
+  k->rules[id].elem = mode; k->rules[id].code0 = 0; k->rules[id].ncode = 0;
   int e = extent_store(k, (uint32_t)id, words, n);
   if (e == DK_OK) e = layout_link(k, (uint32_t)id);
   if (e != DK_OK) { kernel_dispose(k, (uint32_t)id); return e; }
   return id;
+}
+
+int kernel_layout_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uint32_t n) {
+  if (rule >= k->nrules || k->rules[rule].kind != DK_LAYOUT || (k->rules[rule].state & ST_DEAD) || n < LAYOUT_KIDS(&k->rules[rule])) return DK_ERR_BAD;
+  unlink_all(k, rule);
+  int e = extent_store(k, rule, words, n);
+  if (e != DK_OK) return e;
+  return layout_link(k, rule);
 }
 
 int32_t kernel_add_code(dk_kernel *k, const uint32_t *words, uint32_t n) {

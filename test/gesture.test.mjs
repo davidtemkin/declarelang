@@ -136,12 +136,14 @@ assert.deepEqual(claimsCompiled.errors, [], "claims fixture compiles clean");
 const lockCompiled = await compile(LOCK_RAW);
 assert.deepEqual(lockCompiled.errors, [], "lock fixture compiles clean");
 
+// (the pages' runtime is the engine's — its entry answers the index's names)
+const RUNTIME_ENTRY = "/dist/engine/instantiate.js";
 const pageHtml = (backendClass, compiled, { embedded = false } = {}) => `<!doctype html>
 <meta charset="utf-8">
 <style>html,body{margin:0;padding:0}</style>
 ${embedded ? '<div data-declare-app="1"><div id="host"></div></div>' : '<div id="host"></div>'}
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   window.__app = renderProgram(JSON.parse(${JSON.stringify(JSON.stringify(compiled.program))}), document.getElementById("host"), new ${backendClass}());
   requestAnimationFrame(() => requestAnimationFrame(() => { window.__rendered = true; }));
 </script>`;
@@ -1642,7 +1644,7 @@ await test("a touch whose element leaves the page under the finger still ends: `
 
     await test(`${r}: a Carousel turns from a Button on its page sideways, and not on a vertical travel`, async () => {
       await load(tp, `/${r}-handoff`);
-      const at = await centre(tp, "deck.children.1.b");
+      const at = await centre(tp, "deck.childViews.0.b");
       await finger(tp, at, 0, 60);
       await sleep(400);
       assert.equal((await read(tp)).page, 0, "travel across the Carousel's axis is not its");

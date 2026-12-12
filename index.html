@@ -52,7 +52,7 @@
 <p>Day, week, month and year views are one surface, zooming continuously; a view doesn’t so much switch as become the next view, and every motion can be interrupted. It runs on real data: drag an event to another day, and it’s moved.</p>
 <p>570</p>
 <p>lines of code, plus 237 of comments — four views, zoom, drag and edit</p>
-<p>179</p>
+<p>192</p>
 <p>kb</p>
 <p>over the wire as deployed, gzipped — app (structure, logic, styling) and runtime</p>
 <p>0</p>
@@ -63,12 +63,12 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3549 lines — 2028 code, 941 comment · 271 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3549 lines — 2028 code, 941 comment · 279 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
 <p>1,000,000 issues · search as you type · edit in place, with undo · virtualization built in</p>
-<p>1543 lines — 1002 code, 259 comment · 198 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
+<p>1543 lines — 1002 code, 259 comment · 211 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
 <a href="apps/tracker/tracker.declare?viewer"><p>View &amp; edit source</p></a>
 <p>And more:</p>
 <a href="apps/weather/weather.declare"><p>Weather</p></a>
@@ -613,7 +613,7 @@ Slider   [ value = { app.volume },
 <h2>Performance</h2>
 <h3>What should I expect in terms of performance — download size and interactive responsiveness?</h3>
 <p>Concretely, measured from the deployed production artifacts:</p>
-<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 179 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 198 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
+<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 192 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 211 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
 <p>Live numbers are on the homepage, measured from the deployed artifacts themselves.</p>
 <h2>Declare and LLMs</h2>
 <h3>What benefits does Declare bring for LLM coding, where a human may never read or write the code?</h3>
@@ -719,9 +719,9 @@ npm start</code></pre>
 <p>components, a store, re-rendering</p>
 <p>Button, Slider, SimpleLayout: the same kind of code as yours</p>
 <p>Runtime</p>
-<p>decides everything below: ~139 KB gz</p>
+<p>decides everything below: ~153 KB gz</p>
 <p>Kernel — C, as WebAssembly or linked natively</p>
-<p>the settle and the geometry rules: 12.6 KB gzipped, as shipped</p>
+<p>the settle and the geometry rules: 14 KB gzipped, as shipped</p>
 <p>render seam · one interface, 72 methods</p>
 <p>The browser</p>
 <p>Host</p>
@@ -783,7 +783,7 @@ npm start</code></pre>
 <p>Surface calls</p>
 <p>9</p>
 <p>Pixels</p>
-<p>Which view is under the pointer, and whether this was a click or the start of a drag, are the runtime’s answers, not the browser’s — one implementation under a finger or a pointer, on every renderer. And the settle itself runs in a kernel: one C file of about 1,400 lines that holds the graph’s tables and evaluates the compiled arithmetic, shipped as WebAssembly (12.6 KB gzipped, with its loader) and linked natively on the Mac. A frame that only moves geometry never enters JavaScript.</p>
+<p>Which view is under the pointer, and whether this was a click or the start of a drag, are the runtime’s answers, not the browser’s — one implementation under a finger or a pointer, on every renderer. And the settle itself runs in a kernel: one C file of about 1,500 lines that holds the graph’s tables and evaluates the compiled arithmetic, shipped as WebAssembly (14 KB gzipped, with its loader) and linked natively on the Mac. A frame that only moves geometry never enters JavaScript.</p>
 <p>Why every animation can be interrupted</p>
 <p>A <code>Spring</code> is an attribute with a target; each frame it writes its next value, and that write is a settle like any other. Nothing about animation is special-cased, so a new target mid-flight is simply the next write: the spring retargets from wherever it is, and everything that read it follows. Interruptibility isn’t a feature of an animation system; it is what a reactive graph does when you write to it.</p>
 <p>Every box is decided before the host hears of it — by arithmetic over attributes, by a layout (a class with one method, <code>place()</code>), or by the content’s own size. Text is the one place the host contributes a number, the width of a glyph; wrapping and height are the runtime’s, so a paragraph breaks into the same lines on every renderer. Because the runtime placed every box, it also answers the inverse question — what is under this point — and that one answer decides hover, press, and where a drag lands.</p>
@@ -796,14 +796,32 @@ npm start</code></pre>
 <p>DOM</p>
 <p>Canvas</p>
 <p>Mac host</p>
-<p>App</p>
-<p>13.3 KB</p>
-<p>Library</p>
-<p>14.3 KB</p>
-<p>Runtime</p>
-<p>139.1 KB</p>
-<p>Kernel</p>
+<p>Your program</p>
+<p>12.8 KB</p>
+<p>Library classes it uses</p>
 <p>12.6 KB</p>
+<p>Reactive core, instantiation &amp; data</p>
+<p>88.9 KB</p>
+<p>DOM backend</p>
+<p>14.9 KB</p>
+<p>Input, focus, gestures, scrolling</p>
+<p>21.4 KB</p>
+<p>Draw &amp; compositing</p>
+<p>17.4 KB</p>
+<p>Text &amp; fonts</p>
+<p>3.7 KB</p>
+<p>Accessibility</p>
+<p>4.5 KB</p>
+<p>Kernel — WebAssembly + loader</p>
+<p>14.0 KB</p>
+<p>App</p>
+<p>12.8 KB</p>
+<p>Library</p>
+<p>12.6 KB</p>
+<p>Runtime</p>
+<p>153.0 KB</p>
+<p>Kernel</p>
+<p>14.0 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
 <p>Browser · DOM</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-canvas.webp">
@@ -856,7 +874,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=cd0b5d53a077";
+  import boot from "./bundles/declare-boot.js?v=d28f2d575e73";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

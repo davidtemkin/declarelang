@@ -52,6 +52,7 @@
 // value, with its own pending list so replication works identically at
 // build time and at every later data arrival. `onInit` fires once per view
 // (INITED), however the view came to exist.
+import { literalValue, literalList, declDefault } from "./literal-read.js";
 import { DeclareError, diag, jsonBodyError } from "./errors.js";
 import { View, fireEvent } from "./view.js";
 import { Node } from "./node.js";
@@ -78,7 +79,7 @@ import { fontObjectHint } from "./font-value.js";
 import { setStyleBundles, bundleRecord } from "./style-bundles.js";
 import { THEME_PRESETS } from "./themes.js";
 import { compileBody, compileExpr, withScriptScope, evalScript, bodyLabel } from "./expr.js";
-import { coerce, coerceToken, isPercent, isAlign, nullablePrimitive } from "./value.js";
+import { coerceToken, isPercent, isAlign, nullablePrimitive } from "./value.js";
 import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf, freeCells } from "./attributes.js";
 import { contractGaps, contractMessage } from "./a11y-roles.js";
 import { bindConstraint, bindDeclDefault, provideBind, bindPercent, bindAlign, percentRule, alignRule, bindData, bindDatapath, bindCursor, isTransformSlot } from "./bind.js";
@@ -132,20 +133,6 @@ function routeAttr(attr, owner, eff, ctx, type) {
         return { ok: true, binding: { src: v.src, pos: v.pos } };
     return { ok: true, value: literalValue(v, type === undefined ? attr.slotType : type, `${owner}.${attr.name}`, attr.pos) };
 }
-/** A literal's value: the one the compile shipped, or the written form coerced
- *  by the slot's type (a routed tree carries it wherever a literal stayed as
- *  written). */
-function literalValue(v, type, where, pos) {
-    if (v.kind === "value")
-        return v.value;
-    const c = type != null ? coerce(type, v) : null;
-    if (c === null || !c.ok) {
-        // Unreachable off a genuinely checked program — reached only when an
-        // artifact and its runtime have drifted apart, so say exactly that.
-        throw new DeclareError(`${where}: this precompiled program does not match its runtime (rebuild the artifact)`, pos);
-    }
-    return c.value;
-}
 /** The type a data read or a two-way binding converts arriving values by — a
  *  routed tree carries it on exactly those attributes. */
 function slotTypeOf(attr, owner) {
@@ -153,20 +140,6 @@ function slotTypeOf(attr, owner) {
         throw new DeclareError(`${owner}.${attr.name}: this precompiled program does not match its runtime (rebuild the artifact)`, attr.pos);
     }
     return attr.slotType;
-}
-/** A declaration's starting value (undefined: none — the slot starts
- *  undefined, or a `{ }` default stands as its rule). */
-function declDefault(d, owner) {
-    const v = d.def;
-    if (v === null || v.kind === "code")
-        return undefined;
-    // a bare `[tl, tr, br, bl]` on a radius or inset slot, and a bare list on an
-    // array slot — frozen, like the same forms on a view's own attribute
-    if (v.kind === "list" && d.route === "corners")
-        return Object.freeze(v.items.map((it) => (it.kind === "number" ? it.value : 0)));
-    if (v.kind === "list" && d.route === "list")
-        return literalList(v.items);
-    return literalValue(v, d.slotType, `${owner}.${d.name}'s default`, d.pos);
 }
 /** Apply a routed PROVISION (provided values): a `{ }` provision installs a
  *  standing computation in pass two (provideBind), a literal lands now
@@ -990,31 +963,6 @@ function mergeAttrs(sources) {
             attrs.set(a.name, { attr: a, croot: s.croot, useSite: i === last });
     }
     return attrs;
-}
-/** A bare `[ … ]` literal on an array slot, materialized: plain values —
- *  numbers, strings, booleans, null, colors — frozen, because a bare literal
- *  is set once and the value the slot holds is not something a later push
- *  should appear to change. check.ts vetted the item kinds. */
-function literalList(items) {
-    return Object.freeze(items.map((it) => {
-        if (it.kind === "number" || it.kind === "string" || it.kind === "value")
-            return it.value;
-        if (it.kind === "hexColor") {
-            const c = coerce({ kind: "color" }, it);
-            return c.ok ? c.value : null;
-        }
-        if (it.kind === "ident") {
-            if (it.name === "null")
-                return null;
-            if (it.name === "true")
-                return true;
-            if (it.name === "false")
-                return false;
-            const c = coerce({ kind: "color" }, it);
-            return c.ok ? c.value : null;
-        }
-        return null;
-    }));
 }
 /** Land one attribute of a NON-VIEW node — a data node, an animator, a group,
  *  a source, a state's own slot. A bare list on an array slot materializes; a

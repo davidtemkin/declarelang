@@ -34,7 +34,7 @@
 // a cycle.
 
 import { Cell, Constraint, afterSettle, isSettling, untracked } from "./reactive.js";
-import { onDiscard, type Node } from "./node.js";
+import { onDiscard } from "./view-facts.js";
 import { affineFit, childHomography, unprojectChild, type Homography, type View3D } from "./projective.js";
 import { leavesPlane, IDENTITY as IDENTITY_AFFINE, apply as applyAffine, boxThrough as boxThroughAffine, compose as composeAffine, fromParts as affineFromParts, invert as invertAffine, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf, type Affine } from "./affine.js";
 import { walkHit, type HitAdapter, type HitAccept, type HitNote as WalkNote } from "./hit-walk.js";
@@ -316,19 +316,52 @@ function paintChildren(v: InteractionView): readonly unknown[] {
 type Reach = { x0: number; y0: number; x1: number; y1: number };
 const GEOMETRY = new Cell();
 let geoDirty = true, geoGen = 0;
-const REACH = new WeakMap<InteractionView, { gen: number; r: Reach | null }>();
+const REACH = new WeakMap<InteractionView, { gen: number; r: Reach | null; ver: number }>();
+let reachVer = 0;
+// A child's reach carried into its parent's frame — the box its parent joins — kept with the child's
+// reach version and the parent's content origin it was carried from: worked out again only when the
+// child's own reach was (its place, size, transform or subtree marks it) or the parent's inset moved,
+// so a view whose child moved joins its other children's boxes as they were.
+const CARRIED = new WeakMap<InteractionView, { ver: number; ox: number; oy: number; box: Reach | null }>();
+function carried(c: InteractionView, leadX: number, leadY: number): Reach | null {
+  const cr = reachOf(c);
+  const ver = REACH.get(c)!.ver;
+  const e = CARRIED.get(c);
+  if (e !== undefined && e.ver === ver && e.ox === leadX && e.oy === leadY) return e.box;
+  let box: Reach | null = null;
+  if (cr !== null) {
+    if (leavesPlane(c as unknown as View3D) || !Number.isFinite(cr.x0 + cr.x1 + cr.y0 + cr.y1)) box = UNBOUNDED;
+    else {
+      // the child's frame into this one: its paint transform, its place, this content origin
+      const b = boxThroughAffine(localAffine(c), cr.x0, cr.y0, cr.x1 - cr.x0, cr.y1 - cr.y0);
+      const ox = c.x + leadX, oy = c.y + leadY;
+      box = { x0: b.x + ox, y0: b.y + oy, x1: b.x + b.width + ox, y1: b.y + b.height + oy };
+    }
+  }
+  CARRIED.set(c, { ver, ox: leadX, oy: leadY, box });
+  return box;
+}
 const UNBOUNDED: Reach = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
 
-/** Some view's box, place, transform, scroll, clip or children changed. */
-export function markGeometry(): void {
+/** Some view's box, place, transform, scroll, clip or children changed: every reach is stale.
+ *  Given the view that changed (`view`), only its reach and its ancestors' are — a view moving
+ *  changes what its ancestors hold, nothing else — so a walk while something animates recomputes one
+ *  chain, not the tree. `null`: nothing's reach changed (a scroller's offset: its reach is its frame),
+ *  but a walk's answer may have — the walk is run again. */
+const STALE = new Set<InteractionView>();
+export function markGeometry(view?: InteractionView | null): void {
+  if (view === undefined) geoAll = true;
+  else if (view !== null) for (let n: unknown = view; isView(n); n = (n as InteractionView).parent) STALE.add(n as InteractionView);
   if (geoDirty) return;
   geoDirty = true;
   GEOMETRY.changed();
 }
+let geoAll = false;
 
 function reachOf(v: InteractionView): Reach | null {
   const m = REACH.get(v);
-  if (m !== undefined && m.gen === geoGen) return m.r;
+  if (m !== undefined && m.gen === geoGen && !STALE.has(v)) return m.r;
+  STALE.delete(v);
   let r: Reach | null = null;
   if (v.visible) {
     const w = v.width, h = v.height;
@@ -337,27 +370,25 @@ function reachOf(v: InteractionView): Reach | null {
     // for the children that ignore it
     const scroller = v.scrolls !== "none";
     const clips = VIEWS.clips(v);
+    const leadX = contentLead(v, "x"), leadY = contentLead(v, "y");
     for (const c of paintChildren(v)) {
       if (!isView(c)) continue;
       if (scroller || (clips && !c.ignoreClip)) continue;
-      const cr = reachOf(c);
-      if (cr === null) continue;
-      if (leavesPlane(c as unknown as View3D) || !Number.isFinite(cr.x0 + cr.x1 + cr.y0 + cr.y1)) { r = UNBOUNDED; break; }
-      // the child's frame into this one: its paint transform, its place, this content origin
-      const b = boxThroughAffine(localAffine(c), cr.x0, cr.y0, cr.x1 - cr.x0, cr.y1 - cr.y0);
-      const ox = c.x + contentLead(v, "x"), oy = c.y + contentLead(v, "y");
-      r.x0 = Math.min(r.x0, b.x + ox); r.y0 = Math.min(r.y0, b.y + oy);
-      r.x1 = Math.max(r.x1, b.x + b.width + ox); r.y1 = Math.max(r.y1, b.y + b.height + oy);
+      const b = carried(c, leadX, leadY);
+      if (b === null) continue;
+      if (b === UNBOUNDED) { r = UNBOUNDED; break; }
+      r.x0 = Math.min(r.x0, b.x0); r.y0 = Math.min(r.y0, b.y0);
+      r.x1 = Math.max(r.x1, b.x1); r.y1 = Math.max(r.y1, b.y1);
     }
   }
-  REACH.set(v, { gen: geoGen, r });
+  REACH.set(v, { gen: geoGen, r, ver: ++reachVer });
   return r;
 }
 
 const VIEWS: HitAdapter<InteractionView> = {
   reach: (v) => {
     GEOMETRY.track();
-    if (geoDirty) { geoDirty = false; geoGen++; }
+    if (geoDirty) { geoDirty = false; if (geoAll) { geoAll = false; geoGen++; STALE.clear(); } }
     return untracked(() => reachOf(v));
   },
   isNode: (c): c is InteractionView => isView(c),
@@ -487,6 +518,9 @@ function ensureApp(app: InteractionApp): AppInteraction {
   const tap = { echo: null as Set<InteractionView> | null, ends: new Cell(), down: null as { x: number; y: number; at: number; chain: Set<InteractionView> } | null, timer: null as ReturnType<typeof setTimeout> | null };
   const recs = new Map<InteractionView, Rec>();
   let last: { x: number; y: number; down: boolean; hovering: boolean; result: { chain: Set<InteractionView>; down: boolean; hovering: boolean } } | null = null;
+  // the views whose record is true now (hovered or pressed): the next run's starting set
+  const lit = new Set<InteractionView>();
+  let runs = 0;
   const driver = new Constraint(
     "App.$interaction",
     () => {
@@ -498,35 +532,58 @@ function ensureApp(app: InteractionApp): AppInteraction {
       const hovering = app.pointerHovering;
       // a scroll in progress under a resting pointer: hover holds (above)
       if (USER_SCROLLS.size > 0 && last !== null && last.x === x && last.y === y && last.down === down && last.hovering === hovering) return last.result;
-      const chain = hovering ? chainAt(app, x, y) : new Set<InteractionView>();
-      if (down && !press.wasDown) press.chain = pressChainAt(app, x, y);
+      // the walk depends on GEOMETRY alone — every box, place, transform, scroll, clip and child list
+      // that could move what is under the point marks it (markGeometry) — so its many reads are not
+      // each a dependency of this rule
+      GEOMETRY.track();
+      const chain = hovering ? untracked(() => chainAt(app, x, y)) : new Set<InteractionView>();
+      if (down && !press.wasDown) press.chain = untracked(() => pressChainAt(app, x, y));
       if (!down) press.chain.clear();
       press.wasDown = down;
       // a mouse press releases when dragged off what it pressed — judged by the
       // press chain at the pointer, so a row's box over the control is not "off"
-      const under = down && hovering && press.chain.size > 0 ? pressChainAt(app, x, y) : null;
+      const under = down && hovering && press.chain.size > 0 ? untracked(() => pressChainAt(app, x, y)) : null;
       const result = { chain, down, hovering, under };
       last = { x, y, down, hovering, result };
       return result;
     },
     (v: unknown) => {
       const { chain, down, hovering, under } = v as { chain: Set<InteractionView>; down: boolean; hovering: boolean; under: Set<InteractionView> | null };
-      for (const [view, rec] of recs) {
-        if (view.parent === null && (view as unknown) !== (app as unknown)) { recs.delete(view); continue; }
+      const settle = (view: InteractionView, rec: Rec): void => {
         const h = chain.has(view);
         // A mouse press releases when dragged off the chain (platform rule);
         // a touch press (no hover chain) holds while the pointer is down.
         const p = (down && press.chain.has(view) && (hovering ? (under ?? chain).has(view) : true)) || (tap.echo !== null && tap.echo.has(view));
         if (h !== rec.hovered) { rec.hovered = h; rec.hCell.changed(); }
         if (p !== rec.pressed) { rec.pressed = p; rec.pCell.changed(); }
+        if (h || p) lit.add(view);
+      };
+      // (only what can have changed: what was hovered or pressed, and what is now — every other
+      // view's record is false and stays so; the whole set now and then, which also lets go of views
+      // no longer in a tree. A run while something animates is one per settle, and a page holds
+      // hundreds of views that read hovered.)
+      if (++runs % 256 === 0) {
+        lit.clear();
+        for (const [view, rec] of recs) {
+          if (view.parent === null && (view as unknown) !== (app as unknown)) { recs.delete(view); continue; }
+          settle(view, rec);
+        }
+        return;
       }
+      const touch = new Set<InteractionView>(lit);
+      lit.clear();
+      for (const x of chain) touch.add(x);
+      for (const x of press.chain) touch.add(x);
+      if (under !== null) for (const x of under) touch.add(x);
+      if (tap.echo !== null) for (const x of tap.echo) touch.add(x);
+      for (const view of touch) { const rec = recs.get(view); if (rec !== undefined) settle(view, rec); }
     }
   );
   state = { recs, press, driver, booked: false, tap };
   APPS.set(app, state);
   // the driver leaves with its App: it reads the module's scroll cell, which
   // would otherwise hold it, and through it the discarded program, for good
-  onDiscard(app as unknown as Node, () => {
+  onDiscard(app as unknown as object, () => {
     APPS.delete(app);
     driver.dispose();
     if (tap.timer !== null) clearTimeout(tap.timer);
@@ -551,7 +608,7 @@ function recOf(view: InteractionView): Rec {
       // with it the view and everything it held (2026-11-01: ~330 views and
       // ~3.5 MB of heap per pass through a chat app's six conversations).
       const st = state, rec = r;
-      onDiscard(view as unknown as Node, () => { if (st.recs.get(view) === rec) st.recs.delete(view); rec.hCell.free(); rec.pCell.free(); });
+      onDiscard(view as unknown as object, () => { if (st.recs.get(view) === rec) st.recs.delete(view); rec.hCell.free(); rec.pCell.free(); });
       // The record must reflect the CURRENT chain before anything is drawn —
       // the driver re-runs, sees the new record, and lands its truth. Records
       // arriving inside a settle (a list building rows) share ONE run at its
@@ -728,6 +785,13 @@ export function rootFrameBox(
 }
 
 /** The tracked read behind `View.hovered`. */
+/** The cells behind a view's `hovered` and `pressed` (a runtime that says whose cell each is: a list
+ *  sharing a rule across its rows must see that one row's `hovered` is not another's). */
+export function interactionCells(view: InteractionView): readonly [Cell, Cell] {
+  const r = recOf(view);
+  return [r.hCell, r.pCell];
+}
+
 export function readHovered(view: InteractionView): boolean {
   const r = recOf(view);
   r.hCell.track();

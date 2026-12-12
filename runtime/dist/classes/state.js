@@ -1,0 +1,235 @@
+// classes/state — State: a named bundle of OVERRIDES on its view, and a SUBTREE built into it, both
+// switched by one boolean, `applied`.
+//
+//     wide: State [ applied = { app.width > 900 }, width = 400, Text [ text = "more" ] ],
+//
+// A State is a member of the view it changes. Its attributes other than its own (`applied`, and
+// any its class declares) are overrides of that view's (lowered as the template's `overrides`); its
+// children are built into the view while it is applied, at its place among the view's children (a
+// slot of the view's, lower.ts `stateSlot`), and taken down when it is removed.
+//
+// `applied` has one provider: a gate (`applied = { … }`) or the verbs `apply()`, `remove()`,
+// `toggle()` — never both.
+//
+// PRECEDENCE. Each (view, attribute) a State overrides keeps a STACK. The first override displaces
+// what drove the attribute — the rule that computes it, suspended and its cell released, or else its
+// value — and the last one gone restores it. Among States applied together, the one declared later
+// wins: only the top of a stack drives the attribute (a literal written, a body, percentage or
+// alignment bound as a rule of the view's); a lower one waits, unbuilt, until it is the top.
+//
+//   STATE[h]       a State's place among its view's members, whether it is applied, what it built
+//   STACKS[view]   the view's override stacks, by attribute
+import { defineClass } from "../engine/describe.js";
+import { DeclareError } from "../errors.js";
+import { kernel } from "../reactive.js";
+import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget } from "../engine/store.js";
+import { value, write } from "../engine/values.js";
+import { extentRule } from "../engine/extent.js";
+import { bindOverride, ruleComputing, retireRule } from "../engine/rules.js";
+import { build, discard, membersOf, adoptMember, releaseMember } from "../engine/build.js";
+import { fillStateSlot } from "../engine/replicate.js";
+import { fireHandler, nameMoved } from "../engine/objects.js";
+import { scriptWrote } from "../engine/plans.js";
+import { Node } from "./node.js";
+const STATE = [];
+const STACKS = new Map();
+onForget((h) => { STACKS.delete(h); STATE[h] = undefined; });
+// ── the stack ────────────────────────────────────────────────────────────────────────────────
+function push(view, e) {
+    let m = STACKS.get(view);
+    if (m === undefined)
+        STACKS.set(view, (m = new Map()));
+    const attr = e.o.attr;
+    let s = m.get(attr);
+    if (s === undefined) {
+        // (in a list's row, the row goes its own way: its rules are its own to displace)
+        scriptWrote(view, attr);
+        // what computes it: a rule of the view's, or its size from its children (the kernel's extent)
+        const own = ruleComputing(view, attr);
+        const base = own >= 0 ? own : extentRule(view, attr);
+        if (base >= 0)
+            kernel().suspend(base);
+        s = { base, baseValue: base < 0 ? value(view, attr) : undefined, entries: [], top: -1 };
+        m.set(attr, s);
+    }
+    let i = s.entries.length;
+    while (i > 0 && s.entries[i - 1].priority > e.priority)
+        i--;
+    s.entries.splice(i, 0, e);
+    if (i === s.entries.length - 1)
+        drive(view, s);
+}
+function pop(view, attr, priority) {
+    const m = STACKS.get(view), s = m?.get(attr);
+    if (m === undefined || s === undefined)
+        return;
+    const i = s.entries.findIndex((e) => e.priority === priority);
+    if (i < 0)
+        return;
+    const wasTop = i === s.entries.length - 1;
+    s.entries.splice(i, 1);
+    if (!wasTop)
+        return;
+    if (s.entries.length > 0) {
+        drive(view, s);
+        return;
+    }
+    // the last one gone: what drove it before drives it again
+    if (s.top >= 0) {
+        retireRule(s.top);
+        s.top = -1;
+    }
+    m.delete(attr);
+    // (run again now, as a layout's release does: what it computes may have moved while the State
+    // held the slot — and if nothing it read did, the slot still holds the State's value)
+    if (s.base >= 0) {
+        kernel().resume(s.base);
+        kernel().run(s.base);
+    }
+    else
+        write(view, attr, s.baseValue);
+}
+/** The top entry drives the attribute (the one before it retired). */
+function drive(view, s) {
+    if (s.top >= 0) {
+        retireRule(s.top);
+        s.top = -1;
+    }
+    const e = s.entries[s.entries.length - 1];
+    if (e.o.kind === "value")
+        write(view, e.o.attr, e.o.value);
+    else
+        s.top = bindOverride(view, e.o, e.scope);
+}
+// ── applying ─────────────────────────────────────────────────────────────────────────────────
+/** Install or remove `h`'s effects to match its `applied`. */
+function sync(h) {
+    const S = STATE[h], view = parentOf[h];
+    if (S === undefined || view < 0 || !alive(view) || !alive(h))
+        return;
+    const on = value(h, "applied") === true;
+    if (on === S.installed)
+        return;
+    S.installed = on;
+    const t = tmplOf[h];
+    if (on) {
+        for (const o of t.overrides)
+            push(view, { priority: S.priority, o, scope: o.kind === "body" && o.outer ? croot[h] : h });
+        buildChildren(h, view, S);
+        fire(h, "onApply");
+    }
+    else {
+        fire(h, "onRemove");
+        takeChildren(h, view, S);
+        for (const o of t.overrides)
+            pop(view, o.attr, S.priority);
+    }
+}
+const slotOf = (h, view) => tmplOf[view].children.findIndex((c) => c.stateSlot === tmplOf[h]);
+function buildChildren(h, view, S) {
+    const t = tmplOf[h];
+    for (const c of t.children) {
+        if (c.rows !== undefined)
+            throw new DeclareError(`a State's child is one view, not a list ('${c.t.tag}' replicates)`, c.t.pos);
+        const scope = c.outer ? croot[h] : h;
+        const k = build(c.t, view, scope);
+        S.built.push(k);
+        // (its name is the scope's and the view's both: a reader of either — `app.b`, `app.col.b` — hears it come)
+        if (c.name !== null) {
+            (named[scope] ??= {})[c.name] = k;
+            (ownNamed[view] ??= {})[c.name] = k;
+            nameMoved(scope);
+            if (view !== scope)
+                nameMoved(view);
+        }
+    }
+    if (t.children.length > 0)
+        fillStateSlot(view, slotOf(h, view), S.built);
+    // its members (a Node, a Spring): the view's members while it is applied
+    for (const m of t.members) {
+        const scope = m.outer ? croot[h] : h;
+        const k = build(m.t, view, scope);
+        adoptMember(view, k);
+        S.members.push(k);
+        if (m.name !== null) {
+            (named[scope] ??= {})[m.name] = k;
+            (ownNamed[view] ??= {})[m.name] = k;
+            nameMoved(scope);
+            if (view !== scope)
+                nameMoved(view);
+        }
+    }
+}
+function takeChildren(h, view, S) {
+    const t = tmplOf[h];
+    if (S.members.length > 0) {
+        for (const m of t.members) {
+            if (m.name === null)
+                continue;
+            const scope = m.outer ? croot[h] : h;
+            if (named[scope]?.[m.name] !== undefined) {
+                delete named[scope][m.name];
+                nameMoved(scope);
+            }
+            if (ownNamed[view]?.[m.name] !== undefined) {
+                delete ownNamed[view][m.name];
+                if (view !== scope)
+                    nameMoved(view);
+            }
+        }
+        const ms = S.members;
+        S.members = [];
+        for (const k of ms) {
+            releaseMember(view, k);
+            discard(k, false);
+        }
+    }
+    if (S.built.length === 0)
+        return;
+    for (const c of t.children) {
+        if (c.name === null)
+            continue;
+        const scope = c.outer ? croot[h] : h;
+        if (named[scope]?.[c.name] !== undefined) {
+            delete named[scope][c.name];
+            nameMoved(scope);
+        }
+        if (ownNamed[view]?.[c.name] !== undefined) {
+            delete ownNamed[view][c.name];
+            if (view !== scope)
+                nameMoved(view);
+        }
+    }
+    const was = S.built;
+    S.built = [];
+    fillStateSlot(view, slotOf(h, view), []);
+    for (const k of was)
+        discard(k, false);
+}
+const fire = (h, name) => { fireHandler(h, name); };
+/** The verbs' write: refused while a gate decides it. */
+function drivenTo(h, on) {
+    if (tmplOf[h].rules.some((r) => r.attr === "applied")) {
+        throw new DeclareError(`${tmplOf[h].cls.name}.applied is bound by a constraint — a state is gated by { } OR driven by the verbs, not both; change what the gate reads instead of calling ${on ? "apply" : "remove"}()`);
+    }
+    write(h, "applied", on);
+}
+export const State = defineClass("State", Node, {
+    family: "state",
+    attrs: {
+        applied: { def: false, kind: "boolean", put: sync },
+    },
+    methods: {
+        apply: (h) => drivenTo(h, true),
+        remove: (h) => drivenTo(h, false),
+        toggle: (h) => drivenTo(h, value(h, "applied") !== true),
+    },
+    rules: [
+        (h) => {
+            // its precedence: its place among its view's members (a later-declared State wins)
+            STATE[h] = { priority: membersOf(parentOf[h]).indexOf(h), installed: false, built: [], members: [] };
+            sync(h);
+        },
+    ],
+});
+//# sourceMappingURL=state.js.map

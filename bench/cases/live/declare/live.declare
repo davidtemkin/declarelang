@@ -1,0 +1,51 @@
+/*
+# Live grid — numbers that change every frame
+
+Fifty rows of ten numbers in one dataset. While running, a frame clock rewrites a
+hundred of them each frame; each cell shows its number on a tint chosen by it.
+*/
+
+script {
+    import { initial, changes } from "../../../shared/live.js"
+    function start(): Grid { return ({ rows: initial() }) as Grid }
+    function next(): number[][] { return changes() }
+    }
+
+schema GridRow [ id: number, c[]: number ]
+schema Grid [ rows[]: GridRow ]
+
+class GridCell [ width = 64, height = 22, padding = [0, 8, 0, 0],
+    fill = { :@ < 33 ? 0xE8F5E9 : :@ < 66 ? 0xFFF8E1 : 0xFFEBEE },
+    Text [ x = end, y = center, text = { "" + :@ } ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    grid: Dataset [ schema = Grid ] { { "rows": [] } },
+    running: boolean = false,
+    onInit() { app.grid.set([], start()) },
+    clock: Time [ tick = frame,
+        onTick(dt: number) {
+            if (!app.running) return
+            for (const [r, k, v] of next()) app.grid.set(["rows", r, "c", k], v)
+            }
+        ],
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Start",
+            onClick() { app.running = true }
+            ],
+        Button [ label = "Stop",
+            onClick() { app.running = false }
+            ]
+        ],
+    table: View [ datapath = { app.grid.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[],
+            layout: SimpleLayout [ axis = x ],
+            Text [ width = 40, text = { "" + :id } ],
+            GridCell [ datapath = :c[] ]
+            ]
+        ]
+    ]

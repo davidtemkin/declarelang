@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = join(ROOT, "library/platform-apps/viewer/reference.declare");
 
-const { REGISTRY_MANIFEST } = await import(join(ROOT, "runtime/dist/registry.js"));
+const { REGISTRY_NAMES } = await import(join(ROOT, "runtime/dist/registry.js"));
 const library = JSON.parse(readFileSync(join(ROOT, "library/autoincludes.json"), "utf8"));
-const names = [...new Set([...REGISTRY_MANIFEST.map((e) => e.name), ...Object.keys(library).filter((k) => !k.startsWith("$"))])].sort();
+const names = [...new Set([...REGISTRY_NAMES, ...Object.keys(library).filter((k) => !k.startsWith("$"))])].sort();
 
 const lines = [];
 for (let i = 0; i < names.length; i += 8) lines.push("        " + names.slice(i, i + 8).map((n) => JSON.stringify(n)).join(", "));

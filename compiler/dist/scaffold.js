@@ -1072,6 +1072,10 @@ export const LANGUAGE_API = {
     // axis, or 0 when that extent is measured from the laid children (layout.ts).
     Layout: [`  view: View;`, `  laid(): View[];`, `  refuseBaseline(child: View): void;`, `  refuseStackBaseline(): void;`, `  contentExtent(size: "width" | "height"): number;`, `  viewExtent(size: "width" | "height"): number;`, `  sizedByContent(child: View, size: "width" | "height"): boolean;`, `  sizedByChildren(size: "width" | "height"): boolean;`], // view: runtime `View | null`, non-null by the time any body runs
     TweenLayout: [`  laid(): View[];`, `  retarget(animate: boolean): void;`],
+    // SimpleLayout's arrangement (classes/simple-layout.ts): one box per laid child, or { boxes,
+    // contentWidth|contentHeight } — what a subclass's `super.place()` reads, typed as the library's
+    // Declare declaration of it was
+    SimpleLayout: [`  place(): any;`],
 };
 /** One attribute member. A length-typed slot is the read/write ASYMMETRY the
  *  runtime actually has: a body may WRITE `number | Percent` (the slot accepts

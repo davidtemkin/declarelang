@@ -32,6 +32,8 @@ import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { launchChrome } from "../tools/internal/chrome.mjs";
 
+// (the pages run the program on the engine — its entry answers the index's names)
+const RUNTIME_ENTRY = "/dist/engine/instantiate.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here); // neolang/
 
@@ -71,7 +73,12 @@ const R3_SOURCE = `App [ width=240, height=160, fill=#20242C,
   View [ x=130, y=10, width=80, height=60, fill=#3FA34D, clip="M10 5 L70 5 L40 55 Z" ],
   Image [ x=130, y=90, source="__IMG__" ],
   Image [ x=170, y=90, width=40, height=24, fit=both, source="__IMG__" ],
-  View [ x=10, y=120, width=60, height=30 ] ]`;
+  View [ x=10, y=120, width=60, height=30,
+    draw(d: DrawContext) {
+      d.fillStyle = "#4FC3F7";
+      d.beginPath(); d.moveTo(0, 30); d.lineTo(30, 0); d.lineTo(60, 30); d.closePath(); d.fill();
+      d.strokeStyle = "#FFFFFF"; d.lineWidth = 2;
+      d.beginPath(); d.moveTo(5, 25); d.lineTo(55, 25); d.stroke() } ] ]`;
 
 // The box-clip program (tabslider-gaps.md gap 1): a container `clip=true`,
 // width=100 height=50, holding an OVERSIZED child (0,0,100×120). The box-clip
@@ -100,7 +107,8 @@ const R4_SOURCE = `App [ width=240, height=160, fill=#20242C,
     View [ x={ (parent.width - this.width) / 2 }, y=32, width=50%, height=16, fill=#E9C46A ] ],
   Text [ x=20, y=88, textColor=#FFE28A, fontSize=16, fontWeight=bold, fontFamily="Arial",
     text={ "width " + this.parent.children[0].width } ],
-  View [ x=20, y=116, width=40, height=28 ],
+  View [ x=20, y=116, width=40, height=28,
+    draw(d: DrawContext) { d.fillStyle = "#4FC3F7"; d.fillRect(0, 0, this.width, this.height) } ],
   Text [ x=200, y=120, width=0, textColor=#20242C, text="w0" ] ]`;
 
 // The same program with every member list permuted (children keep their
@@ -113,7 +121,8 @@ const R4_PERMUTED = `App [ height=160, fill=#20242C, width=240,
     View [ width=50%, y=32, x={ (parent.width - this.width) / 2 }, fill=#E9C46A, height=16 ] ],
   Text [ text={ "width " + this.parent.children[0].width }, fontWeight=bold, fontFamily="Arial",
     fontSize=16, textColor=#FFE28A, y=88, x=20 ],
-  View [ height=28, width=40, y=116, x=20 ],
+  View [ height=28, width=40, y=116, x=20,
+    draw(d: DrawContext) { d.fillStyle = "#4FC3F7"; d.fillRect(0, 0, this.width, this.height) } ],
   Text [ width=0, text="w0", textColor=#20242C, y=120, x=200 ] ]`;
 
 // The R5 program: methods + events, entirely language surface (no in-page
@@ -495,7 +504,7 @@ const pageHtml = (backendClass, source) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   window.__app = renderProgram(JSON.parse(${JSON.stringify(prog(source))}), document.getElementById("host"), new ${backendClass}());
   requestAnimationFrame(() => requestAnimationFrame(() => { window.__rendered = true; }));
 </script>`;
@@ -525,7 +534,7 @@ const r3PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { buildProgram, ${backendClass} } from "/dist/index.js";
+  import { buildProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
 
   // 20×12: left half red, right half blue.
   const bmp = document.createElement("canvas");
@@ -536,14 +545,7 @@ const r3PageHtml = (backendClass) => `<!doctype html>
 
   const app = buildProgram(JSON.parse(${JSON.stringify(prog(R3_SOURCE))}.replaceAll("__IMG__", bmp.toDataURL())));
 
-  // A draw method is runtime API until R5 lands methods in the language:
-  // a filled triangle plus a stroked line, recorded once at attach.
-  app.children[5].draw = (d) => {
-    d.fillStyle = "#4FC3F7";
-    d.beginPath(); d.moveTo(0, 30); d.lineTo(30, 0); d.lineTo(60, 30); d.closePath(); d.fill();
-    d.strokeStyle = "#FFFFFF"; d.lineWidth = 2;
-    d.beginPath(); d.moveTo(5, 25); d.lineTo(55, 25); d.stroke();
-  };
+  // (child [5]'s draw() — a filled triangle and a stroked line — is the program's own: R3_SOURCE)
 
   const backend = new ${backendClass}();
   app.$attach(backend, null);
@@ -567,15 +569,11 @@ const r4PageHtml = (backendClass, source, permuted) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { buildProgram, ${backendClass} } from "/dist/index.js";
+  import { buildProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = buildProgram(JSON.parse(${JSON.stringify(prog(source))}));
 
-  // Runtime API until R5 lands methods; reads this.width/height, so the
-  // recording is stale — and re-records — whenever either changes.
-  app.children[2].draw = function (d) {
-    d.fillStyle = "#4FC3F7";
-    d.fillRect(0, 0, this.width, this.height);
-  };
+  // (child [2]'s draw() is the program's own — R4_SOURCE: it reads this.width/height, so the
+  // recording is stale, and re-records, whenever either changes)
 
   const backend = new ${backendClass}();
   app.$attach(backend, null);
@@ -599,7 +597,7 @@ const clipPageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(CLIP_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__growClip = () => { app.children[0].height = 140; };
@@ -616,7 +614,7 @@ const r7PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
 
   // 20×12: left half red, right half blue (deterministic pixels, no asset).
   const bmp = document.createElement("canvas");
@@ -652,7 +650,7 @@ const r8PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(R8_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__mutate = () => {
@@ -682,7 +680,7 @@ const r9PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(R9_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__mutate = () => {
@@ -701,7 +699,7 @@ const r10PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(R10_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__restyle = async () => {
@@ -742,7 +740,7 @@ const animPageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(ANIM_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__runAnim = () => new Promise((resolve) => {
@@ -790,7 +788,7 @@ const anim2PageHtml = (backendClass) => `<!doctype html>
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-  import { renderProgram, ${backendClass} } from "/dist/index.js";
+  import { renderProgram, ${backendClass} } from "${RUNTIME_ENTRY}";
   const app = renderProgram(JSON.parse(${JSON.stringify(prog(ANIM2_SOURCE))}), document.getElementById("host"), new ${backendClass}());
   window.__app = app;
   window.__runAnim2 = () => new Promise((resolve) => {

@@ -1,0 +1,30 @@
+/*
+# A virtualized list — 100,000 rows
+
+One dataset of 100,000 rows, and a pane that scrolls them, building only the rows
+near the screen (`virtualize = true`).
+*/
+
+script {
+    import { rows } from "../../../shared/virtual.js"
+    function load(): VRow[] { return rows(100000) as VRow[] }
+    }
+
+schema VRow [ id: number, title: string, note: string ]
+
+class ListRow [ width = 100%, height = 32, padding = [0, 8, 0, 8],
+    stroke = { [null, null, Stroke(1, 0xEEEEEE), null] },
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 260, text = :title ],
+    Text [ width = 120, textColor = 0x666666, text = :note ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco }, scrolls = none,
+    data: Dataset [ schema = [ items[]: VRow ] ] { { "items": [] } },
+    onInit() { app.data.set(["items"], load()) },
+    list: View [ width = 100%, height = 100%, scrolls = y, datapath = { app.data.value },
+        layout: SimpleLayout [ axis = y ],
+        ListRow [ datapath = :items[], virtualize = true ]
+        ]
+    ]

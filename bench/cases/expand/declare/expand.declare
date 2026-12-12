@@ -1,0 +1,55 @@
+/*
+# Expand a row into a page — 50 rows, one grows to fill the pane
+
+Pressing a row opens it: it grows to the pane's height with its top at the
+pane's top, the rows above slide out over the top and the rows below out past
+the foot. Pressing it again closes it. One TweenLayout places every row from
+`app.open`, so the change glides, 400 ms.
+*/
+
+script {
+    import { details } from "../../../shared/motion.js"
+    function load(): Detail[] { return details() as Detail[] }
+    }
+
+schema Detail [ id: number, title: string, sub: string, body: string ]
+schema Details [ items[]: Detail ]
+
+// Rows 56 tall, stacked; the open one is as tall as the pane, and the stack is
+// shifted up so the open row starts at the top.
+
+class Expand extends TweenLayout [ duration = 400,
+    place() {
+        const w = this.contentExtent("width"), H = this.contentExtent("height"), open = app.open
+        let y = open < 0 ? 0 : -open * 56
+        return this.laid().map((c, i) => {
+            const h = i == open ? H : 56
+            const box = { x: 0, y: y, w: w, h: h }
+            y = y + h
+            return box
+            })
+        }
+    ]
+
+
+class Item extends Control [ padding = [8, 16, 8, 16], clip = true,
+    fill = { app.open == rowIndex ? 0xF8FAFC : 0xFFFFFF },
+    stroke = { [null, null, Stroke(1, 0xEEEEEE), null] },
+    press() { app.open = app.open == rowIndex ? -1 : rowIndex },
+    layout: SimpleLayout [ axis = y ],
+    Text [ height = 20, fontSize = 15, fontWeight = bold, text = :title ],
+    Text [ height = 18, fontSize = 13, textColor = 0x6B7280, text = :sub ],
+    View [ height = 16 ],
+    Text [ width = 640, fontSize = 15, lineHeight = 1.4667, text = :body ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco }, fontSize = 14, scrolls = none,
+    items: Dataset [ schema = Details ] { { "items": [] } },
+    onInit() { app.items.set(["items"], load()) },
+    open: number = -1,
+    pane: View [ width = 100%, height = 100%, clip = true, datapath = { app.items.value },
+        layout: Expand [ ],
+        Item [ datapath = :items[] ]
+        ]
+    ]

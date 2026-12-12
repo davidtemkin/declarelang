@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 import { type KeyEvent } from "./keys.js";
 import type { KeysService } from "./keys.js";
 /** The focused control's live silhouette, root-space — what the follower

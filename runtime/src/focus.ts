@@ -17,20 +17,19 @@
 // is wired by the runtime entry, not here, keeping this layer independent.
 
 import { inPointerDispatch } from "./pointer-dispatch.js";
-import { View, fireEvent, setFocusDiscardHook, setKeyDefaultHook, noteFocused, noteFocusGeometry, provideGeometryDemand, type KeyLayer } from "./view.js";
+import type { View, KeyLayer } from "./view.js";
+import { isView, fireEvent, handles, nodeLabel, setFocusDiscardHook, setKeyDefaultHook, noteFocused, noteFocusGeometry, provideGeometryDemand, isSet, ownerOf, providedRead } from "./view-facts.js";
 import { Keys, comboOf, comboOfCode, normalizeCombo, keyLabel, commanded, composing, typesCharacter, FIELD_CHORDS, KEYS_ON_MAC, setKeyWalk, setInForce, type KeyEvent } from "./keys.js";
 /** Classes whose focusShape() was said to return no box (said once each). */
 const BAD_SHAPE = new WeakSet<object>();
 import { compileExpr, type ExprFn } from "./expr.js";
 import { declareName } from "./declare-name.js";
 import { radiusMax } from "./value.js";
-import { isSet, ownerOf, providedRead } from "./attributes.js";
 import type { KeysService } from "./keys.js";
 import { Cell, Constraint, afterSettle, untracked } from "./reactive.js";
 import { rootFrameBox, rootTransform, pointerOff, paintedAbove, type InteractionView } from "./interaction.js";
 import { apply as applyAffine } from "./affine.js";
 import { provideKeyContextTarget } from "./input.js";
-import { pathOf } from "./node-path.js";
 import { diag } from "./errors.js";
 
 /** The focused control's live silhouette, root-space — what the follower
@@ -219,10 +218,10 @@ export class FocusService {
    *  inside the topmost modal overlay when the target is behind it. */
   commandStart(): View | null {
     let t = this.commandTarget;
-    while (t !== null && (t.$root === null || !shownChain(t))) t = t.parent instanceof View ? t.parent : null;
+    while (t !== null && (t.$root === null || !shownChain(t))) t = isView(t.parent) ? t.parent : null;
     if (t === null) t = this.current ?? this.rootView;
     const c = this.keys?._claimant() ?? null;
-    if (c instanceof View && c.focusScope === "modal" && (t === null || !insideAcross(t, c))) return c;
+    if (isView(c) && c.focusScope === "modal" && (t === null || !insideAcross(t, c))) return c;
     return t;
   }
 
@@ -313,7 +312,7 @@ export class FocusService {
         if (fs != null && !(["x", "y", "w", "h"] as const).every((k) => Number.isFinite((fs as Record<string, unknown>)[k]))) {
           if (!BAD_SHAPE.has(v.constructor)) {
             BAD_SHAPE.add(v.constructor);
-            console.error(`[Declare] ${declareName(v)}.focusShape() returned ${fs instanceof View ? "a view" : JSON.stringify(fs)?.slice(0, 80) ?? String(fs)} — it returns the box the ring hugs, { x, y, w, h, rad } in the control's own coordinates, or null for its bounds`);
+            console.error(`[Declare] ${declareName(v)}.focusShape() returned ${isView(fs) ? "a view" : JSON.stringify(fs)?.slice(0, 80) ?? String(fs)} — it returns the box the ring hugs, { x, y, w, h, rad } in the control's own coordinates, or null for its bounds`);
           }
           fs = null;
         }
@@ -340,7 +339,7 @@ export class FocusService {
         // A scroller does not carry what its pinned chrome holds (a pane's
         // ignoreScroll header): that control rides the next scroller out.
         let scroller: View = root;
-        for (let c: View = v, n = v.parent; n instanceof View; c = n, n = n.parent) {
+        for (let c: View = v, n = v.parent; isView(n); c = n, n = n.parent) {
           if (n.scrolls !== "none" && !c.ignoreScroll && overflows(n)) { scroller = n; break; }
         }
         const hb = scroller === root
@@ -553,7 +552,7 @@ export class FocusService {
     const home = top(overlay);
     // where the program says, read now: the answer can depend on what the closing did
     const told = overlay.restoresFocusTo;
-    if (told instanceof View && top(told) === home && reachable(told) && !insideAcross(told, overlay)) { this.focus(told); return; }
+    if (isView(told) && top(told) === home && reachable(told) && !insideAcross(told, overlay)) { this.focus(told); return; }
     if (back === null) return;
     if (top(back) === home && reachable(back)) { this.focus(back); return; }
     const spot: Spot | null = top(back) === home ? back : parent !== null && top(parent) === home && at >= 0 ? { parent, at } : null;
@@ -616,7 +615,7 @@ export class FocusService {
    *  overlay owns are still the focused view's. */
   focusInClaimant(keys: KeysService): boolean {
     const c = keys._claimant();
-    if (!(c instanceof View)) return false;
+    if (!(isView(c))) return false;
     if (this.holds(c)) return true;
     // what paints above an open modal (a toast's action over a sheet) is in its
     // cycle, and keeps its own keys there
@@ -673,7 +672,7 @@ export class FocusService {
     this.retargetFollower();
     this.rewatch();
     for (const h of [...this.changeHandlers]) h(null);
-    const p = view.parent instanceof View ? view.parent : null;
+    const p = isView(view.parent) ? view.parent : null;
     this.startPoint = p !== null ? { parent: p, at: p.childViews.indexOf(view) } : null;
     if (p !== null) this.recover(view, p, ring);
   }
@@ -712,7 +711,7 @@ function restoreTarget(from: View, lost: View): View | null {
   for (let c: View | null = from; c !== null; c = parentAcross(c)) {
     if ("_savedAt" in c) return null;   // a Floating
     const r = c.restoresFocusTo;
-    if (r instanceof View) { if (r !== lost && reachable(r)) return r; }
+    if (isView(r)) { if (r !== lost && reachable(r)) return r; }
     else if (scopeOf(c) === "stop" && shownChain(c)) {
       const t = entryOf(c);
       if (t !== null && reachable(t)) return t;
@@ -814,8 +813,8 @@ function pinnedEdges(s: View, skip: View, b: { x: number; y: number; width: numb
 /** The view a view paints in: its `paintsIn` when that is set, else its parent. */
 function paintParent(v: View): View | null {
   const p = v.paintsIn;
-  if (p instanceof View && p !== v.parent) return p;
-  return v.parent instanceof View ? v.parent : null;
+  if (isView(p) && p !== v.parent) return p;
+  return isView(v.parent) ? v.parent : null;
 }
 
 /** Does a scroller have anything to scroll, on an axis it scrolls? */
@@ -849,7 +848,7 @@ function reachable(v: View): boolean {
  *  named member holds the child. */
 function gatedBelow(p: View, c: View): boolean {
   for (const m of tabOrderOf(p)) {
-    for (let n: View | null = m; n !== null && n !== p; n = n.parent instanceof View ? n.parent : null) if (n === c) return true;
+    for (let n: View | null = m; n !== null && n !== p; n = isView(n.parent) ? n.parent : null) if (n === c) return true;
   }
   return false;
 }
@@ -863,7 +862,7 @@ function gatedBelow(p: View, c: View): boolean {
 type Spot = View | { parent: View; at: number };
 
 function spotView(s: Spot): View {
-  return s instanceof View ? s : s.parent;
+  return isView(s) ? s : s.parent;
 }
 
 /** The spot Tab starts from, in what is shown. A spot inside a view that is now
@@ -880,7 +879,7 @@ function shownSpot(s: Spot): { spot: Spot; from: View } {
 
 /** Does `v` come after the spot, in the tree's order? */
 function afterSpot(s: Spot, v: View): boolean {
-  if (s instanceof View) return precedes(s, v);
+  if (isView(s)) return precedes(s, v);
   if (v === s.parent || !insideAcross(v, s.parent)) return precedes(s.parent, v) && !insideAcross(v, s.parent);
   let c: View = v;
   while (c.parent !== s.parent && parentAcross(c) !== null) c = parentAcross(c) as View;
@@ -901,11 +900,7 @@ function precedes(a: View, b: View): boolean {
 }
 
 /** A view's address, for what the runtime says about it. */
-function where(v: View): string {
-  let r: View = v;
-  while (r.parent instanceof View) r = r.parent;
-  return pathOf(r, v);
-}
+function where(v: View): string { return nodeLabel(v); }
 
 /** Is the view and everything above it visible? */
 function shownChain(v: View): boolean {
@@ -942,14 +937,14 @@ function remember(f: View): void {
 
 /** The view one level up, crossing from a tenant's root to its island. */
 function parentAcross(v: View): View | null {
-  if (v.parent instanceof View) return v.parent;
+  if (isView(v.parent)) return v.parent;
   return (v as { $hostIsland?: View | null }).$hostIsland ?? null;
 }
 
 /** The tenant root an island view leads to, when it has one mounted. */
 function tenantOf(v: View): View | null {
   const t = (v as { $tenant?: View | null }).$tenant ?? null;
-  return t instanceof View ? t : null;
+  return isView(t) ? t : null;
 }
 
 function insideAcross(node: View, ancestor: View): boolean {
@@ -966,7 +961,7 @@ function entryOf(s: View): View | null {
     const fe = (s as unknown as { focusEntry?: () => unknown }).focusEntry;
     if (typeof fe === "function") {
       const r = fe.call(s);
-      if (r instanceof View && canFocus(r) && insideAcross(r, s)) return r;
+      if (isView(r) && canFocus(r) && insideAcross(r, s)) return r;
     }
   }
   // a stop that holds focus itself (a list, a grid) is entered at itself; its
@@ -1325,7 +1320,7 @@ export function walkKeys(e: KeyEvent, from: View | null = null, sequence = false
   // outside it stands down, as past a modal's edge (keys.ts _claimant)
   const keys = Focus.keys ?? Keys;
   const claim = keys._claimant();
-  const claimant = claim instanceof View ? claim : null;
+  const claimant = isView(claim) ? claim : null;
   // a key the overlay owns, with focus outside it, starts at the overlay
   // (with a focus layer wired, deliverKeys starts it there itself)
   if (from === null && claimant !== null && keys.overlayOwns(e) && !(f !== null && insideAcross(f, claimant))) v = claimant;
@@ -1351,7 +1346,7 @@ export function walkKeys(e: KeyEvent, from: View | null = null, sequence = false
     // ⌘W closes the window a program runs in — but a plain key stays the
     // program's, as a window's plain keys stay in it while ⌘ reaches the menu
     // bar (key-bindings.md)
-    if (up !== null && !(v.parent instanceof View) && !commanded(p.combo)) break;
+    if (up !== null && !(isView(v.parent)) && !commanded(p.combo)) break;
     v = up;
   }
   const s = standardTable(p);
@@ -1365,7 +1360,7 @@ function bindingsInForce(): Array<Record<string, unknown>> {
   const focus = focusOf();
   const keys = focus.keys ?? Keys;
   const claim = keys._claimant();
-  const claimant = claim instanceof View ? claim : null;
+  const claimant = isView(claim) ? claim : null;
   const seen = new Set<string>();
   const out: Array<Record<string, unknown>> = [];
   // past an embedded program's root only chords reach the host (walkKeys)
@@ -1409,7 +1404,7 @@ function bindingsInForce(): Array<Record<string, unknown>> {
       }
     }
     if (v.focusScope === "modal") modal = true;
-    if (up !== null && !(v.parent instanceof View)) chordsOnly = true;
+    if (up !== null && !(isView(v.parent))) chordsOnly = true;
     v = up;
   }
   return out;
@@ -1419,7 +1414,7 @@ function bindingsInForce(): Array<Record<string, unknown>> {
  *  something else — a menu bar and its titles, a menu, a command button. Its
  *  focus is never the command target. */
 function isChrome(v: View): boolean {
-  for (let n: View | null = v; n !== null; n = n.parent instanceof View ? n.parent : null) {
+  for (let n: View | null = v; n !== null; n = isView(n.parent) ? n.parent : null) {
     if ((n as unknown as { _commandChrome?: unknown })._commandChrome === true) return true;
   }
   return false;
@@ -1440,7 +1435,7 @@ export function walkCommand(name: string, from: View | null, run: boolean): "non
   // a menu holding the keyboard is the chrome the command came from: the walk
   // is from where the person was working, outside it, and the menu bounds
   // nothing (a modal's edge still does, below)
-  const claimant = claim instanceof View && !isChrome(claim) ? claim : null;
+  const claimant = isView(claim) && !isChrome(claim) ? claim : null;
   const start = v;
   let modal = false;
   while (v !== null) {
@@ -1540,7 +1535,7 @@ function scrollTakes(f: View, e: KeyEvent): "scrolls" | "edge" | "none" {
   if (back && at <= 0) return "edge";
   if (fwd) {
     let far = 0;
-    for (const c of f.children) if (c instanceof View && c.visible) far = Math.max(far, vert ? c.y + c.height : c.x + c.width);
+    for (const c of f.children) if (isView(c) && c.visible) far = Math.max(far, vert ? c.y + c.height : c.x + c.width);
     if (at >= far - (vert ? f.height : f.width) - 0.5) return "edge";
   }
   return "scrolls";
@@ -1563,7 +1558,7 @@ function scrollKeys(f: View, e: KeyEvent): boolean {
     case "End": {
       // the far edge of what it holds
       let far = 0;
-      for (const c of f.children) if (c instanceof View && c.visible) far = Math.max(far, v ? c.y + c.height : c.x + c.width);
+      for (const c of f.children) if (isView(c) && c.visible) far = Math.max(far, v ? c.y + c.height : c.x + c.width);
       if (v) f.scrollTo(Math.max(0, far - f.height)); else f.scrollToX(Math.max(0, far - f.width));
       return true;
     }
@@ -1617,7 +1612,7 @@ function openModal(root: View): View | null {
   const visit = (v: View): void => {
     if (!v.visible) return;
     if (v !== root && v.focusScope === "modal") found = v;
-    for (const c of v.children) if (c instanceof View) visit(c);
+    for (const c of v.children) if (isView(c)) visit(c);
   };
   visit(root);
   return found;
@@ -1629,12 +1624,12 @@ function openModal(root: View): View | null {
 function tabOrderOf(v: View): View[] {
   const fn = (v as unknown as { tabOrder?: () => unknown }).tabOrder;
   const members = typeof fn === "function" ? fn.call(v) : v.tabDefault();
-  return Array.isArray(members) ? members.filter((m): m is View => m instanceof View) : [];
+  return Array.isArray(members) ? members.filter((m): m is View => isView(m)) : [];
 }
 
 function rootOf(view: View): View {
   let v = view;
-  while (v.parent instanceof View) v = v.parent;
+  while (isView(v.parent)) v = v.parent;
   return v;
 }
 
@@ -1650,7 +1645,7 @@ function within(node: View, island: View): boolean {
 }
 
 function isInSubtree(node: View, ancestor: View): boolean {
-  for (let v: View | null = node; v !== null; v = v.parent instanceof View ? v.parent : null) {
+  for (let v: View | null = node; v !== null; v = isView(v.parent) ? v.parent : null) {
     if (v === ancestor) return true;
   }
   return false;
@@ -1716,7 +1711,7 @@ export function deliverKeys(keys: KeysService, focus: FocusService): () => void 
       const c = keys._claimant();
       // …but focus on what paints above an open modal (a toast's action over a
       // sheet) is still in the modal's cycle: Tab moves on in it, closing nothing
-      if (c instanceof View && !(c.focusScope === "modal" && focus.focusInClaimant(keys)) && (!focus.holds(c) || (focus.getFocus() === c && c.focusScope !== "modal"))) {
+      if (isView(c) && !(c.focusScope === "modal" && focus.focusInClaimant(keys)) && (!focus.holds(c) || (focus.getFocus() === c && c.focusScope !== "modal"))) {
         const held = c as unknown as { escape?: () => void; _savedFocus?: View | null };
         const back = focus.getFocus() === c ? held._savedFocus ?? null : null;
         if (back !== null) held._savedFocus = null;   // it goes back now, not after the close
@@ -1738,7 +1733,7 @@ export function deliverKeys(keys: KeysService, focus: FocusService): () => void 
       // …they walk from the overlay itself: its own bindings (Esc) take them
       const c = keys._claimant();
       const d0 = keys.current;
-      if (c instanceof View && (d0 === null || (!d0.walked && !d0.skipTables))) {
+      if (isView(c) && (d0 === null || (!d0.walked && !d0.skipTables))) {
         if (d0 !== null) d0.walked = true;
         const r = walkKeys(e, c);
         if (d0 !== null && r.prevent) d0.prevent = true;
@@ -1751,8 +1746,8 @@ export function deliverKeys(keys: KeysService, focus: FocusService): () => void 
     // is not delivered again where focus went — one Return, one action. A
     // view torn down meanwhile answered it and is gone: it goes no further.
     const at = d?.arrivedAt;
-    if (at instanceof View && at !== focus.getFocus() && (at as unknown as { $tornDown?: boolean }).$tornDown === true) return;
-    const f = at instanceof View && at !== focus.getFocus() ? at : focus.getFocus();
+    if (isView(at) && at !== focus.getFocus() && (at as unknown as { $tornDown?: boolean }).$tornDown === true) return;
+    const f = isView(at) && at !== focus.getFocus() ? at : focus.getFocus();
     if (f !== null) {
       // the focused view's handler, whose base is the walk (key-bindings.md):
       // a region's Enter, a link's Enter and a member scope's Escape are
@@ -1836,7 +1831,7 @@ function eventOf(spec: string): KeyEvent | null {
   return { key, code, shift: mods.has("⇧"), alt: mods.has("⌥"), ctrl: KEYS_ON_MAC ? mods.has("⌃") : cmd, meta: KEYS_ON_MAC && cmd, repeat: false };
 }
 
-const ownKeyDown = (v: View): boolean => (v as unknown as { onKeyDown: unknown }).onKeyDown !== View.prototype.onKeyDown;
+const ownKeyDown = (v: View): boolean => handles(v, "keyDown");
 
 /** What one view's table would do with the press — the walk's tableAt, read and
  *  never run. Steps for each binding met; true once one surely takes it. */
@@ -1906,7 +1901,7 @@ export function explainKey(spec: string): { key: string; focus: View | null; tak
   const handler = f !== null && ownKeyDown(f) ? f : null;
   if (handler !== null && !chord) steps.push({ view: handler, says: `${declareName(handler)}'s onKeyDown runs first; it may take the key, and hands on what it doesn't with super.onKeyDown(e)`, takes: "maybe" });
   const claim = keys._claimant();
-  const claimant = claim instanceof View ? claim : null;
+  const claimant = isView(claim) ? claim : null;
   let v: View | null = f ?? Focus.getRoot();
   if (claimant !== null && keys.overlayOwns(e) && !(f !== null && insideAcross(f, claimant))) {
     steps.push({ view: claimant, says: "an open overlay holds the keyboard: the walk starts at it", takes: "no" });
@@ -1923,7 +1918,7 @@ export function explainKey(spec: string): { key: string; focus: View | null; tak
       if (explainTable(v, f, p, true, steps)) return done(v);
     }
     if (v.focusScope === "modal") modal = true;
-    if (up !== null && !(v.parent instanceof View) && !chord) { steps.push({ view: v, says: "a plain key stays in its program: the walk ends at its App", takes: "no" }); break; }
+    if (up !== null && !(isView(v.parent)) && !chord) { steps.push({ view: v, says: "a plain key stays in its program: the walk ends at its App", takes: "no" }); break; }
     v = up;
   }
   if (handler !== null && chord) steps.push({ view: handler, says: `${declareName(handler)}'s onKeyDown hears it after the tables, and may take it`, takes: "maybe" });

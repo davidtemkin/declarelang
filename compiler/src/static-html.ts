@@ -17,15 +17,25 @@
 // compile-node and compile-browser — the browser compiler does everything the
 // Node one can, as architecture and as principle.
 
-import { Image, Text, View } from "../../runtime/dist/index.js";
-import { Markdown } from "../../runtime/dist/markdown.js";
-import { HTMLText } from "../../runtime/dist/html-text.js";
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+import type * as RuntimeIndex from "../../runtime/dist/index.js";
+// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+const { Image, Text, View } = Runtime as unknown as typeof RuntimeIndex;
+type Image = RuntimeIndex.Image;
+type Text = RuntimeIndex.Text;
+type View = RuntimeIndex.View;
 import { parse as parseMd, type Block, type Inline, type ListItem } from "../../runtime/dist/md.js";
 import { parseHtml } from "../../runtime/dist/html.js";
 import { compileExpr } from "../../runtime/dist/expr.js";
 import { cssWeight } from "../../runtime/dist/measure.js";
 import type { LinkTarget, Program } from "../../runtime/dist/parser.js";
 import { compile, type CompileOptions, type Compiled } from "./compile.js";
+
+/** A rich text — a Markdown or an HTMLText — by what either runtime's views of one answer (a
+ *  reader of its source, `$parseSource`), and its source: an HTMLText's `html`, else a Markdown's
+ *  `text`. Its own views (the runs a surface renderer lays it out as) are not content: its source is. */
+const isDocument = (v: View): boolean => typeof (v as unknown as { $parseSource?: unknown }).$parseSource === "function";
+const htmlOf = (v: View): string | null => { const h = (v as unknown as { html?: unknown }).html; return typeof h === "string" ? h : null; };
 import { programFromCompiled } from "./program-build.js";
 import { settleHeadless, type Environment } from "./headless.js";
 
@@ -147,9 +157,10 @@ function classifyHeadings(root: View): (t: Text) => number | null {
     // wordmark became the largest thing in the document and took the h1. Count
     // the flow's text at the flow's own size, then stop: its children are not
     // Text views to rank.
-    if (v instanceof Markdown || v instanceof HTMLText) {
-      const words = v instanceof Markdown ? v.text : plainTextOfHtml(v.html);
-      if (words !== "") charsBySize.set(v.fontSize, (charsBySize.get(v.fontSize) ?? 0) + words.length);
+    if (isDocument(v)) {
+      const html = htmlOf(v), words = html !== null ? plainTextOfHtml(html) : String((v as unknown as { text?: unknown }).text ?? "");
+      const size = Number((v as unknown as { fontSize?: unknown }).fontSize) || 0;
+      if (words !== "") charsBySize.set(size, (charsBySize.get(size) ?? 0) + words.length);
       return;
     }
     if ((v as View & { $native?: unknown }).$native != null || v instanceof Image) return;
@@ -252,6 +263,9 @@ function navHref(v: View): string | null {
  *  a sheet, a popover, a dialog): a Declare class, so it is known by the name
  *  the program stamped on it, found up the instance's class chain. */
 function isOverlay(v: View): boolean {
+  // (a runtime that answers the class chain by name — the engine's views — is asked so)
+  const asked = (v as unknown as { $descends?: (name: string) => boolean }).$descends;
+  if (typeof asked === "function") return asked.call(v, "Floating");
   for (let c: unknown = (v as { constructor?: unknown }).constructor; typeof c === "function"; c = Object.getPrototypeOf(c)) {
     const d = Object.getOwnPropertyDescriptor(c, "name");
     if (d?.configurable === false && d.value === "Floating") return true;
@@ -302,8 +316,12 @@ function walk(v: View, out: string[], headingOf: (t: Text) => number | null, ten
 /** The class-semantics emission for one node (its content, or its children
  *  walked) — separated from `walk` so the anchor wrapping composes over it. */
 function emit(v: View, out: string[], headingOf: (t: Text) => number | null, tenants?: ReadonlyMap<unknown, string>): void {
-  if (v instanceof Markdown) { if (v.text !== "") out.push(blocksHtml(parseMd(v.text))); return; }
-  if (v instanceof HTMLText) { if (v.html !== "") out.push(blocksHtml(parseHtml(v.html, v.unsupported))); return; }
+  if (isDocument(v)) {
+    const html = htmlOf(v), text = String((v as unknown as { text?: unknown }).text ?? "");
+    if (html !== null) { if (html !== "") out.push(blocksHtml(parseHtml(html, (v as unknown as { unsupported: never }).unsupported))); }
+    else if (text !== "") out.push(blocksHtml(parseMd(text)));
+    return;
+  }
   if ((v as View & { $native?: unknown }).$native != null) return; // a field: the person's edit, not content
   if (v instanceof Text) {
     if (v.text !== "") {

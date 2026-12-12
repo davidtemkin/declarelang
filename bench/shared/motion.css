@@ -1,0 +1,29 @@
+/* The motion and layout cases' look (React side); the Declare side states the same values. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px -apple-system, system-ui, sans-serif; background: #fff; color: #000; }
+.bar { display: flex; gap: 8px; padding: 8px; height: 48px; align-items: center; }
+.bar button { font: inherit; padding: 4px 10px; }
+/* reorder */
+.ro { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 8px; background: #fff; border-bottom: 1px solid #eee; }
+.ro .n { width: 180px; } .ro .e { width: 260px; } .ro .a { width: 80px; text-align: right; }
+/* resize */
+.dash { display: flex; align-items: flex-start; }
+.dash .side { width: 220px; flex: none; background: #F3F4F6; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+.dash .side div { height: 28px; padding: 0 8px; display: flex; align-items: center; }
+.dash .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dash .head { height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #E5E7EB; }
+.dash .head b { font-size: 18px; flex: 1; }
+.dash .body { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+.dash .grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.dash .card { background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.dash .card b { font-size: 14px; } .dash .card p { margin: 0; font-size: 13px; line-height: 17px; color: #374151; }
+.dash .card span { font-size: 12px; color: #6B7280; }
+.dash .list { width: 260px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.dash .item { padding: 8px; border-bottom: 1px solid #E5E7EB; display: flex; flex-direction: column; gap: 2px; }
+.dash .item b { font-size: 13px; } .dash .item p { margin: 0; font-size: 12px; line-height: 16px; color: #4B5563; }
+/* expand */
+.pane { height: 100vh; overflow: hidden; }
+.it { height: 56px; overflow: hidden; background: #fff; border-bottom: 1px solid #eee; padding: 8px 16px; cursor: pointer; }
+.it.open { height: 100vh; background: #F8FAFC; }
+.it b { display: block; height: 20px; font-size: 15px; } .it .s { display: block; height: 18px; font-size: 13px; color: #6B7280; }
+.it p { margin: 16px 0 0; width: 640px; font-size: 15px; line-height: 22px; }

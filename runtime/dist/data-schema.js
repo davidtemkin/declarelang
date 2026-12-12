@@ -91,42 +91,53 @@ export function fieldValueError(f, v, element = false) {
  *  pointed message (path + expectation + what arrived), or null when the
  *  value conforms. */
 export function validateShape(value, fields, at = []) {
+    // the path is one stack, pushed and popped as the walk goes, and copied only into a message: a
+    // path per field of every record was most of a 100,000-record arrival's check
+    const path = at.slice();
+    return shapeAt(value, fields, path);
+}
+function shapeAt(value, fields, path) {
     if (!isObj(value)) {
-        return diag `${showPtr(at) || "/"} — expected an object with ${fields.map((f) => f.name).join(", ")}, got ${describe(value)}`;
+        return diag `${showPtr(path) || "/"} — expected an object with ${fields.map((f) => f.name).join(", ")}, got ${describe(value)}`;
     }
     for (const f of fields) {
         const v = value[f.name];
-        const here = [...at, f.name];
         if (v === undefined || v === null) {
             if (f.optional)
                 continue;
-            return diag `${showPtr(here)} is ${v === null ? "null" : "missing"} — the schema requires ${f.array ? "an array" : expectation(f)} (mark it '${f.name}?' if it may be absent)`;
+            return diag `${showPtr([...path, f.name])} is ${v === null ? "null" : "missing"} — the schema requires ${f.array ? "an array" : expectation(f)} (mark it '${f.name}?' if it may be absent)`;
         }
         if (f.array) {
             if (!Array.isArray(v)) {
-                return diag `${showPtr(here)} — the schema declares '${f.name}[]' (an array), got ${describe(v)}`;
+                return diag `${showPtr([...path, f.name])} — the schema declares '${f.name}[]' (an array), got ${describe(v)}`;
             }
+            path.push(f.name);
             for (let i = 0; i < v.length; i++) {
                 const el = v[i];
                 if (f.fields !== undefined) {
-                    const err = validateShape(el, f.fields, [...here, i]);
+                    path.push(i);
+                    const err = shapeAt(el, f.fields, path);
+                    path.pop();
                     if (err !== null)
                         return err;
                 }
                 else if (!fieldOk(f, el)) {
-                    return diag `${showPtr([...here, i])} — expected ${expectation(f)}, got ${describe(el)}`;
+                    return diag `${showPtr([...path, i])} — expected ${expectation(f)}, got ${describe(el)}`;
                 }
             }
+            path.pop();
             continue;
         }
         if (f.fields !== undefined) {
-            const err = validateShape(v, f.fields, here);
+            path.push(f.name);
+            const err = shapeAt(v, f.fields, path);
+            path.pop();
             if (err !== null)
                 return err;
             continue;
         }
         if (!fieldOk(f, v)) {
-            return diag `${showPtr(here)} — expected ${expectation(f)}, got ${describe(v)}`;
+            return diag `${showPtr([...path, f.name])} — expected ${expectation(f)}, got ${describe(v)}`;
         }
     }
     return null;

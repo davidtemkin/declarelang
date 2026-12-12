@@ -116,6 +116,13 @@ import { declareName } from "./declare-name.js";
  *  content length of the view along the axis it knows, its run with nothing in
  *  it giving way (`null`: the view has none, its arrangement chosen by the width
  *  it is given). */
+/** The alignments the kernel's stack places itself (kernel_layout_add's mode, DK_ALIGN_*);
+ *  `stretch` and `baseline` are place()'s. */
+const ALIGN_NONE = 0, ALIGN_CENTER = 2;
+const NATIVE_ALIGN: Record<string, number | undefined> = { none: 0, start: 1, center: 2, end: 3 };
+/** A rule word naming no cell (the kernel's NONE). */
+const NONE_WORD = 0xffffffff;
+
 export interface Arrangement {
   boxes: Box[];
   contentWidth?: number | null;
@@ -705,9 +712,12 @@ export abstract class Layout extends Node implements LayoutStrategy {
    *  read at install (tree mutation is R8's rearm). TweenLayout overrides
    *  this with its interpolating write path over the same place(). */
   /** THE KERNEL'S STACK (kernel_layout_add): an unmodified SimpleLayout with
-   *  nothing aligned and nothing flexing places exactly the flow position of
-   *  every laid child — a run of footprints and spacing the kernel computes
-   *  itself, with no place() in JavaScript. The claims are the pass's own: each
+   *  nothing flexing places every laid child — a run of footprints and spacing
+   *  the kernel computes itself, with no place() in JavaScript — and, aligned
+   *  `start` or `end`, its place across the run: the line is the widest child,
+   *  and for end at least the view's content room (viewExtent: the view's size
+   *  less its padding, or none when it is sized by these children). Centered
+   *  stacks stay with place() here (see below). The claims are the pass's own: each
    *  child's flow slot, a child whose slot an author owns reported once and left
    *  in the run unwritten, a literal on the slot reported as discarded. Anything
    *  else — another strategy, alignment, a spacer, a windowed block, no kernel
@@ -730,33 +740,47 @@ export abstract class Layout extends Node implements LayoutStrategy {
     if (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && (globalThis as { __declareNoNativeLayout?: boolean }).__declareNoNativeLayout === true) return null;   // the A/B switch (dev and profiling builds only)
     this.authorSized.clear();
     const me = this as unknown as { axis: string; align: string };
-    if (me.align !== "none") return why("aligned");
+    // (center stays with place() here: a child's own center — a TextLabel's capitals — is bound
+    // after this install and lives outside the kernel; the engine's templates know it statically)
+    const align = NATIVE_ALIGN[me.align];
+    if (align === undefined || align === ALIGN_CENTER) return why("aligned " + me.align);
     const K = kernel();
     if (K.layoutAdd === undefined) return why("no kernel rule");
     const spacingCell = slotCellOf(this, "spacing");
     if (spacingCell < 0) return why(diag`spacing not a kernel cell`);
     const kids = this.laid();
     if (kids.length === 0) return () => {};
-    const slot = me.axis === "x" ? "x" : "y";
+    const slot = me.axis === "x" ? "x" : "y", cross = me.axis === "x" ? "y" : "x";
+    const crossSize = me.axis === "x" ? "height" : "width";
     const words: number[] = [view.$structureCellId(), spacingCell];
+    if (align !== ALIGN_NONE) {
+      // the room the line aligns in: the view's cross size less its padding (viewExtent), or
+      // none when the view is sized by these children
+      const sized = !this.sizedByChildren(crossSize);
+      const sizeCell = sized ? slotCellOf(view, crossSize) : -1, padCell = sized ? slotCellOf(view, me.axis === "x" ? "$insetY" : "$insetX") : -1;
+      if (sized && sizeCell < 0) return why(diag`the view's ${crossSize} is not a kernel cell`);
+      words.push(sizeCell < 0 ? NONE_WORD : sizeCell, padCell < 0 ? NONE_WORD : padCell);
+    }
     for (const c of kids) {
       if (allocates(c)) return why("flexing child");   // the pass sizes it
       if (c.$is3D()) return why("3D child");
       if (blockOf(c) < 0) return why("child without a block");
+
     }
     const label = this.$label();
     const arranger = `${declareName(view)}'s ${declareName(this)}`;
     const claims: View[] = [];
-    const discards: View[] = [];
+    const discards: [View, string][] = [];
+    // an aligned child is placed on both axes, or (its flow slot an author's) on neither
+    const slots = align !== ALIGN_NONE ? [slot, cross] : [slot];
     for (const c of kids) {
-      const prior = ownerOf(c, slot);
-      const author = prior !== null && !prior.yielding;
-      if (author) this.$reportConflict(c, slot, arranger);
-      else { claims.push(c); if (prior === null) discards.push(c); }
+      const author = slots.some((sl) => { const p = ownerOf(c, sl); return p !== null && !p.yielding; });
+      if (author) { for (const sl of slots) { const p = ownerOf(c, sl); if (p !== null && !p.yielding) this.$reportConflict(c, sl, arranger); } }
+      else { claims.push(c); for (const sl of slots) if (ownerOf(c, sl) === null) discards.push([c, sl]); }
       words.push(author ? blockOf(c) + LAYOUT_NOWRITE : blockOf(c));
     }
-    for (const c of discards) this.$reportDiscarded(c, slot, arranger);
-    const id = K.layoutAdd(me.axis === "x" ? 0 : 1, words);
+    for (const [c, sl] of discards) this.$reportDiscarded(c, sl, arranger);
+    const id = K.layoutAdd((me.axis === "x" ? 0 : 1) | (align << 1), words);
     if (id < 0) return why("kernel refused: " + id);
     const k = new Constraint(label, () => undefined, () => {}, 0, false);
     k.owner = this.view;
@@ -765,13 +789,13 @@ export abstract class Layout extends Node implements LayoutStrategy {
     // a child went out of the plane mid-run: re-install at the settle's close,
     // where $installNative sees the 3D child and the pass takes over
     k.onDecline = () => { afterSettle(() => { if (this.$native) this.rearm(); }); };
-    for (const c of claims) this.$claim(c, slot, k);
+    for (const c of claims) for (const sl of slots) this.$claim(c, sl, k);
     this.$native = true;
     k.run();
     return () => {
       this.$native = false;
       k.dispose();
-      for (const c of claims) this.$unclaim(c, slot, k);
+      for (const c of claims) for (const sl of slots) this.$unclaim(c, sl, k);
     };
   }
 

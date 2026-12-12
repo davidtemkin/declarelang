@@ -11,12 +11,10 @@
 // (a11y-roles.ts). Nothing here names a library class — a role is a contract,
 // and an author's Waveform reads exactly as the library's Slider does. The
 // runtime's own leaves (Text, rich text, TextInput, Image) are what they are.
-import { View } from "./view.js";
-import { readRowIndex, isReplica } from "./view.js";
-import { blocksOf } from "./replicate.js";
+import { isView, readRowIndex, isReplica, recordsListed } from "./view-facts.js";
 import { rootFrameBox, paintedAbove } from "./interaction.js";
 import { untracked } from "./reactive.js";
-import { providedRead } from "./attributes.js";
+import { providedRead } from "./view-facts.js";
 const documentOf = (v) => v.$parseSource({});
 const isFlowView = (v, c) => v.built.includes(c);
 const isText = (v) => v.$leafRole?.() === "text";
@@ -72,7 +70,7 @@ function topModal(root) {
         if (v !== root && v.focusScope === "modal")
             found = v;
         for (const c of v.children)
-            if (c instanceof View)
+            if (isView(c))
                 visit(c);
     };
     visit(root);
@@ -119,14 +117,14 @@ const PRESENTATIONAL = new Set(["button", "toggle", "checkbox", "switch", "radio
  *  the view's own children are placed: a `tabOrder()` naming a view elsewhere
  *  moves Tab there, not what is read. */
 export function readingOrder(v) {
-    const own = v.children.filter((c) => c instanceof View);
+    const own = v.children.filter((c) => isView(c));
     const fn = v.tabOrder;
     if (typeof fn !== "function")
         return own;
     const listed = fn.call(v);
     if (!Array.isArray(listed))
         return own;
-    const first = listed.filter((c) => c instanceof View && c.parent === v);
+    const first = listed.filter((c) => isView(c) && c.parent === v);
     return first.length === 0 ? own : [...new Set([...first, ...own])];
 }
 function walk(v, out) {
@@ -147,7 +145,7 @@ function walk(v, out) {
         // inline views the document placed in its lines read after it (a known
         // defect of reading order: text-selection.md)
         for (const c of v.children)
-            if (c instanceof View && !isFlowView(v, c))
+            if (isView(c) && !isFlowView(v, c))
                 walk(c, out);
         return;
     }
@@ -282,11 +280,9 @@ function nodeFor(v, role) {
  *  is not more rows. Null when nothing under it replicates. */
 export function rowsUnder(v) {
     let n = null;
-    const blocks = blocksOf(v);
-    if (blocks.length > 0)
-        n = blocks.reduce((k, b) => k + b.logicalCount(), 0);
+    n = recordsListed(v);
     for (const c of v.children) {
-        if (!(c instanceof View) || roleOf(c) !== "none" || isText(c) || isReplica(c))
+        if (!(isView(c)) || roleOf(c) !== "none" || isText(c) || isReplica(c))
             continue;
         const m = rowsUnder(c);
         if (m !== null)
@@ -346,7 +342,7 @@ export function contentOf(v) {
             return;
         }
         for (const c of x.children)
-            if (c instanceof View)
+            if (isView(c))
                 visit(c);
     };
     visit(v);

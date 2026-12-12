@@ -23,8 +23,7 @@
 // live here now without a cycle.
 import { setBodyServices } from "./expr.js";
 import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
-import { Node, onDiscard } from "./node.js";
-import { View } from "./view.js";
+import { isView, onDiscard } from "./view-facts.js";
 import { THEME_PRESETS } from "./themes.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";
@@ -32,10 +31,9 @@ import { pressOutside, scrollOutside, contextOf, inside as insideAcross, leafAcr
 import { FilePicker } from "./files.js";
 import { Clipboard } from "./clipboard.js";
 import { Commands } from "./commands.js";
-import { Inspect } from "./inspect-service.js";
 import { Accessibility } from "./accessibility-service.js";
-import { RuntimeMetrics } from "./runtime-metrics.js";
 import { measureText } from "./text-measure.js";
+import { RuntimeMetricsService } from "./runtime-metrics-core.js";
 // escapeHtml — the one string chore rich text needs and no host global covers.
 // Content assembled by concatenation (`html = { "<Person name='" + app.me +
 // "'/>" }`) must not let a value's own `<` or `'` become markup, and a tag in
@@ -61,12 +59,11 @@ setOutsidePressHook((x, y, rx, ry) => {
     Focus.pressAt(leafAcross(root, x, y, rx, ry));
     return false;
 }, (x, y, rx, ry) => { const root = Focus.getRoot(); return root !== null && scrollOutside(root, x, y, rx, ry); });
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Inspect, Accessibility, RuntimeMetrics, measureText, escapeHtml, ...THEME_PRESETS });
+// (`RuntimeMetrics`: the page's report and a checkpoint, over whichever runtime the page runs —
+// runtime-metrics-core.ts. Inspect, the Inspector's service, joins when the engine carries it: engine.md)
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ...THEME_PRESETS });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
-// The keyboard's view of the program tree (keys.ts KeysPrograms): which
-// program a node is in, which one has the keyboard, which view polls a key,
-// and when that view is shown. Focus moving may move the keyboard.
 setKeysPrograms({
     programOf: (node) => {
         let n = node;
@@ -77,12 +74,12 @@ setKeysPrograms({
     keyboardProgram: () => Focus.keyboardProgram(),
     viewOf: (node) => {
         for (let n = node; n !== null; n = n.parent)
-            if (n instanceof View)
+            if (isView(n))
                 return n;
         return null;
     },
     shown: (view) => {
-        for (let v = view; v instanceof View; v = v.parent)
+        for (let v = view; v !== null && isView(v); v = v.parent)
             if (!v.visible)
                 return false;
         return true;
@@ -95,7 +92,7 @@ setKeysPrograms({
         return false;
     },
     claimHolds: (owner) => {
-        if (!(owner instanceof View))
+        if (!isView(owner))
             return true;
         const c = contextOf(owner), f = Focus.getFocus();
         return c === null || f === null || insideAcross(f, c);

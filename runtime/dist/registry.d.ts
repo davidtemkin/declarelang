@@ -36,6 +36,10 @@ export declare const STATES: Readonly<Record<string, new () => State>>;
  *  set intersects to decide which classes a production bundle keeps. (Includes
  *  each name maps to its export.) Consumed by the compiler side (declarec), never by the
  *  slimmed runtime, so it stays out of instantiate.ts's import surface. */
+/** The built-in classes only the engine constructs (engine/classes.ts): no class of this module's —
+ *  SimpleLayout, the library's until the runtime took it over. Built-in all the same: a program
+ *  names and constructs them. */
+export declare const ENGINE_ONLY_CLASSES: readonly string[];
 export declare const REGISTRY_NAMES: readonly string[];
 /** One table entry as DATA — its markup name, its table, and the module + export
  *  it comes from. The production slim-registry generator (tools/declarec.mjs)

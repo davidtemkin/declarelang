@@ -36,7 +36,7 @@ extern "C" {
 #define DK_DYNAMIC  2   /* a BODY whose read set is discovered per run        */
 #define DK_VIS      3   /* built-in: a view's visibility facts (kernel_vis_add) */
 #define DK_EXTENT   4   /* built-in: a container's auto-extent on one axis (kernel_extent_add) */
-#define DK_LAYOUT   5   /* built-in: SimpleLayout's flow positions, unaligned and unflexed (kernel_layout_add) */
+#define DK_LAYOUT   5   /* built-in: SimpleLayout's positions, unflexed (kernel_layout_add) */
 #define DK_LAYOUT_NOWRITE 0x80000000u   /* a layout child word: placed in the run, its slot not written */
 
 /* rule flags (image + runtime) */
@@ -191,6 +191,10 @@ int kernel_pending(dk_kernel *k);
 /* Cells whose F64 value changed since the last drain — the applier's list.
  * Fills `out` up to `cap`, returns how many there were (may exceed cap). */
 uint32_t kernel_dirty(dk_kernel *k, uint32_t *out, uint32_t cap);
+/* The drained lists themselves, valid until the next change: a host reads them
+ * where they are (kernel_dirty with cap 0 drains without copying). */
+const uint32_t *kernel_dirty_list(dk_kernel *k);
+const uint32_t *kernel_kdirty_list(dk_kernel *k);
 
 /* Cells at runtime (the runtime's lazily created Cells): a free list keeps
  * ids compact. A freed cell's subscribers are dropped. */
@@ -275,6 +279,12 @@ typedef struct dk_view_layout {
   uint32_t rotateX, rotateY, translateZ;
   uint32_t onScreen, apparentScale, visX, visY, visW, visH, visMode;
   uint32_t ignoreClip;
+  /* A view's EXTENSION — every field above but x, y, width, height, visible and
+   * ignoreClip — is read from the block this slot of its block names (offsets
+   * relative to that block): >= 0 its own, < 0 a shared one at -(v + 1) whose
+   * cells never change, so a rule reading it links nothing there. NONE
+   * (0xFFFFFFFF): no such slot; the extension is the view's own block. */
+  uint32_t xbase;
 } dk_view_layout;
 void kernel_view_layout(dk_kernel *k, const dk_view_layout *layout);
 /* The device pixel ratio lives in a cell the host owns (so a change wakes). */
@@ -299,14 +309,31 @@ int32_t kernel_vis_add(dk_kernel *k, uint32_t view, uint32_t root_view);
 int32_t kernel_extent_add(dk_kernel *k, uint32_t axis, uint32_t target, const uint32_t *words, uint32_t n);
 int kernel_extent_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uint32_t n);
 
-/* STACK LAYOUT (library/simplelayout.declare place(), the unaligned unflexed
- * case): along `axis` (0 = x, 1 = y) each laid child is written at the run's
- * position less its footprint's lead, and a visible child advances the run by
- * its footprint's extent plus the spacing. `words` = [ the arranged view's
- * child-list cell (or NONE), the layout's spacing cell (or NONE), then each
- * laid child's block base — with DK_LAYOUT_NOWRITE when its slot is an
- * author's ]. Writes only; a 3D child declines to the host. Returns the rule id. */
-int32_t kernel_layout_add(dk_kernel *k, uint32_t axis, const uint32_t *words, uint32_t n);
+/* STACK LAYOUT (library/simplelayout.declare place(), with nothing flexing):
+ * along the flow axis each laid child is written at the run's position less
+ * its footprint's lead, and a visible child advances the run by its
+ * footprint's extent plus the spacing.
+ *
+ * `mode` = the flow axis (bit 0: 0 = x, 1 = y) | the cross alignment << 1
+ * (DK_ALIGN_*). With an alignment, each child is also written across the flow:
+ * at the line's start, centered in it, or at its end, less its footprint's
+ * cross lead. The line is the largest visible child's cross extent, and for
+ * center and end at least the view's own cross room (its cross size less its
+ * cross padding: two cells, or NONE when the view is sized by these children).
+ *
+ * `words` = [ the arranged view's child-list cell (or NONE), the layout's
+ * spacing cell (or NONE), then — aligned only — the view's cross size cell
+ * and cross padding cell (each or NONE), then each laid child's block base —
+ * with DK_LAYOUT_NOWRITE when its flow slot is an author's; an aligned child's
+ * cross slot is the layout's whenever its flow slot is ]. Writes only; a 3D
+ * child declines to the host. Returns the rule id. */
+#define DK_ALIGN_NONE   0u
+#define DK_ALIGN_START  1u
+#define DK_ALIGN_CENTER 2u
+#define DK_ALIGN_END    3u
+int32_t kernel_layout_add(dk_kernel *k, uint32_t mode, const uint32_t *words, uint32_t n);
+/* The same rule, its words given again (a child's extension moved: its fields re-linked). */
+int kernel_layout_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uint32_t n);
 int kernel_vis_rewire(dk_kernel *k, uint32_t rule);
 
 /* EXPR code and constants at runtime: append words, get their offset/index.

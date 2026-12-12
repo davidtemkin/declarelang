@@ -1,0 +1,38 @@
+/*
+# A big form — 200 fields bound to one record, and a summary over all of them
+
+The fields are data (a label and a key each); their values are one record. Each
+field shows its value and writes it back; the summary counts the filled ones.
+*/
+
+script {
+    import { FIELDS, blank } from "../../../shared/form.js"
+    function fields(): FieldDef[] { return FIELDS as FieldDef[] }
+    function empty(): object { return blank() }
+    }
+
+schema FieldDef [ key: string, label: string ]
+
+class FieldRow [ width = 100%, height = 30, padding = [0, 8, 0, 8],
+    key: string = { :key ?? "" },
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    Text [ width = 90, text = :label ],
+    TextInput [ width = 220, accessibilityLabel = :label,
+        value = { (app.values.value as Record<string, string>)[classroot.key] ?? "" },
+        commit(v: string) { app.values.set([classroot.key], v) }
+        ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    defs: Dataset [ schema = [ items[]: FieldDef ] ] { { "items": [] } },
+    values: Dataset { { } },
+    onInit() { app.defs.set(["items"], fields()); app.values.set([], empty()) },
+    filled: number = { Object.values(app.values.value as Record<string, string>).filter((v) => v != "").length },
+    layout: SimpleLayout [ axis = y ],
+    Text [ padding = 8, text = { app.filled + " of 200 filled" } ],
+    list: View [ width = 100%, datapath = { app.defs.value },
+        layout: SimpleLayout [ axis = y ],
+        FieldRow [ datapath = :items[] ]
+        ]
+    ]

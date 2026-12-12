@@ -1,0 +1,1199 @@
+import { allowedRef } from "../backend.js";
+import { EditBox } from "../editable-dom.js";
+import { replay, rasterPad, RASTER_MAX_DIM } from "../draw.js";
+import { colorToCss, gradientCss, strokeUniform } from "../value.js";
+import { sideShadows } from "../stroke-sides.js";
+import { fontString, fontMetrics, effectiveFamily, cssWeight, transformText } from "../measure.js";
+import { renderClamped } from "../text-clamp.js";
+import { onFontsLoaded } from "../face-table.js";
+import { DomBackend, bare, revealElement } from "../dom-backend.js";
+import { cssMatrix, isIdentity } from "../affine.js";
+import { TRANSFORMS, TX } from "../page-scroll.js";
+import { sayOnce } from "./say.js";
+import { profileHook } from "../reactive.js";
+import { objectOf } from "./objects.js";
+const A11Y = typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__;
+/** A development build: its checks of what the engine does not carry yet run. */
+const DEV = typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__;
+const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.in{pointer-events:var(--pe,auto)}.dk.t{white-space:pre}.dk:focus{outline:none}";
+let sheet = null;
+function rules() {
+    if (sheet === null) {
+        const sh = document.createElement("style");
+        sh.textContent = SHEET;
+        document.head.appendChild(sh);
+        sheet = sh.sheet;
+    }
+    return sheet;
+}
+/** Each drawn view's canvas and the list it shows. */
+/** Each drawing's canvas and list; `owed`: hidden, it holds no pixels (main's hidden-raster skip:
+ *  a zero-sized canvas holds no backing store) and paints when it is shown again. */
+const DRAWN = new Map();
+/** A clipped drawing rasters only its box: the box resized, it paints again at the new one. */
+function reclip(h, e) {
+    const d = DRAWN.get(h);
+    if (d !== undefined && e.style.overflow === "clip")
+        paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
+}
+/** Paint `h`'s drawing — or, its element hidden, owe it: the canvas let go of its pixels. */
+function paintOrOwe(h, e, d, seen) {
+    if (e.style.display === "none") {
+        d.canvas.width = 0;
+        d.canvas.height = 0;
+        d.owed = true;
+        return;
+    }
+    d.owed = false;
+    paint(e, d.canvas, d.list, seen, h);
+}
+/** Paint `list` into `c`: its box the drawing's bounds and their bleed (blur and shadow paint past
+ *  the shapes), held to the view's box where the view clips or the ink is too far out to raster;
+ *  grown to whole raster pixels so a mark lands on the same pixel whatever the box; at the device's
+ *  pixel ratio. */
+function paint(e, c, list, seen = 1, h = -1) {
+    const b0 = list.bounds, pad = rasterPad(list);
+    const ink = pad === 0 ? b0 : { x: b0.x - pad, y: b0.y - pad, w: b0.w + 2 * pad, h: b0.h + 2 * pad };
+    // (at the device's pixel ratio, times the scale the drawing is seen at: setRasterScale)
+    const k = (window.devicePixelRatio || 1) * seen;
+    const fw = parseFloat(e.style.width) || 0, fh = parseFloat(e.style.height) || 0;
+    const tooFar = ink.w * k > RASTER_MAX_DIM || ink.h * k > RASTER_MAX_DIM;
+    const bp = e.style.overflow === "clip" || tooFar ? toBox(ink, fw, fh) : ink;
+    const x0 = Math.floor(bp.x - 1 / k), y0 = Math.floor(bp.y - 1 / k);
+    const w = Math.max(1, Math.ceil((bp.x + bp.w - x0) * k + 1 - 1e-6)), hh = Math.max(1, Math.ceil((bp.y + bp.h - y0) * k + 1 - 1e-6));
+    const ctx = c.getContext("2d");
+    if (c.width !== w || c.height !== hh || typeof ctx.reset !== "function") {
+        c.width = w;
+        c.height = hh;
+    }
+    else
+        ctx.reset();
+    c.style.left = x0 + "px";
+    c.style.top = y0 + "px";
+    c.style.width = w / k + "px";
+    c.style.height = hh / k + "px";
+    ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+    // (while a profile records: the drawing's raster, whose and its script's share — main's DomSurface)
+    const p = profileHook;
+    if (p === null) {
+        replay(ctx, list);
+        return;
+    }
+    const t0 = performance.now();
+    replay(ctx, list);
+    p.rastered(h >= 0 ? objectOf(h) : undefined, list, w, hh, performance.now() - t0, [k, 0, 0, k, -x0 * k, -y0 * k]);
+}
+/** The part of `r` inside the box 0…w × 0…h, a unit of margin kept for an edge's antialiasing. */
+function toBox(r, w, h) {
+    const x = Math.max(r.x, -1), y = Math.max(r.y, -1);
+    return { x, y, w: Math.max(0, Math.min(r.x + r.w, w + 1) - x), h: Math.max(0, Math.min(r.y + r.h, h + 1) - y) };
+}
+/** The scale each drawing is seen at (engine/drawing.ts), when not 1. */
+const SEEN_SCALE = new Map();
+/** Where each traveling view's element lives when at home (its parent's element). */
+const HOME = new Map();
+/** Each bare element painting in another view's frame, by that host: one inserted after it set out
+ *  (an element made on its first showing travels before its parent takes it in) stays with its host,
+ *  its parent noted as its home. */
+const AWAY = new Map();
+/** Each text field's box, by its view's handle. */
+const EDIT = new Map();
+/** A view is being moved: a blur it causes is not the person leaving the field. */
+let MOVING = false;
+/** Move `e` (by `move`) without losing a focused field inside it. */
+function keepingFocus(e, move) {
+    const active = e.ownerDocument.activeElement;
+    const held = active !== null && active !== e.ownerDocument.body && e.contains(active) ? active : null;
+    if (held === null) {
+        move();
+        return;
+    }
+    MOVING = true;
+    try {
+        move();
+    }
+    finally {
+        MOVING = false;
+    }
+    if (e.ownerDocument.activeElement !== held)
+        held.focus({ preventScroll: true });
+}
+/** The calls a bare element answers itself; any other promotes it (but see QUIET). */
+const BARE = new Set(["insideClip", "setTransform", "setBoxClip", "setX", "setY", "setWidth", "setHeight", "setFill", "setCornerRadius", "setStroke", "setShadow", "setVisible",
+    "setOpacity", "setCursor", "setPointerEvents", "setText", "setTextStyle", "setInput", "setSemantics", "setRowCount", "setRowIndex",
+    "setFaded", "setPadding"]);
+/** Calls that ask, or that a bare element has nothing for: answered without promoting it. */
+const QUIET = { carvedHit: false, revealRichAnchor: false, hasNativeLink: false, isTraveling: false, scrollbarHeld: false, userScrollByTouch: false,
+    richMetrics: null, refreshVisibility: undefined, reassertScroll: undefined, setRasterScale: undefined, setContentExtent: undefined };
+/** A value that asks for nothing (a setter given it on a bare element is a no-op). */
+const off = (v) => v === null || v === undefined || v === false || v === "" || v === "normal" || v === "none";
+function strokeCss(v) {
+    const st = (v ?? null);
+    const uni = strokeUniform(st);
+    if (uni === undefined)
+        return sideShadows(st).join(", ");
+    return uni === null ? "" : `inset 0 0 0 ${uni.width}px ${colorToCss(uni.color)}`;
+}
+function shadowCss(v) {
+    const x = (v ?? null);
+    return x === null ? "" : `${x.dx}px ${x.dy}px ${x.blur}px ${colorToCss(x.color)}`;
+}
+/** TEXT STYLES AS CLASSES: each distinct style a bare run is given becomes one rule of the shared
+ *  sheet, made the first time it is seen (a list's rows share theirs). A style a class cannot
+ *  carry (a gradient or a stroke on the glyphs, a shadow, capitalized words, a line clamp, a
+ *  selectable run) is a surface's. */
+const STYLE_CLASS = new Map();
+const STYLE_OF = new WeakMap();
+/** a style's class by its fields, before its CSS is written out (most new records repeat one) */
+const BY_FIELDS = new Map();
+function styleClass(x) {
+    const memo = STYLE_OF.get(x);
+    if (memo !== undefined)
+        return memo;
+    const tf = x.textFill;
+    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || x.textTransform === "capitalize"
+        || (x.maxLines ?? 0) > 0 || x.selectable === true) {
+        STYLE_OF.set(x, null);
+        return null;
+    }
+    const k = `${x.fontFamily}|${x.fontSize}|${x.fontWeight}|${x.italic}|${x.letterSpacing}|${x.color}|${tf}|${x.align}|${x.wrap}|${x.textTransform}|${x.smallCaps}|${x.underline}|${x.strike}|${x.padTop},${x.padRight},${x.padBottom},${x.padLeft}|${x.lineHeight}|${x.face}|${x.numeralStyle}|${x.numeralWidth}|${x.slashedZero}`;
+    const known = BY_FIELDS.get(k);
+    if (known !== undefined) {
+        STYLE_OF.set(x, known);
+        return known;
+    }
+    const cls = styleClassOf(x);
+    BY_FIELDS.set(k, cls);
+    return cls;
+}
+function styleClassOf(x) {
+    const tf = x.textFill;
+    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || x.textTransform === "capitalize"
+        || (x.maxLines ?? 0) > 0 || x.selectable === true) {
+        STYLE_OF.set(x, null);
+        return null;
+    }
+    const decl = declOf(x);
+    let cls = STYLE_CLASS.get(decl);
+    if (cls === undefined) {
+        cls = "dks" + STYLE_CLASS.size;
+        STYLE_CLASS.set(decl, cls);
+        const sh = rules();
+        sh.insertRule(`.dk.${cls}{${decl}}`, sh.cssRules.length);
+        CLASSED.push({ cls, x, decl });
+    }
+    STYLE_OF.set(x, cls);
+    return cls;
+}
+/** Each class made, with the style it was made from: its line height is the font's own when the
+ *  style names none, so a face that lands after the class was made rewrites its rule in place */
+const CLASSED = [];
+onFontsLoaded(() => {
+    // (after the measurer has heard the face: the listeners are called before its generation moves)
+    queueMicrotask(() => {
+        if (CLASSED.length === 0)
+            return;
+        const sh = rules();
+        for (const c of CLASSED) {
+            const decl = declOf(c.x);
+            if (decl === c.decl)
+                continue;
+            const sel = `.dk.${c.cls}`;
+            for (let i = 0; i < sh.cssRules.length; i++) {
+                const r = sh.cssRules[i];
+                if (r.selectorText === sel) {
+                    sh.deleteRule(i);
+                    sh.insertRule(`${sel}{${decl}}`, i);
+                    break;
+                }
+            }
+            STYLE_CLASS.delete(c.decl);
+            STYLE_CLASS.set(decl, c.cls);
+            c.decl = decl;
+        }
+    });
+});
+function declOf(x) {
+    const tf = x.textFill;
+    const font = fontString(x);
+    const m = fontMetrics(font);
+    const adv = x.lineHeight != null && x.lineHeight > 0 ? Math.round(x.fontSize * x.lineHeight) : m.ascent + m.descent;
+    const pt = x.padTop ?? 0, pr = x.padRight ?? 0, pb = x.padBottom ?? 0, pl = x.padLeft ?? 0;
+    const deco = ((x.underline ? "underline " : "") + (x.strike ? "line-through" : "")).trim();
+    const decl = `font:${font};line-height:${adv}px;color:${colorToCss(typeof tf === "number" ? tf : x.color)};`
+        + (x.letterSpacing !== 0 ? `letter-spacing:${x.letterSpacing}px;` : "")
+        // (left said too: an element's own default is its start, which in a right-to-left run is right)
+        + (x.align === "right" || x.align === "center" || x.align === "left" ? `text-align:${x.align};` : "")
+        + (x.wrap === true ? "white-space:pre-wrap;" : "")
+        + (x.textTransform === "uppercase" || x.textTransform === "lowercase" ? `text-transform:${x.textTransform};` : "")
+        + (x.smallCaps ? "font-variant:small-caps;" : "") + (deco !== "" ? `text-decoration:${deco};` : "")
+        + (pt || pr || pb || pl ? `padding:${pt}px ${pr}px ${pb}px ${pl}px;` : "")
+        + "user-select:none;-webkit-user-select:none;";
+    return decl;
+}
+/** The longest increasing subsequence of `a`, as a set of its values. */
+function increasingRun(a) {
+    const tails = [], prevIx = new Array(a.length), tailIx = [];
+    for (let i = 0; i < a.length; i++) {
+        let lo = 0, hi = tails.length;
+        while (lo < hi) {
+            const m = (lo + hi) >> 1;
+            if (tails[m] < a[i])
+                lo = m + 1;
+            else
+                hi = m;
+        }
+        tails[lo] = a[i];
+        tailIx[lo] = i;
+        prevIx[i] = lo > 0 ? tailIx[lo - 1] : -1;
+    }
+    const out = new Set();
+    for (let i = tailIx[tails.length - 1] ?? -1; i >= 0; i = prevIx[i])
+        out.add(a[i]);
+    return out;
+}
+function inlineStyle(e, st, run) {
+    const s = e.style;
+    s.paddingLeft = (st.padLeft ?? 0) + "px";
+    s.paddingTop = (st.padTop ?? 0) + "px";
+    s.paddingRight = (st.padRight ?? 0) + "px";
+    s.fontFamily = effectiveFamily(st);
+    s.fontSize = st.fontSize + "px";
+    s.fontWeight = cssWeight(st.fontWeight);
+    s.fontStyle = st.italic ? "italic" : "normal";
+    s.letterSpacing = st.letterSpacing === 0 ? "normal" : st.letterSpacing + "px";
+    const tf = st.textFill;
+    if (tf != null && typeof tf !== "number") {
+        s.backgroundImage = gradientCss(tf);
+        s.webkitBackgroundClip = "text";
+        s.backgroundClip = "text";
+        s.webkitTextFillColor = "transparent";
+        s.color = "transparent";
+    }
+    else {
+        s.backgroundImage = "";
+        s.backgroundClip = "";
+        s.webkitTextFillColor = "";
+        s.color = colorToCss(typeof tf === "number" ? tf : st.color);
+    }
+    const sh = st.shadow ?? null;
+    s.textShadow = sh === null ? "" : `${sh.dx}px ${sh.dy}px ${sh.blur}px ${colorToCss(sh.color)}`;
+    const ol = st.textStroke;
+    s.webkitTextStroke = ol != null ? `${ol.width}px ${colorToCss(ol.color)}` : "";
+    s.paintOrder = ol != null ? "stroke fill" : "";
+    // capitalize is applied to the text (Chrome decides a word's start across elements); upper and lower are CSS
+    run.cap = st.textTransform === "capitalize";
+    s.textTransform = run.cap ? "none" : st.textTransform ?? "none";
+    s.fontVariant = st.smallCaps ? "small-caps" : "normal";
+    s.textDecoration = ((st.underline ? "underline " : "") + (st.strike ? "line-through" : "")).trim() || "none";
+    s.whiteSpace = st.wrap ? "pre-wrap" : "pre";
+    s.textAlign = st.align ?? "left";
+    const m = fontMetrics(fontString(st));
+    s.lineHeight = (st.lineHeight != null && st.lineHeight > 0 ? Math.round(st.fontSize * st.lineHeight) : m.ascent + m.descent) + "px";
+    const sel = st.selectable === true;
+    s.userSelect = sel ? "text" : "none";
+    s.webkitUserSelect = sel ? "text" : "none";
+    s.pointerEvents = sel ? "auto" : "";
+    const clamp = st.maxLines != null && st.maxLines > 0 ? st.maxLines : 0;
+    run.rule = clamp > 0 ? { max: clamp, wrap: st.wrap === true, font: fontString(st), letterSpacing: st.letterSpacing, transform: st.textTransform } : null;
+    s.overflow = clamp > 0 ? "hidden" : "";
+    showInline(e, run);
+}
+/** An inline run's text as shown: clamped to its rule where it has one, capitalized where it asks. */
+function showInline(e, run) {
+    const text = run.cap ? transformText(run.raw, "capitalize") : run.raw;
+    if (run.rule !== null)
+        renderClamped(e, text, run.rule, (parseFloat(e.style.width) || 0) - (parseFloat(e.style.paddingLeft) || 0) - (parseFloat(e.style.paddingRight) || 0));
+    else if (e.textContent !== text)
+        e.textContent = text;
+}
+/** The page's DOM renderer: one, whatever boots on the page (an app, its Inspector, a tenant). */
+let THE = null;
+export function domRenderer() { return THE ??= makeDomRenderer(); }
+function makeDomRenderer() {
+    const B = new DomBackend();
+    let listening = false;
+    /** each view's element, bare or its surface's; the surfaces of the promoted */
+    const el = [];
+    const OBJ = [];
+    /** surfaces of the host's own (below zero): always real ones */
+    const OWN = new Map();
+    const get = (h) => (h >= 0 ? el[h] : OWN.get(h)?.element);
+    const objOf = (h) => (h >= 0 ? OBJ[h] : OWN.get(h));
+    /** a bare run's text node */
+    const textNode = [];
+    /** the runs styled on their own element (inlineStyle), with their whole text */
+    const INLINE = new Map();
+    /** a bare box's two box-shadow halves (its stroke's rings, its drop shadow) */
+    const halves = new Map();
+    /** what a bare element is to assistive technology, as last written */
+    const SEM = new Map();
+    /** the bare views faded out (opacity 0), told to assistive technology */
+    const FADED = new Set();
+    const LINK_EL = new Map();
+    /** the opacity each bare view last wrote; those given a layer for a change */
+    const OPAC = new Map();
+    const LAYERED = new Set();
+    /** Views being shown for the first time (made, not yet inserted): what they are written then is
+     *  their first look, not a change. */
+    const FRESH = new Set();
+    /** templates whose views are made as surfaces (one of them needed one while it was first written) */
+    const OBJECTS = new WeakSet();
+    /** the view being made now, and its template: a promotion while it is first written marks the template */
+    let making = -1, makingKey = null;
+    /** each template's recipe: its first view's element as its values left it, and its box's halves */
+    const RECIPES = new WeakMap();
+    /** The same value, as the browser holds it: a length it serializes to six digits ("3.73828px"
+     *  for 3.73828125) is the length written. */
+    const samePx = (had, v) => had === v || (had.endsWith("px") && v.endsWith("px") && Math.abs(parseFloat(had) - parseFloat(v)) < 1e-4);
+    /** A view's element cloned from its template's recipe and not written since: its style is the
+     *  recipe's, read from the recipe (once per template), so a value it already has is not written.
+     *  Its own `style` is never touched until one is: in Chrome merely reading an element's `style`
+     *  gives it its own copy of its inline style (browser memory, per element). */
+    const CLONED = [];
+    const recipeVal = (rc, prop) => (rc.vals[prop] ??= rc.e.style[prop]);
+    /** The inline values `setStyle` last wrote on an element, by property: what the element holds, read
+     *  without asking it — in Chrome reading an inline style serializes it, and a scrub that moves every
+     *  tile each frame paid more for the reads than for the writes. (Only `setStyle`'s properties write
+     *  these, and nothing else writes them on a view's element; `isolation`, written directly too, is
+     *  not remembered.) */
+    const WROTE = new WeakMap();
+    /** `e`'s inline `prop` as it stands (a fresh clone's: its recipe's). */
+    const styleOf = (h, e, prop) => {
+        const w = WROTE.get(e)?.[prop];
+        if (w !== undefined)
+            return w;
+        const rc = CLONED[h];
+        return rc !== undefined ? recipeVal(rc, prop) : e.style[prop];
+    };
+    /** Set `e`'s inline `prop` to `v`, unless it holds it already. (A clone's first place is its
+     *  placing, not a move from its recipe's: setX/setY note a move only for an element of its own.) */
+    const setStyle = (h, e, prop, v) => {
+        let w = WROTE.get(e);
+        // (a value it wrote is the string it wrote: the same number spells the same length)
+        const had = w?.[prop];
+        if (had !== undefined ? had === v : samePx(styleOf(h, e, prop), v))
+            return;
+        CLONED[h] = undefined;
+        e.style[prop] = v;
+        if (prop !== "isolation") {
+            if (w === undefined)
+                WROTE.set(e, (w = {}));
+            w[prop] = v;
+        }
+    };
+    const lazy = (x) => { const k = x.$dk; return k === undefined ? null : R.resolveInput?.(k) ?? null; };
+    /** A call this renderer does not carry yet: said once per kind (development builds); the view
+     *  stays a bare element. */
+    const notCarried = (what) => {
+        if (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || !__DECLARE_DEV_SWITCHES__)
+            return;
+        sayOnce("dom:" + what, `[Declare engine] the DOM renderer does not carry ${what} yet (engine.md)`, true);
+    };
+    /** A view as the DOM backend's full surface, made in its bare element's place — the root's, for the
+     *  page's wiring (until that leaves dom-backend.ts), and any view a call it cannot answer bare
+     *  reaches (a path clip): its children move over, and the host writes it whole */
+    function rootSurface(h) {
+        const was = el[h];
+        if (h === making && makingKey !== null)
+            OBJECTS.add(makingKey);
+        const s = B.createSurface(), e = s.element;
+        e.$dk = h;
+        OBJ[h] = s;
+        el[h] = e;
+        for (let c = was.firstElementChild; c !== null;) {
+            const next = c.nextElementSibling;
+            if (c.$dk !== undefined)
+                s.insertChild(shim(c), null);
+            c = next;
+        }
+        if (was.parentNode !== null)
+            was.parentNode.replaceChild(e, was);
+        textNode[h] = undefined;
+        halves.delete(h);
+        const sem = SEM.get(h);
+        if (sem !== undefined) {
+            SEM.delete(h);
+            s.setSemantics?.(sem.attrs);
+        }
+        if (was.classList.contains("in")) {
+            const got = bare.resolve(was);
+            bare.input(was, null);
+            if (got !== null)
+                s.setInput(got.sink, got.wants);
+        }
+        R.rewrite?.(h);
+        return s;
+    }
+    /** what a surface's insertChild takes of a child: its element */
+    const shim = (e) => ({ element: e, ignoresClip: false });
+    const surf = (h) => { const s = objOf(h); if (s !== undefined)
+        return s; const e = get(h); return e === undefined ? undefined : shim(e); };
+    const rowAttr = (h, attr, n) => {
+        const e = el[h];
+        if (e === undefined)
+            return;
+        if (n !== null && !["grid", "treegrid", "table", "row"].includes(e.getAttribute("role") ?? ""))
+            return;
+        if (n === null)
+            e.removeAttribute(attr);
+        else
+            e.setAttribute(attr, String(n));
+    };
+    const faded = (h, on) => {
+        const e = el[h];
+        if (e === undefined)
+            return;
+        if (on)
+            e.setAttribute("aria-hidden", "true");
+        else if (SEM.get(h)?.attrs["aria-hidden"] !== "true")
+            e.removeAttribute("aria-hidden");
+    };
+    const boxShadow = (h, e, half, css) => {
+        const x = halves.get(h) ?? { stroke: "", shadow: "" };
+        x[half] = css;
+        halves.set(h, x);
+        e.style.boxShadow = x.shadow !== "" && x.stroke !== "" ? x.shadow + ", " + x.stroke : x.shadow + x.stroke;
+    };
+    const R = {
+        richBlocks: true,
+        annotates: undefined, // (the runtime's own accessibility rule: carried with the semantics step)
+        platformFocus: undefined, platformPress: undefined, resolveInput: undefined, rewrite: undefined,
+        make(h) {
+            FRESH.add(h);
+            if (h < 0) {
+                OWN.set(h, B.createSurface());
+                return;
+            }
+            rules();
+            const e = document.createElement("div");
+            e.className = "dk";
+            e.$dk = h;
+            el[h] = e;
+            OBJ[h] = undefined;
+        },
+        makeSurface(h) {
+            FRESH.add(h);
+            rules();
+            const s = B.createSurface(), e = s.element;
+            e.$dk = h;
+            el[h] = e;
+            OBJ[h] = s;
+        },
+        has: (h) => get(h) !== undefined,
+        keepRecipe(h, key) {
+            if (RECIPES.has(key))
+                return true;
+            const e = el[h];
+            if (e === undefined || h < 0 || OBJ[h] !== undefined)
+                return false;
+            const x = halves.get(h);
+            RECIPES.set(key, { e: e.cloneNode(false), stroke: x?.stroke ?? "", shadow: x?.shadow ?? "", vals: {} });
+            return true;
+        },
+        makeFrom(h, key) {
+            FRESH.add(h);
+            if (h < 0)
+                return false;
+            making = h;
+            makingKey = key;
+            // a template whose views need a surface: made as one from the start, not promoted
+            if (OBJECTS.has(key)) {
+                const s = B.createSurface();
+                s.element.$dk = h;
+                el[h] = s.element;
+                OBJ[h] = s;
+                return false;
+            }
+            const rc = RECIPES.get(key);
+            if (rc === undefined)
+                return false;
+            const e = rc.e.cloneNode(false);
+            e.$dk = h;
+            el[h] = e;
+            OBJ[h] = undefined;
+            if (rc.stroke !== "" || rc.shadow !== "")
+                halves.set(h, { stroke: rc.stroke, shadow: rc.shadow });
+            CLONED[h] = rc;
+            return true;
+        },
+        insert(p, h, before) {
+            FRESH.delete(h);
+            const away = AWAY.get(h), te = away === undefined ? undefined : get(away), ae = away === undefined ? undefined : get(h);
+            if (te !== undefined && ae !== undefined) {
+                const home = get(p);
+                if (home !== undefined)
+                    HOME.set(h, home);
+                if (ae.parentElement !== te)
+                    keepingFocus(ae, () => te.appendChild(ae));
+                return;
+            }
+            const ps = objOf(p);
+            if (ps !== undefined) {
+                const c = surf(h);
+                if (c !== undefined)
+                    ps.insertChild(c, before === null ? null : surf(before) ?? null);
+                return;
+            }
+            const pe = get(p), e = get(h);
+            if (pe === undefined || e === undefined)
+                return;
+            // a clipped bare box with a child exempt from its clip (or the clip box that partition
+            // made): a surface's, which knows where each child goes
+            if (DEV && styleOf(p, pe, "overflow") === "clip" && (e.dataset.declareIgnoreclip !== undefined || pe.querySelector(":scope > [data-declare-clipbox]") !== null))
+                notCarried("a child exempt from its parent's clip (ignoreClip)");
+            const b = before === null ? null : get(before) ?? null;
+            if (e.parentNode === pe && (b === null ? pe.lastChild === e : e.nextSibling === b))
+                return;
+            keepingFocus(e, () => pe.insertBefore(e, b !== null && b.parentNode === pe ? b : null));
+        },
+        order(p, ks) {
+            // the children already in order stay (the longest increasing run); only the rest move. A
+            // surface's children may stand in its clip box or a pinned child's frame: they are moved
+            // by its own insertChild, which knows where
+            const pe = get(p);
+            if (pe === undefined)
+                return;
+            const ps = objOf(p);
+            const at = new Map();
+            let box = pe;
+            for (let i = 0; i < ks.length; i++) {
+                const e = get(ks[i]);
+                if (e === undefined || e.parentElement === null)
+                    continue;
+                if (ps === undefined && e.parentNode !== pe)
+                    continue;
+                if (ps !== undefined && at.size === 0)
+                    box = e.parentElement;
+                if (e.parentElement === box)
+                    at.set(e, i);
+            }
+            const cur = [];
+            for (let c = box.firstElementChild; c !== null; c = c.nextElementSibling) {
+                const i = at.get(c);
+                if (i !== undefined)
+                    cur.push(i);
+            }
+            const keep = increasingRun(cur);
+            let anchor = null;
+            for (let i = ks.length - 1; i >= 0; i--) {
+                const e = get(ks[i]);
+                if (e === undefined || !at.has(e))
+                    continue;
+                if (!keep.has(i)) {
+                    if (ps !== undefined)
+                        ps.insertChild(surf(ks[i]), anchor === null ? null : surf(anchor) ?? null);
+                    else {
+                        const a = anchor === null ? null : get(anchor) ?? null;
+                        keepingFocus(e, () => pe.insertBefore(e, a));
+                    }
+                }
+                anchor = ks[i];
+            }
+        },
+        drop(h) {
+            if (h < 0) {
+                OWN.get(h)?.destroy();
+                OWN.delete(h);
+                return;
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            const s = OBJ[h];
+            LINK_EL.delete(h);
+            if (s !== undefined)
+                s.destroy();
+            else {
+                e.remove();
+                if (TRANSFORMS.delete(e))
+                    TX.live--;
+            }
+            el[h] = undefined;
+            OBJ[h] = undefined;
+            textNode[h] = undefined;
+            INLINE.delete(h);
+            halves.delete(h);
+            SEM.delete(h);
+            FADED.delete(h);
+            OPAC.delete(h);
+            LAYERED.delete(h);
+            FRESH.delete(h);
+            CLONED[h] = undefined;
+            EDIT.delete(h);
+            DRAWN.delete(h);
+            SEEN_SCALE.delete(h);
+            HOME.delete(h);
+            AWAY.delete(h);
+        },
+        attachRoot(host, h) {
+            if (get(h) === undefined)
+                return;
+            const s = OBJ[h] ?? rootSurface(h);
+            B.attachRoot(host, s);
+            if (!A11Y || listening)
+                return;
+            listening = true;
+            // for the views annotated by the runtime's own rule: a focus a screen reader or the browser
+            // moves goes back to the focus service, and a press it makes (a click with no pointer
+            // behind it) is the view's
+            document.addEventListener("focusin", (ev) => {
+                const k = ev.target?.$dk;
+                if (k !== undefined)
+                    R.platformFocus?.(k);
+            }, true);
+            document.addEventListener("click", (ev) => {
+                if (ev.detail !== 0)
+                    return;
+                for (let x = ev.target; x !== null; x = x.parentElement) {
+                    const k = x.$dk;
+                    if (k === undefined)
+                        continue;
+                    const did = R.platformPress?.(k) ?? null;
+                    if (did === null)
+                        continue;
+                    if (did)
+                        ev.preventDefault();
+                    return;
+                }
+            }, true);
+        },
+        /** an island's box: its interior owns its hits, it clips its tenant, and it names it (the
+         *  page's tools find a program's islands by its slot and its __childApp) */
+        setTenant(h, key, app) {
+            if (el[h] === undefined)
+                return;
+            const s = objOf(h);
+            if (s === undefined) {
+                notCarried("islands");
+                return;
+            }
+            const box = s.element;
+            box.__childApp = app;
+            if (key === "") {
+                delete box.dataset.declareSlot;
+                return;
+            }
+            box.dataset.declareSlot = key;
+            // the island is a viewport: a tenant that does not fit (a fixed-size app) pans in it
+            box.style.overflow = "auto";
+            box.style.pointerEvents = "var(--pe,auto)";
+        },
+        elementOf: (h) => get(h) ?? null,
+        /** `h` paints in `host`'s frame (its element there: the host's content coordinates, carried by
+         *  the platform's own scroll, lifted over the host's own children — the host isolates, so the
+         *  lift stays inside it), or at home again (-1) */
+        travelWith(h, host) {
+            const s = objOf(h);
+            // (a surface guest — a drawn focus ring — goes to its host's element whether the host keeps a
+            // surface or is a bare element: a surface's travel reads only the host's element)
+            if (s !== undefined) {
+                const hostEl = host < 0 ? null : surf(host)?.element ?? get(host) ?? null;
+                return s.travelWith?.(hostEl === null ? null : { element: hostEl });
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            if (host < 0)
+                AWAY.delete(h);
+            else
+                AWAY.set(h, host);
+            if (host < 0) {
+                const home = HOME.get(h);
+                if (home !== undefined) {
+                    if (e.parentElement !== home)
+                        keepingFocus(e, () => home.appendChild(e));
+                    HOME.delete(h);
+                    e.style.zIndex = "";
+                }
+                return;
+            }
+            const target = get(host);
+            if (target === undefined || e.parentElement === target)
+                return;
+            if (!HOME.has(h) && e.parentElement !== null)
+                HOME.set(h, e.parentElement);
+            keepingFocus(e, () => target.appendChild(e));
+            target.style.isolation = "isolate";
+            e.style.zIndex = "1";
+        },
+        /** bring `h` into view in whatever scrolls around it (the platform's own scrollers) */
+        scrollIntoView(h, align, smooth, inset) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.scrollIntoView(align, smooth, inset);
+            const e = el[h];
+            if (e !== undefined)
+                revealElement(e, align, smooth, inset);
+        },
+        // ── a drawing (engine/drawing.ts): a canvas behind the view's children ──────────────────
+        /** the scale the drawing is seen at: painted again at that density */
+        setRasterScale(h, k) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setRasterScale?.(k);
+            if (k === 1)
+                SEEN_SCALE.delete(h);
+            else
+                SEEN_SCALE.set(h, k);
+            const d = DRAWN.get(h), e = el[h];
+            if (d !== undefined && e !== undefined)
+                paintOrOwe(h, e, d, k);
+        },
+        setDrawing(h, list) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setDrawing(list);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            let c = DRAWN.get(h)?.canvas ?? null;
+            if (list === null || list.bounds === null) {
+                c?.remove();
+                DRAWN.delete(h);
+                return;
+            }
+            if (c === null) {
+                c = document.createElement("canvas");
+                c.width = 0;
+                c.height = 0; // (a fresh canvas holds 300×150 of backing store before it draws)
+                c.style.position = "absolute";
+                c.style.pointerEvents = "none"; // its hits are its view's box
+                c.setAttribute("aria-hidden", "true");
+                e.insertBefore(c, e.firstChild); // behind the view's children
+            }
+            const d = { canvas: c, list };
+            DRAWN.set(h, d);
+            paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
+        },
+        // ── a text field (NativeText's): its native element, kept to its spec (editable-dom.ts) ──
+        setEditable(h, spec) {
+            const e = get(h);
+            if (e === undefined)
+                return;
+            let box = EDIT.get(h);
+            if (box === undefined) {
+                if (spec === null)
+                    return;
+                EDIT.set(h, (box = new EditBox(e, () => MOVING, () => e.dataset.declarePe === "none")));
+            }
+            box.set(spec, e.$fill ?? null);
+        },
+        applyEditableText(h, text) { EDIT.get(h)?.text(text); },
+        setSelection(h, start, end) { EDIT.get(h)?.select(start, end); },
+        activateEditable(h, on) { EDIT.get(h)?.activate(on); },
+        objectOf: (h) => objOf(h) ?? null,
+        // ── a bare element's own calls (each a surface's where the view has one) ──────────────────
+        // (a move: a box that moves every frame gets a layer while it moves, as a surface's does)
+        setX(h, v) { const s = objOf(h); if (s !== undefined)
+            return s.setX(v); const e = el[h]; if (e === undefined)
+            return; const px = v + "px"; const was = styleOf(h, e, "left"); if (samePx(was, px))
+            return; if (was !== "" && CLONED[h] === undefined)
+            bare.moved(e); setStyle(h, e, "left", px); },
+        setY(h, v) { const s = objOf(h); if (s !== undefined)
+            return s.setY(v); const e = el[h]; if (e === undefined)
+            return; const px = v + "px"; const was = styleOf(h, e, "top"); if (samePx(was, px))
+            return; if (was !== "" && CLONED[h] === undefined)
+            bare.moved(e); setStyle(h, e, "top", px); },
+        setWidth(h, v) { const s = objOf(h); if (s !== undefined)
+            return s.setWidth(v); const e = el[h]; if (e !== undefined) {
+            const run = INLINE.get(h);
+            if (run !== undefined && run.rule !== null)
+                queueMicrotask(() => { if (el[h] === e)
+                    showInline(e, run); });
+        } if (e !== undefined) {
+            setStyle(h, e, "width", v + "px");
+            reclip(h, e);
+        } },
+        setHeight(h, v) { const s = objOf(h); if (s !== undefined)
+            return s.setHeight(v); const e = el[h]; if (e !== undefined) {
+            setStyle(h, e, "height", v + "px");
+            reclip(h, e);
+        } },
+        setFill(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setFill(v);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            // (a field's own chrome follows the fill: the element keeps it for a field made later)
+            if (v !== null || e.$fill !== undefined)
+                e.$fill = v;
+            EDIT.get(h)?.fill(v);
+            setStyle(h, e, "background", typeof v === "number" ? colorToCss(v) : v !== null && typeof v === "object" ? gradientCss(v) : "");
+        },
+        setCornerRadius(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setCornerRadius(v);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            setStyle(h, e, "borderRadius", typeof v === "number" ? (v > 0 ? v + "px" : "") : Array.isArray(v) && v.some((x) => x > 0) ? v.map((x) => Math.max(0, x) + "px").join(" ") : "");
+        },
+        setStroke(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setStroke(v);
+            const e = el[h];
+            if (e !== undefined)
+                boxShadow(h, e, "stroke", strokeCss(v));
+        },
+        setShadow(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setShadow(v);
+            const e = el[h];
+            if (e !== undefined)
+                boxShadow(h, e, "shadow", shadowCss(v));
+        },
+        setVisible(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setVisible(v);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            setStyle(h, e, "display", v ? "" : "none");
+            if (v)
+                bare.shown(e);
+            // (a hidden drawing lets go of its pixels; shown, it pays them back)
+            const d = DRAWN.get(h);
+            if (d !== undefined && (!v || d.owed === true))
+                paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
+        },
+        setOpacity(h, v) {
+            const s = objOf(h);
+            if (s !== undefined) {
+                // (a surface shown with its opacity never written is at 1: what it compares a change with)
+                const st = s.element.style;
+                if (st.opacity === "" && !FRESH.has(h))
+                    st.opacity = "1";
+                return s.setOpacity(v);
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            // an opacity that changes (a fade, a scrim) gets its own layer, as DomSurface.setOpacity
+            // gives one: a change from what this view last wrote, not from its recipe's
+            // (a view shown with its opacity never written is at 1 — main's views write theirs at show)
+            const was = OPAC.get(h) ?? (FRESH.has(h) ? undefined : 1);
+            if (was !== undefined && was !== v && !LAYERED.has(h)) {
+                e.style.willChange = "opacity";
+                LAYERED.add(h);
+            }
+            OPAC.set(h, v);
+            setStyle(h, e, "opacity", String(v));
+            // unseen is unread: a screen reader passes over what has faded out
+            if (v === 0) {
+                FADED.add(h);
+                faded(h, true);
+            }
+            else if (FADED.delete(h))
+                faded(h, false);
+        },
+        setCursor(h, v) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setCursor(v);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            setStyle(h, e, "cursor", v);
+            // a view's cursor shows while the pointer is over it: it is hit for it (its presses pass on)
+            if (v !== "" && !e.classList.contains("in"))
+                e.classList.add("in");
+        },
+        // a linked view is a real link (dom-backend setLink): a modified click — a new tab, a window —
+        // is the browser's; a plain one stays the program's (engine/input.ts). Inside an embedded box a
+        // reference into the program has no anchor: it would name the host page's fragment.
+        setLink(h, href, label = "") {
+            const s = objOf(h);
+            if (s !== undefined) {
+                s.setLink?.(href, label);
+                return;
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            let a = LINK_EL.get(h);
+            // (an EMBEDDED program — its root inside another program's tree or a page's marked box — keeps
+            // no anchor for a fragment ref: one would target the host page's fragment (main's linkBase "");
+            // its own root's mark is not that)
+            const root = e.closest("[data-declare-app]");
+            const embedded = href.startsWith("#") && (root !== null ? root.parentElement?.closest("[data-declare-app], [data-declare-embed]") != null : e.closest("[data-declare-embed]") !== null);
+            if (href === "" || !allowedRef(href) || embedded) {
+                if (a !== undefined) {
+                    a.remove();
+                    LINK_EL.delete(h);
+                }
+                return;
+            }
+            if (a === undefined) {
+                a = e.ownerDocument.createElement("a");
+                a.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;z-index:1;color:transparent";
+                a.addEventListener("click", (ev) => { if (ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey)
+                    ev.preventDefault(); });
+                LINK_EL.set(h, a);
+                e.appendChild(a);
+                // (kept within the view: it never stacks over what paints above the view)
+                setStyle(h, e, "isolation", "isolate");
+            }
+            const loc = e.ownerDocument.location;
+            a.href = href.startsWith("#") ? loc.pathname + loc.search + href : href;
+            if (label !== "")
+                a.setAttribute("aria-label", label);
+        },
+        linkElementOf: (h) => LINK_EL.get(h) ?? null,
+        setLanguage(h, lang) {
+            const s = objOf(h);
+            if (s !== undefined) {
+                s.setLanguage?.(lang);
+                return;
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            if (e.closest("[data-declare-embed], [data-declare-app]") !== null)
+                e.lang = lang;
+            else
+                e.ownerDocument.documentElement.lang = lang;
+        },
+        hasNativeLink(h) { const s = objOf(h); return s !== undefined ? s.hasNativeLink?.() === true : LINK_EL.has(h); },
+        setPointerEvents(h, v) {
+            const e = get(h);
+            if (e === undefined)
+                return;
+            const s = objOf(h);
+            if (s !== undefined)
+                s.setPointerEvents(v);
+            else if (v === "")
+                delete e.dataset.declarePe;
+            else
+                e.dataset.declarePe = v;
+            // the bare views below read it as a variable; the surfaces below, as the mark
+            if (v === "none" || v === "auto")
+                e.style.setProperty("--pe", v);
+            else
+                e.style.removeProperty("--pe");
+            if (s === undefined)
+                bare.pointerBelow(e);
+        },
+        setText(h, text) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setText(text);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            const run = INLINE.get(h);
+            if (run !== undefined) {
+                run.raw = text;
+                showInline(e, run);
+                return;
+            }
+            let tn = textNode[h];
+            if (tn === undefined || tn.parentNode !== e) {
+                if (!e.classList.contains("t"))
+                    e.classList.add("t");
+                tn = document.createTextNode(text);
+                e.insertBefore(tn, e.firstChild);
+                textNode[h] = tn;
+                return;
+            }
+            if (tn.data !== text)
+                tn.data = text;
+        },
+        setTextStyle(h, st) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setTextStyle(st);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            const cls = styleClass(st);
+            if (cls === null) {
+                // its look on its own element: its classes and its text node give way to it
+                const cl0 = e.classList;
+                for (let i = cl0.length - 1; i >= 0; i--)
+                    if (cl0[i].startsWith("dks"))
+                        cl0.remove(cl0[i]);
+                let run = INLINE.get(h);
+                if (run === undefined) {
+                    run = { raw: textNode[h]?.data ?? e.textContent ?? "", rule: null, cap: false };
+                    INLINE.set(h, run);
+                    textNode[h]?.remove();
+                    textNode[h] = undefined;
+                }
+                inlineStyle(e, st, run);
+                return;
+            }
+            const cl = e.classList;
+            if (cl.contains(cls))
+                return;
+            let had = false;
+            for (let i = cl.length - 1; i >= 0; i--)
+                if (cl[i].startsWith("dks")) {
+                    cl.remove(cl[i]);
+                    had = true;
+                }
+            cl.add(cls);
+            // unselectable, on the run itself (the class carries it too): what reads the run's own style
+            if (!had) {
+                e.style.userSelect = "none";
+                e.style.webkitUserSelect = "none";
+            }
+        },
+        /** a sink asked for on the first event that reaches the view (the backend's router asks) */
+        setInputLater(h) {
+            const s = objOf(h);
+            if (s !== undefined) {
+                const got = R.resolveInput?.(h) ?? null;
+                s.setInput(got?.sink ?? null, got?.wants);
+                return;
+            }
+            const e = el[h];
+            if (e === undefined)
+                return;
+            bare.input(e, lazy);
+            if (!e.classList.contains("in"))
+                e.classList.add("in");
+        },
+        setInput(h, sink, wants) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setInput(sink, wants);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            // a sink given at once, with what its handlers claim of the platform (dom-backend's claimInput)
+            bare.claim(e, sink, wants);
+            if (sink !== null && !e.classList.contains("in"))
+                e.classList.add("in");
+        },
+        setSemantics(h, attrs) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setSemantics?.(attrs);
+            if (el[h] === undefined)
+                return;
+            // a field says it on its native editable, which is what holds the focus; a linked view, on the
+            // <a> that covers it (what is focused and followed) — as main's surface does
+            const e = EDIT.get(h)?.el ?? LINK_EL.get(h) ?? el[h];
+            const last = SEM.get(h);
+            // written to another element last time (a link or a field that arrived since): taken off it
+            if (last !== undefined && last.el !== e)
+                for (const k of Object.keys(last.attrs))
+                    last.el.removeAttribute(k);
+            const was = last !== undefined && last.el === e ? last.attrs : null;
+            if (was !== null)
+                for (const k of Object.keys(was))
+                    if (attrs === null || !(k in attrs))
+                        e.removeAttribute(k);
+            if (attrs !== null)
+                for (const k in attrs)
+                    if (was?.[k] !== attrs[k])
+                        e.setAttribute(k, attrs[k]);
+            // (the ring is Declare's own: the sheet's .dk:focus takes the browser's off a view's own element)
+            if (attrs !== null && "tabindex" in attrs && !e.classList.contains("dk"))
+                e.style.outline = "none";
+            if (attrs === null)
+                SEM.delete(h);
+            else
+                SEM.set(h, { el: e, attrs });
+        },
+        setRowCount(h, n) { const s = objOf(h); if (s !== undefined)
+            return s.setRowCount?.(n); rowAttr(h, "aria-rowcount", n); },
+        setRowIndex(h, n) { const s = objOf(h); if (s !== undefined)
+            return s.setRowIndex?.(n); rowAttr(h, "aria-rowindex", n); },
+        setFaded(h, on) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setFaded?.(on);
+            faded(h, on);
+        },
+        /** its paint transform about its pivot (the pivot is in the matrix: the origin is the corner);
+         *  where a point falls in it is read off the page's table of transforms (page-scroll.ts) */
+        setTransform(h, m, px, py) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setTransform?.(m, px, py);
+            const e = el[h];
+            if (e === undefined)
+                return;
+            const st = e.style;
+            if (isIdentity(m)) {
+                st.transform = "";
+                st.transformOrigin = "";
+                if (TRANSFORMS.delete(e))
+                    TX.live--;
+                return;
+            }
+            st.transformOrigin = "0 0";
+            st.transform = cssMatrix(m);
+            if (!TRANSFORMS.has(e))
+                TX.live++;
+            TRANSFORMS.set(e, { m, tx: 0, ty: 0 });
+        },
+        /** is a view-local point inside its clip: a bare element clips to its box (a path clip is a surface's) */
+        insideClip(h, lx, ly) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.insideClip(lx, ly);
+            const e = el[h];
+            if (e === undefined)
+                return false;
+            return lx >= 0 && ly >= 0 && lx < (parseFloat(e.style.width) || 0) && ly < (parseFloat(e.style.height) || 0);
+        },
+        /** containment: pixels, hits and overflow kept to the box (DomSurface.setBoxClip) */
+        setBoxClip(h, on) {
+            const s = objOf(h);
+            if (s !== undefined)
+                return s.setBoxClip(on);
+            const e = el[h];
+            if (e !== undefined)
+                e.style.overflow = on ? "clip" : "";
+        },
+        /** a document laid out offscreen for its numbers, on a surface made for the read and let go
+         *  (dom-rich.ts lays a flow with no home out in its measuring room) */
+        measureRich(nodes, selectable, width) {
+            const s = B.createSurface();
+            try {
+                const got = s.setRichContent?.(nodes, selectable, width, () => { }, () => { });
+                const m = s.richMetrics?.() ?? { firstBaseline: null, widest: 0 };
+                return { height: typeof got === "number" && got >= 0 ? got : 0, firstBaseline: m.firstBaseline, widest: m.widest };
+            }
+            finally {
+                s.destroy();
+            }
+        },
+        /** a bare element's children are placed from its padding by the host */
+        setPadding(h, inset) { const s = objOf(h); if (s !== undefined)
+            s.setPadding?.(inset); },
+    };
+    // every other call a bare element cannot answer promotes it: the full surface is made in its place
+    // (its children moved over, written whole) and takes the call — unless the call asks for nothing
+    const probe = B.createSurface();
+    for (let p = probe; p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p))
+        for (const n of Object.getOwnPropertyNames(p)) {
+            if (n === "constructor" || n in R || BARE.has(n) || n === "insertChild" || n === "destroy" || typeof probe[n] !== "function")
+                continue;
+            R[n] = (h, a, b, c, d, e, f) => {
+                if (get(h) === undefined)
+                    return undefined;
+                const s = objOf(h);
+                if (s !== undefined)
+                    return s[n](a, b, c, d, e, f);
+                if (n in QUIET)
+                    return QUIET[n];
+                if (n.startsWith("set") && off(a))
+                    return undefined;
+                const made = rootSurface(h);
+                return made[n](a, b, c, d, e, f);
+            };
+        }
+    probe.destroy();
+    return R;
+}
+//# sourceMappingURL=dom-renderer.js.map

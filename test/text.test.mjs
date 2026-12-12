@@ -135,6 +135,19 @@ await test("rich text re-renders when a face lands for a family it measured in, 
   // A face landing anywhere used to rebuild every rich text on the page; a type
   // specimen loading a few faces paid for each, in text set in other faces.
   const app = await boot(`md: Markdown [ width = 400, fontFamily = ["Probe"], text = "alpha beta gamma delta" ]`);
+  // (a runtime with no rebuild hook to count — the engine's — is held to what a reader sees: a face
+  // for another family leaves its runs as they were; one for its own measures them in the new face)
+  if (typeof app.md.$rebuild !== "function") {
+    familyChanged("Probe"); settle();
+    const was = drawnWidths(app.md);
+    familyChanged("Elsewhere"); settle();
+    assert.deepEqual(drawnWidths(app.md), was, "a face for a family it does not use leaves it alone");
+    FACES.probe = 16;
+    familyChanged("Probe"); settle();
+    delete FACES.probe;
+    assert.notDeepEqual(drawnWidths(app.md), was, "and its runs are measured in the new face");
+    return;
+  }
   let rebuilds = 0;
   const rebuild = app.md.$rebuild.bind(app.md);
   app.md.$rebuild = () => { rebuilds++; rebuild(); };
@@ -181,7 +194,7 @@ const landing = async (family, per) => {
 await test("a Text in a Font measures in that font, and re-measures when its faces land", async () => {
   const app = await boot(`brand: Font [ FontFace [ src = "brand.woff2" ] ],
     t: Text [ fontFamily = { app.brand }, text = "abcd" ]`);
-  app.brand.$start();
+  app.brand.$start?.();
   settle();
   const name = loads.at(-1).family;
   assert.equal(app.brand.loaded, false, "loading");
@@ -246,7 +259,7 @@ await test("switching to a font still inside its wait keeps the old family until
     beta: Font [ wait = 800, FontFace [ src = "beta.woff2" ] ],
     choice: Font = { app.alpha },
     t: Text [ fontFamily = { app.choice }, text = "abcd" ]`);
-  app.alpha.$start(); app.beta.$start();
+  app.alpha.$start?.(); app.beta.$start?.();
   settle();
   assert.equal(app.t.width, 40, "in Alpha");
   // Beta is fetched only once text reaches it — the switch below.
@@ -270,7 +283,7 @@ for (const order of ["the font, then its file", "its file, then the font"]) {
       beta: Font [ wait = 800, FontFace [ src = { app.file } ] ],
       choice: Font = { app.alpha },
       t: Text [ fontFamily = { app.choice }, text = "abcd" ]`);
-    app.alpha.$start(); app.beta.$start();
+    app.alpha.$start?.(); app.beta.$start?.();
     settle();
     const before = loads.length;
     // one update: text reaches the font for the first time, and its file changes;
@@ -293,7 +306,7 @@ for (const order of ["the font, then its file", "its file, then the font"]) {
 await test("late = keep: a face that arrives after the wait is never used this run", async () => {
   const app = await boot(`slow: Font [ wait = 300, late = keep, FontFace [ src = "slow.woff2" ] ],
     t: Text [ fontFamily = { app.slow }, text = "abcd" ]`);
-  app.slow.$start();
+  app.slow.$start?.();
   settle();
   const name = loads.at(-1).family;
   timers.filter((t) => t !== null && t.ms === 300).at(-1).fn();   // the wait runs out
@@ -323,7 +336,7 @@ await test("measureText agrees with a Text of the same style and width", async (
 await test("a constraint that measures text in a Font re-runs when the font's faces land", async () => {
   const app = await boot(`brand: Font [ FontFace [ src = "m.woff2" ] ],
     pill: View [ height = 20, width = { measureText("abcd", { fontFamily: app.brand }).width + 10 } ]`);
-  app.brand.$start();
+  app.brand.$start?.();
   settle();
   assert.equal(app.pill.width, 42);
   await landing(loads.at(-1).family, 16);
@@ -331,20 +344,25 @@ await test("a constraint that measures text in a Font re-runs when the font's fa
 });
 
 await test("fillText in a style draws the face as text state for that run, and re-records when its faces land", async () => {
-  const app = await boot(`brand: Font [ FontFace [ src = "d.woff2" ] ],
+  // (the drawing counts its own recordings, through a helper the program declares)
+  const built = await compileProgram(`script { function counted(): number { const g = globalThis as any; g.__draws = (g.__draws ?? 0) + 1; return 0 } }
+App [ width = 1400, height = 800, brand: Font [ FontFace [ src = "d.woff2" ] ],
     plate: View [ width = 100, height = 40,
-      draw(d: DrawContext) { d.fillText("plate", 0, 20, { fontFamily: app.brand, fontSize: 13, smallCaps: true, textColor: 0xff0000, textTransform: "uppercase" }) } ]`);
-  app.brand.$start();
+      draw(d: DrawContext) { counted(); d.fillText("plate", 0, 20, { fontFamily: app.brand, fontSize: 13, smallCaps: true, textColor: 0xff0000, textTransform: "uppercase" }) } ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
+  assert.equal(built.errors.length, 0, built.errors.map((e) => e.message).join("; "));
+  const app = instantiate(built.program);
+  app.$attach(new HeadlessBackend(), null);
+  settle();
+  await Promise.resolve();   // (as the boot helper's return: a font reached as it built starts loading)
+  app.brand.$start?.();
   settle();
   const list = record((d) => app.plate.draw(d), () => 100, () => 40);
   const ops = list.ops.map((o) => o.op === "set" ? `set ${o.k}=${o.v}` : o.op === "fillText" ? `fillText ${o.text}` : o.op === "fillStyle" ? `fillStyle ${o.v}` : o.op);
   assert.deepEqual(ops.filter((o) => !o.startsWith("set letterSpacing")),
     ["save", `set font=small-caps 400 13px ${loads.at(-1).family}`, "fillStyle #ff0000", "fillText PLATE", "restore"], JSON.stringify(ops));
-  let draws = 0;
-  const own = app.plate.draw;
-  app.plate.draw = function (d) { draws++; return own.call(this, d); };
+  const before = globalThis.__draws ?? 0;
   await landing(loads.at(-1).family, 16);
-  assert.ok(draws > 0, "the drawing recorded again");
+  assert.ok((globalThis.__draws ?? 0) > before, "the drawing recorded again");
 });
 
 await test("a style is a record of literals, named as a value in bodies; a { } field says where the value goes instead", async () => {

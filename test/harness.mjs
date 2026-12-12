@@ -32,7 +32,9 @@ export async function test(name, fn) {
   } catch (err) {
     failed++;
     if (TIMING) times.push({ name, ms: Date.now() - t0 });
-    console.error(`  FAIL — ${name}${TIMING ? ` (${Date.now() - t0}ms)` : ""}\n    ${err?.stack ?? err}`);
+    // (straight to stderr: a case that captures console.error and fails before giving it back must
+    // not swallow every failure after it)
+    process.stderr.write(`  FAIL — ${name}${TIMING ? ` (${Date.now() - t0}ms)` : ""}\n    ${err?.stack ?? err}\n`);
   }
 }
 

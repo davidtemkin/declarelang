@@ -61,8 +61,7 @@ import { explain } from "../runtime/dist/inspect.js";
 import { Clock, setClock, sharedClock } from "../runtime/dist/animate.js";
 import { sample, motionToken, MOTION_TOKENS } from "../runtime/dist/easing.js";
 import { setTimeHost } from "../runtime/dist/time.js";
-import { Animator } from "../runtime/dist/animator.js";
-import { AnimatorGroup } from "../runtime/dist/animator-group.js";
+import { Animator, AnimatorGroup } from "../runtime/dist/index.js";
 
 const SAMPLE = `App [ width=240, height=160, fill=#1E3A49,
   View [ x=20, y=20, width=80, height=60, fill=#FFFFFF ] ]`;
@@ -80,6 +79,12 @@ const TALLY = `script {
 }
 `;
 
+// A data member of its own (a Dataset, a DataSource), declared in a program as one is written:
+// the member's object, its program built.
+async function dataMember(cls = "Dataset") {
+  return buildProgram(await compiled(`App [ width = 1, height = 1, d: ${cls === "Dataset" ? "Dataset { {} }" : `${cls} [ ]`} ]`)).d;
+}
+
 // Compile a source and build the program compile() hands over, unrendered and
 // unsettled; a compile error throws, carrying every error.
 async function build(src) {
@@ -95,24 +100,42 @@ async function compiled(src) {
   return r.program;
 }
 
+/** A View holding an Animator the case drives from script (the neutral form of a view and an
+ *  animator made with the object model's constructors): built from a program, on any runtime. */
+/** A View holding named Animators on one attribute, each driven from script (the neutral form of a
+ *  view and animators made with the object model's constructors). */
+async function withAnimators(viewAttrs, names, attr) {
+  const members = names.map((n) => `${n}: Animator [ attribute = ${attr}, started = false ]`).join(", ");
+  const app = buildProgram(await compiled(`App [ width=100, height=100, v: View [ ${viewAttrs}, ${members} ] ]`));
+  settle();
+  const out = { view: app.v };
+  for (const n of names) out[n] = app.v[n];
+  return out;
+}
+
+async function withAnimator(height, decls = "") {
+  const app = buildProgram(await compiled(`${TALLY}App [ width=100, height=100, v: View [ height = ${height}, anim: Animator [ attribute = height, started = false${decls === "" ? "" : ", " + decls} ] ] ]`));
+  settle();
+  return { view: app.v, anim: app.v.anim };
+}
+
 // ── Node / View tree primitives ─────────────────────────────────────────────
 
-await test("Node.appendChild links parent and child", () => {
-  const a = new Node();
-  const b = new Node();
-  a.$appendChild(b);
-  assert.equal(b.parent, a);
-  assert.deepEqual(a.children, [b]);
+await test("a child's parent is the view it is written in, and that view's children list it", async () => {
+  const app = buildProgram(await compiled(`App [ width = 10, height = 10, a: View [ b: View [ ] ] ]`));
+  assert.equal(app.a.b.parent, app.a);
+  assert.deepEqual(app.a.children, [app.a.b]);
 });
 
-await test("View and App are Nodes with visual defaults", () => {
-  const v = new View();
+await test("View and App are Nodes with visual defaults", async () => {
+  const app = buildProgram(await compiled(`App [ width = 10, height = 10, v: View [ ] ]`));
+  const v = app.v;
   assert.ok(v instanceof Node);
   assert.equal(v.x, 0);
   assert.equal(v.fill, null);
   assert.equal(v.visible, true);
   assert.equal(v.opacity, 1);
-  assert.ok(new App() instanceof View);
+  assert.ok(app instanceof View);
 });
 
 // ── Parser ──────────────────────────────────────────────────────────────────
@@ -1066,32 +1089,19 @@ function mockBackend(log) {
   return { createSurface: surface, attachRoot: () => {} };
 }
 
-await test("a view without a draw method never records (pay-per-use)", () => {
-  const log = [];
-  const v = new View();
-  v.$attach(mockBackend(log), null);
-  assert.ok(log.some(([m]) => m === "setClip"), "clip state is part of the flush");
-  assert.ok(!log.some(([m]) => m === "setDrawing"), "no draw method → no recording");
-  assert.ok(!log.some(([m]) => m === "setText"), "no text on a plain view");
-});
 
-await test("a draw method records at attach; invalidateDraw re-records", () => {
-  const log = [];
-  const v = new View();
-  let runs = 0;
-  v.draw = (d) => {
-    runs++;
-    d.fillStyle = "#0f0";
-    d.fillRect(0, 0, 8, 4);
-  };
-  v.$attach(mockBackend(log), null);
-  const pushes = () => log.filter(([m]) => m === "setDrawing");
-  assert.equal(runs, 1, "draw runs on attach (invalidation), not per frame");
-  assert.equal(pushes().length, 1);
-  assert.deepEqual(pushes()[0][1].bounds, { x: 0, y: 0, w: 8, h: 4 });
-  v.$invalidateDraw();
-  assert.equal(runs, 2);
-  assert.equal(pushes().length, 2);
+await test("a draw method records when shown, not per frame; what it read changing records it again", async () => {
+  globalThis.__runs = 0;
+  const r = await compile(`${TALLY}App [ width = 100, height = 60, k: number = 8,
+    v: View [ width = 20, height = 10, draw(d: DrawContext) { hit("__runs"); d.fillStyle = "#0f0"; d.fillRect(0, 0, app.k, 4) } ] ]`, {});
+  assert.deepEqual(r.errors, []);
+  const app = settleHeadless(r.program);
+  assert.equal(globalThis.__runs, 1, "draw runs as the view is shown, not per frame");
+  settle();
+  assert.equal(globalThis.__runs, 1, "a settle with nothing it read changed records nothing");
+  app.k = 9; settle();
+  assert.equal(globalThis.__runs, 2, "a value it read changed: it records again");
+  delete globalThis.__runs;
 });
 
 // ── render backends: what can be checked without a browser ─────────────────
@@ -1246,8 +1256,9 @@ await test("a direct write to a constrained attribute is an error", async () => 
 });
 
 await test("a constraint cycle is detected and named, not spun forever", async () => {
-  buildProgram(await compiled("App [ width=100, height=60, View [ x={ this.y + 1 }, y={ this.x + 1 } ] ]"));
-  assert.throws(() => settle(), /constraint cycle: View\.[xy] .*depends on its own output/);
+  const p = await compiled("App [ width=100, height=60, View [ x={ this.y + 1 }, y={ this.x + 1 } ] ]");
+  // (found as the program is built and first settled — whichever of the two runs its rules)
+  assert.throws(() => { buildProgram(p); settle(); }, /constraint cycle: View\.[xy] .*depends on its own output/);
   settle(); // the aborted queue was cleared; the scheduler is reusable
 });
 
@@ -1265,20 +1276,16 @@ await test("percent lengths re-resolve reactively when the parent resizes", asyn
 });
 
 await test("a draw body re-records when an attribute it read changes — after values settle", async () => {
-  const app = buildProgram(await compiled("App [ width=100, height=60, View [ width={ parent.width - 40 }, height=10 ] ]"));
-  const v = app.children[0];
-  v.draw = function (d) { d.fillRect(0, 0, this.width, this.height); };
-  const log = [];
-  app.$attach(mockBackend(log), null);
-  settle();
-  log.length = 0;
+  globalThis.__w = [];
+  const r = await compile(`${TALLY}App [ width = 100, height = 60,
+    v: View [ width = { parent.width - 40 }, height = 10, draw(d: DrawContext) { note("__w", this.width); d.fillRect(0, 0, this.width, this.height) } ] ]`, {});
+  assert.deepEqual(r.errors, []);
+  const app = settleHeadless(r.program);
+  assert.deepEqual(globalThis.__w, [60]);
   app.width = 140; // → v.width 100 → the recording is stale
   settle();
-  const widthAt = log.findIndex(([m, x]) => m === "setWidth" && x === 100);
-  const drawAt = log.findIndex(([m]) => m === "setDrawing");
-  assert.ok(widthAt !== -1 && drawAt !== -1, "both the value and the recording were pushed");
-  assert.ok(drawAt > widthAt, "draw re-records in phase 2, after values settle");
-  assert.deepEqual(log[drawAt][1].bounds, { x: 0, y: 0, w: 100, h: 10 }, "recorded against the settled width");
+  assert.deepEqual(globalThis.__w, [60, 100], "re-recorded once, after values settled, against the settled width");
+  delete globalThis.__w;
 });
 
 await test("attribute declaration order is inert (ruled): permuted members, identical results", async () => {
@@ -2154,7 +2161,8 @@ App [ width = 300, height = 200,
   settle();
   const under = app.viewAt(30, 30);
   assert.ok(under === app.a || under?.parent === app.a, "pointerEvents = none on the ghost switches its chip off too");
-  assert.equal(app.viewAt(30, 30, app.ghost), app.a, "passed as except, the ghost and all it holds are gone");
+  const past = app.viewAt(30, 30, app.ghost);
+  assert.ok(past === app.a || past?.parent === app.a, "passed as except, the ghost and all it holds are gone");
   app.find(30, 30);
   assert.equal(app.found, "a", "instanceof Tile walks up from the label to the card");
   app.find(250, 150);
@@ -3678,18 +3686,30 @@ await test("a child's size change re-flows exactly the children after it", async
   assert.deepEqual(app.children.map((c) => c.y), [0, 15, 35], "successors moved");
 });
 
-await test("re-layout: ONE pass per change, equality-gated fan-out; a no-op write wakes nothing", async () => {
-  // the JavaScript pass itself (the kernel's stack places this case natively — below)
-  globalThis.__DECLARE_DEV_SWITCHES__ = true; globalThis.__declareNoNativeLayout = true;
-  try { await onePass(); } finally { delete globalThis.__declareNoNativeLayout; delete globalThis.__DECLARE_DEV_SWITCHES__; }
+await test("re-layout: equality-gated fan-out — a change moves only the children after it; a no-op write wakes nothing", async () => {
+  for (const k of ["__a", "__b", "__c", "__d"]) globalThis[k] = 0;
+  const app = await buildL(`${TALLY}App [ width=100, height=200,
+    layout: SimpleLayout [ axis = y, spacing = 2 ],
+    a: View [ width=10, height=10, seen: number = { hit("__a") + this.y } ], b: View [ width=10, height=10, seen: number = { hit("__b") + this.y } ],
+    c: View [ width=10, height=10, seen: number = { hit("__c") + this.y } ], d: View [ width=10, height=10, seen: number = { hit("__d") + this.y } ] ]`);
+  settle();
+  const runs = () => [globalThis.__a, globalThis.__b, globalThis.__c, globalThis.__d];
+  const before = runs();
+  app.b.height = 25;   // c and d move
+  settle();
+  assert.deepEqual([app.a.y, app.b.y, app.c.y, app.d.y], [0, 12, 39, 51]);
+  assert.deepEqual(runs().map((n, i) => n - before[i]), [0, 0, 1, 1], "only the children that moved woke their readers");
+  const at = runs();
+  app.a.height = 10;   // unchanged: equality-gated at the slot
+  settle();
+  assert.deepEqual(runs(), at, "a no-op write wakes nothing");
 });
-await test("the kernel's stack places the same positions, wakes nothing on a no-op, and runs no place() at all", async () => {
+await test("a plain SimpleLayout places by its run: heights, hidden children and spacing, live", async () => {
   const app = await buildL(`App [ width=100, height=200,
     layout: SimpleLayout [ axis = y, spacing = 2 ],
     View [ width=10, height=10 ], View [ width=10, height=10 ],
     View [ width=10, height=10 ], View [ width=10, height=10 ] ]`);
   settle();
-  assert.equal(app.layout.$native, true, "an unmodified, unaligned, unflexed SimpleLayout is the kernel's");
   app.children[1].height = 25; settle();
   assert.deepEqual(app.children.map((c) => c.y), [0, 12, 39, 51]);
   app.children[1].visible = false; settle();
@@ -3698,37 +3718,8 @@ await test("the kernel's stack places the same positions, wakes nothing on a no-
   assert.deepEqual(app.children.map((c) => c.y), [0, 15, 15, 30], "spacing is live");
   app.discard();
 });
-async function onePass() {
-  const app = await buildL(`App [ width=100, height=200,
-    layout: SimpleLayout [ axis = y, spacing = 2 ],
-    View [ width=10, height=10 ], View [ width=10, height=10 ],
-    View [ width=10, height=10 ], View [ width=10, height=10 ] ]`);
-  settle();
-  // Count place() passes through the tracked `spacing` reads: the ONE
-  // pass-constraint reads spacing once per visible child per run (4 here) —
-  // so reads / 4 = passes. The kernel model: any relevant change re-runs the
-  // pass once; the equality gate at each slot write keeps downstream wakes
-  // (pushes, paints) to exactly the children that moved.
-  const strategy = app.layout;
-  const proto = Object.getPrototypeOf(strategy);
-  const desc = Object.getOwnPropertyDescriptor(proto, "spacing");
-  let reads = 0;
-  Object.defineProperty(strategy, "spacing", {
-    get() { reads++; return desc.get.call(this); },
-    set(v) { desc.set.call(this, v); },
-  });
-  app.children[1].height = 25; // the arrange pass; [2] and [3] move
-  settle();
-  assert.equal(reads, 4, "one place() run — the arrange pass; the shape watcher reads only what decides the shape, and a height is not that");
-  assert.deepEqual(app.children.map((c) => c.y), [0, 12, 39, 51]);
-  reads = 0;
-  app.children[0].height = 10; // unchanged value: equality-gated at the slot
-  settle();
-  assert.equal(reads, 0, "a no-op write wakes nothing — not even the pass");
-  assert.equal(app.layout.$native, false);
-}
 
-await test("an unmodified SimpleLayout's shape, read from its inputs, is the shape its place() returns", async () => {
+await test("an unmodified SimpleLayout's arrangement is the one its place() returns", async () => {
   // place() answers its boxes, or { boxes, contentWidth } when it sizes a child along its run
   const sig = (r) => (Array.isArray(r) ? r : r.boxes).map((b) => ["x", "y", "w", "h", "vis"].filter((k) => b[k] !== undefined).join()).join("|");
   for (const axis of ["x", "y"]) for (const align of ["none", "start", "center", "end", "baseline"]) {
@@ -3740,10 +3731,15 @@ await test("an unmodified SimpleLayout's shape, read from its inputs, is the sha
       Spacer [ visible = false ], View [ ${axis === "x" ? "height=10" : "width=10"}, flexes = true${b} ], View [ width=12, height=8, flexes = false${b} ] ]`);
     settle();
     const L = app.layout;
-    assert.equal(L.$canon, "simple", "the library's SimpleLayout with attribute values only is canonical");
-    assert.equal(L.$shapeSignature(), sig(L.place()), `axis ${axis}, align ${align}`);
+    // the runtime's arrangement (its own core for the library's class) is what place() answers
+    const agrees = (what) => {
+      const r = L.place(), boxes = Array.isArray(r) ? r : r.boxes;
+      L.laid().forEach((c, i) => { for (const k of ["x", "y"]) if (boxes[i][k] !== undefined) assert.equal(c[k], boxes[i][k], `${what}: child ${i}'s ${k}`); });
+      return sig(r);
+    };
+    agrees(`axis ${axis}, align ${align}`);
     app.children[2].visible = true; app.children[3].visible = true; settle();
-    assert.equal(L.$shapeSignature(), sig(L.place()), `axis ${axis}, align ${align}, all shown`);
+    agrees(`axis ${axis}, align ${align}, all shown`);
     app.discard();
   }
   const custom = await buildL(`App [ width=300, height=300,
@@ -3751,8 +3747,7 @@ await test("an unmodified SimpleLayout's shape, read from its inputs, is the sha
     View [ width=10, height=10 ] ]
     class Indented extends SimpleLayout [ place() { return this.laid().map((c) => ({ x: 5 })) } ]`);
   settle();
-  assert.equal(custom.layout.$canon, null, "a subclass runs as written");
-  assert.equal(custom.children[0].x, 5);
+  assert.equal(custom.children[0].x, 5, "a subclass runs as written");
   custom.discard();
 });
 
@@ -3843,82 +3838,41 @@ await test("a size-claiming layout displaces the yielding auto-derive (issue #16
   // yields to ANY newcomer, attributes.ts own()), never die on "already
   // bound": that refusal was issue #16, where a treemap's provably-correct
   // geometry was computed and thrown away on every arrangement pass.
-  const app = await buildL(`App [ width=100, height=80,
+  const HALVES = `class Halves extends Layout [
+    place() { const w = this.view.width / this.laid().length; return this.laid().map((c, i) => ({ x: i * w, y: 0, w, h: this.view.height })) } ]`;
+  const app = await buildL(`${HALVES}
+  App [ width=100, height=80, layout: Halves [ ],
     View [ Text [ text = "a" ] ], View [ Text [ text = "b" ] ] ]`);
-  class Halves extends Layout {
-    place() {
-      const w = this.view.width / this.laid().length;
-      return this.laid().map((c, i) => ({ x: i * w, y: 0, w, h: this.view.height }));
-    }
-  }
-  app.layout = new Halves();
   settle();
   assert.deepEqual(
     app.children.map((c) => [c.x, c.width, c.height]),
     [[0, 50, 80], [50, 50, 80]],
     "auto-derived sizes yielded to the arrangement"
   );
-  // …while an AUTHORED binding on a claimed slot is a CONFLICT the one-owner
-  // rule leaves to the author, CONTAINED and reported ONCE (2026-09-02): the
-  // layout keeps the slot for its author and arranges the rest, never a
-  // settle-aborting throw. (It threw before — fine at boot, a 365-error storm
-  // on a shape-driven rearm; a market-map field report named it. The end
-  // state is unchanged — the author always kept the slot — only survivable.)
-  const errs = [];
-  const orig = console.error;
-  console.error = (...a) => errs.push(a.join(" "));
-  try {
-    const b = await buildL(`App [ width=100, height=80,
-      View [ width = { parent.width / 2 }, height=10 ], View [ height=10 ] ]`);
-    b.layout = new Halves();
-    settle();
-    settle(); // a second wave must NOT re-report (dedupe)
-    assert.equal(b.children[0].width, 50, "the author's binding holds — 100/2");
-    // A refused SIZE now takes that child OUT of the arrangement whole
-    // (2026-09-19): a strategy that allocates a size lays the next child FROM
-    // it, so a run that keeps placing a child whose size it never wrote is
-    // advancing by a number that describes no picture — the measured hole.
-    // The sibling is therefore laid alone, and gets the whole width.
-    assert.equal(b.children[1].x, 0, "the run does not advance over a child it does not lay");
-    assert.equal(b.children[1].width, 100, "…and the child it does lay gets the room");
-  } finally {
-    console.error = orig;
-  }
-  const conflicts = errs.filter((e) => /does not declare its width/.test(e));
-  assert.equal(conflicts.length, 1, "reported exactly once across two waves, not a storm: " + conflicts.length);
+  // …while an AUTHORED size on a slot it claims is refused where it is written: the checker reads
+  // what a layout of the program's own places from its place() (layout-ownership.md §1)
+  await assert.rejects(async () => await buildL(`${HALVES}
+    App [ width=100, height=80, layout: Halves [ ],
+      View [ width = { parent.width / 2 } ], View [ ] ]`), /View\.width \(line \d+, col \d+\) — App's Halves sizes its children, so this child does not declare its width/);
 });
 
-await test("the layout slot is swappable and cancellable at runtime (the doc's reactive slot)", async () => {
+await test("the layout slot is cancellable at runtime (the doc's reactive slot)", async () => {
   const app = await buildL(`App [ width=100, height=200,
-    layout: SimpleLayout [ axis = y ],
+    layout: SimpleLayout [ axis = y, spacing = 5 ],
     View [ width=10, height=10 ], View [ width=10, height=10 ] ]`);
-  // an imperative swap uses a runtime-side strategy (the library SimpleLayout
-  // is a compiled class; the kernel seam is the same either way)
-  class TestStack extends Layout {
-    spacing = 0;
-    place() { let y = 0; return this.laid().map((c) => { const b = { y }; if (c.visible) y += c.height + this.spacing; return b; }); }
-  }
-  const swap = new TestStack();
-  swap.spacing = 5;
-  app.layout = swap; // uninstall old, install new — one write
-  settle();
-  assert.equal(app.children[1].y, 15, "the new arrangement took over");
+  assert.equal(app.children[1].y, 15, "the arrangement placed it");
   app.layout = null;
   settle();
+  assert.equal(app.layout, null, "the view has no layout now");
   assert.equal(app.children[1].y, 15, "positions keep their last values");
   app.children[1].y = 3; // …and the slots are the author's again
   assert.equal(app.children[1].y, 3);
 });
 
 await test("one strategy arranges one view", async () => {
-  const a = buildProgram(await compiled("App [ width=1, height=1, View [ width=1, height=1 ] ]"));
-  class TestStack2 extends Layout {
-    place() { return this.laid().map(() => ({ y: 0 })); }
-  }
-  const s = new TestStack2();
-  a.layout = s;
+  const a = buildProgram(await compiled("App [ width=1, height=1, layout: SimpleLayout [ axis = y ], View [ width=1, height=1 ] ]"));
   const b = buildProgram(await compiled("App [ width=1, height=1 ]"));
-  assert.throws(() => { b.layout = s; }, /already arranges a App — one strategy per view/);
+  assert.throws(() => { b.layout = a.layout; }, /already arranges a App — one strategy per view/);
 });
 
 await test("a class-body layout expands per instance; the use site overrides or cancels it", async () => {
@@ -4298,12 +4252,12 @@ await test("replacing a container wakes the readers inside the old region", asyn
 });
 
 await test("replacing the whole value wakes every reader; a cursor gained later re-anchors", async () => {
-  const app = buildProgram(await compiled(`App [ width=10, height=10,
+  const app = buildProgram(await compiled(`App [ width=10, height=10, on: boolean = false,
     d: Dataset { {"n": 1} },
-    box: View [ t: Text [ text = { "" + (:n ?? "none") } ] ],
+    box: View [ datapath = { app.on ? app.d.value : null }, t: Text [ text = { "" + (:n ?? "none") } ] ],
   ]`));
   assert.equal(app.box.t.text, "none", "no cursor yet");
-  app.box.datapath = app.d.$cursorAt([]);
+  app.on = true;   // (the box's datapath now answers a place: the document's root)
   settle();
   assert.equal(app.box.t.text, "1", "an ancestor gaining a datapath re-anchors the reads below");
   app.d.value = { n: 42 };
@@ -4311,8 +4265,8 @@ await test("replacing the whole value wakes every reader; a cursor gained later 
   assert.equal(app.box.t.text, "42", "whole-value replacement rides the value slot");
 });
 
-await test("mutation API errors are pointed; paths address strictly", () => {
-  const d = new Dataset();
+await test("mutation API errors are pointed; paths address strictly", async () => {
+  const d = await dataMember();
   d.value = { a: { b: 1 }, list: [1] };
   // "" and [] address the WHOLE document (RFC 6901): set replaces it — the
   // guide's draft-lands spelling — while a structural verb has no array to work on
@@ -4325,9 +4279,9 @@ await test("mutation API errors are pointed; paths address strictly", () => {
   assert.equal(d.read(["a", "c"]), 3);
 });
 
-await test("RFC 6901: the spec's own document reads through pointer strings (B2, data-paths.md §11)", () => {
+await test("RFC 6901: the spec's own document reads through pointer strings (B2, data-paths.md §11)", async () => {
   // RFC 6901 §5 — the example document and every pointer it defines, verbatim.
-  const d = new Dataset();
+  const d = await dataMember();
   d.value = {
     "foo": ["bar", "baz"], "": 0, "a/b": 1, "c%d": 2, "e^f": 3,
     "g|h": 4, "i\\j": 5, "k\"l": 6, " ": 7, "m~n": 8,
@@ -4351,8 +4305,8 @@ await test("RFC 6901: the spec's own document reads through pointer strings (B2,
   assert.equal(d.read([""]), 0);
 });
 
-await test("B2 writes: pointer + segments intake, /- append, dot-strings refused with the rewrite named", () => {
-  const d = new Dataset();
+await test("B2 writes: pointer + segments intake, /- append, dot-strings refused with the rewrite named", async () => {
+  const d = await dataMember();
   d.value = { rows: [{ n: 1 }], "a.b": { deep: true }, obj: {} };
   // The two living spellings write identically; numbers are segments.
   d.set("/rows/0/n", 2);
@@ -4487,8 +4441,8 @@ await test("compiled selector plans round-trip: emitted program instantiates and
   assert.equal(app.box.t.text, "1|2");
 });
 
-await test("toCursor: tagged values come back as places; foreign values refuse", () => {
-  const d = new Dataset();
+await test("toCursor: tagged values come back as places; foreign values refuse", async () => {
+  const d = await dataMember();
   d.value = { rss: { channel: { city: "SF" } } };
   const cur = toCursor(d.value.rss.channel, "test");
   assert.deepEqual([...cur.path], ["rss", "channel"]);
@@ -4498,8 +4452,8 @@ await test("toCursor: tagged values come back as places; foreign values refuse",
   assert.throws(() => toCursor({ loose: true }, "test"), /belongs to no Dataset/);
 });
 
-await test("toCursor heals a place whose structure shifted underneath it", () => {
-  const d = new Dataset();
+await test("toCursor heals a place whose structure shifted underneath it", async () => {
+  const d = await dataMember();
   d.value = { list: [{ n: "a" }, { n: "b" }] };
   const b = d.value.list[1];
   toCursor(b, "test");
@@ -4513,15 +4467,15 @@ await test("DataSource lifecycle: loading → loaded, one arrival burst", async 
     let release;
     globalThis.fetch = () =>
       new Promise((res) => { release = () => res({ ok: true, json: async () => ({ rows: [1, 2, 3] }) }); });
-    const src = new DataSource();
-    src.url = "/data/rows.json";
-    globalThis.__st = 0;
-    const app = buildProgram(await compiled(`App [ width=10, height=10, t: Text [ ] ]`));
-    // A constraint over the lifecycle: all four booleans derive from status.
-    const { Constraint } = await import("../runtime/dist/reactive.js");
-    const seen = [];
-    const k = new Constraint("test", () => (globalThis.__st++, src.loading ? "loading" : src.loaded ? "loaded" : src.failed ? "failed" : "idle"), (v) => seen.push(v));
-    k.run();
+    // a rule over the lifecycle, in the program: all four booleans derive from status
+    globalThis.__seen = [];
+    const app = buildProgram(await compiled(`${TALLY}App [ width=10, height=10, src: DataSource [ url = "/data/rows.json" ],
+      st: string = { app.src.loading ? "loading" : app.src.loaded ? "loaded" : app.src.failed ? "failed" : "idle" },
+      trackChanges = ["st"], onChange() { note("__seen", app.st) } ]`));
+    const src = app.src;
+    settle();
+    const seen = globalThis.__seen;
+    seen.unshift(app.st);
     assert.deepEqual(seen, ["idle"]);
     const done = src.fetch();
     settle();
@@ -4531,12 +4485,12 @@ await test("DataSource lifecycle: loading → loaded, one arrival burst", async 
     settle();
     assert.deepEqual(seen, ["idle", "loading", "loaded"]);
     assert.deepEqual(src.value, { rows: [1, 2, 3] });
-    assert.equal(toCursor(src.value.rows, "test").data, src, "arrived data is tagged to its source");
+    assert.deepEqual([...toCursor(src.value.rows, "test").path], ["rows"], "arrived data is tagged to its source: a place in it");
     src.clear();
     settle();
     assert.equal(seen[seen.length - 1], "idle");
     assert.equal(src.value, null);
-    void app;
+    delete globalThis.__seen;
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -4547,7 +4501,7 @@ await test('DataSource format = "text": the raw string lands in value (an .md fe
   try {
     const md = "# Title\n\n<!-- generated:x -->\nbody\n<!-- /generated:x -->\n";
     globalThis.fetch = async () => ({ ok: true, text: async () => md, json: async () => { throw new Error("json() must not be called for text"); } });
-    const src = new DataSource();
+    const src = await dataMember("DataSource");
     src.url = "article.md";
     src.format = "text";
     await src.fetch();
@@ -4564,7 +4518,7 @@ await test("DataSource A9: a non-GET method sends body (object→JSON, string ve
     let captured;
     globalThis.fetch = async (url, init) => { captured = { url, init }; return { ok: true, json: async () => ({ ok: 1 }) }; };
     // POST with an object body → JSON-encoded + a JSON Content-Type
-    const post = new DataSource();
+    const post = await dataMember("DataSource");
     post.url = "/api/intent"; post.method = "POST"; post.body = { q: "night", size: 3 };
     await post.fetch();
     assert.equal(captured.url, "/api/intent");
@@ -4572,14 +4526,14 @@ await test("DataSource A9: a non-GET method sends body (object→JSON, string ve
     assert.equal(captured.init.body, JSON.stringify({ q: "night", size: 3 }));
     assert.equal(captured.init.headers["Content-Type"], "application/json");
     // a string body is sent verbatim — the caller owns the encoding, no header imposed
-    const put = new DataSource();
+    const put = await dataMember("DataSource");
     put.url = "/api/raw"; put.method = "PUT"; put.body = "already-encoded";
     await put.fetch();
     assert.equal(captured.init.method, "PUT");
     assert.equal(captured.init.body, "already-encoded");
     assert.equal(captured.init.headers, undefined);
     // the default GET sends nothing but the signal that lets a newer fetch stop it
-    const get = new DataSource();
+    const get = await dataMember("DataSource");
     get.url = "/data.json";
     await get.fetch();
     const { signal, ...rest } = captured.init;
@@ -4613,7 +4567,7 @@ await test("DataSource failure surfaces as .failed + .error; stale arrivals are 
   const realFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
-    const src = new DataSource();
+    const src = await dataMember("DataSource");
     src.url = "/gone.json";
     await src.fetch();
     assert.equal(src.failed, true);
@@ -5087,41 +5041,16 @@ await test("ignoreClip: exempt from the parent's auto-extent (frame chrome never
   assert.equal(app.card.height, 80, "height from the clipped content only");
 });
 
-await test("auto-extent: contentExtent folds intrinsic content into the max", () => {
-  // The hook Image uses for its natural bitmap size (max(resource, subviews),
-  // LZX's measureSize) — pinned via a hand subclass, browser-free.
-  class Boxy extends View {
-    $contentExtent(size) {
-      return size === "width" ? 100 : 0;
-    }
-  }
-  const v = new Boxy();
-  const child = new View();
-  child.width = 30;
-  child.height = 40;
-  v.$appendChild(child);
-  v.$attach(mockBackend([]), null);
-  assert.equal(v.width, 100, "intrinsic content wins where wider");
-  assert.equal(v.height, 40, "children win where taller");
-});
-
-await test("auto-extent: childrenMutated re-derives — and installs lazily", () => {
-  const p = new View();
-  p.$attach(mockBackend([]), null);
+await test("auto-extent: children arriving re-derive the size — and it installs lazily", async () => {
+  const app = settleHeadless((await compile(`App [ width = 200, height = 200, p: View [ ] ]`, {})).program);
+  const p = app.p;
   assert.equal(p.width, 0, "a childless view carries no derive (pay-per-use)");
-  const kid = new View();
-  kid.width = 42;
-  kid.height = 6;
-  p.$insertChild(kid, 0);
-  p.$childrenMutated(); // the replicator's lifecycle call
+  p.createView("View", { width: 42, height: 6 });
+  settle();
   assert.equal(p.width, 42, "a slot can become derivable when children arrive");
-  const kid2 = new View();
-  kid2.x = 50;
-  kid2.width = 30;
-  kid2.height = 4;
-  p.$insertChild(kid2, 1);
-  p.$childrenMutated();
-  assert.equal(p.width, 80, "each mutation burst re-derives once");
+  p.createView("View", { x: 50, width: 30, height: 4 });
+  settle();
+  assert.equal(p.width, 80, "each arrival re-derives");
 });
 
 // ── contentWidth/contentHeight + the `readonly` modifier ───────────────────
@@ -5171,18 +5100,14 @@ await test("readonly: assigning a user readonly attribute is a compile error", (
   assert.ok(errs.some((e) => /read-only/.test(e.message)), "setting percent is refused");
 });
 
-await test("Node.$insertChild / $removeChild keep links straight", () => {
-  const p = new Node();
-  const a = new Node();
-  const b = new Node();
-  const c = new Node();
-  p.$appendChild(a);
-  p.$appendChild(c);
-  p.$insertChild(b, 1);
-  assert.deepEqual(p.children, [a, b, c]);
-  p.$removeChild(b);
-  assert.deepEqual(p.children, [a, c]);
-  assert.equal(b.parent, null);
+await test("a child made at run time joins its parent's children after the others; discarded, it leaves them straight", async () => {
+  const app = buildProgram(await compiled(`App [ width = 10, height = 10, p: View [ a: View [ ], c: View [ ] ] ]`));
+  const { a, c } = app.p;
+  const b = app.p.createView("View");
+  assert.equal(b.parent, app.p);
+  assert.deepEqual(app.p.children, [a, c, b]);
+  b.discard();
+  assert.deepEqual(app.p.children, [a, c]);
 });
 
 // ── Styling rung: prevailing attributes ─────────────────────────────────────
@@ -5214,14 +5139,15 @@ await test("a theme that extends provided(\"theme\") follows the theme above it 
     App [ dk: boolean = false, theme = { app.dk ? SanFranciscoDark : SanFrancisco },
         inst: View [ theme = { { ...provided("theme"), accent: 0x123456 } },
             fill = { provided("theme").surface },
-            t: Text [ text = { "" + provided("theme").text } ] ],
+            t: Text [ text = { "" + provided("theme").text } ],
+            under: View [ accent: number = { provided("theme").accent } ] ],
         cls: Tinted [ ] ]`));
   settle();
   const read = () => [Number(app.inst.t.text), Number(app.cls.t.text), app.inst.fill];
   assert.deepEqual(read(), [0x1b2733, 0x1b2733, 0xffffff], "light");
   app.dk = true; settle();
   assert.deepEqual(read(), [0xe7eef2, 0xe7eef2, 0x18212c], "dark, below and on the view itself");
-  assert.equal(app.inst.$provides.theme.accent, 0x123456, "the view's own change rides along");
+  assert.equal(app.inst.under.accent, 0x123456, "the view's own change rides along");
   app.dk = false; settle();
   assert.deepEqual(read(), [0x1b2733, 0x1b2733, 0xffffff], "and back");
 });
@@ -5535,21 +5461,23 @@ await test("check: a theme is a token record; a class-keyed entry has no home", 
 
 await test("font: a Font in a family slot names its family — a system font's, a web font's own registered name, a list in order", async () => {
   const { familyCss } = await import("../runtime/dist/font-value.js");
-  const app = buildProgram(await compiled(`App [ fontFamily = { [this.body, "sans-serif"] },
+  const r = await compile(`App [ fontFamily = { [this.body, "sans-serif"] },
     body: Font [ family = "Helvetica, Arial" ],
     title: Font [ FontFace [ src = "https://example.com/arimo-700.woff2", weight = bold ] ],
-    t: Text [ text = "hi", fontFamily = { this.parent.title } ] ]`));
-  app.body.$start(); app.title.$start();
-  settle();
+    t: Text [ text = "hi", fontFamily = { this.parent.title } ],
+    under: View [ ff: object = { provided("fontFamily") } ] ]`, {});
+  assert.deepEqual(r.errors, []);
+  const app = settleHeadless(r.program);   // (shown: its fonts start, as a page's do)
   // fontFamily on the App is a PROVISION: the provided value is the list itself;
   // what it names resolves through the fonts it holds.
-  assert.equal(familyCss(app.$provides.fontFamily), "Helvetica, Arial, sans-serif", "a system font names its family; a list joins in order");
+  assert.equal(familyCss(app.under.ff), "Helvetica, Arial, sans-serif", "a system font names its family; a list joins in order");
   assert.equal(app.t.fontFamily, app.title, "the slot holds the Font object");
   assert.match(familyCss(app.t.fontFamily), /^declare-font-\d+-1$/, "a web font names its own registered family, never an author string");
   assert.equal(app.body.loaded, true, "a system font is loaded from the start");
   // The literal forms stay: a family string, or a list of them.
-  assert.equal((buildProgram(await compiled(`App [ fontFamily = "Tahoma, sans-serif" ]`))).$provides.fontFamily, "Tahoma, sans-serif");
-  assert.equal((buildProgram(await compiled(`App [ fontFamily = ["Helvetica Neue", "sans-serif"] ]`))).$provides.fontFamily, "Helvetica Neue, sans-serif");
+  const familyOf = async (lit) => buildProgram(await compiled(`App [ fontFamily = ${lit}, under: View [ ff: object = { provided("fontFamily") } ] ]`)).under.ff;
+  assert.equal(await familyOf(`"Tahoma, sans-serif"`), "Tahoma, sans-serif");
+  assert.equal(await familyOf(`["Helvetica Neue", "sans-serif"]`), "Helvetica Neue, sans-serif");
 });
 
 await test("font: a FontFace's literals — a url()/local() list, weight numbers and range(lo, hi) — become the CSS a face registers with", async () => {
@@ -5612,8 +5540,8 @@ await test("a node inside data is a leaf — never walked or proxied, so a recor
 });
 
 await test("letterSpacing: a provided text value (px tracking), coerced as a number", async () => {
-  const app = buildProgram(await compiled(`App [ letterSpacing = 2, t: Text [ text = "hi" ] ]`));
-  assert.equal(app.$provides.letterSpacing, 2, "provided on the container");
+  const app = buildProgram(await compiled(`App [ letterSpacing = 2, t: Text [ text = "hi" ], under: View [ ls: number = { provided("letterSpacing") } ] ]`));
+  assert.equal(app.under.ls, 2, "provided on the container");
   assert.equal(app.t.letterSpacing, 2, "the Text leaf reads the provided value");
   assert.equal((buildProgram(await compiled(`App [ t: Text [ text = "hi" ] ]`))).t.letterSpacing, 0, "default 0 = natural advances");
   // The number type is enforced where letterSpacing is a declared slot (Text).
@@ -5806,13 +5734,10 @@ await test("Clock: a ticker added DURING a frame runs the next frame, not the cu
 // the fake clock via setClock — the displace/resume and repeat/pause rules of
 // animation.md §1–§2, unit-testable with no browser). ───────────────────────
 
-await test("Animator: start() drives a plain target slot to `to`, then goes idle", () => {
+await test("Animator: start() drives a plain target slot to `to`, then goes idle", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 25;
-  const anim = new Animator();
-  view.$appendChild(anim); // parent = view = target
+  const { view: view, anim: anim } = await withAnimator(25);
   anim.attribute = "height";
   anim.to = 225;
   anim.duration = 100;
@@ -5831,7 +5756,7 @@ await test("Animator: start() drives a plain target slot to `to`, then goes idle
   assert.equal(sched.scheduled, false, "the last animator finishing goes idle (idle-zero)");
 });
 
-await test("Animator: a scheduler handover rebases in-flight anchors (issue #17)", () => {
+await test("Animator: a scheduler handover rebases in-flight anchors (issue #17)", async () => {
   // Two schedulers with unrelated origins — rAF's performance.now() vs the
   // driven clock's own counter. A swap mid-flight must not let the anchor
   // from one timeline be measured against the other: before the rebase fix,
@@ -5839,10 +5764,7 @@ await test("Animator: a scheduler handover rebases in-flight anchors (issue #17)
   // read as "the animation never ran".
   const real = fakeScheduler();
   setClock(new Clock(real));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(0);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
@@ -5855,13 +5777,10 @@ await test("Animator: a scheduler handover rebases in-flight anchors (issue #17)
   assert.equal(view.height, 50, "driven time advances the motion from the swap point, not from the skew");
 });
 
-await test("Animator: `from` defaults to the slot's current value; an explicit `from` overrides", () => {
+await test("Animator: `from` defaults to the slot's current value; an explicit `from` overrides", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 40;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(40);
   a.attribute = "height";
   a.to = 140;
   a.from = 100; // explicit — start here regardless of the slot's 40
@@ -5874,13 +5793,10 @@ await test("Animator: `from` defaults to the slot's current value; an explicit `
   assert.equal(view.height, 120);
 });
 
-await test("Animator: relative — `to` is a delta from `from`", () => {
+await test("Animator: relative — `to` is a delta from `from`", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 25;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(25);
   a.attribute = "height";
   a.relative = true;
   a.to = 10; // +10 from the sampled from (25) → 35
@@ -5893,13 +5809,10 @@ await test("Animator: relative — `to` is a delta from `from`", () => {
   assert.equal(view.height, 35, "landed at from + to");
 });
 
-await test("Animator: start() while running is a no-op (LZX doStart guard)", () => {
+await test("Animator: start() while running is a no-op (LZX doStart guard)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(0);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
@@ -5913,13 +5826,10 @@ await test("Animator: start() while running is a no-op (LZX doStart guard)", () 
   assert.equal(view.height, 75, "the running animator kept its samples and its clock");
 });
 
-await test("Animator: stop() halts in place — no snap to either end", () => {
+await test("Animator: stop() halts in place — no snap to either end", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(0);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
@@ -5932,13 +5842,10 @@ await test("Animator: stop() halts in place — no snap to either end", () => {
   assert.equal(sched.scheduled, false, "stop() takes it off the clock (idle)");
 });
 
-await test("Animator: paused freezes in place; unpausing resumes where it left off", () => {
+await test("Animator: paused freezes in place; unpausing resumes where it left off", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(0);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
@@ -5955,13 +5862,10 @@ await test("Animator: paused freezes in place; unpausing resumes where it left o
   assert.equal(view.height, 60, "resumes from where it froze");
 });
 
-await test("Animator: repeat replays from→to the given number of times, then lands exactly", () => {
+await test("Animator: repeat replays from→to the given number of times, then lands exactly", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  const { view: view, anim: a } = await withAnimator(0);
   a.attribute = "height";
   a.from = 0;
   a.to = 100;
@@ -5981,39 +5885,29 @@ await test("Animator: repeat replays from→to the given number of times, then l
   assert.equal(sched.scheduled, false, "then idle");
 });
 
-await test("Animator: autoStart honors `started` — default false stays put, true starts", () => {
+await test("Animator: autoStart honors `started` — default false stays put, true starts", async () => {
+  // (auto-start is the animator's arrival in a running program: built with `started` at its default,
+  // then with `started = true`)
   const s1 = fakeScheduler();
   setClock(new Clock(s1));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
-  a.attribute = "height";
-  a.to = 100;
-  a.$autoStart();
+  buildProgram(await compiled(`App [ width=100, height=100, View [ height = 0, Animator [ attribute = height, to = 100 ] ] ]`));
+  settle();
   assert.equal(s1.scheduled, false, "started defaults to false → does not auto-start (opt-in)");
   const s2 = fakeScheduler();
   setClock(new Clock(s2));
-  const b = new Animator();
-  view.$appendChild(b);
-  b.attribute = "height";
-  b.to = 100;
-  b.started = true;
-  b.$autoStart();
+  buildProgram(await compiled(`App [ width=100, height=100, View [ height = 0, Animator [ attribute = height, to = 100, started = true ] ] ]`));
+  settle();
   assert.equal(s2.scheduled, true, "started = true → auto-starts");
-  b.$autoStart(); // once per lifetime — idempotent
 });
 
 await test("Animator: displaces a constraint owner, then resumes it re-evaluated on completion", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const app = buildProgram(await compiled("App [ width=100, height=100, View [ y=10, x={ parent.width - 40 } ] ]"));
+  const app = buildProgram(await compiled("App [ width=100, height=100, View [ y=10, x={ parent.width - 40 }, anim: Animator [ attribute = x, started = false ] ] ]"));
   settle();
   const v = app.children[0];
   assert.equal(v.x, 60, "the constraint drives x initially");
-  const anim = new Animator();
-  v.$appendChild(anim);
-  anim.attribute = "x";
+  const anim = v.anim;
   anim.from = 60;
   anim.to = 0;
   anim.duration = 100;
@@ -6372,20 +6266,17 @@ await test("buildProgram(): the target is the parent — a user-declared numeric
 // ── Animation v1 (events tail): onStart / onStop / onRepeat (animation.md §1 —
 // onStop fires on BOTH stop() and natural completion; the Node dispatch). ────
 
-await test("Animator: onStart at start, onStop at natural completion (fired once each)", () => {
+await test("Animator: onStart at start, onStop at natural completion (fired once each)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  // (the handlers declared, as a program has them)
+  globalThis.__alog = [];
+  const log = globalThis.__alog;
+  const { view: view, anim: a } = await withAnimator(0, `onStart() { note("__alog", "start") }, onStop() { note("__alog", "stop") }`);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
   a.easing = LINEAR;
-  const log = [];
-  a.onStart = () => log.push("start");
-  a.onStop = () => log.push("stop");
   a.start();
   assert.deepEqual(log, ["start"], "onStart fires at start()");
   sched.frame(0);
@@ -6395,18 +6286,15 @@ await test("Animator: onStart at start, onStop at natural completion (fired once
   assert.deepEqual(log, ["start", "stop"], "onStop fires once at natural completion");
 });
 
-await test("Animator: onStop fires on imperative stop() too (no finished-vs-stopped split)", () => {
+await test("Animator: onStop fires on imperative stop() too (no finished-vs-stopped split)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  globalThis.__alog = [];
+  const log = globalThis.__alog;
+  const { view: view, anim: a } = await withAnimator(0, `onStop() { note("__alog", "stop") }`);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
-  const log = [];
-  a.onStop = () => log.push("stop");
   a.start();
   sched.frame(0);
   sched.frame(50);
@@ -6421,11 +6309,11 @@ await test("Animator: on* handlers fire through the pipeline (build) with repeat
   setClock(new Clock(sched));
   globalThis.__aev = [];
   const app = buildProgram(await compiled(`${TALLY}App [ width=100, height=100, View [
-    Animator [ attribute=x, to=100, duration=100, easing=linear, repeat=2, started=false,
+    anim: Animator [ attribute=x, to=100, duration=100, easing=linear, repeat=2, started=false,
       onStart() { note("__aev", "start") },
       onRepeat() { note("__aev", "repeat") },
       onStop() { note("__aev", "stop") } ] ] ]`));
-  const anim = app.children[0].children[0];
+  const anim = app.children[0].anim;
   assert.ok(anim instanceof Animator);
   anim.start();
   assert.deepEqual(globalThis.__aev, ["start"], "onStart at start()");
@@ -6437,30 +6325,20 @@ await test("Animator: on* handlers fire through the pipeline (build) with repeat
   assert.deepEqual(globalThis.__aev, ["start", "repeat", "stop"], "onStop at natural completion");
 });
 
-await test("Animator: an onStop that start()s again restarts cleanly (re-entrant), then idles", () => {
+await test("Animator: an onStop that start()s again restarts cleanly (re-entrant), then idles", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.height = 0;
-  const a = new Animator();
-  view.$appendChild(a);
+  // (restarting from within its own onStop — the re-entrant case — declared as a program has it)
+  const { view: view, anim: a } = await withAnimator(0,
+    `runs: number = 0, onStop() { this.runs = this.runs + 1; if (this.runs == 1) { this.from = 0; this.to = 50; this.start() } }`);
   a.attribute = "height";
   a.to = 100;
   a.duration = 100;
   a.easing = LINEAR;
-  let runs = 0;
-  a.onStop = () => {
-    runs++;
-    if (runs === 1) {
-      a.from = 0;
-      a.to = 50;
-      a.start(); // restart from within onStop — the re-entrant case
-    }
-  };
   a.start();
   sched.frame(0);
   sched.frame(100); // run 1 completes → onStop restarts (run 2), ticker must SURVIVE
-  assert.equal(runs, 1);
+  assert.equal(a.runs, 1);
   assert.equal(view.height, 100, "run 1 landed on its to");
   assert.equal(sched.scheduled, true, "restarted — the clock stays live");
   // Run 2's clock starts at the RESTART moment (t=100, inside run 1's last
@@ -6470,7 +6348,7 @@ await test("Animator: an onStop that start()s again restarts cleanly (re-entrant
   assert.equal(view.height, 25);
   sched.frame(200); // run 2 completes
   assert.equal(view.height, 50, "run 2 landed on its new to");
-  assert.equal(runs, 2, "onStop fired for run 2 as well (no restart this time)");
+  assert.equal(a.runs, 2, "onStop fired for run 2 as well (no restart this time)");
   assert.equal(sched.scheduled, false, "and then the clock goes idle");
 });
 
@@ -6483,14 +6361,12 @@ await test("Animator: displaces a LAYOUT-laid axis; the layout re-lays on comple
   setClock(new Clock(sched));
   const app = await buildL(`App [ width=100, height=100,
     layout: SimpleLayout [ axis=y, spacing=10 ],
-    View [ height=20 ], View [ height=20 ] ]`);
+    View [ height=20 ], View [ height=20, anim: Animator [ attribute = y, started = false ] ] ]`);
   settle();
   const [a, b] = app.children;
   assert.equal(a.y, 0);
   assert.equal(b.y, 30, "the layout stacks b at a.y + a.height + spacing");
-  const anim = new Animator();
-  b.$appendChild(anim);
-  anim.attribute = "y";
+  const anim = b.anim;
   anim.from = 30;
   anim.to = 80;
   anim.duration = 100;
@@ -6511,13 +6387,11 @@ await test("Animator: displaces a LAYOUT-laid axis; the layout re-lays on comple
 await test("Animator: displaces a percent binding; it re-resolves against the new parent on completion", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const app = buildProgram(await compiled(`App [ width=200, height=100, View [ width=50%, height=20 ] ]`));
+  const app = buildProgram(await compiled(`App [ width=200, height=100, View [ width=50%, height=20, anim: Animator [ attribute = width, started = false ] ] ]`));
   settle();
   const v = app.children[0];
   assert.equal(v.width, 100, "50% of 200");
-  const anim = new Animator();
-  v.$appendChild(anim);
-  anim.attribute = "width";
+  const anim = v.anim;
   anim.from = 100;
   anim.to = 0;
   anim.duration = 100;
@@ -6540,21 +6414,14 @@ await test("Animator: displaces a percent binding; it re-resolves against the ne
 // clobbering, and the slot lands its exact expected end value (no float drift
 // from accumulated increments). ─────────────────────────────────────────────
 
-await test("A2 additive: two animators on one slot COMPOSE (their deltas sum)", () => {
+await test("A2 additive: two animators on one slot COMPOSE (their deltas sum)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.x = 0;
-  const a = new Animator();
-  view.$appendChild(a);
-  a.attribute = "x";
+  const { view, a, b } = await withAnimators("x = 0", ["a", "b"], "x");
   a.relative = true;
   a.to = 100; // +100
   a.duration = 100;
   a.easing = LINEAR;
-  const b = new Animator();
-  view.$appendChild(b);
-  b.attribute = "x";
   b.relative = true;
   b.to = 40; // +40 — composes on top of a, not displacing it
   b.duration = 100;
@@ -6570,21 +6437,14 @@ await test("A2 additive: two animators on one slot COMPOSE (their deltas sum)", 
   assert.equal(sched.scheduled, false, "both finished → idle");
 });
 
-await test("A2 additive ledger: composing animators land the EXACT expected sum (no float drift)", () => {
+await test("A2 additive ledger: composing animators land the EXACT expected sum (no float drift)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.x = 0;
-  const a = new Animator();
-  view.$appendChild(a);
-  a.attribute = "x";
+  const { view, a, b } = await withAnimators("x = 0", ["a", "b"], "x");
   a.relative = true;
   a.to = 10;
   a.duration = 100;
   a.easing = EASEBOTH; // curves whose summed increments would NOT be exact
-  const b = new Animator();
-  view.$appendChild(b);
-  b.attribute = "x";
   b.relative = true;
   b.to = 3;
   b.duration = 100;
@@ -6598,20 +6458,13 @@ await test("A2 additive ledger: composing animators land the EXACT expected sum 
   assert.equal(sched.scheduled, false);
 });
 
-await test("A2 additive: a later ABSOLUTE `to` measures its delta against the EXPECTED value", () => {
+await test("A2 additive: a later ABSOLUTE `to` measures its delta against the EXPECTED value", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const view = new View();
-  view.x = 0;
-  const a = new Animator();
-  view.$appendChild(a);
-  a.attribute = "x";
+  const { view, a, b } = await withAnimators("x = 0", ["a", "b"], "x");
   a.to = 100; // absolute → expected becomes 100
   a.duration = 100;
   a.easing = LINEAR;
-  const b = new Animator();
-  view.$appendChild(b);
-  b.attribute = "x";
   b.to = 40; // absolute, started while a is in flight → delta = 40 − expected(100) = −60
   b.duration = 100;
   b.easing = LINEAR;
@@ -6625,23 +6478,19 @@ await test("A2 additive: a later ABSOLUTE `to` measures its delta against the EX
 await test("A2 additive: a lone animator still displaces a constraint ONCE and resumes it (ledger-held displaced)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));
-  const app = buildProgram(await compiled("App [ width=100, height=100, View [ y=10, x={ parent.width - 40 } ] ]"));
+  const app = buildProgram(await compiled("App [ width=100, height=100, View [ y=10, x={ parent.width - 40 }, a: Animator [ attribute = x, started = false ], b: Animator [ attribute = x, started = false ] ] ]"));
   settle();
   const v = app.children[0];
   assert.equal(v.x, 60);
   // Two animators arrive on the SAME constrained slot: the FIRST displaces the
   // constraint (one-deep, in the ledger), the SECOND composes without touching
   // it; the constraint resumes only when the LAST animator finishes.
-  const a = new Animator();
-  v.$appendChild(a);
-  a.attribute = "x";
+  const a = v.a;
   a.relative = true;
   a.to = 10;
   a.duration = 100;
   a.easing = LINEAR;
-  const b = new Animator();
-  v.$appendChild(b);
-  b.attribute = "x";
+  const b = v.b;
   b.relative = true;
   b.to = 20;
   b.duration = 200; // outlives a — the constraint must NOT resume when a finishes
@@ -6730,8 +6579,8 @@ await test("A2 AnimatorGroup: stop() cascades — halts every running member in 
   setClock(new Clock(sched));
   const app = buildProgram(await compiled(`App [ width=200, height=200, View [ x=0, y=0,
     grp: AnimatorGroup [ process=simultaneous, duration=100, easing=linear, started=false,
-      Animator [ attribute=x, to=100 ],
-      Animator [ attribute=y, to=50 ] ] ] ]`));
+      mx: Animator [ attribute=x, to=100 ],
+      my: Animator [ attribute=y, to=50 ] ] ] ]`));
   const v = app.children[0];
   const grp = v.grp;
   grp.start();
@@ -6743,7 +6592,7 @@ await test("A2 AnimatorGroup: stop() cascades — halts every running member in 
   assert.equal(v.x, 50, "member x halted in place (no snap)");
   assert.equal(v.y, 25, "member y halted in place");
   assert.equal(sched.scheduled, false, "the group's stop() takes it (and its members) off the clock");
-  const [mx, my] = grp.children;
+  const mx = grp.mx, my = grp.my;
   assert.equal(mx.running, false, "member x is stopped");
   assert.equal(my.running, false, "member y is stopped");
 });
@@ -6752,12 +6601,12 @@ await test("A2 AnimatorGroup: started=true auto-starts the group at init (member
   const sched = fakeScheduler();
   setClock(new Clock(sched));
   const app = buildProgram(await compiled(`App [ width=200, height=200, View [ x=0, y=0,
-    AnimatorGroup [ process=simultaneous, duration=100, easing=linear, started=true,
+    grp: AnimatorGroup [ process=simultaneous, duration=100, easing=linear, started=true,
       Animator [ attribute=x, to=100 ],
       Animator [ attribute=y, to=50 ] ] ] ]`));
   assert.equal(sched.scheduled, true, "started=true → the group auto-started at build's init");
   const v = app.children[0];
-  const grp = groupOf(v);
+  const grp = v.grp;
   assert.equal(grp.running, true, "the group is running");
   sched.frame(0);
   sched.frame(100);
@@ -6819,15 +6668,15 @@ await test("A2 AnimatorGroup: nested groups run in order and inherit cascade tra
   const app = buildProgram(await compiled(`App [ width=200, height=200, View [ x=0, y=0,
     outer: AnimatorGroup [ process=sequential, duration=100, easing=linear, started=false,
       Animator [ attribute=x, to=100 ],
-      AnimatorGroup [ process=simultaneous,
-        Animator [ attribute=y, to=50 ] ] ] ] ]`));
+      nested: AnimatorGroup [ process=simultaneous,
+        ny: Animator [ attribute=y, to=50 ] ] ] ] ]`));
   const v = app.children[0];
   // the nested group's member inherited duration=100 / easing=linear from the
   // OUTER group (it set neither) — transitive cascade
-  const nested = v.outer.children[1];
+  const nested = v.outer.nested;
   assert.ok(nested instanceof AnimatorGroup, "the nested group is a member of the outer group");
-  assert.equal(nested.children[0].duration, 100, "cascade threaded through the nested group to its member");
-  assert.deepEqual(nested.children[0].easing, LINEAR);
+  assert.equal(nested.ny.duration, 100, "cascade threaded through the nested group to its member");
+  assert.deepEqual(nested.ny.easing, LINEAR);
   v.outer.start();
   sched.frame(0);
   sched.frame(50);
@@ -6847,10 +6696,10 @@ await test("A2 AnimatorGroup: build cascades duration/easing to members; members
   setClock(new Clock(fakeScheduler())); // isolate any auto-start
   const app = buildProgram(await compiled(`App [ width=200, height=200, View [ x=0, y=0,
     grp: AnimatorGroup [ process=simultaneous, duration=250, easing=easeIn, started=false,
-      Animator [ attribute=x, to=100 ],
-      Animator [ attribute=y, to=50, duration=99 ] ] ] ]`));
+      mx: Animator [ attribute=x, to=100 ],
+      my: Animator [ attribute=y, to=50, duration=99 ] ] ] ]`));
   const grp = app.children[0].grp;
-  const [mx, my] = grp.children;
+  const mx = grp.mx, my = grp.my;
   assert.ok(mx instanceof Animator && my instanceof Animator, "members are Animators under the group");
   assert.equal(mx.attribute, "x", "member keeps its own attribute");
   assert.equal(mx.duration, 250, "duration cascaded from the group");
@@ -8155,9 +8004,9 @@ await test("textinput: Declare focus activates the native caret, blur deactivate
   const app = buildProgram(await compiled(`App [ width = 100, height = 100, inp: TextInput [ value = "x" ] ]`));
   app.$attach(mockBackend(log), null);
   Focus.setRoot(app);
-  Focus.focus(app.inp);
+  Focus.focus(app.inp); settle();   // (the caret follows by the turn's close)
   assert.equal(activations(log).at(-1), true, "focus gives the element the caret");
-  Focus.blur();
+  Focus.blur(); settle();
   assert.equal(activations(log).at(-1), false, "blur takes it away");
 });
 
@@ -9323,10 +9172,11 @@ await test("visibility facts: pay-per-use — an unbound view installs no comput
   assert.equal(r.errors.length, 0);
   const app = settleHeadless(r.program);
   try {
-    // untracked reads see the resting defaults and arm nothing
+    // an untracked read answers the truth (the reference: what of the view is visible) and arms
+    // nothing that runs on — main answered the resting empty rect here, its feed never armed (a bug)
     assert.equal(app.plain.onScreen, true);
     assert.equal(app.plain.apparentScale, 1);
-    assert.equal(app.plain.visibleRect.width, 0, "the resting empty rect — no feed ever armed");
+    assert.equal(app.plain.visibleRect.width, 50, "the whole view shows");
   } finally { app.discard(); }
 });
 

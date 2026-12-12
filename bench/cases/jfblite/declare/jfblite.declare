@@ -1,0 +1,67 @@
+/*
+# jfb, lite — the table and its operations with View and Text only, so the
+# kernel-first core (which has no library classes yet) and the old model run the
+# same program. Buttons are Texts with onClick.
+*/
+
+schema Row [ id: number, label: string ]
+
+class RowView extends View [ width = 100%, height = 32, fill = { app.selected == :id ? 0xDDEEFF : 0 },
+    layout: SimpleLayout [ axis = x, spacing = 12 ],
+    Text [ width = 60, text = { "" + :id } ],
+    Text [ width = 320, text = :label,
+        onClick() { app.selected = :id }
+        ],
+    Text [ width = 24, text = "×",
+        onClick() { app.removeRow(:id) }
+        ]
+    ]
+
+
+class Act extends Text [ width = 150, height = 28 ]
+
+App [ width = 1200, height = 800,
+    selected: number = 0,
+    nextId: number = 1,
+    rows: Dataset [ schema = [ items[]: Row ] ] { { "items": [] } },
+    make(n: number) -> Row[] {
+        const A = ["pretty", "large", "big", "small", "tall", "short", "long", "handsome", "plain", "quaint", "clean", "elegant", "easy", "angry", "crazy", "helpful", "mushy", "odd", "unsightly", "adorable", "important", "inexpensive", "cheap", "expensive", "fancy"]
+        const C = ["red", "yellow", "blue", "green", "pink", "brown", "purple", "brown", "white", "black", "orange"]
+        const N = ["table", "chair", "house", "bbq", "desk", "car", "pony", "cookie", "sandwich", "burger", "pizza", "mouse", "keyboard"]
+        const out: Row[] = []
+        for (let i = 0; i < n; i++) {
+            out.push({ id: app.nextId, label: A[(i * 7) % A.length] + " " + C[(i * 3) % C.length] + " " + N[(i * 5) % N.length] })
+            app.nextId = app.nextId + 1
+        }
+        return out
+        },
+    removeRow(id: number) {
+        const i = (app.rows.read(["items"]) as Row[]).findIndex((r) => r.id == id)
+        if (i >= 0) app.rows.removeAt(["items"], i)
+        },
+    bar: View [ width = 1200, height = 36,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Act [ text = "Create 1,000 rows",
+            onClick() { app.rows.set(["items"], app.make(1000)) }
+            ],
+        Act [ text = "Create 10,000 rows",
+            onClick() { app.rows.set(["items"], app.make(10000)) }
+            ],
+        Act [ text = "Append 1,000 rows",
+            onClick() { app.rows.set(["items"], [...(app.rows.read(["items"]) as Row[]), ...app.make(1000)]) }
+            ],
+        Act [ text = "Swap Rows",
+            onClick() { if ((app.rows.read(["items"]) as Row[]).length > 998) { app.rows.move(["items"], 1, 998); app.rows.move(["items"], 997, 1) } }
+            ],
+        Act [ text = "Clear",
+            onClick() { app.rows.set(["items"], []) }
+            ],
+        Act [ text = "Update every 10th row",
+            onClick() { const a = app.rows.read(["items"]) as Row[]; for (let i = 0; i < a.length; i += 10) app.rows.set(["items", i, "label"], a[i].label + " !!!") }
+            ]
+        ],
+    table: View [ y = 40, width = 1200, datapath = { app.rows.value },
+        layout: SimpleLayout [ axis = y ],
+        RowView [ datapath = :items[] ]
+        ]
+    ]

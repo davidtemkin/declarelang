@@ -160,7 +160,8 @@ await test("--sizes accounts for the whole build, and says how each file came in
   assert.deepEqual([how["library/textlabel.declare"].how, how["library/textlabel.declare"].by], ["auto", "library/button.declare"]);
   assert.deepEqual([how["library/focusring.declare"].how, how["library/focusring.declare"].name], ["provided", "FocusRing"]);
   assert.deepEqual([how["library/floating.declare"].how, how["library/floating.declare"].by], ["include", "library/tooltip.declare"]);
-  const spring = r.modules.find((m) => m.module === "spring");
+  // (the runtime's Spring module: the engine's classes/spring)
+  const spring = r.modules.find((m) => m.module === "classes/spring");
   assert.deepEqual([spring.status, spring.capability, spring.reason], ["aboard", "spring", "constructs Spring"]);
   assert.ok(!r.modules.some((m) => m.module === "kernel-wasm"), "the kernel is a part of its own");
   assert.ok(r.parts.kernel.gzip > 5000);
@@ -268,6 +269,23 @@ App [ width = 100, height = 100, d: DataSource [ url = "data/rows.json" ] ]`);
   assert.equal(own.status, 1);
   assert.match(own.stderr, /holds the program itself/);
   assert.ok(existsSync(resolve(dir, "app.declare")), "the program is untouched");
+});
+
+await test("programs built in turn beside each other: no build carries another's output", async () => {
+  // each build copied the folders beside its source, earlier outputs included, so
+  // every step doubled the output (31 GB from a run of 21 programs, 2026-12-07)
+  const { mkdirSync, readdirSync } = await import("node:fs");
+  const dir = tempDir("declarec-siblings-");
+  mkdirSync(resolve(dir, "data"));
+  writeFileSync(resolve(dir, "data", "a.json"), "{}");
+  for (const x of ["A", "B", "C"]) writeFileSync(resolve(dir, x + ".declare"), "App [ width = 100, height = 100 ]");
+  for (const x of ["A", "B", "C"]) {
+    const r = spawnSync(process.execPath, [CLI, resolve(dir, x + ".declare"), "-o", resolve(dir, "out-" + x), "--quiet"], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  const names = readdirSync(resolve(dir, "out-C"));
+  assert.ok(names.includes("data"), "the data beside the program is still copied");
+  assert.ok(!names.some((n) => n.startsWith("out-")), `no earlier build is copied: ${names}`);
 });
 
 // Compiler: a program that compiles at run time says so, and the package
@@ -652,8 +670,10 @@ await test("buildProduction emits a self-contained bundle in the expected size r
   // 176 → 180 KB (2026-11-14, the author's ruling): global names — the Color
   // operations, the focus and tooltip facts, the node methods — and the toast,
   // grid and save fixes before them; measured 176.7 KB.
+  // 180 → 196 KB (2026-12-12, the author's ruling, "performance over size"): the engine, the only
+  // runtime — measured 192.2 KB; its startup is 1.3–2.6× main's, and slimming it is its own work.
   const wire = out.files.reduce((n, f) => n + gzipSync(Buffer.from(f.contents)).length, 0);
-  assert.ok(wire > 20 * 1024 && wire < 180 * 1024,
+  assert.ok(wire > 20 * 1024 && wire < 196 * 1024,
     `unexpected FIRST-LOAD size ${(wire / 1024).toFixed(1)} KB — ` +
     out.files.map((f) => `${f.name} ${(gzipSync(Buffer.from(f.contents)).length / 1024).toFixed(1)}`).join(", "));
 
@@ -685,11 +705,13 @@ await test("buildProduction emits a self-contained bundle in the expected size r
 //   inside, pointerEvents = "none" over a whole subtree, a TweenLayout box naming only
 //   what it moves, a content-sized view counting a child it centres, and a press carried
 //   to what was pressed when the layout moves it from under a still pointer.
+//   2026-12-12: limit 139 → 158 KB, the author's ruling ("performance over size"). The runtime
+//   is the engine's, the only one now, at 154.8 KB; slimming it is its own work.
 await test("the runtime and the one-file language stay within their budgets", async () => {
   const out = await buildProduction("App [ ]", { name: "empty", originDir: resolve(HERE, "..") });
   assert.ok(out.ok, "build should succeed: " + (out.errors?.map((e) => e.message).join("; ") ?? ""));
   const wire = out.files.reduce((n, f) => n + gzipSync(Buffer.from(f.contents)).length, 0);
-  assert.ok(wire < 139 * 1024, `the runtime is ${(wire / 1024).toFixed(1)} KB on the wire — past its 139 KB budget`);
+  assert.ok(wire < 158 * 1024, `the runtime is ${(wire / 1024).toFixed(1)} KB on the wire — past its 158 KB budget`);
   const words = readFileSync(resolve(HERE, "../docs/declare.md"), "utf8").split(/\s+/).filter(Boolean).length;
   assert.ok(words < 10000, `docs/declare.md is ${words} words — past its 10,000-word budget`);
 });

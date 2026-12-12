@@ -1,13 +1,6 @@
-import { Node } from "./node.js";
-export declare function find(root: Node, path: string): Node | null;
-/** Where a path is ambiguous: the first step that names two or more views
- *  alike (said), with their addresses — what a tool says instead of "no node",
- *  as a strict locator names its matches. Null when the path is not. */
-export declare function ambiguity(root: Node, path: string): {
-    at: string;
-    step: string;
-    matches: string[];
-} | null;
+import type { Node } from "./node.js";
+export { explainHit, explainKey } from "./bridge-core.js";
+export { find, ambiguity } from "./bridge-core.js";
 import { View } from "./view.js";
 import { type MaterializationDiag } from "./replicate.js";
 export interface InspectNode {
@@ -120,48 +113,15 @@ export interface Provenance {
 export declare function explain(node: Node, attr: string): Provenance;
 /** Counters for leak/perf canaries: node count, constraint-owned slots,
  *  whether motion is in flight. */
+/** The kernel cells the rule computing `node`'s `attr` read on its last run (none: no rule computes
+ *  it) — what a tool compares the compiler's read-paths against. */
+export declare function ruleReads(node: Node, attr: string): number[];
 export declare function stats(root: Node): {
     nodes: number;
     ownedSlots: number;
     motionBusy: boolean;
 };
-export declare const clock: {
-    readonly mode: "auto" | "manual";
-    /** Finite motion in flight (a spring short of rest, an animator not done);
-     *  perpetual motion — a Time, a looping animator — doesn't count. What a
-     *  harness waits out in real time where settleMotion would drive it. */
-    readonly settling: boolean;
-    /** Take the shared clock off rAF; time advances only through step(). */
-    manual(): void;
-    /** Hand the clock back to the real frame source. */
-    auto(): void;
-    /** Advance time by `ms` (one synthetic frame), then settle the reactive
-     *  graph — every constraint downstream of the motion lands before return.
-     *  Settles BEFORE firing too: a write earlier in this same turn (a bridge
-     *  `evaluate`, a handler) may not have propagated to the motion tier yet —
-     *  a spring must retarget from it before the frame it is stepped through,
-     *  or the step ticks against stale targets and reads as lost motion. */
-    step(ms?: number): void;
-    /** Register an observer of DRIVEN time — called with each step's ms.
-     *  The determinism seam for WALL-CLOCK work: `settleMotion` makes declared
-     *  motion frame-exact and costs no real time, so anything on a raw
-     *  `setTimeout` (a tooltip's show delay, a press flash) is invisible to it
-     *  and fires on whatever the machine's load decides. A harness that
-     *  virtualizes timers registers here, and those delays advance WITH the
-     *  clock instead of racing it — which is what makes a captured frame the
-     *  same picture on a fast machine and a loaded one. Returns an unsubscribe. */
-    onStepped(fn: (ms: number) => void): () => void;
-    /** Run all in-flight FINITE motion to rest (springs settle, non-looping
-     *  animators finish), frame by frame. Perpetual motion — a Time, an
-     *  `repeat = Infinity` animator — is life, not transition (RULED
-     *  2026-08-06; Ticker.perpetual): it keeps ticking under the steps but
-     *  never holds settle open, so a pulsing indicator no longer makes the one
-     *  determinism primitive time out. Returns false if `maxMs` of stepped
-     *  time wasn't enough — the "this never settles" signal, now reserved for
-     *  genuine non-convergence (e.g. a spring perpetually re-armed from its
-     *  own rest). */
-    settleMotion(maxMs?: number): boolean;
-};
+export { clock } from "./driven-clock.js";
 /** The `window.__declare` surface boot.ts installs for a top-level app: the
  *  whole inspect API bound to that app's root. What verify's rung 5 drives,
  *  and what a human pokes in the console. */
@@ -194,47 +154,6 @@ export declare function bridgeFor(root: Node): Record<string, unknown>;
  *  containment, blind to clip, scale, and pivot — which is precisely the
  *  duplication that produced a mis-hit window corner elsewhere.) */
 export declare function pickAt(root: Node, x: number, y: number, pierce?: boolean): View | null;
-/** WHY the point resolved the way it did — the hit walk's own decisions, in
- *  order: what it descended into, what it skipped and for which reason, and
- *  what finally took the point.
- *
- *  `pickAt` answers *what*, which is enough when the answer is right and
- *  useless when it is wrong. Every interaction bug of the 2026-07 run was a
- *  disagreement between where a view PAINTS and where the walk THINKS it is —
- *  a scroll term missing from the transform, a cursor-following dot silently
- *  occluding the page, chrome stranded in the wrong parent — and each cost
- *  hours of inference from the outside because nothing could be asked directly.
- *
- *  The narration is produced by instrumenting THE walk (interaction.ts
- *  traceHitAt), so it can never drift from the router's real answer, and it is
- *  backend-neutral: the same question, identically answered, over the DOM
- *  bridge, the canvas host, and the native control channel's `eval`. Takes a
- *  point in the root's viewport, like `pickAt`. `pierce` defaults false —
- *  the router's own rule — so a pointer-transparent view reports as skipped
- *  rather than silently being the answer. */
-export declare function explainHit(root: Node, x: number, y: number, pierce?: boolean): {
-    hit: string | null;
-    steps: {
-        path: string;
-        kind: string;
-        why: string;
-        x: number;
-        y: number;
-    }[];
-};
-/** explainKey with every view named by its path, for the bridge and a script. */
-export declare function explainKey(key: string): {
-    key: string;
-    focus: string | null;
-    takenBy: string | null;
-    steps: {
-        path: string | null;
-        says: string;
-        takes: string;
-    }[];
-} | {
-    error: string;
-};
 /** Every (path, attr) whose constraint READS `target` — the reverse of
  *  `explain().deps`, answering "what moves if this changes?". Computed by
  *  scanning owned slots and matching wired read-paths; O(slots), which at the

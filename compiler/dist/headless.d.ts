@@ -1,4 +1,6 @@
-import { App } from "../../runtime/dist/index.js";
+import type * as RuntimeIndex from "../../runtime/dist/index.js";
+declare const App: typeof RuntimeIndex.App;
+type App = RuntimeIndex.App;
 import type { Program } from "../../runtime/dist/parser.js";
 /** The explicit environment vector (capabilities.md §3). The defaults are ONE
  *  canonical constant on every host — a nominal desktop viewport, light scheme
@@ -37,3 +39,4 @@ export interface HeadlessOptions {
  *  Instantiating leaves the program untouched, so one program settles any
  *  number of times. Callers walk the tree, then `app.discard()`. */
 export declare function settleHeadless(program: Program, opts?: HeadlessOptions): App;
+export {};

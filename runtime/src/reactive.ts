@@ -254,12 +254,85 @@ let scheduled = false;
 let inSettle = false;
 /** Is a settle running now (a rule body, a step, a change handler)? */
 export function isSettling(): boolean { return inSettle; }
+/** Settle now, unless a settle is under way (it will reach what was just written): what a host's
+ *  event, a frame or a load does after it writes. */
+export function settleIfIdle(): void { if (!inSettle) settle(); }
 let stepsRan = false;
+
+/** The engine's rules (runtime/src/engine/rules.ts) are records, not Constraint objects: their
+ *  bodies are run by the engine's dispatcher, by rule id. */
+let engineBody: ((rule: number) => number) | null = null;
+export function setEngineBody(f: (rule: number) => number): void { engineBody = f; }
+/** What an engine rule is to the profiler (its label, owner, source; the cell it lands in), given
+ *  by the engine while a profile records. */
+export type EngineRuleDesc = { rule: { label: string; owner: object | null; pushes: boolean; source: string | null; sourcePos: { line: number; col?: number; file?: string } | null; readonly deps: readonly number[] }; cell: number };
+let engineRuleOf: ((rule: number) => EngineRuleDesc | null) | null = null;
+/** How the engine names a rule for a failure, and the cell it lands in (engine/rules.ts provides). */
+let engineRuleLabel: ((rule: number) => string) | null = null;
+let engineRuleCell: ((rule: number) => number) | null = null;
+export function setEngineRuleNaming(label: (rule: number) => string, cell: (rule: number) => number): void { engineRuleLabel = label; engineRuleCell = cell; }
+export function setEngineRuleDescriber(f: ((rule: number) => EngineRuleDesc | null) | null): void { engineRuleOf = f; }
+/** An engine rule's body, timed for the profiler (exclusive of what runs inside it). */
+function profiledEngineBody(rule: number): number {
+  const d = engineRuleOf?.(rule) ?? null;
+  profileHook!.begin();
+  const t0 = performance.now(), w0 = profileWrites;
+  const was = d !== null && d.cell >= 0 ? table[d.cell] : 0;
+  let got = was;
+  try { got = engineBody!(rule); return got; }
+  finally {
+    const changed = profileWrites !== w0 || (d !== null && d.cell >= 0 && got !== was && !(got !== got && was !== was));
+    if (d !== null) profileHook?.ran(d.rule as never, performance.now() - t0, changed);
+  }
+}
+
+/** The engine's account of a cycle at one of its rules: the rule's name, and the loop it is in. */
+let engineCycle: ((rule: number) => { label: string; loop: string | null }) | null = null;
+export function setEngineCycle(f: (rule: number) => { label: string; loop: string | null }): void { engineCycle = f; }
+
+/** An engine rule landing in `target` (a cell, or -1 for one that stores its own result): DYNAMIC,
+ *  its reads found as it runs. `yielding`: a default a later owner takes the slot from. `percent`:
+ *  a size taken from the parent's, which the parent's own size from its children leaves out. */
+export function addEngineRule(target: number, yielding: boolean, percent = false): number {
+  const id = need().addRule(target, KERNEL_KIND.DYNAMIC, (yielding ? KERNEL_FLAG.YIELDING : 0) | (percent ? KERNEL_FLAG.PERCENT : 0), []);
+  if (id < 0) throw new DeclareError("kernel: out of rules — the program exceeds the runtime's rule capacity");
+  return id;
+}
+/** Run an engine rule now (its first run), as Constraint.run does: under its own tracking, the
+ *  outer tracker restored after, a value landed outside a settle pushed at the next one's close. */
+export function runEngineRule(id: number): void {
+  const k = need();
+  outer.push(k.active[0]);
+  const prev = S.collecting; S.collecting = null;
+  try { k.run(id); } finally { S.collecting = prev; outer.pop(); }
+  if (!inSettle) schedule();
+  rethrow();
+}
+/** An engine rule's body answered null for a nullable number: the kernel lands the null. */
+export function landNull(): void { K!.bodyNull[0] = 1; }
+export function disposeEngineRule(id: number): void { need().dispose(id); }
 
 const HOST: KernelHost = {
   body(rule) {
     const c = RULES[rule];
-    if (c === null || c === undefined) return 0;
+    if (c === null || c === undefined) {
+      if (engineBody === null) return 0;
+      // an engine rule's body that throws is contained as a constraint's is (below): named, it keeps
+      // its last value, the settle goes on, and settle() throws the first error once it has finished
+      // — an exception left to unwind through the kernel would leave it mid-settle
+      try { return profileHook !== null && engineRuleOf !== null ? profiledEngineBody(rule) : engineBody(rule); }
+      catch (e) {
+        if (outer.length > 0) { if (pendingError === null) pendingError = e; }
+        else {
+          const label = engineRuleLabel?.(rule) ?? `rule ${rule}`;
+          console.error(`[Declare] ${label} threw: ${(e as Error)?.message ?? e}`, e);
+          noteFailure("rule", label, String((e as Error)?.message ?? e));
+          if (settleError === null) settleError = e;
+        }
+        const cell = engineRuleCell?.(rule) ?? -1;
+        return cell >= 0 ? table[cell] : 0;
+      }
+    }
     // PHASE 1 (a draw) runs on settled values, their surfaces included: what the
     // kernel wrote so far (EXPR and kernel-landed rules) is pushed first, as a
     // JS write would have been at write time
@@ -304,7 +377,9 @@ const HOST: KernelHost = {
     // write pushed at write time, so a step or a change handler below sees
     // surfaces current; the kernel's own writes (EXPR bodies, the visibility
     // rule) get the same standing here, before anything of theirs runs.
-    if (pushHook !== null) { const d = K!.kdirty(); if (d.length > 0) pushHook(d); }
+    // (a push that throws — a host write, a build it opens — is held for settle() to throw, as a
+    // step's is: unwound through the kernel it would leave the kernel mid-settle)
+    if (pushHook !== null) { const d = K!.kdirty(); if (d.length > 0) { try { pushHook(d); } catch (e) { if (pendingError === null) pendingError = e; K!.abort(); return false; } } }
     // …and that push can BUILD: a gate the kernel landed (`exists`, a State's
     // `applied`) constructs its views as its value reaches them, here. What the
     // build woke runs before any step does — the kernel goes round again and
@@ -312,7 +387,7 @@ const HOST: KernelHost = {
     // just come into existence holds its text when a step focuses it and
     // selects all of it (Ledger run 5: the selection was taken of the empty
     // field, and the person's typing landed after the old text).
-    if (after.length === 0) return false;
+    if (after.length === 0 || holdAfter) return false;
     if (ringCount[0] > 0 || K!.pending()) return true;
     stepsRan = true;
     const batch = after.splice(0);
@@ -325,10 +400,15 @@ const HOST: KernelHost = {
     catch (e) { if (pendingError === null) pendingError = e; K!.abort(); return false; }
   },
   endChain() { endChangeChain(); },
-  decline(rule: number) { RULES[rule]?.onDecline?.(); },
+  decline(rule: number) { const c = RULES[rule]; if (c != null) c.onDecline?.(); else ENGINE_DECLINE?.(rule); },
   error(code, rule) {
     if (pendingError !== null) return;
     if (code === KERNEL_ERR.CYCLE) {
+      if (RULES[rule] == null && engineCycle !== null) {
+        const d = engineCycle(rule);
+        pendingError = new DeclareError(diag`constraint cycle: ${d.label} re-evaluated ${CYCLE_LIMIT} times in one settle — it (transitively) depends on its own output${d.loop !== null ? `. The loop: ${d.loop}` : ""}`);
+        return;
+      }
       const label = RULES[rule]?.label ?? `rule ${rule}`;
       // where it is, by path: a label names a class, and a program has many Views
       const owner = RULES[rule]?.owner;
@@ -379,13 +459,34 @@ function rethrow(): void {
   throw e;
 }
 
+/** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
+export function settlePending(): boolean { return scheduled; }
+
+/** A settle a READ asks for (engine/values.ts: read-your-writes): the values come up to date, but
+ *  the steps waiting for the settle (`afterSettle`) keep for the one the writes scheduled — as main
+ *  brings a value up to date when it is read and runs nothing else. A handler's read must not run,
+ *  in the middle of a focus moving, a step its blur left for after the move. */
+let holdAfter = false;
+export function settleForRead(): void {
+  if (holdAfter) { settle(); return; }
+  holdAfter = true;
+  try { settle(); }
+  finally { holdAfter = false; }
+  if (after.length > 0) schedule();
+}
+
 function schedule(): void {
   // the profiler names what wrote, though a settle is already on its way (profile.ts armed)
   if (profileHook !== null) profileHook.armed();
+  settledSince = false;
   if (scheduled) return;
   scheduled = true;
-  queueMicrotask(() => { scheduled = false; settle(); });
+  // (a settle run in the meantime — a host's own, after the writes that asked for this one — took
+  // them, and nothing has asked since: then this one has nothing to do and is not run)
+  queueMicrotask(() => { scheduled = false; if (settledSince) return; settle(); });
 }
+/** A settle ran since the scheduled one was asked for, and nothing has asked for one since. */
+let settledSince = false;
 
 /** Load the kernel (once). Every program entry awaits this before it
  *  instantiates anything; a second call answers at once. */
@@ -683,6 +784,10 @@ export function kernelStats(top = 12): { cells: number; rules: number; live: num
 /** The kernel, for the modules that hold cells directly (attributes.ts's
  *  slot table access in the next phase). */
 export function kernel(): Kernel { return need(); }
+/** A kernel-native rule of the engine's declined its case (an auto-extent over a 3D child): the
+ *  engine takes over (engine/extent.ts). */
+let ENGINE_DECLINE: ((rule: number) => void) | null = null;
+export function onEngineDecline(f: (rule: number) => void): void { ENGINE_DECLINE = f; }
 
 function need(): Kernel {
   if (K === null) {
@@ -1380,6 +1485,7 @@ export function settle(): void {
   if (profileHook !== null) profileHook.before();
   inSettle = true;
   stepsRan = false;
+  settledSince = true;
   let r: number;
   if (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__) {
     const m = ((globalThis as { __declareMeter?: Meter }).__declareMeter ??= { settles: 0, settleMs: 0 }), t0 = performance.now();

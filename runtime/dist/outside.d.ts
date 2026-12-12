@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 import { type InteractionView } from "./interaction.js";
 /** A view's visibility or policy changed: list it as open, or not. A view that
  *  comes to be shown goes on top. */

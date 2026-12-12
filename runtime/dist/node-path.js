@@ -2,13 +2,12 @@
 // and the node an address names. Core: scroll places key each pane by it, so a
 // page restores where the user was in every build, not only one carrying the
 // Inspector's bridge, whose `find` also matches a step by what a view says.
-import { Node, authoredName } from "./node.js";
-import { View } from "./view.js";
 import { setAddressOf } from "./reactive.js";
+import { isNode, isView, authoredNameOf as authoredName } from "./view-facts.js";
 /** An unnamed child's step: its place among the views beside it, or, for a
  *  member that is no view, `$` and its place among all the children. */
 export function indexStep(parent, n) {
-    return n instanceof View ? String(parent.children.filter((c) => c instanceof View).indexOf(n)) : "$" + parent.children.indexOf(n);
+    return isView(n) ? String(parent.children.filter((c) => isView(c)).indexOf(n)) : "$" + parent.children.indexOf(n);
 }
 /** The dotted address of a live node under `root` — the inverse of find(). */
 export function pathOf(root, n) {
@@ -46,10 +45,10 @@ export function findPath(root, path, said) {
         // Shortcuts or Spring it also holds; `$N` is any child by its place (a member
         // that is no view, unnamed)
         const asIndex = quoted ? undefined
-            : /^\d+$/.test(seg) ? cur.children.filter((c) => c instanceof View)[Number(seg)]
+            : /^\d+$/.test(seg) ? cur.children.filter((c) => isView(c))[Number(seg)]
                 : /^\$\d+$/.test(seg) ? cur.children[Number(seg.slice(1))] : undefined;
         const asName = quoted ? undefined : cur[seg];
-        const next = asIndex ?? (asName instanceof Node ? asName : undefined) ?? said?.(cur, seg);
+        const next = asIndex ?? (isNode(asName) ? asName : undefined) ?? said?.(cur, seg);
         if (next === undefined)
             return null;
         cur = next;
@@ -58,7 +57,7 @@ export function findPath(root, path, said) {
 }
 // a rule's owner by its address, for the messages that say where a rule is
 setAddressOf((o) => {
-    if (!(o instanceof Node))
+    if (!isNode(o))
         return null;
     let root = o;
     while (root.parent !== null)

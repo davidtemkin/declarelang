@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 /** The view being dragged right now, if any (the anchor skips it). */
 export declare function draggingView(): View | null;
 /** Is a drag's edge scrolling moving a scroller now? A scroll under the drag's

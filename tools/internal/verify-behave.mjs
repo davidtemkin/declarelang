@@ -688,7 +688,11 @@ bootHost(cfg);
             if (top == null || i === 0) return null;
             // a declared child that is not built now: the State that builds it
             // (an `exists`, or one written) is not applied
-            if (!miss.startsWith('"')) {
+            if (!miss.startsWith('"') && typeof window.__declare.declaredUnbuilt === "function") {
+              // (a runtime that answers it from its templates)
+              if (window.__declare.declaredUnbuilt(base, miss)) return { base, miss, near: [], unbuilt: true };
+            }
+            else if (!miss.startsWith('"')) {
               const holder = (n, d) => {
                 if (n == null || d > 8) return null;
                 if (Array.isArray(n.childTemplates) && n.childTemplates.some((t) => t?.el?.name === miss)) return n;
@@ -1202,6 +1206,17 @@ bootHost(cfg);
       // costly enough to change what it measures (the calendar's view changes:
       // 5 slow frames without it, 70 with it, read by RuntimeMetrics), so it is
       // recorded only when asked for, and the frames then say so.
+      /** Listen to the page's layers afresh — Chrome reports them once enabled, and stops across a
+       *  reload — and wait for the first report (a page that commits no frame meanwhile: a second). */
+      let layerHeard = null;
+      const relistenLayers = async (s) => {
+        const heard = new Promise((r) => { layerHeard = r; setTimeout(r, 1000); });
+        await s.send("LayerTree.disable").catch(() => {});
+        await s.send("DOM.getDocument", { depth: -1 }).catch(() => {});
+        await s.send("LayerTree.enable").catch(() => {});
+        await heard;
+        layerHeard = null;
+      };
       const startFrames = async ({ invalidations = false, samples = true } = {}) => {
         framesWithInvalidations = invalidations;
         framesWithoutSamples = !samples;
@@ -1210,6 +1225,7 @@ bootHost(cfg);
         frameEvents = []; layerSeen = new Map();
         frameSession.on("Tracing.dataCollected", (d) => frameEvents.push(...d.value));
         frameSession.on("LayerTree.layerTreeDidChange", (e) => {
+          layerHeard?.();
           for (const l of e.layers ?? []) { const was = layerSeen.get(l.layerId); layerSeen.set(l.layerId, { node: l.backendNodeId ?? null, w: l.width, h: l.height, first: was?.first ?? l.paintCount, last: l.paintCount }); }
         });
         frameDone = new Promise((r) => frameSession.once("Tracing.tracingComplete", r));
@@ -1267,10 +1283,7 @@ bootHost(cfg);
         }
         // the layers as they stand now: a reload since the start (profileFromBoot)
         // made new ones, which the earlier snapshot does not know
-        await s.send("LayerTree.disable").catch(() => {});
-        await s.send("DOM.getDocument", { depth: -1 }).catch(() => {});
-        await s.send("LayerTree.enable").catch(() => {});
-        await new Promise((r) => setTimeout(r, 150));
+        await relistenLayers(s);
         if (frames !== null) frames.painting = await analyzePainting(frameEvents.filter((e) => e.pid === frames.pid), layerSeen, async (backendNodeId) => {
           try {
             const { object } = await s.send("DOM.resolveNode", { backendNodeId });
@@ -1340,6 +1353,8 @@ bootHost(cfg);
           profileFrom = 0;
           await startFrames({ invalidations, samples });
           await arrive(() => page.reload({ waitUntil: "load", timeout: 30000 }));
+          // (a reload ends Chrome's layer tree reports to a session listening before it: heard again)
+          if (frameSession !== null) await relistenLayers(frameSession);
         },
         /** The profile recorded so far (after profileFromBoot), and stop. */
         async profileReport({ drawings = true } = {}) {

@@ -139,10 +139,10 @@ function instantiateKernelJS(host, caps = {}) {
       codeFreeWords -= size;
       return list.pop();
     }
-    const at = code.length;
+    const at2 = code.length;
     for (let i = 0; i < size; i++)
       code.push(0);
-    return at;
+    return at2;
   }, "codeTake");
   const codeGive = /* @__PURE__ */ __name((off, n) => {
     if (n === 0 || off + n > code.length)
@@ -868,12 +868,33 @@ ${new Error().stack ?? ""}`);
   let dprCell = NONE;
   const elemBase = [], elemParent = [];
   let viewFree = NONE, viewsFree = 0;
-  const VS = /* @__PURE__ */ __name((view, field) => table[elemBase[view] + vl[field]], "VS");
-  const VB = /* @__PURE__ */ __name((base, field) => table[base + vl[field]], "VB");
+  const CORE = /* @__PURE__ */ new Set(["x", "y", "width", "height", "visible", "ignoreClip"]);
+  let xbaseOff = -1;
+  const xbOf = /* @__PURE__ */ __name((base) => {
+    if (xbaseOff < 0)
+      return base;
+    const v = table[base + xbaseOff];
+    return v < 0 ? -v - 1 : v;
+  }, "xbOf");
+  const xbShared = /* @__PURE__ */ __name((base) => xbaseOff >= 0 && table[base + xbaseOff] < 0, "xbShared");
+  const at = /* @__PURE__ */ __name((base, field) => (CORE.has(field) ? base : xbOf(base)) + vl[field], "at");
+  const VS = /* @__PURE__ */ __name((view, field) => table[at(elemBase[view], field)], "VS");
+  const VB = /* @__PURE__ */ __name((base, field) => table[at(base, field)], "VB");
+  const linkFields = /* @__PURE__ */ __name((rule, base, fields) => {
+    const shared = xbShared(base);
+    for (const f of fields) {
+      if (shared && !CORE.has(f))
+        continue;
+      const e = linkChecked(rule, at(base, f));
+      if (e !== OK)
+        return e;
+    }
+    return OK;
+  }, "linkFields");
   let vlSpan = 0;
   const blockOk = /* @__PURE__ */ __name((base) => base >= 0 && base < ncells && ncells - base >= vlSpan, "blockOk");
   const setField = /* @__PURE__ */ __name((base, field, v) => {
-    setValue(base + vl[field], v);
+    setValue(at(base, field), v);
   }, "setField");
   const DEG = Math.PI / 180;
   const ownAffine = /* @__PURE__ */ __name((base) => {
@@ -1002,11 +1023,9 @@ ${new Error().stack ?? ""}`);
     for (let n = selfView; n !== NONE; n = elemParent[n]) {
       if (elemBase[n] === NONE)
         break;
-      for (const f of VIS_FIELDS) {
-        const e2 = linkChecked(rule, elemBase[n] + L[f]);
-        if (e2 !== OK)
-          return e2;
-      }
+      const e2 = linkFields(rule, elemBase[n], VIS_FIELDS);
+      if (e2 !== OK)
+        return e2;
     }
     let e = linkChecked(rule, elemBase[selfView] + L.width);
     if (e !== OK)
@@ -1052,9 +1071,9 @@ ${new Error().stack ?? ""}`);
     const n = words.length;
     if (n > rNcode[rule]) {
       const cap = n * 2 > 8 ? n * 2 : 8;
-      const at = codeTake(cap);
+      const at2 = codeTake(cap);
       codeGive(rCode0[rule], rNcode[rule]);
-      rCode0[rule] = at;
+      rCode0[rule] = at2;
       rNcode[rule] = cap;
     }
     for (let i = 0; i < n; i++)
@@ -1069,15 +1088,12 @@ ${new Error().stack ?? ""}`);
       link(rule, code[w0]);
     if (n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells)
       link(rule, code[w0 + 1]);
-    const L = vl;
     for (let i = 2; i < n; i++) {
       if (!blockOk(code[w0 + i]))
         continue;
-      for (const f of EXTENT_FIELDS) {
-        const e = linkChecked(rule, code[w0 + i] + L[f]);
-        if (e !== OK)
-          return e;
-      }
+      const e = linkFields(rule, code[w0 + i], EXTENT_FIELDS);
+      if (e !== OK)
+        return e;
     }
     return OK;
   }, "extentLink");
@@ -1146,62 +1162,88 @@ ${new Error().stack ?? ""}`);
     "rotateY",
     "translateZ"
   ];
+  const ALIGN_NONE = 0, ALIGN_CENTER = 2, ALIGN_END = 3;
+  const kidsAt = /* @__PURE__ */ __name((rule) => rElem[rule] >>> 1 !== ALIGN_NONE ? 4 : 2, "kidsAt");
+  const cellOr = /* @__PURE__ */ __name((cell, dflt) => cell !== NONE && cell < ncells ? table[cell] : dflt, "cellOr");
   const layoutLink = /* @__PURE__ */ __name((rule) => {
-    const w0 = rCode0[rule], n = rBody[rule];
-    if (code[w0] !== NONE && code[w0] < ncells)
-      link(rule, code[w0]);
-    if (n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells)
-      link(rule, code[w0 + 1]);
-    const L = vl;
-    for (let i = 2; i < n; i++) {
+    const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
+    if (n < first)
+      return ERR_BAD;
+    for (let i = 0; i < first; i++)
+      if (code[w0 + i] !== NONE && code[w0 + i] < ncells)
+        link(rule, code[w0 + i]);
+    for (let i = first; i < n; i++) {
       const base = code[w0 + i] >= LAYOUT_NOWRITE ? code[w0 + i] - LAYOUT_NOWRITE : code[w0 + i];
       if (!blockOk(base))
         continue;
-      for (const f of LAYOUT_FIELDS) {
-        const e = linkChecked(rule, base + L[f]);
-        if (e !== OK)
-          return e;
-      }
+      const e = linkFields(rule, base, LAYOUT_FIELDS);
+      if (e !== OK)
+        return e;
     }
     return OK;
   }, "layoutLink");
+  const footprintOf = /* @__PURE__ */ __name((base) => {
+    const wd = VB(base, "width"), ht = VB(base, "height");
+    const m = ownAffine(base);
+    if (m === null)
+      return { leadX: 0, leadY: 0, extX: wd, extY: ht };
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const pxs = [0, wd, 0, wd], pys = [0, 0, ht, ht];
+    for (let c = 0; c < 4; c++) {
+      const fx = m[0] * pxs[c] + m[2] * pys[c] + m[4], fy = m[1] * pxs[c] + m[3] * pys[c] + m[5];
+      if (fx < minX)
+        minX = fx;
+      if (fx > maxX)
+        maxX = fx;
+      if (fy < minY)
+        minY = fy;
+      if (fy > maxY)
+        maxY = fy;
+    }
+    return { leadX: minX, leadY: minY, extX: maxX - minX, extY: maxY - minY };
+  }, "footprintOf");
   const layoutRun = /* @__PURE__ */ __name((rule) => {
-    const w0 = rCode0[rule], n = rBody[rule];
-    const axis = rElem[rule];
+    const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
+    const axis = rElem[rule] & 1, align = rElem[rule] >>> 1;
     const L = vl;
-    const spacing = n > 1 && code[w0 + 1] !== NONE && code[w0 + 1] < ncells ? table[code[w0 + 1]] : 0;
+    const spacing = n > 1 ? cellOr(code[w0 + 1], 0) : 0;
+    const baseOf = /* @__PURE__ */ __name((word) => word < LAYOUT_NOWRITE ? word : word - LAYOUT_NOWRITE, "baseOf");
+    let line = 0;
+    if (align !== ALIGN_NONE) {
+      for (let i = first; i < n; i++) {
+        const base = baseOf(code[w0 + i]);
+        if (!blockOk(base) || VB(base, "visible") === 0)
+          continue;
+        const f = footprintOf(base), ext = axis === 0 ? f.extY : f.extX;
+        if (ext > line)
+          line = ext;
+      }
+      if ((align === ALIGN_CENTER || align === ALIGN_END) && code[w0 + 2] !== NONE) {
+        const room = cellOr(code[w0 + 2], 0) - cellOr(code[w0 + 3], 0);
+        if (room > line)
+          line = room;
+      }
+    }
     let pos = 0;
-    for (let i = 2; i < n; i++) {
+    for (let i = first; i < n; i++) {
       const word = code[w0 + i];
-      const write = word < LAYOUT_NOWRITE, base = write ? word : word - LAYOUT_NOWRITE;
+      const write = word < LAYOUT_NOWRITE, base = baseOf(word);
       if (!blockOk(base))
         continue;
       if (VB(base, "rotateX") !== 0 || VB(base, "rotateY") !== 0 || VB(base, "translateZ") !== 0) {
         host.decline(rule);
         return 0;
       }
-      const wd = VB(base, "width"), ht = VB(base, "height");
-      let lead = 0, ext = axis === 0 ? wd : ht;
-      const m = ownAffine(base);
-      if (m !== null) {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        const pxs = [0, wd, 0, wd], pys = [0, 0, ht, ht];
-        for (let c = 0; c < 4; c++) {
-          const fx = m[0] * pxs[c] + m[2] * pys[c] + m[4], fy = m[1] * pxs[c] + m[3] * pys[c] + m[5];
-          if (fx < minX)
-            minX = fx;
-          if (fx > maxX)
-            maxX = fx;
-          if (fy < minY)
-            minY = fy;
-          if (fy > maxY)
-            maxY = fy;
-        }
-        lead = axis === 0 ? minX : minY;
-        ext = axis === 0 ? maxX - minX : maxY - minY;
-      }
-      if (write)
+      const f = footprintOf(base);
+      const lead = axis === 0 ? f.leadX : f.leadY, ext = axis === 0 ? f.extX : f.extY;
+      if (write) {
         setValue(base + (axis === 0 ? L.x : L.y), pos - lead);
+        if (align !== ALIGN_NONE) {
+          const cext = axis === 0 ? f.extY : f.extX, clead = axis === 0 ? f.leadY : f.leadX;
+          const off = align === ALIGN_CENTER ? (line - cext) / 2 : align === ALIGN_END ? line - cext : 0;
+          setValue(base + (axis === 0 ? L.y : L.x), off - clead);
+        }
+      }
       if (VB(base, "visible") !== 0)
         pos += ext + spacing;
     }
@@ -1458,10 +1500,10 @@ ${new Error().stack ?? ""}`);
       return id;
     }, "addExprRule"),
     addCode: /* @__PURE__ */ __name((words) => {
-      const at = codeTake(words.length);
+      const at2 = codeTake(words.length);
       for (let i = 0; i < words.length; i++)
-        code[at + i] = words[i];
-      return at;
+        code[at2 + i] = words[i];
+      return at2;
     }, "addCode"),
     addConst: /* @__PURE__ */ __name((v) => {
       const i = constFree.pop();
@@ -1475,7 +1517,10 @@ ${new Error().stack ?? ""}`);
     // ── the built-in VIEW rules: the view table, visibility, auto-extent ────
     viewLayout: /* @__PURE__ */ __name((layout) => {
       vl = { ...layout };
-      vlSpan = Math.max(0, ...Object.values(layout).map((f) => f + 1));
+      const xb = layout.xbase;
+      xbaseOff = xb === void 0 || xb === 4294967295 ? -1 : xb;
+      const counted = Object.entries(layout).filter(([f, o]) => o !== 4294967295 && (xbaseOff < 0 || CORE.has(f) || f === "xbase")).map(([, o]) => o + 1);
+      vlSpan = Math.max(0, ...counted);
     }, "viewLayout"),
     viewDprCell: /* @__PURE__ */ __name((cell) => {
       dprCell = cell;
@@ -1549,13 +1594,21 @@ ${new Error().stack ?? ""}`);
       extentStore(rule, words);
       return extentLink(rule);
     }, "extentRewire"),
-    layoutAdd: /* @__PURE__ */ __name((axis, words) => {
-      if (vl === null || words.length < 2 || axis > 1)
+    layoutRewire: /* @__PURE__ */ __name((rule, words) => {
+      if (!known(rule) || rKind[rule] !== K_LAYOUT || (rState[rule] & ST_DEAD) !== 0)
+        return ERR_BAD;
+      unlinkAll(rule);
+      extentStore(rule, Array.from(words, (w) => w >>> 0));
+      return layoutLink(rule);
+    }, "layoutRewire"),
+    layoutAdd: /* @__PURE__ */ __name((mode, words) => {
+      const align = mode >>> 1;
+      if (vl === null || align > ALIGN_END || words.length < (align !== ALIGN_NONE ? 4 : 2))
         return ERR_BAD;
       const id = self.addRule(-1, K_LAYOUT, 0, [], 0);
       if (id < 0)
         return id;
-      rElem[id] = axis;
+      rElem[id] = mode;
       extentStore(id, Array.from(words, (w) => w >>> 0));
       const e = layoutLink(id);
       if (e !== OK) {

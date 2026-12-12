@@ -40,10 +40,8 @@ const DEF_RULES = new WeakMap();
 const PUSHERS = new WeakMap();
 const EQUALS = new WeakMap();
 const COLORS = new WeakMap();
-/** The built-in color attributes, by name: a name means one thing on every
- *  class (a program cannot redeclare `fill` as a string). Pinned against the
- *  schemas' color and fill attributes by test/color-strings.test.mjs. */
-export const BUILTIN_COLOR_ATTRS = new Set(["fill", "textColor", "textFill", "tint"]);
+import { BUILTIN_COLOR_ATTRS } from "./schema.js";
+export { BUILTIN_COLOR_ATTRS };
 /** Per class, each attribute's once-per-instance `onTrack` hook, as a tracked
  *  read would fire it — for readers that never call the getter (noteStaticRead). */
 const TRACK_HOOKS = new WeakMap();

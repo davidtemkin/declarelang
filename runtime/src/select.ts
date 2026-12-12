@@ -41,7 +41,7 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
 /** RFC 9535 §2.3.4.2.2 — the slice bounds algorithm, verbatim. */
-function sliceIndices(len: number, [start, end, step0]: [number | null, number | null, number | null]): number[] {
+export function sliceIndices(len: number, [start, end, step0]: [number | null, number | null, number | null]): number[] {
   const step = step0 ?? 1;
   if (step === 0) return []; // RFC: step 0 selects nothing
   const norm = (v: number): number => (v >= 0 ? v : len + v);

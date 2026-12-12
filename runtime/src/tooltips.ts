@@ -12,7 +12,7 @@
 // the same wiring contract as Focus/Keys (sources.ts).
 
 import type { View } from "./view.js";
-import { providedRead } from "./attributes.js";
+import { providedRead } from "./view-facts.js";
 import { rootFrameBox, type InteractionView } from "./interaction.js";
 
 export interface TooltipEvent {

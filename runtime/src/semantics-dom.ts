@@ -17,11 +17,10 @@
 //   - a press a screen reader makes (a click with no pointer behind it) runs
 //     the view's press(), the path the pointer and the keyboard share.
 
-import { View, provideAnnotator, nodeLabel } from "./view.js";
+import type { View } from "./view.js";
+import { isView, provideAnnotator, nodeLabel, onDiscard, readRowIndex, elementOfView, focusElementOfView, writeSemantics } from "./view-facts.js";
 import { Focus, bareScroller } from "./focus.js";
 import { Constraint, untracked, afterSettle } from "./reactive.js";
-import { onDiscard } from "./node.js";
-import { readRowIndex } from "./view.js";
 import { rowsUnder, roleOf, textOf, contentOf, nameOfContent, fieldCaption, readingOrder, NAMED_BY_CONTENT, REACHED_APART } from "./semantics.js";
 import { provideAnnouncer, type Politeness } from "./accessibility-service.js";
 import { inPointer } from "./pointer-dispatch.js";
@@ -78,7 +77,7 @@ function activeItem(v: View, a: Attrs): void {
 /** Whether a control a person reaches on their own shows inside v. */
 function holdsReachable(v: View): boolean {
   const visit = (x: View): boolean => x.visible && x.opacity !== 0
-    && ((x !== v && REACHED_APART.has(roleOf(x) ?? "")) || x.children.some((c) => c instanceof View && visit(c)));
+    && ((x !== v && REACHED_APART.has(roleOf(x) ?? "")) || x.children.some((c) => isView(c) && visit(c)));
   return visit(v);
 }
 
@@ -101,14 +100,14 @@ function ariaOf(v: View): Attrs | null {
   // A COMBOBOX is said the ARIA 1.2 way: the field a person types in is the
   // combobox, named and expanded; the view around it says nothing, so one
   // element answers to the name (a locator, a grader's or a screen reader's)
-  if (role === "combobox" && v.children.some((c) => c instanceof View && roleOf(c) === "textField")) return null;
+  if (role === "combobox" && v.children.some((c) => isView(c) && roleOf(c) === "textField")) return null;
   const a: Attrs = {};
   // a field is its own native editable: only a name it does not show, and a
   // search field's role, are said on it (the surface writes them on the input)
   if (role === "textField" || role === "searchBox") {
     if (role === "searchBox") a.role = "searchbox";
     const box = v.parent;
-    if (box instanceof View && roleOf(box) === "combobox") { a.role = "combobox"; a["aria-expanded"] = String(box.accessibilityExpanded === true); }
+    if (isView(box) && roleOf(box) === "combobox") { a.role = "combobox"; a["aria-expanded"] = String(box.accessibilityExpanded === true); }
     if (v.accessibilityLabel !== "") a["aria-label"] = v.accessibilityLabel;
     describe(v, a);
     activeItem(v, a);   // a combobox's field names the suggestion the keys are on
@@ -118,17 +117,20 @@ function ariaOf(v: View): Attrs | null {
   a.role = role === "menuItem" && v.accessibilityChecked !== null ? "menuitemcheckbox" : ARIA_ROLE[role] ?? "group";
   // a separator is horizontal unless said otherwise: a toolbar's, standing upright, is vertical
   if (role === "separator" && v.height > v.width) a["aria-orientation"] = "vertical";
+  // (what it holds, walked once for the questions below)
+  let held: { words: string; marks: string } | null = null;
+  const words = (): string => (held ??= contentOf(v)).words;
   if (v.accessibilityLabel !== "") a["aria-label"] = v.accessibilityLabel;
   // a view that is also a link is read through its <a>, which holds none of its text
   else if (v.link !== "") { const t = textOf(v); if (t !== "") a["aria-label"] = t; }
   // a control with no words is named by its tip, or by the mark it shows —
   // neither of which the browser reads off the element
-  else if (NAMED_BY_CONTENT.has(role) && contentOf(v).words === "") { const n = nameOfContent(v); if (n !== "") a["aria-label"] = n; }
+  else if (NAMED_BY_CONTENT.has(role) && words() === "") { const n = nameOfContent(v); if (n !== "") a["aria-label"] = n; }
   // one holding a control is named by its own words: the browser's name from
   // content would take in the control's text and labels too
-  else if (NAMED_BY_CONTENT.has(role) && holdsReachable(v)) a["aria-label"] = contentOf(v).words;
+  else if (NAMED_BY_CONTENT.has(role) && holdsReachable(v)) a["aria-label"] = words();
   // nameless, inside a Field: the field's caption names it
-  if (a["aria-label"] === undefined && (!NAMED_BY_CONTENT.has(role) || contentOf(v).words === "")) {
+  if (a["aria-label"] === undefined && (!NAMED_BY_CONTENT.has(role) || words() === "")) {
     const cap = fieldCaption(v, role);
     if (cap !== "") a["aria-label"] = cap;
   }
@@ -159,7 +161,7 @@ function ariaOf(v: View): Attrs | null {
     const i = v.accessibilityPosInSet !== null ? v.accessibilityPosInSet - 1 : readRowIndex(v);
     if (i >= 0) {
       a["aria-posinset"] = String(i + 1);
-      const n = v.accessibilitySetSize ?? rowsUnder(v.parent instanceof View ? listOf(v.parent) : v);
+      const n = v.accessibilitySetSize ?? rowsUnder(isView(v.parent) ? listOf(v.parent) : v);
       if (n !== null) a["aria-setsize"] = String(n);
     }
   }
@@ -181,14 +183,14 @@ function ariaOf(v: View): Attrs | null {
 
 /** The nearest view above that replicates — whose records an item counts among. */
 function listOf(v: View): View {
-  for (let p: unknown = v; p instanceof View; p = p.parent) if (rowsUnder(p) !== null) return p;
+  for (let p: unknown = v; isView(p); p = p.parent) if (rowsUnder(p) !== null) return p;
   return v;
 }
 
-const elementOf = (v: View): HTMLElement | null => (v.$surface as { element?: HTMLElement } | null)?.element ?? null;
+const elementOf = (v: View): HTMLElement | null => elementOfView(v);
 /** The element that holds the view's DOM focus: the <a> a link view is read
  *  through, else the view's own element. */
-const focusElementOf = (v: View): HTMLElement | null => (v.$surface as { linkEl?: HTMLElement | null } | null)?.linkEl ?? elementOf(v);
+const focusElementOf = (v: View): HTMLElement | null => focusElementOfView(v);
 const VIEW_OF = new WeakMap<HTMLElement, View>();
 
 // ── the annotation rules, installed after the frame ──────────────────────────
@@ -212,7 +214,7 @@ function flush(): void {
   flushQueued = false;
   for (const v of [...pending]) {
     pending.delete(v);
-    if (v.$surface === null) continue;   // gone before its turn
+    if (elementOf(v) === null) continue;   // gone before its turn
     install(v);
   }
 }
@@ -229,17 +231,102 @@ function again(v: View, item: View): void {
   AGAIN.set(item, -1 - n);   // one asked for: none more until it has run
   afterSettle(() => { AGAIN.set(item, n + 1); RULE_OF.get(v)?.run(); });
 }
-function install(v: View): void {
+// ── a list's rows share their annotations ─────────────────────────────────────
+//
+// A runtime that knows its lists' rows (the engine's row plans) may let them share: the first view
+// of a template in a list leads with a rule of its own, and while that rule reads nothing of its own
+// row — every row would answer the same — the others take its attributes and hold no rule. A
+// follower whose row is written, that takes the focus, or whose leader goes, gets its own rule
+// again. Without the hooks, every view has its own rule.
+
+/** What a runtime answers for sharing (engine/semantics.ts). */
+export interface AnnotationSharing {
+  /** what `v` shares by (its template's entry in its list), or null: it shares with nothing */
+  key(v: View): object | null;
+  /** did the rule, run for `v`, read nothing of `v`'s own row? */
+  rowFree(rule: Constraint, v: View): boolean;
+  /** `v` follows its leader now / no longer */
+  following(v: View, on: boolean): void;
+}
+let SHARING: AnnotationSharing | null = null;
+export function provideAnnotationSharing(s: AnnotationSharing | null): void { SHARING = s; }
+interface Shared { leader: View; state: "pending" | "shared" | "own"; attrs: Attrs | null; followers: Set<View> }
+const SHARED = new Map<object, Shared>();
+const FOLLOWS = new WeakMap<View, Shared>();
+/** `v` follows no longer (its row was written, it took the focus, its leader went): a rule of its own. */
+export function annotateOnItsOwn(v: View): void {
+  const p = FOLLOWS.get(v);
+  if (p === undefined) return;
+  FOLLOWS.delete(v);
+  p.followers.delete(v);
+  SHARING?.following(v, false);
+  if (elementOf(v) !== null) install(v, true);
+}
+/** Annotations that name another element by its id (a description, a label, what it controls or
+ *  owns, the item the keys are on) name the leader's own: they are never shared. */
+const ID_REFS = ["aria-describedby", "aria-labelledby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-details", "aria-errormessage"];
+const namesElements = (a: Attrs | null): boolean => a !== null && ID_REFS.some((k) => k in a);
+/** The leader's rule landed `attrs`: its followers wear them — unless it now reads its own row. */
+function led(p: Shared, rule: Constraint, attrs: Attrs | null): void {
+  p.attrs = attrs;
+  if (p.state !== "shared" || p.followers.size === 0) return;
+  if (SHARING === null || namesElements(attrs) || !SHARING.rowFree(rule, p.leader)) { p.state = "own"; for (const f of [...p.followers]) annotateOnItsOwn(f); return; }
+  for (const f of p.followers) { if (elementOf(f) === null) { p.followers.delete(f); continue; } writeSemantics(f, attrs); }
+}
+/** `v` takes its leader's annotations (true), or is one to lead or go its own way (false). */
+function share(v: View): boolean {
+  const key = SHARING!.key(v);
+  if (key === null) return false;
+  let p = SHARED.get(key);
+  if (p === undefined || p.leader === v || elementOf(p.leader) === null) {
+    if (p !== undefined && p.leader !== v) for (const f of [...p.followers]) annotateOnItsOwn(f);
+    SHARED.set(key, { leader: v, state: "pending", attrs: null, followers: new Set() });
+    return false;
+  }
+  if (p.state === "pending") {
+    const rule = RULE_OF.get(p.leader);
+    p.state = rule !== undefined && !namesElements(p.attrs) && SHARING!.rowFree(rule, p.leader) ? "shared" : "own";
+  }
+  if (p.state !== "shared") return false;
+  p.followers.add(v);
+  FOLLOWS.set(v, p);
+  SHARING!.following(v, true);
+  writeSemantics(v, p.attrs);
+  const fe = focusElementOf(v);
+  if (fe !== null) VIEW_OF.set(fe, v);
+  pressable(v);
+  // (a follower that goes is let go of lazily — a list of thousands asks nothing of each discard:
+  // the gone are pruned as the set doubles, and skipped when the leader lands)
+  if ((p.followers.size & (p.followers.size - 1)) === 0 && p.followers.size >= 64) for (const f of p.followers) if (elementOf(f) === null) p.followers.delete(f);
+  return true;
+}
+/** A press a screen reader makes arrives as a click with no pointer behind it (`detail` 0); the
+ *  pointer's own clicks reach press() through the router. */
+function pressable(v: View): void {
+  const el = elementOf(v);
+  if (el === null || typeof (v as unknown as Any).press !== "function") return;
+  el.addEventListener("click", (e) => {
+    if (e.detail !== 0 || (v as unknown as Any).disabled === true) return;
+    e.preventDefault();
+    untracked(() => (v as unknown as { press(): void }).press());
+  });
+}
+
+function install(v: View, own = false): void {
   // handed again (a view shown after it was built, now on its real surface):
   // its rule runs again against the element it has now
   if (RULES.has(v)) { RULE_OF.get(v)?.run(); return; }
+  if (FOLLOWS.has(v)) return;
+  if (!own && SHARING !== null && share(v)) return;
   RULES.add(v);
   // the surface is the view's NOW: a view shown after it was built trades its
   // stand-in for a real surface (which replays what the stand-in kept), and the
   // element a modal leaves the rest of the app inert around exists once the
   // settle that showed it has closed
-  const k = new Constraint(`${nodeLabel(v)} (accessibility)`, () => ariaOf(v), (attrs) => {
-    (v.$surface as { setSemantics?: (a: Attrs | null) => void } | null)?.setSemantics?.(attrs as Attrs | null);
+  const k: Constraint = new Constraint(`${nodeLabel(v)} (accessibility)`, () => ariaOf(v), (attrs) => {
+    writeSemantics(v, attrs as Attrs | null);
+    // (a leader's followers wear what it lands)
+    if (SHARING !== null) { const key = SHARING.key(v), p = key === null ? undefined : SHARED.get(key); if (p !== undefined && p.leader === v) led(p, k, attrs as Attrs | null); }
     const el = focusElementOf(v);
     if (el !== null) VIEW_OF.set(el, v);
     if (v.focusScope === "modal") afterSettle(() => { const e = elementOf(v); if (e !== null) VIEW_OF.set(e, v); holdInert(v, attrs !== null); });
@@ -250,15 +337,22 @@ function install(v: View): void {
   k.run();
   const order = readsInOrder(v);
   onDiscard(v, () => { k.dispose(); order?.dispose(); if (v.focusScope === "modal") holdInert(v, false); });
-  // a press a screen reader makes arrives as a click with no pointer behind it
-  // (`detail` 0); the pointer's own clicks reach press() through the router
-  const el = elementOf(v);
-  if (el !== null && typeof (v as unknown as Any).press === "function") {
-    el.addEventListener("click", (e) => {
-      if (e.detail !== 0 || (v as unknown as Any).disabled === true) return;
-      e.preventDefault();
-      untracked(() => (v as unknown as { press(): void }).press());
-    });
+  pressable(v);
+  // a leader that goes hands the lead to a follower still there, after the settle (a list cleared
+  // whole takes its followers with it: nothing is installed for them)
+  if (SHARING !== null) {
+    const key = SHARING.key(v);
+    if (key !== null) onDiscard(v, () => afterSettle(() => {
+      const p = SHARED.get(key);
+      if (p === undefined || p.leader !== v) return;
+      const next = [...p.followers].find((f) => elementOf(f) !== null);
+      if (next === undefined) { SHARED.delete(key); return; }
+      p.followers.delete(next);
+      FOLLOWS.delete(next);
+      SHARING?.following(next, false);
+      p.leader = next;
+      install(next, true);
+    }));
   }
 }
 
@@ -321,6 +415,8 @@ function holdInert(modal: View, open: boolean): void {
 
 let moving = false;
 function follow(v: View | null): void {
+  // (a follower that takes the focus is read on its own: what is focused is said of it alone)
+  if (v !== null) for (let x: unknown = v; isView(x); x = (x as View).parent) if (FOLLOWS.has(x as View)) annotateOnItsOwn(x as View);
   if (v !== null && v.$leafRole?.() === "textField") return;   // a field focuses its own native editable
   const doc = typeof document === "undefined" ? null : document;
   if (doc === null) return;

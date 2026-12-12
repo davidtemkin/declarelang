@@ -1,19 +1,17 @@
+export { localPoint, watchScrolling, setPageScrollWatch, type ScrollWatch } from "./page-scroll.js";
 import { type MaskSpec, type Bitmap, type EditableSpec, type InputSink, type InputWants, type RenderBackend, type RichBlock, type SlotBox, type Stretch, type Surface } from "./backend.js";
 import { type Affine } from "./affine.js";
 import { type BoxStroke, type Fill, type Inset, type Radius, type Shadow, type Filter } from "./value.js";
 import { type TextStyle } from "./measure.js";
 import { type DisplayList } from "./draw.js";
 import { type VisibilityCb } from "./dom-visibility.js";
-/** Client point → el's view-local (pre-transform layout) coordinates.
- *  Exported for the embedded-app environment wiring (boot.ts): an island's
- *  box-relative pointer must come through the same inversion, or a child app
- *  inside a transformed host subtree hears skewed coordinates. */
-export declare function localPoint(el: HTMLElement, cx: number, cy: number): {
-    x: number;
-    y: number;
-};
+/** Re-derive the effective pointer-events of every surface at and below `el`. */
+declare function refreshPointerBelow(el: HTMLElement): void;
 export declare class DomBackend implements RenderBackend {
     readonly defersHidden = true;
+    /** the renderer it is: the kernel-first core shows a program through its own DOM renderer where
+     *  this backend is handed it (core/mount.ts) */
+    readonly renderer = "dom";
     /** Fragment-href realization base (location.md §0.9). null (the default,
      *  top level) = this document's own page. "" = an EMBEDDED app: fragment
      *  refs realize no native anchor at all (they would target the HOST page's
@@ -24,11 +22,10 @@ export declare class DomBackend implements RenderBackend {
     createSurface(): Surface;
     attachRoot(host: HTMLElement, root: Surface): void;
 }
+declare function noteMoved(el: HTMLElement): void;
 export declare class DomSurface implements Surface {
     readonly element: HTMLDivElement;
     private textEl;
-    private editEl;
-    private edit;
     /** package-private: the rich-text flow module (dom-rich.ts) owns these four —
      *  the flowing content element, the observer watching its height, and the two
      *  callbacks a flow reports through (`onRichSlots` is set per setRichContent;
@@ -293,12 +290,6 @@ export declare class DomSurface implements Surface {
      *  that owns a scroll box (a pane, an embedded root). */
     private pageScroller;
     scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;
-    /** Does any scroller above this element scroll HORIZONTALLY? Inner panes
-     *  carry Declare's own truth as their inline `overflow-x` (applyScrollStyle:
-     *  `auto` iff `scrolls` includes x); the page root scrolls the document, whose
-     *  width exceeds the viewport only when the App declared an x axis
-     *  (applyRootSize sizes the clipped root to its extent on declared axes only). */
-    private inlineAxisScrolls;
     /** Rich text measures ASYNCHRONOUSLY here — the ResizeObserver in
      *  setRichContent reports the flowed height after layout (§12.1's measured
      *  mechanism). The reveal machinery holds anchored arrivals while any
@@ -387,8 +378,6 @@ export declare class DomSurface implements Surface {
     refreshSelectable(el: HTMLElement): void;
     setEmbed(id: string, view?: unknown): void;
     setInput(sink: InputSink | null, wants?: InputWants): void;
-    private wheelListener;
-    private holdGateListener;
     /** Realize this element's gesture CLAIM as its `touch-action` — the language
      *  rule "the browser owns a gesture until a view claims it, and declaring
      *  the handler is the claim", compressed to one CSS property per element:
@@ -406,6 +395,9 @@ export declare class DomSurface implements Surface {
      *  both axes delegated, the cross axis to the enclosing regime) and is
      *  left alone. */
     refreshTouchAction(): void;
+    /** The touch-action refreshTouchAction last wrote (an element starts with none);
+     *  null once a pane's own value replaced it, so the next refresh writes. */
+    private touchActionWritten;
     /** `ignoreScroll` (backend.ts): this surface rides its nearest enclosing
      *  scroll FRAME. Realization by altitude, read off the element's ancestry:
      *  under the page regime (the app root), `position: fixed` — pinned to the
@@ -427,12 +419,10 @@ export declare class DomSurface implements Surface {
     private travelHomeEl;
     travelWith(host: Surface | null): void;
     isTraveling(): boolean;
+    /** The field this view holds, when it holds one (editable-dom.ts). */
+    private editBox;
     setEditable(spec: EditableSpec | null): void;
     applyEditableText(text: string): void;
-    /** The caret/selection write half (TextInput.select, #22): land the range on
-     *  the native element. For a collapsed range at either extreme, bring the
-     *  caret's end of the box into view — the platform reveals mid-text carets
-     *  itself once typing starts. */
     setSelection(start: number, end: number): void;
     activateEditable(active: boolean): void;
     /** The text as written, and whether this run is capitalized by us (below). */
@@ -510,45 +500,36 @@ export declare class DomSurface implements Surface {
     private unwatchVisibility;
     /** The root's input router: its window listeners go with the program. */
     stopInput: (() => void) | null;
-    destroy(): void;
+    destroy(within?: Surface): void;
     /** The backing store this surface's drawing holds, kept in the renderer's totals. */
     private setRasterBytes;
 }
-/** THE USER'S SCROLL, reported as one fact (`userScrolling`): true from the first
- *  movement until the scroll is completely over — the finger lifted or the
- *  scrollbar thumb let go, and any momentum after it come to rest. A finger
- *  resting on the pane partway through is still scrolling.
- *
- *  `scrollend` says exactly that where the browser has it (CSSOM View: a user
- *  gesture is not complete "until pointers or keys have released", and
- *  momentum is a pending update), so a touch, thumb or keyboard scroll ends on
- *  it alone — a long backstop keeps the fact from sticking if it never comes
- *  (a pane hidden mid-scroll). Two things it cannot settle:
- *
- *  - THE WHEEL HAS NO END: a wheel stream — trackpad momentum
- *    especially — is a decaying series of events, and discrete wheel input
- *    gets a `scrollend` after every event. So a wheel event marks the stream
- *    live, and nothing ends it until WHEEL_QUIET ms pass with no wheel — the
- *    Mac host's rule for a plain wheel. (`WheelEvent.momentum`, specified in
- *    2026, would let the fingers' part be told from the momentum's.)
- *  - A BROWSER WITHOUT `scrollend` (Safari before 26.2): touch events still
- *    report the finger, so a touch holds the fact until it lifts; a thumb or
- *    trackpad falls back to QUIET ms without movement.
- *
- *  The platform's report of its own process; the program reads it, never sets it. */
-export interface ScrollWatch {
-    /** Stop watching (the fact settles false). */
-    stop(): void;
-    /** This user's scroll began under a finger (touch) — where a scroll-offset
-     *  write mid-gesture stops the browser's momentum (scroll-anchor defers). */
-    touchDriven(): boolean;
-    /** A hand is on the scrollbar (pressed, not yet released). */
-    barHeld(): boolean;
-    /** The PROGRAM is about to move this scroller (a request, a glide): the
-     *  scroll events it causes are not the user's scroll. The mark lasts until
-     *  that motion ends (`scrollend`, or a quiet spell), and a wheel or a touch
-     *  ends it at once — the user has taken the scroller back. */
-    program(): void;
-}
-export declare function watchScrolling(target: HTMLElement | Window, report: (active: boolean) => void): ScrollWatch;
-export declare function setPageScrollWatch(w: ScrollWatch): void;
+/** Bring `element` into view in whatever scrolls around it (a view's scrollIntoView; the engine's
+ *  DOM renderer's too): `inset` lands it short of the top as scroll-margin, which the platform
+ *  honors; the scrolls it causes are marked the program's on every scroller it moves (unmarked, a
+ *  smooth one's events read as the user's); and the inline axis follows `align` only when a scroller
+ *  above actually scrolls x — a `scrolls = y` pane is `overflow-x: hidden`, still a scroll container
+ *  the platform would shift (the scroll model: a y-scroller's x is never the platform's to move). */
+export declare function revealElement(element: HTMLElement, align?: "start" | "nearest", smooth?: boolean, inset?: number): void;
+/** What DomSurface's own setters do beyond their style write, for a view realized as a bare
+ *  element, with no surface object (core/dom-renderer.ts). */
+export declare const bare: {
+    /** it moved: a box that moves every frame gets a layer (noteMoved) */
+    moved: typeof noteMoved;
+    /** it is shown again: layers it covers give theirs up, and panes in it take their offsets */
+    shown(el: HTMLElement): void;
+    /** its pointerEvents changed: the surfaces below read it again */
+    pointerBelow: typeof refreshPointerBelow;
+    /** its input: asked for when the router first meets it (null: none) */
+    input(el: HTMLElement, resolve: ((el: HTMLElement) => {
+        sink: InputSink;
+        wants: InputWants;
+    } | null) | null): void;
+    /** its input given at once, with the claims its handlers make of the platform */
+    claim(el: HTMLElement, sink: InputSink | null, wants?: InputWants): void;
+    /** its input, now (it was a bare element's, and is a surface's) */
+    resolve(el: HTMLElement): {
+        sink: InputSink;
+        wants: InputWants;
+    } | null;
+};

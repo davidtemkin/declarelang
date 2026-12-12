@@ -1,0 +1,54 @@
+/*
+# Animated reorder — 500 rows glide to a new order
+
+The people in one dataset; the list shows them in one of two orders, derived
+from the dataset and a flag. Reorder flips the flag; the list's layout is a
+TweenLayout, so every row glides from where it is to its new place.
+*/
+
+script {
+    import { reorderRows, byAmount } from "../../../shared/motion.js"
+    function load(): Person[] { return reorderRows() as Person[] }
+    function sorted(rows: Person[]): Person[] { return byAmount(rows) as Person[] }
+    }
+
+schema Person [ id: number, name: string, email: string, city: string, amount: number ]
+schema People [ items[]: Person ]
+
+// A stack of rows, each 32 tall, that glides to a new arrangement over 400 ms.
+
+class Glide extends TweenLayout [ duration = 400,
+    place() { return this.laid().map((c, i) => ({ x: 0, y: i * 32 })) }
+    ]
+
+
+class PersonRow [ width = 100%, height = 32, padding = [0, 8, 0, 8], fill = white,
+    stroke = { [null, null, Stroke(1, 0xEEEEEE), null] },
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 180, text = :name ],
+    Text [ width = 260, text = :email ],
+    Text [ width = 80, textAlign = end, text = { (:amount ?? 0).toFixed(2) } ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco }, fontSize = 14,
+    all: Dataset [ schema = People ] { { "items": [] } },
+    onInit() { app.all.set(["items"], load()) },
+    byAmount: boolean = false,
+    shown: Dataset [ schema = People, contents = { app.pick() } ],
+    pick() -> People {
+        const rows = app.all.value?.items ?? []
+        return ({ items: app.byAmount ? sorted(rows) : rows })
+        },
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ height = 48, padding = [0, 8, 0, 8],
+        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+        Button [ label = "Reorder",
+            onClick() { app.byAmount = !app.byAmount }
+            ]
+        ],
+    list: View [ width = 100%, datapath = { app.shown.value },
+        layout: Glide [ ],
+        PersonRow [ datapath = :items[] ]
+        ]
+    ]

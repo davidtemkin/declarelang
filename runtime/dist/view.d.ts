@@ -88,11 +88,9 @@ export declare function markEvicting(v: View): void;
 /** A retired subtree RECYCLED onto a new member (replicate.ts departure
  *  recycling) can retire again when that membership ends. */
 export declare function clearRetiredTree(v: View): void;
-/** Run `fn` (a build) with `values` as the host values its root App starts
- *  with. What makes a hosted program's first evaluation see what its host
- *  provides — a DataSource url or anything else evaluated at instantiate
- *  runs before any link could deliver them. */
-export declare function withHostProvides<T>(values: Readonly<Record<string, unknown>> | undefined, fn: () => T): T;
+/** The values an App constructed during one build starts with (build's
+ *  `provides`): set around that instantiate by withHostProvides (starting-host.ts). */
+export { withHostProvides } from "./starting-host.js";
 export declare function fireRetireTree(v: View): void;
 /** Fire the membership-anchored `init` down an EXISTING subtree — the
  *  RECYCLED-instance arrival (replicate.ts): a live row re-pointed at a
@@ -1070,10 +1068,13 @@ export interface AccessibilitySettings {
     readonly reduceTransparency: boolean;
     readonly textScale: number;
 }
-export declare function withStartingHost<T>(size: {
-    width: number;
-    height: number;
-} | null, build: () => T): T;
+/** The host's size an App starts from, set by the boot for the build it is
+ *  about to run (boot.ts renderProgram, buildProgram's `host`): a program's
+ *  first evaluation then reads the window's size, not 0 — so an arrangement, a
+ *  fetch or an ad sized by width is right the first time rather than worked out
+ *  for a zero-width screen and redone. The runtime's own feed (wireEnvironment)
+ *  takes over at mount. */
+export { withStartingHost } from "./starting-host.js";
 export declare class App extends View {
     /** The view that holds keyboard focus in this program, or null. */
     get focusedView(): View | null;

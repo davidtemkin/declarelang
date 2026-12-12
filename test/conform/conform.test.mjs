@@ -112,14 +112,15 @@ async function hosts(program) {
   const out = [];
   for (const render of ["dom", "canvas"]) {
     const page = await browser.newPage();
-    await page.goto(`${url}?render=${render}`, { waitUntil: "networkidle2", timeout: 60000 });
+    // (DECLARE_ENGINE=1: the program on the engine — browser/boot-page.js)
+    await page.goto(`${url}?render=${render}${process.env.DECLARE_ENGINE === "1" ? "&engine=1" : ""}`, { waitUntil: "networkidle2", timeout: 60000 });
     await page.waitForFunction(() => globalThis.__declare !== undefined, { timeout: 30000 });
     await new Promise((r) => setTimeout(r, 1200));
     out.push(browserDriver(page, render));
   }
   if (GPU) {
     const page = await browser.newPage();
-    await page.goto(`${url}?render=gpu`, { waitUntil: "networkidle2", timeout: 60000 });
+    await page.goto(`${url}?render=gpu${process.env.DECLARE_ENGINE === "1" ? "&engine=1" : ""}`, { waitUntil: "networkidle2", timeout: 60000 });
     await page.waitForFunction(() => globalThis.__declareGpu?.ready === true, { timeout: 30000 });
     await new Promise((r) => setTimeout(r, 1200));
     out.push(gpuDriver(page));

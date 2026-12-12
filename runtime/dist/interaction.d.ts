@@ -1,3 +1,4 @@
+import { Cell } from "./reactive.js";
 import { type Affine } from "./affine.js";
 import { type HitNote as WalkNote } from "./hit-walk.js";
 import { type Inset } from "./value.js";
@@ -79,8 +80,7 @@ export declare function paintsAbove(a: InteractionView, b: InteractionView): boo
  *  notice layer over a sheet's overlay layer. What an open modal leaves live
  *  (semantics, focus); beside it, in its own layer, is what it blocks. */
 export declare function paintedAbove(v: InteractionView): InteractionView[];
-/** Some view's box, place, transform, scroll, clip or children changed. */
-export declare function markGeometry(): void;
+export declare function markGeometry(view?: InteractionView | null): void;
 export declare function pointerOff(v: InteractionView): boolean;
 /** The view a real press at this point would reach — `hitAt` passing over views
  *  that take no presses, as the backends' input routing does. The checking
@@ -179,6 +179,9 @@ export declare function rootFrameBox(view: InteractionView, rect?: {
     scale: number;
 };
 /** The tracked read behind `View.hovered`. */
+/** The cells behind a view's `hovered` and `pressed` (a runtime that says whose cell each is: a list
+ *  sharing a rule across its rows must see that one row's `hovered` is not another's). */
+export declare function interactionCells(view: InteractionView): readonly [Cell, Cell];
 export declare function readHovered(view: InteractionView): boolean;
 /** The tracked read behind `View.pressed`. */
 export declare function readPressed(view: InteractionView): boolean;

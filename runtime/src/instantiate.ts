@@ -53,6 +53,7 @@
 // build time and at every later data arrival. `onInit` fires once per view
 // (INITED), however the view came to exist.
 
+import { literalValue, literalList, declDefault } from "./literal-read.js";
 import type { Element, Attr, AttrDecl, ClassDecl, Program, TopDecl, Literal } from "./parser.js";
 import { DeclareError, diag, jsonBodyError, type Pos } from "./errors.js";
 import { View, fireEvent, type KeyLayer } from "./view.js";
@@ -97,7 +98,7 @@ import { setStyleBundles, bundleRecord } from "./style-bundles.js";
 import { THEME_PRESETS } from "./themes.js";
 import type { Theme } from "./value.js";
 import { compileBody, compileExpr, withScriptScope, evalScript, bodyLabel } from "./expr.js";
-import { coerce, coerceToken, isPercent, isAlign, nullablePrimitive, type AttrType, type AttrValue } from "./value.js";
+import { coerceToken, isPercent, isAlign, nullablePrimitive, type AttrType, type AttrValue } from "./value.js";
 import { defineAttributes, noteUseSiteSet, recordDeclarations, setBound, writeOwned, provideWrite, declaredRules, isSet, ownerOf, freeCells, type AttrSpec, type DeclRecord } from "./attributes.js";
 import { contractGaps, contractMessage } from "./a11y-roles.js";
 import { bindConstraint, bindDeclDefault, provideBind, bindPercent, bindAlign, percentRule, alignRule, bindData, bindDatapath, bindCursor, isTransformSlot } from "./bind.js";
@@ -219,19 +220,6 @@ function routeAttr(attr: Attr, owner: string, eff: () => ClassSchema, ctx: Ctx, 
   return { ok: true, value: literalValue(v, type === undefined ? attr.slotType : type, `${owner}.${attr.name}`, attr.pos) as AttrValue };
 }
 
-/** A literal's value: the one the compile shipped, or the written form coerced
- *  by the slot's type (a routed tree carries it wherever a literal stayed as
- *  written). */
-function literalValue(v: Literal, type: AttrType | null | undefined, where: string, pos: Pos): unknown {
-  if (v.kind === "value") return v.value;
-  const c = type != null ? coerce(type, v) : null;
-  if (c === null || !c.ok) {
-    // Unreachable off a genuinely checked program — reached only when an
-    // artifact and its runtime have drifted apart, so say exactly that.
-    throw new DeclareError(`${where}: this precompiled program does not match its runtime (rebuild the artifact)`, pos);
-  }
-  return c.value;
-}
 
 /** The type a data read or a two-way binding converts arriving values by — a
  *  routed tree carries it on exactly those attributes. */
@@ -242,17 +230,6 @@ function slotTypeOf(attr: Attr, owner: string): AttrType {
   return attr.slotType;
 }
 
-/** A declaration's starting value (undefined: none — the slot starts
- *  undefined, or a `{ }` default stands as its rule). */
-function declDefault(d: AttrDecl, owner: string): unknown {
-  const v = d.def;
-  if (v === null || v.kind === "code") return undefined;
-  // a bare `[tl, tr, br, bl]` on a radius or inset slot, and a bare list on an
-  // array slot — frozen, like the same forms on a view's own attribute
-  if (v.kind === "list" && d.route === "corners") return Object.freeze(v.items.map((it) => (it.kind === "number" ? it.value : 0)));
-  if (v.kind === "list" && d.route === "list") return literalList(v.items);
-  return literalValue(v, d.slotType, `${owner}.${d.name}'s default`, d.pos);
-}
 
 /** Apply a routed PROVISION (provided values): a `{ }` provision installs a
  *  standing computation in pass two (provideBind), a literal lands now
@@ -1066,24 +1043,6 @@ function mergeAttrs(sources: readonly MemberSource[]): Map<string, { attr: Attr;
   return attrs;
 }
 
-/** A bare `[ … ]` literal on an array slot, materialized: plain values —
- *  numbers, strings, booleans, null, colors — frozen, because a bare literal
- *  is set once and the value the slot holds is not something a later push
- *  should appear to change. check.ts vetted the item kinds. */
-function literalList(items: readonly Literal[]): readonly unknown[] {
-  return Object.freeze(items.map((it) => {
-    if (it.kind === "number" || it.kind === "string" || it.kind === "value") return it.value;
-    if (it.kind === "hexColor") { const c = coerce({ kind: "color" }, it); return c.ok ? c.value : null; }
-    if (it.kind === "ident") {
-      if (it.name === "null") return null;
-      if (it.name === "true") return true;
-      if (it.name === "false") return false;
-      const c = coerce({ kind: "color" }, it);
-      return c.ok ? c.value : null;
-    }
-    return null;
-  }));
-}
 
 /** Land one attribute of a NON-VIEW node — a data node, an animator, a group,
  *  a source, a state's own slot. A bare list on an array slot materializes; a
@@ -1554,7 +1513,7 @@ function constructData(el: Element, outer: View | null, ctx: Ctx): Node {
       // Validate the EMBEDDED body against a declared schema at build —
       // static data fails loudly and early (B4; a DataSource validates the
       // same way at arrival, landing in .failed).
-      const shape = (node as Dataset).schema;
+      const shape = (node as unknown as Dataset).schema;
       if (shape !== null) {
         const err = validateDoc(value, shape);
         if (err !== null) {
@@ -1564,7 +1523,7 @@ function constructData(el: Element, outer: View | null, ctx: Ctx): Node {
           );
         }
       }
-      (node as Dataset).value = value;
+      (node as unknown as Dataset).value = value;
     }
   } else if (el.raw !== undefined) {
     throw new DeclareError(`a ${el.tag}'s data arrives from its url — only a Dataset embeds a { } body`, el.raw.pos);

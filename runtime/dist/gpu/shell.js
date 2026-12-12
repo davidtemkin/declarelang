@@ -35,8 +35,9 @@ async function compileIsland(c, url) {
         return null;
     }
 }
+// (the program's worker is the engine's — engine-worker.ts)
 const HERE = {
-    worker: new URL("./worker.js", import.meta.url), compositor: new URL("./compositor.js", import.meta.url),
+    worker: new URL("./engine-worker-all.js", import.meta.url), compositor: new URL("./compositor.js", import.meta.url),
     engine: new URL("../../engine/engine_bg.wasm", import.meta.url), fonts: new URL("../../engine/fonts/", import.meta.url),
 };
 /** Boot a program on WebGPU. With `host`, the app runs in that element, sized to it (a page

@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8">
+<script>
+// Replays a recorded DOM op stream: the ops arrive from a worker, frame by frame, by
+// postMessage (so serialization and the hop are in the measure), and are applied here.
+window.__apply = (ops) => {
+  const N = window.__nodes;
+  const get = (i) => N.get(i) ?? null;
+  for (const o of ops) {
+    switch (o[0]) {
+      case "c": N.set(o[1], document.createElement(o[2])); break;
+      case "t": N.set(o[1], document.createTextNode(o[2])); break;
+      case "s": { const e = get(o[1]); if (e) e.style[o[2]] = o[3]; break; }
+      case "sp": { const e = get(o[1]); if (e) e.style.setProperty(o[2], o[3], o[4]); break; }
+      case "css": { const e = get(o[1]); if (e) e.style.cssText = o[2]; break; }
+      case "i": { const p = get(o[1]), c = get(o[2]); if (p && c) p.insertBefore(c, o[3] ? get(o[3]) : null); break; }
+      case "ia": { const p = get(o[1]), c = get(o[3]); if (p && c) p.insertAdjacentElement(o[2], c); break; }
+      case "r": { const e = get(o[1]); if (e) e.remove(); break; }
+      case "a": { const e = get(o[1]); if (e) e.setAttribute(o[2], o[3]); break; }
+      case "ra": { const e = get(o[1]); if (e) e.removeAttribute(o[2]); break; }
+      case "x": { const e = get(o[1]); if (e) e.textContent = o[2]; break; }
+      case "p": { const e = get(o[1]); if (e) e[o[2]] = o[3]; break; }
+    }
+  }
+};
+</script>

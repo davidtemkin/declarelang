@@ -1,6 +1,6 @@
 import type { RichNode } from "./backend.js";
 import type { Block } from "./md.js";
-import { type Ctx } from "./rich-text.js";
+import { type Ctx } from "./prose.js";
 /** The block tree as ONE document flow, for a backend that lays documents out
  *  (`richBlocks`). The twin of layoutBlocks: the same grouping, so the same
  *  gaps — prose in a group spaced by its heading rules, everything else

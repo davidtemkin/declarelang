@@ -53,7 +53,10 @@ const warned = new Set<string>();
 const cache = new Map<string, string>();
 
 export function setRegistered(cat: Category, family: string): void { registered[cat] = family; cache.clear(); }
-export function setDeclared(name: string, family: string): void { declared.set(name.toLowerCase(), family); cache.clear(); }
+export function setDeclared(name: string, family: string): void { declared.set(name.toLowerCase(), family); cache.clear(); for (const f of ON_DECLARED) f(); }
+/** Hear a family declared: what resolved a name before it (a font string's parse) resolves again. */
+const ON_DECLARED: (() => void)[] = [];
+export function onDeclared(f: () => void): void { ON_DECLARED.push(f); }
 
 const quote = (f: string): string => /^[\w-]+$/.test(f) ? f : `"${f.replace(/"/g, "")}"`;
 

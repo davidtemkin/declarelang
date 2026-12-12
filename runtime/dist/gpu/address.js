@@ -9,8 +9,7 @@
 // write both back through `followLink`. Where the user was on each entry (its scroll places) is
 // noted when the app leaves the entry and landed when a traversal comes back to it; the table
 // lives in the page's sessionStorage (the shell keeps it), so a reload and Back still find it.
-import { observe, settle } from "../index.js";
-import { scrollPlaces, holdScrollPlaces, dropScrollPlaces } from "../scroll-places.js";
+import { observe, settle } from "../reactive.js";
 const stepOf = (state) => {
     const w = state?.declare?.w;
     return typeof w === "string" ? w : "";
@@ -37,11 +36,20 @@ export function seedAddress(app, seed) {
     return initial;
 }
 /** After mount: the mirror outward per settle, and Back/Forward inward (`pop`). */
-export function wireAddress(app, initial, seed, post) {
+export function wireAddress(app, initial, seed, post, places$ = null, nextVerb = null) {
     let entryId = idOf(seed.state) ?? newId();
     // where the user was, per entry: here the root is the app's own scroll
     const places = { ...(seed.places ?? {}) };
-    const live = () => ({ s: app.scrollY, v: scrollPlaces(app) });
+    const live = () => ({ s: app.scrollY, v: places$?.live(app) ?? null });
+    const dropPlaces = () => { places$?.drop(app); };
+    const verbNow = () => {
+        if (nextVerb !== null)
+            return nextVerb();
+        const v = app.$pendingHistoryVerb === "replace" ? "replace" : "push";
+        if (app.$pendingHistoryVerb !== undefined)
+            app.$pendingHistoryVerb = "push";
+        return v;
+    };
     const note = (id, place) => {
         delete places[id];
         places[id] = place; // newest last, so the cap drops the oldest
@@ -51,8 +59,8 @@ export function wireAddress(app, initial, seed, post) {
         post({ t: "places", places });
     };
     const rootTo = (y) => { app.scrollTo?.(y); return app.scrollY; };
-    const land = (id) => { const p = places[id]; if (p)
-        holdScrollPlaces(app, p, rootTo); };
+    const land = (id) => { const p = places[id]; if (p && places$ !== null)
+        places$.hold(app, p, rootTo); };
     // the app's first location or waypoint write of a settle is the moment it leaves the entry
     let departing = null;
     app.$onDepart = () => { departing = live(); };
@@ -71,12 +79,10 @@ export function wireAddress(app, initial, seed, post) {
     observe(() => [app.location, app.waypoint], () => {
         if (traversing || (app.location === mirrored && app.waypoint === mirroredW))
             return;
-        const verb = app.$pendingHistoryVerb === "replace" ? "replace" : "push";
-        if (app.$pendingHistoryVerb !== undefined)
-            app.$pendingHistoryVerb = "push";
+        const verb = verbNow();
         if (app.waypoint.length > 64 * 1024)
             console.error("[Declare] waypoint exceeds 64KB — a waypoint is coordinates in the session, not the session's data; derive the data from it instead (guide: URLs, links and history)");
-        dropScrollPlaces(app); // the app moved on: no late landing
+        dropPlaces(); // the app moved on: no late landing
         if (verb === "push") {
             note(entryId, departing ?? live());
             entryId = newId();
@@ -95,7 +101,7 @@ export function wireAddress(app, initial, seed, post) {
         // whatever followLink decides is squared to this entry by replace — a traversal never pushes.
         pop(state, fragment) {
             note(entryId, live());
-            dropScrollPlaces(app);
+            dropPlaces();
             entryId = idOf(state) ?? newId();
             traversing = true;
             try {
@@ -118,7 +124,7 @@ export function wireAddress(app, initial, seed, post) {
                 land(entryId);
         },
         // the user's own scroll drops a held landing and a held reveal
-        userScrolled() { dropScrollPlaces(app); app.$cancelReveal?.(); },
+        userScrolled() { dropPlaces(); app.$cancelReveal?.(); },
         // the page is going away: the place on this entry is kept
         keep() { note(entryId, live()); },
     };

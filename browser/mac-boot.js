@@ -14,11 +14,12 @@
 // pointer capture, hover, keyboard, host sizing — and only the drawing is
 // native.
 
-import { buildProgram, mountApp, settle, observe, provideTransport, provideMeasurer, fontsReady, bridgeFor, kernelReadySync,
+// (the runtime, on the engine: engine/mac-runtime.ts — what this boot asks of it, by the app)
+import { buildProgram, mountApp, attach, surfaceOf, settle, observe, provideTransport, provideMeasurer, fontsReady, bridgeFor, kernelReadySync,
          Keys, Focus, deliverKeys, setInspectionTarget, linkIslandTenant, islandProvisions,
-         scrollPlaces, holdScrollPlaces, dropScrollPlaces, islandNavigation, provideHostServices,
+         scrollPlaces, holdScrollPlaces, dropScrollPlaces, onDepart, historyVerb, islandNavigation, provideHostServices,
          provideFilesHost, deliverFiles, feedPointer,
-         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../runtime/dist/index.js";
+         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../runtime/dist/engine/mac-runtime.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { MacBackend, flushOps, macFrameEnd, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
          macEditInput, macEditAdmit, macEditFocus, macEditEnter, macEditSelect, embedsPending, mountEmbed, clearEmbed, surfaceById,
@@ -372,6 +373,16 @@ export async function macBoot(url) {
   // the window's size from the first evaluation (the host keeps innerWidth/Height current)
   const app = buildProgram(program, { provides: launchParams(base), size: { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 } });
   currentApp = app;
+  // what the program asks of the window: an address opened here or in a window of its own (resolved
+  // against the program), the Inspector over it
+  {
+    const resolve = (u) => new URL(u, globalThis.__declareMain || globalThis.__declareBase || "").href;
+    provideHostServices(app, {
+      navigate: (u) => H.navigate(resolve(u), false),
+      openWindow: (u) => H.navigate(resolve(u), true),
+      inspect: (slot) => { if (!inspectorBusy) toggleInspector(app, slot || "").catch((e) => log("inspector: " + e.message)); },
+    });
+  }
   // app.fullScreen, both ways: writing it asks the window (the host toggles it
   // when it differs); the window entering or leaving says so (__declareFullScreen)
   app.$fullScreenHost = (on) => { try { H.setFullScreen?.(on); } catch {} };
@@ -412,7 +423,7 @@ export async function macBoot(url) {
   //   it tracks the CURRENT app, not the app that happened to mount first.
   globalThis.__declare = bridgeFor(app);
   Focus.setRoot(app);
-  Keys.listen(() => currentApp?.$surface != null);
+  Keys.listen(() => currentApp != null && surfaceOf(currentApp) != null);
   deliverKeys(Keys, Focus);
   wireDiag();
   settle();
@@ -455,7 +466,7 @@ export async function macBoot(url) {
 const places = new Map();                  // entry id → { s, v }
 let entryId = "";
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const placeOf = (app) => ({ s: app.$surface ? app.$surface.scrollOffset : 0, v: scrollPlaces(app) });
+const placeOf = (app) => { const r = surfaceOf(app); return { s: r ? r.scrollOffset : 0, v: scrollPlaces(app) }; };
 const note = (id, place) => {
   if (id === "") return;
   places.delete(id);
@@ -475,17 +486,17 @@ function wireMacHistory(app) {
   // leaves this entry: noted then, before anything later in that handler moves
   // the page (App.$departing)
   let departing = null;
-  app.$onDepart = () => { departing = placeOf(app); };
+  onDepart(app, () => { departing = placeOf(app); });
   const rootTo = (y) => {
-    if (!app.$surface) return y;
-    macScrollTo(app.$surface.id, y);
-    return app.$surface.scrollOffset;
+    const r = surfaceOf(app);
+    if (!r) return y;
+    macScrollTo(r.id, y);
+    return r.scrollOffset;
   };
   observe(() => [app.location, app.waypoint], () => {
     if (currentApp !== app) return;        // a later boot owns the window now
     if (app.location === mirrored && app.waypoint === mirroredW) return;
-    const verb = app.$pendingHistoryVerb === "replace" ? "replace" : "push";
-    if (app.$pendingHistoryVerb !== undefined) app.$pendingHistoryVerb = "push";
+    const verb = historyVerb();
     dropScrollPlaces(app);                 // the app moved on: no late landing
     if (verb === "push") {
       note(entryId, departing ?? placeOf(app));
@@ -660,7 +671,7 @@ function inspectTick(app) {
       if (inspectorApp !== null) { inspectorApp.hostWidth = r.width; inspectorApp.hostHeight = r.height; }
     }
   }
-  if (app.$pendingInspect === null || inspectorBusy) return;
+  if (app.$pendingInspect == null || inspectorBusy) return;
   const slot = app.$pendingInspect;
   app.$pendingInspect = null;
   toggleInspector(app, slot).catch((e) => log("inspector: " + e.message));
@@ -894,7 +905,7 @@ function watchLive(app, scopeBox) {
   const body = typeof app.liveSource === "string" ? app.liveSource : "";
   const sig = card + "\0" + body;
   if (liveSigs.get(app) === sig) return;
-  const id = liveIsland(card, scopeBox, app.$surface);
+  const id = liveIsland(card, scopeBox, surfaceOf(app));
   // The island may not be mounted yet — the edit pane slots its island only in
   // edit mode, and the channel can publish first. Don't burn the signature.
   if (id < 0) return;
@@ -993,10 +1004,11 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   if (linkable) {
     // the box is the tenant's viewport: its scroll is where a page app scrolls
     const boxScroll = { scrollY: () => box.scrollOffset || 0, scrollTo: (y) => { box.scrollToY?.(y); return box.scrollOffset || 0; } };
-    try { embedUnlinks.set(surfaceId, linkIslandTenant(islView, child, boxScroll)); }
+    void boxScroll;   // (the engine's link keeps the tenant's own scroll places; the box's is the embed's)
+    try { embedUnlinks.set(surfaceId, linkIslandTenant(islView, child)); }
     catch (e) { log("island link: " + e.message); }
   }
-  child.$attach(backend, null);
+  attach(child);
   // The child's openURL()/openWindow(): its island first — an island that
   // declares onNavigate decides what a link inside it means (a desktop opens
   // a window) — else this window, as the window's own program's links do
@@ -1012,7 +1024,7 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   // The child's RELATIVE assets live in its own program's directory, never the
   // host's (host-client's childAssetBase). Without this, birds-in-a-desktop-
   // window resolved every plate against the DESKTOP's directory — all 404.
-  mountEmbed(surfaceId, child.$surface);
+  mountEmbed(surfaceId, surfaceOf(child));
   // The pointer, in the island's frame: the runtime's, as the canvas renderer's (feedPointer).
   if (islView) pointerStops.set(child, feedPointer(child, islView));
   child.hostWidth = box.width;

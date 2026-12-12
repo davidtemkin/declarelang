@@ -21,6 +21,7 @@
 // while the shared clock has motion in flight the latest value is buffered and
 // flushed when the glide ends, so a fact-bound tier re-derives once per flight,
 // not per frame.
+import { isView } from "./view-facts.js";
 import { View, EMPTY_RECT, viewLayoutReady } from "./view.js";
 import { Constraint, kernel, kernelLoaded } from "./reactive.js";
 import { blockOf, setBound } from "./attributes.js";
@@ -36,7 +37,8 @@ function feedOf(v) {
     }
     return f;
 }
-const parentView = (v) => (v.parent instanceof View ? v.parent : null);
+// (a view of either runtime: the walk reads its facts, not its class — view-facts.ts)
+const parentView = (v) => (isView(v.parent) ? v.parent : null);
 /** The first tracked read of a fact (the attribute table's onTrack), or a drawing. */
 export function armVisibility(v) {
     feedOf(v).armed = true;

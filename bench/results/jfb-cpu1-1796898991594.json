@@ -1,0 +1,66 @@
+{
+ "declare": {
+  "create1k": {
+   "total": 105.849,
+   "script": 69.822,
+   "style": 6.693,
+   "layout": 7.685,
+   "paint": 4.262,
+   "gc": 4.143,
+   "busy": 98.9,
+   "idle": 0.6869999999999976,
+   "frames": 3,
+   "firstFrame": 105.849,
+   "longest": 14.808
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.413726806640625,
+    "nodes": 68,
+    "elements": 40
+   },
+   "k1": {
+    "heap": 7.760719299316406,
+    "nodes": 8073,
+    "elements": 5040
+   },
+   "k10": {
+    "heap": 38.69478225708008,
+    "nodes": 80073,
+    "elements": 50040
+   }
+  }
+ },
+ "engine": {
+  "create1k": {
+   "total": 133.002,
+   "script": 74.533,
+   "style": 4.709,
+   "layout": 7.572,
+   "paint": 3.428,
+   "gc": 4.808,
+   "busy": 100.823,
+   "idle": 31.85000000000001,
+   "frames": 4,
+   "firstFrame": 100.714,
+   "longest": 10.432
+  },
+  "memory": {
+   "ready": {
+    "heap": 3.273426055908203,
+    "nodes": 64,
+    "elements": 46
+   },
+   "k1": {
+    "heap": 8.736564636230469,
+    "nodes": 8064,
+    "elements": 5046
+   },
+   "k10": {
+    "heap": 8.816516876220703,
+    "nodes": 8064,
+    "elements": 5046
+   }
+  }
+ }
+}

@@ -1,0 +1,29 @@
+import { type Handle } from "./store.js";
+/** View's own rule: on each axis the program leaves alone, a view with children is as large as
+ *  they are. */
+export declare function bindAutoExtent(h: Handle): void;
+/** `h`'s extent rule on `axis`, where its size there is its children's (true: bound). Not a size the
+ *  program sets, nor one its parent's layout gives it (a run it flexes in, a box) — given back later
+ *  (place-pass.ts releaseSlot), it is bound then. */
+export declare function bindAxis(h: Handle, axis: "width" | "height"): boolean;
+export declare function readKids(h: Handle): readonly Handle[];
+/** `h`'s children changed: its extent rules read the new ones, and its list's readers run again. */
+export declare function kidsChanged(h: Handle): void;
+/** `h`'s extent rule for `size`, or -1. */
+export declare function extentRule(h: Handle, size: string): number;
+/** The program wrote `h`'s `axis` itself: its size there is the program's now, not its children's
+ *  (main's: a direct write displaces the yielding derive). */
+export declare function dropAxis(h: Handle, axis: "width" | "height"): void;
+/** Drop `h`'s extent rules (its discard). */
+export declare function forgetExtent(h: Handle): void;
+type Box = {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+};
+/** The box `c` is held at, while it is. */
+export declare const homeOf: (c: Handle) => Box | undefined;
+/** Hold `c` at `box` in its parent's size (null: let it go). */
+export declare function holdHome(c: Handle, box: Box | null): void;
+export {};

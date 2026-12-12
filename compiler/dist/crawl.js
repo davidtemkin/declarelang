@@ -28,7 +28,9 @@
 // read as "indexed" when it isn't. Deterministic by construction — fixed env vector,
 // fixed measurer, same data bytes — so the browser and Node crawls are byte-identical,
 // extending the oracle discipline to the whole document.
-import { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } from "../../runtime/dist/index.js";
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime;
 import { approximateMeasurer, DEFAULT_ENV } from "./headless.js";
 import { staticHtml } from "./static-html.js";
 /** How deep tenants-within-tenants are followed. */
@@ -157,8 +159,10 @@ async function tenantsOf(app, opts, refusals, depth) {
     const scan = (v) => {
         if (v.visible === false)
             return;
-        if (typeof v.$embedKey === "string" && v.$embedKey.startsWith("run:")) {
-            found.push({ view: v, name: v.$embedKey.slice(4) });
+        // (the key a runtime gives its island: a getter, or a method that answers it)
+        const key = typeof v.$embedKey === "function" ? v.$embedKey.call(v) : v.$embedKey;
+        if (typeof key === "string" && key.startsWith("run:")) {
+            found.push({ view: v, name: key.slice(4) });
             return;
         }
         for (const c of v.children ?? [])

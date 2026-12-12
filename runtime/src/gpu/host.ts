@@ -24,7 +24,7 @@
 
 import { fontString, textWidth, fontMetrics, wrapLines, clampLines } from "../measure.js";
 import type { Engine } from "../../engine/engine.js";
-import { resolveFamilies } from "./fonts.js";
+import { resolveFamilies, onDeclared } from "./fonts.js";
 import { ScrollPhysics, type ScrollState } from "../scroll-physics.js";
 
 /** Mark the frame's phases for Chrome's trace (`?render=gpu&trace`): console.time spans are
@@ -92,6 +92,8 @@ const WEIGHTS: Record<string, number> = { thin: 100, extralight: 200, light: 300
 /** Parse the measurer's font string — `[italic ][small-caps ]weight sizepx families`
  *  (measure.ts fontString) — into what the engine shapes with. */
 const fontCache = new Map<string, { families: string; size: number; weight: number; italic: boolean }>();
+// (a family declared after a string was parsed — a program's face, landed — resolves anew)
+onDeclared(() => fontCache.clear());
 export function parseFont(font: string): { families: string; size: number; weight: number; italic: boolean } {
   const hit = fontCache.get(font);
   if (hit !== undefined) return hit;

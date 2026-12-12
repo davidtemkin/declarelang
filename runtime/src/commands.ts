@@ -7,7 +7,8 @@
 // method of that name. `copy`, `cut` and `paste` keep the clipboard's own path:
 // the nearest view's onClipboardCopy, onClipboardCut, onClipboardPaste.
 
-import { View } from "./view.js";
+import type { View } from "./view.js";
+import { isView } from "./view-facts.js";
 import { Focus, walkCommand, setCommandRunner } from "./focus.js";
 import { Clipboard, deliverCopy, takesClipboard, hasClipboardHost } from "./clipboard.js";
 
@@ -29,7 +30,7 @@ const pageSelection = (): string => {
   const s = typeof getSelection === "function" ? getSelection() : null;
   return s !== null && !s.isCollapsed ? s.toString() : "";
 };
-const rootOf = (v: View): View => { let r = v; while (r.parent instanceof View) r = r.parent; return r; };
+const rootOf = (v: View): View => { let r = v; while (isView(r.parent)) r = r.parent; return r; };
 
 /** Copy, Cut and Paste picked from a menu or a button: run inside the pick's own
  *  event, as the platform asks of a clipboard write. */

@@ -1,4 +1,3 @@
-import type { Program } from "./parser.js";
 import { App } from "./view.js";
 import { type ValueSlice } from "./inspect.js";
 import { profiling } from "./profile.js";
@@ -16,7 +15,9 @@ type Origin = () => {
     x: number;
     y: number;
 };
-export declare function provideEvalParser(parse: (src: string) => Program): void;
+export { provideEvalParser, type EvalResult } from "./evaluate-core.js";
+import { type EvalResult } from "./evaluate-core.js";
+export declare function evaluateIn(app: App, path: string, src: string): EvalResult;
 export declare function setInspectionTarget(app: App | null, origin?: Origin): void;
 export declare function inspectionOrigin(): {
     x: number;
@@ -33,25 +34,6 @@ export interface TreeRow {
     constrained: boolean;
     motion: boolean;
 }
-export interface EvalResult {
-    ok: boolean;
-    /** What the developer typed, echoed into the transcript. */
-    input: string;
-    /** Rendered result, or the error text. */
-    text: string;
-    /** "read" | "eval" | "set" | "bind" | "view" | "error" — the transcript styles on it. */
-    verb: string;
-    /** Set for `bind`: the slot is now live-bound and will NOT survive reload. */
-    temporary?: boolean;
-    /** For a read, a computation or a set: the result itself, as plain data a harness
-     *  can use without parsing `text` — arrays and records whole (to a depth and size),
-     *  a view as its name, a function left out. */
-    value?: unknown;
-}
-/** Evaluate `src` in the scope of the node at `path`. See EvalResult.verb for
- *  the five shapes. Compiler diagnostics are surfaced verbatim — a typo here
- *  reads exactly as it would in source. */
-export declare function evaluateIn(app: App, path: string, src: string): EvalResult;
 /** The `Inspect` service — installed into `{ }` body scope by index.ts. */
 export declare const Inspect: {
     ready: () => boolean;
@@ -165,4 +147,3 @@ export declare const Inspect: {
         settleMotion(maxMs?: number): boolean;
     };
 };
-export {};

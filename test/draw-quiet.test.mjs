@@ -12,17 +12,20 @@ import { test, summarize, tempDir } from "./harness.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = tempDir("declare-draw-quiet-");
-writeFileSync(join(DIR, "quiet.declare"), `App [ width = 400, height = 400,
+// (each drawing counts its own recordings, through a helper the program declares)
+writeFileSync(join(DIR, "quiet.declare"), `script { function rec(k: string): number { const g = globalThis as any; g.__n ??= { own: 0, inner: 0, stencil: 0 }; g.__n[k]++; return 0 } }
+App [ width = 400, height = 400,
   k: number = 0, show: boolean = true,
-  own: View [ visible = { app.show }, width = 50, height = 50, draw(d: DrawContext) { d.fillRect(0, 0, 10 + app.k, 5) } ],
+  own: View [ visible = { app.show }, width = 50, height = 50, draw(d: DrawContext) { rec("own"); d.fillRect(0, 0, 10 + app.k, 5) } ],
   wrap: View [ visible = { app.show }, width = 60, height = 60,
-      inner: View [ width = 50, height = 50, draw(d: DrawContext) { d.fillRect(0, 0, 10 + app.k, 5) } ] ],
+      inner: View [ width = 50, height = 50, draw(d: DrawContext) { rec("inner"); d.fillRect(0, 0, 10 + app.k, 5) } ] ],
   masked: View [ y = 100, width = 50, height = 50, fill = #000, mask = { app.stencil } ],
-  stencil: View [ y = 100, visible = false, width = 50, height = 50, draw(d: DrawContext) { d.fillRect(0, 0, 10 + app.k, 50) } ] ]`);
+  stencil: View [ y = 100, visible = false, width = 50, height = 50, draw(d: DrawContext) { rec("stencil"); d.fillRect(0, 0, 10 + app.k, 50) } ] ]`);
 writeFileSync(join(DIR, "probe.mjs"), `export default async ({ drive }) => {
   const r = await drive.page.evaluate(async () => {
-    const D = window.__declare, n = { own: 0, inner: 0, stencil: 0 };
-    for (const [k, p] of [["own", "app.own"], ["inner", "app.wrap.inner"], ["stencil", "app.stencil"]]) { const v = D.find(p); const f = v.draw; v.draw = function (d) { n[k]++; return f.call(this, d); }; }
+    const D = window.__declare;
+    globalThis.__n = { own: 0, inner: 0, stencil: 0 };
+    const n = globalThis.__n;
     const app = D.find("app");
     const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     app.k = 1; await tick();

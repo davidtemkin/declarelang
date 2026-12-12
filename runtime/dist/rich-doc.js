@@ -2,7 +2,7 @@
 // renderer whose text engine lays out a whole document (`richBlocks`: the DOM).
 // Its own module so a canvas build carries none of it (declarec's
 // slim-rich-doc).
-import { BODY, C, CODEBG, CODEFAM, CODERULE, CODESIZE, PROSE, HEADINGC, HEADINGW, base, codeBlock, codeChrome, enterQuote, geoEqual, geoFor, listMarker, proseBlock, richRunsOf, sz, tableCells, tagged, } from "./rich-text.js";
+import { BODY, C, CODEBG, CODEFAM, CODERULE, CODESIZE, PROSE, HEADINGC, HEADINGW, base, codeBlock, codeChrome, enterQuote, geoEqual, geoFor, listMarker, proseBlock, richRunsOf, sz, tableCells, tagged, } from "./prose.js";
 /** The block tree as ONE document flow, for a backend that lays documents out
  *  (`richBlocks`). The twin of layoutBlocks: the same grouping, so the same
  *  gaps — prose in a group spaced by its heading rules, everything else

@@ -41,9 +41,9 @@ import { prewarmIsland } from "./prewarm-island.js";
 // The embedder's notification half (guide ch. 18): `observe(read, cb)` from the
 // SAME runtime instance the booted apps run on — a page that imported a second
 // runtime copy would register its constraints in a graph the apps never notify.
-export { observe } from "../runtime/dist/host-api.js";
+export { observe } from "../runtime/dist/reactive.js";
 // what the running program could read from RuntimeMetrics.report(), for the page's own script
-export { pageReport as runtimeMetrics } from "../runtime/dist/runtime-metrics.js";
+export { pageReport as runtimeMetrics } from "../runtime/dist/runtime-metrics-core.js";
 import { registerServiceWorker } from "./register-sw.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { loadCompiler, ensureLibrary } from "./compiler-client.js";
@@ -51,7 +51,8 @@ import { loadBuild, relativize } from "./prewarm-cache.js";
 import { prewarmedEntry } from "./prewarm-manifest.js";
 import { isEntryPage, launchTarget } from "./serve-core.js";
 import { fnv1a, isUpToDate, lookupKey } from "../compiler/dist/closure.js";
-import { hydrateProgram, externalValue } from "../runtime/dist/host-api.js";
+import { hydrateProgram } from "../runtime/dist/hydrate.js";
+import { externalValue } from "../runtime/dist/external-value.js";
 
 const ROOT = new URL("../", import.meta.url);
 

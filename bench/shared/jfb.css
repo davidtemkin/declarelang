@@ -1,0 +1,23 @@
+body { margin: 0; font: 14px -apple-system, system-ui, sans-serif; background: #fff; color: #000; }
+.bar { display: flex; gap: 8px; padding: 8px; }
+.bar button { font: inherit; padding: 4px 10px; }
+.row { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 8px; }
+.row.danger { background: #DDEEFF; }
+.row .id { width: 60px; } .row .label { width: 320px; cursor: pointer; }
+.row .remove { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.grid .r { display: flex; height: 22px; align-items: center; }
+.grid .r span { width: 64px; text-align: right; padding-right: 8px; }
+.grid .low { background: #E8F5E9; } .grid .mid { background: #FFF8E1; } .grid .high { background: #FFEBEE; }
+.people input { font: inherit; width: 260px; padding: 4px; margin: 8px; }
+.people .p { display: flex; height: 24px; align-items: center; gap: 12px; padding: 0 8px; }
+.people .p .n { width: 180px; } .people .p .e { width: 260px; } .people .p .c { width: 80px; } .people .p .a { width: 80px; text-align: right; }
+.form .f { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; }
+.form .f label { width: 90px; } .form .f input { width: 220px; font: inherit; }
+.vlist { height: 100vh; overflow: auto; }
+.vrow { display: flex; gap: 12px; align-items: center; height: 32px; padding: 0 8px; box-sizing: border-box; border-bottom: 1px solid #eee; }
+.vrow .t { width: 260px; } .vrow .n { width: 120px; color: #666; }
+.chat { height: 100vh; overflow: auto; }
+.msg { margin: 6px 8px; padding: 6px 10px; border-radius: 10px; background: #F1F3F5; max-width: 420px; }
+.msg b { display: block; font-size: 12px; color: #666; }
+.sheet .sr { display: flex; } .sheet .sr span { width: 36px; height: 20px; font-size: 12px; text-align: right; padding-right: 4px; border: 1px solid #eee; }
+.tree .n { height: 22px; display: flex; align-items: center; cursor: pointer; }

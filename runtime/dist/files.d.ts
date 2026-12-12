@@ -1,4 +1,4 @@
-import { View } from "./view.js";
+import type { View } from "./view.js";
 /** A file the person chose or dropped. */
 export interface FileRecord {
     readonly name: string;

@@ -1,0 +1,67 @@
+/*
+# A tree — 4,420 nodes, opened and closed
+
+Folders hold subfolders hold files; each folder's `open` is a field of its
+record. A level is built only while its folder is open.
+*/
+
+script {
+    import { tree } from "../../../shared/tree.js"
+    function load(): Folder[] { return tree() as Folder[] }
+    }
+
+schema TreeFile [ id: number, name: string ]
+schema Sub [ id: number, name: string, open: boolean, children[]: TreeFile ]
+schema Folder [ id: number, name: string, open: boolean, children[]: Sub ]
+
+class Line [ width = 100%, height = 22,
+    indent: number = 0,
+    label: string = "",
+    padding = { [0, 0, 0, 8 + indent * 18] },
+    Text [ y = center, text = { classroot.label } ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    data: Dataset [ schema = [ items[]: Folder ] ] { { "items": [] } },
+    onInit() { app.data.set(["items"], load()) },
+    setAll(open: boolean) {
+        const items = app.data.value.items
+        items.forEach((f, a) => {
+            app.data.set(["items", a, "open"], open)
+            f.children.forEach((s, b) => app.data.set(["items", a, "children", b, "open"], open))
+            })
+        },
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ padding = 8,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Expand all",
+            onClick() { app.setAll(true) }
+            ],
+        Button [ label = "Collapse all",
+            onClick() { app.setAll(false) }
+            ]
+        ],
+    list: View [ width = 100%, datapath = { app.data.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :items[], width = 100%,
+            layout: SimpleLayout [ axis = y ],
+            Line [ label = { (:open ? "▾ " : "▸ ") + :name },
+                onClick() { :open = !:open }
+                ],
+            View [ exists = { :open }, width = 100%,
+                layout: SimpleLayout [ axis = y ],
+                View [ datapath = :children[], width = 100%,
+                    layout: SimpleLayout [ axis = y ],
+                    Line [ indent = 1, label = { (:open ? "▾ " : "▸ ") + :name },
+                        onClick() { :open = !:open }
+                        ],
+                    View [ exists = { :open }, width = 100%,
+                        layout: SimpleLayout [ axis = y ],
+                        Line [ datapath = :children[], indent = 2, label = :name ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]

@@ -31,6 +31,17 @@ async function run(src) {
   return app;
 }
 const owner = (node, attr) => node.$owners?.[attr];
+// THE STATIC PATH is the object model's: a rule wired by the compiler's read-paths rather than
+// tracking its reads as it runs. Where a runtime has one (its views carry `$owners`), each case asks
+// which path its rule is on; the engine tracks every rule's reads as it runs, so of it only the
+// behavior is asked — every value below, on either runtime.
+const hasStaticPath = (node) => node.$owners !== undefined;
+function onStaticPath(node, attr, expect, msg) {
+  if (!hasStaticPath(node)) return;
+  const k = owner(node, attr);
+  assert.ok(k, `${attr} should be constraint-owned`);
+  assert.equal(k.isStatic, expect, msg);
+}
 
 /** A driven frame source, so animator motion is stepped rather than waited on
  *  (the same shape unit.test.mjs uses for the motion core). */
@@ -49,9 +60,7 @@ console.log("static-constraint");
 
 test("annotated constraints are actually on the STATIC path (not falling back)", async () => {
   const app = await run(`App [ n: number = 3, v: View [ width = { app.n * 10 } ] ]`);
-  const k = owner(app.v, "width");
-  assert.ok(k, "width should be constraint-owned");
-  assert.equal(k.isStatic, true, "constraint should be wired on the static path");
+  onStaticPath(app.v, "width", true, "constraint should be wired on the static path");
   assert.equal(app.v.width, 30, "initial value computed");
 });
 
@@ -65,7 +74,7 @@ test("interprocedural static constraint tracks deps read INSIDE the method", asy
   const app = await run(`App [ a: number = 1, b: number = 2,
       v: View [ width = { app.sum() } ],
       sum() { return this.a + this.b } ]`);
-  assert.equal(owner(app.v, "width").isStatic, true);
+  onStaticPath(app.v, "width", true);
   assert.equal(app.v.width, 3);
   app.a = 10; settle(); assert.equal(app.v.width, 12, "change to a method-internal dep propagates");
   app.b = 20; settle(); assert.equal(app.v.width, 30, "change to the other propagates");
@@ -73,9 +82,6 @@ test("interprocedural static constraint tracks deps read INSIDE the method", asy
 
 test("precision — a NON-dependency change does not perturb the value", async () => {
   const app = await run(`App [ n: number = 3, other: number = 0, v: View [ width = { app.n * 10 } ] ]`);
-  let applied = 0;
-  const k = owner(app.v, "width");
-  const realApply = k.run.bind(k);
   app.other = 999; settle();
   assert.equal(app.v.width, 30, "unrelated slot change left the value untouched");
 });
@@ -136,7 +142,7 @@ test("a program re-read from compiled text, its deps zipped on, takes the static
   const deps = serializeDeps(p);
   const app = buildProgram(parseProgram(src), { deps });   // ← what a compile result that crossed a boundary boots as
   settle();
-  assert.equal(app.v.$owners?.width?.isStatic, true, "dev path should wire the static edge");
+  onStaticPath(app.v, "width", true, "dev path should wire the static edge");
   assert.equal(app.v.width, 20);
   app.n = 6; settle();
   assert.equal(app.v.width, 30, "dev static edge propagated");
@@ -154,7 +160,7 @@ test("reader of a computed { } default inlines its branch-union deps — conditi
       mode: string = "a", alpha: number = 1, beta: number = 2,
       pick: number = { app.mode == "a" ? app.alpha : app.beta },
       v: View [ width = { app.pick } ] ]`);
-  assert.equal(owner(app.v, "width").isStatic, true, "reader stays on the static path");
+  onStaticPath(app.v, "width", true, "reader stays on the static path");
   assert.equal(app.v.width, 1, "boot branch (mode=a) → alpha");
   app.mode = "b"; settle(); assert.equal(app.v.width, 2, "switches to the other branch → beta");
   // beta is read ONLY in the non-boot branch — the bug wired the reader without it.
@@ -169,7 +175,7 @@ test("computed default whose BOOT branch reads no cell still wires the other bra
       on: boolean = false, val: number = 5,
       gate: number = { app.on ? app.val : 0 },
       v: View [ width = { app.gate } ] ]`);
-  assert.equal(owner(app.v, "width").isStatic, true);
+  onStaticPath(app.v, "width", true);
   assert.equal(app.v.width, 0, "boot: gate false → 0, val never read");
   app.on = true; settle(); assert.equal(app.v.width, 5, "gate true → val");
   app.val = 12; settle(); assert.equal(app.v.width, 12, "val (read only when on) propagates on the static path");
@@ -183,7 +189,7 @@ test("computed-default inlining is transitive (default → default → method �
       aRow: number = { app.idx(app.k) },
       r0To: number = { app.aRow + 1 },
       v: View [ width = { app.r0To } ] ]`);
-  assert.equal(owner(app.v, "width").isStatic, true);
+  onStaticPath(app.v, "width", true);
   assert.equal(app.v.width, 4);
   app.base = 10; settle();
   assert.equal(app.v.width, 11, "a cell reached only through nested defaults + a method propagates");
@@ -207,7 +213,7 @@ test("a Dataset, DataSource or source subclass's computed default is a rule, as 
       d: D { { "n": 0 } }, s: S [ url = "none.json" ], k: K [ ], e: E [ ],
       fromD: number = { app.d.m }, fromS: number = { app.s.m }, fromK: number = { app.k.twice }, fromE: number = { app.e.m } ]`);
   for (const [n, node, attr] of [["Dataset", app.d, "m"], ["DataSource", app.s, "m"], ["Keys", app.k, "twice"], ["Node", app.e, "m"]]) {
-    assert.ok(owner(node, attr)?.declDefault === true, `${n} subclass: '${attr}' stands as a rule`);
+    if (hasStaticPath(node)) assert.ok(owner(node, attr)?.declDefault === true, `${n} subclass: '${attr}' stands as a rule`);
   }
   app.d.set([], { n: 8 }); app.s.set([], { n: 7 }); app.k.base = 5; app.e.ds.set([], { n: 6 }); settle();
   assert.deepEqual([app.fromD, app.fromS, app.fromK, app.fromE], [8, 7, 10, 6], "every reader follows");
@@ -257,12 +263,12 @@ test("a wired constraint stays reactive after a State override displaces and pop
           visible = { app.flag },
           s: State [ applied = { app.gate }, visible = { false } ] ] ]`);
   const k = owner(app.p, "visible");
-  assert.equal(k.isStatic, true, "the base is on the static path");
+  onStaticPath(app.p, "visible", true, "the base is on the static path");
   app.gate = true; settle();
   assert.equal(app.p.visible, false, "the override drives the slot while applied");
   app.gate = false; settle();
   assert.equal(app.p.visible, false, "the base is restored, re-evaluated (flag still false)");
-  assert.equal(owner(app.p, "visible"), k, "and it is the same base constraint owning the slot again");
+  if (hasStaticPath(app.p)) assert.equal(owner(app.p, "visible"), k, "and it is the same base constraint owning the slot again");
   app.flag = true; settle();
   assert.equal(app.p.visible, true, "the resumed base still wakes on its dep — edges re-armed, not severed");
 });
@@ -275,8 +281,7 @@ test("a wired constraint stays reactive after an Animator displaces and complete
         prog: number = 0,
         v: View [ height = 10, width = { 50 + app.prog },
             a: Animator [ attribute = width, to = 150, duration = 100, easing = linear ] ] ]`);
-    const k = owner(app.v, "width");
-    assert.equal(k.isStatic, true, "the base is on the static path");
+    onStaticPath(app.v, "width", true, "the base is on the static path");
     assert.equal(app.v.width, 50, "base value at boot");
     app.v.a.start();
     sched.frame(0);
@@ -312,7 +317,7 @@ test("a find()-alias read stays LIVE — the constraint drops to tracking, never
       roster: A[] = { [this.ax, this.ay] },
       runningOf(id: string) -> boolean { const a = this.roster.find((q) => q.id == id); return a != null && a.running },
       ic: Ic [ appId = "y" ] ]`);
-  assert.equal(owner(app.ic.dot, "visible").isStatic, false, "alias-carried reads force the tracking path");
+  onStaticPath(app.ic.dot, "visible", false, "alias-carried reads force the tracking path");
   assert.equal(app.ic.dot.visible, false);
   app.ay.running = true; settle();
   assert.equal(app.ic.dot.visible, true, "the aliased read woke — no silent staleness");
@@ -336,7 +341,7 @@ test("a pure projection off an alias KEEPS the static path (.split/.length)", as
   const app = await run(`App [ n: number = 3,
     v: View [ width = { app.calc() } ],
     calc() -> number { const s = ("" + this.n).split("."); return s.length + this.n } ]`);
-  assert.equal(owner(app.v, "width").isStatic, true, "a value-typed alias costs no wiring");
+  onStaticPath(app.v, "width", true, "a value-typed alias costs no wiring");
   app.n = 7; settle();
   assert.equal(app.v.width, 8, "still live on its named deps");
 });

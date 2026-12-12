@@ -54,7 +54,6 @@ import { resolveShapes } from "../../runtime/dist/shape-resolve.js";
 import { serializeDeps } from "../../runtime/dist/deps.js";
 import { serializeLinks } from "../../runtime/dist/links.js";
 import { annotateProgram } from "./dep-extract.js";
-import { annotateExprs } from "./expr-emit.js";
 import { schemaCheck } from "./schema-check.js";
 import { extractLinks, attachAuthoredLinks } from "./links.js";
 import { buildRegistry, checkReferences } from "./registry.js";
@@ -1606,9 +1605,6 @@ async function compileUnquieted(source, opts, seen) {
         }
     }
     const residue = annotateProgram(depProgram, typeOracle).errors;
-    // the kernel's EXPR bytecode for the pure-numeric bodies, riding in each body's deps (expr-emit.ts)
-    if (residue.length === 0)
-        annotateExprs(depProgram);
     if (residue.length > 0) {
         const errs = rbAll(residue
             .sort((a, b) => a.offset - b.offset)

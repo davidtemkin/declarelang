@@ -1,21 +1,7 @@
 import { Node } from "./node.js";
 import { FONT_CSS, FONT_DEMAND, FONT_PENDING } from "./font-value.js";
 export { FONT_WEIGHTS, faceWeight, faceWeightLiteral, FACE_WEIGHT_FORMS } from "./face-literal.js";
-export interface FontHost {
-    /** Fetch one face; resolves to a handle `add`/`remove` understand, rejects on failure. */
-    load(family: string, src: string, descriptors: {
-        weight: string;
-        style: string;
-    }): Promise<unknown>;
-    /** Make a loaded face available to text. */
-    add(handle: unknown): void;
-    /** Withdraw a face. */
-    remove(handle: unknown): void;
-    setTimeout(fn: () => void, ms: number): unknown;
-    clearTimeout(handle: unknown): void;
-}
-/** Replace the face loader (tests); null restores the environment's own. */
-export declare function setFontHost(h: FontHost | null): void;
+export { setFontHost, type FontHost } from "./font-loading.js";
 export type { LoadedFace } from "./face-table.js";
 /** One face of a Font: a file, the weight(s) it covers, and whether it is italic. */
 export declare class FontFace extends Node {

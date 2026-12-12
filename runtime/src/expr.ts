@@ -59,8 +59,17 @@ const DECOR = { Stroke: stroke, Shadow: shadow, Gradient, VisualFilter, Easing, 
 // object and prelude are rebuilt on injection, never per body evaluation.
 let SCOPE: Record<string, unknown> = { ...DECOR };
 let PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
+let ADDED: Record<string, unknown> = {};
 export function setBodyServices(services: Record<string, unknown>): void {
-  SCOPE = { ...DECOR, ...services };
+  // (services a runtime added before this ran keep their place)
+  SCOPE = { ...DECOR, ...services, ...ADDED };
+  PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
+}
+/** More services, beside the ones in scope (a tool's: the Inspector's `Inspect`, provided as its
+ *  program boots — bodies compiled from then on have it). */
+export function addBodyServices(services: Record<string, unknown>): void {
+  ADDED = { ...ADDED, ...services };
+  SCOPE = { ...SCOPE, ...services };
   PRELUDE = `const { ${Object.keys(SCOPE).join(", ")} } = $d;`;
 }
 /** The names every body has in scope from the runtime (the prelude's list) —
@@ -130,6 +139,8 @@ let SCRIPT_SCOPE: Record<string, unknown> = {};
 const SCRIPT_STACK: Record<string, unknown>[] = [];
 
 /** Run `build` with `scope` as the active script scope. */
+/** The script scope bodies compile against now (a lowering that runs later re-enters it). */
+export function currentScriptScope(): Record<string, unknown> { return SCRIPT_SCOPE; }
 export function withScriptScope<T>(scope: Record<string, unknown>, build: () => T): T {
   SCRIPT_STACK.push(SCRIPT_SCOPE);
   SCRIPT_SCOPE = scope;
@@ -244,7 +255,7 @@ function pathFn(src: string): ExprFn | null {
     steps.push({ name: m[1], args });
     rest = rest.slice(m[0].length);
   }
-  return function (this: unknown, parent: unknown, classroot: unknown): unknown {
+  const f = function (this: unknown, parent: unknown, classroot: unknown): unknown {
     let cur: unknown = lookup !== null ? lookup() : root === "this" ? this : root === "parent" ? parent : classroot;
     for (const st of steps) {
       const v = (cur as Record<string, unknown>)[st.name];
@@ -252,6 +263,10 @@ function pathFn(src: string): ExprFn | null {
     }
     return cur;
   };
+  // (`this` here is only walked from, never kept: a runtime that lends a body a stand-in for its
+  // receiver may lend this one — engine/objects.ts runBody)
+  (f as { $thisSafe?: boolean }).$thisSafe = true;
+  return f;
 }
 
 /** A compiled body's NAME for a stack: `//# sourceURL=` on its function, so a

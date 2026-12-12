@@ -1143,9 +1143,7 @@ await test(`scrollTo past the end (virtualize = ${policy}): held until the conte
   for (let i = 0; i < 4; i++) settle();
   b.sc.scrollTo(1500);
   for (let i = 0; i < 4; i++) settle();
-  b.sc.$scrollingChanged(true);                  // the reader takes the pane
-  b.sc.scrollY = 120;
-  b.sc.$scrollingChanged(false);
+  b.sc.$surface.userScrollTo(120);               // the reader takes the pane
   for (let i = 0; i < 4; i++) settle();
   b.d.value = { rows: rows(200) };
   for (let i = 0; i < 6; i++) settle();
@@ -1224,7 +1222,7 @@ await test("scrollAnchor = content: an edge in a row's padding keeps the row bel
   app.d.value = { rows: rows(200) };
   for (let i = 0; i < 4; i++) settle();
   const rowsOf = () => app.sc.content.children.filter((c) => c.rowIndex >= 0);
-  const lead = (c) => c.y + c.$positionLead("y");
+  const lead = (c) => c.y;                        // (the rows' parent has no padding: a row's top is its y)
   // the edge 4 px into row 50's 10 px bottom padding
   const r50 = rowsOf()[50];
   app.sc.scrollY = lead(r50) + r50.height - 6;
