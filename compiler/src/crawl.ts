@@ -30,11 +30,11 @@
 // extending the oracle discipline to the whole document.
 
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
-import type * as RuntimeIndex from "../../runtime/dist/index.js";
-// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
-const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime as unknown as typeof RuntimeIndex;
-type App = RuntimeIndex.App;
-type Island = RuntimeIndex.Island;
+import type { ProgramObject } from "../../runtime/dist/engine/instantiate.js";
+// (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
+const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime;
+type App = ProgramObject;
+type Island = ProgramObject;
 import { approximateMeasurer, DEFAULT_ENV, type Environment } from "./headless.js";
 import type { Program } from "../../runtime/dist/parser.js";
 import { staticHtml } from "./static-html.js";

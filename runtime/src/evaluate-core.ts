@@ -3,7 +3,7 @@
 // answers alike; what it reaches of the runtime's own state is its EvalRuntime (the object model's
 // in inspect-service.ts, the engine's in engine/bridge.ts).
 
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import type { Program } from "./parser.js";
 import { compileExpr, validateExpr } from "./expr.js";
 import { scanDatapaths } from "./datapath.js";

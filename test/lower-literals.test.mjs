@@ -21,7 +21,7 @@ import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 import { HeadlessBackend, provideMeasurer, provideTransport, settle } from "../runtime/dist/index.js";
-import { buildProgram } from "../runtime/dist/boot.js";
+import { buildProgram } from "../runtime/dist/index.js";
 import { withLiteralSink } from "../runtime/dist/value.js";
 import { kernelReady } from "../runtime/dist/reactive.js";
 import { programDirs, programFile } from "../tools/internal/program-dirs.mjs";

@@ -18,6 +18,9 @@ export declare class EditBox {
     text(t: string): void;
     /** The caret or a selection. A collapsed one at either end brings that end into view. */
     select(start: number, end: number): void;
+    /** The character offset where a press at (x, y) in the holder's frame would put the caret: the
+     *  platform's own answer, which knows the field's text layout, wrapping and scroll. -1: none. */
+    offsetAt(x: number, y: number): number;
     /** The field takes the platform's focus (the caret), or gives it up. */
     activate(on: boolean): void;
     /** The view's fill changed: the platform's own chrome in the field follows. */
@@ -27,4 +30,8 @@ export declare class EditBox {
 }
 /** Perceived lightness of a solid color, 0 (black) → 1 (white): sRGB relative luminance. */
 export declare function luminanceOf(c: number): number;
+/** The character offset in `el` at (x, y) in `holder`'s frame, by the platform's caret-at-point
+ *  (caretPositionFromPoint, or WebKit's caretRangeFromPoint): -1 when it lands elsewhere or the
+ *  platform has neither. */
+export declare function textOffsetAtPoint(el: HTMLInputElement | HTMLTextAreaElement | null, holder: HTMLElement, x: number, y: number): number;
 export {};

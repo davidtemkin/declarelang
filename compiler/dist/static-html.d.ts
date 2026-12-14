@@ -1,6 +1,7 @@
-import type * as RuntimeIndex from "../../runtime/dist/index.js";
-declare const View: typeof RuntimeIndex.View;
-type View = RuntimeIndex.View;
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+import type { ProgramObject } from "../../runtime/dist/engine/instantiate.js";
+declare const View: Runtime.ClassValue;
+type View = ProgramObject;
 import { type Block } from "../../runtime/dist/md.js";
 import type { Program } from "../../runtime/dist/parser.js";
 import { type CompileOptions, type Compiled } from "./compile.js";

@@ -641,4 +641,19 @@ await test("a schema may name itself: it compiles, builds, and validates nested 
   }
 });
 
+// A class that roots its own data (`datapath = { this.opts.value }`), used inside a class whose
+// use site moves the cursor (`Row [ datapath = :items[] ]`), reads its own data: the use site's
+// datapath belongs to Row, not to what Row holds (a library Segmented in a typed row failed here).
+await test("a class rooted on its own data, inside a row on typed records, is checked against its own data", async () => {
+  const row = (extra) => `schema S [ id: number, name: string ]
+  class Chips [ opts: Dataset { { "rows": [ { "label": "a" } ] } }, datapath = { this.opts.value },
+      Text [ datapath = :rows[], text = :label ] ]
+  class Row [ height = 20, Text [ text = :name ], Chips [ ]${extra} ]
+  App [ width = 1, height = 1, d: Dataset [ schema = [ items[]: S ] ] { { "items": [ { "id": 1, "name": "x" } ] } },
+      View [ datapath = { app.d.value }, Row [ datapath = :items[] ] ] ]`;
+  assert.deepEqual((await compile(row(""))).errors.map((e) => e.message), []);
+  const bad = (await compile(row(`, Text [ text = :nmae ]`))).errors.map((e) => e.message);
+  assert.ok(bad.some((m) => /'nmae' is not in the schema here/.test(m)), "Row's own reads are still checked: " + bad.join("; "));
+});
+
 summarize("dataschema");

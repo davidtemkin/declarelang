@@ -5,8 +5,26 @@ import { type BoxStroke, type Fill, type Inset, type Radius, type Shadow, type F
 import { type TextStyle } from "./measure.js";
 import { type DisplayList } from "./draw.js";
 import { type VisibilityCb } from "./dom-visibility.js";
+export declare function touchCapable(): boolean;
 /** Re-derive the effective pointer-events of every surface at and below `el`. */
 declare function refreshPointerBelow(el: HTMLElement): void;
+/** The DOM renderer's own drawings (engine/dom-renderer.ts), when it is in use: its image cache of
+ *  small drawings, and the drawings it holds (each a canvas of its own or a cached image; `bytes`, the
+ *  canvases' backing stores — the images' are the cache's). */
+type LookStats = {
+    entries: number;
+    bytes: number;
+    budgetScale: number;
+    shrinks: number;
+    paints: number;
+    rasterized: number;
+};
+type RendererDrawings = {
+    cache: LookStats;
+    drawings: number;
+    canvasBytes: number;
+};
+export declare function provideLookStats(f: () => RendererDrawings): void;
 export declare class DomBackend implements RenderBackend {
     readonly defersHidden = true;
     /** the renderer it is: the kernel-first core shows a program through its own DOM renderer where
@@ -275,6 +293,9 @@ export declare class DomSurface implements Surface {
         duration?: number;
         easing?: string;
     }): void;
+    /** The wanted offset put back once the box can take it (a few frames at most: a box hidden for
+     *  longer takes it when it is shown, reassertScroll). */
+    private laterY;
     reassertScroll(): void;
     scrollToX(v: number, glide?: {
         duration?: number;
@@ -424,6 +445,7 @@ export declare class DomSurface implements Surface {
     setEditable(spec: EditableSpec | null): void;
     applyEditableText(text: string): void;
     setSelection(start: number, end: number): void;
+    textOffsetAt(x: number, y: number): number;
     activateEditable(active: boolean): void;
     /** The text as written, and whether this run is capitalized by us (below). */
     private rawText;

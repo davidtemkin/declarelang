@@ -3,7 +3,7 @@
 // methods take. The two are written separately, and a parameter added to one and
 // not the other is a documented call the compiler refuses (or an undocumented one
 // it lets through). Compared by count, read with TypeScript's own parser from the
-// runtime's declaration files.
+// engine's class tables.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -13,26 +13,37 @@ import { test, summarize } from "./harness.mjs";
 import { LANGUAGE_API } from "../compiler/dist/scaffold.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DIST = join(ROOT, "runtime/dist");
+const CLASSES = join(ROOT, "runtime/src/classes");
 
-/** method arity per class, from every runtime declaration file */
+/** method arity per class, from the engine's class tables: each `defineClass("Name", Base, { methods:
+ *  { name: (h, …params) => … } })` in runtime/src/classes, the handle first and not counted */
 function runtimeMethods() {
   const out = new Map();
-  for (const f of readdirSync(DIST).filter((n) => n.endsWith(".d.ts"))) {
-    const src = ts.createSourceFile(f, readFileSync(join(DIST, f), "utf8"), ts.ScriptTarget.Latest, true);
-    src.forEachChild((n) => {
-      if (!ts.isClassDeclaration(n) || n.name === undefined) return;
-      const m = out.get(n.name.text) ?? new Map();
-      for (const mem of n.members) {
-        if (!ts.isMethodDeclaration(mem) || mem.name === undefined || !ts.isIdentifier(mem.name)) continue;
-        const ps = mem.parameters;
-        const cur = m.get(mem.name.text);
-        const arity = { min: ps.filter((p) => p.questionToken === undefined && p.initializer === undefined && p.dotDotDotToken === undefined).length, max: ps.some((p) => p.dotDotDotToken) ? Infinity : ps.length };
-        // overloads: the widest reading
-        m.set(mem.name.text, cur === undefined ? arity : { min: Math.min(cur.min, arity.min), max: Math.max(cur.max, arity.max) });
+  const unwrap = (e) => { while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || ts.isSatisfiesExpression?.(e))) e = e.expression; return e; };
+  for (const f of readdirSync(CLASSES).filter((n) => n.endsWith(".ts"))) {
+    const src = ts.createSourceFile(f, readFileSync(join(CLASSES, f), "utf8"), ts.ScriptTarget.Latest, true);
+    const visit = (n) => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "defineClass" && n.arguments.length >= 3
+        && ts.isStringLiteral(n.arguments[0]) && ts.isObjectLiteralExpression(n.arguments[2])) {
+        const methods = n.arguments[2].properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(src) === "methods");
+        if (methods !== undefined && ts.isObjectLiteralExpression(methods.initializer)) {
+          const m = out.get(n.arguments[0].text) ?? new Map();
+          for (const prop of methods.initializer.properties) {
+            if (!ts.isPropertyAssignment(prop)) continue;
+            const fn = unwrap(prop.initializer);
+            if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) continue;
+            const ps = fn.parameters.slice(1);
+            const name = prop.name.getText(src).replace(/^["']|["']$/g, "");
+            // (a trailing rest is how a method tells an argument given from one left out — hostProvided's
+            // fallback, exposed's default: one optional parameter)
+            m.set(name, { min: ps.filter((p) => p.questionToken === undefined && p.initializer === undefined && p.dotDotDotToken === undefined).length, max: ps.length });
+          }
+          out.set(n.arguments[0].text, m);
+        }
       }
-      out.set(n.name.text, m);
-    });
+      ts.forEachChild(n, visit);
+    };
+    visit(src);
   }
   return out;
 }

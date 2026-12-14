@@ -1,4 +1,4 @@
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 /** A value as the trace carries it: primitives verbatim (a string up to 120
  *  characters), anything else absent — the trace names the slot; `explain()`
  *  reads it. */

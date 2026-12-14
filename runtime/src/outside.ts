@@ -27,7 +27,7 @@
 // overlay (`focusScope = modal`, a sheet): it is its context's, so a press in
 // another window goes on and the sheet stays.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView, fireEvent } from "./view-facts.js";
 import { leafAt, paintParentOf, paintsAbove, rootToLocal, type InteractionView } from "./interaction.js";
 

@@ -300,7 +300,7 @@ await test("app.focusGeometry changes only when the outline does: a settle that 
   const at = app.seen;
   // the follower reports the outline again on every frame anything moves (a
   // popover gliding in): the same outline, reported again, is no change
-  const { noteFocusGeometry } = await import("../runtime/dist/view.js");
+  const { noteFocusGeometry } = await import("../runtime/dist/view-facts.js");
   const g = app.focusGeometry;
   for (let i = 0; i < 5; i++) { noteFocusGeometry({ ...g }); settle(); }
   assert.equal(app.seen, at, "the same outline reported again delivers no change");

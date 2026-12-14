@@ -192,7 +192,7 @@ await test("a concept synonym announces the Declare name it answers with", () =>
 
 await test("a class member table shows method SIGNATURES, not bare names", () => {
   const r = help("Dataset");
-  assert.ok(r.out.includes("insert(path: string | readonly (string | number)[], index: number, v: unknown): void — method"), `got:\n${r.out}`);
+  assert.ok(r.out.includes("insert(path: string | readonly (string | number)[], index: number, v: any): void — method"), `got:\n${r.out}`);
 });
 
 await test("a host global answers with the compiler's own refusal and the Declare way", () => {

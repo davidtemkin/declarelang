@@ -345,7 +345,9 @@ export function schemaCheck(program: Program): DeclareError[] {
         }
       }
       if (used !== undefined && isClass(used)) {
-        use(used, atBody && seed === undefined ? { ctx: OPEN, overridden: false } : { ctx: here, overridden: dp !== undefined || seed?.overridden === true });
+        // (overridden: this element's datapath is its use site's own — the body's root's, its use
+        // site's flag; a nested element's, its own datapath alone)
+        use(used, atBody && seed === undefined ? { ctx: OPEN, overridden: false } : { ctx: here, overridden: dp !== undefined || (atBody && seed?.overridden === true) });
       }
       for (const child of el.children) visit(child, here, chain);
     };

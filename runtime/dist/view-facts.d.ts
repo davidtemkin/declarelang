@@ -1,4 +1,4 @@
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 /** A view or node as the services hold it: the program's own object for it. */
 export type ViewObject = object;
 export interface ViewFacts {

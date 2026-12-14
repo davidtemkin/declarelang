@@ -1,0 +1,55 @@
+/*
+# Controls — a settings page dense with library controls
+
+120 rows, each a record edited by eight controls: a checkbox, a switch, a slider, a
+stepper, a segmented choice, a text field, a button that opens a menu, and a link.
+"All on" writes every record at once. What it measures: what a page built from the
+library's controls costs to start, to hold, and to change — the views it makes, the
+elements it keeps, and how many of them need more than a plain element.
+*/
+
+script {
+    function rows(n: number): Setting[] {
+        const out: Setting[] = []
+        for (let i = 0; i < n; i++) out.push({ id: i, name: "Setting " + (i + 1), on: i % 3 == 0, enabled: i % 2 == 0,
+            level: (i * 7) % 100, count: i % 10, mode: ["low", "mid", "high"][i % 3], note: i % 4 == 0 ? "note " + i : "" })
+        return out
+    }
+    }
+
+schema Setting [ id: number, name: string, on: boolean, enabled: boolean, level: number, count: number, mode: string, note: string ]
+
+class SettingRow [ width = 100%, height = 40, padding = [0, 12, 0, 12],
+    layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+    Text [ width = 110, text = :name ],
+    Checkbox [ accessibilityLabel = { "On: " + :name }, checked <-> :on ],
+    Switch [ accessibilityLabel = { "Enabled: " + :name }, checked <-> :enabled ],
+    Slider [ width = 140, min = 0, max = 100, accessibilityLabel = { "Level: " + :name }, value <-> :level ],
+    Stepper [ min = 0, max = 99, accessibilityLabel = { "Count: " + :name }, value <-> :count ],
+    Segmented [ width = 170, items = { app.modes }, accessibilityLabel = { "Mode: " + :name }, value <-> :mode ],
+    TextInput [ width = 150, placeholder = "Note", accessibilityLabel = { "Note: " + :name }, value <-> :note ],
+    Button [ label = "More", menu = { app.rowMenu } ],
+    Text [ text = "Help", link = "https://example.com/help", textColor = { provided("theme").accent } ]
+    ]
+
+
+App [ fill = white, textColor = black, theme = { SanFrancisco },
+    modes: array = { [ ({ id: "low", label: "Low" }), ({ id: "mid", label: "Mid" }), ({ id: "high", label: "High" }) ] },
+    settings: Dataset [ schema = [ items[]: Setting ] ] { { "items": [] } },
+    onInit() { app.settings.set(["items"], rows(120)) },
+    onCount: number = { app.settings.value.items.filter((s) => s.on).length },
+    allOn() { for (let i = 0; i < app.settings.value.items.length; i++) app.settings.set(["items", i, "on"], true) },
+    rowMenu: Menu [ items = { [ ({ id: "reset", label: "Reset" }), ({ id: "copy", label: "Copy" }) ] } ],
+    layout: SimpleLayout [ axis = y ],
+    bar: View [ width = 100%, height = 48, padding = [0, 12, 0, 12],
+        layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+        Button [ label = "All on", primary = true,
+            onClick() { app.allOn() }
+            ],
+        Text [ text = { app.onCount + " of 120 on" } ]
+        ],
+    list: View [ width = 100%, datapath = { app.settings.value },
+        layout: SimpleLayout [ axis = y ],
+        SettingRow [ datapath = :items[] ]
+        ]
+    ]

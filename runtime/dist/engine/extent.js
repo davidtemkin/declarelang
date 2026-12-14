@@ -13,6 +13,7 @@
 //
 //   EXTENT[h]   its rules, by axis (-1: none on that axis)
 import { kernel, isTracking, trackCell, touchCell, onEngineDecline } from "../reactive.js";
+import { holdRule, releaseRule, forgetHolds } from "./holds.js";
 import { tmplOf, kids, base, parentOf, ownCell, disownCell, paintsElsewhere } from "./store.js";
 import { cellOf, onExtensionMoved } from "./values.js";
 import { sizedByRun } from "./stack-pass.js";
@@ -116,6 +117,7 @@ export function dropAxis(h, axis) {
     }
     if (r === undefined || r[i] < 0)
         return;
+    forgetHolds(r[i]);
     kernel().dispose(r[i]);
     r[i] = -1;
 }
@@ -148,8 +150,10 @@ export function forgetExtent(h) {
         return;
     const K = kernel();
     for (const id of r)
-        if (id >= 0)
+        if (id >= 0) {
+            forgetHolds(id);
             K.dispose(id);
+        }
     EXTENT[h] = undefined;
 }
 // A CHILD OUT OF THE PLANE (a 3D transform): the kernel's walk declines it — its footprint is a
@@ -164,6 +168,7 @@ onEngineDecline((id) => {
         if (i < 0)
             continue;
         const axis = AXES[i];
+        forgetHolds(id);
         kernel().dispose(id);
         r[i] = -1;
         (DECLINED[h] ??= [-1, -1])[i] = addInternalRule(h, () => write(h, axis, contentOf(h, axis)));
@@ -186,7 +191,7 @@ export function holdHome(c, box) {
     const p = parentOf[c];
     if (p < 0 || tmplOf[p] === undefined)
         return;
-    const r = EXTENT[p], K = kernel();
+    const r = EXTENT[p];
     const anyHeld = kids[p].some((k) => k >= 0 && HOME[k] !== undefined);
     // (only an axis the parent's size comes from its content on: a size its own parent's layout has
     // taken — a row a list's layout sizes — is that layout's, and its extent rule stays as the take
@@ -195,7 +200,7 @@ export function holdHome(c, box) {
         HELD[p] = AXES.map((axis, i) => {
             if (r[i] < 0 || slotTaken(p, axis))
                 return -1;
-            K.suspend(r[i]);
+            holdRule(r[i]);
             return addInternalRule(p, () => write(p, axis, contentOf(p, axis)));
         });
     }
@@ -203,10 +208,8 @@ export function holdHome(c, box) {
         const held = HELD[p];
         HELD[p] = undefined;
         held.forEach((id, i) => { if (id < 0)
-            return; retireRule(id); if (r[i] >= 0) {
-            K.resume(r[i]);
-            K.run(r[i]);
-        } });
+            return; retireRule(id); if (r[i] >= 0)
+            releaseRule(r[i], true); });
     }
     // (what reads its content size reads it again)
     const kc = KIDS_CELL[p];

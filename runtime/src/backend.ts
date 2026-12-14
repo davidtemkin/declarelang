@@ -626,6 +626,9 @@ export interface Surface {
    *  ordered by the caller; the backend clamps to its element's value. A no-op
    *  where no editable exists; optional like the scroll writes. */
   setSelection?(start: number, end: number): void;
+  /** The character offset in this surface's native editable at a point in its own frame — where
+   *  a press there would put the caret (TextInput.offsetAt). -1 where it cannot say. Optional. */
+  textOffsetAt?(x: number, y: number): number;
   /** Replace this surface's native editable text with `text` as the person's own
    *  edit would: the differing range only, through the platform's editing command,
    *  so it is one undoable step (editable-input.ts applyEditableText) — how a

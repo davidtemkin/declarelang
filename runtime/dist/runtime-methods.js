@@ -33,11 +33,11 @@ export const RUNTIME_METHODS = {
     Island: ["exposed", "post"],
     DOMIsland: [],
     AppIsland: [],
-    NativeText: ["select"],
+    NativeText: ["select", "offsetAt"],
     RichText: [],
     Markdown: [],
     HTMLText: [],
-    Layout: ["attachTo", "rearm", "laid", "place", "contentExtent", "refuseBaseline", "viewExtent", "refuseStackBaseline", "sizedByContent", "sizedByChildren"],
+    Layout: ["laid", "place", "contentExtent", "refuseBaseline", "viewExtent", "refuseStackBaseline", "sizedByContent", "sizedByChildren"],
     TweenLayout: ["retarget"],
     Dataset: ["read", "set", "insert", "removeAt", "move"],
     DataSource: ["fetch", "clear"],
@@ -55,35 +55,19 @@ export const RUNTIME_METHODS = {
 };
 /** THE RUNTIME FIELD TABLE — the other half of a runtime class's members: the
  *  names an instance carries that are neither methods (above) nor declared
- *  attributes — instance fields (`surface`, `backend`, `parent`) and prototype
- *  accessors. A child may not take one: the runtime refuses it at instantiate
- *  (`'exposes' is already a member of the running App`), and the checker, being
- *  runtime-free, refuses it in the source from this table. OWN names per
- *  schema, as above; PINNED by test/override-runtime.test.mjs, which constructs
- *  each class and recomputes the lists (minus `$`-names and attributes). */
+ *  attributes — a node's place in the tree (`parent`, `children`, `classroot`)
+ *  and the few values the engine keeps on an instance. A child or a declared
+ *  attribute may not take one (`'view' is a member of the running Layout`): the
+ *  checker, being runtime-free, refuses it in the source from this table. OWN
+ *  names per schema, as above, so a name is refused only on its class and the
+ *  classes under it; PINNED by test/override-runtime.test.mjs, which builds an
+ *  instance of each class and asks it for every name. */
 export const RUNTIME_FIELDS = {
+    // (and the island tenant's alias the page's tools read: engine/objects.ts)
+    Node: ["children", "classroot", "parent", "__childApp"],
     View: ["exposes"],
     App: ["demoSources", "liveReport"],
-    Image: ["bitmap", "loadSeq", "natural"],
-    Media: ["el", "loadSeq"],
-    Video: ["natural"],
-    Island: ["exposedValues", "handle", "tenantSink"],
-    DOMIsland: [],
-    AppIsland: [],
-    NativeText: [],
-    Layout: ["authorSized", "bases", "discarded", "extentRead", "lengths", "rearming", "reported", "stackReported", "stretching", "undo", "view"],
-    TweenLayout: ["from", "placed", "to", "tween"],
-    Dataset: ["cursors"],
-    DataSource: ["autoUrl", "inFlight", "inFlightWrite", "seq", "autoCalling"],
-    Animator: ["autoStarted", "grouped", "perpetual", "run"],
-    AnimatorGroup: ["active", "autoStarted", "cyclesLeft", "grouped", "live"],
-    Spring: ["arriving", "primed", "slotWatch", "springLastNow", "springRunning", "vel"],
-    KeyListener: ["wired"],
-    Stream: ["gen", "handle", "timer", "wasOpen", "wired", "attempts", "openedAt", "heardAt", "connectTimer", "idleTimer"],
-    Socket: ["drainTimer"],
-    State: ["builtChildren", "childTemplates", "installed", "materialize", "overrides", "priority", "retired"],
-    Node: ["children", "classroot", "parent"],
-    RichText: ["built", "laid", "slotHost"],
+    Layout: ["view"],
 };
 /** Every schema the table can be asked about: the SCHEMAS table plus RichText,
  *  the documented-but-uninstantiable base Markdown and HTMLText share (the

@@ -1,5 +1,5 @@
 // test/wake-trace.test.mjs — the wake trace: what a settle changed, and what
-// opened it (runtime/src/wake-trace.ts, reached through the bridge's `trace`).
+// opened it (runtime/src/wake-trace-core.ts, reached through the bridge's `trace`).
 import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
@@ -62,7 +62,7 @@ await test("a slot holding no number carries its values too; a handler names the
   assert.match(ch.by.source, /root\.label/, "by the text rule");
   assert.match(T.text(), /app\.t\.text "a!" → "b!"/);
   assert.deepEqual(rec.origin, [], "nothing ran through an event");
-  const { fireEvent } = await import("../runtime/dist/view.js");
+  const { fireEvent } = await import("../runtime/dist/view-facts.js");
   a.label = "a"; settle();
   fireEvent(a, "click");
   settle();

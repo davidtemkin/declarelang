@@ -172,6 +172,11 @@ The text slants, as on `Text`, while it is typed and while it is shown.
 focus; otherwise held and applied at the next non-pointer focus (Tab, or a program's). A click
 into the field keeps the clicked caret.
 
+## offsetAt()
+`offsetAt(x, y)` — the index into `text` at a point in the field's own frame: where a press there
+would put the caret, by the platform's own text layout (wrapping and scrolling included). With `select`, it places a caret where something landed — `select(offsetAt(x, y))` —
+or selects between two points. `-1` where the platform cannot say (the Mac host, for now).
+
 ## selectionStart
 **Read-only.** Where the selection starts, as an index into `text`, reported as the person
 clicks, drags, types or moves the caret: `canBold = { field.selectionEnd > field.selectionStart }`.
@@ -280,6 +285,7 @@ class TextInput extends ValueControl [
     selectionEnd: number = { this._native.selectionEnd },
 
     select(at: any, end?: any) { _native.select(at, end ?? undefined) },
+    offsetAt(x: number, y: number) -> number { return _native.offsetAt(x, y) },
 
     // what Return does once the edit has ended: the form's, unless overridden
 

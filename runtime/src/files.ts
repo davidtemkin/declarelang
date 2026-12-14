@@ -17,7 +17,7 @@
 // This module ships only in a program that names `FilePicker` or a file-drop
 // handler (compiler capabilities "files"); everywhere else a stand-in answers.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView, fireEvent } from "./view-facts.js";
 import { diag } from "./errors.js";
 

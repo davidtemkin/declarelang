@@ -60,8 +60,7 @@ async function inPage(source, steps) {
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:600px;height:400px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = rt.renderProgram(JSON.parse(json), host, new rt.DomBackend());
     rt.settle();
     const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     await frame();

@@ -63,8 +63,7 @@ await test("rows a virtualized list drops as it scrolls are collected: drawn row
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:300px;height:400px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
+    const app = rt.renderProgram(JSON.parse(json), host, new rt.DomBackend());
     rt.settle();
     window.__t = { rt, app, frame: () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0))) };
     await window.__t.frame();

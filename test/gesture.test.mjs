@@ -450,7 +450,10 @@ const browser = await launchChrome({
   executablePath: findChrome(), headless: true, args: ["--no-sandbox"],
   defaultViewport: { width: 800, height: 600, deviceScaleFactor: 1 },
 });
+// The realization table is what a device that can TOUCH is given (a device that cannot gets no
+// touch-action at all — dom-backend.ts touchCapable — checked on a page of its own below).
 const page = await browser.newPage();
+await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1, hasTouch: true });
 
 async function open(route) {
   await page.goto(`${B}${route}`, { waitUntil: "load", timeout: 30000 });
@@ -741,6 +744,19 @@ await test("canvas: the rotated walk answers the same local point — parity", a
   assert.ok(Math.abs(got[0] - 30) <= 1 && Math.abs(got[1] - 20) <= 1,
     `canvas pointerdown at visual(30,20) localizes to (30,20) — got (${got[0]}, ${got[1]})`);
   await tp.close();
+});
+
+await test("dom: a device that cannot touch is given no touch-action — the same claims, none written", async () => {
+  // (desktop Safari pays for every element that carries one, touch or none: it rebuilds its map of
+  // where input lands over the whole layer at each repaint)
+  const mp = await browser.newPage();
+  try {
+    await mp.goto(`${B}/dom-claims`, { waitUntil: "load", timeout: 30000 });
+    await mp.waitForFunction(() => window.__rendered === true, { timeout: 15000 });
+    const inline = await mp.evaluate(() => [...document.querySelectorAll("*")].filter((e) => e.style?.touchAction).length);
+    assert.equal(inline, 0, "no element carries a touch-action on a device with no touch");
+    assert.equal(await mp.evaluate(() => navigator.maxTouchPoints), 0);
+  } finally { await mp.close(); }
 });
 
 await test("dom: a drag event claims the drag, keeps pinch — `pinch-zoom`", async () => {

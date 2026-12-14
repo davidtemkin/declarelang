@@ -1,4 +1,4 @@
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 /** Resolve a dotted inspect path (`app.col.opts`, `app.col.3`) to the node.
  *  Returns null (never throws) on a miss — the caller owns the message. A step
  *  is a member's name, a child's index, or what a view says — its label, its

@@ -1,4 +1,4 @@
-// Registry slimming + the `use [ … ]` keep-list. A production build ships only
+// Class slimming + the `use [ … ]` keep-list. A production build ships only
 // the component classes an app can instantiate — the static tree references
 // (tags, class bases), any `{ }`-body `new X()`, and the explicit `use` list —
 // dropping the rest (the rich-text engine, etc.). These tests prove: the `use`
@@ -9,10 +9,9 @@ import puppeteer from "puppeteer-core";
 import { existsSync } from "node:fs";
 import { parseProgram } from "../runtime/dist/parser.js";
 import { check } from "../runtime/dist/check.js";
-import {
-  REGISTRY_MANIFEST, REGISTRY_NAMES, ENGINE_ONLY_CLASSES,
-  TAGS, LAYOUTS, LAYOUT_BASES, DATA, ANIMATORS, ANIMATOR_GROUPS, STATES,
-} from "../runtime/dist/registry.js";
+import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
+import { builtInNames } from "../runtime/dist/engine/describe.js";
+import "../runtime/dist/engine/all-classes.js";
 import { compileProgram, usedClassNames } from "../compiler/dist/declarec.js";
 import { buildProduction } from "../tools/declarec.mjs";
 import { parseFlags, parseArgvFlags, DEFAULT_FLAGS, FLAG_SPECS, flagWords } from "../compiler/dist/flags.js";
@@ -102,17 +101,11 @@ test("used-set: a stream-free app ships no stream classes (streams.md §4 slim d
   assert.ok(!u.has("EventStream") && !u.has("Socket"));
 });
 
-// ── the slim manifest can't drift from the real tables ───────────────────────
-test("REGISTRY_MANIFEST matches the runtime tables exactly (no drift)", () => {
-  const tables = { TAGS, LAYOUTS, LAYOUT_BASES, DATA, ANIMATORS, ANIMATOR_GROUPS, STATES };
-  for (const [name, table] of Object.entries(tables)) {
-    const manifestNames = new Set(REGISTRY_MANIFEST.filter((e) => e.table === name).map((e) => e.name));
-    const tableNames = new Set(Object.keys(table));
-    assert.deepEqual([...manifestNames].sort(), [...tableNames].sort(), `table ${name} drifted from the manifest`);
-  }
-  // Every manifest name is a known registry name and vice versa (but the classes only the engine
-  // constructs, which this module's manifest has no class of)
-  assert.deepEqual([...new Set(REGISTRY_MANIFEST.map((e) => e.name))].sort(), [...new Set(REGISTRY_NAMES)].filter((n) => !ENGINE_ONLY_CLASSES.includes(n)).sort());
+// ── the registry's names can't drift from the engine's classes ───────────────
+test("REGISTRY_NAMES is exactly the engine's built-in classes a program names (no drift)", () => {
+  // (the engine's abstract bases a program never names: Island, Media, RichText, Stream)
+  const unnamed = new Set(["Island", "Media", "RichText", "Stream"]);
+  assert.deepEqual([...REGISTRY_NAMES].sort(), builtInNames().filter((n) => !unnamed.has(n)).sort());
 });
 
 // ── compile MODIFIERS: two of them (render, crawler), one model, three surfaces ───

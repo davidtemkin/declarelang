@@ -154,6 +154,8 @@ export function defineClass(name: string, base: ClassDesc | null, def: ClassDef)
 
 /** The built-in class of that name, if there is one. */
 export function builtIn(name: string): ClassDesc | undefined { return BUILT_IN.get(name); }
+/** Every built-in class's name (engine/all-classes.ts defines them). */
+export function builtInNames(): string[] { return [...BUILT_IN.keys()]; }
 
 /** A Declare class's description: its base's, plus its declared attributes and methods. */
 export function describeDeclared(name: string, base: ClassDesc, def: ClassDef): ClassDesc {

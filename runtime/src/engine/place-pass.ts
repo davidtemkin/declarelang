@@ -23,6 +23,7 @@
 
 import { DeclareError, layoutConflictMessage, givenWidthMessage } from "../errors.js";
 import { kernel, afterSettle } from "../reactive.js";
+import { holdRule, releaseRule } from "./holds.js";
 import { tmplOf, alive, onForget, paintsElsewhere, type Handle } from "./store.js";
 import { value, write } from "./values.js";
 import { addInternalRule, ruleComputing, ruleYields, rulePercent, runningRule, ruleInfo } from "./rules.js";
@@ -207,7 +208,7 @@ export function takeSlot(c: Handle, slot: string, how: "stretched" | "sized" = "
     noteTaker(c, slot, how);
     // (a measure installed after the take — a class's, as the instance is made — gives way too)
     const late = ruleComputing(c, slot);
-    if (late >= 0 && ruleYields(late) && !held.includes(late)) { kernel().suspend(late); if (rulePercent(late)) kernel().setPercent(late, false); held.push(late); }
+    if (late >= 0 && ruleYields(late) && !held.includes(late)) { holdRule(late); if (rulePercent(late)) kernel().setPercent(late, false); held.push(late); }
     return true;
   }
   const own = ruleComputing(c, slot);
@@ -216,7 +217,7 @@ export function takeSlot(c: Handle, slot: string, how: "stretched" | "sized" = "
   if (own >= 0) waiting.push(own);
   if (slot === "width" || slot === "height") { const e = extentRule(c, slot); if (e >= 0) waiting.push(e); }
   // (a place or size it took from the parent's is the layout's now: it counts in the parent's content)
-  for (const id of waiting) { kernel().suspend(id); if (rulePercent(id)) kernel().setPercent(id, false); }
+  for (const id of waiting) { holdRule(id); if (rulePercent(id)) kernel().setPercent(id, false); }
   let t = TAKEN.get(c);
   if (t === undefined) TAKEN.set(c, (t = new Map()));
   t.set(slot, waiting);
@@ -239,7 +240,7 @@ export function releaseSlot(c: Handle, slot: string): boolean {
   t!.delete(slot);
   TAKER.get(c)?.delete(slot);
   // (each runs again now: what it computes may have moved while the layout held the slot)
-  for (const id of waiting) { if (rulePercent(id)) kernel().setPercent(id, true); kernel().resume(id); kernel().run(id); }
+  for (const id of waiting) { if (rulePercent(id)) kernel().setPercent(id, true); releaseRule(id, true); }
   // a size from children never bound (taken before its rule was): bound now
   const bound = (slot === "width" || slot === "height") && !waiting.includes(extentRule(c, slot)) && bindAxis(c, slot);
   return waiting.length > 0 || bound;

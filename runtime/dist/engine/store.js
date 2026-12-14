@@ -117,6 +117,11 @@ export function cellAttr(cell) { return CELL_ATTR.get(cell); }
  *  by name, for the tools that name what changed (bridge.ts ENGINE_NAMING; a Dataset's module gives
  *  them, when it is in the build). */
 let HELD_CELLS = null;
+/** How many rows a view's windowed list holds now (-1: it windows none) — the window's answer
+ *  (engine/window.ts), when it is in the build, for RuntimeMetrics' count of virtualized lists. */
+let WINDOW_ROWS = null;
+export function provideWindowRows(f) { WINDOW_ROWS = f; }
+export const windowRows = (h) => (WINDOW_ROWS === null ? -1 : WINDOW_ROWS(h));
 export function provideHeldCells(f) { HELD_CELLS = f; }
 export const heldCellsOf = (h) => HELD_CELLS?.(h);
 /** The modules that keep a table by handle, told when one is discarded (build.ts discard). Kept

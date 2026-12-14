@@ -29,7 +29,7 @@ export { provideLib } from "./typecheck.js";
 // weight — the Mac host's reader reads them here.
 export { highlight, programIndex } from "./highlight.js";
 // The parser, for a host that needs to READ a Declare snippet at run time —
-// the Inspector's evaluator (runtime/src/inspect-service.ts provideEvalParser)
+// the Inspector's evaluator (runtime/src/evaluate-core.ts provideEvalParser)
 // takes it from here when the Inspector opens, so no boot bundle carries one.
 export { parseProgram } from "../../runtime/dist/parser.js";
 // …and the checker the evaluator validates a live element with (instantiate.ts

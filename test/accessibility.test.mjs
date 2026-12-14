@@ -16,8 +16,7 @@ import { settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.
 import { approximateMeasurer, settleHeadless } from "../compiler/dist/headless.js";
 import { compile as compileNode } from "../compiler/dist/compile-node.js";
 import { semanticTree, formatSemantics, NAMED_BY_CONTENT, PRESSED, STEPPED } from "../runtime/dist/semantics.js";
-import { slotIndex } from "../runtime/dist/attributes.js";
-import { View } from "../runtime/dist/view.js";
+import { viewFixed, viewExt } from "../runtime/dist/engine/describe.js";
 import { A11Y_MEMBERS, ROLES, ROLE_CONTRACTS } from "../runtime/dist/a11y-roles.js";
 
 provideMeasurer(approximateMeasurer());
@@ -428,7 +427,7 @@ await test("authoring parity: the tree and the contracts name no library class",
 
 await test("pay-per-use: no accessibility attribute takes a slot in a view's kernel block", () => {
   for (const name of ["accessibilityRole", "accessibilityLabel", "accessibilityHint", "accessibilityHidden", "accessibilityLive", ...A11Y_MEMBERS]) {
-    assert.equal(slotIndex(View, name), -1, `${name} is a block slot`);
+    assert.ok(!viewFixed().includes(name) && !viewExt().includes(name), `${name} is a block slot`);
   }
 });
 

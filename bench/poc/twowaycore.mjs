@@ -17,7 +17,7 @@ import { hydrateProgram } from ${JSON.stringify(root + "runtime/dist/hydrate.js"
 import { bootCoreSurfaces } from ${JSON.stringify(root + "runtime/dist/core/surfaces.js")};
 import { domRenderer } from ${JSON.stringify(root + "runtime/dist/core/dom-renderer.js")};
 import { kernelReady } from ${JSON.stringify(root + "runtime/dist/reactive.js")};
-export { observe } from ${JSON.stringify(root + "runtime/dist/host-api.js")};
+export { observe } from ${JSON.stringify(root + "runtime/dist/reactive.js")};
 const PROGRAMS = { ${Object.entries(progs).map(([k, p]) => JSON.stringify(k) + ": hydrateProgram(" + JSON.stringify(p) + ")").join(", ")} };
 export default async function boot({ main, host }) { await kernelReady(); return { app: bootCoreSurfaces(PROGRAMS[main], host, domRenderer(), { dir: "apps/two-way/" }) }; }
 `);

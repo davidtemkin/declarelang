@@ -1,0 +1,27 @@
+// draw-redraw.declare with ink above the drawing-image limit (256 × 256), so each view keeps its own canvas:
+// `a` draws its first picture, then its second;
+// `b` draws only the second. After the change the two must be the same picture, with
+// nothing of the first left behind and none of its settings carried over.
+// test/draw-redraw.test.mjs
+
+class Mark [ width = 300, height = 300,
+    second: boolean = false,
+    draw(d: DrawContext) {
+        d.strokeStyle = "#FFFFFF"
+        d.lineWidth = 2
+        d.strokeRect(10, 10, 280, 280)                 // the same bounds in both pictures
+        d.fillStyle = second ? "#40D0FF" : "#FF4040"
+        d.fillRect(second ? 60 : 20, 30, 40, 60)
+        if (!second) {
+            // settings left set at the end of the first picture
+            d.globalAlpha = 0.3
+            d.translate(15, 15)
+            }
+        }
+    ]
+
+
+App [ width = 640, height = 320, fill = black,
+    a: Mark [ x = 10, y = 10 ],
+    b: Mark [ x = 330, y = 10, second = true ]
+    ]

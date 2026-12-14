@@ -45,6 +45,8 @@ export declare function cellAttr(cell: number): string | undefined;
  *  by name, for the tools that name what changed (bridge.ts ENGINE_NAMING; a Dataset's module gives
  *  them, when it is in the build). */
 declare let HELD_CELLS: ((h: Handle) => Iterable<[string, number]> | undefined) | null;
+export declare function provideWindowRows(f: (h: Handle) => number): void;
+export declare const windowRows: (h: Handle) => number;
 export declare function provideHeldCells(f: typeof HELD_CELLS): void;
 export declare const heldCellsOf: (h: Handle) => Iterable<[string, number]> | undefined;
 export declare function onForget(f: (h: Handle) => void): void;

@@ -24,7 +24,6 @@ objects (`v8.queryObjects`, exact), animation-clock `tickers` and pending `timer
 | `scroll-anchor.mjs` | a scrolled list with keyless rows rebuilt: cells allocated by the scroll anchor's reads of a dead row |
 | `virtual-cells.mjs`, `virtual-heap.mjs` | virtualized lists: the windowing's cells; the extent ledger keeping replaced records (`--keyed`) |
 | `spring-dead.mjs` | a Spring / Animator moving when its view is discarded: does it leave the clock |
-| `layout-swap.mjs` | a view's `layout` replaced at run time (fresh objects vs two alternated) |
 | `structure.mjs` | nested replication, classFor, wholesale data, long expressions, wide lists, 150-deep nesting, theme switching, a shared record, createView |
 | `wholesale-cells.mjs` | `d.set([], …)` every step: cells with and without GC |
 | `dead.mjs` | what a program can do to a discarded view through a reference (read, write, show, focus, createView, discard again) |

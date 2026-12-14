@@ -55,6 +55,22 @@ await test("a cell entered by Enter or F2 starts with its text selected: the gri
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+writeFileSync(join(DIR, "click.mjs"), `export default async ({ drive, page, expect }) => {
+  const sel = () => page.evaluate(() => { const el = document.activeElement; return [el.tagName, el.selectionStart, el.selectionEnd, el.value]; });
+  const cell = page.getByRole("gridcell", { name: "One" });
+  const box = await cell.boundingBox();
+  await cell.click();
+  await drive.settleMotion();
+  // a second click on the active cell opens its edit, on the click, with the caret where it landed:
+  // far right of the text is its end
+  await page.mouse.click(box.x + box.width - 8, box.y + box.height / 2);
+  await drive.settleMotion();
+  expect(await sel()).toEqual(["INPUT", 3, 3, "One"]);
+};`);
+await test("a second click on the active cell opens its edit with the caret where the click landed (TextInput.offsetAt)", () => {
+  const r = run(join(DIR, "grid.declare"), join(DIR, "click.mjs"));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
 writeFileSync(join(DIR, "read.declare"), `App [ width = 600, height = 300,
     d: Dataset { { "rows": [ { "id": 1, "a": "x", "b": "y" }, { "id": 2, "a": "z", "b": "w" } ] } },
     g: DataGrid [ width = 500, height = 200, accessibilityLabel = "G", items = { app.d.value.rows },

@@ -1,4 +1,2 @@
-import { type Node } from "./node.js";
-import { type BootCheckOptions, type BootCheckRecord } from "./boot-check-core.js";
+export { engineBootCheck as bootCheck } from "./engine/bridge.js";
 export type { BootCheckOptions, BootCheckRecord } from "./boot-check-core.js";
-export declare function bootCheck(app: Node, opts?: BootCheckOptions): BootCheckRecord;

@@ -57,7 +57,7 @@ const pathOfText = (page, words) => page.evaluate((w) => {
 
 const SCREENS = join(DIR, "screens.declare");
 writeFileSync(SCREENS, `App [ width = 390, height = 844, theme = { SanFrancisco },
-    stage: string = "a", pays: number = 0, rowHits: number = 0, picked: string = "",
+    stage: string = "a", pays: number = 0, rowHits: number = 0, picked: string = "", vol: number = 50,
     layout: SimpleLayout [ axis = y, spacing = 0 ],
     one: View [ visible = { app.stage == "a" }, width = 100%, height = 420,
         go: Button [ x = 20, y = 300, width = 350, height = 50, label = "Continue", onClick() { app.stage = "b" } ],
@@ -82,7 +82,9 @@ writeFileSync(SCREENS, `App [ width = 390, height = 844, theme = { SanFrancisco 
     form: View [ x = 20, width = 350,
         layout: SimpleLayout [ axis = y, spacing = 20 ],
         f1: TextInput [ width = 350, height = 48, accessibilityLabel = "First" ],
-        f2: TextInput [ width = 350, height = 48, accessibilityLabel = "Second" ]
+        f2: TextInput [ width = 350, height = 48, accessibilityLabel = "Second" ],
+        vol: Slider [ width = 350, min = 0, max = 100, accessibilityLabel = "Volume",
+            value = { app.vol }, commit(v: number) { app.vol = v } ]
         ],
     tail: View [ width = 100%, height = 600 ],
     bar: View [ ignoreScroll = true, ignoreLayout = true, y = end, width = 390, height = 64, fill = #DDE6F0,
@@ -148,7 +150,16 @@ export default async ({ drive, expect, page }) => {
   expect.equal(await read(page, "app", "rowHits"), 2, "raw tap through the row's box");
   await expect.text("app.rows.row", "Delete");
 
-  // 3. a menu picked by finger hands on its choice before the next step
+  // 3. a drag that starts on a menu button scrolls the page and opens nothing; the
+  // menu opens on a finger's tap (below)
+  await page.evaluate(() => window.__declare.find("app.sizeBtn").scrollIntoView("center", false));
+  await drive.wait(100);
+  await rawDrag(page, "app.sizeBtn", 0, -150);
+  expect.equal(await pathOfText(page, "Large"), null, "a drag that starts on a menu button opens no menu");
+  await page.evaluate(() => window.__declare.find("app.sizeBtn").scrollIntoView("center", false));
+  await drive.wait(100);
+
+  // 3b. a menu picked by finger hands on its choice before the next step
   await drive.click("app.sizeBtn");
   const large = await pathOfText(page, "Large");
   if (large === null) expect.fail("the open menu shows no 'Large' item");
@@ -159,23 +170,53 @@ export default async ({ drive, expect, page }) => {
   await rawTap(page, small);
   expect.equal(await read(page, "app", "picked"), "s", "raw tap on a menu item");
 
-  // 4. a smooth reveal, then a tap on what it revealed: the tap lands on it
+  // 4. a drag that starts on a field scrolls the page and leaves the field alone:
+  // on a touch screen focus moves when the finger lifts where it landed, a tap
+  await page.evaluate(() => window.__declare.find("app.form.f1").scrollIntoView("center", false));
+  await drive.wait(100);
+  const y0 = await page.evaluate(() => window.scrollY);
+  await rawDrag(page, "app.form.f1", 0, -200);
+  if (!(await page.evaluate(() => window.scrollY) > y0 + 50)) expect.fail("the drag from the field scrolled the page");
+  expect.equal(await read(page, "app.form.f1", "focused"), false, "a drag that starts on a field does not focus it");
+  await rawTap(page, "app.form.f1");
+  expect.equal(await read(page, "app.form.f1", "focused"), true, "a tap on the field focuses it");
+
+  // 4b. a slider a scroll starts on keeps its value; a tap sets it; a slide moves it.
+  // The value moves with the drag, not the press (slider.declare, claim = x): a
+  // finger's drag along the track is the slider's, a vertical one the page's, and a
+  // tap is a click
+  await page.evaluate(() => window.__declare.find("app.form.vol").scrollIntoView("center", false));
+  await drive.wait(100);
+  const y1 = await page.evaluate(() => window.scrollY);
+  await rawDrag(page, "app.form.vol", 0, -200);
+  if (!(await page.evaluate(() => window.scrollY) > y1 + 50)) expect.fail("the drag from the slider scrolled the page");
+  expect.equal(await read(page, "app", "vol"), 50, "a scroll that starts on a slider leaves its value");
+  await page.evaluate(() => window.__declare.find("app.form.vol").scrollIntoView("center", false));
+  await drive.wait(100);
+  await rawTap(page, "app.form.vol", 0.8, 0.5);
+  const tapped = await read(page, "app", "vol");
+  if (!(tapped > 70 && tapped < 90)) expect.fail("a tap at 80% of the track sets about 80 — got " + tapped);
+  await rawDrag(page, "app.form.vol", -120, 0);
+  const slid = await read(page, "app", "vol");
+  if (!(slid < tapped - 20)) expect.fail("a slide to the left lowers the value — " + tapped + " → " + slid);
+
+  // 5. a smooth reveal, then a tap on what it revealed: the tap lands on it
   await page.evaluate(() => window.__declare.find("app.form.f2").scrollIntoView("start", true));
   await drive.click("app.form.f2");
   await expect.attr("app.form.f2", "focused", true);
 
-  // 5. typing, a chord, and select-all over a value
+  // 6. typing, a chord, and select-all over a value
   await drive.type("hello");
   await expect.attr("app.form.f2", "text", "hello");
   await drive.selectAll("app.form.f2");
   await drive.type("x");
   await expect.attr("app.form.f2", "text", "x");
 
-  // 6. a bar at the window's foot is held there by the browser, not by script
+  // 7. a bar at the window's foot is held there by the browser, not by script
   const anchored = await page.evaluate(() => { const el = window.__declare.find("app.bar").$surface.element; return [el.style.position, el.style.top, el.style.bottom].join(" "); });
   expect.equal(anchored, "fixed auto 0px", "the bar's own anchoring");
 
-  // 7. a bar pinned to the window takes its presses wherever the page is
+  // 8. a bar pinned to the window takes its presses wherever the page is
   await page.evaluate(() => window.scrollTo(0, 900));
   await drive.wait(100);
   await drive.click("app.bar.pay");

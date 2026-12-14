@@ -39,6 +39,7 @@ import { leavesPlane, IDENTITY as IDENTITY_AFFINE, apply as applyAffine, boxThro
 import { walkHit } from "./hit-walk.js";
 import { insetLead } from "./value.js";
 import { diag } from "./errors.js";
+import { pressLookWithheld, lastFingerAmbiguous, PRESS_LOOK_DELAY } from "./pointer-dispatch.js";
 /** The parent's CONTENT ORIGIN on one axis — the leading inset every child's
  *  `x`/`y` is measured from (view.ts `padding`). 0, cheaply, for the view that
  *  never named one. */
@@ -447,13 +448,20 @@ export function noteFinger(app, phase, x, y) {
     if (d === null)
         return;
     const held = now() - d.at;
-    if (held >= MIN_PRESS || Math.hypot(x - d.x, y - d.y) > 12)
+    if (Math.hypot(x - d.x, y - d.y) > 12)
         return;
+    // a finger something could have scrolled had its look withheld until a still
+    // moment (pointer-dispatch.ts): a tap lifting before then shows it now, as
+    // iOS shows a button's highlight on the tap
+    const withheld = lastFingerAmbiguous() && held < PRESS_LOOK_DELAY;
+    if (!withheld && held >= MIN_PRESS)
+        return;
+    const keep = withheld ? MIN_PRESS : MIN_PRESS - held;
     if (t.timer !== null)
         clearTimeout(t.timer);
     t.echo = d.chain;
     t.ends.changed();
-    t.timer = setTimeout(() => { t.timer = null; t.echo = null; t.ends.changed(); }, MIN_PRESS - held);
+    t.timer = setTimeout(() => { t.timer = null; t.echo = null; t.ends.changed(); }, keep);
 }
 function ensureApp(app) {
     let state = APPS.get(app);
@@ -470,6 +478,8 @@ function ensureApp(app) {
     const driver = new Constraint("App.$interaction", () => {
         USER_SCROLL.track();
         tap.ends.track();
+        // a finger that may be starting a scroll presses nothing visibly yet
+        const withheld = pressLookWithheld();
         const x = app.pointerX;
         const y = app.pointerY;
         const down = app.pointerDown;
@@ -490,7 +500,7 @@ function ensureApp(app) {
         // a mouse press releases when dragged off what it pressed — judged by the
         // press chain at the pointer, so a row's box over the control is not "off"
         const under = down && hovering && press.chain.size > 0 ? untracked(() => pressChainAt(app, x, y)) : null;
-        const result = { chain, down, hovering, under };
+        const result = { chain, down: down && !withheld, hovering, under };
         last = { x, y, down, hovering, result };
         return result;
     }, (v) => {

@@ -111,6 +111,8 @@ export declare function viewExt(): readonly string[];
 export declare function defineClass(name: string, base: ClassDesc | null, def: ClassDef): ClassDesc;
 /** The built-in class of that name, if there is one. */
 export declare function builtIn(name: string): ClassDesc | undefined;
+/** Every built-in class's name (engine/all-classes.ts defines them). */
+export declare function builtInNames(): string[];
 /** A Declare class's description: its base's, plus its declared attributes and methods. */
 export declare function describeDeclared(name: string, base: ClassDesc, def: ClassDef): ClassDesc;
 /** Is `d` the class named `name`, or one descending from it? */

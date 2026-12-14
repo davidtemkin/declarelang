@@ -1,4 +1,4 @@
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { type FileRecord } from "./files.js";
 /** What onClipboardCopy, onClipboardCut and onClipboardPaste receive. */
 export declare class ClipboardEvent {

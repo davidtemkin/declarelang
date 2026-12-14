@@ -10,7 +10,7 @@
 // The other direction is here too: a service registers a hook (what focus does when a view goes,
 // what a key no handler took does), and the runtime calls it at that moment.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 
 /** A view or node as the services hold it: the program's own object for it. */
 export type ViewObject = object;

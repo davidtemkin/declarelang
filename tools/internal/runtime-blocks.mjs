@@ -6,22 +6,26 @@
 // nowhere here is the reactive core's.
 
 export const BLOCKS = {
-  view:    ["view", "visibility"],
-  input:   ["focus", "keys", "input", "interaction", "scroll-physics", "drag-autoscroll", "hit-walk", "scroll-anchor",
-            "scroll-places", "select", "edit-selection", "text-input", "editor", "pointer-dispatch", "viewport-lock",
-            "outside", "tooltips"],
+  view:    ["classes/view", "view-facts", "engine/visibility", "engine/extent", "engine/negative-size"],
+  input:   ["focus", "keys", "input", "interaction", "scroll-physics", "drag-autoscroll", "hit-walk", "engine/input",
+            "engine/pointer-in", "engine/scroll-anchor", "engine/scroll-places", "select", "edit-selection", "text-input",
+            "editor", "pointer-dispatch", "viewport-lock", "outside", "tooltips", "editable-dom", "page-scroll"],
   draw:    ["draw", "boxpaint", "filter-wasm", "canvas-filter", "filter-css", "shape-resolve", "stroke-sides", "draw-text",
             "draw-image", "scene-walk", "projective", "affine", "raster-client", "path-plan", "dom-effects", "dpr",
-            "deferred-surface"],
-  anim:    ["spring", "animate", "animator", "easing", "time", "wallclock", "animator-group", "tween"],
-  text:    ["text", "measure", "text-clamp", "font-value", "font-features", "font-derive", "text-measure", "face-table"],
-  boot:    ["boot", "browser/host-client", "browser/boot-page", "backend", "boot-deferrals", "host-api", "hydrate",
-            "browser/inspector-boot", "browser/compiler-client", "browser/live-edit", "stand-in"],
-  layout:  ["layout"],
+            "deferred-surface", "engine/drawing"],
+  anim:    ["classes/animator", "classes/spring", "classes/time", "classes/tween-layout", "engine/tween-pass", "animate",
+            "easing", "wallclock"],
+  text:    ["classes/text", "classes/font", "classes/rich-text", "classes/markdown", "classes/html-text", "classes/native-text",
+            "engine/rich-views", "measure", "text-clamp", "font-value", "font-loading", "font-features", "font-derive",
+            "text-measure", "face-table"],
+  boot:    ["engine/boot", "engine/page", "engine/page-location", "engine/host", "browser/host-client", "browser/boot-page",
+            "browser/boot-uniform", "backend", "hydrate", "browser/inspector-boot", "browser/compiler-client",
+            "browser/live-edit", "stand-in", "page-environment"],
+  layout:  ["classes/layout", "classes/simple-layout", "engine/layout", "engine/stack-pass", "engine/place-pass"],
   themes:  ["themes-data", "themes"],
-  a11y:    ["semantics-dom", "semantics", "accessibility-service", "a11y-roles"],
+  a11y:    ["semantics-dom", "semantics", "engine/semantics", "accessibility-service", "a11y-roles"],
   ker:     ["kernel-loader", "kernel-js"],
-  backend: ["dom-backend", "dom-visibility", "canvas-backend", "mac-backend"],
+  backend: ["dom-backend", "dom-visibility", "canvas-backend", "mac-backend", "engine/dom-renderer", "engine/renderer"],
 };
 
 /** What each block is called where a reader sees it. */

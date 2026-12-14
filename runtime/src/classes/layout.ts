@@ -93,9 +93,5 @@ export const Layout = defineClass("Layout", Node, {
     place: ((m: Handle) => {
       throw new DeclareError(`${tmplOf[m]!.cls.name} declares no place() — a layout IS its place(): declare it and return one box per child of laid(), aligned by index`);
     }) as never,
-    // (the object model's install hooks: the engine runs a layout's place() as a rule of its view,
-    // so there is nothing to attach, and a rearm is what any input's change already does)
-    attachTo: (() => () => {}) as never,
-    rearm: (() => {}) as never,
   },
 });

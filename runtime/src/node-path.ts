@@ -3,7 +3,7 @@
 // page restores where the user was in every build, not only one carrying the
 // Inspector's bridge, whose `find` also matches a step by what a view says.
 
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import { setAddressOf } from "./reactive.js";
 import { isNode, isView, authoredNameOf as authoredName } from "./view-facts.js";
 

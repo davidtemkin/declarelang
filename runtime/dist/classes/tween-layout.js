@@ -10,8 +10,8 @@ export const TweenLayout = defineClass("TweenLayout", Layout, {
         t: { def: 1, kind: "number" },
         duration: { def: 500, kind: "number" },
         // where the children stood when it last retargeted, and where they go
-        from: { def: null, kind: "value", readOnly: true, get: (m) => snapshotsOf(m, "from") },
-        to: { def: null, kind: "value", readOnly: true, get: (m) => snapshotsOf(m, "to") },
+        $from: { def: null, kind: "value", readOnly: true, get: (m) => snapshotsOf(m, "from") },
+        $to: { def: null, kind: "value", readOnly: true, get: (m) => snapshotsOf(m, "to") },
         // (a new pair of snapshots: what the pass's writing rule reads besides `t`)
         $gen: { def: 0, kind: "number" },
     },

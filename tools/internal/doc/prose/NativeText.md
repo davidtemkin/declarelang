@@ -104,3 +104,9 @@ view with this node and no height of its own sizes to, plus its padding.
 `select(at, end?)` — place the caret or select a range: `select(7)`, `select(3, 9)`,
 `select("start")`, `select("end")`, `select("all")`. Applied at once while the view holds
 focus; otherwise held for its next non-pointer focus.
+
+## offsetAt()
+`offsetAt(x, y)` — the index into `text` at a point in the view's own frame: where a press there
+would put the caret, by the platform's own text layout (wrapping and scrolling included). With
+`select`, it places a caret where something landed, or selects between two points. `-1` where the
+platform cannot say (the Mac host, for now).

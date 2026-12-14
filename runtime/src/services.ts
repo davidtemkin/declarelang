@@ -25,7 +25,7 @@
 import { setBodyServices } from "./expr.js";
 import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
 import { isView, onDiscard } from "./view-facts.js";
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { THEME_PRESETS } from "./themes.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";

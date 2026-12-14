@@ -28,7 +28,7 @@ import { originWanted, noteOrigin, settleIfIdle } from "../reactive.js";
 import { POINTER_TYPES, type InputSink, type InputWants } from "../backend.js";
 import { handlerName } from "../handlers.js";
 import { modifiersNow } from "../modifiers.js";
-import { inPointer } from "../pointer-dispatch.js";
+import { inPointer, fingerPressUndecided, onFingerTap } from "../pointer-dispatch.js";
 import { tmplOf, parentOf, rootOf, alive, onForget, side, ownCell, disownCell, type Handle } from "./store.js";
 import { RD } from "./host.js";
 import { value, num } from "./values.js";
@@ -193,7 +193,11 @@ export function sinkOf(h: Handle): InputSink {
       } else [lx, ly] = localPoint(h, px, py);
       callHandler(m, h, [{ deltaX: 0, deltaY: 0, ...modifiersNow(), ...more, x: lx, y: ly, rootX, rootY }]);
     };
-    fire(type, x, y, dragging ? dragDeltas(o, extra) : extra);
+    // A control that drops a menu opens it as a mouse presses it, and on a finger's tap: a finger
+    // landing on it may be starting a scroll, so its pointer-down waits for the tap
+    // (pointer-dispatch.ts) and runs just ahead of the click, as a mouse's does
+    if (type === "pointerDown" && fingerPressUndecided() && value(h, "menu") != null) onFingerTap(() => inPointer(() => fire(type, x, y, extra)));
+    else fire(type, x, y, dragging ? dragDeltas(o, extra) : extra);
     if (type === "drag") dragMoved(o, x, y, extra, (x2, y2, e2) => { fire("drag", x2, y2, dragDeltas(o, e2)); settleIfIdle(); });
     else if (type === "dragEnd") { dragEnded(); PRESS_HOME[h] = undefined; holdHome(h, null); }
     // a link followed: in the program (App.followLink) — but a modified click on a real anchor is

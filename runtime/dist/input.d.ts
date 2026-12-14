@@ -50,6 +50,15 @@ export interface HitTarget {
         x: boolean;
         y: boolean;
     };
+    /** The axes along which a finger landing here could move something: a
+     *  scroller, from the pressed view up, that no drag owner below it claims the
+     *  axis from, or the page itself with room to scroll. Each renderer's walk
+     *  answers it (dom-backend, scene-walk); a finger with somewhere to pan is
+     *  undecided until it lifts (pointer-dispatch.ts). */
+    pans?: {
+        x: boolean;
+        y: boolean;
+    };
     /** True when this view declares `onWheel` — its claim on the wheel stream
      *  (delivered by the backend directly; wheels never enter this router). */
     wantsWheel?: boolean;

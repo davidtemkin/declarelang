@@ -60,7 +60,7 @@ import { provideTransport } from "../runtime/dist/data.js";
 import { explain } from "../runtime/dist/inspect.js";
 import { Clock, setClock, sharedClock } from "../runtime/dist/animate.js";
 import { sample, motionToken, MOTION_TOKENS } from "../runtime/dist/easing.js";
-import { setTimeHost } from "../runtime/dist/time.js";
+import { setTimeHost } from "../runtime/dist/wallclock.js";
 import { Animator, AnimatorGroup } from "../runtime/dist/index.js";
 
 const SAMPLE = `App [ width=240, height=160, fill=#1E3A49,
@@ -509,7 +509,7 @@ await test("a constraint whose decisions tangle is warned of (DECLARE4025); the 
 });
 
 await test("an App mounting into a known host reads its width from the first evaluation — and keeps a size of its own", async () => {
-  const { withStartingHost } = await import("../runtime/dist/view.js");
+  const { withStartingHost } = await import("../runtime/dist/starting-host.js");
   const host = { width: 1440, height: 900 };
   const follow = await compiled(`${TALLY}App [ seen: number = { (note("__w", app.width), app.width) }, Text [ text = "x" ] ]`);
   const lit = await compiled(`App [ width = 800, Text [ text = "x" ] ]`);
@@ -523,7 +523,7 @@ await test("an App mounting into a known host reads its width from the first eva
 });
 
 await test("an App's unset height is its host's, not its children's: a row's stretch fills the window (Ledger run 9)", async () => {
-  const { withStartingHost } = await import("../runtime/dist/view.js");
+  const { withStartingHost } = await import("../runtime/dist/starting-host.js");
   const host = { width: 390, height: 844 };
   const p = await compiled(`App [ layout: SimpleLayout [ axis = x, align = stretch ], scrolls = none,
     main: View [ flexes = true, layout: SimpleLayout [ axis = y, align = stretch ],
@@ -1987,8 +1987,8 @@ function inputHarness(targets) {
   return {
     log,
     types: () => log.map((e) => e[1]),
-    fire: (type, k, { x = 10, y = 20, pointerType = "touch" } = {}) =>
-      (handlers[type] ?? []).forEach((h) => h({ k, clientX: x, clientY: y, pointerType, pointerId: 1 })),
+    fire: (type, k, { x = 10, y = 20, pointerType = "touch", pointerId = 1 } = {}) =>
+      (handlers[type] ?? []).forEach((h) => h({ k, clientX: x, clientY: y, pointerType, pointerId })),
     done: () => { globalThis.window = realWindow; },
   };
 }
@@ -2081,6 +2081,24 @@ await test("doubleClick proximity: two taps far apart on one big view are not a 
     h.fire("pointerdown", "A", { x: 10, y: 10 }); h.fire("pointerup", "A", { x: 10, y: 10 });
     h.fire("pointerdown", "A", { x: 200, y: 200 }); h.fire("pointerup", "A", { x: 200, y: 200 });
     assert.ok(!h.types().includes("doubleClick"), "opposite corners of a large view are two singles");
+  } finally { h.done(); }
+});
+
+await test("iOS's swipe a pane scrolls: its finger leaves the pinch recognizer, so the next finger is no pinch", () => {
+  // iOS sends no pointercancel when a pane takes the gesture: a scroll arrives, the
+  // press is resolved as canceled, and the finger's clean pointerup is swallowed
+  const heard = [];
+  const h = inputHarness({ G: { pinch: { key: { name: "G" }, sink: (type) => heard.push(type) } } });
+  try {
+    h.fire("pointerdown", "G", { x: 100, y: 100, pointerId: 7 });
+    h.fire("pointermove", "G", { x: 100, y: 160, pointerId: 7 });
+    h.fire("scroll", "G");
+    h.fire("pointerup", "G", { x: 100, y: 260, pointerId: 7 });
+    heard.length = 0;
+    h.fire("pointerdown", "G", { x: 120, y: 300, pointerId: 8 });
+    h.fire("pointermove", "G", { x: 120, y: 360, pointerId: 8 });
+    assert.ok(!heard.includes("pinchStart"), "one finger down: no pinch (the pinch heard " + heard.join(", ") + ")");
+    h.fire("pointerup", "G", { x: 120, y: 360, pointerId: 8 });
   } finally { h.done(); }
 });
 
@@ -5284,11 +5302,11 @@ await test("graphics pass: drawImage records a handle op from an Image view, and
   const { DrawContext } = await import("../runtime/dist/draw.js");
   const { drawImageBitmap, drawImageHandles } = await import("../runtime/dist/draw-image.js");
   const el = { naturalWidth: 40, naturalHeight: 20 };          // stands in for the loaded element
-  const pic = { loaded: false, bitmap: null, naturalWidth: 0, naturalHeight: 0 };
+  const pic = { loaded: false, $bitmap: null, naturalWidth: 0, naturalHeight: 0 };
   let d = new DrawContext();
   d.drawImage(pic, 5, 5);
   assert.equal(d.list().ops.length, 0, "an unloaded source records nothing (the read of `loaded` re-records later)");
-  Object.assign(pic, { loaded: true, bitmap: el, naturalWidth: 40, naturalHeight: 20 });
+  Object.assign(pic, { loaded: true, $bitmap: el, naturalWidth: 40, naturalHeight: 20 });
   d = new DrawContext();
   d.drawImage(pic, 5, 5);                                       // 3-arg: natural size
   d.drawImage(pic, 0, 0, 100, 50);                              // 5-arg: scaled
@@ -9725,6 +9743,27 @@ await test("minScale/maxScale hold a scale however it is written — directly, b
   app.b.maxScale = 3; settle(); assert.equal(app.b.scale, 3, "a raised bound lets the constraint's value come closer");
   app.b.maxScale = 1.5; settle(); assert.equal(app.b.scale, 1.5, "a lowered bound holds it anew");
   app.want = 1.2; settle(); assert.equal(app.b.scale, 1.2, "within the bounds, the value is the constraint's");
+});
+
+// ROW PLANS' SAFE DEFAULT (engine/plans.ts variesByRow): a cell of a row's view counts as shared only
+// where it is NAMED — one of the view's attributes, whose every change goes through values.ts (write,
+// landSide, landed), which takes a row off a plan it no longer matches. A module's own cell for a view
+// (a fact, a record, a provided value) is unnamed, and counts as per-row. So no module but values.ts
+// may give a cell an attribute's name: one that did would hold a per-view value a plan shares.
+await test("only values.ts names a view's cell (a named cell is shared by row plans until its write path says otherwise)", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const named = [];
+  for (const dir of ["engine", "classes"]) for (const f of readdirSync(new URL(`../runtime/src/${dir}/`, import.meta.url))) {
+    if (!f.endsWith(".ts") || `${dir}/${f}` === "engine/values.ts" || `${dir}/${f}` === "engine/store.ts") continue;
+    const src = readFileSync(new URL(`../runtime/src/${dir}/${f}`, import.meta.url), "utf8");
+    // ownCell(cell, h) is unnamed; a third argument names it
+    for (const m of src.matchAll(/ownCell\(((?:[^()]|\([^()]*\))*)\)/g)) {
+      let depth = 0, args = 1;
+      for (const ch of m[1]) { if (ch === "(") depth++; else if (ch === ")") depth--; else if (ch === "," && depth === 0) args++; }
+      if (args > 2) named.push(`${dir}/${f}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(named, []);
 });
 
 summarize("unit");

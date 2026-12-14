@@ -1,4 +1,4 @@
-import type { Node } from "../node.js";
+import type { Node } from "../view-types.js";
 import { startProfileWith } from "../profile-core.js";
 import { bootCheckWith, type BootCheckOptions } from "../boot-check-core.js";
 /** Why a slot holds what it does (main's explain: the same fields). */

@@ -12,7 +12,7 @@ import { settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.
 import { featureFamily, cssFamilyName } from "../runtime/dist/font-features.js";
 import { fontString } from "../runtime/dist/measure.js";
 import { familyChanged } from "../runtime/dist/face-table.js";
-import { setFontHost } from "../runtime/dist/font.js";
+import { setFontHost } from "../runtime/dist/font-loading.js";
 import { measureText } from "../runtime/dist/text-measure.js";
 import { record } from "../runtime/dist/draw.js";
 

@@ -16,7 +16,7 @@ import { provideViewFacts, provideFocusedNote, provideGeometryNote, geometryWant
 import { Tooltips } from "../tooltips.js";
 import { initInteraction, markGeometry } from "../interaction.js";
 import { trackNode, untrackNode, setChangeDispatcher } from "../change-event.js";
-import type { View } from "../view.js";
+import type { View } from "../view-types.js";
 import { tmplOf, parentOf, croot, named, alive, rootOf, onForget, ownCell, type Handle } from "./store.js";
 import { RD } from "./host.js";
 import { objectOf, objectOrNull, handleOf, callHandler, fireHandler } from "./objects.js";

@@ -1,5 +1,5 @@
-import type { Node } from "./node.js";
-import type { View } from "./view.js";
+import type { Node } from "./view-types.js";
+import type { View } from "./view-types.js";
 import { type Where } from "./errors.js";
 export interface BootCheckOptions {
     /** The window is a touch device: targets too small for a finger are said. */

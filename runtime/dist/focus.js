@@ -15,7 +15,7 @@
 // reentrancy lock) rather than a pure per-Tab function — see input.md
 // §mutation. Keyboard delivery to the focused view (Keys → onKeyDown/onKeyUp)
 // is wired by the runtime entry, not here, keeping this layer independent.
-import { inPointerDispatch } from "./pointer-dispatch.js";
+import { inPointerDispatch, inPointer, fingerPressUndecided, onFingerTap } from "./pointer-dispatch.js";
 import { isView, fireEvent, handles, nodeLabel, setFocusDiscardHook, setKeyDefaultHook, noteFocused, noteFocusGeometry, provideGeometryDemand, isSet, ownerOf, providedRead } from "./view-facts.js";
 import { Keys, comboOf, comboOfCode, normalizeCombo, keyLabel, commanded, composing, typesCharacter, FIELD_CHORDS, KEYS_ON_MAC, setKeyWalk, setInForce } from "./keys.js";
 /** Classes whose focusShape() was said to return no box (said once each). */
@@ -117,6 +117,12 @@ export class FocusService {
      *  field), it is keyboard focus: the web's :focus-visible rule for script
      *  focus during keyboard use. */
     focus(view) {
+        // a control focusing itself as a finger lands on it waits for the tap
+        // (pointer-dispatch.ts): a field a scroll starts on takes no focus
+        if (view !== null && inPointerDispatch() && fingerPressUndecided()) {
+            onFingerTap(() => inPointer(() => this.focus(view)));
+            return;
+        }
         this.calls++;
         // the web's :focus-visible rule for focus moved by code: it shows when the
         // person's last input was the keyboard — a key's handler roving a group,
@@ -388,6 +394,12 @@ export class FocusService {
      *  starts from the pressed spot. A press on something focusable, or inside
      *  it, leaves focus to that view (a control focuses itself on press). */
     pressAt(leaf) {
+        // a finger's press settles focus when it is a tap, not as it lands: one that
+        // becomes a scroll leaves focus where it was (pointer-dispatch.ts)
+        if (fingerPressUndecided()) {
+            onFingerTap(() => this.pressAt(leaf));
+            return;
+        }
         this.lastInputKeyboard = false;
         // A press is pointing: the ring is for focus reached by keyboard, and goes.
         // Not only when focus moves — a control that takes no focus on a press

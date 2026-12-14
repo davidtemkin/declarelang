@@ -1,4 +1,4 @@
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { Constraint } from "./reactive.js";
 /** What a runtime answers for sharing (engine/semantics.ts). */
 export interface AnnotationSharing {

@@ -1,4 +1,4 @@
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import type { Program } from "./parser.js";
 /** What evaluate reaches of a runtime. */
 export interface EvalRuntime {

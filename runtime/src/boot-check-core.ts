@@ -7,8 +7,8 @@
 // also has the real text; headless, text is measured by a stand-in, and the
 // checks that rest on text are left out (`realText`).
 
-import type { Node } from "./node.js";
-import type { View } from "./view.js";
+import type { Node } from "./view-types.js";
+import type { View } from "./view-types.js";
 import { rootFrameBox, pressAt, pointerOff, type InteractionView } from "./interaction.js";
 import { findPath as find, pathOf } from "./node-path.js";
 import { at, type Where } from "./errors.js";

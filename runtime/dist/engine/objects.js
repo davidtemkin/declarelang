@@ -468,8 +468,6 @@ function baseProto(cls, before) {
     byCls.set(cls, P);
     return P;
 }
-/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
- *  focus service, keeps it) must outlive the call. */
 /** Fire `h`'s handler `name` (`onStop`, `onPost`…), when it declares one: contained as callHandler is.
  *  True: it had one. */
 export function fireHandler(h, name, args = []) {
@@ -479,6 +477,8 @@ export function fireHandler(h, name, args = []) {
     callHandler(m, h, args);
     return true;
 }
+/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
+ *  focus service, keeps it) must outlive the call. */
 export function callHandler(m, h, args) {
     // A throwing handler is loud and attributed, never fatal (main's fireEvent): the settle it fired
     // in goes on; the error rides as the second argument, its stack naming the program's own frames

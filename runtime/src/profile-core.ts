@@ -35,7 +35,7 @@
 import { setProfileHook, type ProfileActivity, type ProfileHook } from "./reactive.js";
 import { sharedClock } from "./animate.js";
 import { replay, type DisplayList } from "./draw.js";
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import { findPath } from "./node-path.js";
 import { nameCellsWith, readTraceWith, startTrace, stopTrace, clearTrace, traceSeq, tracing, type TraceSettle, type TraceNaming } from "./wake-trace-core.js";
 

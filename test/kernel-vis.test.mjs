@@ -8,20 +8,28 @@ import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { settleHeadless } from "../compiler/dist/headless.js";
 import { settle } from "../runtime/dist/index.js";
-import { setBound } from "../runtime/dist/attributes.js";
-import { visibilityRule, readVisibility } from "../runtime/dist/visibility.js";
+import { rootFrameBox, rootTransform } from "../runtime/dist/interaction.js";
+import { isView } from "../runtime/dist/view-facts.js";
 
 let seed = 7;
 // the HIGH bits: an LCG's low bits cycle in a few steps, which made every tree alike
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 15) % n; };
 const pick = (a) => a[rnd(a.length)];
 
-// (the object model arms a view's facts and names the kernel rule that lands them; the engine arms
-// them on a tracked read — the probe Text reads every view's — and keeps its rule to itself)
-const OM = (v) => typeof v.$armVisibility === "function";
+// THE ORACLE: the ancestor walk the kernel rule replaces — hidden anywhere up the chain is off; else
+// the view's root-frame box, cut by the root, in its own units, at the chain's scale
+function readVisibility(v) {
+  const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  for (let a = v; a !== null; a = isView(a.parent) ? a.parent : null) if (!a.visible) return { on: false, rect: null, scale: rootTransform(v).scale * dpr };
+  const t = rootTransform(v), b = rootFrameBox(v), r = v.$root ?? v;
+  const ix = Math.max(b.x, 0), iy = Math.max(b.y, 0);
+  const iw = Math.min(b.x + b.width, r.width) - ix, ih = Math.min(b.y + b.height, r.height) - iy;
+  if (iw <= 0 || ih <= 0) return { on: false, rect: null, scale: t.scale * dpr };
+  const k = t.scale === 0 ? 1 : t.scale;
+  return { on: true, rect: { x: (ix - b.x) / k, y: (iy - b.y) / k, width: iw / k, height: ih / k }, scale: t.scale * dpr };
+}
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(a), Math.abs(b));
 function check(v, name) {
-  if (OM(v)) assert.ok(visibilityRule(v) >= 0 || v.rotateX !== 0 || (v.parent?.rotateX ?? 0) !== 0, `${name}: the kernel path is not active (rule ${visibilityRule(v)}) — the test would compare JS to JS`);
   const js = readVisibility(v);
   assert.equal(v.onScreen, js.on, `${name}: onScreen ${v.onScreen} vs js ${js.on}`);
   assert.ok(close(v.apparentScale, js.scale), `${name}: apparentScale ${v.apparentScale} vs js ${js.scale}`);
@@ -58,8 +66,7 @@ await test("kernel visibility ≡ readVisibility on 40 random trees × 8 perturb
     assert.ok(r.errors.length === 0, "compile: " + (r.errors[0]?.message ?? ""));
     const app = settleHeadless(r.program);
     const views = names.map((n) => n.split("_").reduce((v, _, i, a) => v[a.slice(0, i + 1).join("_")], app));
-    // touch every fact so each feed is armed, then settle
-    for (const v of views) if (OM(v)) v.$armVisibility();   // a fact's feed arms on its first TRACKED read; here, directly
+    // (the probe Text reads every view's onScreen, so every fact is armed)
     settle();
     if (process.env.KV_DUMP && t === 0) console.log(src);
     views.forEach((v, i) => check(v, `tree ${t} ${names[i]}`));
@@ -67,7 +74,7 @@ await test("kernel visibility ≡ readVisibility on 40 random trees × 8 perturb
       const v = pick(views);
       const what = pick(["x", "y", "width", "height", "scale", "rotation", "scrollY", "visible", "skewY", "pivotX"]);
       if (what === "visible") v.visible = !v.visible;
-      else if (what === "scrollY") { v.scrolls = "y"; if (OM(v)) setBound(v, "scrollY", rnd(200)); else v.scrollY = rnd(200); }
+      else if (what === "scrollY") { v.scrolls = "y"; v.scrollY = rnd(200); }
       else if (what === "scale") v.scale = 0.3 + rnd(25) / 10;
       else if (what === "rotation" || what === "skewY") v[what] = rnd(120) - 60;
       else v[what] = rnd(500) - 100;
@@ -83,11 +90,9 @@ await test("a 3D transform on the chain hands the facts back to the JS walk", as
   const src = `App [ width = 800, height = 600, a: View [ x = 10, y = 10, width = 300, height = 200, b: View [ x = 20, y = 20, width = 100, height = 50 ] ] ]`;
   const r = await compile(src, { originDir: process.cwd() });
   const app = settleHeadless(r.program);
-  if (OM(app.a.b)) app.a.b.$armVisibility();
   void app.a.b.onScreen; settle();
   check(app.a.b, "flat");
   app.a.rotateX = 30; settle();
-  if (OM(app.a.b)) assert.equal(visibilityRule(app.a.b), -1, "the kernel rule retired on 3D");
   check(app.a.b, "after rotateX");
   app.a.b.x = 200; settle();
   check(app.a.b, "after a later move under 3D");

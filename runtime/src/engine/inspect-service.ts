@@ -8,7 +8,7 @@
 // read the subject on their very first run. `origin` is where the subject's root sits in the
 // Inspector's frame (zero for a page's program; an island's box, read live, for a tenant).
 
-import type { Node } from "../node.js";
+import type { Node } from "../view-types.js";
 import { isView as isViewFact, authoredNameOf } from "../view-facts.js";
 import { pathOf, indexStep } from "../node-path.js";
 import { rootFrameBox, type InteractionView } from "../interaction.js";

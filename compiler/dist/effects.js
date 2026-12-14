@@ -51,7 +51,7 @@ export const LANGUAGE_METHOD_EFFECTS = new Map([
     // no reactive cell (the step's own reads happen later, untracked, outside
     // any constraint) → PURE for dependency analysis.
     ["afterSettle", []],
-    // View.bounds() (runtime/src/view.ts) — the transformed footprint: the AABB
+    // View.bounds() (runtime/src/classes/view.ts) — the transformed footprint: the AABB
     // of the frame under scale-then-rotate about the pivot, in parent
     // coordinates. Its reads are all receiver-relative slots, so they are
     // nameable here (unlike rootOrigin's ancestor walk, below) — a constraint
@@ -65,7 +65,7 @@ export const LANGUAGE_METHOD_EFFECTS = new Map([
     // insets. Receiver-relative slots, so `{ parent.contentBox("width") }` (the
     // reference's own idiom for spanning a parent's content) wires them and stays live.
     ["contentBox", ["width", "height", "padding"]],
-    // View.raise(below?) (runtime/src/view.ts) — promotion: re-links the view to
+    // View.raise(below?) (runtime/src/classes/view.ts) — promotion: re-links the view to
     // the front of its siblings, or just beneath `below` when given (planes.md
     // §1, order-as-slot). Structural mutation, no reactive READ → pure for
     // dependency analysis. A Menu raises at open; a Window raises on activation.

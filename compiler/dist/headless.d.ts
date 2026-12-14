@@ -1,6 +1,7 @@
-import type * as RuntimeIndex from "../../runtime/dist/index.js";
-declare const App: typeof RuntimeIndex.App;
-type App = RuntimeIndex.App;
+import * as Runtime from "../../runtime/dist/engine/instantiate.js";
+import type { ProgramObject } from "../../runtime/dist/engine/instantiate.js";
+declare const App: Runtime.ClassValue;
+type App = ProgramObject;
 import type { Program } from "../../runtime/dist/parser.js";
 /** The explicit environment vector (capabilities.md §3). The defaults are ONE
  *  canonical constant on every host — a nominal desktop viewport, light scheme

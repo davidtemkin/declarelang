@@ -99,11 +99,11 @@ await test("buildProduction carries the page host, the program, and no parser", 
   assert.ok(/export\s*\{/.test(js), "the module exports boot()");
   assert.ok(!/declare-raster-worker/.test(js), "the canvas backend is not aboard a DOM page");
   assert.ok(!/declare-compiler\.js/.test(js) && !/compile-worker\.js/.test(js), "a package never compiles: no compiler bundle, no worker referenced");
-  // the page host reaches the runtime through host-api, never the barrel —
+  // the page host reaches the runtime through the engine's own modules, never the index —
   // test/boot-bundle.test.mjs holds the same line for the distro's boot
   for (const file of ["boot-page.js", "host-client.js", "compiler-client.js"]) {
     const text = readFileSync(resolve(HERE, "../browser", file), "utf8");
-    assert.ok(!/from "\.\.\/runtime\/dist\/index\.js"/.test(text), `browser/${file} imports the runtime barrel — use ../runtime/dist/host-api.js`);
+    assert.ok(!/from "\.\.\/runtime\/dist\/index\.js"/.test(text), `browser/${file} imports the runtime's index — a page boots through the engine's own modules`);
   }
 });
 

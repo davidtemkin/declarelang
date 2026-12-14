@@ -158,6 +158,9 @@ export class EditBox {
                 el.scrollTop = el.scrollHeight;
         }
     }
+    /** The character offset where a press at (x, y) in the holder's frame would put the caret: the
+     *  platform's own answer, which knows the field's text layout, wrapping and scroll. -1: none. */
+    offsetAt(x, y) { return textOffsetAtPoint(this.el, this.holder, x, y); }
     /** The field takes the platform's focus (the caret), or gives it up. */
     activate(on) {
         if (this.el === null)
@@ -230,5 +233,32 @@ function applyEditScheme(el, fill) {
         return;
     }
     el.style.colorScheme = luminanceOf(fill) < 0.4 ? "dark" : "light";
+}
+/** The character offset in `el` at (x, y) in `holder`'s frame, by the platform's caret-at-point
+ *  (caretPositionFromPoint, or WebKit's caretRangeFromPoint): -1 when it lands elsewhere or the
+ *  platform has neither. */
+export function textOffsetAtPoint(el, holder, x, y) {
+    if (el === null || typeof document === "undefined")
+        return -1;
+    const r = holder.getBoundingClientRect();
+    const cx = r.left + x, cy = r.top + y;
+    const d = document;
+    // (the field takes no pointer while it is not being edited: hit-testing must find it)
+    const pe = el.style.pointerEvents;
+    el.style.pointerEvents = "auto";
+    try {
+        if (typeof d.caretPositionFromPoint === "function") {
+            const p = d.caretPositionFromPoint(cx, cy);
+            return p !== null && p.offsetNode === el ? Math.max(0, Math.min(el.value.length, p.offset)) : -1;
+        }
+        if (typeof document.caretRangeFromPoint === "function") {
+            const p = document.caretRangeFromPoint(cx, cy);
+            return p !== null && p.startContainer === el ? Math.max(0, Math.min(el.value.length, p.startOffset)) : -1;
+        }
+        return -1;
+    }
+    finally {
+        el.style.pointerEvents = pe;
+    }
 }
 //# sourceMappingURL=editable-dom.js.map

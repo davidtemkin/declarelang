@@ -233,12 +233,12 @@ export interface DisplayList {
  *  method through the view's attributes; at R4, reading a constrained
  *  attribute inside draw is what re-triggers recording. */
 /** What `drawImage` takes: an `Image` view (structurally — the runtime's
- *  Image class is not imported here, so this module stays a leaf). `bitmap`
- *  is the element the view loaded; `loaded` is the reactive fact whose read
+ *  Image class is not imported here, so this module stays a leaf). `$bitmap`
+ *  is the element the view loaded (the runtime's, so `$`-named); `loaded` is the reactive fact whose read
  *  re-records the drawing when the bitmap lands. */
 export interface DrawImageSource {
     readonly loaded: boolean;
-    readonly bitmap: unknown;
+    readonly $bitmap: unknown;
     readonly naturalWidth: number;
     readonly naturalHeight: number;
 }

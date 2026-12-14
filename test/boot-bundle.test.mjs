@@ -3,9 +3,9 @@
 // Every compile result is a PROGRAM OBJECT (compiler/src/program-build.ts), so
 // the browser host only ever instantiates; the parser, the checker and the
 // teaching text live in the lazily fetched compiler bundle and nowhere in
-// bundles/declare-boot.js. Two things keep it so: the host imports the runtime
-// through runtime/host-api.js (a barrel import would pin the compiler's half
-// back in), and the boot build substitutes the checker with the production
+// bundles/declare-boot.js. Two things keep it so: the host boots through the
+// engine's own modules (the runtime's index would pin the compiler's half back
+// in), and the boot build substitutes the checker with the production
 // stand-in (the `checker` capability, compiler/src/capabilities.ts). The witness is esbuild's own metafile
 // from the boot's own build options — never a grep over minified names.
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ await test("no web host module imports the runtime barrel", () => {
   const exempt = new Set(["mac-boot.js", "mac-env.js", "boot-extract.js", "boot-static.js", "bench-core.js", "serve-core.js"]);
   for (const f of readdirSync(join(ROOT, "browser")).filter((n) => n.endsWith(".js") && !exempt.has(n))) {
     const text = readFileSync(join(ROOT, "browser", f), "utf8");
-    assert.ok(!/from "\.\.\/runtime\/dist\/index\.js"/.test(text), `browser/${f} imports the runtime barrel — use ../runtime/dist/host-api.js`);
+    assert.ok(!/from "\.\.\/runtime\/dist\/index\.js"/.test(text), `browser/${f} imports the runtime's index — a page boots through the engine's own modules`);
   }
 });
 

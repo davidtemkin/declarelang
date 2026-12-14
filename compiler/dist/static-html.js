@@ -17,7 +17,7 @@
 // compile-node and compile-browser — the browser compiler does everything the
 // Node one can, as architecture and as principle.
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
-// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+// (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
 const { Image, Text, View } = Runtime;
 import { parse as parseMd } from "../../runtime/dist/md.js";
 import { parseHtml } from "../../runtime/dist/html.js";

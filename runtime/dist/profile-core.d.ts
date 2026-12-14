@@ -1,4 +1,4 @@
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import { type TraceNaming } from "./wake-trace-core.js";
 /** A rule as the profiler reads it (the object model's ProfRule, the engine's described rule). */
 export interface ProfRule {

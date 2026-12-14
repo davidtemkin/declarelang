@@ -24,7 +24,7 @@ import { programFromCompiled } from "../compiler/dist/program-build.js";
 import { stripPos } from "../compiler/dist/program-build.js";
 import { CAPABILITIES, neededCapabilities, standIn, subsetModule, isBuildTool, triggerSays } from "../compiler/dist/capabilities.js";
 import { BLOCK_LABELS, blockOf } from "./internal/runtime-blocks.mjs";
-import { REGISTRY_MANIFEST } from "../runtime/dist/registry.js";
+import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
 
 import { parseArgvFlags, FLAG_SPECS, FLAG_NAMES, flagWords } from "../compiler/dist/flags.js";
 import { highlight } from "../compiler/dist/highlight.js";
@@ -36,35 +36,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNTIME = resolve(HERE, "../runtime/dist"); // the run-path lives here
 const ENGINE = resolve(HERE, "../runtime/engine"); // render=gpu's engine and its faces, prebuilt
 const BROWSER = resolve(HERE, "../browser");      // the web host (boot-uniform, host-client) a SITE module carries
-const TABLES = ["TAGS", "LAYOUTS", "LAYOUT_BASES", "DATA", "ANIMATORS", "ANIMATOR_GROUPS", "SOURCES", "STATES"];
-
-/** Generate a SLIM registry.js — the name→class tables carrying ONLY the
- *  classes `usedNames` covers. Substituted for the full registry.js at
- *  bundle time (the esbuild plugin below), so every unused class —
- *  and the modules reachable only through it (the Markdown/HTML parsers, etc.) —
- *  is dropped by tree-shaking. The dev path keeps the full module untouched. */
-function slimRegistrySource(usedNames) {
-  const used = new Set(usedNames);
-  const entries = REGISTRY_MANIFEST.filter((e) => used.has(e.name));
-  const imports = new Map(); // module → Set(export) — deduped
-  for (const e of entries) {
-    if (!imports.has(e.module)) imports.set(e.module, new Set());
-    imports.get(e.module).add(e.export);
-  }
-  const importLines = [...imports].map(([mod, exps]) =>
-    `import { ${[...exps].join(", ")} } from ${JSON.stringify("./" + mod)};`).join("\n");
-  // Each entry is a getter: a class is read when it is looked up, after every
-  // module has evaluated. A literal would read it when this module evaluates,
-  // which an import cycle (the bridge's, through a class module) can put before
-  // the class's own module, leaving the entry undefined.
-  const table = (t) => {
-    const pairs = entries.filter((e) => e.table === t)
-      .map((e) => `get ${JSON.stringify(e.name)}() { return ${e.export}; }`);
-    return `export const ${t} = { ${pairs.join(", ")} };`;
-  };
-  // a message names a class by these names, never its minified one (declare-name.ts)
-  return `${importLines}\nimport { nameClassesFrom } from "./declare-name.js";\n${TABLES.map(table).join("\n")}\nnameClassesFrom(() => [${TABLES.join(", ")}]);\n`;
-}
 
 /** Minify every `{ }` body in a compiled program in place — comments and
  *  whitespace only (esbuild's minifyWhitespace; never minifySyntax, so the
@@ -495,14 +466,6 @@ export async function buildProduction(source, opts = {}) {
   // has its renderer, kernel and layer already, so it does not carry them
   const { flags: _spent, ...carried } = shipped;
   const programJson = JSON.stringify(opts.debug ? shipped : carried, opts.debug ? undefined : compactValue);
-  // services.js, NOT index.js. The entry needs the `{ }`-body service wiring
-  // (Focus/Keys/Themes/Inspect) and nothing else the barrel re-exports. esbuild
-  // can only drop a re-export when the module behind it is side-effect-free,
-  // and most of this runtime is not (top-level `defineAttributes`), so
-  // importing index.js pinned modules the program could never reach — it
-  // shipped `image.js` and `text-input.js` to apps that name neither, undoing
-  // slim-registry's correct exclusion through a second door. The dev path still
-  // imports index.js, which imports services.js, so nothing there changes.
   // THE BUILD IS A PAGE: the program in hand, booted on the engine with what a page needs — the
   // app-relative data and asset base, the location↔history mirror (Back, the URL), islands, the
   // page title. Nothing of the distro rides: no compiler unless the program ships it, no service
@@ -600,26 +563,7 @@ export async function buildProduction(source, opts = {}) {
       `};\n`;
   }
 
-  // Registry slimming (on by default; opts.slim === false keeps the full set):
-  // substitute the runtime's registry.js with a subset carrying only the
-  // classes this app can instantiate (built.usedClasses), so esbuild
-  // drops the rest. The used-set is sound — every construction path is a static
-  // reference (tags, class bases, `{ }`-body `new X()`, or the `use` list).
   const slim = opts.slim !== false;
-  const slimPlugin = {
-    name: "slim-registry",
-    setup(build) {
-      build.onLoad({ filter: /[/\\]registry\.js$/ }, () => ({
-        // `alsoUses`: classes the page must carry for programs it HOSTS —
-        // a site page's islands run in its runtime (prewarm.mjs unions them)
-        // (a page that compiles programs at run time keeps every class: what
-        // they construct is not known here)
-        contents: slimRegistrySource(ship.compiler ? REGISTRY_MANIFEST.map((e) => e.name) : [...new Set([...built.usedClasses, ...alsoUses])]),
-        loader: "js",
-        resolveDir: RUNTIME,
-      }));
-    },
-  };
 
   // ERROR PROSE → CODES (production only; --debug keeps the sentences). Every
   // `DeclareError` message a shipped app can throw is a string literal in its
@@ -632,10 +576,9 @@ export async function buildProduction(source, opts = {}) {
   // is a plain Error, never a DeclareError.) The catalog rides out on the
   // build result so a caller can publish it.
   // REGISTERED LAST (see the esbuild call): esbuild gives a file to the FIRST
-  // matching onLoad, so every slim-* stub must claim its module before this
-  // broad filter sees it — otherwise the strip hands esbuild the full module a
-  // stub was about to replace, and the bundle GROWS (measured: +14 KB when this
-  // ran ahead of slim-check).
+  // matching onLoad, so a capability's stand-in must claim its module before this
+  // broad filter sees it — otherwise the strip hands esbuild the full module the
+  // stand-in was about to replace, and the bundle grows.
   const errorCatalog = {};
   const errorCodePlugin = {
     name: "error-codes",
@@ -719,7 +662,7 @@ export async function buildProduction(source, opts = {}) {
       __DECLARE_RENDERER__: JSON.stringify(backend.cls),
     },
     write: false, legalComments: "none", metafile: true,
-    plugins: [...(slim ? [slimPlugin] : []), capabilityPlugin, ...(opts.debug || ship.inspector ? [] : [errorCodePlugin])],
+    plugins: [capabilityPlugin, ...(opts.debug || ship.inspector ? [] : [errorCodePlugin])],
   });
   // render=gpu: the program, its bodies and the runtime go to the WORKER (the entry a DOM
   // build's page carries, bound to the worker); the compositor draws with the engine; the page
@@ -1261,8 +1204,8 @@ async function writeBuildClosure({ outDir, srcDir, closure, assets, metafile, sh
   // moved a figure in stats.json, which IS in the closure.
   //
   // Taken from esbuild's own metafile rather than a hand-kept list, so it cannot
-  // drift from what was actually bundled — including the slim plugin's stubbing,
-  // which changes the input set per app.
+  // drift from what was actually bundled — including the capability stand-ins,
+  // which change the input set per app.
   for (const id of Object.keys(metafile?.inputs ?? {})) {
     if (id.startsWith("<")) continue;                       // the stdin entry, not a file
     const abs = resolve(process.cwd(), id);
@@ -1449,7 +1392,7 @@ async function cli(argv) {
       // Count only the RUNTIME classes (the registry names) — the used-set also
       // carries the app's own classes (always bundled, never in the registry), so
       // they don't belong in an "N of M runtime classes" figure.
-      const builtins = new Set(REGISTRY_MANIFEST.map((e) => e.name));
+      const builtins = new Set(REGISTRY_NAMES);
       const kept = [...out.usedClasses].filter((n) => builtins.has(n)).sort();
       console.log(`    registry: ${kept.length} of ${builtins.size} runtime classes kept — ${kept.join(", ")}`);
     } else console.log(`    registry: FULL (slimming off)`);

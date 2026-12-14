@@ -2,8 +2,8 @@
 //
 // Vertical slice: the three canonical view classes (View, Text, Image). Structure
 // is read losslessly from the runtime's own `ClassSchema` chain (runtime/dist)
-// so it CANNOT drift from the checker; defaults are read from the `defineAttributes`
-// specs in the runtime source via the TypeScript compiler API (docs/system-design/doc-system.md
+// so it CANNOT drift from the checker; defaults are read from the engine's `defineClass`
+// attribute tables in the runtime source via the TypeScript compiler API (docs/system-design/doc-system.md
 // §"Structure generation" — schema ⨝ decoration ⨝ tsc). Prose + the @api surface
 // come, for the slice, from keyed Markdown files under tools/internal/doc/prose/ (the
 // file-prose path doc-system.md blesses) — later swapped for captured `/* *​/`
@@ -33,7 +33,7 @@ import { builtIn } from "../../../runtime/dist/engine/describe.js";
 function canonize(src) {
   try { return formatSource(src); } catch { return src; }
 }
-import { TAGS, LAYOUTS, DATA, ANIMATORS, SOURCES, ANIMATOR_GROUPS, STATES } from "../../../runtime/dist/registry.js";
+import { REGISTRY_NAMES, ABSTRACT_NAMES } from "../../../runtime/dist/registry.js";
 import { LANGUAGE_API, LANGUAGE_STATICS } from "../../../compiler/dist/scaffold.js";
 import { compile } from "../../../compiler/dist/compile-node.js";
 import { compileProgram } from "../../../compiler/dist/declarec.js";
@@ -233,8 +233,8 @@ function renderType(t) {
 }
 
 // ── defaults + source lines, read from the runtime source with tsc ──
-// Walks every `defineAttributes(Ctor, { name: { def: <expr>, … }, … })` call in a
-// source file, yielding { ctor, attr → { default, line } }. The `def` initializer's
+// Walks every `defineClass("Name", Base, { attrs: { name: { def: <expr>, … }, … } })` call in a
+// source file, yielding { class, attr → { default, line } }. The `def` initializer's
 // verbatim source text is the rendered default (`0`, `null`, `0x000000`, `"normal"`).
 function readDecorations(files) {
   const byCtor = {};                                    // ctorName → { attr → {default, file, line} }
@@ -244,17 +244,14 @@ function readDecorations(files) {
     const src = readFileSync(abs, "utf8");
     const sf = ts.createSourceFile(abs, src, ts.ScriptTarget.Latest, true);
     const visit = (node) => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === "defineAttributes" &&
-        node.arguments.length >= 2 &&
-        ts.isIdentifier(node.arguments[0]) &&
-        ts.isObjectLiteralExpression(node.arguments[1])
-      ) {
+      // the engine's `defineClass("View", Node, { attrs: { x: { def: 0, … }, … } })`
+      const def = ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "defineClass" &&
+        node.arguments.length >= 3 && ts.isStringLiteral(node.arguments[0]) && ts.isObjectLiteralExpression(node.arguments[2])
+        ? node.arguments[2].properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(sf) === "attrs") : undefined;
+      if (def !== undefined && ts.isObjectLiteralExpression(def.initializer)) {
         const ctor = node.arguments[0].text;
         const table = (byCtor[ctor] ??= {});
-        for (const prop of node.arguments[1].properties) {
+        for (const prop of def.initializer.properties) {
           if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
           const attr = prop.name.getText(sf).replace(/^["']|["']$/g, "");
           const defProp = prop.initializer.properties.find(
@@ -273,70 +270,6 @@ function readDecorations(files) {
     visit(sf);
   }
   return byCtor;
-}
-
-// ── methods + signatures, read from the runtime source with tsc ──
-// Walks each `export class X { … }` and records its OWN public instance methods
-// AND public GETTERS: name, parameter names+types, and return type — the
-// authoritative signature, so it cannot drift from the code. A getter is a
-// read-only member (`childViews`, `loaded`, `contentWidth`) and reads as one,
-// not as a call; before 2026-07-28 they were skipped outright, so the model
-// advertised none of them. Skips the constructor, `private`/`protected`, and
-// `_`-prefixed internals. Inherited members are reached through the `extends`
-// edge (per-declaration model), exactly like attributes.
-/** The `$` methods the prose documents (`## $data()`): every other `$` name is
- *  machinery a program cannot write, and stays out of the reference. */
-let dollarDocumented = null;
-function DOCUMENTED_DOLLAR() {
-  if (dollarDocumented !== null) return dollarDocumented;
-  dollarDocumented = new Set();
-  const dir = path.join(ROOT, "tools/internal/doc/prose");
-  for (const f of readdirSync(dir)) {
-    if (!f.endsWith(".md")) continue;
-    for (const m of readFileSync(path.join(dir, f), "utf8").matchAll(/^## (\$\w+)\(\)/gm)) dollarDocumented.add(m[1]);
-  }
-  return dollarDocumented;
-}
-
-function readMethods(files) {
-  const byClass = {};                                   // className → { method → { signature, params, returns, file, line } }
-  for (const rel of files) {
-    const abs = path.join(ROOT, rel);
-    if (!existsSync(abs)) continue;
-    const sf = ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true);
-    const visit = (node) => {
-      if (ts.isClassDeclaration(node) && node.name) {
-        const table = (byClass[node.name.text] ??= {});
-        for (const m of node.members) {
-          const isGetter = ts.isGetAccessor(m);
-          if ((!ts.isMethodDeclaration(m) && !isGetter) || !m.name || !ts.isIdentifier(m.name)) continue;
-          const mods = (ts.canHaveModifiers(m) ? ts.getModifiers(m) : undefined) ?? [];
-          if (mods.some((x) => x.kind === ts.SyntaxKind.PrivateKeyword || x.kind === ts.SyntaxKind.ProtectedKeyword)) continue;
-          const name = m.name.text;
-          if (name.startsWith("_")) continue;
-          // a `$` method is internal unless the reference documents it ($data,
-          // $setData, $cell — the data access the library and apps use)
-          if (name.startsWith("$") && !DOCUMENTED_DOLLAR().has(name)) continue;
-          if (table[name] !== undefined) continue;      // first declaration wins (a get/set pair)
-          const returns = m.type ? m.type.getText(sf) : "void";
-          if (isGetter) {
-            // a read-only member: no parens, and the reference reads it as one
-            table[name] = { signature: `${name}: ${returns}`, params: [], returns, getter: true,
-              file: rel, line: sf.getLineAndCharacterOfPosition(m.getStart(sf)).line + 1 };
-            continue;
-          }
-          const params = m.parameters
-            .filter((p) => ts.isIdentifier(p.name))
-            .map((p) => ({ name: p.name.text, type: p.type ? p.type.getText(sf) : null, optional: !!p.questionToken }));
-          const sig = `${name}(${params.map((p) => p.name + (p.optional ? "?" : "") + (p.type ? ": " + p.type : "")).join(", ")}): ${returns}`;
-          table[name] = { signature: sig, params, returns, file: rel, line: sf.getLineAndCharacterOfPosition(m.getStart(sf)).line + 1 };
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-  }
-  return byClass;
 }
 
 // ── prose + @api surface, from tools/internal/doc/prose/<Class>.md ──
@@ -370,7 +303,7 @@ function readProse(cls) {
 // exactly how 13 documented events came to render blank. Reported by
 // `--check`, so it fails the ops gate instead of going unnoticed.
 const unboundProse = [];
-function auditProse(cls, prose, schema, clsMethods) {
+function auditProse(cls, prose, schema) {
   const attrs = new Set(Object.keys(schema?.attrs ?? {}));
   const events = new Set(schema?.events ?? []);
   const handlers = new Set([...events].map((e) => "on" + e[0].toUpperCase() + e.slice(1)));
@@ -378,12 +311,10 @@ function auditProse(cls, prose, schema, clsMethods) {
     if (attrs.has(head) || handlers.has(head) || events.has(head)) continue;
     unboundProse.push(`${prose.file}: '## ${head}' binds to no attribute or event of ${cls}`);
   }
-  // A method reaches the reference from EITHER source — tsc's public surface, or
-  // the check block (CALLABLE, below): a `protected` runtime member and a service
-  // static are both real, documented API that `clsMethods` alone cannot see.
+  // A method reaches the reference from the check block's surface (CALLABLE, below).
   const callable = CALLABLE[cls] ?? new Map();
   for (const head of Object.keys(prose.methods)) {
-    if (clsMethods?.[head] === undefined && !callable.has(head)) {
+    if (!callable.has(head)) {
       unboundProse.push(`${prose.file}: '## ${head}()' binds to no method of ${cls}`);
     }
   }
@@ -394,21 +325,12 @@ const nodes = {};
 const roots = [];
 const subclassIndex = {};                               // base name → [subclass names]
 
-const DECOR = readDecorations(["runtime/src/view.ts", "runtime/src/text.ts", "runtime/src/image.ts", "runtime/src/video.ts"]);
+const DECOR = readDecorations(["runtime/src/classes/view.ts", "runtime/src/classes/app.ts", "runtime/src/classes/text.ts", "runtime/src/classes/image.ts", "runtime/src/classes/media.ts"]);
 
-// method signatures — read from every runtime file that declares a documented class.
-const METHODS = readMethods([
-  "runtime/src/view.ts", "runtime/src/text.ts", "runtime/src/image.ts", "runtime/src/video.ts",
-  "runtime/src/rich-text.ts", "runtime/src/markdown.ts", "runtime/src/html-text.ts", "runtime/src/text-input.ts", "runtime/src/layout.ts",
-  "runtime/src/data.ts", "runtime/src/animator.ts", "runtime/src/spring.ts",
-  "runtime/src/state.ts", "runtime/src/node.ts", "runtime/src/editor.ts",
-  "runtime/src/streams.ts", "runtime/src/media.ts", "runtime/src/audio.ts",
-]);
 // A class is ABSTRACT when no registry can instantiate it by name: Layout,
 // TweenLayout and RichText are bases you extend, never tags you write.
 // Derived from the registries rather than a hand list, so it cannot drift.
-const INSTANTIABLE = new Set([TAGS, LAYOUTS, DATA, ANIMATORS, SOURCES, ANIMATOR_GROUPS, STATES]
-  .flatMap((r) => Object.keys(r)));
+const INSTANTIABLE = new Set(REGISTRY_NAMES.filter((n) => !ABSTRACT_NAMES.includes(n)));
 
 // ── THE CALLABLE SURFACE — what a `{ }` body may actually call ───────────────
 // `LANGUAGE_API` and `LANGUAGE_STATICS` (compiler/src/scaffold.ts) are the
@@ -421,14 +343,8 @@ const INSTANTIABLE = new Set([TAGS, LAYOUTS, DATA, ANIMATORS, SOURCES, ANIMATOR_
 // is written against — and none of them appeared in the reference at all. Fully
 // supported, fully typechecked, undiscoverable.
 //
-// Two gaps to close, and they have different causes:
-//   1. METHODS is read from tsc's PUBLIC surface, so a member the runtime marks
-//      `protected` (Layout.laid, TweenLayout.laid) is absent even though the
-//      scaffold declares it public for check blocks — a subclass's `place()`
-//      cannot be written without it.
-//   2. A service STATIC (`Focus.focus`, `Keyboard.isDown`) is not an instance method
-//      of anything, so it is in no class's METHODS at all. `Focus` and `Keyboard`
-//      published their events and nothing else.
+// They are the reference's whole method surface, instance and static (`Focus.focus`,
+// `Keyboard.isDown`), with the few a program declares rather than calls (DECLARED, below).
 // So membership here MAKES a method @api — prose describes a member, it should
 // not decide whether the member exists. `test/docs.test.mjs` then requires prose
 // for every one, so nothing surfaces blank.
@@ -437,6 +353,13 @@ const sigName = (line) => {
   return m ? m[1] : null;
 };
 const CALLABLE = {};                                    // class → Map(name → { signature, static })
+// …and the methods a program DECLARES rather than calls: the runtime calls them, and an override
+// hands back to the base body with `super`. A layout is its place(); View's onKeyDown is the key walk.
+const DECLARED = { Layout: ["place(): Box[] | Arrangement"], View: ["onKeyDown(e: KeyEvent): void"] };
+for (const [cls, sigs] of Object.entries(DECLARED)) {
+  CALLABLE[cls] ??= new Map();
+  for (const sig of sigs) CALLABLE[cls].set(sigName(sig), { signature: sig, isStatic: false });
+}
 for (const [cls, lines] of Object.entries(LANGUAGE_API)) {
   CALLABLE[cls] ??= new Map();
   for (const line of lines) {
@@ -472,7 +395,6 @@ for (const [cls, lines] of Object.entries(LANGUAGE_STATICS)) {
 // answers. The DrawContext interface itself is on the Types page.
 (CALLABLE.View ??= new Map()).set("draw", { signature: "draw(d: DrawContext): void", isStatic: false });
 
-const RUNTIME_NAME = {};                                // doc id → runtime class name (no mismatches since the DOMIsland rename)
 
 // USAGE examples — the class page's Usage section. A class has one per file
 // `apps/docs/demos/<Class>.declare` or `<Class>.<slug>.declare` (sorted: the bare
@@ -510,8 +432,7 @@ for (const name of TARGETS) {
   const prose = readProse(name);
   PROSE[name] = prose;
   const decor = DECOR[name] ?? {};
-  const clsMethods = METHODS[RUNTIME_NAME[name] ?? name] ?? {};
-  auditProse(name, prose, schema, clsMethods);
+  auditProse(name, prose, schema);
   const clsId = name;
 
   // members: OWN attributes + OWN methods + OWN events (inherited ones are reachable
@@ -528,7 +449,9 @@ for (const name of TARGETS) {
     // the sentence-opener is dropped here rather than said twice.
     const raw = prose.members[attr] ?? null;
     const doc = raw === null ? null : raw.replace(/^\*\*Read-only\.?\*\*\s*[—–-]?\s*/, "");
-    const d = decor[attr];
+    // (a class that redeclares an attribute its base defines — App's scrollY — keeps the base's default)
+    let d = decor[attr];
+    for (let b = schema.base; d === undefined && b; b = b.base) d = DECOR[b.name]?.[attr];
     // PUBLIC unless the SCHEMA says otherwise (schema.ts `internal`). This used
     // to be `api: doc !== null` — public meant "somebody wrote prose" — so an
     // attribute nobody documented was silently reclassified internal and dropped
@@ -558,7 +481,6 @@ for (const name of TARGETS) {
   // see (a `protected` runtime member the scaffold declares public — Layout.laid).
   const callable = CALLABLE[clsId] ?? new Map();
   for (const [cname, c] of callable) {
-    if (clsMethods[cname]) continue;                     // tsc already has it; the loop below wins
     const doc = prose.methods[cname] ?? null;
     const id = `${clsId}.method.${cname}`;
     nodes[id] = {
@@ -574,25 +496,7 @@ for (const name of TARGETS) {
     methods.push(id);
   }
 
-  for (const [mname, m] of Object.entries(clsMethods)) {
-    const doc = prose.methods[mname] ?? null;
-    const id = `${clsId}.method.${mname}`;
-    nodes[id] = {
-      id, name: mname, kind: "method",
-      doc, docSegs: await segmentize(doc, id),
-      // Prose describes a member; it does not decide whether the member exists.
-      // Membership in the check block does — everything else stays structural-only.
-      api: doc !== null || callable.has(mname),
-      source: { file: m.file, line: m.line },
-      parent: clsId, seeAlso: [],
-      signature: m.signature,
-      returns: m.returns,
-      // a GETTER is a read-only member, not a call — carried so the reference
-      // renders it as `childViews: readonly View[]`, without parens
-      ...(m.getter === true ? { getter: true, readOnly: true } : {}),
-    };
-    methods.push(id);
-  }
+
 
   for (const ev of schema.events ?? []) {
     const id = `${clsId}.event.${ev}`;

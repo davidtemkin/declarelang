@@ -4,8 +4,8 @@
 // seen in. The object model's bridge (inspect.ts) and the engine's (engine/bridge.ts) both use it;
 // neither's internals are reached from here.
 
-import type { Node } from "./node.js";
-import type { View } from "./view.js";
+import type { Node } from "./view-types.js";
+import type { View } from "./view-types.js";
 import { isView as isViewFact, isNode as isNodeFact } from "./view-facts.js";
 import { findPath, pathOf } from "./node-path.js";
 import { semanticTree } from "./semantics.js";

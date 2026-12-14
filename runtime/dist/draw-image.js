@@ -43,7 +43,7 @@ export function drawImageHandles(list) {
  *  an image that has not loaded (the read of `loaded` is the dependency that
  *  re-runs the body when it does). */
 export function drawImageOp(image, a) {
-    if (!image.loaded || image.bitmap === null || typeof image.bitmap !== "object")
+    if (!image.loaded || image.$bitmap === null || typeof image.$bitmap !== "object")
         return null;
     const nw = image.naturalWidth, nh = image.naturalHeight;
     let sx = 0, sy = 0, sw = nw, sh = nh, dx, dy, dw, dh;
@@ -59,8 +59,8 @@ export function drawImageOp(image, a) {
         dw = nw;
         dh = nh;
     }
-    const h = imageHandleOf(image.bitmap);
-    imageStore.set(h, image.bitmap);
+    const h = imageHandleOf(image.$bitmap);
+    imageStore.set(h, image.$bitmap);
     return { op: "drawImage", h, sx, sy, sw, sh, dx, dy, dw, dh };
 }
 //# sourceMappingURL=draw-image.js.map

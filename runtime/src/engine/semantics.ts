@@ -19,7 +19,7 @@ import { value } from "./values.js";
 import { objectOf, handleOf } from "./objects.js";
 import { untracked } from "../reactive.js";
 import type { Template } from "./template.js";
-import type { View } from "../view.js";
+import type { View } from "../view-types.js";
 import { provideSemanticsMarked } from "../classes/view.js";
 
 const MARKS = ["accessibilityRole", "accessibilityLabel", "accessibilityHidden", "link", "scrolls"] as const;

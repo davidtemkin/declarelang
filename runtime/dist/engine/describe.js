@@ -39,6 +39,8 @@ export function defineClass(name, base, def) {
 }
 /** The built-in class of that name, if there is one. */
 export function builtIn(name) { return BUILT_IN.get(name); }
+/** Every built-in class's name (engine/all-classes.ts defines them). */
+export function builtInNames() { return [...BUILT_IN.keys()]; }
 /** A Declare class's description: its base's, plus its declared attributes and methods. */
 export function describeDeclared(name, base, def) {
     return derive(name, base, def, true);

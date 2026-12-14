@@ -34,6 +34,7 @@ import { type BoxState } from "./boxpaint.js";
 import { effectiveFamily, fontMetrics, fontString, cssWeight, transformText, type TextStyle } from "./measure.js";
 import { renderClamped, type ClampRule } from "./text-clamp.js";
 import { profileHook } from "./reactive.js";
+import { pageCanPan } from "./pointer-dispatch.js";
 import { replay, rasterEntryCap, rasterPad, RASTER_MAX_DIM, RASTER_MAX_AREA, type DisplayList } from "./draw.js";
 import { onDprChange } from "./dpr.js";
 import { routeInput, fingerHeldByDrag, passesWheel } from "./input.js";
@@ -217,6 +218,56 @@ function ruleNoScrollbar(doc: Document): void {
   const style = doc.createElement("style");
   style.textContent = "[data-declare-nobar]{scrollbar-width:none}[data-declare-nobar]::-webkit-scrollbar{display:none}";
   doc.head.appendChild(style);
+}
+/** Can this device touch? `touch-action` speaks only to touch (and a pen's pans), and a browser
+ *  pays for every element that carries one even where nothing can touch: desktop Safari rebuilds
+ *  its map of where input may land over the whole layer at each repaint (a page of 24,000 elements
+ *  and 1,200 claims: 99 ms a frame, 31 without them). So a device that cannot touch is given none —
+ *  every gesture claim, a pane's and the root's default included. Asked once, at the first write. */
+let CAN_TOUCH: boolean | undefined;
+export function touchCapable(): boolean {
+  return CAN_TOUCH ??= typeof navigator === "undefined" || (navigator.maxTouchPoints ?? 0) > 0
+    || (typeof matchMedia === "function" && matchMedia("(any-pointer: coarse)").matches);
+}
+/** Write `el`'s touch-action — on a device that can touch (touchCapable). */
+function setTouchAction(el: HTMLElement, v: string): void { if (touchCapable()) el.style.touchAction = v; }
+/** A view's own gesture claim follows the screen. A browser pays for each element that carries a
+ *  touch-action whenever anything near it repaints (WebKit rebuilds its map of where input lands
+ *  over the layer: on an iPhone, a page of 1,200 claimed controls took 70 ms a frame, 33 without
+ *  them), and a finger lands only on what is on screen. So a claim is carried by an element within
+ *  a screen's height of the viewport, and dropped beyond that — written at once when it is made,
+ *  and let go only once the browser reports it far away; one that leaves the page is written
+ *  back, so whatever is uncertain carries its claim. (A claim inside a scrolled pane comes back as
+ *  the pane brings it in: the browser sees no further than a pane's clip.) */
+const CLAIM = new Map<HTMLElement, string>();
+let NEAR: IntersectionObserver | null | undefined;
+function nearWatch(): IntersectionObserver | null {
+  if (NEAR !== undefined) return NEAR;
+  NEAR = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const el = e.target as HTMLElement, v = CLAIM.get(el);
+      if (v === undefined) continue;
+      if (el.dataset.declareScroll !== undefined) { NEAR!.unobserve(el); CLAIM.delete(el); continue; }   // (a pane writes its own)
+      if (!el.isConnected) { NEAR!.unobserve(el); CLAIM.delete(el); el.style.touchAction = v; continue; }
+      const want = e.isIntersecting ? v : "";
+      if (el.style.touchAction !== want) el.style.touchAction = want;
+    }
+  }, { rootMargin: "100% 0px 100% 0px" });
+  return NEAR;
+}
+/** Write `el`'s own gesture claim (claimedTouchAction): carried while it is near the screen. */
+function setClaim(el: HTMLElement, v: string): void {
+  if (!touchCapable()) return;
+  const had = CLAIM.get(el);
+  if (v === "" || v === "auto") {
+    if (had !== undefined) { CLAIM.delete(el); NEAR?.unobserve(el); }
+    el.style.touchAction = v; return;
+  }
+  const watch = nearWatch();
+  if (watch === null) { el.style.touchAction = v; return; }
+  CLAIM.set(el, v);
+  if (had === undefined) { el.style.touchAction = v; watch.observe(el); }
+  else if (el.style.touchAction === had) el.style.touchAction = v;   // (near: the new claim now; far: when it comes back)
 }
 /** A scroll pane's touch-action: both axes delegated (`manipulation`, the cross
  *  axis to the enclosing regime) — unless it is a drag owner or sits inside one,
@@ -481,7 +532,17 @@ let domDrawings = 0;   // surfaces holding a drawing's backing store now
 // what this renderer's drawings hold (RuntimeMetrics' graphics): bytes are the
 // backing stores' sizes; promoted layers are the views moving on a layer of their
 // own. Registered when a DomBackend is made, so the renderer in use answers.
-const domGraphics = () => ({ renderer: "dom" as const, drawings: { count: domDrawings, bytes: domRasterBytes }, layers: PROMOTED.size, rasterCache: null });
+/** The DOM renderer's own drawings (engine/dom-renderer.ts), when it is in use: its image cache of
+ *  small drawings, and the drawings it holds (each a canvas of its own or a cached image; `bytes`, the
+ *  canvases' backing stores — the images' are the cache's). */
+type LookStats = { entries: number; bytes: number; budgetScale: number; shrinks: number; paints: number; rasterized: number };
+type RendererDrawings = { cache: LookStats; drawings: number; canvasBytes: number };
+let lookStats: (() => RendererDrawings) | null = null;
+export function provideLookStats(f: () => RendererDrawings): void { lookStats = f; }
+const domGraphics = () => {
+  const r = lookStats?.() ?? null;
+  return { renderer: "dom" as const, drawings: { count: domDrawings + (r?.drawings ?? 0), bytes: domRasterBytes + (r?.canvasBytes ?? 0) }, layers: PROMOTED.size, rasterCache: r?.cache ?? null };
+};
 (globalThis as { __declareDomRasterStats?: () => { bytes: number; clamped: number } }).__declareDomRasterStats =
   () => ({ bytes: domRasterBytes, clamped: domRasterClamped });
 
@@ -762,10 +823,24 @@ export class DomBackend implements RenderBackend {
         let drag: import("./input.js").HitTarget["drag"];
         // the scroll axes (with range) from the pressed view up to its drag owner
         const kept = { x: false, y: false };
+        // where a finger could pan from here (input.ts HitTarget.pans): a scroller
+        // up the chain along an axis no drag owner below it claims, or the page
+        const pans = { x: false, y: false };
+        let openX = true, openY = true;
         for (let pe: HTMLElement | null = el; pe !== null; pe = pe === rootEl ? null : pe.parentElement) {
           if (drag === undefined && pe.hasAttribute("data-declare-scroll")) {
             if (pe.scrollHeight > pe.clientHeight + 1 && getComputedStyle(pe).overflowY !== "hidden") kept.y = true;
             if (pe.scrollWidth > pe.clientWidth + 1 && getComputedStyle(pe).overflowX !== "hidden") kept.x = true;
+          }
+          if (pe.hasAttribute("data-declare-scroll")) {
+            if (openY && pe.scrollHeight > pe.clientHeight + 1 && getComputedStyle(pe).overflowY !== "hidden") pans.y = true;
+            if (openX && pe.scrollWidth > pe.clientWidth + 1 && getComputedStyle(pe).overflowX !== "hidden") pans.x = true;
+          }
+          const pw = WANTS.get(pe);
+          if (pw?.wantsDrag === true && SINKS.has(pe)) {
+            const ax = pw.claimAxis ?? "both";
+            if (ax !== "y") openX = false;
+            if (ax !== "x") openY = false;
           }
           const w = WANTS.get(pe), ps = SINKS.get(pe);
           if (w === undefined || ps === undefined) continue;
@@ -774,10 +849,11 @@ export class DomBackend implements RenderBackend {
           if (context === undefined && w.wantsContext === true) context = { key: pe, sink: ps };
           if (move === undefined && w.wantsMove === true) move = { key: pe, sink: ps };
           if (drag === undefined && w.wantsDrag === true) drag = { key: pe, sink: ps, axis: w.claimAxis ?? "both", fromHold: w.wantsHold === true };
-          if (pinch !== undefined && hold !== undefined && context !== undefined && drag !== undefined && move !== undefined) break;
         }
+        if (openY && pageCanPan("y") === true) pans.y = true;
+        if (openX && pageCanPan("x") === true) pans.x = true;
         const p = localPoint(el, e.clientX, e.clientY);
-        return { key: el, sink: SINKS.get(el)!, ...WANTS.get(el), pinch, hold, context, drag, move, kept, x: p.x, y: p.y };
+        return { key: el, sink: SINKS.get(el)!, ...WANTS.get(el), pinch, hold, context, drag, move, kept, pans, x: p.x, y: p.y };
       },
       (e) => localPoint(rootEl, e.clientX, e.clientY),
       undefined,
@@ -1724,6 +1800,10 @@ export class DomSurface implements Surface {
       return;
     }
     if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); if (glide) el.scrollTo({ top: t, behavior }); else el.scrollTop = t; }
+    // A box not in the page yet, or not laid out, takes no offset at all: a pane a deep link opens
+    // is written as the program is built and joins the page after. It is put back on the next
+    // frames, before they paint, as soon as it can take it.
+    if (!glide && el.clientHeight === 0) { this.laterY(); return; }
     // The box clamps a request past either end, and the model learns the
     // offset it really took from the scroll event — which a request the box
     // was already clamped to never sends, and which not every engine delivers
@@ -1742,6 +1822,18 @@ export class DomSurface implements Surface {
         if (el.clientHeight > 0 && Math.abs(el.scrollTop - w) > 0.5) this.scrollReport?.(el.scrollTop);
       });
     }
+  }
+  /** The wanted offset put back once the box can take it (a few frames at most: a box hidden for
+   *  longer takes it when it is shown, reassertScroll). */
+  private laterY(tries = 30): void {
+    requestAnimationFrame(() => {
+      const el = this.element, w = SCROLL_WANT.get(el);
+      if (w === undefined || w.y === undefined) return;
+      if (!el.isConnected || el.clientHeight === 0) { if (tries > 1) this.laterY(tries - 1); return; }
+      const t = wantY(el, w.y);
+      if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); el.scrollTop = t; }
+      if (w.y !== Infinity && Math.abs(el.scrollTop - w.y) > 0.5) this.scrollReport?.(el.scrollTop);
+    });
   }
   reassertScroll(): void {
     if (!SCROLL_WANT_ANY) return;
@@ -1952,7 +2044,8 @@ export class DomSurface implements Surface {
       ob.overscrollBehavior = "";       // clear any shorthand from a previous axis pair
       ob.overscrollBehaviorX = this.scrollXOn ? "contain" : "auto";
       ob.overscrollBehaviorY = this.scrollYOn ? "contain" : "auto";
-      el.style.touchAction = paneTouchAction(el); this.touchActionWritten = null;
+      if (CLAIM.delete(el)) NEAR?.unobserve(el);
+      setTouchAction(el, paneTouchAction(el)); this.touchActionWritten = null;
       // A scroll container accepts pointer/wheel events (its children stay
       // inert, so clicks still resolve to the sink under the pointer). Native
       // wheel then drives the box directly: abs children DO register
@@ -2195,7 +2288,7 @@ export class DomSurface implements Surface {
       // attachRoot's own (stamped there): the element is not yet in the host
       // when the attach-time refresh runs, so ancestry can't answer here.
       if (this.embeddedRoot) {
-        el.style.touchAction = "manipulation"; this.touchActionWritten = "manipulation";
+        setTouchAction(el, "manipulation"); this.touchActionWritten = "manipulation";
         return;
       }
       // pan stays with the user exactly when the page has somewhere to go:
@@ -2206,7 +2299,7 @@ export class DomSurface implements Surface {
       const vp = viewportOf(el.ownerDocument);
       ta = effW > vp.w + 1 || effH > vp.h + 1 ? "manipulation" : "pinch-zoom";
     }
-    if (ta !== this.touchActionWritten) { el.style.touchAction = ta; this.touchActionWritten = ta; }
+    if (ta !== this.touchActionWritten) { if (this.isRoot) setTouchAction(el, ta); else setClaim(el, ta); this.touchActionWritten = ta; }
   }
   /** The touch-action refreshTouchAction last wrote (an element starts with none);
    *  null once a pane's own value replaced it, so the next refresh writes. */
@@ -2302,6 +2395,7 @@ export class DomSurface implements Surface {
   }
   applyEditableText(text: string): void { this.editBox?.text(text); }
   setSelection(start: number, end: number): void { this.editBox?.select(start, end); }
+  textOffsetAt(x: number, y: number): number { return this.editBox?.offsetAt(x, y) ?? -1; }
   activateEditable(active: boolean): void { this.editBox?.activate(active); }
 
   /** The text as written, and whether this run is capitalized by us (below). */
@@ -2932,8 +3026,8 @@ function claimInput(el: HTMLElement, sink: InputSink | null, wants: InputWants |
     if (gate) el.dataset.declareDrag = "1";
     else delete el.dataset.declareDrag;
     if (gate !== wasDrag) {
-      if (el.dataset.declareScroll !== undefined) { el.style.touchAction = paneTouchAction(el); paneReplaced = true; }
-      el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((p) => { p.style.touchAction = paneTouchAction(p); });
+      if (el.dataset.declareScroll !== undefined) { setTouchAction(el, paneTouchAction(el)); paneReplaced = true; }
+      el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((p) => { setTouchAction(p, paneTouchAction(p)); });
     }
     // A drag view owns the press's MEANING on itself — immediately, or at the
     // hold. The platform's long-press defaults over text (iOS selection + the
@@ -3053,7 +3147,7 @@ export const bare = {
   /** its input given at once, with the claims its handlers make of the platform */
   claim(el: HTMLElement, sink: InputSink | null, wants?: InputWants): void {
     LAZY.delete(el);
-    claimInput(el, sink, wants, () => { if (el.dataset.declareScroll === undefined) el.style.touchAction = claimedTouchAction(WANTS.get(el)); });
+    claimInput(el, sink, wants, () => { if (el.dataset.declareScroll === undefined) setClaim(el, claimedTouchAction(WANTS.get(el))); });
   },
   /** its input, now (it was a bare element's, and is a surface's) */
   resolve(el: HTMLElement): { sink: InputSink; wants: InputWants } | null {

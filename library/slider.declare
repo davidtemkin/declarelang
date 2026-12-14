@@ -68,18 +68,30 @@ track shortened either side of it rather than drawn through. One theme token
 True for the Fluent rendition: a round grabber with an accent dot inside that grows
 under hover and press. The other value of the same token.
 
+## claim
+`x`: a finger drags along the track, while a vertical drag that starts on the slider still
+scrolls the page.
+
 ## onPointerDown
-Jumps the value to the pressed position, claims focus, and latches the drag.
+Claims focus. A press is pointing, so it clears the keyboard's focus ring.
 An override calls `super.onPointerDown(e)`.
+
+## onDragStart
+Jumps the value to the pressed position and starts the edit, once the press slides along the
+track. A finger that starts a scroll on the slider leaves its value alone.
+An override calls `super.onDragStart(e)`.
+
+## onClick
+A press that never moved (a click, a finger's tap) sets the value where it landed.
 
 ## onDrag
 Tracks the drag by the pointer's travel since the press, so the handle keeps up with a
 pointer that has left the control.
 An override calls `super.onDrag(e)`.
 
-## onPointerUp
-Ends the drag.
-An override calls `super.onPointerUp()`: it is what ends the drag.
+## onDragEnd
+Ends the edit; a drag taken back (Escape) puts the value back.
+An override calls `super.onDragEnd(e)`: it is what ends the edit.
 
 ## onKeyDown
 Home and End go to `min` and `max`; Page Up and Page Down move a tenth of the range, never
@@ -118,6 +130,9 @@ Follows `value`: what `required` and `validate` judge (see `ValueControl`).
 include [ "valuecontrol.declare" ]
 
 class Slider extends ValueControl [
+    // a finger drags along the track; a vertical drag that starts on it still scrolls the page
+
+    claim = x,
 
     // what a screen reader is told: a slider, its value and range in the
     // slider's own units, named by whatever the use site names it
@@ -161,15 +176,31 @@ class Slider extends ValueControl [
 
     onPointerDown(e: PointerEvent) {
         if (disabled) return
-        dragging = true
         focusVisible = false                     // a press clears the :focus-visible channel (Control's rule)
         Focus.focus(this)                        // a click claims focus (Control's rule — this override must keep it)
+        },
+
+    // The value moves with the drag, not the press: a finger landing on the slider may be starting a
+    // scroll, and the drag is what says it is the slider's (a mouse's press starts it at once)
+
+    onDragStart(e: PointerEvent) {
+        if (disabled) return
+        dragging = true
         _v0 = quant(min + (max - min) * ((e.x - 9) / (width - 18)))
         beginEdit()
         edit(_v0)
         },
-    onPointerUp()   { if (dragging) { dragging = false; endEdit() } },
     onDrag(e: PointerEvent) { if (dragging) edit(quant(_v0 + e.deltaX / (width - 18) * (max - min))) },
+
+    // a press that never moved — a click, a finger's tap — sets the value where it landed
+
+    onClick(e: PointerEvent) {
+        if (disabled) return
+        beginEdit()
+        edit(quant(min + (max - min) * ((e.x - 9) / (width - 18))))
+        endEdit()
+        },
+    onDragEnd(e: DragEndEvent) { if (dragging) { dragging = false; if (e.canceled) cancelEdit(); else endEdit() } },
     accessibilityIncrement() { if (!disabled) edit(quant(shown + step)) },
     accessibilityDecrement() { if (!disabled) edit(quant(shown - step)) },
 

@@ -52,7 +52,7 @@
 //
 //   WINDOW[h]   a windowed list's window (one replicated slot per list windows)
 
-import { tmplOf, parentOf, kids, alive, onForget, type Handle } from "./store.js";
+import { tmplOf, parentOf, kids, alive, onForget, provideWindowRows, type Handle } from "./store.js";
 import { read, write, value } from "./values.js";
 import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
 import { build, discard, membersOf, fireInitTree, retireTree } from "./build.js";
@@ -789,6 +789,7 @@ function inViewOf(h: Handle): [number, number] | undefined {
   return [w.inViewFrom, last];
 }
 provideWindowFacts({ active: activeOf, inView: inViewOf });
+provideWindowRows((h) => { const w = WINDOW[h]; return w !== undefined && w.active ? w.rows.size : -1; });
 
 /** The inspector's diagnostic (materialization.md §3.6). */
 export interface MaterializationDiag { windowed: boolean; logical: number; materialized: number; retained: number; unit: number; extent: "measured" | "predicted" | null; fallback: string | null; identity: "identityKey" | "id" | "object" }

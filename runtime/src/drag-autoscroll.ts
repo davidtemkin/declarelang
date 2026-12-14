@@ -22,7 +22,7 @@
 // The scroll is the program's motion, not the user's scroll: `userScrolling` stays
 // false, and the anchor never holds the dragged view still (scroll-anchor.ts).
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView } from "./view-facts.js";
 
 const BAND = 48;          // px from a scroller's edge where scrolling begins

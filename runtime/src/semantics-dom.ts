@@ -17,7 +17,7 @@
 //   - a press a screen reader makes (a click with no pointer behind it) runs
 //     the view's press(), the path the pointer and the keyboard share.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView, provideAnnotator, nodeLabel, onDiscard, readRowIndex, elementOfView, focusElementOfView, writeSemantics } from "./view-facts.js";
 import { Focus, bareScroller } from "./focus.js";
 import { Constraint, untracked, afterSettle } from "./reactive.js";

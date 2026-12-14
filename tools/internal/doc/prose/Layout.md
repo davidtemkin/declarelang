@@ -199,12 +199,3 @@ them (`width = { this.contentWidth + 16 }`). There `viewExtent` answers 0 and th
 stands. A view given its size — a literal, a percent, a `{ }` that reads no laid child,
 another layout's allocation — answers false, even while that size is 0: a column 100% of a
 window not yet measured, or a drawer closed to nothing, still has a band, and it is 0.
-
-## attachTo()
-Attaches this strategy to a view. Setting a `layout:` member does it for you; a strategy
-swapped in at runtime is attached by the attribute assignment, not by hand.
-
-## rearm()
-Requests a fresh arrangement pass. The layout re-runs on its own when anything `place()`
-read changes — call this only when a strategy depends on something outside the reactive
-graph.

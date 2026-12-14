@@ -22,6 +22,7 @@
 // size is told 0 by `viewExtent` (the band rule), as on the object model.
 import { DeclareError, layoutConflictMessage, givenWidthMessage } from "../errors.js";
 import { kernel, afterSettle } from "../reactive.js";
+import { holdRule, releaseRule } from "./holds.js";
 import { tmplOf, alive, onForget, paintsElsewhere } from "./store.js";
 import { value, write } from "./values.js";
 import { addInternalRule, ruleComputing, ruleYields, rulePercent, runningRule, ruleInfo } from "./rules.js";
@@ -236,7 +237,7 @@ export function takeSlot(c, slot, how = "sized") {
         // (a measure installed after the take — a class's, as the instance is made — gives way too)
         const late = ruleComputing(c, slot);
         if (late >= 0 && ruleYields(late) && !held.includes(late)) {
-            kernel().suspend(late);
+            holdRule(late);
             if (rulePercent(late))
                 kernel().setPercent(late, false);
             held.push(late);
@@ -256,7 +257,7 @@ export function takeSlot(c, slot, how = "sized") {
     }
     // (a place or size it took from the parent's is the layout's now: it counts in the parent's content)
     for (const id of waiting) {
-        kernel().suspend(id);
+        holdRule(id);
         if (rulePercent(id))
             kernel().setPercent(id, false);
     }
@@ -288,8 +289,7 @@ export function releaseSlot(c, slot) {
     for (const id of waiting) {
         if (rulePercent(id))
             kernel().setPercent(id, true);
-        kernel().resume(id);
-        kernel().run(id);
+        releaseRule(id, true);
     }
     // a size from children never bound (taken before its rule was): bound now
     const bound = (slot === "width" || slot === "height") && !waiting.includes(extentRule(c, slot)) && bindAxis(c, slot);

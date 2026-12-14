@@ -73,6 +73,10 @@ Moves the high end, held above the low one.
 ## frac()
 Where a value sits along the track, from 0 to 1.
 
+## claim
+`x`: a finger drags along the track, while a vertical drag that starts on the slider still
+scrolls the page.
+
 ## _grab
 **Internal.** Which thumb a press on the track carries: `"low"` or `"high"`.
 
@@ -93,6 +97,10 @@ Where a value sits along the track, from 0 to 1.
 */
 
 class RangeSlider extends ValueControl [ width = 220, height = 28,
+    // a finger drags along the track; a vertical drag that starts on it still scrolls the page
+
+    claim = x,
+
     // the range, one value: `{ low, high }`
 
     value: object = { { low: 0, high: 100 } },
@@ -129,12 +137,29 @@ class RangeSlider extends ValueControl [ width = 220, height = 28,
 
     _grab: string = "",
     _valueAt(x: number) -> number { return min + (max - min) * ((x - 9) / ((width - 18) || 1)) },
+
+    // the press picks the nearer thumb; the value moves with the drag, not the press: a finger
+    // landing on the track may be starting a scroll (a mouse's press starts the drag at once, a
+    // finger's tap is a drag of no length)
+
     onPointerDown(e: PointerEvent) {
         if (disabled) return
         const v = _valueAt(e.x)
         _grab = Math.abs(v - low) <= Math.abs(v - high) && !(v > high) ? "low" : "high"
-        if (_grab == "low") { Focus.focus(_lowThumb); setLow(v) }
-        else { Focus.focus(_highThumb); setHigh(v) }
+        Focus.focus(_grab == "low" ? _lowThumb : _highThumb)
+        },
+    onDragStart(e: PointerEvent) {
+        if (_grab == "low") setLow(_valueAt(e.x))
+        else if (_grab == "high") setHigh(_valueAt(e.x))
+        },
+
+    // a press that never moved — a click, a finger's tap — sets the nearer thumb where it landed
+
+    onClick(e: PointerEvent) {
+        if (disabled) return
+        const v = _valueAt(e.x)
+        if (Math.abs(v - low) <= Math.abs(v - high) && !(v > high)) setLow(v)
+        else setHigh(v)
         },
     onDrag(e: PointerEvent) {
         if (_grab == "low") setLow(_valueAt(e.x))

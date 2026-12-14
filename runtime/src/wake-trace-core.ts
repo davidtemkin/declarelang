@@ -18,7 +18,7 @@
 // numeric slots and the JS-store writes for the rest; names are resolved
 // when the trace is READ, against the live tree, so recording stays cheap.
 import { kernel, setTraceHook, type TraceHook } from "./reactive.js";
-import type { Node } from "./node.js";
+import type { Node } from "./view-types.js";
 import { declareName } from "./declare-name.js";
 import { pathOf as treePath } from "./node-path.js";
 

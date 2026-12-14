@@ -116,7 +116,7 @@ await test("a list change re-derives — the memo never pins stale content", asy
   assert.notEqual(before, after, "the recording changed and the pixels followed");
 });
 
-await test("DOM per-view canvas covers the shadow bleed — a resting glow never clips to a hard box", async () => {
+await test("DOM per-view drawing covers the shadow bleed — a resting glow never clips to a hard box", async () => {
   // finding 3 (field report 2026-09-01): bounds exclude blur/shadow bleed by
   // design (draw.ts), and the canvas backend's memo already overscans by
   // rasterPad — the DOM backend's retained canvas must too. Ink is a 40×40
@@ -126,10 +126,17 @@ await test("DOM per-view canvas covers the shadow bleed — a resting glow never
   await page.goto(`${B}/test/probe/shadow-pad.declare`, { waitUntil: "networkidle0", timeout: 60000 });
   await page.waitForFunction(`window.__app != null`, { timeout: 30000 });
   await sleep(500);
-  const probe = await page.evaluate(`(() => {
-    const c = document.querySelector("canvas");
-    if (c == null) return { missing: true };
-    const st = c.style;
+  // (a drawing this small paints as a cached image on an element of its own; a larger one, on a
+  // canvas: the box and the bleed are the same either way)
+  const probe = await page.evaluate(`(async () => {
+    let c = document.querySelector("canvas"), st;
+    if (c == null) {
+      const e = [...document.querySelectorAll("div")].find((d) => /url\\("?data:image/.test(d.style.backgroundImage));
+      if (e == null) return { missing: true };
+      st = e.style;
+      const img = new Image(); img.src = st.backgroundImage.replace(/^url\\("?|"?\\)$/g, ""); await img.decode();
+      c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").drawImage(img, 0, 0);
+    } else st = c.style;
     // recording coords (25, 50): 5px LEFT of the ink box — glow, not ink
     const kk = c.width / parseFloat(st.width);
     const x = Math.round((25 - parseFloat(st.left)) * kk);
@@ -137,7 +144,7 @@ await test("DOM per-view canvas covers the shadow bleed — a resting glow never
     const a = c.getContext("2d").getImageData(x, y, 1, 1).data[3];
     return { left: st.left, top: st.top, w: st.width, h: st.height, alpha: a };
   })()`);
-  assert.equal(probe.missing, undefined, "the drawn view's canvas exists");
+  assert.equal(probe.missing, undefined, "the drawn view's drawing exists");
   // and one raster pixel more on every side, for the antialiased edge
   assert.equal(probe.left, "-41px", "box starts pad (and a pixel) left of the ink");
   assert.equal(probe.top, "-41px", "…and above");

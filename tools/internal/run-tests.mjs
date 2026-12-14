@@ -234,9 +234,7 @@ const note = (f, s, code) => {
  *  stopped with everything it started. `live`: its output as it comes (serial). */
 const run = (f, live) => new Promise((done) => {
   const t = Date.now();
-  // (a test's import of the runtime's index is the engine's — test/engine-hooks.mjs)
-  const pre = ["--import", new URL("../../test/engine-hooks.mjs", import.meta.url).pathname];
-  const p = spawn(process.execPath, [...pre, f], { stdio: live ? "inherit" : ["ignore", "pipe", "pipe"], detached: true });
+  const p = spawn(process.execPath, [f], { stdio: live ? "inherit" : ["ignore", "pipe", "pipe"], detached: true });
   let out = "";
   p.stdout?.on("data", (d) => (out += d));
   p.stderr?.on("data", (d) => (out += d));

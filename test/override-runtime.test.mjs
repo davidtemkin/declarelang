@@ -16,14 +16,8 @@ import { settle } from "../runtime/dist/reactive.js";
 import { provideMeasurer } from "../runtime/dist/measure.js";
 import { provideTransport } from "../runtime/dist/data.js";
 import { DataSource } from "../runtime/dist/index.js";
-import * as RUNTIME from "../runtime/dist/index.js";   // (the class a program's instanceof asks, of either runtime)
+import { runtimeMethodNames } from "../runtime/dist/index.js";
 import { SCHEMAS, RichTextSchema } from "../runtime/dist/schema.js";
-import * as reg from "../runtime/dist/registry.js";
-import { Media } from "../runtime/dist/media.js";
-import { Stream } from "../runtime/dist/streams.js";
-import { Island } from "../runtime/dist/island.js";
-import { KeyboardService } from "../runtime/dist/sources.js";
-import { RichText } from "../runtime/dist/rich-text.js";
 import { RUNTIME_METHODS, RUNTIME_FIELDS, runtimeMethodsOf, runtimeFieldsOf } from "../runtime/dist/runtime-methods.js";
 
 provideMeasurer({ set font(_) {}, set letterSpacing(_) {}, measureText: (t) => ({ width: t.length * 7, fontBoundingBoxAscent: 11, fontBoundingBoxDescent: 3, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }) });
@@ -220,65 +214,63 @@ App [ width = 1, height = 1, s: Spring [ attribute = x, to = 1 ], onInit() { thi
 
 // ── The table is pinned against the runtime classes ───────────────────────────
 await (async () => {
-  const classes = { ...reg.TAGS, ...reg.LAYOUT_BASES, ...reg.DATA, ...reg.ANIMATORS, ...reg.ANIMATOR_GROUPS, ...reg.SOURCES, ...reg.STATES, Media, Stream, Island, Keyboard: KeyboardService, RichText };
   const schemas = { ...SCHEMAS, RichText: RichTextSchema };
-  // Every function on the prototype chain below Object.prototype, minus
-  // `constructor` and `$`-names — the runtime's own rule (instantiate.ts
-  // runtimeMember), applied to the class rather than an instance.
-  const chainMethods = (C) => {
-    const out = new Set();
-    for (let p = C.prototype; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
-      for (const n of Object.getOwnPropertyNames(p)) {
-        if (n === "constructor" || n.startsWith("$")) continue;
-        if (typeof Object.getOwnPropertyDescriptor(p, n).value === "function") out.add(n);
-      }
-    }
-    return out;
-  };
-  // (a runtime that answers its classes' methods by name — the engine — is pinned by that answer;
-  // else by the class's prototype chain)
-  const methodsOf = (name) => RUNTIME.runtimeMethodNames?.(name) ?? chainMethods(classes[name]);
+  // (the engine answers each built-in class's methods by name, up its bases: engine/instantiate.ts)
+  const methodsOf = (name) => runtimeMethodNames(name) ?? new Set();
+  // (Keyboard is a service the compiler's table covers: not a class the engine builds)
+  const SERVICES = new Set(["Keyboard"]);
   await test("every schema has a runtime class to pin against, and every table key is a schema", () => {
-    for (const s of Object.keys(schemas)) assert.ok(typeof classes[s] === "function" || RUNTIME.runtimeMethodNames?.(s) != null, `${s} has no runtime class here — add it to the pin`);
+    for (const s of Object.keys(schemas)) if (!SERVICES.has(s)) assert.ok(runtimeMethodNames(s) != null, `${s} has no runtime class here — add it to the pin`);
     for (const k of Object.keys(RUNTIME_METHODS)) assert.ok(schemas[k] !== undefined, `RUNTIME_METHODS.${k} names no schema`);
   });
   await test("RUNTIME_METHODS: each schema's OWN list is exactly its class's methods beyond its nearest schema base's", () => {
     for (const s of Object.keys(schemas)) {
+      if (SERVICES.has(s)) continue;
       let b = schemas[s].base;
-      while (b !== null && classes[b.name] === undefined) b = b.base;
+      while (b !== null && runtimeMethodNames(b.name) == null) b = b.base;
       const beneath = b === null ? new Set() : methodsOf(b.name);
       const expected = [...methodsOf(s)].filter((n) => !beneath.has(n)).sort();
-      assert.deepEqual([...(RUNTIME_METHODS[s] ?? [])].sort(), expected, `RUNTIME_METHODS.${s} drifted from ${classes[s]?.name ?? s}'s methods`);
+      assert.deepEqual([...(RUNTIME_METHODS[s] ?? [])].sort(), expected, `RUNTIME_METHODS.${s} drifted from the engine's ${s}`);
     }
   });
-  // An instance's non-method members that are not declared attributes: its own
-  // fields and the prototype chain's accessors, minus `$`-names — what a child
-  // name collides with at instantiate (`childEl.name in parentView`).
-  const attrsOf = (s) => { const out = new Set(); for (let x = s; x; x = x.base) for (const k of Object.keys(x.attrs ?? {})) out.add(k); return out; };
-  const chainFields = (s) => {
-    const C = classes[s];
-    const out = new Set(Object.keys(new C()));
-    for (let p = C.prototype; p && p !== Object.prototype; p = Object.getPrototypeOf(p))
-      for (const n of Object.getOwnPropertyNames(p)) if (n !== "constructor" && typeof Object.getOwnPropertyDescriptor(p, n).value !== "function") out.add(n);
-    const attrs = attrsOf(schemas[s]);
-    return new Set([...out].filter((n) => !n.startsWith("$") && !attrs.has(n)));
-  };
-  await test("RUNTIME_FIELDS: each schema's OWN list is exactly its instances' fields beyond its nearest schema base's", () => {
+  // RUNTIME_FIELDS, pinned against live engine objects both ways: every name it lists is one an
+  // instance of that class answers, and every name an instance answers — beyond its attributes, its
+  // runtime methods, its handlers and the children its program named — is listed, since that is what
+  // a child or a declared attribute of that name would collide with
+  await test("RUNTIME_FIELDS: exactly the names an engine object answers beyond its attributes and methods", async () => {
     for (const k of Object.keys(RUNTIME_FIELDS)) assert.ok(schemas[k] !== undefined, `RUNTIME_FIELDS.${k} names no schema`);
-    for (const s of Object.keys(schemas)) {
-      // (a class only the engine carries — a built-in that was the library's — has no instance of the
-      // object model's to construct, and an engine instance holds no fields beyond its attributes)
-      if (classes[s] === undefined && RUNTIME.runtimeMethodNames?.(s) != null) { assert.equal(RUNTIME_FIELDS[s], undefined, `RUNTIME_FIELDS.${s}`); continue; }
-      let b = schemas[s].base;
-      while (b !== null && classes[b.name] === undefined) b = b.base;
-      const beneath = b === null ? new Set() : chainFields(b.name);
-      const expected = [...chainFields(s)].filter((n) => !beneath.has(n)).sort();
-      assert.deepEqual([...(RUNTIME_FIELDS[s] ?? [])].sort(), expected, `RUNTIME_FIELDS.${s} drifted from a new ${classes[s].name}()`);
+    const app = await build(`class TL extends TweenLayout [ place() { return laid().map((c: View) => ({ x: 0 })) } ]
+App [ width = 100, height = 100,
+  v: View [ ], img: Image [ ], vid: Video [ ], aud: Audio [ ], d: Dataset { [] }, src: DataSource [ ],
+  an: Animator [ attribute = x, to = 1, started = false ], sp: Spring [ attribute = y, to = 1 ], grp: AnimatorGroup [ ],
+  st: View [ s: State [ applied = false, x = 1 ] ], md: Markdown [ text = "x" ], ht: HTMLText [ html = "x" ],
+  es: EventStream [ ], so: Socket [ ], kl: KeyListener [ ], isl: DOMIsland [ ], tm: Time [ ], nt: NativeText [ ],
+  lv: View [ layout: SimpleLayout [ ] ], tw: View [ layout: TL [ ] ] ]`);
+    const objs = { App: app, View: app.v, Image: app.img, Video: app.vid, Audio: app.aud, Dataset: app.d, DataSource: app.src,
+      Animator: app.an, Spring: app.sp, AnimatorGroup: app.grp, State: app.st.s, Markdown: app.md, HTMLText: app.ht,
+      EventStream: app.es, Socket: app.so, KeyListener: app.kl, DOMIsland: app.isl, Time: app.tm, NativeText: app.nt,
+      SimpleLayout: app.lv.layout, TweenLayout: app.tw.layout };
+    const named = new Set(["v", "img", "vid", "aud", "d", "src", "an", "sp", "grp", "st", "md", "ht", "es", "so", "kl", "isl", "tm", "nt", "lv", "tw"]);
+    const attrsOf = (s) => { const out = new Set(); for (let x = s; x; x = x.base) for (const k of Object.keys(x.attrs ?? {})) out.add(k); return out; };
+    const missing = [], unlisted = [];
+    for (const [cls, o] of Object.entries(objs)) {
+      const fields = runtimeFieldsOf(cls), methods = runtimeMethodsOf(cls), attrs = attrsOf(schemas[cls]);
+      for (const n of fields) if (!(n in o)) missing.push(`${cls}.${n}`);
+      const names = new Set();
+      for (let p = o; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) for (const n of Object.getOwnPropertyNames(p)) names.add(n);
+      for (const n of names) {
+        if (n.startsWith("$") || n === "constructor" || /^on[A-Z]/.test(n) || attrs.has(n) || methods.has(n) || fields.has(n)) continue;
+        if (o === app && named.has(n)) continue;
+        unlisted.push(`${cls}.${n}`);
+      }
     }
-    assert.ok(runtimeFieldsOf("App").has("exposes"), "an App reaches View's exposes");
+    assert.deepEqual(missing, [], "listed, but no engine object of the class answers it: a stale entry refuses a name for nothing");
+    assert.deepEqual(unlisted, [], "an engine object answers it, and the table does not refuse it: a child of that name would hide it");
+    assert.ok(runtimeFieldsOf("Spring").size === 4 && runtimeFieldsOf("App").has("exposes"), "read up the schema chain: Node's, and View's on an App");
   });
   await test("runtimeMethodsOf(schema) is the whole prototype chain", () => {
     for (const s of Object.keys(schemas)) {
+      if (SERVICES.has(s)) continue;
       assert.deepEqual([...runtimeMethodsOf(s)].sort(), [...methodsOf(s)].sort(), `runtimeMethodsOf(${s})`);
     }
     assert.ok(runtimeMethodsOf("Spring").has("start"), "a Spring reaches Animator's start");

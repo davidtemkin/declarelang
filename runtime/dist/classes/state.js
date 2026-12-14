@@ -21,7 +21,7 @@
 //   STACKS[view]   the view's override stacks, by attribute
 import { defineClass } from "../engine/describe.js";
 import { DeclareError } from "../errors.js";
-import { kernel } from "../reactive.js";
+import { holdRule, releaseRule } from "../engine/holds.js";
 import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget } from "../engine/store.js";
 import { value, write } from "../engine/values.js";
 import { extentRule } from "../engine/extent.js";
@@ -48,7 +48,7 @@ function push(view, e) {
         const own = ruleComputing(view, attr);
         const base = own >= 0 ? own : extentRule(view, attr);
         if (base >= 0)
-            kernel().suspend(base);
+            holdRule(base);
         s = { base, baseValue: base < 0 ? value(view, attr) : undefined, entries: [], top: -1 };
         m.set(attr, s);
     }
@@ -82,10 +82,8 @@ function pop(view, attr, priority) {
     m.delete(attr);
     // (run again now, as a layout's release does: what it computes may have moved while the State
     // held the slot — and if nothing it read did, the slot still holds the State's value)
-    if (s.base >= 0) {
-        kernel().resume(s.base);
-        kernel().run(s.base);
-    }
+    if (s.base >= 0)
+        releaseRule(s.base, true);
     else
         write(view, attr, s.baseValue);
 }

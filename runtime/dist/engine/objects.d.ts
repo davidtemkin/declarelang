@@ -31,11 +31,11 @@ export declare function handleOf(o: unknown): Handle;
  *  computed or declared as they last stood — a script still holding it reads what it last was, as on
  *  main — and every other attribute answers its class's default. */
 export declare function forgetObject(h: Handle, keep?: boolean): void;
-/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
- *  focus service, keeps it) must outlive the call. */
 /** Fire `h`'s handler `name` (`onStop`, `onPost`…), when it declares one: contained as callHandler is.
  *  True: it had one. */
 export declare function fireHandler(h: Handle, name: string, args?: readonly unknown[]): boolean;
+/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
+ *  focus service, keeps it) must outlive the call. */
 export declare function callHandler(m: MethodSpec, h: Handle, args: readonly unknown[]): unknown;
 /** Call handler `m` and let what it throws through: for a caller with a guard of its own (a Time
  *  counts its ticks' throws; a stream says its own). Timed while a profile records. */

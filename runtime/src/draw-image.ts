@@ -40,13 +40,13 @@ export function drawImageHandles(list: DisplayList): number[] {
  *  an image that has not loaded (the read of `loaded` is the dependency that
  *  re-runs the body when it does). */
 export function drawImageOp(image: DrawImageSource, a: number[]): Extract<DrawOp, { op: "drawImage" }> | null {
-  if (!image.loaded || image.bitmap === null || typeof image.bitmap !== "object") return null;
+  if (!image.loaded || image.$bitmap === null || typeof image.$bitmap !== "object") return null;
   const nw = image.naturalWidth, nh = image.naturalHeight;
   let sx = 0, sy = 0, sw = nw, sh = nh, dx: number, dy: number, dw: number, dh: number;
   if (a.length >= 8) { [sx, sy, sw, sh, dx, dy, dw, dh] = a; }
   else if (a.length >= 4) { [dx, dy, dw, dh] = a; }
   else { dx = a[0] ?? 0; dy = a[1] ?? 0; dw = nw; dh = nh; }
-  const h = imageHandleOf(image.bitmap);
-  imageStore.set(h, image.bitmap as CanvasImageSource);
+  const h = imageHandleOf(image.$bitmap);
+  imageStore.set(h, image.$bitmap as CanvasImageSource);
   return { op: "drawImage", h, sx, sy, sw, sh, dx, dy, dw, dh };
 }

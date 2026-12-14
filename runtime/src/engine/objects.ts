@@ -432,8 +432,6 @@ function baseProto(cls: ClassDesc, before: ReadonlyMap<string, MethodSpec>): obj
   return P;
 }
 
-/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
- *  focus service, keeps it) must outlive the call. */
 /** Fire `h`'s handler `name` (`onStop`, `onPost`…), when it declares one: contained as callHandler is.
  *  True: it had one. */
 export function fireHandler(h: Handle, name: string, args: readonly unknown[] = []): boolean {
@@ -443,6 +441,8 @@ export function fireHandler(h: Handle, name: string, args: readonly unknown[] = 
   return true;
 }
 
+/** Run a handler as `h`'s, on its own object: what a handler does with `this` (hands it to the
+ *  focus service, keeps it) must outlive the call. */
 export function callHandler(m: MethodSpec, h: Handle, args: readonly unknown[]): unknown {
   // A throwing handler is loud and attributed, never fatal (main's fireEvent): the settle it fired
   // in goes on; the error rides as the second argument, its stack naming the program's own frames

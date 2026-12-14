@@ -20,6 +20,7 @@
 //   FIRST_RULE[h], NEXT_RULE[id]  every rule an instance has (a list through the rule ids), for its discard
 
 import { coerceData } from "../data.js";
+import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, type Handle } from "./store.js";
@@ -203,7 +204,7 @@ export function retireRule(id: number): void {
   for (let x = FIRST_RULE[h] ?? -1; x >= 0; prev = x, x = NEXT_RULE[x]) {
     if (x !== id) continue;
     if (prev < 0) FIRST_RULE[h] = NEXT_RULE[x]; else NEXT_RULE[prev] = NEXT_RULE[x];
-    leaderGone(id); disposeEngineRule(id);
+    leaderGone(id); forgetHolds(id); disposeEngineRule(id);
     RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined;
     return;
   }
@@ -213,7 +214,7 @@ export function retireRule(id: number): void {
 export function dropRules(h: Handle): void {
   const first = FIRST_RULE[h];
   if (first === undefined || first < 0) return;
-  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; }
+  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; }
   FIRST_RULE[h] = -1;
 }
 

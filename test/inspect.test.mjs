@@ -6,7 +6,12 @@ import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { parseProgram } from "../runtime/dist/parser.js";
-import { instantiate, settle, inspect, find, explain, stats, clock, pickAt, bridgeFor, provideMeasurer } from "../runtime/dist/index.js";
+import { instantiate, settle, explain, stats, bridgeFor, provideMeasurer, pathOf } from "../runtime/dist/index.js";
+import { find, clock } from "../runtime/dist/inspect.js";
+// (the tree as data, and what a point hits, as a tool asks them: through the program's bridge)
+const rootOf = (n) => { let r = n; while (r.parent) r = r.parent; return r; };
+const inspect = (n) => { const r = rootOf(n); const p = pathOf(r, n); return bridgeFor(r).inspect(p); };
+const pickAt = (app, x, y) => { const hit = bridgeFor(app).at(x, y, true); return hit === null ? null : find(app, hit.path); };
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 import { applyDeps } from "../runtime/dist/deps.js";
 
@@ -272,7 +277,7 @@ await test("evaluate: a :path whose field name collides with a node member reads
           ],
       ]`);
   try {
-    const { evaluateIn } = await import("../runtime/dist/inspect-service.js");
+    const evaluateIn = (app, path, src) => bridgeFor(app).evaluate(path, src);
     const collide = evaluateIn(app, "app.row", ":done");
     assert.equal(collide.ok, true, "the read succeeds: " + collide.text);
     assert.match(collide.text, /true/, "…and answers the record's field, not the member's default (got: " + collide.text + ")");
@@ -289,7 +294,7 @@ await test("evaluate: the result comes back as data too, beside its summary (the
       lbl: Text [ text = "hi" ],
       ]`);
   try {
-    const { evaluateIn } = await import("../runtime/dist/inspect-service.js");
+    const evaluateIn = (app, path, src) => bridgeFor(app).evaluate(path, src);
     const rows = evaluateIn(app, "app", "app.store.value.rows");
     assert.equal(rows.text, "array[2]", "the transcript keeps its summary");
     assert.deepEqual(rows.value, [{ id: "a", n: 1 }, { id: "b", n: 2 }], "the value is the array itself");

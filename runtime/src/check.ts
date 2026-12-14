@@ -1530,6 +1530,32 @@ function checkPlacedAttributes(
       const here = c.attrs.find((a) => a.name === size);
       if (here !== undefined) errors.push(new DeclareError(placedAttributeMessage(c.tag, size, arranger, sized, null), here.pos));
     }
+    // …and what a child's States set is declared too, wherever each applies (layout-ownership.md §2:
+    // two standing owners): a State may not set what the layout places, nor the flow size of a child
+    // the run sizes — unless it stops the flex there itself — nor make a child flex beside a size its
+    // use site declares
+    const states = c.children.filter((s) => Object.hasOwn(schemas, s.tag) && descendsFrom(schemas[s.tag], "State"));
+    for (const st of states) {
+      for (const a of st.attrs) {
+        const kind = known.placed.get(a.name) ?? (c.name !== null ? known.byName.get(c.name)?.get(a.name) : undefined);
+        if (kind !== undefined) errors.push(new DeclareError(placedAttributeMessage(c.tag, a.name, arranger, kind, null), a.pos));
+      }
+      if (flow === null) continue;
+      const size = flow === "x" ? "width" : "height";
+      const by = sized === "shrink" ? "shrinks" : "flexes";
+      const stateSays = (name: string): boolean | null => {
+        const f = st.attrs.find((a) => a.name === name);
+        return f === undefined ? null : (f.value.kind === "ident" && f.value.name === "true") || (f.value.kind === "number" && f.value.value > 0);
+      };
+      const inState = st.attrs.find((a) => a.name === size);
+      if (sized !== null && inState !== undefined && stateSays(by) !== false) {
+        errors.push(new DeclareError(placedAttributeMessage(c.tag, size, arranger, "flex-state", null), inState.pos));
+      }
+      const here = c.attrs.find((a) => a.name === size);
+      if (sized === null && here !== undefined && (stateSays("flexes") === true || stateSays("shrinks") === true) && inState === undefined) {
+        errors.push(new DeclareError(placedAttributeMessage(c.tag, size, arranger, "flex-state-on", null), here.pos));
+      }
+    }
     // …and a child whose `flexes` is computed flexes in whichever states make it
     // true, where the run gives it that size: a size declared beside it meets the
     // run there, refused here at its line rather than at runtime in that state

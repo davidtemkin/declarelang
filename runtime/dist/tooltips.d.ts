@@ -1,4 +1,4 @@
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 export interface TooltipEvent {
     readonly text: string;
     /** The target's root-space box (chain-summed at show — the context-menu

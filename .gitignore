@@ -142,3 +142,6 @@ nyt-declare/
 
 # the Pagemap eval service: Firebase config, rules, seed and the sample issue's page images
 evals/apps/pagemap/fixtures/
+
+# the bench harness's builds (bench/harness/lib.mjs serves them): made by every bench run, never tracked
+bench/dist/

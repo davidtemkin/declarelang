@@ -249,11 +249,11 @@ await test("a TweenLayout glides when its children reorder, and an arrival waits
   // no frame has run: t is 0, so every row still stands where it was, about to glide
   assert.equal(byId()[3].y, 80, "the moved row starts from its old place (before 2026-10-25 a reorder snapped it to 0)");
   assert.equal(byId()[1].y, 0);
-  assert.equal(app.list.layout.to.map((b) => b.y).join(), "0,40,80", "…and is headed for the new order");
+  assert.equal(app.list.layout.$to.map((b) => b.y).join(), "0,40,80", "…and is headed for the new order");
   app.d.insert(["rows"], 1, { id: 9 });
   settle();
   assert.equal(byId()[9].vis, false, "an arrival is held hidden until the glide lands");
-  assert.equal(app.list.layout.to[1].y, 40, "…at its own destination");
+  assert.equal(app.list.layout.$to[1].y, 40, "…at its own destination");
 });
 
 // ── 5 · Size and the content size (§4) ───────────────────────────────────
@@ -439,6 +439,23 @@ await test("shrinks on a view arranged by a ResponsiveLayout is refused at compi
             View [ width = 120, height = 20 ] ] ] ]`)).errors.map((e) => e.message);
   assert.equal(errs.length, 1, errs.join("\n"));
   assert.match(errs[0], /arranged by ResponsiveLayout, which chooses its arrangement by the width the view is given, so it has no content width, and shrinks sizes it from its content.*flexes = true/);
+});
+
+await test("what a State sets is declared too: a placed slot, or a flexing child's flow size, refused at the State's line", async () => {
+  const row = (child) => `App [ width = 300, height = 100, on: boolean = false,
+    row: View [ width = 200, height = 50, layout: SimpleLayout [ axis = x ],
+      ${child} ] ]`;
+  const place = await refusals(row(`p: View [ width = 20, height = 20, State [ applied = { app.on }, x = 40 ] ]`));
+  assert.equal(place.length, 1, place.join("\n"));
+  assert.match(place[0], /View\.x — View's SimpleLayout places its children, so this child does not declare its x.*@3$/);
+  const size = await refusals(row(`p: View [ flexes = true, height = 20, State [ applied = { app.on }, width = 120 ] ]`));
+  assert.equal(size.length, 1, size.join("\n"));
+  assert.match(size[0], /View\.width — .*it flexes, so the run gives it its width, and a State that sets the width would meet the run.*@3$/);
+  const on = await refusals(row(`p: View [ width = 120, height = 20, State [ applied = { app.on }, flexes = true ] ]`));
+  assert.equal(on.length, 1, on.join("\n"));
+  assert.match(on[0], /View\.width — .*a State makes it flex, and wherever that State applies the run gives it its width/);
+  // a State that stops the flex where it sets the size owns that size there, alone
+  assert.deepEqual(await refusals(row(`p: View [ flexes = true, height = 20, State [ applied = { app.on }, flexes = false, width = 120 ] ]`)), []);
 });
 
 summarize("layout-claims");

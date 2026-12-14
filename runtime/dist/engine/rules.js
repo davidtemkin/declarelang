@@ -19,6 +19,7 @@
 //   RULE_H[id], RULE_SPEC[id]   whose rule it is, and which spec
 //   FIRST_RULE[h], NEXT_RULE[id]  every rule an instance has (a list through the rule ids), for its discard
 import { coerceData } from "../data.js";
+import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget } from "./store.js";
@@ -234,6 +235,7 @@ export function retireRule(id) {
         else
             NEXT_RULE[prev] = NEXT_RULE[x];
         leaderGone(id);
+        forgetHolds(id);
         disposeEngineRule(id);
         RULE_SPEC[id] = undefined;
         INTERNAL[id] = undefined;
@@ -250,6 +252,7 @@ export function dropRules(h) {
         return;
     for (let id = first; id >= 0; id = NEXT_RULE[id]) {
         leaderGone(id);
+        forgetHolds(id);
         disposeEngineRule(id);
         RULE_SPEC[id] = undefined;
         INTERNAL[id] = undefined;

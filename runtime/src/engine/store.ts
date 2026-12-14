@@ -130,6 +130,11 @@ export function cellAttr(cell: number): string | undefined { return CELL_ATTR.ge
  *  by name, for the tools that name what changed (bridge.ts ENGINE_NAMING; a Dataset's module gives
  *  them, when it is in the build). */
 let HELD_CELLS: ((h: Handle) => Iterable<[string, number]> | undefined) | null = null;
+/** How many rows a view's windowed list holds now (-1: it windows none) — the window's answer
+ *  (engine/window.ts), when it is in the build, for RuntimeMetrics' count of virtualized lists. */
+let WINDOW_ROWS: ((h: Handle) => number) | null = null;
+export function provideWindowRows(f: (h: Handle) => number): void { WINDOW_ROWS = f; }
+export const windowRows = (h: Handle): number => (WINDOW_ROWS === null ? -1 : WINDOW_ROWS(h));
 export function provideHeldCells(f: typeof HELD_CELLS): void { HELD_CELLS = f; }
 export const heldCellsOf = (h: Handle): Iterable<[string, number]> | undefined => HELD_CELLS?.(h);
 

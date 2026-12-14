@@ -83,41 +83,25 @@ same kind of thing: an allocation whose owner went away without it.
 
 ### Every allocation has an owner
 
-The page's first program is owner 0; every program built after it (an island's tenant, a
-preview, the Inspector) is an owner of its own (`runtime/src/owners.ts`). The number is
-recorded on the program's root and nowhere else. **What belongs to a program is what its
-tree holds**: its views, their slot blocks, and the rules its nodes hold, each found by
-walking up to its root. Nothing is tagged as it is made, so no node, rule or cell grows and
-no path that makes or runs one pays for ownership. A tag on each node and rule, one integer
-written once, measures at about 1% on building and discarding rows: more than the zero-cost
-rule below allows.
+The page's programs are the roots the engine has booted (`engine/boot.ts` `programRoots`): the
+page's first program is owner 0, and every program built after it (an island's tenant, a preview,
+the Inspector) is the next. **What belongs to a program is what its tree holds**: its views and
+nodes, each a handle, with the kernel cells and rules each handle owns. The report finds them by
+walking the program's tree over handles, making no object per view. Nothing is tagged as it is
+made, so no node, rule or cell grows and no path that makes or runs one pays for ownership.
 
 There is no "current owner": nothing switches as rules and handlers run, so nothing on those
 paths can be wrong about it either. `RuntimeMetrics`' statics report on the page; a
 `RuntimeMetrics` member reports on the program whose tree it is in.
 
-Ownership is the tree an allocation belongs to, not the program that happened to be running:
-a shared service (focus, measurement) makes cells and rules lazily while some program's rule
-runs, and those are the page's. So:
-- **Rules** are swept after a hosted program's discard when the node they belong to is under
-  that program's root, which a discarded subtree keeps. A rule with no node is never the
-  sweep's.
-- **Cells** are not attributed at all. A lazily made `Cell` belongs to whatever object holds
-  it, often a service that outlives every program. A hosted program's memory counts its
-  views, their slot blocks and its rules.
-- **View slot blocks** are attributed through the view that holds each one, and swept with it.
-- **Views** are counted by the report, not as they are made: it walks every program's tree,
-  per program and per class. A view live in no tree (`memory.outOfTree`) is found from the
-  slot blocks: a view not torn down that still holds a block the walk did not reach. A view
-  that leaked before it was ever laid out holds no block and is not counted; it holds almost
-  nothing either.
+A discarded program's handles are forgotten with its tree, and each handle gives back the cells
+and rules it owns as it goes (`engine/store.ts`, `onForget`). A shared service (focus,
+measurement) that makes cells lazily while some program's rule runs keeps them as the page's.
+A view alive in no program's tree (`memory.outOfTree`) is found by the report's walk: a live view
+handle whose root is no program's. That is the memory a leak holds.
 
-This gives three things:
-- the invariant tests hold: *after a discard, nothing is attributed to that program*
-  (`test/owners-browser.test.mjs`);
-- memory per hosted program, for `RuntimeMetrics` and for #36;
-- a later quota per program, if #36 needs one; it would be checked at report intervals, not
-  per allocation.
+This gives memory per hosted program, for `RuntimeMetrics` and for #36, and a later quota per
+program if #36 needs one, checked at report intervals rather than per allocation.
 
 ## Asking: `RuntimeMetrics`
 

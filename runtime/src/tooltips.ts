@@ -11,7 +11,7 @@
 // or null. The library Tooltip singleton renders it (`Tooltips [ onTooltip(e) { … } ]`),
 // the same wiring contract as Focus/Keys (sources.ts).
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { providedRead } from "./view-facts.js";
 import { rootFrameBox, type InteractionView } from "./interaction.js";
 

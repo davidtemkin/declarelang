@@ -29,7 +29,8 @@ import { ruleComputing } from "../engine/rules.js";
 import { extentRule } from "../engine/extent.js";
 import { membersOf } from "../engine/build.js";
 import { fireHandler, objectOf } from "../engine/objects.js";
-import { kernel, afterSettle, settleIfIdle } from "../reactive.js";
+import { afterSettle, settleIfIdle } from "../reactive.js";
+import { holdRule, releaseRule } from "../engine/holds.js";
 import { sharedClock, DEFAULT_MOTION, type Motion, type Ticker } from "../animate.js";
 import { sample } from "../easing.js";
 import { Node } from "./node.js";
@@ -101,7 +102,7 @@ function start(h: Handle): void {
     // the rule that otherwise computes it waits while it moves
     const own = ruleComputing(target, attr);
     e.displaced = own >= 0 ? own : (attr === "width" || attr === "height" ? extentRule(target, attr) : -1);
-    if (e.displaced >= 0) kernel().suspend(e.displaced);
+    if (e.displaced >= 0) holdRule(e.displaced);
     // (a place its parent's layout gives it: held from the layout until it lands)
     if (attr === "x" || attr === "y") holdPlace(target, attr, true);
   }
@@ -172,7 +173,7 @@ function release(r: Run, finalize: boolean): void {
   if (e.count <= 0) {
     ledger.delete(r.attr);
     if (finalize) write(r.target, r.attr, e.expected);   // the exact end
-    if (e.displaced >= 0) kernel().resume(e.displaced);   // what computes it, back
+    if (e.displaced >= 0) releaseRule(e.displaced);   // what computes it, back (when nothing else holds it)
     if (r.attr === "x" || r.attr === "y") holdPlace(r.target, r.attr, false);
   } else if (!finalize) e.expected -= r.fromJump + r.delta - r.traveled;
 }

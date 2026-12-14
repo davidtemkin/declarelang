@@ -18,12 +18,12 @@
 // Node one can, as architecture and as principle.
 
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
-import type * as RuntimeIndex from "../../runtime/dist/index.js";
-// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
-const { Image, Text, View } = Runtime as unknown as typeof RuntimeIndex;
-type Image = RuntimeIndex.Image;
-type Text = RuntimeIndex.Text;
-type View = RuntimeIndex.View;
+import type { ProgramObject } from "../../runtime/dist/engine/instantiate.js";
+// (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
+const { Image, Text, View } = Runtime;
+type Image = ProgramObject;
+type Text = ProgramObject;
+type View = ProgramObject;
 import { parse as parseMd, type Block, type Inline, type ListItem } from "../../runtime/dist/md.js";
 import { parseHtml } from "../../runtime/dist/html.js";
 import { compileExpr } from "../../runtime/dist/expr.js";

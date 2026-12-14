@@ -23,6 +23,7 @@
 // fall out of step with. The duplication is specific to runtime components. The
 // library's documentation debt is real and separate; this gate is about existence,
 // not prose.
+import ts from "typescript";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test, summarize } from "./harness.mjs";
@@ -34,15 +35,13 @@ import { SCHEMAS } from "../runtime/dist/schema.js";
  *  the slot. The test below also fails on a STALE entry, so this cannot become a
  *  place where real omissions go to hide. */
 const EXEMPT = new Map([
-  ["TweenLayout.from", "retarget() overwrites it from the children's live geometry every transition"],
-  ["TweenLayout.to", "same — the destination boxes, recomputed per retarget, read by no program"],
   ["App.demoSources", "an interim host channel the docs app reads (schema.ts notes this)"],
   ["App.liveReport", "same — the last live recompile's rendered report"],
   ["View.exposes", "declared on App, the only class a program may set it on (what a tenant offers up); the runtime stores it on View"],
+  ["Layout.view", "declared to the type checker in scaffold.ts LANGUAGE_API (what place() is written against) and taught in laid()'s prose; the schema keeps a layout's settable attributes"],
 ]);
 
-const SRC = readdirSync("runtime/src").filter((f) => f.endsWith(".ts"))
-  .map((f) => readFileSync("runtime/src/" + f, "utf8")).join("\n");
+const CLASSES = "runtime/src/classes";
 
 /** Every attribute name reachable on a schema, walking its base chain. */
 function declared(schema) {
@@ -51,22 +50,38 @@ function declared(schema) {
   return out;
 }
 
-/** What the runtime actually publishes: `defineAttributes` keys, plus public
- *  getters (the derived form — `get loaded()` off `status` — which is how four
- *  of DataSource's nine missing slots were spelled). A `$` name is machinery by
- *  construction — a program cannot declare one, and no reference lists it — so
+/** What the runtime actually publishes: each engine class's attribute table, `defineClass("Name",
+ *  Base, { attrs: { name: { … }, … } })` (runtime/src/classes), read with TypeScript's parser. A `$`
+ *  name is machinery by construction — a program cannot declare one, and no reference lists it — so
  *  it is not surface and needs no exemption. */
 function published() {
   const out = new Map();
   const add = (cls, name) => out.set(cls, (out.get(cls) ?? new Set()).add(name));
-  for (const m of SRC.matchAll(/defineAttributes\(\s*(\w+)\s*,\s*\{([\s\S]*?)\n\}\);/g)) {
-    for (const k of m[2].matchAll(/^\s{2}([\w$]+)\s*:\s*\{/gm)) if (!k[1].startsWith("$")) add(m[1], k[1]);
-  }
-  for (const m of SRC.matchAll(/^export class (\w+)[\s\S]*?(?=\n(?:export )?class |\n\/\/ ──|$)/gm)) {
-    for (const g of m[0].matchAll(/^  get (\w+)\(/gm)) add(m[1], g[1]);
+  for (const f of readdirSync(CLASSES).filter((n) => n.endsWith(".ts"))) {
+    const src = ts.createSourceFile(f, readFileSync(`${CLASSES}/${f}`, "utf8"), ts.ScriptTarget.Latest, true);
+    const visit = (n) => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "defineClass" && n.arguments.length >= 3
+        && ts.isStringLiteral(n.arguments[0]) && ts.isObjectLiteralExpression(n.arguments[2])) {
+        const attrs = n.arguments[2].properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(src) === "attrs");
+        if (attrs !== undefined && ts.isObjectLiteralExpression(attrs.initializer)) {
+          for (const p of attrs.initializer.properties) {
+            if (!ts.isPropertyAssignment(p)) continue;
+            const name = p.name.getText(src).replace(/^["']|["']$/g, "");
+            if (!name.startsWith("$")) add(n.arguments[0].text, name);
+          }
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(src);
   }
   return out;
 }
+
+await test("the reader finds the engine's classes (a reader that finds none would pass everything)", () => {
+  const live = published();
+  assert.ok(live.size > 15 && (live.get("View")?.size ?? 0) > 50, `found ${live.size} classes, View with ${live.get("View")?.size ?? 0} attributes`);
+});
 
 await test("every published runtime slot is declared in its schema", () => {
   const missing = [];

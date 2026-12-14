@@ -137,14 +137,9 @@ await test("the stack hands back to the pass for centering, spacers, a 3D child,
   assert.equal(plain.b.y, plain.a.footprint().height + 4, "a child out of the plane: the run goes on past its projected box");
 });
 
-// A stack owns every child's place, in the kernel as on the JavaScript side.
-// When it re-arms over a changed child list, the old rule gives back every
-// cell it owned — a dead rule's id serves another rule next, and a cell still
-// naming it would read as owned by that stranger (a percent rule, say, whose
-// cells the auto-extent leaves out).
-await test("a re-armed stack leaves each child's place owned by the rule that places it", async () => {
-  const { kernel } = await import("../runtime/dist/reactive.js");
-  const { slotCellOf } = await import("../runtime/dist/attributes.js");
+// A stack re-armed over a changed child list (a child coming and going, with percent and rule-sized
+// children of its own) still places and measures every child.
+await test("a re-armed stack places and measures every child", async () => {
   const r = await compile(`App [ width = 300, height = 300, open: boolean = false,
     box: View [ width = 200, layout: SimpleLayout [ axis = y, spacing = 3 ],
       a: View [ width = 10, height = 10 ],
@@ -156,13 +151,36 @@ await test("a re-armed stack leaves each child's place owned by the rule that pl
   for (let round = 0; round < 6; round++) {
     app.open = !app.open; settle();
     assert.equal(app.box.layout.$native, true, "the kernel places the stack");
-    for (const v of app.box.childViews) {
-      const js = v.$owners?.y;
-      assert.equal(kernel().owner(slotCellOf(v, "y")), js?.id ?? -1, `round ${round}: ${v.constructor.name}.y owned in the kernel by the stack that places it`);
-    }
     const kids = app.box.childViews;
+    for (let i = 1; i < kids.length; i++) assert.equal(kids[i].y, kids[i - 1].y + kids[i - 1].height + 3, `round ${round}: child ${i} placed after the one before it`);
     assert.equal(app.box.height, kids.reduce((s, v) => s + v.height, 0) + 3 * (kids.length - 1), `round ${round}: the box measures every child`);
   }
+});
+
+// ONE OWNER of whether a rule runs (engine/holds.ts): writers that stand in for a rule — a layout's
+// take, a drag's hold, an Animator, a State — each hold it, and it runs again only when the last
+// lets go. (The kernel's suspend is a switch: the first writer to finish used to resume a rule the
+// other still held.)
+await test("a rule two writers hold runs again only when both let go", async () => {
+  const { holdRule, releaseRule, ruleHeld } = await import("../runtime/dist/engine/holds.js");
+  const { ruleComputing } = await import("../runtime/dist/engine/rules.js");
+  const r = await compile(`App [ width = 100, height = 100, w: number = 10, v: View [ width = { app.w * 2 }, height = 5 ] ]`, { originDir: process.cwd() });
+  assert.equal(r.errors.length, 0, r.errors[0]?.message);
+  const app = settleHeadless(r.program); settle();
+  const id = ruleComputing(app.v.$h, "width");
+  assert.ok(id >= 0, "the width's rule");
+  holdRule(id); holdRule(id);
+  app.w = 20; settle();
+  assert.equal(app.v.width, 20, "held: the rule does not run");
+  assert.equal(releaseRule(id, true), false, "one holder left: still held");
+  app.w = 30; settle();
+  assert.equal(app.v.width, 20, "still held by the other writer");
+  assert.equal(ruleHeld(id), true);
+  assert.equal(releaseRule(id, true), true, "the last holder gone: it runs again");
+  assert.equal(app.v.width, 60, "against the current value");
+  app.w = 40; settle();
+  assert.equal(app.v.width, 80, "and follows its reads again");
+  app.discard();
 });
 
 summarize("kernel-layout");

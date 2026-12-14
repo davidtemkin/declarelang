@@ -351,6 +351,14 @@ const TABLE = {
     dom: true, canvas: true, mac: true,
     headless: NOT_APPLICABLE,
   },
+  // The caret's read by point (TextInput.offsetAt, 2026-12-13): where a press would put the caret,
+  // the platform's caret-at-point on the field's own element — DOM and the canvas overlay (the same
+  // element). The Mac answers -1 until its editable overlay is asked (its row says so).
+  textOffsetAt: {
+    dom: true, canvas: true,
+    mac: "not yet: the editable overlay is an NSTextField the host owns, and no op asks it for a character index — offsetAt answers -1 there, as documented",
+    headless: NOT_APPLICABLE,
+  },
   // a change judged after it landed, corrected as one undoable edit (editing-values.md §7)
   applyEditableText: {
     dom: true, canvas: true, mac: true,
@@ -482,7 +490,8 @@ for (const member of members) {
 // interaction.ts's, shared, so input honesty never depends on this row.
 await test("the size of the silent-failure surface is stated, not drifting", () => {
   const total = [...src("backend.ts").matchAll(/^ {2}[a-zA-Z][a-zA-Z0-9]*\??\(/gm)].length;
-  assert.equal(members.length, 44,   // +hasNativeLink (2026-12-02): a real anchor is in place, so a modified click is the browser's and the view does not follow (issue #42) — dom only
+  assert.equal(members.length, 45,   // +textOffsetAt (2026-12-13): the caret's read by point, TextInput.offsetAt — dom and canvas; mac answers -1
+                                     // +hasNativeLink (2026-12-02): a real anchor is in place, so a modified click is the browser's and the view does not follow (issue #42) — dom only
                                      // +reassertScroll (2026-11-06): requests a detached tree's scrollers could not take, put back once it is in the document — dom only
                                      // +applyEditableText (2026-11-05): a correction admit made after a change landed — all three implement
                                      // +setScrollbar (2026-10-25): hideScrollbars, a scroller that draws no bars

@@ -29,7 +29,7 @@
 // fixed measurer, same data bytes — so the browser and Node crawls are byte-identical,
 // extending the oracle discipline to the whole document.
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
-// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+// (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
 const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime;
 import { approximateMeasurer, DEFAULT_ENV } from "./headless.js";
 import { staticHtml } from "./static-html.js";

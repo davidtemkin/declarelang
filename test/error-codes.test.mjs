@@ -149,7 +149,7 @@ await test("every real runtime message round-trips: strip → code → catalog",
 
 await test("the strip shrinks the runtime it touches (the whole point)", () => {
   let before = 0, after = 0;
-  for (const f of ["data.ts", "instantiate.ts", "attributes.ts", "bind.ts"]) {
+  for (const f of ["data.ts", "engine/objects.ts", "engine/lower.ts", "engine/place-pass.ts"]) {
     const src = readFileSync(resolve(ROOT, "runtime/src", f), "utf8");
     before += src.length;
     after += stripSource(src).src.length;

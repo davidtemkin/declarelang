@@ -79,11 +79,11 @@ async function measure(source) {
   await page.setViewport({ width: 600, height: 400 });
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   const out = await page.evaluate(async (base, programJson) => {
-    const { buildProgram, mountApp, DomBackend } = await import(base + "/runtime/dist/index.js");
+    const { renderProgram, DomBackend } = await import(base + "/runtime/dist/index.js");
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:600px;height:400px";
     document.body.appendChild(host);
-    mountApp(buildProgram(JSON.parse(programJson)), host, new DomBackend());
+    renderProgram(JSON.parse(programJson), host, new DomBackend());
     await new Promise((r) => setTimeout(r, 60));
     const all = [...host.querySelectorAll("*")];
     const r = (e) => { const b = e.getBoundingClientRect();

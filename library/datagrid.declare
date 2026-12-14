@@ -248,7 +248,7 @@ the keyboard, so a press shows the row it selects and no cell.
 **Internal.** The active cell, when its row is built.
 
 ## _enterCell()
-**Internal.** Enters a cell: an edit cell's field takes the focus, else its first control does, or for Space is pressed.
+**Internal.** Enters a cell: an edit cell's field takes the focus, else its first control does, or for Space is pressed. Opened by a click or a tap (`at`, its root-space point), a field puts its caret where it landed; opened by a key, its value starts selected.
 
 ## onKeyDown
 Left and Right move the active cell; Enter or F2 enters it — into its editor, or a cell
@@ -476,15 +476,23 @@ class DataGrid extends Table [
         onChange() { classroot.editing = false }
         ],
 
-    _enterCell(cell: DataGridCell, typed: string) {
+    _enterCell(cell: DataGridCell, typed: string, at?: any) {
         if (cell._kind() == "editor") {
             editing = true
-            // the editor is built by this settle: its first control takes the focus,
-            // and a text field there starts with its value selected, so what is
-            // typed replaces it (a combobox's entry as much as a plain field)
+            // the editor is built by this settle: its first control takes the focus. Opened by a
+            // click or a tap, a text field puts its caret where it landed (`at`, a root-space point);
+            // opened by a key, it starts with its value selected, so what is typed replaces it (a
+            // combobox's entry as much as a plain field)
             afterSettle(() => {
                 const ed = cell._editor()
-                if (ed != null) { Focus.focus(ed); ed.select(0, ("" + ed.text).length); return }
+                if (ed != null) {
+                    Focus.focus(ed)
+                    const o = at != null ? ed.rootOrigin() : null
+                    const n = o != null ? ed.offsetAt(at.x - o.x, at.y - o.y) : -1
+                    if (n >= 0) ed.select(n, n)
+                    else ed.select(0, ("" + ed.text).length)
+                    return
+                    }
                 const ctl = cell._firstControl()
                 if (ctl == null) return
                 Focus.focus(ctl)
@@ -827,7 +835,7 @@ class DataGridRow extends TableRow [
         g.inHeader = false
         if (again && !g.editing) {
             const cell = this.cellAt(ci)
-            if (cell != null && cell._kind() == "editor") g._enterCell(cell, "")
+            if (cell != null && cell._kind() == "editor") g._enterCell(cell, "", e != null ? ({ x: e.rootX, y: e.rootY }) : null)
             }
         else g._seatKeyboard()
         },
@@ -1215,11 +1223,6 @@ class DataGridEdit [ width = 100%, height = 100%,
         _rowsChord() -> boolean { return !classroot.open && classroot._grid != null && classroot._grid.selects == "multi" },
         _selectRows() { if (classroot._grid != null) classroot._grid.selectAll() },
 
-        // a second press on the active cell opens the edit, the caret where it landed
-
-        onPointerDown(e?: PointerEvent) {
-            if (!classroot.open && classroot._grid != null) classroot._grid.editing = true
-            },
         onKeyDown(e: KeyEvent) {
             const g = classroot._grid
             // a key that belongs to an input method's composition (its Return commits it) is the field's

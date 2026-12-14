@@ -9,7 +9,7 @@
 // Browser-safe by construction (the runtime graph is zero-dep), so the browser
 // compiler can do everything the Node one can — the parity principle.
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
-// (the runtime is the engine — its entry answers the index's names, which keep the index's types)
+// (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
 const { buildProgram, settle, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime;
 export const DEFAULT_ENV = { hostWidth: 1200, hostHeight: 800, dark: false };
 /** A deterministic stand-in for canvas text metrics on hosts with no DOM —

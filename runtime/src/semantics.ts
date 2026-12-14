@@ -12,7 +12,7 @@
 // and an author's Waveform reads exactly as the library's Slider does. The
 // runtime's own leaves (Text, rich text, TextInput, Image) are what they are.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView, readRowIndex, isReplica, recordsListed } from "./view-facts.js";
 import { rootFrameBox, paintedAbove, type InteractionView } from "./interaction.js";
 import { untracked } from "./reactive.js";

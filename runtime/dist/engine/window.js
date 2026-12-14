@@ -51,7 +51,7 @@
 // inside the physical range. Rows keep their real size; only the range is scaled.
 //
 //   WINDOW[h]   a windowed list's window (one replicated slot per list windows)
-import { tmplOf, parentOf, kids, alive, onForget } from "./store.js";
+import { tmplOf, parentOf, kids, alive, onForget, provideWindowRows } from "./store.js";
 import { read, write, value } from "./values.js";
 import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
 import { build, discard, membersOf, fireInitTree, retireTree } from "./build.js";
@@ -972,6 +972,7 @@ function inViewOf(h) {
     return [w.inViewFrom, last];
 }
 provideWindowFacts({ active: activeOf, inView: inViewOf });
+provideWindowRows((h) => { const w = WINDOW[h]; return w !== undefined && w.active ? w.rows.size : -1; });
 /** The lists `view` holds, in its children's order. */
 export function blocksOf(view) {
     const h = view?.$h;

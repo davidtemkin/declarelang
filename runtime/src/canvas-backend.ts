@@ -30,6 +30,7 @@
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
+import { textOffsetAtPoint } from "./editable-dom.js";
 import { profileHook } from "./reactive.js";
 import { platformTimeout, clearPlatformTimeout, type PlatformTimer } from "./platform-time.js";
 import { DeclareError } from "./errors.js";
@@ -2371,6 +2372,11 @@ class CanvasSurface implements Surface, SceneSurface {
    *  the native element. For a collapsed range at either extreme, bring the
    *  caret's end of the box into view — the platform reveals mid-text carets
    *  itself once typing starts. */
+  textOffsetAt(x: number, y: number): number {
+    const el = this.editEl;
+    // (the overlay field covers the view's box: its own frame is the view's)
+    return el === null ? -1 : textOffsetAtPoint(el, el, x, y);
+  }
   setSelection(start: number, end: number): void {
     const el = this.editEl;
     if (el === null) return;

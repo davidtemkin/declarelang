@@ -9,7 +9,6 @@ import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { settleHeadless } from "../compiler/dist/headless.js";
 import { settle } from "../runtime/dist/index.js";
-import { ownerOf } from "../runtime/dist/attributes.js";
 
 let seed = 11;
 // the HIGH bits: an LCG's low bits cycle in a few steps, which made every tree alike
@@ -17,15 +16,8 @@ const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (se
 const pick = (a) => a[rnd(a.length)];
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(a), Math.abs(b));
 
-// (which rule derives a size — the kernel's or the JS walk — is the object model's to say; the
-// engine keeps its rules to itself, and is held to the values alone)
-const OM = (v) => typeof v.$h !== "number";
-function check(box, name, native = true) {
-  const ow = OM(box) ? ownerOf(box, "width") : null, oh = OM(box) ? ownerOf(box, "height") : null;
-  if (native && OM(box)) {
-    assert.ok(ow !== null && ow.isNative, `${name}: width is not the kernel's derive (${ow?.label})`);
-    assert.ok(oh !== null && oh.isNative, `${name}: height is not the kernel's derive (${oh?.label})`);
-  }
+// (the engine keeps its rules to itself: it is held to the values alone)
+function check(box, name) {
   assert.ok(close(box.width, box.contentWidth), `${name}: width ${box.width} vs extentOf ${box.contentWidth}`);
   assert.ok(close(box.height, box.contentHeight), `${name}: height ${box.height} vs extentOf ${box.contentHeight}`);
 }
@@ -64,8 +56,7 @@ await test("kernel auto-extent ≡ extentOf on 40 random containers × 8 perturb
       else if (what === "scale") c.scale = 0.3 + rnd(25) / 10;
       else if (what === "rotation" || what === "skewY") c[what] = rnd(120) - 60;
       // (a size a constraint holds — a percent — is refused a write, as it should be: left alone)
-      else if (!OM(c)) { try { c[what] = rnd(400) - 50; } catch (e) { if (!/bound by a constraint/.test(String(e?.message))) throw e; } }
-      else if (ownerOf(c, what) === null) c[what] = rnd(400) - 50;
+      else { try { c[what] = rnd(400) - 50; } catch (e) { if (!/bound by a constraint/.test(String(e?.message))) throw e; } }
       settle();
       check(box, `tree ${t} step ${p} (${what})`);
     }
@@ -83,10 +74,9 @@ await test("a child list change re-lists the rule; a 3D child hands the derive b
   check(app.box, "after createView");
   assert.equal(app.box.width, 240); assert.equal(app.box.height, 305);
   b.rotateX = 30; settle();
-  if (OM(app.box)) { const ow = ownerOf(app.box, "width"); assert.ok(ow !== null && !ow.isNative, "the kernel rule declined on a 3D child; the JS derive owns width now"); }
-  check(app.box, "after 3D", false);
+  check(app.box, "after 3D");
   b.x = 500; settle();
-  check(app.box, "JS derive follows a later move", false);
+  check(app.box, "JS derive follows a later move");
   app.discard();
 });
 
@@ -100,7 +90,6 @@ await test("a drag inside a container whose size was set since leaves that size 
       onPointerMove(e: PointerEvent) { this.y = this.sy + e.deltaY } ] ] ]`;
   const r = await compile(src, { originDir: process.cwd() });
   const app = settleHeadless(r.program); settle();
-  if (OM(app.box)) assert.ok(ownerOf(app.box, "height")?.isNative, "sized from its content, by the kernel");
   assert.equal(app.box.height, 150);
   app.box.height = 240; settle();
   const sink = app.box.card.$inputSink();

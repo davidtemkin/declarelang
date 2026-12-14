@@ -17,8 +17,8 @@
 // NOT YET (engine.md, the tooling tier): expand, dependents, stale — each answers so when asked, naming itself, rather than
 // being absent.
 
-import type { Node } from "../node.js";
-import type { View } from "../view.js";
+import type { Node } from "../view-types.js";
+import type { View } from "../view-types.js";
 import { pathOf, indexStep } from "../node-path.js";
 import { authoredNameOf, isView as isViewFact, isNode as isNodeFact } from "../view-facts.js";
 import { hitAt, pressAt, rootTransform, rootFrameOrigin, rootFrameBox, type InteractionView } from "../interaction.js";

@@ -53,6 +53,7 @@
 import type { InputSink } from "./backend.js";
 import { dragScrolling } from "./drag-autoscroll.js";
 import { noteModifiers } from "./modifiers.js";
+import { fingerPressBegins, fingerPressEnds } from "./pointer-dispatch.js";
 
 // ── The HOLD-GATED drag claim (ruled 2026-07-29) ─────────────────────────────
 // A view declaring `onHold` ALONGSIDE its raw drag handlers claims the finger
@@ -132,6 +133,12 @@ export interface HitTarget {
   /** The scroll axes kept between the pressed view and its drag owner, both
    *  included (drag.md R9): a touch drag does not start at the press on them. */
   kept?: { x: boolean; y: boolean };
+  /** The axes along which a finger landing here could move something: a
+   *  scroller, from the pressed view up, that no drag owner below it claims the
+   *  axis from, or the page itself with room to scroll. Each renderer's walk
+   *  answers it (dom-backend, scene-walk); a finger with somewhere to pan is
+   *  undecided until it lifts (pointer-dispatch.ts). */
+  pans?: { x: boolean; y: boolean };
   /** True when this view declares `onWheel` — its claim on the wheel stream
    *  (delivered by the backend directly; wheels never enter this router). */
   wantsWheel?: boolean;
@@ -508,6 +515,12 @@ export function routeInput(
     };
     for (const k of ["mousedown", "mouseup", "click"]) onWindow(k, trailing, true);
   }
+  // A finger leaving the pinch recognizer: it ends a pinch it was part of.
+  const forgetPinchFinger = (id: number): void => {
+    if (pinchGesture !== null && (id === pinchGesture.a || id === pinchGesture.b)) endPinch();
+    pinchPts.delete(id);
+    if (pinchPts.size === 0) pinchedPress = false;
+  };
   // The pinch recognizer, for a primary press and a second contact alike.
   const pinchDown = (e: PointerEvent, t: HitTarget, p0: { x: number; y: number }): void => {
     // The pinch recognizer (compositing.md §II.2): a touch finger landing
@@ -534,6 +547,7 @@ export function routeInput(
             // candidate click/hold, and the pointer capture must not drag
             disarmHold();
             wandered = true;
+            fingerPressEnds(false);
             pinchedPress = true;
           }
         }
@@ -541,6 +555,14 @@ export function routeInput(
     }
   };
   listen("pointerdown", (e) => {
+    // a finger's press is undecided until it lifts: focus it asks for waits for
+    // the tap (pointer-dispatch.ts). A second contact is no new press.
+    const second = held !== null && pressId !== null && e.pointerId !== pressId;
+    const landed = !second && e.pointerType === "touch" ? resolve(e) : undefined;
+    if (!second) {
+      if (e.pointerType === "touch") fingerPressBegins(landed != null && landed.wantsTouch !== true && (landed.pans?.x === true || landed.pans?.y === true));
+      else fingerPressEnds(false);
+    }
     // a press aimed past an open overlay: its policy first (planes.md §8.1)
     if (topLevel && OUTSIDE_PRESS !== null) {
       const op = rootPoint !== undefined ? rootPoint(e) : { x: e.clientX, y: e.clientY };
@@ -571,7 +593,7 @@ export function routeInput(
       pinchDown(e, o, q);
       return;
     }
-    const t = resolve(e);
+    const t = landed !== undefined ? landed : resolve(e);
     held = t;
     wandered = false;
     dragDecided = false;
@@ -768,6 +790,7 @@ export function routeInput(
       if (dx * dx + dy * dy > pressSlop * pressSlop) {
         wandered = true;
         disarmHold();
+        fingerPressEnds(false);   // a finger that moves is scrolling or dragging, not tapping
       }
     }
     considerDrag(p.x, p.y);
@@ -799,6 +822,9 @@ export function routeInput(
   };
   listen("pointerup", (e) => {
     if (otherEnds(e, false)) return;
+    // the finger lifted where it landed: a tap, and the focus it asked for lands
+    // now, ahead of its click; a press an overlay swallowed asked for nothing
+    if (e.pointerType === "touch") fingerPressEnds(!wandered && swallowUp !== e.pointerId);
     // a finger's lift: the browser's trailing mouse events for it follow (see trailing)
     if (e.pointerType === "touch") lastTap = { x: e.clientX, y: e.clientY, at: performance.now(), el: pressEl };
     // A release the scroll-takeover detector already synthesized: the gesture
@@ -806,6 +832,10 @@ export function routeInput(
     // browser closing its books, not a second release for the app.
     if (swallowUp !== null && e.pointerId === swallowUp) {
       swallowUp = null;
+      // its press was already resolved, but the finger is gone from the pinch
+      // recognizer too: left there, the next finger would pinch against it
+      // (iOS: every swipe a pane scrolled, on a pane that pinches)
+      forgetPinchFinger(e.pointerId);
       return;
     }
     suppressSelection(false);
@@ -888,8 +918,13 @@ export function routeInput(
   });
   listen("pointercancel", (e) => {
     if (otherEnds(e, true)) return;
+    fingerPressEnds(false);   // the browser took the gesture (a scroll): no tap
     if (swallowUp !== null && e.pointerId === swallowUp) {
       swallowUp = null;
+      // its press was already resolved, but the finger is gone from the pinch
+      // recognizer too: left there, the next finger would pinch against it
+      // (iOS: every swipe a pane scrolled, on a pane that pinches)
+      forgetPinchFinger(e.pointerId);
       return;
     }
     suppressSelection(false);

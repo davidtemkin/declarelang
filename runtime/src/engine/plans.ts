@@ -145,6 +145,10 @@ function variesByRow(cell: number, row: Handle): boolean {
   // a rule of its own computes it (one no plan holds), the kernel does (a size from its children; a
   // place, or a size, its parent's layout gives it), or a value of its own is held
   if (computing(h, attr) || kernelGiven(h, attr)) return true;
+  // (else it holds its template's or class's value, read through the template's cell, and shares it —
+  // until a write gives it its own: every write to a named cell goes through values.ts, which takes the
+  // row off any plan that read it (rowWrote). A module's own cell for a view is unnamed, so it never
+  // reaches here: `attr === undefined` above counts it per-row. test/unit.test.mjs holds that line.)
   const sd = side[h];
   return ownerOfBlockCell(cell) < 0 && sd !== null && sd !== undefined && attr in sd;
 }

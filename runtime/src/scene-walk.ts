@@ -9,6 +9,7 @@
 
 import type { InputSink, InputWants } from "./backend.js";
 import { passesWheel, type HitTarget } from "./input.js";
+import { pageCanPan } from "./pointer-dispatch.js";
 import { walkHit, hitPoint, type HitAdapter, type HitAccept, type HitNote } from "./hit-walk.js";
 
 /** What a backend's surface exposes to the walks. */
@@ -134,17 +135,30 @@ export function hitWalk(s: SceneSurface, px: number, py: number): HitTarget | nu
   // the scroll axes from the pressed view up to its drag owner (declared: a
   // scene surface does not carry its range)
   const kept = { x: false, y: false };
+  // where a finger could pan from here (input.ts HitTarget.pans): a scroller up
+  // the chain along an axis no drag owner below it claims, or the page with room
+  const pans = { x: false, y: false };
+  let openX = true, openY = true;
   for (let p: SceneSurface | null = t; p !== null; p = p.parent) {
     if (drag === undefined && p.pageRoot !== true) { if (p.scrolls) kept.y = true; if (p.scrollsX) kept.x = true; }
+    if (p.pageRoot === true) {
+      if (openY && (pageCanPan("y") ?? p.scrolls)) pans.y = true;
+      if (openX && (pageCanPan("x") ?? p.scrollsX)) pans.x = true;
+    }
+    else { if (openY && p.scrolls) pans.y = true; if (openX && p.scrollsX) pans.x = true; }
+    if (p.sink !== null && p.wants?.wantsDrag === true) {
+      const ax = p.wants.claimAxis ?? "both";
+      if (ax !== "y") openX = false;
+      if (ax !== "x") openY = false;
+    }
     if (p.sink === null) continue;
     if (pinch === undefined && p.wants?.wantsPinch === true) pinch = { key: p, sink: p.sink };
     if (hold === undefined && p.wants?.wantsHold === true) hold = { key: p, sink: p.sink };
     if (context === undefined && p.wants?.wantsContext === true) context = { key: p, sink: p.sink };
     if (move === undefined && p.wants?.wantsMove === true) move = { key: p, sink: p.sink };
     if (drag === undefined && p.wants?.wantsDrag === true) drag = { key: p, sink: p.sink, axis: p.wants.claimAxis ?? "both", fromHold: p.wants.wantsHold === true };
-    if (pinch !== undefined && hold !== undefined && context !== undefined && drag !== undefined && move !== undefined) break;
   }
-  return { key: t, sink: t.sink!, ...t.wants, pinch, hold, context, drag, move, kept, x, y, cursor: cursorAt(s, px, py) };
+  return { key: t, sink: t.sink!, ...t.wants, pinch, hold, context, drag, move, kept, pans, x, y, cursor: cursorAt(s, px, py) };
 }
 
 /** The text field a press at a point in `s`'s parent frame lands on: the topmost view there

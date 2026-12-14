@@ -7,7 +7,7 @@
 // method of that name. `copy`, `cut` and `paste` keep the clipboard's own path:
 // the nearest view's onClipboardCopy, onClipboardCut, onClipboardPaste.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView } from "./view-facts.js";
 import { Focus, walkCommand, setCommandRunner } from "./focus.js";
 import { Clipboard, deliverCopy, takesClipboard, hasClipboardHost } from "./clipboard.js";

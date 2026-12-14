@@ -10,7 +10,7 @@
 import { defineClass } from "../engine/describe.js";
 import { kernel, trackCell, touchCell, isTracking, afterSettle, noteOrigin } from "../reactive.js";
 import { timeHost } from "../wallclock.js";
-import { tmplOf, kids, alive, onForget, rootOf, type Handle } from "../engine/store.js";
+import { tmplOf, kids, alive, onForget, rootOf, windowRows, type Handle } from "../engine/store.js";
 import { value, read } from "../engine/values.js";
 import { fireHandler, objectOf, classValue } from "../engine/objects.js";
 import { descends } from "../engine/describe.js";
@@ -53,6 +53,9 @@ function walk(owner: number): Walked {
         if (px > 0) { w.images.count++; w.images.bytes += px * 4; }
       } else if (k === "video") w.videos++;
       else if (k === "overlay" && value(h, "shown") === true) w.overlays++;
+      // (a view holding a windowed list: the list, and the rows it holds now)
+      const rows = windowRows(h);
+      if (rows >= 0) { w.virtualLists++; w.virtualRows += rows; }
     } else if (k === "dataset" || k === "source") {
       w.datasets++;
       w.records += recordsIn(value(h, "value"));

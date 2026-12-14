@@ -15,7 +15,7 @@
 // through its ClipboardHost. Reading the clipboard from code is not offered:
 // pasting is something the person does.
 
-import type { View } from "./view.js";
+import type { View } from "./view-types.js";
 import { isView, fireEvent } from "./view-facts.js";
 import { Focus } from "./focus.js";
 import { adopt, fromBrowser, type FileRecord } from "./files.js";

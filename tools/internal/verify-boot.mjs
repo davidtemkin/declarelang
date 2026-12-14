@@ -135,7 +135,7 @@ if (!isMainThread) {
     record.ms = Math.round((performance.now() - t0) * 10) / 10;
     // what rung 4 asks of the booted program — the same questions, in the
     // same words, as a boot in a browser (runtime/src/boot-check.ts)
-    const { bootCheck } = await import("../../runtime/dist/engine/boot-check-module.js");
+    const { bootCheck } = await import("../../runtime/dist/boot-check.js");
     const own = (program.classes ?? []).filter((c) => !String(c.pos?.file ?? "").startsWith("library/")).map((c) => c.name);
     const r = bootCheck(app, { touch, realText: false, classes: own, feed: true, queries });
     record.nodes = r.nodes;

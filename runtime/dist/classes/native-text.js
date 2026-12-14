@@ -186,6 +186,8 @@ export const NativeText = defineClass("NativeText", Node, {
     },
     methods: {
         select: (h, at, end) => select(h, at, end),
+        // the character offset in the text at a point in the field's own frame (-1: none the platform can say)
+        offsetAt: (h, x, y) => RD?.textOffsetAt?.(fieldOf(h), x, y) ?? -1,
     },
     rules: [
         (n) => {

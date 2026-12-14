@@ -7,12 +7,12 @@
 // so a new one fails here until it is classified.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { CAPABILITIES, neededCapabilities } from "../compiler/dist/capabilities.js";
-import { REGISTRY_MANIFEST } from "../runtime/dist/registry.js";
+import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
 import { THEME_PRESET_NAMES } from "../runtime/dist/themes.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +25,7 @@ async function facts(src) {
 }
 
 // ── classes: every way to use one puts it in the permitted set ────────────────
-const CLASSES = REGISTRY_MANIFEST.map((e) => e.name).filter((n) => n !== "App");
+const CLASSES = REGISTRY_NAMES.filter((n) => n !== "App");
 // `use` keeps a class a program may construct; an abstract base is refused there
 const CONCRETE = CLASSES.filter((n) => n !== "Layout");
 const CLASS_WAYS = {
@@ -118,41 +118,37 @@ await test("a capability decided by a name decides by a global, never a property
 // edge not on it fails here until it is placed.
 const CLASSIFIED = {
   // reached only under the capability's own signal
-  "instantiate→animator": "class", "registry→animator": "class", "instantiate→animator-group": "class",
-  "registry→animator-group": "class", "instantiate→spring": "class", "registry→spring": "class",
-  "instantiate→state": "class", "registry→state": "class", "registry→tween-layout": "class",
-  "registry→islands": "class",
-  "instantiate→class-for": "slot (classFor)", "instantiate→virtualize": "slot (virtualize)",
-  "instantiate→replication": "syntax ([])", "expr→effects": "global (the constructors are the body's names)",
+  "expr→effects": "global (the constructors are the body's names)",
   "expr→color": "global (Color: its operations are reached only through the name)",
   "services→text-measure": "global (measureText: reached only through the name)",
-  "registry→runtime-metrics": "class (RuntimeMetrics: a member is reached only through the tag)",
   "services→runtime-metrics": "global (RuntimeMetrics.report/checkpoint: reached only through the name); inert: pageReport answers null",
-  "rich-text→rich-doc": "build (dom)", "rich-text→rich-views": "class (rich text) or build (canvas)",
   "dom-backend→rich-dom": "class (rich text); the inert three proven: only rich text sets the slots they read",
-  "instantiate→routing": "syntax (unrouted), class (rich text), build",
-  "instantiate→checker": "build: an untrusted tree is checked; a production program is trusted",
   "value→literal-parsing": "syntax (an unlowered literal)",
-  "view→size-report": "build (debug); inert",
-  "boot-check→size-report": "build (debug); inert: the stand-in judges nothing and returns no findings",
-  "boot→bridge": "build; inert", "expr→datapath-scanner": "build (debug, hosting); inert",
-  // (the object model's tools over the shared cores: imported by inspect.js and inspect-service.js
-  // alone, which are the bridge's and the Inspector's — reached only under those signals)
-  "boot-check→bridge": "build (debug, inspector, bridge): only the bridge imports it",
-  "profile→bridge": "build (debug, inspector, bridge): only the bridge and the Inspector import it",
-  "wake-trace→bridge": "build (debug, inspector, bridge): only the bridge and the Inspector import it",
+  "expr→datapath-scanner": "build (debug, hosting); inert",
+  // the engine's modules
+  "classes/animator→easing": "class (Animator, and every motion class through its base: the facts close over bases)",
+  "engine/tween-pass→easing": "class (TweenLayout: only a TweenLayout binds the tween pass, engine/layout.ts)",
+  "classes/rich-text→rich-doc": "class (rich text: the class module rides only with it)",
+  "classes/view→size-report": "build (debug); inert: noteNegative notes nothing",
+  "engine/boot→routing": "syntax (unrouted), class (rich text), build: a compiled program arrives routed, and the router is made only for a provided literal still as written, which the compile leaves only where routing rides",
+  "engine/inspect-scope→inspector-service": "build (debug, inspector); inert: Inspect answers ready = false",
+  "engine/replicate→virtualize": "slot (virtualize): lowering leaves it false unless the slot is written (engine/lower.ts)",
+  "engine/instantiate→bridge": "the tools' and tests' index: never a page's entry",
+  "engine/mac-runtime→bridge": "the Mac host's bundle, built whole (tools/internal/build-mac.mjs): no stand-ins",
+  "engine/mac-runtime→inspector-service": "the Mac host's bundle, built whole: no stand-ins",
 };
 await test("every import from core into a slimmable module is classified", () => {
   const RT = resolve(HERE, "../runtime/dist");
   const owner = new Map();
   for (const c of CAPABILITIES) if (c.subset === undefined) for (const m of c.modules) if (!m.startsWith("browser/")) owner.set(m, c.id);
   const edges = new Set();
-  for (const f of readdirSync(RT)) {
+  for (const dir of ["", "engine", "classes"]) for (const f of readdirSync(resolve(RT, dir))) {
     if (!f.endsWith(".js")) continue;
-    const mod = f.slice(0, -3);
+    const mod = (dir === "" ? "" : dir + "/") + f.slice(0, -3);
     if (owner.has(mod)) continue;                       // a slimmable module's own imports ride its closure
-    for (const m of readFileSync(resolve(RT, f), "utf8").matchAll(/import\s*(?:\{[^}]*\}|\*\s+as\s+\w+)\s*from\s*"\.\/([\w-]+)\.js"/g)) {
-      const cap = owner.get(m[1]);
+    for (const m of readFileSync(resolve(RT, dir, f), "utf8").matchAll(/import\s*(?:\{[^}]*\}|\*\s+as\s+\w+)\s*from\s*"((?:\.\.?\/)+[\w\/-]+)\.js"/g)) {
+      const target = relative(RT, resolve(RT, dir, m[1])).split(sep).join("/");
+      const cap = owner.get(target);
       if (cap !== undefined) edges.add(`${mod}→${cap}`);
     }
   }

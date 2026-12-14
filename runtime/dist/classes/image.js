@@ -152,7 +152,7 @@ export const Image = defineClass("Image", View, {
         naturalWidth: { def: 0, kind: "number", readOnly: true },
         naturalHeight: { def: 0, kind: "number", readOnly: true },
         // what a drawing paints it from (`d.drawImage(pic, …)`): the loaded element, or null
-        bitmap: { def: null, kind: "value", readOnly: true, get: (h) => IMAGE[h]?.bitmap ?? null },
+        $bitmap: { def: null, kind: "value", readOnly: true, get: (h) => IMAGE[h]?.bitmap ?? null },
     },
     methods: {
         // what it is to assistive technology

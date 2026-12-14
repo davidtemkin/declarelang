@@ -14,14 +14,15 @@ import type { Renderer, Handle } from "./renderer.js";
 import type { EditableSpec, InputSink, InputWants, Surface, RichNode } from "../backend.js";
 import { allowedRef } from "../backend.js";
 import { EditBox } from "../editable-dom.js";
-import { replay, rasterPad, RASTER_MAX_DIM, type DisplayList } from "../draw.js";
+import { replay, rasterPad, rasterTotalCap, RASTER_MAX_DIM, type DisplayList } from "../draw.js";
 import type { TextStyle } from "../measure.js";
 import { colorToCss, gradientCss, strokeUniform, type BoxStroke, type Fill } from "../value.js";
 import { sideShadows } from "../stroke-sides.js";
 import { fontString, fontMetrics, effectiveFamily, cssWeight, transformText } from "../measure.js";
 import { renderClamped, type ClampRule } from "../text-clamp.js";
 import { onFontsLoaded } from "../face-table.js";
-import { DomBackend, bare, revealElement, type DomSurface } from "../dom-backend.js";
+import { DomBackend, bare, revealElement, provideLookStats, type DomSurface } from "../dom-backend.js";
+import { sharedClock } from "../animate.js";
 import { cssMatrix, isIdentity, type Affine } from "../affine.js";
 import { TRANSFORMS, TX } from "../page-scroll.js";
 import { sayOnce } from "./say.js";
@@ -47,26 +48,79 @@ function rules(): CSSStyleSheet {
   return sheet;
 }
 
-/** Each drawn view's canvas and the list it shows. */
-/** Each drawing's canvas and list; `owed`: hidden, it holds no pixels (main's hidden-raster skip:
- *  a zero-sized canvas holds no backing store) and paints when it is shown again. */
-const DRAWN = new Map<Handle, { canvas: HTMLCanvasElement; list: DisplayList; owed?: boolean }>();
+/** Each drawing's element and list; `owed`: hidden, it holds no pixels (main's hidden-raster skip:
+ *  a zero-sized canvas holds no backing store) and paints when it is shown again.
+ *
+ *  A small drawing that holds still — a check mark, a chevron, an icon — is shown as an image on a
+ *  plain element, not on a canvas of its own: the browser makes every <canvas> a compositor layer,
+ *  and a page of small marks then has hundreds, each weighed again in every frame anything changes
+ *  (Chrome's layerization: 40 ms a frame on a page of 120 rows of controls, 1.7 without). Its pixels
+ *  are the canvas's, rastered by the same replay onto a shared canvas and kept as an image, one per
+ *  look (a list's hundred chevrons are one image). A large drawing, one that draws images, or one
+ *  whose look keeps changing (an animation) keeps a canvas. */
+type Drawn = { canvas: HTMLCanvasElement | HTMLElement; list: DisplayList; owed?: boolean; live?: boolean; misses?: number[]; shows?: string };
+const DRAWN = new Map<Handle, Drawn>();
+/** A drawing's raster area, in device pixels, up to which it may be shown as an image. */
+const SMALL_RASTER = 256 * 256;
+/** Each look's image (its raster's size, place and ops), shared by every drawing that looks so —
+ *  held, as the canvas renderer's raster cache is, within a budget of decoded bytes the viewport
+ *  sets (draw.ts rasterTotalCap), the least recently used let go first. */
+const LOOKS = new Map<string, { url: string; bytes: number }>();
+let lookBytes = 0, lookPaints = 0, lookRastered = 0;
+let scratch: HTMLCanvasElement | null = null;
+/** The looks held: RuntimeMetrics' graphics.rasterCache, for the DOM. */
+export function lookCacheStats(): { entries: number; bytes: number; budgetScale: number; shrinks: number; paints: number; rasterized: number } {
+  return { entries: LOOKS.size, bytes: lookBytes, budgetScale: 1, shrinks: 0, paints: lookPaints, rasterized: lookRastered };
+}
+provideLookStats(() => {
+  // (the drawings this renderer holds, and their canvases' backing stores: counted when asked)
+  let canvasBytes = 0;
+  for (const d of DRAWN.values()) if (d.canvas instanceof HTMLCanvasElement) canvasBytes += d.canvas.width * d.canvas.height * 4;
+  return { cache: lookCacheStats(), drawings: DRAWN.size, canvasBytes };
+});
+/** A look's image: from the cache, or rastered now (and `missed`). */
+function lookImage(list: DisplayList, w: number, hh: number, k: number, x0: number, y0: number, missed: () => void): string {
+  const key = `${w}x${hh}/${k}/${x0},${y0}/${JSON.stringify(list.ops)}`;
+  const had = LOOKS.get(key);
+  lookPaints++;
+  if (had !== undefined) { LOOKS.delete(key); LOOKS.set(key, had); return had.url; }   // (most recently used last)
+  missed();
+  lookRastered++;
+  const c = (scratch ??= document.createElement("canvas"));
+  c.width = w; c.height = hh;
+  // (a software canvas: its pixels are read back as the image, and a GPU one pays a readback for each)
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  replay(ctx, list);
+  const url = c.toDataURL(), bytes = w * hh * 4;
+  const cap = rasterTotalCap(Math.max(1, innerWidth * (devicePixelRatio || 1)) * Math.max(1, innerHeight * (devicePixelRatio || 1)) * 4);
+  for (const [k0, v] of LOOKS) { if (lookBytes + bytes <= cap) break; LOOKS.delete(k0); lookBytes -= v.bytes; }
+  LOOKS.set(key, { url, bytes }); lookBytes += bytes;
+  return url;
+}
+/** Is `list`'s look kept as an image: small, drawing no images, and holding still? */
+const asImage = (d: Drawn, w: number, hh: number): boolean =>
+  d.live !== true && w * hh <= SMALL_RASTER && !d.list.ops.some((o) => o.op === "drawImage");
 /** A clipped drawing rasters only its box: the box resized, it paints again at the new one. */
 function reclip(h: Handle, e: HTMLElement): void {
   const d = DRAWN.get(h);
   if (d !== undefined && e.style.overflow === "clip") paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
 }
 /** Paint `h`'s drawing — or, its element hidden, owe it: the canvas let go of its pixels. */
-function paintOrOwe(h: Handle, e: HTMLElement, d: { canvas: HTMLCanvasElement; list: DisplayList; owed?: boolean }, seen: number): void {
-  if (e.style.display === "none") { d.canvas.width = 0; d.canvas.height = 0; d.owed = true; return; }
+function paintOrOwe(h: Handle, e: HTMLElement, d: Drawn, seen: number): void {
+  if (e.style.display === "none") {
+    if (d.canvas instanceof HTMLCanvasElement) { d.canvas.width = 0; d.canvas.height = 0; } else { d.canvas.style.backgroundImage = ""; d.shows = undefined; }
+    d.owed = true; return;
+  }
   d.owed = false;
-  paint(e, d.canvas, d.list, seen, h);
+  paint(e, d, seen, h);
 }
 /** Paint `list` into `c`: its box the drawing's bounds and their bleed (blur and shadow paint past
  *  the shapes), held to the view's box where the view clips or the ink is too far out to raster;
  *  grown to whole raster pixels so a mark lands on the same pixel whatever the box; at the device's
  *  pixel ratio. */
-function paint(e: HTMLElement, c: HTMLCanvasElement, list: DisplayList, seen = 1, h = -1): void {
+function paint(e: HTMLElement, d: Drawn, seen = 1, h = -1): void {
+  const list = d.list;
   const b0 = list.bounds!, pad = rasterPad(list);
   const ink = pad === 0 ? b0 : { x: b0.x - pad, y: b0.y - pad, w: b0.w + 2 * pad, h: b0.h + 2 * pad };
   // (at the device's pixel ratio, times the scale the drawing is seen at: setRasterScale)
@@ -76,6 +130,25 @@ function paint(e: HTMLElement, c: HTMLCanvasElement, list: DisplayList, seen = 1
   const bp = e.style.overflow === "clip" || tooFar ? toBox(ink, fw, fh) : ink;
   const x0 = Math.floor(bp.x - 1 / k), y0 = Math.floor(bp.y - 1 / k);
   const w = Math.max(1, Math.ceil((bp.x + bp.w - x0) * k + 1 - 1e-6)), hh = Math.max(1, Math.ceil((bp.y + bp.h - y0) * k + 1 - 1e-6));
+  if (asImage(d, w, hh)) {
+    const url = lookImage(list, w, hh, k, x0, y0, () => {
+      // (a look new three times in a second of the frame clock is an animation: it goes to a canvas
+      // of its own — the frame clock's, so a run driven on a virtual clock decides it the same way)
+      const now = sharedClock.now(), m = (d.misses ??= []).filter((t) => now - t < 1000);
+      m.push(now); d.misses = m;
+      if (m.length >= 3) d.live = true;
+    });
+    if (d.live !== true) {
+      const st = d.canvas.style;
+      st.left = x0 + "px"; st.top = y0 + "px"; st.width = w / k + "px"; st.height = hh / k + "px";
+      // (what it shows is remembered here: reading the style back would serialize the whole URL)
+      if (d.shows !== url) { st.backgroundImage = `url("${url}")`; d.shows = url; }
+      return;
+    }
+  }
+  // (a canvas: an image holder swapped for one, in its place)
+  if (!(d.canvas instanceof HTMLCanvasElement)) { const n = drawingElement(true); d.canvas.replaceWith(n); d.canvas = n; }
+  const c = d.canvas as HTMLCanvasElement;
   const ctx = c.getContext("2d")!;
   if (c.width !== w || c.height !== hh || typeof ctx.reset !== "function") { c.width = w; c.height = hh; } else ctx.reset();
   c.style.left = x0 + "px"; c.style.top = y0 + "px"; c.style.width = w / k + "px"; c.style.height = hh / k + "px";
@@ -86,6 +159,16 @@ function paint(e: HTMLElement, c: HTMLCanvasElement, list: DisplayList, seen = 1
   const t0 = performance.now();
   replay(ctx, list);
   p.rastered(h >= 0 ? objectOf(h) : undefined, list, w, hh, performance.now() - t0, [k, 0, 0, k, -x0 * k, -y0 * k]);
+}
+/** A drawing's element: a canvas, or a plain element its image is shown on. */
+function drawingElement(canvas: boolean): HTMLElement {
+  const c = document.createElement(canvas ? "canvas" : "div");
+  if (canvas) { (c as HTMLCanvasElement).width = 0; (c as HTMLCanvasElement).height = 0; }   // (a fresh canvas holds 300×150 of backing store before it draws)
+  else { c.style.backgroundSize = "100% 100%"; c.style.backgroundRepeat = "no-repeat"; }
+  c.style.position = "absolute";
+  c.style.pointerEvents = "none";   // its hits are its view's box
+  c.setAttribute("aria-hidden", "true");
+  return c;
 }
 /** The part of `r` inside the box 0…w × 0…h, a unit of margin kept for an edge's antialiasing. */
 function toBox(r: { x: number; y: number; w: number; h: number }, w: number, h: number): { x: number; y: number; w: number; h: number } {
@@ -610,17 +693,14 @@ function makeDomRenderer(): DomRenderer {
     setDrawing(h: Handle, list: DisplayList | null): void {
       const s = objOf(h); if (s !== undefined) return s.setDrawing(list);
       const e = el[h]; if (e === undefined) return;
-      let c = DRAWN.get(h)?.canvas ?? null;
-      if (list === null || list.bounds === null) { c?.remove(); DRAWN.delete(h); return; }
+      const was = DRAWN.get(h);
+      if (list === null || list.bounds === null) { was?.canvas.remove(); DRAWN.delete(h); return; }
+      let c = was?.canvas ?? null;
       if (c === null) {
-        c = document.createElement("canvas");
-        c.width = 0; c.height = 0;   // (a fresh canvas holds 300×150 of backing store before it draws)
-        c.style.position = "absolute";
-        c.style.pointerEvents = "none";   // its hits are its view's box
-        c.setAttribute("aria-hidden", "true");
+        c = drawingElement(false);
         e.insertBefore(c, e.firstChild);   // behind the view's children
       }
-      const d = { canvas: c, list };
+      const d: Drawn = { canvas: c, list, live: was?.live, misses: was?.misses, shows: was?.shows };
       DRAWN.set(h, d);
       paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
     },
@@ -637,6 +717,7 @@ function makeDomRenderer(): DomRenderer {
     },
     applyEditableText(h: Handle, text: string): void { EDIT.get(h)?.text(text); },
     setSelection(h: Handle, start: number, end: number): void { EDIT.get(h)?.select(start, end); },
+    textOffsetAt(h: Handle, x: number, y: number): number { return EDIT.get(h)?.offsetAt(x, y) ?? -1; },
     activateEditable(h: Handle, on: boolean): void { EDIT.get(h)?.activate(on); },
     objectOf: (h: Handle): object | null => objOf(h) ?? null,
 

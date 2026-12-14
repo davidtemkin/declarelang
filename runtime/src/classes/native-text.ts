@@ -35,7 +35,7 @@ import { insetSides, type Inset } from "../value.js";
 import { hintsOf } from "../purpose.js";
 import { familyCss } from "../font-value.js";
 import type { EditableSpec } from "../backend.js";
-import type { View } from "../view.js";
+import type { View } from "../view-types.js";
 import { Node } from "./node.js";
 import { provideLeafRole } from "./view.js";
 import { membersOf } from "../engine/build.js";
@@ -191,6 +191,8 @@ export const NativeText = defineClass("NativeText", Node, {
   },
   methods: {
     select: (h, at: number | "start" | "end" | "all", end?: number) => select(h, at, end),
+    // the character offset in the text at a point in the field's own frame (-1: none the platform can say)
+    offsetAt: (h, x: number, y: number) => RD?.textOffsetAt?.(fieldOf(h), x, y) ?? -1,
   },
   rules: [
     (n) => {

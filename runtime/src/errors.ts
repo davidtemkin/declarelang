@@ -241,7 +241,7 @@ export function placedAttributeMessage(
   childClass: string,
   slot: string,
   arranger: string,
-  kind: "flow" | "cross" | "cross-offset" | "computed" | "share" | "drop" | "all" | "flex" | "flex-class" | "flex-computed" | "shrink" | "flex-either" | "shrink-either",
+  kind: "flow" | "cross" | "cross-offset" | "computed" | "share" | "drop" | "all" | "flex" | "flex-class" | "flex-computed" | "flex-state" | "flex-state-on" | "shrink" | "flex-either" | "shrink-either",
   where?: Where | null
 ): string {
   const head = diag`${childClass}.${slot}${at(where)} — ${arranger} ${arranges(slot)} its children, so this child does not declare its ${slot}`;
@@ -259,6 +259,10 @@ export function placedAttributeMessage(
       return diag`${head} — it flexes, so the run gives it its ${slot}: the room left, shared among the children that flex. Remove the ${slot} to let it flex (bounded by '${slot === "width" ? "minWidth" : "minHeight"}' and '${slot === "width" ? "maxWidth" : "maxHeight"}' where it needs a limit), or remove 'flexes' to keep its own ${slot}.`;
     case "flex-computed":
       return diag`${head} — its 'flexes' is computed, and wherever it is true the run gives it its ${slot}, so the two would meet. To fill in some states and stay small in others, let it always flex and bound it: flexes = true, '${slot === "width" ? "maxWidth" : "maxHeight"}' a constraint that is small where it should be (and '${slot === "width" ? "minWidth" : "minHeight"}' for a floor); or remove 'flexes' to keep its own ${slot}.`;
+    case "flex-state":
+      return diag`${head} — it flexes, so the run gives it its ${slot}, and a State that sets the ${slot} would meet the run wherever it applies. To change its ${slot} in a state, have the State bound the flex ('${slot === "width" ? "maxWidth" : "maxHeight"}', '${slot === "width" ? "minWidth" : "minHeight"}'), or stop it there (flexes = false) beside the ${slot} it sets.`;
+    case "flex-state-on":
+      return diag`${head} — a State makes it flex, and wherever that State applies the run gives it its ${slot}, so the two would meet. Let the State set its ${slot} only where it does not flex, or let it always flex and bound it: flexes = true, '${slot === "width" ? "maxWidth" : "maxHeight"}' a constraint that is small where it should be; or remove 'flexes' from the State to keep its own ${slot}.`;
     case "flex-class":
       return diag`${head} — a ${childClass} flexes (its class says so), so the run gives it its ${slot}: the room left, shared among the children that flex. For a fixed ${slot}, use a view that does not flex (a View with a ${slot}), or set flexes = false on this one.`;
     case "shrink":
