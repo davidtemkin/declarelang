@@ -49,7 +49,8 @@ async function run() {
     const built = await mod.compileProgram(source, {
       links: true,
       mainId: target,
-      originDir: dir.startsWith(distro) ? dir.slice(distro.length).replace(/\/$/, "") : "",
+      // a program outside the distro walks from its own absolute folder (compiler-client originDirFor)
+      originDir: dir.startsWith(distro) ? dir.slice(distro.length).replace(/\/$/, "") : dir,
       origins: { distro },
     });
     const name = new URL(target).pathname.split("/").pop() || "app";

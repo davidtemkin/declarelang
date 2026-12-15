@@ -114,13 +114,16 @@ async function create() {
  *
  *  `mainId` is the program's URL when the caller knows it; an unsaved buffer has
  *  none and falls back to the page, the same base its relative paths mean. A
- *  program somehow outside the distro yields "" — it can only reach the library,
- *  which is the honest answer for something the distro cannot address. */
+ *  program outside the distro (served from another origin, or another path on
+ *  this one) yields its own ABSOLUTE directory URL, trailing slash kept: the
+ *  compiler's fetch host (compile-browser.ts fetchHost) takes an originDir with a
+ *  scheme as the start of the include walk, so the program's includes resolve
+ *  beside it while the library still resolves against the distro. */
 function originDirFor(opts) {
   const program = opts?.mainId ?? (typeof location === "undefined" ? null : location.href);
   if (program === null) return null;
   const dir = new URL(".", program).href;
-  return dir.startsWith(DISTRO.href) ? dir.slice(DISTRO.href.length).replace(/\/$/, "") : "";
+  return dir.startsWith(DISTRO.href) ? dir.slice(DISTRO.href.length).replace(/\/$/, "") : dir;
 }
 
 /** Wrap a client so every compile carries where it reads from: the distro root,
