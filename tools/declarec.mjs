@@ -47,9 +47,15 @@ async function minifyBodies(program) {
   const jobs = [];
   const expr = (v) => jobs.push(
     esbuild.transform(`var __d=(\n${v.src}\n);`, { minifyWhitespace: true }).then((t) => {
-      const a = t.code.indexOf("=(");
-      const b = t.code.lastIndexOf(");");
-      if (a > 0 && b > a + 2) v.src = t.code.slice(a + 2, b);
+      // slice by the known prefix, never by searching for "=(": esbuild drops
+      // the redundant outer parentheses, and `a==(b??c)` holds an "=(" of its own
+      let s = t.code.trim();
+      if (!s.startsWith("var __d=")) return;
+      s = s.slice(8).replace(/;$/, "");
+      // a kept outer paren wraps the whole expression: unwrap only if the inside parses
+      const parses = (x) => { try { new Function("return (" + x + "\n);"); return true; } catch { return false; } };
+      if (s.startsWith("(") && s.endsWith(")") && parses(s.slice(1, -1))) s = s.slice(1, -1);
+      if (s && parses(s)) v.src = s;
     }, () => {})
   );
   const method = (m) => jobs.push(

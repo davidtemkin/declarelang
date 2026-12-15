@@ -899,5 +899,26 @@ await test("escapeHtml is in scope in a { } body and in a method, and escapes th
   assert.equal(root.twice(), "Ada &lt;&#39;&amp;&quot;&gt;|plain text");
 });
 
+// esbuild drops the redundant outer parens of the `var __d=(...)` wrapper, so
+// slicing from the first "=(" cut `a == (b ?? c)` in two and left the tail as
+// raw source the runtime refused. Every expression must come out compiled.
+await test("buildProduction keeps `a == (b ?? c)` and `a == (b ? c : d)` whole", async () => {
+  const src = `declareVersion [ "0.8.0" ]
+schema V [ n: number ]
+App [ width = 400, height = 200, layout: SimpleLayout [ axis = y ],
+    list: V[] = { [ { n: 1 }, { n: 2 } ] },
+    n: number = 1,
+    name: string = "v1",
+    Button [ label = { app.name + (app.n == (app.list[0]?.n ?? -2) ? " (newest)" : "") } ],
+    Text [ text = { app.n == (app.n > 0 ? 1 : 2) ? "a" : "b" } ]
+    ]`;
+  const out = await buildProduction(src, { name: "eqparen" });
+  assert.ok(out.ok, "build should succeed: " + (out.report ?? ""));
+  const js = out.files.filter((f) => f.name.endsWith(".js")).map((f) => f.contents).join("\n");
+  const raw = [...js.matchAll(/"src":"([^"\\]+)/g)].map((m) => m[1]);
+  assert.deepEqual(raw, [], "an expression src stayed raw: " + raw.join(" | "));
+  assert.ok(/"src":"\\+u0000/.test(js), "the scan found the compiled expressions");
+});
+
 console.log(`\ndeclarec: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
