@@ -378,12 +378,13 @@ const CLOSURE = /=>|\bfunction\b/;
 function usesOf(fn: Body): { parent: boolean; classroot: boolean; keepsThis: boolean } {
   let u = USES.get(fn);
   if (u === undefined) {
-    const src = Function.prototype.toString.call(fn);
+    const inner = (fn as { $inner?: Body }).$inner ?? fn;   // (a body that names Keyboard is wrapped: askingKeys)
+    const src = Function.prototype.toString.call(inner);
     const open = src.indexOf("("), close = src.indexOf(")", open);
     const params = src.slice(open + 1, close).split(",").map((p) => p.trim());
     const body = src.slice(close + 1);
     const names = (p: string | undefined): boolean => p !== undefined && p !== "" && new RegExp(`(^|[^\\w$.]|\\.\\.\\.)${p.replace(/\$/g, "\\$")}(?![\\w$])`).test(body);
-    const keepsThis = (fn as { $thisSafe?: boolean }).$thisSafe !== true && (ESCAPES.test(body) || (CLOSURE.test(body) && /\bthis\b/.test(body)));
+    const keepsThis = (inner as { $thisSafe?: boolean }).$thisSafe !== true && (ESCAPES.test(body) || (CLOSURE.test(body) && /\bthis\b/.test(body)));
     u = { parent: names(params[0]), classroot: names(params[1]), keepsThis };
     USES.set(fn, u);
   }
