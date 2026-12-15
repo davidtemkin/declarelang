@@ -264,6 +264,28 @@ Whether the view renders and participates in layout-that-skips-invisibles (defau
 `true`). A `false` view is fully inert — no paint, no hit-testing — but still
 constructed, so toggling it is cheap and keeps its state.
 
+## buildWhenShown
+Builds what the view holds the first time it is shown, rather than when the program starts
+(default `false`). The view itself is made as any view is, with its own values; what it holds,
+its children and members at any depth, waits. Until then nothing in it runs (no `onInit`, no
+clock, no fetch), and it measures empty, 0 × 0. The first time it and every view above it are
+visible, what it holds is built in that frame, before anything is drawn, and the view's own
+`onInit` runs after it; from then on it stays built, hidden or not.
+
+It is for parts of a program a person may never open: the pages of a site, the screens of an
+app, the chapters of a document. Each one built when it is first shown, the program starts as
+fast as the part it opens on, and the first visit to each costs what building it costs.
+
+Nothing outside what it holds may name what it holds, since that does not exist until it is
+shown: `app.faq.answer.text` is refused (`DECLARE2011`), and so is the view's own value read from
+it, `height = { this.answer.height + 20 }`, which is worked out while it waits. Keep what others
+read outside it, on the App or in a dataset, and let the inside read that. Reading the view's own
+attributes is free; its methods and handlers may reach inside, since a call of one of its methods
+builds it first. It is a word, `true` or `false`, never a `{ }` (`DECLARE2010`).
+
+A headless run and static extraction build everything, so a crawler reads the same content
+either way.
+
 ## clip
 Clips the subtree to a shape. `clip = true` clips to the view's **own box**
 (reactively on width/height) — the common case; a `ClipPath` value clips to an arbitrary

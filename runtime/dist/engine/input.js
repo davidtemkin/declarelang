@@ -66,7 +66,9 @@ export function claimsPlatform(t) {
     let c = CLAIMS.get(t);
     if (c === undefined) {
         const w = wantsOf(t);
-        CLAIMS.set(t, (c = w.wantsWheel === true || w.wantsDrag === true || w.wantsHold === true || w.wantsTouch === true));
+        // (a pinch too: a finger's gesture is decided at touchdown, so a view that takes two fingers says
+        // so before the first one lands, or the page zooms instead)
+        CLAIMS.set(t, (c = w.wantsWheel === true || w.wantsDrag === true || w.wantsHold === true || w.wantsTouch === true || w.wantsPinch === true));
     }
     return c;
 }
@@ -153,6 +155,23 @@ onForget((h) => { CARRIED.delete(h); FOLLOW.delete(h); if (LAST_LOCAL[h] !== und
     LAST_LOCAL[h] = undefined; if (PRESS_HOME[h] !== undefined)
     PRESS_HOME[h] = undefined; });
 /** The sink for `h`: its handler, with one plain event argument, then the settle. */
+/** A link a click on `h` follows, ready to follow: in the program (App.followLink, or the view's own
+ *  way, FOLLOW) — but a modified click on a real anchor is the browser's (a new tab, a window), not
+ *  this page's too. Null: nothing to follow. */
+function linkToFollow(h) {
+    const link = String(value(h, "link") ?? "");
+    if (link === "")
+        return null;
+    const m = modifiersNow();
+    if ((m.meta || m.ctrl || m.shift || m.alt) && RD.hasNativeLink?.(h) === true)
+        return null;
+    const via = FOLLOW.get(h);
+    if (via !== undefined)
+        return () => via(link);
+    const app = objectOf(rootOf(h));
+    const replace = value(h, "replace") === true;
+    return () => app.followLink?.(link, replace);
+}
 export function sinkOf(h) {
     return (type, x, y, extra) => inPointer(() => {
         if (!alive(h))
@@ -209,6 +228,11 @@ export function sinkOf(h) {
         // A control that drops a menu opens it as a mouse presses it, and on a finger's tap: a finger
         // landing on it may be starting a scroll, so its pointer-down waits for the tap
         // (pointer-dispatch.ts) and runs just ahead of the click, as a mouse's does
+        // A CLICK FOLLOWS THE LINK THE VIEW HAD WHEN IT WAS CLICKED, as a page's anchor does: read before
+        // its handler runs, since the handler may take the view down or unbind it (a pick that closes its
+        // list empties the rows' data before they go). A program that rewrites or vetoes the navigation
+        // does it in onFollowLink.
+        const follow = type === "click" ? linkToFollow(h) : null;
         if (type === "pointerDown" && fingerPressUndecided() && value(h, "menu") != null)
             onFingerTap(() => inPointer(() => fire(type, x, y, extra)));
         else
@@ -220,24 +244,7 @@ export function sinkOf(h) {
             PRESS_HOME[h] = undefined;
             holdHome(h, null);
         }
-        // a link followed: in the program (App.followLink) — but a modified click on a real anchor is
-        // the browser's (a new tab, a window), not this page's too
-        // (the handler may have taken the view down: a pick that closes its list)
-        if (type === "click" && alive(h)) {
-            const link = String(value(h, "link") ?? "");
-            if (link !== "") {
-                const m = modifiersNow();
-                if (!((m.meta || m.ctrl || m.shift || m.alt) && RD.hasNativeLink?.(h) === true)) {
-                    const via = FOLLOW.get(h);
-                    if (via !== undefined)
-                        via(link);
-                    else {
-                        const app = objectOf(rootOf(h));
-                        app.followLink?.(link, value(h, "replace") === true);
-                    }
-                }
-            }
-        }
+        follow?.();
         settleIfIdle();
     });
 }

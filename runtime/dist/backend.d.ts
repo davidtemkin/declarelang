@@ -167,6 +167,8 @@ export interface ScrollGlide {
  *  a reader placing the bitmap adds `$positionLead` exactly as the seam does
  *  for the stencil's own surface. */
 export interface MaskStencil {
+    /** the stencil view's handle: a renderer that keeps drawings by handle reads its drawing by it */
+    readonly stencilHandle: number;
     readonly $surface: Surface | null;
     readonly x: number;
     readonly y: number;

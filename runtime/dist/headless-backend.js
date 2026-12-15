@@ -68,6 +68,8 @@ class HeadlessSurface {
     destroy() { }
 }
 export class HeadlessBackend {
+    /** It draws nothing: nothing waits to be shown on it (engine/build.ts buildWhenShown). */
+    headless = true;
     createSurface() {
         return new HeadlessSurface();
     }

@@ -5,9 +5,9 @@
 // the filter and backdrop lists' CSS is effects.ts's.
 
 import { colorToCss, gradientCss } from "./value.js";
-import { rasterPad, replay } from "./draw.js";
+import { rasterPad, replay, type DisplayList } from "./draw.js";
+import type { Bitmap, MaskSpec } from "./backend.js";
 import type { DomSurface } from "./dom-backend.js";
-import { isDeferred } from "./deferred-surface.js";
 
 let maskWarned = false;
 function warnMaskStencil(): void {
@@ -58,29 +58,54 @@ export function tintFilterRef(doc: Document, color: number | null): string {
  *  holds: an Image stencil's source, or a draw() stencil's raster (re-exported
  *  when it re-rasterizes — `maskUsers`). Any other stencil is refused with one
  *  warning; the canvas and Mac backends take any view. */
-export function applyDomMask(s: DomSurface): void {
-  const st = s.element.style as CSSStyleDeclaration & { maskImage: string; maskSize: string; maskPosition: string; maskRepeat: string; webkitMaskImage: string; webkitMaskSize: string; webkitMaskPosition: string; webkitMaskRepeat: string };
+/** A stencil view's drawing, as the DOM renderer holds it (engine/dom-renderer.ts), and the views
+ *  each stencil masks: a stencil that paints again is re-exported to them (stencilRepainted). */
+let STENCIL_DRAWING: ((stencil: number) => DisplayList | null) | null = null;
+export function provideStencilDrawing(f: (stencil: number) => DisplayList | null): void { STENCIL_DRAWING = f; }
+const MASKED = new Map<number, Set<HTMLElement>>();
+/** Each masked view's mask (an element once masked keeps its entry, so taking the mask off clears it). */
+const MASK = new WeakMap<HTMLElement, MaskSpec | null>();
+/** A view's mask (null: none). */
+export function setMask(el: HTMLElement, spec: MaskSpec | null): void {
+  if (spec === null && !MASK.has(el)) return;   // never masked: nothing to clear
+  MASK.set(el, spec);
+  applyDomMask(el);
+}
+/** stencils already asked once: a second ask with nothing to export is said */
+const SETTLED = new Set<number>();
+export function stencilRepainted(stencil: number): void { MASKED.get(stencil)?.forEach((u) => applyDomMask(u)); }
+/** A view gone: it masks nothing, and is no stencil. */
+export function forgetStencil(h: number, el: HTMLElement | undefined): void { MASKED.delete(h); if (el !== undefined) for (const u of MASKED.values()) u.delete(el); }
+
+function applyDomMask(el: HTMLElement): void {
+  const st = el.style as CSSStyleDeclaration & { maskImage: string; maskSize: string; maskPosition: string; maskRepeat: string; webkitMaskImage: string; webkitMaskSize: string; webkitMaskPosition: string; webkitMaskRepeat: string };
   const set = (image: string, size: string, position: string): void => {
     st.maskImage = image; st.webkitMaskImage = image;
     st.maskSize = size; st.webkitMaskSize = size;
     st.maskPosition = position; st.webkitMaskPosition = position;
     st.maskRepeat = "no-repeat"; st.webkitMaskRepeat = "no-repeat";
   };
-  const spec = s.maskSpec;
+  const spec = MASK.get(el) ?? null;
   if (spec === null) { set("", "", ""); return; }
   if (spec.kind === "gradient") { set(gradientCss(spec.gradient), "100% 100%", "0 0"); return; }
   const stencil = spec.stencil;
-  const src = stencil.$surface as DomSurface | null;
-  if (src === null || isDeferred(src)) { set("", "", ""); return; }   // not attached (or not shown) yet — the stencil's flush re-pushes
-  (src.maskUsers ??= new Set()).add(s);
-  const m = maskBitmap(src);
+  // (an Image stencil is a surface, with its bitmap; any other is a view's own element, its drawing
+  // the renderer's)
+  const surf = (stencil.$surface ?? {}) as Partial<DomSurface>;
+  const k = stencil.stencilHandle;
+  let users = MASKED.get(k);
+  if (users === undefined) MASKED.set(k, (users = new Set()));
+  users.add(el);
+  const img = surf.imgEl ?? null, drawing = STENCIL_DRAWING?.(k) ?? null;
+  const m = maskBitmap(img, drawing, surf);
   if (m === null) {
     // an Image still loading (its arrival re-applies), or a stencil this
     // renderer cannot export — a filled box, a text run: said once, since
     // the canvas and Mac renderers take any view and the difference is
     // this renderer's (mask-image wants a bitmap it already holds)
-    if (src.imgEl === null && src.drawing === null && src.stencilSettled) warnMaskStencil();
-    src.stencilSettled = true;
+    // (an Image stencil is a surface from the start: one still loading is not refused)
+    if (img === null && drawing === null && !("imgEl" in surf) && SETTLED.has(k)) warnMaskStencil();
+    SETTLED.add(k);
     set("", "", "");
     return;
   }
@@ -92,13 +117,13 @@ const FIT_FRAC: Record<string, number> = { start: 0, center: 0.5, end: 1 };
 
 /** Where an Image's bitmap paints in its box — the stretch and alignment the
  *  surface hands CSS (applyStretch), as a rect. */
-function imagePaintRect(s: DomSurface, img: HTMLImageElement): { x: number; y: number; w: number; h: number } {
+function imagePaintRect(s: Partial<DomSurface>, img: HTMLImageElement): { x: number; y: number; w: number; h: number } {
   const nw = img.naturalWidth, nh = img.naturalHeight;
-  const fw = s.frameW, fh = s.frameH;
+  const fw = s.frameW ?? 0, fh = s.frameH ?? 0;
   if ((s.stretch === "cover" || s.stretch === "contain") && nw > 0 && nh > 0) {
     const k = s.stretch === "cover" ? Math.max(fw / nw, fh / nh) : Math.min(fw / nw, fh / nh);
     const w = nw * k, h = nh * k;
-    const fx = FIT_FRAC[s.alignX] ?? 0.5, fy = FIT_FRAC[s.alignY] ?? 0.5;
+    const fx = FIT_FRAC[s.alignX ?? "center"] ?? 0.5, fy = FIT_FRAC[s.alignY ?? "center"] ?? 0.5;
     return { x: (fw - w) * fx, y: (fh - h) * fy, w, h };
   }
   return { x: 0, y: 0,
@@ -110,13 +135,12 @@ function imagePaintRect(s: DomSurface, img: HTMLImageElement): { x: number; y: n
  *  source over its box, or a draw() recording rendered to a data URL at its
  *  bounds — rendered here even when the view is hidden (the stencil idiom),
  *  since a hidden view holds no raster of its own. */
-function maskBitmap(s: DomSurface): { url: string; x: number; y: number; w: number; h: number } | null {
-  if (s.imgEl instanceof HTMLImageElement) {
-    if (!s.imgEl.complete || s.imgEl.naturalWidth === 0) return null;
-    const r = imagePaintRect(s, s.imgEl);
-    return { url: `url("${s.imgEl.src}")`, x: r.x, y: r.y, w: r.w, h: r.h };
+function maskBitmap(img: Bitmap | null, d: DisplayList | null, s: Partial<DomSurface>): { url: string; x: number; y: number; w: number; h: number } | null {
+  if (img instanceof HTMLImageElement) {
+    if (!img.complete || img.naturalWidth === 0) return null;
+    const r = imagePaintRect(s, img);
+    return { url: `url("${img.src}")`, x: r.x, y: r.y, w: r.w, h: r.h };
   }
-  const d = s.drawing;
   if (d === null || d.bounds === null) return null;
   const pad = rasterPad(d);
   const b = { x: d.bounds.x - pad, y: d.bounds.y - pad, w: d.bounds.w + 2 * pad, h: d.bounds.h + 2 * pad };

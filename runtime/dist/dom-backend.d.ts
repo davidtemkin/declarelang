@@ -1,13 +1,29 @@
 export { localPoint, watchScrolling, setPageScrollWatch, type ScrollWatch } from "./page-scroll.js";
-import { type MaskSpec, type Bitmap, type EditableSpec, type InputSink, type InputWants, type RenderBackend, type RichBlock, type SlotBox, type Stretch, type Surface } from "./backend.js";
-import { type Affine } from "./affine.js";
-import { type BoxStroke, type Fill, type Inset, type Radius, type Shadow, type Filter } from "./value.js";
-import { type TextStyle } from "./measure.js";
-import { type DisplayList } from "./draw.js";
-import { type VisibilityCb } from "./dom-visibility.js";
+import { type Bitmap, type InputSink, type InputWants, type RichBlock, type SlotBox, type Stretch, type Surface } from "./backend.js";
+import { type Fill, type Inset, type Filter } from "./value.js";
+/** Is a surface moving a child now (the DOM renderer's fields ask, as its own moves are)? */
+export declare const movingFocus: () => boolean;
 export declare function touchCapable(): boolean;
-/** Re-derive the effective pointer-events of every surface at and below `el`. */
-declare function refreshPointerBelow(el: HTMLElement): void;
+export declare function noteGivenHeight(el: HTMLElement, v: number): void;
+/** A view pinned at the window's end (setEndAnchor) is anchored there by the platform. */
+export declare function setEndAnchor(el: HTMLElement, axis: "x" | "y", on: boolean): void;
+export declare function anchorEnds(el: HTMLElement): void;
+/** WHETHER A VIEW TAKES THE POINTER, for every view. It does when it has a sink (a handler, a link,
+ *  a scroll axis), a cursor, or is a selectable region — the `in` class, whose pointer-events the
+ *  sheet makes `var(--pe, auto)`, so an ancestor's `pointerEvents = "none"` (the variable) switches
+ *  a whole subtree off and an `"auto"` below switches part of it back on. A sink with a path clip
+ *  is CARVED instead: CSS-inert, its hits answered by the router (CARVED, above). */
+export declare function pointerTarget(el: HTMLElement): void;
+/** A view's path clip (null: none). clip-path clips native hit-testing along with the pixels, so the
+ *  clipped-away part of an interactive box falls through — the same subtraction the canvas walk's
+ *  isPointInPath makes (for a clipped sink, with the router's help: CARVED). */
+export declare function setClipPath(el: HTMLElement, d: string | null): void;
+/** Is a view-local point inside the view's clip: its path where it has one, else its box. */
+export declare function insideClipOf(el: HTMLElement, lx: number, ly: number): boolean;
+/** A selectable region on or off (see REGION): pointer-hittable and explicitly `text`, stamped. */
+export declare function setSelectableRegion(el: HTMLElement, on: boolean): void;
+export declare function boxClip(el: HTMLElement, on: boolean): void;
+export declare const boxClipped: (el: HTMLElement) => boolean;
 /** The DOM renderer's own drawings (engine/dom-renderer.ts), when it is in use: its image cache of
  *  small drawings, and the drawings it holds (each a canvas of its own or a cached image; `bytes`, the
  *  canvases' backing stores — the images' are the cache's). */
@@ -25,7 +41,7 @@ type RendererDrawings = {
     canvasBytes: number;
 };
 export declare function provideLookStats(f: () => RendererDrawings): void;
-export declare class DomBackend implements RenderBackend {
+export declare class DomBackend {
     readonly defersHidden = true;
     /** the renderer it is: the kernel-first core shows a program through its own DOM renderer where
      *  this backend is handed it (core/mount.ts) */
@@ -37,13 +53,40 @@ export declare class DomBackend implements RenderBackend {
      *  the child's true program address, restoring the native affordances. */
     linkBase: string | null;
     constructor();
-    createSurface(): Surface;
-    attachRoot(host: HTMLElement, root: Surface): void;
+    createSurface(): DomSurface;
+    /** A surface over a view's own element (the DOM renderer's: engine/dom-renderer.ts). */
+    adoptSurface(el: HTMLElement): DomSurface;
+    attachRoot(host: HTMLElement, root: DomSurface): void;
 }
+export declare const partitioned: (el: HTMLElement) => boolean;
+/** A child exempt from its parent's clip (`ignoreClip`): it stands on the outer element, between the
+ *  clip boxes. Set after its insert: its parent is partitioned now, or again. */
+export declare function setIgnoreClip(el: HTMLElement, on: boolean): void;
+/** Put a partitioned view's children in this order (the renderer's `order`). */
+export declare function orderPartition(parent: HTMLElement, els: readonly HTMLElement[]): void;
+/** PLACE A CHILD under its parent's element, before `before` (null: last) — a move when it is there
+ *  already. In a partitioned view the children are laid out in order around their clip boxes
+ *  (layoutPartition); a pinned child of a pane stands in the order as its frame. A move of a subtree
+ *  in the page relayouts it, which resets a native scroller's offset inside it (Chrome) and blurs a
+ *  focused field: the offsets are put back and the focus kept, so a window raised from behind keeps
+ *  its scrolled interior. */
+export declare function placeChild(parent: HTMLElement, el: HTMLElement, before: HTMLElement | null): void;
+/** Its writing direction ("ltr", "rtl", "auto"; anything else: inherited). */
+export declare function setDirection(el: HTMLElement, d: string): void;
+/** How it blends with what is behind it. The schema's camelCase token is CSS's hyphenated spelling
+ *  (colorDodge → color-dodge). mix-blend-mode is the §4.1 ruling natively: the element blends as a
+ *  unit (children included) against the backdrop within its nearest isolating ancestor — and the
+ *  boundaries CSS would not make on its own (the app root, a scroller) isolate explicitly. */
+export declare function setBlend(el: HTMLElement, mode: string): void;
+/** What is behind it, filtered (frost): compositor-native. Its own radius or path clip bounds the
+ *  sample; backdrop-filter isolates, as a frosted view is an offscreen group on the canvas too; the
+ *  -webkit- twin carries Safari. `tint` is an SVG colour matrix the document registers once. */
+export declare function setBackdrop(el: HTMLElement, spec: readonly Filter[] | null): void;
+/** Its own paint, filtered. */
+export declare function setFilter(el: HTMLElement, list: readonly Filter[] | null): void;
 declare function noteMoved(el: HTMLElement): void;
-export declare class DomSurface implements Surface {
+export declare class DomSurface {
     readonly element: HTMLDivElement;
-    private textEl;
     /** package-private: the rich-text flow module (dom-rich.ts) owns these four —
      *  the flowing content element, the observer watching its height, and the two
      *  callbacks a flow reports through (`onRichSlots` is set per setRichContent;
@@ -54,55 +97,20 @@ export declare class DomSurface implements Surface {
     onRichSlots: ((boxes: Record<string, SlotBox>) => void) | undefined;
     /** package-private: a mask stencil's users read these (applyMask) */
     imgEl: Bitmap | null;
-    drawEl: HTMLCanvasElement | null;
-    drawing: DisplayList | null;
     /** package-private: a mask stencil reads these too (dom-effects imagePaintRect) */
     stretch: Stretch;
     alignX: string;
     alignY: string;
     setImageAlign(ax: string, ay: string): void;
-    /** The box's retained paint state — cornerRadius/stroke/shadow that decorate()
-     *  brushes onto the div as CSS. `fillV` keeps the raw Fill for the gradient
-     *  string. (The box is the div itself, painting beneath its children — no
-     *  per-view canvas.) */
-    private readonly box;
     private fillV;
-    /** `visible` as this surface last set it. A hidden view's drawing is not
-     *  rasterized — see setDrawing — and the raster it would have made is OWED
-     *  until it shows. */
-    private shown;
-    private drawOwed;
-    /** The composed scale (ancestor scales, NOT dpr) the drawing was last told
-     *  it is seen at — from setRasterScale, at rest. 1 until the feed speaks. */
-    private composedScale;
-    /** Device px per view unit of the raster currently in the canvas; 0 = none. */
-    private rasterK;
-    private rasterBytes;
-    /** The view whose drawing this is (setDrawing), named by the profiler. */
-    private owner;
-    /** Set once the drawing raster has ever existed (arms the dpr watch once). */
-    private unwatchDpr;
-    private gone;
-    constructor();
-    private posX;
-    private posY;
-    setX(v: number): void;
-    setY(v: number): void;
-    /** One axis's move writes that axis alone; a transformed box places itself whole. */
-    private placeAxis;
-    private placeSelf;
-    setEndAnchor(axis: "x" | "y", on: boolean): void;
-    setWidth(v: number): void;
-    setHeight(v: number): void;
+    /** `adopt`: a view's own element, already styled as one by the DOM renderer's sheet (`.dk`): the
+     *  surface takes it over in place, so a view keeps one element for its life. */
+    constructor(adopt?: HTMLDivElement);
     /** The view-model frame (setWidth/setHeight, verbatim) — the ROOT element
      *  may realize LARGER than it along a declared scroll axis (applyRootSize). */
     /** package-private: a mask stencil's bitmap reads its box (dom-effects.ts) */
     frameW: number;
     frameH: number;
-    /** whether a height was ever written: what anchorEnds grows by the band */
-    heightGiven: boolean;
-    /** the box decoration values decorate() last wrote (put): it is their one writer */
-    private boxWritten;
     /** ROOT only, stamped by attachRoot: this app is an EMBEDDED island in a
      *  host page — its gesture default is `manipulation`, never the geometry
      *  read (refreshTouchAction). */
@@ -123,134 +131,19 @@ export declare class DomSurface implements Surface {
     /** A scrolling pane's browser-drawn scrollbar follows the pane's own fill
      *  (the editable-scheme rule, applied to scrollers). */
     private applyScrollScheme;
-    setFill(f: Fill): void;
-    setCornerRadius(r: Radius): void;
-    setStroke(st: BoxStroke): void;
-    setShadow(sh: Shadow | null): void;
-    /** Box decoration — pure CSS, ALWAYS (fill/gradient = background, cornerRadius
-     *  = border-radius, shadow + inset ring = box-shadow). A rounded box is a
-     *  plain composited div, NOT a per-view canvas raster: resizing it each frame
-     *  then costs one cheap relayout instead of a GPU re-rasterization + command-
-     *  buffer flush per box per frame (the jank that capped the zoom's frame rate).
-     *  The old raster pinned corner AA to the Canvas backend's path AA pixel-for-
-     *  pixel; border-radius corner AA differs by a few pixels per corner — absorbed
-     *  by the suite's AA-tolerant compare (same class of difference as DOM text vs
-     *  fillText), invisible to the eye, and the price of a 120fps zoom. One CSS
-     *  property carries the drop shadow AND the inside border (an inset zero-blur
-     *  ring — a CSS `border` would shift absolutely-positioned children). */
-    private decorate;
-    /** Arm the shared dpr watch once (the drawing raster must stay crisp across
-     *  zoom / display moves; box decoration is CSS and text/<img> re-render
-     *  natively, so neither needs it). */
-    private watchDpr;
-    setVisible(v: boolean): void;
-    /** A view's cursor shows while the pointer is over it, even with no handler
-     *  of its own (a resize edge over a window frame): such a view is
-     *  hit-testable for the cursor's sake, and its presses pass to the view
-     *  beneath (the router, above). */
-    setCursor(c: string): void;
-    setDirection(d: string): void;
-    private peOverride;
-    setPointerEvents(m: string): void;
-    /** Re-derive the effective pointer-events (an ancestor's `pointerEvents`
-     *  may have changed). */
-    refreshPointer(): void;
-    /** Switched off for the pointer: its own `"none"`, or the nearest authored
-     *  value above it is `"none"`. */
-    private pointerOff;
-    setOpacity(o: number): void;
-    private scaleK;
-    private rotationDeg;
-    /** The whole paint transform about the pivot (affine.ts); the similarity
-     *  setters rebuild it, setTransform hands it over whole. */
-    private xform;
-    setTransform(m: Affine, px: number, py: number): void;
-    /** The third dimension (graphics-pass.md §6): CSS rotateX/rotateY/translateZ
-     *  about the pivot, seen through the parent's `perspective`; the registry
-     *  keeps the homography for the pointer inverse. */
-    private spec3D;
-    setTransform3D(spec: typeof this.spec3D): void;
-    setPerspective(px: number): void;
-    private pivotXCache;
-    private pivotYCache;
-    setScale(scale: number, pivotX: number, pivotY: number): void;
-    setRotation(deg: number, pivotX: number, pivotY: number): void;
-    private applyTransform;
-    /** `imageRendering` (backend.ts). CSS's `image-rendering` is INHERITED, so one
-     *  declaration here reaches every <img>, tint mask and drawing canvas in the
-     *  subtree — the platform's own cascade, as a transform's is. A drawing's
-     *  density is this backend's to choose, so the subtree's drawings re-raster:
-     *  under `pixelated` at one pixel per view unit (rasterize), enlarged whole
-     *  by the transforms above. The mark is what a drawing looks up. */
-    setScaling(mode: string): void;
-    /** Under a `pixelated` view (this one or an ancestor): the drawing is held at
-     *  one pixel per unit. */
-    private pixelated;
-    setBlend(mode: string): void;
-    setBackdrop(spec: readonly Filter[] | null): void;
-    /** The view's own painted subtree, filtered as a group (graphics-pass.md
-     *  §1): CSS `filter` on the element. Children are DOM descendants, so the
-     *  group is the element's rendering — and CSS `filter` creates a stacking
-     *  context and a backdrop root, exactly the isolation §4.1 rules. Lengths
-     *  are CSS px, which scale with the element's transform as view units do. */
-    setFilter(list: readonly Filter[] | null): void;
-    /** The soft mask (graphics-pass.md §2): CSS `mask-image`, realized in
-     *  dom-effects.ts. package-private: the realization reads these. */
-    maskSpec: MaskSpec | null;
-    /** Surfaces masked by THIS one's raster (a draw() stencil re-exports on re-raster). */
-    maskUsers: Set<DomSurface> | null;
-    /** A stencil asked twice with nothing to give is not still loading — warn then. */
-    stencilSettled: boolean;
-    setMask(spec: MaskSpec | null): void;
-    /** a mask was painted once: clearing it later still reaches the mask module */
-    private maskPainted;
-    applyMask(): void;
-    setClip(d: string | null): void;
-    /** The path clip's path data / lazily-built Path2D (carved-hit testing). */
-    private clipData;
-    private clipObj;
-    /** Selection phase 2 (RULED 2026-08-06, David — "the normal web page
-     *  thing" inside selectable regions): a container the author declared
-     *  `selectable = true` becomes a SELECTION SURFACE — pointer-hittable and
-     *  explicitly `text`, stamped, region-flipped — so a press on the gaps
-     *  BETWEEN its blocks anchors a native selection exactly as it would on a
-     *  page. Leaves keep winning where they exist (deepest hittable element);
-     *  this only catches what used to fall through to the inert body. */
-    private selectableRegion;
-    setSelectableRegion(on: boolean): void;
-    /** Reconcile carved-sink state (see CARVED): membership, and the element's
-     *  effective pointer-events — switched off (its own or an ancestor's
-     *  `"none"`) > carved-inert > sink default (a declared selection surface
-     *  counts as a pointer target). */
-    private updateCarved;
-    /** Does the viewport point fall in this carved sink's clipped region?
-     *  Local coords unwind a uniform scale (rect vs layout box ratio), then the
-     *  Path2D answers with the canvas walk's default nonzero rule. */
-    carvedHit(cx: number, cy: number): boolean;
-    /** Whether a point in the view's own frame is inside its path clip, for the
-     *  hit walk (interaction.ts): the same path the browser clips hits by. */
-    insideClip(lx: number, ly: number): boolean;
-    /** True when this surface opts out of its parent's box-clip (ignoreClip). */
-    ignoresClip: boolean;
-    /** The lazy inner clip container (see setBoxClip), discovered BY SELECTOR so
-     *  either side of the seam can find or materialize it — the parent (a clip
-     *  arriving over exempt children) or the child (ignoreClip flushed after the
-     *  insert). Every ordinary child lives inside it, the exempt ones stay on
-     *  the outer element, and the outer keeps ALL decoration exactly as before
-     *  (radius rounds paint; the box-shadow silhouette is the outer's).
-     *  Pay-per-use: an app that never writes ignoreClip keeps today's
-     *  single-element realization untouched. */
+    /** The fill, as the view's features need it (the DOM renderer paints the box itself): a field's
+     *  and a scroller's color scheme follow it, and a top-level root's fill is the page's own. */
+    noteFill(f: Fill): void;
+    /** The page-behind-the-app paint follows a LIVE fill: a top-level app whose fill is a constraint
+     *  (the weather app's sky tone) re-tints Safari's own bands — the status area, the collapsed
+     *  toolbar — which take their color from the page background. `theme-color` rides along: it is
+     *  Apple's DESIGNED channel for the browser-chrome color, and where the background is only
+     *  sampled-with-a-wash, the meta is honored as the chrome's own tone (and tracked live). Top-level
+     *  roots only; an embedded island must not touch the shared page. */
+    private paintPage;
+    /** Whether its children are partitioned around clip boxes (PARTITIONED): its own overflow is then
+     *  the boxes'. */
     private get clipBox();
-    setIgnoreClip(on: boolean): void;
-    setBoxClip(on: boolean): void;
-    /** Whether `clip = true` holds this surface's drawing to its box (rasterize). */
-    private boxClipped;
-    /** A clipped drawing's raster is cut to the box, so a new clip or a new box
-     *  re-rasters it — only when its ink reaches past the box, the one case the
-     *  cut changes anything; once per turn, so a width and a height set together
-     *  (or a drawing that re-records on the resize anyway) cost one raster. */
-    private rerasterOwed;
-    private rerasterClipped;
     /** The content inset (`View.padding`), realized as the element's own CSS
      *  padding — for the scroll extent and for nothing else.
      *
@@ -329,10 +222,7 @@ export declare class DomSurface implements Surface {
      *  EMBEDDED apps, §0.9) prefixes fragment refs with the app's own program
      *  URL so copy-link copies the truth; null = this document's own page. */
     linkBase: string | null;
-    private linkEl;
     setScrollbar(on: boolean): void;
-    hasNativeLink(): boolean;
-    setLink(href: string, label?: string): void;
     /** `within` is the canvas path's concern; the flow scrolls its heading (dom-rich.ts). */
     revealRichAnchor(slug: string, _within: number, inset?: number): boolean;
     private scrollYOn;
@@ -369,11 +259,6 @@ export declare class DomSurface implements Surface {
     private scrollListener;
     private scrollReport;
     private scrollXReport;
-    /** The view's annotations — installed below, in a build with the layer. */
-    setSemantics?: (attrs: Readonly<Record<string, string>> | null) => void;
-    setFaded?: (faded: boolean) => void;
-    setRowCount(n: number | null): void;
-    setRowIndex(i: number | null): void;
     setScroll(on: boolean, onScroll: (y: number) => void, onScrolling?: (active: boolean) => void): void;
     private scrollWatch;
     private scrollingReport;
@@ -398,7 +283,6 @@ export declare class DomSurface implements Surface {
      *  rich-flow module (its pending list is shared with the plain text leaves). */
     refreshSelectable(el: HTMLElement): void;
     setEmbed(id: string, view?: unknown): void;
-    setInput(sink: InputSink | null, wants?: InputWants): void;
     /** Realize this element's gesture CLAIM as its `touch-action` — the language
      *  rule "the browser owns a gesture until a view claims it, and declaring
      *  the handler is the claim", compressed to one CSS property per element:
@@ -441,41 +325,11 @@ export declare class DomSurface implements Surface {
     travelWith(host: Surface | null): void;
     isTraveling(): boolean;
     /** The field this view holds, when it holds one (editable-dom.ts). */
-    private editBox;
-    setEditable(spec: EditableSpec | null): void;
-    applyEditableText(text: string): void;
-    setSelection(start: number, end: number): void;
-    textOffsetAt(x: number, y: number): number;
-    activateEditable(active: boolean): void;
-    /** The text as written, and whether this run is capitalized by us (below). */
-    private rawText;
-    private capitalized;
-    setText(text: string): void;
-    /** A CLAMPED run's rule (`maxLines`): the run is cut by the shared rule and
-     *  keeps its whole text in the page — text-clamp.ts, a module of its own. */
-    private clampRule;
-    private renderClamped;
-    /** The run's horizontal insets together (TextStyle padLeft + padRight). */
-    private textPadX;
-    /** The text-run style values setTextStyle last wrote (put), for the properties
-     *  it alone writes; width (padded below) and userSelect (the selection flush)
-     *  have other writers and are written plainly. */
-    private textWritten;
-    setTextStyle(st: TextStyle): void;
-    /** The text run element, created on first use. A positioned <span> — not a
-     *  bare text node — so it paints in element order with the other content
-     *  (in-flow text would paint *under* positioned siblings), matching the
-     *  Canvas walk's content order. */
-    private textRun;
-    /** Insert a content element at its slot in the fixed content paint order —
-     *  box raster, image, drawing, text, then child surfaces (the Canvas
-     *  walk's order) —
-     *  by anchoring after the last present content element that precedes it
-     *  (or at the very front). Appending would be wrong for content that
-     *  arrives LATE: an <img> lands asynchronously on load, after the child
-     *  surfaces attached, and must not cover them (found by weather's
-     *  topBar, whose bitmap covered the zip Text child). */
-    private placeContent;
+    /** Where a view's own content goes, in paint order (its Image bitmap, its drawing, its text, then
+     *  its children): the node after the bitmap — a drawing's place (the DOM renderer's). An <img>
+     *  arrives late, on load, so it goes in at the front rather than after the children (weather's
+     *  topBar, whose bitmap covered its zip Text). */
+    contentAfterImage(): ChildNode | null;
     setImage(image: Bitmap | null): void;
     setImageStretch(stretch: Stretch): void;
     /** Tint (compositing.md §3.4): the bitmap becomes a MASK — its own pixels
@@ -495,36 +349,14 @@ export declare class DomSurface implements Surface {
      *  weather's `fit=width` tab art). The element is always loaded
      *  when it crosses the seam, so the natural size is known. */
     private applyStretch;
-    setDrawing(list: DisplayList | null, owner?: object): void;
-    /** Rasterize the recording into this view's canvas at DENSITY k — device
-     *  pixels per view unit. The CSS box stays the recording's bounds in view
-     *  units, so a CSS transform above this element scales the canvas's box
-     *  exactly as it scales everything else; what k decides is how many device
-     *  pixels stand behind that box. k = dpr is a 1:1 raster; k = dpr × the
-     *  composed scale is EXACT under the transform, which is what the at-rest
-     *  feed asks for (setRasterScale). Until that feed speaks, dpr.
-     *
-     *  THE DOM HALF OF THE ADAPTIVE DRAW CACHE (task #28). The canvas backend
-     *  replays under the live transform and the Mac host describes, so both were
-     *  already exact at any scale; this backend held pixels at bounds × dpr and
-     *  let CSS stretch them forever — the one renderer where a scaled drawing
-     *  stayed soft. Now: stretched for the beat, exact at rest. The bytes are
-     *  OBLIGATORY (retained-mode — the canvas IS the content), so the entry cap
-     *  is honoured by CLAMPING density back to dpr, never by refusing to draw:
-     *  a scaled drawing past the cap is soft, which is what it was before. */
-    private rasterize;
-    /** The at-rest composed scale, from the view's visibility feed (backend.ts).
-     *  A change re-rasterizes at the new density; the same value is a no-op. */
-    setRasterScale(scale: number): void;
-    insertChild(child: Surface, before: Surface | null): void;
-    watchVisibility(cb: VisibilityCb): () => void;
-    refreshVisibility(): void;
-    private unwatchVisibility;
+    /** Its size as the renderer wrote it (the root realizes larger along a scroll axis, and its
+     *  gesture default follows what the page can scroll). */
+    noteSize(w: number | undefined, h: number | undefined): void;
+    /** Its touch-action must be written again (a claim replaced the pane's). */
+    touchStale(): void;
     /** The root's input router: its window listeners go with the program. */
     stopInput: (() => void) | null;
     destroy(within?: Surface): void;
-    /** The backing store this surface's drawing holds, kept in the renderer's totals. */
-    private setRasterBytes;
 }
 /** Bring `element` into view in whatever scrolls around it (a view's scrollIntoView; the engine's
  *  DOM renderer's too): `inset` lands it short of the top as scroll-margin, which the platform
@@ -540,14 +372,13 @@ export declare const bare: {
     moved: typeof noteMoved;
     /** it is shown again: layers it covers give theirs up, and panes in it take their offsets */
     shown(el: HTMLElement): void;
-    /** its pointerEvents changed: the surfaces below read it again */
-    pointerBelow: typeof refreshPointerBelow;
     /** its input: asked for when the router first meets it (null: none) */
     input(el: HTMLElement, resolve: ((el: HTMLElement) => {
         sink: InputSink;
         wants: InputWants;
     } | null) | null): void;
-    /** its input given at once, with the claims its handlers make of the platform */
+    /** its input given at once, with the claims its handlers make of the platform (a surface's
+     *  touch-action is its own: the root's default, a pane's axes) */
     claim(el: HTMLElement, sink: InputSink | null, wants?: InputWants): void;
     /** its input, now (it was a bare element's, and is a surface's) */
     resolve(el: HTMLElement): {

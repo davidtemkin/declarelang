@@ -364,11 +364,11 @@ export class FocusService {
         const v = this.current;
         if (v === null)
             return;
-        const k = new Constraint("Focus.reachable", () => reachable(v) || keepsDisabled(v), (ok) => {
+        const k = new Constraint("Focus.reachable", () => isView(v) && (reachable(v) || keepsDisabled(v)), (ok) => {
             if (ok !== false || this.current !== v)
                 return;
             afterSettle(() => {
-                if (this.current !== v || reachable(v) || keepsDisabled(v))
+                if (this.current !== v || !isView(v) || reachable(v) || keepsDisabled(v))
                     return;
                 // shown and focusable, yet out of reach: a container's tabOrder() leaves it out
                 if (shownChain(v) && canFocus(v))
@@ -858,7 +858,9 @@ function overflows(n) {
  *  gates its members.
  *  Read inside a constraint, so each of those is tracked. */
 function reachable(v) {
-    if (!canFocus(v) || v.$root === null)
+    // (a view discarded is reachable no more — a watch on it may run once more in the settle that
+    // took it down, before it is let go)
+    if (!isView(v) || !canFocus(v) || v.$root === null)
         return false;
     for (let c = v, p = parentAcross(v); p !== null; c = p, p = parentAcross(p)) {
         if (!p.visible)

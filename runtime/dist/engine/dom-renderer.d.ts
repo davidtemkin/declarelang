@@ -13,6 +13,11 @@ export declare function lookCacheStats(): {
     paints: number;
     rasterized: number;
 };
+/** A view's `box-shadow`: its drop shadow first, then its stroke's inset bands (exported for the tests
+ *  of what the DOM paints). */
+export declare const boxShadowCss: (shadow: string, stroke: string) => string;
+export declare function strokeCss(v: unknown): string;
+export declare function shadowCss(v: unknown): string;
 export interface DomRenderer extends Renderer {
     platformFocus?: (h: Handle) => boolean;
     platformPress?: (h: Handle) => boolean | null;

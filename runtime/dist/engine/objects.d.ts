@@ -31,6 +31,7 @@ export declare function handleOf(o: unknown): Handle;
  *  computed or declared as they last stood — a script still holding it reads what it last was, as on
  *  main — and every other attribute answers its class's default. */
 export declare function forgetObject(h: Handle, keep?: boolean): void;
+export declare function provideBuildOnCall(f: (h: Handle) => boolean): void;
 /** Fire `h`'s handler `name` (`onStop`, `onPost`…), when it declares one: contained as callHandler is.
  *  True: it had one. */
 export declare function fireHandler(h: Handle, name: string, args?: readonly unknown[]): boolean;

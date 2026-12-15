@@ -11,6 +11,11 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
     make(h: Handle): void;
     /** whether `h` has one */
     has(h: Handle): boolean;
+    /** it draws nothing (a headless run, static extraction): a view never waits to be shown on it */
+    readonly headless?: boolean;
+    /** is a point in `h`'s own coordinates inside its clip — its path where it has one, else its box
+     *  (the hit walk's question: interaction.ts) */
+    insideClip?(h: Handle, lx: number, ly: number): boolean;
     /** `h` under `parent`, before `before` (null: last); a move when it is already somewhere */
     insert(parent: Handle, h: Handle, before: Handle | null): void;
     /** `h`'s surface gone (each view's: its subtree's are dropped one by one) */
@@ -19,6 +24,8 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
     travelWith?(h: Handle, host: Handle): void;
     /** a surface for `h` that the host's own machinery serves whole (a scroller), from the start */
     makeSurface?(h: Handle): void;
+    /** a mask's stencil, unseen, recorded a new drawing (engine/drawing.ts) */
+    stencilDrawn?(h: Handle): void;
     /** `h` as the root, in the page's `host` element */
     attachRoot(host: HTMLElement, h: Handle): void;
     /** it lays a whole document out itself (setRichContent) */

@@ -61,8 +61,15 @@ const MIME = {
 const mime = (p) => MIME[path.extname(p).toLowerCase()] ?? "application/octet-stream";
 const esc = (s) => s.replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
 
-const send = (res, code, body, type) => {
-  res.writeHead(code, { "content-type": type ?? "text/html; charset=utf-8" });
+// A program's url answers two ways — its page to a navigation, its source to the
+// runtime's own fetch — so each answer says what it depends on, and the source is
+// never kept: a browser going Back to a page it reloads takes what it has cached for
+// the url without asking, whatever the answer varied on, and must not find the source.
+const NEGOTIATED = { vary: "accept, sec-fetch-mode" };
+const SOURCE = { ...NEGOTIATED, "cache-control": "no-store" };
+
+const send = (res, code, body, type, extra) => {
+  res.writeHead(code, { "content-type": type ?? "text/html; charset=utf-8", ...(extra ?? {}) });
   res.end(body);
 };
 
@@ -89,12 +96,14 @@ function sendFile(req, res, abs, body) {
     // file now costs one round trip and no bytes.
     let etag = null;
     try { const st = statSync(abs); etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`; } catch { /* a synthesized body: no validator */ }
+    // a program's source: the other answer its url gives (NEGOTIATED)
+    const vary = abs.endsWith(".declare") ? SOURCE : {};
     if (etag !== null && String(req.headers["if-none-match"] ?? "") === etag) {
-      res.writeHead(304, { etag, "cache-control": "no-cache" });
+      res.writeHead(304, { etag, "cache-control": "no-cache", ...vary });
       return res.end();
     }
     res.writeHead(200, { "content-type": type, "accept-ranges": "bytes", "content-length": buf.length,
-      ...(etag !== null ? { etag, "cache-control": "no-cache" } : {}) });
+      ...(etag !== null ? { etag, "cache-control": "no-cache" } : {}), ...vary });
     return res.end(buf);
   }
   // `bytes=N-` runs to the end; `bytes=-N` is the LAST n bytes (suffix form)
@@ -775,7 +784,7 @@ bootHost(cfg);
           if (rt === REQ.RUN && navigate) {
             declareRunPage(p, parseFlags(params, { ...DEFAULT_FLAGS, crawler: undefined }).crawler)
               // probeTag: DIAG(probe), temporary — a no-op without `?probe`
-              .then((page) => send(res, 200, probeTag(withServerMarker(page), req), "text/html;charset=utf-8"))
+              .then((page) => send(res, 200, probeTag(withServerMarker(page), req), "text/html;charset=utf-8", { ...NEGOTIATED, "cache-control": "no-cache" }))
               .catch((e) => { if (!res.headersSent) send(res, 500, String((e && e.stack) || e), "text/plain"); });
             return;
           }

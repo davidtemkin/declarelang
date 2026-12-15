@@ -402,6 +402,9 @@ const VIEWS: HitAdapter<InteractionView> = {
   ignoresClip: (v) => v.ignoreClip,
   clips: (v) => v.clip !== null && v.clip !== false && v.clip !== "",
   insideClip: (v, lx, ly) => {
+    // the renderer's answer where it shows the view (its path clip, wherever the path is kept)
+    const r = (v as { $insideClip?: (x: number, y: number) => boolean | null }).$insideClip?.(lx, ly);
+    if (r != null) return r;
     const s = (v as { $surface?: { insideClip?: (x: number, y: number) => boolean } }).$surface;
     return typeof s?.insideClip === "function" ? s.insideClip(lx, ly) : lx >= 0 && ly >= 0 && lx < v.width && ly < v.height;
   },

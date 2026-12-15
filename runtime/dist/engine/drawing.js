@@ -15,6 +15,7 @@ import { read } from "./values.js";
 import { addInternalRule } from "./rules.js";
 import { callMethod } from "./objects.js";
 import { RD, shown, whenShown } from "./host.js";
+import { sharedClock } from "../animate.js";
 import { labelOf } from "./facts.js";
 const LIST = [];
 const DUE = new Set();
@@ -69,6 +70,16 @@ export function bindDraw(h) {
                 return;
             if (REST[h] !== undefined)
                 clearTimeout(REST[h]);
+            // (a driven clock — a harness stepping time — has no frames to spare: the scale is at rest
+            // as soon as it is reached, and a capture after the motion settles sees it, whatever the
+            // machine's speed)
+            if (sharedClock.driven) {
+                REST[h] = undefined;
+                SEEN[h] = k;
+                if (shown(h))
+                    RD.setRasterScale?.(h, k);
+                return;
+            }
             REST[h] = setTimeout(() => {
                 REST[h] = undefined;
                 if (!alive(h))
@@ -101,11 +112,19 @@ onForget((h) => { if (SEEN[h] !== undefined)
 } });
 function flush() {
     armed = false;
-    for (const h of DUE)
-        if (alive(h) && shown(h))
+    for (const h of DUE) {
+        if (!alive(h))
+            continue;
+        if (shown(h))
             RD.setDrawing(h, LIST[h] ?? null);
+        // (a stencil unseen: what it masks takes its new drawing)
+        else if (STENCIL.has(h))
+            RD.stencilDrawn?.(h);
+    }
     DUE.clear();
 }
+/** `h`'s drawing as it last recorded (a mask reads a stencil's, seen or not). */
+export const drawingOf = (h) => LIST[h] ?? null;
 // a view shown after it recorded: its drawing with the rest of it
 whenShown((h) => {
     const k = SEEN[h];

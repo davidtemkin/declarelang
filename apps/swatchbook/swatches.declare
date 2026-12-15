@@ -67,7 +67,7 @@ one, and for every one in the matrix. A sub-page is any view under the section
 whose `visible` reads `classroot.showing("…")`.
 */
 
-class Section [ width = 100%,
+class Section [ width = 100%, buildWhenShown = true,
     title: string = "",
     caption: string = "",
     tabs: object = null,

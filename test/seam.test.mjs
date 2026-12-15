@@ -174,7 +174,7 @@ const TABLE = {
   // ── the transform seam (compositing.md Part II, 2026-08-06) ──────────────
 
   setRotation: {
-    dom: true, canvas: true, mac: true,
+    dom: "takes the one matrix (setTransform): the engine sends it nothing else", canvas: true, mac: true,
     headless: NOT_APPLICABLE,
   },
 
@@ -365,7 +365,7 @@ const TABLE = {
     headless: NOT_APPLICABLE,
   },
   watchVisibility: {
-    dom: true,
+    dom: "the engine computes the facts (engine/visibility.ts, the kernel's walk), and what of an embedded box the host page shows comes from the page's own observer over the box (engine/page.ts boxSeen)",
     canvas: "NOT A GAP — deliberate division of labor (2026-08-19): the runtime computes the visibility facts itself off the ancestor walk (view.ts, the generic feed — exact for everything the language expresses) wherever the backend lacks PAGE context. The backend member exists for backends that can see what the app cannot (a host page's scroll/transform over an embedded box) — on canvas that composition (root-element IO ∩ the walk) is the recorded follow-on for the embedded-canvas case",
     mac: "NOT A GAP — same runtime-computed feed, and on mac it is exact (an app fills its window; there is no host page). A native feed from the hidden-raster cull would only be an optimization",
     headless: "runtime-computed too — visibility facts settle headlessly, which is what lets unit tests pin them",
@@ -380,7 +380,7 @@ const TABLE = {
     // intersection. Only meaningful where a watch exists at all — the
     // runtime-computed feed on the other three backends delivers levels by
     // construction and has nothing to refresh.
-    dom: true,
+    dom: "NOT A GAP — no watchVisibility to refresh: the engine's feed (see watchVisibility)",
     canvas: "NOT A GAP — no watchVisibility to refresh; the generic feed is level-valued by construction (see watchVisibility)",
     mac: "NOT A GAP — same: the runtime-computed feed re-derives on every tracked change",
     headless: "NOT A GAP — same",
@@ -400,8 +400,10 @@ function optionalSurfaceMembers() {
 }
 
 /** Does this backend's source declare a method with that name? */
+// (the DOM's is one renderer, engine/dom-renderer.ts, over the features dom-backend.ts keeps)
+const sourcesOf = (backend) => backend === "dom" ? src("dom-backend.ts") + src("engine/dom-renderer.ts") : src(`${backend}-backend.ts`);
 function implemented(backend, member) {
-  return new RegExp(`(^|\\s)${member}\\s*\\(`, "m").test(src(`${backend}-backend.ts`));
+  return new RegExp(`(^|\\s)${member}\\s*\\(`, "m").test(sourcesOf(backend));
 }
 
 // ── the gate ────────────────────────────────────────────────────────────────

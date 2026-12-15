@@ -242,12 +242,13 @@ records, a service, a piece of machinery — it moves into a class of its own th
 or `Dataset` when it is those records' own logic.
 
 **A subclass adds children; `defaultPlacement` says where they go.** A subclass's children
-(and a use site's) are appended to the instance, after the base class's own. A class that is a
+(and a use site's) are appended after the base class's own. A class that is a
 frame around content names the child the content belongs in — `class Sheet [
 defaultPlacement = body, body: View [ … ] ]` — and every subclass's and use site's children go
-into `body`, in order, and a `layout:` written with them goes too, arranging them there; the base's children keep its layout. **A child can exist
+into `body`, in order, with any `layout:` written with them; the base's children keep its layout. **A child can exist
 conditionally:** `exists = { … }` builds it while true and discards it while false, in its
 place (`visible` keeps a hidden view built — a focus sink, a definition read by its parent).
+Use `buildWhenShown` to defer the cost of view creation.
 
 Besides `class`, the top level holds `script`, `include`, `use`, `theme`, `style`, `schema`,
 `ship`, `defaultFlags` and `declareVersion` — the complete set, **in any order**, before or after

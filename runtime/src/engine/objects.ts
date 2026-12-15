@@ -158,6 +158,9 @@ const ENGINE_PROTO: object = Object.create(Object.prototype, {
   // (the view's surface, as main's `$surface`: the renderer's own object where it keeps one — a
   // surface backend's, the headless one's — else its element)
   $surface: { get(this: Obj) { const o = RD?.objectOf?.(this.$h) ?? null; if (o !== null) return o; const el = RD?.elementOf?.(this.$h) ?? null; return el === null ? null : { element: el }; } },
+  // (is a view-local point inside its clip — its path where it has one: the renderer's answer, for
+  // the hit walk; null where no renderer shows it)
+  $insideClip: { value(this: Obj, lx: number, ly: number): boolean | null { const f = RD?.insideClip; return f === undefined || RD === null || !RD.has(this.$h) ? null : f.call(RD, this.$h, lx, ly); } },
 });
 
 // ── class prototypes ─────────────────────────────────────────────────────────────────────────
@@ -389,9 +392,16 @@ function usesOf(fn: Body): { parent: boolean; classroot: boolean; keepsThis: boo
 
 /** Run a method on `self` (whatever it was called on): its `parent` and `classroot` handed where
  *  the body names them, and its `$base` where its source says `super`. */
+/** A view waiting to be built (`buildWhenShown`, build.ts): a call of one of its methods builds it
+ *  first — the method may read what it holds. */
+// (hoisted: provided while this module may still be loading)
+// eslint-disable-next-line no-var
+var WAITED: ((h: Handle) => boolean) | null;
+export function provideBuildOnCall(f: (h: Handle) => boolean): void { WAITED = f; }
 function callOn(self: Obj, m: MethodSpec, args: readonly unknown[]): unknown {
   const u = usesOf(m.fn), h = self.$h;
   if (h < 0) return undefined;                          // (its view is gone: forgetObject)
+  if (WAITED != null) WAITED(h);
   const parent = u.parent ? objectOrNull(parentOf[h]) : null;
   const classroot = u.classroot ? (m.outer ? objectOrNull(croot[h]) : self) : null;
   enterMethod();

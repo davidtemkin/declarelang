@@ -295,13 +295,22 @@ code to write or to forget. A state changes only its own view, and a child it br
 exists only while it holds; another view that follows the same condition has a state of
 its own, written beside everything else that view is.
 
-A view that belongs only to some of those places says so with
-`exists`: `exists = { app.editing }` builds it when the
-condition starts to hold and discards it, with its state, when it ends. `visible` is the
-lighter cousin — the view stays built and keeps its state, and only stops painting and
-taking presses. Use `exists` for a part that should start fresh each time; `visible` for
-one that should come back as it was. Fresh means each time the condition starts to hold:
-while it goes on holding, the view and its state stay, whatever else it reads changes.
+A view that belongs only to some of those places says so with `exists`:
+`exists = { app.editing }` builds the view when the condition becomes true and discards it,
+with its state, when the condition becomes false. `visible` keeps the view built: a hidden
+view keeps its state, but it is not drawn and takes no presses. Use `exists` for a part that
+should start fresh each time it appears, and `visible` for one that should come back as it
+was. While the condition stays true, the view and its state stay too, even when other values
+it reads change.
+
+A program with many screens can also wait to build the ones a person has not opened. With
+`buildWhenShown = true`, a view's children are built the first time the view is shown, not
+when the program starts, and they stay built after that. The program starts faster, and the
+first visit to each screen takes as long as building it. Until it is shown, the view is
+empty, so nothing outside it may name anything inside it: if `settings` waits,
+`app.settings.form.email` is a compile error. The same holds for the view's own computed
+values, such as a height taken from one of its children. Keep what other parts of the
+program read on the App or in a dataset, where it always exists.
 
 The condition is any constraint: a mode the person chose, `app.items.failed` when the
 data did not arrive, `app.width < 480`. A state can be driven by `apply()` and `remove()`

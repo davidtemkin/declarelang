@@ -30,5 +30,9 @@ export function wirePointerIn(app, host) {
             noteFinger(app, "up", p.x, p.y);
         }
     }, { passive: true });
+    // a finger the browser takes for a scroll, or a host's drag takes, ends in a cancel, not an up:
+    // the press is over all the same (a tenant's row left drawn pressed under a sideways swipe)
+    addEventListener("pointercancel", () => { if (app.pointerDown === true)
+        app.pointerDown = false; }, { passive: true });
 }
 //# sourceMappingURL=pointer-in.js.map

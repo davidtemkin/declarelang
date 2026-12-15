@@ -548,8 +548,7 @@ const r3PageHtml = (backendClass) => `<!doctype html>
   // (child [5]'s draw() — a filled triangle and a stroked line — is the program's own: R3_SOURCE)
 
   const backend = new ${backendClass}();
-  app.$attach(backend, null);
-  backend.attachRoot(document.getElementById("host"), app.$surface);
+  app.$attach(backend, document.getElementById("host"));
   window.__app = app;
 
   const tick = () => {
@@ -576,8 +575,7 @@ const r4PageHtml = (backendClass, source, permuted) => `<!doctype html>
   // recording is stale, and re-records, whenever either changes)
 
   const backend = new ${backendClass}();
-  app.$attach(backend, null);
-  backend.attachRoot(document.getElementById("host"), app.$surface);
+  app.$attach(backend, document.getElementById("host"));
   window.__app = app;
   window.__mutate = () => {
     const panel = app.children[0];
@@ -1318,16 +1316,18 @@ try {
     assert.deepEqual(dims, [20, 12, true]);
   });
 
-  await test("DOM: a drawing rasterizes into a per-view canvas sized by its bounds", async () => {
+  await test("DOM: a drawing rasterizes into a box sized by its bounds", async () => {
     // The recording's bounds are (0,0,60,30) — triangle ∪ stroke-expanded
-    // line — so the per-view canvas (dpr=1) is that box and one pixel more on
-    // every side, for the antialiased edge: 62×32 at (−1, −1).
+    // line — so the drawing's box (dpr=1) is that box and one pixel more on
+    // every side, for the antialiased edge: 62×32 at (−1, −1). (A drawing this
+    // small paints as a cached image on an element of its own; a larger one,
+    // on a canvas: the box is the same.)
     const shape = await domR3.page.evaluate(() => {
       const drawDiv = document.getElementById("host").firstElementChild.children[5];
-      const canvas = drawDiv.firstElementChild;
-      return [canvas.tagName, canvas.width, canvas.height, canvas.style.left, canvas.style.top];
+      const d = drawDiv.firstElementChild;
+      return [d.style.width, d.style.height, d.style.left, d.style.top];
     });
-    assert.deepEqual(shape, ["CANVAS", 62, 32, "-1px", "-1px"]);
+    assert.deepEqual(shape, ["62px", "32px", "-1px", "-1px"]);
   });
 
   await test("cross-backend: R3 strict outside soft regions, blur-agree inside", async () => {

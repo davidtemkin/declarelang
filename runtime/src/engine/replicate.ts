@@ -50,6 +50,13 @@ export function fillStateSlot(h: Handle, i: number, made: Handle[]): void {
   layoutKidsChanged(h);
   if (RD !== null && RD.has(h)) afterSettle(() => showRows(h, made));
 }
+/** `h` waited to be built (build.ts buildWaiting) and was: its children, from its slots, and what
+ *  follows them (its reach, its layout). Its surface is being made: they are shown with it. */
+export function fillWaited(h: Handle): void {
+  if (SLOTS[h] !== undefined) rebuildKids(h);
+  kidsChanged(h);
+  layoutKidsChanged(h);
+}
 const HAS_LIST = new WeakMap<Template, boolean>();
 function hasList(t: Template): boolean {
   let v = HAS_LIST.get(t);

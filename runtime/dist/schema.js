@@ -164,6 +164,13 @@ const ViewSchema = {
         // furniture (a sheet waiting beyond the frame's edge) are all this one
         // attribute.
         ignoreScroll: { kind: "boolean" },
+        // What the view holds — its children and members, at any depth, and its own rules but `visible`
+        // — is built the first time it is shown (it and every view above it visible), in that frame,
+        // and kept from then on. Until then nothing in it runs and it measures empty (0 × 0). Nothing
+        // outside it may name what it holds (DECLARE2011); a call of one of its methods builds it
+        // first. A word, not a formula (DECLARE2010). A headless run and static extraction build
+        // everything, so a crawler reads all of it.
+        buildWhenShown: { kind: "boolean" },
         opacity: { kind: "number" },
         // Uniform scale transform: the view's subtree renders scaled about the
         // pivot point (pivotX/pivotY, in the view's own coordinates; default the

@@ -397,11 +397,11 @@ export class FocusService {
     if (v === null) return;
     const k = new Constraint(
       "Focus.reachable",
-      (): boolean => reachable(v) || keepsDisabled(v),
+      (): boolean => isView(v) && (reachable(v) || keepsDisabled(v)),
       (ok) => {
         if (ok !== false || this.current !== v) return;
         afterSettle(() => {
-          if (this.current !== v || reachable(v) || keepsDisabled(v)) return;
+          if (this.current !== v || !isView(v) || reachable(v) || keepsDisabled(v)) return;
           // shown and focusable, yet out of reach: a container's tabOrder() leaves it out
           if (shownChain(v) && canFocus(v)) warnOnce(v, diag`focus on ${where(v)} was dropped: a container's tabOrder() leaves it out, so Tab cannot reach it — list it there (compose with tabDefault()) or focus a view Tab reaches`);
           const ring = this.keyboard;
@@ -835,7 +835,9 @@ function overflows(n: View): boolean {
  *  gates its members.
  *  Read inside a constraint, so each of those is tracked. */
 function reachable(v: View): boolean {
-  if (!canFocus(v) || v.$root === null) return false;
+  // (a view discarded is reachable no more — a watch on it may run once more in the settle that
+  // took it down, before it is let go)
+  if (!isView(v) || !canFocus(v) || v.$root === null) return false;
   for (let c: View = v, p = parentAcross(v); p !== null; c = p, p = parentAcross(p)) {
     if (!p.visible) return false;
     if (c.parent !== p) continue;                // crossed an island: its tenant is its whole content

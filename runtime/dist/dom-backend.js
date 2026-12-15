@@ -1,58 +1,41 @@
-// DOM render backend — the first implementation of the render seam.
+// dom-backend — the DOM host: what the page renderer (engine/dom-renderer.ts) writes every view
+// through, and the features the browser keeps state for.
 //
-// Each view becomes an absolutely-positioned <div>, nested to mirror the view
-// tree, so a child's x/y are relative to its parent: the LZX coordinate model
-// expressed directly in CSS, with no layout engine involved (layout is R7).
+// Each view is one absolutely positioned element, nested as the views are, so a child's x and y are
+// relative to its parent; the engine decides every size and place, and the browser does no layout
+// of views. The renderer writes each view's basics — place, size, transform, visibility, paint,
+// text, drawing, clip, effects, input — the same way for every view, with the element-level helpers
+// here (pointerTarget, boxClip, placeChild, setClipPath, the effects).
 //
-// R3 content, all native where the DOM is native: text is a real DOM text
-// run (the browser's rasterizer, selection, a11y), an image is a real <img>
-// (stretch expressed as CSS %, so it tracks the view box for free), clip is
-// CSS clip-path, and group opacity is what CSS opacity already means. Only a
-// recorded *drawing* rasterizes — into this view's own <canvas>, sized by
-// the recording's bounds (their first consumer). Content elements are
-// created on first use: a plain colored view stays one bare <div>.
+// A view whose feature the browser keeps state for adopts a DomSurface over its element: a scroller
+// (its pane, extents, scroll calls and pinned children), the root page, an image or media, an island,
+// a rich-text flow. The surface holds that feature's state and nothing else; it follows the
+// renderer's writes where its feature depends on them (the root's size).
 //
-// R5 input rides the browser's own hit-testing: surfaces are pointer-inert
-// until a sink arrives (setInput flips pointer-events on), content elements
-// stay inert (hits are box-geometry, like the canvas walk), and resolution
-// is target → nearest sinked surface; the pairing/click rule is shared
-// (input.ts), so both backends decide clicks identically.
+// Input rides the browser's own hit-testing: a view takes the pointer when it has a sink, a cursor
+// or is a selectable region (pointerTarget), content elements stay inert, and a press resolves to
+// the nearest view with a sink; the pairing and click rules are shared with the canvas (input.ts).
 import { localPoint, declareTransformed, throughTransforms, watchScrolling, pageScrollWatch, TRANSFORMS, TX } from "./page-scroll.js";
 export { localPoint, watchScrolling, setPageScrollWatch } from "./page-scroll.js";
 import { sharedClock } from "./animate.js";
 import { setGraphicsSource } from "./metric-sources.js";
-import { allowedRef, notifyIslandSlot } from "./backend.js";
-import { domTransform3D } from "./projective.js";
-import { IDENTITY as IDENTITY_AFFINE, cssMatrix, fromParts as affineFromParts, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf } from "./affine.js";
-import { colorToCss, insetSides, isGradient, radiusIsSquare, strokeUniform, gradientCss } from "./value.js";
+import { notifyIslandSlot } from "./backend.js";
+import { colorToCss, insetSides, isGradient } from "./value.js";
 import { filterCss } from "./filter-css.js";
-import { sideShadows } from "./stroke-sides.js";
-import { applyDomMask, tintFilterRef } from "./dom-effects.js";
+import { tintFilterRef } from "./dom-effects.js";
 import { revealRichAnchor as revealAnchorIn, richBlocks, richInlineSlots, richMetrics, setRichClamp, setRichContent, setRichWidth } from "./dom-rich.js";
-import {} from "./boxpaint.js";
-import { effectiveFamily, fontMetrics, fontString, cssWeight, transformText } from "./measure.js";
-import { renderClamped } from "./text-clamp.js";
-import { profileHook } from "./reactive.js";
 import { pageCanPan } from "./pointer-dispatch.js";
-import { replay, rasterEntryCap, rasterPad, RASTER_MAX_DIM, RASTER_MAX_AREA } from "./draw.js";
-import { onDprChange } from "./dpr.js";
 import { routeInput, fingerHeldByDrag, passesWheel } from "./input.js";
 import { lockFocusZoom } from "./viewport-lock.js";
-import { observeVisibility, refreshObserved } from "./dom-visibility.js";
 import { installDomSemantics } from "./semantics-dom.js";
-import { EditBox, luminanceOf } from "./editable-dom.js";
+import { luminanceOf } from "./editable-dom.js";
 import { platformTimeout } from "./platform-time.js";
-/** A child is being moved (insertChild): a native blur it causes is not the
+/** A child is being moved (placeChild): a native blur it causes is not the
  *  person leaving the field. */
 let MOVING_FOCUS = false;
+/** Is a surface moving a child now (the DOM renderer's fields ask, as its own moves are)? */
+export const movingFocus = () => MOVING_FOCUS;
 /** Move `el` (by `move`) without losing a focused field inside it. */
-/** A drawing's raster area held to its view's box, for a view that clips: the
- *  part of `r` inside 0…w × 0…h, with a unit of margin so a mark ending on the
- *  edge keeps its antialiased pixel. Empty (zero-sized) when nothing is inside. */
-function clipToBox(r, w, h) {
-    const x = Math.max(r.x, -1), y = Math.max(r.y, -1);
-    return { x, y, w: Math.max(0, Math.min(r.x + r.w, w + 1) - x), h: Math.max(0, Math.min(r.y + r.h, h + 1) - y) };
-}
 /** A TAP'S LATE MOUSEDOWN. On a touch device the browser sends its
  *  compatibility mouse events after the touch has ended — after the tap's own
  *  work has run. When that work moved the focus (a sheet the tap opened put it
@@ -362,7 +345,7 @@ const FRAME_HOME = new WeakMap();
  *  against it adopted a pinned child into a pane frame and later sent it home
  *  behind siblings declared after it (a pinned first child painting over the
  *  whole app). So nothing resolves until it is in the document: attachRoot
- *  sweeps the app, and insertChild resolves what waited once its tree arrives. */
+ *  sweeps the app, and placeChild resolves what waited once its tree arrives. */
 const PIN_PENDING = new Set();
 function realizeIgnoreScroll(el) {
     if (!el.isConnected) {
@@ -412,16 +395,6 @@ function realizeIgnoreScroll(el) {
         }
     }
 }
-/** Write a style property only when it differs from what the same writer last
- *  wrote there (`written`). Each CSSOM write is parsed, and a push that changes
- *  one input rewrites every property it owns; this keeps the unchanged ones off
- *  the DOM. Safe only where that writer is the property's one writer. */
-function put(s, written, prop, v) {
-    if (written[prop] !== v) {
-        written[prop] = v;
-        s[prop] = v;
-    }
-}
 /** A view fixed against the window and placed at its end edge is anchored
  *  there by the browser (`bottom: 0` / `right: 0`), so it stays against the
  *  edge through Safari's bars moving and the overscroll bounce with no script
@@ -433,7 +406,19 @@ function put(s, written, prop, v) {
  *  once: this runs on each x, y and height write, and those are most views on
  *  every frame of a moving scene. */
 const FIXED_EVER = new WeakSet();
-function anchorEnds(el) {
+/** The height each view was given (the renderer's setHeight): what anchorEnds grows by the band. */
+const GIVEN_H = new WeakMap();
+export function noteGivenHeight(el, v) { GIVEN_H.set(el, v); }
+/** A view pinned at the window's end (setEndAnchor) is anchored there by the platform. */
+export function setEndAnchor(el, axis, on) {
+    const k = axis === "y" ? "declareEndY" : "declareEndX";
+    if (on)
+        el.dataset[k] = "";
+    else
+        delete el.dataset[k];
+    anchorEnds(el);
+}
+export function anchorEnds(el) {
     if (!FIXED_EVER.has(el))
         return;
     const fixed = el.style.position === "fixed";
@@ -445,8 +430,8 @@ function anchorEnds(el) {
     // measuring the inset and writing a height popped a frame or more late. The
     // view model places the content above the band (alignRule) — 0 where the
     // page does not reach under the phone's chrome (no `edges = cover`).
-    const surface = DOM_SURFACE.get(el);
-    const h = surface !== undefined && surface.heightGiven ? String(surface.frameH) : undefined;
+    const given = GIVEN_H.get(el);
+    const h = given !== undefined ? String(given) : undefined;
     if (y) {
         el.style.top = "auto";
         el.style.bottom = "0px";
@@ -557,46 +542,120 @@ function seatScrollFrame(frame, scrollerEl) {
  *  subtraction the canvas walk makes — the clip's promise ("the clipped-away
  *  part of an interactive box falls through") kept by the runtime instead of
  *  leaked to the app. Iterated per event, so a plain Map (destroy() removes). */
-const CARVED = new Map();
+const CARVED = new Set();
+/** Each view's path clip (its path data, and the Path2D made from it when first hit-tested). */
+const CLIP_PATH = new Map();
+/** Views a person may select text across: a press on the gaps between their blocks starts a
+ *  selection, as on a page (selection phase 2, ruled 2026-08-06). */
+const REGION = new WeakSet();
+/** WHETHER A VIEW TAKES THE POINTER, for every view. It does when it has a sink (a handler, a link,
+ *  a scroll axis), a cursor, or is a selectable region — the `in` class, whose pointer-events the
+ *  sheet makes `var(--pe, auto)`, so an ancestor's `pointerEvents = "none"` (the variable) switches
+ *  a whole subtree off and an `"auto"` below switches part of it back on. A sink with a path clip
+ *  is CARVED instead: CSS-inert, its hits answered by the router (CARVED, above). */
+export function pointerTarget(el) {
+    const carved = CLIP_PATH.has(el) && SINKS.has(el);
+    if (carved)
+        CARVED.add(el);
+    else
+        CARVED.delete(el);
+    const want = !carved && (SINKS.has(el) || el.style.cursor !== "" || REGION.has(el) || el.dataset.declareScroll !== undefined);
+    if (want !== el.classList.contains("in"))
+        el.classList.toggle("in", want);
+}
+/** A view's path clip (null: none). clip-path clips native hit-testing along with the pixels, so the
+ *  clipped-away part of an interactive box falls through — the same subtraction the canvas walk's
+ *  isPointInPath makes (for a clipped sink, with the router's help: CARVED). */
+export function setClipPath(el, d) {
+    el.style.clipPath = d === null ? "" : `path("${d}")`;
+    if (d === null)
+        CLIP_PATH.delete(el);
+    else
+        CLIP_PATH.set(el, { d, obj: null });
+    pointerTarget(el);
+}
+/** Is a view-local point inside the view's clip: its path where it has one, else its box. */
+export function insideClipOf(el, lx, ly) {
+    const c = CLIP_PATH.get(el);
+    if (c === undefined)
+        return lx >= 0 && ly >= 0 && lx < el.offsetWidth && ly < el.offsetHeight;
+    c.obj ??= new Path2D(c.d);
+    return carveHitCtx().isPointInPath(c.obj, lx, ly);
+}
+/** Does a viewport point fall in a carved sink's clipped region? Local coordinates unwind a uniform
+ *  scale (rect against layout box), then the Path2D answers with the canvas walk's nonzero rule. A
+ *  sink switched off (`pointerEvents = "none"` here or above) is no target. */
+function carvedHit(el, cx, cy) {
+    const c = CLIP_PATH.get(el);
+    if (c === undefined || !el.isConnected)
+        return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom)
+        return false;
+    if (getComputedStyle(el).getPropertyValue("--pe").trim() === "none")
+        return false;
+    c.obj ??= new Path2D(c.d);
+    if (declareTransformed(el)) {
+        // a declare transform (own or ancestral) on the chain: full inversion
+        const p = throughTransforms(el, cx, cy);
+        return carveHitCtx().isPointInPath(c.obj, p.x, p.y);
+    }
+    // no declare transform, but possibly a foreign uniform scale from an embedding host page
+    const k = el.offsetWidth > 0 ? r.width / el.offsetWidth : 1;
+    return carveHitCtx().isPointInPath(c.obj, (cx - r.left) / k, (cy - r.top) / k);
+}
+/** A selectable region on or off (see REGION): pointer-hittable and explicitly `text`, stamped. */
+export function setSelectableRegion(el, on) {
+    const st = el.style;
+    if (on) {
+        REGION.add(el);
+        st.userSelect = "text";
+        st.webkitUserSelect = "text";
+        el.dataset.declareSelectable = "1";
+        refreshSelectableRegion(el);
+    }
+    else {
+        REGION.delete(el);
+        st.userSelect = "";
+        st.webkitUserSelect = "";
+        delete el.dataset.declareSelectable;
+    }
+    pointerTarget(el);
+}
+/** THE BOX CLIP is containment, not just paint (backend.ts): `overflow: clip` clips pixels AND
+ *  hit-testing to the box (rounded — it follows border-radius), makes the element a non-scroll
+ *  container that no focus, script or scrollIntoView can shift, and removes the children's share of
+ *  every ancestor's scrollable overflow — so a child parked beyond a clipped box (the calendar's
+ *  detail panel; a clipped App frame) can never grow the document a scroll extent. `clip`, not
+ *  `hidden`: a hidden box is still a scroll container. Where a child is exempt (`ignoreClip`), the
+ *  clip is the inner box's that holds the others; a scroller already clips to its box, and its
+ *  overflow is its scroll, so its clip is kept as a fact and written when the scroll comes off. */
+const BOX_CLIPPED = new WeakSet();
+export function boxClip(el, on) {
+    if (on)
+        BOX_CLIPPED.add(el);
+    else
+        BOX_CLIPPED.delete(el);
+    if (on && !PARTITIONED.has(el) && el.querySelector(":scope > [data-declare-ignoreclip]") !== null)
+        partition(el);
+    if (PARTITIONED.has(el)) {
+        for (const b of Array.from(el.children))
+            if (isBox(b))
+                b.style.overflow = on ? "clip" : "";
+    }
+    else if (el.dataset.declareScroll === undefined)
+        el.style.overflow = on ? "clip" : "";
+}
+export const boxClipped = (el) => BOX_CLIPPED.has(el);
 /** Each view's element → its surface, so a change of `pointerEvents` can reach
  *  the surfaces below it (a `"none"` switches off its whole subtree). */
 const DOM_SURFACE = new WeakMap();
-/** Re-derive the effective pointer-events of every surface at and below `el`. */
-function refreshPointerBelow(el) {
-    DOM_SURFACE.get(el)?.refreshPointer();
-    const all = el.getElementsByTagName("*");
-    for (let i = 0; i < all.length; i++)
-        DOM_SURFACE.get(all[i])?.refreshPointer();
-}
-// ── Transform-aware localization ─────────────────────────────────────────────
-// The browser's own hit-test follows CSS transforms, so a rotated or scaled
-// view TARGETS correctly — but localizing the point by rect subtraction does
-// not: getBoundingClientRect() on a transformed element is the AABB of the
-// transformed box, and `clientX - rect.left` measures inside the wrong frame.
-// TRANSFORMS holds every live declare transform (applyTransform maintains it,
-// destroy retires it); localPoint pulls a client point down through the layout
-// chain instead — offsetLeft/scrollLeft are UNtransformed layout facts, so
-// each transformed hop inverts about its own origin, exactly the walk the
-// canvas backend's invertTransform does model-side. An embedded child app's
-// router rides the same path through its rootEl, which is how an island inside
-// a rotated host window hears honest coordinates. Zero live transforms —
-// almost every app, almost all the time — is the untouched fast path.
-// (kept in page-scroll.ts, beside the point mapping that walks it: TRANSFORMS, and how many are live)
-// The DOM backend's raster LEDGER: every per-view drawing canvas is retained-
-// mode bytes (the canvas IS the content), so there is nothing to evict — but
-// what is held should be visible, and a density request the cap refused should
-// be countable rather than silent. The same diag family as the canvas memo's.
-let domRasterBytes = 0;
-let domRasterClamped = 0;
-let domDrawings = 0; // surfaces holding a drawing's backing store now
 let lookStats = null;
 export function provideLookStats(f) { lookStats = f; }
 const domGraphics = () => {
     const r = lookStats?.() ?? null;
-    return { renderer: "dom", drawings: { count: domDrawings + (r?.drawings ?? 0), bytes: domRasterBytes + (r?.canvasBytes ?? 0) }, layers: PROMOTED.size, rasterCache: r?.cache ?? null };
+    return { renderer: "dom", drawings: { count: r?.drawings ?? 0, bytes: r?.canvasBytes ?? 0 }, layers: PROMOTED.size, rasterCache: r?.cache ?? null };
 };
-globalThis.__declareDomRasterStats =
-    () => ({ bytes: domRasterBytes, clamped: domRasterClamped });
 // The scroll offset each marked scroller was last TOLD to hold — the model's
 // answer, kept because the element's own is not always available to give
 // (see setVisible: a `display: none` scroller reads 0, refuses writes, and
@@ -681,6 +740,12 @@ export class DomBackend {
         s.linkBase = this.linkBase;
         return s;
     }
+    /** A surface over a view's own element (the DOM renderer's: engine/dom-renderer.ts). */
+    adoptSurface(el) {
+        const s = new DomSurface(el);
+        s.linkBase = this.linkBase;
+        return s;
+    }
     attachRoot(host, root) {
         // Is this app EMBEDDED inside another Declare app (rendered into an island box
         // that lives in an outer app's marked tree)? An embedded app owns only its
@@ -761,7 +826,7 @@ export class DomBackend {
         // natively — "exterior" scrolling, the browser over the app object — and
         // that stays expressible. An app designed as a fixed window (everything
         // in-frame, no browser scrolling — the calendar) declares `clip = true`
-        // on its App, whose box-clip is true CONTAINMENT (setBoxClip below).
+        // on its App, whose box-clip is true CONTAINMENT (boxClip).
         host.appendChild(rootEl);
         // Resolve ignoreScroll children AFTER the append, never before: the
         // fixed-vs-stay-put arm reads the ROOT's OWN ancestry to ask "is this app
@@ -858,13 +923,13 @@ export class DomBackend {
             // Carved sinks are invisible to the browser's hit-test (CSS-inert, see
             // CARVED) — probe them here and let the topmost carved region beat a
             // native candidate it paints above. The same walk order as canvas.
-            for (const [cel, surf] of CARVED) {
+            for (const cel of CARVED) {
                 if (cel === el || !rootEl.contains(cel))
                     continue;
                 const owner = cel.closest("[data-declare-app]");
                 if (owner !== rootEl && owner !== null)
                     continue; // an embedded app's — its own router resolves it
-                if (!surf.carvedHit(e.clientX, e.clientY))
+                if (!carvedHit(cel, e.clientX, e.clientY))
                     continue;
                 if (el === null || paintedAbove(cel, el))
                     el = cel;
@@ -992,39 +1057,208 @@ export class DomBackend {
 const ISLVIEW = new WeakMap();
 /** Materialize the inner clip container for a box-clipped element: adopt the
  *  ordinary children (in order), inherit the rounding, move the overflow. Used
- *  from BOTH sides of the arrival race — the parent's setBoxClip/insertChild
+ *  from BOTH sides of the arrival race — the parent's boxClip/placeChild
  *  and a child's late-flushed setIgnoreClip. Idempotent. */
-function ensureClipBoxFor(el) {
-    const existing = el.querySelector(":scope > [data-declare-clipbox]");
-    if (existing !== null)
-        return existing;
-    const box = el.ownerDocument.createElement("div");
-    box.style.position = "absolute";
-    box.style.inset = "0";
-    box.style.borderRadius = "inherit";
-    box.dataset.declareClipbox = "1";
-    box.style.overflow = el.style.overflow || "clip";
-    el.style.overflow = "";
-    const kids = Array.from(el.children);
-    let anchor = null;
-    for (const k of kids) {
-        if (k.dataset.declareIgnoreclip === "1")
-            continue;
-        if (anchor === null) {
-            el.insertBefore(box, k);
-            anchor = k;
-        }
-        box.appendChild(k);
+/** A CLIPPED VIEW WITH A CHILD EXEMPT FROM ITS CLIP (`ignoreClip`) is PARTITIONED: its ordinary
+ *  children live in clip boxes — each an inset-0 box that clips as the view would, rounded as it is —
+ *  and the exempt ones on the outer element between them, so the children keep their declared order:
+ *  a run of ordinary children before an exempt one is one box, the run after it another. The outer
+ *  element keeps all the decoration (the radius rounds the boxes' paint by `inherit`; the shadow is
+ *  the outer's). A program that never writes `ignoreClip` has none. */
+const PARTITIONED = new WeakSet();
+const isBox = (x) => x.dataset?.declareClipbox === "1";
+const exemptEl = (x) => x.dataset?.declareIgnoreclip === "1";
+/** A partitioned view's children in order: each box's in turn, the exempt ones where they stand. */
+function flatKids(parent) {
+    const out = [];
+    for (const c of Array.from(parent.children)) {
+        if (isBox(c))
+            out.push(...Array.from(c.children));
+        else
+            out.push(c);
     }
-    if (anchor === null)
-        el.appendChild(box);
-    return box;
+    return out;
 }
-/** Each drawing's canvas → the surface that rasters it: an `imageRendering` change on an
- *  ancestor re-rasters the drawings inside (setScaling). */
-const DRAWING_OF = new WeakMap();
-/** The roles a row count and a row index belong on. */
-const GRIDDY = new Set(["grid", "treegrid", "table", "row"]);
+/** Lay a partitioned view's children out as `flat` says: runs of ordinary children in boxes (the ones
+ *  it has reused in order, more made as needed, the empty ones let go), exempt ones between them.
+ *  Only what is out of place moves. */
+function layoutPartition(parent, flat) {
+    const items = [];
+    for (const x of flat) {
+        if (exemptEl(x))
+            items.push(x);
+        else {
+            const last = items[items.length - 1];
+            if (Array.isArray(last))
+                last.push(x);
+            else
+                items.push([x]);
+        }
+    }
+    const boxes = Array.from(parent.children).filter(isBox);
+    const clip = BOX_CLIPPED.has(parent) ? "clip" : "";
+    let bi = 0;
+    const top = items.map((it) => {
+        if (!Array.isArray(it))
+            return it;
+        let box = boxes[bi++];
+        if (box === undefined) {
+            box = parent.ownerDocument.createElement("div");
+            box.style.position = "absolute";
+            box.style.inset = "0";
+            box.style.borderRadius = "inherit";
+            // (it clips; it is no view, and takes no press — the views in it take their own)
+            box.style.pointerEvents = "none";
+            box.dataset.declareClipbox = "1";
+        }
+        box.style.overflow = clip;
+        return box;
+    });
+    const put = (container, wanted) => {
+        let at = container.firstElementChild;
+        for (const w of wanted) {
+            if (at === w) {
+                at = at.nextElementSibling;
+                continue;
+            }
+            if (w.isConnected)
+                keepingFocus(w, () => container.insertBefore(w, at));
+            else
+                container.insertBefore(w, at);
+        }
+    };
+    // (what the outer holds that is no view's, and no box — a drawing, a text run — stays first)
+    const others = Array.from(parent.children).filter((c) => !isBox(c) && !flat.includes(c));
+    put(parent, [...others, ...top]);
+    items.forEach((it, i) => { if (Array.isArray(it))
+        put(top[i], it); });
+    for (const b of boxes.slice(bi))
+        b.remove();
+}
+/** Partition `el` (a clipped view an exempt child has arrived in, or flagged in). */
+function partition(el) {
+    if (!PARTITIONED.has(el)) {
+        PARTITIONED.add(el);
+        if (el.style.overflow === "clip")
+            BOX_CLIPPED.add(el);
+        el.style.overflow = "";
+    }
+    layoutPartition(el, flatKids(el).filter((x) => !isBox(x)));
+}
+export const partitioned = (el) => PARTITIONED.has(el);
+/** A child exempt from its parent's clip (`ignoreClip`): it stands on the outer element, between the
+ *  clip boxes. Set after its insert: its parent is partitioned now, or again. */
+export function setIgnoreClip(el, on) {
+    if (on)
+        el.dataset.declareIgnoreclip = "1";
+    else if (el.dataset.declareIgnoreclip)
+        delete el.dataset.declareIgnoreclip;
+    else
+        return;
+    let p = el.parentElement;
+    if (p !== null && isBox(p))
+        p = p.parentElement;
+    if (p !== null && (PARTITIONED.has(p) || (on && (BOX_CLIPPED.has(p) || p.style.overflow === "clip"))))
+        partition(p);
+}
+/** Put a partitioned view's children in this order (the renderer's `order`). */
+export function orderPartition(parent, els) {
+    const mine = new Set(flatKids(parent));
+    layoutPartition(parent, [...els.filter((e) => mine.has(e)), ...[...mine].filter((e) => !els.includes(e))]);
+}
+/** PLACE A CHILD under its parent's element, before `before` (null: last) — a move when it is there
+ *  already. In a partitioned view the children are laid out in order around their clip boxes
+ *  (layoutPartition); a pinned child of a pane stands in the order as its frame. A move of a subtree
+ *  in the page relayouts it, which resets a native scroller's offset inside it (Chrome) and blurs a
+ *  focused field: the offsets are put back and the focus kept, so a window raised from behind keeps
+ *  its scrolled interior. */
+export function placeChild(parent, el, before) {
+    // a partitioned view (or a clipped one an exempt child arrives in): its children in order, laid out
+    if (PARTITIONED.has(parent) || (el.dataset.declareIgnoreclip === "1" && (BOX_CLIPPED.has(parent) || parent.style.overflow === "clip"))) {
+        if (!PARTITIONED.has(parent))
+            partition(parent);
+        const flat = flatKids(parent).filter((x) => x !== el && !isBox(x));
+        const i = before === null ? -1 : flat.indexOf(before);
+        flat.splice(i < 0 ? flat.length : i, 0, el);
+        layoutPartition(parent, flat);
+        afterPlaced(el, parent);
+        return;
+    }
+    const target = parent;
+    const inFrame = (x) => x.parentElement?.dataset.declareScrollframe !== undefined && x.parentElement.parentElement === target ? x.parentElement : x;
+    const beforeEl = before === null ? null : inFrame(before);
+    const moving = inFrame(el);
+    // already there: no move (a move relayouts the subtree and costs focus care)
+    if (moving.parentElement === target && (beforeEl !== null && beforeEl.parentElement === target ? moving.nextElementSibling === beforeEl : moving === target.lastElementChild))
+        return;
+    const at = beforeEl !== null && beforeEl.parentElement === target ? beforeEl : null;
+    // (a subtree not yet in the page — most arrivals — holds no offset and no focus to keep)
+    if (!el.isConnected)
+        target.insertBefore(moving, at);
+    else {
+        const leaf = el.firstElementChild === null;
+        const scrollers = el.dataset.declareScroll ? [el] : [];
+        if (!leaf)
+            el.querySelectorAll("[data-declare-scroll]").forEach((x) => scrollers.push(x));
+        const saved = scrollers.map((x) => [x, x.scrollLeft, x.scrollTop]);
+        keepingFocus(el, () => target.insertBefore(moving, at));
+        for (const [x, l, t] of saved) {
+            if (x.scrollLeft !== l)
+                x.scrollLeft = l;
+            if (x.scrollTop !== t)
+                x.scrollTop = t;
+        }
+    }
+    afterPlaced(el, target);
+}
+/** What a child's arrival asks of what it arrived in. */
+function afterPlaced(el, target) {
+    // an ignoreScroll child's realization depends on the ancestry it just gained — resolved now the
+    // context exists, with any pinned element of its tree that waited for the tree to reach the page
+    if (el.dataset.declareIgnorescroll !== undefined)
+        realizeIgnoreScroll(el);
+    if (PIN_PENDING.size > 0 && el.isConnected)
+        for (const p of [...PIN_PENDING])
+            if (p.isConnected)
+                realizeIgnoreScroll(p);
+    // a child arriving in a pane can put content after a pinned child's frame
+    if (target.dataset.declareScroll !== undefined && target.querySelector(":scope > [data-declare-scrollframe]") !== null)
+        restackFrames(target);
+    if (PROMOTED.size > 0) {
+        unpromoteCovered();
+        if (el.matches(LAYER_WOULD_CHANGE) || (el.firstElementChild !== null && el.querySelector(LAYER_WOULD_CHANGE) !== null))
+            unpromoteAbove(el);
+    }
+}
+/** Its writing direction ("ltr", "rtl", "auto"; anything else: inherited). */
+export function setDirection(el, d) {
+    if (d === "ltr" || d === "rtl" || d === "auto")
+        el.dir = d;
+    else
+        el.removeAttribute("dir");
+}
+/** How it blends with what is behind it. The schema's camelCase token is CSS's hyphenated spelling
+ *  (colorDodge → color-dodge). mix-blend-mode is the §4.1 ruling natively: the element blends as a
+ *  unit (children included) against the backdrop within its nearest isolating ancestor — and the
+ *  boundaries CSS would not make on its own (the app root, a scroller) isolate explicitly. */
+export function setBlend(el, mode) {
+    el.style.mixBlendMode = mode === "normal" ? "" : mode.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+    if (mode !== "normal")
+        unpromoteAbove(el);
+}
+/** What is behind it, filtered (frost): compositor-native. Its own radius or path clip bounds the
+ *  sample; backdrop-filter isolates, as a frosted view is an offscreen group on the canvas too; the
+ *  -webkit- twin carries Safari. `tint` is an SVG colour matrix the document registers once. */
+export function setBackdrop(el, spec) {
+    const v = spec === null ? "" : filterCss(spec, 1, (c) => tintFilterRef(el.ownerDocument, c));
+    const st = el.style;
+    st.backdropFilter = v;
+    st.webkitBackdropFilter = v;
+}
+/** Its own paint, filtered. */
+export function setFilter(el, list) {
+    el.style.filter = list === null ? "" : filterCss(list, 1, (c) => tintFilterRef(el.ownerDocument, c));
+}
 /** A view that moves on consecutive frames gets a layer of its own while it
  *  moves, so the browser moves its pixels instead of re-rasterizing what it
  *  passes over: a dragged card with a shadow re-rasterized the page's layer
@@ -1125,7 +1359,6 @@ function unpromoteCovered() {
 }
 export class DomSurface {
     element;
-    textEl = null;
     /** package-private: the rich-text flow module (dom-rich.ts) owns these four —
      *  the flowing content element, the observer watching its height, and the two
      *  callbacks a flow reports through (`onRichSlots` is set per setRichContent;
@@ -1136,8 +1369,6 @@ export class DomSurface {
     onRichSlots;
     /** package-private: a mask stencil's users read these (applyMask) */
     imgEl = null;
-    drawEl = null;
-    drawing = null;
     /** package-private: a mask stencil reads these too (dom-effects imagePaintRect) */
     stretch = "none";
     alignX = "center";
@@ -1150,31 +1381,15 @@ export class DomSurface {
             this.applyTint();
         }
     }
-    /** The box's retained paint state — cornerRadius/stroke/shadow that decorate()
-     *  brushes onto the div as CSS. `fillV` keeps the raw Fill for the gradient
-     *  string. (The box is the div itself, painting beneath its children — no
-     *  per-view canvas.) */
-    box = {
-        width: 0, height: 0, fill: null, gradient: null, cornerRadius: 0, stroke: null, shadow: null,
-    };
     fillV = null;
-    /** `visible` as this surface last set it. A hidden view's drawing is not
-     *  rasterized — see setDrawing — and the raster it would have made is OWED
-     *  until it shows. */
-    shown = true;
-    drawOwed = false;
-    /** The composed scale (ancestor scales, NOT dpr) the drawing was last told
-     *  it is seen at — from setRasterScale, at rest. 1 until the feed speaks. */
-    composedScale = 1;
-    /** Device px per view unit of the raster currently in the canvas; 0 = none. */
-    rasterK = 0;
-    rasterBytes = 0;
-    /** The view whose drawing this is (setDrawing), named by the profiler. */
-    owner = undefined;
-    /** Set once the drawing raster has ever existed (arms the dpr watch once). */
-    unwatchDpr = null;
-    gone = false;
-    constructor() {
+    /** `adopt`: a view's own element, already styled as one by the DOM renderer's sheet (`.dk`): the
+     *  surface takes it over in place, so a view keeps one element for its life. */
+    constructor(adopt) {
+        if (adopt !== undefined) {
+            DOM_SURFACE.set(adopt, this);
+            this.element = adopt;
+            return;
+        }
         const el = document.createElement("div");
         DOM_SURFACE.set(el, this);
         const s = el.style;
@@ -1194,88 +1409,11 @@ export class DomSurface {
         s.pointerEvents = "none";
         this.element = el;
     }
-    // Position rides the TRANSFORM whenever this box is already transformed, and
-    // `left`/`top` otherwise. Mixing them is the bug: `left`/`top` are layout
-    // properties the compositor cannot animate, so a box whose scale changes on
-    // the transform while its position changes in layout has the two halves of
-    // one pose travelling different pipelines with no guarantee they land in the
-    // same presented frame. Untransformed boxes keep the plain layout path.
-    posX = 0;
-    posY = 0;
-    setX(v) { if (v !== this.posX)
-        noteMoved(this.element); this.posX = v; this.placeAxis("left", v); }
-    setY(v) { if (v !== this.posY)
-        noteMoved(this.element); this.posY = v; this.placeAxis("top", v); }
-    /** One axis's move writes that axis alone; a transformed box places itself whole. */
-    placeAxis(edge, v) {
-        if (!affineIsIdentity(this.xform) || this.spec3D !== null)
-            this.applyTransform(this.pivotXCache, this.pivotYCache);
-        else {
-            this.element.style[edge] = v + "px";
-            anchorEnds(this.element);
-        }
-    }
-    placeSelf() {
-        if (!affineIsIdentity(this.xform) || this.spec3D !== null)
-            this.applyTransform(this.pivotXCache, this.pivotYCache);
-        else {
-            this.element.style.left = this.posX + "px";
-            this.element.style.top = this.posY + "px";
-            anchorEnds(this.element);
-        }
-    }
-    setEndAnchor(axis, on) {
-        if (axis === "y") {
-            if (on)
-                this.element.dataset.declareEndY = "";
-            else
-                delete this.element.dataset.declareEndY;
-        }
-        else {
-            if (on)
-                this.element.dataset.declareEndX = "";
-            else
-                delete this.element.dataset.declareEndX;
-        }
-        this.placeSelf();
-    }
-    setWidth(v) {
-        const was = this.frameW;
-        this.frameW = v;
-        if (this.clampRule !== null && v !== was)
-            this.renderClamped(); // the lines were cut at the old width
-        this.element.style.width = v + "px";
-        this.box.width = v; // border-radius/background track the box via CSS — no re-raster
-        if (this.isRoot) {
-            this.applyRootSize();
-            this.refreshTouchAction();
-        }
-        if (this.boxClipped && v !== was)
-            this.rerasterClipped();
-    }
-    setHeight(v) {
-        const was = this.frameH;
-        this.frameH = v;
-        this.element.style.height = v + "px";
-        this.heightGiven = true;
-        anchorEnds(this.element);
-        this.box.height = v;
-        if (this.isRoot) {
-            this.applyRootSize();
-            this.refreshTouchAction();
-        }
-        if (this.boxClipped && v !== was)
-            this.rerasterClipped();
-    }
     /** The view-model frame (setWidth/setHeight, verbatim) — the ROOT element
      *  may realize LARGER than it along a declared scroll axis (applyRootSize). */
     /** package-private: a mask stencil's bitmap reads its box (dom-effects.ts) */
     frameW = 0;
     frameH = 0;
-    /** whether a height was ever written: what anchorEnds grows by the band */
-    heightGiven = false;
-    /** the box decoration values decorate() last wrote (put): it is their one writer */
-    boxWritten = null;
     /** ROOT only, stamped by attachRoot: this app is an EMBEDDED island in a
      *  host page — its gesture default is `manipulation`, never the geometry
      *  read (refreshTouchAction). */
@@ -1301,6 +1439,7 @@ export class DomSurface {
      *  build) are applied now, since nothing may change them afterwards. */
     becomeRoot() {
         this.isRoot = true;
+        this.paintPage();
         this.applyRootSize();
         this.refreshTouchAction();
     }
@@ -1317,534 +1456,42 @@ export class DomSurface {
         const f = this.fillV;
         this.element.style.colorScheme = typeof f === "number" ? (luminanceOf(f) < 0.4 ? "dark" : "light") : "";
     }
-    setFill(f) {
+    /** The fill, as the view's features need it (the DOM renderer paints the box itself): a field's
+     *  and a scroller's color scheme follow it, and a top-level root's fill is the page's own. */
+    noteFill(f) {
         this.fillV = f;
-        // an editable already mounted here re-reads the scheme: a themed field's
-        // fill arrives (and flips light↔dark) after the element exists
-        this.editBox?.fill(f);
         // a scroller's scrollbar likewise: the theme's bg lands after attach
         if (this.scrollYOn || this.scrollXOn)
             this.applyScrollScheme();
-        if (isGradient(f)) {
-            this.box.gradient = f;
-            this.box.fill = null;
-        }
-        else {
-            this.box.gradient = null;
-            this.box.fill = f === null ? null : colorToCss(f);
-        }
-        this.decorate();
-        // The page-behind-the-app paint (attachRoot) follows a LIVE fill: a
-        // top-level app whose fill is a constraint (the weather app's sky tone)
-        // re-tints Safari's own bands — the status area, the collapsed toolbar —
-        // which take their color from the page background. `theme-color` rides
-        // along: it is Apple's DESIGNED channel for the browser-chrome color, and
-        // where the background is only sampled-with-a-wash, the meta is honored
-        // as the chrome's own tone (and tracked live). Top-level roots only; an
-        // embedded island must not touch the shared page.
-        if (this.isRoot && this.box.fill !== null) {
-            const doc = this.element.ownerDocument;
-            if (doc.body !== null && this.element.closest("[data-declare-embed]") === null) {
-                doc.documentElement.style.background = this.box.fill;
-                doc.body.style.background = this.box.fill;
-                let tc = doc.querySelector('meta[name="theme-color"]');
-                if (tc === null) {
-                    tc = doc.createElement("meta");
-                    tc.name = "theme-color";
-                    doc.head.appendChild(tc);
-                }
-                tc.content = this.box.fill;
-            }
-        }
+        this.paintPage();
     }
-    setCornerRadius(r) {
-        // Rounds the painted box only — children are never clipped, matching
-        // the recorded lean and the walk.
-        this.box.cornerRadius = r;
-        this.decorate();
-    }
-    setStroke(st) {
-        this.box.stroke = st;
-        this.decorate();
-    }
-    setShadow(sh) {
-        this.box.shadow = sh;
-        this.decorate();
-    }
-    /** Box decoration — pure CSS, ALWAYS (fill/gradient = background, cornerRadius
-     *  = border-radius, shadow + inset ring = box-shadow). A rounded box is a
-     *  plain composited div, NOT a per-view canvas raster: resizing it each frame
-     *  then costs one cheap relayout instead of a GPU re-rasterization + command-
-     *  buffer flush per box per frame (the jank that capped the zoom's frame rate).
-     *  The old raster pinned corner AA to the Canvas backend's path AA pixel-for-
-     *  pixel; border-radius corner AA differs by a few pixels per corner — absorbed
-     *  by the suite's AA-tolerant compare (same class of difference as DOM text vs
-     *  fillText), invisible to the eye, and the price of a 120fps zoom. One CSS
-     *  property carries the drop shadow AND the inside border (an inset zero-blur
-     *  ring — a CSS `border` would shift absolutely-positioned children). */
-    decorate() {
-        const s = this.element.style;
-        // each of the three is written only when it changed: a fill animating alone
-        // leaves the corners and the shadow list untouched (the background shorthand
-        // alone resets eight longhands)
-        const w = (this.boxWritten ??= Object.create(null));
+    /** The page-behind-the-app paint follows a LIVE fill: a top-level app whose fill is a constraint
+     *  (the weather app's sky tone) re-tints Safari's own bands — the status area, the collapsed
+     *  toolbar — which take their color from the page background. `theme-color` rides along: it is
+     *  Apple's DESIGNED channel for the browser-chrome color, and where the background is only
+     *  sampled-with-a-wash, the meta is honored as the chrome's own tone (and tracked live). Top-level
+     *  roots only; an embedded island must not touch the shared page. */
+    paintPage() {
         const f = this.fillV;
-        put(s, w, "background", f === null ? "" : isGradient(f) ? gradientCss(f) : colorToCss(f));
-        // one value, or four (CSS's own order — top-left clockwise — is Radius's)
-        const cr = this.box.cornerRadius;
-        put(s, w, "borderRadius", radiusIsSquare(cr) ? "" : typeof cr === "number" ? cr + "px" : cr.map((v) => Math.max(0, v) + "px").join(" "));
-        const parts = [];
-        const sh = this.box.shadow;
-        if (sh !== null)
-            parts.push(`${sh.dx}px ${sh.dy}px ${sh.blur}px ${colorToCss(sh.color)}`);
-        // The border: one inset ring when every side is the same, and one inset
-        // shadow PER SIDE when they are not (stroke-sides.ts `sideShadows`, which
-        // owns everything the four-element form means).
-        const uni = strokeUniform(this.box.stroke);
-        if (uni === undefined) {
-            for (const band of sideShadows(this.box.stroke))
-                parts.push(band);
-        }
-        else if (uni !== null) {
-            parts.push(`inset 0 0 0 ${uni.width}px ${colorToCss(uni.color)}`);
-        }
-        put(s, w, "boxShadow", parts.join(", "));
-    }
-    /** Arm the shared dpr watch once (the drawing raster must stay crisp across
-     *  zoom / display moves; box decoration is CSS and text/<img> re-render
-     *  natively, so neither needs it). */
-    watchDpr() {
-        if (this.unwatchDpr !== null)
+        if (!this.isRoot || f === null || isGradient(f))
             return;
-        this.unwatchDpr = onDprChange(() => !this.gone, () => { if (this.drawEl !== null) {
-            if (this.shown)
-                this.rasterize();
-            else
-                this.drawOwed = true;
-        } });
-    }
-    setVisible(v) {
-        this.element.style.display = v ? "" : "none";
-        if (v && PROMOTED.size > 0)
-            unpromoteCovered();
-        // THE HIDDEN-RASTER SKIP. A hidden view's drawing is never seen, and its
-        // per-view canvas is the largest thing this backend allocates — weather's
-        // WSky comment records designing AROUND this ("a hidden draw() still
-        // allocates its canvas at full size … tens of megabytes of backing store
-        // nobody can see"). The canvas backend never paints a hidden surface and
-        // the Mac host skips it (LayerTree skippedRasterN); this was the one
-        // renderer that paid. Hiding RELEASES the backing store — a zero-sized
-        // canvas holds no pixels — and showing pays the raster back. The honest
-        // price of the skip is that re-raster on show; the Mac host counts both
-        // sides (skipped vs revealed), and the trade is the same one.
-        this.shown = v;
-        if (!v) {
-            if (this.drawEl !== null && this.drawing !== null) {
-                this.drawEl.width = 0;
-                this.drawEl.height = 0;
-                this.setRasterBytes(0);
-                this.rasterK = 0;
-                this.drawOwed = true;
-            }
-        }
-        else if (this.drawOwed) {
-            this.drawOwed = false;
-            if (this.drawing !== null && this.drawing.bounds !== null)
-                this.rasterize();
-        }
-        // A HIDDEN native scroller is not a scroller: `display: none` makes the
-        // browser report `scrollTop` as 0 while it privately keeps the offset,
-        // and refuse writes. So a program that scrolls a hidden pane home — the
-        // ordinary "this panel opens at the top" — got BOTH halves wrong: the
-        // write was swallowed (the guard in scrollToY saw a 0 that wasn't real),
-        // and the browser then restored its own stale offset on show, leaving the
-        // model reading 0 over content scrolled somewhere else. Measured on iOS
-        // 18.2 and Chrome, 2026-08-09. The model is the authority, so re-assert
-        // it here, when the element can finally take it.
-        if (v && SCROLL_WANT_ANY)
-            reassertScroll(this.element);
-    }
-    /** A view's cursor shows while the pointer is over it, even with no handler
-     *  of its own (a resize edge over a window frame): such a view is
-     *  hit-testable for the cursor's sake, and its presses pass to the view
-     *  beneath (the router, above). */
-    setCursor(c) {
-        this.element.style.cursor = c;
-        this.updateCarved();
-    }
-    setDirection(d) {
-        if (d === "ltr" || d === "rtl" || d === "auto")
-            this.element.dir = d;
-        else
-            this.element.removeAttribute("dir");
-    }
-    peOverride = "";
-    setPointerEvents(m) {
-        this.peOverride = m;
-        // the authored value marks the element, so the views below read it: a
-        // `"none"` switches the subtree off; an `"auto"` below it switches back on
-        if (m === "")
-            delete this.element.dataset.declarePe;
-        else
-            this.element.dataset.declarePe = m;
-        refreshPointerBelow(this.element);
-    }
-    /** Re-derive the effective pointer-events (an ancestor's `pointerEvents`
-     *  may have changed). */
-    refreshPointer() { this.updateCarved(); }
-    /** Switched off for the pointer: its own `"none"`, or the nearest authored
-     *  value above it is `"none"`. */
-    pointerOff() {
-        if (this.peOverride !== "")
-            return this.peOverride === "none";
-        return this.element.parentElement?.closest("[data-declare-pe]")?.getAttribute("data-declare-pe") === "none";
-    }
-    setOpacity(o) {
-        // OPACITY IS PAINT, NOT PRESENCE (ruled): a fully transparent view is still
-        // hittable, subtree included. This used to force `visibility: hidden` at
-        // opacity 0 to prune input — which is what CSS opacity does NOT do, so the
-        // DOM arm disagreed with its own hit-testing, with the canvas walk, and with
-        // the `hovered`/`pressed` intrinsics (which consider only `visible`). The
-        // gates that mean "not there" are `visible` and `pointerEvents`; an author who
-        // wants a fade to become absence writes `visible = { opacity > 0 }`.
-        const s = this.element.style;
-        // An opacity that CHANGES (a fade, a sheet's scrim) gets its own layer:
-        // Safari repaints a changed opacity only within the box of whatever moved
-        // with it, so a scrim hung outside its sliding sheet's box dimmed a strip
-        // beside the sheet and left the rest (2026-10-17, Cadence 14). A static
-        // opacity is written once and stays unlayered.
-        if (s.opacity !== "" && s.opacity !== String(o) && s.willChange === "")
-            s.willChange = "opacity";
-        s.opacity = String(o);
-        // unseen is unread: a screen reader passes over what has faded out
-        this.setFaded?.(o === 0);
-    }
-    // Scale + rotation compose into ONE CSS transform about one origin — the
-    // runtime pushes both calls together (view.ts pushTransform), so the pair
-    // here is never half-updated.
-    scaleK = 1;
-    rotationDeg = 0;
-    /** The whole paint transform about the pivot (affine.ts); the similarity
-     *  setters rebuild it, setTransform hands it over whole. */
-    xform = IDENTITY_AFFINE;
-    setTransform(m, px, py) {
-        this.xform = m;
-        this.scaleK = affineScaleOf(m);
-        this.rotationDeg = (affineRotationOf(m) * 180) / Math.PI;
-        this.applyTransform(px, py);
-    }
-    /** The third dimension (graphics-pass.md §6): CSS rotateX/rotateY/translateZ
-     *  about the pivot, seen through the parent's `perspective`; the registry
-     *  keeps the homography for the pointer inverse. */
-    spec3D = null;
-    setTransform3D(spec) {
-        this.spec3D = spec;
-        this.element.style.backfaceVisibility = spec !== null && spec.backfaceHidden ? "hidden" : "";
-        this.applyTransform(this.pivotXCache, this.pivotYCache);
-    }
-    setPerspective(px) {
-        const s = this.element.style;
-        s.perspective = px > 0 ? `${px}px` : "";
-        s.perspectiveOrigin = px > 0 ? "50% 50%" : "";
-    }
-    pivotXCache = 0;
-    pivotYCache = 0;
-    setScale(scale, pivotX, pivotY) {
-        this.scaleK = scale;
-        this.xform = affineFromParts({ scale, scaleX: 1, scaleY: 1, rotation: this.rotationDeg, skewX: 0, skewY: 0, pivotX, pivotY });
-        this.applyTransform(pivotX, pivotY);
-    }
-    setRotation(deg, pivotX, pivotY) {
-        this.rotationDeg = deg;
-        this.xform = affineFromParts({ scale: this.scaleK, scaleX: 1, scaleY: 1, rotation: deg, skewX: 0, skewY: 0, pivotX, pivotY });
-        this.applyTransform(pivotX, pivotY);
-    }
-    applyTransform(pivotX, pivotY) {
-        // A CSS transform is paint-only (never reflows siblings) and the browser
-        // accounts for it in hit-testing, so a transformed interactive box stays
-        // correctly clickable. Identity clears the property so an untouched view
-        // pays nothing. Scale-then-rotate about the shared pivot (the documented
-        // order — commutative for uniform scale, so the CSS right-to-left
-        // application changes nothing).
-        this.pivotXCache = pivotX;
-        this.pivotYCache = pivotY;
-        if (affineIsIdentity(this.xform) && this.spec3D === null) {
-            this.element.style.transform = "";
-            this.element.style.transformOrigin = "";
-            this.element.style.left = this.posX + "px"; // hand position back to layout
-            this.element.style.top = this.posY + "px";
-            if (TRANSFORMS.delete(this.element))
-                TX.live--;
+        const css = colorToCss(f);
+        const doc = this.element.ownerDocument;
+        if (doc.body === null || this.element.closest("[data-declare-embed]") !== null)
             return;
+        doc.documentElement.style.background = css;
+        doc.body.style.background = css;
+        let tc = doc.querySelector('meta[name="theme-color"]');
+        if (tc === null) {
+            tc = doc.createElement("meta");
+            tc.name = "theme-color";
+            doc.head.appendChild(tc);
         }
-        this.element.style.left = "0px";
-        this.element.style.top = "0px";
-        if (!TRANSFORMS.has(this.element))
-            TX.live++;
-        const t3 = this.spec3D === null ? null : domTransform3D(this.xform, this.posX, this.posY, pivotX, pivotY, this.spec3D);
-        TRANSFORMS.set(this.element, { m: this.xform, tx: this.posX, ty: this.posY, h: t3?.h });
-        // the pivot is folded into the matrix, so the CSS origin is the corner
-        this.element.style.transformOrigin = "0 0";
-        this.element.style.transform = "translate(" + this.posX + "px," + this.posY + "px) " + (t3?.css ?? "") + cssMatrix(this.xform);
+        tc.content = css;
     }
-    /** `imageRendering` (backend.ts). CSS's `image-rendering` is INHERITED, so one
-     *  declaration here reaches every <img>, tint mask and drawing canvas in the
-     *  subtree — the platform's own cascade, as a transform's is. A drawing's
-     *  density is this backend's to choose, so the subtree's drawings re-raster:
-     *  under `pixelated` at one pixel per view unit (rasterize), enlarged whole
-     *  by the transforms above. The mark is what a drawing looks up. */
-    setScaling(mode) {
-        const pixelated = mode === "pixelated";
-        this.element.style.imageRendering = pixelated ? "pixelated" : "";
-        if (pixelated)
-            this.element.dataset.declareScaling = "pixelated";
-        else
-            delete this.element.dataset.declareScaling;
-        this.element.querySelectorAll("canvas").forEach((c) => {
-            const s = DRAWING_OF.get(c);
-            if (s !== undefined && s.drawing !== null && s.drawing.bounds !== null) {
-                if (s.shown)
-                    s.rasterize();
-                else
-                    s.drawOwed = true;
-            }
-        });
-    }
-    /** Under a `pixelated` view (this one or an ancestor): the drawing is held at
-     *  one pixel per unit. */
-    pixelated() { return this.element.closest("[data-declare-scaling]") !== null; }
-    setBlend(mode) {
-        // The schema's camelCase token → CSS's hyphenated spelling (colorDodge →
-        // color-dodge). mix-blend-mode is the whole §4.1 ruling natively: the
-        // element blends as a unit (children included) against the backdrop
-        // within its nearest stacking-context-isolating ancestor — and the
-        // boundaries CSS would NOT create on its own (the app root, a scroller)
-        // get explicit `isolation: isolate` (attachRoot, applyScrollStyle).
-        this.element.style.mixBlendMode = mode === "normal" ? "" : mode.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
-        if (mode !== "normal")
-            unpromoteAbove(this.element);
-    }
-    setBackdrop(spec) {
-        // Compositor-native, effectively free. The element's own border-radius /
-        // clip-path already bounds the sampled region (the view's painted shape),
-        // and CSS over-scans the sample internally. `backdrop-filter` also
-        // isolates in CSS — which matches the §4.1 list, since a frosted view is
-        // an offscreen group on canvas too. The -webkit- twin carries Safari.
-        // The list is the one filter vocabulary (graphics-pass.md §1); `tint`
-        // rides as an SVG colour-matrix reference the document registers once.
-        const v = spec === null ? "" : filterCss(spec, 1, (c) => tintFilterRef(this.element.ownerDocument, c));
-        const s = this.element.style;
-        s.backdropFilter = v;
-        s.webkitBackdropFilter = v;
-    }
-    /** The view's own painted subtree, filtered as a group (graphics-pass.md
-     *  §1): CSS `filter` on the element. Children are DOM descendants, so the
-     *  group is the element's rendering — and CSS `filter` creates a stacking
-     *  context and a backdrop root, exactly the isolation §4.1 rules. Lengths
-     *  are CSS px, which scale with the element's transform as view units do. */
-    setFilter(list) {
-        this.element.style.filter = list === null ? "" : filterCss(list, 1, (c) => tintFilterRef(this.element.ownerDocument, c));
-    }
-    /** The soft mask (graphics-pass.md §2): CSS `mask-image`, realized in
-     *  dom-effects.ts. package-private: the realization reads these. */
-    maskSpec = null;
-    /** Surfaces masked by THIS one's raster (a draw() stencil re-exports on re-raster). */
-    maskUsers = null;
-    /** A stencil asked twice with nothing to give is not still loading — warn then. */
-    stencilSettled = false;
-    setMask(spec) {
-        this.maskSpec = spec;
-        this.applyMask();
-    }
-    /** a mask was painted once: clearing it later still reaches the mask module */
-    maskPainted = false;
-    applyMask() {
-        if (this.maskSpec === null && !this.maskPainted)
-            return; // never masked: the mask module is not asked
-        this.maskPainted = true;
-        applyDomMask(this);
-    }
-    setClip(d) {
-        // clip-path clips native hit-testing along with the pixels, so the
-        // clipped-away part of an interactive box falls through — the same
-        // subtraction the canvas walk's isPointInPath makes. (For a clipped SINK
-        // that promise needs help: see CARVED above and updateCarved below.)
-        this.element.style.clipPath = d === null ? "" : `path("${d}")`;
-        this.clipData = d;
-        this.clipObj = null;
-        this.updateCarved();
-    }
-    /** The path clip's path data / lazily-built Path2D (carved-hit testing). */
-    clipData = null;
-    clipObj = null;
-    /** Selection phase 2 (RULED 2026-08-06, David — "the normal web page
-     *  thing" inside selectable regions): a container the author declared
-     *  `selectable = true` becomes a SELECTION SURFACE — pointer-hittable and
-     *  explicitly `text`, stamped, region-flipped — so a press on the gaps
-     *  BETWEEN its blocks anchors a native selection exactly as it would on a
-     *  page. Leaves keep winning where they exist (deepest hittable element);
-     *  this only catches what used to fall through to the inert body. */
-    selectableRegion = false;
-    setSelectableRegion(on) {
-        const el = this.element;
-        this.selectableRegion = on;
-        const st = el.style;
-        if (on) {
-            st.userSelect = "text";
-            st.webkitUserSelect = "text";
-            el.dataset.declareSelectable = "1";
-            refreshSelectableRegion(el);
-        }
-        else {
-            st.userSelect = "";
-            st.webkitUserSelect = "";
-            delete el.dataset.declareSelectable;
-        }
-        this.updateCarved();
-    }
-    /** Reconcile carved-sink state (see CARVED): membership, and the element's
-     *  effective pointer-events — switched off (its own or an ancestor's
-     *  `"none"`) > carved-inert > sink default (a declared selection surface
-     *  counts as a pointer target). */
-    updateCarved() {
-        const el = this.element;
-        // `"none"` here or above switches it off; otherwise (`"auto"` switches a
-        // part of an off subtree back on, as normal) it takes the pointer when it
-        // has something to do with it
-        const off = this.pointerOff();
-        // a carved sink switched off is no target for the router's own probe either: it
-        // took the press from the Control beneath it (Presentify run 14: a deck card's
-        // click, over a picture's clipped shapes that declared handlers, never fired)
-        if (this.clipData !== null && SINKS.has(el) && !off)
-            CARVED.set(el, this);
-        else
-            CARVED.delete(el);
-        el.style.pointerEvents =
-            off ? "none"
-                : CARVED.has(el) ? "none"
-                    : SINKS.has(el) || this.selectableRegion || el.style.cursor !== "" ? "auto" : "none";
-        // An editable's native element is the press target itself: a `"none"` on it
-        // or above it reaches it too, or the field still takes the press.
-        this.editBox?.pointer(off);
-    }
-    /** Does the viewport point fall in this carved sink's clipped region?
-     *  Local coords unwind a uniform scale (rect vs layout box ratio), then the
-     *  Path2D answers with the canvas walk's default nonzero rule. */
-    carvedHit(cx, cy) {
-        const el = this.element;
-        if (!el.isConnected)
-            return false;
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom)
-            return false;
-        // (No visibility test: `visible = false` is `display: none`, which already
-        // fails the rect check above, and opacity no longer prunes input.
-        // The AABB pre-cull stays valid under transforms: the drawn shape is
-        // inside the transformed box, which is inside its AABB.)
-        this.clipObj ??= new Path2D(this.clipData);
-        if (declareTransformed(el)) {
-            // A declare transform (own or ancestral) on the chain: full inversion.
-            const p = throughTransforms(el, cx, cy);
-            return carveHitCtx().isPointInPath(this.clipObj, p.x, p.y);
-        }
-        // No declare transform, but possibly a foreign uniform scale from an
-        // embedding host page — the rect/layout ratio unwinds exactly that.
-        const k = el.offsetWidth > 0 ? r.width / el.offsetWidth : 1;
-        return carveHitCtx().isPointInPath(this.clipObj, (cx - r.left) / k, (cy - r.top) / k);
-    }
-    /** Whether a point in the view's own frame is inside its path clip, for the
-     *  hit walk (interaction.ts): the same path the browser clips hits by. */
-    insideClip(lx, ly) {
-        if (this.clipData === null)
-            return lx >= 0 && ly >= 0 && lx < this.element.offsetWidth && ly < this.element.offsetHeight;
-        this.clipObj ??= new Path2D(this.clipData);
-        return carveHitCtx().isPointInPath(this.clipObj, lx, ly);
-    }
-    /** True when this surface opts out of its parent's box-clip (ignoreClip). */
-    ignoresClip = false;
-    /** The lazy inner clip container (see setBoxClip), discovered BY SELECTOR so
-     *  either side of the seam can find or materialize it — the parent (a clip
-     *  arriving over exempt children) or the child (ignoreClip flushed after the
-     *  insert). Every ordinary child lives inside it, the exempt ones stay on
-     *  the outer element, and the outer keeps ALL decoration exactly as before
-     *  (radius rounds paint; the box-shadow silhouette is the outer's).
-     *  Pay-per-use: an app that never writes ignoreClip keeps today's
-     *  single-element realization untouched. */
-    get clipBox() {
-        return this.element.querySelector(":scope > [data-declare-clipbox]");
-    }
-    setIgnoreClip(on) {
-        this.ignoresClip = on;
-        const el = this.element;
-        if (on) {
-            el.dataset.declareIgnoreclip = "1";
-            const p = el.parentElement;
-            if (p !== null) {
-                // adopted into a clip box before the flag flushed? hoist to the outer
-                if (p.dataset.declareClipbox === "1" && p.parentElement !== null)
-                    p.parentElement.appendChild(el);
-                // parent still single-element box-clipped? materialize its partition now
-                else if (p.style.overflow === "clip")
-                    ensureClipBoxFor(p);
-            }
-        }
-        else if (el.dataset.declareIgnoreclip) {
-            delete el.dataset.declareIgnoreclip;
-        }
-    }
-    setBoxClip(on) {
-        // clip arriving AFTER an exempt child was inserted: materialize the box now
-        if (on && this.clipBox === null && this.element.querySelector(":scope > [data-declare-ignoreclip]") !== null)
-            ensureClipBoxFor(this.element);
-        // The box-clip is CONTAINMENT, not just paint (backend.ts): `overflow:
-        // clip` clips pixels AND hit-testing to the box (rounded — it follows
-        // border-radius), makes the element a non-scroll-container that no
-        // focus/script/scrollIntoView can shift, and removes the children's
-        // contribution to every ancestor's scrollable overflow — so a child
-        // parked beyond a clipped box (the calendar's detail panel; a clipped
-        // App frame) can never grow the document a scroll extent. `clip`, not
-        // `hidden`: a hidden box is still a scroll container. The box tracks
-        // automatically — no per-resize re-derive.
-        // A scroller already clips to its box, and its overflow is its scroll:
-        // the shorthand written over it would take the scroll away (both turned
-        // on in one step left a pane that would not scroll). Its clip is kept as
-        // a fact, and written when the scroll comes off (applyScrollStyle).
-        if (this.clipBox !== null)
-            this.clipBox.style.overflow = on ? "clip" : "";
-        else if (!(this.scrollYOn || this.scrollXOn))
-            this.element.style.overflow = on ? "clip" : "";
-        const was = this.boxClipped;
-        this.boxClipped = on;
-        if (on !== was)
-            this.rerasterClipped();
-    }
-    /** Whether `clip = true` holds this surface's drawing to its box (rasterize). */
-    boxClipped = false;
-    /** A clipped drawing's raster is cut to the box, so a new clip or a new box
-     *  re-rasters it — only when its ink reaches past the box, the one case the
-     *  cut changes anything; once per turn, so a width and a height set together
-     *  (or a drawing that re-records on the resize anyway) cost one raster. */
-    rerasterOwed = false;
-    rerasterClipped() {
-        if (this.rerasterOwed || this.drawEl === null || this.drawing === null || this.drawing.bounds == null)
-            return;
-        const b = this.drawing.bounds;
-        if (b.x >= 0 && b.y >= 0 && b.x + b.w <= this.frameW && b.y + b.h <= this.frameH)
-            return;
-        this.rerasterOwed = true;
-        const recorded = this.drawing;
-        queueMicrotask(() => {
-            this.rerasterOwed = false;
-            // a re-recording since rasterized itself at the new box
-            if (this.gone || this.drawing !== recorded || this.drawEl === null)
-                return;
-            if (!this.shown) {
-                this.drawOwed = true;
-                return;
-            }
-            this.rasterize();
-        });
-    }
+    /** Whether its children are partitioned around clip boxes (PARTITIONED): its own overflow is then
+     *  the boxes'. */
+    get clipBox() { return PARTITIONED.has(this.element); }
     /** The content inset (`View.padding`), realized as the element's own CSS
      *  padding — for the scroll extent and for nothing else.
      *
@@ -2082,7 +1729,6 @@ export class DomSurface {
      *  EMBEDDED apps, §0.9) prefixes fragment refs with the app's own program
      *  URL so copy-link copies the truth; null = this document's own page. */
     linkBase = null;
-    linkEl = null;
     setScrollbar(on) {
         const el = this.element;
         if (on) {
@@ -2091,46 +1737,6 @@ export class DomSurface {
         }
         ruleNoScrollbar(el.ownerDocument);
         el.dataset.declareNobar = "";
-    }
-    hasNativeLink() { return this.linkEl !== null; }
-    setLink(href, label = "") {
-        // linkBase "" = an EMBEDDED app (§0.9): fragment refs realize NO native
-        // anchor — one inside an island would target the host page's fragment
-        // and copy-link would copy a lie. Routing is untouched (the input walk
-        // follows); external links keep their real anchors.
-        if (href === "" || !allowedRef(href) || (href.startsWith("#") && this.linkBase === "")) {
-            this.linkEl?.remove();
-            this.linkEl = null;
-            return;
-        }
-        if (this.linkEl === null) {
-            const a = this.element.ownerDocument.createElement("a");
-            const s = a.style;
-            s.position = "absolute";
-            s.left = "0";
-            s.top = "0";
-            s.right = "0";
-            s.bottom = "0";
-            s.zIndex = "1"; // above sibling content within this box
-            s.color = "transparent"; // it has no text of its own
-            a.addEventListener("click", (e) => {
-                if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
-                    e.preventDefault();
-            });
-            this.linkEl = a;
-            this.element.appendChild(a);
-            // its z-index is "above sibling content within this box" — kept within
-            // it: the view is a stacking context of its own, so the anchor never
-            // stacks over what paints above the view (an overlay's menu, a popover)
-            // and takes the presses meant for it
-            this.element.style.isolation = "isolate";
-        }
-        const loc = this.element.ownerDocument.location;
-        this.linkEl.href = href.startsWith("#")
-            ? (this.linkBase ?? loc.pathname + loc.search) + href
-            : href;
-        if (label !== "")
-            this.linkEl.setAttribute("aria-label", label);
     }
     /** `within` is the canvas path's concern; the flow scrolls its heading (dom-rich.ts). */
     revealRichAnchor(slug, _within, inset = 0) {
@@ -2195,7 +1801,7 @@ export class DomSurface {
             // root no stacking context by default, so say it.
             el.style.isolation = "isolate";
             this.applyRootSize();
-            this.updateCarved(); // pointer-events back to the sink-derived state
+            pointerTarget(el); // the pointer back to the sink-derived state
             this.refreshTouchAction(); // the root default owns the gesture surface
             this.pageBounce();
             return;
@@ -2204,7 +1810,7 @@ export class DomSurface {
         el.style.overflowY = this.scrollYOn ? "auto" : any ? "hidden" : "";
         el.style.overflowX = this.scrollXOn ? "auto" : any ? "hidden" : "";
         // a box clip outlives the scroll: clearing the axes cleared it too
-        if (!any && this.boxClipped && this.clipBox === null)
+        if (!any && BOX_CLIPPED.has(el) && !this.clipBox)
             el.style.overflow = "clip";
         // A scroller's content group ISOLATES blending (compositing.md §4.1) —
         // CSS overflow alone creates no stacking context, so a `multiply` child
@@ -2214,7 +1820,7 @@ export class DomSurface {
         el.style.isolation = any ? "isolate" : "";
         const ob = el.style;
         if (any) {
-            el.dataset.declareScroll = "1"; // a native scroller — its offset is preserved across a DOM move (insertChild)
+            el.dataset.declareScroll = "1"; // a native scroller — its offset is preserved across a DOM move (placeChild)
             ob.overscrollBehavior = ""; // clear any shorthand from a previous axis pair
             ob.overscrollBehaviorX = this.scrollXOn ? "contain" : "auto";
             ob.overscrollBehaviorY = this.scrollYOn ? "contain" : "auto";
@@ -2222,12 +1828,12 @@ export class DomSurface {
                 NEAR?.unobserve(el);
             setTouchAction(el, paneTouchAction(el));
             this.touchActionWritten = null;
-            // A scroll container accepts pointer/wheel events (its children stay
-            // inert, so clicks still resolve to the sink under the pointer). Native
-            // wheel then drives the box directly: abs children DO register
-            // scrollable overflow, so the browser scrolls, momentums, and
+            // A scroll container takes the pointer and the wheel (pointerTarget; its
+            // children stay inert, so clicks still resolve to the sink under the
+            // pointer). Native wheel then drives the box directly: abs children DO
+            // register scrollable overflow, so the browser scrolls, momentums, and
             // rubber-bands with no manual offset math.
-            el.style.pointerEvents = "auto";
+            pointerTarget(el);
             // The scrollbar is browser-drawn chrome sitting on THIS box — the same
             // rule as an editable's (applyEditScheme): scheme from the box's own
             // resolved fill, so a dark pane gets a light thumb whatever the page
@@ -2239,8 +1845,9 @@ export class DomSurface {
             ob.overscrollBehavior = "";
             ob.overscrollBehaviorX = "";
             ob.overscrollBehaviorY = "";
-            el.style.pointerEvents = "none";
+            el.style.pointerEvents = "";
             delete el.dataset.declareScroll;
+            pointerTarget(el); // the view's own rule again
             this.touchActionWritten = null;
             this.refreshTouchAction(); // back to whatever this view's own claim says
         }
@@ -2248,24 +1855,6 @@ export class DomSurface {
     scrollListener;
     scrollReport;
     scrollXReport;
-    setRowCount(n) {
-        // a row count and index are a grid's (ARIA allows them nowhere else); an item
-        // of a list or a list box says its place with aria-posinset (semantics-dom.ts)
-        if (n !== null && !GRIDDY.has(this.element.getAttribute("role") ?? ""))
-            return;
-        if (n === null)
-            this.element.removeAttribute("aria-rowcount");
-        else
-            this.element.setAttribute("aria-rowcount", String(n));
-    }
-    setRowIndex(i) {
-        if (i !== null && !GRIDDY.has(this.element.getAttribute("role") ?? ""))
-            return;
-        if (i === null)
-            this.element.removeAttribute("aria-rowindex");
-        else
-            this.element.setAttribute("aria-rowindex", String(i));
-    }
     setScroll(on, onScroll, onScrolling) {
         const el = this.element;
         this.scrollYOn = on;
@@ -2402,10 +1991,10 @@ export class DomSurface {
             delete this.element.dataset.declareSlot;
             notifyIslandSlot({ view: ISLVIEW.get(this.element), el: this.element, slot: "" });
             ISLVIEW.delete(this.element);
-            // Back to the painted-UI default: pointer-inert. (Selection needs no
+            // Back to the view's own rule (pointerTarget). (Selection needs no
             // reset — under the subtractive realization nothing was ever written
             // on this box, and an island's interior selects by platform default.)
-            s.pointerEvents = "none";
+            s.pointerEvents = "";
         }
         else {
             this.element.dataset.declareSlot = id;
@@ -2428,11 +2017,6 @@ export class DomSurface {
             // the subtractive realization, so there is nothing to opt back out of.
             s.pointerEvents = "auto";
         }
-    }
-    setInput(sink, wants) {
-        if (claimInput(this.element, sink, wants, () => this.refreshTouchAction()))
-            this.touchActionWritten = null;
-        this.updateCarved();
     }
     /** Realize this element's gesture CLAIM as its `touch-action` — the language
      *  rule "the browser owns a gesture until a view claims it, and declaring
@@ -2577,206 +2161,21 @@ export class DomSurface {
     }
     isTraveling() { return this.travelHomeEl !== null; }
     /** The field this view holds, when it holds one (editable-dom.ts). */
-    editBox = null;
-    setEditable(spec) {
-        if (spec === null && this.editBox === null)
-            return;
-        (this.editBox ??= new EditBox(this.element, () => MOVING_FOCUS, () => this.pointerOff())).set(spec, this.fillV);
-    }
-    applyEditableText(text) { this.editBox?.text(text); }
-    setSelection(start, end) { this.editBox?.select(start, end); }
-    textOffsetAt(x, y) { return this.editBox?.offsetAt(x, y) ?? -1; }
-    activateEditable(active) { this.editBox?.activate(active); }
-    /** The text as written, and whether this run is capitalized by us (below). */
-    rawText = "";
-    capitalized = false;
-    setText(text) {
-        this.rawText = text;
-        if (this.clampRule !== null) {
-            this.renderClamped();
-            return;
-        }
-        this.textRun().textContent = this.capitalized ? transformText(text, "capitalize") : text;
-    }
-    /** A CLAMPED run's rule (`maxLines`): the run is cut by the shared rule and
-     *  keeps its whole text in the page — text-clamp.ts, a module of its own. */
-    clampRule = null;
-    renderClamped() { renderClamped(this.textRun(), this.rawText, this.clampRule, this.frameW - this.textPadX); }
-    /** The run's horizontal insets together (TextStyle padLeft + padRight). */
-    textPadX = 0;
-    /** The text-run style values setTextStyle last wrote (put), for the properties
-     *  it alone writes; width (padded below) and userSelect (the selection flush)
-     *  have other writers and are written plainly. */
-    textWritten = null;
-    setTextStyle(st) {
-        const s = this.textRun().style;
-        // what this method last wrote to the run: a push writes only the properties
-        // whose values changed (an animated color or size is one of some twenty)
-        const w = (this.textWritten ??= Object.create(null));
-        // PADDING: the run sits at the leading insets and, where it fills the box,
-        // spans the box less both horizontal ones — so it wraps, aligns and clamps
-        // inside the padding, as the canvas and the Mac lay it.
-        const pl = st.padLeft ?? 0, pr = st.padRight ?? 0;
-        this.textPadX = pl + pr;
-        put(s, w, "left", pl + "px");
-        put(s, w, "top", (st.padTop ?? 0) + "px");
-        // The EFFECTIVE family, not the authored one: OpenType figures ride the
-        // family name (font-features.ts), and this element must paint in the family
-        // the shared measurer measured, or its width is a lie.
-        put(s, w, "fontFamily", effectiveFamily(st));
-        put(s, w, "fontSize", st.fontSize + "px");
-        put(s, w, "fontWeight", cssWeight(st.fontWeight));
-        put(s, w, "fontStyle", st.italic ? "italic" : "normal");
-        put(s, w, "letterSpacing", st.letterSpacing === 0 ? "normal" : st.letterSpacing + "px");
-        // A gradient text-fill clips a background to the glyphs (the canvas backend
-        // realizes the same ramp over the box); a solid fill is the plain color.
-        const tf = st.textFill;
-        if (tf != null && isGradient(tf)) {
-            put(s, w, "backgroundImage", gradientCss(tf));
-            s.webkitBackgroundClip = "text";
-            put(s, w, "backgroundClip", "text");
-            s.webkitTextFillColor = "transparent";
-            put(s, w, "color", "transparent");
-        }
-        else {
-            put(s, w, "backgroundImage", "");
-            put(s, w, "backgroundClip", "");
-            s.webkitTextFillColor = "";
-            // A SOLID fill is a Color, and it overrides `textColor` — "like the box
-            // `fill` but for the letters" (schema.ts). Every renderer read the gradient
-            // arm and dropped this one, so `textFill = #E4572E` did nothing anywhere.
-            put(s, w, "color", colorToCss(typeof tf === "number" ? tf : st.color));
-        }
-        const sh = st.shadow ?? null;
-        put(s, w, "textShadow", sh === null ? "" : `${sh.dx}px ${sh.dy}px ${sh.blur}px ${colorToCss(sh.color)}`);
-        // Typographical treatments — set every frame (default clears a stale value):
-        const ol = st.textStroke;
-        s.webkitTextStroke = ol != null ? `${ol.width}px ${colorToCss(ol.color)}` : "";
-        put(s, w, "paintOrder", ol != null ? "stroke fill" : "");
-        // CAPITALIZE IS APPLIED TO THE TEXT, not by CSS: Chrome decides whether a
-        // word starts by the character BEFORE it in document order, across separate
-        // elements — absolutely positioned or not, whatever the display or
-        // containment — so a label after any other text ("capitalize", then "hand
-        // and wool") lost its first capital. The shared transformText is what the
-        // canvas and the Mac paint, and what the measurer measured. Upper and lower
-        // case do not depend on context and stay CSS.
-        const cap = st.textTransform === "capitalize";
-        s.textTransform = cap ? "none" : st.textTransform ?? "none";
-        if (cap !== this.capitalized) {
-            this.capitalized = cap;
-            this.textRun().textContent = cap ? transformText(this.rawText, "capitalize") : this.rawText;
-        }
-        put(s, w, "fontVariant", st.smallCaps ? "small-caps" : "normal");
-        put(s, w, "textDecoration", ((st.underline ? "underline " : "") + (st.strike ? "line-through" : "")).trim() || "none");
-        // Wrapping: a bounded box wraps (`pre-wrap`) and the run fills the box
-        // width so the browser breaks lines; an unbounded run stays a single line
-        // (`pre`) and shrinks to content. (Canvas wrapping via pretext is its own rung.)
-        put(s, w, "whiteSpace", st.wrap ? "pre-wrap" : "pre");
-        const align = st.align ?? "left";
-        put(s, w, "textAlign", align);
-        // The run fills the box when it must: a wrapping run (to break lines), a
-        // non-left single line (so textAlign has a box to align within), or a
-        // gradient fill — laid over the view's box, as a box fill is, and as the
-        // canvas and the Mac lay it, not over just the letters. A plain left run
-        // stays shrink-to-content, preserving auto-size.
-        s.width = st.wrap || align !== "left" || (tf != null && isGradient(tf)) ? "100%" : "";
-        // LINE CLAMP: cut by the shared rule (text-clamp.ts), never the browser's
-        // own, which loses its ellipsis off centred and right-aligned lines. A
-        // non-wrapping run under a clamp is a one-line ellipsis: it still needs the
-        // box's width to know where.
-        const clamp = st.maxLines != null && st.maxLines > 0 ? st.maxLines : 0;
-        if (clamp > 0) {
-            // the run wraps into exactly the kept lines (renderClamped)
-            s.width = "100%";
-            put(s, w, "overflow", "hidden");
-            put(s, w, "whiteSpace", st.wrap ? "pre-wrap" : "pre");
-            this.clampRule = { max: clamp, wrap: st.wrap === true, font: fontString(st), letterSpacing: st.letterSpacing, transform: st.textTransform };
-            this.renderClamped();
-        }
-        else {
-            put(s, w, "overflow", "");
-            if (this.clampRule !== null) {
-                this.clampRule = null;
-                this.textRun().textContent = this.capitalized ? transformText(this.rawText, "capitalize") : this.rawText;
-            }
-        }
-        if (s.width === "100%" && this.textPadX > 0)
-            s.width = `calc(100% - ${this.textPadX}px)`;
-        // Pin the first baseline to the font ascent: a line-height of exactly
-        // ascent+descent leaves no half-leading, so DOM text and the Canvas
-        // backend's fillText(…, ascent) place identical glyph geometry. A declared
-        // `lineHeight` (a fontSize multiplier, the Markdown convention) replaces
-        // the natural box with the same round(fontSize × lineHeight) the model's
-        // measure math uses; line-height then puts half the difference above each
-        // line and half below, which is the rule the canvas and Mac painters follow.
-        const m = fontMetrics(fontString(st));
-        s.lineHeight = (st.lineHeight != null && st.lineHeight > 0
-            ? Math.round(st.fontSize * st.lineHeight)
-            : m.ascent + m.descent) + "px";
-        // Selection, subtractive (the ruling above the class): an unselectable
-        // run wears `none`; a selectable run wears NO explicit value — platform
-        // default, like any web page — plus the stamp and a real pointer target
-        // (an unselectable run stays pointer-inert so hits fall through to the
-        // box; a selectable one must catch the selection gesture itself).
-        const el = this.textRun();
-        const sel = st.selectable === true;
-        s.userSelect = sel ? "text" : "none";
-        s.webkitUserSelect = sel ? "text" : "none";
-        put(s, w, "pointerEvents", sel ? "auto" : "none");
-        if (sel) {
-            el.dataset.declareSelectable = "1";
-            refreshSelectableRegion(el);
-        }
-        else
-            delete el.dataset.declareSelectable;
-    }
-    /** The text run element, created on first use. A positioned <span> — not a
-     *  bare text node — so it paints in element order with the other content
-     *  (in-flow text would paint *under* positioned siblings), matching the
-     *  Canvas walk's content order. */
-    textRun() {
-        if (this.textEl === null) {
-            const el = document.createElement("span");
-            const s = el.style;
-            s.position = "absolute";
-            s.left = "0";
-            s.top = "0";
-            s.whiteSpace = "pre"; // a run never wraps (wrap semantics: open question)
-            // Content is pointer-inert (here and for img/drawing below): the hit
-            // region is the view's geometry BOX, so a glyph run overflowing an
-            // explicit box can't grow it — keeping DOM hits identical to the
-            // canvas walk's box test. (A `selectable` run opts back into pointer
-            // targeting in setTextStyle — the selection gesture needs the glyphs.)
-            s.pointerEvents = "none";
-            this.placeContent(el, this.imgEl, this.drawEl);
-            this.textEl = el;
-        }
-        return this.textEl;
-    }
-    /** Insert a content element at its slot in the fixed content paint order —
-     *  box raster, image, drawing, text, then child surfaces (the Canvas
-     *  walk's order) —
-     *  by anchoring after the last present content element that precedes it
-     *  (or at the very front). Appending would be wrong for content that
-     *  arrives LATE: an <img> lands asynchronously on load, after the child
-     *  surfaces attached, and must not cover them (found by weather's
-     *  topBar, whose bitmap covered the zip Text child). */
-    placeContent(el, ...prior) {
-        let anchor = this.element.firstChild;
-        for (const p of prior) {
-            if (p !== null)
-                anchor = p.nextSibling;
-        }
-        this.element.insertBefore(el, anchor);
+    /** Where a view's own content goes, in paint order (its Image bitmap, its drawing, its text, then
+     *  its children): the node after the bitmap — a drawing's place (the DOM renderer's). An <img>
+     *  arrives late, on load, so it goes in at the front rather than after the children (weather's
+     *  topBar, whose bitmap covered its zip Text). */
+    contentAfterImage() {
+        let n = this.element.firstChild;
+        while (n !== null && (n === this.imgEl || n === this.tintEl))
+            n = n.nextSibling;
+        return n;
     }
     setImage(image) {
         this.imgEl?.remove();
         this.tintEl?.remove();
         this.tintEl = null;
         this.imgEl = image;
-        if (this.maskUsers !== null)
-            for (const u of this.maskUsers)
-                u.applyMask(); // a stencil's bitmap arrived
         if (image !== null) {
             // the bitmap is the view's content: what the picture IS — its name, or that it
             // is decoration — is said on the view's own element (semantics-dom.ts), so the
@@ -2789,7 +2188,7 @@ export class DomSurface {
             s.top = "0";
             s.pointerEvents = "none"; // content is inert — hits are box-geometry
             this.applyStretch();
-            this.placeContent(image);
+            this.element.insertBefore(image, this.element.firstChild);
             this.applyTint();
         }
     }
@@ -2877,242 +2276,23 @@ export class DomSurface {
         s.width = this.stretch === "width" || this.stretch === "both" ? "100%" : `${nat.width}px`;
         s.height = this.stretch === "height" || this.stretch === "both" ? "100%" : `${nat.height}px`;
     }
-    setDrawing(list, owner) {
-        this.drawing = list;
-        this.owner = owner;
-        if (this.maskUsers !== null)
-            for (const u of this.maskUsers)
-                u.applyMask(); // a stencil's recording (re)arrived
-        if (list === null || list.bounds === null) {
-            this.drawEl?.remove();
-            this.drawEl = null;
-            this.setRasterBytes(0);
-            return;
-        }
-        if (this.drawEl === null) {
-            const c = document.createElement("canvas");
-            // a fresh <canvas> is 300x150 — 180 KB of backing store before anything
-            // is drawn. rasterize() sizes it; a view that is hidden at this point
-            // never gets there, and would otherwise hold that default forever
-            c.width = 0;
-            c.height = 0;
-            c.style.position = "absolute";
-            c.style.pointerEvents = "none"; // content is inert — hits are box-geometry
-            // what a drawing says, its view says (its role and name, on the view's element)
-            if (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__)
-                c.setAttribute("aria-hidden", "true");
-            this.placeContent(c, this.imgEl);
-            this.drawEl = c;
-            DRAWING_OF.set(c, this);
-            this.watchDpr();
-        }
-        // hidden: owe the raster rather than make one nobody can see (setVisible)
-        if (!this.shown) {
-            this.drawOwed = true;
-            return;
-        }
-        this.rasterize();
-    }
-    /** Rasterize the recording into this view's canvas at DENSITY k — device
-     *  pixels per view unit. The CSS box stays the recording's bounds in view
-     *  units, so a CSS transform above this element scales the canvas's box
-     *  exactly as it scales everything else; what k decides is how many device
-     *  pixels stand behind that box. k = dpr is a 1:1 raster; k = dpr × the
-     *  composed scale is EXACT under the transform, which is what the at-rest
-     *  feed asks for (setRasterScale). Until that feed speaks, dpr.
-     *
-     *  THE DOM HALF OF THE ADAPTIVE DRAW CACHE (task #28). The canvas backend
-     *  replays under the live transform and the Mac host describes, so both were
-     *  already exact at any scale; this backend held pixels at bounds × dpr and
-     *  let CSS stretch them forever — the one renderer where a scaled drawing
-     *  stayed soft. Now: stretched for the beat, exact at rest. The bytes are
-     *  OBLIGATORY (retained-mode — the canvas IS the content), so the entry cap
-     *  is honoured by CLAMPING density back to dpr, never by refusing to draw:
-     *  a scaled drawing past the cap is soft, which is what it was before. */
-    rasterize(k) {
-        const c = this.drawEl;
-        // The canvas box is the recording's bounds PLUS the bleed pad: blur and
-        // shadow paint past the recorded shapes (bounds deliberately exclude
-        // them — draw.ts), and the canvas backend's memo already overscans by
-        // rasterPad; without the same pad here, a resting glow clipped to a hard
-        // rectangle at this box's edge (field report 2026-09-01 finding 3 — the
-        // one renderer whose drawn pixels live in a per-view canvas).
-        const b0 = this.drawing.bounds;
-        const pad = rasterPad(this.drawing);
-        const ink = pad === 0 ? b0 : { x: b0.x - pad, y: b0.y - pad, w: b0.w + 2 * pad, h: b0.h + 2 * pad };
-        // A view that clips (`clip = true`) shows none of its ink past its box, so
-        // its raster stops at the box: a chart drawn from a scroll position that
-        // lands later — or a long series panned mostly off-screen — would otherwise
-        // ask the browser for a canvas thousands of times the view's size.
-        const dpr = window.devicePixelRatio || 1;
-        // …and ink too far out to raster at all (a mark at 1e9) stops at the box too: the
-        // browser refuses a canvas past RASTER_MAX_DIM, and the whole drawing would go with it
-        const tooFar = ink.w * dpr > RASTER_MAX_DIM || ink.h * dpr > RASTER_MAX_DIM;
-        const bp = this.boxClipped || tooFar ? clipToBox(ink, this.frameW, this.frameH) : ink;
-        // pixelated (setScaling): one pixel per unit, whatever the scale it is seen at
-        let kk = this.pixelated() ? 1 : k ?? this.composedScale * dpr;
-        const cap = rasterEntryCap(Math.max(1, window.innerWidth * dpr) * Math.max(1, window.innerHeight * dpr) * 4);
-        const bytesAt = (q) => Math.ceil(bp.w * q) * Math.ceil(bp.h * q) * 4;
-        if (kk > dpr && (bytesAt(kk) > cap || Math.ceil(bp.w * kk) > RASTER_MAX_DIM || Math.ceil(bp.h * kk) > RASTER_MAX_DIM
-            || Math.ceil(bp.w * kk) * Math.ceil(bp.h * kk) > RASTER_MAX_AREA)) {
-            domRasterClamped++;
-            kk = dpr; // over the cap: soft, as before, never absent
-        }
-        // The box, grown out so its origin is a whole pixel of the view and its size
-        // whole pixels of the raster: the canvas then maps one to one onto its box,
-        // and a mark lands on the same pixel whatever box the drawing has. A box with
-        // a fractional edge had the canvas stretched to fit it, by an amount that
-        // changed with the box (so tightening a drawing's bounds moved what it drew),
-        // and a fractional origin is rounded by the browser under a scaled view.
-        // One raster pixel more on every side holds the antialiased edge of a mark
-        // that ends exactly on its box (a curve's tight box would cut it).
-        const x0 = Math.floor(bp.x - 1 / kk), y0 = Math.floor(bp.y - 1 / kk);
-        const w = Math.max(1, Math.ceil((bp.x + bp.w - x0) * kk + 1 - 1e-6));
-        const h = Math.max(1, Math.ceil((bp.y + bp.h - y0) * kk + 1 - 1e-6));
-        const b = { x: x0, y: y0, w: w / kk, h: h / kk };
-        // A new size allocates a new backing store; the same size keeps it and resets the context
-        // (assigning a canvas's size always reallocates, even the size it has). An engine without
-        // reset() takes the assignment.
-        const ctx = c.getContext("2d");
-        if (c.width !== w || c.height !== h || typeof ctx.reset !== "function") {
-            c.width = w;
-            c.height = h;
-        }
-        else
-            ctx.reset();
-        this.setRasterBytes(w * h * 4);
-        this.rasterK = kk;
-        const left = b.x + "px", top = b.y + "px", width = b.w + "px", height = b.h + "px";
-        if (c.style.left !== left)
-            c.style.left = left;
-        if (c.style.top !== top)
-            c.style.top = top;
-        if (c.style.width !== width)
-            c.style.width = width;
-        if (c.style.height !== height)
-            c.style.height = height;
-        ctx.setTransform(kk, 0, 0, kk, -b.x * kk, -b.y * kk);
-        const p = profileHook;
-        if (p === null)
-            replay(ctx, this.drawing);
-        else {
-            const t0 = performance.now();
-            replay(ctx, this.drawing);
-            p.rastered(this.owner, this.drawing, w, h, performance.now() - t0, [kk, 0, 0, kk, -b.x * kk, -b.y * kk]);
-        }
-        if (this.maskUsers !== null)
-            for (const u of this.maskUsers)
-                u.applyMask(); // a stencil re-rastered: its users re-export
-    }
-    /** The at-rest composed scale, from the view's visibility feed (backend.ts).
-     *  A change re-rasterizes at the new density; the same value is a no-op. */
-    setRasterScale(scale) {
-        if (!(scale > 0))
-            return; // a hidden view is seen at no scale: keep the last
-        const dpr = window.devicePixelRatio || 1;
-        // the fact is ancestor scales × dpr; keep the ancestor part so a dpr
-        // change (watchDpr) recomposes rather than reuses a stale product
-        this.composedScale = Math.max(1e-3, scale / dpr);
-        if (this.drawing === null || this.drawing.bounds === null || this.drawEl === null)
-            return;
-        if (!this.shown) {
-            this.drawOwed = true;
-            return;
-        }
-        if (this.pixelated()) {
-            if (this.rasterK !== 1)
-                this.rasterize();
-            return;
-        } // (its density does not follow the scale)
-        if (Math.abs(this.rasterK - scale) > 1e-3 * Math.max(1, scale))
-            this.rasterize(scale);
-    }
-    insertChild(child, before) {
-        // insertBefore both parents and MOVES an existing child — exactly the
-        // seam's contract; null appends. A move relayouts the subtree, which resets
-        // any native scroller's offset inside it (Chrome) — so a window raised from
-        // behind would jump its scrolled interior to the origin. Snapshot the marked
-        // scrollers (setScroll/setScrollX) and restore them, making a raise a pure
-        // z-order change (the dock-focus expectation).
-        const el = child.element;
-        // An ignoreClip child stays on the OUTER element (marked so ensureClipBox
-        // never adopts it); ordinary children live in the clip box once one exists.
-        // `before` may live in the other container — then fall back to append (the
-        // partition quantizes cross-container order: exempt children stack below or
-        // above the clipped set by which side of it they were declared on).
-        const exempt = child.ignoresClip;
-        if (exempt)
-            el.dataset.declareIgnoreclip = "1";
-        else if (el.dataset.declareIgnoreclip)
-            delete el.dataset.declareIgnoreclip;
-        if (exempt && this.clipBox === null && this.element.style.overflow === "clip")
-            ensureClipBoxFor(this.element);
-        const target = exempt ? this.element : (this.clipBox ?? this.element);
-        // a pinned child of a pane stands in the order as its frame: the frame is
-        // what moves, and what a sibling is placed before
-        const inFrame = (x) => x.parentElement?.dataset.declareScrollframe !== undefined && x.parentElement.parentElement === target ? x.parentElement : x;
-        const beforeEl = before === null ? null : inFrame(before.element);
-        const moving = inFrame(el);
-        // already there: no move (a move relayouts the subtree and costs focus care)
-        if (moving.parentElement === target && (beforeEl !== null && beforeEl.parentElement === target ? moving.nextElementSibling === beforeEl : moving === target.lastElementChild))
-            return;
-        // a childless element (most arrivals: a view's element as it is first placed)
-        // holds no pane, no pointer-off region and no layer to look for
-        const leaf = el.firstElementChild === null;
-        const scrollers = el.dataset.declareScroll ? [el] : [];
-        if (!leaf)
-            el.querySelectorAll("[data-declare-scroll]").forEach((s) => scrollers.push(s));
-        const saved = scrollers.map((s) => [s, s.scrollLeft, s.scrollTop]);
-        // A move also blurs a focused field inside the moved subtree: the native
-        // blur is not the person leaving it, so it is not passed on, and the field
-        // is focused again where it now is (a dialog's field while the page's
-        // children re-order under it).
-        const at = beforeEl !== null && beforeEl.parentElement === target ? beforeEl : null;
-        if (el.isConnected)
-            keepingFocus(el, () => target.insertBefore(moving, at));
-        else
-            target.insertBefore(moving, at); // not in the document: nothing in it can hold focus
-        // a subtree arriving under a view switched off for the pointer (or leaving one)
-        if (target.closest("[data-declare-pe]") !== null || (!leaf && el.querySelector("[data-declare-pe]") !== null))
-            refreshPointerBelow(el);
-        for (const [s, l, t] of saved) {
-            if (s.scrollLeft !== l)
-                s.scrollLeft = l;
-            if (s.scrollTop !== t)
-                s.scrollTop = t;
-        }
-        // an ignoreScroll child's realization depends on the ancestry it just
-        // gained — resolve it now that the context exists, and any pinned element
-        // of its tree that waited for the tree to reach the document
-        if (el.dataset.declareIgnorescroll !== undefined)
-            realizeIgnoreScroll(el);
-        if (PIN_PENDING.size > 0 && el.isConnected)
-            for (const p of [...PIN_PENDING])
-                if (p.isConnected)
-                    realizeIgnoreScroll(p);
-        // a child arriving in a pane can put content after a pinned child's frame
-        if (target.dataset.declareScroll !== undefined && target.querySelector(":scope > [data-declare-scrollframe]") !== null)
-            restackFrames(target);
-        if (PROMOTED.size > 0) {
-            unpromoteCovered();
-            if (el.matches(LAYER_WOULD_CHANGE) || (!leaf && el.querySelector(LAYER_WOULD_CHANGE) !== null))
-                unpromoteAbove(el);
+    /** Its size as the renderer wrote it (the root realizes larger along a scroll axis, and its
+     *  gesture default follows what the page can scroll). */
+    noteSize(w, h) {
+        if (w !== undefined)
+            this.frameW = w;
+        if (h !== undefined)
+            this.frameH = h;
+        if (this.isRoot) {
+            this.applyRootSize();
+            this.refreshTouchAction();
         }
     }
-    watchVisibility(cb) {
-        this.unwatchVisibility?.();
-        this.unwatchVisibility = observeVisibility(this.element, cb);
-        return () => { this.unwatchVisibility?.(); this.unwatchVisibility = null; };
-    }
-    refreshVisibility() {
-        if (this.unwatchVisibility !== null)
-            refreshObserved(this.element);
-    }
-    unwatchVisibility = null;
+    /** Its touch-action must be written again (a claim replaced the pane's). */
+    touchStale() { this.touchActionWritten = null; }
     /** The root's input router: its window listeners go with the program. */
     stopInput = null;
     destroy(within) {
-        this.gone = true;
         this.stopInput?.();
         this.stopInput = null;
         // a pane's scroll watch listens on the window for keys: it goes with the pane
@@ -3121,31 +2301,18 @@ export class DomSurface {
             PANE_WATCH.delete(this.element);
             this.scrollWatch = undefined;
         }
-        this.unwatchDpr?.();
-        this.unwatchDpr = null;
-        this.unwatchVisibility?.();
-        this.unwatchVisibility = null;
         this.richObserver?.disconnect();
         this.onRichResize = undefined;
         this.onRichSlots = undefined;
         CARVED.delete(this.element);
+        CLIP_PATH.delete(this.element);
         if (TRANSFORMS.delete(this.element))
             TX.live--;
-        this.setRasterBytes(0); // its drawing's backing store goes with it
         // inside a subtree that goes with the top of this teardown, it leaves with
         // that element, in one removal, rather than one of its own
         const top = within;
         if (top === undefined || top === this || !top.element.contains(this.element))
             this.element.remove();
-    }
-    /** The backing store this surface's drawing holds, kept in the renderer's totals. */
-    setRasterBytes(n) {
-        if (this.rasterBytes > 0)
-            domDrawings--;
-        if (n > 0)
-            domDrawings++;
-        domRasterBytes += n - this.rasterBytes;
-        this.rasterBytes = n;
     }
 }
 /** The intrinsic size of whatever crossed the bitmap seam. An <img> spells it
@@ -3192,55 +2359,7 @@ function inlineAxisScrolls(element) {
     }
     return false;
 }
-// What a view is to assistive technology, on its own element (semantics-dom.ts):
-// the attributes last written are removed when the next set no longer has them.
-// Attached only in a build that carries the layer, so a build without it — a
-// canvas game carries this module for its fields — carries none of it.
-if (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__) {
-    const SEM = new WeakMap();
-    function setSemantics(attrs) {
-        // a field says it on its native editable, which is what holds the focus; a
-        // view that is a link, on the <a> that covers it — what is focused and followed
-        // (its role there, so a button that navigates is one control, not two)
-        const own = this;
-        const el = own.editBox?.el ?? own.linkEl ?? this.element;
-        const last = SEM.get(this);
-        // written to another element last time (a link that arrived since): take them off it
-        if (last !== undefined && last.el !== el && last.attrs !== null)
-            for (const k of Object.keys(last.attrs))
-                last.el.removeAttribute(k);
-        const was = last !== undefined && last.el === el ? last.attrs : null;
-        if (was !== null)
-            for (const k of Object.keys(was))
-                if (attrs === null || !(k in attrs))
-                    el.removeAttribute(k);
-        if (attrs !== null)
-            for (const [k, v] of Object.entries(attrs))
-                if (was?.[k] !== v)
-                    el.setAttribute(k, v);
-        if (attrs !== null && "tabindex" in attrs)
-            el.style.outline = "none"; // the focus ring is Declare's own
-        SEM.set(this, { el, attrs });
-    }
-    DomSurface.prototype.setSemantics = setSemantics;
-    // a view faded to nothing is hidden from assistive technology, as it is from
-    // the eye — at the crossing only, so a fade writes the attribute twice at most
-    const FADED = new WeakSet();
-    DomSurface.prototype.setFaded = function (faded) {
-        if (faded === FADED.has(this))
-            return;
-        if (faded) {
-            FADED.add(this);
-            this.element.setAttribute("aria-hidden", "true");
-            return;
-        }
-        FADED.delete(this);
-        const sem = SEM.get(this);
-        if (!(sem?.el === this.element && sem.attrs?.["aria-hidden"] === "true"))
-            this.element.removeAttribute("aria-hidden");
-    };
-}
-/** AN ELEMENT'S INPUT (DomSurface.setInput's, and a bare element's): its sink and wants, and the
+/** AN ELEMENT'S INPUT, every view's (bare.claim): its sink and wants, and the
  *  claims its handlers make of the platform — its touch-action (refreshTouchAction), the hold gate
  *  a drag needs from touchdown, the long-press defaults a drag view takes over, and the wheel
  *  stream an onWheel view takes. True when a pane's own touch-action was rewritten. */
@@ -3411,24 +2530,31 @@ export const bare = {
     shown(el) { if (PROMOTED.size > 0)
         unpromoteCovered(); if (SCROLL_WANT_ANY)
         reassertScroll(el); },
-    /** its pointerEvents changed: the surfaces below read it again */
-    pointerBelow: refreshPointerBelow,
     /** its input: asked for when the router first meets it (null: none) */
     input(el, resolve) {
         if (resolve === null) {
             LAZY.delete(el);
             SINKS.delete(el);
             WANTS.delete(el);
+            pointerTarget(el);
             return;
         }
         LAZY.set(el, resolve);
         SINKS.set(el, UNASKED);
+        pointerTarget(el);
     },
-    /** its input given at once, with the claims its handlers make of the platform */
+    /** its input given at once, with the claims its handlers make of the platform (a surface's
+     *  touch-action is its own: the root's default, a pane's axes) */
     claim(el, sink, wants) {
         LAZY.delete(el);
-        claimInput(el, sink, wants, () => { if (el.dataset.declareScroll === undefined)
+        const s = DOM_SURFACE.get(el);
+        const replaced = claimInput(el, sink, wants, () => { if (s !== undefined)
+            s.refreshTouchAction();
+        else if (el.dataset.declareScroll === undefined)
             setClaim(el, claimedTouchAction(WANTS.get(el))); });
+        if (replaced && s !== undefined)
+            s.touchStale();
+        pointerTarget(el);
     },
     /** its input, now (it was a bare element's, and is a surface's) */
     resolve(el) {

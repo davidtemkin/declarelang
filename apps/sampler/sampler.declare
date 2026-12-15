@@ -578,7 +578,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── Controls page: specimen cards, two balanced columns ────────
 
-            grid: View [ visible = { app.page == "controls" }, width = 100%,
+            grid: View [ buildWhenShown = true, visible = { app.page == "controls" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Controls",
                 layout: ResponsiveLayout [ plan = { [
                     ({ from: 876, flow: "row",   gap: 32, share: ({ left: 50, right: 50 }) }),
@@ -797,7 +797,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── Forms page: a form, and editing one piece at a time ────────
 
-            formsPage: View [ visible = { app.page == "forms" }, width = 100%,
+            formsPage: View [ buildWhenShown = true, visible = { app.page == "forms" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Forms",
                 layout: ResponsiveLayout [ plan = { [
                     ({ from: 876, flow: "row",   gap: 32, share: ({ left: 50, right: 50 }) }),
@@ -874,7 +874,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── Table page: the ruled selection model, at real height ──────
 
-            tablePage: View [ visible = { app.page == "table" }, width = 100%,
+            tablePage: View [ buildWhenShown = true, visible = { app.page == "table" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Table",
                 layout: SimpleLayout [ axis = y, spacing = 10 ],
                 Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
@@ -895,7 +895,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── DataGrid page: 500 windowed rows, live cells ───────────────
 
-            gridPage: View [ visible = { app.page == "grid" }, width = 100%,
+            gridPage: View [ buildWhenShown = true, visible = { app.page == "grid" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "DataGrid",
                 layout: SimpleLayout [ axis = y, spacing = 10 ],
                 Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
@@ -928,7 +928,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── More page: more controls, two balanced columns ──────────────
 
-            morePage: View [ visible = { app.page == "more" }, width = 100%,
+            morePage: View [ buildWhenShown = true, visible = { app.page == "more" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "More",
                 layout: ResponsiveLayout [ plan = { [
                     ({ from: 876, flow: "row",   gap: 32, share: ({ left: 50, right: 50 }) }),
@@ -1076,7 +1076,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
             // ── Overlays page: every kind of Floating, opened from a card ──
 
-            overlaysPage: View [ visible = { app.page == "overlays" }, width = 100%,
+            overlaysPage: View [ buildWhenShown = true, visible = { app.page == "overlays" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Overlays",
                 layout: SimpleLayout [ axis = y, spacing = 16 ],
                 Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,

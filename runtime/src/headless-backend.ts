@@ -75,6 +75,8 @@ class HeadlessSurface implements Surface {
 }
 
 export class HeadlessBackend implements RenderBackend {
+  /** It draws nothing: nothing waits to be shown on it (engine/build.ts buildWhenShown). */
+  readonly headless = true;
   createSurface(): Surface {
     return new HeadlessSurface();
   }

@@ -159,6 +159,9 @@ const ENGINE_PROTO = Object.create(Object.prototype, {
     // surface backend's, the headless one's — else its element)
     $surface: { get() { const o = RD?.objectOf?.(this.$h) ?? null; if (o !== null)
             return o; const el = RD?.elementOf?.(this.$h) ?? null; return el === null ? null : { element: el }; } },
+    // (is a view-local point inside its clip — its path where it has one: the renderer's answer, for
+    // the hit walk; null where no renderer shows it)
+    $insideClip: { value(lx, ly) { const f = RD?.insideClip; return f === undefined || RD === null || !RD.has(this.$h) ? null : f.call(RD, this.$h, lx, ly); } },
 });
 // ── class prototypes ─────────────────────────────────────────────────────────────────────────
 const CLASS_PROTOS = new Map();
@@ -414,10 +417,18 @@ function usesOf(fn) {
 }
 /** Run a method on `self` (whatever it was called on): its `parent` and `classroot` handed where
  *  the body names them, and its `$base` where its source says `super`. */
+/** A view waiting to be built (`buildWhenShown`, build.ts): a call of one of its methods builds it
+ *  first — the method may read what it holds. */
+// (hoisted: provided while this module may still be loading)
+// eslint-disable-next-line no-var
+var WAITED;
+export function provideBuildOnCall(f) { WAITED = f; }
 function callOn(self, m, args) {
     const u = usesOf(m.fn), h = self.$h;
     if (h < 0)
         return undefined; // (its view is gone: forgetObject)
+    if (WAITED != null)
+        WAITED(h);
     const parent = u.parent ? objectOrNull(parentOf[h]) : null;
     const classroot = u.classroot ? (m.outer ? objectOrNull(croot[h]) : self) : null;
     enterMethod();

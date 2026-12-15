@@ -24,10 +24,10 @@ import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS } from "./rules.js";
-import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf } from "./objects.js";
+import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
 import { RD, justShown } from "./host.js";
-import { startRows, setChildSlot, forgetSlots, childGone } from "./replicate.js";
+import { startRows, setChildSlot, forgetSlots, childGone, fillWaited } from "./replicate.js";
 import { bindProvisions, runProvisions, forgetProvisions } from "./provide.js";
 import { takesPointerNow, sinkOf, wantsOf, scrollsAxis, claimsPlatform } from "./input.js";
 import { forgetExtent } from "./extent.js";
@@ -62,6 +62,14 @@ function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: H
   const lists: ListDue[] = [];
   const h = make(t, parent, classroot, made, lists);
   before?.(h);
+  settleMade(h, made, lists, null, p, quietInit);
+  return h;
+}
+
+/** What a build made, brought to life: provisions, its rules bound and run in order, records, class
+ *  rules, lists, and `onInit` — each view after its children (`held`: a waiting view built now, which
+ *  goes live after what it holds). */
+function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null, quietInit: boolean): void {
   for (const x of made) bindProvisions(x);
   // once every rule is bound: records first, parents first — a datapath's body answers before
   // anything below reads it, and what it reads that a rule computes is computed first (runDue)
@@ -76,8 +84,9 @@ function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: H
     }
     runProvisions(made);
   });
-  // each class's own rules (a Text's style and measured size), after what the program wrote
-  for (const x of made) for (const r of tmplOf[x]!.cls.rules) r(x);
+  // each class's own rules (a Text's style and measured size), after what the program wrote — a
+  // waiting view's when it is built, ahead of what it holds (its layout and extent are over those)
+  for (const x of held !== null ? [held, ...made] : made) { if (WAITING[x] !== undefined) continue; for (const r of tmplOf[x]!.cls.rules) r(x); }
   if (p !== null) for (const x of made) if (alive(x)) p.built(objectOf(x));
   for (const l of lists) startRows(l.h, l.i, l.spec, l.classroot);
   // LIVE: what was made here hears `init`, each view after its children, as main's does (a list's
@@ -86,12 +95,16 @@ function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: H
   const mine = new Set(made);
   const init = (x: Handle): void => {
     if (!mine.has(x)) return;
+    // (a waiting view goes live when it is built, after what it holds)
+    if (WAITING[x] !== undefined) return;
     for (const k of kids[x]) if (k >= 0) init(k);
     for (const m of MEMBERS[x] ?? []) init(m);
     goLive(x, quietInit);
   };
-  init(h);
-  return h;
+  if (held === null) { init(h); return; }
+  for (const k of kids[h]) if (k >= 0) init(k);
+  for (const m of MEMBERS[h] ?? []) init(m);
+  goLive(h, quietInit);
 }
 
 interface ListDue { h: Handle; i: number; spec: ChildSpec; classroot: Handle }
@@ -114,6 +127,15 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
   const dp = t.datapath;
   if (dp !== null && "path" in dp) showRecord(h, pathRecord(parent >= 0 ? parent : h, dp));
   if (t.cls.make !== null) t.cls.make(h, t);
+  // (`buildWhenShown`: what it holds — layout, members, children — is made when it is first shown)
+  if (RD !== null && RD.headless !== true && waitsToBuild(t)) { WAITING[h] = classroot; waitingNow++; return h; }
+  fill(h, t, classroot, made, lists);
+  return h;
+}
+
+/** Make `h`'s layout, members and children (and theirs): at its make, or — a view that waited —
+ *  when it is first shown. */
+function fill(h: Handle, t: Template, classroot: Handle, made: Handle[], lists: ListDue[]): void {
   if (t.layout !== null) member(h, t.layout.t, t.layout.outer ? classroot : h, made, lists, null);
   // (a State's children — its members too: a Node, a Spring — are its view's while it is applied:
   // classes/state.ts)
@@ -132,7 +154,55 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
       if (c.placed !== undefined && classroot >= 0) (ownNamed[classroot] ??= {})[c.name] = k;
     }
   });
-  return h;
+}
+
+// ── built when first shown ───────────────────────────────────────────────────────────────────
+//
+// A view with `buildWhenShown` is made as any view is — its values, rules, record and provisions —
+// but what it holds (its layout, members and children, at any depth) is made the first time it is
+// shown (it gets a surface: it and every view above it visible), in that settle, before the frame is
+// drawn, and kept from then on; its class's own machinery (its layout, its extent) binds then, and
+// it goes live (`onInit`), after them. Until then nothing in it
+// acts, and it measures empty. Nothing reads into it but its own methods and handlers (the compiler
+// refuses the rest; a call of one of its methods builds it first), so nothing waits on it. With no
+// renderer that draws (a headless run, static extraction) nothing waits: everything is built, as a
+// crawler should see it. (A view whose own State decides its `visible` is built at once: the State is what
+// it holds, and it would never show.)
+const WAITING: (Handle | undefined)[] = [];
+let waitingNow = 0;
+onForget((h) => { if (WAITING[h] !== undefined) { WAITING[h] = undefined; waitingNow--; } });
+const WAITS = new WeakMap<Template, boolean>();
+function waitsToBuild(t: Template): boolean {
+  let v = WAITS.get(t);
+  if (v === undefined) {
+    // (a literal: in the template's block, or among its constants)
+    const i = t.slots.index.buildWhenShown;
+    const w = i !== undefined ? t.initNulls[i] === 0 && t.init[i] === 1 : (t.consts as Record<string, unknown> | undefined)?.buildWhenShown === true;
+    v = w && t.cls.family === "view" && t.cls.name !== "App"
+      && !t.members.some((m) => m.t.cls.family === "state" && m.t.overrides.some((o) => o.attr === "visible"));
+    WAITS.set(t, v);
+  }
+  return v;
+}
+provideBuildOnCall((h) => WAITING[h] !== undefined && buildWaiting(h));
+/** `h` waits to be built. */
+export const waitingToBuild = (h: Handle): boolean => WAITING[h] !== undefined;
+/** How many views wait to be built (tests, tools). */
+export const waitingCount = (): number => waitingNow;
+/** Build what `h` holds, if it waits (true: it did): made as its make would have, as one build. */
+export function buildWaiting(h: Handle): boolean {
+  const classroot = WAITING[h];
+  if (classroot === undefined || !alive(h)) return false;
+  WAITING[h] = undefined; waitingNow--;
+  const p = profileHook, t0 = p === null ? 0 : performance.now();
+  if (p !== null) p.begin();
+  try {
+    const made: Handle[] = [], lists: ListDue[] = [];
+    fill(h, tmplOf[h]!, classroot, made, lists);
+    fillWaited(h);
+    settleMade(h, made, lists, h, p, false);
+  } finally { if (p !== null) p.spent("build", tmplOf[h]!.tag, performance.now() - t0); }
+  return true;
 }
 
 function member(h: Handle, t: Template, scope: Handle, made: Handle[], lists: ListDue[], name: string | null): void {
@@ -230,6 +300,8 @@ export function realize(h: Handle, host: HTMLElement | null, before: Handle | nu
     // (and what it was given before now that its template does not name: values.ts write)
     const early = EARLY[x];
     if (early !== undefined) { EARLY[x] = undefined; for (const n of early) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) put(x); } }
+    // (first shown: what it holds is built now, and shown with it below)
+    if (WAITING[x] !== undefined) buildWaiting(x);
     justShown(x);
     // a view that takes the pointer: its sink is asked for on the first event that reaches it — but
     // one whose handlers claim something of the platform is wired at once: the wheel's listener, and
@@ -315,6 +387,8 @@ export function retireTree(h: Handle): void { if (alive(h)) retire(h); }
 let RETIRES = false;
 function retire(h: Handle): void {
   if (!RETIRES) return;
+  // (a view still waiting never went live: nothing in it to retire)
+  if (WAITING[h] !== undefined) return;
   for (const k of [...kids[h]]) if (k >= 0 && alive(k)) retire(k);
   for (const m of [...(MEMBERS[h] ?? [])]) if (alive(m)) retire(m);
   const t = tmplOf[h]!, f = t.handlers.get("onRetire") ?? t.methods.get("onRetire");

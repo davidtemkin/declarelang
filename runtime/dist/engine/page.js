@@ -73,7 +73,8 @@ export async function bootEnginePage(program, host, backend, opts = {}) {
  *  on the engine — a program built and mounted in `host`, on a backend given (a DOM backend's
  *  surfaces, a canvas's) or the page's own elements. */
 export function mountEnginePage(program, host, backend, opts = {}) {
-    if (backend !== undefined)
+    // (a DOM backend is the page's own elements: the one DOM renderer, as with none)
+    if (backend !== undefined && !(backend instanceof DomBackend))
         useRenderer(objectRenderer(backend));
     else {
         if (PAGE_RD === null)

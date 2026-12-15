@@ -52,7 +52,7 @@
 <p>Day, week, month and year views are one surface, zooming continuously; a view doesn’t so much switch as become the next view, and every motion can be interrupted. It runs on real data: drag an event to another day, and it’s moved.</p>
 <p>570</p>
 <p>lines of code, plus 237 of comments — four views, zoom, drag and edit</p>
-<p>194</p>
+<p>191</p>
 <p>kb</p>
 <p>over the wire as deployed, gzipped — app (structure, logic, styling) and runtime</p>
 <p>0</p>
@@ -63,12 +63,12 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3549 lines — 2028 code, 941 comment · 281 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3549 lines — 2028 code, 941 comment · 278 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
 <p>1,000,000 issues · search as you type · edit in place, with undo · virtualization built in</p>
-<p>1543 lines — 1002 code, 259 comment · 213 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
+<p>1543 lines — 1002 code, 259 comment · 210 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
 <a href="apps/tracker/tracker.declare?viewer"><p>View &amp; edit source</p></a>
 <p>And more:</p>
 <a href="apps/weather/weather.declare"><p>Weather</p></a>
@@ -290,8 +290,8 @@ App [ width = 400, height = 100, fill = black,
     Chip [ label = "two" ]
     ]</code></pre>
 <p><strong><code>App</code> is the one root</strong>, one per program; with <code>width</code> and <code>height</code> unset it fills its host. <strong>Any instance may declare its own members</strong> — state, methods, handlers — with no class at all, because the compiler synthesizes an anonymous subclass, and the instance remains a subtype of its base. Promote a one-off to a named <code>class</code> when you instantiate it twice, or when pulling it out keeps its parent readable. The same holds for what has no view: state and logic can live on the App, and when a group of it becomes a thing in its own right — the rules of one dataset's records, a service, a piece of machinery — it moves into a class of its own that extends <code>Node</code>, or <code>Dataset</code> when it is those records' own logic.</p>
-<p><strong>A subclass adds children; <code>defaultPlacement</code> says where they go.</strong> A subclass's children (and a use site's) are appended to the instance, after the base class's own. A class that is a frame around content names the child the content belongs in — <code>class Sheet [
-defaultPlacement = body, body: View [ … ] ]</code> — and every subclass's and use site's children go into <code>body</code>, in order, and a <code>layout:</code> written with them goes too, arranging them there; the base's children keep its layout. <strong>A child can exist conditionally:</strong> <code>exists = { … }</code> builds it while true and discards it while false, in its place (<code>visible</code> keeps a hidden view built — a focus sink, a definition read by its parent).</p>
+<p><strong>A subclass adds children; <code>defaultPlacement</code> says where they go.</strong> A subclass's children (and a use site's) are appended after the base class's own. A class that is a frame around content names the child the content belongs in — <code>class Sheet [
+defaultPlacement = body, body: View [ … ] ]</code> — and every subclass's and use site's children go into <code>body</code>, in order, with any <code>layout:</code> written with them; the base's children keep its layout. <strong>A child can exist conditionally:</strong> <code>exists = { … }</code> builds it while true and discards it while false, in its place (<code>visible</code> keeps a hidden view built — a focus sink, a definition read by its parent). Use <code>buildWhenShown</code> to defer the cost of view creation.</p>
 <p>Besides <code>class</code>, the top level holds <code>script</code>, <code>include</code>, <code>use</code>, <code>theme</code>, <code>style</code>, <code>schema</code>, <code>ship</code>, <code>defaultFlags</code> and <code>declareVersion</code> — the complete set, <strong>in any order</strong>, before or after the root instance; <code>extends</code> may name a class declared later in the file. <strong><code>script { … }</code></strong> holds free TypeScript — helpers, parsers, whole libraries — and may <strong><code>import</code></strong> ES modules, bundled at compile; <strong><code>script [ "file.ts" ]</code></strong> is the same block loaded from a file. A program's script blocks share <strong>one scope, in source order</strong>, and a constraint may call into script, opaquely (§5). A script runs on every host, so it uses only what all of them provide; one written for some hosts says so — <strong><code>script [ host = browser ] { … }</code></strong> — and the compiler refuses an unmarked script's host-only names (<a href="declare-docs:guide:structure">Structure</a>). <strong><code>include
 [ "path.declare" ]</code></strong> merges another file's top-level declarations, once. <strong><code>use [ Name ]</code></strong> keeps a class the build would otherwise drop, for code that constructs it by name (<code>createView</code>, §7). <strong><code>ship [ … ]</code></strong> says what a self-contained package must carry beyond what its source names (<a href="declare-docs:guide:packaging">Packaging</a>); <strong><code>defaultFlags [ … ]</code></strong> gives the program's own defaults for the platform's flags, such as <code>render = canvas</code> (<a href="declare-docs:language:defaultFlags">defaultFlags</a>); <strong><code>declareVersion [ "0.6.0" ]</code></strong> says which release a file was written for, and no program needs it. <strong><code>theme Name [ … ]</code></strong> and <strong><code>style Name [ … ]</code></strong> are named records of literal values — a token record, and the style of a run of text with no view (§9).</p>
 <h3><code>classroot</code></h3>
@@ -613,7 +613,7 @@ Slider   [ value = { app.volume },
 <h2>Performance</h2>
 <h3>What should I expect in terms of performance — download size and interactive responsiveness?</h3>
 <p>Concretely, measured from the deployed production artifacts:</p>
-<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 194 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 213 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
+<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 191 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 210 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
 <p>Live numbers are on the homepage, measured from the deployed artifacts themselves.</p>
 <h2>Declare and LLMs</h2>
 <h3>What benefits does Declare bring for LLM coding, where a human may never read or write the code?</h3>
@@ -719,7 +719,7 @@ npm start</code></pre>
 <p>components, a store, re-rendering</p>
 <p>Button, Slider, SimpleLayout: the same kind of code as yours</p>
 <p>Runtime</p>
-<p>decides everything below: ~155 KB gz</p>
+<p>decides everything below: ~152 KB gz</p>
 <p>Kernel — C, as WebAssembly or linked natively</p>
 <p>the settle and the geometry rules: 14 KB gzipped, as shipped</p>
 <p>render seam · one interface, 73 methods</p>
@@ -801,19 +801,19 @@ npm start</code></pre>
 <p>Library classes it uses</p>
 <p>12.6 KB</p>
 <p>Reactive core, instantiation &amp; data</p>
-<p>50.7 KB</p>
+<p>51.5 KB</p>
 <p>DOM backend</p>
-<p>23.5 KB</p>
+<p>18.7 KB</p>
 <p>View</p>
-<p>7.3 KB</p>
+<p>7.6 KB</p>
 <p>Input, focus, gestures, scrolling</p>
-<p>27.2 KB</p>
+<p>27.5 KB</p>
 <p>Draw &amp; compositing</p>
-<p>17.9 KB</p>
+<p>17.8 KB</p>
 <p>Springs &amp; animators</p>
 <p>6.0 KB</p>
 <p>Text &amp; fonts</p>
-<p>6.8 KB</p>
+<p>6.9 KB</p>
 <p>Boot</p>
 <p>5.5 KB</p>
 <p>Layout</p>
@@ -826,7 +826,7 @@ npm start</code></pre>
 <p>Library</p>
 <p>12.6 KB</p>
 <p>Runtime</p>
-<p>154.9 KB</p>
+<p>151.6 KB</p>
 <p>Kernel</p>
 <p>14.0 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -881,7 +881,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=0b4102743301";
+  import boot from "./bundles/declare-boot.js?v=eddde0ba3ab2";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

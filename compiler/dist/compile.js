@@ -647,6 +647,98 @@ function idiomDiagnostics(program, schemas) {
     for (const c of program.classes)
         collectCalls(c.body, [], true);
     collectCalls(program.root, [], false);
+    // ── 2010 / 2011 — `buildWhenShown`: a word, and a closed box until first shown ──────────
+    // A view that waits to be built (runtime engine/build.ts) holds nothing until it is first shown,
+    // so a body written outside it may not name what it holds: its children, members, their names.
+    // A path is followed through the element tree as the member-call pass above follows a receiver;
+    // one that steps from such a view into what it holds, written in a body that is not inside it, is
+    // refused. Inside means below it, or one of its own methods and handlers (a call builds it first:
+    // runtime objects.ts callOn; a handler runs only once it is live). Its own values are outside: they
+    // are computed while it waits. Reads out of it, and of its own attributes, are free.
+    const waits = (el) => {
+        for (const b of [el, ...chainBodies(el.tag)]) {
+            const a = b.attrs.find((x) => x.name === "buildWhenShown");
+            if (a !== undefined)
+                return a.value.kind === "ident" && a.value.name === "true";
+        }
+        return false;
+    };
+    const elName = (el) => el.name ?? el.tag;
+    const scanReadsIn = (src0, expression, params, levels, inClass, pos, ownValue) => {
+        const src = fillDatapaths(src0);
+        const free = freeIdentifiers(src, { expression, bound: [...BOUND, ...params] });
+        if (free === null)
+            return;
+        const shift = expression ? 1 : 0;
+        const freeAt = new Set(free.map((f) => f.start + shift));
+        const sf = ts.createSourceFile("body.ts", expression ? `(${src})` : src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        const inside = new Set(ownValue ? levels.slice(1) : levels);
+        const headOf = (r) => {
+            if (r.kind === ts.SyntaxKind.ThisKeyword)
+                return levels[0];
+            if (!ts.isIdentifier(r))
+                return null;
+            if (r.text === "parent")
+                return levels[1] ?? null;
+            if (!freeAt.has(r.getStart(sf)))
+                return null;
+            if (r.text === "app")
+                return program.root;
+            if (r.text === "classroot")
+                return inClass ? levels[levels.length - 1] : null;
+            const at = levels.find((lv) => hasMember(lv, r.text));
+            return at === undefined ? null : childNamed(at, r.text);
+        };
+        const reported = new Set();
+        const visit = (n) => {
+            // the outermost access of a chain: `a.b.c` (not its inner `a.b`)
+            if (ts.isPropertyAccessExpression(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n)) {
+                const segs = [];
+                let r = n;
+                while (ts.isPropertyAccessExpression(r)) {
+                    segs.unshift(r.name.text);
+                    r = r.expression;
+                }
+                let at = headOf(r);
+                let path = r.kind === ts.SyntaxKind.ThisKeyword ? "this" : ts.isIdentifier(r) ? r.text : "";
+                for (const s of segs) {
+                    if (at === null)
+                        break;
+                    if (waits(at) && !inside.has(at) && childNamed(at, s) !== null) {
+                        const shown = `${path}.${s}`;
+                        if (!reported.has(shown)) {
+                            reported.add(shown);
+                            errors.push(Diag.readsIntoWaiting(shown, elName(at), pos));
+                        }
+                        break;
+                    }
+                    path += "." + s;
+                    at = childNamed(at, s);
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+    };
+    const checkWaiting = (el, outer, inClass) => {
+        const levels = [el, ...outer];
+        for (const a of el.attrs) {
+            if (a.name === "buildWhenShown" && a.value.kind === "code")
+                errors.push(Diag.buildWhenShownComputed(a.value.pos));
+            if (a.value.kind === "code")
+                scanReadsIn(a.value.src, true, [], levels, inClass, a.value.pos, true);
+        }
+        for (const d of el.decls)
+            if (d.def !== null && d.def.kind === "code")
+                scanReadsIn(d.def.src, true, [], levels, inClass, d.def.pos, true);
+        for (const m of el.methods)
+            scanReadsIn(m.body, false, m.params.map((p) => p.name), levels, inClass, m.pos, false);
+        for (const c of el.children)
+            checkWaiting(c, levels, inClass);
+    };
+    for (const c of program.classes)
+        checkWaiting(c.body, [], true);
+    checkWaiting(program.root, [], false);
     /** Calls of one of `methods` whose receiver resolves to `target`. */
     const callsOn = (target, methods) => calls.filter((c) => c.target === target && methods.has(c.method));
     const START = new Set(["start"]);

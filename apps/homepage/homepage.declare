@@ -903,7 +903,7 @@ App [ tagline: string = "a UI language for you and your AI",
     // scrolls by default, and its scroller is the browser's): taller than the
     // window, so the document scrolls, with the full native gesture tier
 
-    scroller: View [ width = { app.width }, shows = "home",
+    scroller: View [ width = { app.width }, buildWhenShown = true, shows = "home",
 
         // full-bleed graph paper behind the column, clamped to the page's full
         // extent (page.y + page.height), so the paper runs to the very bottom
@@ -1217,7 +1217,7 @@ App [ tagline: string = "a UI language for you and your AI",
        back button — for free, from the one built-in attribute. The article is
        two Markdown files, the essay and the note after it. */
 
-    whyView: View [ shows = "why", width = { app.width }, fill = { provided("theme").ink },
+    whyView: View [ buildWhenShown = true, shows = "why", width = { app.width }, fill = { provided("theme").ink },
         grid: GridBg [ bottom = { parent.body.y + parent.body.height } ],
         body: View [ y = 56, width = { app.width }, selectable = true,
             col: View [ width = { Math.min(720, app.width - 48) }, x = center, y = 52,
@@ -1284,7 +1284,7 @@ App [ tagline: string = "a UI language for you and your AI",
 
        The one-file core doc (docs/declare.md) as a DocView at #language. */
 
-    languageView: DocView [ shows = "language", src = { app.lang }, eyebrow = "The language",
+    languageView: DocView [ buildWhenShown = true, shows = "language", src = { app.lang }, eyebrow = "The language",
         waiting = "Loading the language…",
         trouble = "The language file did not load — " ],
 
@@ -1292,13 +1292,13 @@ App [ tagline: string = "a UI language for you and your AI",
 
        The getting-started guide (getstarted.md) as a DocView at #getstarted. */
 
-    getStartedView: DocView [ shows = "getstarted", src = { app.guide }, eyebrow = "Get started",
+    getStartedView: DocView [ buildWhenShown = true, shows = "getstarted", src = { app.guide }, eyebrow = "Get started",
         waiting = "Loading the guide…",
         trouble = "The guide did not load — " ],
 
     /* ## The FAQ view: the FAQ (declare-faq.md) as a DocView at #faq */
 
-    faqView: DocView [ shows = "faq", src = { app.faq }, eyebrow = "FAQ",
+    faqView: DocView [ buildWhenShown = true, shows = "faq", src = { app.faq }, eyebrow = "FAQ",
         waiting = "Loading…",
         trouble = "The FAQ did not load — " ],
 
@@ -1309,7 +1309,7 @@ App [ tagline: string = "a UI language for you and your AI",
        so it exists only while its page shows: the front page pays nothing for
        it. */
 
-    architectureView: View [ shows = "architecture", width = { app.width },
+    architectureView: View [ buildWhenShown = true, shows = "architecture", width = { app.width },
         fill = { provided("theme").ink },
         grid: GridBg [ bottom = { parent.article == null ? 0 : parent.article.y + parent.article.height } ],
         article: HowItWorks [ exists = { app.location == "architecture" }, x = center, y = { 56 + app.safeTop } ]

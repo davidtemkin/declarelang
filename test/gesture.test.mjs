@@ -592,7 +592,8 @@ await test("dom: the subtractive selection realization, amended — <html> none 
   await tp.waitForFunction(() => window.__rendered === true, { timeout: 15000 });
   const r = await tp.evaluate(() => {
     const root = document.querySelector("[data-declare-app]");
-    const runs = [...root.querySelectorAll("span")].filter((el) => el.textContent.trim().length > 0);
+    // (a text run is the element that holds its text itself)
+    const runs = [...root.querySelectorAll("*")].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim().length > 0));
     const prose = runs.find((el) => el.textContent === "selectable prose");
     const label = runs.find((el) => el.textContent === "plain label");
     // The rich HOST is the flow's own element — the <p>'s direct parent (an

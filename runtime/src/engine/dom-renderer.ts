@@ -1,29 +1,34 @@
-// engine/dom-renderer — THE DOM RENDERER, BY HANDLE (renderer.ts): each view is an element, kept
-// by handle, written by the calls nearly every view takes — its box, fill, corners, stroke, shadow,
-// visibility, opacity, cursor, transform, plain text (a text's look is a class of one shared sheet),
-// and a sink asked for on the first event that reaches it. A template's first view is the recipe
-// its later ones are cloned from.
+// engine/dom-renderer — THE DOM RENDERER, BY HANDLE (renderer.ts): each view is one element, kept by
+// handle, and every view is written the same way — its place and size, transform (3D included),
+// visibility, opacity, paint (fill, corners, stroke, shadow), clip (box and path), effects (blend,
+// filter, backdrop, mask), text (a text's look is a class of one shared sheet), drawing, field, link,
+// accessibility and input (a sink asked for on the first event that reaches it). A template's first
+// view is the recipe its later ones are cloned from.
 //
-// NO VIEW OBJECTS. Nothing here is made per view but its element. What the DOM backend's
-// `DomSurface` realized for the rarer calls — a scroller, a field, an image, a drawing, a rich
-// document, a link, an island, an effect, a gesture claim — is carried into this module one feature
-// at a time (engine.md, Progress); until then such a call says it is not carried (a development
-// build warns once) and the view stays a bare element. The ROOT alone is a DomSurface for now, for
-// the page's wiring (attachRoot) and the one input router, until those leave dom-backend.ts.
+// NO VIEW OBJECTS, but for the features the browser keeps state for: a scroller, the root page, an
+// image or media, an island, a rich-text flow. A view with one adopts a DomSurface over its own
+// element (dom-backend.ts), which holds that feature's state; everything else about the view stays
+// as this renderer writes it.
+
 import type { Renderer, Handle } from "./renderer.js";
-import type { EditableSpec, InputSink, InputWants, Surface, RichNode } from "../backend.js";
+import type { Bitmap, EditableSpec, InputSink, InputWants, RichNode, MaskSpec } from "../backend.js";
 import { allowedRef } from "../backend.js";
 import { EditBox } from "../editable-dom.js";
 import { replay, rasterPad, rasterTotalCap, RASTER_MAX_DIM, type DisplayList } from "../draw.js";
 import type { TextStyle } from "../measure.js";
-import { colorToCss, gradientCss, strokeUniform, type BoxStroke, type Fill } from "../value.js";
+import { colorToCss, gradientCss, strokeUniform, type BoxStroke, type Fill, type Filter } from "../value.js";
 import { sideShadows } from "../stroke-sides.js";
 import { fontString, fontMetrics, effectiveFamily, cssWeight, transformText } from "../measure.js";
 import { renderClamped, type ClampRule } from "../text-clamp.js";
 import { onFontsLoaded } from "../face-table.js";
-import { DomBackend, bare, revealElement, provideLookStats, type DomSurface } from "../dom-backend.js";
+import { DomBackend, bare, revealElement, provideLookStats, movingFocus, pointerTarget, setClipPath, insideClipOf, setSelectableRegion, boxClip, noteGivenHeight, anchorEnds, setEndAnchor,
+  placeChild, partitioned, orderPartition, setDirection, setBlend, setBackdrop, setFilter, setIgnoreClip, type DomSurface } from "../dom-backend.js";
+import { domTransform3D, type Spec3D } from "../projective.js";
+import { provideStencilDrawing, stencilRepainted, forgetStencil, setMask } from "../dom-effects.js";
+import { onDprChange } from "../dpr.js";
+import { drawingOf } from "./drawing.js";
 import { sharedClock } from "../animate.js";
-import { cssMatrix, isIdentity, type Affine } from "../affine.js";
+import { cssMatrix, isIdentity, IDENTITY as IDENTITY_M, type Affine } from "../affine.js";
 import { TRANSFORMS, TX } from "../page-scroll.js";
 import { sayOnce } from "./say.js";
 import { profileHook } from "../reactive.js";
@@ -34,8 +39,6 @@ type ShadowV = { dx: number; dy: number; blur: number; color: number };
 type Sinked = { sink: InputSink; wants: InputWants };
 
 const A11Y = typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__;
-/** A development build: its checks of what the engine does not carry yet run. */
-const DEV = typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__;
 const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.in{pointer-events:var(--pe,auto)}.dk.t{white-space:pre}.dk:focus{outline:none}";
 let sheet: CSSStyleSheet | null = null;
 function rules(): CSSStyleSheet {
@@ -72,6 +75,8 @@ let scratch: HTMLCanvasElement | null = null;
 export function lookCacheStats(): { entries: number; bytes: number; budgetScale: number; shrinks: number; paints: number; rasterized: number } {
   return { entries: LOOKS.size, bytes: lookBytes, budgetScale: 1, shrinks: 0, paints: lookPaints, rasterized: lookRastered };
 }
+// (a mask's stencil drawing is this renderer's: dom-effects.ts applyDomMask)
+provideStencilDrawing(drawingOf);
 provideLookStats(() => {
   // (the drawings this renderer holds, and their canvases' backing stores: counted when asked)
   let canvasBytes = 0;
@@ -79,7 +84,7 @@ provideLookStats(() => {
   return { cache: lookCacheStats(), drawings: DRAWN.size, canvasBytes };
 });
 /** A look's image: from the cache, or rastered now (and `missed`). */
-function lookImage(list: DisplayList, w: number, hh: number, k: number, x0: number, y0: number, missed: () => void): string {
+function lookImage(list: DisplayList, w: number, hh: number, k: number, x0: number, y0: number, missed: () => void, h = -1): string {
   const key = `${w}x${hh}/${k}/${x0},${y0}/${JSON.stringify(list.ops)}`;
   const had = LOOKS.get(key);
   lookPaints++;
@@ -91,7 +96,10 @@ function lookImage(list: DisplayList, w: number, hh: number, k: number, x0: numb
   // (a software canvas: its pixels are read back as the image, and a GPU one pays a readback for each)
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  // (while a profile records: the drawing's raster, whose and its script's share, as a canvas's)
+  const p = profileHook, t0 = p === null ? 0 : performance.now();
   replay(ctx, list);
+  if (p !== null) p.rastered(h >= 0 ? objectOf(h) : undefined, list, w, hh, performance.now() - t0, [k, 0, 0, k, -x0 * k, -y0 * k]);
   const url = c.toDataURL(), bytes = w * hh * 4;
   const cap = rasterTotalCap(Math.max(1, innerWidth * (devicePixelRatio || 1)) * Math.max(1, innerHeight * (devicePixelRatio || 1)) * 4);
   for (const [k0, v] of LOOKS) { if (lookBytes + bytes <= cap) break; LOOKS.delete(k0); lookBytes -= v.bytes; }
@@ -123,8 +131,10 @@ function paint(e: HTMLElement, d: Drawn, seen = 1, h = -1): void {
   const list = d.list;
   const b0 = list.bounds!, pad = rasterPad(list);
   const ink = pad === 0 ? b0 : { x: b0.x - pad, y: b0.y - pad, w: b0.w + 2 * pad, h: b0.h + 2 * pad };
-  // (at the device's pixel ratio, times the scale the drawing is seen at: setRasterScale)
-  const k = (window.devicePixelRatio || 1) * seen;
+  // (at the device's pixel ratio, times the scale the drawing is seen at: setRasterScale — or, under
+  // a view that scales pixelated (`imageRendering = pixelated`), at one pixel per view unit, enlarged
+  // whole by the browser)
+  const k = e.closest("[data-declare-scaling]") !== null ? 1 : (window.devicePixelRatio || 1) * seen;
   const fw = parseFloat(e.style.width) || 0, fh = parseFloat(e.style.height) || 0;
   const tooFar = ink.w * k > RASTER_MAX_DIM || ink.h * k > RASTER_MAX_DIM;
   const bp = e.style.overflow === "clip" || tooFar ? toBox(ink, fw, fh) : ink;
@@ -137,7 +147,7 @@ function paint(e: HTMLElement, d: Drawn, seen = 1, h = -1): void {
       const now = sharedClock.now(), m = (d.misses ??= []).filter((t) => now - t < 1000);
       m.push(now); d.misses = m;
       if (m.length >= 3) d.live = true;
-    });
+    }, h);
     if (d.live !== true) {
       const st = d.canvas.style;
       st.left = x0 + "px"; st.top = y0 + "px"; st.width = w / k + "px"; st.height = hh / k + "px";
@@ -204,23 +214,23 @@ function keepingFocus(e: Element, move: () => void): void {
  *  its box's stroke and shadow halves, and its inline style values as read (once each). */
 interface Recipe { e: ViewEl; stroke: string; shadow: string; vals: Record<string, string> }
 
-/** The calls a bare element answers itself; any other promotes it (but see QUIET). */
-const BARE = new Set(["insideClip", "setTransform", "setBoxClip", "setX", "setY", "setWidth", "setHeight", "setFill", "setCornerRadius", "setStroke", "setShadow", "setVisible",
-  "setOpacity", "setCursor", "setPointerEvents", "setText", "setTextStyle", "setInput", "setSemantics", "setRowCount", "setRowIndex",
-  "setFaded", "setPadding"]);
-/** Calls that ask, or that a bare element has nothing for: answered without promoting it. */
-const QUIET: Record<string, unknown> = { carvedHit: false, revealRichAnchor: false, hasNativeLink: false, isTraveling: false, scrollbarHeld: false, userScrollByTouch: false,
-  richMetrics: null, refreshVisibility: undefined, reassertScroll: undefined, setRasterScale: undefined, setContentExtent: undefined };
+/** A feature's calls that ask, or that a view without the feature has nothing for: answered without
+ *  making the view a surface. */
+const QUIET: Record<string, unknown> = { revealRichAnchor: false, hasNativeLink: false, isTraveling: false, scrollbarHeld: false, userScrollByTouch: false,
+  richMetrics: null, reassertScroll: undefined, setRasterScale: undefined, setContentExtent: undefined };
 /** A value that asks for nothing (a setter given it on a bare element is a no-op). */
 const off = (v: unknown): boolean => v === null || v === undefined || v === false || v === "" || v === "normal" || v === "none";
 
-function strokeCss(v: unknown): string {
+/** A view's `box-shadow`: its drop shadow first, then its stroke's inset bands (exported for the tests
+ *  of what the DOM paints). */
+export const boxShadowCss = (shadow: string, stroke: string): string => (shadow !== "" && stroke !== "" ? shadow + ", " + stroke : shadow + stroke);
+export function strokeCss(v: unknown): string {
   const st = (v ?? null) as BoxStroke;
   const uni = strokeUniform(st);
   if (uni === undefined) return sideShadows(st).join(", ");
   return uni === null ? "" : `inset 0 0 0 ${uni.width}px ${colorToCss(uni.color)}`;
 }
-function shadowCss(v: unknown): string {
+export function shadowCss(v: unknown): string {
   const x = (v ?? null) as ShadowV | null;
   return x === null ? "" : `${x.dx}px ${x.dy}px ${x.blur}px ${colorToCss(x.color)}`;
 }
@@ -357,6 +367,8 @@ function inlineStyle(e: HTMLElement, st: TextStyle, run: Inline): void {
   const sel = st.selectable === true;
   s.userSelect = sel ? "text" : "none"; s.webkitUserSelect = sel ? "text" : "none";
   s.pointerEvents = sel ? "auto" : "";
+  // (the stamp a press reads to leave a selectable run's text to the browser's selection: input.ts)
+  if (sel) e.dataset.declareSelectable = "1"; else delete e.dataset.declareSelectable;
   const clamp = st.maxLines != null && st.maxLines > 0 ? st.maxLines : 0;
   run.rule = clamp > 0 ? { max: clamp, wrap: st.wrap === true, font: fontString(st), letterSpacing: st.letterSpacing, transform: st.textTransform } : null;
   s.overflow = clamp > 0 ? "hidden" : "";
@@ -374,14 +386,17 @@ let THE: DomRenderer | null = null;
 export function domRenderer(): DomRenderer { return THE ??= makeDomRenderer(); }
 function makeDomRenderer(): DomRenderer {
   const B = new DomBackend();
+  // (the device's pixel ratio changed — a browser zoom, another display: every drawing paints again
+  // at the new density)
+  onDprChange(() => true, () => { for (const [h, d] of DRAWN) { const e = d.canvas.parentElement; if (e !== null) paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1); } });
   let listening = false;
   /** each view's element, bare or its surface's; the surfaces of the promoted */
   const el: (ViewEl | undefined)[] = [];
   const OBJ: (DomSurface | undefined)[] = [];
-  /** surfaces of the host's own (below zero): always real ones */
-  const OWN = new Map<number, DomSurface>();
-  const get = (h: Handle): ViewEl | undefined => (h >= 0 ? el[h] : OWN.get(h)?.element as ViewEl | undefined);
-  const objOf = (h: Handle): DomSurface | undefined => (h >= 0 ? OBJ[h] : OWN.get(h));
+  // (a handle below zero — the host's own, a rich text's run laid out by the host — is a view's
+  // element like any other, kept at its negative index)
+  const get = (h: Handle): ViewEl | undefined => el[h];
+  const objOf = (h: Handle): DomSurface | undefined => OBJ[h];
   /** a bare run's text node */
   const textNode: (Text | undefined)[] = [];
   /** the runs styled on their own element (inlineStyle), with their whole text */
@@ -433,7 +448,9 @@ function makeDomRenderer(): DomRenderer {
     let w = WROTE.get(e);
     // (a value it wrote is the string it wrote: the same number spells the same length)
     const had = w?.[prop];
-    if (had !== undefined ? had === v : samePx(styleOf(h, e, prop), v)) return;
+    // (a surface's element is always written: its feature writes some of the same properties — a
+    // pinned view's end anchor, the root's size — so what this cache last wrote may not stand)
+    if ((had !== undefined ? had === v : samePx(styleOf(h, e, prop), v)) && OBJ[h] === undefined) return;
     CLONED[h] = undefined;
     (e.style as unknown as Record<string, string>)[prop] = v;
     if (prop !== "isolation") { if (w === undefined) WROTE.set(e, (w = {})); w[prop] = v; }
@@ -447,37 +464,64 @@ function makeDomRenderer(): DomRenderer {
     sayOnce("dom:" + what, `[Declare engine] the DOM renderer does not carry ${what} yet (engine.md)`, true);
   };
 
-  /** A view as the DOM backend's full surface, made in its bare element's place — the root's, for the
-   *  page's wiring (until that leaves dom-backend.ts), and any view a call it cannot answer bare
-   *  reaches (a path clip): its children move over, and the host writes it whole */
+  /** WHERE A VIEW IS, AND ITS TRANSFORM. Its place is `left`/`top`, which the browser snaps to the
+   *  pixel grid, so a still view stays crisp at a fractional place (a scaled icon placed by a
+   *  layout); its 2D transform is a matrix beside it, the pivot folded in, so the CSS origin is the
+   *  corner. A view out of its plane carries its place in the transform with its 3D turn, which is
+   *  worked out about where it sits. TRANSFORMS records the live transforms the page's point walk
+   *  inverts (page-scroll.ts), with the place where the transform carries it. */
+  interface Place { x: number; y: number; m: Affine | null; px: number; py: number; d3: Spec3D | null }
+  const PLACE = new Map<Handle, Place>();
+  const placeOf = (h: Handle): Place => { let p = PLACE.get(h); if (p === undefined) PLACE.set(h, (p = { x: 0, y: 0, m: null, px: 0, py: 0, d3: null })); return p; };
+  const place = (h: Handle, e: ViewEl, x: number | undefined, y: number | undefined): void => {
+    const p = placeOf(h);
+    const moved = (x !== undefined && x !== p.x) || (y !== undefined && y !== p.y);
+    if (x !== undefined) p.x = x;
+    if (y !== undefined) p.y = y;
+    const flat = p.m !== null && !isIdentity(p.m);
+    if (p.d3 === null) {
+      if (flat) {
+        if (!TRANSFORMS.has(e)) TX.live++;
+        TRANSFORMS.set(e, { m: p.m!, tx: 0, ty: 0 });
+        e.style.transformOrigin = "0 0";
+        e.style.transform = cssMatrix(p.m!);
+      } else if (TRANSFORMS.delete(e)) { TX.live--; e.style.transform = ""; e.style.transformOrigin = ""; }
+      const l = p.x + "px", t = p.y + "px";
+      const wasL = styleOf(h, e, "left"), wasT = styleOf(h, e, "top");
+      if (samePx(wasL, l) && samePx(wasT, t) && OBJ[h] === undefined) return;
+      // (a move: a box that moves every frame gets a layer while it moves; a clone's first place is
+      // its placing, not a move from its recipe's)
+      if (moved && (wasL !== "" || wasT !== "") && CLONED[h] === undefined) bare.moved(e);
+      setStyle(h, e, "left", l); setStyle(h, e, "top", t);
+      anchorEnds(e);
+      return;
+    }
+    if (moved) bare.moved(e);
+    setStyle(h, e, "left", "0px"); setStyle(h, e, "top", "0px");
+    const m = p.m ?? IDENTITY_M;
+    const t3 = p.d3 === null ? null : domTransform3D(m, p.x, p.y, p.px, p.py, p.d3);
+    if (!TRANSFORMS.has(e)) TX.live++;
+    TRANSFORMS.set(e, { m, tx: p.x, ty: p.y, h: t3?.h });
+    e.style.transformOrigin = "0 0";
+    e.style.transform = "translate(" + p.x + "px," + p.y + "px) " + (t3?.css ?? "") + cssMatrix(m);
+  };
+
+  /** A view as the DOM backend's full surface, over its own element — the root's, for the page's
+   *  wiring, and a view whose feature the host keeps state for (a scroller, an image, an island,
+   *  rich text). Everything else the view is stays as this renderer wrote it: the surface adds the
+   *  feature. Its input is wired at once (a surface's is never asked for late), and the view is
+   *  written once more for what only a surface takes (a pane's padding). */
   function rootSurface(h: Handle): DomSurface {
-    const was = el[h]!;
+    const e = el[h]!;
     if (h === making && makingKey !== null) OBJECTS.add(makingKey);
-    const s = B.createSurface() as DomSurface, e = s.element as ViewEl;
-    e.$dk = h;
+    const got = e.classList.contains("in") ? bare.resolve(e) : null;
+    CLONED[h] = undefined;
+    const s = B.adoptSurface(e);
     OBJ[h] = s;
-    el[h] = e;
-    for (let c = was.firstElementChild; c !== null;) {
-      const next = c.nextElementSibling;
-      if ((c as ViewEl).$dk !== undefined) s.insertChild(shim(c as ViewEl), null);
-      c = next;
-    }
-    if (was.parentNode !== null) was.parentNode.replaceChild(e, was);
-    textNode[h] = undefined;
-    halves.delete(h);
-    const sem = SEM.get(h);
-    if (sem !== undefined) { SEM.delete(h); s.setSemantics?.(sem.attrs); }
-    if (was.classList.contains("in")) {
-      const got = bare.resolve(was);
-      bare.input(was, null);
-      if (got !== null) s.setInput(got.sink, got.wants);
-    }
+    if (got !== null) bare.claim(e, got.sink, got.wants);
     R.rewrite?.(h);
     return s;
   }
-  /** what a surface's insertChild takes of a child: its element */
-  const shim = (e: ViewEl): Surface => ({ element: e, ignoresClip: false }) as unknown as Surface;
-  const surf = (h: Handle): Surface | undefined => { const s = objOf(h); if (s !== undefined) return s; const e = get(h); return e === undefined ? undefined : shim(e); };
   const rowAttr = (h: Handle, attr: string, n: number | null): void => {
     const e = el[h]; if (e === undefined) return;
     if (n !== null && !["grid", "treegrid", "table", "row"].includes(e.getAttribute("role") ?? "")) return;
@@ -492,7 +536,7 @@ function makeDomRenderer(): DomRenderer {
     const x = halves.get(h) ?? { stroke: "", shadow: "" };
     x[half] = css;
     halves.set(h, x);
-    e.style.boxShadow = x.shadow !== "" && x.stroke !== "" ? x.shadow + ", " + x.stroke : x.shadow + x.stroke;
+    e.style.boxShadow = boxShadowCss(x.shadow, x.stroke);
   };
 
   const R: DomRenderer & Record<string, unknown> = {
@@ -501,7 +545,6 @@ function makeDomRenderer(): DomRenderer {
     platformFocus: undefined, platformPress: undefined, resolveInput: undefined, rewrite: undefined,
     make(h: Handle): void {
       FRESH.add(h);
-      if (h < 0) { OWN.set(h, B.createSurface() as DomSurface); return; }
       rules();
       const e = document.createElement("div") as ViewEl;
       e.className = "dk";
@@ -512,9 +555,10 @@ function makeDomRenderer(): DomRenderer {
     makeSurface(h: Handle): void {
       FRESH.add(h);
       rules();
-      const s = B.createSurface() as DomSurface, e = s.element as ViewEl;
+      const e = document.createElement("div") as ViewEl;
+      e.className = "dk";
       e.$dk = h;
-      el[h] = e; OBJ[h] = s;
+      el[h] = e; OBJ[h] = B.adoptSurface(e);
     },
     has: (h: Handle): boolean => get(h) !== undefined,
     keepRecipe(h: Handle, key: object): boolean {
@@ -531,9 +575,10 @@ function makeDomRenderer(): DomRenderer {
       making = h; makingKey = key;
       // a template whose views need a surface: made as one from the start, not promoted
       if (OBJECTS.has(key)) {
-        const s = B.createSurface() as DomSurface;
-        (s.element as ViewEl).$dk = h;
-        el[h] = s.element as ViewEl; OBJ[h] = s;
+        const e = document.createElement("div") as ViewEl;
+        e.className = "dk";
+        e.$dk = h;
+        el[h] = e; OBJ[h] = B.adoptSurface(e);
         return false;
       }
       const rc = RECIPES.get(key);
@@ -555,37 +600,27 @@ function makeDomRenderer(): DomRenderer {
         if (ae.parentElement !== te) keepingFocus(ae, () => te.appendChild(ae));
         return;
       }
-      const ps = objOf(p);
-      if (ps !== undefined) {
-        const c = surf(h);
-        if (c !== undefined) ps.insertChild(c, before === null ? null : surf(before) ?? null);
-        return;
-      }
       const pe = get(p), e = get(h);
       if (pe === undefined || e === undefined) return;
-      // a clipped bare box with a child exempt from its clip (or the clip box that partition
-      // made): a surface's, which knows where each child goes
-      if (DEV && styleOf(p, pe, "overflow") === "clip" && (e.dataset.declareIgnoreclip !== undefined || pe.querySelector(":scope > [data-declare-clipbox]") !== null)) notCarried("a child exempt from its parent's clip (ignoreClip)");
-      const b = before === null ? null : get(before) ?? null;
-      if (e.parentNode === pe && (b === null ? pe.lastChild === e : e.nextSibling === b)) return;
-      keepingFocus(e, () => pe.insertBefore(e, b !== null && b.parentNode === pe ? b : null));
+      placeChild(pe, e, before === null ? null : get(before) ?? null);
     },
     order(p: Handle, ks: readonly Handle[]): void {
-      // the children already in order stay (the longest increasing run); only the rest move. A
-      // surface's children may stand in its clip box or a pinned child's frame: they are moved
-      // by its own insertChild, which knows where
+      // the children already in order stay (the longest increasing run); only the rest move —
+      // those in the container its children live in (its clip box, where it has one), each moved by
+      // placeChild, which knows where: an exempt child, or a pinned child's frame, stays where it is
       const pe = get(p);
       if (pe === undefined) return;
-      const ps = objOf(p);
+      // (a partitioned view lays its children out around its clip boxes, in this order)
+      if (partitioned(pe)) { orderPartition(pe, ks.map((k) => get(k)).filter((e): e is ViewEl => e !== undefined)); return; }
       const at = new Map<Element, number>();
-      let box: Element = pe;
+      let box: Element | null = null;
       for (let i = 0; i < ks.length; i++) {
         const e = get(ks[i]);
-        if (e === undefined || e.parentElement === null) continue;
-        if (ps === undefined && e.parentNode !== pe) continue;
-        if (ps !== undefined && at.size === 0) box = e.parentElement;
+        if (e === undefined || e.parentElement === null || !pe.contains(e)) continue;
+        box ??= e.parentElement;
         if (e.parentElement === box) at.set(e, i);
       }
+      if (box === null) return;
       const cur: number[] = [];
       for (let c = box.firstElementChild; c !== null; c = c.nextElementSibling) { const i = at.get(c); if (i !== undefined) cur.push(i); }
       const keep = increasingRun(cur);
@@ -593,23 +628,23 @@ function makeDomRenderer(): DomRenderer {
       for (let i = ks.length - 1; i >= 0; i--) {
         const e = get(ks[i]);
         if (e === undefined || !at.has(e)) continue;
-        if (!keep.has(i)) {
-          if (ps !== undefined) ps.insertChild(surf(ks[i])!, anchor === null ? null : surf(anchor) ?? null);
-          else { const a = anchor === null ? null : get(anchor) ?? null; keepingFocus(e, () => pe.insertBefore(e, a)); }
-        }
+        if (!keep.has(i)) placeChild(pe, e, anchor === null ? null : get(anchor) ?? null);
         anchor = ks[i];
       }
     },
     drop(h: Handle): void {
-      if (h < 0) { OWN.get(h)?.destroy(); OWN.delete(h); return; }
       const e = el[h];
       if (e === undefined) return;
       const s = OBJ[h];
       LINK_EL.delete(h);
+      forgetStencil(h, e);
       if (s !== undefined) s.destroy();
       else { e.remove(); if (TRANSFORMS.delete(e)) TX.live--; }
       el[h] = undefined; OBJ[h] = undefined; textNode[h] = undefined; INLINE.delete(h);
+      // (a host's own handle, below zero, is a property of these arrays, not a slot: it goes)
+      if (h < 0) { delete el[h]; delete OBJ[h]; delete textNode[h]; delete CLONED[h]; }
       halves.delete(h); SEM.delete(h); FADED.delete(h); OPAC.delete(h); LAYERED.delete(h); FRESH.delete(h); CLONED[h] = undefined; EDIT.delete(h); DRAWN.delete(h); SEEN_SCALE.delete(h); HOME.delete(h); AWAY.delete(h);
+      PLACE.delete(h);
     },
     attachRoot(host: HTMLElement, h: Handle): void {
       if (get(h) === undefined) return;
@@ -659,7 +694,7 @@ function makeDomRenderer(): DomRenderer {
       // (a surface guest — a drawn focus ring — goes to its host's element whether the host keeps a
       // surface or is a bare element: a surface's travel reads only the host's element)
       if (s !== undefined) {
-        const hostEl = host < 0 ? null : (surf(host) as { element?: HTMLElement } | undefined)?.element ?? get(host) ?? null;
+        const hostEl = host < 0 ? null : get(host) ?? null;
         return s.travelWith?.(hostEl === null ? null : ({ element: hostEl } as never));
       }
       const e = el[h]; if (e === undefined) return;
@@ -685,24 +720,41 @@ function makeDomRenderer(): DomRenderer {
     // ── a drawing (engine/drawing.ts): a canvas behind the view's children ──────────────────
     /** the scale the drawing is seen at: painted again at that density */
     setRasterScale(h: Handle, k: number): void {
-      const s = objOf(h); if (s !== undefined) return s.setRasterScale?.(k);
       if (k === 1) SEEN_SCALE.delete(h); else SEEN_SCALE.set(h, k);
       const d = DRAWN.get(h), e = el[h];
       if (d !== undefined && e !== undefined) paintOrOwe(h, e, d, k);
     },
     setDrawing(h: Handle, list: DisplayList | null): void {
-      const s = objOf(h); if (s !== undefined) return s.setDrawing(list);
       const e = el[h]; if (e === undefined) return;
       const was = DRAWN.get(h);
-      if (list === null || list.bounds === null) { was?.canvas.remove(); DRAWN.delete(h); return; }
+      if (list === null || list.bounds === null) { was?.canvas.remove(); DRAWN.delete(h); if (was !== undefined) stencilRepainted(h); return; }
       let c = was?.canvas ?? null;
       if (c === null) {
         c = drawingElement(false);
-        e.insertBefore(c, e.firstChild);   // behind the view's children
+        // behind the view's children (and above an Image's own bitmap)
+        e.insertBefore(c, objOf(h)?.contentAfterImage() ?? e.firstChild);
       }
       const d: Drawn = { canvas: c, list, live: was?.live, misses: was?.misses, shows: was?.shows };
       DRAWN.set(h, d);
       paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
+      // (a stencil that paints again: the views it masks take the new paint)
+      stencilRepainted(h);
+    },
+    stencilDrawn(h: Handle): void { stencilRepainted(h); },
+    /** `imageRendering = pixelated`: the subtree's resampling, its drawings painted again at one
+     *  pixel per view unit (paint) */
+    setScaling(h: Handle, mode: string): void {
+      const e = get(h); if (e === undefined) return;
+      const pixelated = mode === "pixelated";
+      e.style.imageRendering = pixelated ? "pixelated" : "";
+      if (pixelated) e.dataset.declareScaling = "pixelated"; else delete e.dataset.declareScaling;
+      for (const [k, d] of DRAWN) { const ke = el[k]; if (ke !== undefined && e.contains(ke)) paintOrOwe(k, ke, d, SEEN_SCALE.get(k) ?? 1); }
+    },
+    /** an Image's bitmap (its surface's): a stencil whose bitmap arrives re-exports to what it masks */
+    setImage(h: Handle, image: Bitmap | null): void {
+      const s = objOf(h) ?? (get(h) !== undefined ? rootSurface(h) : undefined); if (s === undefined) return;
+      s.setImage(image);
+      stencilRepainted(h);
     },
 
     // ── a text field (NativeText's): its native element, kept to its spec (editable-dom.ts) ──
@@ -711,7 +763,7 @@ function makeDomRenderer(): DomRenderer {
       let box = EDIT.get(h);
       if (box === undefined) {
         if (spec === null) return;
-        EDIT.set(h, (box = new EditBox(e, () => MOVING, () => e.dataset.declarePe === "none")));
+        EDIT.set(h, (box = new EditBox(e, () => MOVING || movingFocus(), () => e.dataset.declarePe === "none")));
       }
       box.set(spec, e.$fill ?? null);
     },
@@ -721,35 +773,44 @@ function makeDomRenderer(): DomRenderer {
     activateEditable(h: Handle, on: boolean): void { EDIT.get(h)?.activate(on); },
     objectOf: (h: Handle): object | null => objOf(h) ?? null,
 
-    // ── a bare element's own calls (each a surface's where the view has one) ──────────────────
-    // (a move: a box that moves every frame gets a layer while it moves, as a surface's does)
-    setX(h: Handle, v: number): void { const s = objOf(h); if (s !== undefined) return s.setX(v); const e = el[h]; if (e === undefined) return; const px = v + "px"; const was = styleOf(h, e, "left"); if (samePx(was, px)) return; if (was !== "" && CLONED[h] === undefined) bare.moved(e); setStyle(h, e, "left", px); },
-    setY(h: Handle, v: number): void { const s = objOf(h); if (s !== undefined) return s.setY(v); const e = el[h]; if (e === undefined) return; const px = v + "px"; const was = styleOf(h, e, "top"); if (samePx(was, px)) return; if (was !== "" && CLONED[h] === undefined) bare.moved(e); setStyle(h, e, "top", px); },
-    setWidth(h: Handle, v: number): void { const s = objOf(h); if (s !== undefined) return s.setWidth(v); const e = el[h]; if (e !== undefined) { const run = INLINE.get(h); if (run !== undefined && run.rule !== null) queueMicrotask(() => { if (el[h] === e) showInline(e, run); }); } if (e !== undefined) { setStyle(h, e, "width", v + "px"); reclip(h, e); } },
-    setHeight(h: Handle, v: number): void { const s = objOf(h); if (s !== undefined) return s.setHeight(v); const e = el[h]; if (e !== undefined) { setStyle(h, e, "height", v + "px"); reclip(h, e); } },
-    setFill(h: Handle, v: unknown): void {
-      const s = objOf(h); if (s !== undefined) return s.setFill(v as never);
+    // ── the basics, written the same way for every view (a surface's feature follows them) ───────
+    setX(h: Handle, v: number): void { const e = el[h]; if (e !== undefined) place(h, e, v, undefined); },
+    setY(h: Handle, v: number): void { const e = el[h]; if (e !== undefined) place(h, e, undefined, v); },
+    setWidth(h: Handle, v: number): void {
       const e = el[h]; if (e === undefined) return;
+      const run = INLINE.get(h);
+      if (run !== undefined && run.rule !== null) queueMicrotask(() => { if (el[h] === e) showInline(e, run); });
+      setStyle(h, e, "width", v + "px");
+      objOf(h)?.noteSize(v, undefined);
+      reclip(h, e);
+    },
+    setHeight(h: Handle, v: number): void {
+      const e = el[h]; if (e === undefined) return;
+      setStyle(h, e, "height", v + "px");
+      noteGivenHeight(e, v);
+      objOf(h)?.noteSize(undefined, v);
+      anchorEnds(e);
+      reclip(h, e);
+    },
+    setFill(h: Handle, v: unknown): void {
+      const e = el[h]; if (e === undefined) return;
+      objOf(h)?.noteFill(v as Fill);
       // (a field's own chrome follows the fill: the element keeps it for a field made later)
       if (v !== null || e.$fill !== undefined) e.$fill = v as Fill;
       EDIT.get(h)?.fill(v as Fill);
       setStyle(h, e, "background", typeof v === "number" ? colorToCss(v) : v !== null && typeof v === "object" ? gradientCss(v as never) : "");
     },
     setCornerRadius(h: Handle, v: unknown): void {
-      const s = objOf(h); if (s !== undefined) return s.setCornerRadius(v as never);
       const e = el[h]; if (e === undefined) return;
       setStyle(h, e, "borderRadius", typeof v === "number" ? (v > 0 ? v + "px" : "") : Array.isArray(v) && v.some((x) => x > 0) ? v.map((x: number) => Math.max(0, x) + "px").join(" ") : "");
     },
     setStroke(h: Handle, v: unknown): void {
-      const s = objOf(h); if (s !== undefined) return s.setStroke(v as never);
       const e = el[h]; if (e !== undefined) boxShadow(h, e, "stroke", strokeCss(v));
     },
     setShadow(h: Handle, v: unknown): void {
-      const s = objOf(h); if (s !== undefined) return s.setShadow(v as never);
       const e = el[h]; if (e !== undefined) boxShadow(h, e, "shadow", shadowCss(v));
     },
     setVisible(h: Handle, v: boolean): void {
-      const s = objOf(h); if (s !== undefined) return s.setVisible(v);
       const e = el[h]; if (e === undefined) return;
       setStyle(h, e, "display", v ? "" : "none");
       if (v) bare.shown(e);
@@ -758,17 +819,13 @@ function makeDomRenderer(): DomRenderer {
       if (d !== undefined && (!v || d.owed === true)) paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
     },
     setOpacity(h: Handle, v: number): void {
-      const s = objOf(h);
-      if (s !== undefined) {
-        // (a surface shown with its opacity never written is at 1: what it compares a change with)
-        const st = (s as DomSurface).element.style;
-        if (st.opacity === "" && !FRESH.has(h)) st.opacity = "1";
-        return s.setOpacity(v);
-      }
       const e = el[h]; if (e === undefined) return;
-      // an opacity that changes (a fade, a scrim) gets its own layer, as DomSurface.setOpacity
-      // gives one: a change from what this view last wrote, not from its recipe's
-      // (a view shown with its opacity never written is at 1 — main's views write theirs at show)
+      // OPACITY IS PAINT, NOT PRESENCE (ruled): a fully transparent view still takes presses, as CSS
+      // opacity does; `visible` and `pointerEvents` are what take a view out. An opacity that
+      // changes (a fade, a scrim) gets its own layer: Safari repaints a changed opacity only within
+      // the box of whatever moved with it, so a scrim outside its sliding sheet's box dimmed a strip
+      // beside it (2026-10-17). A change from what this view last wrote, not from its recipe's
+      // (a view shown with its opacity never written is at 1).
       const was = OPAC.get(h) ?? (FRESH.has(h) ? undefined : 1);
       if (was !== undefined && was !== v && !LAYERED.has(h)) { e.style.willChange = "opacity"; LAYERED.add(h); }
       OPAC.set(h, v);
@@ -778,17 +835,15 @@ function makeDomRenderer(): DomRenderer {
       else if (FADED.delete(h)) faded(h, false);
     },
     setCursor(h: Handle, v: string): void {
-      const s = objOf(h); if (s !== undefined) return s.setCursor(v);
       const e = el[h]; if (e === undefined) return;
       setStyle(h, e, "cursor", v);
       // a view's cursor shows while the pointer is over it: it is hit for it (its presses pass on)
-      if (v !== "" && !e.classList.contains("in")) e.classList.add("in");
+      pointerTarget(e);
     },
     // a linked view is a real link (dom-backend setLink): a modified click — a new tab, a window —
     // is the browser's; a plain one stays the program's (engine/input.ts). Inside an embedded box a
     // reference into the program has no anchor: it would name the host page's fragment.
     setLink(h: Handle, href: string, label = ""): void {
-      const s = objOf(h); if (s !== undefined) { s.setLink?.(href, label); return; }
       const e = el[h]; if (e === undefined) return;
       let a = LINK_EL.get(h);
       // (an EMBEDDED program — its root inside another program's tree or a page's marked box — keeps
@@ -816,19 +871,15 @@ function makeDomRenderer(): DomRenderer {
       const e = el[h]; if (e === undefined) return;
       if (e.closest("[data-declare-embed], [data-declare-app]") !== null) e.lang = lang; else e.ownerDocument.documentElement.lang = lang;
     },
-    hasNativeLink(h: Handle): boolean { const s = objOf(h); return s !== undefined ? s.hasNativeLink?.() === true : LINK_EL.has(h); },
+    hasNativeLink(h: Handle): boolean { return LINK_EL.has(h); },
     setPointerEvents(h: Handle, v: string): void {
       const e = get(h); if (e === undefined) return;
-      const s = objOf(h);
-      if (s !== undefined) s.setPointerEvents(v);
-      else if (v === "") delete e.dataset.declarePe;
-      else e.dataset.declarePe = v;
-      // the bare views below read it as a variable; the surfaces below, as the mark
+      // the mark (a drag's and a pane's rules read it) and the variable every view below inherits:
+      // a "none" switches the subtree off, an "auto" below switches part of it back on
+      if (v === "") delete e.dataset.declarePe; else e.dataset.declarePe = v;
       if (v === "none" || v === "auto") e.style.setProperty("--pe", v); else e.style.removeProperty("--pe");
-      if (s === undefined) bare.pointerBelow(e);
     },
     setText(h: Handle, text: string): void {
-      const s = objOf(h); if (s !== undefined) return s.setText(text);
       const e = el[h]; if (e === undefined) return;
       const run = INLINE.get(h);
       if (run !== undefined) { run.raw = text; showInline(e, run); return; }
@@ -843,7 +894,6 @@ function makeDomRenderer(): DomRenderer {
       if (tn.data !== text) tn.data = text;
     },
     setTextStyle(h: Handle, st: TextStyle): void {
-      const s = objOf(h); if (s !== undefined) return s.setTextStyle(st);
       const e = el[h]; if (e === undefined) return;
       const cls = styleClass(st);
       if (cls === null) {
@@ -865,22 +915,17 @@ function makeDomRenderer(): DomRenderer {
     },
     /** a sink asked for on the first event that reaches the view (the backend's router asks) */
     setInputLater(h: Handle): void {
-      const s = objOf(h);
-      if (s !== undefined) { const got = R.resolveInput?.(h) ?? null; s.setInput(got?.sink ?? null, got?.wants); return; }
       const e = el[h]; if (e === undefined) return;
+      // (a surface's input is wired at once: a pane's wheel, the root's router)
+      if (objOf(h) !== undefined) { const got = R.resolveInput?.(h) ?? null; bare.claim(e, got?.sink ?? null, got?.wants); return; }
       bare.input(e, lazy);
-      if (!e.classList.contains("in")) e.classList.add("in");
     },
     setInput(h: Handle, sink: InputSink | null, wants?: InputWants): void {
-      const s = objOf(h);
-      if (s !== undefined) return s.setInput(sink, wants);
       const e = el[h]; if (e === undefined) return;
       // a sink given at once, with what its handlers claim of the platform (dom-backend's claimInput)
       bare.claim(e, sink, wants);
-      if (sink !== null && !e.classList.contains("in")) e.classList.add("in");
     },
     setSemantics(h: Handle, attrs: Readonly<Record<string, string>> | null): void {
-      const s = objOf(h); if (s !== undefined) return s.setSemantics?.(attrs);
       if (el[h] === undefined) return;
       // a field says it on its native editable, which is what holds the focus; a linked view, on the
       // <a> that covers it (what is focused and followed) — as main's surface does
@@ -895,35 +940,58 @@ function makeDomRenderer(): DomRenderer {
       if (attrs !== null && "tabindex" in attrs && !e.classList.contains("dk")) e.style.outline = "none";
       if (attrs === null) SEM.delete(h); else SEM.set(h, { el: e, attrs });
     },
-    setRowCount(h: Handle, n: number | null): void { const s = objOf(h); if (s !== undefined) return s.setRowCount?.(n); rowAttr(h, "aria-rowcount", n); },
-    setRowIndex(h: Handle, n: number | null): void { const s = objOf(h); if (s !== undefined) return s.setRowIndex?.(n); rowAttr(h, "aria-rowindex", n); },
+    setRowCount(h: Handle, n: number | null): void { rowAttr(h, "aria-rowcount", n); },
+    setRowIndex(h: Handle, n: number | null): void { rowAttr(h, "aria-rowindex", n); },
     setFaded(h: Handle, on: boolean): void {
-      const s = objOf(h) as (DomSurface & { setFaded?: (on: boolean) => void }) | undefined;
-      if (s !== undefined) return s.setFaded?.(on);
       faded(h, on);
     },
     /** its paint transform about its pivot (the pivot is in the matrix: the origin is the corner);
      *  where a point falls in it is read off the page's table of transforms (page-scroll.ts) */
     setTransform(h: Handle, m: Affine, px: number, py: number): void {
-      const s = objOf(h); if (s !== undefined) return s.setTransform?.(m, px, py);
       const e = el[h]; if (e === undefined) return;
-      const st = e.style;
-      if (isIdentity(m)) { st.transform = ""; st.transformOrigin = ""; if (TRANSFORMS.delete(e)) TX.live--; return; }
-      st.transformOrigin = "0 0";
-      st.transform = cssMatrix(m);
-      if (!TRANSFORMS.has(e)) TX.live++;
-      TRANSFORMS.set(e, { m, tx: 0, ty: 0 });
+      const p = placeOf(h); p.m = m; p.px = px; p.py = py;
+      place(h, e, undefined, undefined);
     },
-    /** is a view-local point inside its clip: a bare element clips to its box (a path clip is a surface's) */
+    /** out of its plane: its own turn, seen through its parent's eye (null: in its plane) */
+    setTransform3D(h: Handle, spec: Spec3D | null): void {
+      const e = el[h]; if (e === undefined) return;
+      placeOf(h).d3 = spec;
+      e.style.backfaceVisibility = spec !== null && spec.backfaceHidden ? "hidden" : "";
+      place(h, e, undefined, undefined);
+    },
+    /** the eye its children are seen through, about its middle (0: none) */
+    setPerspective(h: Handle, px: number): void {
+      const e = el[h]; if (e === undefined) return;
+      e.style.perspective = px > 0 ? `${px}px` : "";
+      e.style.perspectiveOrigin = px > 0 ? "50% 50%" : "";
+    },
+    /** a view pinned at the window's end, anchored there by the platform (dom-backend anchorEnds) */
+    setEndAnchor(h: Handle, axis: "x" | "y", on: boolean): void {
+      const e = el[h]; if (e === undefined) return;
+      setEndAnchor(e, axis, on);
+      place(h, e, undefined, undefined);
+    },
+    setDirection(h: Handle, d: string): void { const e = el[h]; if (e !== undefined) setDirection(e, d); },
+    setBlend(h: Handle, mode: string): void { const e = el[h]; if (e !== undefined) setBlend(e, mode); },
+    setBackdrop(h: Handle, spec: readonly Filter[] | null): void { const e = el[h]; if (e !== undefined) setBackdrop(e, spec); },
+    setFilter(h: Handle, list: readonly Filter[] | null): void { const e = el[h]; if (e !== undefined) setFilter(e, list); },
+    setMask(h: Handle, spec: MaskSpec | null): void { const e = el[h]; if (e !== undefined) setMask(e, spec); },
+    /** exempt from its parent's clip (dom-backend setIgnoreClip) */
+    setIgnoreClip(h: Handle, on: boolean): void { const e = el[h]; if (e !== undefined) setIgnoreClip(e, on); },
+    /** its path clip; the clipped-away part of an interactive view falls through */
+    setClip(h: Handle, d: string | null): void { const e = el[h]; if (e !== undefined) setClipPath(e, d); },
+    setSelectableRegion(h: Handle, on: boolean): void { const e = el[h]; if (e !== undefined) setSelectableRegion(e, on); },
+    /** is a view-local point inside its clip: its path, else its box */
     insideClip(h: Handle, lx: number, ly: number): boolean {
-      const s = objOf(h); if (s !== undefined) return s.insideClip(lx, ly);
-      const e = el[h]; if (e === undefined) return false;
-      return lx >= 0 && ly >= 0 && lx < (parseFloat(e.style.width) || 0) && ly < (parseFloat(e.style.height) || 0);
+      const e = el[h]; return e !== undefined && insideClipOf(e, lx, ly);
     },
-    /** containment: pixels, hits and overflow kept to the box (DomSurface.setBoxClip) */
+    /** containment: pixels, hits and overflow kept to the box (dom-backend boxClip) */
     setBoxClip(h: Handle, on: boolean): void {
-      const s = objOf(h); if (s !== undefined) return s.setBoxClip(on);
-      const e = el[h]; if (e !== undefined) e.style.overflow = on ? "clip" : "";
+      const e = el[h]; if (e === undefined) return;
+      boxClip(e, on);
+      // (a drawing held to the box, or let past it: painted again)
+      const d = DRAWN.get(h);
+      if (d !== undefined) paintOrOwe(h, e, d, SEEN_SCALE.get(h) ?? 1);
     },
     /** a document laid out offscreen for its numbers, on a surface made for the read and let go
      *  (dom-rich.ts lays a flow with no home out in its measuring room) */
@@ -939,12 +1007,12 @@ function makeDomRenderer(): DomRenderer {
     setPadding(h: Handle, inset: unknown): void { const s = objOf(h); if (s !== undefined) s.setPadding?.(inset as never); },
   } as unknown as DomRenderer & Record<string, unknown>;
 
-  // every other call a bare element cannot answer promotes it: the full surface is made in its place
-  // (its children moved over, written whole) and takes the call — unless the call asks for nothing
+  // a feature's call (a scroll, an image, an island, rich text, the root's page): the view adopts a
+  // surface over its own element, which takes the call — unless the call asks for nothing
   const probe = B.createSurface() as unknown as Record<string, unknown>;
   for (let p: object | null = probe; p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p))
     for (const n of Object.getOwnPropertyNames(p)) {
-      if (n === "constructor" || n in R || BARE.has(n) || n === "insertChild" || n === "destroy" || typeof probe[n] !== "function") continue;
+      if (n === "constructor" || n in R || n === "destroy" || typeof probe[n] !== "function") continue;
       R[n] = (h: Handle, a?: unknown, b?: unknown, c?: unknown, d?: unknown, e?: unknown, f?: unknown): unknown => {
         if (get(h) === undefined) return undefined;
         const s = objOf(h);

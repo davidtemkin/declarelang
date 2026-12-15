@@ -25,7 +25,7 @@ export const BLOCKS = {
   themes:  ["themes-data", "themes"],
   a11y:    ["semantics-dom", "semantics", "engine/semantics", "accessibility-service", "a11y-roles"],
   ker:     ["kernel-loader", "kernel-js"],
-  backend: ["dom-backend", "dom-visibility", "canvas-backend", "mac-backend", "engine/dom-renderer", "engine/renderer"],
+  backend: ["dom-backend", "canvas-backend", "mac-backend", "engine/dom-renderer", "engine/renderer"],
 };
 
 /** What each block is called where a reader sees it. */

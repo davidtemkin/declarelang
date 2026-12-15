@@ -16,6 +16,7 @@ import "./inspect-scope.js";
 import { currentStartingHost, currentHostProvides, withHostProvides } from "../starting-host.js";
 import { provideHostValue } from "../classes/app.js";
 import { DomBackend } from "../dom-backend.js";
+import { domRenderer } from "./dom-renderer.js";
 import { wireSemantics } from "./semantics.js";
 import { View as ViewClass } from "../classes/view.js";
 import { mountEnginePage } from "./page.js";
@@ -94,10 +95,11 @@ export function renderProgram(program, host, backend) {
 // asks of an engine object (objects.ts classValue: the engine's class chain)
 const cv = (n) => classValue(n);
 export const Node = cv("Node"), View = cv("View"), App = cv("App"), Text = cv("Text"), Image = cv("Image"), Dataset = cv("Dataset"), DataSource = cv("DataSource"), Island = cv("Island"), DOMIsland = cv("DOMIsland"), Animator = cv("Animator"), AnimatorGroup = cv("AnimatorGroup"), Layout = cv("Layout");
-// `app.$attach(backend, host)`: the program shown on a surface backend (a HeadlessBackend's, in a
-// headless run) through the object renderer
+// `app.$attach(backend, host)`: the program shown on a backend — the page's DOM renderer for a DOM
+// backend (one DOM path, engine/dom-renderer.ts), the object renderer for any other (a canvas's, a
+// HeadlessBackend's in a headless run)
 provideAttach((h, backend, host) => {
-    useRenderer(objectRenderer(backend));
+    useRenderer(backend instanceof DomBackend ? domRenderer() : objectRenderer(backend));
     // (a backend of the page's elements: assistive technology reads them as it does the page's own —
     // engine/semantics.ts)
     if ((typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__) && backend instanceof DomBackend && typeof document !== "undefined")

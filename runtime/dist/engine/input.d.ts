@@ -16,5 +16,4 @@ export declare function takesPointerNow(h: Handle): boolean;
  *  $rewireInput). */
 export declare function rewireInput(h: Handle): void;
 export declare function followThrough(h: Handle, f: (href: string) => void): void;
-/** The sink for `h`: its handler, with one plain event argument, then the settle. */
 export declare function sinkOf(h: Handle): InputSink;

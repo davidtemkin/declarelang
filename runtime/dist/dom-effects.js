@@ -5,7 +5,6 @@
 // the filter and backdrop lists' CSS is effects.ts's.
 import { colorToCss, gradientCss } from "./value.js";
 import { rasterPad, replay } from "./draw.js";
-import { isDeferred } from "./deferred-surface.js";
 let maskWarned = false;
 function warnMaskStencil() {
     if (maskWarned)
@@ -58,8 +57,29 @@ export function tintFilterRef(doc, color) {
  *  holds: an Image stencil's source, or a draw() stencil's raster (re-exported
  *  when it re-rasterizes — `maskUsers`). Any other stencil is refused with one
  *  warning; the canvas and Mac backends take any view. */
-export function applyDomMask(s) {
-    const st = s.element.style;
+/** A stencil view's drawing, as the DOM renderer holds it (engine/dom-renderer.ts), and the views
+ *  each stencil masks: a stencil that paints again is re-exported to them (stencilRepainted). */
+let STENCIL_DRAWING = null;
+export function provideStencilDrawing(f) { STENCIL_DRAWING = f; }
+const MASKED = new Map();
+/** Each masked view's mask (an element once masked keeps its entry, so taking the mask off clears it). */
+const MASK = new WeakMap();
+/** A view's mask (null: none). */
+export function setMask(el, spec) {
+    if (spec === null && !MASK.has(el))
+        return; // never masked: nothing to clear
+    MASK.set(el, spec);
+    applyDomMask(el);
+}
+/** stencils already asked once: a second ask with nothing to export is said */
+const SETTLED = new Set();
+export function stencilRepainted(stencil) { MASKED.get(stencil)?.forEach((u) => applyDomMask(u)); }
+/** A view gone: it masks nothing, and is no stencil. */
+export function forgetStencil(h, el) { MASKED.delete(h); if (el !== undefined)
+    for (const u of MASKED.values())
+        u.delete(el); }
+function applyDomMask(el) {
+    const st = el.style;
     const set = (image, size, position) => {
         st.maskImage = image;
         st.webkitMaskImage = image;
@@ -70,7 +90,7 @@ export function applyDomMask(s) {
         st.maskRepeat = "no-repeat";
         st.webkitMaskRepeat = "no-repeat";
     };
-    const spec = s.maskSpec;
+    const spec = MASK.get(el) ?? null;
     if (spec === null) {
         set("", "", "");
         return;
@@ -80,21 +100,25 @@ export function applyDomMask(s) {
         return;
     }
     const stencil = spec.stencil;
-    const src = stencil.$surface;
-    if (src === null || isDeferred(src)) {
-        set("", "", "");
-        return;
-    } // not attached (or not shown) yet — the stencil's flush re-pushes
-    (src.maskUsers ??= new Set()).add(s);
-    const m = maskBitmap(src);
+    // (an Image stencil is a surface, with its bitmap; any other is a view's own element, its drawing
+    // the renderer's)
+    const surf = (stencil.$surface ?? {});
+    const k = stencil.stencilHandle;
+    let users = MASKED.get(k);
+    if (users === undefined)
+        MASKED.set(k, (users = new Set()));
+    users.add(el);
+    const img = surf.imgEl ?? null, drawing = STENCIL_DRAWING?.(k) ?? null;
+    const m = maskBitmap(img, drawing, surf);
     if (m === null) {
         // an Image still loading (its arrival re-applies), or a stencil this
         // renderer cannot export — a filled box, a text run: said once, since
         // the canvas and Mac renderers take any view and the difference is
         // this renderer's (mask-image wants a bitmap it already holds)
-        if (src.imgEl === null && src.drawing === null && src.stencilSettled)
+        // (an Image stencil is a surface from the start: one still loading is not refused)
+        if (img === null && drawing === null && !("imgEl" in surf) && SETTLED.has(k))
             warnMaskStencil();
-        src.stencilSettled = true;
+        SETTLED.add(k);
         set("", "", "");
         return;
     }
@@ -105,11 +129,11 @@ const FIT_FRAC = { start: 0, center: 0.5, end: 1 };
  *  surface hands CSS (applyStretch), as a rect. */
 function imagePaintRect(s, img) {
     const nw = img.naturalWidth, nh = img.naturalHeight;
-    const fw = s.frameW, fh = s.frameH;
+    const fw = s.frameW ?? 0, fh = s.frameH ?? 0;
     if ((s.stretch === "cover" || s.stretch === "contain") && nw > 0 && nh > 0) {
         const k = s.stretch === "cover" ? Math.max(fw / nw, fh / nh) : Math.min(fw / nw, fh / nh);
         const w = nw * k, h = nh * k;
-        const fx = FIT_FRAC[s.alignX] ?? 0.5, fy = FIT_FRAC[s.alignY] ?? 0.5;
+        const fx = FIT_FRAC[s.alignX ?? "center"] ?? 0.5, fy = FIT_FRAC[s.alignY ?? "center"] ?? 0.5;
         return { x: (fw - w) * fx, y: (fh - h) * fy, w, h };
     }
     return { x: 0, y: 0,
@@ -120,14 +144,13 @@ function imagePaintRect(s, img) {
  *  source over its box, or a draw() recording rendered to a data URL at its
  *  bounds — rendered here even when the view is hidden (the stencil idiom),
  *  since a hidden view holds no raster of its own. */
-function maskBitmap(s) {
-    if (s.imgEl instanceof HTMLImageElement) {
-        if (!s.imgEl.complete || s.imgEl.naturalWidth === 0)
+function maskBitmap(img, d, s) {
+    if (img instanceof HTMLImageElement) {
+        if (!img.complete || img.naturalWidth === 0)
             return null;
-        const r = imagePaintRect(s, s.imgEl);
-        return { url: `url("${s.imgEl.src}")`, x: r.x, y: r.y, w: r.w, h: r.h };
+        const r = imagePaintRect(s, img);
+        return { url: `url("${img.src}")`, x: r.x, y: r.y, w: r.w, h: r.h };
     }
-    const d = s.drawing;
     if (d === null || d.bounds === null)
         return null;
     const pad = rasterPad(d);

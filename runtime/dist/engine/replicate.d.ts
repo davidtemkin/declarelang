@@ -6,6 +6,9 @@ export declare function childSlot(h: Handle, i: number): Handle | Handle[] | und
 export declare function setChildSlot(h: Handle, i: number, child: Handle | Handle[]): void;
 /** A State of `h`'s built (or took down) the children of its slot `i`: `h`'s children follow. */
 export declare function fillStateSlot(h: Handle, i: number, made: Handle[]): void;
+/** `h` waited to be built (build.ts buildWaiting) and was: its children, from its slots, and what
+ *  follows them (its reach, its layout). Its surface is being made: they are shown with it. */
+export declare function fillWaited(h: Handle): void;
 /** Start `h`'s list in child slot `i`: its rows follow the records at `spec.rows.path`. */
 /** What a list needs of its spec, for the reconcile here and the window (window.ts): where its
  *  records are, a record's identity, and the template each record is built from. */

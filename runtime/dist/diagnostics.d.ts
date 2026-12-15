@@ -111,6 +111,8 @@ export declare const Diag: {
     inputIsCommit: (owner: string, pos: Pos) => DeclareError;
     hookRenamed: (owner: string, name: string, now: string, pos: Pos) => DeclareError;
     accessibilityContract: (message: string, pos: Pos) => DeclareError;
+    buildWhenShownComputed: (pos: Pos) => DeclareError;
+    readsIntoWaiting: (path: string, view: string, pos: Pos) => DeclareError;
     accessibilityRoleComputed: (pos: Pos) => DeclareError;
     versionNewer: (wrote: string, have: string, pos: Pos) => DeclareError;
     versionOlder: (wrote: string, have: string, file: string, pos: Pos) => DeclareError;

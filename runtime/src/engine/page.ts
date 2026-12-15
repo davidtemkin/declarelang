@@ -93,7 +93,8 @@ export async function bootEnginePage(program: Program, host: HTMLElement, backen
  *  on the engine — a program built and mounted in `host`, on a backend given (a DOM backend's
  *  surfaces, a canvas's) or the page's own elements. */
 export function mountEnginePage(program: Program, host: HTMLElement, backend?: RenderBackend, opts: EnginePageOptions = {}): Handle {
-  if (backend !== undefined) useRenderer(objectRenderer(backend));
+  // (a DOM backend is the page's own elements: the one DOM renderer, as with none)
+  if (backend !== undefined && !(backend instanceof DomBackend)) useRenderer(objectRenderer(backend));
   else { if (PAGE_RD === null) PAGE_RD = domRenderer(); if (RD !== PAGE_RD) useRenderer(PAGE_RD); }
   const embedded = isEmbedded(host), chrome = opts.chrome === true;
   // the `crawler=true` build's static document for crawlers (as host-client's bootHost): the page's

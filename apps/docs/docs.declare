@@ -1436,7 +1436,7 @@ class ChapterLink extends Control [ flexes = true, cornerRadius = 10, cursor = "
 // one chapter page — the chapter as ordered segments (prose + inline runnable islands),
 // then its optional flagship demo. Every ```declare block that compiles is a live island.
 
-class ChapterDetail [ width = 100%,
+class ChapterDetail [ width = 100%, buildWhenShown = true,
     cid: string = { :id },
     docPage: string = { "guide/" + classroot.cid },         // provided: the address of this page
     visible = { app.mode == "guide" && app.chapter == classroot.cid },
@@ -1446,14 +1446,12 @@ class ChapterDetail [ width = 100%,
 
     // The chapter's content is its own file (chapters/<id>.json), fetched when
     // the page is first shown, not at construction — an eager prefetch would
-    // make every boot pay the whole corpus. `wanted` is a latch: the page being
-    // on screen asks for the file, and `loaded` holds the url steady afterward,
-    // so a chapter stays resident once landed and is instant on return. A boot
-    // costs the model plus exactly one chapter.
+    // make every boot pay the whole corpus. The page is built the first time it
+    // is shown (buildWhenShown), its source with it, so the fetch starts then;
+    // and a chapter stays resident once landed, instant on return. A boot costs
+    // the model plus exactly one chapter.
 
-    wanted: boolean = { classroot.pageLive || classroot.src.loaded },
-    src: DataSource [ autoFetch = true,
-        url = { classroot.wanted ? app.base + "chapters/" + classroot.cid + ".json" : "" } ],
+    src: DataSource [ autoFetch = true, url = { app.base + "chapters/" + classroot.cid + ".json" } ],
 
     loading: Text [ visible = { classroot.src.loading }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Loading the chapter…" ],
     failed:  Text [ visible = { classroot.src.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,

@@ -253,7 +253,16 @@ export function planFor(h, key) {
     if (OWN_ROW[ROW_OF[h]] === true)
         return null;
     const p = homeOf(LIST_OF[ROW_OF[h]], tmplOf[h]).plans.get(key);
-    if (p === undefined)
+    // (a leader gone before its hand-on — handed on at the settle's close, leaderGone; an exit motion's
+    // held row goes when the motion rests, outside any settle — leaves nothing to follow: this instance
+    // leads afresh)
+    // (an instance built while it waits leads afresh, and stays out of the old plan: the hand-on
+    // neither copies into it nor makes it the old plan's leader)
+    if (p !== undefined && p.orphan === true) {
+        p.own.add(h);
+        return null;
+    }
+    if (p === undefined || !alive(p.leader))
         return null;
     if (p.state === "pending")
         decide(p);
@@ -281,7 +290,9 @@ function decide(p) {
     noteReads(p);
 }
 /** `h` follows a shared plan: it takes the leader's value now (and every later one: landedRule). */
-export function follow(h, p) { copy(p, h); }
+/** `h` follows plan `p`: it takes the leader's value (planFor gives no plan whose leader is gone). */
+export function follow(h, p) { if (alive(p.leader))
+    copy(p, h); }
 const follows = (p, f) => f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] !== true;
 /** The leader's value of the plan's attribute, into `f`. */
 function copy(p, f) {
@@ -364,7 +375,8 @@ function checkAll() {
     const ps = [...CHECK];
     CHECK.clear();
     for (const p of ps) {
-        if (p.state !== "shared") {
+        // (a leader taken down in the settle: its plan is handed on, not checked — leaderGone)
+        if (p.state !== "shared" || p.orphan === true || !alive(p.leader)) {
             PENDING.delete(p);
             continue;
         }
@@ -519,6 +531,7 @@ export function leaderGone(rule) {
     if (p === undefined)
         return;
     PLAN_OF_RULE[rule] = undefined;
+    p.orphan = true;
     // (handed on once the settle is over: a list going down row by row would otherwise bind a rule
     // for each row it is about to take down too; until then the followers keep what they hold)
     ORPHANS.add(p);
@@ -545,6 +558,7 @@ function handOnPlan(p) {
         if (f === old || !alive(f) || going(f) || !follows(p, f))
             continue;
         p.leader = f;
+        p.orphan = false;
         p.rule = p.bindOwn(f);
         PLAN_OF_RULE[p.rule] = p;
         // (its first run landed before the plan knew it: the followers take its value now)
@@ -553,6 +567,8 @@ function handOnPlan(p) {
                 copy(p, g);
         return;
     }
-    p.home.plans.delete(p.key);
+    // (an instance built meanwhile may lead a new plan under the same key: that one stays)
+    if (p.home.plans.get(p.key) === p)
+        p.home.plans.delete(p.key);
 }
 //# sourceMappingURL=plans.js.map

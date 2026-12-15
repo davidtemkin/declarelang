@@ -339,6 +339,11 @@ export const Diag = {
     // broken class. A role is a word, fixed for the view's life, never a formula.
     // The rest are warnings: what a person using a screen reader would miss.
     accessibilityContract: (message, pos) => err(code4(2006), message, pos),
+    // `buildWhenShown` (View): a view whose contents are built the first time it is shown. Whether it
+    // waits is read when it is made, so it is a word, not a formula; and nothing outside it may name
+    // what it holds, which does not exist until then.
+    buildWhenShownComputed: (pos) => err(code4(2010), `buildWhenShown is true or false, fixed for the view's life — write it as one (buildWhenShown = true), not as a { } value`, pos),
+    readsIntoWaiting: (path, view, pos) => err(code4(2011), `'${path}' reaches inside '${view}', which is built the first time it is shown (buildWhenShown) — what it holds does not exist before then, so nothing outside it may name it. Keep what others read outside it (on the App, in a dataset) and let the inside read that; or drop buildWhenShown`, pos),
     accessibilityRoleComputed: (pos) => err(code4(2007), `accessibilityRole is a word, fixed for the view's life — write it as one (accessibilityRole = button), not as a { } value. A view whose role would change is two views, or two classes picked by classFor`, pos),
     // `declareVersion [ "…" ]` (migration.md §2.1): a program written for a release
     // newer than this compiler can't be read by it; one written for an older release
@@ -520,6 +525,8 @@ export const DIAGNOSTIC_CATALOG = [
     { code: code4(2007), phase: "structure", summary: "accessibilityRole written as a { } value — a role is a word, fixed for the view's life" },
     { code: code4(2008), phase: "structure", summary: "declareVersion names a release newer than this compiler" },
     { code: code4(2009), phase: "structure", summary: "declareVersion names an earlier release — declare-changes lists what changed since (warning)" },
+    { code: code4(2010), phase: "structure", summary: "buildWhenShown written as a { } value — it is true or false, fixed for the view's life" },
+    { code: code4(2011), phase: "structure", summary: "a body outside a buildWhenShown view names something inside it, which does not exist until it is first shown" },
     { code: code4(3000), phase: "type", summary: "type/value error (unclassified)" },
     { code: code4(3001), phase: "type", summary: "a value does not fit its attribute's type" },
     { code: code4(3002), phase: "type", summary: "a percent with no axis to resolve against" },

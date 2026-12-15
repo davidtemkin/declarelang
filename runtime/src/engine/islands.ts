@@ -32,7 +32,7 @@ import { setAppAssetBase } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue, type HostServices } from "../classes/app.js";
 import { boundOf, islandProvisions, postedUp } from "../classes/island.js";
-import { wireColorScheme, wireAccessibilitySettings, type EnvApp } from "../page-environment.js";
+import { wireColorScheme, wireAccessibilitySettings, wireInputFacts, type EnvApp } from "../page-environment.js";
 import type { Program } from "../parser.js";
 import { onDepart } from "./page-location.js";
 import { wirePointerIn } from "./pointer-in.js";
@@ -183,6 +183,8 @@ async function mountFound(h: Handle, box: HTMLElement, name: string, found: { pr
     const app = objectOf(root) as unknown as EnvApp;
     wireColorScheme(app);
     wireAccessibilitySettings(app);
+    // what the device points with (touchFirst, hasTouch, hasMouse): the page's, as a top-level program reads it
+    m.undo.push(wireInputFacts(app));
     realize(root, box);
     // (where the pointer is, in the box's own units: the tenant's pointerX/Y, through the box's scale)
     wirePointerIn(objectOf(root) as unknown as Record<string, unknown>, box);

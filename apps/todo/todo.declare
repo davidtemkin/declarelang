@@ -314,7 +314,7 @@ class Mark [ height = 18,
 // flag and the context menu do the same jobs.) Pressing the title opens the
 // task in place, as a card.
 
-class TaskRow extends Line [
+class TaskRow extends Line [ buildWhenShown = true,
 
     // The record's fields, read once and named. `:@` is the whole record.
 

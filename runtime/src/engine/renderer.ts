@@ -21,6 +21,11 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
   make(h: Handle): void;
   /** whether `h` has one */
   has(h: Handle): boolean;
+  /** it draws nothing (a headless run, static extraction): a view never waits to be shown on it */
+  readonly headless?: boolean;
+  /** is a point in `h`'s own coordinates inside its clip — its path where it has one, else its box
+   *  (the hit walk's question: interaction.ts) */
+  insideClip?(h: Handle, lx: number, ly: number): boolean;
   /** `h` under `parent`, before `before` (null: last); a move when it is already somewhere */
   insert(parent: Handle, h: Handle, before: Handle | null): void;
   /** `h`'s surface gone (each view's: its subtree's are dropped one by one) */
@@ -29,6 +34,8 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
   travelWith?(h: Handle, host: Handle): void;
   /** a surface for `h` that the host's own machinery serves whole (a scroller), from the start */
   makeSurface?(h: Handle): void;
+  /** a mask's stencil, unseen, recorded a new drawing (engine/drawing.ts) */
+  stencilDrawn?(h: Handle): void;
   /** `h` as the root, in the page's `host` element */
   attachRoot(host: HTMLElement, h: Handle): void;
   /** it lays a whole document out itself (setRichContent) */
@@ -74,7 +81,7 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
 }
 
 /** The renderer's own optional calls and properties, which the host asks for by presence. */
-const RENDERER_OWN = new Set(["makeSurface", "setInputLater", "resolveInput", "keepRecipe", "makeFrom", "order", "annotates", "platformFocus", "platformPress", "rewrite", "setTenant", "elementOf", "linkElementOf", "then"]);
+const RENDERER_OWN = new Set(["makeSurface", "stencilDrawn", "setInputLater", "resolveInput", "keepRecipe", "makeFrom", "order", "annotates", "platformFocus", "platformPress", "rewrite", "setTenant", "elementOf", "linkElementOf", "then"]);
 
 /** A RenderBackend of surface objects, by handle: one object per handle, every Surface call
  *  forwarded to it. The methods are made once, from the backend's own surface. */
@@ -85,6 +92,7 @@ export function objectRenderer(b: RenderBackend): Renderer {
   // the surface asked what calls it answers is the first view's: none is made and thrown away
   let spare: Surface | null = null;
   const r: Record<string, unknown> = {
+    headless: (b as { headless?: boolean }).headless === true,
     make(h: Handle): void { const s = spare ?? b.createSurface(); spare = null; if (h >= 0) S[h] = s; else NEG.set(h, s); },
     has: (h: Handle): boolean => get(h) !== undefined,
     insert(p: Handle, h: Handle, before: Handle | null): void {

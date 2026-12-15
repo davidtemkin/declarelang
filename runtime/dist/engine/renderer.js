@@ -1,5 +1,5 @@
 /** The renderer's own optional calls and properties, which the host asks for by presence. */
-const RENDERER_OWN = new Set(["makeSurface", "setInputLater", "resolveInput", "keepRecipe", "makeFrom", "order", "annotates", "platformFocus", "platformPress", "rewrite", "setTenant", "elementOf", "linkElementOf", "then"]);
+const RENDERER_OWN = new Set(["makeSurface", "stencilDrawn", "setInputLater", "resolveInput", "keepRecipe", "makeFrom", "order", "annotates", "platformFocus", "platformPress", "rewrite", "setTenant", "elementOf", "linkElementOf", "then"]);
 /** A RenderBackend of surface objects, by handle: one object per handle, every Surface call
  *  forwarded to it. The methods are made once, from the backend's own surface. */
 export function objectRenderer(b) {
@@ -9,6 +9,7 @@ export function objectRenderer(b) {
     // the surface asked what calls it answers is the first view's: none is made and thrown away
     let spare = null;
     const r = {
+        headless: b.headless === true,
         make(h) { const s = spare ?? b.createSurface(); spare = null; if (h >= 0)
             S[h] = s;
         else

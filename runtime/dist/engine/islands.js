@@ -31,7 +31,7 @@ import { setAppAssetBase } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue } from "../classes/app.js";
 import { boundOf, islandProvisions, postedUp } from "../classes/island.js";
-import { wireColorScheme, wireAccessibilitySettings } from "../page-environment.js";
+import { wireColorScheme, wireAccessibilitySettings, wireInputFacts } from "../page-environment.js";
 import { onDepart } from "./page-location.js";
 import { wirePointerIn } from "./pointer-in.js";
 import { scrollPlaces, holdScrollPlaces } from "./scroll-places.js";
@@ -216,6 +216,8 @@ async function mountFound(h, box, name, found) {
         const app = objectOf(root);
         wireColorScheme(app);
         wireAccessibilitySettings(app);
+        // what the device points with (touchFirst, hasTouch, hasMouse): the page's, as a top-level program reads it
+        m.undo.push(wireInputFacts(app));
         realize(root, box);
         // (where the pointer is, in the box's own units: the tenant's pointerX/Y, through the box's scale)
         wirePointerIn(objectOf(root), box);

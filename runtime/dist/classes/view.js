@@ -18,7 +18,7 @@ import { objectOf, handleOf, creatingProps, providePaintGuests } from "../engine
 import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard } from "../engine/build.js";
 import { hitAt, boxContains, rootFrameBox, rootTransform, transformBetween, rootFrameOrigin, markGeometry, noteUserScroll } from "../interaction.js";
 import { keyDefaulted } from "../view-facts.js";
-import { afterSettle } from "../reactive.js";
+import { afterSettle, untracked } from "../reactive.js";
 import { defineClass, setViewFixed } from "../engine/describe.js";
 import { RD, shown, whenShown } from "../engine/host.js";
 import { kids, parentOf, alive, tmplOf, rootOf, onForget, PAINTS_IN, paintsElsewhere, side as SIDE_VALUES } from "../engine/store.js";
@@ -34,7 +34,7 @@ import { hoveredOf, pressedOf, rewireInput } from "../engine/input.js";
 import { bindAutoExtent } from "../engine/extent.js";
 import { bindLayout, layoutMember, cancelLayout } from "../engine/layout.js";
 import { bindDraw } from "../engine/drawing.js";
-import { ruleComputing, noteContentRead } from "../engine/rules.js";
+import { ruleComputing, noteContentRead, addInternalRule, retireRule } from "../engine/rules.js";
 import { kernel, isTracking, trackCell, touchCell } from "../reactive.js";
 import { slotTaken, refuseNoContentLength } from "../engine/place-pass.js";
 import { noteNegative } from "../engine/negative-size.js";
@@ -282,6 +282,7 @@ export const View = defineClass("View", Node, {
                 const [t, r, b, l] = p == null ? [0, 0, 0, 0] : insetSides(p);
                 if (shown(h))
                     RD.setPadding?.(h, [t, r, b, l]);
+                syncPaddedRange(h);
                 // its children are placed from the new content origin
                 for (const k of kids[h])
                     if (k >= 0) {
@@ -366,6 +367,8 @@ export const View = defineClass("View", Node, {
                 else if (on)
                     realizeWaiting(h);
             } },
+        // (made alone, what it holds built the first time it is shown: engine/build.ts — read at its make)
+        buildWhenShown: { def: false, kind: "boolean" },
         clip: { def: null, kind: "value", put: (h) => {
                 if (!shown(h))
                     return;
@@ -708,11 +711,18 @@ export function createView(h, tag, props) {
  *  hidden: it is given its surface now and its drawing records; a masked view whose stencil is not
  *  shown yet (declared after it, or inside it) is pushed again when it is. */
 const MASK_USERS = [];
+const MASK_RETRY = new Set();
+const MASK_OF = new Map();
+onForget((h) => { MASK_RETRY.delete(h); MASK_OF.delete(h); });
 onForget((h) => { MASK_USERS[h] = undefined; });
 function putMask(h) {
     if (!shown(h))
         return;
     const m = value(h, "mask");
+    if (m !== MASK_OF.get(h)) {
+        MASK_OF.set(h, m);
+        MASK_RETRY.delete(h);
+    }
     if (m == null) {
         RD.setMask?.(h, null);
         return;
@@ -728,11 +738,22 @@ function putMask(h) {
     markStencil(k);
     if (!shown(k)) {
         realizeWaiting(k);
-        if (!shown(k))
+        if (!shown(k)) {
+            // (a stencil not made yet — its own child, made after this view's first writes: once more at
+            // the settle's close, when it waits to be shown and can be made for the mask)
+            // (one more try for this mask, not one per settle: a stencil that cannot be made waits for its
+            // own showing — whenShown below — or for the mask to change)
+            if (!MASK_RETRY.has(h)) {
+                MASK_RETRY.add(h);
+                afterSettle(() => { if (alive(h))
+                    putMask(h); });
+            }
             return;
+        }
         DEFERRAL.hiddenCame++;
         DEFERRAL.stencil++;
     }
+    MASK_RETRY.delete(h);
     RD.setMask?.(h, { kind: "view", stencil: stencilOf(k) });
 }
 whenShown((k) => { const users = MASK_USERS[k]; if (users !== undefined)
@@ -742,6 +763,8 @@ whenShown((k) => { const users = MASK_USERS[k]; if (users !== undefined)
 /** A stencil as the renderer reads it (backend.ts MaskStencil). */
 function stencilOf(k) {
     return {
+        // (its handle: the renderer keeps its drawing and what it masks by it)
+        stencilHandle: k,
         get $surface() { return (RD.objectOf?.(k) ?? null); },
         get x() { return num(k, "x"); }, get y() { return num(k, "y"); },
         get width() { return num(k, "width"); }, get height() { return num(k, "height"); },
@@ -808,6 +831,33 @@ export function userScrolled(h, a) {
         }
     }
 }
+/** A PADDED SCROLLER'S RANGE, for a renderer that cannot derive it (backend.ts setContentExtent —
+ *  the DOM, whose absolutely placed children leave the end inset out of the browser's scrollable
+ *  overflow): the view's own content extent, insets included, handed over while it both scrolls
+ *  and has padding. One rule per such view, none for any other. (A windowed list hands its own:
+ *  window.ts.) */
+const PADDED_RANGE = new Map();
+onForget((h) => { PADDED_RANGE.delete(h); });
+function syncPaddedRange(h) {
+    if (!shown(h) || RD.setContentExtent === undefined || isVirtualized(h))
+        return;
+    const pad = value(h, "padding");
+    const [t, r, b, l] = pad == null ? [0, 0, 0, 0] : insetSides(pad);
+    const want = value(h, "scrolls") !== "none" && (t !== 0 || r !== 0 || b !== 0 || l !== 0) && parentOf[h] >= 0;
+    const id = PADDED_RANGE.get(h);
+    if (want && id === undefined) {
+        PADDED_RANGE.set(h, addInternalRule(h, () => {
+            const w = Number(read(h, "contentWidth")) || 0, hh = Number(read(h, "contentHeight")) || 0;
+            untracked(() => { if (shown(h))
+                RD.setContentExtent?.(h, w, hh); });
+        }));
+    }
+    else if (!want && id !== undefined) {
+        retireRule(id);
+        PADDED_RANGE.delete(h);
+        RD.setContentExtent?.(h, null, null);
+    }
+}
 export function putScrolls(h) {
     if (!shown(h))
         return;
@@ -817,6 +867,7 @@ export function putScrolls(h) {
     if (ax === "y" || ax === "both")
         installScrollAnchor(h);
     RD.setScrollX?.(h, ax === "x" || ax === "both", (x) => write(h, "scrollX", x), scrolling);
+    syncPaddedRange(h);
 }
 /** A view that PROVIDES `selectable = true` is a selection SURFACE as well as its text leaves: a
  *  press in the gap between them anchors on it (main's setSelectableRegion, at its show). */

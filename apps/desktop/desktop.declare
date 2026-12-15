@@ -2598,7 +2598,7 @@ class Launcher extends Node [
     roster: DesktopApp[] = { [this.files, this.markdown, this.viewer, this.docs, this.calendar,
         this.jots, this.birds, this.marketmap, this.tracker, this.mail, this.music, this.terminal] },
 
-    byId(id: string) -> DesktopApp? { return this.roster.find((a) => a.id == id) ?? null },
+    byId(id: string) -> DesktopApp? { return this.roster.find((a) => a.id == id) ?? (id == this.desk.id ? this.desk : null) },
 
     // identity, order, and the one live flag as declared data, for the dock's
     // datapath (a cursor can only point into a Dataset, and a node reference

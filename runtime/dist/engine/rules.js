@@ -18,6 +18,8 @@
 //
 //   RULE_H[id], RULE_SPEC[id]   whose rule it is, and which spec
 //   FIRST_RULE[h], NEXT_RULE[id]  every rule an instance has (a list through the rule ids), for its discard
+import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
+import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell } from "../reactive.js";
@@ -591,6 +593,9 @@ function land(h, attr, v) {
  *  with it set (a padding's totals), its readers woken, its host write queued. */
 export function landSide(h, attr, v) {
     const spec = tmplOf[h].cls.attrs[attr];
+    // (a colour a rule gives as text — `fill = { :tone }` over "#0A84FF" — is a colour, as a write's is)
+    if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(attr)))
+        v = toColor(v, () => `${tmplOf[h].cls.name}.${attr}`);
     const was = value(h, attr);
     if (spec?.equal !== undefined ? spec.equal(was, v) : was === v)
         return;

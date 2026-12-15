@@ -12,6 +12,9 @@ export interface Plan {
     /** The template's entry in its list: its instances, and the plan's key there. */
     home: TemplatePlans;
     key: string;
+    /** Its leader was discarded and its hand-on waits for the settle's close (leaderGone): nothing
+     *  follows it meanwhile — the leader's handle may be given to another view before then. */
+    orphan?: boolean;
 }
 interface TemplatePlans {
     instances: Handle[];
@@ -41,6 +44,7 @@ export declare function planFor(h: Handle, key: string): Plan | null;
 /** `h` leads the plan for `key` with its rule (pending until another instance asks). */
 export declare function lead(h: Handle, key: string, rule: number, attr: string, bindOwn: (h: Handle) => number): void;
 /** `h` follows a shared plan: it takes the leader's value now (and every later one: landedRule). */
+/** `h` follows plan `p`: it takes the leader's value (planFor gives no plan whose leader is gone). */
 export declare function follow(h: Handle, p: Plan): void;
 /** Rule `id` computed `n` (rules.ts; for a block attribute, the number the kernel will store — null
  *  through its body-null byte): a shared plan's followers take it. */

@@ -511,33 +511,20 @@ await test("stroke: a list that is not four is refused, and says the shape", asy
 });
 
 await test("stroke: the DOM paints four inset shadows, one per side", async () => {
-  const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, appendChild() {} });
-  const prior = globalThis.document;
-  globalThis.document = { createElement: el, createTextNode: () => ({}) };
-  try {
-    const { DomSurface } = await import("../runtime/dist/dom-backend.js");
-    const s = new DomSurface();
-    s.setWidth(100);
-    s.setHeight(40);
-    s.setStroke({ width: 1, color: 0x336699 });
-    assert.equal(s.element.style.boxShadow, "inset 0 0 0 1px #336699", "uniform: one ring, as ever");
-    s.setStroke([{ width: 1, color: 0x336699 }, null, { width: 2, color: 0xaa0000 }, null]);
-    assert.equal(s.element.style.boxShadow,
-      "inset 0 1px 0 0 #336699, inset 0 -2px 0 0 #aa0000",
-      "a band per stroked side, and nothing for a null one");
-    s.setStroke([{ width: 3, color: 0x112233 }, { width: 3, color: 0x112233 },
-      { width: 3, color: 0x112233 }, { width: 3, color: 0x112233 }]);
-    assert.equal(s.element.style.boxShadow, "inset 0 0 0 3px #112233",
-      "four identical sides collapse back to the one-ring path");
-    s.setShadow({ fn: "shadow", dx: 0, dy: 2, blur: 6, color: 0x000000 });
-    s.setStroke([null, { width: 1, color: 0x000000 }, null, null]);
-    assert.equal(s.element.style.boxShadow, "0px 2px 6px #000000, inset -1px 0 0 0 #000000",
-      "the drop shadow stays first; the right side's band comes in from the right");
-    s.setStroke(null);
-    assert.equal(s.element.style.boxShadow, "0px 2px 6px #000000", "no border at all leaves only the shadow");
-  } finally {
-    if (prior === undefined) delete globalThis.document; else globalThis.document = prior;
-  }
+  // (what the page renderer writes: its stroke's bands after the drop shadow)
+  const { strokeCss, shadowCss, boxShadowCss } = await import("../runtime/dist/engine/dom-renderer.js");
+  const paint = (stroke, shadow = null) => boxShadowCss(shadowCss(shadow), strokeCss(stroke));
+  assert.equal(paint({ width: 1, color: 0x336699 }), "inset 0 0 0 1px #336699", "uniform: one ring, as ever");
+  assert.equal(paint([{ width: 1, color: 0x336699 }, null, { width: 2, color: 0xaa0000 }, null]),
+    "inset 0 1px 0 0 #336699, inset 0 -2px 0 0 #aa0000",
+    "a band per stroked side, and nothing for a null one");
+  assert.equal(paint([{ width: 3, color: 0x112233 }, { width: 3, color: 0x112233 },
+    { width: 3, color: 0x112233 }, { width: 3, color: 0x112233 }]), "inset 0 0 0 3px #112233",
+    "four identical sides collapse back to the one-ring path");
+  const drop = { fn: "shadow", dx: 0, dy: 2, blur: 6, color: 0x000000 };
+  assert.equal(paint([null, { width: 1, color: 0x000000 }, null, null], drop), "0px 2px 6px #000000, inset -1px 0 0 0 #000000",
+    "the drop shadow stays first; the right side's band comes in from the right");
+  assert.equal(paint(null, drop), "0px 2px 6px #000000", "no border at all leaves only the shadow");
 });
 
 await test("stroke: the canvas paints each side as the box minus a shifted copy of itself", async () => {
@@ -628,18 +615,8 @@ await test("stroke: a computed list paints the same sides as a literal one, on B
       stroke = { [ Stroke(1, 0x336699), null, Stroke(2, 0xAA0000), null ] } ],
   ]`);
   // DOM: four inset box-shadows, one per stroked side.
-  const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, appendChild() {} });
-  const prior = globalThis.document;
-  globalThis.document = { createElement: el, createTextNode: () => ({}) };
-  let domLit, domCalc;
-  try {
-    const { DomSurface } = await import("../runtime/dist/dom-backend.js");
-    const shadowFor = (v) => { const s = new DomSurface(); s.setWidth(100); s.setHeight(40); s.setStroke(v); return s.element.style.boxShadow; };
-    domLit = shadowFor(app.lit.stroke);
-    domCalc = shadowFor(app.calc.stroke);
-  } finally {
-    if (prior === undefined) delete globalThis.document; else globalThis.document = prior;
-  }
+  const { strokeCss } = await import("../runtime/dist/engine/dom-renderer.js");
+  const domLit = strokeCss(app.lit.stroke), domCalc = strokeCss(app.calc.stroke);
   assert.equal(domCalc, domLit, "the same two bands");
   assert.equal(domCalc, "inset 0 1px 0 0 #336699, inset 0 -2px 0 0 #aa0000");
   // Canvas: each side as the box minus a copy shifted in from that edge.
