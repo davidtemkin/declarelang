@@ -216,7 +216,9 @@ App [ width = 1, height = 1, s: Spring [ attribute = x, to = 1 ], onInit() { thi
 await (async () => {
   const schemas = { ...SCHEMAS, RichText: RichTextSchema };
   // (the engine answers each built-in class's methods by name, up its bases: engine/instantiate.ts)
-  const methodsOf = (name) => runtimeMethodNames(name) ?? new Set();
+  // (its `_`-names are internal — the library's own calls into the runtime, documented
+  // **Internal.**: runtime-methods.ts — so neither pinned nor reachable)
+  const methodsOf = (name) => new Set([...(runtimeMethodNames(name) ?? [])].filter((n) => !n.startsWith("_")));
   // (Keyboard is a service the compiler's table covers: not a class the engine builds)
   const SERVICES = new Set(["Keyboard"]);
   await test("every schema has a runtime class to pin against, and every table key is a schema", () => {
@@ -259,7 +261,8 @@ App [ width = 100, height = 100,
       const names = new Set();
       for (let p = o; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) for (const n of Object.getOwnPropertyNames(p)) names.add(n);
       for (const n of names) {
-        if (n.startsWith("$") || n === "constructor" || /^on[A-Z]/.test(n) || attrs.has(n) || methods.has(n) || fields.has(n)) continue;
+        // (a `_`-name is internal (runtime-methods.ts) and, like a `$`-name, not a program's to name)
+        if (n.startsWith("$") || n.startsWith("_") || n === "constructor" || /^on[A-Z]/.test(n) || attrs.has(n) || methods.has(n) || fields.has(n)) continue;
         if (o === app && named.has(n)) continue;
         unlisted.push(`${cls}.${n}`);
       }

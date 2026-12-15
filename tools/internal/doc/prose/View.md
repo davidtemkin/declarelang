@@ -1119,6 +1119,9 @@ top, and `"nearest"` counts a view under that band as hidden. It leaves no room 
 what sits under the view into sight with it, reveal the view that holds both. A no-op if
 nothing above it scrolls.
 
+## _revealIndex()
+**Internal.** Reveals the record at `index` of the list this view replicates, the nearest way and clear of `inset`: a virtualized list by its window's record of every row's place, any other by the row's own `scrollIntoView("nearest")`. `Table.showRow` uses it.
+
 ## scrollTo()
 Ask **this scroller** to go to offset `y` — a **request, not an assignment**: the platform
 clamps it to the real scroll range, and a pane that cannot take it yet (hidden, or not yet

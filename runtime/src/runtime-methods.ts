@@ -17,7 +17,10 @@
 // own, so the chain union below is exactly the prototype chain. The table is
 // PINNED: test/override-runtime.test.mjs recomputes every list from the
 // actual runtime classes (`Object.getOwnPropertyNames(C.prototype)`, functions
-// only, minus `constructor` and `$`-names) and fails on any drift.
+// only, minus `constructor`, `$`-names and `_`-names) and fails on any drift.
+// A `_`-name is internal, as a library class's is: the library's own call into
+// the runtime (View._revealIndex, a Table's showRow), documented **Internal.**
+// and never a program's API, so neither listed here nor held to the reference.
 import { SCHEMAS, RichTextSchema, type ClassSchema } from "./schema.js";
 
 export const RUNTIME_METHODS: Readonly<Record<string, readonly string[]>> = {

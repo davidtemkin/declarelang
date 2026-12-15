@@ -969,6 +969,9 @@ export const LANGUAGE_API: Readonly<Record<string, readonly string[]>> = {
     // the declared schemas by schema-check.ts, not here.
     `  $setData(path: string | readonly string[], v: any): void;`,
     `  scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
+    // (internal: a Table's showRow) the record at `index` of the list this view replicates,
+    // revealed the nearest way, clear of `inset` — a windowed list by its window's ledger
+    `  _revealIndex(index: number, inset?: number): void;`,
     // The scroll-offset REQUEST verbs (platform-authorship.md): the platform
     // clamps to the real range (Infinity = the far end) and holds a request a
     // hidden surface cannot take yet, applying it on show. `scrollY`/`scrollX`

@@ -488,6 +488,14 @@ export const View = defineClass("View", Node, {
       if (value(h, "userScrolling") === true || anyScrolling(h)) { afterUserScroll(h, () => RD.scrollIntoView?.(h, align, smooth, inset)); return; }
       if (shown(h)) RD.scrollIntoView?.(h, align, smooth, inset);
     }) as never,
+    // (internal: a Table's showRow) the record at `index` of the list this view replicates, brought
+    // into view the nearest way, clear of `inset` at the top: a windowed list by its window's
+    // ledger (its row built, kept far off, or not built), one built in full by that row's own
+    // reveal. Asked during the person's own scroll, it waits for its end, as scrollIntoView does.
+    _revealIndex: ((h: Handle, index: number, inset = 0) => {
+      if (value(h, "userScrolling") === true || anyScrolling(h)) { afterUserScroll(h, () => revealRow(h, index, inset)); return; }
+      revealRow(h, index, inset);
+    }) as never,
     // a view made in it now, of a class by name, its props written as script would
     createView: ((h: Handle, tag: string, props?: Record<string, unknown>) => createView(h, tag, props)) as never,
     // to the top of its parent's children (painted last), or just beneath `below`
@@ -532,6 +540,18 @@ const rootGeo = (h: Handle): Geo => geo(rootOf(h));
 /** What waits for the person's scroll of a view to end (a request made while they scroll). */
 const AFTER_SCROLL = new Map<Handle, () => void>();
 function afterUserScroll(h: Handle, f: () => void): void { AFTER_SCROLL.set(h, f); }
+
+// A windowed list's reveal is its window's (engine/window.ts, which ships only with a program that
+// writes `virtualize`: capabilities.ts) — it registers itself as it loads, possibly before this
+// module's own body has run in the import cycle: an uninitialized `var`, never reset by an initializer.
+// eslint-disable-next-line no-var
+var REVEAL_INDEX: ((h: Handle, index: number, inset: number) => boolean) | undefined;
+export function provideRevealIndex(f: (h: Handle, index: number, inset: number) => boolean): void { REVEAL_INDEX = f; }
+function revealRow(h: Handle, index: number, inset: number): void {
+  if (!alive(h) || REVEAL_INDEX?.(h, index, inset) === true) return;
+  const row = kids[h].find((k) => k >= 0 && rowIndexOf(k) === index);
+  if (row !== undefined) (objectOf(row) as unknown as { scrollIntoView(a: string): void }).scrollIntoView("nearest");
+}
 const anyScrolling = (h: Handle): boolean => { for (let x = parentOf[h]; x >= 0; x = parentOf[x]) if (value(x, "userScrolling") === true) return true; return false; };
 
 function scrollTo(h: Handle, y: number | { x?: number; y?: number }, glide?: Glide): void {

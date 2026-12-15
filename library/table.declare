@@ -318,9 +318,12 @@ class Table extends Control [
 
     // ensure the active row is on screen: use its instance when one exists;
     // an unmaterialized target scrolls by arithmetic (rows are assumed
-    // uniform in height) and materializes on arrival.
+    // uniform in height) and materializes on arrival. A virtualized table
+    // asks its window instead, which knows every record's place: a row kept
+    // far off holds no place on screen to reveal, and rows are not uniform.
 
     showRow(i: number) {
+        if (virtualized) { this._revealIndex(i, _topInset); return }
         const inst = this.children.find(c => (c as TableRow)._isTableRow === true && (c as TableRow).tableIndex() == i)
         if (inst != null && _topInset == 0) { inst.scrollIntoView("nearest"); return }
         const some = this.children.find(c => (c as TableRow)._isTableRow === true)
