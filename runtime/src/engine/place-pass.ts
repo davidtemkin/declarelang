@@ -24,7 +24,7 @@
 import { DeclareError, layoutConflictMessage, givenWidthMessage } from "../errors.js";
 import { kernel, afterSettle } from "../reactive.js";
 import { holdRule, releaseRule } from "./holds.js";
-import { tmplOf, alive, onForget, paintsElsewhere, type Handle } from "./store.js";
+import { tmplOf, alive, onForget, paintsElsewhere, parentOf, type Handle } from "./store.js";
 import { value, write } from "./values.js";
 import { addInternalRule, ruleComputing, ruleYields, rulePercent, runningRule, ruleInfo } from "./rules.js";
 import { objectOf } from "./objects.js";
@@ -72,7 +72,14 @@ const GIVEN = new Map<Handle, Map<Handle, Set<string>>>();
 /** Did `h`'s pass give its child `c` its `slot` at its last run? */
 export const passGave = (h: Handle, c: Handle, slot: string): boolean => GIVEN.get(h)?.get(c)?.has(slot) === true;
 const BEFORE = new Map<string, unknown>();
-onForget((h) => { GIVEN.delete(h); });
+// (a child going takes its value from before with it: its handle goes to another view next — a
+// chip of another row's — which must keep its own)
+/** The children that have a value from before in BEFORE (a discard asks this, not the map). */
+const HAS_BEFORE: (true | undefined)[] = [];
+onForget((h) => {
+  GIVEN.delete(h);
+  if (HAS_BEFORE[h] === true) { HAS_BEFORE[h] = undefined; for (const [, slot] of SLOTS) BEFORE.delete(h + ":" + slot); }
+});
 
 /** Views whose arrangement a script stopped (`layout = null` at run time: layout.ts cancelLayout):
  *  their passes run no more. */
@@ -126,7 +133,7 @@ function apply(h: Handle, m: Handle, c: Handle, b: Box, now: Map<Handle, Set<str
   const gave = (slot: string): void => {
     let s = now.get(c);
     if (s === undefined) now.set(c, (s = new Set()));
-    if (!s.has(slot) && !BEFORE.has(c + ":" + slot)) BEFORE.set(c + ":" + slot, value(c, slot));
+    if (!s.has(slot) && !BEFORE.has(c + ":" + slot)) { BEFORE.set(c + ":" + slot, value(c, slot)); HAS_BEFORE[c] = true; }
     s.add(slot);
   };
   for (const [key, slot] of SLOTS) {
@@ -159,7 +166,8 @@ function vacate(h: Handle, now: Map<Handle, Set<string>>): void {
   // content — wakes this pass again, in the same settle)
   afterSettle(() => {
     for (const [c, slot] of back) {
-      if (!alive(c) || GIVEN.get(h)?.get(c)?.has(slot) === true) continue;
+      // (only to a child of its own: a child that went has handed its handle to some other view)
+      if (!alive(c) || parentOf[c] !== h || GIVEN.get(h)?.get(c)?.has(slot) === true) continue;
       if ((slot === "width" || slot === "height") && releaseSlot(c, slot)) continue;
       const k = c + ":" + slot;
       if (BEFORE.has(k)) { write(c, slot, BEFORE.get(k)); BEFORE.delete(k); }

@@ -88,7 +88,7 @@ export function providePrecompiled(make, scripts, keyed = []) {
  *  the view that claims the key (keys.ts). Only these bodies pay for it. */
 const NAMES_KEYS = /\bKeyboard\b/;
 function askingKeys(fn) {
-    return function (...args) {
+    const asking = function (...args) {
         const prev = keysCaller(this !== null && typeof this === "object" ? this : null);
         try {
             return fn.apply(this, args);
@@ -97,6 +97,9 @@ function askingKeys(fn) {
             keysCaller(prev);
         }
     };
+    // (the wrapper's own parameters are `...args`: usesOf reads the body's from `$inner`)
+    Object.defineProperty(asking, "$inner", { value: fn });
+    return asking;
 }
 /** The function a token names, or null when `src` is ordinary text. */
 function precompiled(src) {

@@ -111,10 +111,13 @@ export function providePrecompiled(make: PreMake, scripts: readonly (($d: Record
  *  the view that claims the key (keys.ts). Only these bodies pay for it. */
 const NAMES_KEYS = /\bKeyboard\b/;
 function askingKeys<F extends (this: unknown, ...args: never[]) => unknown>(fn: F): F {
-  return function (this: unknown, ...args: never[]): unknown {
+  const asking = function (this: unknown, ...args: never[]): unknown {
     const prev = keysCaller(this !== null && typeof this === "object" ? this : null);
     try { return fn.apply(this, args); } finally { keysCaller(prev); }
   } as F;
+  // (the wrapper's own parameters are `...args`: usesOf reads the body's from `$inner`)
+  Object.defineProperty(asking, "$inner", { value: fn });
+  return asking;
 }
 /** The function a token names, or null when `src` is ordinary text. */
 function precompiled(src: string): unknown {

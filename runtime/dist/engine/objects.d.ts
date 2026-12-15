@@ -32,6 +32,10 @@ export declare function handleOf(o: unknown): Handle;
  *  main — and every other attribute answers its class's default. */
 export declare function forgetObject(h: Handle, keep?: boolean): void;
 export declare function provideBuildOnCall(f: (h: Handle) => boolean): void;
+/** `h.name` is assigned (a handler's write, a Spring's step): a rule that only fills in for it
+ *  (yielding — a declared default, a measure, a size from its children) gives way for good, as
+ *  declare.md §5 says of a declared default: the assignment lands, and the formula is gone. */
+export declare function assigned(h: Handle, name: string): void;
 /** Fire `h`'s handler `name` (`onStop`, `onPost`…), when it declares one: contained as callHandler is.
  *  True: it had one. */
 export declare function fireHandler(h: Handle, name: string, args?: readonly unknown[]): boolean;

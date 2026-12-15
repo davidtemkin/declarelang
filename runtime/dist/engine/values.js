@@ -16,7 +16,7 @@
 //
 // BLOCKS: each instance's block is taken from the kernel (`addCells`) or from a pool of freed
 // blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
-import { settleForRead, kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending } from "../reactive.js";
+import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites } from "../reactive.js";
 import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt } from "./describe.js";
 import { providedAbove } from "./provide.js";
@@ -181,6 +181,36 @@ export const constCellOf = (cell) => CONST_OF.get(cell);
 /** Has `h` its own value of `name` (not its template's)? */
 const ownsConst = (h, name) => { const s = side[h]; return s !== null && name in s; };
 function specOf(h, name) { return tmplOf[h].cls.attrs[name]; }
+// ── a handler's read after its writes ────────────────────────────────────────────────────────
+//
+// declare.md §5: while a handler runs, the program's values are current — what it assigned, and
+// every formula computed from it — and what the platform works out (a layout's places, a size from
+// content, a scroll, the views data has made, focus) is as it was last worked out. So a read made
+// while the handler's writes wait for their settle asks rules.ts `pull`: a formula of the program's
+// is worked out for the read, on the values as they stand, and nothing lands; anything else is read
+// as stored. (Not while a rule runs — its reads are its dependencies — nor in a write's host side.)
+/** Not worked out for the read: the stored value is the answer. */
+export const NOT_PULLED = Symbol("not pulled");
+/** How deep in working out values for a read (a formula that reads another's): a write meanwhile is
+ *  a formula writing, refused (`write`). */
+export const PULL = { depth: 0 };
+// eslint-disable-next-line no-var
+var PULL_HOOK;
+export function providePull(f) { PULL_HOOK = f; }
+/** Building a subtree (build.ts: making it, binding and first running its rules — not its `onInit`):
+ *  the runtime's reads then are its own, of what it is making, and read as stored. */
+export const BUILDING = { depth: 0 };
+/** A read now, in a handler whose writes are not settled yet? */
+const readAfterWrites = () => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
+/** A write while a value was worked out for a read: a formula wrote. Refused, and said once. */
+const WROTE_IN_PULL = new Set();
+function refuseInPull(h, name) {
+    const k = `${tmplOf[h].cls.name}.${name}`;
+    if (WROTE_IN_PULL.has(k))
+        return;
+    WROTE_IN_PULL.add(k);
+    console.error(`[Declare] ${k} was assigned while a formula was worked out for a handler's read. A formula computes a value and assigns nothing; the assignment is dropped.`);
+}
 /** Does a rule of `t`'s compute `name` (one of its own, or its class's)? */
 const COMPUTED = new WeakMap();
 function computedHere(t, name) {
@@ -201,9 +231,12 @@ export function slotReader(t, name) {
     const i = t.slots.index[name];
     const finish = (h, c, nullable, bool) => {
         runDue(h, name);
-        // (read-your-writes, as value(): a handler's read of what a rule computes from its own writes)
-        if (settlePending() && PUTTING === 0 && !isTracking() && !isSettling() && computedHere(t, name))
-            settleForRead();
+        // (a handler's read after its writes, as value())
+        if (readAfterWrites()) {
+            const v = PULL_HOOK(h, name, computedHere(t, name));
+            if (v !== NOT_PULLED)
+                return v;
+        }
         if (nullable && nulls[c] === 1)
             return null;
         return bool ? table[c] !== 0 : table[c];
@@ -246,11 +279,13 @@ export function settledValue(h, name) {
 export function value(h, name, settleFirst = true) {
     runDue(h, name);
     const t = tmplOf[h];
-    // READ-YOUR-WRITES: a handler that wrote, then reads what a rule computes from it (`selected` from
-    // the selection it just set), reads it settled — the settle its writes scheduled runs now. (Not
-    // for a write's own look at what is there: a burst of writes settles once, after them.)
-    if (settleFirst && PUTTING === 0 && !isTracking() && !isSettling() && settlePending() && computedHere(t, name))
-        settleForRead();
+    // a handler's read after its writes (above): a formula of the program's worked out for the read.
+    // (Not a write's own look at what is there: `settleFirst` false.)
+    if (settleFirst && readAfterWrites()) {
+        const v = PULL_HOOK(h, name, computedHere(t, name));
+        if (v !== NOT_PULLED)
+            return v;
+    }
     const i = t.slots.index[name];
     if (i !== undefined) {
         const c = base[h] + i;
@@ -342,6 +377,11 @@ export function provideGeometryMark(f) { GEOMETRY_MARK = f; }
 let WRITE_NOTER = null;
 export function setWriteNoter(f) { WRITE_NOTER = f; }
 export function landOwn(h, name, v) {
+    if (PULL.depth > 0) {
+        refuseInPull(h, name);
+        return;
+    }
+    bumpWrites();
     const first = !ownsConst(h, name);
     if (WRITE_NOTER !== null)
         WRITE_NOTER(h, name, value(h, name, false), v);
@@ -360,6 +400,11 @@ const same = (spec, a, b) => (spec?.equal !== undefined ? spec.equal(a, b) : a =
 /** Write `name` on `h` from script or the runtime: stored, its readers woken, its host write made. */
 const GEOM = new Set(["x", "y", "width", "height"]);
 export function write(h, name, v) {
+    if (PULL.depth > 0) {
+        refuseInPull(h, name);
+        return;
+    }
+    bumpWrites();
     const spec = specOf(h, name);
     // (text reaching a color — from data, at run time — is read as its color, as main's write reads it)
     if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(name)))

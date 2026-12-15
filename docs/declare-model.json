@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "0b876af1d54e",
+  "buildId": "a8157ce3d616",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -5154,91 +5154,91 @@
    },
    "E82C830": {
     "message": "this write does not match the schema — …",
-    "at": "data.ts:554"
+    "at": "data.ts:557"
    },
    "E590D31": {
     "message": "'…' refuses this write — … (the write is held to the dataset's schema)",
-    "at": "data.ts:571"
+    "at": "data.ts:574"
    },
    "E4E1296": {
     "message": "'…' refuses this insert — … (the write is held to the dataset's schema)",
-    "at": "data.ts:593"
+    "at": "data.ts:596"
    },
    "EE618FE": {
     "message": "an empty path addresses the whole document — set([], v) replaces it; a structural edit (insert/removeAt/move) needs the path of an array",
-    "at": "data.ts:686"
+    "at": "data.ts:689"
    },
    "EA367BB": {
     "message": "the dataset has no value",
-    "at": "data.ts:698"
+    "at": "data.ts:701"
    },
    "EE58777": {
     "message": "'…' is …",
-    "at": "data.ts:698"
+    "at": "data.ts:701"
    },
    "E3A14CE": {
     "message": "'…' addresses nothing — …",
-    "at": "data.ts:699"
+    "at": "data.ts:702"
    },
    "E4A0838": {
     "message": "'…' is not an array — structural edits need one",
-    "at": "data.ts:712"
+    "at": "data.ts:715"
    },
    "E793FE0": {
     "message": "[Declare] … was asked again while its … was in flight — the earlier request may still be carried out, but its answer is lost",
-    "at": "data.ts:1190"
+    "at": "data.ts:1193"
    },
    "E31D778": {
     "message": "no answer from … for … s — it may or may not have been carried out",
-    "at": "data.ts:1214"
+    "at": "data.ts:1217"
    },
    "EA6BF89": {
     "message": "no answer from … for … s",
-    "at": "data.ts:1214"
+    "at": "data.ts:1217"
    },
    "EA70E74": {
     "message": "HTTP … for … — its body does not match errorSchema: …",
-    "at": "data.ts:1289"
+    "at": "data.ts:1292"
    },
    "E011786": {
     "message": "HTTP … for …",
-    "at": "data.ts:1289"
+    "at": "data.ts:1292"
    },
    "E443A3F": {
     "message": "the response does not match the schema — …",
-    "at": "data.ts:1300"
+    "at": "data.ts:1303"
    },
    "E5E70FD": {
     "message": "the reply from … could not be read (…) — the request itself was carried out",
-    "at": "data.ts:1341"
+    "at": "data.ts:1344"
    },
    "E020D97": {
     "message": "[Declare] onError on … threw: …",
-    "at": "data.ts:1351"
+    "at": "data.ts:1354"
    },
    "EB24383": {
     "message": "[Declare] … was removed while its … was in flight — the request may still be carried out, but its answer is lost: onLoad and onError will not run. Keep a write's source where it outlives what it sends from (a sheet, a screen).",
-    "at": "data.ts:1402"
+    "at": "data.ts:1405"
    },
    "E359942": {
     "message": "…: a datapath is a place in a dataset — got … (point at an object or array; read leaf fields with :path)",
-    "at": "data.ts:1478"
+    "at": "data.ts:1481"
    },
    "E06FC67": {
     "message": "…: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'",
-    "at": "data.ts:1484"
+    "at": "data.ts:1487"
    },
    "EFD2DDD": {
     "message": "…: this value is no longer anywhere in its dataset",
-    "at": "data.ts:1501"
+    "at": "data.ts:1504"
    },
    "E6BE3C0": {
     "message": "'…' refuses this … — … computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)",
-    "at": "data.ts:1531"
+    "at": "data.ts:1534"
    },
    "E4BEB70": {
     "message": "'…' refuses this … — the record … holds is no longer in …",
-    "at": "data.ts:1538"
+    "at": "data.ts:1541"
    },
    "E3F233B": {
     "message": "[Declare] a mask stencil on the DOM renderer must be an Image or a view with draw() — its alpha is what CSS mask-image can take; other stencils mask on the canvas and Mac renderers only.",
@@ -5430,27 +5430,27 @@
    },
    "EC02F87": {
     "message": "… — inside { } a color is a string or a number: write \"…\" (or …), not a bare …",
-    "at": "expr.ts:354"
+    "at": "expr.ts:357"
    },
    "E19FCF6": {
     "message": "… — there are no percentages: read the parent and scale, so …% is { parent.… * … }",
-    "at": "expr.ts:368"
+    "at": "expr.ts:371"
    },
    "E363861": {
     "message": "… — a value in braces is a constraint, so an object's own braces would be the constraint's: write = { … }, the outer pair the constraint and the inner the object (a number, a string or an array can stand bare; an object can't)",
-    "at": "expr.ts:383"
+    "at": "expr.ts:386"
    },
    "E0292A2": {
     "message": "… — 'as T?' at the end of a line reads as the start of a ? : that the next line continues; end that line with ; or put the cast in parentheses: (v as Choice?)",
-    "at": "expr.ts:394"
+    "at": "expr.ts:397"
    },
    "E1694C2": {
     "message": "… — an attribute value is one expression, not statements; move the logic into a method and call it (e.g. { classroot.compute() })",
-    "at": "expr.ts:399"
+    "at": "expr.ts:402"
    },
    "E634BE1": {
     "message": "is not a valid method body — …",
-    "at": "expr.ts:480"
+    "at": "expr.ts:483"
    },
    "E4A1FB5": {
     "message": "FilePicker.save needs a file name: save(contents, { name: \"report.csv\" })",
@@ -6082,87 +6082,87 @@
    },
    "EAB267A": {
     "message": "kernel: out of rules — the program exceeds the runtime's rule capacity",
-    "at": "reactive.ts:298"
+    "at": "reactive.ts:300"
    },
    "ED9BF6E": {
     "message": "[Declare] … threw: …",
-    "at": "reactive.ts:328"
+    "at": "reactive.ts:330"
    },
    "E8612CE": {
     "message": "[Declare] …… threw: …",
-    "at": "reactive.ts:366"
+    "at": "reactive.ts:368"
    },
    "E31FF2C": {
     "message": "constraint cycle: … re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:409"
+    "at": "reactive.ts:411"
    },
    "E22F953": {
     "message": "constraint cycle: these values kept changing each other and never settled — …. (…, which reads them, reached the limit of … runs in one settle.)",
-    "at": "reactive.ts:422"
+    "at": "reactive.ts:424"
    },
    "E05055F": {
     "message": "constraint cycle: ……)` : \"\"} re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:423"
+    "at": "reactive.ts:425"
    },
    "E3C0F6D": {
     "message": "afterSettle: steps kept one settle going for … rounds — a step (transitively) registers itself again",
-    "at": "reactive.ts:428"
+    "at": "reactive.ts:430"
    },
    "EE00CFC": {
     "message": "onChange: change handlers kept one settle going for … rounds — …: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands",
-    "at": "reactive.ts:429"
+    "at": "reactive.ts:431"
    },
    "E7B03FB": {
     "message": "kernel: settle failed (…) at …`}",
-    "at": "reactive.ts:431"
+    "at": "reactive.ts:433"
    },
    "E641483": {
     "message": "the kernel rides alongside the bundle as …, and this page has no origin to fetch it from (…) — build with inlineKernel to compile the kernel into the bundle instead",
-    "at": "reactive.ts:521"
+    "at": "reactive.ts:516"
    },
    "E1D2613": {
     "message": "the kernel did not load: … answered … (it rides alongside the bundle — a deploy that copies only the .js files will miss it)",
-    "at": "reactive.ts:529"
+    "at": "reactive.ts:524"
    },
    "E747ADA": {
     "message": "the kernel at … arrived as … bytes, not the … it was built as — something between the file and here rewrote it (a host or proxy that \"fixes\" text assets: a trailing newline, a BOM, a re-encoding). Serve it verbatim, or build with inlineKernel.",
-    "at": "reactive.ts:543"
+    "at": "reactive.ts:538"
    },
    "E1A16AC": {
     "message": "the kernel at … is not a WebAssembly module (… bytes, starting …) — a proxy or host that rewrites text assets will have altered it",
-    "at": "reactive.ts:554"
+    "at": "reactive.ts:549"
    },
    "E05D8C1": {
     "message": "the kernel is not loaded yet — await kernelReady() before instantiating a program (this build fetches the kernel alongside the bundle)",
-    "at": "reactive.ts:568"
+    "at": "reactive.ts:563"
    },
    "E9CAC26": {
     "message": "this is the Mac host's runtime, and the host installed no kernel — the app's build is incomplete (mac-host/build.sh links the kernel; Bridge.swift installs it)",
-    "at": "reactive.ts:654"
+    "at": "reactive.ts:649"
    },
    "EFCF742": {
     "message": "the JavaScript kernel was asked for but is not loaded yet — await kernelReady() (a page: set globalThis.__declareKernelJS before boot and reload)",
-    "at": "reactive.ts:720"
+    "at": "reactive.ts:715"
    },
    "EC32436": {
     "message": "the kernel is not loaded — await kernelReady() before instantiating a program (…)",
-    "at": "reactive.ts:799"
+    "at": "reactive.ts:794"
    },
    "E57F1C9": {
     "message": "kernel: out of cells — the program exceeds the runtime's cell capacity",
-    "at": "reactive.ts:883"
+    "at": "reactive.ts:878"
    },
    "E9E8D8A": {
     "message": "…: a disposed constraint cannot run",
-    "at": "reactive.ts:1202"
+    "at": "reactive.ts:1197"
    },
    "E6BFAE9": {
     "message": "…: wire() after the constraint already ran",
-    "at": "reactive.ts:1228"
+    "at": "reactive.ts:1223"
    },
    "E9CD748": {
     "message": "kernel: settle failed (…)",
-    "at": "reactive.ts:1501"
+    "at": "reactive.ts:1496"
    },
    "EF1EE98": {
     "message": "schema '…' is declared twice",
@@ -119953,7 +119953,7 @@
    "name": "1 SATOR",
    "segs": [
     {
-     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 191 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 193 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
      "code": []
     }
    ]
@@ -130298,7 +130298,7 @@
        "subtitle": "",
        "kind": "tenet",
        "label": "Tenet",
-       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 191 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 193 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
        "preview": "Delivery, hosting, and the honest posture — the promises about running and shipping a Declare program. SATOR-1 — Programs are data A compiled program is data the toolchain can read, so one compiler powers the documentation system, static ex…"
       },
       {

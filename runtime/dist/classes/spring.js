@@ -22,7 +22,7 @@ import { defineClass } from "../engine/describe.js";
 import { untracked, afterSettle, settleIfIdle } from "../reactive.js";
 import { sharedClock } from "../animate.js";
 import { parentOf, alive, onForget } from "../engine/store.js";
-import { fireHandler } from "../engine/objects.js";
+import { fireHandler, assigned } from "../engine/objects.js";
 import { read, value, write, num } from "../engine/values.js";
 import { addInternalRule } from "../engine/rules.js";
 import { takeSlot } from "../engine/place-pass.js";
@@ -94,7 +94,7 @@ const TICKER = {
                 L.vel = 0;
                 landed.push(h);
             }
-            write(ownerOf(h), attrOf(h), pos);
+            assign(h, pos);
         }
         // landed: `arrived` before its onStop, so the handler reads it so
         for (const h of landed) {
@@ -135,7 +135,7 @@ function follow(h) {
             L.arriving = false;
             if (Number.isFinite(to))
                 untracked(() => { if (L.moving)
-                    hold(h); L.vel = 0; write(ownerOf(h), attrOf(h), to); });
+                    hold(h); L.vel = 0; assign(h, to); });
             return;
         }
         untracked(() => wake(h));
@@ -179,6 +179,13 @@ function arrive(h) {
         setTimeout(() => { L.arriving = false; }, 0);
 }
 /** stop(): it stops where it is — not running, not arrived — until its target or attribute moves. */
+/** A step of the spring is an assignment to its attribute: a formula declared there gives way to it
+ *  (objects.ts assigned) rather than landing its own value under the spring. */
+function assign(h, v) {
+    const o = ownerOf(h), a = attrOf(h);
+    assigned(o, a);
+    write(o, a, v);
+}
 function hold(h) {
     const L = LIVE[h];
     if (L === undefined || !L.moving)

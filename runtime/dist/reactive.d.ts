@@ -112,7 +112,8 @@ export declare function landNull(): void;
 export declare function disposeEngineRule(id: number): void;
 /** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
 export declare function settlePending(): boolean;
-export declare function settleForRead(): void;
+export declare const writesSoFar: () => number;
+export declare function bumpWrites(): void;
 export declare function loadJsKernel(): Promise<void>;
 /** THE KERNEL A BUILD CARRIES (build-flags.d.ts __DECLARE_KERNEL__). A
  *  `--kernel=js` build imports the JavaScript kernel and nothing else: the

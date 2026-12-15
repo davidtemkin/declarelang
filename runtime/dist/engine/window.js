@@ -73,6 +73,8 @@ import { suspendLayout, resumeLayout } from "./layout.js";
 import { platformTimeout, clearPlatformTimeout } from "../platform-time.js";
 import { insetSides } from "../value.js";
 import { DEFAULT_UNIT, POOL_SCREENS, POOL_QUIET, LOOKAHEAD_PER_PASS, JUMP_QUIET, HAS_FRAMES, EXTENT_CAP, extentScale, ExtentLedger } from "../window-ledger.js";
+/** New rows a pass of the first fill builds at least (at most as many as are mounted): see apply. */
+const FIRST_FILL = 4;
 const num = (h, a) => Number(read(h, a)) || 0;
 const val = (h, a) => Number(value(h, a)) || 0;
 const now = () => (typeof performance !== "undefined" ? performance.now() : 0);
@@ -126,6 +128,14 @@ class Win {
     jumpTimer = null;
     framePending = false;
     unfilled = false;
+    /** the first fill is behind it: the rows in view were all built once, from heights it measured */
+    filled = false;
+    fillPasses = 0;
+    /** what the first guess would have built (the rows it took to be in view, as 24 px counted them, and
+     *  the lookahead of its passes): once filled, the rows to there come in from the next frames, while
+     *  the reader has not moved — the rows a first scroll meets, built before it as the guess built them */
+    fillReach = -1;
+    fillL = null;
     urgentRuns = 0;
     ariaCount = -1;
     leading = 0;
@@ -597,10 +607,41 @@ function apply(w, arr, sc, y, viewH, offset, scrolling, dataChanged, before) {
     const leadFrom = w.travel < 0 ? L.indexAt(Math.max(0, l - w.lead)) : w.inViewFrom;
     const leadTo = w.travel > 0 ? L.indexAt(Math.max(0, l + viewH + w.lead)) : w.inViewTo;
     const vFrom = Math.max(from, leadFrom - 2), vTo = Math.min(to, leadTo + 3);
-    for (let i = vFrom; i < vTo; i++)
-        want.push(i);
-    let budget = w.jumping ? 0 : LOOKAHEAD_PER_PASS;
+    // THE FIRST FILL. Until a list has once had every row in view built, what is "in view" is a guess:
+    // DEFAULT_UNIT before anything is measured, and a row's height just after it is built is often a
+    // fraction of its own (what it holds arrives a settle later). Building the guess builds several
+    // screens of tall rows that are parked or let go a pass later. So a pass of the first fill builds
+    // no more new rows than are mounted (FIRST_FILL at least), nearest the reader first, and nothing
+    // ahead: the passes that follow, in the same turn, measure what it built and size the next.
     w.unfilled = false;
+    if (w.filled)
+        for (let i = vFrom; i < vTo; i++)
+            want.push(i);
+    else {
+        if (w.fillReach < 0 && n > 0) {
+            w.fillReach = Math.min(to, vTo + 2 * LOOKAHEAD_PER_PASS);
+            w.fillL = l;
+        }
+        let fresh = Math.max(FIRST_FILL, w.rows.size);
+        for (let i = vFrom; i < vTo; i++) {
+            if (!w.rows.has(w.idOf(arr[i])) && fresh-- <= 0) {
+                w.unfilled = true;
+                continue;
+            }
+            want.push(i);
+        }
+    }
+    let budget = w.jumping || !w.filled ? 0 : LOOKAHEAD_PER_PASS;
+    // (filled, and the reader where the fill left them: the range reaches as far as the first guess's
+    // rows that the guess would have kept — no further than a screen of rows past the range, the band a
+    // pass keeps (reconcile) — so the rows a scroll meets first are built before it, as the guess built
+    // and kept them, and none the guess would have let go)
+    if (w.filled && w.fillReach >= 0) {
+        if (w.fillL === l)
+            w.to = to = Math.min(n, Math.max(to, Math.min(w.fillReach, to + w.keepRows)));
+        else
+            w.fillReach = -1;
+    }
     for (let d = 0; vTo + d < to || vFrom - 1 - d >= from; d++) {
         for (const i of w.travel >= 0 ? [vTo + d, vFrom - 1 - d] : [vFrom - 1 - d, vTo + d]) {
             if (i < from || i >= to || w.rows.has(w.idOf(arr[i])))
@@ -846,12 +887,24 @@ function reconcile(w, arr, sc, want, dataChanged, before) {
     drainWhenStill(w);
     if (!w.booted)
         afterSettle(() => { w.booted = true; });
-    if (!moved && pointed.size === 0)
+    // (once filled, a pass that moved nothing and points nothing has nothing to do, as before the fill)
+    if (w.filled && !moved && pointed.size === 0)
         return;
     let covered = true;
     for (let i = w.inViewFrom; i <= w.inViewTo && covered; i++)
         if (!w.rows.has(w.idOf(arr[i])))
             covered = false;
+    // (the first fill ends at the first pass that finds every row in view built, builds none and finds
+    // none it holds changing height — what they hold has arrived — or, rows that keep changing, after
+    // as many passes as a turn runs at once)
+    // …and then the rows ahead, which the fill builds none of, come in from the next frame, as a
+    // scroll's lookahead does: built before the person scrolls, not by their first scroll
+    if (!w.filled && arr.length > 0 && ((covered && !moved && made.length === 0 && repointed.length === 0) || ++w.fillPasses >= 8)) {
+        w.filled = true;
+        nextFrame(w);
+    }
+    if (!moved && pointed.size === 0)
+        return;
     const urgent = w.ledger.offset(w.limit) > w.reach + 0.5 || dataChanged || !covered || made.length > 0 || repointed.length > 0;
     // a few passes per update at most: what is still converging continues on the next frame
     if (urgent && w.urgentRuns++ < 8) {

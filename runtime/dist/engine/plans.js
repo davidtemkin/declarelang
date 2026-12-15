@@ -29,7 +29,8 @@
 // THE TABLES (per list, so a long list costs a few arrays, not a record per row per rule):
 //   ROW_OF[h]     the row `h` is in (the row's own handle for its root; -1: in no row)
 //   LIST_OF[row]  the list a row belongs to
-//   PLANS         list → template → { the instances made from it in that list, its plans by rule }
+//   HOME_OF[h]    `h`'s slot in its list's row trie (unique per path from row root, shared across rows)
+//   PLANS         list → row template → trie of slots ({ instances, plans, children })
 //   a plan's `own`  the instances that do not follow it (they run the rule themselves)
 import { kernel, table, nulls, touchCell, afterSettle } from "../reactive.js";
 import { tmplOf, kids, side, parentOf, cellHandle, cellAttr, onForget, alive, going } from "./store.js";
@@ -42,10 +43,14 @@ import { membersOf } from "./build.js";
 import { RD } from "./host.js";
 const ROW_OF = [];
 const LIST_OF = [];
-/** Each instance's place in its template's `instances` (a discard swaps the last one into it). */
+/** Each handle's slot in its list's row trie (undefined: not in a row). */
+const HOME_OF = [];
+/** Each instance's place in its slot's `instances` (a discard swaps the last one into it). */
 const INST_AT = [];
 const PLANS = new Map();
 const PLAN_OF_RULE = [];
+let slotIds = 0;
+const makeHome = () => ({ instances: [], plans: new Map(), children: new Map(), id: ++slotIds });
 /** Is `attr` of `h` computed by a rule of its own (a class's, or one no plan holds yet)? */
 const computing = (h, attr) => ruleComputing(h, attr) >= 0;
 /** …or by the kernel, natively (no write to hear): its size from its children, or its place and size
@@ -91,7 +96,7 @@ export function asRow(list, make) {
     }
 }
 /** A handle was made (build.ts make): marked as in the row being built, if one is, and counted
- *  among its template's instances in that list. */
+ *  among its slot's instances in that list. */
 export function noteMade(h) {
     if (building === null) {
         ROW_OF[h] = -1;
@@ -102,9 +107,29 @@ export function noteMade(h) {
         LIST_OF[h] = building.list;
     }
     ROW_OF[h] = building.row;
-    const inst = homeOf(building.list, tmplOf[h]).instances;
-    INST_AT[h] = inst.length;
-    inst.push(h);
+    const t = tmplOf[h];
+    let home;
+    if (h === building.row) {
+        home = homeOf(building.list, t);
+    }
+    else {
+        const p = parentOf[h];
+        const pHome = p >= 0 && ROW_OF[p] === building.row ? HOME_OF[p] : undefined;
+        if (pHome === undefined) {
+            home = makeHome();
+        }
+        else {
+            home = childHomeOf(pHome, t);
+            // At most one instance per row in a slot (guards dynamic creation of two views from the
+            // same template under one parent during a row's build).
+            const prev = home.instances.length > 0 ? home.instances[home.instances.length - 1] : -1;
+            if (prev >= 0 && ROW_OF[prev] === building.row)
+                home = makeHome();
+        }
+    }
+    HOME_OF[h] = home;
+    INST_AT[h] = home.instances.length;
+    home.instances.push(h);
 }
 /** Is `h` in a row of some list? */
 export function inARow(h) { const r = ROW_OF[h]; return r !== undefined && r >= 0; }
@@ -114,8 +139,26 @@ function homeOf(list, t) {
         PLANS.set(list, (byT = new Map()));
     let home = byT.get(t);
     if (home === undefined)
-        byT.set(t, (home = { instances: [], plans: new Map() }));
+        byT.set(t, (home = makeHome()));
     return home;
+}
+function childHomeOf(parent, t) {
+    let home = parent.children.get(t);
+    if (home === undefined)
+        parent.children.set(t, (home = makeHome()));
+    return home;
+}
+/** The rule `h` takes `attr` from, shared by its list's rows (a shared plan it follows), or -1. */
+export function sharedRuleOf(h, attr) {
+    if (!inARow(h) || OWN_ROW[ROW_OF[h]] === true)
+        return -1;
+    const home = HOME_OF[h];
+    if (home === undefined)
+        return -1;
+    for (const p of home.plans.values())
+        if (p.attr === attr && p.state === "shared" && p.orphan !== true && alive(p.leader) && !p.own.has(h))
+            return p.rule;
+    return -1;
 }
 /** Does `cell` vary from row to row, for the row `row`? A cell outside the row does not (every row
  *  reads the same one; a template's constant is read through the template's cell). A cell of the
@@ -123,15 +166,28 @@ function homeOf(list, t) {
  *  own rule, its record, script, an animator, a layout sizing what the row holds — may give each
  *  row its own. */
 function variesByRow(cell, row) {
-    const at = rowAttr(cell, row);
-    if (at === null)
+    let h = ownerOfBlockCell(cell), attr;
+    if (h >= 0)
+        attr = attrOfCell(h, cell);
+    else {
+        h = cellHandle(cell);
+        attr = cellAttr(cell);
+    }
+    if (h >= 0)
+        return ROW_OF[h] === row && handleVaries(h, attr, cell);
+    // a template's cell (an attribute none of its instances holds its own yet; a shared extension's):
+    // check every instance of that template in this row
+    const k = constCellOf(cell) ?? sharedExtOf(cell);
+    if (k === undefined)
         return false;
-    const [h, attr] = at;
+    return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell));
+}
+function handleVaries(h, attr, cell) {
     if (attr === undefined || SCRIPT_WROTE[h]?.has(attr) === true)
         return true;
     const t = tmplOf[h];
     const i = t.rules.findIndex((r) => r.attr === attr);
-    const p = homeOf(LIST_OF[row], t).plans.get(i >= 0 ? "r" + i : "c:" + attr);
+    const p = HOME_OF[h]?.plans.get(i >= 0 ? "r" + i : "c:" + attr);
     if (p !== undefined) {
         if (p.state === "pending")
             decide(p);
@@ -148,34 +204,17 @@ function variesByRow(cell, row) {
     const sd = side[h];
     return ownerOfBlockCell(cell) < 0 && sd !== null && sd !== undefined && attr in sd;
 }
-/** The row handle and attribute a cell of `row` is (undefined: a record, fact or list cell), or
- *  null: not of this row. */
-function rowAttr(cell, row) {
-    let h = ownerOfBlockCell(cell), attr;
-    if (h >= 0)
-        attr = attrOfCell(h, cell);
-    else {
-        h = cellHandle(cell);
-        attr = cellAttr(cell);
-    }
-    if (h < 0) {
-        // a template's cell (an attribute none of its instances holds its own yet; a shared extension's):
-        // this row's instance's
-        const k = constCellOf(cell) ?? sharedExtOf(cell);
-        if (k === undefined)
-            return null;
-        h = templateIn(row, k[0]);
-        attr = k[1];
-    }
-    return h < 0 || ROW_OF[h] !== row ? null : [h, attr];
-}
 // ── what a shared rule read, and a row writing it ────────────────────────────────────────────
-/** Per list: by (template, attribute) of a row, the shared plans whose leader's rule read it. */
+/** Per list: by (slot, attribute) of a row, the shared plans whose leader's rule read it. */
 const READERS = new Map();
-const TID = new WeakMap();
-let tids = 0;
-const keyOf = (t, attr) => { let i = TID.get(t); if (i === undefined)
-    TID.set(t, (i = ++tids)); return i + ":" + attr; };
+const slotKey = (home, attr) => home.id + ":" + attr;
+function addReader(m, k, p) {
+    const ps = m.get(k);
+    if (ps === undefined)
+        m.set(k, [p]);
+    else if (!ps.includes(p))
+        ps.push(p);
+}
 /** A plan shared: what its leader's rule read in its row, so a row writing it can leave. */
 function noteReads(p) {
     const row = ROW_OF[p.leader], list = LIST_OF[row];
@@ -183,15 +222,29 @@ function noteReads(p) {
     if (m === undefined)
         READERS.set(list, (m = new Map()));
     for (const c of kernel().deps(p.rule)) {
-        const at = rowAttr(c, row);
-        if (at === null || at[1] === undefined)
+        let h = ownerOfBlockCell(c), attr;
+        if (h >= 0)
+            attr = attrOfCell(h, c);
+        else {
+            h = cellHandle(c);
+            attr = cellAttr(c);
+        }
+        if (h >= 0) {
+            if (ROW_OF[h] !== row || attr === undefined)
+                continue;
+            const home = HOME_OF[h];
+            if (home !== undefined)
+                addReader(m, slotKey(home, attr), p);
             continue;
-        const k = keyOf(tmplOf[at[0]], at[1]);
-        const ps = m.get(k);
-        if (ps === undefined)
-            m.set(k, [p]);
-        else if (!ps.includes(p))
-            ps.push(p);
+        }
+        const k = constCellOf(c) ?? sharedExtOf(c);
+        if (k === undefined)
+            continue;
+        forEachTemplateIn(row, k[0], (x) => {
+            const home = HOME_OF[x];
+            if (home !== undefined)
+                addReader(m, slotKey(home, k[1]), p);
+        });
     }
 }
 /** `h`'s `attr` was written (values.ts: a write, or a rule's landing): in a row, each shared plan whose
@@ -203,7 +256,10 @@ export function rowWrote(h, attr, written = false) {
     const row = ROW_OF[h];
     if (row === undefined || row < 0)
         return;
-    const ps = READERS.get(LIST_OF[row])?.get(keyOf(tmplOf[h], attr));
+    const home = HOME_OF[h];
+    if (home === undefined)
+        return;
+    const ps = READERS.get(LIST_OF[row])?.get(slotKey(home, attr));
     if (ps === undefined)
         return;
     ROW_CHANGED?.(row);
@@ -221,14 +277,13 @@ export function rowWrote(h, attr, written = false) {
         }
     }
 }
-/** The instance of `home`'s template in `row` (a row is a few handles: a walk). */
-const instanceIn = (row, home) => templateIn(row, tmplOf[home.instances[0]]);
-function templateIn(row, t) {
+/** The instance of `home`'s slot in `row` (a row is a few handles: a walk). */
+function instanceIn(row, home) {
     const find = (x) => {
         // (a row discarded earlier in this settle, its check still queued: nothing of it is there)
         if (!alive(x))
             return -1;
-        if (tmplOf[x] === t)
+        if (HOME_OF[x] === home)
             return x;
         for (const k of kids[x])
             if (k >= 0 && ROW_OF[k] === row) {
@@ -244,7 +299,23 @@ function templateIn(row, t) {
             }
         return -1;
     };
-    return t === undefined ? -1 : find(row);
+    return find(row);
+}
+function forEachTemplateIn(row, t, f) {
+    const walk = (x) => {
+        if (!alive(x))
+            return false;
+        if (tmplOf[x] === t && f(x) === true)
+            return true;
+        for (const k of kids[x])
+            if (k >= 0 && ROW_OF[k] === row && walk(k))
+                return true;
+        for (const m of membersOf(x))
+            if (ROW_OF[m] === row && walk(m))
+                return true;
+        return false;
+    };
+    return walk(row);
 }
 // ── plans ────────────────────────────────────────────────────────────────────────────────────
 /** The plan for `h`'s rule `key` (a template rule's index, or a class rule's attribute), or null
@@ -252,7 +323,10 @@ function templateIn(row, t) {
 export function planFor(h, key) {
     if (OWN_ROW[ROW_OF[h]] === true)
         return null;
-    const p = homeOf(LIST_OF[ROW_OF[h]], tmplOf[h]).plans.get(key);
+    const home = HOME_OF[h];
+    if (home === undefined)
+        return null;
+    const p = home.plans.get(key);
     // (a leader gone before its hand-on — handed on at the settle's close, leaderGone; an exit motion's
     // held row goes when the motion rests, outside any settle — leaves nothing to follow: this instance
     // leads afresh)
@@ -273,7 +347,9 @@ export function planFor(h, key) {
 export function lead(h, key, rule, attr, bindOwn) {
     if (OWN_ROW[ROW_OF[h]] === true)
         return;
-    const home = homeOf(LIST_OF[ROW_OF[h]], tmplOf[h]);
+    const home = HOME_OF[h];
+    if (home === undefined)
+        return;
     const p = { state: "pending", rule, leader: h, attr, own: new Set(), bindOwn, home, key };
     home.plans.set(key, p);
     PLAN_OF_RULE[rule] = p;
@@ -433,29 +509,30 @@ export function scriptWrote(h, attr) {
     ROW_CHANGED?.(row);
     // (a plan's LEADER written there — a State over it, a script — no longer holds its rule's value:
     // the rows that copy it bind their own)
-    const led = homeOf(LIST_OF[row], tmplOf[h]).plans;
-    for (const p of led.values()) {
-        if (p.leader !== h || p.attr !== attr)
-            continue;
-        if (p.state === "shared")
-            fault(p);
-        else if (p.state === "pending") {
-            p.state = "own";
-            PLAN_OF_RULE[p.rule] = undefined;
+    const led = HOME_OF[h]?.plans;
+    if (led !== undefined)
+        for (const p of led.values()) {
+            if (p.leader !== h || p.attr !== attr)
+                continue;
+            if (p.state === "shared")
+                fault(p);
+            else if (p.state === "pending") {
+                p.state = "own";
+                PLAN_OF_RULE[p.rule] = undefined;
+            }
         }
-    }
     if (OWN_ROW[row] === true)
         return;
-    const list = LIST_OF[row];
     const each = (x) => {
         if (ROW_OF[x] !== row)
             return;
-        const home = homeOf(list, tmplOf[x]);
-        for (const p of home.plans.values())
-            if (p.state === "shared" && follows(p, x)) {
-                p.own.add(x);
-                p.bindOwn(x);
-            }
+        const home = HOME_OF[x];
+        if (home !== undefined)
+            for (const p of home.plans.values())
+                if (p.state === "shared" && follows(p, x)) {
+                    p.own.add(x);
+                    p.bindOwn(x);
+                }
         for (const k of kids[x])
             if (k >= 0)
                 each(k);
@@ -466,11 +543,11 @@ export function scriptWrote(h, attr) {
     OWN_ROW[row] = true;
 }
 // ── what others share by a row ───────────────────────────────────────────────────────────────
-/** The template's entry in the list `h` is a row's view of (what a row's views share by), or null:
+/** The slot's entry in the list `h` is a row's view of (what a row's views share by), or null:
  *  `h` is in no row. */
 export function rowHomeOf(h) {
     const row = ROW_OF[h];
-    return row === undefined || row < 0 ? null : homeOf(LIST_OF[row], tmplOf[h]);
+    return row === undefined || row < 0 ? null : (HOME_OF[h] ?? null);
 }
 /** The row `h` is in (-1: none). */
 export const rowOf = (h) => ROW_OF[h] ?? -1;
@@ -494,31 +571,29 @@ export function wroteByScript(h, attr) { return SCRIPT_WROTE[h]?.has(attr) === t
 export function wroteOwn(h, attr) {
     if (!inARow(h))
         return;
-    const home = PLANS.get(LIST_OF[ROW_OF[h]])?.get(tmplOf[h]);
+    const home = HOME_OF[h];
     if (home === undefined)
         return;
     for (const p of home.plans.values())
         if (p.attr === attr && p.leader !== h)
             p.own.add(h);
 }
-/** `h` is going (its discard): out of its template's instances and every plan's exceptions; a list
+/** `h` is going (its discard): out of its slot's instances and every plan's exceptions; a list
  *  going takes its plans. */
 onForget((h) => {
-    const row = ROW_OF[h];
-    if (row !== undefined && row >= 0) {
-        const home = PLANS.get(LIST_OF[row])?.get(tmplOf[h]);
-        if (home !== undefined) {
-            const inst = home.instances, i = INST_AT[h];
-            if (i !== undefined && inst[i] === h) {
-                const last = inst[inst.length - 1];
-                inst[i] = last;
-                INST_AT[last] = i;
-                inst.pop();
-            }
-            for (const p of home.plans.values())
-                p.own.delete(h);
+    const home = HOME_OF[h];
+    if (home !== undefined) {
+        const inst = home.instances, i = INST_AT[h];
+        if (i !== undefined && inst[i] === h) {
+            const last = inst[inst.length - 1];
+            inst[i] = last;
+            INST_AT[last] = i;
+            inst.pop();
         }
+        for (const p of home.plans.values())
+            p.own.delete(h);
     }
+    HOME_OF[h] = undefined;
     ROW_OF[h] = -1;
     SCRIPT_WROTE[h] = undefined;
     OWN_ROW[h] = undefined;

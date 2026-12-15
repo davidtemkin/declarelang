@@ -404,12 +404,13 @@ const CLOSURE = /=>|\bfunction\b/;
 function usesOf(fn) {
     let u = USES.get(fn);
     if (u === undefined) {
-        const src = Function.prototype.toString.call(fn);
+        const inner = fn.$inner ?? fn; // (a body that names Keyboard is wrapped: askingKeys)
+        const src = Function.prototype.toString.call(inner);
         const open = src.indexOf("("), close = src.indexOf(")", open);
         const params = src.slice(open + 1, close).split(",").map((p) => p.trim());
         const body = src.slice(close + 1);
         const names = (p) => p !== undefined && p !== "" && new RegExp(`(^|[^\\w$.]|\\.\\.\\.)${p.replace(/\$/g, "\\$")}(?![\\w$])`).test(body);
-        const keepsThis = fn.$thisSafe !== true && (ESCAPES.test(body) || (CLOSURE.test(body) && /\bthis\b/.test(body)));
+        const keepsThis = inner.$thisSafe !== true && (ESCAPES.test(body) || (CLOSURE.test(body) && /\bthis\b/.test(body)));
         u = { parent: names(params[0]), classroot: names(params[1]), keepsThis };
         USES.set(fn, u);
     }
@@ -443,6 +444,12 @@ function callOn(self, m, args) {
  *  size from its children) gives way for good, as main's direct write displaces it. */
 function programWrites(h, name) {
     scriptWrote(h, name);
+    assigned(h, name);
+}
+/** `h.name` is assigned (a handler's write, a Spring's step): a rule that only fills in for it
+ *  (yielding — a declared default, a measure, a size from its children) gives way for good, as
+ *  declare.md §5 says of a declared default: the assignment lands, and the formula is gone. */
+export function assigned(h, name) {
     const own = ruleComputing(h, name);
     if (own >= 0 && ruleYields(own) && !slotTaken(h, name))
         retireRule(own);

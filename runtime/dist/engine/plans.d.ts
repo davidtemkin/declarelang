@@ -1,4 +1,5 @@
 import { type Handle } from "./store.js";
+import type { Template } from "./template.js";
 export interface Plan {
     /** "pending": the leader has run, nobody has asked yet; "shared"; "own": each instance its own. */
     state: "pending" | "shared" | "own";
@@ -19,6 +20,8 @@ export interface Plan {
 interface TemplatePlans {
     instances: Handle[];
     plans: Map<string, Plan>;
+    children: Map<Template, TemplatePlans>;
+    id: number;
 }
 declare let ownerOfBlockCell: (cell: number) => Handle;
 declare let attrCell: (h: Handle, attr: string) => number;
@@ -28,10 +31,12 @@ export declare function providePlanAccess(owner: typeof ownerOfBlockCell, cell: 
 /** Build one row of `list`: every handle made inside `make` is marked as in that row. */
 export declare function asRow<T>(list: Handle, make: () => T): T;
 /** A handle was made (build.ts make): marked as in the row being built, if one is, and counted
- *  among its template's instances in that list. */
+ *  among its slot's instances in that list. */
 export declare function noteMade(h: Handle): void;
 /** Is `h` in a row of some list? */
 export declare function inARow(h: Handle): boolean;
+/** The rule `h` takes `attr` from, shared by its list's rows (a shared plan it follows), or -1. */
+export declare function sharedRuleOf(h: Handle, attr: string): number;
 /** `h`'s `attr` was written (values.ts: a write, or a rule's landing): in a row, each shared plan whose
  *  rule read it there leaves that row — its instance in the row runs the rule itself. A WRITE in the
  *  LEADER's row (`written`: a script, an animator — not a rule landing, which is every row's answer)
@@ -56,7 +61,7 @@ export declare const scriptHasWritten: (h: Handle, attr: string) => boolean;
 export declare function armRow(row: Handle): void;
 export declare const rowTouched: (row: Handle) => boolean;
 export declare function scriptWrote(h: Handle, attr: string): void;
-/** The template's entry in the list `h` is a row's view of (what a row's views share by), or null:
+/** The slot's entry in the list `h` is a row's view of (what a row's views share by), or null:
  *  `h` is in no row. */
 export declare function rowHomeOf(h: Handle): object | null;
 /** The row `h` is in (-1: none). */

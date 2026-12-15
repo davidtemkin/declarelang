@@ -24,6 +24,20 @@ export declare function attrOfCell(h: Handle, c: number): string | undefined;
 export declare function cellOf(h: Handle, name: string): number;
 /** The template and attribute `cell` stands for, if it is a template's cell. */
 export declare const constCellOf: (cell: number) => [Template, string] | undefined;
+/** Not worked out for the read: the stored value is the answer. */
+export declare const NOT_PULLED: unique symbol;
+/** How deep in working out values for a read (a formula that reads another's): a write meanwhile is
+ *  a formula writing, refused (`write`). */
+export declare const PULL: {
+    depth: number;
+};
+type PullHook = (h: Handle, name: string, computed: boolean) => unknown;
+export declare function providePull(f: PullHook): void;
+/** Building a subtree (build.ts: making it, binding and first running its rules — not its `onInit`):
+ *  the runtime's reads then are its own, of what it is making, and read as stored. */
+export declare const BUILDING: {
+    depth: number;
+};
 /** `h`'s value of `name`, without subscribing. */
 /** A reader for `name` on `t`'s instances when the table holds it — a slot of its block, or of a
  *  view's extension — made once per template: `read(h, name)` with the slot already found (an

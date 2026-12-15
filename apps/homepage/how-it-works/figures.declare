@@ -8,7 +8,7 @@ script {
             "calDom": {
                 "app": 12.8,
                 "lib": 12.6,
-                "core": 51.6,
+                "core": 53.2,
                 "view": 7.6,
                 "backend": 18.7,
                 "input": 27.5,
@@ -16,7 +16,7 @@ script {
                 "anim": 6,
                 "text": 6.9,
                 "boot": 5.5,
-                "layout": 5,
+                "layout": 5.1,
                 "themes": 0.1,
                 "a11y": 5,
                 "ker": 14
@@ -24,7 +24,7 @@ script {
             "calCanvas": {
                 "app": 12.8,
                 "lib": 12.6,
-                "core": 50.9,
+                "core": 52.5,
                 "view": 7.5,
                 "backend": 39.4,
                 "input": 31,
@@ -32,7 +32,7 @@ script {
                 "anim": 5.9,
                 "text": 6.8,
                 "boot": 5.5,
-                "layout": 4.9,
+                "layout": 5,
                 "themes": 0.1,
                 "a11y": 4.9,
                 "ker": 13.9
@@ -40,7 +40,7 @@ script {
             "calMac": {
                 "app": 12.8,
                 "lib": 12.6,
-                "core": 51.6,
+                "core": 53.2,
                 "view": 7.6,
                 "backend": 8.8,
                 "input": 27.5,
@@ -48,22 +48,22 @@ script {
                 "anim": 6,
                 "text": 6.9,
                 "boot": 5.5,
-                "layout": 5,
+                "layout": 5.1,
                 "themes": 0.1,
                 "a11y": 1.4,
                 "ker": 0
             },
             "totals": {
-                "calDom": 191.1,
-                "calCanvas": 215.9,
-                "calMac": 163.6
+                "calDom": 192.8,
+                "calCanvas": 217.6,
+                "calMac": 165.3
             }
         },
-        "runtimeKB": 151.8,
+        "runtimeKB": 153.4,
         "kernelKB": 14,
         "kernelWasmRawKB": 27,
         "kernelLoaderKB": 2.9,
-        "layoutKB": 5,
+        "layoutKB": 5.1,
         "canvasCarriesDomBackendKB": 10.7,
         "kernelLines": "1,500",
         "surfaceMethods": 73

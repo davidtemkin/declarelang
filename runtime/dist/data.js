@@ -1121,13 +1121,16 @@ export class DataSource extends Dataset {
     autoCalling = false;
     /** The request itself. */
     async $request() {
-        // Settle FIRST (P1-2, field report 2026-08-05, three independent runs):
-        // constraint settle is a microtask, and a handler that writes a slot this
-        // source's `url`/`body` derives from and then calls fetch() in the same
-        // breath would otherwise read the OLD address — the wrong resource loads,
-        // silently. One synchronous settle makes "set, then fetch" mean what it
-        // says; idempotent when nothing is pending.
-        settle();
+        // THE REQUEST AS THE PROGRAM'S VALUES STAND (declare.md §5; field report
+        // 2026-08-05, three runs): a handler that writes what this source's `url` or
+        // `body` derives from, then calls fetch(), sends the new request, not the old
+        // one — its address and body are worked out from the values as they stand.
+        // (A store with no instance to ask settles instead.)
+        const host = this.$host;
+        if (host?.prepareRequest !== undefined)
+            host.prepareRequest();
+        else
+            settle();
         // …and only then take this request's number: the settle can start a request of
         // its own (autoFetch, on the address the write changed), and the one taken
         // before it would make THAT the newest, which this one then aborts — both lost,

@@ -30,6 +30,9 @@ export interface StoreHost {
     root(): object;
     /** Itself, as the program sees it (the tools name what its writes changed by it). */
     node?(): object;
+    /** Its address and body as a handler's writes make them, before a request is built from them
+     *  (declare.md §5: the program's values are current while a handler runs). */
+    prepareRequest?(): void;
 }
 /** A Dataset holds embedded JSON (language §9: `events: Dataset { … }` — the
  *  `{ }` carries its JSON meaning there) and is the data half every source

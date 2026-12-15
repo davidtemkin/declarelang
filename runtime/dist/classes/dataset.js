@@ -18,7 +18,7 @@ import { validateDoc } from "../data-schema.js";
 import { tmplOf, rootOf, onForget, provideHeldCells } from "../engine/store.js";
 import { objectOf, callHandlerRaw } from "../engine/objects.js";
 import { authoredName } from "../engine/facts.js";
-import { runDue } from "../engine/rules.js";
+import { runDue, pullHeldNow } from "../engine/rules.js";
 import { Node } from "./node.js";
 import { untracked } from "../reactive.js";
 const STORE = [];
@@ -43,6 +43,7 @@ function hostOf(h) {
         fetch: () => objectOf(h).fetch(),
         root: () => objectOf(rootOf(h)),
         node: () => objectOf(h),
+        prepareRequest: () => pullHeldNow(h),
     };
 }
 /** An attribute the store holds (read tracked through the store's own slot). */
