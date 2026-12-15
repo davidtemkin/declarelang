@@ -23,6 +23,10 @@
 // and land short), and a record whose row the window kept while the list
 // scrolled far from it (it used to ask that row to reveal itself, which a row
 // held off screen does not).
+//
+// The last case is the window's first fill: a list of tall rows arriving
+// builds about the rows it shows, not the screens of rows its first guess at
+// a row's height (24 px) put in view.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -173,6 +177,39 @@ await test("showRow on a virtualized table brings back a record whose row the wi
   await drive.call("app.list", "showRow", 5); await drive.settleMotion();
   const first = await drive.read("app.list.firstVisibleRow"), last = await drive.read("app.list.lastVisibleRow");
   if (!(first <= 5 && 5 <= last)) throw new Error("showRow(5) shows rows " + first + "–" + last);
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
+await test("a virtualized list of tall rows builds on arrival about the rows it shows, not screens of rows guessed short", () => {
+  // (160 rows of 20 to 60 chips, 7 in view: the window used to build 44 on arrival from its 24 px
+  // guess and let most go a pass later; its first fill now grows from what it measured, 15)
+  const out = verify("first-fill", `schema W [ id: number, w: string ]
+schema T [ i: number, wl[]: W ]
+class Chip extends Control [ height = 22, padding = [0, 1, 0, 1], TextLabel [ fontSize = 14, text = :w ] ]
+class Row extends TableRow [ width = 100%, padding = [0, 0, 16, 0],
+    onInit() { app.built = app.built + 1 },
+    layout: SimpleLayout [ axis = x, spacing = 16, align = start ],
+    Text [ width = 70, text = { "" + (:i ?? -1) } ],
+    flow: View [ flexes = true, layout: WrappingLayout [ spacing = 4, rowSpacing = 4 ],
+        Chip [ datapath = :wl[] ] ] ]
+App [ width = 1000, height = 600,
+    built: number = 0,
+    d: Dataset [ schema = [ turns[]: T ], contents = { app.make() } ],
+    make() -> object {
+        const turns = []
+        let id = 1
+        for (let i = 0; i < 160; i++) { const wl = []; const n = 20 + (i * 37) % 41; for (let k = 0; k < n; k++) wl.push({ id: id++, w: "word" + k }); turns.push({ i: i, wl: wl }) }
+        return { turns: turns }
+        },
+    list: Table [ width = 100%, flexes = true, selects = "none", accessibilityLabel = "Turns", datapath = { app.d.value },
+        Row [ datapath = :turns[], identityKey = :i, virtualize = true ] ],
+    layout: SimpleLayout [ axis = y ] ]`, `export default async ({ drive, expect }) => {
+  await drive.settleData(); await drive.settleMotion();
+  const built = await drive.read("app.built"), first = await drive.read("app.list.firstVisibleRow"), last = await drive.read("app.list.lastVisibleRow");
+  const shown = last - first + 1;
+  if (!(first === 0 && shown > 0)) throw new Error("the list shows rows " + first + "–" + last);
+  if (built > 3 * shown) throw new Error(built + " rows built on arrival for " + shown + " in view");
 };`);
   assert.match(out, /R5 ✓/, out);
 });
