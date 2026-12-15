@@ -27,6 +27,10 @@
 // The last case is the window's first fill: a list of tall rows arriving
 // builds about the rows it shows, not the screens of rows its first guess at
 // a row's height (24 px) put in view.
+//
+// And a far showRow's rows lay their chips out: a layout's give-back (what
+// it placed and no longer places goes back to the child's own value) used to
+// reach a chip in another row that was given a discarded chip's handle.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -210,6 +214,55 @@ App [ width = 1000, height = 600,
   const shown = last - first + 1;
   if (!(first === 0 && shown > 0)) throw new Error("the list shows rows " + first + "–" + last);
   if (built > 3 * shown) throw new Error(built + " rows built on arrival for " + shown + " in view");
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
+await test("rows landed by a far showRow lay their chips out: no two chips of a row share a place", () => {
+  // (a chip taken down hands its handle to a chip built in another row; the place its old row's
+  // layout gave it used to be given back to the new chip, at the row's origin)
+  const out = verify("stale-flow", `schema W [ id: number, w: string ]
+schema T [ i: number, wl[]: W ]
+schema RowItem [ id: number, w: string ]
+schema RowItems [ items[]: RowItem ]
+class Chip extends Control [ height = 22, padding = [0, 1, 0, 1], TextLabel [ fontSize = 14, text = :w ] ]
+class Row extends TableRow [ width = 100%, padding = [0, 0, 16, 0],
+    words: W[] = { :wl ?? [] },
+    items: Dataset [ schema = RowItems, contents = { app.rowItems(classroot.words) } ],
+    layout: SimpleLayout [ axis = x, spacing = 16, align = start ],
+    Text [ width = 70, text = { "" + (:i ?? -1) } ],
+    flow: View [ flexes = true, datapath = { classroot.items.value }, layout: WrappingLayout [ spacing = 4, rowSpacing = 4 ],
+        Chip [ datapath = :items[] ] ] ]
+App [ width = 1000, height = 600,
+    d: Dataset [ schema = [ turns[]: T ], contents = { app.make() } ],
+    rowItems(wl: any[]) -> object { return { items: wl.map((x) => ({ id: x.id, w: x.w })) } },
+    make() -> object {
+        const turns = []
+        let id = 1
+        for (let i = 0; i < 160; i++) { const wl = []; const n = 1 + (i * 37) % 90; for (let k = 0; k < n; k++) wl.push({ id: id++, w: "word" + k }); turns.push({ i: i, wl: wl }) }
+        return { turns: turns }
+        },
+    list: Table [ width = 100%, flexes = true, selects = "none", accessibilityLabel = "Turns", datapath = { app.d.value },
+        Row [ datapath = :turns[], identityKey = :i, virtualize = true ] ],
+    layout: SimpleLayout [ axis = y ] ]`, `const stacked = (page) => page.evaluate(() => {
+  const bad = [];
+  for (const r of window.__declare.find("app.list").childViews) {
+    if (!r.visible) continue;
+    const kids = r.flow.childViews;
+    const at = new Set(kids.map((c) => Math.round(c.x) + "," + Math.round(c.y)));
+    if (at.size < kids.length) bad.push((r.words[0]?.id ?? "?") + ": " + at.size + " places for " + kids.length + " chips");
+  }
+  return bad;
+});
+export default async ({ drive, page }) => {
+  await drive.settleData();
+  await drive.call("app.list", "showRow", 150); await drive.settleMotion();
+  let bad = await stacked(page);
+  if (bad.length > 0) throw new Error("after showRow(150), chips share places in rows " + bad.join("; "));
+  for (let i = 0; i < 40 && (await drive.read("app.list.firstVisibleRow")) > 0; i++) await drive.wheel("app.list", -1600);
+  await drive.call("app.list", "showRow", 140); await drive.settleMotion();
+  bad = await stacked(page);
+  if (bad.length > 0) throw new Error("after wheeling back and showRow(140), chips share places in rows " + bad.join("; "));
 };`);
   assert.match(out, /R5 ✓/, out);
 });
