@@ -333,8 +333,10 @@ function fullSurface(t) {
  *
  *  A HIDDEN SUBTREE WAITS (main's deferred DOM): a view below `h` that is not visible gets no
  *  surface, nor does anything in it, until it is shown (realizeWaiting, from its `visible`) — a
- *  menu, a sheet, a phone's bar on a desktop cost nothing until they open. */
-export function realize(h, host, before = null) {
+ *  menu, a sheet, a phone's bar on a desktop cost nothing until they open. So does `h` itself when
+ *  it is hidden and has a parent (a list's row, a view made by script): only a mask's stencil, which
+ *  is read while hidden, is made hidden (`evenHidden`). */
+export function realize(h, host, before = null, evenHidden = false) {
     // a view arriving under a hidden ancestor that was shown once (a row added to a list in a panel
     // hidden since) waits too: filed under the nearest hidden one, it comes in when that one shows
     if (parentOf[h] >= 0 && RD.has(parentOf[h])) {
@@ -344,6 +346,11 @@ export function realize(h, host, before = null) {
                 DEFERRAL.deferred++;
                 return;
             }
+    }
+    if (!evenHidden && parentOf[h] >= 0 && tmplOf[h].cls.family === "view" && value(h, "visible") === false) {
+        WAITING_DOM[h] = true;
+        DEFERRAL.deferred++;
+        return;
     }
     const show = (x, parent, at) => {
         const t = tmplOf[x];
@@ -441,7 +448,7 @@ export function realizeUnder(h) {
         if (alive(k) && !RD.has(k))
             inPlace(k);
 }
-function inPlace(h) {
+function inPlace(h, evenHidden = false) {
     const p = parentOf[h];
     if (p < 0 || !RD.has(p))
         return;
@@ -450,15 +457,16 @@ function inPlace(h) {
     for (let j = i + 1; j < sibs.length && before === null; j++)
         if (sibs[j] >= 0 && RD.has(sibs[j]))
             before = sibs[j];
-    realize(h, null, before);
+    realize(h, null, before, evenHidden);
     RD.reassertScroll?.(h);
 }
 /** `h` is shown: if its subtree waited for its surfaces, it gets them now, in its place among its
- *  parent's (a parent still waiting itself keeps it waiting with it). */
-export function realizeWaiting(h) {
+ *  parent's (a parent still waiting itself keeps it waiting with it). A mask's stencil is made while
+ *  hidden (`evenHidden`). */
+export function realizeWaiting(h, evenHidden = false) {
     if (WAITING_DOM[h] !== true)
         return;
-    inPlace(h);
+    inPlace(h, evenHidden);
 }
 // ── discarding ───────────────────────────────────────────────────────────────────────────────
 /** Take `h` and its subtree down, deepest first. Its presence ends — `onRetire` down the subtree,

@@ -623,7 +623,7 @@ function putMask(h: Handle): void {
   (MASK_USERS[k] ??= new Set()).add(h);
   markStencil(k);
   if (!shown(k)) {
-    realizeWaiting(k);
+    realizeWaiting(k, true);
     if (!shown(k)) {
       // (a stencil not made yet — its own child, made after this view's first writes: once more at
       // the settle's close, when it waits to be shown and can be made for the mask)

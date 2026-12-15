@@ -236,8 +236,9 @@ export function planFor(h: Handle, key: string): Plan | null {
   // held row goes when the motion rests, outside any settle — leaves nothing to follow: this instance
   // leads afresh)
   // (an instance built while it waits leads afresh, and stays out of the old plan: the hand-on
-  // neither copies into it nor makes it the old plan's leader)
-  if (p !== undefined && p.orphan === true) { p.own.add(h); return null; }
+  // neither copies into it nor makes it the old plan's leader — unless it is going down with its
+  // list, built in the teardown: it follows as it would, and runs nothing on a tree half taken down)
+  if (p !== undefined && p.orphan === true && !going(h)) { p.own.add(h); return null; }
   if (p === undefined || !alive(p.leader)) return null;
   if (p.state === "pending") decide(p);
   return p;

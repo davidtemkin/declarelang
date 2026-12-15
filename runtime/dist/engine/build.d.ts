@@ -21,8 +21,10 @@ export declare function membersOf(h: Handle): readonly Handle[];
  *
  *  A HIDDEN SUBTREE WAITS (main's deferred DOM): a view below `h` that is not visible gets no
  *  surface, nor does anything in it, until it is shown (realizeWaiting, from its `visible`) — a
- *  menu, a sheet, a phone's bar on a desktop cost nothing until they open. */
-export declare function realize(h: Handle, host: HTMLElement | null, before?: Handle | null): void;
+ *  menu, a sheet, a phone's bar on a desktop cost nothing until they open. So does `h` itself when
+ *  it is hidden and has a parent (a list's row, a view made by script): only a mask's stencil, which
+ *  is read while hidden, is made hidden (`evenHidden`). */
+export declare function realize(h: Handle, host: HTMLElement | null, before?: Handle | null, evenHidden?: boolean): void;
 /** The deferral's counts (engine/deferral.ts reads them, for tests and tools): views whose surface
  *  waited, and views given one under a hidden ancestor (a stencil the renderer reads). */
 export declare const DEFERRAL: {
@@ -34,8 +36,9 @@ export declare const DEFERRAL: {
  *  their places (one under another ancestor still hidden is filed under that one instead). */
 export declare function realizeUnder(h: Handle): void;
 /** `h` is shown: if its subtree waited for its surfaces, it gets them now, in its place among its
- *  parent's (a parent still waiting itself keeps it waiting with it). */
-export declare function realizeWaiting(h: Handle): void;
+ *  parent's (a parent still waiting itself keeps it waiting with it). A mask's stencil is made while
+ *  hidden (`evenHidden`). */
+export declare function realizeWaiting(h: Handle, evenHidden?: boolean): void;
 /** Take `h` and its subtree down, deepest first. Its presence ends — `onRetire` down the subtree,
  *  children first, while everything is still alive — unless it is only leaving a virtualized
  *  window (`evicted`: its record is still in the list, and a row will show it again). */
