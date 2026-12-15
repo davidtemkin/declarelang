@@ -115,14 +115,16 @@ conditions a value depends on, and it reads as a decision instead of a puzzle
 
 ## The settle: when writes take effect
 
-A handler's writes do not take effect one at a time. While a handler runs, every read
-sees the world as it was when the handler started, except that an attribute you wrote
-reads back as written. When the handler returns, everything it changed is applied
-together: constraints re-evaluate, views that data added appear and views it removed
-leave, layouts place, sizes update. That single step is called the **settle**. Nothing
-paints in the middle of one, which is why an interface is never half-updated however
-many attributes one handler writes. Animation works the same way: a spring writes its
-attribute once per frame, and each frame's writes get a settle of their own.
+A handler's writes do not reach the screen one at a time. While a handler runs, your
+program's values are current: what you assigned, and every formula computed from it. What
+the platform works out — where a layout puts a view, how big its content makes it, how far
+a pane is scrolled, which views your data has made, what has focus — stays as it was last
+worked out, and a formula that reads one of those uses that answer. When the handler
+returns, the platform catches up with everything at once: views that data added appear and
+views it removed leave, layouts place, sizes update. That single step is called the
+**settle**. Nothing paints in the middle of one, which is why an interface is never
+half-updated however many attributes one handler writes. Animation works the same way: a
+spring moves its attribute once per frame, and each frame gets a settle of its own.
 
 Almost always, the right response to "I need to react to my own change" is not to.
 State what should be true as a constraint, and it is true after this settle and every

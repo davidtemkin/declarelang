@@ -345,6 +345,51 @@ App [ width = 300, height = 200, s: Store { { "n": 0 } }, Text [ datapath = { ap
   app.discard();
 });
 
+await test("a handler's read after its writes: the program's values are current, the platform's as last worked out, and the writes land in one settle", async () => {
+  // declare.md §5. A formula (through another formula, a State the write turns on, a derived dataset)
+  // reads current; a place the column's layout gives reads as last laid out, the same before and
+  // after a formula's read; nothing settles until the handler returns — a formula over both writes
+  // runs once — and a formula that assigns while it is worked out for a read is refused.
+  const app = buildProgram(await compiled(`script {
+  const counter = { n: 0 }
+  function seen(v: number): number { counter.n++; return v }
+  function runs(): number { return counter.n }
+}
+schema Item [ k: number ]
+App [ width = 300, height = 300, a: number = 1, z: number = 0, got: string = "",
+  b: number = { a * 2 }, c: number = { b + 1 }, wide: boolean = { a > 3 },
+  both: number = { seen(a + z) },
+  tag: View [ width = 10, height = 10, big: State [ applied = { app.wide }, width = 77 ] ],
+  items: Dataset [ schema = [ rows[]: Item ], contents = { ({ rows: [...Array(app.a).keys()].map((i) => ({ k: i })) }) } ],
+  col: View [ layout: SimpleLayout [ axis = y ],
+    first: View [ width = 20, height = { app.a * 10 } ], second: View [ width = 20, height = 10 ] ],
+  sneaky: number = { this.sneak(app.a) },
+  sneak(n: number) -> number { if (n == 6) app.z = 99; return n },
+  runCount() -> number { return runs() },
+  go() {
+    const y0 = app.col.second.y
+    a = 5
+    const y1 = app.col.second.y
+    got = [c, app.col.first.height, app.tag.width, app.items.value.rows.length, y1 === y0, app.col.second.y === y0].join(" ")
+    z = 1
+  },
+  poke() { a = 6; got = "" + sneaky + "/" + z } ]`));
+  settle();
+  const before = app.runCount();
+  app.go();
+  assert.equal(app.got, "11 50 77 5 true true", "formulas, a State, a derived dataset current; the layout's place as last laid out");
+  settle();
+  assert.equal(app.runCount(), before + 1, "a formula over both writes runs once: the handler was not split");
+  assert.equal(app.col.second.y, 50, "and once the writes land, the layout has placed it");
+  const err = console.error; let said = "";
+  console.error = (m) => { said += String(m); };
+  try { app.poke(); } finally { console.error = err; }
+  settle();
+  assert.match(said, /assigns nothing/, "a formula that assigns while worked out for a read is refused, and said");
+  assert.equal(app.got, "6/1", "the formula's value is worked out; its assignment is not made");
+  app.discard();
+});
+
 await test("every pointer event carries both frames — local x/y through the view's transform, rootX/rootY, and deltaX/deltaY since the press", async () => {
   const app = buildProgram(await compiled(`App [ width = 400, height = 300,
     got: object = null,

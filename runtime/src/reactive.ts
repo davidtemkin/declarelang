@@ -69,6 +69,7 @@ let ringCap = 0;
  *  kernel drains the ring before it runs anything; outside a settle we arm
  *  the microtask ourselves, exactly as a kernel write would have. */
 export function touchCell(cell: number): void {
+  writeGen++;
   if (traceHook !== null) traceHook.touched(cell, inSettle);
   profileWrites++;
   // NOBODY LISTENS, nothing to wake: outside a settle, a write to a cell no
@@ -210,6 +211,7 @@ export function setProfileHook(h: ProfileHook | null): void { profileHook = h; }
  *  that produced something new from one that produced what was there. */
 let profileWrites = 0;
 export function noteWrite(self: object, name: string, from: unknown, to: unknown): void {
+  writeGen++;
   if (traceHook !== null) traceHook.wrote(self, name, from, to, inSettle);
   profileWrites++;
 }
@@ -387,7 +389,7 @@ const HOST: KernelHost = {
     // just come into existence holds its text when a step focuses it and
     // selects all of it (Ledger run 5: the selection was taken of the empty
     // field, and the person's typing landed after the old text).
-    if (after.length === 0 || holdAfter) return false;
+    if (after.length === 0) return false;
     if (ringCount[0] > 0 || K!.pending()) return true;
     stepsRan = true;
     const batch = after.splice(0);
@@ -462,18 +464,11 @@ function rethrow(): void {
 /** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
 export function settlePending(): boolean { return scheduled; }
 
-/** A settle a READ asks for (engine/values.ts: read-your-writes): the values come up to date, but
- *  the steps waiting for the settle (`afterSettle`) keep for the one the writes scheduled — as main
- *  brings a value up to date when it is read and runs nothing else. A handler's read must not run,
- *  in the middle of a focus moving, a step its blur left for after the move. */
-let holdAfter = false;
-export function settleForRead(): void {
-  if (holdAfter) { settle(); return; }
-  holdAfter = true;
-  try { settle(); }
-  finally { holdAfter = false; }
-  if (after.length > 0) schedule();
-}
+/** WRITES SO FAR: a count every write moves on (a cell's, a side value's). A value worked out for a
+ *  handler's read (rules.ts pull) holds until the next write. */
+let writeGen = 0;
+export const writesSoFar = (): number => writeGen;
+export function bumpWrites(): void { writeGen++; }
 
 function schedule(): void {
   // the profiler names what wrote, though a settle is already on its way (profile.ts armed)

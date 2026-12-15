@@ -128,6 +128,15 @@ function homeOf(list: Handle, t: Template): TemplatePlans {
   return home;
 }
 
+/** The rule `h` takes `attr` from, shared by its list's rows (a shared plan it follows), or -1. */
+export function sharedRuleOf(h: Handle, attr: string): number {
+  if (!inARow(h) || OWN_ROW[ROW_OF[h]] === true) return -1;
+  const home = PLANS.get(LIST_OF[ROW_OF[h]])?.get(tmplOf[h]!);
+  if (home === undefined) return -1;
+  for (const p of home.plans.values()) if (p.attr === attr && p.state === "shared" && p.orphan !== true && alive(p.leader) && !p.own.has(h)) return p.rule;
+  return -1;
+}
+
 /** Does `cell` vary from row to row, for the row `row`? A cell outside the row does not (every row
  *  reads the same one; a template's constant is read through the template's cell). A cell of the
  *  row does, unless a rule its rows share computes it: whatever else gives it its value — the row's

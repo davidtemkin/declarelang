@@ -34,8 +34,8 @@ App [ width = 360, height = 300, fill = white,
   a write too (`method = "POST"`, a `body`, `.fetch()` from the handler).
 - Screens derive from the source's state: `loaded` is about the value (true through a
   refresh), `loading` and `failed` about the request. No flags to set.
-- `fetch()` settles first, so a handler can aim the request (`app.target = :id`) and send
-  it in one go. `onLoad()` is what follows the reply; `fetch()` never throws.
+- `fetch()` builds the request from current values, so a handler can aim the request
+  (`app.target = :id`) and send it in one go. `onLoad()` is what follows the reply; `fetch()` never throws.
 - Where edits go depends on whether the source fetches again. If it refreshes (a timer,
   a `url` that changes, `auto`), each fetch replaces its value: edit a working copy,
   filled in `onLoad`. If it loads once and the app keeps it current (a `Socket` feeding

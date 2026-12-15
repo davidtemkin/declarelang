@@ -681,8 +681,18 @@ shared). Findings, in the order they will be fixed:
    measure what the move gains (calendar, tracker, jfb, stack-pass against place()), and the
    library's place() body — planned to go when the move was made — is still there.
 2. READ-YOUR-WRITES emulated by a whole settle on read (values.ts settleForRead), then patched twice
-   (after-steps held: holdAfter; puts excluded: PUTTING). Main pulls only the rule that computes
-   the cell being read (the kernel's pull). FIX: pull, not settle; both flags go.
+   (after-steps held: holdAfter; puts excluded: PUTTING). DONE 2026-12-15, with the rule DT
+   approved (declare.md §5): while a handler runs, the program's values are current and the
+   platform's are as last worked out. rules.ts `pull`: a read made while a handler's writes wait
+   works out a program formula that is BEHIND (the kernel's queued mark, carried through the
+   rules between by their deps) — a `{ }` body, a declared default, a `:field`, a percentage, an
+   alignment, a State's override chosen by its `applied` as it stands, a row's shared rule run
+   for the row — landing nothing; a derived dataset behind is landed first (its merge keeps record
+   identity), and `fetch()` lands its source's address and body the same way. The platform's —
+   a slot a layout or Spring took, a class's own rule (a measure), the runtime's rules, a place a
+   layout writes — reads as stored. A formula assigning while worked out is refused. A development
+   build names a platform read the settle then moved. settleForRead and holdAfter are gone;
+   PUTTING still keeps a write's host side reading stored values.
 3. ONE RULE WRITTEN MANY TIMES: a handler fired by name (22 lookups; four local `fire`s), say-once
    (8 modules), settle-if-idle (9), a numeric read with a default (70). FIX: one helper each.
 4. CLASS NAMES IN THE ENGINE (it should know no class): build.ts's list of classes that always get

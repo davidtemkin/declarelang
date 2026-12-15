@@ -412,6 +412,13 @@ function callOn(self: Obj, m: MethodSpec, args: readonly unknown[]): unknown {
  *  size from its children) gives way for good, as main's direct write displaces it. */
 function programWrites(h: Handle, name: string): void {
   scriptWrote(h, name);
+  assigned(h, name);
+}
+
+/** `h.name` is assigned (a handler's write, a Spring's step): a rule that only fills in for it
+ *  (yielding — a declared default, a measure, a size from its children) gives way for good, as
+ *  declare.md §5 says of a declared default: the assignment lands, and the formula is gone. */
+export function assigned(h: Handle, name: string): void {
   const own = ruleComputing(h, name);
   if (own >= 0 && ruleYields(own) && !slotTaken(h, name)) retireRule(own);
   if ((name === "width" || name === "height") && !slotTaken(h, name)) dropAxis(h, name);

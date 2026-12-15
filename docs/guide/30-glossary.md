@@ -27,10 +27,11 @@ name the same thing, the one here is the one the platform means.
   (`width = { … }`), which refuses a direct write. → [Constraints](declare-docs:guide:constraints)
 - **fact** — a value the runtime writes and a program only reads: [`hovered`](declare-docs:View.hovered), [`scrollY`](declare-docs:View.scrollY),
   [`contentWidth`](declare-docs:View.contentWidth), `loaded`, `arrived`. Assigning one is a compile error.
-- **settle** — how Declare answers a change. A handler's writes are applied together when it
-  returns: constraints re-evaluate, views appear and leave, layouts place, sizes update, as one
-  step run to completion. It runs in rounds — what an `afterSettle` step or an `onChange`
-  assigns is settled in the next — and nothing paints until the last. → [Constraints](declare-docs:guide:constraints)
+- **settle** — how the platform catches up with a change. While a handler runs, the program's
+  own values are current; when it returns, the platform's part — views made from data, layout,
+  sizes — is done at once, as one step run to completion. It runs in rounds — what an
+  `afterSettle` step or an `onChange` assigns is settled in the next — and nothing paints until
+  the last. → [Constraints](declare-docs:guide:constraints)
 - **provided value** — a value an ancestor makes available to its subtree, read with
   `provided("name")`. The text face and `theme` work this way, and so can your own
   declared attributes. → [Paint and themes](declare-docs:guide:paint-and-themes)

@@ -332,9 +332,10 @@ Text [ visible = { app.create.failed }, text = { "Not saved: " + (app.create.fai
 
 Four facts make this work without choreography:
 
-- **`fetch()` settles first.** A handler that changes what the request is built from and
-  then calls `fetch()` sends the new request, never the old one. That is how an update or
-  a delete addresses one record (below).
+- **`fetch()` sends what the source says now.** A handler that changes what the request is
+  built from and then calls `fetch()` sends the new request, never the old one: a request's
+  address and body are your program's values, current when they're read. That is how an
+  update or a delete addresses one record (below).
 - **`onLoad()` is what follows the reply.** It runs once the response has landed in the
   source's `value`. Refetch the list there, as above, or merge the reply into your own
   data. A `body` that is an object is sent as JSON.
@@ -375,7 +376,7 @@ remove: DataSource [ url = { "/api/tasks/" + app.target }, method = "DELETE",
 ```
 
 A row aims and sends in one handler — `onClick() { app.target = :id; app.remove.fetch() }`
-— and because `fetch()` settles first, the request carries this row's id.
+— and because the request is built from current values, it carries this row's id.
 
 **Bytes.** `format = "bytes"` reads a reply as raw bytes, a `Uint8Array` in `value` — a
 level file, a recording's samples, anything the program reads itself. (Pictures, sounds and

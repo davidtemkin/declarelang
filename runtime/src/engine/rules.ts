@@ -20,19 +20,20 @@
 //   FIRST_RULE[h], NEXT_RULE[id]  every rule an instance has (a list through the rule ids), for its discard
 
 import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
+import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds } from "./holds.js";
-import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell } from "../reactive.js";
+import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, type Handle } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import type { OverrideSpec, RuleSpec, Template } from "./template.js";
-import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, providePlanAccess, rowWrote } from "./plans.js";
+import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, providePlanAccess, rowWrote, wroteByScript, sharedRuleOf } from "./plans.js";
 import { contentBox, footprintOf } from "../classes/view.js";
-import { slotTaker } from "./place-pass.js";
+import { slotTaker, slotTaken } from "./place-pass.js";
 import { METHOD_DEPTH, outsideMethods } from "./data.js";
 
 const RULE_H: Handle[] = [];
@@ -55,6 +56,8 @@ function specRule(h: Handle, spec: RuleSpec): number {
   if (fromParent && cell >= 0 && kernel().owner(cell) === -1) kernel().own(cell, id);
   RULE_H[id] = h; RULE_SPEC[id] = spec; YIELDS[id] = yielding;
   owns(h, id);
+  // (one its store holds — a dataset's `contents`: a read after a write lands it first, pull)
+  if (tmplOf[h]!.cls.attrs[spec.attr]?.set !== undefined) HELD_RULES.add(id);
   return id;
 }
 
@@ -143,7 +146,7 @@ export function addClassRule(h: Handle, attr: string, compute: (h: Handle) => un
   ca.add(attr);
   const make = (x: Handle): number => {
     const id = addEngineRule(cellOf(x, attr), yielding);
-    RULE_H[id] = x; COMPUTED[id] = compute; COMPUTED_ATTR[id] = attr; YIELDS[id] = yielding;
+    RULE_H[id] = x; COMPUTED[id] = compute; COMPUTED_ATTR[id] = attr; YIELDS[id] = yielding; OVERRIDE_BODY[id] = undefined;
     owns(x, id);
     runEngineRule(id);
     return id;
@@ -168,6 +171,9 @@ export function rulePercent(id: number): boolean {
   return spec != null && (spec.kind === "percent" || spec.kind === "align" || (spec.kind === "body" && spec.fromParent === true));
 }
 const COMPUTED_ATTR: string[] = [];
+/** A COMPUTED rule that is a State's override body: a formula of the program's (a class's own rule —
+ *  a Text's measure — is the platform's: pull, below). */
+const OVERRIDE_BODY: (true | undefined)[] = [];
 
 // ── one rule at a time (a State's overrides) ─────────────────────────────────────────────────
 
@@ -177,7 +183,7 @@ export function bindOverride(h: Handle, o: OverrideSpec, scope: Handle): number 
   let id: number;
   if (o.kind === "body") {
     id = addEngineRule(cellOf(h, o.attr), false);
-    RULE_H[id] = h; COMPUTED[id] = (x) => callBodyIn(o.fn, x, scope); COMPUTED_ATTR[id] = o.attr;
+    RULE_H[id] = h; COMPUTED[id] = (x) => callBodyIn(o.fn, x, scope); COMPUTED_ATTR[id] = o.attr; OVERRIDE_BODY[id] = true;
   } else if (o.kind === "percent" || o.kind === "align") {
     const spec: RuleSpec = o.kind === "percent"
       ? { kind: "percent", attr: o.attr, percent: o.percent, yielding: false, pos: o.pos }
@@ -207,7 +213,7 @@ export function retireRule(id: number): void {
     if (x !== id) continue;
     if (prev < 0) FIRST_RULE[h] = NEXT_RULE[x]; else NEXT_RULE[prev] = NEXT_RULE[x];
     leaderGone(id); forgetHolds(id); disposeEngineRule(id);
-    RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined;
+    RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined;
     return;
   }
 }
@@ -216,7 +222,7 @@ export function retireRule(id: number): void {
 export function dropRules(h: Handle): void {
   const first = FIRST_RULE[h];
   if (first === undefined || first < 0) return;
-  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; }
+  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined; }
   FIRST_RULE[h] = -1;
 }
 
@@ -522,3 +528,226 @@ export function ruleInfo(id: number): { spec: RuleSpec | null; classRule: string
 /** Rules bound at run time (an evaluator's `attr = { … }`): explain says they will not survive a reload. */
 const LIVE_RULE = new Set<number>();
 export function markLive(id: number): void { LIVE_RULE.add(id); }
+
+// ── a handler's read after its writes ────────────────────────────────────────────────────────
+//
+// declare.md §5: while a handler runs, the program's values are current — what it assigned, and
+// every formula computed from it — and what the platform works out is as it was last worked out.
+// values.ts asks `pull` for a read made while the handler's writes wait for their settle:
+//
+//   THE PROGRAM'S   a formula the program wrote — a `{ }` body, a declared default, a `:field`, a
+//                   percentage or an alignment; a State's override, the State that will apply
+//                   chosen by its `applied` as it stands; a row's formula that its list's rows
+//                   share, run for this row — is worked out now, on the values as they stand (the
+//                   formulas it reads worked out the same way), and nothing lands. Worked out once
+//                   until the next write.
+//   HELD ELSEWHERE  a dataset's `contents`, a source's address: the store takes the value now (a
+//                   dataset keeps its records' identity only through its merge), and is read.
+//   THE PLATFORM'S  a slot a layout or a Spring has taken; a class's own rule (a Text's measure, a
+//                   size from children); the runtime's rules; a place a layout writes: as stored.
+//
+// A formula that assigns while it is worked out is refused (values.ts write).
+
+type Driver = { kind: "spec"; spec: RuleSpec } | { kind: "fn"; f: (h: Handle) => unknown } | { kind: "value"; v: unknown };
+type Overrides = (view: Handle, attr: string, applied: (s: Handle) => boolean) =>
+  { kind: "override"; o: OverrideSpec; scope: Handle } | { kind: "base"; rule: number; value: unknown } | undefined;
+// eslint-disable-next-line no-var
+var OVERRIDES: Overrides | null | undefined;
+/** classes/state.ts: what its States will make of an attribute. */
+export function provideOverrides(f: Overrides): void { OVERRIDES = f; }
+
+const PULLED = new Map<Handle, Map<string, unknown>>();
+let PULLED_AT = -1;
+/** Worked out now (a handle and attribute): a formula reading itself back reads what is stored. */
+const IN_PULL = new Set<string>();
+const PULL_LIMIT = 256;
+
+/** Does a State of `t`'s override `attr`? */
+const OVERRIDABLE = new WeakMap<Template, Set<string>>();
+function overridable(t: Template, attr: string): boolean {
+  let s = OVERRIDABLE.get(t);
+  if (s === undefined) {
+    OVERRIDABLE.set(t, (s = new Set()));
+    for (const m of t.members) for (const o of m.t.overrides) s.add(o.attr);
+  }
+  return s.has(attr);
+}
+
+/** Rule `id` as the program's formula, or null (the platform's). */
+function programDriver(id: number): Driver | null {
+  const spec = RULE_SPEC[id];
+  if (spec !== undefined) return { kind: "spec", spec };
+  const f = COMPUTED[id];
+  return f !== undefined && OVERRIDE_BODY[id] === true ? { kind: "fn", f } : null;
+}
+
+/** BEHIND: would rule `id` compute something new — a write since it ran reached what it read, or
+ *  the rule computing what it read is behind? (A rule that is not behind is read as stored: what it
+ *  last computed, an object default keeping its identity.) The kernel marks a rule queued when a
+ *  write it read reaches it; the walk carries that through the rules between. */
+const BEHIND = new Map<number, boolean>();
+let BEHIND_AT = -1;
+function behind(id: number, depth = 0): boolean {
+  if (BEHIND_AT !== writesSoFar()) { BEHIND.clear(); BEHIND_AT = writesSoFar(); kernel().flush(); }
+  const known = BEHIND.get(id);
+  if (known !== undefined) return known;
+  BEHIND.set(id, false);   // (a loop through itself is not behind on its own account)
+  const st = kernel().stateOf(id);
+  let b = (st & (KERNEL_STATE.DEAD | KERNEL_STATE.SUSPENDED)) === 0 && (st & (KERNEL_STATE.QUEUED | KERNEL_STATE.UNLANDED)) !== 0;
+  if (!b && (st & (KERNEL_STATE.DEAD | KERNEL_STATE.SUSPENDED)) === 0) {
+    if (depth > 64) b = true;
+    else for (const cell of kernel().deps(id)) { const w = writerOf(cell); if (w >= 0 && w !== id && behind(w, depth + 1)) { b = true; break; } }
+  }
+  BEHIND.set(id, b);
+  return b;
+}
+
+/** Rules whose value a store holds (a dataset's `contents`). */
+const HELD_RULES = new Set<number>();
+let HELD_LANDED_AT = -1;
+/** The derived datasets behind, landed (each store merging, as at the settle): what reads their
+ *  records is then queued as a write to them queues it, and `behind` finds it. */
+function landHeldBehind(): void {
+  if (HELD_LANDED_AT === writesSoFar()) return;
+  HELD_LANDED_AT = writesSoFar();
+  for (const id of [...HELD_RULES]) {
+    if (RULE_SPEC[id] === undefined) { HELD_RULES.delete(id); continue; }
+    if (behind(id)) freshen(id);
+  }
+  HELD_LANDED_AT = writesSoFar();
+}
+
+/** What will decide `h`'s `attr` once the handler's writes land, if the program decides it and it
+ *  would decide something new (else null: the stored value is the answer). */
+function driverOf(h: Handle, attr: string): Driver | null {
+  if (slotTaken(h, attr)) return null;
+  const st = OVERRIDES?.(h, attr, (s) => value(s, "applied") === true);
+  if (st !== undefined) {
+    if (st.kind === "base") return st.rule >= 0 ? programDriver(st.rule) : { kind: "value", v: st.value };
+    const o = st.o, scope = st.scope;
+    if (o.kind === "value") return { kind: "value", v: o.value };
+    if (o.kind === "body") return { kind: "fn", f: (x) => callBodyIn(o.fn, x, scope) };
+    return { kind: "spec", spec: o.kind === "percent"
+      ? { kind: "percent", attr: o.attr, percent: o.percent, yielding: false, pos: o.pos }
+      : { kind: "align", attr: o.attr, align: o.align, yielding: false, pos: o.pos } };
+  }
+  const id = ruleComputing(h, attr);
+  if (id >= 0) return behind(id) ? programDriver(id) : null;
+  // a row that takes its value from its list's shared rule: the formula, run for this row
+  if (inARow(h) && !wroteByScript(h, attr)) {
+    const shared = sharedRuleOf(h, attr);
+    const spec = shared >= 0 ? RULE_SPEC[shared] : undefined;
+    if (spec !== undefined && behind(shared)) return { kind: "spec", spec };
+  }
+  return null;
+}
+
+/** A value as the read of a stored one gives it (rules.ts land, values.ts value). */
+function asRead(h: Handle, attr: string, v: unknown): unknown {
+  const t = tmplOf[h]!;
+  if (cellOf(h, attr) >= 0) {
+    const i = t.slots.index[attr];
+    const nullable = i !== undefined ? t.slots.nullable[i] : true;
+    const bool = i !== undefined ? t.slots.kinds[i] === "b" : typeof v === "boolean";
+    if (v === null || v === undefined) return nullable ? null : bool ? false : 0;
+    const n = typeof v === "boolean" ? (v ? 1 : 0) : typeof v === "number" ? v : Number(v);
+    const num = Number.isNaN(n) ? 0 : n;
+    return bool ? num !== 0 : num;
+  }
+  const spec = t.cls.attrs[attr];
+  if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(attr))) return toColor(v, () => `${t.cls.name}.${attr}`);
+  return v;
+}
+
+/** Work a driver out for `h`, landing nothing. */
+function workOut(h: Handle, attr: string, d: Driver): unknown {
+  if (d.kind === "value") return d.v;
+  const key = h + ":" + attr;
+  if (IN_PULL.has(key) || PULL.depth >= PULL_LIMIT) return NOT_PULLED;
+  IN_PULL.add(key); PULL.depth++;
+  try { return outsideMethods(() => d.kind === "fn" ? d.f(h) : compute(h, d.spec)); }
+  finally { PULL.depth--; IN_PULL.delete(key); }
+}
+
+/** HELD ELSEWHERE: a value a store holds (a dataset's `contents`, a source's address) is run and
+ *  landed now, through the kernel — the store merging as at the settle, and the rule no longer
+ *  behind — after the program's formulas it reads that are behind, the same way. */
+function freshen(id: number, depth = 0): void {
+  if (depth < 64) for (const cell of kernel().deps(id)) {
+    const w = writerOf(cell);
+    if (w >= 0 && w !== id && programDriver(w) !== null && behind(w)) freshen(w, depth + 1);
+  }
+  // (the store's own landing, while the formulas reading it are worked out: not theirs)
+  const was = PULL.depth;
+  PULL.depth = 0;
+  try { runEngineRule(id); } finally { PULL.depth = was; }
+}
+/** `h`'s held values that are behind, landed. */
+function pullHeld(h: Handle): void {
+  for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) if (HELD_RULES.has(id) && behind(id)) freshen(id);
+}
+/** A request about to be sent (data.ts fetch): its address and body as the handler's writes make them. */
+export function pullHeldNow(h: Handle): void {
+  if (settlePending() && !isSettling() && !isTracking()) pullHeld(h);
+}
+
+function pull(h: Handle, attr: string, computed: boolean): unknown {
+  if (writesSoFar() !== PULLED_AT) { PULLED.clear(); PULLED_AT = writesSoFar(); }
+  const memo = PULLED.get(h);
+  if (memo !== undefined && memo.has(attr)) return memo.get(attr);
+  const t = tmplOf[h]!;
+  // (the datasets first — for a read of a formula, or of a dataset itself)
+  if (HELD_RULES.size > 0 && (computed || t.cls.family === "data")) landHeldBehind();
+  // (a value nothing computes reads as stored — unless a State of its view's may override it)
+  if (!computed && !overridable(t, attr)) { if (typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__) notePlatform(h, attr); return NOT_PULLED; }
+  if (t.cls.attrs[attr]?.set !== undefined) return NOT_PULLED;
+  const d = driverOf(h, attr);
+  if (d === null) { if (typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__) notePlatform(h, attr); return NOT_PULLED; }
+  const v = workOut(h, attr, d);
+  if (v === NOT_PULLED) return v;
+  const out = asRead(h, attr, v);
+  if (writesSoFar() !== PULLED_AT) { PULLED.clear(); PULLED_AT = writesSoFar(); }
+  let m = PULLED.get(h);
+  if (m === undefined) PULLED.set(h, (m = new Map()));
+  m.set(attr, out);
+  return out;
+}
+providePull(pull);
+
+// THE WARNING (a development build): a handler that reads what the platform decides after writing
+// what changes it reads the last answer — as §5 says — and a program that meant the new one finds
+// out here: each such read is kept, and after the settle one that moved is named, once.
+// (the reads are noted only there: each call is gated on the build, so a production build drops it)
+/** What a layout or a view's content decides when its own template neither sets nor computes it. */
+const PLATFORM_NAMES = new Set(["x", "y", "width", "height", "contentWidth", "contentHeight"]);
+const NOTED: { h: Handle; attr: string; v: unknown }[] = [];
+const NOTED_KEYS = new Set<string>();
+const WARNED = new Set<string>();
+function notePlatform(h: Handle, attr: string): void {
+  if (METHOD_DEPTH === 0 || NOTED.length >= 256) return;
+  const t = tmplOf[h]!;
+  if (t.cls.family !== "view") return;
+  // the platform's: a slot taken, a rule not the program's, or a place or size its view leaves to
+  // its layout or its content
+  const id = ruleComputing(h, attr);
+  const platform = slotTaken(h, attr) || (id >= 0 ? programDriver(id) === null : PLATFORM_NAMES.has(attr) && !t.written.has(attr) && !wroteByScript(h, attr));
+  if (!platform) return;
+  const key = h + ":" + attr;
+  if (NOTED_KEYS.has(key)) return;
+  NOTED_KEYS.add(key);
+  if (NOTED.length === 0) afterSettle(checkNoted);
+  NOTED.push({ h, attr, v: value(h, attr, false) });
+}
+function checkNoted(): void {
+  const noted = NOTED.splice(0);
+  NOTED_KEYS.clear();
+  for (const { h, attr, v } of noted) {
+    if (tmplOf[h] === undefined) continue;
+    const now = value(h, attr, false);
+    if (now === v || (typeof now === "number" && typeof v === "number" && Math.abs(now - v) < 0.5)) continue;
+    const k = `${tmplOf[h]!.cls.name}.${attr}`;
+    if (WARNED.has(k)) continue;
+    WARNED.add(k);
+    console.warn(`[Declare] a handler read ${labelOf(h)}.${attr} after its writes and got ${String(v)}, the platform's last answer; once the writes landed it was ${String(now)}. To act on where things ended up, read it in afterSettle (declare.md §5).`);
+  }
+}

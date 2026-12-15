@@ -52,8 +52,7 @@ applied to structure, space, data, style, and time.
    `"#4169E1"` or `0x4169E1`, never bare `#4169E1`. (§2)
 2. **Assignment is the whole update model.** `count = count + 1` sets *and* notifies. There is
    no `setState`, no `setAttribute`, and no way to change a value without the cascade. (§5)
-3. **Dependencies are extracted by the compiler, and what it cannot follow is refused.** This is
-   the sharpest break from every reactive system you know. (§5)
+3. **Dependencies are extracted by the compiler, and what it cannot follow is refused.** (§5)
 4. **Children come from data, not from code.** The `[ ]` tree never generates children from an
    expression, so React's `{items.map(…)}` and `{cond && …}` have no equivalent there: a
    collection comes from *replication* over a datapath, and conditional presence is `visible`.
@@ -233,9 +232,8 @@ App [ width = 400, height = 100, fill = black,
 ```
 
 **`App` is the one root**, one per program; with `width` and `height` unset it fills its host.
-**Any instance may declare its own members** — state, methods, handlers — with no class at all,
-because the compiler synthesizes an anonymous subclass, and the instance remains a subtype of
-its base. Promote a one-off to a named `class` when you instantiate it twice, or when pulling
+**Any instance may declare its own members** — state, methods, handlers — with no class at all:
+the compiler makes it an anonymous subclass of its base. Promote a one-off to a named `class` when you instantiate it twice, or when pulling
 it out keeps its parent readable. The same holds for what has no view: state and logic can live
 on the App, and when a group of it becomes a thing in its own right — the rules of one dataset's
 records, a service, a piece of machinery — it moves into a class of its own that extends `Node`,
@@ -314,8 +312,8 @@ error (below).
 array operations, read through a closure — every read inside all of it is a wired dependency,
 rebased onto what you passed, so `{ this.price(app.cart) }` depends on whatever the `price`
 *method* reads of the cart. The analysis collects *potential* reads, not observed ones:
-`{ a ? b : c }` depends on all three. A `script { }` function is the one opaque call: script is
-outside the reactive system, so `{ fmt(app.total) }` depends on `app.total` — the values you
+`{ a ? b : c }` depends on all three. A `script { }` function is the one opaque call:
+`{ fmt(app.total) }` depends on `app.total` — the values you
 pass — and never on what `fmt` does inside. Pass values, not nodes (a node reference never
 changes, so a node-typed argument is refused); a helper that should be *analyzed* is a method.
 
@@ -326,41 +324,42 @@ contents.
 
 ### The settle
 
-A handler's writes do not take effect one at a time. When it returns, everything it changed
-is applied **together** — constraints re-derive, views appear and retire where data now says
-so, layout places, sizes update — one indivisible step, run to completion, called the
+A handler's writes do not reach the screen one at a time. When it returns, the platform
+catches up with everything it changed **at once** — views appear and retire where data now
+says so, layout places, sizes update — one indivisible step, run to completion, called the
 **settle**. Nothing paints in the middle of one, and no time passes inside one: a fetch or a
 glide cannot be *in* a settle, only cause the next. This is why the world is never
 half-updated, and why history can count "one entry per settle" (§7). Animation is a user of
-it, not an exception: a Spring writes its attribute once per frame, and each frame's writes
-get a settle of their own — motion is many small settles, never one long one.
+it, not an exception: a Spring moves its attribute once per frame, and each frame gets a
+settle of its own — motion is many small settles, never one long one.
 
-Inside a handler, the world you read is the world *before* your writes land: an attribute you
-wrote reads back as written, but nothing derived from it has moved yet. Almost always
-the right response is no response: state what should be true with a constraint, and it is
-true after this settle and every one after it. But some work is irreducibly a *reading* of
-the new geometry — aiming a camera at a view your write just caused to exist, measuring
-where something landed. For that, leave one named step on the far side:
+While a handler runs, your program's values are current: what you assigned, and every formula
+computed from it. What the platform works out — where a layout puts a view, how big its
+content makes it, how far a pane is scrolled, which views your data has made, what has focus
+— stays as it was last worked out, and a formula that reads one of those uses that answer.
+Almost always the right response to your own change is no response: state what should be
+true with a constraint, and it is true after this settle and every one after it. But some
+work is a *reading* of where things ended up — aiming a camera at a view your write just
+caused to exist, measuring where something landed. For that, leave one named step on the far
+side:
 
 ```declare-fragment
 addItem() {
     app.d.set(["items", 0], { label: "new" })
-    afterSettle(app.showNewest)                   // runs once, when THIS settle's constraints rest
+    afterSettle(app.showNewest)                   // runs once, when the platform has caught up with this change
     },
 showNewest() { app.frameOn(app.list.first) }      // the new row is real, placed, sized
 ```
 
-The step runs exactly once, when the constraints your handler moved have come to rest, before
-anything presents. What it assigns is settled in a further **round** of the same settle, as is
-what an `onChange` assigns; the settle ends when a round assigns nothing, and 100 rounds stop
-it with an error naming what kept it going. Constraint first, `afterSettle` second, and never
-for waiting — anything later is a value changing, which is what constraints are for.
+The step runs exactly once, when the platform has caught up, before anything presents. What it
+assigns is settled in a further **round** of the same settle, as is what an `onChange` assigns;
+the settle ends when a round assigns nothing, and 100 rounds stop it with an error naming what
+kept it going. Constraint first, `afterSettle` second, and never for waiting.
 
 Boot is the one settle with no handler inside it, so its close is **delivered** instead:
-`onReady()` fires once, on the App only, when the first settle has completed — tree
-standing, geometry computed, before anything presents, so what it does is in the first
-frame the user sees. Readiness is usually a value; keep `onReady` for the genuinely
-once-and-imperative: seed the camera, open the socket.
+`onReady()` fires once, on the App only, when the first settle has completed, before anything
+presents, so what it does is in the first frame. Readiness is usually a value; keep `onReady`
+for the once-and-imperative: seed the camera, open the socket.
 
 ### What you can assign
 
@@ -381,9 +380,13 @@ conditions names them (`open: boolean = { … }`) and reads the names, rather th
 Use both; know which you wrote. One rule covers every case: **derived state is never assigned —
 change its inputs instead.**
 
-One mechanism takes over a constraint-owned attribute without assigning to it. An `Animator`, a `Spring`, or
+One mechanism takes over a constraint-owned attribute without assigning to it. An `Animator` or
 a `State` override **suspends** the driver and **resumes it, re-evaluated,** on completion — the
-sanctioned path, and why a state may override a `{ }`-owned attribute at all.
+sanctioned path, and why a state may override a `{ }`-owned attribute at all. A `Spring` is not
+that mechanism: it owns the attribute it drives for as long as it lives, so the attribute has
+no constraint of its own and the target goes in the Spring's `to`. Each step it takes is an
+assignment, so a formula the attribute was declared with gives way at the first, as the table
+above says.
 
 ### The one rule constraints must obey
 
@@ -411,9 +414,7 @@ arguments, and the function's own state is invisible — if a function's answer 
 change without your inputs changing, hold that state in a node. Two uses stay refused: a
 constraint reading a script `let`, and any body writing one — state that changes is an
 attribute. Handler code is under none of the *reactivity* rules above — it is ordinary
-TypeScript: locals, loops, `switch`. It reaches the world through members, not host globals: a
-request is a `DataSource`, a repeating call a `Time`, one later call `afterDelay(ms, fn)`. A handler
-is synchronous (no `async`).
+TypeScript: locals, loops, `switch`. A handler is synchronous (no `async`).
 
 Which globals a piece of code may name depends on where it is written:
 
@@ -478,8 +479,7 @@ can (`scrollTo`, `scrollIntoView`): clamped to the content, held until the pane 
 waiting while the user scrolls.
 
 **Every scroller is a pane, the App included**, and content scrolls only where it outgrows its
-room, so a layout that fits its window never scrolls. Choosing how an app scrolls is choosing
-whose content may outgrow its room. The App's pane is the host's own scroll — in a browser, the
+room, so a layout that fits its window never scrolls. The App's pane is the host's own scroll — in a browser, the
 page — and only it gets what the host does for a page: a phone's bars collapse as it scrolls,
 and a pinch zooms it. So a column of content scrolls with the App, and a view that must stay
 on screen opts out with `ignoreScroll` (`y = end` at the foot). A region that scrolls on its
@@ -558,10 +558,9 @@ TypeScript on it, never a walk of rendered rows.
 **A `DataSource` is a remote resource whose lifecycle is reactive state** —
 `data: DataSource [ url = "data/events.json" ]`. **Nothing loads on its own** unless you set
 `autoFetch = true`; forgetting `.fetch()` is the silent first bug, and `onInit()`
-is the usual place for it. Screens then derive from the resource (`shown = { data.loaded }`)
-rather than being toggled. An optional `schema = [ field: type, rows[]: [ … ] ]` declares the
-response's shape: it validates the payload on receipt — so malformed data yields `.failed` rather
-than `undefined` three constraints deep — and lets every `:path` be checked against the shape at
+is the usual place for it. Screens derive from the resource (`shown = { data.loaded }`). An optional `schema = [ field: type, rows[]: [ … ] ]` declares the
+response's shape: it validates the payload on receipt — so malformed data yields `.failed` —
+and lets every `:path` be checked against the shape at
 compile time. Without one, paths are dynamic: an unresolved `:path` yields null and the bound
 attribute falls back to its default. The request's own parts — method, body, credentials,
 headers — are ordinary reactive attributes, so a write is a `DataSource` too: `method = "POST"`,
@@ -576,10 +575,9 @@ a type like any other (`sel: Task? = null`,
 class or `View`, a trailing `?` is what lets it be empty: `Task?` may be null, `Task` never is, a dataset declares the
 shape of its data with it (`schema = [ tasks[]: Task ]`, or `schema = Task[]` for a bare-array response),
 and its `.value` is then *typed* — `nest.value.tasks` is `Task[]` in every `{ }` body, so a
-misspelled field dies at compile time and the `as` casts go. The runtime enforces the same
-declaration at every boundary, the mutation verbs included. The schema grammar is
-the subset of TypeScript that JSON data can carry, so one declaration is checked by the
-compiler *and* enforced against live data; TypeScript's spellings of a field are the same
+misspelled field dies at compile time and the `as` casts go. The schema grammar is the subset
+of TypeScript that JSON data can carry, so one declaration is checked by the compiler *and*
+enforced at every boundary, the mutation verbs included; TypeScript's spellings of a field are the same
 field (`tags: string[]` is `tags[]: string`, `km: number | null` is `km?: number`). Extra
 keys always pass: a schema declares what the program relies on.
 
@@ -785,8 +783,8 @@ Start from a library preset — each a light record with a `…Dark` companion, 
 and spread to change a token; the standard library reads specific token names (`npx declare-help
 "theme tokens"` lists them), so build from a preset, not an empty record. A token's relatives share its name (`accent`,
 `accentHovered`, `accentPressed`, `accentTextColor`): change a role, change them with it. Declare your own with `theme Brand [ … ]`, a
-top-level record like a `style` bundle. The `{ { … } }` is not special syntax: the outer
-braces open the constraint, the inner ones are a TypeScript object literal. A token read from
+top-level record like a `style` bundle. In `{ { … } }`, the outer braces are the constraint
+and the inner ones a TypeScript object literal. A token read from
 `provided("theme")` must be one some theme declares — a preset, the library defaults, your own
 `theme`, or a record your `theme = …` writes — so a misspelled token is a compile error.
 

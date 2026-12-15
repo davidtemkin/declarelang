@@ -26,7 +26,7 @@ import { holdRule, releaseRule } from "../engine/holds.js";
 import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget, type Handle } from "../engine/store.js";
 import { value, write } from "../engine/values.js";
 import { extentRule } from "../engine/extent.js";
-import { bindOverride, ruleComputing, retireRule } from "../engine/rules.js";
+import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../engine/rules.js";
 import { build, discard, membersOf, adoptMember, releaseMember } from "../engine/build.js";
 import { fillStateSlot } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
@@ -99,6 +99,30 @@ function drive(view: Handle, s: Stack): void {
   if (e.o.kind === "value") write(view, e.o.attr, e.o.value);
   else s.top = bindOverride(view, e.o, e.scope);
 }
+
+// ── a handler's read after its writes ────────────────────────────────────────────────────────
+
+/** What drives `view`'s `attr` once the handler's writes land, as far as its States decide it (a
+ *  handler that turns a State on reads the State's value: rules.ts pull, declare.md §5):
+ *  undefined when no State has a say, or the one driving it now still will; else the override
+ *  that will (the applied State latest declared), or — none applied — what drove it before them. */
+function overrideNow(view: Handle, attr: string, applied: (s: Handle) => boolean):
+  { kind: "override"; o: OverrideSpec; scope: Handle } | { kind: "base"; rule: number; value: unknown } | undefined {
+  let top: Entry | undefined;
+  for (const m of membersOf(view)) {
+    const S = STATE[m];
+    if (S === undefined || (top !== undefined && S.priority < top.priority)) continue;
+    const o = tmplOf[m]!.overrides.find((x) => x.attr === attr);
+    if (o === undefined || !applied(m)) continue;
+    top = { priority: S.priority, o, scope: o.kind === "body" && o.outer ? croot[m] : m };
+  }
+  const s = STACKS.get(view)?.get(attr);
+  const now = s?.entries[s.entries.length - 1];
+  if (top === undefined) return s === undefined ? undefined : { kind: "base", rule: s.base, value: s.baseValue };
+  if (now !== undefined && now.priority === top.priority) return undefined;
+  return { kind: "override", o: top.o, scope: top.scope };
+}
+provideOverrides(overrideNow);
 
 // ── applying ─────────────────────────────────────────────────────────────────────────────────
 

@@ -22,7 +22,7 @@
 import { markGeometry } from "../interaction.js";
 import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
-import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension } from "./values.js";
+import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS } from "./rules.js";
 import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
@@ -60,8 +60,10 @@ export function build(t: Template, parent: Handle, classroot: Handle, before?: (
 function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, p: ProfileHook | null = null, quietInit = false): Handle {
   const made: Handle[] = [];
   const lists: ListDue[] = [];
-  const h = make(t, parent, classroot, made, lists);
-  before?.(h);
+  let h: Handle;
+  BUILDING.depth++;
+  try { h = make(t, parent, classroot, made, lists); before?.(h); }
+  finally { BUILDING.depth--; }
   settleMade(h, made, lists, null, p, quietInit);
   return h;
 }
@@ -70,6 +72,12 @@ function buildNow(t: Template, parent: Handle, classroot: Handle, before?: (h: H
  *  rules, lists, and `onInit` — each view after its children (`held`: a waiting view built now, which
  *  goes live after what it holds). */
 function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null, quietInit: boolean): void {
+  // (the runtime's own reads while it binds and first runs what it made: as stored, values.ts)
+  BUILDING.depth++;
+  try { bringUp(made, lists, held, p); } finally { BUILDING.depth--; }
+  goLiveMade(h, made, held, quietInit);
+}
+function bringUp(made: Handle[], lists: ListDue[], held: Handle | null, p: ProfileHook | null): void {
   for (const x of made) bindProvisions(x);
   // once every rule is bound: records first, parents first — a datapath's body answers before
   // anything below reads it, and what it reads that a rule computes is computed first (runDue)
@@ -89,6 +97,8 @@ function settleMade(h: Handle, made: Handle[], lists: ListDue[], held: Handle | 
   for (const x of held !== null ? [held, ...made] : made) { if (WAITING[x] !== undefined) continue; for (const r of tmplOf[x]!.cls.rules) r(x); }
   if (p !== null) for (const x of made) if (alive(x)) p.built(objectOf(x));
   for (const l of lists) startRows(l.h, l.i, l.spec, l.classroot);
+}
+function goLiveMade(h: Handle, made: Handle[], held: Handle | null, quietInit: boolean): void {
   // LIVE: what was made here hears `init`, each view after its children, as main's does (a list's
   // rows, made as it started, had theirs as they were built) — unless its record's membership has
   // heard it already (`quietInit`: a windowed row built again for a record it once showed)

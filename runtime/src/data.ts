@@ -382,6 +382,9 @@ export interface StoreHost {
   root(): object;
   /** Itself, as the program sees it (the tools name what its writes changed by it). */
   node?(): object;
+  /** Its address and body as a handler's writes make them, before a request is built from them
+   *  (declare.md §5: the program's values are current while a handler runs). */
+  prepareRequest?(): void;
 }
 const NO_HOST: StoreHost = { className: () => "Dataset", name: () => null, handler: () => undefined, fetch: () => undefined, root: () => NO_HOST };
 
@@ -1155,13 +1158,13 @@ export class DataSource extends Dataset {
 
   /** The request itself. */
   private async $request(): Promise<void> {
-    // Settle FIRST (P1-2, field report 2026-08-05, three independent runs):
-    // constraint settle is a microtask, and a handler that writes a slot this
-    // source's `url`/`body` derives from and then calls fetch() in the same
-    // breath would otherwise read the OLD address — the wrong resource loads,
-    // silently. One synchronous settle makes "set, then fetch" mean what it
-    // says; idempotent when nothing is pending.
-    settle();
+    // THE REQUEST AS THE PROGRAM'S VALUES STAND (declare.md §5; field report
+    // 2026-08-05, three runs): a handler that writes what this source's `url` or
+    // `body` derives from, then calls fetch(), sends the new request, not the old
+    // one — its address and body are worked out from the values as they stand.
+    // (A store with no instance to ask settles instead.)
+    const host = (this as unknown as { $host?: StoreHost }).$host;
+    if (host?.prepareRequest !== undefined) host.prepareRequest(); else settle();
     // …and only then take this request's number: the settle can start a request of
     // its own (autoFetch, on the address the write changed), and the one taken
     // before it would make THAT the newest, which this one then aborts — both lost,
