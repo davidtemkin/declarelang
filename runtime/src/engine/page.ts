@@ -52,6 +52,9 @@ export interface EnginePageOptions {
   dataBase?: string | null;
   onPost?: (m: { topic: string; payload: unknown }) => void;
   onNavigate?: (n: unknown) => void;
+  /** What an address the program opens resolves against (`App.openURL`: the distro's root, which
+   *  the distro's own page client names); without one, the page's. */
+  navBase?: string | null;
   /** Where the program starts, as the host has it (main's bootHost `location`): an embedded program
    *  starts there; a page's starts at its address's fragment, else there. */
   location?: string;
@@ -105,11 +108,14 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   const attr = host.getAttribute?.("data-declare-provide");
   if (attr) { try { provides = JSON.parse(attr) as Record<string, unknown>; } catch { console.error(`[Declare] data-declare-provide is not valid JSON — nothing provided: ${attr.slice(0, 80)}`); } }
   provides = { ...provides, ...(opts.provides ?? {}) };
-  const resolveNav = (u: string): string => new URL(u, document.baseURI).href;
+  const resolveNav = (u: string): string => new URL(u, opts.navBase ?? document.baseURI).href;
   const services: HostServices = {
     ...(opts.onNavigate !== undefined ? {
       navigate: (u: string) => opts.onNavigate!(navigationOf(resolveNav(u), false)),
       openWindow: (u: string) => opts.onNavigate!(navigationOf(resolveNav(u), true)),
+    } : opts.navBase != null ? {
+      navigate: (u: string) => { window.location.assign(resolveNav(u)); },
+      openWindow: (u: string) => { window.open(resolveNav(u), "_blank", "noopener"); },
     } : {}),
     ...(opts.onPost !== undefined ? { post: (topic: string, payload: unknown) => opts.onPost!({ topic, payload }) } : {}),
   };

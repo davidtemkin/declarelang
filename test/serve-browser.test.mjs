@@ -127,6 +127,19 @@ try {
     assert.equal(r.broken, 0, "no bitmap should 404");
   });
 
+  // App.openURL: an address for another program resolves against the distro's root, wherever the
+  // program runs — the sampler's "Declare" link names apps/homepage/homepage.declare
+  await test("an app's openURL resolves against the distro root, not its own folder", async () => {
+    await page.goto(`${B}/apps/sampler/sampler.declare`, { waitUntil: "networkidle2", timeout: 60000 });
+    await page.waitForFunction(() => (window.__app?.width ?? 0) > 0, { timeout: 30000 });
+    const [nav] = await Promise.all([
+      page.waitForNavigation({ timeout: 15000 }),
+      page.evaluate(() => { window.__app.openURL("apps/homepage/homepage.declare"); }),
+    ]);
+    assert.equal(new URL(page.url()).pathname, "/apps/homepage/homepage.declare");
+    assert.equal(nav?.status(), 200);
+  });
+
   await test("no page errors or failed requests through the whole run", () => {
     assert.deepEqual(errs, []);
   });
