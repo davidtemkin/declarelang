@@ -134,6 +134,17 @@ await test("a scroller's extent survives a transformed child (its content is abs
     "pinning left/top to 0 must not shorten the scroll range — Chrome counts transformed overflow");
 });
 
+await test("a scale a State gives by a formula, applied as the view is built, reaches the page as a literal one does", async () => {
+  // (the State's rule landed the value before the view was shown, and its first show pushed only
+  // what the template writes and what was written early: the model said 0.5, the page 1)
+  const box = (scale) => `App [ width = 600, height = 400, k: number = 0.5,
+    box: View [ x = 50, y = 50, width = 200, height = 200, fill = red,
+        State [ applied = true, scale = ${scale} ] ] ]`;
+  const formula = await measure(box("{ app.k }")), literal = await measure(box("0.5"));
+  assert.deepEqual(formula.rects, literal.rects, "the box is drawn the same either way");
+  assert.ok(formula.rects.some((r) => r[2] === 100 && r[3] === 100), "…at half its size: " + JSON.stringify(formula.rects));
+});
+
 await browser.close();
 server.close();
 summarize("transform-layout");

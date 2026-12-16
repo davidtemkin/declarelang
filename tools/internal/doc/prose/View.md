@@ -277,9 +277,12 @@ app, the chapters of a document. Each one built when it is first shown, the prog
 fast as the part it opens on, and the first visit to each costs what building it costs.
 
 Nothing outside what it holds may name what it holds, since that does not exist until it is
-shown: `app.faq.answer.text` is refused (`DECLARE2011`), and so is the view's own value read from
-it, `height = { this.answer.height + 20 }`, which is worked out while it waits. Keep what others
-read outside it, on the App or in a dataset, and let the inside read that. Reading the view's own
+shown: `app.faq.answer.text` is refused (`DECLARE2011`). Keep what others read outside it, on the
+App or in a dataset, and let the inside read that. The view's own formulas wait too: while it
+has not been shown, one runs the first time something reads its attribute, or else when the view
+is first shown. `visible` is the exception, since it says when that is. A formula that reads what
+the view holds, such as `height = { this.answer.height + 20 }`, runs once that is built, the first
+time the view is shown; until then that attribute has its default value. Reading the view's own
 attributes is free; its methods and handlers may reach inside, since a call of one of its methods
 builds it first. It is a word, `true` or `false`, never a `{ }` (`DECLARE2010`).
 

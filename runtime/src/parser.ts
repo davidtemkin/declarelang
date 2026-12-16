@@ -65,7 +65,7 @@ export type Literal =
   | { kind: "string"; value: string; pos: Pos }
   | { kind: "hexColor"; raw: string; pos: Pos } // `#RGB` / `#RRGGBB`
   | { kind: "ident"; name: string; pos: Pos } // named color / true / false / null
-  | { kind: "code"; src: string; pos: Pos; deps?: readonly string[]; expr?: string } // `{ … }` — a constraint body, raw TS source; `deps` = the compiler's extracted dependency read-paths (docs/system-design/constraints.md §5), attached post-resolution; `expr` = the body as kernel bytecode (expr-emit.ts), when it is pure arithmetic over those reads
+  | { kind: "code"; src: string; pos: Pos; deps?: readonly string[]; expr?: string; readsContents?: true } // `{ … }` — a constraint body, raw TS source; `deps` = the compiler's extracted dependency read-paths (docs/system-design/constraints.md §5), attached post-resolution; `expr` = the body as kernel bytecode (expr-emit.ts), when it is pure arithmetic over those reads
   | { kind: "path"; path: string; many: boolean; pos: Pos; plan?: PathSeg[] } // `:a.b` / `:arr[]` — a datapath; `plan` present iff the spelling used selectors/quoted names (B3)
   // `schema = [ city: string, rows[]: [ … ] ]` — a data shape (B4, language §9).
   // `arrayRoot` marks a document that is a BARE ARRAY of records (`schema =

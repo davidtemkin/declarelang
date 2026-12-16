@@ -308,9 +308,11 @@ A program with many screens can also wait to build the ones a person has not ope
 when the program starts, and they stay built after that. The program starts faster, and the
 first visit to each screen takes as long as building it. Until it is shown, the view is
 empty, so nothing outside it may name anything inside it: if `settings` waits,
-`app.settings.form.email` is a compile error. The same holds for the view's own computed
-values, such as a height taken from one of its children. Keep what other parts of the
-program read on the App or in a dataset, where it always exists.
+`app.settings.form.email` is a compile error. Keep what other parts of the program read on
+the App or in a dataset, where it always exists. The view's own formulas wait with it: each runs
+the first time something reads it, or when the view is first shown. One that reads the view's
+own contents, such as a height taken from one of its children, runs once they are built, the
+first time the view is shown; until then that attribute has its default value.
 
 The condition is any constraint: a mode the person chose, `app.items.failed` when the
 data did not arrive, `app.width < 480`. A state can be driven by `apply()` and `remove()`

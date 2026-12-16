@@ -332,7 +332,7 @@ export function sizedByRunForGood(h: Handle, size: "width" | "height"): boolean 
   const t = tmplOf[h]!;
   const lit = (n: string): boolean => t.written.has(n) && t.values[n] === true && !t.rules.some((r) => r.attr === n);
   if (!lit("flexes") && !lit("shrinks")) return false;
-  return ![...t.children, ...t.members].some((c) => c.t.cls.family === "state" && c.t.overrides.some((o) => o.attr === "flexes" || o.attr === "shrinks"));
+  return ![...t.children, ...t.members].some((c) => c.family === "state" && c.t.overrides.some((o) => o.attr === "flexes" || o.attr === "shrinks"));
 }
 
 /** A pass of `h`'s (a place() of a layout's own: place-pass.ts) reports its content length along

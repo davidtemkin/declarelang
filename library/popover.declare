@@ -142,7 +142,10 @@ class Popover extends Floating [
     _asSheet: boolean = { app.width < 560 },
 
     _anchorView: View? = { this.opener != null ? this.opener : this.anchorTo },
-    _ab: object = { this.anchorBox(this._anchorView) },
+
+    // (its anchor's box while it is open or closing: asked of a closed popover, the call would build it)
+
+    _ab: object = { this.shown || this.present ? this.anchorBox(this._anchorView) : ({ x: 0, y: 0, w: 0, h: 0 }) },
     _roomBelow: boolean = { this._ab.y + this._ab.h + this.gap + this.height <= this._hostH - 8 },
     _roomAbove: boolean = { this._ab.y - this.gap - this.height >= 8 },
     _below: boolean = { this.placement == "above" ? !this._roomAbove && this._roomBelow : this._roomBelow || !this._roomAbove },

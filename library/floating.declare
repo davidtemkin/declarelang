@@ -274,6 +274,11 @@ use [ OverlayStrata ]
 class Floating [
     ignoreLayout = true,
 
+    // built the first time it opens: what it holds costs nothing while it is closed, and its own
+    // values that read what it holds (its size, from its panel or body) wait with it
+
+    buildWhenShown = true,
+
     // the layer it opens in is transparent to the pointer; an overlay is not,
     // until it closes: through its closing motion a press goes to what is beneath
 
@@ -313,7 +318,10 @@ class Floating [
     _baseScale: number = 1,
     _baseRotation: number = 0,
 
-    visible = { present },
+    // shown, or still on its way out: `shown` also makes it visible the first time, which builds it
+    // (buildWhenShown), and its `_watch` then opens it
+
+    visible = { present || shown },
     paintsIn = { host },
     scale = { _baseScale },
     rotation = { _baseRotation },

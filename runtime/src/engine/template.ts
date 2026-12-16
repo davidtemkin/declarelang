@@ -27,7 +27,7 @@ export type Body = (this: unknown, parent: unknown, classroot: unknown, ...args:
  *  body binds outward) rather than in a class body (binds in the class's scope). `yielding`: a
  *  class's own geometry — a default a parent's layout may take over, as a literal is. */
 export type RuleSpec =
-  | { kind: "body"; attr: string; fn: Body; outer: boolean; yielding: boolean; pos: Pos; fromParent?: true; byBranch?: true; src?: string; deps?: readonly string[] }
+  | { kind: "body"; attr: string; fn: Body; outer: boolean; yielding: boolean; pos: Pos; fromParent?: true; byBranch?: true; src?: string; deps?: readonly string[]; readsContents?: true }
   /** `name = :field` — a field of the record this instance shows, converted to the slot's type */
   | { kind: "path"; attr: string; path: string; plan?: readonly PathSeg[]; type: AttrType | null; pos: Pos }
   /** `width = 50%` — a share of the parent's size along the attribute's axis */
@@ -35,7 +35,7 @@ export type RuleSpec =
   /** `x = center` — a place in the parent along the attribute's axis */
   | { kind: "align"; attr: string; align: string; yielding: boolean; pos: Pos }
   /** a declared attribute's `{ }` default: stands only where nothing set or bound the slot */
-  | { kind: "default"; attr: string; fn: Body; outer: boolean; pos: Pos; src?: string; deps?: readonly string[] };
+  | { kind: "default"; attr: string; fn: Body; outer: boolean; pos: Pos; src?: string; deps?: readonly string[]; readsContents?: true };
 
 /** A value this instance provides to everything below it (`textColor = white`). */
 export interface ProvisionSpec { name: string; value?: unknown; fn?: Body; outer: boolean }
@@ -50,7 +50,10 @@ export interface MethodSpec { fn: Body; outer: boolean; name: string; base: Read
  *  (`Row [ datapath = :items[] ]`), each from `t`. */
 export interface ChildSpec {
   name: string | null;
-  t: Template;
+  /** Its template (lowered the first time it is read: lower.ts Child). */
+  readonly t: Template;
+  /** Its class's family, known without lowering it. */
+  readonly family: ClassDesc["family"];
   /** Written at the use site (named in the enclosing scope) rather than in a class body (named in
    *  the instance's own). */
   outer: boolean;
@@ -168,8 +171,8 @@ export function maySet(t: Template, attr: string): boolean {
   if (s === undefined) {
     const all = new Set<string>(t.written);
     for (const c of [...t.children, ...t.members]) {
-      if (c.t.cls.family === "state") for (const o of c.t.overrides) all.add(o.attr);
-      if (c.t.cls.family === "animator" && typeof c.t.values.attribute === "string") all.add(c.t.values.attribute);
+      if (c.family === "state") for (const o of c.t.overrides) all.add(o.attr);
+      if (c.family === "animator" && typeof c.t.values.attribute === "string") all.add(c.t.values.attribute);
     }
     MAY.set(t, (s = all));
   }

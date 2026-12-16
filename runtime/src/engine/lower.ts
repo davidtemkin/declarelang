@@ -37,7 +37,7 @@ import { RECORD_SLOTS } from "./values.js";
 export interface DeclaredClass { name: string; desc: ClassDesc; chain: readonly Element[] }
 
 export interface LowerCtx {
-  classes: ReadonlyMap<string, DeclaredClass>;
+  classes: ClassTable;
   /** A named theme record (`theme = SanFrancisco`): a preset or the program's own. */
   theme(name: string, at: Element["pos"]): unknown;
   /** A literal provision's value when the compile did not ship it as one (route.ts
@@ -61,10 +61,19 @@ const CLASS_DEFAULT_GEOMETRY: ReadonlySet<string> = new Set(["x", "y", "width", 
 
 // ── classes ──────────────────────────────────────────────────────────────────────────────────
 
+/** The program's Declare classes by name. */
+export interface ClassTable extends Iterable<[string, DeclaredClass]> {
+  get(name: string): DeclaredClass | undefined;
+  has(name: string): boolean;
+  /** A Declare class's family — its built-in base's — without describing it (undefined: no such
+   *  class, or none at the end of its bases). */
+  family(name: string): ClassDesc["family"] | undefined;
+}
+
 /** Every Declare class of `program`, described on top of its base (a built-in or another
- *  Declare class), in any order of declaration. */
+ *  Declare class), in any order of declaration — each the first time it is asked for. */
 const NO_SHAPES: ReadonlySet<string> = new Set();
-export function describeProgram(program: Program): Map<string, DeclaredClass> {
+export function describeProgram(program: Program): ClassTable {
   const decls = new Map(program.classes.map((c) => [c.name, c]));
   const shapes = shapeNames(program);
   const out = new Map<string, DeclaredClass>();
@@ -74,21 +83,37 @@ export function describeProgram(program: Program): Map<string, DeclaredClass> {
     if (had !== undefined) return had;
     if (visiting.has(c.name)) throw new DeclareError(`class ${c.name} extends itself, through ${[...visiting].join(" → ")}`, c.body.pos);
     visiting.add(c.name);
-    const baseDecl = decls.get(c.base);
-    const base = baseDecl !== undefined ? describe(baseDecl) : null;
-    const baseDesc = base?.desc ?? builtIn(c.base);
-    if (baseDesc === undefined) throw new DeclareError(`class ${c.name} extends '${c.base}', which is no class`, c.body.pos);
-    const dc: DeclaredClass = {
-      name: c.name,
-      desc: describeDeclared(c.name, baseDesc, { attrs: declaredAttrs(c.body.decls, c.name, shapes) }),
-      chain: [...(base?.chain ?? []), c.body],
-    };
-    visiting.delete(c.name);
-    out.set(c.name, dc);
-    return dc;
+    try {
+      const baseDecl = decls.get(c.base);
+      const base = baseDecl !== undefined ? describe(baseDecl) : null;
+      const baseDesc = base?.desc ?? builtIn(c.base);
+      if (baseDesc === undefined) throw new DeclareError(`class ${c.name} extends '${c.base}', which is no class`, c.body.pos);
+      const dc: DeclaredClass = {
+        name: c.name,
+        desc: describeDeclared(c.name, baseDesc, { attrs: declaredAttrs(c.body.decls, c.name, shapes) }),
+        chain: [...(base?.chain ?? []), c.body],
+      };
+      out.set(c.name, dc);
+      return dc;
+    } finally {
+      visiting.delete(c.name);
+    }
   };
-  for (const c of program.classes) describe(c);
-  return out;
+  return {
+    get: (name) => { const c = decls.get(name); return c === undefined ? undefined : describe(c); },
+    has: (name) => decls.has(name),
+    family: (name) => {
+      const seen = new Set<string>();
+      for (let c = decls.get(name); c !== undefined; c = decls.get(c.base)) {
+        if (seen.has(c.name)) return undefined;
+        seen.add(c.name);
+        if (!decls.has(c.base)) return builtIn(c.base)?.family;
+      }
+      return undefined;
+    },
+    // (every class: a rich text's tags ask which are views — boot.ts programViewClasses)
+    *[Symbol.iterator]() { for (const c of program.classes) yield [c.name, describe(c)] as [string, DeclaredClass]; },
+  };
 }
 
 /** A body's declared attributes (`count: number = 0`) as attribute specs: a number or boolean
@@ -204,7 +229,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   for (const s of sources) {
     for (const d of s.el.decls) {
       if (d.def?.kind !== "code" || attrs.has(d.name)) continue;
-      t.rules.push({ kind: "default", attr: d.name, fn: expr(d.def.src, el.tag, d.name, d.def.pos), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}) });
+      t.rules.push({ kind: "default", attr: d.name, fn: expr(d.def.src, el.tag, d.name, d.def.pos), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...(d.def.readsContents === true ? { readsContents: true as const } : {}) });
     }
   }
 
@@ -212,6 +237,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   for (const s of sources) if (s.el.link) t.navLink = s.el.link;
 
   // children and members, every source's in order; the layout member; replicated children
+  const scope = currentScriptScope();
   for (const s of sources) {
     // (`layout = null` cancels an arrangement a source before it gave — the nearest source decides)
     if (s.el.attrs.some((a) => a.name === "layout" && a.value.kind === "ident" && a.value.name === "null")) t.layout = null;
@@ -223,7 +249,13 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
         continue;
       }
       const rows = rowsOf(c);
-      const spec: ChildSpec = { name: c.name, t: lowerTemplate(rows !== null ? withoutRowAttrs(c) : c, ctx, false, passes, cls.name), outer: s.outer };
+      const el = rows !== null ? withoutRowAttrs(c) : c, under = cls.name;
+      // (a view or a Node is lowered when something first builds or reads it; a State at once — its
+      // view takes its children and names from it now — as is a class this cannot place yet, so its
+      // error is said at load)
+      const family = familyOf(c.tag, ctx);
+      const spec = family === undefined || family === "state" ? new Child(c.name, s.outer, lowerTemplate(el, ctx, false, passes, under))
+        : new Child(c.name, s.outer, null, family, () => withScriptScope(scope, () => lowerTemplate(el, ctx, false, passes, under)));
       const from = PLACED_FROM.get(c);
       if (from !== undefined) spec.placed = from;
       if (rows !== null) {
@@ -231,26 +263,50 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
         // a class per record: each class's rows from the same element, as that class
         if (rows.classFor !== undefined) {
           // (lowered on first use, in the program's script scope, as the rest was)
-          const row = withoutRowAttrs(c), made = new Map<string, Template>([[c.tag, spec.t]]), scope = currentScriptScope();
+          const row = withoutRowAttrs(c), made = new Map<string, Template>();
           rows.variant = (cls) => {
+            if (cls === c.tag) return spec.t;
             let v = made.get(cls);
             if (v === undefined) made.set(cls, (v = withScriptScope(scope, () => lowerTemplate({ ...row, tag: cls }, ctx))));
             return v;
           };
         }
       }
-      (spec.t.cls.family === "view" ? t.children : t.members).push(spec);
+      (spec.family === "view" ? t.children : t.members).push(spec);
       // a State's children are built into this view while it is applied, at its place among them
-      if (spec.t.cls.family === "state" && spec.t.children.length > 0) {
-        t.children.push({ name: null, t: spec.t, outer: spec.outer, stateSlot: spec.t });
+      if (spec.family === "state" && spec.t.children.length > 0) {
+        const slot = new Child(null, spec.outer, spec.t);
+        slot.stateSlot = spec.t;
+        t.children.push(slot);
         for (const k of spec.t.children) if (k.name !== null) STATE_CHILD_NAMES.add(k.name);
       }
       // (its members come and go with it too: `exists` on a Node or a Spring)
-      if (spec.t.cls.family === "state") for (const k of spec.t.members) if (k.name !== null) STATE_CHILD_NAMES.add(k.name);
+      if (spec.family === "state") for (const k of spec.t.members) if (k.name !== null) STATE_CHILD_NAMES.add(k.name);
     }
   }
   compactBlock(t);
   return t;
+}
+
+/** A child or member as its parent's template holds it. Its own template is lowered the first time
+ *  anything reads `t`: a screen or an overlay not built at load is not lowered at load either. */
+class Child implements ChildSpec {
+  declare rows?: RowsSpec;
+  declare stateSlot?: Template;
+  declare placed?: "site" | "body";
+  #t: Template | null;
+  #make: (() => Template) | null;
+  readonly family: ClassDesc["family"];
+  constructor(readonly name: string | null, readonly outer: boolean, t: Template | null, family?: ClassDesc["family"], make?: () => Template) {
+    this.#t = t;
+    this.#make = make ?? null;
+    this.family = t !== null ? t.cls.family : family!;
+  }
+  get t(): Template {
+    let t = this.#t;
+    if (t === null) { t = this.#t = this.#make!(); this.#make = null; }
+    return t;
+  }
 }
 
 // ── a group's settings, given to its members ────────────────────────────────────────────────
@@ -322,9 +378,9 @@ function compactBlock(t: Template): void {
   if (all) for (const n of C.names) keep.add(n);
   for (const r of t.rules) keep.add(r.attr);
   for (const n of t.cls.ruleAttrs) keep.add(n);
-  for (const m of t.members) if (m.t.cls.family === "animator" && typeof m.t.values.attribute === "string") keep.add(m.t.values.attribute);
+  for (const m of t.members) if (m.family === "animator" && typeof m.t.values.attribute === "string") keep.add(m.t.values.attribute);
   // (what a State of its overrides while applied)
-  for (const m of t.members) if (m.t.cls.family === "state") for (const o of m.t.overrides) keep.add(o.attr);
+  for (const m of t.members) if (m.family === "state") for (const o of m.t.overrides) keep.add(o.attr);
   // a view's extension: its own per instance where the template moves one of its fields (a rule,
   // an animator, a State's override) or scrolls (its offsets are written as it scrolls); else
   // shared — an instance that writes one later takes its own then (values.ts)
@@ -411,9 +467,14 @@ function placementName(body: Element): string | null {
   return v.kind === "ident" && typeof v.name === "string" ? v.name : typeof v.value === "string" ? v.value : null;
 }
 /** Is `c` a view — what a placement takes (a State standing for one, by `exists`, too)? */
+/** A tag's class family, without describing a Declare class (undefined: no such class). */
+function familyOf(tag: string, ctx: LowerCtx): ClassDesc["family"] | undefined {
+  return ctx.classes.has(tag) ? ctx.classes.family(tag) : builtIn(tag)?.family;
+}
+
 function viewish(c: Element, ctx: LowerCtx): boolean {
-  const cls = ctx.classes.get(c.tag)?.desc ?? builtIn(c.tag);
-  return cls === undefined || cls.family === "view" || (c.existsOf === true && c.children.length === 1 && viewish(c.children[0], ctx));
+  const family = familyOf(c.tag, ctx);
+  return family === undefined || family === "view" || (c.existsOf === true && c.children.length === 1 && viewish(c.children[0], ctx));
 }
 /** `body` with `moved` appended to its descendant named `name` (the shallowest), and `layout` as
  *  that descendant's; null when there is none. */
@@ -446,8 +507,7 @@ function levelNames(b: Element, ctx: LowerCtx): string[] {
   for (const c of b.children) {
     if (c.classSlot !== undefined) continue;
     if (c.name !== null) out.push(c.name);
-    const cls = ctx.classes.get(c.tag)?.desc ?? builtIn(c.tag);
-    if (cls !== undefined && cls.family === "state") out.push(...levelNames(c, ctx));
+    if (familyOf(c.tag, ctx) === "state") out.push(...levelNames(c, ctx));
   }
   return out;
 }
@@ -492,7 +552,7 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
     // (a size taken from the parent's: left out of the parent's content — in only some branches,
     // `byBranch`, while its last run took it, as main's bind.ts marks it)
     // (`deps`: the compiler's read-paths, for the tools — what explain names a wired rule's reads by)
-    else t.rules.push({ kind: "body", attr: name, fn, outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}),
+    else t.rules.push({ kind: "body", attr: name, fn, outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}), ...(v.readsContents === true ? { readsContents: true as const } : {}),
       ...(sizeFromParent(name, v.deps, v.src) ? { fromParent: true as const, ...(branches(v.src) ? { byBranch: true as const } : {}) } : {}) });
     return;
   }

@@ -548,8 +548,7 @@ class DatePicker extends ValueControl [
 
     open() {
         if (this._pop.shown || disabled) return
-        const c = this._pop.cal
-        if (c != null) c.shownMonth = (value != "" ? value : c.today).slice(0, 7)
+        this._pop.showMonthOf(value)
         this._pop.showFor(this)
         },
 
@@ -580,6 +579,10 @@ class DatePicker extends ValueControl [
         x = { classroot.width - 13 - 6 - 4 } ],
 
     _pop: Popover [ accessibilityLabel = { provided("fieldLabel", "") || classroot.placeholder },
+        // (the month the calendar opens on: the value's, or today's; its own method, so the calendar
+        // is built when the popover first opens — buildWhenShown — and is there to set)
+
+        showMonthOf(v: string) { cal.shownMonth = (v != "" ? v : cal.today).slice(0, 7) },
         focusFirst() {
             const c = this.cal
             const v = c._cellFor(c._entryDay())

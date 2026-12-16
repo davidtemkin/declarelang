@@ -109,6 +109,10 @@ class Tooltip extends Floating [
 
     pressPolicy = "ignore",
     scrollPolicy = "dismiss",
+
+    // (built at once: it opens itself, from the requests its `_tips` hears)
+
+    buildWhenShown = false,
     visible = { shown && label != "" },
 
     label: string = "",

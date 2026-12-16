@@ -201,4 +201,22 @@ App [ width = 400, height = 200,
   ]);
 });
 
+await test("a row's formula that uses the row itself as a value answers for that row, not the first", async () => {
+  const app = await boot(`
+App [ width = 220, height = 140,
+    chosen: View? = null,
+    items: Dataset { { "rows": [ { "id": "a" }, { "id": "b" }, { "id": "c" } ] } },
+    list: View [ width = 100%, datapath = { app.items.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], width = 100%, height = 30,
+            isChosen: boolean = { app.chosen == this },
+            selfRef: object? = { this } ] ] ]
+`);
+  const rows = rowViews(app.list);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => r.selfRef === r), [true, true, true], "each row's { this } is that row");
+  app.chosen = rows[1]; settle();
+  assert.deepEqual(rows.map((r) => r.isChosen), [false, true, false], "only the chosen row matches");
+});
+
 summarize("row-plan-slots");
