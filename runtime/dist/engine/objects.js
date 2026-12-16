@@ -25,7 +25,7 @@
 // A body is called as `fn.call(this, parent, classroot, ...args)`. Whether it names `parent` or
 // `classroot` at all is read once from its own text (`usesOf`), so a body that names neither is
 // handed nulls and no object is made for them.
-import { descends } from "./describe.js";
+import { descends, viewExt } from "./describe.js";
 import { STATE_CHILD_NAMES } from "./template.js";
 import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, paintsElsewhere } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
@@ -282,7 +282,7 @@ function templateProto(t) {
     // the names its scope declares, and its own named children and members
     // (a State's children — `exists` lowers to one — are this view's own while it is applied)
     const own = [...t.children, ...t.members].flatMap((c) => (c.stateSlot !== undefined ? c.t.children.map((k) => k.name)
-        : c.t.cls.family === "state" ? [c.name, ...c.t.members.map((k) => k.name)] : [c.name])).filter((n) => n !== null);
+        : c.family === "state" ? [c.name, ...c.t.members.map((k) => k.name)] : [c.name])).filter((n) => n !== null);
     for (const name of new Set([...t.ownNames, ...own])) {
         // (an attribute of the class keeps its name: a scope's element of the same name is reached by it
         // only where no attribute is)
@@ -298,8 +298,8 @@ function templateProto(t) {
             } });
     }
     // (each attribute the table holds, read straight from its slot — the class's getter finds the slot
-    // by name on every read; its setter stays the class's)
-    for (const name of Object.keys(t.cls.attrs)) {
+    // by name on every read; its setter stays the class's. Only those: slotReader has none for the rest)
+    for (const name of t.ext !== null ? [...t.slots.names, ...viewExt()] : t.slots.names) {
         if (Object.prototype.hasOwnProperty.call(P, name))
             continue;
         const reader = slotReader(t, name);
@@ -401,6 +401,26 @@ const USES = new WeakMap();
  *  runs, may use the cursor. */
 const ESCAPES = /\bthis\b(?!\s*(?:\.|\?\.|\[))/;
 const CLOSURE = /=>|\bfunction\b/;
+/** Does a body use its view, its parent or its classroot AS A VALUE (`chosen == this`, `{ parent }`),
+ *  not only read through it (`this.x`)? Such a body's answer differs by view even where every cell it
+ *  reads is the same: a list's rows may not share it (rules.ts bindRules, plans.ts). */
+const IDENTITY = new WeakMap();
+const BARE = /(?<![.\w$])(this|parent|classroot)\b(?!\s*(?:\.|\?\.|\[|:|=(?!=)))/;
+export function usesIdentity(fn) {
+    let v = IDENTITY.get(fn);
+    if (v === undefined) {
+        const inner = fn.$inner ?? fn;
+        if (inner.$thisSafe === true)
+            v = inner.$identity === true;
+        else {
+            // (a cast, `(parent as Row)._rad`, compiles to `(parent)._rad`: a read through it, not its use)
+            const src = Function.prototype.toString.call(inner);
+            v = BARE.test(src.slice(src.indexOf(")", src.indexOf("(")) + 1).replace(/\(\s*(this|parent|classroot)\s*\)/g, "$1"));
+        }
+        IDENTITY.set(fn, v);
+    }
+    return v;
+}
 function usesOf(fn) {
     let u = USES.get(fn);
     if (u === undefined) {

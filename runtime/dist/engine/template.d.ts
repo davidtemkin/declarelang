@@ -19,6 +19,7 @@ export type RuleSpec = {
     byBranch?: true;
     src?: string;
     deps?: readonly string[];
+    readsContents?: true;
 }
 /** `name = :field` — a field of the record this instance shows, converted to the slot's type */
  | {
@@ -54,6 +55,7 @@ export type RuleSpec = {
     pos: Pos;
     src?: string;
     deps?: readonly string[];
+    readsContents?: true;
 };
 /** A value this instance provides to everything below it (`textColor = white`). */
 export interface ProvisionSpec {
@@ -76,7 +78,10 @@ export interface MethodSpec {
  *  (`Row [ datapath = :items[] ]`), each from `t`. */
 export interface ChildSpec {
     name: string | null;
-    t: Template;
+    /** Its template (lowered the first time it is read: lower.ts Child). */
+    readonly t: Template;
+    /** Its class's family, known without lowering it. */
+    readonly family: ClassDesc["family"];
     /** Written at the use site (named in the enclosing scope) rather than in a class body (named in
      *  the instance's own). */
     outer: boolean;

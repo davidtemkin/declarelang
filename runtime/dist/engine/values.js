@@ -472,6 +472,14 @@ export function write(h, name, v) {
         }
     }
 }
+/** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
+ *  its first show, as a write's value is (build.ts realize pushes EARLY). */
+export function landedBeforeShown(h, name) {
+    const t = tmplOf[h];
+    if (t === undefined || shown(h) || GEOM.has(name) || t.written.has(name) || t.cls.attrs[name]?.put === undefined)
+        return;
+    (EARLY[h] ??= new Set()).add(name);
+}
 /** Inside a write's host write (its `put`): reads there settle nothing — a burst of writes settles
  *  once, after them. */
 // (hoisted: a module in the import cycle may read a value while this one is still loading)

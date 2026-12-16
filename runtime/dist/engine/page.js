@@ -99,11 +99,14 @@ export function mountEnginePage(program, host, backend, opts = {}) {
         }
     }
     provides = { ...provides, ...(opts.provides ?? {}) };
-    const resolveNav = (u) => new URL(u, document.baseURI).href;
+    const resolveNav = (u) => new URL(u, opts.navBase ?? document.baseURI).href;
     const services = {
         ...(opts.onNavigate !== undefined ? {
             navigate: (u) => opts.onNavigate(navigationOf(resolveNav(u), false)),
             openWindow: (u) => opts.onNavigate(navigationOf(resolveNav(u), true)),
+        } : opts.navBase != null ? {
+            navigate: (u) => { window.location.assign(resolveNav(u)); },
+            openWindow: (u) => { window.open(resolveNav(u), "_blank", "noopener"); },
         } : {}),
         ...(opts.onPost !== undefined ? { post: (topic, payload) => opts.onPost({ topic, payload }) } : {}),
     };

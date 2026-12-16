@@ -61,6 +61,9 @@ declare let WRITE_NOTER: ((h: Handle, name: string, from: unknown, to: unknown) 
 export declare function setWriteNoter(f: typeof WRITE_NOTER): void;
 export declare function landOwn(h: Handle, name: string, v: unknown): void;
 export declare function write(h: Handle, name: string, v: unknown): void;
+/** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
+ *  its first show, as a write's value is (build.ts realize pushes EARLY). */
+export declare function landedBeforeShown(h: Handle, name: string): void;
 /** The kernel landed rule values in these cells (its push hook, after a settle): each changed
  *  attribute's host write. */
 export declare function landed(cells: Uint32Array): void;

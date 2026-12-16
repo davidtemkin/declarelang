@@ -8,7 +8,7 @@ export interface DeclaredClass {
     chain: readonly Element[];
 }
 export interface LowerCtx {
-    classes: ReadonlyMap<string, DeclaredClass>;
+    classes: ClassTable;
     /** A named theme record (`theme = SanFrancisco`): a preset or the program's own. */
     theme(name: string, at: Element["pos"]): unknown;
     /** A literal provision's value when the compile did not ship it as one (route.ts
@@ -25,7 +25,15 @@ export interface LowerCtx {
     /** The program's schema names (a slot declared as one holds a record: AttrSpec.record). */
     shapes?: ReadonlySet<string>;
 }
-export declare function describeProgram(program: Program): Map<string, DeclaredClass>;
+/** The program's Declare classes by name. */
+export interface ClassTable extends Iterable<[string, DeclaredClass]> {
+    get(name: string): DeclaredClass | undefined;
+    has(name: string): boolean;
+    /** A Declare class's family — its built-in base's — without describing it (undefined: no such
+     *  class, or none at the end of its bases). */
+    family(name: string): ClassDesc["family"] | undefined;
+}
+export declare function describeProgram(program: Program): ClassTable;
 export declare function lowerTemplate(el: Element, ctx: LowerCtx, root?: boolean, cascade?: Cascade | null, owner?: string | null): Template;
 type Cascade = ReadonlyMap<string, unknown>;
 export {};

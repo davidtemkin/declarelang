@@ -2,6 +2,11 @@ import { type Handle } from "./store.js";
 import type { OverrideSpec, RuleSpec } from "./template.js";
 /** A read of `h`'s `attr` (values.ts): its rule's first run, if it is still due. */
 export declare function runDue(h: Handle, attr: string): void;
+/** A waiting view shown for the first time: its own rules nothing has read yet run now. */
+export declare function runDueOf(h: Handle): void;
+export declare function provideWaits(f: (h: Handle) => boolean): void;
+/** `h` is built: its held formulas bound and run, now that what they read is there. */
+export declare function bindHeldRules(h: Handle): void;
 /** Bind the rules of every instance a build made, then run each once, in order — unless a read ran
  *  it first (runDue). */
 export declare function bindAll(made: readonly Handle[], first?: () => void): void;

@@ -22,7 +22,7 @@ import { markGeometry } from "../interaction.js";
 import { kernel, table, nulls, profileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, GOING, VIEW_ID, EARLY } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING } from "./values.js";
-import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS } from "./rules.js";
+import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf } from "./rules.js";
 import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
 import { RD, justShown } from "./host.js";
@@ -109,6 +109,9 @@ function bringUp(made, lists, held, p) {
         }
         runProvisions(made);
     });
+    // (a waiting view built now: its formulas that read what it holds, now that it is there)
+    if (held !== null)
+        bindHeldRules(held);
     // each class's own rules (a Text's style and measured size), after what the program wrote — a
     // waiting view's when it is built, ahead of what it holds (its layout and extent are over those)
     for (const x of held !== null ? [held, ...made] : made) {
@@ -247,12 +250,13 @@ function waitsToBuild(t) {
         const i = t.slots.index.buildWhenShown;
         const w = i !== undefined ? t.initNulls[i] === 0 && t.init[i] === 1 : t.consts?.buildWhenShown === true;
         v = w && t.cls.family === "view" && t.cls.name !== "App"
-            && !t.members.some((m) => m.t.cls.family === "state" && m.t.overrides.some((o) => o.attr === "visible"));
+            && !t.members.some((m) => m.family === "state" && m.t.overrides.some((o) => o.attr === "visible"));
         WAITS.set(t, v);
     }
     return v;
 }
 provideBuildOnCall((h) => WAITING[h] !== undefined && buildWaiting(h));
+provideWaits((h) => WAITING[h] !== undefined);
 /** `h` waits to be built. */
 export const waitingToBuild = (h) => WAITING[h] !== undefined;
 /** How many views wait to be built (tests, tools). */
@@ -264,6 +268,8 @@ export function buildWaiting(h) {
         return false;
     WAITING[h] = undefined;
     waitingNow--;
+    // (its own rules still due run as it is first shown — show, below — or as something reads them: not
+    // here, which a method call reaches from inside a rule that is running)
     const p = profileHook, t0 = p === null ? 0 : performance.now();
     if (p !== null)
         p.begin();
@@ -393,6 +399,9 @@ export function realize(h, host, before = null, evenHidden = false) {
             else
                 RD.make(x);
         }
+        // (a view that waited: its own rules nothing has read yet, before its values go to the page)
+        if (WAITING[x] !== undefined)
+            runDueOf(x);
         const puts = firstWrites(t);
         for (const put of puts)
             put(x);

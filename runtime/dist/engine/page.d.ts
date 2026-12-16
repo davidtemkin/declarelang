@@ -18,6 +18,9 @@ export interface EnginePageOptions {
         payload: unknown;
     }) => void;
     onNavigate?: (n: unknown) => void;
+    /** What an address the program opens resolves against (`App.openURL`: the distro's root, which
+     *  the distro's own page client names); without one, the page's. */
+    navBase?: string | null;
     /** Where the program starts, as the host has it (main's bootHost `location`): an embedded program
      *  starts there; a page's starts at its address's fragment, else there. */
     location?: string;

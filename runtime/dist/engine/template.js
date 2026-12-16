@@ -27,10 +27,10 @@ export function maySet(t, attr) {
     if (s === undefined) {
         const all = new Set(t.written);
         for (const c of [...t.children, ...t.members]) {
-            if (c.t.cls.family === "state")
+            if (c.family === "state")
                 for (const o of c.t.overrides)
                     all.add(o.attr);
-            if (c.t.cls.family === "animator" && typeof c.t.values.attribute === "string")
+            if (c.family === "animator" && typeof c.t.values.attribute === "string")
                 all.add(c.t.values.attribute);
         }
         MAY.set(t, (s = all));

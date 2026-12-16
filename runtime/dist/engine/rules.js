@@ -26,8 +26,8 @@ import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull } from "./values.js";
-import { callBody, callBodyIn } from "./objects.js";
+import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull, landedBeforeShown } from "./values.js";
+import { callBody, callBodyIn, usesIdentity } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, providePlanAccess, rowWrote, wroteByScript, sharedRuleOf } from "./plans.js";
 import { contentBox, footprintOf } from "../classes/view.js";
@@ -69,17 +69,35 @@ function specRule(h, spec) {
 // first: the attribute has no answer until its rule gives one. FIRST_DUE marks those rules, by id.
 const FIRST_DUE = [];
 let dueCount = 0;
+/** Per view, its rules still due (a view that waits to be built keeps its own until it is shown). */
+const DUE_ON = [];
 /** A read of `h`'s `attr` (values.ts): its rule's first run, if it is still due. */
 export function runDue(h, attr) {
-    if (dueCount === 0)
+    if (dueCount === 0 || DUE_ON[h] === undefined)
         return;
     for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) {
         if (FIRST_DUE[id] !== true || RULE_SPEC[id]?.attr !== attr)
             continue;
-        FIRST_DUE[id] = undefined;
-        dueCount--;
+        undue(h, id);
         runEngineRule(id);
         return;
+    }
+}
+function undue(h, id) {
+    FIRST_DUE[id] = undefined;
+    dueCount--;
+    const n = DUE_ON[h] - 1;
+    DUE_ON[h] = n > 0 ? n : undefined;
+}
+/** A waiting view shown for the first time: its own rules nothing has read yet run now. */
+export function runDueOf(h) {
+    if (DUE_ON[h] === undefined)
+        return;
+    for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) {
+        if (FIRST_DUE[id] !== true)
+            continue;
+        undue(h, id);
+        runEngineRule(id);
     }
 }
 /** Bind `t`'s rule specs on `h` (not run: bindAll runs them). In a list's row, a rule its plan
@@ -91,9 +109,17 @@ function bindRules(h, out) {
     const row = inARow(h);
     const attrs = tmplOf[h].cls.attrs;
     specs.forEach((spec, i) => {
+        // (a formula reading what the view holds, on a view that waits to build it: bound once it is
+        // built — bindHeldRules — and until then the attribute keeps its default)
+        if (spec.readsContents === true && WAITS?.(h) === true) {
+            (HELD_SPECS[h] ??= []).push(spec);
+            return;
+        }
         // (an attribute held elsewhere — a Dataset's `contents`, loaded into its store by `set` — is each
         // row's own: shared, every row's dataset would hold the one answer, and a copy would skip the load)
-        if (!row || attrs[spec.attr]?.set !== undefined) {
+        // (…and a rule that uses its view as a value — `chosen == this` — answers each row differently
+        // though every cell it reads is the same: each row's own)
+        if (!row || attrs[spec.attr]?.set !== undefined || ("fn" in spec && usesIdentity(spec.fn))) {
             out.push(specRule(h, spec));
             return;
         }
@@ -111,6 +137,20 @@ function bindRules(h, out) {
             lead(h, key, id, spec.attr, (f) => { const r = specRule(f, spec); runEngineRule(r); return r; });
     });
 }
+/** A view that waits to be built (build.ts): its formulas that read what it holds are held till then. */
+// eslint-disable-next-line no-var
+var WAITS;
+export function provideWaits(f) { WAITS = f; }
+const HELD_SPECS = [];
+/** `h` is built: its held formulas bound and run, now that what they read is there. */
+export function bindHeldRules(h) {
+    const specs = HELD_SPECS[h];
+    if (specs === undefined)
+        return;
+    HELD_SPECS[h] = undefined;
+    for (const spec of specs)
+        runEngineRule(specRule(h, spec));
+}
 /** Bind the rules of every instance a build made, then run each once, in order — unless a read ran
  *  it first (runDue). */
 export function bindAll(made, first) {
@@ -120,14 +160,20 @@ export function bindAll(made, first) {
     for (const id of ids) {
         FIRST_DUE[id] = true;
         dueCount++;
+        const h = RULE_H[id];
+        DUE_ON[h] = (DUE_ON[h] ?? 0) + 1;
     }
     // (what runs before them — the instances' provisions — may pull any of them)
     first?.();
     for (const id of ids) {
         if (FIRST_DUE[id] !== true)
             continue;
-        FIRST_DUE[id] = undefined;
-        dueCount--;
+        // (a view that waits to be built and is not shown yet: its own rules run when something reads
+        // them, or when it is first shown — runDueOf. `visible` runs now: it says when that is)
+        const h = RULE_H[id];
+        if (WAITS?.(h) === true && RULE_SPEC[id]?.attr !== "visible" && value(h, "visible") === false)
+            continue;
+        undue(h, id);
         runEngineRule(id);
     }
 }
@@ -223,6 +269,9 @@ export function bindOverride(h, o, scope) {
         throw new Error("a literal override is written, not bound");
     owns(h, id);
     runEngineRule(id);
+    // (a view not shown yet pushes, at its first show, what its template writes and what was given it
+    // early: a State applied as it is built computes this attribute by neither — kept for that show)
+    landedBeforeShown(h, o.attr);
     return id;
 }
 /** The rule of `h`'s that computes `attr` (a template's or its class's), or -1. */
@@ -264,6 +313,11 @@ export function dropRules(h) {
     const first = FIRST_RULE[h];
     if (first === undefined || first < 0)
         return;
+    if (DUE_ON[h] !== undefined) {
+        for (let id = first; id >= 0; id = NEXT_RULE[id])
+            if (FIRST_DUE[id] === true)
+                undue(h, id);
+    }
     for (let id = first; id >= 0; id = NEXT_RULE[id]) {
         leaderGone(id);
         forgetHolds(id);
@@ -286,10 +340,15 @@ export function dropRules(h) {
 let READING = -1, READ_NOW = false;
 const READ_CONTENT = [];
 const BRANCH_CELL = [];
-onForget((h) => { const c = BRANCH_CELL[h]; if (c !== undefined && c >= 0) {
-    BRANCH_CELL[h] = -1;
-    kernel().freeCell(c);
-} });
+onForget((h) => {
+    const c = BRANCH_CELL[h];
+    if (c !== undefined && c >= 0) {
+        BRANCH_CELL[h] = -1;
+        kernel().freeCell(c);
+    }
+    if (HELD_SPECS[h] !== undefined)
+        HELD_SPECS[h] = undefined;
+});
 /** `h`'s content size `size` was read: by its own size rule, that rule now reads its content. */
 export function noteContentRead(h, size) {
     if (READING >= 0 && RULE_H[READING] === h && RULE_SPEC[READING]?.attr === size)
@@ -541,7 +600,7 @@ function mayTransform(t) {
     if (v === undefined) {
         const named = (n) => typeof n === "string" && TRANSFORM_ATTRS.includes(n);
         v = TRANSFORM_ATTRS.some((n) => t.written.has(n)) || t.rules.some((r) => named(r.attr))
-            || t.members.some((m) => (m.t.cls.family === "animator" && named(m.t.values.attribute)) || m.t.overrides.some((o) => named(o.attr)));
+            || t.members.some((m) => (m.family === "animator" && named(m.t.values.attribute)) || (m.family === "state" && m.t.overrides.some((o) => named(o.attr))));
         MAY_TRANSFORM.set(t, v);
     }
     return v;

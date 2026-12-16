@@ -653,8 +653,9 @@ function idiomDiagnostics(program, schemas) {
     // A path is followed through the element tree as the member-call pass above follows a receiver;
     // one that steps from such a view into what it holds, written in a body that is not inside it, is
     // refused. Inside means below it, or one of its own methods and handlers (a call builds it first:
-    // runtime objects.ts callOn; a handler runs only once it is live). Its own values are outside: they
-    // are computed while it waits. Reads out of it, and of its own attributes, are free.
+    // runtime objects.ts callOn; a handler runs only once it is live), or one of its own values: a value
+    // of its own that reads what it holds waits with it (marked below, readsContents). Reads out of it,
+    // and of its own attributes, are free.
     const waits = (el) => {
         for (const b of [el, ...chainBodies(el.tag)]) {
             const a = b.attrs.find((x) => x.name === "buildWhenShown");
@@ -704,7 +705,7 @@ function idiomDiagnostics(program, schemas) {
                 for (const s of segs) {
                     if (at === null)
                         break;
-                    if (waits(at) && !inside.has(at) && childNamed(at, s) !== null) {
+                    if (waits(at) && !inside.has(at) && !(ownValue && at === levels[0]) && childNamed(at, s) !== null) {
                         const shown = `${path}.${s}`;
                         if (!reported.has(shown)) {
                             reported.add(shown);
@@ -739,6 +740,38 @@ function idiomDiagnostics(program, schemas) {
     for (const c of program.classes)
         checkWaiting(c.body, [], true);
     checkWaiting(program.root, [], false);
+    // A view's own formula that reads what it holds — a child or member it names, by its name or
+    // through `this` (`width = { _panel.width }`) — is marked: on a view that waits to be built, the
+    // runtime binds it once the view is built (engine/rules.ts bindRules), and until then the attribute
+    // keeps its default. Marked whether or not this element waits: a class's formula is the same for
+    // the subclass or use site that sets `buildWhenShown`.
+    const readsOwnContents = (el, levels, src0) => {
+        const src = fillDatapaths(src0);
+        const free = freeIdentifiers(src, { expression: true, bound: [...BOUND] });
+        if (free !== null)
+            for (const f of free) {
+                if (levels.find((lv) => hasMember(lv, f.name)) === el && childNamed(el, f.name) !== null)
+                    return true;
+            }
+        for (const m of src.matchAll(/\bthis\s*\.\s*([A-Za-z_$][\w$]*)/g))
+            if (childNamed(el, m[1]) !== null)
+                return true;
+        return false;
+    };
+    const markContents = (el, outer) => {
+        const levels = [el, ...outer];
+        for (const a of el.attrs)
+            if (a.value.kind === "code" && readsOwnContents(el, levels, a.value.src))
+                a.value.readsContents = true;
+        for (const d of el.decls)
+            if (d.def !== null && d.def.kind === "code" && readsOwnContents(el, levels, d.def.src))
+                d.def.readsContents = true;
+        for (const c of el.children)
+            markContents(c, levels);
+    };
+    for (const c of program.classes)
+        markContents(c.body, []);
+    markContents(program.root, []);
     /** Calls of one of `methods` whose receiver resolves to `target`. */
     const callsOn = (target, methods) => calls.filter((c) => c.target === target && methods.has(c.method));
     const START = new Set(["start"]);
