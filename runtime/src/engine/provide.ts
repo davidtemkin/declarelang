@@ -134,6 +134,8 @@ export const FACE: readonly (readonly [string, unknown])[] = [
 
 /** Forget what `h` provides (its discard). */
 export function forgetProvisions(h: Handle): void {
+  // (its provisions not run yet — a build that threw before running them: not the next view's)
+  if (DUE.size > 0) DUE.delete(h);
   if (HAS_DYNAMIC[h] !== true) return;
   HAS_DYNAMIC[h] = undefined;
   for (const m of DYNAMIC.values()) {

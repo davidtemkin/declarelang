@@ -20,8 +20,19 @@ import { labelOf } from "./facts.js";
 const LIST = [];
 const DUE = new Set();
 let armed = false;
-onForget((h) => { if (LIST[h] !== undefined)
-    LIST[h] = undefined; DUE.delete(h); });
+onForget((h) => {
+    if (LIST[h] !== undefined)
+        LIST[h] = undefined;
+    DUE.delete(h);
+    // (its scale at rest goes with it: a timer left would give the next view its handle is given this
+    // view's scale, and a scale left would stop that view setting its own)
+    if (REST[h] !== undefined) {
+        clearTimeout(REST[h]);
+        REST[h] = undefined;
+    }
+    if (SEEN[h] !== undefined)
+        SEEN[h] = undefined;
+});
 /** View's own rule: a view whose class or site declares `draw(d)` paints what it draws. */
 /** Views another view masks itself with (`mask = { stencil }`): the renderer reads a stencil's
  *  drawing even while it is hidden, so its drawing records then too. */

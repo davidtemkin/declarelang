@@ -254,6 +254,8 @@ export function retireRule(id) {
         NAMED[id] = undefined;
         COMPUTED[id] = undefined;
         OVERRIDE_BODY[id] = undefined;
+        if (LIVE_RULE !== undefined && LIVE_RULE.size > 0)
+            LIVE_RULE.delete(id);
         return;
     }
 }
@@ -272,6 +274,8 @@ export function dropRules(h) {
         NAMED[id] = undefined;
         COMPUTED[id] = undefined;
         OVERRIDE_BODY[id] = undefined;
+        if (LIVE_RULE !== undefined && LIVE_RULE.size > 0)
+            LIVE_RULE.delete(id);
     }
     FIRST_RULE[h] = -1;
 }
@@ -646,11 +650,14 @@ function flushSide() {
 /** What computes rule `id` (tooling: explain): its spec where a template's, else the attribute a
  *  class's own rule computes (`classRule`), and whether it was bound at run time (`live`). */
 export function ruleInfo(id) {
-    return { spec: RULE_SPEC[id] ?? null, classRule: COMPUTED[id] !== undefined ? COMPUTED_ATTR[id] ?? null : null, live: LIVE_RULE.has(id), h: RULE_H[id], internal: INTERNAL[id] !== undefined, what: INTERNAL_WHAT[id] ?? null, label: NAMED[id]?.() ?? null };
+    return { spec: RULE_SPEC[id] ?? null, classRule: COMPUTED[id] !== undefined ? COMPUTED_ATTR[id] ?? null : null, live: LIVE_RULE?.has(id) === true, h: RULE_H[id], internal: INTERNAL[id] !== undefined, what: INTERNAL_WHAT[id] ?? null, label: NAMED[id]?.() ?? null };
 }
 /** Rules bound at run time (an evaluator's `attr = { … }`): explain says they will not survive a reload. */
-const LIVE_RULE = new Set();
-export function markLive(id) { LIVE_RULE.add(id); }
+// (hoisted: a rule retired while the modules load, through the import cycle, finds it undefined)
+// eslint-disable-next-line no-var
+var LIVE_RULE;
+LIVE_RULE ??= new Set();
+export function markLive(id) { (LIVE_RULE ??= new Set()).add(id); }
 // eslint-disable-next-line no-var
 var OVERRIDES;
 /** classes/state.ts: what its States will make of an attribute. */

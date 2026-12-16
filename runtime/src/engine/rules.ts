@@ -214,6 +214,7 @@ export function retireRule(id: number): void {
     if (prev < 0) FIRST_RULE[h] = NEXT_RULE[x]; else NEXT_RULE[prev] = NEXT_RULE[x];
     leaderGone(id); forgetHolds(id); disposeEngineRule(id);
     RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined;
+    if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id);
     return;
   }
 }
@@ -222,7 +223,7 @@ export function retireRule(id: number): void {
 export function dropRules(h: Handle): void {
   const first = FIRST_RULE[h];
   if (first === undefined || first < 0) return;
-  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined; }
+  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined; if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id); }
   FIRST_RULE[h] = -1;
 }
 
@@ -523,11 +524,14 @@ function flushSide(): void {
 /** What computes rule `id` (tooling: explain): its spec where a template's, else the attribute a
  *  class's own rule computes (`classRule`), and whether it was bound at run time (`live`). */
 export function ruleInfo(id: number): { spec: RuleSpec | null; classRule: string | null; live: boolean; h: Handle; internal: boolean; what: string | null; label: string | null } {
-  return { spec: RULE_SPEC[id] ?? null, classRule: COMPUTED[id] !== undefined ? COMPUTED_ATTR[id] ?? null : null, live: LIVE_RULE.has(id), h: RULE_H[id], internal: INTERNAL[id] !== undefined, what: INTERNAL_WHAT[id] ?? null, label: NAMED[id]?.() ?? null };
+  return { spec: RULE_SPEC[id] ?? null, classRule: COMPUTED[id] !== undefined ? COMPUTED_ATTR[id] ?? null : null, live: LIVE_RULE?.has(id) === true, h: RULE_H[id], internal: INTERNAL[id] !== undefined, what: INTERNAL_WHAT[id] ?? null, label: NAMED[id]?.() ?? null };
 }
 /** Rules bound at run time (an evaluator's `attr = { … }`): explain says they will not survive a reload. */
-const LIVE_RULE = new Set<number>();
-export function markLive(id: number): void { LIVE_RULE.add(id); }
+// (hoisted: a rule retired while the modules load, through the import cycle, finds it undefined)
+// eslint-disable-next-line no-var
+var LIVE_RULE: Set<number> | undefined;
+LIVE_RULE ??= new Set<number>();
+export function markLive(id: number): void { (LIVE_RULE ??= new Set<number>()).add(id); }
 
 // ── a handler's read after its writes ────────────────────────────────────────────────────────
 //

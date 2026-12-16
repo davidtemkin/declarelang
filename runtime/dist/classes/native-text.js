@@ -191,7 +191,7 @@ export const NativeText = defineClass("NativeText", Node, {
     },
     rules: [
         (n) => {
-            FIELD[n] = { admitted: "", pendingSel: null, inInput: false, due: false };
+            const mine = FIELD[n] = { admitted: "", pendingSel: null, inInput: false, due: false };
             const f = fieldOf(n);
             // everything the spec shows: a change writes it again
             addInternalRule(n, () => {
@@ -210,7 +210,8 @@ export const NativeText = defineClass("NativeText", Node, {
                     return;
                 was = on;
                 afterSettle(() => {
-                    if (!alive(n) || !shown(f))
+                    // (still this field: not one taken down meanwhile, its handle given to another view)
+                    if (FIELD[n] !== mine || fieldOf(n) !== f || !shown(f))
                         return;
                     if (on && fieldObject(n).form != null)
                         sync(n); // (the Return key's word depends on the form)

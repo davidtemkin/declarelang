@@ -141,6 +141,7 @@ const SUITE = [
   "test/include-origin-browser.test.mjs",   // a program on another origin finds its includes beside it
   "test/virtual-recycle-browser.test.mjs",  // virtualized rows of replicated children: a far jump's give-back, the first fill
   "test/row-plan-slots.test.mjs",            // sibling views from one template in a row each keep their own plan
+  "test/recycled-views.test.mjs",            // nothing of a view that went reaches the view built in its place
   "test/files-save.test.mjs",      // FilePicker.save: what a native host is handed, and what it answers
   "test/unsaved-changes.test.mjs",  // app.unsavedChanges: leaving the page asks while it is true
   "test/clipboard-browser.test.mjs", // copy, cut and paste at the focused view, by the page's own events

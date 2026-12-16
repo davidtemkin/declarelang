@@ -299,7 +299,8 @@ export function raiseChild(k: Handle, below: Handle): void {
 /** New rows of a shown view: realized, and the view's children put in their order. */
 function showRows(h: Handle, made: readonly Handle[]): void {
   if (!alive(h) || !RD.has(h)) return;
-  for (const r of made) if (alive(r) && !RD.has(r)) realize(r, null);
+  // (a row of this list still: one taken down since and its handle given to a view elsewhere is not)
+  for (const r of made) if (alive(r) && parentOf[r] === h && !RD.has(r)) realize(r, null);
   if (RD.order !== undefined) RD.order(h, kids[h]);
   else for (const k of kids[h]) RD.insert(h, k, null);
 }

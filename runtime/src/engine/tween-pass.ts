@@ -42,7 +42,18 @@ interface Tween {
   glide: { start: number; ticker: Ticker } | null;
 }
 const TWEEN = new Map<Handle, Tween>();
-onForget((m) => { const s = TWEEN.get(m); if (s?.glide != null) sharedClock.remove(s.glide.ticker); TWEEN.delete(m); });
+/** The layout state each child is recorded in (`placed`, `own`): a child that goes leaves it, so the
+ *  view its handle is given next arrives as a child the layout has not placed. */
+const RECORDED_IN: (Tween | undefined)[] = [];
+onForget((h) => {
+  const r = RECORDED_IN[h];
+  if (r !== undefined) { RECORDED_IN[h] = undefined; r.placed.delete(h); r.own.delete(h); }
+  if (TWEEN.size === 0) return;
+  const s = TWEEN.get(h);
+  if (s === undefined) return;
+  if (s.glide != null) sharedClock.remove(s.glide.ticker);
+  TWEEN.delete(h);
+});
 // (made on first use: a program with no tween never reaches the curves — a production build that
 // leaves them out, declarec's capabilities, must not trip at load)
 let MOTION_LB: NonNullable<ReturnType<typeof motionToken>> | null = null;
@@ -65,7 +76,8 @@ export function bindTweenPass(h: Handle, m: Handle): void {
       s.seen = key; s.kids = kids;
       if (was === null) { snapshot(m, s, false); return; }
       if (kids !== wasKids) { snapshot(m, s, laid.some((c) => s.placed.has(c))); return; }
-      if (key !== was && key !== keyOf(s.to)) afterSettle(() => { if (alive(m)) snapshot(m, s, true); });
+      // (still this layout's state: a layout taken down and its handle given to another meanwhile is not)
+      if (key !== was && key !== keyOf(s.to)) afterSettle(() => { if (TWEEN.get(m) === s) snapshot(m, s, true); });
     });
   });
   // APPLY
@@ -91,7 +103,7 @@ export function bindTweenPass(h: Handle, m: Handle): void {
 /** Snap or glide to place()'s answer now, from where each child stands. */
 function snapshot(m: Handle, s: Tween, animate: boolean): void {
   const kids = laidOf(s.view);
-  for (const c of kids) if (!s.placed.has(c) && !s.own.has(c)) s.own.set(c, { x: num(c, "x"), y: num(c, "y"), w: num(c, "width"), h: num(c, "height") });
+  for (const c of kids) if (!s.placed.has(c) && !s.own.has(c)) { s.own.set(c, { x: num(c, "x"), y: num(c, "y"), w: num(c, "width"), h: num(c, "height") }); RECORDED_IN[c] = s; }
   const raw = arrange(m).boxes;
   s.has = raw.map((b) => ({ x: b.x !== undefined, y: b.y !== undefined, w: b.w !== undefined, h: b.h !== undefined }));
   s.to = raw.map((b, i) => {
@@ -101,7 +113,7 @@ function snapshot(m: Handle, s: Tween, animate: boolean): void {
   s.from = kids.map((c, i) => (s.placed.has(c) || s.to[i] === undefined
     ? { x: num(c, "x"), y: num(c, "y"), w: num(c, "width"), h: num(c, "height"), vis: value(c, "visible") !== false }
     : { ...s.to[i], vis: false }));
-  for (const c of kids) s.placed.add(c);
+  for (const c of kids) { s.placed.add(c); RECORDED_IN[c] = s; }
   write(m, "$gen", Number(value(m, "$gen")) + 1);
   if (s.glide !== null) { sharedClock.remove(s.glide.ticker); s.glide = null; }
   if (!animate) { write(m, "t", 1); return; }

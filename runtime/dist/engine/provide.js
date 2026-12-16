@@ -153,6 +153,9 @@ export const FACE = [
 ];
 /** Forget what `h` provides (its discard). */
 export function forgetProvisions(h) {
+    // (its provisions not run yet — a build that threw before running them: not the next view's)
+    if (DUE.size > 0)
+        DUE.delete(h);
     if (HAS_DYNAMIC[h] !== true)
         return;
     HAS_DYNAMIC[h] = undefined;

@@ -609,7 +609,8 @@ function drainWhenStill(w: Win): void {
   const still = now() - w.movedAt;
   if (still >= POOL_QUIET) { dropPool(w); return; }
   if (w.drainTimer !== null) return;
-  w.drainTimer = platformTimeout(() => { w.drainTimer = null; if (alive(w.h)) w.again(); }, POOL_QUIET - still);
+  // (still this list's window, in this and the passes below: not one taken down, its handle given on)
+  w.drainTimer = platformTimeout(() => { w.drainTimer = null; if (WINDOW[w.h] === w) w.again(); }, POOL_QUIET - still);
 }
 /** The mounted rows in their records' order, the parked rows after them. */
 function ordered(w: Win): Handle[] {
@@ -742,7 +743,7 @@ function reconcile(w: Win, arr: readonly unknown[], sc: Handle, want: readonly n
   // a few passes per update at most: what is still converging continues on the next frame
   if (urgent && w.urgentRuns++ < 8) {
     if (w.urgentRuns === 1) afterSettle(() => { w.urgentRuns = 0; });
-    afterSettle(() => { if (alive(h)) w.again(); });
+    afterSettle(() => { if (WINDOW[w.h] === w) w.again(); });
   } else nextFrame(w);
 }
 
@@ -782,15 +783,15 @@ function heightAuthored(h: Handle): boolean {
 
 function afterJumps(w: Win): void {
   if (w.jumpTimer !== null) clearTimeout(w.jumpTimer);
-  w.jumpTimer = setTimeout(() => { w.jumpTimer = null; if (alive(w.h)) w.again(); }, JUMP_QUIET);
+  w.jumpTimer = setTimeout(() => { w.jumpTimer = null; if (WINDOW[w.h] === w) w.again(); }, JUMP_QUIET);
 }
 function nextFrame(w: Win): void {
   if (w.framePending) return;
   // without frames (a headless host) there is nothing to spread over
   const raf = (globalThis as { requestAnimationFrame?: (cb: () => void) => void }).requestAnimationFrame;
-  if (typeof raf !== "function") { afterSettle(() => { if (alive(w.h)) w.again(); }); return; }
+  if (typeof raf !== "function") { afterSettle(() => { if (WINDOW[w.h] === w) w.again(); }); return; }
   w.framePending = true;
-  raf(() => { w.framePending = false; if (alive(w.h)) w.again(); });
+  raf(() => { w.framePending = false; if (WINDOW[w.h] === w) w.again(); });
 }
 
 // a list shown after its window ran: its scroll range with the rest of it, and the count assistive

@@ -728,7 +728,8 @@ function drainWhenStill(w) {
     }
     if (w.drainTimer !== null)
         return;
-    w.drainTimer = platformTimeout(() => { w.drainTimer = null; if (alive(w.h))
+    // (still this list's window, in this and the passes below: not one taken down, its handle given on)
+    w.drainTimer = platformTimeout(() => { w.drainTimer = null; if (WINDOW[w.h] === w)
         w.again(); }, POOL_QUIET - still);
 }
 /** The mounted rows in their records' order, the parked rows after them. */
@@ -910,7 +911,7 @@ function reconcile(w, arr, sc, want, dataChanged, before) {
     if (urgent && w.urgentRuns++ < 8) {
         if (w.urgentRuns === 1)
             afterSettle(() => { w.urgentRuns = 0; });
-        afterSettle(() => { if (alive(h))
+        afterSettle(() => { if (WINDOW[w.h] === w)
             w.again(); });
     }
     else
@@ -967,7 +968,7 @@ function heightAuthored(h) {
 function afterJumps(w) {
     if (w.jumpTimer !== null)
         clearTimeout(w.jumpTimer);
-    w.jumpTimer = setTimeout(() => { w.jumpTimer = null; if (alive(w.h))
+    w.jumpTimer = setTimeout(() => { w.jumpTimer = null; if (WINDOW[w.h] === w)
         w.again(); }, JUMP_QUIET);
 }
 function nextFrame(w) {
@@ -976,12 +977,12 @@ function nextFrame(w) {
     // without frames (a headless host) there is nothing to spread over
     const raf = globalThis.requestAnimationFrame;
     if (typeof raf !== "function") {
-        afterSettle(() => { if (alive(w.h))
+        afterSettle(() => { if (WINDOW[w.h] === w)
             w.again(); });
         return;
     }
     w.framePending = true;
-    raf(() => { w.framePending = false; if (alive(w.h))
+    raf(() => { w.framePending = false; if (WINDOW[w.h] === w)
         w.again(); });
 }
 // a list shown after its window ran: its scroll range with the rest of it, and the count assistive

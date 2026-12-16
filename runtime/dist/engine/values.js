@@ -16,7 +16,7 @@
 //
 // BLOCKS: each instance's block is taken from the kernel (`addCells`) or from a pool of freed
 // blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
-import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites } from "../reactive.js";
+import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites, noteEffect } from "../reactive.js";
 import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt } from "./describe.js";
 import { providedAbove } from "./provide.js";
@@ -382,6 +382,9 @@ export function landOwn(h, name, v) {
         return;
     }
     bumpWrites();
+    // (a value held outside the table changed: a change, as a cell's write counts one — a Text's
+    // style, which no rule reads but its host write, counted "0 changed" in a profile without it)
+    noteEffect();
     const first = !ownsConst(h, name);
     if (WRITE_NOTER !== null)
         WRITE_NOTER(h, name, value(h, name, false), v);

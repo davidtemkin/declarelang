@@ -361,8 +361,9 @@ export function raiseChild(k, below) {
 function showRows(h, made) {
     if (!alive(h) || !RD.has(h))
         return;
+    // (a row of this list still: one taken down since and its handle given to a view elsewhere is not)
     for (const r of made)
-        if (alive(r) && !RD.has(r))
+        if (alive(r) && parentOf[r] === h && !RD.has(r))
             realize(r, null);
     if (RD.order !== undefined)
         RD.order(h, kids[h]);
