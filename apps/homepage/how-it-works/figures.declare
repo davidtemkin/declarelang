@@ -10,7 +10,7 @@ script {
                 "lib": 12.7,
                 "core": 54,
                 "view": 7.6,
-                "backend": 18.7,
+                "backend": 18.8,
                 "input": 27.5,
                 "draw": 17.8,
                 "anim": 6.1,

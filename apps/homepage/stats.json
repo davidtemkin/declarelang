@@ -4,7 +4,7 @@
     "code": 599,
     "comment": 528,
     "blank": 333,
-    "wireGzip": 279046,
+    "wireGzip": 279053,
     "programGzip": 25429
   },
   "calendar": {
@@ -12,7 +12,7 @@
     "code": 570,
     "comment": 237,
     "blank": 193,
-    "wireGzip": 198345,
+    "wireGzip": 198357,
     "programGzip": 13048
   },
   "tracker": {
@@ -20,7 +20,7 @@
     "code": 1002,
     "comment": 259,
     "blank": 282,
-    "wireGzip": 217316,
+    "wireGzip": 217318,
     "programGzip": 19389
   },
   "desktop": {
@@ -28,7 +28,7 @@
     "code": 2032,
     "comment": 943,
     "blank": 582,
-    "wireGzip": 287981,
+    "wireGzip": 287980,
     "programGzip": 22698
   },
   "todo": {
@@ -36,7 +36,7 @@
     "code": 664,
     "comment": 235,
     "blank": 176,
-    "wireGzip": 215118,
+    "wireGzip": 215126,
     "programGzip": 21271,
     "codeWithParts": 849
   },
@@ -46,7 +46,7 @@
       "lib": 12.7,
       "core": 54,
       "view": 7.6,
-      "backend": 18.7,
+      "backend": 18.8,
       "input": 27.5,
       "draw": 17.8,
       "anim": 6.1,

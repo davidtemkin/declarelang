@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "cfc1832f208d",
+  "buildId": "de3493af01bb",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -65631,7 +65631,7 @@
    "internal": false,
    "source": {
     "file": "library/focusring.declare",
-    "line": 347
+    "line": 349
    },
    "parent": "FocusRing",
    "seeAlso": [],
@@ -65654,7 +65654,7 @@
    "internal": false,
    "source": {
     "file": "library/focusring.declare",
-    "line": 364
+    "line": 366
    },
    "parent": "FocusRing",
    "seeAlso": [],
@@ -95851,7 +95851,7 @@
      "internal": false,
      "source": {
       "file": "library/focusring.declare",
-      "line": 347
+      "line": 349
      },
      "parent": "FocusRing",
      "seeAlso": [],
@@ -95874,7 +95874,7 @@
      "internal": false,
      "source": {
       "file": "library/focusring.declare",
-      "line": 364
+      "line": 366
      },
      "parent": "FocusRing",
      "seeAlso": [],
