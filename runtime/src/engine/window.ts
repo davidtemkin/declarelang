@@ -399,8 +399,9 @@ function pass(w: Win, arr: readonly unknown[], sc: Handle, gap: number): void {
       if (dataChanged) reindex(w, ids);
       w.ledger.rebuild(ids, w.unit);
       w.ledgerIds = ids;
-      // (only while the viewport's top is in the rows)
-      if (was !== null && w.anchor !== null && w.anchor.index >= 0 && (w.lastL === null || w.lastL >= 0)) {
+      // (only while the viewport's top is in the rows — and never for a pane at its very start, which
+      // stays at its start as the materialized list's does: scroll-anchor.ts)
+      if (was !== null && w.anchor !== null && w.anchor.index >= 0 && (w.lastL === null || w.lastL >= 0) && val(sc, "scrollY") > 0.5) {
         const before = val(sc, "scrollY");
         absorb(w, w.ledger.offset(w.anchor.index) - was, sc);
         y += val(sc, "scrollY") - before;
@@ -545,6 +546,8 @@ function apply(w: Win, arr: readonly unknown[], sc: Handle, y: number, viewH: nu
   // rows that the guess would have kept — no further than a screen of rows past the range, the band a
   // pass keeps (reconcile) — so the rows a scroll meets first are built before it, as the guess built
   // and kept them, and none the guess would have let go)
+  // (the records changed: the first fill's rows are not this list's, and its reach goes with them)
+  if (dataChanged) w.fillReach = -1;
   if (w.filled && w.fillReach >= 0) { if (w.fillL === l) w.to = to = Math.min(n, Math.max(to, Math.min(w.fillReach, to + w.keepRows))); else w.fillReach = -1; }
   for (let d = 0; vTo + d < to || vFrom - 1 - d >= from; d++) {
     for (const i of w.travel >= 0 ? [vTo + d, vFrom - 1 - d] : [vFrom - 1 - d, vTo + d]) {

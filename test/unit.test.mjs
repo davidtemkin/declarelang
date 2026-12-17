@@ -9805,7 +9805,9 @@ await test("only values.ts names a view's cell (a named cell is shared by row pl
     for (const m of src.matchAll(/ownCell\(((?:[^()]|\([^()]*\))*)\)/g)) {
       let depth = 0, args = 1;
       for (const ch of m[1]) { if (ch === "(") depth++; else if (ch === ")") depth--; else if (ch === "," && depth === 0) args++; }
-      if (args > 2) named.push(`${dir}/${f}: ${m[0]}`);
+      // (a scope's names cell is named too: its one write path, objects.ts nameMoved, takes the row
+      // off the plans that read it — rowWrote — as values.ts's writes do)
+      if (args > 2 && !(`${dir}/${f}` === "engine/objects.ts" && m[1].includes('"$names"'))) named.push(`${dir}/${f}: ${m[0]}`);
     }
   }
   assert.deepEqual(named, []);

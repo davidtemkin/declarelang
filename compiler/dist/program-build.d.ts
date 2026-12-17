@@ -3,7 +3,7 @@ import type { Compiled } from "./compile.js";
 import { type Program } from "../../runtime/dist/parser.js";
 import { type ProgramFacts } from "./capabilities.js";
 import { type Diagnostic } from "../../runtime/dist/diagnostics.js";
-import type { DeclareError } from "../../runtime/dist/errors.js";
+import { DeclareError } from "../../runtime/dist/errors.js";
 export interface ProgramBuild {
     /** The instantiate-ready program, or null when the source did not compile. */
     program: Program | null;
@@ -65,3 +65,6 @@ export declare function programFromCompiled(c: Compiled & {
     facts?: boolean;
     links?: boolean;
 }): Promise<ProgramBuild>;
+/** A program nested past what the compile's own parsers can recurse through (a JavaScript stack
+ *  overflow — hundreds of levels of views inside views): said as an error, not thrown. */
+export declare function tooDeep(e: unknown): ProgramBuild | null;

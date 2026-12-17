@@ -7,7 +7,7 @@
 // renderer is in place.
 
 import { provideTemplateFor, provideInlineSupport } from "../classes/view.js";
-import { kernel, kernelReady, kernelReadySync, settle, setPushHook, afterSettle } from "../reactive.js";
+import { kernel, kernelReady, kernelReadySync, settleContaining, setPushHook, afterSettle } from "../reactive.js";
 import { DeclareError, diag } from "../errors.js";
 import type { Element, Program } from "../parser.js";
 import type { Template } from "./template.js";
@@ -208,6 +208,6 @@ export function bootProgramNow(program: Program, host?: { width: number; height:
   // onReady: the close of the first settle — tree standing, geometry computed, nothing painted, so
   // what it writes is in the first frame
   afterSettle(() => { fireHandler(root, "onReady"); });
-  settle();
+  settleContaining();
   return root;
 }

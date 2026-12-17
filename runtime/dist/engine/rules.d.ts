@@ -76,4 +76,7 @@ type Overrides = (view: Handle, attr: string, applied: (s: Handle) => boolean) =
 export declare function provideOverrides(f: Overrides): void;
 /** A request about to be sent (data.ts fetch): its address and body as the handler's writes make them. */
 export declare function pullHeldNow(h: Handle): void;
+/** A provided value read in a handler after its writes: its provider's rule, when behind, now
+ *  (build.ts hands this to provide.ts). */
+export declare function freshenForRead(id: number): void;
 export {};

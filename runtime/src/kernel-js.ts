@@ -89,6 +89,9 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   // OWNER + 1, so 0 means none and a fresh table needs no fill: memory that is
   // reserved but never written stays out of the page's footprint
   let ownerOf = new Int32Array(capacity);
+  /** The rule whose target the cell is, + 1 (0 = none) — owning it or not: what a pull runs first
+   *  (kernel.c cell_writer). */
+  let writerOf = new Int32Array(capacity);
   let setFlag = new Uint8Array(capacity);
   let dirtyFlag = new Uint8Array(capacity);
   let kdirtyFlag = new Uint8Array(capacity);
@@ -174,6 +177,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     const nu = new Uint8Array(cap); nu.set(nullOf); nullOf = nu;
     const k2 = new Uint8Array(cap); k2.set(kindOf); kindOf = k2;
     const o = new Int32Array(cap); o.set(ownerOf); ownerOf = o;
+    const wr = new Int32Array(cap); wr.set(writerOf); writerOf = wr;
     const s = new Uint8Array(cap); s.set(setFlag); setFlag = s;
     const d = new Uint8Array(cap); d.set(dirtyFlag); dirtyFlag = d;
     const kd = new Uint8Array(cap); kd.set(kdirtyFlag); kdirtyFlag = kd;
@@ -344,6 +348,8 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
       if ((typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__) || (globalThis as { __declareKernelChecks?: boolean }).__declareKernelChecks === true) console.error(`kernel(js): rule ${rule} freed twice\n${new Error().stack ?? ""}`);
       return;
     }
+    const tg = rTarget[rule];
+    if (tg >= 0 && tg < ncells && writerOf[tg] === rule + 1) writerOf[tg] = 0;
     giveRuleStorage(rule);
     rFreed.add(rule); ruleFree.push(rule);
   };
@@ -493,13 +499,16 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   };
 
   /** Run the queued owners of this rule's inputs first — see the header. */
-  const pull = (rule: number, depth: number): number => {
+  // (one visit per pull, as kernel.c's pull_gen: queued rules reading one another are not walked
+  // again down every path to them)
+  const pull = (rule: number, depth: number, seen: Set<number> = new Set([rule])): number => {
     if (depth > 64) return OK;
     if (!known(rule)) return OK;
     for (const cell of readsOf(rule)) {
-      const o = ownerGet(cell);
-      if (o >= 0 && o !== rule && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
-        const e = pull(o, depth + 1);
+      const ow = ownerGet(cell), o = ow >= 0 ? ow : writerOf[cell] - 1;
+      if (o >= 0 && o !== rule && !seen.has(o) && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
+        seen.add(o);
+        const e = pull(o, depth + 1, seen);
         if (e !== OK) return e;
         const e2 = runQueued(o);
         if (e2 !== OK) return e2;
@@ -539,6 +548,12 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
         if (phase < 0) break;
         const rule = q[phase].shift()!;
         runs++;
+        // PULL: the inputs it reads that are still queued run first (kernel.c kernel_settle)
+        if (known(rule) && (rState[rule] & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) === ST_QUEUED) {
+          err = pull(rule, 0);
+          if (err !== OK) { bad = rule; break outer; }
+          if (aborted) { err = ERR_ABORT; bad = rule; break outer; }
+        }
         err = runQueued(rule);
         if (err !== OK) { bad = rule; break outer; }
         if (aborted) { err = ERR_ABORT; bad = rule; break outer; }
@@ -573,7 +588,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     if (reused !== undefined) id = reused;   // keeps its dirty flags: they mark its entries on the dirty lists (kernel.c mark_dirty)
     else { id = ncells++; grow(ncells); dirtyFlag[id] = 0; kdirtyFlag[id] = 0; }
     kindOf[id] = (kind & 0x7f) | (structural ? 0x80 : 0);
-    ownerOf[id] = 0; setFlag[id] = 0;
+    ownerOf[id] = 0; writerOf[id] = 0; setFlag[id] = 0;
     markOf[id] = 0; cellHead[id] = 0; cellTail[id] = 0; table[id] = 0; nullOf[id] = 0;
     return id;
   };
@@ -845,7 +860,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     live: () => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length],
     highWater: () => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length],
     capacities: () => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length],
-    unitBytes: [41, 64, 24, 12, 4, 8],
+    unitBytes: [45, 64, 24, 12, 4, 8],
     arenaBytes: () => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length,
     kind: "js",
     rules: () => nrules,
@@ -879,6 +894,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
     release: (cell, rule) => { if (cell < ncells && ownerGet(cell) === rule) ownerSet(cell, -1); },
     setPercent: (rule, on) => { if (known(rule)) rFlags[rule] = on ? rFlags[rule] | F_PERCENT : rFlags[rule] & ~F_PERCENT; },
     owner: (cell) => (cell < ncells ? ownerGet(cell) : -1),
+    writer: (cell) => (cell < ncells ? writerOf[cell] - 1 : -1),
     run: (rule) => {
       if (!known(rule)) return ERR_BAD;
       if ((rState[rule] & ST_DEAD) !== 0) return OK;   // disposed: nothing to run (kernel.c kernel_run)
@@ -973,6 +989,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
       const reused = ruleFree.pop();
       if (reused !== undefined) { id = reused; rFreed.delete(id); }
       else { if (nrules === ruleCap) growRules(); id = nrules++; }
+      if (target >= 0) writerOf[target] = id + 1;
       rTarget[id] = target; rKind[id] = kind; rFlags[id] = flags; rState[id] = 0; rPhase[id] = (flags & F_PHASE1) !== 0 ? 1 : 0;
       rCode0[id] = 0; rNcode[id] = 0; rBody[id] = body; rElem[id] = NONE;
       rStamp[id] = 0; rRuns[id] = 0; rSerial[id] = 0; rOwns[id] = -1; rDynHead[id] = 0;

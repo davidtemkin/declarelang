@@ -10,7 +10,7 @@
 // compiler can do everything the Node one can — the parity principle.
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
 // (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
-const { buildProgram, settle, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime;
+const { buildProgram, settle, takeContained, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime;
 export const DEFAULT_ENV = { hostWidth: 1200, hostHeight: 800, dark: false };
 /** A deterministic stand-in for canvas text metrics on hosts with no DOM —
  *  per-character class widths, one constant table. Enough to SETTLE any tree
@@ -88,7 +88,15 @@ function settleWith(make, envOpt) {
     };
     const prevStreams = provideStreams({ eventSource: refuse, socket: refuse, request: refuse });
     try {
+        takeContained();
         const app = make();
+        // (a formula that threw as the program started: the page goes on past it, reporting it; a
+        // headless check fails on it, as the browser's boot check does)
+        const failed = takeContained();
+        if (failed !== null) {
+            app.discard();
+            throw failed;
+        }
         app.$attach(new HeadlessBackend(), null);
         app.hostWidth = env.hostWidth;
         app.hostHeight = env.hostHeight;

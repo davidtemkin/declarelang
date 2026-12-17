@@ -18,7 +18,7 @@
 // bundles/declare-compiler.js — the artifact the homepage warm-loads.
 
 import { compile as compileCore, carryProgram, type CompileOptions, type Compiled } from "./compile.js";
-import { programFromCompiled, type ProgramBuild } from "./program-build.js";
+import { programFromCompiled, tooDeep, type ProgramBuild } from "./program-build.js";
 export type { ProgramBuild } from "./program-build.js";
 import type { AutoIncludeHost, Resolved } from "../../runtime/dist/include.js";
 import type { Closure, ClosureEntry, Validator } from "./closure.js";
@@ -378,8 +378,14 @@ export async function compileTracked(source: string, opts: BrowserTrackedOptions
  *  host renders, and the same artifact a `declarec` deploy ships. */
 export async function compileProgram(source: string, opts: BrowserTrackedOptions & { stripPos?: boolean; links?: boolean } = {}): Promise<ProgramBuild> {
   const { stripPos, links, ...rest } = opts;
-  const c = await compileTracked(source, rest);
-  return programFromCompiled(c, { stripPos, links });
+  try {
+    const c = await compileTracked(source, rest);
+    return programFromCompiled(c, { stripPos, links });
+  } catch (e) {
+    const deep = tooDeep(e);
+    if (deep === null) throw e;
+    return deep;
+  }
 }
 
 export function fnv1a(s: string): string {

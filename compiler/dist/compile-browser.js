@@ -17,7 +17,7 @@
 // tools/internal/build-compiler.mjs bundles THIS module (with `typescript`) into
 // bundles/declare-compiler.js — the artifact the homepage warm-loads.
 import { compile as compileCore, carryProgram } from "./compile.js";
-import { programFromCompiled } from "./program-build.js";
+import { programFromCompiled, tooDeep } from "./program-build.js";
 import { searchIncludePath } from "./include-search.js";
 // Re-exported so the BUNDLE INIT (tools/internal/build-compiler.mjs's generated entry)
 // can register the embedded lib.d.ts closure — which is what makes `typecheck`
@@ -272,8 +272,16 @@ export async function compileTracked(source, opts = {}) {
  *  host renders, and the same artifact a `declarec` deploy ships. */
 export async function compileProgram(source, opts = {}) {
     const { stripPos, links, ...rest } = opts;
-    const c = await compileTracked(source, rest);
-    return programFromCompiled(c, { stripPos, links });
+    try {
+        const c = await compileTracked(source, rest);
+        return programFromCompiled(c, { stripPos, links });
+    }
+    catch (e) {
+        const deep = tooDeep(e);
+        if (deep === null)
+            throw e;
+        return deep;
+    }
 }
 export function fnv1a(s) {
     let h = 0xcbf29ce484222325n;

@@ -163,7 +163,11 @@ function cellAt(container: object, key: string): Cell {
   let cells = CELLS.get(container);
   if (cells === undefined) { CELLS.set(container, (cells = new Map())); RETIRE?.register(container, cells); }
   let cell = cells.get(key);
-  if (cell === undefined) cells.set(key, (cell = new Cell()));
+  if (cell === undefined) {
+    cells.set(key, (cell = new Cell()));
+    // (the view the data is held by: a row's own Dataset makes what reads it that row's — plans.ts)
+    cell.owner = TAGS.get(container)?.data.$host.handle?.() ?? -1;
+  }
   return cell;
 }
 
@@ -382,6 +386,8 @@ export interface StoreHost {
   root(): object;
   /** Itself, as the program sees it (the tools name what its writes changed by it). */
   node?(): object;
+  /** Its view's handle in the engine (what owns the cells its data is read through). */
+  handle?(): number;
   /** Its address and body as a handler's writes make them, before a request is built from them
    *  (declare.md §5: the program's values are current while a handler runs). */
   prepareRequest?(): void;
@@ -424,7 +430,7 @@ interface Slotted { $slots?: Record<string, unknown>; $slotCells?: Map<string, C
 function cellOf(d: Slotted, name: string): Cell {
   const m = (d.$slotCells ??= new Map());
   let c = m.get(name);
-  if (c === undefined) m.set(name, (c = new Cell()));
+  if (c === undefined) { m.set(name, (c = new Cell())); c.owner = (d as { $host?: StoreHost }).$host?.handle?.() ?? -1; }
   return c;
 }
 /** A runtime write of a slot (as the program's would be). */

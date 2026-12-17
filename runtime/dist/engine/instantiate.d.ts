@@ -18,7 +18,7 @@ export { withHostProvides } from "../starting-host.js";
 export { provideStreams } from "../stream-seam.js";
 export type { StreamMessage, StreamFactories, StreamHandle, StreamCallbacks } from "../stream-seam.js";
 export { Tooltips } from "../tooltips.js";
-export { settle, afterSettle, observe, kernelReady, kernelReadySync, kernelLoaded, kernelStats } from "../reactive.js";
+export { settle, takeContained, afterSettle, observe, kernelReady, kernelReadySync, kernelLoaded, kernelStats } from "../reactive.js";
 export { pathOf } from "../node-path.js";
 export { DrawContext, record, replay } from "../draw.js";
 export type { DrawOp, DisplayList, Bounds } from "../draw.js";

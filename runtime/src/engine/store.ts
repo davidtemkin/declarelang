@@ -20,6 +20,7 @@
 // is taken again. A table reader always checks `tmplOf[h] !== undefined` (alive) when a handle
 // may have outlived its view.
 
+import { provideCellOwner } from "../reactive.js";
 import type { Template } from "./template.js";
 
 export type Handle = number;
@@ -61,6 +62,9 @@ export function takeHandle(t: Template, parent: Handle, cellBase: number, classr
 
 /** Give `h` back: its tables are emptied, and it is taken again by a later `takeHandle`. */
 export function releaseHandle(h: Handle): void {
+  // (a name that reached it — in a scope above it: its parent, a class root, a State's — reaches
+  // nothing now; left, it would reach the next view given this handle)
+  unname(h, parentOf[h]); unname(h, croot[h]);
   tmplOf[h] = undefined;
   PAINTS_IN[h] = undefined;
   STACKS[h] = undefined;
@@ -72,6 +76,14 @@ export function releaseHandle(h: Handle): void {
   named[h] = null;
   ownNamed[h] = null;
   free.push(h);
+}
+
+function unname(h: Handle, from: Handle): void {
+  for (let a = from; a >= 0 && tmplOf[a] !== undefined; a = parentOf[a]) {
+    const n = named[a], o = ownNamed[a];
+    if (n !== null && n !== undefined) for (const k in n) if (n[k] === h) delete n[k];
+    if (o !== null && o !== undefined) for (const k in o) if (o[k] === h) delete o[k];
+  }
 }
 
 /** The view each view paints in when that is not its parent (View.paintsIn), or undefined: a
@@ -121,6 +133,7 @@ export function setSideValue(h: Handle, name: string, v: unknown): void {
 const CELL_HANDLE = new Map<number, Handle>();
 /** …and the attribute a side value's watcher watches (the others watch no attribute). */
 const CELL_ATTR = new Map<number, string>();
+provideCellOwner((cell, h) => { if (tmplOf[h] !== undefined) ownCell(cell, h); });
 export function ownCell(cell: number, h: Handle, attr?: string): number { CELL_HANDLE.set(cell, h); if (attr !== undefined) CELL_ATTR.set(cell, attr); return cell; }
 export function disownCell(cell: number): void { CELL_HANDLE.delete(cell); CELL_ATTR.delete(cell); }
 export function cellHandle(cell: number): Handle { return CELL_HANDLE.get(cell) ?? -1; }

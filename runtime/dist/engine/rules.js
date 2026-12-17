@@ -23,10 +23,10 @@ import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds } from "./holds.js";
-import { addEngineRule, runEngineRule, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
+import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull, landedBeforeShown } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull, landedBeforeShown, readAfterWrites } from "./values.js";
 import { callBody, callBodyIn, usesIdentity } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, providePlanAccess, rowWrote, wroteByScript, sharedRuleOf } from "./plans.js";
@@ -79,7 +79,7 @@ export function runDue(h, attr) {
         if (FIRST_DUE[id] !== true || RULE_SPEC[id]?.attr !== attr)
             continue;
         undue(h, id);
-        runEngineRule(id);
+        firstRun(id);
         return;
     }
 }
@@ -97,7 +97,17 @@ export function runDueOf(h) {
         if (FIRST_DUE[id] !== true)
             continue;
         undue(h, id);
+        firstRun(id);
+    }
+}
+/** A program's formula, run for the first time as its view is built (not inside a settle): a throw
+ *  is contained as a settle contains it — the attribute keeps its value, the build goes on. */
+function firstRun(id) {
+    try {
         runEngineRule(id);
+    }
+    catch (e) {
+        containRuleError(id, e);
     }
 }
 /** Bind `t`'s rule specs on `h` (not run: bindAll runs them). In a list's row, a rule its plan
@@ -134,7 +144,7 @@ function bindRules(h, out) {
         const id = specRule(h, spec);
         out.push(id);
         if (p === null)
-            lead(h, key, id, spec.attr, (f) => { const r = specRule(f, spec); runEngineRule(r); return r; });
+            lead(h, key, id, spec.attr, (f) => { const r = specRule(f, spec); firstRun(r); return r; });
     });
 }
 /** A view that waits to be built (build.ts): its formulas that read what it holds are held till then. */
@@ -149,7 +159,7 @@ export function bindHeldRules(h) {
         return;
     HELD_SPECS[h] = undefined;
     for (const spec of specs)
-        runEngineRule(specRule(h, spec));
+        firstRun(specRule(h, spec));
 }
 /** Bind the rules of every instance a build made, then run each once, in order — unless a read ran
  *  it first (runDue). */
@@ -174,7 +184,7 @@ export function bindAll(made, first) {
         if (WAITS?.(h) === true && RULE_SPEC[id]?.attr !== "visible" && value(h, "visible") === false)
             continue;
         undue(h, id);
-        runEngineRule(id);
+        firstRun(id);
     }
 }
 /** An engine rule of the runtime's own on `h` (a list's reconcile, a datapath's record): `run` is
@@ -268,7 +278,7 @@ export function bindOverride(h, o, scope) {
     else
         throw new Error("a literal override is written, not bound");
     owns(h, id);
-    runEngineRule(id);
+    firstRun(id);
     // (a view not shown yet pushes, at its first show, what its template writes and what was given it
     // early: a State applied as it is built computes this attribute by neither — kept for that show)
     landedBeforeShown(h, o.attr);
@@ -569,6 +579,22 @@ setEngineCycle((rule) => {
         return false;
     };
     visit(rule);
+    // (none through the rule that reached the limit — it can be downstream of the loop, reading what
+    // the loop keeps changing, and which rule reaches the limit first depends on the settle's order):
+    // the rules that ran most this settle, hottest first, are where the loop is
+    if (loop === null) {
+        const hot = [];
+        for (let id = 0; id < RULE_H.length; id++)
+            if (id !== rule && RULE_H[id] !== undefined && K.runs(id) >= 50)
+                hot.push(id);
+        hot.sort((a, b) => K.runs(b) - K.runs(a));
+        for (const id of hot.slice(0, 32)) {
+            seen.clear();
+            path.length = 0;
+            if (visit(id))
+                break;
+        }
+    }
     const h = RULE_H[rule];
     return { label: h !== undefined && tmplOf[h] !== undefined ? `${classLabel(rule)} (at ${labelOf(h)})` : ruleLabel(rule), loop };
 });
@@ -935,6 +961,10 @@ function pull(h, attr, computed) {
     return out;
 }
 providePull(pull);
+/** A provided value read in a handler after its writes: its provider's rule, when behind, now
+ *  (build.ts hands this to provide.ts). */
+export function freshenForRead(id) { if (readAfterWrites() && behind(id))
+    freshen(id); }
 // THE WARNING (a development build): a handler that reads what the platform decides after writing
 // what changes it reads the last answer — as §5 says — and a program that meant the new one finds
 // out here: each such read is kept, and after the settle one that moved is named, once.

@@ -16,7 +16,7 @@
 import { compileTracked } from "./compile-node.js";
 import type { Closure } from "./closure.js";
 import type { CompileOptions, Compiled } from "./compile.js";
-import { programFromCompiled, type ProgramBuild } from "./program-build.js";
+import { programFromCompiled, tooDeep, type ProgramBuild } from "./program-build.js";
 
 // The program-shaped tail — the parse of the merged source, the check, the
 // deps, the used set, the trusted stamp, position stripping — is shared with
@@ -55,7 +55,13 @@ export async function compileProgram(source: string, opts: DeclarecOptions = {})
   // the tsc-over-bodies typecheck. The runtime schema `check()` in the shared
   // tail remains the structural gate.
   const { mainId, props, stripPos: strip, facts, links, ...compileOpts } = opts;
-  const c = await compileTracked(source, { ...compileOpts, mainId, props });
-  const build = await programFromCompiled(c as typeof c & { closure: Closure }, { stripPos: strip, facts, links });
-  return { ...build, compiled: c };
+  try {
+    const c = await compileTracked(source, { ...compileOpts, mainId, props });
+    const build = await programFromCompiled(c as typeof c & { closure: Closure }, { stripPos: strip, facts, links });
+    return { ...build, compiled: c };
+  } catch (e) {
+    const deep = tooDeep(e);
+    if (deep === null) throw e;
+    return { ...deep, compiled: null as never };
+  }
 }

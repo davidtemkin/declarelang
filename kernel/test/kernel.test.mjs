@@ -87,8 +87,8 @@ await test("ownership, cycle, dynamic tracking, close", async () => {
 //
 // A random DAG of numeric rules — each `sum of some earlier cells, plus a
 // constant` — with the same random write sequence applied to both. Compared:
-// every cell's value after every settle, and the ORDER rules ran in (the
-// visit policy is the JS core's: FIFO by invalidation with re-queue).
+// every cell's value after every settle, and that the kernel runs no more rules (its order is
+// FIFO by invalidation with re-queue, plus a pull: a rule's queued writers run before it).
 await test("settle traces: kernel ≡ reactive.ts on 60 random graphs", async () => {
   let seed = 12345;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
@@ -132,7 +132,10 @@ await test("settle traces: kernel ≡ reactive.ts on 60 random graphs", async ()
       k.write(c, v); const r = k.settle();
       if (jsErr) { assert.equal(r, ERR.CYCLE, `graph ${g} step ${step}: JS threw, kernel returned ${r}`); break; }
       assert.deepEqual(Array.from(k.table), vals, `graph ${g} step ${step}: values differ`);
-      assert.deepEqual(h.log.map((s) => +s.slice(1)), jsLog, `graph ${g} step ${step}: run order differs`);
+      // (the kernel PULLS — a dequeued rule's queued writers run first — and the JS core here, whose
+      // constraints land through callbacks with no target to find, does not: the order may differ, and
+      // the kernel runs no rule more often)
+      assert.ok(h.log.length <= jsLog.length, `graph ${g} step ${step}: the kernel ran ${h.log.length} rules where the JS core ran ${jsLog.length}`);
     }
   }
 });

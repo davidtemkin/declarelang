@@ -12,7 +12,7 @@
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
 import type { ProgramObject } from "../../runtime/dist/engine/instantiate.js";
 // (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
-const { buildProgram, settle, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime;
+const { buildProgram, settle, takeContained, App, HeadlessBackend, provideMeasurer, provideTransport, provideStreams } = Runtime;
 type App = ProgramObject;
 import type { Program } from "../../runtime/dist/parser.js";
 
@@ -112,7 +112,12 @@ function settleWith(make: () => App, envOpt: Environment | undefined): App {
   };
   const prevStreams = provideStreams({ eventSource: refuse, socket: refuse, request: refuse });
   try {
+    takeContained();
     const app = make();
+    // (a formula that threw as the program started: the page goes on past it, reporting it; a
+    // headless check fails on it, as the browser's boot check does)
+    const failed = takeContained();
+    if (failed !== null) { app.discard(); throw failed; }
     app.$attach(new HeadlessBackend(), null);
     app.hostWidth = env.hostWidth;
     app.hostHeight = env.hostHeight;

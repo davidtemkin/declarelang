@@ -119,7 +119,9 @@ function cycleLoop(start: number): string | null {
   RULES.forEach((c, id) => { if (c != null && K!.runs(id) >= CYCLE_LIMIT / 2) hot.add(id); });
   const writer = new Map<number, number>();
   RULES.forEach((c, id) => { if (c != null) for (const cell of c.ownedCells()) writer.set(cell, id); });
-  const writerOf = (cell: number): number | undefined => writer.get(cell) ?? (K!.owner(cell) >= 0 ? K!.owner(cell) : undefined);
+  // (a cell's writer: a constraint's, the kernel's owner, else the rule whose target it is — an engine
+  // rule that owns nothing, a program's formula, is the loop's link as well)
+  const writerOf = (cell: number): number | undefined => writer.get(cell) ?? (K!.owner(cell) >= 0 ? K!.owner(cell) : K!.writer(cell) >= 0 ? K!.writer(cell) : undefined);
   // the rules whose outputs a rule reads: what feeds it
   const feeds = (r: number): number[] => {
     const out: number[] = [];
@@ -310,6 +312,15 @@ export function runEngineRule(id: number): void {
   if (!inSettle) schedule();
   rethrow();
 }
+/** A program's formula threw on its first run, outside a settle (a view being built): contained as
+ *  a settle contains it — named, the attribute keeps its value, settle() throws the first such
+ *  error once it has finished — so one bad formula costs that attribute, never the build. */
+export function containRuleError(rule: number, e: unknown): void {
+  const label = engineRuleLabel?.(rule) ?? `rule ${rule}`;
+  console.error(`[Declare] ${label} threw: ${(e as Error)?.message ?? e}`, e);
+  noteFailure("rule", label, String((e as Error)?.message ?? e));
+  if (settleError === null) settleError = e;
+}
 /** An engine rule's body answered null for a nullable number: the kernel lands the null. */
 export function landNull(): void { K!.bodyNull[0] = 1; }
 export function disposeEngineRule(id: number): void { need().dispose(id); }
@@ -426,7 +437,9 @@ const HOST: KernelHost = {
       );
     } else if (code === KERNEL_ERR.AFTER) {
       const runners = chainRunners();
-      pendingError = new DeclareError(stepsRan
+      // (change handlers named in the loop are what is told: a step the runtime ran in the same settle
+      // is not the loop)
+      pendingError = new DeclareError(stepsRan && runners === ""
         ? diag`afterSettle: steps kept one settle going for ${AFTER_LIMIT} rounds — a step (transitively) registers itself again`
         : diag`onChange: change handlers kept one settle going for ${AFTER_LIMIT} rounds — ${runners !== "" ? runners : "a handler"}: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands`);
     } else if (code !== KERNEL_ERR.ABORT) {
@@ -857,9 +870,16 @@ export function readsCellDuring<T>(cell: number, fn: () => T): { value: T; hit: 
  *  lives (a view field); a Cell exists only once something tracked a read of
  *  the slot — pay-per-use by construction — and its kernel id only once it is
  *  tracked or changed. */
+/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: a row's
+ *  rule that read it is that row's own — plans.ts variesByRow). */
+let CELL_OWNER: ((cell: number, h: number) => void) | null = null;
+export function provideCellOwner(f: (cell: number, h: number) => void): void { CELL_OWNER = f; }
+
 export class Cell {
   /** @internal the kernel cell, or -1 until first use. */
   id = -1;
+  /** @internal The view whose data it is (a Dataset's), or -1. */
+  owner = -1;
   /** @internal The cell belongs to an instance's numeric BLOCK (attributes.ts
    *  escape): the block's clear retires it; free() must not return it alone. */
   owned = false;
@@ -877,6 +897,7 @@ export class Cell {
       const id = need().addCell(CELL_KIND.REF, this.structural);
       if (id < 0) throw new DeclareError("kernel: out of cells — the program exceeds the runtime's cell capacity");
       this.id = id;
+      if (this.owner >= 0) CELL_OWNER?.(id, this.owner);
     }
     return this.id;
   }
@@ -1492,12 +1513,16 @@ export function settle(): void {
   }
   if (traceHook !== null) traceHook.after(r);
   if (profileHook !== null) profileHook.after(r);
-  if (r < 0 || pendingError !== null || settleError !== null) {
-    const e = pendingError ?? settleError ?? new DeclareError(`kernel: settle failed (${r})`);
+  if (r < 0 || pendingError !== null) {
+    const e = pendingError ?? new DeclareError(`kernel: settle failed (${r})`);
     pendingError = null; settleError = null;
     after.length = 0;
     throw e;
   }
+  // (a rule that threw was contained — named, its value kept, every other rule run: the settle
+  // completed, so it closes as any settle does, its push and its observers, and says so after)
+  const contained = settleError;
+  settleError = null;
   // and whatever the close's last pass wrote
   if (r > 0 && pushHook !== null) { const d = K.kdirty(); if (d.length > 0) pushHook(d); }
   // the observers that wait for the whole settle; anything they write is a settle of its own
@@ -1506,7 +1531,19 @@ export function settle(): void {
     for (const fn of batch) fn();
     if (K.pending() || after.length > 0) schedule();
   }
+  if (contained !== null) { CONTAINED = contained; throw contained; }
 }
+/** The error a settle threw last for a rule it contained (already named and reported). */
+let CONTAINED: unknown = null;
+/** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's
+ *  first settle (a boot) goes on past it: one bad formula costs that attribute, not the program. */
+export function wasContained(e: unknown): boolean { return e !== null && e === CONTAINED; }
+/** Settle, going on past a rule's contained error (it was reported where it was caught). */
+export function settleContaining(): void { try { settle(); } catch (e) { if (!wasContained(e)) throw e; containedFirst ??= e; } }
+/** The first rule error a boot settle went on past (reported where it happened), cleared as it is
+ *  taken: a headless caller checking a program fails on it as the browser check does. */
+let containedFirst: unknown = null;
+export function takeContained(): unknown { const e = containedFirst; containedFirst = null; return e; }
 
 let pushHook: ((cells: Uint32Array) => void) | null = null;
 /** attributes.ts installs the push sweep (it knows cell → view, slot). */

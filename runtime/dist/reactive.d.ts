@@ -107,6 +107,10 @@ export declare function addEngineRule(target: number, yielding: boolean, percent
 /** Run an engine rule now (its first run), as Constraint.run does: under its own tracking, the
  *  outer tracker restored after, a value landed outside a settle pushed at the next one's close. */
 export declare function runEngineRule(id: number): void;
+/** A program's formula threw on its first run, outside a settle (a view being built): contained as
+ *  a settle contains it — named, the attribute keeps its value, settle() throws the first such
+ *  error once it has finished — so one bad formula costs that attribute, never the build. */
+export declare function containRuleError(rule: number, e: unknown): void;
 /** An engine rule's body answered null for a nullable number: the kernel lands the null. */
 export declare function landNull(): void;
 export declare function disposeEngineRule(id: number): void;
@@ -151,13 +155,12 @@ export declare function readsCellDuring<T>(cell: number, fn: () => T): {
     value: T;
     hit: boolean;
 };
-/** One observable slot's dependency node. The value itself lives wherever it
- *  lives (a view field); a Cell exists only once something tracked a read of
- *  the slot — pay-per-use by construction — and its kernel id only once it is
- *  tracked or changed. */
+export declare function provideCellOwner(f: (cell: number, h: number) => void): void;
 export declare class Cell {
     /** @internal the kernel cell, or -1 until first use. */
     id: number;
+    /** @internal The view whose data it is (a Dataset's), or -1. */
+    owner: number;
     /** @internal The cell belongs to an instance's numeric BLOCK (attributes.ts
      *  escape): the block's clear retires it; free() must not return it alone. */
     owned: boolean;
@@ -435,6 +438,12 @@ export declare function retireCell(c: Cell): void;
 export declare function setRetireValue(f: (v: unknown) => void): void;
 export declare function retireValue(v: unknown): void;
 export declare function settle(): void;
+/** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's
+ *  first settle (a boot) goes on past it: one bad formula costs that attribute, not the program. */
+export declare function wasContained(e: unknown): boolean;
+/** Settle, going on past a rule's contained error (it was reported where it was caught). */
+export declare function settleContaining(): void;
+export declare function takeContained(): unknown;
 /** attributes.ts installs the push sweep (it knows cell → view, slot). */
 export declare function setPushHook(fn: (cells: Uint32Array) => void): void;
 export declare function observe<T>(read: () => T, onChange: (value: T) => void, label?: string, atEnd?: boolean): () => void;

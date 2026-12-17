@@ -22,7 +22,7 @@ import { LiteralValues, lowerLiterals, lowerThemeNames } from "./lower-literals.
 import { routeProgram } from "../../runtime/dist/route.js";
 import { programFacts, type ProgramFacts } from "./capabilities.js";
 import { toDiagnostic, renderReport, type Diagnostic } from "../../runtime/dist/diagnostics.js";
-import type { DeclareError } from "../../runtime/dist/errors.js";
+import { DeclareError } from "../../runtime/dist/errors.js";
 
 export interface ProgramBuild {
   /** The instantiate-ready program, or null when the source did not compile. */
@@ -216,4 +216,12 @@ export async function programFromCompiled(c: Compiled & { closure?: Closure }, o
   program.trusted = true;
   if (opts.stripPos ?? true) stripPos(program);
   return { program, errors: [], warnings: c.warnings, diagnostics: c.diagnostics, report: c.report, closure: c.closure, usedClasses, facts, unlowered: kept };
+}
+
+/** A program nested past what the compile's own parsers can recurse through (a JavaScript stack
+ *  overflow — hundreds of levels of views inside views): said as an error, not thrown. */
+export function tooDeep(e: unknown): ProgramBuild | null {
+  if (!(e instanceof RangeError) || !/call stack/i.test(e.message)) return null;
+  const err = new DeclareError("this program nests views too deeply to compile — hundreds of levels, one inside the next. Flatten it: a list of records replicated by a datapath, or a class that holds part of the tree");
+  return { program: null, errors: [err], warnings: [], diagnostics: [], report: err.message, usedClasses: [] };
 }

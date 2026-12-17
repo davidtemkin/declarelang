@@ -23,12 +23,12 @@ import { markGeometry } from "../interaction.js";
 import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING } from "./values.js";
-import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf } from "./rules.js";
-import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall } from "./objects.js";
+import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf, freshenForRead } from "./rules.js";
+import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall, nameMoved } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
 import { RD, justShown } from "./host.js";
 import { startRows, setChildSlot, forgetSlots, childGone, fillWaited } from "./replicate.js";
-import { bindProvisions, runProvisions, forgetProvisions } from "./provide.js";
+import { bindProvisions, runProvisions, forgetProvisions, provideFreshen } from "./provide.js";
 import { takesPointerNow, sinkOf, wantsOf, scrollsAxis, claimsPlatform } from "./input.js";
 import { forgetExtent } from "./extent.js";
 import { forgetLayout } from "./layout.js";
@@ -140,18 +140,31 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
   if (dp !== null && "path" in dp) showRecord(h, pathRecord(parent >= 0 ? parent : h, dp));
   if (t.cls.make !== null) t.cls.make(h, t);
   // (`buildWhenShown`: what it holds — layout, members, children — is made when it is first shown)
-  if (RD !== null && RD.headless !== true && waitsToBuild(t)) { WAITING[h] = classroot; waitingNow++; return h; }
+  if (RD !== null && RD.headless !== true && waitsToBuild(t)) {
+    WAITING[h] = classroot; waitingNow++;
+    // (its States that only set its own attributes are made now: the view is what they say while it
+    // waits — a read of its own attribute from outside answers as the State has it)
+    for (const m of t.members) if (earlyState(m)) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
+    return h;
+  }
   fill(h, t, classroot, made, lists);
   return h;
 }
+/** A State with no children of its own (nothing it builds is the view's contents): made with its
+ *  view even when the view waits. */
+const earlyState = (m: ChildSpec): boolean => m.family === "state" && m.t.overrides.length > 0 && m.t.children.length === 0 && m.t.members.length === 0;
 
+/** The waited view being filled now (its early States were made already). */
+let WAITED_FILL = -1;
 /** Make `h`'s layout, members and children (and theirs): at its make, or — a view that waited —
  *  when it is first shown. */
 function fill(h: Handle, t: Template, classroot: Handle, made: Handle[], lists: ListDue[]): void {
   if (t.layout !== null) member(h, t.layout.t, t.layout.outer ? classroot : h, made, lists, null);
   // (a State's children — its members too: a Node, a Spring — are its view's while it is applied:
   // classes/state.ts)
-  if (t.cls.family !== "state") for (const m of t.members) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
+  // (a waited view's early States were made at its make: earlyState)
+  const waited = WAITED_FILL === h;
+  if (t.cls.family !== "state") for (const m of t.members) if (!(waited && earlyState(m))) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
   if (t.cls.family !== "state") t.children.forEach((c, i) => {
     if (c.rows !== undefined) { lists.push({ h, i, spec: c, classroot }); return; }
     if (c.stateSlot !== undefined) { setChildSlot(h, i, []); return; }
@@ -190,14 +203,18 @@ function waitsToBuild(t: Template): boolean {
     // (a literal: in the template's block, or among its constants)
     const i = t.slots.index.buildWhenShown;
     const w = i !== undefined ? t.initNulls[i] === 0 && t.init[i] === 1 : (t.consts as Record<string, unknown> | undefined)?.buildWhenShown === true;
+    // (a State that overrides the view's own attributes makes the view what it says while it waits —
+    // `visible` included — and a State is a member, built with what the view holds: such a view does
+    // not wait, or a read of its own attribute from outside would answer as if the State were off)
     v = w && t.cls.family === "view" && t.cls.name !== "App"
-      && !t.members.some((m) => m.family === "state" && m.t.overrides.some((o) => o.attr === "visible"));
+      && !t.members.some((m) => m.family === "state" && m.t.overrides.length > 0 && !earlyState(m));
     WAITS.set(t, v);
   }
   return v;
 }
 provideBuildOnCall((h) => WAITING[h] !== undefined && buildWaiting(h));
 provideWaits((h) => WAITING[h] !== undefined);
+provideFreshen(freshenForRead);
 /** `h` waits to be built. */
 export const waitingToBuild = (h: Handle): boolean => WAITING[h] !== undefined;
 /** How many views wait to be built (tests, tools). */
@@ -213,7 +230,8 @@ export function buildWaiting(h: Handle): boolean {
   if (p !== null) p.begin();
   try {
     const made: Handle[] = [], lists: ListDue[] = [];
-    fill(h, tmplOf[h]!, classroot, made, lists);
+    WAITED_FILL = h;
+    try { fill(h, tmplOf[h]!, classroot, made, lists); } finally { WAITED_FILL = -1; }
     fillWaited(h);
     settleMade(h, made, lists, h, p, false);
   } finally { if (p !== null) p.spent("build", tmplOf[h]!.tag, performance.now() - t0); }
@@ -315,11 +333,13 @@ export function realize(h: Handle, host: HTMLElement | null, before: Handle | nu
     const puts = firstWrites(t);
     for (const put of puts) put(x);
     // (and what the program gave it before it was shown that its template does not name)
+    // (counted: a view given values of its own is no recipe for the others — a clone would show them)
+    let own = 0;
     const sd = side[x];
-    if (sd !== null && sd !== undefined) for (const n in sd) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) put(x); }
+    if (sd !== null && sd !== undefined) for (const n in sd) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) { put(x); own++; } }
     // (and what it was given before now that its template does not name: values.ts write)
     const early = EARLY[x];
-    if (early !== undefined) { EARLY[x] = undefined; for (const n of early) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) put(x); } }
+    if (early !== undefined) { EARLY[x] = undefined; for (const n of early) { const put = t.cls.attrs[n]?.put; if (put !== undefined && !puts.includes(put)) { put(x); own++; } } }
     // (first shown: what it holds is built now, and shown with it below)
     if (WAITING[x] !== undefined) buildWaiting(x);
     justShown(x);
@@ -329,7 +349,7 @@ export function realize(h: Handle, host: HTMLElement | null, before: Handle | nu
     if (takesPointerNow(x)) { if (RD.setInputLater !== undefined && !claimsPlatform(t)) RD.setInputLater(x); else RD.setInput(x, sinkOf(x), wantsOf(t)); }
     // (the first view of its template, written whole and wired: the recipe its later ones are cloned
     // from, so a clone holds what it would be given)
-    if (!cloned && !full) RD.keepRecipe?.(x, t);
+    if (!cloned && !full && own === 0) RD.keepRecipe?.(x, t);
     // its subtree is built before it goes into its parent: one insertion into the live page per
     // subtree, not one per view (each costs the browser — WebKit most — style and layer work)
     for (const k of kids[x]) if (k >= 0) show(k, x, null);
@@ -387,9 +407,15 @@ export function discard(h: Handle, alone = true, evicted = false): void {
   if (!evicted) retire(h);
   if (!alive(h)) return;
   leaving(h);
-  const p = parentOf[h];
+  const p = parentOf[h], scope = croot[h];
+  // (what reads it by name — `app.box` — reads again: the name now answers nothing. Only where it
+  // had one: a view made and let go by a rule — rich text's inline views — wakes no reader of names)
+  const namesIn = (s: Handle): string[] => { const out: string[] = []; if (s >= 0) for (const m of [named[s], ownNamed[s]]) if (m) for (const k in m) if (m[k] === h) out.push(k); return out; };
+  const inP = namesIn(p), inScope = scope !== p ? namesIn(scope) : [];
   GOING.push(h);
   try { takeDown(h); } finally { GOING.pop(); }
+  if (alive(p)) for (const n of inP) nameMoved(p, n);
+  if (scope >= 0 && alive(scope)) for (const n of inScope) nameMoved(scope, n);
   // taken down on its own (script, a view made at run time): out of its parent's children. A list's
   // rows, a State's children (`alone` false) are let go by what rebuilds the parent's children itself.
   if (alone && p >= 0 && alive(p)) childGone(p, h);

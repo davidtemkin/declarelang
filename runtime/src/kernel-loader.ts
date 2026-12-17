@@ -62,6 +62,8 @@ export interface Kernel {
   /** Set or clear a rule's percent mark (a size taken from the parent's). */
   setPercent(rule: number, on: boolean): void;
   owner(cell: number): number;
+  /** The rule whose target the cell is (owning it or not), or -1. */
+  writer(cell: number): number;
   run(rule: number): number;
   invalidate(rule: number): void;
   dispose(rule: number): void;
@@ -508,6 +510,7 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     // a host built before this entry existed lacks it: the mark then stays as set
     setPercent: (rule, on) => { x.kernel_set_percent?.(k, rule, on ? 1 : 0); },
     owner: (cell) => x.kernel_owner(k, cell),
+    writer: (cell) => x.kernel_writer(k, cell),
     run: (rule) => x.kernel_run(k, rule),
     invalidate: (rule) => { x.kernel_invalidate(k, rule); },
     dispose: (rule) => { x.kernel_dispose(k, rule); },

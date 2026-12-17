@@ -5,7 +5,7 @@
 // size, the system's appearance, the person's preferences, visibility, the device, the safe areas,
 // the pointer). What main's page boot does besides — the address and history, the page scroll,
 // full screen, fonts, islands, the tenant handle, live editing — joins as the engine carries it.
-import { settle, kernelReady } from "../reactive.js";
+import { settle, settleContaining, kernelReady } from "../reactive.js";
 import { bootProgramNow } from "./boot.js";
 import { DomBackend } from "../dom-backend.js";
 import { realize } from "./build.js";
@@ -155,6 +155,12 @@ export function mountEnginePage(program, host, backend, opts = {}) {
         wireWindow(app, window, (phase, x, y) => noteFinger(app, phase, x, y));
         // the page's address and history, from the program's location and waypoint
         wirePageLocation(root, opts.location ?? "");
+        // (a reference seeds the scroll, it never owns it: the person's first wheel or touch drops a
+        // reveal still waiting for its target — location.md §0.5.5, main's startTitleMirror)
+        const dropReveal = () => { if (alive(root))
+            app.$cancelReveal?.(); };
+        window.addEventListener("wheel", dropReveal, { passive: true });
+        window.addEventListener("touchstart", dropReveal, { passive: true });
         // the keyboard (its focus root, the keys delivered to it)
         Focus.setRoot(app);
         Keys.listen(() => true);
@@ -186,9 +192,9 @@ export function mountEnginePage(program, host, backend, opts = {}) {
     // (assistive technology: the DOM renderer's annotations — engine/semantics.ts)
     if ((typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__) && (backend === undefined || backend instanceof DomBackend) && !chrome)
         wireSemantics(document, View.methods.$leafRole);
-    settle();
+    settleContaining();
     realize(root, host);
-    settle();
+    settleContaining();
     // (the scroll offsets asked for while the tree was being put together — a declared start — put
     // back once it stands: a box the page moves into place loses its scroll position)
     RD.reassertScroll?.(root);

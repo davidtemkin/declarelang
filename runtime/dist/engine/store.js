@@ -19,6 +19,7 @@
 // Handles are reused: a discarded handle goes on a free list, and its tables are reset when it
 // is taken again. A table reader always checks `tmplOf[h] !== undefined` (alive) when a handle
 // may have outlived its view.
+import { provideCellOwner } from "../reactive.js";
 export const tmplOf = [];
 export const parentOf = [];
 export const kids = [];
@@ -51,6 +52,10 @@ export function takeHandle(t, parent, cellBase, classroot) {
 }
 /** Give `h` back: its tables are emptied, and it is taken again by a later `takeHandle`. */
 export function releaseHandle(h) {
+    // (a name that reached it — in a scope above it: its parent, a class root, a State's — reaches
+    // nothing now; left, it would reach the next view given this handle)
+    unname(h, parentOf[h]);
+    unname(h, croot[h]);
     tmplOf[h] = undefined;
     PAINTS_IN[h] = undefined;
     STACKS[h] = undefined;
@@ -62,6 +67,19 @@ export function releaseHandle(h) {
     named[h] = null;
     ownNamed[h] = null;
     free.push(h);
+}
+function unname(h, from) {
+    for (let a = from; a >= 0 && tmplOf[a] !== undefined; a = parentOf[a]) {
+        const n = named[a], o = ownNamed[a];
+        if (n !== null && n !== undefined)
+            for (const k in n)
+                if (n[k] === h)
+                    delete n[k];
+        if (o !== null && o !== undefined)
+            for (const k in o)
+                if (o[k] === h)
+                    delete o[k];
+    }
 }
 /** The view each view paints in when that is not its parent (View.paintsIn), or undefined: a
  *  view painting elsewhere is no part of its parent's arrangement or its size from its children. */
@@ -108,6 +126,8 @@ export function setSideValue(h, name, v) {
 const CELL_HANDLE = new Map();
 /** …and the attribute a side value's watcher watches (the others watch no attribute). */
 const CELL_ATTR = new Map();
+provideCellOwner((cell, h) => { if (tmplOf[h] !== undefined)
+    ownCell(cell, h); });
 export function ownCell(cell, h, attr) { CELL_HANDLE.set(cell, h); if (attr !== undefined)
     CELL_ATTR.set(cell, attr); return cell; }
 export function disownCell(cell) { CELL_HANDLE.delete(cell); CELL_ATTR.delete(cell); }

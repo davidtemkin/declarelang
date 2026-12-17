@@ -116,7 +116,9 @@ function cycleLoop(start) {
     RULES.forEach((c, id) => { if (c != null)
         for (const cell of c.ownedCells())
             writer.set(cell, id); });
-    const writerOf = (cell) => writer.get(cell) ?? (K.owner(cell) >= 0 ? K.owner(cell) : undefined);
+    // (a cell's writer: a constraint's, the kernel's owner, else the rule whose target it is — an engine
+    // rule that owns nothing, a program's formula, is the loop's link as well)
+    const writerOf = (cell) => writer.get(cell) ?? (K.owner(cell) >= 0 ? K.owner(cell) : K.writer(cell) >= 0 ? K.writer(cell) : undefined);
     // the rules whose outputs a rule reads: what feeds it
     const feeds = (r) => {
         const out = [];
@@ -297,6 +299,16 @@ export function runEngineRule(id) {
         schedule();
     rethrow();
 }
+/** A program's formula threw on its first run, outside a settle (a view being built): contained as
+ *  a settle contains it — named, the attribute keeps its value, settle() throws the first such
+ *  error once it has finished — so one bad formula costs that attribute, never the build. */
+export function containRuleError(rule, e) {
+    const label = engineRuleLabel?.(rule) ?? `rule ${rule}`;
+    console.error(`[Declare] ${label} threw: ${e?.message ?? e}`, e);
+    noteFailure("rule", label, String(e?.message ?? e));
+    if (settleError === null)
+        settleError = e;
+}
 /** An engine rule's body answered null for a nullable number: the kernel lands the null. */
 export function landNull() { K.bodyNull[0] = 1; }
 export function disposeEngineRule(id) { need().dispose(id); }
@@ -460,7 +472,9 @@ const HOST = {
         }
         else if (code === KERNEL_ERR.AFTER) {
             const runners = chainRunners();
-            pendingError = new DeclareError(stepsRan
+            // (change handlers named in the loop are what is told: a step the runtime ran in the same settle
+            // is not the loop)
+            pendingError = new DeclareError(stepsRan && runners === ""
                 ? diag `afterSettle: steps kept one settle going for ${AFTER_LIMIT} rounds — a step (transitively) registers itself again`
                 : diag `onChange: change handlers kept one settle going for ${AFTER_LIMIT} rounds — ${runners !== "" ? runners : "a handler"}: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands`);
         }
@@ -938,9 +952,15 @@ export function readsCellDuring(cell, fn) {
  *  lives (a view field); a Cell exists only once something tracked a read of
  *  the slot — pay-per-use by construction — and its kernel id only once it is
  *  tracked or changed. */
+/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: a row's
+ *  rule that read it is that row's own — plans.ts variesByRow). */
+let CELL_OWNER = null;
+export function provideCellOwner(f) { CELL_OWNER = f; }
 export class Cell {
     /** @internal the kernel cell, or -1 until first use. */
     id = -1;
+    /** @internal The view whose data it is (a Dataset's), or -1. */
+    owner = -1;
     /** @internal The cell belongs to an instance's numeric BLOCK (attributes.ts
      *  escape): the block's clear retires it; free() must not return it alone. */
     owned = false;
@@ -957,6 +977,8 @@ export class Cell {
             if (id < 0)
                 throw new DeclareError("kernel: out of cells — the program exceeds the runtime's cell capacity");
             this.id = id;
+            if (this.owner >= 0)
+                CELL_OWNER?.(id, this.owner);
         }
         return this.id;
     }
@@ -1715,13 +1737,17 @@ export function settle() {
         traceHook.after(r);
     if (profileHook !== null)
         profileHook.after(r);
-    if (r < 0 || pendingError !== null || settleError !== null) {
-        const e = pendingError ?? settleError ?? new DeclareError(`kernel: settle failed (${r})`);
+    if (r < 0 || pendingError !== null) {
+        const e = pendingError ?? new DeclareError(`kernel: settle failed (${r})`);
         pendingError = null;
         settleError = null;
         after.length = 0;
         throw e;
     }
+    // (a rule that threw was contained — named, its value kept, every other rule run: the settle
+    // completed, so it closes as any settle does, its push and its observers, and says so after)
+    const contained = settleError;
+    settleError = null;
     // and whatever the close's last pass wrote
     if (r > 0 && pushHook !== null) {
         const d = K.kdirty();
@@ -1736,7 +1762,29 @@ export function settle() {
         if (K.pending() || after.length > 0)
             schedule();
     }
+    if (contained !== null) {
+        CONTAINED = contained;
+        throw contained;
+    }
 }
+/** The error a settle threw last for a rule it contained (already named and reported). */
+let CONTAINED = null;
+/** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's
+ *  first settle (a boot) goes on past it: one bad formula costs that attribute, not the program. */
+export function wasContained(e) { return e !== null && e === CONTAINED; }
+/** Settle, going on past a rule's contained error (it was reported where it was caught). */
+export function settleContaining() { try {
+    settle();
+}
+catch (e) {
+    if (!wasContained(e))
+        throw e;
+    containedFirst ??= e;
+} }
+/** The first rule error a boot settle went on past (reported where it happened), cleared as it is
+ *  taken: a headless caller checking a program fails on it as the browser check does. */
+let containedFirst = null;
+export function takeContained() { const e = containedFirst; containedFirst = null; return e; }
 let pushHook = null;
 /** attributes.ts installs the push sweep (it knows cell → view, slot). */
 export function setPushHook(fn) { pushHook = fn; }

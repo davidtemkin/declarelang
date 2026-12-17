@@ -44,6 +44,7 @@ function hostOf(h: Handle): StoreHost {
     fetch: () => (objectOf(h) as unknown as { fetch(): unknown }).fetch(),
     root: () => objectOf(rootOf(h)),
     node: () => objectOf(h),
+    handle: () => h,
     prepareRequest: () => pullHeldNow(h),
   };
 }

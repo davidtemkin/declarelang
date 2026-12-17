@@ -43,6 +43,7 @@ function hostOf(h) {
         fetch: () => objectOf(h).fetch(),
         root: () => objectOf(rootOf(h)),
         node: () => objectOf(h),
+        handle: () => h,
         prepareRequest: () => pullHeldNow(h),
     };
 }

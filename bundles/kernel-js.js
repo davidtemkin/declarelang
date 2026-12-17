@@ -71,6 +71,7 @@ function instantiateKernelJS(host, caps = {}) {
   const bodyNull = new Uint8Array(1);
   let kindOf = new Uint8Array(capacity);
   let ownerOf = new Int32Array(capacity);
+  let writerOf = new Int32Array(capacity);
   let setFlag = new Uint8Array(capacity);
   let dirtyFlag = new Uint8Array(capacity);
   let kdirtyFlag = new Uint8Array(capacity);
@@ -177,6 +178,9 @@ function instantiateKernelJS(host, caps = {}) {
     const o = new Int32Array(cap);
     o.set(ownerOf);
     ownerOf = o;
+    const wr = new Int32Array(cap);
+    wr.set(writerOf);
+    writerOf = wr;
     const s = new Uint8Array(cap);
     s.set(setFlag);
     setFlag = s;
@@ -437,6 +441,9 @@ function instantiateKernelJS(host, caps = {}) {
 ${new Error().stack ?? ""}`);
       return;
     }
+    const tg = rTarget[rule];
+    if (tg >= 0 && tg < ncells && writerOf[tg] === rule + 1)
+      writerOf[tg] = 0;
     giveRuleStorage(rule);
     rFreed.add(rule);
     ruleFree.push(rule);
@@ -736,15 +743,16 @@ ${new Error().stack ?? ""}`);
       return ERR_CYCLE;
     return run(rule);
   }, "runQueued");
-  const pull = /* @__PURE__ */ __name((rule, depth) => {
+  const pull = /* @__PURE__ */ __name((rule, depth, seen = /* @__PURE__ */ new Set([rule])) => {
     if (depth > 64)
       return OK;
     if (!known(rule))
       return OK;
     for (const cell of readsOf(rule)) {
-      const o = ownerGet(cell);
-      if (o >= 0 && o !== rule && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
-        const e = pull(o, depth + 1);
+      const ow = ownerGet(cell), o = ow >= 0 ? ow : writerOf[cell] - 1;
+      if (o >= 0 && o !== rule && !seen.has(o) && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
+        seen.add(o);
+        const e = pull(o, depth + 1, seen);
         if (e !== OK)
           return e;
         const e2 = runQueued(o);
@@ -790,6 +798,18 @@ ${new Error().stack ?? ""}`);
           break;
         const rule = q[phase].shift();
         runs++;
+        if (known(rule) && (rState[rule] & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) === ST_QUEUED) {
+          err = pull(rule, 0);
+          if (err !== OK) {
+            bad = rule;
+            break outer;
+          }
+          if (aborted) {
+            err = ERR_ABORT;
+            bad = rule;
+            break outer;
+          }
+        }
         err = runQueued(rule);
         if (err !== OK) {
           bad = rule;
@@ -856,6 +876,7 @@ ${new Error().stack ?? ""}`);
     }
     kindOf[id] = kind & 127 | (structural ? 128 : 0);
     ownerOf[id] = 0;
+    writerOf[id] = 0;
     setFlag[id] = 0;
     markOf[id] = 0;
     cellHead[id] = 0;
@@ -1262,7 +1283,7 @@ ${new Error().stack ?? ""}`);
     live: /* @__PURE__ */ __name(() => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length], "live"),
     highWater: /* @__PURE__ */ __name(() => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length], "highWater"),
     capacities: /* @__PURE__ */ __name(() => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length], "capacities"),
-    unitBytes: [41, 64, 24, 12, 4, 8],
+    unitBytes: [45, 64, 24, 12, 4, 8],
     arenaBytes: /* @__PURE__ */ __name(() => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length, "arenaBytes"),
     kind: "js",
     rules: /* @__PURE__ */ __name(() => nrules, "rules"),
@@ -1319,6 +1340,7 @@ ${new Error().stack ?? ""}`);
         rFlags[rule] = on ? rFlags[rule] | F_PERCENT : rFlags[rule] & ~F_PERCENT;
     }, "setPercent"),
     owner: /* @__PURE__ */ __name((cell) => cell < ncells ? ownerGet(cell) : -1, "owner"),
+    writer: /* @__PURE__ */ __name((cell) => cell < ncells ? writerOf[cell] - 1 : -1, "writer"),
     run: /* @__PURE__ */ __name((rule) => {
       if (!known(rule))
         return ERR_BAD;
@@ -1467,6 +1489,8 @@ ${new Error().stack ?? ""}`);
           growRules();
         id = nrules++;
       }
+      if (target >= 0)
+        writerOf[target] = id + 1;
       rTarget[id] = target;
       rKind[id] = kind;
       rFlags[id] = flags;

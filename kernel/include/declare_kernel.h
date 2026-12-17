@@ -167,6 +167,8 @@ int kernel_own(dk_kernel *k, uint32_t cell, uint32_t rule);
 void kernel_set_percent(dk_kernel *k, uint32_t rule, int on);
 void kernel_release(dk_kernel *k, uint32_t cell, uint32_t rule);
 int32_t kernel_owner(dk_kernel *k, uint32_t cell);
+/* the rule whose target the cell is (owning it or not), or -1 */
+int32_t kernel_writer(dk_kernel *k, uint32_t cell);
 
 /* Rule lifecycle. */
 int kernel_run(dk_kernel *k, uint32_t rule);          /* evaluate now (first landing) */

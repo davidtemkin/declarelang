@@ -17,8 +17,9 @@ export declare function provideArranged(f: (h: Handle, slot: string) => string |
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). It is
  *  also each object's `constructor`, as a class instance's is on main. */
 export declare function classValue(name: string): unknown;
-/** A name in `scope` came or went (a State built or took down its child): its readers read again. */
-export declare function nameMoved(scope: Handle): void;
+/** `name` in `scope` came or went (a State built or took down its child, a view was discarded): its
+ *  readers read again. */
+export declare function nameMoved(scope: Handle, name: string): void;
 /** `h`'s own object: made on first ask, kept until it is discarded. */
 export declare function objectOf(h: Handle): Obj;
 export declare function objectOrNull(h: Handle): Obj | null;

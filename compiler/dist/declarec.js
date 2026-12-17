@@ -13,7 +13,7 @@
 // esbuild, write the dist tree, copy assets, gzip-measure) lives in the CLI and
 // the server, which own the filesystem and the bundler.
 import { compileTracked } from "./compile-node.js";
-import { programFromCompiled } from "./program-build.js";
+import { programFromCompiled, tooDeep } from "./program-build.js";
 // The program-shaped tail — the parse of the merged source, the check, the
 // deps, the used set, the trusted stamp, position stripping — is shared with
 // the in-browser compiler (compile-browser.ts compileProgram) and lives in
@@ -31,8 +31,16 @@ export async function compileProgram(source, opts = {}) {
     // the tsc-over-bodies typecheck. The runtime schema `check()` in the shared
     // tail remains the structural gate.
     const { mainId, props, stripPos: strip, facts, links, ...compileOpts } = opts;
-    const c = await compileTracked(source, { ...compileOpts, mainId, props });
-    const build = await programFromCompiled(c, { stripPos: strip, facts, links });
-    return { ...build, compiled: c };
+    try {
+        const c = await compileTracked(source, { ...compileOpts, mainId, props });
+        const build = await programFromCompiled(c, { stripPos: strip, facts, links });
+        return { ...build, compiled: c };
+    }
+    catch (e) {
+        const deep = tooDeep(e);
+        if (deep === null)
+            throw e;
+        return { ...deep, compiled: null };
+    }
 }
 //# sourceMappingURL=declarec.js.map

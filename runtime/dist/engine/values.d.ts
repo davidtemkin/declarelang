@@ -38,6 +38,8 @@ export declare function providePull(f: PullHook): void;
 export declare const BUILDING: {
     depth: number;
 };
+/** A read now, in a handler whose writes are not settled yet? */
+export declare const readAfterWrites: () => boolean;
 /** `h`'s value of `name`, without subscribing. */
 /** A reader for `name` on `t`'s instances when the table holds it — a slot of its block, or of a
  *  view's extension — made once per template: `read(h, name)` with the slot already found (an

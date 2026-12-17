@@ -198,7 +198,7 @@ export function providePull(f: PullHook): void { PULL_HOOK = f; }
  *  the runtime's reads then are its own, of what it is making, and read as stored. */
 export const BUILDING = { depth: 0 };
 /** A read now, in a handler whose writes are not settled yet? */
-const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
+export const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
 
 /** A write while a value was worked out for a read: a formula wrote. Refused, and said once. */
 const WROTE_IN_PULL = new Set<string>();

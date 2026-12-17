@@ -655,7 +655,12 @@ function makeDomRenderer() {
             if (e === undefined || h < 0 || OBJ[h] !== undefined)
                 return false;
             const x = halves.get(h);
-            RECIPES.set(key, { e: e.cloneNode(false), stroke: x?.stroke ?? "", shadow: x?.shadow ?? "", vals: {} });
+            // (a recipe is what every view made from it shares — not the transform its first view was placed
+            // with, which place() writes for each view and clears only where it wrote one)
+            const c = e.cloneNode(false);
+            c.style.transform = "";
+            c.style.transformOrigin = "";
+            RECIPES.set(key, { e: c, stroke: x?.stroke ?? "", shadow: x?.shadow ?? "", vals: {} });
             return true;
         },
         makeFrom(h, key) {

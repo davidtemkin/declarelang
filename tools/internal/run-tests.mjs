@@ -142,6 +142,8 @@ const SUITE = [
   "test/virtual-recycle-browser.test.mjs",  // virtualized rows of replicated children: a far jump's give-back, the first fill
   "test/row-plan-slots.test.mjs",            // sibling views from one template in a row each keep their own plan
   "test/recycled-views.test.mjs",            // nothing of a view that went reaches the view built in its place
+  "test/engine-hostile.test.mjs",            // a hostile battery's engine regressions: rows, stand-ins, discards, throws
+  "test/engine-hostile-browser.test.mjs",    // …and those only a page shows: recipes, a virtualized list's start, a waiting view's State
   "test/files-save.test.mjs",      // FilePicker.save: what a native host is handed, and what it answers
   "test/unsaved-changes.test.mjs",  // app.unsavedChanges: leaving the page asks while it is true
   "test/clipboard-browser.test.mjs", // copy, cut and paste at the focused view, by the page's own events

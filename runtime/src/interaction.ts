@@ -349,7 +349,9 @@ const UNBOUNDED: Reach = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infin
  *  changes what its ancestors hold, nothing else — so a walk while something animates recomputes one
  *  chain, not the tree. `null`: nothing's reach changed (a scroller's offset: its reach is its frame),
  *  but a walk's answer may have — the walk is run again. */
-const STALE = new Set<InteractionView>();
+// (weak: a view discarded while marked is not kept by being marked — a strong set held every one
+// until the next whole-tree reset)
+let STALE = new WeakSet<InteractionView>();
 export function markGeometry(view?: InteractionView | null): void {
   if (view === undefined) geoAll = true;
   else if (view !== null) for (let n: unknown = view; isView(n); n = (n as InteractionView).parent) STALE.add(n as InteractionView);
@@ -389,7 +391,7 @@ function reachOf(v: InteractionView): Reach | null {
 const VIEWS: HitAdapter<InteractionView> = {
   reach: (v) => {
     GEOMETRY.track();
-    if (geoDirty) { geoDirty = false; if (geoAll) { geoAll = false; geoGen++; STALE.clear(); } }
+    if (geoDirty) { geoDirty = false; if (geoAll) { geoAll = false; geoGen++; STALE = new WeakSet(); } }
     return untracked(() => reachOf(v));
   },
   isNode: (c): c is InteractionView => isView(c),

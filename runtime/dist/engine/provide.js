@@ -82,9 +82,18 @@ export function bindProvisions(h) {
         }, false);
         (due ??= new Map()).set(p.name, id);
     }
-    if (due !== null)
+    if (due !== null) {
         DUE.set(h, due);
+        RULE_OF.set(h, new Map(due));
+    }
 }
+/** Each provider's `{ }` provisions' rules, by name (a handler's read works one out: FRESHEN). */
+const RULE_OF = new Map();
+/** A provision's rule brought up to date for a handler's read (rules.ts: when it is behind). */
+// (hoisted: provided while this module may still be loading)
+// eslint-disable-next-line no-var
+var FRESHEN;
+export function provideFreshen(f) { FRESHEN = f; }
 /** Run the provisions bound on these instances, in order (build.ts, once their rules are bound too:
  *  a provision reading a rule-computed attribute pulls that rule's first run). */
 export function runProvisions(made) {
@@ -111,6 +120,12 @@ function providedBy(x, name) {
     if (due !== undefined) {
         DUE.get(x).delete(name);
         runEngineRule(due);
+    }
+    // (in a handler, after its writes: the provision as they make it — declare.md §5, the read rule)
+    else if (FRESHEN != null) {
+        const id = RULE_OF.get(x)?.get(name);
+        if (id !== undefined)
+            FRESHEN(id);
     }
     const lit = literalsOf(tmplOf[x]);
     if (lit !== NONE && lit.has(name))
@@ -156,6 +171,7 @@ export function forgetProvisions(h) {
     // (its provisions not run yet — a build that threw before running them: not the next view's)
     if (DUE.size > 0)
         DUE.delete(h);
+    RULE_OF.delete(h);
     if (HAS_DYNAMIC[h] !== true)
         return;
     HAS_DYNAMIC[h] = undefined;

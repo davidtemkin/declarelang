@@ -272,7 +272,9 @@ const UNBOUNDED = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
  *  changes what its ancestors hold, nothing else — so a walk while something animates recomputes one
  *  chain, not the tree. `null`: nothing's reach changed (a scroller's offset: its reach is its frame),
  *  but a walk's answer may have — the walk is run again. */
-const STALE = new Set();
+// (weak: a view discarded while marked is not kept by being marked — a strong set held every one
+// until the next whole-tree reset)
+let STALE = new WeakSet();
 export function markGeometry(view) {
     if (view === undefined)
         geoAll = true;
@@ -328,7 +330,7 @@ const VIEWS = {
             if (geoAll) {
                 geoAll = false;
                 geoGen++;
-                STALE.clear();
+                STALE = new WeakSet();
             }
         }
         return untracked(() => reachOf(v));

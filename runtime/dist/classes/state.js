@@ -29,9 +29,11 @@ import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../en
 import { build, discard, membersOf, adoptMember, releaseMember } from "../engine/build.js";
 import { fillStateSlot } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
-import { scriptWrote } from "../engine/plans.js";
+import { scriptWrote, provideStateBuilt } from "../engine/plans.js";
 import { Node } from "./node.js";
 const STATE = [];
+// (a row going its own way walks its views — what a State built into one is reached through the State)
+provideStateBuilt((h) => STATE[h]?.built ?? []);
 const STACKS = new Map();
 onForget((h) => { STACKS.delete(h); STATE[h] = undefined; });
 // ── the stack ────────────────────────────────────────────────────────────────────────────────
@@ -161,9 +163,9 @@ function buildChildren(h, view, S) {
         if (c.name !== null) {
             (named[scope] ??= {})[c.name] = k;
             (ownNamed[view] ??= {})[c.name] = k;
-            nameMoved(scope);
+            nameMoved(scope, c.name);
             if (view !== scope)
-                nameMoved(view);
+                nameMoved(view, c.name);
         }
     }
     if (t.children.length > 0)
@@ -177,9 +179,9 @@ function buildChildren(h, view, S) {
         if (m.name !== null) {
             (named[scope] ??= {})[m.name] = k;
             (ownNamed[view] ??= {})[m.name] = k;
-            nameMoved(scope);
+            nameMoved(scope, m.name);
             if (view !== scope)
-                nameMoved(view);
+                nameMoved(view, m.name);
         }
     }
 }
@@ -192,12 +194,12 @@ function takeChildren(h, view, S) {
             const scope = m.outer ? croot[h] : h;
             if (named[scope]?.[m.name] !== undefined) {
                 delete named[scope][m.name];
-                nameMoved(scope);
+                nameMoved(scope, m.name);
             }
             if (ownNamed[view]?.[m.name] !== undefined) {
                 delete ownNamed[view][m.name];
                 if (view !== scope)
-                    nameMoved(view);
+                    nameMoved(view, m.name);
             }
         }
         const ms = S.members;
@@ -215,12 +217,12 @@ function takeChildren(h, view, S) {
         const scope = c.outer ? croot[h] : h;
         if (named[scope]?.[c.name] !== undefined) {
             delete named[scope][c.name];
-            nameMoved(scope);
+            nameMoved(scope, c.name);
         }
         if (ownNamed[view]?.[c.name] !== undefined) {
             delete ownNamed[view][c.name];
             if (view !== scope)
-                nameMoved(view);
+                nameMoved(view, c.name);
         }
     }
     const was = S.built;

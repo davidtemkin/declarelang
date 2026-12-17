@@ -30,6 +30,8 @@ export interface StoreHost {
     root(): object;
     /** Itself, as the program sees it (the tools name what its writes changed by it). */
     node?(): object;
+    /** Its view's handle in the engine (what owns the cells its data is read through). */
+    handle?(): number;
     /** Its address and body as a handler's writes make them, before a request is built from them
      *  (declare.md §5: the program's values are current while a handler runs). */
     prepareRequest?(): void;

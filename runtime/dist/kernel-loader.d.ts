@@ -90,6 +90,8 @@ export interface Kernel {
     /** Set or clear a rule's percent mark (a size taken from the parent's). */
     setPercent(rule: number, on: boolean): void;
     owner(cell: number): number;
+    /** The rule whose target the cell is (owning it or not), or -1. */
+    writer(cell: number): number;
     run(rule: number): number;
     invalidate(rule: number): void;
     dispose(rule: number): void;

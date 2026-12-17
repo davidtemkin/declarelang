@@ -1,0 +1,138 @@
+// Engine regressions from a hostile battery (2026-12-16): small programs written to break the
+// engine's shortcuts — rules shared across a list's rows, the stand-in a formula's `this` borrows,
+// a view discarded from its own handler or under a name, a formula that throws as it is built.
+// Each case failed before its fix. Headless.
+import assert from "node:assert/strict";
+import { test, summarize } from "./harness.mjs";
+import { compileProgram } from "../compiler/dist/declarec.js";
+import { instantiate, settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
+import { approximateMeasurer } from "../compiler/dist/headless.js";
+
+provideMeasurer(approximateMeasurer());
+
+async function boot(src) {
+  const b = await compileProgram(src, { originDir: process.cwd() + "/library", stripPos: false });
+  assert.equal(b.errors.length, 0, b.errors.map((e) => e.message).join("; "));
+  const app = instantiate(b.program);
+  app.$attach(new HeadlessBackend(), null);
+  settle();
+  return app;
+}
+/** Run `f` with console.error collected (a contained error is reported there). */
+function quietly(f) {
+  const said = [], was = console.error;
+  console.error = (...a) => { said.push(a.map(String).join(" ")); };
+  try { f(); } finally { console.error = was; }
+  return said;
+}
+
+await test("a Dataset in a list's row is that row's: a write reaches its row alone", async () => {
+  const app = await boot(`
+class Row [ height = 20,
+    d: Dataset { { "n": 1 } },
+    bump() { d.set("/n", d.value.n + 1) },
+    t: Text [ text = { "n=" + classroot.d.value.n } ] ]
+App [ width = 300, height = 200,
+    items: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
+    list: View [ datapath = { app.items.value }, layout: SimpleLayout [ axis = y ], Row [ datapath = :rows[] ] ] ]`);
+  const rows = app.list.children;
+  rows[1].bump(); settle();
+  assert.deepEqual(rows.map((r) => r.t.text), ["n=1", "n=2", "n=1"]);
+  rows[0].bump(); settle();
+  assert.deepEqual(rows.map((r) => r.t.text), ["n=2", "n=2", "n=1"]);
+});
+
+await test("a method handed on from a formula (`map(this.fmt)`) stays its view's", async () => {
+  const app = await boot(`
+class Tile [ width = 50, height = 20, label: string = "x",
+    fmt(n: number) -> string { return label + n },
+    labels: string = { [1, 2].map(this.fmt).join(",") } ]
+App [ width = 300, height = 200, a: Tile [ label = "A" ], b: Tile [ label = "B" ] ]`);
+  assert.equal(app.a.labels + ";" + app.b.labels, "A1,A2;B1,B2");
+});
+
+await test("`classroot` and a method's `this` handed out of a formula are the view, not a stand-in", async () => {
+  const app = await boot(`
+class Tile [ width = 50, height = 20, label: string = "x",
+    selfs: Tile[] = { [classroot] },
+    me() -> Tile[] { return [this] },
+    viaMethod: Tile[] = { this.me() } ]
+App [ width = 300, height = 200, a: Tile [ label = "A" ], b: Tile [ label = "B" ] ]`);
+  assert.ok(app.a.selfs[0] === app.a && app.b.selfs[0] === app.b);
+  assert.ok(app.a.viaMethod[0] === app.a && app.b.viaMethod[0] === app.b);
+});
+
+await test("a formula that throws as its view is built costs that attribute, not the program", async () => {
+  let app;
+  const b = await compileProgram(`App [ width = 300, height = 200, data: object = { ({}) },
+    bad: number = { (app.data as any).deep.x }, t: Text [ text = "alive" ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
+  const out = quietly(() => { app = instantiate(b.program); app.$attach(new HeadlessBackend(), null); try { settle(); } catch { /* reported */ } });
+  assert.equal(app.t.text, "alive");
+  assert.ok(out.some((s) => /App\.bad.*threw/.test(s)), "the bad formula is named: " + out[0]);
+});
+
+await test("a handler that discards its own view goes on to its next statement", async () => {
+  const app = await boot(`App [ width = 300, height = 200, status: string = "",
+    b: Button [ label = "Remove me", onClick() { this.discard(); app.status = "removed" } ] ]`);
+  app.b.onClick(); settle();
+  assert.equal(app.status, "removed");
+});
+
+await test("a formula reading a view by name reads again when the view is discarded", async () => {
+  const app = await boot(`App [ width = 300, height = 200,
+    box: View [ width = 50, height = 10 ],
+    w: number = { app.box != null ? app.box.width : -1 } ]`);
+  assert.equal(app.w, 50);
+  app.box.discard(); settle();
+  assert.equal(app.w, -1);
+});
+
+await test("a discarded view's name reaches nothing, even after its handle is given to a new view", async () => {
+  const app = await boot(`App [ width = 300, height = 200, holder: View [ ],
+    btn: Button [ label = "B" ],
+    make() { this.holder.createView("Text", { text: "new" }) } ]`);
+  app.btn.discard(); settle();
+  app.make(); settle();
+  assert.equal(app.btn, undefined);
+});
+
+await test("in a handler, a provided value reads as its provider's formula makes it after the handler's writes", async () => {
+  const app = await boot(`App [ width = 300, height = 200, n: number = 1, got: number = 0,
+    card: View [ fontSize = { app.n + 10 }, t: Text [ text = "x" ] ],
+    run() { app.n = 3; app.got = app.card.t.fontSize } ]`);
+  app.run(); settle();
+  assert.equal(app.got, 13);
+});
+
+await test("a runaway onChange loop is reported as onChange, naming the handler", async () => {
+  const app = await boot(`App [ width = 300, height = 200, n: number = 0, trackChanges = ["n"],
+    onChange(e: ChangeEvent) { app.bump() }, bump() { app.n = app.n + 1 }, kick() { app.n = 1 } ]`);
+  let msg = "";
+  quietly(() => { try { app.kick(); settle(); } catch (e) { msg = e.message; } });
+  assert.match(msg, /^onChange: .*app's onChange/);
+});
+
+await test("a program nested too deeply for the compile is an error, not a crash", async () => {
+  let src = "App [ width = 300, height = 200, v: number = 0,\n";
+  for (let i = 0; i < 1000; i++) src += "View [ v: number = { parent.v + 1 },\n";
+  src += "]".repeat(1000) + "\n]";
+  const b = await compileProgram(src, { originDir: process.cwd() + "/library" });
+  assert.equal(b.program, null);
+  assert.match(b.errors[0]?.message ?? "", /nests views too deeply/);
+});
+
+await test("in a list's rows, a view an `exists` builds follows a theme switch in every row, though it builds children as it starts", async () => {
+  const app = await boot(`
+class Host [ height = 20, width = 120, kind: string = "",
+    onInit() { if (kind != "") this.createView("Text", { text: kind }) } ]
+App [ width = 400, height = 200, xp: boolean = false,
+    theme = { ({ ...provided("theme"), piece: app.xp ? "XP" : "Aqua" }) },
+    items: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
+    col: View [ datapath = { app.items.value }, layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], height = 24,
+            f: Host [ exists = { provided("theme").piece != null }, kind = { provided("theme").piece ?? "" } ] ] ] ]`);
+  app.xp = true; settle();
+  assert.deepEqual(app.col.children.map((r) => r.f.kind), ["XP", "XP", "XP"]);
+});
+
+summarize("engine-hostile");

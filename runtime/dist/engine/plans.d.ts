@@ -43,6 +43,7 @@ export declare function sharedRuleOf(h: Handle, attr: string): number;
  *  makes what the leader's rule read its own row's: its answer is no longer every row's, so every
  *  row takes a rule of its own (a Spring moving one row's `mag`, the rest still at rest). */
 export declare function rowWrote(h: Handle, attr: string, written?: boolean): void;
+export declare function provideStateBuilt(f: (h: Handle) => readonly Handle[]): void;
 /** The plan for `h`'s rule `key` (a template rule's index, or a class rule's attribute), or null
  *  when there is none yet (`h` will lead). Asking decides a pending plan. `h` must be in a row. */
 export declare function planFor(h: Handle, key: string): Plan | null;

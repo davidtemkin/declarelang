@@ -26,11 +26,11 @@
 // `classroot` at all is read once from its own text (`usesOf`), so a body that names neither is
 // handed nulls and no object is made for them.
 import { descends, viewExt } from "./describe.js";
-import { STATE_CHILD_NAMES } from "./template.js";
+import {} from "./template.js";
 import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, paintsElsewhere } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
-import { read, write, value, slotReader } from "./values.js";
-import { scriptWrote } from "./plans.js";
+import { read, write, value, slotReader, BUILDING } from "./values.js";
+import { scriptWrote, rowWrote } from "./plans.js";
 import { ruleComputing, ruleYields, retireRule } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
 import { dropAxis } from "./extent.js";
@@ -88,7 +88,14 @@ var ARRANGED;
 export function provideArranged(f) { ARRANGED = f; }
 // ── the engine prototype ──────────────────────────────────────────────────────────────────────
 const ENGINE_PROTO = Object.create(Object.prototype, {
-    $root: { get() { return objectOf(rootOf(this.$h)); } },
+    $root: { get() {
+            const h = this.$h;
+            if (h >= 0)
+                return objectOf(rootOf(h));
+            // (its view is gone: the program it was in, while that stands)
+            const r = GONE_ROOT.get(this);
+            return r !== undefined && alive(r) ? objectOf(r) : null;
+        } },
     // (`:a.b` in a body: a path that runs out reads as null, as every unresolved read does)
     $data: { value(path) {
             // (a string is a dotted path — `$data("user.name")`, main's runtime form)
@@ -189,8 +196,14 @@ function defineMethod(P, name, fn) {
         configurable: true,
         get() {
             const h = this.$h;
-            if (h < 0 || OBJECTS[h] !== this)
+            if (h < 0)
                 return fn;
+            // (read from a body's stand-in — the cursor runBody lends — the method stays this view's
+            // when it is handed on: `items.map(this.fmt)`, kept and called after the stand-in has moved on)
+            if (OBJECTS[h] !== this) {
+                const cur = this;
+                return function (...args) { return fn.apply(this === cur && cur.$h === h ? cur : objectOf(h), args); };
+            }
             const bound = fn.bind(this);
             Object.defineProperty(this, name, { configurable: true, writable: true, value: bound });
             return bound;
@@ -288,10 +301,10 @@ function templateProto(t) {
         // only where no attribute is)
         if (Object.prototype.hasOwnProperty.call(P, name) || t.cls.attrs[name] !== undefined)
             continue;
-        const comesAndGoes = STATE_CHILD_NAMES.has(name);
+        // (a name comes and goes — a State's child, a view discarded — and what reads it reads again)
         Object.defineProperty(P, name, { configurable: true, get() {
-                if (comesAndGoes && isTracking())
-                    trackCell(namesCell(this.$h));
+                if (isTracking())
+                    trackCell(nameCell(this.$h, name));
                 // (its own child or member by that name: each bracket steps one level — declare.md §3)
                 const n = ownNamed[this.$h]?.[name] ?? named[this.$h]?.[name];
                 return n === undefined || !alive(n) ? undefined : objectOf(n);
@@ -316,22 +329,43 @@ function templateProto(t) {
     TEMPLATE_PROTOS.set(t, P);
     return P;
 }
-/** A scope's names cell: read by a name a State's child carries, touched when one comes or goes. */
-const NAMES_CELL = [];
-function namesCell(scope) {
-    let c = NAMES_CELL[scope];
-    if (c === undefined || c < 0)
-        NAMES_CELL[scope] = c = ownCell(kernel().addCell(0, false), scope);
+/** A scope's cell for one name: read by what reads the name, touched when the view it names comes or
+ *  goes (a State's child, a view discarded). One per name read, so a name moving wakes its readers
+ *  alone — not every reader of a name in the scope. */
+const NAME_CELLS = [];
+function nameCell(scope, name) {
+    let m = NAME_CELLS[scope];
+    if (m === undefined)
+        NAME_CELLS[scope] = m = new Map();
+    let c = m.get(name);
+    // (named, so a list's rows may share a rule that reads a name: names move rarely, and nameMoved
+    // takes the row off the plan when one does — plans.ts)
+    if (c === undefined)
+        m.set(name, (c = ownCell(kernel().addCell(0, false), scope, "$names")));
     return c;
 }
-/** A name in `scope` came or went (a State built or took down its child): its readers read again. */
-export function nameMoved(scope) { const c = NAMES_CELL[scope]; if (c !== undefined && c >= 0)
-    touchCell(c); }
-onForget((h) => { const c = NAMES_CELL[h]; if (c !== undefined && c >= 0) {
-    disownCell(c);
-    kernel().freeCell(c);
-    NAMES_CELL[h] = -1;
-} });
+/** `name` in `scope` came or went (a State built or took down its child, a view was discarded): its
+ *  readers read again. */
+export function nameMoved(scope, name) {
+    const c = NAME_CELLS[scope]?.get(name);
+    if (c === undefined)
+        return;
+    touchCell(c);
+    // (a name settling into place as its row is built — a State applied as the row is made — is no
+    // move: the row's leader was built the same way. One that moves after takes the row off the plan)
+    if (BUILDING.depth === 0)
+        rowWrote(scope, "$names", true);
+}
+onForget((h) => {
+    const m = NAME_CELLS[h];
+    if (m === undefined)
+        return;
+    NAME_CELLS[h] = undefined;
+    for (const c of m.values()) {
+        disownCell(c);
+        kernel().freeCell(c);
+    }
+});
 // ── objects ──────────────────────────────────────────────────────────────────────────────────
 const OBJECTS = [];
 /** `h`'s own object: made on first ask, kept until it is discarded. */
@@ -368,6 +402,10 @@ export function forgetObject(h, keep = true) {
         }
     }
     LAST.set(o, last);
+    // (and the program it was in: a handler that discards its own view goes on to reach `app`)
+    const r = rootOf(h);
+    if (r !== h && alive(r))
+        GONE_ROOT.set(o, r);
     o.$h = -1;
     OBJECTS[h] = undefined;
 }
@@ -391,6 +429,8 @@ function keptNames(t) {
 }
 /** What a cut-loose object last was (forgetObject). */
 const LAST = new WeakMap();
+/** The program root a discarded view's object belonged to. */
+const GONE_ROOT = new WeakMap();
 // ── calling a body ───────────────────────────────────────────────────────────────────────────
 const CURSORS = new WeakMap();
 /** Does a body name its `parent` or its `classroot` parameter? Read once from its text. */
@@ -431,7 +471,11 @@ function usesOf(fn) {
         const body = src.slice(close + 1);
         const names = (p) => p !== undefined && p !== "" && new RegExp(`(^|[^\\w$.]|\\.\\.\\.)${p.replace(/\$/g, "\\$")}(?![\\w$])`).test(body);
         const keepsThis = inner.$thisSafe !== true && (ESCAPES.test(body) || (CLOSURE.test(body) && /\bthis\b/.test(body)));
-        u = { parent: names(params[0]), classroot: names(params[1]), keepsThis };
+        // (`classroot` handed on, not only read through — `{ [classroot] }` — in a class's own body is
+        // the view itself, as `this` is: it too needs the view's own object, never the stand-in)
+        const cr = params[1];
+        const keepsClassroot = cr !== undefined && cr !== "" && new RegExp(`(?<![.\\w$])${cr.replace(/\$/g, "\\$")}\\b(?!\\s*(?:\\.|\\?\\.|\\[))`).test(body.replace(new RegExp(`\\(\\s*(${cr.replace(/\$/g, "\\$")})\\s*\\)`, "g"), "$1"));
+        u = { parent: names(params[0]), classroot: names(params[1]), keepsThis, keepsClassroot };
         USES.set(fn, u);
     }
     return u;
@@ -445,9 +489,14 @@ function usesOf(fn) {
 var WAITED;
 export function provideBuildOnCall(f) { WAITED = f; }
 function callOn(self, m, args) {
-    const u = usesOf(m.fn), h = self.$h;
-    if (h < 0)
+    const u = usesOf(m.fn), h0 = self.$h;
+    if (h0 < 0)
         return undefined; // (its view is gone: forgetObject)
+    // (called on a body's stand-in, a method that hands its view on — `return [this]` — is given the
+    // view's own object: the stand-in is the next view's once the body returns)
+    if (OBJECTS[h0] !== self && (u.keepsThis || (!m.outer && u.keepsClassroot)))
+        self = objectOf(h0);
+    const h = h0;
     if (WAITED != null)
         WAITED(h);
     const parent = u.parent ? objectOrNull(parentOf[h]) : null;
@@ -572,7 +621,7 @@ export function callMethod(m, h, args) {
  *  goes before its arguments; undefined for a rule's body, which takes none.) */
 function runBody(fn, h, scope, args, base) {
     const u = usesOf(fn);
-    const own = OBJECTS[h] ?? (u.keepsThis ? objectOf(h) : undefined);
+    const own = OBJECTS[h] ?? (u.keepsThis || (scope === -2 && u.keepsClassroot) ? objectOf(h) : undefined);
     const t = tmplOf[h];
     let self;
     let cur;

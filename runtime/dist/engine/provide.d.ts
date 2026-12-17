@@ -7,6 +7,7 @@ export declare function provide(h: Handle, name: string, v: unknown): void;
  *  (`textColor = { provided("theme").text }`, its theme declared after it) has no answer until
  *  that one has run, so the read runs it (DUE). */
 export declare function bindProvisions(h: Handle): void;
+export declare function provideFreshen(f: (id: number) => void): void;
 /** Run the provisions bound on these instances, in order (build.ts, once their rules are bound too:
  *  a provision reading a rule-computed attribute pulls that rule's first run). */
 export declare function runProvisions(made: readonly Handle[]): void;

@@ -259,6 +259,15 @@ export function rowWrote(h: Handle, attr: string, written = false): void {
     if (x >= 0 && follows(p, x)) { p.own.add(x); p.bindOwn(x); }
   }
 }
+/** What a State has built into its view while applied (classes/state.ts): its children are not in
+ *  the view's child list, so a walk over a row reaches them through the State. */
+// (hoisted: provided while this module may still be loading)
+// eslint-disable-next-line no-var
+var STATE_BUILT: ((h: Handle) => readonly Handle[]) | undefined;
+export function provideStateBuilt(f: (h: Handle) => readonly Handle[]): void { STATE_BUILT = f; }
+const NONE_BUILT: readonly Handle[] = [];
+const stateBuilt = (h: Handle): readonly Handle[] => STATE_BUILT?.(h) ?? NONE_BUILT;
+
 /** The instance of `home`'s slot in `row` (a row is a few handles: a walk). */
 function instanceIn(row: Handle, home: TemplatePlans): Handle {
   const find = (x: Handle): Handle => {
@@ -267,6 +276,7 @@ function instanceIn(row: Handle, home: TemplatePlans): Handle {
     if (HOME_OF[x] === home) return x;
     for (const k of kids[x]) if (k >= 0 && ROW_OF[k] === row) { const r = find(k); if (r >= 0) return r; }
     for (const m of membersOf(x)) if (ROW_OF[m] === row) { const r = find(m); if (r >= 0) return r; }
+    for (const k of stateBuilt(x)) if (ROW_OF[k] === row) { const r = find(k); if (r >= 0) return r; }
     return -1;
   };
   return find(row);
@@ -277,6 +287,7 @@ function forEachTemplateIn(row: Handle, t: Template, f: (x: Handle) => boolean |
     if (tmplOf[x] === t && f(x) === true) return true;
     for (const k of kids[x]) if (k >= 0 && ROW_OF[k] === row && walk(k)) return true;
     for (const m of membersOf(x)) if (ROW_OF[m] === row && walk(m)) return true;
+    for (const k of stateBuilt(x)) if (ROW_OF[k] === row && walk(k)) return true;
     return false;
   };
   return walk(row);
@@ -323,7 +334,11 @@ function decide(p: Plan): void {
 
 /** `h` follows a shared plan: it takes the leader's value now (and every later one: landedRule). */
 /** `h` follows plan `p`: it takes the leader's value (planFor gives no plan whose leader is gone). */
-export function follow(h: Handle, p: Plan): void { if (alive(p.leader)) copy(p, h); }
+export function follow(h: Handle, p: Plan): void {
+  // (its row has gone its own way: a rule of its own, not the leader's value)
+  if (OWN_ROW[ROW_OF[h]] === true && h !== p.leader) { p.own.add(h); p.bindOwn(h); return; }
+  if (alive(p.leader)) copy(p, h);
+}
 
 const follows = (p: Plan, f: Handle): boolean => f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] !== true;
 
@@ -363,6 +378,9 @@ const PENDING = new Map<Plan, { n: number; isNull: boolean }>();
 function copyToFollowers(p: Plan, n: number, isNull: boolean): void {
   const block = attrCell(p.leader, p.attr) >= 0;
   for (const f of p.home.instances) {
+    // (an instance in a row gone its own way that holds no rule of its own yet — made while the row
+    // was going, before its walk could reach it: a State's child whose onInit wrote — binds it now)
+    if (f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] === true) { p.own.add(f); p.bindOwn(f); continue; }
     if (!follows(p, f)) continue;
     if (!block) { copy(p, f); continue; }
     const to = attrCell(f, p.attr);
@@ -441,9 +459,12 @@ export function scriptWrote(h: Handle, attr: string): void {
   const each = (x: Handle): void => {
     if (ROW_OF[x] !== row) return;
     const home = HOME_OF[x];
-    if (home !== undefined) for (const p of home.plans.values()) if (p.state === "shared" && follows(p, x)) { p.own.add(x); p.bindOwn(x); }
+    // (a plan still pending — its leader ran, no second row has asked yet — too: once this row is its
+    // own, nothing would copy the leader's value into it, and it would hold no rule either)
+    if (home !== undefined) for (const p of home.plans.values()) if ((p.state === "shared" || p.state === "pending") && follows(p, x)) { p.own.add(x); p.bindOwn(x); }
     for (const k of kids[x]) if (k >= 0) each(k);
     for (const m of membersOf(x)) each(m);
+    for (const k of stateBuilt(x)) each(k);
   };
   each(row);
   OWN_ROW[row] = true;

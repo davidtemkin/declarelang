@@ -50,6 +50,11 @@ const fragmentOf = (): string => { const h = location.hash; return h.length > 1 
 /** One history write. A document whose history cannot be written (an opaque one, about:blank in a
  *  harness) keeps none: the program's place is its own still. */
 function writeHistory(verb: "push" | "replace", state: object, title: string, url: string): void {
+  // (coordinates, never data: past 64 KB the contract is being broken, and it is said here — before a
+  // browser's own limit on what history holds says it cryptically)
+  const w = (state as { declare?: { w?: unknown } }).declare?.w;
+  if (typeof w === "string" && w.length > 64 * 1024)
+    console.error("[Declare] waypoint exceeds 64KB — a waypoint is coordinates in the session, not the session's data; derive the data from it instead (guide: URLs, links and history)");
   try { if (verb === "push") history.pushState(state, title, url); else history.replaceState(state, title, url); } catch { /* no history here */ }
 }
 
