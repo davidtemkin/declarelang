@@ -155,7 +155,9 @@ async function ctl(cmd) {
 /** The layer count, which is this host's cheapest per-program fingerprint
  *  (`geom` → "content WxH layers=N subviews=M"). NaN if it cannot be read. */
 async function layerCount(send = ctl) {
-  const m = (await send("geom")).match(/layers=(\d+)/);
+  // (a lane answers on its program's thread: on a cold start — every program compiled afresh, six
+  // lanes booting at once — that can be well past the channel's usual 20 s; late is not lost)
+  const m = (await send("geom", 60000)).match(/layers=(\d+)/);
   return m ? +m[1] : NaN;
 }
 
@@ -238,16 +240,17 @@ async function measure(prog, send, windowId, outDir, booted = false) {
   // navigate the running app, in process — then wait for the program itself,
   // not for a guess at how long it takes (awaitProgram: the cold-run race)
   let before = NaN, loaded = "ok";
-  if (!booted) {
-    before = await layerCount(send);
-    await send(`eval __declareBoot(${JSON.stringify(hostUrl(prog))}); 'ok'`);
-    // the host's own verdict: `ok` at the new program's first frame, or its error
-    // (__declareBoot announces the load before eval returns, so this is this load's)
-    loaded = await send("waitload 30", 35000);
-  }
-  let differing = NaN, structural = NaN, scheme = null;
-  let err = loaded === "ok" ? await awaitProgram(before, send) : `load: ${loaded}`.slice(0, 60);
+  let differing = NaN, structural = NaN, scheme = null, err = "";
   try {
+    if (!booted) {
+      before = await layerCount(send);
+      await send(`eval __declareBoot(${JSON.stringify(hostUrl(prog))}); 'ok'`);
+      // the host's own verdict: `ok` at the new program's first frame, or its error
+      // (__declareBoot announces the load before eval returns, so this is this load's)
+      loaded = await send("waitload 30", 35000);
+    }
+    // (a channel that stops answering is this program's row, not the end of the whole run)
+    err = loaded === "ok" ? await awaitProgram(before, send) : `load: ${loaded}`.slice(0, 60);
     if (err) throw new Error(err);
     const { stdout: out } = await execFileP("node", [path.join(HERE, "fidelity.mjs"), url, "--out", outDir],
       { encoding: "utf8", timeout: 180000, env: { ...process.env, DECLARE_WINDOW: String(windowId) } });
