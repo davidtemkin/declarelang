@@ -40,6 +40,12 @@ export declare const BUILDING: {
 };
 /** A read now, in a handler whose writes are not settled yet? */
 export declare const readAfterWrites: () => boolean;
+/** A program's formula running (rules.ts runRuleNow): what it computes is its value, and a write
+ *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
+ *  the formula runs: in a settle, at its first run, or worked out for a handler's read. */
+export declare const FORMULA: {
+    depth: number;
+};
 /** `h`'s value of `name`, without subscribing. */
 /** A reader for `name` on `t`'s instances when the table holds it — a slot of its block, or of a
  *  view's extension — made once per template: `read(h, name)` with the slot already found (an

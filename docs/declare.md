@@ -377,7 +377,7 @@ changes: reading one, however often, costs nothing. So a value that depends on s
 conditions names them (`open: boolean = { … }`) and reads the names, rather than nesting
 `? :`; the compiler warns when choices nest three deep (`DECLARE4025`).
 
-Use both; know which you wrote. One rule covers every case: **derived state is never assigned —
+Use both; know which you wrote. One rule covers every case: **derived state is never assigned and a formula changes nothing;
 change its inputs instead.**
 
 One mechanism takes over a constraint-owned attribute without assigning to it. An `Animator` or

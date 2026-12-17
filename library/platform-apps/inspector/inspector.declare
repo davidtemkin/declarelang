@@ -375,17 +375,9 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
     // memoised for the same reason the tree is: this feeds replication, and an
     // identical list must not look like a new one
 
-    lastSlotSig: string = "",
-    lastSlotRows: array = null,
-    slotRowsMemo(t: number, p: string, v: object) -> array {
-        const rows = app.slotRows(t, p, v)
-        const sig = JSON.stringify(rows)
-        if (sig == app.lastSlotSig && app.lastSlotRows != null) return app.lastSlotRows
-        app.lastSlotSig = sig
-        app.lastSlotRows = rows
-        return rows
-        },
-    slots: Dataset [ contents = { { rows: app.slotRowsMemo(app.tick, app.sel, app.vseq) } } ],
+    // (rows equal to the last tick's change nothing: a dataset's contents merge into what it holds)
+
+    slots: Dataset [ contents = { { rows: app.slotRows(app.tick, app.sel, app.vseq) } } ],
 
     // ── the why pane ─────────────────────────────────────────────────────────
 
@@ -395,17 +387,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
         if (w == null || w.constraint == null || w.constraint.deps == null) return []
         return w.constraint.deps.map((d) => ({ path: "" + d, value: Inspect.depValue(p, "" + d) }))
         },
-    lastDepSig: string = "",
-    lastDepRows: array = null,
-    depRowsMemo(t: number, p: string, a: string) -> array {
-        const rows = app.whyDeps(t, p, a)
-        const sig = JSON.stringify(rows)
-        if (sig == app.lastDepSig && app.lastDepRows != null) return app.lastDepRows
-        app.lastDepSig = sig
-        app.lastDepRows = rows
-        return rows
-        },
-    deps: Dataset [ contents = { { rows: app.depRowsMemo(app.tick, app.sel, app.selAttr) } } ],
+    deps: Dataset [ contents = { { rows: app.whyDeps(app.tick, app.sel, app.selAttr) } } ],
     depCount: number = { (app.whyDeps(app.tick, app.sel, app.selAttr) || []).length },
 
     whyValue: string = { app.why != null ? "" + app.why.value : "" },

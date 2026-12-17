@@ -841,7 +841,77 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
     ts.forEachChild(n, walk);
   }
   walk(sf);
+  noteEffects(sf, locals, errors);
   return { reads, calls, errors };
+}
+
+// ── A FORMULA CHANGES NOTHING (declare.md §5) ────────────────────────────────
+// A body's effects — an assignment to anything but its own locals, and the
+// language's actions — are recorded as refusals in its summary. A summary's
+// refusals surface only where a formula reaches the body (the formula itself, or
+// a method it calls, followed through `close`), so a handler's body, which may do
+// all of these, is never refused for them.
+
+/** The language's actions, by what each does (a program's own method of the name is followed instead). */
+const ACTIONS: ReadonlyMap<string, string> = new Map([
+  ["createView", "builds a view"], ["discard", "takes a view down"],
+  ["set", "writes data"], ["$setData", "writes data"], ["load", "loads data"], ["fetch", "loads data"],
+  ["afterDelay", "starts a timer"], ["afterSettle", "schedules a step"],
+  ["openURL", "navigates"], ["openWindow", "opens a window"], ["followLink", "navigates"], ["reveal", "scrolls"],
+  ["scrollTo", "scrolls"], ["scrollToX", "scrolls"], ["scrollIntoView", "scrolls"],
+  ["focus", "moves focus"], ["blur", "moves focus"],
+  ["raise", "reorders views"], ["bringToFront", "reorders views"], ["sendToBack", "reorders views"],
+  ["navClaim", "claims keys"], ["play", "plays media"], ["pause", "pauses media"],
+]);
+/** The runtime's services that act (Focus.focus, Accessibility.announce, Clipboard.write …), each
+ *  with the calls that only read (runtime/src/focus.ts, clipboard.ts, commands.ts, …): any other is an action. */
+const SERVICE_READS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["Focus", new Set(["byKeyboard", "getFocus", "getRoot", "holds", "inRegion", "reaches", "sequenceFor", "keyboardProgram"])],
+  ["Clipboard", new Set(["get"])], ["FilePicker", new Set<string>()],
+  ["Commands", new Set(["state", "target"])], ["Accessibility", new Set(["announced"])],
+]);
+
+/** Called bare, these are not the view's actions: `blur(4)` is the visual filter. */
+const BARE_NOT_ACTIONS = new Set(["blur"]);
+
+function noteEffects(sf: ts.Node, locals: Set<string>, errors: DepError[]): void {
+  const say = (what: string, at: number): void => {
+    errors.push(new DepError(`a formula computes its value and changes nothing, and this ${what} — do it in a handler`, at));
+  };
+  /** The name an assigned target or a call's receiver is rooted at, or null when it is not a plain name (`this`, a call's result). */
+  const rootName = (e: ts.Expression): string | null => {
+    let x: ts.Expression = e;
+    for (;;) {
+      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x) || ts.isParenthesizedExpression(x) || ts.isNonNullExpression(x) || ts.isAsExpression(x)) x = x.expression;
+      else break;
+    }
+    return ts.isIdentifier(x) ? x.text : null;
+  };
+  const own = (e: ts.Expression): boolean => { const r = rootName(e); return r !== null && locals.has(r); };
+  const target = (e: ts.Expression): string => e.getText().replace(/^this\.\$root\./, "app.").replace(/^this\./, "");
+  const visit = (n: ts.Node): void => {
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      // (a destructuring into locals — `[a, b] = [b, a]` — assigns nothing of the program's)
+      if (!ts.isArrayLiteralExpression(n.left) && !ts.isObjectLiteralExpression(n.left) && !own(n.left)) say(`assigns ${target(n.left)}`, n.getStart());
+    } else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
+      if (!own(n.operand)) say(`assigns ${target(n.operand)}`, n.getStart());
+    } else if (ts.isDeleteExpression(n)) {
+      if (!own(n.expression)) say(`deletes ${target(n.expression)}`, n.getStart());
+    } else if (ts.isCallExpression(n)) {
+      const callee = n.expression;
+      if (ts.isPropertyAccessExpression(callee)) {
+        const m = callee.name.text, recv = callee.expression;
+        const reads = ts.isIdentifier(recv) && !locals.has(recv.text) ? SERVICE_READS.get(recv.text) : undefined;
+        if (reads !== undefined) { if (!reads.has(m)) say(`calls ${(recv as ts.Identifier).text}.${m}(), which acts`, n.getStart()); }
+        // (a constructor's or a global's — `VisualFilter.blur(3)`, `Math…` — is a value, not an action)
+        else if (ACTIONS.has(m) && !USER_METHOD_NAMES.has(m) && !own(recv) && !(ts.isIdentifier(recv) && (CONSTRUCTORS.has(recv.text) || GLOBALS.has(recv.text)))) say(`calls ${m}(), which ${ACTIONS.get(m)}`, n.getStart());
+      } else if (ts.isIdentifier(callee) && ACTIONS.has(callee.text) && !BARE_NOT_ACTIONS.has(callee.text) && !USER_METHOD_NAMES.has(callee.text) && !locals.has(callee.text)) {
+        say(`calls ${callee.text}(), which ${ACTIONS.get(callee.text)}`, n.getStart());
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
 }
 
 /** Every user method NAME in the program. Only the builtin-name arm above
@@ -1438,7 +1508,8 @@ function buildMethodSummaries(): Summaries {
 
   /** The refusal for a method call its receiver does not carry. */
   const unresolvedCall = (c: Call): DepError[] =>
-    c.kind === "method" && c.unbacked === true
+    // (an action is refused as one where its body is summarized: noteEffects)
+    c.kind === "method" && c.unbacked === true && !ACTIONS.has(c.name)
       ? [new DepError(`unresolved call target .${c.name}() — its reads can't be analyzed; call an in-program method or a pure builtin`, c.at ?? 0)]
       : [];
 

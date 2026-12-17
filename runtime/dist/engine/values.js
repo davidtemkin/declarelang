@@ -202,14 +202,18 @@ export function providePull(f) { PULL_HOOK = f; }
 export const BUILDING = { depth: 0 };
 /** A read now, in a handler whose writes are not settled yet? */
 export const readAfterWrites = () => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
-/** A write while a value was worked out for a read: a formula wrote. Refused, and said once. */
+/** A program's formula running (rules.ts runRuleNow): what it computes is its value, and a write
+ *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
+ *  the formula runs: in a settle, at its first run, or worked out for a handler's read. */
+export const FORMULA = { depth: 0 };
+/** A write while a formula ran. Refused, and said once. */
 const WROTE_IN_PULL = new Set();
 function refuseInPull(h, name) {
     const k = `${tmplOf[h].cls.name}.${name}`;
     if (WROTE_IN_PULL.has(k))
         return;
     WROTE_IN_PULL.add(k);
-    console.error(`[Declare] ${k} was assigned while a formula was worked out for a handler's read. A formula computes a value and assigns nothing; the assignment is dropped.`);
+    console.error(`[Declare] ${k} was assigned while a formula ran. A formula computes a value and changes nothing; the assignment is dropped. Assign it in a handler.`);
 }
 /** Does a rule of `t`'s compute `name` (one of its own, or its class's)? */
 const COMPUTED = new WeakMap();
@@ -403,7 +407,7 @@ const same = (spec, a, b) => (spec?.equal !== undefined ? spec.equal(a, b) : a =
 /** Write `name` on `h` from script or the runtime: stored, its readers woken, its host write made. */
 const GEOM = new Set(["x", "y", "width", "height"]);
 export function write(h, name, v) {
-    if (PULL.depth > 0) {
+    if (PULL.depth > 0 || FORMULA.depth > 0) {
         refuseInPull(h, name);
         return;
     }

@@ -96,7 +96,9 @@ and from then on the attribute no longer follows its inputs. That is occasionall
 you want (a value that starts derived and becomes the user's), and usually a bug.
 
 The rule, for either kind: **derived state is never assigned. Change its inputs
-instead.** It matters most in [URLs, links and history](declare-docs:guide:urls),
+instead.** And the formula itself only computes: it changes nothing, through itself or a
+method it calls (it assigns nothing, writes no data, builds no view, moves no focus). The
+compiler refuses one that does and points at the change, which belongs in a handler. It matters most in [URLs, links and history](declare-docs:guide:urls),
 where state derived from the URL is what makes the Back button work.
 
 ## What reactivity costs

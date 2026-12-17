@@ -26,7 +26,7 @@ import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, providePull, landedBeforeShown, readAfterWrites } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, landedBeforeShown, readAfterWrites } from "./values.js";
 import { callBody, callBodyIn, usesIdentity } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, providePlanAccess, rowWrote, wroteByScript, sharedRuleOf } from "./plans.js";
@@ -408,6 +408,20 @@ function runRule(id) {
     }
 }
 function runRuleNow(id) {
+    // (a rule run inside a formula's read — a runtime rule worked out for it — is not that formula:
+    // only a formula's own body is held to changing nothing)
+    const f = FORMULA.depth;
+    if (f === 0)
+        return runRuleOnce(id);
+    FORMULA.depth = 0;
+    try {
+        return runRuleOnce(id);
+    }
+    finally {
+        FORMULA.depth = f;
+    }
+}
+function runRuleOnce(id) {
     const internal = INTERNAL[id];
     if (internal !== undefined) {
         const was = RUNNING;
@@ -423,8 +437,23 @@ function runRuleNow(id) {
     const computed = COMPUTED[id];
     const h = RULE_H[id];
     let n;
-    if (computed !== undefined)
-        n = land(h, COMPUTED_ATTR[id], computed(h));
+    if (computed !== undefined) {
+        // (a State's override is the program's formula; a class's own rule is the runtime's)
+        let v;
+        if (OVERRIDE_BODY[id] === true) {
+            const f = FORMULA.depth;
+            FORMULA.depth = 1;
+            try {
+                v = computed(h);
+            }
+            finally {
+                FORMULA.depth = f;
+            }
+        }
+        else
+            v = computed(h);
+        n = land(h, COMPUTED_ATTR[id], v);
+    }
     else {
         const spec = RULE_SPEC[id];
         if (spec === undefined)
@@ -438,10 +467,16 @@ function runRuleNow(id) {
             READ_NOW = false;
         }
         let v;
+        // (the program's formula — a body, or a class's default — changes nothing while it runs: FORMULA)
+        const formula = spec.kind === "body" || spec.kind === "default", f = FORMULA.depth;
+        if (formula)
+            FORMULA.depth = 1;
         try {
             v = compute(h, spec);
         }
         finally {
+            if (formula)
+                FORMULA.depth = f;
             if (watch) {
                 const read = READ_NOW;
                 READING = was;

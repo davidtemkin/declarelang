@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
-import { instantiate, settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
+import { instantiate, parse, settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 
 provideMeasurer(approximateMeasurer());
@@ -133,6 +133,44 @@ App [ width = 400, height = 200, xp: boolean = false,
             f: Host [ exists = { provided("theme").piece != null }, kind = { provided("theme").piece ?? "" } ] ] ] ]`);
   app.xp = true; settle();
   assert.deepEqual(app.col.children.map((r) => r.f.kind), ["XP", "XP", "XP"]);
+});
+
+await test("a formula changes nothing: the compiler refuses one that assigns or acts, itself or through a method it calls, and allows its own locals", async () => {
+  const refused = async (body, extra = "") => {
+    const b = await compileProgram(`App [ src: number = 1, n: number = 0, box: View [ ], log: Dataset { { "items": [] } }, field: TextInput [ accessibilityLabel = "f" ], ${extra}
+      d: number = { ${body} }, Text [ text = { "" + d } ] ]`, { originDir: new URL("../library", import.meta.url).pathname });
+    return b.errors.filter((e) => /changes nothing/.test(e.message)).map((e) => e.message);
+  };
+  for (const [body, extra, what] of [
+    ["(app.n = src)", "", /assigns app\.n/],
+    ["app.n++", "", /assigns app\.n/],
+    ["app.bump(src)", "bump(v: number): number { app.n = v; return v },", /assigns app\.n/],
+    ["app.add(src)", `add(v: number): number { app.log.set(["items", "-"], v); return v },`, /writes data/],
+    ["app.make(src)", `make(v: number): number { app.box.createView("View"); return v },`, /builds a view/],
+    ["app.later(src)", "later(v: number): number { this.afterDelay(10, () => { }); return v },", /starts a timer/],
+    ["app.grab(src)", "grab(v: number): number { Focus.focus(app.field); return v },", /Focus\.focus/],
+  ]) {
+    const said = await refused(body, extra);
+    assert.ok(said.some((m) => what.test(m)), `${body} is refused (${what}); said: ${said.join(" | ") || "nothing"}`);
+  }
+  assert.deepEqual(await refused(`[3, 1].map((x) => { let t = x; t += 1; return t }).reduce((m, x) => { m.total += x; return m }, { total: 0 }).total + src`), [],
+    "a formula's own locals and scratch objects are its to change");
+  assert.deepEqual(await refused("src + 1", "press() { app.n = 3; app.box.createView(\"View\"); Focus.focus(app.field) },"), [], "a handler does all of these");
+});
+
+await test("a write while a formula runs is refused the same way every time, where the compiler cannot see it", () => {
+  const err = console.error; let said = "";
+  console.error = (m) => { said += String(m); };
+  try {
+    const app = instantiate(parse(`App [ src: number = 1, count: number = 0, d: number = { this.count = this.src * 7 } ]`));
+    settle();
+    assert.equal(app.count, 0, "at the first run");
+    app.src = 2; settle();
+    assert.equal(app.count, 0, "in a settle");
+    assert.equal(app.d, 14, "the formula's value is worked out");
+    app.discard();
+  } finally { console.error = err; }
+  assert.match(said, /changes nothing/);
 });
 
 summarize("engine-hostile");

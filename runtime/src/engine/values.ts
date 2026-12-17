@@ -200,13 +200,17 @@ export const BUILDING = { depth: 0 };
 /** A read now, in a handler whose writes are not settled yet? */
 export const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
 
-/** A write while a value was worked out for a read: a formula wrote. Refused, and said once. */
+/** A program's formula running (rules.ts runRuleNow): what it computes is its value, and a write
+ *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
+ *  the formula runs: in a settle, at its first run, or worked out for a handler's read. */
+export const FORMULA = { depth: 0 };
+/** A write while a formula ran. Refused, and said once. */
 const WROTE_IN_PULL = new Set<string>();
 function refuseInPull(h: Handle, name: string): void {
   const k = `${tmplOf[h]!.cls.name}.${name}`;
   if (WROTE_IN_PULL.has(k)) return;
   WROTE_IN_PULL.add(k);
-  console.error(`[Declare] ${k} was assigned while a formula was worked out for a handler's read. A formula computes a value and assigns nothing; the assignment is dropped.`);
+  console.error(`[Declare] ${k} was assigned while a formula ran. A formula computes a value and changes nothing; the assignment is dropped. Assign it in a handler.`);
 }
 
 /** Does a rule of `t`'s compute `name` (one of its own, or its class's)? */
@@ -370,7 +374,7 @@ const same = (spec: AttrSpec | undefined, a: unknown, b: unknown): boolean => (s
 /** Write `name` on `h` from script or the runtime: stored, its readers woken, its host write made. */
 const GEOM = new Set(["x", "y", "width", "height"]);
 export function write(h: Handle, name: string, v: unknown): void {
-  if (PULL.depth > 0) { refuseInPull(h, name); return; }
+  if (PULL.depth > 0 || FORMULA.depth > 0) { refuseInPull(h, name); return; }
   bumpWrites();
   const spec = specOf(h, name);
   // (text reaching a color — from data, at run time — is read as its color, as main's write reads it)

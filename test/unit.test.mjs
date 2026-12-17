@@ -349,7 +349,7 @@ await test("a handler's read after its writes: the program's values are current,
   // declare.md §5. A formula (through another formula, a State the write turns on, a derived dataset)
   // reads current; a place the column's layout gives reads as last laid out, the same before and
   // after a formula's read; nothing settles until the handler returns — a formula over both writes
-  // runs once — and a formula that assigns while it is worked out for a read is refused.
+  // runs once. (A formula that assigns is refused: engine-hostile.test.mjs.)
   const app = buildProgram(await compiled(`script {
   const counter = { n: 0 }
   function seen(v: number): number { counter.n++; return v }
@@ -363,8 +363,6 @@ App [ width = 300, height = 300, a: number = 1, z: number = 0, got: string = "",
   items: Dataset [ schema = [ rows[]: Item ], contents = { ({ rows: [...Array(app.a).keys()].map((i) => ({ k: i })) }) } ],
   col: View [ layout: SimpleLayout [ axis = y ],
     first: View [ width = 20, height = { app.a * 10 } ], second: View [ width = 20, height = 10 ] ],
-  sneaky: number = { this.sneak(app.a) },
-  sneak(n: number) -> number { if (n == 6) app.z = 99; return n },
   runCount() -> number { return runs() },
   go() {
     const y0 = app.col.second.y
@@ -372,8 +370,7 @@ App [ width = 300, height = 300, a: number = 1, z: number = 0, got: string = "",
     const y1 = app.col.second.y
     got = [c, app.col.first.height, app.tag.width, app.items.value.rows.length, y1 === y0, app.col.second.y === y0].join(" ")
     z = 1
-  },
-  poke() { a = 6; got = "" + sneaky + "/" + z } ]`));
+  } ]`));
   settle();
   const before = app.runCount();
   app.go();
@@ -381,12 +378,6 @@ App [ width = 300, height = 300, a: number = 1, z: number = 0, got: string = "",
   settle();
   assert.equal(app.runCount(), before + 1, "a formula over both writes runs once: the handler was not split");
   assert.equal(app.col.second.y, 50, "and once the writes land, the layout has placed it");
-  const err = console.error; let said = "";
-  console.error = (m) => { said += String(m); };
-  try { app.poke(); } finally { console.error = err; }
-  settle();
-  assert.match(said, /assigns nothing/, "a formula that assigns while worked out for a read is refused, and said");
-  assert.equal(app.got, "6/1", "the formula's value is worked out; its assignment is not made");
   app.discard();
 });
 
