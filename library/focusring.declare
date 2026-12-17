@@ -238,9 +238,11 @@ class FocusRing [
             // springs then travel entirely within the new space (correct
             // even if that pane scrolls mid-flight).
             if (hadHome && prevHome != g.scroller) {
+                // (a home taken down since — its screen gone while it held the ring — has no
+                // origin: the ring starts from where it stands)
                 const toRoot = prevHome == null || prevHome == app
                     ? ({ x: px, y: py })
-                    : (() => { const o = prevHome.rootOrigin(); return ({ x: o.x + px - prevHome.scrollX, y: o.y + py - prevHome.scrollY }) })()
+                    : (() => { const o = prevHome.rootOrigin(); return o == null ? ({ x: px, y: py }) : ({ x: o.x + px - prevHome.scrollX, y: o.y + py - prevHome.scrollY }) })()
                 const dst = !homed || g.scroller == app
                     ? toRoot
                     : (() => { const o = g.scroller.rootOrigin(); return ({ x: toRoot.x - o.x + g.scroller.scrollX, y: toRoot.y - o.y + g.scroller.scrollY }) })()

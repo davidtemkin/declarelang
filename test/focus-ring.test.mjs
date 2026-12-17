@@ -308,4 +308,24 @@ await test("app.focusGeometry changes only when the outline does: a settle that 
   assert.ok(app.seen > at, "focus moving changes the outline");
 });
 
+// a scroller taken down while the ring rode it: the next move starts the ring from where it stands
+await test("the ring moves on after the scroller it rode is taken down", async () => {
+  const app = await boot(`App [ width = 400, height = 300, open: boolean = true,
+    pane: View [ exists = { app.open }, y = 60, width = 400, height = 150, scrolls = y,
+        View [ width = 400, height = 600, a: Button [ y = 40, label = "A" ] ] ],
+    other: Button [ y = 10, label = "Other" ] ]`);
+  const errors = [];
+  const was = console.error;
+  console.error = (...a) => { errors.push(a.map(String).join(" ")); };
+  try {
+    const a = app.pane.childViews[0].a;
+    stopAt(a);
+    assert.ok(Focus.getFocus() === a, "focus reached the control in the pane");
+    app.open = false; settle();
+    stopAt(app.other);
+    assert.ok(Focus.getFocus() === app.other, "focus moved on");
+  } finally { console.error = was; }
+  assert.deepEqual(errors.filter((e) => /rootOrigin|reading 'x'|FocusRing/.test(e)), [], "no error from the ring");
+});
+
 summarize("focus-ring");
