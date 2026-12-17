@@ -27,7 +27,7 @@ import { RD } from "./host.js";
 import { realize, discard } from "./build.js";
 import { bootProgram } from "./boot.js";
 import { settle, observe, settleIfIdle } from "../reactive.js";
-import { setAppAssetBase } from "../asset-base.js";
+import { setAppAssetBase, assetBaseFor } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue } from "../classes/app.js";
 import { boundOf, islandProvisions, postedUp } from "../classes/island.js";
@@ -136,7 +136,7 @@ export function composeIsland(h, slot) {
             return;
         const size = { width: Number(read(h, "width")) || 0, height: Number(read(h, "height")) || 0 };
         const root = await bootProgram(found.program, size, (r) => {
-            provideHost(r, servicesOf(h), islandProvisions(h));
+            provideHost(r, servicesOf(h, () => found.assetBase), islandProvisions(h));
             if (found.assetBase !== null)
                 setAppAssetBase(objectOf(r), found.assetBase);
         });
@@ -204,7 +204,7 @@ async function mountFound(h, box, name, found) {
     box.textContent = "";
     // the island is a viewport: a tenant that will not fit pans inside its box
     box.style.overflow = "auto";
-    const services = servicesOf(h);
+    const services = servicesOf(h, () => found.assetBase);
     try {
         const root = await bootProgram(found.program, { width: box.clientWidth, height: box.clientHeight }, (r) => {
             provideHost(r, services, islandProvisions(h));
@@ -242,12 +242,21 @@ async function mountFound(h, box, name, found) {
         console.error(`[Declare] island '${name}' failed to render`, e);
     }
 }
-/** What island `h` does for the program it holds: its messages up, its links. */
-function servicesOf(h) {
+/** What island `h` does for the program it holds: its messages up, its links. A link the tenant
+ *  opens is relative to the tenant's program (App.openURL), so it is made whole against the
+ *  tenant's folder (`base`) before the island or the page sees it. */
+function servicesOf(h, base) {
+    const whole = (u) => { const b = base(); if (b === null)
+        return u; try {
+        return new URL(u, b).href;
+    }
+    catch {
+        return u;
+    } };
     return {
         post: (topic, payload) => { postedUp(h, topic, payload); after(); },
-        navigate: (u) => route(h, u, false) || PAGE_NAV.navigate(u),
-        openWindow: (u) => route(h, u, true) || PAGE_NAV.openWindow(u),
+        navigate: (u) => { const to = whole(u); return route(h, to, false) || PAGE_NAV.navigate(to); },
+        openWindow: (u) => { const to = whole(u); return route(h, to, true) || PAGE_NAV.openWindow(to); },
     };
 }
 /** Link island `island` to a program `tenant` already built (main's linkIslandTenant, a host's own
@@ -257,7 +266,7 @@ export function linkIslandTenant(island, tenant) {
     const h = handleOf(island), root = handleOf(tenant);
     if (h < 0 || root < 0)
         throw new Error("linkIslandTenant: an island and a program of this runtime's");
-    provideHost(root, servicesOf(h), islandProvisions(h));
+    provideHost(root, servicesOf(h, () => assetBaseFor(tenant)), islandProvisions(h));
     const undo = [];
     link(h, root, undo);
     return () => { for (const fn of undo.splice(0)) {

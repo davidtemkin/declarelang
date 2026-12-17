@@ -278,7 +278,7 @@ export declare class DomSurface {
     };
     setRichWidth(width: number): number;
     setRichClamp(maxLines: number): number;
-    setRichContent(blocks: RichBlock[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void): number;
+    setRichContent(blocks: RichBlock[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void, linkBase?: string | null): number;
     /** dom-backend's coalesced iOS selectable-region refresh, reached from the
      *  rich-flow module (its pending list is shared with the plain text leaves). */
     refreshSelectable(el: HTMLElement): void;

@@ -56,4 +56,4 @@ export declare function setRichClamp(h: RichHost, maxLines: number): number;
  *  per RichBlock (real `<p>`/`<h*>` for a11y), inline runs in NORMAL flow (a
  *  `<span>`/`<code>`) — so the browser wraps, aligns baselines, and lets the user
  *  select/copy/find contiguously. Returns the measured (flowed) height. */
-export declare function setRichContent(h: RichHost, blocks: readonly RichNode[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void): number;
+export declare function setRichContent(h: RichHost, blocks: readonly RichNode[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void, linkBase?: string | null): number;

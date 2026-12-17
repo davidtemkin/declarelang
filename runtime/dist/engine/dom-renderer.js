@@ -28,6 +28,8 @@ import { TRANSFORMS, TX } from "../page-scroll.js";
 import { sayOnce } from "./say.js";
 import { profileHook } from "../reactive.js";
 import { objectOf } from "./objects.js";
+import { rootOf } from "./store.js";
+import { assetBaseFor, rebaseAsset } from "../asset-base.js";
 const A11Y = typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__;
 const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.in{pointer-events:var(--pe,auto)}.dk.t{white-space:pre}.dk:focus{outline:none}";
 let sheet = null;
@@ -1089,7 +1091,9 @@ function makeDomRenderer() {
                 setStyle(h, e, "isolation", "isolate");
             }
             const loc = e.ownerDocument.location;
-            a.href = href.startsWith("#") ? loc.pathname + loc.search + href : href;
+            // (a relative address is the program's, as its assets are — App.openURL: made whole against
+            // the program's folder, which a page that boots it from another folder does not share)
+            a.href = href.startsWith("#") ? loc.pathname + loc.search + href : rebaseAsset(href, assetBaseFor(objectOf(rootOf(h))));
             if (label !== "")
                 a.setAttribute("aria-label", label);
         },

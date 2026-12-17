@@ -74,11 +74,11 @@ const islandProgram = (url) => new Promise((resolve) => {
     post({ t: "compile-island", req, url });
 });
 const reported = new Set();
-/** The distro's root (host-client's DISTRO_ROOT): what a navigation resolves against. */
-const DISTRO_ROOT = new URL("../../", import.meta.url);
+/** An address the program opens resolves against the program's folder, as its assets do
+ *  (App.openURL). */
 const navServices = {
-    navigate: (u) => post({ t: "navigate", url: new URL(u, DISTRO_ROOT).href, newWindow: false }),
-    openWindow: (u) => post({ t: "navigate", url: new URL(u, DISTRO_ROOT).href, newWindow: true }),
+    navigate: (u) => post({ t: "navigate", url: new URL(u, mainDirOf()).href, newWindow: false }),
+    openWindow: (u) => post({ t: "navigate", url: new URL(u, mainDirOf()).href, newWindow: true }),
 };
 /** An AppIsland's program, found beside its host's (the island's own folder for a tenant's tenant),
  *  compiled by the page: islands.ts composes it into the island's surface (composeIsland). */

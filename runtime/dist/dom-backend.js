@@ -1975,8 +1975,8 @@ export class DomSurface {
     richMetrics() { return richMetrics(this); }
     setRichWidth(width) { return setRichWidth(this, width); }
     setRichClamp(maxLines) { return setRichClamp(this, maxLines); }
-    setRichContent(blocks, selectable, width, onResize, onLink, onSlots) {
-        return setRichContent(this, blocks, selectable, width, onResize, onLink, onSlots);
+    setRichContent(blocks, selectable, width, onResize, onLink, onSlots, linkBase) {
+        return setRichContent(this, blocks, selectable, width, onResize, onLink, onSlots, linkBase ?? null);
     }
     /** dom-backend's coalesced iOS selectable-region refresh, reached from the
      *  rich-flow module (its pending list is shared with the plain text leaves). */

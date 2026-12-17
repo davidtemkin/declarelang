@@ -49,7 +49,7 @@ import { beginProse, endProse, PROSE, FALLBACK_FAMILY } from "../prose.js";
 import { docNodes } from "../rich-doc.js";
 import { collectFamilies, faceGeneration, familiesGeneration } from "../face-table.js";
 import { heldFamily } from "../font-value.js";
-import { resolveAsset } from "../asset-base.js";
+import { resolveAsset, assetBaseFor } from "../asset-base.js";
 import { View, createView, createInline, tagClassesFor } from "./view.js";
 import { classOfTag, vetTagAttrs, runFace } from "../inline-tags.js";
 import { provide } from "../engine/provide.js";
@@ -342,7 +342,7 @@ function present(h) {
     const own = !widthGiven(h);
     r.width = own ? wrapAt(h) : Math.max(0, Number(value(h, "width")) || 0);
     const selectable = providedAt(h, "selectable", true) !== false;
-    const got = RD.setRichContent(h, r.nodes, selectable, r.width, (nh) => measured(h, nh), (href) => followLink(h, href), r.slots.size > 0 ? (boxes) => placeSlots(h, boxes) : undefined);
+    const got = RD.setRichContent(h, r.nodes, selectable, r.width, (nh) => measured(h, nh), (href) => followLink(h, href), r.slots.size > 0 ? (boxes) => placeSlots(h, boxes) : undefined, assetBaseFor(objectOf(rootOf(h))));
     if (typeof got === "number" && got >= 0)
         write(h, "$richHeight", clamp(h, got));
     fit(h);

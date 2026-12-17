@@ -20,7 +20,7 @@ An AI can produce a standard-looking app easily, and in Declare it can produce o
 
 ### Could Declare's desktop example be built in other toolkits?
 
-Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->2,028<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
+Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->2,032<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
 
 ### What specific features make it well-suited to continuous, dynamic user experiences?
 
