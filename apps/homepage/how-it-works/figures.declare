@@ -24,7 +24,7 @@ script {
             "calCanvas": {
                 "app": 12.8,
                 "lib": 12.7,
-                "core": 54.1,
+                "core": 54.2,
                 "view": 7.5,
                 "backend": 39.5,
                 "input": 31,
@@ -54,12 +54,12 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 194.9,
-                "calCanvas": 219.8,
-                "calMac": 167.2
+                "calDom": 195,
+                "calCanvas": 219.9,
+                "calMac": 167.3
             }
         },
-        "runtimeKB": 155.3,
+        "runtimeKB": 155.4,
         "kernelKB": 14.2,
         "kernelWasmRawKB": 27,
         "kernelLoaderKB": 2.9,
