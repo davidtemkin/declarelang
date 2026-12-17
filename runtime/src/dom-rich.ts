@@ -15,6 +15,7 @@
 // is the surface's own hook into dom-backend's page-wide coalesced iOS region
 // refresh, which stays there because its pending list is shared with the plain
 // text leaves.
+import { rebaseAsset } from "./asset-base.js";
 import { isStructural, type RichBlock, type RichNode, type SlotBox } from "./backend.js";
 import { colorToCss, isGradient, gradientCss } from "./value.js";
 import { cssWeight } from "./measure.js";
@@ -181,6 +182,12 @@ export function setRichClamp(h: RichHost, maxLines: number): number {
 
 /** One paragraph, heading or `pre` as its element — a real `<p>`/`<h*>`/`<pre>`
  *  for native semantics, the runs inline in normal flow. */
+/** The folder of the program the flow belongs to, while it renders: a relative link is the program's
+ *  (App.openURL), so its anchor — what a new tab or a copied link takes — is made whole against
+ *  it. `onLink` still hears the link as written. */
+let LINK_BASE: string | null = null;
+const anchorHref = (href: string): string => rebaseAsset(href, LINK_BASE);
+
 function renderBlock(doc: Document, b: RichBlock, onLink: (href: string) => void, para = "p"): HTMLElement {
   // A `pre` block is a real <pre>: whitespace preserved and, being code, it does
   // NOT wrap — long lines keep their shape and the block scrolls HORIZONTALLY
@@ -257,7 +264,7 @@ function renderBlock(doc: Document, b: RichBlock, onLink: (href: string) => void
       is.maxWidth = "100%"; is.height = "auto"; is.verticalAlign = "baseline";
       if (im.href !== undefined) {
         const a = doc.createElement("a");
-        a.href = im.href; a.style.pointerEvents = "auto";
+        a.href = anchorHref(im.href); a.style.pointerEvents = "auto";
         a.addEventListener("click", (e) => { const m = e as MouseEvent; if (m.button === 0 && !m.metaKey && !m.ctrlKey && !m.shiftKey && !m.altKey) { e.preventDefault(); onLink(im.href!); } });
         a.appendChild(img); be.appendChild(a);
       } else be.appendChild(img);
@@ -270,7 +277,7 @@ function renderBlock(doc: Document, b: RichBlock, onLink: (href: string) => void
     const el = doc.createElement(isLink ? "a" : "span");
     const rs = el.style;
     if (isLink) {
-      (el as HTMLAnchorElement).href = r.href!;
+      (el as HTMLAnchorElement).href = anchorHref(r.href!);
       rs.textDecoration = "none"; rs.cursor = "pointer"; rs.pointerEvents = "auto";
       el.addEventListener("click", (e) => {
         const m = e as MouseEvent;
@@ -493,7 +500,8 @@ export function setRichContent(
   width: number,
   onResize: (height: number) => void,
   onLink: (href: string) => void,
-  onSlots?: (boxes: Record<string, SlotBox>) => void
+  onSlots?: (boxes: Record<string, SlotBox>) => void,
+  linkBase: string | null = null
 ): number {
   const doc = h.element.ownerDocument;
   let host = h.richEl;
@@ -514,7 +522,8 @@ export function setRichContent(
     host.dataset.declareSelectable = "1";
     h.refreshSelectable(host);
   } else delete host.dataset.declareSelectable;
-  renderNodes(doc, host, blocks, onLink);
+  LINK_BASE = linkBase;
+  try { renderNodes(doc, host, blocks, onLink); } finally { LINK_BASE = null; }
   // THE BASELINE PROBE: an empty inline-block at the start of a first block of
   // text. Having no line box of its own, its bottom edge sits on the line's
   // baseline — which is the flow's first baseline (richMetrics).

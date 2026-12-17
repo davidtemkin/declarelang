@@ -631,6 +631,14 @@ it, and the page's scroll extent follows.
 
 class DocView [ width = { app.width }, fill = { provided("theme").ink },
     src: DataSource,
+
+    // a relative link in a document is relative to the document, which sits in a folder of its
+    // own (docs/declare.md's ../skill/SKILL.md): written from this program, as every address is
+
+    linksFromHere(md: string, from: string) -> string {
+        const dir = from.slice(0, from.lastIndexOf("/") + 1)
+        return dir == "" ? md : md.replace(/\]\(([^)\s]+)/g, (m, to) => /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(to) ? m : "](" + dir + to)
+        },
     eyebrow: string = "",
     waiting: string = "",
     trouble: string = "",
@@ -648,7 +656,7 @@ class DocView [ width = { app.width }, fill = { provided("theme").ink },
                 text = { classroot.trouble + (classroot.src.failure == "offline" ? "you’re offline." : "try again in a moment.") } ],
             doc: Markdown [ visible = { classroot.src.loaded }, width = 100%, lineHeight = { app.leading },
                 bodyColor = { provided("theme").lead },
-                text = { classroot.src.value || "" } ],
+                text = { classroot.linksFromHere(classroot.src.value || "", "" + classroot.src.url) } ],
 
             // the footer's top inset is the air under the document: 86 is the 64
             // the design asks for plus the column's own 22 of stack spacing
@@ -740,9 +748,9 @@ stays put.
 
 App [ tagline: string = "a UI language for you and your AI",
     // the site's root, from this program's folder: every cross-site link reads
-    // it ("" where the page is the site's own front page)
+    // it (an address is relative to the program, whatever page booted it)
 
-    site: string = "",
+    site: string = "../../",
     edges = cover,
     revealInset = 80,
     appName = { "Declare — " + app.tagline },

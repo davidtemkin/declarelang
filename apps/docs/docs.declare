@@ -899,7 +899,7 @@ class Block [ width = 100%,
     md: Markdown [ width = 100%, lineHeight = { classroot.lead }, bodyColor = { classroot.tone }, fontScale = { app.fontScale },
         textStyles = { { chapter: { fontFamily: app.serifFace, italic: true, fontWeight: "regular", fontSize: 40 * app.fontScale } } },
         tagStyles = { { h1: "chapter" } },
-        visible = { :md != "" }, text = { :md },
+        visible = { :md != "" }, text = { app.linksFromDoc("" + :md) },
         onLink(href: string) { app.openDocLink(href) }
         ],
 
@@ -950,10 +950,10 @@ class ClassDetail [ width = 100%,
             Eyebrow [ text = { "REFERENCE · " + (:origin == "library" ? "STANDARD LIBRARY" : :origin == "page" ? "PAGE API" : "BUILT-IN") + (:source != null && app.docked ? " · " + :source : "") } ],
 
             // a library class is Declare like any program: its source opens in
-            // the Viewer (`openURL` resolves the path against the distro root)
+            // the Viewer (`:source` is from the distro's root, two folders above this program)
 
             Eyebrow [ visible = { :origin == "library" && :source != null }, text = "VIEW SOURCE →",
-                textColor = { provided("theme").accent }, cursor = "pointer", link = { "" + :source + "?viewer" } ]
+                textColor = { provided("theme").accent }, cursor = "pointer", link = { "../../" + :source + "?viewer" } ]
             ],
         Title [ fontSize = { 32 * app.fontScale }, text = { classroot.cname } ],
 
@@ -2047,6 +2047,15 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     // deep-links, shares, and back-buttons, and keeps the remembered cursor in
     // step. Every other id, and any ordinary href, leaves through `openURL`.
 
+    // a relative link in a document is relative to the document — a chapter's
+    // folder is docs/guide/, the language page's docs/ — and is written here from
+    // this program, as every address is
+
+    linksFromDoc(md: string) -> string {
+        const dir = app.mode == "guide" ? "../../docs/guide/" : "../../docs/"
+        return md.replace(/\]\(([^)\s]+)/g, (m, to) => /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(to) ? m : "](" + dir + to)
+        },
+
     openDocLink(href: string) {
         if (!href.startsWith("declare-docs:")) { app.openURL(href); return }
         const id = href.slice("declare-docs:".length)
@@ -2069,9 +2078,9 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
             app.followLink("#reference/" + parts[0] + "@" + parts[parts.length - 1])
             return
         }
-        if (id.startsWith("operational:")) { app.openURL("docs/operational/" + id.slice("operational:".length) + ".md"); return }
-        if (id == "spec:core") { app.openURL("docs/declare.md"); return }
-        if (id == "essay:why-declare") { app.openURL("apps/homepage/homepage.declare") }
+        if (id.startsWith("operational:")) { app.openURL("../../docs/operational/" + id.slice("operational:".length) + ".md"); return }
+        if (id == "spec:core") { app.openURL("../../docs/declare.md"); return }
+        if (id == "essay:why-declare") { app.openURL("../homepage/homepage.declare") }
         },
 
     /* ## The detail column
@@ -2196,13 +2205,13 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
             x = { app.docked ? 20 : parent.menu.x + parent.menu.width + 6 },
             layout: SimpleLayout [ axis = x, spacing = 5 ],
 
-            // "Declare" is the way home — openURL() resolves against the
-            // distro root, so this works on either host at any mount point
+            // "Declare" is the way home: an address is relative to this program,
+            // and the homepage sits beside it
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = { Faces.helvetica },
                 textColor = { app.darkUI ? 0xF3D25B : 0x46705F }, text = "Declare",
-                onClick() { app.openURL("apps/homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = { Faces.helvetica },

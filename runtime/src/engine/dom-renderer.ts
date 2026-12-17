@@ -33,6 +33,8 @@ import { TRANSFORMS, TX } from "../page-scroll.js";
 import { sayOnce } from "./say.js";
 import { profileHook } from "../reactive.js";
 import { objectOf } from "./objects.js";
+import { rootOf } from "./store.js";
+import { assetBaseFor, rebaseAsset } from "../asset-base.js";
 
 type ViewEl = HTMLElement & { $dk?: number; /** its last fill, once it has had one (a text field made in it follows it) */ $fill?: Fill };
 type ShadowV = { dx: number; dy: number; blur: number; color: number };
@@ -862,7 +864,9 @@ function makeDomRenderer(): DomRenderer {
         setStyle(h, e, "isolation", "isolate");
       }
       const loc = e.ownerDocument.location;
-      a.href = href.startsWith("#") ? loc.pathname + loc.search + href : href;
+      // (a relative address is the program's, as its assets are — App.openURL: made whole against
+      // the program's folder, which a page that boots it from another folder does not share)
+      a.href = href.startsWith("#") ? loc.pathname + loc.search + href : rebaseAsset(href, assetBaseFor(objectOf(rootOf(h))));
       if (label !== "") a.setAttribute("aria-label", label);
     },
     linkElementOf: (h: Handle): HTMLElement | null => LINK_EL.get(h) ?? null,

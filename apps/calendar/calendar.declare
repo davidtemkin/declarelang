@@ -931,10 +931,10 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
         brand: View [ height = 22, visible = { app.showBrand },
             layout: SimpleLayout [ axis = x, spacing = 5 ],
 
-            // the word "Declare" is the way home — openURL() resolves against the
-            // distro root, so this works on either host at any mount point
+            // the word "Declare" is the way home: an address is relative to this
+            // program, and the homepage sits beside it
 
-            Control [ press() { app.openURL("apps/homepage/homepage.declare") },
+            Control [ press() { app.openURL("../homepage/homepage.declare") },
                 accessibilityRole = link,
                 Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false, textColor = { provided("theme").accent }, text = "Declare" ]
                 ],

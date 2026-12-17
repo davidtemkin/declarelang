@@ -127,17 +127,19 @@ try {
     assert.equal(r.broken, 0, "no bitmap should 404");
   });
 
-  // App.openURL: an address for another program resolves against the distro's root, wherever the
-  // program runs — the sampler's "Declare" link names apps/homepage/homepage.declare
-  await test("an app's openURL resolves against the distro root, not its own folder", async () => {
-    await page.goto(`${B}/apps/sampler/sampler.declare`, { waitUntil: "networkidle2", timeout: 60000 });
+  // App.openURL: a relative address is relative to the program that opens it, whatever page booted
+  // it — the sampler's own page, and the front page, which boots the homepage from its own folder
+  const opens = async (url, to) => {
+    await page.goto(url, { waitUntil: "networkidle2", timeout: 60000 });
     await page.waitForFunction(() => (window.__app?.width ?? 0) > 0, { timeout: 30000 });
-    const [nav] = await Promise.all([
-      page.waitForNavigation({ timeout: 15000 }),
-      page.evaluate(() => { window.__app.openURL("apps/homepage/homepage.declare"); }),
-    ]);
-    assert.equal(new URL(page.url()).pathname, "/apps/homepage/homepage.declare");
-    assert.equal(nav?.status(), 200);
+    const [nav] = await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.evaluate((to) => { window.__app.openURL(to); }, to)]);
+    return { path: new URL(page.url()).pathname, status: nav?.status() };
+  };
+  await test("an app's openURL is relative to the program", async () => {
+    assert.deepEqual(await opens(`${B}/apps/sampler/sampler.declare`, "../homepage/homepage.declare"), { path: "/apps/homepage/homepage.declare", status: 200 });
+  });
+  await test("…and to the program, not the page, where a page boots it from another folder", async () => {
+    assert.deepEqual(await opens(`${B}/`, "../calendar/calendar.declare"), { path: "/apps/calendar/calendar.declare", status: 200 });
   });
 
   await test("no page errors or failed requests through the whole run", () => {

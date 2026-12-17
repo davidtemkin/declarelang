@@ -108,14 +108,11 @@ const title = (ex && ex.title) || "Declare";
 // relative, root-relative, data: and #fragment URLs are already unambiguous
 // and pass through untouched.
 const REL_BASE = path.relative(ROOT, path.dirname(HOMEPAGE)).split(path.sep).join("/") + "/";
-// `src`/`poster` ONLY — never `href`. The two are relative to DIFFERENT bases:
-// a media source is resolved against the program's directory (the runtime's
-// asset base), while a navigation target like "apps/calendar/calendar.declare"
-// is authored against the DEPLOY ROOT, which is exactly where this document
-// lands. Rewriting hrefs too turns every in-app link into
-// apps/homepage/apps/calendar/… — checked, and it did.
-const rebase = (h) => h.replace(/\b(src|poster)="([^"]*)"/g, (m, attr, url) =>
-  /^([a-z][a-z0-9+.-]*:|\/\/|\/|#|data:)/i.test(url) ? m : `${attr}="${REL_BASE}${url}"`);
+// `href` too: a link, like a media source, is relative to the program
+// (App.openURL), so "../../apps/calendar/calendar.declare" from the homepage's
+// folder is "apps/calendar/calendar.declare" from the deploy root.
+const rebase = (h) => h.replace(/\b(src|poster|href)="([^"]*)"/g, (m, attr, url) =>
+  /^([a-z][a-z0-9+.-]*:|\/\/|\/|#|data:)/i.test(url) ? m : `${attr}="${path.posix.normalize(REL_BASE + url)}"`);
 // …and the baked images load LAZILY. The block is hidden (a visitor sees the
 // live app), but a browser fetches every <img> it parses, hidden or not — the
 // article's screenshots, on every cold visit to the root page, for nobody. A

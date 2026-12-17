@@ -90,9 +90,9 @@ export async function bootEngineHost(cfg) {
   onTenantMounted((child, box, undo) => { if (live === null) early.push([child, box, undo]); else { live.watchChild(child, box, undo); live.watchAll(); } });
   const root = await bootEnginePage(cfg.program, host, backend, {
     provides: cfg.provides, onPost: cfg.onPost, onNavigate: cfg.onNavigate, location: cfg.location,
-    // (an address the program opens is the distro's: App.openURL resolves it against the root, as
-    // the GPU worker does — this file sits one folder below it)
-    navBase: new URL("../", import.meta.url).href,
+    // (an address the program opens is relative to the program, as its assets are — App.openURL;
+    // without a stated folder, the page's base, which a page sets to its program's)
+    navBase: cfg.mainAssetBase ? new URL(cfg.mainAssetBase, document.baseURI).href : null,
     assetBase: cfg.mainAssetBase ? new URL(cfg.mainAssetBase, document.baseURI).href : null, dataBase: cfg.dataBase ? new URL(cfg.dataBase, document.baseURI).href : base,
   });
   app = objectOf(root);

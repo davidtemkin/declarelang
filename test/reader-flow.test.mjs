@@ -103,7 +103,8 @@ try {
           // a class the program declares in the include links to its declaration; a platform
           // class links to its reference page
           assert.ok(hrefs.includes("#reader/apps/weather/weather-art.declare@WindDial"), "a class declared in the include links to its line");
-          assert.ok(hrefs.includes("apps/docs/#reference/SimpleLayout"), "a platform class links to its reference page");
+          // (relative to the Viewer's program, library/platform-apps/viewer/, as every address is)
+          assert.ok(hrefs.includes("../../../apps/docs/#reference/SimpleLayout"), "a platform class links to its reference page");
         }
         const st = () => d.ask(`(() => { const a = ${APP}; return { loc: a.location, file: a.filePath(), isInclude: a.isInclude }; })()`);
         await d.ask(`(${APP}.followLink("#reader/apps/weather/weather-art.declare"), true)`);

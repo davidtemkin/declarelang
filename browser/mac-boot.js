@@ -626,8 +626,7 @@ function startPumps(app) {
  *
  *  Resolved against the PROGRAM, not the platform: a link says where it is
  *  going relative to the file it is written in, the same rule its includes and
- *  assets already follow. (The web resolves against DISTRO_ROOT because there a
- *  program and the distro share an origin; here they need not.) */
+ *  assets already follow — on every host (App.openURL). */
 function navTick(app) {
   const base = globalThis.__declareMain || globalThis.__declareBase || "";
   if (app.$pendingNav) {
@@ -1012,9 +1011,9 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   // The child's openURL()/openWindow(): its island first — an island that
   // declares onNavigate decides what a link inside it means (a desktop opens
   // a window) — else this window, as the window's own program's links do
-  // (navTick: resolved against the program).
+  // (navTick: resolved against the program — the child's own, as its assets are).
   {
-    const base = globalThis.__declareMain || globalThis.__declareBase || "";
+    const base = assetUrl || globalThis.__declareMain || globalThis.__declareBase || "";
     const resolve = (u) => new URL(u, base).href;
     provideHostServices(child, islandNavigation(islView ?? null, resolve, {
       navigate: (u) => H.navigate(resolve(u), false),

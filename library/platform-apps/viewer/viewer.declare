@@ -282,10 +282,10 @@ App [ fill = { provided("theme").background },
 
     hostProgram: string = { app.hostProvided("subject", "") },
 
-    // where the docs app is, for a platform class's reference page — "" on a
-    // host that has none (the Mac app provides "")
+    // where the docs app is, from this program's folder, for a platform class's
+    // reference page — "" on a host that has none (the Mac app provides "")
 
-    docsBase: string = { app.hostProvided("docs", "apps/docs/") },
+    docsBase: string = { app.hostProvided("docs", "../../../apps/docs/") },
 
     barH: number = 52,
     topM: number = 40,    // reader top margin (foot matches it at the bottom)
@@ -1042,13 +1042,13 @@ App [ fill = { provided("theme").background },
         brand: View [ x = 20, y = { (app.barH - 22) / 2 }, height = 22,
             layout: SimpleLayout [ axis = x, spacing = 5 ],
 
-            // "Declare" is the way home — openURL() resolves against the distro
-            // root, so this works on either host at any mount point
+            // "Declare" is the way home: an address is relative to this program
+            // (library/platform-apps/viewer/), whatever file it shows
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
                 textColor = { app.isDark ? 0xF3D25B : 0x46705F }, text = "Declare",
-                onClick() { app.openURL("apps/homepage/homepage.declare") }
+                onClick() { app.openURL("../../../apps/homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],

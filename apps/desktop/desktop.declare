@@ -1504,6 +1504,14 @@ class ViewerWindow extends DeskWindow [ width = 640, height = 460,
 
     src: DataSource [ format = "text", url = { classroot.path } ],
 
+    // a relative link in a file is relative to the file (docs/declare.md's
+    // ../skill/SKILL.md): written here from this program, as every address is
+
+    linksFromFile(md: string) -> string {
+        const dir = this.path.slice(0, this.path.lastIndexOf("/") + 1)
+        return dir == "" ? md : md.replace(/\]\(([^)\s]+)/g, (m, to) => /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(to) ? m : "](" + dir + to)
+        },
+
     // fetch the file, then let DeskWindow raise its chrome: the scrolling body
     // covers the whole window, and without super.onInit() edge drags never land
 
@@ -1542,7 +1550,7 @@ class ViewerWindow extends DeskWindow [ width = 640, height = 460,
             codeBackground = { app.darkMode ? 0x35393F : 0xE9EFF4 },
             codeRule = { app.darkMode ? 0x37E0C8 : 0x12A08D },
 
-            text = { classroot.inlineDoc != "" ? classroot.inlineDoc : (classroot.src.value || "") } ]
+            text = { classroot.inlineDoc != "" ? classroot.inlineDoc : classroot.linksFromFile(classroot.src.value || "") } ]
         ]
     ]
 
@@ -2942,7 +2950,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         else if (id == "about-desktop") app.launcher.openAbout(app.launcher.desk)
         else if (id == "about-app") app.launcher.openAbout(cur)
         else if (id == "source-desktop") app.launcher.openSource(app.launcher.desk)
-        else if (id == "home") app.openURL("apps/homepage/homepage.declare")   // distro-root-relative → works on dev server AND static host
+        else if (id == "home") app.openURL("../homepage/homepage.declare")   // relative to this program, as every address is
         else if (id == "source") app.launcher.openSource(cur)
         else if (id == "quit") app.wm.quitApp(cur)
         else if (id.indexOf("win:") == 0) app.wm.focusWin(app.wm.windows()[+id.slice(4)])

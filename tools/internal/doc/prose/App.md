@@ -138,7 +138,10 @@ Chrome and the native host do). Per-document, so an embedded app inherits its pa
 
 ## openURL()
 Leaves the app for another address: `app.openURL("https://…")` for an external link, or
-`app.openURL("some/app.declare")` for another program (resolved against the distro root).
+`app.openURL("../other/other.declare")` for another program. A relative address is relative to
+the program that opens it, as its includes, images and islands are, on every host and
+whatever page booted it, so a link between two programs works wherever they sit side by side
+as they do in the source.
 It is not routing within the app — moving between the app's own places is a write to
 `location`. It is a service **method**, not an attribute — call it from a handler;
 `app.openURL = …` is an error. Running inside another program's island, the call goes to that island first: when
@@ -389,7 +392,8 @@ changes, everything that read it re-derives.
 ## openWindow()
 Opens a URL in a new window or tab — the service action, so a `{ }` body never touches the
 document. `openURL` is the same-window form. Inside an island, it reaches the island's
-`onNavigate` first, as `openURL` does, with `newWindow` true.
+`onNavigate` first, as `openURL` does, with `newWindow` true. A relative address is relative to
+the program, as `openURL`'s is.
 
 ## inspect()
 Opens the Inspector on this app, or on an embedded child app when given its island key

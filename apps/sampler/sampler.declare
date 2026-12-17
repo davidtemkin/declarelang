@@ -510,12 +510,12 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
         brand: View [ x = 20, y = 15, height = 22,
             layout: SimpleLayout [ axis = x, spacing = 5 ],
 
-            // "Declare" is the way home — openURL() resolves against the
-            // distro root, so this works on either host at any mount point
+            // "Declare" is the way home: an address is relative to this program,
+            // and the homepage sits beside it
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 textColor = { provided("theme").accent }, text = "Declare",
-                onClick() { app.openURL("apps/homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
 
             // on a narrow bar the app name hides first, leaving "Declare"

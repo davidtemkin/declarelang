@@ -1782,8 +1782,8 @@ export class DomSurface {
 
   setRichClamp(maxLines: number): number { return setRichClamp(this, maxLines); }
 
-  setRichContent(blocks: RichBlock[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void): number {
-    return setRichContent(this, blocks, selectable, width, onResize, onLink, onSlots);
+  setRichContent(blocks: RichBlock[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void, linkBase?: string | null): number {
+    return setRichContent(this, blocks, selectable, width, onResize, onLink, onSlots, linkBase ?? null);
   }
 
   /** dom-backend's coalesced iOS selectable-region refresh, reached from the

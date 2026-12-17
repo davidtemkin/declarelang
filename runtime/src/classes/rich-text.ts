@@ -51,7 +51,7 @@ import { docNodes } from "../rich-doc.js";
 import type { Block, Inline, ReadOptions } from "../md.js";
 import { collectFamilies, faceGeneration, familiesGeneration } from "../face-table.js";
 import { heldFamily } from "../font-value.js";
-import { resolveAsset } from "../asset-base.js";
+import { resolveAsset, assetBaseFor } from "../asset-base.js";
 import { View, createView, createInline, tagClassesFor } from "./view.js";
 import { classOfTag, vetTagAttrs, runFace } from "../inline-tags.js";
 import { provide } from "../engine/provide.js";
@@ -319,7 +319,7 @@ function present(h: Handle): void {
   r.width = own ? wrapAt(h) : Math.max(0, Number(value(h, "width")) || 0);
   const selectable = providedAt(h, "selectable", true) !== false;
   const got = (RD.setRichContent as unknown as (...a: unknown[]) => unknown)(h, r.nodes, selectable, r.width, (nh: number) => measured(h, nh), (href: string) => followLink(h, href),
-    r.slots.size > 0 ? (boxes: Record<string, SlotBox>) => placeSlots(h, boxes) : undefined);
+    r.slots.size > 0 ? (boxes: Record<string, SlotBox>) => placeSlots(h, boxes) : undefined, assetBaseFor(objectOf(rootOf(h))));
   if (typeof got === "number" && got >= 0) write(h, "$richHeight", clamp(h, got));
   fit(h);
   claimBaseline(h);

@@ -1161,7 +1161,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             layout: SimpleLayout [ axis = x, spacing = 5 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 textColor = { provided("theme").accent }, text = "Declare",
-                onClick() { app.openURL("apps/homepage/homepage.declare") }
+                onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 visible = { !app.compact }, text = "Tracker" ]

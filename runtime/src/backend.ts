@@ -507,7 +507,8 @@ export interface Surface {
    *  again when a later measurement moves things): the renderer measures, the
    *  model places. A backend that cannot place inline views says so by leaving
    *  `richInlineSlots` unset, and the flow then lays that content out itself. */
-  setRichContent(blocks: RichNode[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void): number;
+  /** (`linkBase`: the folder of the program the flow belongs to, for a link's anchor) */
+  setRichContent(blocks: RichNode[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void, linkBase?: string | null): number;
   /** OPTIONAL — true when this backend's native flow lays out a whole DOCUMENT:
    *  the structural nodes (`RichNode` — lists, quotes, rules, code boxes,
    *  tables) as well as paragraphs and headings, in one flowing region. The
