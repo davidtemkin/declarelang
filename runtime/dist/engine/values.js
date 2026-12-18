@@ -448,7 +448,7 @@ export function write(h, name, v) {
         v = toColor(v, () => `${labelOf(h)}.${name}`);
     if (spec?.set !== undefined) {
         spec.set(h, v);
-        wroteOwn(h, name);
+        rowsHear(h, name);
         return;
     }
     // (a record slot holds the raw record: a tracked view written in is the same record)
@@ -491,8 +491,7 @@ export function write(h, name, v) {
     if (sv !== undefined && (name === "axis" || name === "align"))
         for (const f of RESTACK)
             f(sv, h);
-    wroteOwn(h, name);
-    rowWrote(h, name, true);
+    rowsHear(h, name);
     if (name === "scrollY" || name === "scrollX")
         GEOMETRY_MARK?.(null);
     // (a host write, inside the write: what it reads is not a read of the program's — no settle)
@@ -506,6 +505,10 @@ export function write(h, name, v) {
         }
     }
 }
+/** EVERY WRITE IN A ROW, HEARD ONCE (plans.ts): the view's own value from now on (it no longer takes
+ *  that attribute from its list's shared rule), and each shared rule that read it there leaves that
+ *  row. Whatever path a write takes — a cell, a side value, a class's own setter — it comes here. */
+export function rowsHear(h, name) { wroteOwn(h, name); rowWrote(h, name, true); }
 /** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
  *  its first show, as a write's value is (build.ts realize pushes EARLY). */
 export function landedBeforeShown(h, name) {

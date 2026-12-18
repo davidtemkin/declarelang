@@ -223,9 +223,12 @@ export const NativeText = defineClass("NativeText", Node, {
             // a field with no height of its own and nothing in it: its text's, and its padding
             const t = tmplOf[f];
             if (!t.written.has("height") && kids[f].length === 0) {
-                addClassRule(f, "height", () => {
-                    const [top, , bottom] = insetSides((read(f, "padding") ?? 0));
-                    return textHeight(n) + top + bottom;
+                // (of the field it is bound to, `x`: in a list's rows the rule is shared, and a row that goes
+                // its own way binds it again — by then the field that first made it may be gone)
+                addClassRule(f, "height", (x) => {
+                    const [top, , bottom] = insetSides((read(x, "padding") ?? 0));
+                    const text = membersOf(x).find((m) => FIELD[m] !== undefined);
+                    return (text === undefined ? 0 : textHeight(text)) + top + bottom;
                 });
             }
         },

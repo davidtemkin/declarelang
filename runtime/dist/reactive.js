@@ -328,7 +328,10 @@ const HOST = {
             // its last value, the settle goes on, and settle() throws the first error once it has finished
             // — an exception left to unwind through the kernel would leave it mid-settle
             try {
-                return profileHook !== null && engineRuleOf !== null ? profiledEngineBody(rule) : engineBody(rule);
+                const v = profileHook !== null && engineRuleOf !== null ? profiledEngineBody(rule) : engineBody(rule);
+                if (FAILED.size > 0)
+                    FAILED.delete(rule);
+                return v;
             }
             catch (e) {
                 if (outer.length > 0) {
@@ -337,10 +340,10 @@ const HOST = {
                 }
                 else {
                     const label = engineRuleLabel?.(rule) ?? `rule ${rule}`;
-                    console.error(`[Declare] ${label} threw: ${e?.message ?? e}`, e);
-                    noteFailure("rule", label, String(e?.message ?? e));
-                    if (settleError === null)
-                        settleError = e;
+                    FAILED.set(rule, { e, report: () => {
+                            console.error(`[Declare] ${label} threw: ${e?.message ?? e}`, e);
+                            noteFailure("rule", label, String(e?.message ?? e));
+                        } });
                 }
                 const cell = engineRuleCell?.(rule) ?? -1;
                 return cell >= 0 ? table[cell] : 0;
@@ -359,7 +362,10 @@ const HOST = {
                 return 0;
         }
         try {
-            return c.runBody();
+            const v = c.runBody();
+            if (FAILED.size > 0)
+                FAILED.delete(rule);
+            return v;
         }
         catch (e) {
             // A body threw. NESTED (entered through a JS run() — a replicator
@@ -383,11 +389,11 @@ const HOST = {
             else {
                 const p = c.sourcePos;
                 const where = p === null ? "" : ` (${p.file !== undefined ? `${p.file}, ` : ""}line ${p.line}, col ${p.col})`;
-                console.error(`[Declare] ${c.label}${where} threw: ${e?.message ?? e}`, e);
-                noteFailure("rule", c.label + where, String(e?.message ?? e));
-                placeError(e, c.label);
-                if (settleError === null)
-                    settleError = e;
+                FAILED.set(rule, { e, report: () => {
+                        console.error(`[Declare] ${c.label}${where} threw: ${e?.message ?? e}`, e);
+                        noteFailure("rule", c.label + where, String(e?.message ?? e));
+                        placeError(e, c.label);
+                    } });
             }
             // a kernel-landed rule's cell keeps its value: the kernel lands what we return
             return c.landedCell >= 0 ? table[c.landedCell] : 0;
@@ -1759,6 +1765,17 @@ export function settle() {
         traceHook.after(r);
     if (profileHook !== null)
         profileHook.after(r);
+    // A RULE'S ERROR IS ITS LAST RUN'S: one that threw and then ran clean in the same settle (a loop's
+    // pass on a value about to move) has no error at rest. What still threw is named now, in the order
+    // the rules first failed, and the first is the settle's.
+    if (FAILED.size > 0) {
+        for (const f of FAILED.values()) {
+            f.report();
+            if (settleError === null)
+                settleError = f.e;
+        }
+        FAILED.clear();
+    }
     if (r < 0 || pendingError !== null) {
         const e = pendingError ?? new DeclareError(`kernel: settle failed (${r})`);
         pendingError = null;
@@ -1791,6 +1808,8 @@ export function settle() {
         throw contained;
     }
 }
+/** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule off). */
+const FAILED = new Map();
 /** A check at the very close of every settle (plans.ts: a test's audit of what rows share), or null. */
 let settledHook = null;
 export function setSettledHook(f) { settledHook = f; }

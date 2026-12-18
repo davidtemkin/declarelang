@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "3aab25f4b973",
+  "buildId": "629f9f3cb988",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -999,6 +999,7 @@
      "_sharesProgram": "boolean",
      "_baseScale": "number",
      "_baseRotation": "number",
+     "_built": "boolean",
      "_live": "boolean"
     },
     "readOnly": [],
@@ -5154,91 +5155,91 @@
    },
    "E82C830": {
     "message": "this write does not match the schema — …",
-    "at": "data.ts:563"
+    "at": "data.ts:565"
    },
    "E590D31": {
     "message": "'…' refuses this write — … (the write is held to the dataset's schema)",
-    "at": "data.ts:580"
+    "at": "data.ts:582"
    },
    "E4E1296": {
     "message": "'…' refuses this insert — … (the write is held to the dataset's schema)",
-    "at": "data.ts:602"
+    "at": "data.ts:605"
    },
    "EE618FE": {
     "message": "an empty path addresses the whole document — set([], v) replaces it; a structural edit (insert/removeAt/move) needs the path of an array",
-    "at": "data.ts:695"
+    "at": "data.ts:700"
    },
    "EA367BB": {
     "message": "the dataset has no value",
-    "at": "data.ts:707"
+    "at": "data.ts:712"
    },
    "EE58777": {
     "message": "'…' is …",
-    "at": "data.ts:707"
+    "at": "data.ts:712"
    },
    "E3A14CE": {
     "message": "'…' addresses nothing — …",
-    "at": "data.ts:708"
+    "at": "data.ts:713"
    },
    "E4A0838": {
     "message": "'…' is not an array — structural edits need one",
-    "at": "data.ts:721"
+    "at": "data.ts:726"
    },
    "E793FE0": {
     "message": "[Declare] … was asked again while its … was in flight — the earlier request may still be carried out, but its answer is lost",
-    "at": "data.ts:1199"
+    "at": "data.ts:1208"
    },
    "E31D778": {
     "message": "no answer from … for … s — it may or may not have been carried out",
-    "at": "data.ts:1223"
+    "at": "data.ts:1232"
    },
    "EA6BF89": {
     "message": "no answer from … for … s",
-    "at": "data.ts:1223"
+    "at": "data.ts:1232"
    },
    "EA70E74": {
     "message": "HTTP … for … — its body does not match errorSchema: …",
-    "at": "data.ts:1298"
+    "at": "data.ts:1307"
    },
    "E011786": {
     "message": "HTTP … for …",
-    "at": "data.ts:1298"
+    "at": "data.ts:1307"
    },
    "E443A3F": {
     "message": "the response does not match the schema — …",
-    "at": "data.ts:1309"
+    "at": "data.ts:1318"
    },
    "E5E70FD": {
     "message": "the reply from … could not be read (…) — the request itself was carried out",
-    "at": "data.ts:1350"
+    "at": "data.ts:1359"
    },
    "E020D97": {
     "message": "[Declare] onError on … threw: …",
-    "at": "data.ts:1360"
+    "at": "data.ts:1369"
    },
    "EB24383": {
     "message": "[Declare] … was removed while its … was in flight — the request may still be carried out, but its answer is lost: onLoad and onError will not run. Keep a write's source where it outlives what it sends from (a sheet, a screen).",
-    "at": "data.ts:1411"
+    "at": "data.ts:1420"
    },
    "E359942": {
     "message": "…: a datapath is a place in a dataset — got … (point at an object or array; read leaf fields with :path)",
-    "at": "data.ts:1487"
+    "at": "data.ts:1496"
    },
    "E06FC67": {
     "message": "…: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'",
-    "at": "data.ts:1493"
+    "at": "data.ts:1502"
    },
    "EFD2DDD": {
     "message": "…: this value is no longer anywhere in its dataset",
-    "at": "data.ts:1510"
+    "at": "data.ts:1519"
    },
    "E6BE3C0": {
     "message": "'…' refuses this … — … computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)",
-    "at": "data.ts:1540"
+    "at": "data.ts:1549"
    },
    "E4BEB70": {
     "message": "'…' refuses this … — the record … holds is no longer in …",
-    "at": "data.ts:1547"
+    "at": "data.ts:1556"
    },
    "E3F233B": {
     "message": "[Declare] a mask stencil on the DOM renderer must be an Image or a view with draw() — its alpha is what CSS mask-image can take; other stencils mask on the canvas and Mac renderers only.",
@@ -5474,43 +5475,43 @@
    },
    "E1BB4D7": {
     "message": "Focus.focus(…): it is not focusable, so focus did not move — set focusable = true on it, or focus a control inside it",
-    "at": "focus.ts:197"
+    "at": "focus.ts:200"
    },
    "E9CD6AE": {
     "message": "[Declare] ….focusShape() returned … — it returns the box the ring hugs, { x, y, w, h, rad } in the control's own coordinates, or null for its bounds",
-    "at": "focus.ts:318"
+    "at": "focus.ts:321"
    },
    "ED6FB39": {
     "message": "focus on … was dropped: a container's tabOrder() leaves it out, so Tab cannot reach it — list it there (compose with tabDefault()) or focus a view Tab reaches",
-    "at": "focus.ts:406"
+    "at": "focus.ts:409"
    },
    "E553948": {
     "message": "[Declare] …",
-    "at": "focus.ts:926"
+    "at": "focus.ts:929"
    },
    "E72E6C8": {
     "message": "[Declare] ….keyBindings = { … } …",
-    "at": "focus.ts:1171"
+    "at": "focus.ts:1174"
    },
    "EC0EB8D": {
     "message": "[Declare] ….keyBindings threw: …",
-    "at": "focus.ts:1177"
+    "at": "focus.ts:1180"
    },
    "E5906FB": {
     "message": "[Declare] …: keyBindings … \"…\" names no method",
-    "at": "focus.ts:1193"
+    "at": "focus.ts:1196"
    },
    "EE3CEE9": {
     "message": "[Declare] …: keyBindings … \"…\" threw: …",
-    "at": "focus.ts:1198"
+    "at": "focus.ts:1201"
    },
    "E529697": {
     "message": "[Declare] …: keyBindings command \"…\" names no method",
-    "at": "focus.ts:1213"
+    "at": "focus.ts:1216"
    },
    "EC073B5": {
     "message": "[Declare] ….… threw: …",
-    "at": "focus.ts:1219"
+    "at": "focus.ts:1222"
    },
    "E2A6963": {
     "message": "a font is an object in the tree: declare '…: Font [ … ]' (on the App, or where it is used) and write fontFamily = { app.… } — or give a family string such as \"Helvetica, sans-serif\"",
@@ -5562,7 +5563,7 @@
    },
    "E4B95E9": {
     "message": "kernel: could not stage a rule's … dependencies — the host refused … KB (…)",
-    "at": "kernel-loader.ts:439"
+    "at": "kernel-loader.ts:441"
    },
    "EAF33F1": {
     "message": "a Color (a name like navy, #RGB, #RRGGBB, #RGBA, #RRGGBBAA, 0xRRGGBB, any of them in quotes, or null)",
@@ -6082,87 +6083,87 @@
    },
    "EAB267A": {
     "message": "kernel: out of rules — the program exceeds the runtime's rule capacity",
-    "at": "reactive.ts:302"
+    "at": "reactive.ts:307"
    },
    "ED9BF6E": {
     "message": "[Declare] … threw: …",
-    "at": "reactive.ts:320"
+    "at": "reactive.ts:325"
    },
    "E8612CE": {
     "message": "[Declare] …… threw: …",
-    "at": "reactive.ts:379"
+    "at": "reactive.ts:386"
    },
    "E31FF2C": {
     "message": "constraint cycle: … re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:422"
+    "at": "reactive.ts:429"
    },
    "E22F953": {
     "message": "constraint cycle: these values kept changing each other and never settled — …. (…, which reads them, reached the limit of … runs in one settle.)",
-    "at": "reactive.ts:435"
+    "at": "reactive.ts:442"
    },
    "E05055F": {
     "message": "constraint cycle: ……)` : \"\"} re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:436"
+    "at": "reactive.ts:443"
    },
    "E3C0F6D": {
     "message": "afterSettle: steps kept one settle going for … rounds — a step (transitively) registers itself again",
-    "at": "reactive.ts:443"
+    "at": "reactive.ts:450"
    },
    "EE00CFC": {
     "message": "onChange: change handlers kept one settle going for … rounds — …: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands",
-    "at": "reactive.ts:444"
+    "at": "reactive.ts:451"
    },
    "E7B03FB": {
     "message": "kernel: settle failed (…) at …`}",
-    "at": "reactive.ts:446"
+    "at": "reactive.ts:453"
    },
    "E641483": {
     "message": "the kernel rides alongside the bundle as …, and this page has no origin to fetch it from (…) — build with inlineKernel to compile the kernel into the bundle instead",
-    "at": "reactive.ts:529"
+    "at": "reactive.ts:536"
    },
    "E1D2613": {
     "message": "the kernel did not load: … answered … (it rides alongside the bundle — a deploy that copies only the .js files will miss it)",
-    "at": "reactive.ts:537"
+    "at": "reactive.ts:544"
    },
    "E747ADA": {
     "message": "the kernel at … arrived as … bytes, not the … it was built as — something between the file and here rewrote it (a host or proxy that \"fixes\" text assets: a trailing newline, a BOM, a re-encoding). Serve it verbatim, or build with inlineKernel.",
-    "at": "reactive.ts:551"
+    "at": "reactive.ts:558"
    },
    "E1A16AC": {
     "message": "the kernel at … is not a WebAssembly module (… bytes, starting …) — a proxy or host that rewrites text assets will have altered it",
-    "at": "reactive.ts:562"
+    "at": "reactive.ts:569"
    },
    "E05D8C1": {
     "message": "the kernel is not loaded yet — await kernelReady() before instantiating a program (this build fetches the kernel alongside the bundle)",
-    "at": "reactive.ts:576"
+    "at": "reactive.ts:583"
    },
    "E9CAC26": {
     "message": "this is the Mac host's runtime, and the host installed no kernel — the app's build is incomplete (mac-host/build.sh links the kernel; Bridge.swift installs it)",
-    "at": "reactive.ts:662"
+    "at": "reactive.ts:669"
    },
    "EFCF742": {
     "message": "the JavaScript kernel was asked for but is not loaded yet — await kernelReady() (a page: set globalThis.__declareKernelJS before boot and reload)",
-    "at": "reactive.ts:728"
+    "at": "reactive.ts:735"
    },
    "EC32436": {
     "message": "the kernel is not loaded — await kernelReady() before instantiating a program (…)",
-    "at": "reactive.ts:807"
+    "at": "reactive.ts:829"
    },
    "E57F1C9": {
     "message": "kernel: out of cells — the program exceeds the runtime's cell capacity",
-    "at": "reactive.ts:898"
+    "at": "reactive.ts:920"
    },
    "E9E8D8A": {
     "message": "…: a disposed constraint cannot run",
-    "at": "reactive.ts:1218"
+    "at": "reactive.ts:1240"
    },
    "E6BFAE9": {
     "message": "…: wire() after the constraint already ran",
-    "at": "reactive.ts:1244"
+    "at": "reactive.ts:1266"
    },
    "E9CD748": {
     "message": "kernel: settle failed (…)",
-    "at": "reactive.ts:1517"
+    "at": "reactive.ts:1546"
    },
    "EF1EE98": {
     "message": "schema '…' is declared twice",
@@ -10429,6 +10430,11 @@
    "Floating._baseScale": {
     "path": "docs/declare-model.json",
     "title": "Floating._baseScale",
+    "kind": "reference"
+   },
+   "Floating._built": {
+    "path": "docs/declare-model.json",
+    "title": "Floating._built",
     "kind": "reference"
    },
    "Floating._field": {
@@ -20575,7 +20581,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 236
+    "line": 238
    },
    "parent": "View",
    "seeAlso": [],
@@ -20599,7 +20605,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 237
+    "line": 239
    },
    "parent": "View",
    "seeAlso": [],
@@ -20623,7 +20629,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 242
+    "line": 244
    },
    "parent": "View",
    "seeAlso": [],
@@ -20647,7 +20653,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 243
+    "line": 245
    },
    "parent": "View",
    "seeAlso": [],
@@ -20682,7 +20688,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 271
+    "line": 273
    },
    "parent": "View",
    "seeAlso": [],
@@ -20717,7 +20723,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 245
+    "line": 247
    },
    "parent": "View",
    "seeAlso": [],
@@ -20741,7 +20747,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 272
+    "line": 274
    },
    "parent": "View",
    "seeAlso": [],
@@ -20765,7 +20771,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 391
+    "line": 393
    },
    "parent": "View",
    "seeAlso": [],
@@ -20789,7 +20795,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 393
+    "line": 395
    },
    "parent": "View",
    "seeAlso": [],
@@ -20813,7 +20819,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 394
+    "line": 396
    },
    "parent": "View",
    "seeAlso": [],
@@ -20837,7 +20843,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 392
+    "line": 394
    },
    "parent": "View",
    "seeAlso": [],
@@ -20861,7 +20867,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 324
+    "line": 326
    },
    "parent": "View",
    "seeAlso": [],
@@ -20885,7 +20891,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 326
+    "line": 328
    },
    "parent": "View",
    "seeAlso": [],
@@ -20909,7 +20915,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 325
+    "line": 327
    },
    "parent": "View",
    "seeAlso": [],
@@ -20944,7 +20950,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 274
+    "line": 276
    },
    "parent": "View",
    "seeAlso": [],
@@ -20968,7 +20974,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 275
+    "line": 277
    },
    "parent": "View",
    "seeAlso": [],
@@ -20992,7 +20998,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 307
+    "line": 309
    },
    "parent": "View",
    "seeAlso": [],
@@ -21016,7 +21022,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 374
+    "line": 376
    },
    "parent": "View",
    "seeAlso": [],
@@ -21040,7 +21046,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 375
+    "line": 377
    },
    "parent": "View",
    "seeAlso": [],
@@ -21064,7 +21070,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 376
+    "line": 378
    },
    "parent": "View",
    "seeAlso": [],
@@ -21088,7 +21094,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 260
+    "line": 262
    },
    "parent": "View",
    "seeAlso": [],
@@ -21112,7 +21118,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 261
+    "line": 263
    },
    "parent": "View",
    "seeAlso": [],
@@ -21136,7 +21142,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 262
+    "line": 264
    },
    "parent": "View",
    "seeAlso": [],
@@ -21160,7 +21166,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 263
+    "line": 265
    },
    "parent": "View",
    "seeAlso": [],
@@ -21184,7 +21190,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 321
+    "line": 323
    },
    "parent": "View",
    "seeAlso": [],
@@ -21208,7 +21214,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 349
+    "line": 351
    },
    "parent": "View",
    "seeAlso": [],
@@ -21232,7 +21238,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 313
+    "line": 315
    },
    "parent": "View",
    "seeAlso": [],
@@ -21256,7 +21262,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 276
+    "line": 278
    },
    "parent": "View",
    "seeAlso": [],
@@ -21280,7 +21286,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 284
+    "line": 286
    },
    "parent": "View",
    "seeAlso": [],
@@ -21304,7 +21310,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 296
+    "line": 298
    },
    "parent": "View",
    "seeAlso": [],
@@ -21328,7 +21334,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 297
+    "line": 299
    },
    "parent": "View",
    "seeAlso": [],
@@ -21352,7 +21358,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 288
+    "line": 290
    },
    "parent": "View",
    "seeAlso": [],
@@ -21376,7 +21382,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 289
+    "line": 291
    },
    "parent": "View",
    "seeAlso": [],
@@ -21400,7 +21406,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 266
+    "line": 268
    },
    "parent": "View",
    "seeAlso": [],
@@ -21424,7 +21430,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 267
+    "line": 269
    },
    "parent": "View",
    "seeAlso": [],
@@ -21448,7 +21454,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 287
+    "line": 289
    },
    "parent": "View",
    "seeAlso": [],
@@ -21472,7 +21478,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 285
+    "line": 287
    },
    "parent": "View",
    "seeAlso": [],
@@ -21496,7 +21502,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 286
+    "line": 288
    },
    "parent": "View",
    "seeAlso": [],
@@ -21520,7 +21526,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 290
+    "line": 292
    },
    "parent": "View",
    "seeAlso": [],
@@ -21544,7 +21550,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 291
+    "line": 293
    },
    "parent": "View",
    "seeAlso": [],
@@ -21568,7 +21574,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 292
+    "line": 294
    },
    "parent": "View",
    "seeAlso": [],
@@ -21592,7 +21598,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 293
+    "line": 295
    },
    "parent": "View",
    "seeAlso": [],
@@ -21616,7 +21622,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 294
+    "line": 296
    },
    "parent": "View",
    "seeAlso": [],
@@ -21640,7 +21646,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 299
+    "line": 301
    },
    "parent": "View",
    "seeAlso": [],
@@ -21664,7 +21670,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 295
+    "line": 297
    },
    "parent": "View",
    "seeAlso": [],
@@ -21688,7 +21694,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 277
+    "line": 279
    },
    "parent": "View",
    "seeAlso": [],
@@ -21727,7 +21733,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 278
+    "line": 280
    },
    "parent": "View",
    "seeAlso": [],
@@ -21762,7 +21768,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 279
+    "line": 281
    },
    "parent": "View",
    "seeAlso": [],
@@ -21786,7 +21792,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 280
+    "line": 282
    },
    "parent": "View",
    "seeAlso": [],
@@ -21810,7 +21816,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 281
+    "line": 283
    },
    "parent": "View",
    "seeAlso": [],
@@ -21834,7 +21840,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 314
+    "line": 316
    },
    "parent": "View",
    "seeAlso": [],
@@ -21858,7 +21864,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 338
+    "line": 340
    },
    "parent": "View",
    "seeAlso": [],
@@ -21882,7 +21888,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 348
+    "line": 350
    },
    "parent": "View",
    "seeAlso": [],
@@ -21906,7 +21912,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 377
+    "line": 379
    },
    "parent": "View",
    "seeAlso": [],
@@ -21930,7 +21936,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 406
+    "line": 408
    },
    "parent": "View",
    "seeAlso": [],
@@ -21954,7 +21960,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 381
+    "line": 383
    },
    "parent": "View",
    "seeAlso": [],
@@ -21978,7 +21984,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 340
+    "line": 342
    },
    "parent": "View",
    "seeAlso": [],
@@ -22002,7 +22008,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 339
+    "line": 341
    },
    "parent": "View",
    "seeAlso": [],
@@ -22026,7 +22032,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 345
+    "line": 347
    },
    "parent": "View",
    "seeAlso": [],
@@ -22050,7 +22056,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 344
+    "line": 346
    },
    "parent": "View",
    "seeAlso": [],
@@ -22074,7 +22080,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 346
+    "line": 348
    },
    "parent": "View",
    "seeAlso": [],
@@ -22098,7 +22104,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 347
+    "line": 349
    },
    "parent": "View",
    "seeAlso": [],
@@ -22122,7 +22128,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 385
+    "line": 387
    },
    "parent": "View",
    "seeAlso": [],
@@ -22146,7 +22152,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 390
+    "line": 392
    },
    "parent": "View",
    "seeAlso": [],
@@ -22170,7 +22176,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 382
+    "line": 384
    },
    "parent": "View",
    "seeAlso": [],
@@ -22194,7 +22200,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 365
+    "line": 367
    },
    "parent": "View",
    "seeAlso": [],
@@ -22218,7 +22224,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 380
+    "line": 382
    },
    "parent": "View",
    "seeAlso": [],
@@ -22242,7 +22248,7 @@
    "internal": true,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 402
+    "line": 404
    },
    "parent": "View",
    "seeAlso": [],
@@ -22266,7 +22272,7 @@
    "internal": true,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 403
+    "line": 405
    },
    "parent": "View",
    "seeAlso": [],
@@ -22290,7 +22296,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 395
+    "line": 397
    },
    "parent": "View",
    "seeAlso": [],
@@ -22314,7 +22320,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 396
+    "line": 398
    },
    "parent": "View",
    "seeAlso": [],
@@ -22338,7 +22344,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 397
+    "line": 399
    },
    "parent": "View",
    "seeAlso": [],
@@ -22362,7 +22368,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 398
+    "line": 400
    },
    "parent": "View",
    "seeAlso": [],
@@ -22386,7 +22392,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 399
+    "line": 401
    },
    "parent": "View",
    "seeAlso": [],
@@ -22410,7 +22416,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 410
+    "line": 412
    },
    "parent": "View",
    "seeAlso": [],
@@ -22962,7 +22968,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 438
+    "line": 440
    },
    "parent": "View",
    "seeAlso": [],
@@ -22986,7 +22992,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 442
+    "line": 444
    },
    "parent": "View",
    "seeAlso": [],
@@ -23010,7 +23016,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 453
+    "line": 458
    },
    "parent": "View",
    "seeAlso": [],
@@ -23034,7 +23040,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 454
+    "line": 459
    },
    "parent": "View",
    "seeAlso": [],
@@ -23058,7 +23064,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 457
+    "line": 462
    },
    "parent": "View",
    "seeAlso": [],
@@ -23082,7 +23088,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 460
+    "line": 465
    },
    "parent": "View",
    "seeAlso": [],
@@ -23106,7 +23112,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 461
+    "line": 466
    },
    "parent": "View",
    "seeAlso": [],
@@ -23130,7 +23136,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 462
+    "line": 467
    },
    "parent": "View",
    "seeAlso": [],
@@ -23154,7 +23160,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 463
+    "line": 468
    },
    "parent": "View",
    "seeAlso": [],
@@ -23178,7 +23184,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 464
+    "line": 469
    },
    "parent": "View",
    "seeAlso": [],
@@ -23274,7 +23280,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 458
+    "line": 463
    },
    "parent": "View",
    "seeAlso": [],
@@ -24737,7 +24743,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 340
+    "line": 342
    },
    "parent": "App",
    "seeAlso": [],
@@ -25341,7 +25347,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 241
+    "line": 243
    },
    "parent": "App",
    "seeAlso": [],
@@ -51438,6 +51444,30 @@
    "readOnly": false,
    "inheritedFrom": null
   },
+  "Floating._built": {
+   "id": "Floating._built",
+   "name": "_built",
+   "kind": "attribute",
+   "doc": "**Internal.** Whether its build has settled. Its opening motion aims for closed until then, so an\noverlay built as it is first shown slides in as it does every later time.",
+   "docSegs": [
+    {
+     "md": "**Internal.** Whether its build has settled. Its opening motion aims for closed until then, so an\noverlay built as it is first shown slides in as it does every later time.",
+     "code": []
+    }
+   ],
+   "api": false,
+   "internal": true,
+   "source": {
+    "file": "library/floating.declare",
+    "line": 0
+   },
+   "parent": "Floating",
+   "seeAlso": [],
+   "type": "boolean",
+   "default": "false",
+   "readOnly": false,
+   "inheritedFrom": null
+  },
   "Floating._live": {
    "id": "Floating._live",
    "name": "_live",
@@ -52050,6 +52080,7 @@
     "Floating._sharesProgram",
     "Floating._baseScale",
     "Floating._baseRotation",
+    "Floating._built",
     "Floating._live",
     "Floating.ignoreLayout",
     "Floating.buildWhenShown",
@@ -69678,7 +69709,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 275
+    "line": 279
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69701,7 +69732,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 280
+    "line": 284
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69729,7 +69760,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 285
+    "line": 289
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69757,7 +69788,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 324
+    "line": 328
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69785,7 +69816,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 325
+    "line": 329
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69813,7 +69844,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 326
+    "line": 330
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69841,7 +69872,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 327
+    "line": 331
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69869,7 +69900,7 @@
    "internal": true,
    "source": {
     "file": "library/floating.declare",
-    "line": 328
+    "line": 332
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69897,7 +69928,7 @@
    "internal": true,
    "source": {
     "file": "library/floating.declare",
-    "line": 329
+    "line": 333
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -69925,7 +69956,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 533
+    "line": 541
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -75609,7 +75640,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 579
+    "line": 587
    },
    "parent": "SendHold",
    "seeAlso": [],
@@ -76743,7 +76774,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 236
+      "line": 238
      },
      "parent": "View",
      "seeAlso": [],
@@ -76767,7 +76798,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 237
+      "line": 239
      },
      "parent": "View",
      "seeAlso": [],
@@ -76791,7 +76822,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 242
+      "line": 244
      },
      "parent": "View",
      "seeAlso": [],
@@ -76815,7 +76846,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 243
+      "line": 245
      },
      "parent": "View",
      "seeAlso": [],
@@ -76850,7 +76881,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 271
+      "line": 273
      },
      "parent": "View",
      "seeAlso": [],
@@ -76885,7 +76916,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 245
+      "line": 247
      },
      "parent": "View",
      "seeAlso": [],
@@ -76909,7 +76940,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 272
+      "line": 274
      },
      "parent": "View",
      "seeAlso": [],
@@ -76933,7 +76964,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 391
+      "line": 393
      },
      "parent": "View",
      "seeAlso": [],
@@ -76957,7 +76988,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 393
+      "line": 395
      },
      "parent": "View",
      "seeAlso": [],
@@ -76981,7 +77012,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 394
+      "line": 396
      },
      "parent": "View",
      "seeAlso": [],
@@ -77005,7 +77036,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 392
+      "line": 394
      },
      "parent": "View",
      "seeAlso": [],
@@ -77029,7 +77060,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 324
+      "line": 326
      },
      "parent": "View",
      "seeAlso": [],
@@ -77053,7 +77084,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 326
+      "line": 328
      },
      "parent": "View",
      "seeAlso": [],
@@ -77077,7 +77108,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 325
+      "line": 327
      },
      "parent": "View",
      "seeAlso": [],
@@ -77112,7 +77143,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 274
+      "line": 276
      },
      "parent": "View",
      "seeAlso": [],
@@ -77136,7 +77167,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 275
+      "line": 277
      },
      "parent": "View",
      "seeAlso": [],
@@ -77160,7 +77191,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 307
+      "line": 309
      },
      "parent": "View",
      "seeAlso": [],
@@ -77184,7 +77215,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 374
+      "line": 376
      },
      "parent": "View",
      "seeAlso": [],
@@ -77208,7 +77239,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 375
+      "line": 377
      },
      "parent": "View",
      "seeAlso": [],
@@ -77232,7 +77263,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 376
+      "line": 378
      },
      "parent": "View",
      "seeAlso": [],
@@ -77256,7 +77287,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 260
+      "line": 262
      },
      "parent": "View",
      "seeAlso": [],
@@ -77280,7 +77311,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 261
+      "line": 263
      },
      "parent": "View",
      "seeAlso": [],
@@ -77304,7 +77335,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 262
+      "line": 264
      },
      "parent": "View",
      "seeAlso": [],
@@ -77328,7 +77359,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 263
+      "line": 265
      },
      "parent": "View",
      "seeAlso": [],
@@ -77352,7 +77383,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 321
+      "line": 323
      },
      "parent": "View",
      "seeAlso": [],
@@ -77376,7 +77407,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 349
+      "line": 351
      },
      "parent": "View",
      "seeAlso": [],
@@ -77400,7 +77431,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 313
+      "line": 315
      },
      "parent": "View",
      "seeAlso": [],
@@ -77424,7 +77455,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 276
+      "line": 278
      },
      "parent": "View",
      "seeAlso": [],
@@ -77448,7 +77479,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 284
+      "line": 286
      },
      "parent": "View",
      "seeAlso": [],
@@ -77472,7 +77503,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 296
+      "line": 298
      },
      "parent": "View",
      "seeAlso": [],
@@ -77496,7 +77527,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 297
+      "line": 299
      },
      "parent": "View",
      "seeAlso": [],
@@ -77520,7 +77551,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 288
+      "line": 290
      },
      "parent": "View",
      "seeAlso": [],
@@ -77544,7 +77575,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 289
+      "line": 291
      },
      "parent": "View",
      "seeAlso": [],
@@ -77568,7 +77599,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 266
+      "line": 268
      },
      "parent": "View",
      "seeAlso": [],
@@ -77592,7 +77623,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 267
+      "line": 269
      },
      "parent": "View",
      "seeAlso": [],
@@ -77616,7 +77647,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 287
+      "line": 289
      },
      "parent": "View",
      "seeAlso": [],
@@ -77640,7 +77671,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 285
+      "line": 287
      },
      "parent": "View",
      "seeAlso": [],
@@ -77664,7 +77695,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 286
+      "line": 288
      },
      "parent": "View",
      "seeAlso": [],
@@ -77688,7 +77719,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 290
+      "line": 292
      },
      "parent": "View",
      "seeAlso": [],
@@ -77712,7 +77743,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 291
+      "line": 293
      },
      "parent": "View",
      "seeAlso": [],
@@ -77736,7 +77767,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 292
+      "line": 294
      },
      "parent": "View",
      "seeAlso": [],
@@ -77760,7 +77791,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 293
+      "line": 295
      },
      "parent": "View",
      "seeAlso": [],
@@ -77784,7 +77815,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 294
+      "line": 296
      },
      "parent": "View",
      "seeAlso": [],
@@ -77808,7 +77839,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 299
+      "line": 301
      },
      "parent": "View",
      "seeAlso": [],
@@ -77832,7 +77863,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 295
+      "line": 297
      },
      "parent": "View",
      "seeAlso": [],
@@ -77856,7 +77887,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 277
+      "line": 279
      },
      "parent": "View",
      "seeAlso": [],
@@ -77895,7 +77926,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 278
+      "line": 280
      },
      "parent": "View",
      "seeAlso": [],
@@ -77930,7 +77961,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 279
+      "line": 281
      },
      "parent": "View",
      "seeAlso": [],
@@ -77954,7 +77985,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 280
+      "line": 282
      },
      "parent": "View",
      "seeAlso": [],
@@ -77978,7 +78009,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 281
+      "line": 283
      },
      "parent": "View",
      "seeAlso": [],
@@ -78002,7 +78033,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 314
+      "line": 316
      },
      "parent": "View",
      "seeAlso": [],
@@ -78026,7 +78057,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 338
+      "line": 340
      },
      "parent": "View",
      "seeAlso": [],
@@ -78050,7 +78081,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 348
+      "line": 350
      },
      "parent": "View",
      "seeAlso": [],
@@ -78074,7 +78105,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 377
+      "line": 379
      },
      "parent": "View",
      "seeAlso": [],
@@ -78098,7 +78129,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 406
+      "line": 408
      },
      "parent": "View",
      "seeAlso": [],
@@ -78122,7 +78153,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 381
+      "line": 383
      },
      "parent": "View",
      "seeAlso": [],
@@ -78146,7 +78177,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 340
+      "line": 342
      },
      "parent": "View",
      "seeAlso": [],
@@ -78170,7 +78201,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 339
+      "line": 341
      },
      "parent": "View",
      "seeAlso": [],
@@ -78194,7 +78225,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 345
+      "line": 347
      },
      "parent": "View",
      "seeAlso": [],
@@ -78218,7 +78249,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 344
+      "line": 346
      },
      "parent": "View",
      "seeAlso": [],
@@ -78242,7 +78273,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 346
+      "line": 348
      },
      "parent": "View",
      "seeAlso": [],
@@ -78266,7 +78297,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 347
+      "line": 349
      },
      "parent": "View",
      "seeAlso": [],
@@ -78290,7 +78321,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 385
+      "line": 387
      },
      "parent": "View",
      "seeAlso": [],
@@ -78314,7 +78345,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 390
+      "line": 392
      },
      "parent": "View",
      "seeAlso": [],
@@ -78338,7 +78369,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 382
+      "line": 384
      },
      "parent": "View",
      "seeAlso": [],
@@ -78362,7 +78393,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 365
+      "line": 367
      },
      "parent": "View",
      "seeAlso": [],
@@ -78386,7 +78417,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 380
+      "line": 382
      },
      "parent": "View",
      "seeAlso": [],
@@ -78410,7 +78441,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 395
+      "line": 397
      },
      "parent": "View",
      "seeAlso": [],
@@ -78434,7 +78465,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 396
+      "line": 398
      },
      "parent": "View",
      "seeAlso": [],
@@ -78458,7 +78489,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 397
+      "line": 399
      },
      "parent": "View",
      "seeAlso": [],
@@ -78482,7 +78513,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 398
+      "line": 400
      },
      "parent": "View",
      "seeAlso": [],
@@ -78506,7 +78537,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 399
+      "line": 401
      },
      "parent": "View",
      "seeAlso": [],
@@ -78530,7 +78561,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 410
+      "line": 412
      },
      "parent": "View",
      "seeAlso": [],
@@ -79082,7 +79113,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 438
+      "line": 440
      },
      "parent": "View",
      "seeAlso": [],
@@ -79106,7 +79137,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 442
+      "line": 444
      },
      "parent": "View",
      "seeAlso": [],
@@ -79130,7 +79161,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 453
+      "line": 458
      },
      "parent": "View",
      "seeAlso": [],
@@ -79154,7 +79185,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 454
+      "line": 459
      },
      "parent": "View",
      "seeAlso": [],
@@ -79178,7 +79209,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 457
+      "line": 462
      },
      "parent": "View",
      "seeAlso": [],
@@ -79202,7 +79233,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 460
+      "line": 465
      },
      "parent": "View",
      "seeAlso": [],
@@ -79226,7 +79257,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 461
+      "line": 466
      },
      "parent": "View",
      "seeAlso": [],
@@ -79250,7 +79281,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 462
+      "line": 467
      },
      "parent": "View",
      "seeAlso": [],
@@ -79274,7 +79305,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 463
+      "line": 468
      },
      "parent": "View",
      "seeAlso": [],
@@ -79298,7 +79329,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 464
+      "line": 469
      },
      "parent": "View",
      "seeAlso": [],
@@ -79394,7 +79425,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 458
+      "line": 463
      },
      "parent": "View",
      "seeAlso": [],
@@ -80654,7 +80685,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 340
+      "line": 342
      },
      "parent": "App",
      "seeAlso": [],
@@ -81258,7 +81289,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/view.ts",
-      "line": 241
+      "line": 243
      },
      "parent": "App",
      "seeAlso": [],
@@ -107013,7 +107044,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 275
+      "line": 279
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107036,7 +107067,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 280
+      "line": 284
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107064,7 +107095,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 285
+      "line": 289
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107092,7 +107123,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 324
+      "line": 328
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107120,7 +107151,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 325
+      "line": 329
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107148,7 +107179,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 326
+      "line": 330
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107176,7 +107207,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 327
+      "line": 331
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -107204,7 +107235,7 @@
      "internal": false,
      "source": {
       "file": "library/floating.declare",
-      "line": 533
+      "line": 541
      },
      "parent": "Floating",
      "seeAlso": [],
@@ -120057,7 +120088,7 @@
    "name": "1 SATOR",
    "segs": [
     {
-     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 195 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 199 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
      "code": []
     }
    ]
@@ -130402,7 +130433,7 @@
        "subtitle": "",
        "kind": "tenet",
        "label": "Tenet",
-       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 195 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 199 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
        "preview": "Delivery, hosting, and the honest posture — the promises about running and shipping a Declare program. SATOR-1 — Programs are data A compiled program is data the toolchain can read, so one compiler powers the documentation system, static ex…"
       },
       {

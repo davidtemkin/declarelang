@@ -73,6 +73,10 @@ declare let WRITE_NOTER: ((h: Handle, name: string, from: unknown, to: unknown) 
 export declare function setWriteNoter(f: typeof WRITE_NOTER): void;
 export declare function landOwn(h: Handle, name: string, v: unknown): void;
 export declare function write(h: Handle, name: string, v: unknown): void;
+/** EVERY WRITE IN A ROW, HEARD ONCE (plans.ts): the view's own value from now on (it no longer takes
+ *  that attribute from its list's shared rule), and each shared rule that read it there leaves that
+ *  row. Whatever path a write takes — a cell, a side value, a class's own setter — it comes here. */
+export declare function rowsHear(h: Handle, name: string): void;
 /** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
  *  its first show, as a write's value is (build.ts realize pushes EARLY). */
 export declare function landedBeforeShown(h: Handle, name: string): void;

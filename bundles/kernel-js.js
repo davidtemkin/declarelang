@@ -20,6 +20,8 @@ var ST_SUSPENDED = 4;
 var ST_REWIRE = 8;
 var ST_UNLANDED = 16;
 var ST_RUNNING = 32;
+var ST_ONSTACK = 128;
+var ST_LATE = 64;
 var TRACK_OWNER = 2147483648;
 var TRACK_NOBODY = 2147483647;
 var OK = 0;
@@ -72,6 +74,7 @@ function instantiateKernelJS(host, caps = {}) {
   let kindOf = new Uint8Array(capacity);
   let ownerOf = new Int32Array(capacity);
   let writerOf = new Int32Array(capacity);
+  let wNext = new Uint32Array(capacity), wPrev = new Uint32Array(capacity);
   let setFlag = new Uint8Array(capacity);
   let dirtyFlag = new Uint8Array(capacity);
   let kdirtyFlag = new Uint8Array(capacity);
@@ -95,6 +98,8 @@ function instantiateKernelJS(host, caps = {}) {
   let rCode0 = new Uint32Array(ruleCap), rNcode = new Uint32Array(ruleCap), rBody = new Uint32Array(ruleCap);
   let rStamp = new Uint32Array(ruleCap), rRuns = new Uint32Array(ruleCap), rSerial = new Uint32Array(ruleCap);
   let rDynHead = new Uint32Array(ruleCap);
+  let rH = new Uint32Array(ruleCap), rLoop = new Int32Array(ruleCap), rLNext = new Int32Array(ruleCap), rLPrev = new Int32Array(ruleCap), rLSize = new Int32Array(ruleCap);
+  let rQNext = new Uint32Array(ruleCap), rQPrev = new Uint32Array(ruleCap), rWHead = new Uint32Array(ruleCap), rMaker = new Int32Array(ruleCap), rOwed = new Int32Array(ruleCap), rWaits = new Uint8Array(ruleCap);
   const growRules = /* @__PURE__ */ __name(() => {
     const cap = ruleCap * 2;
     const g = /* @__PURE__ */ __name((a) => {
@@ -116,6 +121,17 @@ function instantiateKernelJS(host, caps = {}) {
     rRuns = g(rRuns);
     rSerial = g(rSerial);
     rDynHead = g(rDynHead);
+    rH = g(rH);
+    rLoop = g(rLoop);
+    rLNext = g(rLNext);
+    rLPrev = g(rLPrev);
+    rLSize = g(rLSize);
+    rQNext = g(rQNext);
+    rQPrev = g(rQPrev);
+    rWHead = g(rWHead);
+    rMaker = g(rMaker);
+    rOwed = g(rOwed);
+    rWaits = g(rWaits);
     ruleCap = cap;
   }, "growRules");
   const known = /* @__PURE__ */ __name((rule) => rule >= 0 && rule < nrules, "known");
@@ -158,7 +174,10 @@ function instantiateKernelJS(host, caps = {}) {
   let serial = 0, stamp = 0;
   let flushing = false, aborted = false;
   const dirtyList = [], kdirtyList = [];
-  const q = [[], []];
+  let bHead = [new Uint32Array(64), new Uint32Array(64)], bTail = [new Uint32Array(64), new Uint32Array(64)];
+  const qLow = [0, 0], qHigh = [-1, -1], qCount = [0, 0];
+  const queued = /* @__PURE__ */ __name(() => qCount[0] > 0 || qCount[1] > 0, "queued");
+  const HEIGHTS = 1024;
   let onGrowCb = null;
   const grow = /* @__PURE__ */ __name((need) => {
     if (need <= capacity)
@@ -181,6 +200,12 @@ function instantiateKernelJS(host, caps = {}) {
     const wr = new Int32Array(cap);
     wr.set(writerOf);
     writerOf = wr;
+    const wn = new Uint32Array(cap);
+    wn.set(wNext);
+    wNext = wn;
+    const wp = new Uint32Array(cap);
+    wp.set(wPrev);
+    wPrev = wp;
     const s = new Uint8Array(cap);
     s.set(setFlag);
     setFlag = s;
@@ -277,6 +302,7 @@ function instantiateKernelJS(host, caps = {}) {
     if (eNextRule[e] !== 0)
       ePrevRule[eNextRule[e] - 1] = e + 1;
     rDynHead[rule] = e + 1;
+    orderAbove(rule, writerOfCell(cell));
   }, "link");
   const unlinkRule = /* @__PURE__ */ __name((e) => {
     const rule = eRule[e], nx = eNextRule[e], pv = ePrevRule[e];
@@ -325,8 +351,281 @@ function instantiateKernelJS(host, caps = {}) {
     link(a, cell);
     return OK;
   }, "trackFor");
+  const writerOfCell = /* @__PURE__ */ __name((cell) => {
+    const ow = ownerGet(cell);
+    return ow >= 0 ? ow : writerOf[cell] - 1;
+  }, "writerOfCell");
+  const inLoop = /* @__PURE__ */ __name((a, b) => rLoop[a] !== 0 && rLoop[a] === rLoop[b], "inLoop");
+  const eachOfLoop = /* @__PURE__ */ __name((r, f) => {
+    if (rLoop[r] === 0) {
+      f(r);
+      return;
+    }
+    let x = r;
+    do {
+      const nx = rLNext[x];
+      f(x);
+      x = nx;
+    } while (x !== r);
+  }, "eachOfLoop");
+  const setHeight = /* @__PURE__ */ __name((r, h0) => {
+    const h = Math.min(h0, HEIGHTS - 1);
+    eachOfLoop(r, (x) => {
+      if (rH[x] === h)
+        return;
+      const inQ = (rState[x] & (ST_QUEUED | ST_LATE)) === ST_QUEUED;
+      if (inQ)
+        qUnlink(x);
+      rH[x] = h;
+      if (inQ)
+        qPush(x);
+    });
+  }, "setHeight");
+  const joinLoops = /* @__PURE__ */ __name((a, b) => {
+    if (inLoop(a, b) || a === b)
+      return;
+    const ra = rLoop[a] !== 0 ? rLoop[a] - 1 : a, rb = rLoop[b] !== 0 ? rLoop[b] - 1 : b;
+    if (rLoop[a] === 0) {
+      rLoop[a] = a + 1;
+      rLNext[a] = a;
+      rLPrev[a] = a;
+      rLSize[a] = 1;
+    }
+    if (rLoop[b] === 0) {
+      rLoop[b] = b + 1;
+      rLNext[b] = b;
+      rLPrev[b] = b;
+      rLSize[b] = 1;
+    }
+    const [big, small] = rLSize[ra] >= rLSize[rb] ? [ra, rb] : [rb, ra];
+    let x = small;
+    do {
+      rLoop[x] = big + 1;
+      x = rLNext[x];
+    } while (x !== small);
+    const bigLast = rLPrev[big], smallLast = rLPrev[small];
+    rLNext[bigLast] = small;
+    rLPrev[small] = bigLast;
+    rLNext[smallLast] = big;
+    rLPrev[big] = smallLast;
+    rLSize[big] += rLSize[small];
+  }, "joinLoops");
+  const leaveLoop = /* @__PURE__ */ __name((r) => {
+    if (rLoop[r] === 0)
+      return;
+    const rep = rLoop[r] - 1, nx = rLNext[r], pv = rLPrev[r];
+    rLoop[r] = 0;
+    if (nx === r)
+      return;
+    rLNext[pv] = nx;
+    rLPrev[nx] = pv;
+    if (rep === r) {
+      const size = rLSize[r] - 1;
+      let x = nx;
+      do {
+        rLoop[x] = nx + 1;
+        x = rLNext[x];
+      } while (x !== nx);
+      rLSize[nx] = size;
+    } else
+      rLSize[rep]--;
+  }, "leaveLoop");
+  const readersOut = /* @__PURE__ */ __name((r) => {
+    const out = [];
+    const ofCell = /* @__PURE__ */ __name((c) => {
+      for (let h = cellHead[c]; h !== 0; h = eNext[h - 1])
+        out.push(eRule[h - 1]);
+    }, "ofCell");
+    eachOfLoop(r, (x) => {
+      const ow = rOwns[x];
+      if (ow >= 0 && ow < ncells && writerOf[ow] !== x + 1)
+        ofCell(ow);
+      for (let c = rWHead[x]; c !== 0; c = wNext[c - 1])
+        ofCell(c - 1);
+    });
+    return out;
+  }, "readersOut");
+  const orderAbove = /* @__PURE__ */ __name((reader, w) => {
+    if (w < 0 || w === reader || !known(w) || rFreed.has(w) || inLoop(reader, w) || rMaker[w] === reader + 1)
+      return;
+    if (rH[reader] > rH[w])
+      return;
+    raise(reader, rH[w] + 1);
+  }, "orderAbove");
+  const frames = [];
+  const pushFrame = /* @__PURE__ */ __name((r) => {
+    eachOfLoop(r, (x) => {
+      rState[x] |= ST_ONSTACK;
+    });
+    frames.push({ r, out: readersOut(r), i: 0 });
+  }, "pushFrame");
+  const popFrame = /* @__PURE__ */ __name(() => {
+    const f = frames.pop();
+    eachOfLoop(f.r, (x) => {
+      rState[x] &= ~ST_ONSTACK;
+    });
+  }, "popFrame");
+  const raise = /* @__PURE__ */ __name((y, need0) => {
+    const need = Math.min(need0, HEIGHTS - 1);
+    if (rH[y] >= need)
+      return;
+    const base = frames.length;
+    setHeight(y, need);
+    pushFrame(y);
+    while (frames.length > base) {
+      const f = frames[frames.length - 1];
+      if (f.i >= f.out.length) {
+        popFrame();
+        continue;
+      }
+      const z = f.out[f.i++], x = f.r;
+      if (!known(z) || rFreed.has(z) || (rState[z] & ST_DEAD) !== 0 || z === x || inLoop(z, x) || rMaker[x] === z + 1)
+        continue;
+      const h = Math.min(rH[x] + 1, HEIGHTS - 1);
+      if (rH[z] >= h)
+        continue;
+      if ((rState[z] & ST_ONSTACK) !== 0) {
+        let k = frames.length - 1;
+        while (k > base && !(frames[k].r === z || inLoop(frames[k].r, z)))
+          k--;
+        let top = rH[x];
+        for (let j = k; j < frames.length; j++)
+          if (rH[frames[j].r] > top)
+            top = rH[frames[j].r];
+        const members = [];
+        for (let j = k; j < frames.length; j++)
+          members.push(frames[j].r);
+        while (frames.length > k)
+          popFrame();
+        for (const m of members)
+          joinLoops(z, m);
+        setHeight(z, top);
+        pushFrame(z);
+        continue;
+      }
+      setHeight(z, h);
+      if (frames.length < HEIGHTS)
+        pushFrame(z);
+    }
+  }, "raise");
+  const noteWriter = /* @__PURE__ */ __name((cell, rule) => {
+    if (cell < 0 || cell >= ncells)
+      return;
+    const was = writerOf[cell] - 1;
+    if (was === rule)
+      return;
+    if (was >= 0)
+      dropWriter(cell);
+    writerOf[cell] = rule + 1;
+    if (rule < 0)
+      return;
+    wPrev[cell] = 0;
+    wNext[cell] = rWHead[rule];
+    if (rWHead[rule] !== 0)
+      wPrev[rWHead[rule] - 1] = cell + 1;
+    rWHead[rule] = cell + 1;
+    for (let h = cellHead[cell]; h !== 0; h = eNext[h - 1])
+      orderAbove(eRule[h - 1], rule);
+  }, "noteWriter");
+  const dropWriter = /* @__PURE__ */ __name((cell) => {
+    const w = writerOf[cell] - 1;
+    if (w < 0)
+      return;
+    const nx = wNext[cell], pv = wPrev[cell];
+    if (pv !== 0)
+      wNext[pv - 1] = nx;
+    else if (rWHead[w] === cell + 1)
+      rWHead[w] = nx;
+    if (nx !== 0)
+      wPrev[nx - 1] = pv;
+    wNext[cell] = 0;
+    wPrev[cell] = 0;
+    writerOf[cell] = 0;
+  }, "dropWriter");
+  let runningRule = -1;
+  const qHeight = /* @__PURE__ */ __name((rule) => (rState[rule] & ST_LATE) !== 0 ? HEIGHTS - 1 : rH[rule], "qHeight");
+  const madeBy = /* @__PURE__ */ __name((w, b) => {
+    for (let m = rMaker[w] - 1, n = 0; m >= 0 && n < 4 && known(m); m = rMaker[m] - 1, n++)
+      if (m === b)
+        return true;
+    return false;
+  }, "madeBy");
+  const readsOwed = /* @__PURE__ */ __name((b) => {
+    for (let h = rDynHead[b]; h !== 0; h = eNextRule[h - 1]) {
+      const w = writerOfCell(eCell[h - 1]);
+      if (w >= 0 && w !== b && known(w) && (rState[w] & ST_QUEUED) !== 0 && madeBy(w, b))
+        return true;
+    }
+    return false;
+  }, "readsOwed");
+  const owe = /* @__PURE__ */ __name((rule, d) => {
+    for (let m = rMaker[rule] - 1, n = 0; m >= 0 && n < 4 && known(m); m = rMaker[m] - 1, n++) {
+      const v = rOwed[m] + d;
+      rOwed[m] = v < 0 ? 0 : v;
+    }
+  }, "owe");
+  const qPush = /* @__PURE__ */ __name((rule) => {
+    owe(rule, 1);
+    const ph = rPhase[rule], h = qHeight(rule);
+    if (h >= bHead[ph].length) {
+      let cap = bHead[ph].length;
+      while (cap <= h)
+        cap *= 2;
+      const nh = new Uint32Array(cap);
+      nh.set(bHead[ph]);
+      bHead[ph] = nh;
+      const nt = new Uint32Array(cap);
+      nt.set(bTail[ph]);
+      bTail[ph] = nt;
+    }
+    const t = bTail[ph][h];
+    rQPrev[rule] = t;
+    rQNext[rule] = 0;
+    if (t !== 0)
+      rQNext[t - 1] = rule + 1;
+    else
+      bHead[ph][h] = rule + 1;
+    bTail[ph][h] = rule + 1;
+    qCount[ph]++;
+    if (h < qLow[ph])
+      qLow[ph] = h;
+    if (h > qHigh[ph])
+      qHigh[ph] = h;
+  }, "qPush");
+  const qUnlink = /* @__PURE__ */ __name((rule) => {
+    const ph = rPhase[rule], h = qHeight(rule), nx = rQNext[rule], pv = rQPrev[rule];
+    if (pv !== 0)
+      rQNext[pv - 1] = nx;
+    else
+      bHead[ph][h] = nx;
+    if (nx !== 0)
+      rQPrev[nx - 1] = pv;
+    else
+      bTail[ph][h] = pv;
+    rQNext[rule] = 0;
+    rQPrev[rule] = 0;
+    rState[rule] &= ~ST_LATE;
+    owe(rule, -1);
+    qCount[ph]--;
+  }, "qUnlink");
+  const qPop = /* @__PURE__ */ __name(() => {
+    for (let ph = 0; ph < 2; ph++) {
+      if (qCount[ph] === 0) {
+        qLow[ph] = 2147483647;
+        qHigh[ph] = -1;
+        continue;
+      }
+      const heads = bHead[ph];
+      while (qLow[ph] <= qHigh[ph] && heads[qLow[ph]] === 0)
+        qLow[ph]++;
+      const r = heads[qLow[ph]] - 1;
+      qUnlink(r);
+      return r;
+    }
+    return -1;
+  }, "qPop");
   const enqueue = /* @__PURE__ */ __name((rule) => {
-    q[rPhase[rule]].push(rule);
+    qPush(rule);
     if (!flushing && pendingFlag[0] === 0) {
       pendingFlag[0] = 1;
       host.schedule();
@@ -392,6 +691,8 @@ function instantiateKernelJS(host, caps = {}) {
   const setValue = /* @__PURE__ */ __name((cell, v) => {
     if (cell >= ncells)
       return ERR_BAD;
+    if (runningRule >= 0 && writerOf[cell] === 0 && ownerOf[cell] === 0)
+      noteWriter(cell, runningRule);
     if ((kindOf[cell] & 127) !== F64) {
       wake(cell);
       return OK;
@@ -411,6 +712,8 @@ function instantiateKernelJS(host, caps = {}) {
   const setNull = /* @__PURE__ */ __name((cell) => {
     if (cell >= ncells)
       return ERR_BAD;
+    if (runningRule >= 0 && writerOf[cell] === 0 && ownerOf[cell] === 0)
+      noteWriter(cell, runningRule);
     if ((kindOf[cell] & 127) !== F64) {
       wake(cell);
       return OK;
@@ -441,9 +744,16 @@ function instantiateKernelJS(host, caps = {}) {
 ${new Error().stack ?? ""}`);
       return;
     }
-    const tg = rTarget[rule];
-    if (tg >= 0 && tg < ncells && writerOf[tg] === rule + 1)
-      writerOf[tg] = 0;
+    for (let c = rWHead[rule]; c !== 0; ) {
+      const cell = c - 1;
+      c = wNext[cell];
+      wNext[cell] = 0;
+      wPrev[cell] = 0;
+      if (writerOf[cell] === rule + 1)
+        writerOf[cell] = 0;
+    }
+    rWHead[rule] = 0;
+    leaveLoop(rule);
     giveRuleStorage(rule);
     rFreed.add(rule);
     ruleFree.push(rule);
@@ -487,7 +797,11 @@ ${new Error().stack ?? ""}`);
     if (owns >= 0 && ownerGet(owns) === rule)
       ownerSet(owns, -1);
     rOwns[rule] = -1;
-    if ((rState[rule] & (ST_QUEUED | ST_RUNNING)) === 0)
+    if ((rState[rule] & ST_QUEUED) !== 0) {
+      qUnlink(rule);
+      rState[rule] &= ~ST_QUEUED;
+    }
+    if ((rState[rule] & ST_RUNNING) === 0)
       freeRule(rule);
   }, "dispose");
   let evalNull = 0;
@@ -673,45 +987,51 @@ ${new Error().stack ?? ""}`);
     drain();
     const wasRunning = (rState[rule] & ST_RUNNING) !== 0;
     rState[rule] |= ST_RUNNING;
-    switch (rKind[rule]) {
-      case K_EXPR:
-        v = evalExpr(rule);
-        isNull = evalNull;
-        break;
-      case K_BODY:
-        bodyNull[0] = 0;
-        v = host.body(rule, rElem[rule], rTarget[rule]);
-        isNull = bodyNull[0];
-        bodyNull[0] = 0;
-        break;
-      case K_DYNAMIC: {
-        unlinkAll(rule);
-        serial++;
-        if (serial === 0)
+    const ranWas = runningRule;
+    runningRule = rule;
+    try {
+      switch (rKind[rule]) {
+        case K_EXPR:
+          v = evalExpr(rule);
+          isNull = evalNull;
+          break;
+        case K_BODY:
+          bodyNull[0] = 0;
+          v = host.body(rule, rElem[rule], rTarget[rule]);
+          isNull = bodyNull[0];
+          bodyNull[0] = 0;
+          break;
+        case K_DYNAMIC: {
+          unlinkAll(rule);
           serial++;
-        rSerial[rule] = serial;
-        const prev = active[0];
-        active[0] = rule;
-        bodyNull[0] = 0;
-        v = host.body(rule, rElem[rule], rTarget[rule]);
-        isNull = bodyNull[0];
-        bodyNull[0] = 0;
-        drainTrack();
-        active[0] = prev;
-        break;
+          if (serial === 0)
+            serial++;
+          rSerial[rule] = serial;
+          const prev = active[0];
+          active[0] = rule;
+          bodyNull[0] = 0;
+          v = host.body(rule, rElem[rule], rTarget[rule]);
+          isNull = bodyNull[0];
+          bodyNull[0] = 0;
+          drainTrack();
+          active[0] = prev;
+          break;
+        }
+        case K_VIS:
+          v = visRun(rule);
+          break;
+        case K_EXTENT:
+          v = extentRun(rule);
+          break;
+        case K_LAYOUT:
+          v = layoutRun(rule);
+          break;
+        default:
+          rState[rule] &= ~ST_RUNNING;
+          return ERR_BAD;
       }
-      case K_VIS:
-        v = visRun(rule);
-        break;
-      case K_EXTENT:
-        v = extentRun(rule);
-        break;
-      case K_LAYOUT:
-        v = layoutRun(rule);
-        break;
-      default:
-        rState[rule] &= ~ST_RUNNING;
-        return ERR_BAD;
+    } finally {
+      runningRule = ranWas;
     }
     if (!wasRunning)
       rState[rule] &= ~ST_RUNNING;
@@ -743,60 +1063,20 @@ ${new Error().stack ?? ""}`);
       return ERR_CYCLE;
     return run(rule);
   }, "runQueued");
-  let pullRuns = 0;
-  const writerOfCell = /* @__PURE__ */ __name((cell) => {
-    const ow = ownerGet(cell);
-    return ow >= 0 ? ow : writerOf[cell] - 1;
-  }, "writerOfCell");
-  const PULL_WIDE = 64, PULL_VERY_WIDE = 256, PULL_BUDGET = 256;
-  let pullWalked = 0;
-  const fanInOver = /* @__PURE__ */ __name((r, limit) => known(r) && !rFreed.has(r) && readsOf(r).length > limit, "fanInOver");
-  const readsStalePath = /* @__PURE__ */ __name((o, path) => {
-    if (fanInOver(o, PULL_VERY_WIDE))
-      return true;
-    for (const cell of readsOf(o)) {
-      const w = writerOfCell(cell);
-      if (w >= 0 && w !== o && known(w) && path.has(w) && (rState[w] & ST_QUEUED) !== 0)
-        return true;
-    }
-    return false;
-  }, "readsStalePath");
-  const pull = /* @__PURE__ */ __name((rule, depth, seen = /* @__PURE__ */ new Set([rule]), deep = false, path = /* @__PURE__ */ new Set([rule])) => {
-    if (depth > 64)
-      return OK;
-    if (!known(rule))
+  const pull = /* @__PURE__ */ __name((rule, depth, seen = /* @__PURE__ */ new Set([rule])) => {
+    if (depth > 64 || !known(rule))
       return OK;
     for (const cell of readsOf(rule)) {
       const o = writerOfCell(cell);
-      if (o < 0 || o === rule || !known(o) || rFreed.has(o) || (rState[o] & (ST_DEAD | ST_SUSPENDED)) !== 0)
+      if (o < 0 || o === rule || !known(o) || rFreed.has(o) || seen.has(o) || (rState[o] & (ST_DEAD | ST_SUSPENDED | ST_QUEUED)) !== ST_QUEUED)
         continue;
-      if (seen.has(o)) {
-        if (deep && !path.has(o) && (rState[o] & ST_QUEUED) !== 0 && !readsStalePath(o, path)) {
-          pullRuns++;
-          const e3 = runQueued(o);
-          if (e3 !== OK)
-            return e3;
-        }
-        continue;
-      }
-      if (!deep && (rState[o] & ST_QUEUED) === 0)
-        continue;
-      if ((rState[o] & ST_QUEUED) === 0) {
-        if (pullWalked >= PULL_BUDGET || fanInOver(o, PULL_WIDE))
-          continue;
-        pullWalked++;
-      }
       seen.add(o);
-      path.add(o);
-      const e = pull(o, depth + 1, seen, deep, path);
-      path.delete(o);
+      const e = pull(o, depth + 1, seen);
       if (e !== OK)
         return e;
       if ((rState[o] & ST_QUEUED) === 0)
         continue;
-      if (deep && readsStalePath(o, path))
-        continue;
-      pullRuns++;
+      qUnlink(o);
       const e2 = runQueued(o);
       if (e2 !== OK)
         return e2;
@@ -804,19 +1084,14 @@ ${new Error().stack ?? ""}`);
     return OK;
   }, "pull");
   const abandon = /* @__PURE__ */ __name(() => {
-    for (const phase of q) {
-      for (const rule of phase) {
-        if (!known(rule) || (rState[rule] & ST_QUEUED) === 0)
-          continue;
-        rState[rule] &= ~ST_QUEUED;
-        if ((rState[rule] & ST_DEAD) !== 0)
-          freeRule(rule);
-      }
-      phase.length = 0;
+    for (let r = qPop(); r >= 0; r = qPop()) {
+      rState[r] &= ~ST_QUEUED;
+      if ((rState[r] & ST_DEAD) !== 0)
+        freeRule(r);
     }
   }, "abandon");
   const rearm = /* @__PURE__ */ __name(() => {
-    if (q[0].length === 0 && q[1].length === 0 && ringCount[0] === 0)
+    if (!queued() && ringCount[0] === 0)
       return;
     if (pendingFlag[0] === 0) {
       pendingFlag[0] = 1;
@@ -833,31 +1108,15 @@ ${new Error().stack ?? ""}`);
     let runs = 0, err = OK, bad = NONE, passes = 0;
     outer: for (; ; ) {
       stamp++;
-      for (; ; ) {
-        const phase = q[0].length > 0 ? 0 : q[1].length > 0 ? 1 : -1;
-        if (phase < 0)
-          break;
-        const rule = q[phase].shift();
-        runs++;
-        if (known(rule) && (rState[rule] & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) === ST_QUEUED) {
-          const deepPull = !fanInOver(rule, PULL_VERY_WIDE);
-          pullWalked = 0;
-          for (let round = 0; round < 16; round++) {
-            const ran = pullRuns;
-            err = pull(rule, 0, /* @__PURE__ */ new Set([rule]), deepPull);
-            if (err !== OK || pullRuns === ran)
-              break;
-          }
-          if (err !== OK) {
-            bad = rule;
-            break outer;
-          }
-          if (aborted) {
-            err = ERR_ABORT;
-            bad = rule;
-            break outer;
-          }
+      for (let rule = qPop(); rule >= 0; rule = qPop()) {
+        if (rOwed[rule] > 0 && (rState[rule] & ST_QUEUED) !== 0 && rWaits[rule] < 8 && readsOwed(rule)) {
+          rWaits[rule]++;
+          rState[rule] |= ST_LATE;
+          qPush(rule);
+          continue;
         }
+        rWaits[rule] = 0;
+        runs++;
         err = runQueued(rule);
         if (err !== OK) {
           bad = rule;
@@ -880,7 +1139,7 @@ ${new Error().stack ?? ""}`);
         }
         const fired = host.fireChanges();
         drain();
-        if (!fired && q[0].length === 0 && q[1].length === 0)
+        if (!fired && !queued())
           break;
         if (aborted) {
           err = ERR_ABORT;
@@ -1331,8 +1590,8 @@ ${new Error().stack ?? ""}`);
     live: /* @__PURE__ */ __name(() => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length], "live"),
     highWater: /* @__PURE__ */ __name(() => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length], "highWater"),
     capacities: /* @__PURE__ */ __name(() => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length], "capacities"),
-    unitBytes: [45, 64, 24, 12, 4, 8],
-    arenaBytes: /* @__PURE__ */ __name(() => 41 * capacity + 64 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length, "arenaBytes"),
+    unitBytes: [53, 100, 24, 12, 4, 8],
+    arenaBytes: /* @__PURE__ */ __name(() => 49 * capacity + 100 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length, "arenaBytes"),
     kind: "js",
     rules: /* @__PURE__ */ __name(() => nrules, "rules"),
     write: /* @__PURE__ */ __name((cell, v) => {
@@ -1377,6 +1636,8 @@ ${new Error().stack ?? ""}`);
         return ERR_BOUND;
       ownerSet(cell, rule);
       rOwns[rule] = cell;
+      for (let h = cellHead[cell]; h !== 0; h = eNext[h - 1])
+        orderAbove(eRule[h - 1], rule);
       return OK;
     }, "own"),
     release: /* @__PURE__ */ __name((cell, rule) => {
@@ -1390,8 +1651,8 @@ ${new Error().stack ?? ""}`);
     owner: /* @__PURE__ */ __name((cell) => cell < ncells ? ownerGet(cell) : -1, "owner"),
     writer: /* @__PURE__ */ __name((cell) => cell < ncells ? writerOf[cell] - 1 : -1, "writer"),
     setWriter: /* @__PURE__ */ __name((cell, rule) => {
-      if (cell < ncells)
-        writerOf[cell] = rule + 1;
+      if (cell < ncells && (rule < 0 || known(rule)))
+        noteWriter(cell, rule);
     }, "setWriter"),
     run: /* @__PURE__ */ __name((rule) => {
       if (!known(rule))
@@ -1413,6 +1674,8 @@ ${new Error().stack ?? ""}`);
     suspend: /* @__PURE__ */ __name((rule) => {
       if (!known(rule))
         return;
+      if ((rState[rule] & ST_QUEUED) !== 0)
+        qUnlink(rule);
       rState[rule] |= ST_SUSPENDED;
       rState[rule] &= ~ST_QUEUED;
       if (rKind[rule] === K_DYNAMIC) {
@@ -1431,7 +1694,7 @@ ${new Error().stack ?? ""}`);
     track: trackCell,
     settle,
     // what kernel.c's kernel_pending answers: a settle asked for, or work queued
-    pending: /* @__PURE__ */ __name(() => pendingFlag[0] === 1 || ringCount[0] > 0 || q[0].length > 0 || q[1].length > 0, "pending"),
+    pending: /* @__PURE__ */ __name(() => pendingFlag[0] === 1 || ringCount[0] > 0 || queued(), "pending"),
     dirty: /* @__PURE__ */ __name(() => {
       const out = new Uint32Array(dirtyList.length);
       for (let i = 0; i < dirtyList.length; i++) {
@@ -1464,6 +1727,8 @@ ${new Error().stack ?? ""}`);
         kindOf[id] = F64;
         ownerOf[id] = 0;
         writerOf[id] = 0;
+        wNext[id] = 0;
+        wPrev[id] = 0;
         setFlag[id] = 0;
         dirtyFlag[id] = 0;
         kdirtyFlag[id] = 0;
@@ -1480,9 +1745,9 @@ ${new Error().stack ?? ""}`);
         return;
       for (let cell = base; cell < base + n; cell++) {
         detachCell(cell);
+        dropWriter(cell);
         markOf[cell] = 0;
         ownerOf[cell] = 0;
-        writerOf[cell] = 0;
         setFlag[cell] = 0;
         table[cell] = 0;
         nullOf[cell] = 0;
@@ -1492,6 +1757,7 @@ ${new Error().stack ?? ""}`);
       if (cell >= ncells || ownerGet(cell) === FREE_CELL)
         return;
       detachCell(cell);
+      dropWriter(cell);
       markOf[cell] = 0;
       ownerSet(cell, FREE_CELL);
       cellFree.push(cell);
@@ -1543,8 +1809,6 @@ ${new Error().stack ?? ""}`);
           growRules();
         id = nrules++;
       }
-      if (target >= 0)
-        writerOf[target] = id + 1;
       rTarget[id] = target;
       rKind[id] = kind;
       rFlags[id] = flags;
@@ -1559,6 +1823,16 @@ ${new Error().stack ?? ""}`);
       rSerial[id] = 0;
       rOwns[id] = -1;
       rDynHead[id] = 0;
+      rH[id] = 0;
+      rLoop[id] = 0;
+      rQNext[id] = 0;
+      rQPrev[id] = 0;
+      rWHead[id] = 0;
+      rMaker[id] = runningRule + 1;
+      rOwed[id] = 0;
+      rWaits[id] = 0;
+      if (target >= 0)
+        noteWriter(target, id);
       for (let i = 0; i < edges.length; i++) {
         const cell = edges[i];
         if (cell >= ncells) {
