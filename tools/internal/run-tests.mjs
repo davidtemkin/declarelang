@@ -143,6 +143,7 @@ const SUITE = [
   "test/row-plan-slots.test.mjs",            // sibling views from one template in a row each keep their own plan
   "test/recycled-views.test.mjs",            // nothing of a view that went reaches the view built in its place
   "test/focused-input-retirement.test.mjs",  // a TextInput in a list's row: its row goes mid-edit; the first-built field's row goes
+  "test/canvas-to-image.test.mjs",           // a drawing that crosses the image limit changes element: no canvas under an image
   "test/engine-hostile.test.mjs",            // a hostile battery's engine regressions: rows, stand-ins, discards, throws
   "test/engine-hostile-browser.test.mjs",    // …and those only a page shows: recipes, a virtualized list's start, a waiting view's State
   "test/files-save.test.mjs",      // FilePicker.save: what a native host is handed, and what it answers

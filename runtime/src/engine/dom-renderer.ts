@@ -151,6 +151,9 @@ function paint(e: HTMLElement, d: Drawn, seen = 1, h = -1): void {
       if (m.length >= 3) d.live = true;
     }, h);
     if (d.live !== true) {
+      // (an image holder: a canvas — the drawing was large, and is small now — swapped for one, in
+      // its place. Left a canvas, it would keep its old pixels and backing store under the image)
+      if (d.canvas instanceof HTMLCanvasElement) { const n = drawingElement(false); d.canvas.replaceWith(n); d.canvas = n; d.shows = undefined; }
       const st = d.canvas.style;
       st.left = x0 + "px"; st.top = y0 + "px"; st.width = w / k + "px"; st.height = hh / k + "px";
       // (what it shows is remembered here: reading the style back would serialize the whole URL)
@@ -159,7 +162,8 @@ function paint(e: HTMLElement, d: Drawn, seen = 1, h = -1): void {
     }
   }
   // (a canvas: an image holder swapped for one, in its place)
-  if (!(d.canvas instanceof HTMLCanvasElement)) { const n = drawingElement(true); d.canvas.replaceWith(n); d.canvas = n; }
+  // (the holder's image goes with it: one shown again later is written afresh)
+  if (!(d.canvas instanceof HTMLCanvasElement)) { const n = drawingElement(true); d.canvas.replaceWith(n); d.canvas = n; d.shows = undefined; }
   const c = d.canvas as HTMLCanvasElement;
   const ctx = c.getContext("2d")!;
   if (c.width !== w || c.height !== hh || typeof ctx.reset !== "function") { c.width = w; c.height = hh; } else ctx.reset();
