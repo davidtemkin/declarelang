@@ -450,6 +450,9 @@ export const View = defineClass("View", Node, {
       const said = (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__) ? String(value(h, "accessibilityLabel") ?? "") : "";
       const named = said || String(value(h, "label") ?? "");
       RD.setLink?.(h, link, named);
+      // (a link given after the view was shown makes it one to read: the annotator takes it then,
+      // and names its <a> by the text it holds)
+      semanticsMarked(h);
       if (String(value(h, "cursor") ?? "") === "") RD.setCursor(h, link !== "" ? "pointer" : "");
     } },
     replace: { def: false, kind: "boolean" },

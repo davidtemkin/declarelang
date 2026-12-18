@@ -52,6 +52,8 @@ App [ width = 500, height = 500, presses: number = 0, open: boolean = false, pla
         vol: Slider [ accessibilityLabel = "Volume", value = 40 ],
         wave: Wave [ ],
         Text [ text = "Plain text" ],
+        Text [ text = "Early link", link = "https://example.org/early" ],
+        late: Text [ text = "Late link" ],
         deco: Text [ text = "Decor text", accessibilityHidden = { !app.plain } ],
         find: SearchField [ width = 200, placeholder = "Search messages" ],
         pw: TextInput [ width = 200, purpose = password, accessibilityLabel = "Password", value = "hunter2" ],
@@ -120,6 +122,17 @@ await test("accessibilityHidden: aria-hidden on the element, out of Chrome's tre
   assert.equal(await hidden(), null);
   assert.ok((await texts()).includes("Decor text"), "read once it is no longer hidden");
   await page.evaluate(async () => { window.__t.app.plain = false; await window.__t.ready(); });
+});
+
+await test("a Text linked after construction gets its accessible name", async () => {
+  await page.evaluate(async () => {
+    window.__t.app.col.late.link = "https://example.org/late";
+    await window.__t.ready();
+  });
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  const names = nodes.filter((n) => !n.ignored && n.role?.value === "link").map((n) => n.name?.value);
+  assert.ok(names.includes("Early link"));
+  assert.ok(names.includes("Late link"));
 });
 
 await test("a search field is a searchbox on its own input, named by its placeholder", async () => {
