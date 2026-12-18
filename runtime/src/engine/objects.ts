@@ -30,8 +30,8 @@ import { descends, viewExt, type ClassDesc } from "./describe.js";
 import { type Body, type MethodSpec, type Template } from "./template.js";
 import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, type Handle, paintsElsewhere } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
-import { read, write, value, slotReader } from "./values.js";
-import { scriptWrote, rowWrote, wroteOwn, sharedRuleOf } from "./plans.js";
+import { read, write, value, slotReader, rowsHear } from "./values.js";
+import { scriptWrote, sharedRuleOf } from "./plans.js";
 import { ruleComputing, ruleYields, retireRule } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
 import { dropAxis } from "./extent.js";
@@ -333,8 +333,7 @@ export function nameMoved(scope: Handle, name: string): void {
   // discard — is this row's own, as a write is: whether the named view is there can differ row to
   // row, so a rule that reads the name is not shared across rows, whenever the move came, the row's
   // build included — and whether or not this row has read it yet: plans.ts)
-  wroteOwn(scope, "$names");
-  rowWrote(scope, "$names", true);
+  rowsHear(scope, "$names");
   const c = NAME_CELLS[scope]?.get(name);
   if (c !== undefined) touchCell(c);
 }

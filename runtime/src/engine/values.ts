@@ -408,7 +408,7 @@ export function write(h: Handle, name: string, v: unknown): void {
   const spec = specOf(h, name);
   // (text reaching a color — from data, at run time — is read as its color, as main's write reads it)
   if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(name))) v = toColor(v, () => `${labelOf(h)}.${name}`);
-  if (spec?.set !== undefined) { spec.set(h, v); wroteOwn(h, name); return; }
+  if (spec?.set !== undefined) { spec.set(h, v); rowsHear(h, name); return; }
   // (a record slot holds the raw record: a tracked view written in is the same record)
   if (spec?.record === true) v = unwrapValue(v);
   const was = value(h, name, false);
@@ -432,12 +432,15 @@ export function write(h: Handle, name: string, v: unknown): void {
   // (a kernel stack's axis or alignment: its view is arranged again — store.ts STACKS)
   const sv = STACKS[h];
   if (sv !== undefined && (name === "axis" || name === "align")) for (const f of RESTACK) f(sv, h);
-  wroteOwn(h, name);
-  rowWrote(h, name, true);
+  rowsHear(h, name);
   if (name === "scrollY" || name === "scrollX") GEOMETRY_MARK?.(null);
   // (a host write, inside the write: what it reads is not a read of the program's — no settle)
   if (spec?.put !== undefined) { PUTTING++; try { spec.put(h); } finally { PUTTING--; } }
 }
+/** EVERY WRITE IN A ROW, HEARD ONCE (plans.ts): the view's own value from now on (it no longer takes
+ *  that attribute from its list's shared rule), and each shared rule that read it there leaves that
+ *  row. Whatever path a write takes — a cell, a side value, a class's own setter — it comes here. */
+export function rowsHear(h: Handle, name: string): void { wroteOwn(h, name); rowWrote(h, name, true); }
 /** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
  *  its first show, as a write's value is (build.ts realize pushes EARLY). */
 export function landedBeforeShown(h: Handle, name: string): void {

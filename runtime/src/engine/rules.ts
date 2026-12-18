@@ -196,6 +196,12 @@ const INTERNAL_WHAT: (string | undefined)[] = [];
 export const CLASS_RULE_ATTRS = new WeakMap<object, Set<string>>();
 
 export function addClassRule(h: Handle, attr: string, compute: (h: Handle) => unknown, yielding = true): number {
+  // ONE COMPUTE FOR THE TEMPLATE: in a list's rows the rule is shared, and bound again for a row that
+  // goes its own way or takes the plan over — with that row's handle. A compute that reads its own
+  // instance from a closure, not from `x`, answers for the first row built (and reads it once gone).
+  // One that takes no parameter cannot be reading the row it is given: said, while developing.
+  if ((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && compute.length === 0 && inARow(h))
+    console.error(`[Declare] internal: ${tmplOf[h]!.cls.name}.${attr}'s class rule takes no handle — in a list's rows it would answer for the first row built (rules.ts addClassRule)`);
   const t = tmplOf[h]!;
   let ca = CLASS_RULE_ATTRS.get(t);
   if (ca === undefined) CLASS_RULE_ATTRS.set(t, (ca = new Set()));
