@@ -364,6 +364,27 @@ await bothAgree("a settle a step aborts keeps what is still queued, and the next
   r("pending2", K.pending());
 });
 
+await bothAgree("a rule runs after every rule that writes what it reads: once, on moved inputs only", (K, h, r) => {
+  // src → a → b → c (three steps) and src → d (one): e reads c and d, and must never see one moved and
+  // the other not, whatever order they were made or woken in
+  const src = K.addCell(0, false), ca = K.addCell(0, false), cb = K.addCell(0, false), cc = K.addCell(0, false), cd = K.addCell(0, false), ce = K.addCell(0, false);
+  const seen = [];
+  const e = K.addRule(ce, KIND.BODY, 0, [cc, cd], 0);
+  const d = K.addRule(cd, KIND.BODY, 0, [src], 0);
+  const c = K.addRule(cc, KIND.BODY, 0, [cb], 0);
+  const b = K.addRule(cb, KIND.BODY, 0, [ca], 0);
+  const a = K.addRule(ca, KIND.BODY, 0, [src], 0);
+  h.bodies.set(a, () => K.table[src]); h.bodies.set(b, () => K.table[ca]); h.bodies.set(c, () => K.table[cb]);
+  h.bodies.set(d, () => K.table[src]);
+  h.bodies.set(e, () => { seen.push(`${K.table[cc]}/${K.table[cd]}`); return K.table[cc] + K.table[cd]; });
+  for (const x of [a, b, c, d, e]) K.run(x);
+  K.settle(); seen.length = 0;
+  K.set(src, 7);
+  r("settle", K.settle());
+  r("e saw", seen.join(" "));
+  assert.equal(seen.join(" "), "7/7", "e ran once, on both inputs moved");
+});
+
 await bothAgree("after-settle steps and change events loop until quiet", (K, h, r) => {
   const cell = K.addCell(0, false), out = K.addCell(0, false);
   const at = K.addCode([OP.LOAD, cell, OP.LOAD, cell, OP.ADD, OP.END]);

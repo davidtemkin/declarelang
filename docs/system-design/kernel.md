@@ -122,12 +122,64 @@ of `visibleRect`) becomes compile-time: static deps say who reads it.
 
 ## 3. The settle
 
-Unchanged in meaning; moved: two phases (values, then draw re-records), invalidate through
-edges, run in dependency order, equality-gated writes, one-owner enforcement, the cycle guard
-(100), afterSettle steps and change events at the close, looping to quiescence. Pass ordering
-is precomputed from the static edges (a topological order per phase), with `DYNAMIC` rules
-re-sorted when they rewire. Springs, animators and the visibility feed are rules the kernel
-advances on the host's frame clock, so a frame that touches only numeric rules never enters JS.
+Two phases (values, then draw re-records), invalidation through edges, equality-gated writes,
+one-owner enforcement, the cycle guard (100 runs of one rule in one settle), afterSettle steps
+and change events at the close, looping until nothing is left. Springs, animators and the
+visibility feed are rules the kernel advances on the host's frame clock, so a frame that touches
+only numeric rules never enters JS.
+
+### Order: by height (2026-12-18)
+
+A rule runs after every rule that writes what it reads. Each rule has a **height**, one more
+than the height of every rule that writes a cell it reads, and a settle runs the lowest height
+first (per phase, phase 0 before phase 1; within one height, in the order the rules were woken).
+So a rule outside a loop never runs on a mix of moved and unmoved inputs, and runs once per
+settle however many of its inputs move.
+
+What the order is made from:
+
+- **Reads.** Every edge a rule takes (`link`: a static edge, a tracked read, a kernel rule's
+  linked fields) orders it above that cell's writer.
+- **Writers.** A cell's writer is its owner, else the rule whose target it is, else the first
+  rule whose run wrote it — a write the kernel makes while a rule runs (`set_value`: a layout
+  placing its children, the visibility rule's side fields) and a write the host makes while a
+  rule runs (`kernel_set_writer`, from `touchCell`) both name it. Each rule keeps the cells it
+  writes on a list (`Rule.whead`, `cell_wnext`), so a change in its height reaches their readers.
+- **Raising.** When a rule's height must rise, the rise is carried down to everything that reads
+  what it writes (`raise_to`, a depth-first walk on an explicit stack in the arena). Heights only
+  rise; a steady settle does no ordering work at all, only pops from the lowest bucket.
+- **Loops.** A raise that comes back to a rule on its own path has found a loop — rules that
+  read, through one another, what they write: a layout and the text that wraps in it, the desktop
+  dock's magnification and its layout. The rules on that path become one loop (`Rule.loop`, a
+  ring), at one height, and run in the order they were woken, each pass of the loop as before.
+  Loops only merge; a rule leaves its loop when it is freed.
+- **Rules that build.** A rule made while another runs records it (`Rule.maker`); the rule that
+  made it is a builder (a list, a window, a replicator). A builder's read of what it built — a list
+  reading the heights of the rows it just made — wakes it without ordering it: it builds, then
+  measures, then corrects. And when a builder's turn comes while a rule it made (or one made by
+  those, a few levels down) is still queued and writes something the builder reads, it waits behind
+  that work (`ST_LATE`, the top height; `Rule.owed` counts what it is owed), so each pass measures
+  rows whose content has been worked out. A builder whose made rules only read what it writes (a
+  calendar's grid) does not wait: they run after it, as their heights say. Without this, heights
+  ordered the estimate-then-correct pass backwards — the first attempt at heights (2026-11-22) ran a
+  filtered virtualized list's rules 2.15–2.5 times, and a list of tall rows built screens of rows
+  it then let go (`virtual-recycle-browser`). With it, tracker search runs 1,311 rules against
+  FIFO-and-pull's 1,313, and a first fill builds the rows it keeps and no others; making every
+  builder wait instead cost the calendar 21% more runs.
+
+What it replaced: FIFO order, with a pull before each rule that ran queued writers of its inputs
+first and then, deeper, writers not yet queued — and, to keep that walk affordable on a layout
+over thousands of children, a budget, a fan-in cap and a test for writers in a loop. Each of
+those was an exception to the order rather than the order; heights need none of them.
+
+**A run the host asks for** (`kernel_run`, a rule's first evaluation at bind, outside a settle)
+still runs the queued writers of what it reads first, theirs before them, so a first computed
+value — what a spring primes from — is what the world settles to.
+
+**A rule's error is its last run's.** A rule that throws keeps its last value and the settle
+goes on; the error is reported when the settle ends, and only if the rule's last run in it still
+threw. A loop's pass on a value about to move can throw and then run clean; that is not an error
+of the program's (reactive.ts `FAILED`).
 
 ## 4. The ABI
 
