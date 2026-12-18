@@ -64,6 +64,10 @@ The open blend, 0 closed and 1 open, sprung — what a subclass draws its motion
 ## host
 The view it paints in, chosen when it opens.
 
+## _built
+**Internal.** Whether its build has settled. Its opening motion aims for closed until then, so an
+overlay built as it is first shown slides in as it does every later time.
+
 ## _hostW
 **Internal.** The width of the layer it paints in: its window's, or the browser window's — not the
 App's, which on a page that scrolls is as tall as the page.
