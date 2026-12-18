@@ -169,6 +169,9 @@ void kernel_release(dk_kernel *k, uint32_t cell, uint32_t rule);
 int32_t kernel_owner(dk_kernel *k, uint32_t cell);
 /* the rule whose target the cell is (owning it or not), or -1 */
 int32_t kernel_writer(dk_kernel *k, uint32_t cell);
+/* name the rule that writes a cell the host writes on its behalf (a derived dataset's data, which its
+ * contents rule lands), so a settle's pull runs that rule before a reader of the cell; -1 clears */
+void kernel_set_writer(dk_kernel *k, uint32_t cell, int32_t rule);
 
 /* Rule lifecycle. */
 int kernel_run(dk_kernel *k, uint32_t rule);          /* evaluate now (first landing) */

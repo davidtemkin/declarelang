@@ -77,6 +77,11 @@ export function touchCell(cell: number): void {
   // 750 in a weather-city window). A rule that subscribes later reads the
   // stored value when it runs. Inside a settle the ring is drained anyway.
   if (!inSettle && !SETTLE_EMPTY && !K!.listened(cell)) return;
+  // THE WRITER, AS IT WRITES: a cell a rule's run writes (a value it lands off the table, the data it
+  // fills, a view's place it gives) has that rule as its writer when nothing has named one, so the
+  // settle's pull runs that rule before any reader of the cell. Found at the write — no kind of cell
+  // is left to be named by hand (kernel.c pull_owner)
+  if (ACTIVE[0] >= 0 && inSettle && K!.owner(cell) < 0 && K!.writer(cell) < 0) K!.setWriter(cell, ACTIVE[0]);
   if (ringCount[0] >= ringCap) K!.flush();
   ring[ringCount[0]++] = cell;
   if (!inSettle) schedule();
@@ -765,6 +770,21 @@ function bindKernel(k: Kernel): void {
   // returns — so the next line of whatever was running reads live memory again.
   // (A stale view is not silent: a detached typed array throws on access.)
   k.onGrow(() => bindKernel(k));
+  freshCells(k);
+}
+
+/** A kernel cell is reused once freed, along many paths; whatever the engine recorded of its last
+ *  owner (store.ts: which view, which attribute) goes as the cell is freed, so a cell given out again
+ *  is never taken for a view it no longer belongs to (plans.ts variesByRow reads that record). */
+let CELL_FRESH: ((cell: number) => void) | null = null;
+export function provideCellFresh(f: (cell: number) => void): void { CELL_FRESH = f; }
+const FRESHENED = new WeakSet<object>();
+function freshCells(k: Kernel): void {
+  if (FRESHENED.has(k)) return;
+  FRESHENED.add(k);
+  // (at its free, which is rarer than a cell's making: a list's rows make many and free few)
+  const free = k.freeCell.bind(k);
+  k.freeCell = (cell) => { if (CELL_FRESH !== null) CELL_FRESH(cell); free(cell); };
 }
 
 export function kernelLoaded(): boolean { return K !== null; }
@@ -1531,8 +1551,12 @@ export function settle(): void {
     for (const fn of batch) fn();
     if (K.pending() || after.length > 0) schedule();
   }
+  if (settledHook !== null) settledHook();
   if (contained !== null) { CONTAINED = contained; throw contained; }
 }
+/** A check at the very close of every settle (plans.ts: a test's audit of what rows share), or null. */
+let settledHook: (() => void) | null = null;
+export function setSettledHook(f: (() => void) | null): void { settledHook = f; }
 /** The error a settle threw last for a rule it contained (already named and reported). */
 let CONTAINED: unknown = null;
 /** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's

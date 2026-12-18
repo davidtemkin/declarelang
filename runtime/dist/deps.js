@@ -14,6 +14,9 @@
 /** In the walk-order list a body's kernel bytecode rides as one more entry,
  *  marked; on the program it is the code value's own `expr`. */
 const EXPR_ENTRY = "=E";
+/** …and what the body uses (compiler dep-extract.ts bodyUses: its view as a value, the clock, …), as
+ *  one more entry, its bits in decimal. */
+const USES_ENTRY = "=U";
 /** Every `{ }` code value in a program, in a FIXED order: the root subtree then
  *  each class body; within an element, attributes, then computed decl defaults,
  *  then children (pre-order). The one iteration order serialize/apply share. */
@@ -36,7 +39,12 @@ export function forEachCodeValue(program, fn) {
  *  annotation). Empty arrays hold the position for un-annotated / residue slots. */
 export function serializeDeps(program) {
     const out = [];
-    forEachCodeValue(program, (v) => out.push(v.deps ? (v.expr !== undefined ? [...v.deps, EXPR_ENTRY + v.expr] : [...v.deps]) : []));
+    forEachCodeValue(program, (v) => {
+        const l = v.deps ? (v.expr !== undefined ? [...v.deps, EXPR_ENTRY + v.expr] : [...v.deps]) : [];
+        if (v.uses !== undefined)
+            l.push(USES_ENTRY + v.uses);
+        out.push(l);
+    });
     return out;
 }
 /** Zip a walk-order dep list back onto a freshly-parsed program (runtime side).
@@ -44,9 +52,16 @@ export function serializeDeps(program) {
 export function applyDeps(program, list) {
     let i = 0;
     forEachCodeValue(program, (v) => {
-        const d = list[i++];
+        let d = list[i++];
         if (!d || d.length === 0)
             return;
+        const u = d.find((x) => x.startsWith(USES_ENTRY));
+        if (u !== undefined) {
+            v.uses = Number(u.slice(USES_ENTRY.length));
+            d = d.filter((x) => x !== u);
+            if (d.length === 0)
+                return;
+        }
         const e = d.find((x) => x.startsWith(EXPR_ENTRY));
         if (e === undefined) {
             v.deps = d;

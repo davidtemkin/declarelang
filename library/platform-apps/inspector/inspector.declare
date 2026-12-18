@@ -353,13 +353,14 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
             out.push(({ key: s.attr, label: s.attr, text: s.text, depth: 0, kind: s.kind,
                 origin: s.origin, motion: s.motion, canOpen: s.open, isOpen: (app.vopen || ({ }))[s.attr] == true,
                 swatch: s.color != null ? s.color : "", trail: "" }))
-            if (s.open && (app.vopen || ({ }))[s.attr] == true) app.walkValue(out, p, s.attr, [], 1)
+            if (s.open && (app.vopen || ({ }))[s.attr] == true) out.push(...app.walkValue(p, s.attr, [], 1))
             }
         return out
         },
 
-    walkValue(out: array, p: string, attr: string, trail: array, depth: number) {
-        if (depth > 6) return
+    walkValue(p: string, attr: string, trail: array, depth: number) -> array {
+        const out = []
+        if (depth > 6) return out
         const slice = Inspect.expand(p, attr, trail)
         const entries = slice.entries || []
         for (const e of entries) {
@@ -368,8 +369,9 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
             out.push(({ key: key, label: e.key, text: e.text, depth: depth, kind: e.kind,
                 origin: "value", motion: false, canOpen: e.open, isOpen: isOpen,
                 swatch: "", trail: [...trail, e.key].join(".") }))
-            if (e.open && isOpen) app.walkValue(out, p, attr, [...trail, e.key], depth + 1)
+            if (e.open && isOpen) out.push(...app.walkValue(p, attr, [...trail, e.key], depth + 1))
             }
+        return out
         },
 
     // memoised for the same reason the tree is: this feeds replication, and an

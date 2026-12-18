@@ -330,7 +330,11 @@ class Floating [
 
     // it animates in and out, and is torn down when the closing motion lands
 
-    _motion: Spring [ attribute = openT, to = { classroot.shown ? 1 : 0 }, stiffness = 520, damping = 40, epsilon = 0.01,
+    // (its target is closed until its build has settled: a spring starts where it is first going, and
+    // built as it opens — buildWhenShown — it would start open; held closed, it carries it in)
+
+    _built: boolean = false,
+    _motion: Spring [ attribute = openT, to = { classroot.shown && classroot._built ? 1 : 0 }, stiffness = 520, damping = 40, epsilon = 0.01,
         onStop() { if (!classroot.shown) classroot.present = false }
         ],
 
@@ -385,7 +389,7 @@ class Floating [
     _watch: Node [
         open: boolean = { classroot.shown },
         trackChanges = ["open"],
-        onInit() { if (open) afterSettle(() => classroot._sync()) },
+        onInit() { afterSettle(() => { classroot._built = true; if (open) classroot._sync() }) },
         onChange() { classroot._sync() }
         ],
 

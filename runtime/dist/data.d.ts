@@ -128,11 +128,7 @@ export declare class Dataset {
      *  wholesale through the value slot (mergeTree, below). */
     $adopt(v: unknown): void;
 }
-/** The injected transport — the network's entry seam, like the measurer's
- *  (measure.ts provideMeasurer). Default = the platform fetch; HEADLESS
- *  execution installs a REFUSING transport (capabilities.md §3: network is
- *  "fixtures, or honestly absent") so extraction/verify can never initiate a
- *  request — the source lands in `failed` with the reason, by construction. */
+export declare function provideFormulaCheck(f: (what: string) => boolean): void;
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
 /** Swap the transport (headless installs a refuser; tests install stubs).
  *  Returns the PREVIOUS transport so a scoped caller can restore it. */

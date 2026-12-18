@@ -19,7 +19,10 @@
 // costs a recomputation, while under-approximating costs correctness — and a
 // runtime-picked node must still refuse rather than wire something untrue.
 import assert from "node:assert/strict";
-import { compile } from "../compiler/dist/compile-node.js";
+import { compile as compileWithFacts } from "../compiler/dist/compile-node.js";
+// (each body's list carries what it uses — "=U…", runtime/src/deps.ts — beside its read-paths: not a
+// read, so these cases about read-paths leave it out)
+const compile = async (...a) => { const r = await compileWithFacts(...a); if (Array.isArray(r.deps)) r.deps = r.deps.map((l) => l.filter((x) => !String(x).startsWith("=U"))); return r; };
 import { test, summarize } from "./harness.mjs";
 
 /** Every wired dep-path in a one-constraint program, flattened. `deps` is a list

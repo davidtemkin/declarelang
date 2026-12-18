@@ -5,6 +5,7 @@
 // reaches its host write). Per program: its Declare classes described, its root lowered to a
 // template, the tree built and settled. Showing it is the host's step (build.ts realize), once a
 // renderer is in place.
+import { programCarriesFacts } from "./lower.js";
 import { provideTemplateFor, provideInlineSupport } from "../classes/view.js";
 import { kernel, kernelReady, kernelReadySync, settleContaining, setPushHook, afterSettle } from "../reactive.js";
 import { DeclareError, diag } from "../errors.js";
@@ -154,6 +155,7 @@ export async function bootProgram(program, host, prepare) {
  *  synchronous `instantiate`, on the engine. */
 export function bootProgramNow(program, host, prepare) {
     kernelReadySync();
+    programCarriesFacts(program.bodyFacts === true);
     wireKernel();
     const themes = themesOf(program);
     // the scope every body compiles against: the program's script, its style bundles, its themes

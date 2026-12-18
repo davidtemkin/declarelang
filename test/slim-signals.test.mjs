@@ -68,7 +68,8 @@ for (const [way, src] of Object.entries(GLOBAL_WAYS)) {
   });
 }
 await test("a direct eval keeps every global: effects, and the whole theme table", async () => {
-  const { needed, facts: f } = await facts(`App [ k: any = { eval("blur") } ]`);
+  // (in a handler: a formula may not run text the compiler cannot follow — dep-extract noteEffects)
+  const { needed, facts: f } = await facts(`App [ k: any = null, go() { this.k = eval("blur") } ]`);
   assert.ok(needed.has("effects"));
   assert.ok(f.mentions.has("eval"));
 });

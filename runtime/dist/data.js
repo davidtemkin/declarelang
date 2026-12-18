@@ -369,6 +369,8 @@ function defineSlots(cls, specs) {
                 return spec.tracked !== undefined ? spec.tracked(this, v) : v;
             },
             set(v) {
+                if (FORMULA_CHECK?.("A record field write") === true)
+                    return;
                 const own = (this.$slots ??= {});
                 const was = name in own ? own[name] : spec.def;
                 if (Object.is(was, v))
@@ -493,6 +495,8 @@ export class Dataset {
      *  is just the key "-". Equality-gated: writing the value already there
      *  wakes nothing. */
     set(path, v) {
+        if (FORMULA_CHECK?.("A dataset write (set)") === true)
+            return;
         v = unwrapValue(v); // never store a tracked view
         // An EMPTY path addresses the whole document (guide ch. 9's draft-lands
         // spelling: `record.set([], app.draft.value)`) — one reactive write
@@ -545,6 +549,8 @@ export class Dataset {
     }
     /** Insert `v` at `index` of the array at `path`. */
     insert(path, index, v) {
+        if (FORMULA_CHECK?.("A dataset write (insert)") === true)
+            return;
         v = unwrapValue(v); // never store a tracked view
         const { arr, chain, segs } = this.$array(path);
         if (DERIVED.has(this)) {
@@ -564,6 +570,8 @@ export class Dataset {
     }
     /** Remove (and return) the element at `index` of the array at `path`. */
     removeAt(path, index) {
+        if (FORMULA_CHECK?.("A dataset write (removeAt)") === true)
+            return undefined;
         const { arr, chain, segs } = this.$array(path);
         if (DERIVED.has(this)) {
             const h = homeOf(this, arr, segs, "removeAt");
@@ -582,6 +590,8 @@ export class Dataset {
      *  replicator's re-pointed cursors are the only item-side wake, and their
      *  equal re-reads die at the equality gate — replicate.ts). */
     move(path, from, to) {
+        if (FORMULA_CHECK?.("A dataset write (move)") === true)
+            return;
         if (from === to)
             return;
         const { arr, chain, segs } = this.$array(path);
@@ -929,6 +939,15 @@ function mergeRows(data, old, next, path, chain) {
     FROM.set(merged, next);
     return merged;
 }
+/** The injected transport — the network's entry seam, like the measurer's
+ *  (measure.ts provideMeasurer). Default = the platform fetch; HEADLESS
+ *  execution installs a REFUSING transport (capabilities.md §3: network is
+ *  "fixtures, or honestly absent") so extraction/verify can never initiate a
+ *  request — the source lands in `failed` with the reason, by construction. */
+/** engine/values.ts: is a write refused now, a program's formula running (true: refused, and said)? */
+// eslint-disable-next-line no-var
+var FORMULA_CHECK;
+export function provideFormulaCheck(f) { FORMULA_CHECK = f; }
 let transport = (url, init) => globalThis.fetch(url, init);
 /** A refusal's body, made readable. JSON is the common shape (RFC 7807 and
  *  every hand-rolled `{ "error": … }`), so it is parsed when it parses —

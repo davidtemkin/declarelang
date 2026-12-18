@@ -17,6 +17,7 @@
 // BLOCKS: each instance's block is taken from the kernel (`addCells`) or from a pool of freed
 // blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
 
+import { provideFormulaCheck } from "../data.js";
 import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites, noteEffect } from "../reactive.js";
 import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY, type Handle } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt, type AttrSpec } from "./describe.js";
@@ -204,6 +205,20 @@ export const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth ==
  *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
  *  the formula runs: in a settle, at its first run, or worked out for a handler's read. */
 export const FORMULA = { depth: 0 };
+/** Something other than an attribute write — a data write, a view made or taken down — asked for
+ *  while a program's formula runs (or one is worked out for a handler's read): refused, and said
+ *  once per kind (true: refused). The compiler refuses what it can see (dep-extract.ts noteEffects);
+ *  this is what it cannot, script among it. */
+const REFUSED_IN_FORMULA = new Set<string>();
+export function formulaRefuses(what: string): boolean {
+  if (FORMULA.depth === 0 && PULL.depth === 0) return false;
+  if (!REFUSED_IN_FORMULA.has(what)) {
+    REFUSED_IN_FORMULA.add(what);
+    console.error(`[Declare] ${what} was asked for while a formula ran. A formula computes a value and changes nothing; it is not done. Do it in a handler.`);
+  }
+  return true;
+}
+provideFormulaCheck(formulaRefuses);
 /** A write while a formula ran. Refused, and said once. */
 const WROTE_IN_PULL = new Set<string>();
 function refuseInPull(h: Handle, name: string): void {
@@ -335,8 +350,22 @@ function sideCell(h: Handle, name: string): number {
   let m = SIDE_CELLS.get(name);
   if (m === undefined) SIDE_CELLS.set(name, (m = new Map()));
   let c = m.get(h);
-  if (c === undefined) { m.set(h, (c = ownCell(kernel().addCell(0, false), h, name))); HAS_SIDE_CELL[h] = true; }
+  if (c === undefined) {
+    m.set(h, (c = ownCell(kernel().addCell(0, false), h, name))); HAS_SIDE_CELL[h] = true;
+    // (its writer, when a rule computes the value: the kernel's pull runs that rule before a reader)
+    const w = SIDE_WRITER?.(h, name) ?? -1;
+    if (w >= 0) kernel().setWriter(c, w);
+  }
   return c;
+}
+/** rules.ts: the rule computing `h`'s `name`, or -1. */
+// eslint-disable-next-line no-var
+var SIDE_WRITER: ((h: Handle, name: string) => number) | undefined;
+export function provideSideWriter(f: (h: Handle, name: string) => number): void { SIDE_WRITER = f; }
+/** A rule now computes `h`'s side value `name`: its cell, if it has one yet, names it as its writer. */
+export function sideWriterIs(h: Handle, name: string, rule: number): void {
+  const c = SIDE_CELLS.get(name)?.get(h);
+  if (c !== undefined) kernel().setWriter(c, rule);
 }
 
 /** `h`'s own value of side value `name`, stored, and its readers woken: its own cell's — and, its

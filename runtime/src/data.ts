@@ -414,6 +414,7 @@ function defineSlots<D extends object>(cls: { prototype: D }, specs: Record<stri
         return spec.tracked !== undefined ? spec.tracked(this, v) : v;
       },
       set(this: D & Slotted, v: unknown) {
+        if (FORMULA_CHECK?.("A record field write") === true) return;
         const own = (this.$slots ??= {});
         const was = name in own ? own[name] : spec.def;
         if (Object.is(was, v)) return;
@@ -547,6 +548,7 @@ export class Dataset {
    *  is just the key "-". Equality-gated: writing the value already there
    *  wakes nothing. */
   set(path: string | readonly (string | number)[], v: unknown): void {
+    if (FORMULA_CHECK?.("A dataset write (set)") === true) return;
     v = unwrapValue(v);                  // never store a tracked view
     // An EMPTY path addresses the whole document (guide ch. 9's draft-lands
     // spelling: `record.set([], app.draft.value)`) — one reactive write
@@ -591,6 +593,7 @@ export class Dataset {
 
   /** Insert `v` at `index` of the array at `path`. */
   insert(path: string | readonly (string | number)[], index: number, v: unknown): void {
+    if (FORMULA_CHECK?.("A dataset write (insert)") === true) return;
     v = unwrapValue(v);                  // never store a tracked view
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
@@ -610,6 +613,7 @@ export class Dataset {
 
   /** Remove (and return) the element at `index` of the array at `path`. */
   removeAt(path: string | readonly (string | number)[], index: number): unknown {
+    if (FORMULA_CHECK?.("A dataset write (removeAt)") === true) return undefined;
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
       const h = homeOf(this, arr, segs, "removeAt");
@@ -629,6 +633,7 @@ export class Dataset {
    *  replicator's re-pointed cursors are the only item-side wake, and their
    *  equal re-reads die at the equality gate — replicate.ts). */
   move(path: string | readonly (string | number)[], from: number, to: number): void {
+    if (FORMULA_CHECK?.("A dataset write (move)") === true) return;
     if (from === to) return;
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
@@ -903,6 +908,10 @@ function mergeRows(data: Dataset, old: unknown[], next: unknown[], path: string[
  *  execution installs a REFUSING transport (capabilities.md §3: network is
  *  "fixtures, or honestly absent") so extraction/verify can never initiate a
  *  request — the source lands in `failed` with the reason, by construction. */
+/** engine/values.ts: is a write refused now, a program's formula running (true: refused, and said)? */
+// eslint-disable-next-line no-var
+var FORMULA_CHECK: ((what: string) => boolean) | undefined;
+export function provideFormulaCheck(f: (what: string) => boolean): void { FORMULA_CHECK = f; }
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
 let transport: Transport = (url, init) => globalThis.fetch(url, init);
 

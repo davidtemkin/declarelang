@@ -842,6 +842,7 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
   }
   walk(sf);
   noteEffects(sf, locals, errors);
+  { const u = bodyUsesOf(sf) & CROSSING; if (u !== 0) reads.add(USES_MARK + u); }
   return { reads, calls, errors };
 }
 
@@ -856,6 +857,8 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
 const ACTIONS: ReadonlyMap<string, string> = new Map([
   ["createView", "builds a view"], ["discard", "takes a view down"],
   ["set", "writes data"], ["$setData", "writes data"], ["load", "loads data"], ["fetch", "loads data"],
+  // (names that mean only this: a generic one — toggle, start, remove — on a plain object is anyone's)
+  ["insert", "writes data"], ["removeAt", "writes data"],
   ["afterDelay", "starts a timer"], ["afterSettle", "schedules a step"],
   ["openURL", "navigates"], ["openWindow", "opens a window"], ["followLink", "navigates"], ["reveal", "scrolls"],
   ["scrollTo", "scrolls"], ["scrollToX", "scrolls"], ["scrollIntoView", "scrolls"],
@@ -874,39 +877,130 @@ const SERVICE_READS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** Called bare, these are not the view's actions: `blur(4)` is the visual filter. */
 const BARE_NOT_ACTIONS = new Set(["blur"]);
 
+/** Methods that change the object they are called on (an array's, a Map's or a Set's, a Date's setters). */
+const MUTATORS = new Set(["sort", "reverse", "splice", "push", "pop", "shift", "unshift", "fill", "copyWithin", "add", "delete", "clear"]);
+/** Calls that hand back something new: a formula may change what they return (its own scratch). */
+const FRESH_METHODS = new Set(["map", "filter", "slice", "concat", "flat", "flatMap", "toSorted", "toReversed", "toSpliced", "with", "split", "match", "matchAll", "keys", "values", "entries"]);
+const FRESH_STATICS = new Set(["Array.from", "Array.of", "Object.keys", "Object.values", "Object.entries", "Object.fromEntries", "JSON.parse", "structuredClone"]);
+
 function noteEffects(sf: ts.Node, locals: Set<string>, errors: DepError[]): void {
-  const say = (what: string, at: number): void => {
-    errors.push(new DepError(`a formula computes its value and changes nothing, and this ${what} — do it in a handler`, at));
+  const say = (what: string, at: number, fix = "do it in a handler"): void => {
+    errors.push(new DepError(`a formula computes its value and changes nothing, and this ${what} — ${fix}`, at));
   };
-  /** The name an assigned target or a call's receiver is rooted at, or null when it is not a plain name (`this`, a call's result). */
-  const rootName = (e: ts.Expression): string | null => {
-    let x: ts.Expression = e;
-    for (;;) {
-      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x) || ts.isParenthesizedExpression(x) || ts.isNonNullExpression(x) || ts.isAsExpression(x)) x = x.expression;
-      else break;
+  const strip = (e: ts.Expression): ts.Expression => {
+    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
+    return e;
+  };
+  // THE FORMULA'S OWN: a local bound to something it made — a literal, `new …`, a copy, what `map` or
+  // `filter` hands back, `reduce`'s accumulator started from one of those. It may change those as it
+  // likes; anything else it reaches (the program's data, a record a callback is handed, a local that
+  // names either) is the program's, and changing it is an effect.
+  const fresh = new Set<string>();
+  const isFresh = (e0: ts.Expression): boolean => {
+    const e = strip(e0);
+    if (ts.isArrayLiteralExpression(e) || ts.isObjectLiteralExpression(e) || ts.isNewExpression(e) || ts.isRegularExpressionLiteral(e)) return true;
+    if (ts.isStringLiteralLike(e) || ts.isNumericLiteral(e) || ts.isTemplateExpression(e)) return true;
+    if (e.kind === ts.SyntaxKind.NullKeyword || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return true;
+    if (ts.isIdentifier(e)) return e.text === "undefined" || fresh.has(e.text);
+    if (ts.isConditionalExpression(e)) return isFresh(e.whenTrue) && isFresh(e.whenFalse);
+    if (ts.isBinaryExpression(e) && (e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || e.operatorToken.kind === ts.SyntaxKind.BarBarToken)) return isFresh(e.left) && isFresh(e.right);
+    // (what a container the formula made holds is what the formula put there)
+    if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return isFresh(e.expression);
+    if (ts.isCallExpression(e)) {
+      const c = strip(e.expression);
+      if (ts.isPropertyAccessExpression(c)) {
+        if (FRESH_METHODS.has(c.name.text)) return true;
+        // (one that hands back its receiver, or reads out of it: as fresh as the receiver)
+        if ((MUTATORS.has(c.name.text) || c.name.text === "get" || c.name.text === "at" || c.name.text === "find" || c.name.text === "findLast") && isFresh(c.expression)) return true;
+        if (ts.isIdentifier(c.expression) && FRESH_STATICS.has(c.expression.text + "." + c.name.text)) return true;
+      }
+      if (ts.isIdentifier(c) && FRESH_STATICS.has(c.text)) return true;
     }
-    return ts.isIdentifier(x) ? x.text : null;
+    return false;
   };
-  const own = (e: ts.Expression): boolean => { const r = rootName(e); return r !== null && locals.has(r); };
-  const target = (e: ts.Expression): string => e.getText().replace(/^this\.\$root\./, "app.").replace(/^this\./, "");
+  const scan = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && (n.initializer === undefined || isFresh(n.initializer))) fresh.add(n.name.text);
+    // (reduce's accumulator is its own when it starts from something it made)
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && (n.expression.name.text === "reduce" || n.expression.name.text === "reduceRight")
+        && n.arguments.length >= 2 && isFresh(n.arguments[1])) {
+      const f = n.arguments[0];
+      if ((ts.isArrowFunction(f) || ts.isFunctionExpression(f)) && f.parameters.length > 0 && ts.isIdentifier(f.parameters[0].name)) fresh.add(f.parameters[0].name.text);
+    }
+    ts.forEachChild(n, scan);
+  };
+  scan(sf);
+  // (…and stays its own only while everything assigned to it is: `let head = null` … `head = { … }`
+  // is; `head = app.rows[0]` is not — to a fixed point, as one local's freshness rests on another's)
+  for (let changed = true; changed;) {
+    changed = false;
+    const check = (n: ts.Node): void => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left) && fresh.has(n.left.text) && !isFresh(n.right)) { fresh.delete(n.left.text); changed = true; }
+      ts.forEachChild(n, check);
+    };
+    check(sf);
+  }
+  /** Is changing what `e` names (a binding, or a property of an object) the formula's own business? */
+  const ownTarget = (e0: ts.Expression): boolean => {
+    const e = strip(e0);
+    // a local binding itself (`i++`, `t = …`)
+    if (ts.isIdentifier(e)) return locals.has(e.text);
+    // a property of an object: the object must be one the formula made
+    if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return isFresh(e.expression);
+    return false;
+  };
+  const target = (e: ts.Expression): string => e.getText().replace(/\(this\.\$root\)|this\.\$root/g, "app").replace(/^this\./, "");
+  /** A callee the analysis cannot follow: a bracket, a `.call` or `.apply`, a comma, a local naming a member. */
+  const hidden = (callee: ts.Expression): string | null => {
+    const c = strip(callee);
+    if (ts.isElementAccessExpression(c)) return `${target(c)}(…)`;
+    if (ts.isBinaryExpression(c) && c.operatorToken.kind === ts.SyntaxKind.CommaToken) return `${c.getText()}(…)`;
+    if (ts.isPropertyAccessExpression(c) && (c.name.text === "call" || c.name.text === "apply") && !isFresh(c.expression)) {
+      const f = strip(c.expression);
+      if (ts.isPropertyAccessExpression(f) || ts.isElementAccessExpression(f) || ts.isIdentifier(f)) return `${target(f)}.${c.name.text}(…)`;
+    }
+    return null;
+  };
+  // locals bound to a member, not to something the formula made (`const add = app.addRow`)
+  const aliases = new Set<string>();
+  const scanAlias = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer !== undefined) {
+      const x = strip(n.initializer);
+      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) aliases.add(n.name.text);
+    }
+    ts.forEachChild(n, scanAlias);
+  };
+  scanAlias(sf);
   const visit = (n: ts.Node): void => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
       // (a destructuring into locals — `[a, b] = [b, a]` — assigns nothing of the program's)
-      if (!ts.isArrayLiteralExpression(n.left) && !ts.isObjectLiteralExpression(n.left) && !own(n.left)) say(`assigns ${target(n.left)}`, n.getStart());
+      if (!ts.isArrayLiteralExpression(n.left) && !ts.isObjectLiteralExpression(n.left) && !ownTarget(n.left)) say(`assigns ${target(n.left)}`, n.getStart());
     } else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
-      if (!own(n.operand)) say(`assigns ${target(n.operand)}`, n.getStart());
+      if (!ownTarget(n.operand)) say(`assigns ${target(n.operand)}`, n.getStart());
     } else if (ts.isDeleteExpression(n)) {
-      if (!own(n.expression)) say(`deletes ${target(n.expression)}`, n.getStart());
+      if (!ownTarget(n.expression)) say(`deletes ${target(n.expression)}`, n.getStart());
+    } else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "Function") {
+      say(`makes a function from text (new Function), which the compiler cannot follow`, n.getStart(), "write the function itself");
     } else if (ts.isCallExpression(n)) {
-      const callee = n.expression;
-      if (ts.isPropertyAccessExpression(callee)) {
+      const callee = strip(n.expression);
+      if (ts.isIdentifier(callee) && (callee.text === "eval" || callee.text === "Function")) say(`calls ${callee.text}(), which runs text the compiler cannot follow`, n.getStart(), "write the code itself");
+      const h = hidden(n.expression);
+      if (h !== null) say(`calls ${h}, which the compiler cannot follow to see what it changes`, n.getStart(), "call the method by name, or do this in a handler");
+      else if (ts.isPropertyAccessExpression(callee)) {
         const m = callee.name.text, recv = callee.expression;
         const reads = ts.isIdentifier(recv) && !locals.has(recv.text) ? SERVICE_READS.get(recv.text) : undefined;
         if (reads !== undefined) { if (!reads.has(m)) say(`calls ${(recv as ts.Identifier).text}.${m}(), which acts`, n.getStart()); }
-        // (a constructor's or a global's — `VisualFilter.blur(3)`, `Math…` — is a value, not an action)
-        else if (ACTIONS.has(m) && !USER_METHOD_NAMES.has(m) && !own(recv) && !(ts.isIdentifier(recv) && (CONSTRUCTORS.has(recv.text) || GLOBALS.has(recv.text)))) say(`calls ${m}(), which ${ACTIONS.get(m)}`, n.getStart());
-      } else if (ts.isIdentifier(callee) && ACTIONS.has(callee.text) && !BARE_NOT_ACTIONS.has(callee.text) && !USER_METHOD_NAMES.has(callee.text) && !locals.has(callee.text)) {
-        say(`calls ${callee.text}(), which ${ACTIONS.get(callee.text)}`, n.getStart());
+        // (Object.assign, defineProperty: they change their first argument)
+        else if (ts.isIdentifier(recv) && recv.text === "Object" && (m === "assign" || m === "defineProperty" || m === "defineProperties" || m === "setPrototypeOf")) {
+          if (n.arguments.length > 0 && !isFresh(n.arguments[0])) say(`calls Object.${m}(), which changes ${target(n.arguments[0])}`, n.getStart());
+        }
+        // (a constructor's or a global's — `VisualFilter.blur(3)`, `Math…` — is a value, not an action;
+        // one on something the formula made is its own)
+        else if (isFresh(recv) || (ts.isIdentifier(recv) && (CONSTRUCTORS.has(recv.text) || GLOBALS.has(recv.text)))) { /* its own, or a value */ }
+        else if (ACTIONS.has(m) && !USER_METHOD_NAMES.has(m)) say(`calls ${m}(), which ${ACTIONS.get(m)}`, n.getStart());
+        else if ((MUTATORS.has(m) || /^set[A-Z]/.test(m)) && !USER_METHOD_NAMES.has(m)) say(`calls ${target(recv)}.${m}(), which changes it in place`, n.getStart(), "work on a copy ([...x], x.slice()), or do this in a handler");
+      } else if (ts.isIdentifier(callee)) {
+        if (aliases.has(callee.text)) say(`calls ${callee.text}(), a method named through a local, which the compiler cannot follow`, n.getStart(), "call the method by name, or do this in a handler");
+        else if (ACTIONS.has(callee.text) && !BARE_NOT_ACTIONS.has(callee.text) && !USER_METHOD_NAMES.has(callee.text) && !locals.has(callee.text)) say(`calls ${callee.text}(), which ${ACTIONS.get(callee.text)}`, n.getStart());
       }
     }
     ts.forEachChild(n, visit);
@@ -1196,6 +1290,12 @@ type Rebased = { ok: true; path: string } | { ok: false; error: DepError };
 /** Move one path out of a summary's frame into the caller's. */
 function rebaseIn(path: string, frame: Frame): Rebased {
   if (path === DYNAMIC) return { ok: true, path };   // the sentinel crosses every frame unchanged
+  if (path.startsWith(USES_MARK)) {
+    // (identity is the receiver's: a method called on the app, or a script, answers alike for every row)
+    let u = Number(path.slice(USES_MARK.length));
+    if (frame.receiver === null || /^this\.\$root(\.|$)/.test(frame.receiver)) u &= ~BODY_USES.IDENTITY;
+    return { ok: true, path: USES_MARK + u };
+  }
   const root = path.split(/[.[]/, 1)[0];
   if (frame.map.has(root)) {
     const arg = frame.map.get(root)!;
@@ -1770,6 +1870,8 @@ export interface ExtractedConstraint {
   offset: number;
   node: CodeValue | null;
   reads: string[];
+  /** What it uses through the methods it calls (BODY_USES IDENTITY / UNREPEATABLE bits). */
+  crossed?: number;
   /** True when the body (transitively) reads cells through a local alias or
    *  an iterator closure — reads that are REAL but not nameable as static
    *  paths. Such a constraint must stay on the runtime-tracking path: wiring
@@ -1844,6 +1946,8 @@ export function extractProgram(program: Program, oracle: TypeOracle | null = nul
     const reads = new Set<string>(r.reads);
     const errors = [...r.errors];
     for (const call of r.calls) { const sub = follow(call, { owner: c.owner, classRoot: c.classRoot }); for (const rd of sub.reads) reads.add(rd); for (const e of sub.errors) errors.push(e); }
+    let crossed = 0;
+    for (const rd of [...reads]) if (rd.startsWith(USES_MARK)) { crossed |= Number(rd.slice(USES_MARK.length)); reads.delete(rd); }
     const canon = new Set<string>();
     for (let rd of reads) { rd = rd.replace(/(\.\$root)+/g, ".$root"); if (!/^(this|parent|classroot)(\.\$root)?$/.test(rd)) canon.add(rd); }
     const dynamic = canon.delete(DYNAMIC);
@@ -1872,7 +1976,7 @@ export function extractProgram(program: Program, oracle: TypeOracle | null = nul
         errors.push({ message: `'${c.attr}' reads itself — a { } cannot depend on the attribute it defines; name the base it derives from instead (e.g. a parent's or the app's '${c.attr}', or a helper such as houseTheme(…))`, offset: 0 });
       }
     }
-    out.push({ tag: c.tag, name: c.name, attr: c.attr, offset: c.offset, node: c.node, reads: [...canon], dynamic: dynamic || undefined, errors: errors.map((e) => ({ message: e.message, offset: e.offset })) });
+    out.push({ tag: c.tag, name: c.name, attr: c.attr, offset: c.offset, node: c.node, reads: [...canon], dynamic: dynamic || undefined, crossed: crossed || undefined, errors: errors.map((e) => ({ message: e.message, offset: e.offset })) });
   }
   refuseDeclLoops(constraints, out);
   return out;
@@ -1935,14 +2039,76 @@ function refuseDeclLoops(
  *  each run — the sound fallback (docs/system-design/constraints.md's "genuinely dynamic
  *  reads"). The returned `errors` name each such constraint for a caller that
  *  wants to surface or (in the design's end state) reject them. */
+// ── WHAT A BODY USES (runtime/src/deps.ts BODY_USES): facts about a `{ }` the runtime would otherwise
+// read off its compiled text — which a bundler renames — decided here from its syntax:
+//   IDENTITY      `this`, `parent` or `classroot` used as a value, not only read through: the body's
+//                 answer differs by view, so a list's rows may not share it (engine/plans.ts)
+//   UNREPEATABLE  it calls for a random number or the clock: each run is its own answer
+//   KEEPS_THIS    `this` handed on, or closed over by a function inside it: it needs its view's own
+//                 object, never a stand-in lent while it runs (engine/objects.ts runBody)
+//   KEEPS_ROOT    `classroot` handed on
+//   PARENT, ROOT  it names `parent` / `classroot` at all
+export const BODY_USES = { IDENTITY: 1, UNREPEATABLE: 2, KEEPS_THIS: 4, KEEPS_ROOT: 8, PARENT: 16, ROOT: 32 } as const;
+export function bodyUses(src: string, expression = true): number | null {
+  const sf = parseBody(src, expression);
+  return sf === null ? null : bodyUsesOf(sf);
+}
+/** What a parsed body uses (BODY_USES bits). */
+function bodyUsesOf(sf: ts.Node): number {
+  let bits = 0, closure = false, thisSeen = false;
+  const readThrough = (n: ts.Node): boolean => {
+    let x: ts.Node = n;
+    while (x.parent !== undefined && (ts.isParenthesizedExpression(x.parent) || ts.isAsExpression(x.parent) || ts.isNonNullExpression(x.parent) || ts.isTypeAssertionExpression(x.parent))) x = x.parent;
+    const p = x.parent;
+    return p !== undefined && (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === x;
+  };
+  const visit = (n: ts.Node): void => {
+    if (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n)) closure = true;
+    if (n.kind === ts.SyntaxKind.ThisKeyword) {
+      thisSeen = true;
+      if (!readThrough(n)) bits |= BODY_USES.IDENTITY | BODY_USES.KEEPS_THIS;
+    } else if (ts.isIdentifier(n) && (n.text === "parent" || n.text === "classroot") && !isNamePosition(n)) {
+      bits |= n.text === "parent" ? BODY_USES.PARENT : BODY_USES.ROOT;
+      if (!readThrough(n)) bits |= BODY_USES.IDENTITY | (n.text === "classroot" ? BODY_USES.KEEPS_ROOT : 0);
+    } else if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+      const c = n.expression;
+      const name = ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) ? c.expression.text + "." + c.name.text : ts.isIdentifier(c) ? c.text : "";
+      if (ts.isCallExpression(n) && /^(Math\.random|Date\.now|performance\.now|crypto\.randomUUID|crypto\.getRandomValues)$/.test(name)) bits |= BODY_USES.UNREPEATABLE;
+      if (ts.isNewExpression(n) && name === "Date" && (n.arguments === undefined || n.arguments.length === 0)) bits |= BODY_USES.UNREPEATABLE;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  if (closure && thisSeen) bits |= BODY_USES.KEEPS_THIS;
+  return bits;
+}
+/** THE FACTS THAT CROSS A CALL: a formula that calls a method whose answer is its view's own (it uses
+ *  its view as a value) or a fresh draw each time (a random number, the clock) is so too. They ride
+ *  the read-paths a body's callees hand back to it, as one marker (rebaseIn passes it on; a receiver
+ *  that is not its row's — the app, a script — takes IDENTITY off), and come off them at the end. */
+const USES_MARK = "\u0000uses:";
+const CROSSING = BODY_USES.IDENTITY | BODY_USES.UNREPEATABLE;
+
 export function annotateProgram(program: Program, oracle: TypeOracle | null = null): { errors: { message: string; offset: number; where: string }[] } {
   const out = extractProgram(program, oracle);
   const errors: { message: string; offset: number; where: string }[] = [];
+  (program as { bodyFacts?: boolean }).bodyFacts = true;
+  // (each method's own facts too — what the runtime lends a method's body while it runs reads them)
+  const methodFacts = (el: Element): void => {
+    for (const m of el.methods ?? []) { const u = bodyUses(m.body, false); if (u !== null && u !== 0) (m as { uses?: number }).uses = u; }
+    for (const ch of el.children ?? []) methodFacts(ch);
+  };
+  methodFacts(program.root);
+  for (const c of program.classes) methodFacts(c.body);
   for (const c of out) {
     // A DYNAMIC constraint (alias/closure-carried reads) attaches EMPTY deps —
     // the same sound fallback a residue gets: unwired, so the runtime
     // re-discovers every read each run and none goes stale.
     if (c.node) (c.node as { deps?: readonly string[] }).deps = c.errors.length || c.dynamic ? [] : c.reads;
+    // (what it uses, decided from its syntax: runtime/src/deps.ts)
+    // (only where it uses something: the program says once that its bodies carry these, and a body
+    // with none carries nothing — runtime lower.ts reads its absence as none)
+    if (c.node) { const u = (bodyUses((c.node as { src: string }).src) ?? 0) | (c.crossed ?? 0); if (u !== 0) (c.node as { uses?: number }).uses = u; }
     // Position the residue at the CONSTRAINT (`c.offset` is program-global — the
     // `{`), not the body-local sub-expression offset `e.offset` carries.
     for (const e of c.errors) errors.push({ message: e.message, offset: c.offset, where: `${c.name ?? c.tag}.${c.attr}` });

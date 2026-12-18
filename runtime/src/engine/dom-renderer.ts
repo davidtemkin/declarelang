@@ -10,6 +10,7 @@
 // element (dom-backend.ts), which holds that feature's state; everything else about the view stays
 // as this renderer writes it.
 
+import { SLOW } from "./slow.js";
 import type { Renderer, Handle } from "./renderer.js";
 import type { Bitmap, EditableSpec, InputSink, InputWants, RichNode, MaskSpec } from "../backend.js";
 import { allowedRef } from "../backend.js";
@@ -564,6 +565,8 @@ function makeDomRenderer(): DomRenderer {
     },
     has: (h: Handle): boolean => get(h) !== undefined,
     keepRecipe(h: Handle, key: object): boolean {
+      // (the shortcut off: every view makes its own elements — engine/slow.ts)
+      if (SLOW.has("recipe")) return false;
       if (RECIPES.has(key)) return true;
       const e = el[h];
       if (e === undefined || h < 0 || OBJ[h] !== undefined) return false;

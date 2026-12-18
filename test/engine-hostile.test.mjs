@@ -189,4 +189,85 @@ App [ width = 300, height = 300,
   assert.deepEqual(app.pile.children.map((r) => [r.rise, r.y]), [[3, 30], [3, 30], [2, 20], [1, 10], [0, 0]]);
 });
 
+await test("in a list's rows, a formula that draws a random number is each row's own", async () => {
+  const app = await boot(`
+App [ width = 300, height = 300,
+    d: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 } ] } },
+    col: View [ datapath = { app.d.value }, layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], width = 100, height = 20, tint: number = { Math.floor(Math.random() * 1000000) } ] ] ]`);
+  settle();
+  assert.ok(new Set(app.col.children.map((r) => r.tint)).size > 1, "each row drew its own");
+});
+
+await test("in a list's rows, a formula reading a child by name answers each row: a child `exists` builds in some rows only", async () => {
+  const app = await boot(`
+App [ width = 400, height = 400,
+    d: Dataset { { "rows": [ { "id": 1, "v": 1 }, { "id": 2, "v": 5 }, { "id": 3, "v": 1 } ] } },
+    col: View [ datapath = { app.d.value }, layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], width = 100, height = 20,
+            has: boolean = { this.c != null },
+            c: View [ exists = { :v > 2 }, width = 5, height = 5 ] ] ] ]`);
+  settle();
+  assert.deepEqual(app.col.children.map((r) => r.has), [false, true, false]);
+  app.d.set(["rows", 0, "v"], 9); settle();
+  assert.deepEqual(app.col.children.map((r) => r.has), [true, true, false]);
+});
+
+await test("in a list's rows, every row refuses a write to an attribute its formula owns, not only the row that runs it", async () => {
+  const app = await boot(`
+App [ width = 300, height = 300, g: number = 1,
+    d: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
+    col: View [ datapath = { app.d.value }, layout: SimpleLayout [ axis = y ],
+        Text [ datapath = :rows[], text = { "g=" + app.g } ] ] ]`);
+  settle();
+  for (const r of app.col.children) assert.throws(() => { r.text = "mine"; }, /bound by a constraint/);
+});
+
+await test("a formula reading inputs several steps apart from one change, or a derived dataset beside its source, never sees them out of step", async () => {
+  const seen = [];
+  globalThis.__hostileSee = (x, y) => { seen.push([x, y]); return x + y; };
+  const app = await boot(`
+script { function see(x: number, y: number): number { return (globalThis as any).__hostileSee(x, y) } }
+App [ width = 100, height = 100, a: number = 1,
+    n0: number = { app.a + 0 }, n2: number = { app.a * 3 }, n4: number = { app.n2 + 0 }, n6: number = { app.n4 * 2 },
+    n7: number = { see(app.n0, app.n6) },
+    ds: Dataset [ contents = { ({ v: app.a * 2 }) } ],
+    m: number = { see(app.n0, app.ds.value.v * 3) } ]`);
+  settle();
+  for (const v of [3, 4, 7]) { seen.length = 0; app.a = v; settle(); for (const [x, y] of seen) assert.equal(y, x * 6, `a=${v}: a formula ran on ${x} and ${y}, which never held together`); }
+});
+
+await test("the compiler refuses a formula that changes data in place or calls what it cannot follow, and allows the formula's own scratch", async () => {
+  const said = async (body, extra = "") => (await compileProgram(`App [ src: number = 1, d: Dataset { { "rows": [ { "v": 3 }, { "v": 1 } ] } }, ${extra}
+      got: number = { ${body} }, Text [ text = { "" + got } ] ]`, { originDir: new URL("../library", import.meta.url).pathname })).errors.map((e) => e.message).filter((m) => /changes nothing/.test(m));
+  for (const [body, extra, what] of [
+    ["app.d.value.rows.sort((a: any, b: any) => a.v - b.v)[0].v", "", /changes it in place/],
+    ["app.d.value.rows.reverse()[0].v", "", /changes it in place/],
+    ["(() => { app.d.value.rows.forEach((r: any) => { r.v = 0 }); return 0 })()", "", /assigns r\.v/],
+    ["(() => { const rows = app.d.value.rows; rows.push({ v: 9 }); return 0 })()", "", /changes it in place/],
+    ["(() => { const f = app.bump; return f(app.src) })()", "bump(v: number) -> number { app.src = v; return v },", /cannot follow/],
+    ["app[\"bump\"](app.src)", "bump(v: number) -> number { app.src = v; return v },", /cannot follow/],
+  ]) assert.ok((await said(body, extra)).some((m) => what.test(m)), `${body}: refused (${what})`);
+  for (const body of [
+    "[...app.d.value.rows].sort((a: any, b: any) => a.v - b.v)[0].v",
+    "app.d.value.rows.map((r: any) => r.v).sort()[0]",
+    "(() => { const days = new Array(3).fill(0); days[1] = app.src; return days[1] })()",
+    "(() => { const m = new Map<string, number[]>(); const e = m.get(\"k\") ?? [0]; e[0] = app.src; m.set(\"k\", e); return e[0] })()",
+    "[1, 2].reduce((acc: any, x: number) => { acc.t += x; return acc }, { t: app.src }).t",
+    "(() => { let head: any = null; head = { n: 0 }; head.n = app.src; return head.n })()",
+  ]) assert.deepEqual(await said(body), [], `${body}: its own scratch`);
+});
+
+await test("in a list's rows, a formula whose method draws a random number is each row's own (the compiler follows the call)", async () => {
+  const app = await boot(`
+App [ width = 300, height = 300,
+    d: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 } ] } },
+    col: View [ datapath = { app.d.value }, layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], width = 100, height = 20,
+            draw1() -> number { return Math.floor(Math.random() * 1000000) },
+            tint: number = { this.draw1() } ] ] ]`);
+  settle();
+  assert.ok(new Set(app.col.children.map((r) => r.tint)).size > 1, "each row drew its own");
+});
+
 summarize("engine-hostile");

@@ -28,6 +28,13 @@ export interface FreeIdent {
    *  or of `++`/`--`. A body may read a script block's `let` (it sees a copy);
    *  writing one is the silent-loss case the compile layer refuses. */
   assigned: boolean;
+  /** The occurrence sits inside a function that binds its own `this` (a `function`, a getter or
+   *  setter, a method, a class) — where the body's `this`-based sugar (`app`) would name the wrong
+   *  object. An arrow function keeps the body's `this`. */
+  ownThis: boolean;
+  /** The occurrence is the root of something written THROUGH it: `x.a = …`, `x[i]++`, `delete x.a`,
+   *  or a method that changes it in place (`x.push(…)`, `x.sort()`) — the object it names changes. */
+  writesThrough: boolean;
 }
 
 /** Is this identifier the direct target of an assignment or an update? */
@@ -129,6 +136,22 @@ export function freeIdentifiers(
     return "ref";
   };
 
+  const IN_PLACE = new Set(["sort", "reverse", "splice", "push", "pop", "shift", "unshift", "fill", "copyWithin", "set", "add", "delete", "clear"]);
+  const writesThrough = (id: ts.Identifier): boolean => {
+    let x: ts.Node = id;
+    let through = false;
+    while ((ts.isPropertyAccessExpression(x.parent) || ts.isElementAccessExpression(x.parent)) && x.parent.expression === x) { x = x.parent; through = true; }
+    const p = x.parent;
+    if (through) {
+      if (ts.isBinaryExpression(p) && p.left === x && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return true;
+      if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) return true;
+      if (ts.isDeleteExpression(p)) return true;
+    }
+    // a method that changes its receiver, called on it (`x.push(…)`, `x.a.sort()`)
+    if (ts.isCallExpression(p) && p.expression === x && (ts.isPropertyAccessExpression(x)) && IN_PLACE.has(x.name.text)) return true;
+    return false;
+  };
+
   const isFunctionScope = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
     ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) ||
     ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node) ||
@@ -145,6 +168,8 @@ export function freeIdentifiers(
           shorthand: kind === "shorthand",
           callee: ts.isCallExpression(node.parent) && node.parent.expression === node,
           assigned: isAssigned(node),
+          writesThrough: writesThrough(node),
+          ownThis: (() => { for (let p: ts.Node | undefined = node.parent; p !== undefined; p = p.parent) { if (ts.isArrowFunction(p)) continue; if (ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isMethodDeclaration(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isConstructorDeclaration(p) || ts.isClassDeclaration(p) || ts.isClassExpression(p)) return true; } return false; })(),
         });
       }
       return;

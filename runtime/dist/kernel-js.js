@@ -725,22 +725,72 @@ export function instantiateKernelJS(host, caps = {}) {
     /** Run the queued owners of this rule's inputs first — see the header. */
     // (one visit per pull, as kernel.c's pull_gen: queued rules reading one another are not walked
     // again down every path to them)
-    const pull = (rule, depth, seen = new Set([rule])) => {
+    // (`deep`: a settle's pull, through writers not yet queued too — kernel.c pull_deep; a first run's
+    // pulls only the queued ones)
+    let pullRuns = 0;
+    /** A cell's writer: its owner, else the rule named its writer (kernel.c pull_owner). */
+    const writerOfCell = (cell) => { const ow = ownerGet(cell); return ow >= 0 ? ow : writerOf[cell] - 1; };
+    /** Does `o` read something stale on the pull's path (queued, its inputs being pulled now)? It waits
+     *  its turn: run now, it would take that rule's old value (kernel.c reads_stale_path). */
+    // (a fan-in cap and a budget, as kernel.c: a rule reading more than VERY_WIDE cells is neither run
+    // early nor scanned, one reading more than WIDE is not walked through, and a pull walks at most
+    // BUDGET writers not yet queued)
+    const PULL_WIDE = 64, PULL_VERY_WIDE = 256, PULL_BUDGET = 256;
+    let pullWalked = 0;
+    const fanInOver = (r, limit) => known(r) && !rFreed.has(r) && readsOf(r).length > limit;
+    const readsStalePath = (o, path) => {
+        if (fanInOver(o, PULL_VERY_WIDE))
+            return true;
+        for (const cell of readsOf(o)) {
+            const w = writerOfCell(cell);
+            if (w >= 0 && w !== o && known(w) && path.has(w) && (rState[w] & ST_QUEUED) !== 0)
+                return true;
+        }
+        return false;
+    };
+    // (`deep`: a settle's pull, through writers not yet queued too — one may be about to be, its own
+    // input's writer queued further back; `path`: the rules whose inputs it is working through now)
+    const pull = (rule, depth, seen = new Set([rule]), deep = false, path = new Set([rule])) => {
         if (depth > 64)
             return OK;
         if (!known(rule))
             return OK;
         for (const cell of readsOf(rule)) {
-            const ow = ownerGet(cell), o = ow >= 0 ? ow : writerOf[cell] - 1;
-            if (o >= 0 && o !== rule && !seen.has(o) && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
-                seen.add(o);
-                const e = pull(o, depth + 1, seen);
-                if (e !== OK)
-                    return e;
-                const e2 = runQueued(o);
-                if (e2 !== OK)
-                    return e2;
+            const o = writerOfCell(cell);
+            // (a writer named for a cell whose rule has gone — freed, its id not reused — is no writer)
+            if (o < 0 || o === rule || !known(o) || rFreed.has(o) || (rState[o] & (ST_DEAD | ST_SUSPENDED)) !== 0)
+                continue;
+            if (seen.has(o)) {
+                // (visited and finished with, stale again since: it runs now — kernel.c pull_owner)
+                if (deep && !path.has(o) && (rState[o] & ST_QUEUED) !== 0 && !readsStalePath(o, path)) {
+                    pullRuns++;
+                    const e = runQueued(o);
+                    if (e !== OK)
+                        return e;
+                }
+                continue;
             }
+            if (!deep && (rState[o] & ST_QUEUED) === 0)
+                continue;
+            if ((rState[o] & ST_QUEUED) === 0) {
+                if (pullWalked >= PULL_BUDGET || fanInOver(o, PULL_WIDE))
+                    continue;
+                pullWalked++;
+            }
+            seen.add(o);
+            path.add(o);
+            const e = pull(o, depth + 1, seen, deep, path);
+            path.delete(o);
+            if (e !== OK)
+                return e;
+            if ((rState[o] & ST_QUEUED) === 0)
+                continue;
+            if (deep && readsStalePath(o, path))
+                continue;
+            pullRuns++;
+            const e2 = runQueued(o);
+            if (e2 !== OK)
+                return e2;
         }
         return OK;
     };
@@ -784,7 +834,15 @@ export function instantiateKernelJS(host, caps = {}) {
                 runs++;
                 // PULL: the inputs it reads that are still queued run first (kernel.c kernel_settle)
                 if (known(rule) && (rState[rule] & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) === ST_QUEUED) {
-                    err = pull(rule, 0);
+                    // (again until a pull runs nothing — kernel.c: a writer passed while current, made stale later)
+                    const deepPull = !fanInOver(rule, PULL_VERY_WIDE);
+                    pullWalked = 0;
+                    for (let round = 0; round < 16; round++) {
+                        const ran = pullRuns;
+                        err = pull(rule, 0, new Set([rule]), deepPull);
+                        if (err !== OK || pullRuns === ran)
+                            break;
+                    }
                     if (err !== OK) {
                         bad = rule;
                         break outer;
@@ -1274,6 +1332,8 @@ export function instantiateKernelJS(host, caps = {}) {
             rFlags[rule] = on ? rFlags[rule] | F_PERCENT : rFlags[rule] & ~F_PERCENT; },
         owner: (cell) => (cell < ncells ? ownerGet(cell) : -1),
         writer: (cell) => (cell < ncells ? writerOf[cell] - 1 : -1),
+        setWriter: (cell, rule) => { if (cell < ncells)
+            writerOf[cell] = rule + 1; },
         run: (rule) => {
             if (!known(rule))
                 return ERR_BAD;
@@ -1341,6 +1401,7 @@ export function instantiateKernelJS(host, caps = {}) {
             for (let id = base; id < base + n; id++) {
                 kindOf[id] = F64;
                 ownerOf[id] = 0;
+                writerOf[id] = 0;
                 setFlag[id] = 0;
                 dirtyFlag[id] = 0;
                 kdirtyFlag[id] = 0;
@@ -1357,8 +1418,10 @@ export function instantiateKernelJS(host, caps = {}) {
                 return;
             for (let cell = base; cell < base + n; cell++) {
                 detachCell(cell);
+                // (its writer too: a block given to a new view is not written by its last life's rules — kernel.c)
                 markOf[cell] = 0;
                 ownerOf[cell] = 0;
+                writerOf[cell] = 0;
                 setFlag[cell] = 0;
                 table[cell] = 0;
                 nullOf[cell] = 0;

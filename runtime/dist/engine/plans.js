@@ -32,7 +32,8 @@
 //   HOME_OF[h]    `h`'s slot in its list's row trie (unique per path from row root, shared across rows)
 //   PLANS         list → row template → trie of slots ({ instances, plans, children })
 //   a plan's `own`  the instances that do not follow it (they run the rule themselves)
-import { kernel, table, nulls, touchCell, afterSettle } from "../reactive.js";
+import { SLOW } from "./slow.js";
+import { kernel, table, nulls, touchCell, afterSettle, setSettledHook, untracked } from "../reactive.js";
 import { tmplOf, kids, side, parentOf, cellHandle, cellAttr, onForget, alive, going } from "./store.js";
 import { constCellOf, attrOfCell, sharedExtOf } from "./values.js";
 import { putLater, ruleComputing } from "./rules.js";
@@ -183,9 +184,9 @@ function variesByRow(cell, row) {
     const k = constCellOf(cell) ?? sharedExtOf(cell);
     if (k === undefined)
         return false;
-    return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell));
+    return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell, true));
 }
-function handleVaries(h, attr, cell) {
+function handleVaries(h, attr, cell, viaTemplate = false) {
     if (attr === undefined || SCRIPT_WROTE[h]?.has(attr) === true || WROTE[h]?.has(attr) === true)
         return true;
     const t = tmplOf[h];
@@ -204,6 +205,10 @@ function handleVaries(h, attr, cell) {
     // until a write gives it its own: every write to a named cell goes through values.ts, which takes the
     // row off any plan that read it (rowWrote). A module's own cell for a view is unnamed, so it never
     // reaches here: `attr === undefined` above counts it per-row. test/unit.test.mjs holds that line.)
+    // (strict: a cell of the row's own that no shared rule computes is the row's, whatever it holds —
+    // only a template's one cell, the same cell in every row, is read alike)
+    if (STRICT && !viaTemplate)
+        return true;
     const sd = side[h];
     return ownerOfBlockCell(cell) < 0 && sd !== null && sd !== undefined && attr in sd;
 }
@@ -365,7 +370,7 @@ export function planFor(h, key) {
 }
 /** `h` leads the plan for `key` with its rule (pending until another instance asks). */
 export function lead(h, key, rule, attr, bindOwn) {
-    if (OWN_ROW[ROW_OF[h]] === true)
+    if (((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && SHARE_MODE === "off") || OWN_ROW[ROW_OF[h]] === true)
         return;
     const home = HOME_OF[h];
     if (home === undefined)
@@ -395,9 +400,17 @@ export function follow(h, p) {
         p.bindOwn(h);
         return;
     }
-    if (alive(p.leader))
+    // (a leader whose rule has not run yet — its view waits to be shown, its formulas with it — runs it
+    // now: a follower takes the leader's value, and there is none until it has run)
+    if (alive(p.leader)) {
+        RUN_DUE?.(p.rule);
         copy(p, h);
+    }
 }
+/** rules.ts: rule `id` run now if its first run is still to come. */
+// eslint-disable-next-line no-var
+var RUN_DUE;
+export function provideRunDue(f) { RUN_DUE = f; }
 const follows = (p, f) => f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] !== true;
 /** The leader's value of the plan's attribute, into `f`. */
 function copy(p, f) {
@@ -427,6 +440,9 @@ export function landedRule(id, n) {
     // are shown with it; once they are shown it waits for the check, at the settle's close and before any change is reported: a
     // run that now reads something of the leader's own row faults the plan instead, and a follower
     // never shows the leader's value for a moment)
+    // (only a follower on the page waits: one not shown — a row being built, which has no value yet
+    // and whose own formulas may read this one as they run — takes it now. Should the check fault the
+    // plan, each binds its own rule and works its own value out)
     let shownFollower = false;
     for (const f of p.home.instances)
         if (f !== p.leader && RD !== null && RD.has(f)) {
@@ -437,13 +453,16 @@ export function landedRule(id, n) {
         copyToFollowers(p, n, isNull);
         return;
     }
+    copyToFollowers(p, n, isNull, (f) => RD === null || !RD.has(f));
     PENDING.set(p, { n, isNull });
 }
 /** The value each shared plan's leader last landed, waiting for its check. */
 const PENDING = new Map();
-function copyToFollowers(p, n, isNull) {
+function copyToFollowers(p, n, isNull, only) {
     const block = attrCell(p.leader, p.attr) >= 0;
     for (const f of p.home.instances) {
+        if (only !== undefined && !only(f))
+            continue;
         // (an instance in a row gone its own way that holds no rule of its own yet — made while the row
         // was going, before its walk could reach it: a State's child whose onInit wrote — binds it now)
         if (f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] === true) {
@@ -471,6 +490,17 @@ function copyToFollowers(p, n, isNull) {
 /** Whether the running body answered null (the kernel's body-null byte). */
 const kernelBodyNull = () => kernel().bodyNull?.[0] === 1;
 export function planOfRule(id) { return PLAN_OF_RULE[id]; }
+/** The rules `h` takes its values from: the shared plans it follows, each led by another row. */
+export function followedRules(h) {
+    const home = HOME_OF[h];
+    if (home === undefined)
+        return [];
+    const out = [];
+    for (const p of home.plans.values())
+        if (p.state === "shared" && follows(p, h))
+            out.push(p.rule);
+    return out;
+}
 // ── faults ───────────────────────────────────────────────────────────────────────────────────
 const CHECK = new Set();
 let checkArmed = false;
@@ -687,5 +717,86 @@ function handOnPlan(p) {
     // (an instance built meanwhile may lead a new plan under the same key: that one stays)
     if (p.home.plans.get(p.key) === p)
         p.home.plans.delete(p.key);
+}
+// ── checking what rows share (a test's switch) ──────────────────────────────────────────────
+// DECLARE_SHARE (Node) or `globalThis.__declareShare` (a page, set before the runtime loads):
+//   "on" (the default) — rows share a rule while what it reads is the same in each;
+//   "off" — no plan: every row binds its own rules (what sharing saves is measured against this);
+//   "audit" — shared, and at the close of every settle each shared rule is worked out again for every
+//     row that follows it and compared with what that row was given. A difference is a row showing
+//     another row's answer: said, and kept in `globalThis.__declareShareAudit`.
+// (a switch for developing the runtime: in a plain `tsc` build — the tests' — and a `--marks` build;
+// every shipping bundle defines the flag false, and it, the audit and its strings leave: build-flags.d.ts)
+const SHARE_MODE = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__)
+    ? globalThis.__declareShare
+        ?? (typeof process !== "undefined" ? process.env?.DECLARE_SHARE : undefined) ?? (SLOW.has("share") ? "off" : "on")
+    : "on";
+const STRICT = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && (SHARE_MODE === "strict" || SHARE_MODE === "strict-audit");
+/** rules.ts: rule `rule`'s answer for `h` (its plan's key), worked out now, read untracked. */
+// eslint-disable-next-line no-var
+var ANSWER_FOR;
+// eslint-disable-next-line no-var
+var LABEL_OF;
+export function provideShareAudit(answer, label) {
+    ANSWER_FOR = answer;
+    LABEL_OF = label;
+}
+const sameAnswer = (a, b) => {
+    if (Object.is(a, b))
+        return true;
+    if (typeof a === "number" && typeof b === "number")
+        return Math.abs(a - b) < 1e-9;
+    if (typeof a === "boolean" || typeof b === "boolean")
+        return Number(a) === Number(b);
+    if ((a === null || a === undefined) && (b === null || b === undefined))
+        return true;
+    try {
+        return JSON.stringify(a) === JSON.stringify(b);
+    }
+    catch {
+        return false;
+    }
+};
+function auditShared() {
+    const found = (globalThis.__declareShareAudit ??= []);
+    const seen = new Set();
+    for (const p of PLAN_OF_RULE) {
+        if (p === undefined || seen.has(p) || p.state !== "shared" || p.orphan === true || !alive(p.leader))
+            continue;
+        seen.add(p);
+        for (const f of p.home.instances) {
+            if (!follows(p, f) || going(f))
+                continue;
+            let want;
+            try {
+                want = untracked(() => ANSWER_FOR(p.rule, p.key, f));
+            }
+            catch {
+                continue;
+            }
+            const has = valueOf(f, p.attr);
+            if (sameAnswer(want, has))
+                continue;
+            const msg = `${LABEL_OF?.(f) ?? f}.${p.attr} shows ${JSON.stringify(has)} from its list's shared rule; its own rule answers ${JSON.stringify(want)} (leader ${LABEL_OF?.(p.leader) ?? p.leader})`;
+            if (!found.includes(msg)) {
+                found.push(msg);
+                console.error(`[Declare] row sharing: ${msg}`);
+            }
+        }
+    }
+}
+if ((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && (SHARE_MODE === "audit" || SHARE_MODE === "strict-audit")) {
+    setSettledHook(() => { if (ANSWER_FOR !== undefined)
+        auditShared(); });
+    // (a test run's findings, gathered across its processes: DECLARE_SHARE_OUT names a file to add them to)
+    const out = typeof process !== "undefined" ? process.env?.DECLARE_SHARE_OUT : undefined;
+    if (out !== undefined && typeof process.on === "function") {
+        process.on("exit", () => {
+            const found = globalThis.__declareShareAudit ?? [];
+            const fs = process.getBuiltinModule?.("node:fs");
+            if (found.length > 0 && fs !== undefined)
+                fs.appendFileSync(out, found.map((m) => m + "\t" + (process.argv[1] ?? "")).join("\n") + "\n");
+        });
+    }
 }
 //# sourceMappingURL=plans.js.map

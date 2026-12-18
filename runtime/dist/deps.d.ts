@@ -6,6 +6,7 @@ type WithDeps = {
     src: string;
     deps?: readonly string[];
     expr?: string;
+    uses?: number;
 };
 /** Every `{ }` code value in a program, in a FIXED order: the root subtree then
  *  each class body; within an element, attributes, then computed decl defaults,

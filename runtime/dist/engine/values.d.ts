@@ -46,6 +46,7 @@ export declare const readAfterWrites: () => boolean;
 export declare const FORMULA: {
     depth: number;
 };
+export declare function formulaRefuses(what: string): boolean;
 /** `h`'s value of `name`, without subscribing. */
 /** A reader for `name` on `t`'s instances when the table holds it — a slot of its block, or of a
  *  view's extension — made once per template: `read(h, name)` with the slot already found (an
@@ -64,6 +65,9 @@ export declare function num(h: Handle, name: string, dflt?: number): number;
 export declare const RECORD_SLOTS: Set<string>;
 /** `h`'s value of `name`, subscribing the running rule to it. */
 export declare function read(h: Handle, name: string): unknown;
+export declare function provideSideWriter(f: (h: Handle, name: string) => number): void;
+/** A rule now computes `h`'s side value `name`: its cell, if it has one yet, names it as its writer. */
+export declare function sideWriterIs(h: Handle, name: string, rule: number): void;
 export declare function provideGeometryMark(f: (v: null) => void): void;
 declare let WRITE_NOTER: ((h: Handle, name: string, from: unknown, to: unknown) => void) | null;
 export declare function setWriteNoter(f: typeof WRITE_NOTER): void;

@@ -23,6 +23,7 @@
 //   links (the compiler's navigation relation), `exists` and State (lowered by the parser to a
 //   State), class-typed slots other than `layout`.
 
+import { SLOW } from "./slow.js";
 import type { Program, Element, Attr, AttrDecl, ClassDecl } from "../parser.js";
 import { DeclareError } from "../errors.js";
 import { compileBody, compileExpr, bodyLabel, currentScriptScope, withScriptScope } from "../expr.js";
@@ -197,7 +198,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
       {
         const c = compileBody(params, m.body, bodyLabel(el.tag, m.name, m.pos));
         if ("error" in c) throw new DeclareError(`${el.tag}.${m.name}: ${c.error}`, m.pos);
-        fn = c.fn as unknown as Body;
+        fn = withUses(c.fn as unknown as Body, (m as { uses?: number }).uses);
       }
       const spec: MethodSpec = { fn, outer: s.outer, name: m.name, base };
       (/^on[A-Z]/.test(m.name) ? t.handlers : t.methods).set(m.name, spec);
@@ -229,7 +230,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   for (const s of sources) {
     for (const d of s.el.decls) {
       if (d.def?.kind !== "code" || attrs.has(d.name)) continue;
-      t.rules.push({ kind: "default", attr: d.name, fn: expr(d.def.src, el.tag, d.name, d.def.pos), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...(d.def.readsContents === true ? { readsContents: true as const } : {}) });
+      t.rules.push({ kind: "default", attr: d.name, fn: withUses(expr(d.def.src, el.tag, d.name, d.def.pos), (d.def as { uses?: number }).uses), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...(d.def.readsContents === true ? { readsContents: true as const } : {}) });
     }
   }
 
@@ -288,6 +289,19 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   return t;
 }
 
+/** What the compiler found a body uses (runtime/src/deps.ts, compiler dep-extract.ts bodyUses), on the
+ *  body itself: engine/objects.ts reads it before the body's text. (A body is one function per text, and
+ *  one text uses what it uses.) */
+function withUses<F>(fn: F, uses: number | undefined): F {
+  // (a program whose bodies carry what they use gives a body that uses nothing no entry: none)
+  const u = uses ?? (BODY_FACTS ? 0 : undefined);
+  if (u !== undefined && fn !== null && typeof fn === "function") (fn as unknown as { $uses?: number }).$uses = u;
+  return fn;
+}
+/** Does the program being built carry its bodies' facts (compiler dep-extract.ts)? boot.ts says. */
+let BODY_FACTS = false;
+export function programCarriesFacts(on: boolean): void { BODY_FACTS = on; }
+
 /** A child or member as its parent's template holds it. Its own template is lowered the first time
  *  anything reads `t`: a screen or an overlay not built at load is not lowered at load either. */
 class Child implements ChildSpec {
@@ -301,6 +315,8 @@ class Child implements ChildSpec {
     this.#t = t;
     this.#make = make ?? null;
     this.family = t !== null ? t.cls.family : family!;
+    // (the shortcut off: lowered now, as its parent is — engine/slow.ts)
+    if (t === null && SLOW.has("lazy")) { this.#t = this.#make!(); this.#make = null; }
   }
   get t(): Template {
     let t = this.#t;
@@ -547,7 +563,7 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   }
   const yielding = !site && CLASS_DEFAULT_GEOMETRY.has(name);
   if (v.kind === "code") {
-    const fn = expr(v.src, t.tag, name, v.pos);
+    const fn = withUses(expr(v.src, t.tag, name, v.pos), (v as { uses?: number }).uses);
     if (route === "cursor") t.datapath = { fn, outer };
     // (a size taken from the parent's: left out of the parent's content — in only some branches,
     // `byBranch`, while its last run took it, as main's bind.ts marks it)

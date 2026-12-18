@@ -47,8 +47,14 @@ export function provide(h, name, v) {
         DYNAMIC.set(name, (m = new Map()));
     const had = m.get(h);
     if (had === undefined) {
-        m.set(h, { value: v, cell: ownCell(kernel().addCell(0, false), h) });
+        const cell = ownCell(kernel().addCell(0, false), h);
+        m.set(h, { value: v, cell });
         HAS_DYNAMIC[h] = true;
+        // (written by its provision's rule, when one computes it: the kernel's pull runs that rule before a
+        // reader, and a handler's read finds the reader behind when the rule is — rules.ts writerOf)
+        const rule = RULE_OF.get(h)?.get(name);
+        if (rule !== undefined)
+            kernel().setWriter(cell, rule);
         return;
     }
     if (had.value === v)

@@ -61,6 +61,7 @@ export async function loadKernel(wasmBytes, image, host, caps = {}) {
     setPercent: (rule, on) => x.kernel_set_percent(k, rule, on ? 1 : 0),
     owner: (cell) => x.kernel_owner(k, cell),
     writer: (cell) => x.kernel_writer(k, cell),
+    setWriter: (cell, rule) => { x.kernel_set_writer(k, cell, rule); },
     run: (rule) => x.kernel_run(k, rule),
     invalidate: (rule) => x.kernel_invalidate(k, rule),
     dispose: (rule) => x.kernel_dispose(k, rule),

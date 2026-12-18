@@ -127,6 +127,7 @@ export declare function loadJsKernel(): Promise<void>;
  *  takes the WebAssembly path below. */
 export declare function kernelReady(caps?: KernelCaps): Promise<void>;
 export declare function kernelReadySync(caps?: KernelCaps): void;
+export declare function provideCellFresh(f: (cell: number) => void): void;
 export declare function kernelLoaded(): boolean;
 /** Tooling: the kernel's occupancy — cells and rules allocated (high-water,
  *  since freed ids are reused) and the live constraints by label. What a
@@ -438,6 +439,7 @@ export declare function retireCell(c: Cell): void;
 export declare function setRetireValue(f: (v: unknown) => void): void;
 export declare function retireValue(v: unknown): void;
 export declare function settle(): void;
+export declare function setSettledHook(f: (() => void) | null): void;
 /** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's
  *  first settle (a boot) goes on past it: one bad formula costs that attribute, not the program. */
 export declare function wasContained(e: unknown): boolean;

@@ -239,6 +239,19 @@ export function mayPlace(h, m, c, slot, how = "sized") {
     }
     return false;
 }
+/** A yielding rule installed on `c`'s `slot` after a layout took it (a view built as it is shown, its
+ *  measure made after its layout placed it): it gives way at once, held as the take holds the ones it
+ *  found — the layout's value stands (true: held). */
+export function holdIfTaken(c, slot, rule) {
+    const held = TAKEN.get(c)?.get(slot);
+    if (held === undefined || !ruleYields(rule) || held.includes(rule))
+        return false;
+    holdRule(rule);
+    if (rulePercent(rule))
+        kernel().setPercent(rule, false);
+    held.push(rule);
+    return true;
+}
 /** Has a layout taken `c`'s `slot`? */
 export function slotTaken(c, slot) { return TAKEN.get(c)?.has(slot) === true; }
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the

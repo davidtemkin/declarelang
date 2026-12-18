@@ -16,6 +16,8 @@ export interface ExtractedConstraint {
     offset: number;
     node: CodeValue | null;
     reads: string[];
+    /** What it uses through the methods it calls (BODY_USES IDENTITY / UNREPEATABLE bits). */
+    crossed?: number;
     /** True when the body (transitively) reads cells through a local alias or
      *  an iterator closure — reads that are REAL but not nameable as static
      *  paths. Such a constraint must stay on the runtime-tracking path: wiring
@@ -40,6 +42,15 @@ export declare function extractProgram(program: Program, oracle?: TypeOracle | n
  *  each run — the sound fallback (docs/system-design/constraints.md's "genuinely dynamic
  *  reads"). The returned `errors` name each such constraint for a caller that
  *  wants to surface or (in the design's end state) reject them. */
+export declare const BODY_USES: {
+    readonly IDENTITY: 1;
+    readonly UNREPEATABLE: 2;
+    readonly KEEPS_THIS: 4;
+    readonly KEEPS_ROOT: 8;
+    readonly PARENT: 16;
+    readonly ROOT: 32;
+};
+export declare function bodyUses(src: string, expression?: boolean): number | null;
 export declare function annotateProgram(program: Program, oracle?: TypeOracle | null): {
     errors: {
         message: string;

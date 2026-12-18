@@ -35,5 +35,6 @@ export interface ClassTable extends Iterable<[string, DeclaredClass]> {
 }
 export declare function describeProgram(program: Program): ClassTable;
 export declare function lowerTemplate(el: Element, ctx: LowerCtx, root?: boolean, cascade?: Cascade | null, owner?: string | null): Template;
+export declare function programCarriesFacts(on: boolean): void;
 type Cascade = ReadonlyMap<string, unknown>;
 export {};

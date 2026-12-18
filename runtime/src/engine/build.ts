@@ -19,6 +19,7 @@
 //   MEMBERS[h]   its members that are not views (a Dataset, a layout, a Spring), in order
 //   VIEW_ID[h]   its id in the kernel's view table (kernel_view_add), for a view
 
+import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
 import { markGeometry } from "../interaction.js";
 import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
@@ -105,18 +106,20 @@ function goLiveMade(h: Handle, made: Handle[], held: Handle | null, quietInit: b
   // rows, made as it started, had theirs as they were built) — unless its record's membership has
   // heard it already (`quietInit`: a windowed row built again for a record it once showed)
   const mine = new Set(made);
+  // (a child's `onInit` may take down what holds it — its parent, the view being built: what is gone
+  // by the time its turn comes does not go live, and the lists are walked as they were)
   const init = (x: Handle): void => {
-    if (!mine.has(x)) return;
+    if (!mine.has(x) || !alive(x)) return;
     // (a waiting view goes live when it is built, after what it holds)
     if (WAITING[x] !== undefined) return;
-    for (const k of kids[x]) if (k >= 0) init(k);
-    for (const m of MEMBERS[x] ?? []) init(m);
-    goLive(x, quietInit);
+    for (const k of [...kids[x]]) if (k >= 0) init(k);
+    for (const m of [...(MEMBERS[x] ?? [])]) init(m);
+    if (alive(x)) goLive(x, quietInit);
   };
   if (held === null) { init(h); return; }
-  for (const k of kids[h]) if (k >= 0) init(k);
-  for (const m of MEMBERS[h] ?? []) init(m);
-  goLive(h, quietInit);
+  for (const k of [...kids[h]]) if (k >= 0) init(k);
+  for (const m of [...(MEMBERS[h] ?? [])]) init(m);
+  if (alive(h)) goLive(h, quietInit);
 }
 
 interface ListDue { h: Handle; i: number; spec: ChildSpec; classroot: Handle }
@@ -140,7 +143,7 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
   if (dp !== null && "path" in dp) showRecord(h, pathRecord(parent >= 0 ? parent : h, dp));
   if (t.cls.make !== null) t.cls.make(h, t);
   // (`buildWhenShown`: what it holds — layout, members, children — is made when it is first shown)
-  if (RD !== null && RD.headless !== true && waitsToBuild(t)) {
+  if (RD !== null && (RD.headless !== true || HEADLESS_AS_PAGE) && waitsToBuild(t)) {
     WAITING[h] = classroot; waitingNow++;
     // (its States that only set its own attributes are made now: the view is what they say while it
     // waits — a read of its own attribute from outside answers as the State has it)
@@ -206,7 +209,7 @@ function waitsToBuild(t: Template): boolean {
     // (a State that overrides the view's own attributes makes the view what it says while it waits —
     // `visible` included — and a State is a member, built with what the view holds: such a view does
     // not wait, or a read of its own attribute from outside would answer as if the State were off)
-    v = w && t.cls.family === "view" && t.cls.name !== "App"
+    v = w && !SLOW.has("wait") && t.cls.family === "view" && t.cls.name !== "App"
       && !t.members.some((m) => m.family === "state" && m.t.overrides.length > 0 && !earlyState(m));
     WAITS.set(t, v);
   }

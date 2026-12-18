@@ -14,6 +14,13 @@ export interface FreeIdent {
      *  or of `++`/`--`. A body may read a script block's `let` (it sees a copy);
      *  writing one is the silent-loss case the compile layer refuses. */
     assigned: boolean;
+    /** The occurrence sits inside a function that binds its own `this` (a `function`, a getter or
+     *  setter, a method, a class) — where the body's `this`-based sugar (`app`) would name the wrong
+     *  object. An arrow function keeps the body's `this`. */
+    ownThis: boolean;
+    /** The occurrence is the root of something written THROUGH it: `x.a = …`, `x[i]++`, `delete x.a`,
+     *  or a method that changes it in place (`x.push(…)`, `x.sort()`) — the object it names changes. */
+    writesThrough: boolean;
 }
 /** All free value-position identifiers of a body, in source order — or null
  *  when the body does not parse (the checker's compileExpr gate owns

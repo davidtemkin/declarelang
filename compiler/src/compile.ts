@@ -2672,6 +2672,12 @@ class Resolver {
       // a value constructor, not a member — unless a method in scope takes the
       // name: then a bare call is the method's (a member shadows, as `blur` the
       // attribute shadows the filter); the bare-value form is never a body
+      if (id.name === "app" && id.ownThis) {
+        // (inside a `function`, a getter, a method or a class, `this` is that function's: the sugar
+        // below would name the wrong object)
+        this.errors.push(new DeclareError(`'app' inside a \`function\`, a getter or a class names the wrong object there — use an arrow function (\`(x) => …\`), or read it before (\`const a = app\`)`, this.posAt(bodyStart + id.start)));
+        continue;
+      }
       if (id.name === "app") {
         // `app` (language §11) — the running App at the top of the tree. Sugar
         // for `this.$root` (the `root` getter walks parent links to the top),
@@ -2732,6 +2738,12 @@ class Resolver {
       // writes the member and is not this case.
       if (k === -1 && id.assigned && this.scriptMutable.has(id.name)) {
         this.errors.push(Diag.scriptWrite(id.name, pos));
+        continue;
+      }
+      // …and changing what a script binding holds (`box.v = 5`, `cache.push(…)`): nothing watches a
+      // script's values, so a formula that read it keeps the old answer
+      if (k === -1 && id.writesThrough && this.scriptNames.has(id.name)) {
+        this.errors.push(new DeclareError(`changes what the script's '${id.name}' holds — nothing watches a script's values, so a { } that reads it would keep its old answer. Keep what changes in an attribute or a dataset; a script holds what does not`, pos));
         continue;
       }
       let selfName = false;

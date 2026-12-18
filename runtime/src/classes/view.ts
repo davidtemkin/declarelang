@@ -10,6 +10,7 @@
 // booleans), at offsets every subclass keeps (describe.ts): the kernel reads them for its native
 // layouts, extents and visibility (`kernelViewLayout` below hands it those offsets).
 
+import { formulaRefuses } from "../engine/values.js";
 import { maySet, type Template } from "../engine/template.js";
 import { noteOverlay } from "../outside.js";
 import { onScreenOf, apparentScaleOf, visibleRectOf } from "../engine/visibility.js";
@@ -136,7 +137,8 @@ function mayPad(t: Template | undefined): boolean {
   return (def != null && def !== 0) || maySet(t, "padding");
 }
 function lead(h: Handle, side: "left" | "top"): number {
-  const p = parentOf[h];
+  // (a view that paints in another's frame is placed in that view's coordinates: its inset)
+  const p = PAINTS_IN[h] ?? parentOf[h];
   if (p < 0) return 0;
   // (one whose template never pads, and no script has written it: none)
   if (!mayPad(tmplOf[p]) && !(SIDE_VALUES[p] != null && "padding" in SIDE_VALUES[p]!)) return 0;
@@ -585,9 +587,14 @@ export function createInline(h: Handle, cls: string, attrs: readonly import("../
 }
 
 export function createView(h: Handle, tag: string, props?: Record<string, unknown>): unknown {
+  if (formulaRefuses("createView")) return null;
   const k = build(templateFor!(tag, rootOf(h)), h, rootOf(h));
   addChild(h, k);
   const o = objectOf(k) as unknown as Record<string, unknown>;
+  // (a name the class does not have would be set on the object and read by nothing: refused, naming it)
+  if (props != null) for (const n of Object.keys(props)) {
+    if (!(n in o)) { discard(k); throw new DeclareError(`createView: ${tag} has no attribute '${n}'`); }
+  }
   if (props != null) creatingProps(k, () => { for (const [n, v] of Object.entries(props)) o[n] = v; });
   // A role given here, not by the class, is the one contract the compiler could not see: checked
   // now, in the compiler's words (a11y-roles.ts) — a developer's check, which a production build
@@ -662,6 +669,8 @@ function putPaintsIn(h: Handle): void {
     if (p >= 0) { kidsChanged(p); layoutKidsChanged(p); }
   }
   if (shown(h) && (away === undefined || shown(away))) RD.travelWith?.(h, away ?? -1);
+  // its place is in its new frame's coordinates, under that frame's inset
+  putX(h); putY(h);
 }
 
 /** The views painting in another's frame: one shown before its host travels when the host is. */

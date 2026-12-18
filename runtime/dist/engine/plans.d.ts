@@ -52,10 +52,13 @@ export declare function lead(h: Handle, key: string, rule: number, attr: string,
 /** `h` follows a shared plan: it takes the leader's value now (and every later one: landedRule). */
 /** `h` follows plan `p`: it takes the leader's value (planFor gives no plan whose leader is gone). */
 export declare function follow(h: Handle, p: Plan): void;
+export declare function provideRunDue(f: (id: number) => void): void;
 /** Rule `id` computed `n` (rules.ts; for a block attribute, the number the kernel will store — null
  *  through its body-null byte): a shared plan's followers take it. */
 export declare function landedRule(id: number, n: number): void;
 export declare function planOfRule(id: number): Plan | undefined;
+/** The rules `h` takes its values from: the shared plans it follows, each led by another row. */
+export declare function followedRules(h: Handle): number[];
 /** Has script written `h`'s `attr`? (tooling: what a node holds of its own) */
 export declare const scriptHasWritten: (h: Handle, attr: string) => boolean;
 /** Arm `row` (afresh: a re-pointed row starts untouched). */
@@ -77,4 +80,5 @@ export declare function wroteOwn(h: Handle, attr: string): void;
 /** A leader's rule is going with it (rules.ts dropRules): its plan passes to another instance that
  *  follows it, which binds the rule; with none, the plan is dropped (the next row leads afresh). */
 export declare function leaderGone(rule: number): void;
+export declare function provideShareAudit(answer: (rule: number, key: string, h: Handle) => unknown, label: (h: Handle) => string): void;
 export {};

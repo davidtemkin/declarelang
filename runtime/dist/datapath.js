@@ -139,6 +139,28 @@ export function scanDatapaths(src) {
         if (i < n)
             i++;
     };
+    const regex = () => {
+        i++; // the opening slash
+        let inClass = false;
+        while (i < n && src[i] !== "\n") {
+            const ch = src[i];
+            if (ch === "\\") {
+                i += 2;
+                continue;
+            }
+            if (ch === "[")
+                inClass = true;
+            else if (ch === "]")
+                inClass = false;
+            else if (ch === "/" && !inClass) {
+                i++;
+                break;
+            }
+            i++;
+        }
+        while (i < n && isIdentPart(src[i]))
+            i++; // its flags
+    };
     const template = () => {
         i++; // opening backtick
         while (i < n && src[i] !== "`") {
@@ -209,6 +231,13 @@ export function scanDatapaths(src) {
             }
             if (c === "`") {
                 template();
+                ends = true;
+                continue;
+            }
+            // a regular expression: a `/` where an operand is wanted opens one (after an operand it is a
+            // division) — its text is not code, and `/:v/` holds no datapath
+            if (c === "/" && !ends) {
+                regex();
                 ends = true;
                 continue;
             }

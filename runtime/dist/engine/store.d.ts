@@ -37,6 +37,7 @@ export declare function alive(h: Handle): boolean;
 export declare function ownKids(h: Handle): Handle[];
 /** A value of `h`'s that is not a number, set. */
 export declare function setSideValue(h: Handle, name: string, v: unknown): void;
+export declare function provideCellWriter(f: (cell: number, h: Handle) => void): void;
 export declare function ownCell(cell: number, h: Handle, attr?: string): number;
 export declare function disownCell(cell: number): void;
 export declare function cellHandle(cell: number): Handle;

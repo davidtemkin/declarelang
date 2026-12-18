@@ -64,6 +64,19 @@ double sin(double); double cos(double); double tan(double);   /* libm, linked by
 #define ST_REWIRE     8
 #define ST_UNLANDED  16   /* never run: a JS Constraint subscribes only once it has run */
 #define ST_RUNNING   32   /* its body is on the stack: a dispose now frees it when the run ends */
+/* AN ENTRY IN THE QUEUE: the queue holds a rule at most once, so it never holds more than there are
+   rules. A rule a pull ran early leaves its entry behind (run_queued skips it); woken again before
+   that entry comes up, it waits on that entry rather than adding a second — or a settle with many
+   pulls overran the ring, and its tail met its head: the queue read empty, and the wakes it held were
+   lost (a cycle that settled, unreported). The bit outlives a rule freed with its entry still queued,
+   and passes to the rule its id is given to next. */
+#define ST_INQ       64
+/* the writers not yet queued one rule's pull walks through, at most (pull_owner) */
+#define DK_PULL_BUDGET 256
+/* ON THE PULL'S PATH: a rule whose inputs a pull is working through now — not to be run from
+   within that work. A rule the pull visited and finished with is not on it: one that has gone
+   stale since (a run further on woke it) runs before any reader the pull reaches next. */
+#define ST_PULLING  128
 
 typedef struct { uint32_t base, parent, nslots; } Elem;
 
@@ -115,6 +128,9 @@ struct dk_kernel {
   uint32_t *cell_mark;        /* dedupe for kernel_track: the serial of the run that last tracked it */
   uint32_t serial;
   uint32_t pull_gen;          /* the current pull: a rule it has visited is not visited again */
+  uint8_t pull_deep;          /* a settle's pull: through writers not yet queued, too (pull_owner) */
+  uint32_t pull_runs;         /* rules a pull has run: a pull that ran none has nothing left upstream */
+  uint32_t pull_rules;        /* writers not yet queued this settle's pull has walked through (DK_PULL_BUDGET) */
   Elem     *elems;
   Rule     *rules;
   uint32_t *sub_off;          /* CSR: static subscribers per cell (image rules) */
@@ -265,6 +281,7 @@ dk_kernel *kernel_load(const void *image, uint32_t bytes, const dk_caps *caps,
   k->ncells = im.ncells; k->nrules = im.nrules; k->nelems = im.nelems;
   k->nedges_static = im.nedges; k->ncode = im.ncode; k->nconsts = im.nconsts;
   k->active = -1; k->cell_free = NONE; k->rule_free = NONE;
+  k->pull_deep = 0; k->pull_runs = 0;
   k->code_image = im.ncode; k->const_image = im.nconsts; k->const_free = NONE;
   for (uint32_t i = 0; i < CODE_SLOTS; i++) k->code_free[i] = NONE;
   k->nstatic = im.ncells; k->node_hw = 0;
@@ -429,6 +446,7 @@ int kernel_pending(dk_kernel *k) { return k->pending || k->ring_count > 0 || k->
 int kernel_is_set(dk_kernel *k, uint32_t cell) { return cell < k->ncells ? k->cell_set[cell] : 0; }
 int32_t kernel_owner(dk_kernel *k, uint32_t cell) { return cell < k->ncells ? k->cell_owner[cell] : -1; }
 int32_t kernel_writer(dk_kernel *k, uint32_t cell) { return cell < k->ncells ? k->cell_writer[cell] : -1; }
+void kernel_set_writer(dk_kernel *k, uint32_t cell, int32_t rule) { if (cell < k->ncells && rule < (int32_t)k->nrules) k->cell_writer[cell] = rule; }
 
 /* ── dynamic edges ──────────────────────────────────────────────────────── */
 static void drain_track(dk_kernel *k);
@@ -510,6 +528,8 @@ static void invalidate(dk_kernel *k, uint32_t rule, uint32_t from_cell) {
   if (from_cell != NONE && (k->cell_kind[from_cell] & 0x80)) r->state |= ST_REWIRE;
   if (r->state & (ST_QUEUED | ST_DEAD | ST_SUSPENDED | ST_UNLANDED)) return;
   r->state |= ST_QUEUED;
+  if (r->state & ST_INQ) return;
+  r->state |= ST_INQ;
   enqueue(k, rule);
 }
 
@@ -876,12 +896,62 @@ static int run_queued(dk_kernel *k, uint32_t rule);
  * depth limit — a count that grows with the paths, not the rules: a row of
  * twenty-four replicated seats hung the page (Venue run 14). */
 static int pull(dk_kernel *k, uint32_t rule, int depth);
+/* THROUGH WRITERS NOT YET QUEUED: an input's writer that is not queued may still be about to be —
+ * its own input's writer is queued, further back. Its inputs are pulled first; if that queued it,
+ * it runs now. Otherwise a rule reading one input two steps from a change and another four steps
+ * from it would run on the near one's new value and the far one's old (a diamond of uneven sides). */
+/* Does `o` read something still stale on the pull's path — a rule whose inputs the pull is working
+   through now, queued? Run now, `o` would take that rule's old value: a loop through a layout (a
+   list's layout reads the sizes a rule reading the list derives) is walked so. It waits its turn. */
+/* More inputs than `limit`? (a layout over thousands of children: counted only up to the limit) */
+static int fan_in_over(const dk_kernel *k, uint32_t r, uint32_t limit) {
+  uint32_t n = k->rules[r].nedge;
+  if (n > limit) return 1;
+  for (uint32_t d = k->rules[r].dyn_head; d != NONE; d = k->nodes[d].next_rule) if (++n > limit) return 1;
+  return 0;
+}
+/* A FAN-IN CAP. A rule reading thousands of cells (a layout over its children) is neither walked
+   through by a pull nor run early by one — its inputs are not scanned for each rule a settle runs;
+   it runs in its turn, which is always safe — and it pulls for itself as a shallow pull does. */
+#define DK_PULL_WIDE 64
+#define DK_PULL_VERY_WIDE 256
+static int reads_stale_path(dk_kernel *k, uint32_t o) {
+  const uint8_t path = ST_QUEUED | ST_PULLING;
+  if (fan_in_over(k, o, DK_PULL_VERY_WIDE)) return 1;
+  for (uint32_t i = 0; i < k->rules[o].nedge; i++) {
+    uint32_t c = k->edges[k->rules[o].edge0 + i];
+    int32_t w = k->cell_owner[c] >= 0 ? k->cell_owner[c] : k->cell_writer[c];
+    if (w >= 0 && (uint32_t)w < k->nrules && (uint32_t)w != o && (k->rules[w].state & path) == path) return 1;
+  }
+  for (uint32_t n = k->rules[o].dyn_head; n != NONE; n = k->nodes[n].next_rule) {
+    uint32_t c = k->nodes[n].cell;
+    int32_t w = k->cell_owner[c] >= 0 ? k->cell_owner[c] : k->cell_writer[c];
+    if (w >= 0 && (uint32_t)w < k->nrules && (uint32_t)w != o && (k->rules[w].state & path) == path) return 1;
+  }
+  return 0;
+}
 static int pull_owner(dk_kernel *k, uint32_t rule, int32_t o, int depth) {
-  if (o < 0 || (uint32_t)o == rule || !(k->rules[o].state & ST_QUEUED) || (k->rules[o].state & (ST_DEAD | ST_SUSPENDED))) return DK_OK;
-  if (k->rules[o].pulled == k->pull_gen) return DK_OK;
+  /* (a writer named for a cell whose rule is gone is no writer: never past the table, never a dead rule) */
+  if (o < 0 || (uint32_t)o >= k->nrules || (uint32_t)o == rule || (k->rules[o].state & (ST_DEAD | ST_SUSPENDED))) return DK_OK;
+  if (!k->pull_deep && !(k->rules[o].state & ST_QUEUED)) return DK_OK;
+  /* A BUDGET: a writer not yet queued is walked through only while the pull has budget left — a
+     graph of thousands of views would otherwise be walked whole for each rule a settle runs. Past
+     it, the pull takes the queued writers it meets, as a shallow pull does */
+  if (!(k->rules[o].state & ST_QUEUED) && (k->pull_rules >= DK_PULL_BUDGET || fan_in_over(k, (uint32_t)o, DK_PULL_WIDE))) return DK_OK;
+  if (!(k->rules[o].state & ST_QUEUED)) k->pull_rules++;
+  if (k->rules[o].pulled == k->pull_gen) {
+    /* visited: finished with, and stale again since — it runs now; on the path, it is left */
+    if (k->pull_deep && (k->rules[o].state & (ST_QUEUED | ST_PULLING)) == ST_QUEUED && !reads_stale_path(k, (uint32_t)o)) { k->pull_runs++; return run_queued(k, (uint32_t)o); }
+    return DK_OK;
+  }
   k->rules[o].pulled = k->pull_gen;
+  k->rules[o].state |= ST_PULLING;
   int e = pull(k, (uint32_t)o, depth + 1);
+  k->rules[o].state &= (uint8_t)~ST_PULLING;
   if (e != DK_OK) return e;
+  if (!(k->rules[o].state & ST_QUEUED)) return DK_OK;
+  if (k->pull_deep && reads_stale_path(k, (uint32_t)o)) return DK_OK;
+  k->pull_runs++;
   return run_queued(k, (uint32_t)o);
 }
 static int pull(dk_kernel *k, uint32_t rule, int depth) {
@@ -948,6 +1018,7 @@ static void abandon(dk_kernel *k) {
   for (int ph = 0; ph < 2; ph++) {
     for (uint32_t i = k->qhead[ph]; i != k->qtail[ph]; i = (i + 1) % k->qcap) {
       Rule *r = &k->rules[k->q[ph][i]];
+      r->state &= (uint8_t)~ST_INQ;
       /* a stale entry (the rule ran early by a pull, or was freed — and its id
          perhaps reused — since) is not this rule's to touch: freeing it again
          would put one id on the free list twice (run_queued's own test) */
@@ -982,13 +1053,25 @@ int32_t kernel_settle(dk_kernel *k) {
       if (ph < 0) break;
       uint32_t rule = k->q[ph][k->qhead[ph]];
       k->qhead[ph] = (k->qhead[ph] + 1) % k->qcap;
+      k->rules[rule].state &= (uint8_t)~ST_INQ;
       runs++;
       /* PULL: the inputs it reads that are still queued run first — it never runs on a mix of
          values the settle has moved and values it has not yet (a diamond; declare.md §5) */
       if ((k->rules[rule].state & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) == ST_QUEUED) {
-        if (++k->pull_gen == 0) ++k->pull_gen;
-        k->rules[rule].pulled = k->pull_gen;
-        err = pull(k, rule, 0);
+        /* AGAIN UNTIL A PULL RUNS NOTHING: one visit per pull, so a writer the pull passed while it
+           was still current — and that a run further up then made stale — is behind it. A pull that
+           ran no rule found nothing upstream left to do: the rule's inputs are all current. */
+        k->pull_deep = fan_in_over(k, rule, DK_PULL_VERY_WIDE) ? 0 : 1; k->pull_rules = 0;
+        k->rules[rule].state |= ST_PULLING;
+        for (int round = 0; round < 16; round++) {
+          if (++k->pull_gen == 0) ++k->pull_gen;
+          k->rules[rule].pulled = k->pull_gen;
+          uint32_t ran = k->pull_runs;
+          err = pull(k, rule, 0);
+          if (err != DK_OK || k->pull_runs == ran) break;
+        }
+        k->rules[rule].state &= (uint8_t)~ST_PULLING;
+        k->pull_deep = 0;
         if (err != DK_OK) { bad = rule; goto out; }
         if (k->aborted) { err = DK_ERR_ABORT; bad = rule; goto out; }
       }
@@ -1038,10 +1121,11 @@ int32_t kernel_add_rule(dk_kernel *k, int32_t target, uint8_t kind, uint8_t flag
     if (code0 + ncode > k->ncode) return DK_ERR_BAD;
   }
   uint32_t id;
-  if (k->rule_free != NONE) { id = k->rule_free; k->rule_free = k->rules[id].dyn_head; k->free_rules--; }
+  uint8_t inq = 0;
+  if (k->rule_free != NONE) { id = k->rule_free; k->rule_free = k->rules[id].dyn_head; k->free_rules--; inq = (uint8_t)(k->rules[id].state & ST_INQ); }
   else { if (k->nrules >= k->rule_cap) return DK_ERR_FULL; id = k->nrules++; }
   Rule *r = &k->rules[id];
-  r->target = target; r->elem = elem_of(k, target); r->kind = kind; r->flags = flags; r->state = 0;
+  r->target = target; r->elem = elem_of(k, target); r->kind = kind; r->flags = flags; r->state = inq;
   r->phase = (flags & DK_PHASE1) ? 1 : 0;
   r->edge0 = 0; r->nedge = 0; r->code0 = code0; r->ncode = kind == DK_EXPR ? ncode : 0; r->body = body;
   r->stamp = 0; r->runs = 0; r->dyn_head = NONE; r->serial = 0; r->owns = -1; r->pulled = 0;
@@ -1123,7 +1207,7 @@ int32_t kernel_add_cells(dk_kernel *k, uint32_t n, uint8_t kind) {
   uint32_t base = k->ncells; k->ncells += n;
   for (uint32_t id = base; id < base + n; id++) {
     k->cell_kind[id] = (uint8_t)(kind & 0x7f);
-    k->cell_owner[id] = -1; k->cell_set[id] = 0; k->cell_dirty[id] = 0; k->cell_dyn[id] = NONE; k->cell_dyn_tail[id] = NONE; k->cell_mark[id] = 0;
+    k->cell_owner[id] = -1; k->cell_writer[id] = -1; k->cell_set[id] = 0; k->cell_dirty[id] = 0; k->cell_dyn[id] = NONE; k->cell_dyn_tail[id] = NONE; k->cell_mark[id] = 0;
     k->cell_elem[id] = NONE; k->slots[id] = 0.0; k->cell_kdirty[id] = 0; k->cell_null[id] = 0;
   }
   return (int32_t)base;
@@ -1140,7 +1224,8 @@ void kernel_clear_cells(dk_kernel *k, uint32_t base, uint32_t n) {
       nd = next;
     }
     k->cell_dyn[cell] = NONE; k->cell_dyn_tail[cell] = NONE; k->cell_mark[cell] = 0;
-    k->cell_owner[cell] = -1; k->cell_set[cell] = 0; k->slots[cell] = 0.0; k->cell_null[cell] = 0;   /* dirty flags stay (mark_dirty) */
+    /* (its writer too: a block given to a new view is not written by its last life's rules) */
+    k->cell_owner[cell] = -1; k->cell_writer[cell] = -1; k->cell_set[cell] = 0; k->slots[cell] = 0.0; k->cell_null[cell] = 0;   /* dirty flags stay (mark_dirty) */
   }
 }
 

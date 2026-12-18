@@ -33,7 +33,8 @@
 //   PLANS         list → row template → trie of slots ({ instances, plans, children })
 //   a plan's `own`  the instances that do not follow it (they run the rule themselves)
 
-import { kernel, table, nulls, touchCell, afterSettle } from "../reactive.js";
+import { SLOW } from "./slow.js";
+import { kernel, table, nulls, touchCell, afterSettle, setSettledHook, untracked } from "../reactive.js";
 import { tmplOf, kids, side, parentOf, cellHandle, cellAttr, onForget, alive, going, type Handle } from "./store.js";
 import type { Template } from "./template.js";
 import { constCellOf, attrOfCell, sharedExtOf } from "./values.js";
@@ -186,9 +187,9 @@ function variesByRow(cell: number, row: Handle): boolean {
   // check every instance of that template in this row
   const k = constCellOf(cell) ?? sharedExtOf(cell);
   if (k === undefined) return false;
-  return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell));
+  return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell, true));
 }
-function handleVaries(h: Handle, attr: string | undefined, cell: number): boolean {
+function handleVaries(h: Handle, attr: string | undefined, cell: number, viaTemplate = false): boolean {
   if (attr === undefined || SCRIPT_WROTE[h]?.has(attr) === true || WROTE[h]?.has(attr) === true) return true;
   const t = tmplOf[h]!;
   const i = t.rules.findIndex((r) => r.attr === attr);
@@ -204,6 +205,9 @@ function handleVaries(h: Handle, attr: string | undefined, cell: number): boolea
   // until a write gives it its own: every write to a named cell goes through values.ts, which takes the
   // row off any plan that read it (rowWrote). A module's own cell for a view is unnamed, so it never
   // reaches here: `attr === undefined` above counts it per-row. test/unit.test.mjs holds that line.)
+  // (strict: a cell of the row's own that no shared rule computes is the row's, whatever it holds —
+  // only a template's one cell, the same cell in every row, is read alike)
+  if (STRICT && !viaTemplate) return true;
   const sd = side[h];
   return ownerOfBlockCell(cell) < 0 && sd !== null && sd !== undefined && attr in sd;
 }
@@ -319,7 +323,7 @@ export function planFor(h: Handle, key: string): Plan | null {
 
 /** `h` leads the plan for `key` with its rule (pending until another instance asks). */
 export function lead(h: Handle, key: string, rule: number, attr: string, bindOwn: (h: Handle) => number): void {
-  if (OWN_ROW[ROW_OF[h]] === true) return;
+  if (((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && SHARE_MODE === "off") || OWN_ROW[ROW_OF[h]] === true) return;
   const home = HOME_OF[h];
   if (home === undefined) return;
   const p: Plan = { state: "pending", rule, leader: h, attr, own: new Set(), bindOwn, home, key };
@@ -340,8 +344,14 @@ function decide(p: Plan): void {
 export function follow(h: Handle, p: Plan): void {
   // (its row has gone its own way: a rule of its own, not the leader's value)
   if (OWN_ROW[ROW_OF[h]] === true && h !== p.leader) { p.own.add(h); p.bindOwn(h); return; }
-  if (alive(p.leader)) copy(p, h);
+  // (a leader whose rule has not run yet — its view waits to be shown, its formulas with it — runs it
+  // now: a follower takes the leader's value, and there is none until it has run)
+  if (alive(p.leader)) { RUN_DUE?.(p.rule); copy(p, h); }
 }
+/** rules.ts: rule `id` run now if its first run is still to come. */
+// eslint-disable-next-line no-var
+var RUN_DUE: ((id: number) => void) | undefined;
+export function provideRunDue(f: (id: number) => void): void { RUN_DUE = f; }
 
 const follows = (p: Plan, f: Handle): boolean => f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] !== true;
 
@@ -371,16 +381,21 @@ export function landedRule(id: number, n: number): void {
   // are shown with it; once they are shown it waits for the check, at the settle's close and before any change is reported: a
   // run that now reads something of the leader's own row faults the plan instead, and a follower
   // never shows the leader's value for a moment)
+  // (only a follower on the page waits: one not shown — a row being built, which has no value yet
+  // and whose own formulas may read this one as they run — takes it now. Should the check fault the
+  // plan, each binds its own rule and works its own value out)
   let shownFollower = false;
   for (const f of p.home.instances) if (f !== p.leader && RD !== null && RD.has(f)) { shownFollower = true; break; }
   if (!shownFollower) { copyToFollowers(p, n, isNull); return; }
+  copyToFollowers(p, n, isNull, (f) => RD === null || !RD.has(f));
   PENDING.set(p, { n, isNull });
 }
 /** The value each shared plan's leader last landed, waiting for its check. */
 const PENDING = new Map<Plan, { n: number; isNull: boolean }>();
-function copyToFollowers(p: Plan, n: number, isNull: boolean): void {
+function copyToFollowers(p: Plan, n: number, isNull: boolean, only?: (f: Handle) => boolean): void {
   const block = attrCell(p.leader, p.attr) >= 0;
   for (const f of p.home.instances) {
+    if (only !== undefined && !only(f)) continue;
     // (an instance in a row gone its own way that holds no rule of its own yet — made while the row
     // was going, before its walk could reach it: a State's child whose onInit wrote — binds it now)
     if (f !== p.leader && !p.own.has(f) && alive(f) && OWN_ROW[ROW_OF[f]] === true) { p.own.add(f); p.bindOwn(f); continue; }
@@ -397,6 +412,14 @@ function copyToFollowers(p: Plan, n: number, isNull: boolean): void {
 /** Whether the running body answered null (the kernel's body-null byte). */
 const kernelBodyNull = (): boolean => (kernel() as unknown as { bodyNull?: Uint8Array }).bodyNull?.[0] === 1;
 export function planOfRule(id: number): Plan | undefined { return PLAN_OF_RULE[id]; }
+/** The rules `h` takes its values from: the shared plans it follows, each led by another row. */
+export function followedRules(h: Handle): number[] {
+  const home = HOME_OF[h];
+  if (home === undefined) return [];
+  const out: number[] = [];
+  for (const p of home.plans.values()) if (p.state === "shared" && follows(p, h)) out.push(p.rule);
+  return out;
+}
 
 // ── faults ───────────────────────────────────────────────────────────────────────────────────
 
@@ -567,3 +590,62 @@ function handOnPlan(p: Plan): void {
   if (p.home.plans.get(p.key) === p) p.home.plans.delete(p.key);
 }
 
+
+// ── checking what rows share (a test's switch) ──────────────────────────────────────────────
+// DECLARE_SHARE (Node) or `globalThis.__declareShare` (a page, set before the runtime loads):
+//   "on" (the default) — rows share a rule while what it reads is the same in each;
+//   "off" — no plan: every row binds its own rules (what sharing saves is measured against this);
+//   "audit" — shared, and at the close of every settle each shared rule is worked out again for every
+//     row that follows it and compared with what that row was given. A difference is a row showing
+//     another row's answer: said, and kept in `globalThis.__declareShareAudit`.
+// (a switch for developing the runtime: in a plain `tsc` build — the tests' — and a `--marks` build;
+// every shipping bundle defines the flag false, and it, the audit and its strings leave: build-flags.d.ts)
+const SHARE_MODE: string = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__)
+  ? (globalThis as { __declareShare?: string }).__declareShare
+    ?? (typeof process !== "undefined" ? (process as { env?: Record<string, string | undefined> }).env?.DECLARE_SHARE : undefined) ?? (SLOW.has("share") ? "off" : "on")
+  : "on";
+const STRICT: boolean = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && (SHARE_MODE === "strict" || SHARE_MODE === "strict-audit");
+/** rules.ts: rule `rule`'s answer for `h` (its plan's key), worked out now, read untracked. */
+// eslint-disable-next-line no-var
+var ANSWER_FOR: ((rule: number, key: string, h: Handle) => unknown) | undefined;
+// eslint-disable-next-line no-var
+var LABEL_OF: ((h: Handle) => string) | undefined;
+export function provideShareAudit(answer: (rule: number, key: string, h: Handle) => unknown, label: (h: Handle) => string): void {
+  ANSWER_FOR = answer; LABEL_OF = label;
+}
+const sameAnswer = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
+  if (typeof a === "boolean" || typeof b === "boolean") return Number(a) === Number(b);
+  if ((a === null || a === undefined) && (b === null || b === undefined)) return true;
+  try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
+};
+function auditShared(): void {
+  const found = ((globalThis as { __declareShareAudit?: string[] }).__declareShareAudit ??= []);
+  const seen = new Set<Plan>();
+  for (const p of PLAN_OF_RULE) {
+    if (p === undefined || seen.has(p) || p.state !== "shared" || p.orphan === true || !alive(p.leader)) continue;
+    seen.add(p);
+    for (const f of p.home.instances) {
+      if (!follows(p, f) || going(f)) continue;
+      let want: unknown;
+      try { want = untracked(() => ANSWER_FOR!(p.rule, p.key, f)); } catch { continue; }
+      const has = valueOf(f, p.attr);
+      if (sameAnswer(want, has)) continue;
+      const msg = `${LABEL_OF?.(f) ?? f}.${p.attr} shows ${JSON.stringify(has)} from its list's shared rule; its own rule answers ${JSON.stringify(want)} (leader ${LABEL_OF?.(p.leader) ?? p.leader})`;
+      if (!found.includes(msg)) { found.push(msg); console.error(`[Declare] row sharing: ${msg}`); }
+    }
+  }
+}
+if ((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && (SHARE_MODE === "audit" || SHARE_MODE === "strict-audit")) {
+  setSettledHook(() => { if (ANSWER_FOR !== undefined) auditShared(); });
+  // (a test run's findings, gathered across its processes: DECLARE_SHARE_OUT names a file to add them to)
+  const out = typeof process !== "undefined" ? (process as { env?: Record<string, string | undefined> }).env?.DECLARE_SHARE_OUT : undefined;
+  if (out !== undefined && typeof (process as { on?: unknown }).on === "function") {
+    (process as unknown as { on(e: string, f: () => void): void }).on("exit", () => {
+      const found = (globalThis as { __declareShareAudit?: string[] }).__declareShareAudit ?? [];
+      const fs = (process as unknown as { getBuiltinModule?(m: string): { appendFileSync(p: string, s: string): void } }).getBuiltinModule?.("node:fs");
+      if (found.length > 0 && fs !== undefined) fs.appendFileSync(out, found.map((m) => m + "\t" + (process.argv[1] ?? "")).join("\n") + "\n");
+    });
+  }
+}

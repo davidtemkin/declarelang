@@ -20,7 +20,7 @@
 // is taken again. A table reader always checks `tmplOf[h] !== undefined` (alive) when a handle
 // may have outlived its view.
 
-import { provideCellOwner } from "../reactive.js";
+import { provideCellOwner, provideCellFresh } from "../reactive.js";
 import type { Template } from "./template.js";
 
 export type Handle = number;
@@ -133,8 +133,14 @@ export function setSideValue(h: Handle, name: string, v: unknown): void {
 const CELL_HANDLE = new Map<number, Handle>();
 /** …and the attribute a side value's watcher watches (the others watch no attribute). */
 const CELL_ATTR = new Map<number, string>();
-provideCellOwner((cell, h) => { if (tmplOf[h] !== undefined) ownCell(cell, h); });
-export function ownCell(cell: number, h: Handle, attr?: string): number { CELL_HANDLE.set(cell, h); if (attr !== undefined) CELL_ATTR.set(cell, attr); return cell; }
+provideCellOwner((cell, h) => { if (tmplOf[h] !== undefined) { ownCell(cell, h); CELL_WRITER?.(cell, h); } });
+/** rules.ts: a dataset's data cell is written by the dataset's `contents` rule, when it has one. */
+// eslint-disable-next-line no-var
+var CELL_WRITER: ((cell: number, h: Handle) => void) | undefined;
+export function provideCellWriter(f: (cell: number, h: Handle) => void): void { CELL_WRITER = f; }
+export function ownCell(cell: number, h: Handle, attr?: string): number { CELL_HANDLE.set(cell, h); if (attr !== undefined) CELL_ATTR.set(cell, attr); else CELL_ATTR.delete(cell); return cell; }
+// (a cell given out again starts with no owner: reactive.ts freshCells)
+provideCellFresh((cell) => { if (CELL_HANDLE.size > 0) { CELL_HANDLE.delete(cell); CELL_ATTR.delete(cell); } });
 export function disownCell(cell: number): void { CELL_HANDLE.delete(cell); CELL_ATTR.delete(cell); }
 export function cellHandle(cell: number): Handle { return CELL_HANDLE.get(cell) ?? -1; }
 export function cellAttr(cell: number): string | undefined { return CELL_ATTR.get(cell); }

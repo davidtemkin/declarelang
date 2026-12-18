@@ -92,6 +92,8 @@ export interface Kernel {
     owner(cell: number): number;
     /** The rule whose target the cell is (owning it or not), or -1. */
     writer(cell: number): number;
+    /** Name the rule that writes a cell the host writes for it (a derived dataset's data); -1 clears. */
+    setWriter(cell: number, rule: number): void;
     run(rule: number): number;
     invalidate(rule: number): void;
     dispose(rule: number): void;

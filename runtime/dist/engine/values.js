@@ -16,6 +16,7 @@
 //
 // BLOCKS: each instance's block is taken from the kernel (`addCells`) or from a pool of freed
 // blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
+import { provideFormulaCheck } from "../data.js";
 import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites, noteEffect } from "../reactive.js";
 import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt } from "./describe.js";
@@ -206,6 +207,21 @@ export const readAfterWrites = () => PUTTING === 0 && BUILDING.depth === 0 && se
  *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
  *  the formula runs: in a settle, at its first run, or worked out for a handler's read. */
 export const FORMULA = { depth: 0 };
+/** Something other than an attribute write — a data write, a view made or taken down — asked for
+ *  while a program's formula runs (or one is worked out for a handler's read): refused, and said
+ *  once per kind (true: refused). The compiler refuses what it can see (dep-extract.ts noteEffects);
+ *  this is what it cannot, script among it. */
+const REFUSED_IN_FORMULA = new Set();
+export function formulaRefuses(what) {
+    if (FORMULA.depth === 0 && PULL.depth === 0)
+        return false;
+    if (!REFUSED_IN_FORMULA.has(what)) {
+        REFUSED_IN_FORMULA.add(what);
+        console.error(`[Declare] ${what} was asked for while a formula ran. A formula computes a value and changes nothing; it is not done. Do it in a handler.`);
+    }
+    return true;
+}
+provideFormulaCheck(formulaRefuses);
 /** A write while a formula ran. Refused, and said once. */
 const WROTE_IN_PULL = new Set();
 function refuseInPull(h, name) {
@@ -365,8 +381,22 @@ function sideCell(h, name) {
     if (c === undefined) {
         m.set(h, (c = ownCell(kernel().addCell(0, false), h, name)));
         HAS_SIDE_CELL[h] = true;
+        // (its writer, when a rule computes the value: the kernel's pull runs that rule before a reader)
+        const w = SIDE_WRITER?.(h, name) ?? -1;
+        if (w >= 0)
+            kernel().setWriter(c, w);
     }
     return c;
+}
+/** rules.ts: the rule computing `h`'s `name`, or -1. */
+// eslint-disable-next-line no-var
+var SIDE_WRITER;
+export function provideSideWriter(f) { SIDE_WRITER = f; }
+/** A rule now computes `h`'s side value `name`: its cell, if it has one yet, names it as its writer. */
+export function sideWriterIs(h, name, rule) {
+    const c = SIDE_CELLS.get(name)?.get(h);
+    if (c !== undefined)
+        kernel().setWriter(c, rule);
 }
 /** `h`'s own value of side value `name`, stored, and its readers woken: its own cell's — and, its
  *  first, the template's (what read the template's value reads again, and finds `h`'s). */

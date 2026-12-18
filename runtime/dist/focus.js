@@ -156,6 +156,9 @@ export class FocusService {
                 ? (o?.arrangedBy != null ? diag `Focus.focus(${where(view)}): it is hidden (${why}), so focus can't land on it — focus it once it is shown, when the motion has landed`
                     : diag `Focus.focus(${where(view)}): it is hidden (${why}), so focus can't land on it — focus it once it is shown`)
                 : diag `Focus.focus(${where(view)}): it is inside ${where(hid)}, which is hidden (${why}), so the focus can't stay — focus it once that view is shown`);
+            // (and it leaves focus where it is: taken by a hidden view, focus would be dropped a moment
+            // later — the focus the person had lost, and what holds it scrolled to)
+            return;
         }
         else if (view !== null && !canFocus(view) && !(inPointerDispatch() && typeof view.press === "function"))
             warnOnce(view, diag `Focus.focus(${where(view)}): it is not focusable, so focus did not move — set focusable = true on it, or focus a control inside it`);

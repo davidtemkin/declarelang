@@ -79,4 +79,22 @@ await test("a State on a view that waits to be built applies while it waits: its
   assert.match(out, /R5 ✓/, out);
 });
 
+await test("in a list's rows that wait to be built, a row shown first takes its shared value though the row leading it is still hidden", () => {
+  // (the docs app opened at a chapter's address: the shown chapter was 0 wide, its text a letter a line)
+  const out = verify("wait-rows", `schema Ch [ id: string ]
+class Detail [ width = 100%, buildWhenShown = true, visible = { app.sel == :id },
+    layout: SimpleLayout [ axis = y ],
+    t: Text [ width = 100%, text = "a heading long enough to wrap if narrow" ] ]
+App [ width = 500, height = 300, sel: string = "b",
+    data: Dataset [ schema = [ chs[]: Ch ] ] { { "chs": [ { "id": "a" }, { "id": "b" }, { "id": "c" } ] } },
+    col: View [ width = 100%, datapath = { app.data.value }, layout: SimpleLayout [ axis = y ],
+        Detail [ datapath = :chs[] ] ] ]`,
+  `export default async ({ drive, page }) => {
+  await drive.settleData();
+  const w = await page.evaluate(() => window.__declare.find("app.col").childViews.map((r) => r.width));
+  if (w.some((x) => x !== 500)) throw new Error("rows' widths " + JSON.stringify(w));
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
 summarize("engine-hostile (browser)");

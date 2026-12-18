@@ -673,7 +673,10 @@ await test("buildProduction emits a self-contained bundle in the expected size r
   // 180 → 196 KB (2026-12-12, the author's ruling, "performance over size"): the engine, the only
   // runtime — measured 192.2 KB; its startup is 1.3–2.6× main's, and slimming it is its own work.
   const wire = out.files.reduce((n, f) => n + gzipSync(Buffer.from(f.contents)).length, 0);
-  assert.ok(wire > 20 * 1024 && wire < 196 * 1024,
+  // 196 → 205 KB (2026-12-18, the author's ruling): the engine's correctness work — a kernel that records
+  // each cell's writer and holds a rule once in its queue, formulas refused what they may not change,
+  // shared rows run for a row shown first — measured 196.1 KB.
+  assert.ok(wire > 20 * 1024 && wire < 205 * 1024,
     `unexpected FIRST-LOAD size ${(wire / 1024).toFixed(1)} KB — ` +
     out.files.map((f) => `${f.name} ${(gzipSync(Buffer.from(f.contents)).length / 1024).toFixed(1)}`).join(", "));
 
@@ -711,7 +714,9 @@ await test("the runtime and the one-file language stay within their budgets", as
   const out = await buildProduction("App [ ]", { name: "empty", originDir: resolve(HERE, "..") });
   assert.ok(out.ok, "build should succeed: " + (out.errors?.map((e) => e.message).join("; ") ?? ""));
   const wire = out.files.reduce((n, f) => n + gzipSync(Buffer.from(f.contents)).length, 0);
-  assert.ok(wire < 158 * 1024, `the runtime is ${(wire / 1024).toFixed(1)} KB on the wire — past its 158 KB budget`);
+  // 158 → 167 KB (2026-12-18, the author's ruling, with the calendar's 196 → 205): the engine's
+  // correctness work — measured 158.3 KB.
+  assert.ok(wire < 167 * 1024, `the runtime is ${(wire / 1024).toFixed(1)} KB on the wire — past its 167 KB budget`);
   const words = readFileSync(resolve(HERE, "../docs/declare.md"), "utf8").split(/\s+/).filter(Boolean).length;
   assert.ok(words < 10000, `docs/declare.md is ${words} words — past its 10,000-word budget`);
 });

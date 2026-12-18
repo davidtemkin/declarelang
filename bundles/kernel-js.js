@@ -743,22 +743,63 @@ ${new Error().stack ?? ""}`);
       return ERR_CYCLE;
     return run(rule);
   }, "runQueued");
-  const pull = /* @__PURE__ */ __name((rule, depth, seen = /* @__PURE__ */ new Set([rule])) => {
+  let pullRuns = 0;
+  const writerOfCell = /* @__PURE__ */ __name((cell) => {
+    const ow = ownerGet(cell);
+    return ow >= 0 ? ow : writerOf[cell] - 1;
+  }, "writerOfCell");
+  const PULL_WIDE = 64, PULL_VERY_WIDE = 256, PULL_BUDGET = 256;
+  let pullWalked = 0;
+  const fanInOver = /* @__PURE__ */ __name((r, limit) => known(r) && !rFreed.has(r) && readsOf(r).length > limit, "fanInOver");
+  const readsStalePath = /* @__PURE__ */ __name((o, path) => {
+    if (fanInOver(o, PULL_VERY_WIDE))
+      return true;
+    for (const cell of readsOf(o)) {
+      const w = writerOfCell(cell);
+      if (w >= 0 && w !== o && known(w) && path.has(w) && (rState[w] & ST_QUEUED) !== 0)
+        return true;
+    }
+    return false;
+  }, "readsStalePath");
+  const pull = /* @__PURE__ */ __name((rule, depth, seen = /* @__PURE__ */ new Set([rule]), deep = false, path = /* @__PURE__ */ new Set([rule])) => {
     if (depth > 64)
       return OK;
     if (!known(rule))
       return OK;
     for (const cell of readsOf(rule)) {
-      const ow = ownerGet(cell), o = ow >= 0 ? ow : writerOf[cell] - 1;
-      if (o >= 0 && o !== rule && !seen.has(o) && (rState[o] & ST_QUEUED) !== 0 && (rState[o] & (ST_DEAD | ST_SUSPENDED)) === 0) {
-        seen.add(o);
-        const e = pull(o, depth + 1, seen);
-        if (e !== OK)
-          return e;
-        const e2 = runQueued(o);
-        if (e2 !== OK)
-          return e2;
+      const o = writerOfCell(cell);
+      if (o < 0 || o === rule || !known(o) || rFreed.has(o) || (rState[o] & (ST_DEAD | ST_SUSPENDED)) !== 0)
+        continue;
+      if (seen.has(o)) {
+        if (deep && !path.has(o) && (rState[o] & ST_QUEUED) !== 0 && !readsStalePath(o, path)) {
+          pullRuns++;
+          const e3 = runQueued(o);
+          if (e3 !== OK)
+            return e3;
+        }
+        continue;
       }
+      if (!deep && (rState[o] & ST_QUEUED) === 0)
+        continue;
+      if ((rState[o] & ST_QUEUED) === 0) {
+        if (pullWalked >= PULL_BUDGET || fanInOver(o, PULL_WIDE))
+          continue;
+        pullWalked++;
+      }
+      seen.add(o);
+      path.add(o);
+      const e = pull(o, depth + 1, seen, deep, path);
+      path.delete(o);
+      if (e !== OK)
+        return e;
+      if ((rState[o] & ST_QUEUED) === 0)
+        continue;
+      if (deep && readsStalePath(o, path))
+        continue;
+      pullRuns++;
+      const e2 = runQueued(o);
+      if (e2 !== OK)
+        return e2;
     }
     return OK;
   }, "pull");
@@ -799,7 +840,14 @@ ${new Error().stack ?? ""}`);
         const rule = q[phase].shift();
         runs++;
         if (known(rule) && (rState[rule] & (ST_QUEUED | ST_DEAD | ST_SUSPENDED)) === ST_QUEUED) {
-          err = pull(rule, 0);
+          const deepPull = !fanInOver(rule, PULL_VERY_WIDE);
+          pullWalked = 0;
+          for (let round = 0; round < 16; round++) {
+            const ran = pullRuns;
+            err = pull(rule, 0, /* @__PURE__ */ new Set([rule]), deepPull);
+            if (err !== OK || pullRuns === ran)
+              break;
+          }
           if (err !== OK) {
             bad = rule;
             break outer;
@@ -1341,6 +1389,10 @@ ${new Error().stack ?? ""}`);
     }, "setPercent"),
     owner: /* @__PURE__ */ __name((cell) => cell < ncells ? ownerGet(cell) : -1, "owner"),
     writer: /* @__PURE__ */ __name((cell) => cell < ncells ? writerOf[cell] - 1 : -1, "writer"),
+    setWriter: /* @__PURE__ */ __name((cell, rule) => {
+      if (cell < ncells)
+        writerOf[cell] = rule + 1;
+    }, "setWriter"),
     run: /* @__PURE__ */ __name((rule) => {
       if (!known(rule))
         return ERR_BAD;
@@ -1411,6 +1463,7 @@ ${new Error().stack ?? ""}`);
       for (let id = base; id < base + n; id++) {
         kindOf[id] = F64;
         ownerOf[id] = 0;
+        writerOf[id] = 0;
         setFlag[id] = 0;
         dirtyFlag[id] = 0;
         kdirtyFlag[id] = 0;
@@ -1429,6 +1482,7 @@ ${new Error().stack ?? ""}`);
         detachCell(cell);
         markOf[cell] = 0;
         ownerOf[cell] = 0;
+        writerOf[cell] = 0;
         setFlag[cell] = 0;
         table[cell] = 0;
         nullOf[cell] = 0;

@@ -2,12 +2,14 @@
 // once (the kernel loaded now, as main's is), its App answered as the script sees it. What the
 // headless suites call (test/engine-hooks.mjs serves this module in place of
 // runtime/dist/index.js).
+import { HEADLESS_AS_PAGE } from "./slow.js";
+import { HeadlessBackend } from "../headless-backend.js";
 import { bootProgramNow } from "./boot.js";
 import { objectOf, handleOf, provideAttach, classValue } from "./objects.js";
 import { engineBridge } from "./bridge.js";
 import { rootOf } from "./store.js";
 import { pathOf } from "../node-path.js";
-import { useRenderer } from "./host.js";
+import { useRenderer, RD } from "./host.js";
 import { objectRenderer } from "./renderer.js";
 import { realize } from "./build.js";
 import { settleContaining } from "../reactive.js";
@@ -110,6 +112,11 @@ provideAttach((h, backend, host) => {
 export function instantiate(input) {
     const program = "root" in input ? input
         : { classes: [], themes: [], styles: [], fonts: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input };
+    // (a headless run as a page runs — DECLARE_HEADLESS=page, a test's: a renderer that draws nothing is
+    // in place as the program is built, as the page's is, so a view that waits to be shown waits;
+    // `$attach` then shows the program on its own)
+    if (HEADLESS_AS_PAGE && RD === null)
+        useRenderer(objectRenderer(new HeadlessBackend()));
     // (the host's size the build starts from, where one is set: starting-host.ts)
     const host = currentStartingHost(), provides = currentHostProvides();
     return objectOf(bootProgramNow(program, host !== null && host.width > 0 ? host : undefined, provides === null ? undefined : (r) => { for (const [n, v] of Object.entries(provides))

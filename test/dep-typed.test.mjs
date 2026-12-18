@@ -13,7 +13,10 @@
 // contributes nothing.
 import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
-import { compile } from "../compiler/dist/compile-node.js";
+import { compile as compileWithFacts } from "../compiler/dist/compile-node.js";
+// (each body's list carries what it uses — "=U…", runtime/src/deps.ts — beside its read-paths: not a
+// read, so these cases about read-paths leave it out)
+const compile = async (...a) => { const r = await compileWithFacts(...a); if (Array.isArray(r.deps)) r.deps = r.deps.map((l) => l.filter((x) => !String(x).startsWith("=U"))); return r; };
 import { parseProgram } from "../runtime/dist/parser.js";
 import { instantiate, settle } from "../runtime/dist/index.js";
 import { applyDeps } from "../runtime/dist/deps.js";

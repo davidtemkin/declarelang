@@ -22,6 +22,8 @@
 // graph — which is why the wiring lived in index.ts originally, and why it can
 // live here now without a cycle.
 
+import { unwrapValue, trackedView } from "./data.js";
+import { isTracking } from "./reactive.js";
 import { setBodyServices } from "./expr.js";
 import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
 import { isView, onDiscard } from "./view-facts.js";
@@ -66,7 +68,24 @@ setOutsidePressHook(
   (x, y, rx, ry) => { const root = Focus.getRoot(); return root !== null && scrollOutside(root, x, y, rx, ry); });
 // (`RuntimeMetrics`: the page's report and a checkpoint, over whichever runtime the page runs —
 // runtime-metrics-core.ts. Inspect, the Inspector's service, joins when the engine carries it: engine.md)
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ...THEME_PRESETS });
+// `structuredClone` of a dataset's data: a formula sees a record through its tracked view (data.ts),
+// which the platform's clone cannot copy — so in a body it is read whole (a formula depends on all of
+// it, as it would copying it field by field) and the plain record copied.
+const unwrapDeep = (v: unknown, seen = new Map<object, unknown>()): unknown => {
+  const raw = unwrapValue(v);
+  if (raw !== v || raw === null || typeof raw !== "object") return raw;
+  if (seen.has(raw)) return seen.get(raw);
+  if (Array.isArray(raw)) { const out: unknown[] = []; seen.set(raw, out); for (const x of raw) out.push(unwrapDeep(x, seen)); return out; }
+  if (Object.getPrototypeOf(raw) !== Object.prototype) return raw;
+  const out: Record<string, unknown> = {}; seen.set(raw, out);
+  for (const [k, x] of Object.entries(raw)) out[k] = unwrapDeep(x, seen);
+  return out;
+};
+const cloneInBody = <T>(v: T, options?: StructuredSerializeOptions): T => {
+  if (isTracking() && v !== null && typeof v === "object") JSON.stringify(trackedView(v));
+  return globalThis.structuredClone(unwrapDeep(v), options) as T;
+};
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, structuredClone: cloneInBody, ...THEME_PRESETS });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
 

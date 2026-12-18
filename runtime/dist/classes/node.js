@@ -11,6 +11,7 @@
 // `provided(…)`).
 //
 //   PENDING[h]   the waits `h` asked for, each cancelled if `h` is discarded first
+import { formulaRefuses } from "../engine/values.js";
 import { defineClass } from "../engine/describe.js";
 import { afterSettle as atSettleClose, noteOrigin } from "../reactive.js";
 import { DeclareError } from "../errors.js";
@@ -125,7 +126,8 @@ export const Node = defineClass("Node", null, {
     methods: {
         afterDelay: afterDelay,
         afterSettle: afterSettle,
-        discard: ((h) => discardInstance(h)),
+        discard: ((h) => { if (!formulaRefuses("discard"))
+            discardInstance(h); }),
         $provided: $provided,
         providedTextStyle: providedTextStyle,
     },

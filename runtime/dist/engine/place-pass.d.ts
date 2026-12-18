@@ -36,6 +36,10 @@ export declare function setPlaceHeld(c: Handle, slot: string, on: boolean): void
 /** May the layout write `c`'s `slot`? Not where the child's program computes it; where a yielding
  *  rule does (a measure, a size from its own children), that rule gives way, once. */
 export declare function mayPlace(h: Handle, m: Handle, c: Handle, slot: string, how?: "stretched" | "sized"): boolean;
+/** A yielding rule installed on `c`'s `slot` after a layout took it (a view built as it is shown, its
+ *  measure made after its layout placed it): it gives way at once, held as the take holds the ones it
+ *  found — the layout's value stands (true: held). */
+export declare function holdIfTaken(c: Handle, slot: string, rule: number): boolean;
 /** Has a layout taken `c`'s `slot`? */
 export declare function slotTaken(c: Handle, slot: string): boolean;
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the
