@@ -96,6 +96,9 @@ function kernelGiven(h: Handle, attr: string): boolean {
 
 /** The attributes script wrote, per handle (in a row, they make the row its own). */
 const SCRIPT_WROTE: (Set<string> | undefined)[] = [];
+/** What each view in a row has been written (values.ts write: a script, a Spring's step, a State):
+ *  a value of its own, whenever it was written — before a plan that reads it existed, too. */
+const WROTE: (Set<string> | undefined)[] = [];
 /** Rows gone their own way (script wrote into them): they follow no plan. */
 const OWN_ROW: (true | undefined)[] = [];
 
@@ -186,7 +189,7 @@ function variesByRow(cell: number, row: Handle): boolean {
   return forEachTemplateIn(row, k[0], (x) => handleVaries(x, k[1], cell));
 }
 function handleVaries(h: Handle, attr: string | undefined, cell: number): boolean {
-  if (attr === undefined || SCRIPT_WROTE[h]?.has(attr) === true) return true;
+  if (attr === undefined || SCRIPT_WROTE[h]?.has(attr) === true || WROTE[h]?.has(attr) === true) return true;
   const t = tmplOf[h]!;
   const i = t.rules.findIndex((r) => r.attr === attr);
   const p = HOME_OF[h]?.plans.get(i >= 0 ? "r" + i : "c:" + attr);
@@ -498,6 +501,7 @@ export function wroteByScript(h: Handle, attr: string): boolean { return SCRIPT_
 /** `h` wrote its own `attr` (values.ts write): it no longer follows that attribute's plan. */
 export function wroteOwn(h: Handle, attr: string): void {
   if (!inARow(h)) return;
+  (WROTE[h] ??= new Set()).add(attr);
   const home = HOME_OF[h];
   if (home === undefined) return;
   for (const p of home.plans.values()) if (p.attr === attr && p.leader !== h) p.own.add(h);
@@ -518,7 +522,7 @@ onForget((h) => {
   }
   HOME_OF[h] = undefined;
   ROW_OF[h] = -1;
-  SCRIPT_WROTE[h] = undefined;
+  SCRIPT_WROTE[h] = undefined; WROTE[h] = undefined;
   OWN_ROW[h] = undefined;
   PLANS.delete(h);
   READERS.delete(h);

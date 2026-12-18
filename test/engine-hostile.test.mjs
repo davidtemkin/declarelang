@@ -173,4 +173,20 @@ await test("a write while a formula runs is refused the same way every time, whe
   assert.match(said, /changes nothing/);
 });
 
+await test("in a list's rows, a formula over a value a Spring wrote in the first row is not shared with a row whose spring never moved", async () => {
+  const app = await boot(`
+App [ width = 300, height = 300,
+    deck: Dataset { { "items": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }, { "id": 5 } ] } },
+    count: number = { this.deck.value.items.length },
+    pile: View [ width = 200, height = 220, datapath = { app.deck.value },
+        View [ datapath = :items[], width = 200, height = 50,
+            depth: number = { app.count - 1 - rowIndex },
+            rise: number = 0,
+            riser: Spring [ attribute = rise, to = { Math.min(3, parent.depth) }, stiffness = 300, damping = 22 ],
+            y = { this.rise * 10 } ] ] ]`);
+  settle();
+  // (headless, each spring lands at its target as its row is built: the last row's target is where it starts)
+  assert.deepEqual(app.pile.children.map((r) => [r.rise, r.y]), [[3, 30], [3, 30], [2, 20], [1, 10], [0, 0]]);
+});
+
 summarize("engine-hostile");
