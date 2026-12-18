@@ -76,10 +76,10 @@ function load(h: Handle): void {
   const seq = ++s.seq;
   silence(s); s.clip = null;
   release(s);
+  write(h, "loaded", false);
   write(h, "failed", false); write(h, "ended", false);
   const src = String(value(h, "source") ?? "");
   if (held(h)) {
-    write(h, "loaded", false);
     if (src === "") return;
     s.sink ??= clipHost()!.sink();
     s.sink.setVolume(Number(value(h, "volume")), value(h, "muted") === true);

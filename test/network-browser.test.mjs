@@ -122,6 +122,58 @@ try {
     await p.close();
   });
 
+  for (const [fixture, view, tag] of [
+    ["seg_Video_0", "app.reel", "video"],
+    ["Audio", "app.blip", "audio"],
+  ]) {
+    await test(`${tag} reports readiness for the current source`, async () => {
+      const media = await browser.newPage();
+      try {
+        await media.evaluateOnNewDocument((tag) => {
+          const create = document.createElement.bind(document);
+          document.createElement = (...args) => {
+            const el = create(...args);
+            if (args[0] === tag) window.__mediaElement = el;
+            return el;
+          };
+        }, tag);
+        await media.goto(`${B}/apps/docs/demos/${fixture}.declare`, { waitUntil: "load" });
+        const waitLoaded = () => media.waitForFunction((view) => window.__declare?.find(view)?.loaded,
+          { timeout: 15000 }, view);
+        await waitLoaded();
+        const duration = await media.evaluate((view) => window.__declare.find(view).duration, view);
+        assert.ok(duration > 0);
+
+        await media.setRequestInterception(true);
+        let hold = true;
+        media.on("request", (req) => {
+          if (hold && req.url().endsWith("?replacement")) hold = false;
+          else void req.continue();
+        });
+        const requested = media.waitForRequest((req) => req.url().endsWith("?replacement"));
+        await media.evaluate((view) => {
+          const player = window.__declare.find(view);
+          window.__previousElement = window.__mediaElement;
+          player.source += "?replacement";
+        }, view);
+        const replacement = await requested;
+        const loaded = () => media.evaluate((view) => window.__declare.find(view).loaded, view);
+        assert.equal(await loaded(), false, "replacement is waiting for metadata");
+        await media.evaluate(() => window.__previousElement.dispatchEvent(new Event("loadedmetadata")));
+        assert.equal(await loaded(), false, "late metadata from the old element is ignored");
+        await replacement.continue();
+        await waitLoaded();
+        assert.equal(await media.evaluate((view) => window.__declare.find(view).duration, view), duration);
+        await media.evaluate((view) => { window.__declare.find(view).source = ""; }, view);
+        assert.equal(await loaded(), false, "clearing the source clears readiness");
+        await media.evaluate(() => window.__mediaElement.dispatchEvent(new Event("loadedmetadata")));
+        assert.equal(await loaded(), false, "the cleared source stays unready");
+      } finally {
+        await media.close();
+      }
+    });
+  }
+
   await test("a re-pointed clip stops the old one; a discarded clip stops altogether", async () => {
     const media = await browser.newPage();
     await media.evaluateOnNewDocument(() => {
