@@ -643,6 +643,10 @@ function makeDomRenderer(): DomRenderer {
       if (e === undefined) return;
       const s = OBJ[h];
       LINK_EL.delete(h);
+      // (a field's element still reports after it leaves the page — a selection change, a blur: to
+      // no one now. Its spec names a view that is gone, whose handle may be another's by then)
+      const box = EDIT.get(h);
+      if (box !== undefined) box.spec = null;
       forgetStencil(h, e);
       if (s !== undefined) s.destroy();
       else { e.remove(); if (TRANSFORMS.delete(e)) TX.live--; }
