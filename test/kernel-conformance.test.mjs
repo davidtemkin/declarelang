@@ -385,6 +385,125 @@ await bothAgree("a rule runs after every rule that writes what it reads: once, o
   assert.equal(seen.join(" "), "7/7", "e ran once, on both inputs moved");
 });
 
+await bothAgree("a rule its own pull disposes is not run, and its id is freed once", (K, h, r) => {
+  // `victim` reads a cell `killer` writes; a host run of victim pulls killer first, and killer's body
+  // disposes victim (a list's rule discarding the row a handler is reading). victim's body must not
+  // run, and the ids handed out afterwards must be distinct.
+  const src = K.addCell(0, false), mid = K.addCell(0, false), out = K.addCell(0, false);
+  const ran = [];
+  const killer = K.addRule(mid, KIND.BODY, 0, [src], 0);
+  const victim = K.addRule(out, KIND.BODY, 0, [mid], 0);
+  h.bodies.set(killer, () => { ran.push("killer"); K.dispose(victim); return 1; });
+  h.bodies.set(victim, () => { ran.push("victim"); return 2; });
+  K.run(killer); ran.length = 0;                 // (first run: victim goes; made again below)
+  const victim2 = K.addRule(out, KIND.BODY, 0, [mid], 0);
+  h.bodies.set(victim2, () => { ran.push("victim"); return 2; });
+  h.bodies.set(killer, () => { ran.push("killer"); K.dispose(victim2); return 1; });
+  K.set(src, 5);                                 // killer is queued
+  r("run", K.run(victim2));                      // the pull runs killer, which disposes victim2
+  r("ran", ran.join(" "));
+  assert.equal(ran.join(" "), "killer", "the disposed rule's body did not run");
+  const a = K.addRule(-1, KIND.BODY, 0, [], 0), b = K.addRule(-1, KIND.BODY, 0, [], 0);
+  assert.notEqual(a, b, "two rules made afterwards have ids of their own");
+  r("distinct", a !== b);
+  r("settle", K.settle());
+});
+
+await bothAgree("a chain longer than any fixed number of heights runs each rule once", (K, h, r) => {
+  // 1,500 rules in a line and one that reads the last 40: no height cap, so no rule runs twice
+  const N = 1500, cells = [K.addCell(0, false)], rules = [], runs = new Map();
+  for (let i = 0; i < N; i++) {
+    const c = K.addCell(0, false), prev = cells[i];
+    const id = K.addRule(c, KIND.BODY, 0, [prev], 0);
+    h.bodies.set(id, () => { runs.set(id, (runs.get(id) ?? 0) + 1); return K.table[prev] + 1; });
+    cells.push(c); rules.push(id);
+  }
+  const total = K.addCell(0, false), last = cells.slice(-40);
+  const sum = K.addRule(total, KIND.BODY, 0, last, 0);
+  h.bodies.set(sum, () => { runs.set(sum, (runs.get(sum) ?? 0) + 1); return last.reduce((s, c) => s + K.table[c], 0); });
+  for (const id of rules) K.run(id);
+  K.run(sum); K.settle(); runs.clear();
+  K.set(cells[0], 10);
+  r("settle", K.settle());
+  r("most runs of one rule", Math.max(...runs.values()));
+  r("total", K.table[total]);
+  assert.equal(Math.max(...runs.values()), 1, "each rule ran once");
+});
+
+await bothAgree("removing a view that was never added changes nothing", (K, h, r) => {
+  K.viewLayout(VIEW_LAYOUT_FIELDS);
+  const b1 = K.addCells(VIEW_LAYOUT_FIELDS.span ?? 64), b2 = K.addCells(VIEW_LAYOUT_FIELDS.span ?? 64);
+  const v1 = K.viewAdd(b1, -1);
+  K.viewRemove(-1);
+  const v2 = K.viewAdd(b2, -1);
+  r("distinct views", v1 !== v2 && v1 >= 0 && v2 >= 0);
+  assert.ok(v1 !== v2 && v1 >= 0 && v2 >= 0, "a view id is not handed out twice");
+});
+
+await bothAgree("a writer that re-links the rule a pull is holding: the walk follows the rule's reads, no other's", (K, h, r) => {
+  // X reads s, b (W2 writes it) and a (W writes it). The host asks for X; W, run by the pull, rewires
+  // X to read s alone. U and V are no part of X: V's old read of U's cell sits on the free list, where
+  // a walk that went on down X's old reads would find it and run U.
+  const cell = () => K.addCell(0, false);
+  const s = cell(), s2 = cell(), a = cell(), b = cell(), xt = cell(), u = cell(), vt = cell();
+  K.write(s, 1); K.write(s2, 1);
+  const log = [], st = { vReads: true, act: false };
+  const rule = (name, target, kind, edges, f) => { const id = K.addRule(target, kind, 0, edges, 0); h.bodies.set(id, () => { log.push(name); return f(); }); return id; };
+  let X;
+  const U = rule("U", u, KIND.BODY, [s2], () => K.table[s2] * 10);
+  const V = rule("V", vt, KIND.DYNAMIC, [], () => { if (st.vReads) K.track(u); return 1; });
+  const W = rule("W", a, KIND.BODY, [s], () => { if (st.act) { st.act = false; K.rewire(X, [s]); } return K.table[s]; });
+  const W2 = rule("W2", b, KIND.BODY, [s], () => K.table[s] + 1);
+  X = rule("X", xt, KIND.BODY, [s, b, a], () => K.table[a] + K.table[b]);
+  for (const id of [U, V, W, W2, X]) K.run(id);
+  K.settle();
+  st.vReads = false; K.invalidate(V); K.settle();
+  log.length = 0;
+  K.write(s, 2); K.write(s2, 2);
+  st.act = true;
+  K.run(X);
+  r("on the run", log.join(" "));
+  assert.ok(!log.includes("U"), "the unrelated rule did not run in X's pull");
+  K.settle();
+  r("after", log.join(" "));
+});
+
+await bothAgree("heights that outgrow the queue are renumbered: order holds through a long churn", (K, h, r) => {
+  // a window of 8 rules in a line; each step (2,600 of them) makes a rule on the end and disposes the one at the
+  // start, so heights climb by one a step though the rules never number more than 9 — past the room
+  // a kernel this small has, many times over. Every settle must run each live rule once, in line.
+  const src = K.addCell(0, false);
+  let cells = [src], line = [], order = [], worst = 0;
+  const add = () => {
+    const c = K.addCell(0, false), prev = cells[cells.length - 1];
+    const id = K.addRule(c, KIND.BODY, 0, [prev], 0);
+    h.bodies.set(id, () => { order.push(id); return K.table[prev] + 1; });
+    K.run(id); cells.push(c); line.push(id);
+  };
+  for (let i = 0; i < 8; i++) add();
+  K.settle();
+  for (let step = 1; step <= 2600; step++) {
+    add();
+    if (line.length > 8) {
+      // the oldest goes; the next now reads the source directly
+      const gone = line.shift(); K.dispose(gone); h.bodies.delete(gone);
+      const goneCell = cells.splice(1, 1)[0], first = line[0], firstCell = cells[1];
+      K.rewire(first, [src]); h.bodies.set(first, () => { order.push(first); return K.table[src] + 1; });
+      K.freeCell(goneCell); void firstCell;
+    }
+    order.length = 0;
+    K.set(src, step * 10);
+    const s = K.settle();
+    if (s < 0) { r("failed at step", step); break; }
+    const counts = new Map(); for (const id of order) counts.set(id, (counts.get(id) ?? 0) + 1);
+    worst = Math.max(worst, ...counts.values());
+    assert.deepEqual(order, line, "step " + step + ": each rule once, in line");
+    assert.equal(K.table[cells[cells.length - 1]], step * 10 + line.length, "step " + step + ": the end of the line holds the new value");
+  }
+  r("most runs of one rule in a settle", worst);
+  r("end", K.table[cells[cells.length - 1]]);
+}, { extra_elems: 16, extra_cells: 64, extra_rules: 16, dyn_edges: 64, ring: 64, track_ring: 64, code_words: 64, consts: 16 });
+
 await bothAgree("after-settle steps and change events loop until quiet", (K, h, r) => {
   const cell = K.addCell(0, false), out = K.addCell(0, false);
   const at = K.addCode([OP.LOAD, cell, OP.LOAD, cell, OP.ADD, OP.END]);

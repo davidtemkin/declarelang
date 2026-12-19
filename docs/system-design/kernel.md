@@ -153,19 +153,24 @@ What the order is made from:
   dock's magnification and its layout. The rules on that path become one loop (`Rule.loop`, a
   ring), at one height, and run in the order they were woken, each pass of the loop as before.
   Loops only merge; a rule leaves its loop when it is freed.
-- **Rules that build.** A rule made while another runs records it (`Rule.maker`); the rule that
-  made it is a builder (a list, a window, a replicator). A builder's read of what it built — a list
-  reading the heights of the rows it just made — wakes it without ordering it: it builds, then
-  measures, then corrects. And when a builder's turn comes while a rule it made (or one made by
-  those, a few levels down) is still queued and writes something the builder reads, it waits behind
-  that work (`ST_LATE`, the top height; `Rule.owed` counts what it is owed), so each pass measures
-  rows whose content has been worked out. A builder whose made rules only read what it writes (a
-  calendar's grid) does not wait: they run after it, as their heights say. Without this, heights
-  ordered the estimate-then-correct pass backwards — the first attempt at heights (2026-11-22) ran a
-  filtered virtualized list's rules 2.15–2.5 times, and a list of tall rows built screens of rows
-  it then let go (`virtual-recycle-browser`). With it, tracker search runs 1,311 rules against
-  FIFO-and-pull's 1,313, and a first fill builds the rows it keeps and no others; making every
-  builder wait instead cost the calendar 21% more runs.
+- **A loop's height is what feeds it from outside.** When a raise closes a loop, each rule on the
+  path goes back to the height it had before the raise — it was lifted only past another rule of
+  the loop — except the first, when what lifted it stays outside. (Taking the highest height on
+  the path instead raised a loop one step for every row built into it, for good.)
+- **Heights are an order, not a count.** Only which is lower matters. They rise as the graph is
+  learned and nothing lowers them one at a time, so when they would outgrow the queue's room, or
+  stand far above the number of rules there are, they are renumbered: the heights in use become
+  0, 1, 2 … in the same order, the queue kept as it was (`renumber`). There is no cap, and no
+  point at which order is lost. Where a later rule lands among the heights depends on when they
+  were last renumbered, so both kernels renumber at the same moments, by one test on what both
+  hold alike (`crowded`: the highest height has passed twice the live rules and a margin), and
+  the C kernel reserves room for that many heights.
+- **Nothing is ordered by who made what.** A list that writes its rows' records and reads their
+  heights is a loop like any other, found by the raise, and its rules run in the order they were
+  woken — which is the estimate-then-correct pass a virtualized list needs. (Three rules tried on
+  2026-12-18 and removed the same day, each found wanting by an independent review: a builder
+  waiting behind the rules it made, a cap of 1,024 heights, and a loop taking the highest height
+  on its path.)
 
 What it replaced: FIFO order, with a pull before each rule that ran queued writers of its inputs
 first and then, deeper, writers not yet queued — and, to keep that walk affordable on a layout
@@ -174,7 +179,17 @@ those was an exception to the order rather than the order; heights need none of 
 
 **A run the host asks for** (`kernel_run`, a rule's first evaluation at bind, outside a settle)
 still runs the queued writers of what it reads first, theirs before them, so a first computed
-value — what a spring primes from — is what the world settles to.
+value — what a spring primes from — is what the world settles to. One of those writers may take
+down the view the rule belongs to (a list's rule, discarding a row): the rule is held while they
+run, and one found dead afterwards is freed and not run. The same holds for each writer while its own
+writers run, and the walk of a rule's reads ends when the rule has died or has run and starts again when a
+cell it read was freed under it. A run a body asks for while a pull is going on (binding a row
+inside a writer the pull ran) shares that pull's visits, and a rule running or held is never
+entered.
+
+**A call refused for room has changed nothing.** `kernel_add_rule` finds the room for every read
+before it makes the rule, and `kernel_rewire` after it has given the old reads back; the loader
+grows the tables and asks again.
 
 **A rule's error is its last run's.** A rule that throws keeps its last value and the settle
 goes on; the error is reported when the settle ends, and only if the rule's last run in it still

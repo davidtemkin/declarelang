@@ -175,6 +175,7 @@ void kernel_set_writer(dk_kernel *k, uint32_t cell, int32_t rule);
 
 /* Rule lifecycle. */
 int kernel_run(dk_kernel *k, uint32_t rule);          /* evaluate now (first landing) */
+void kernel_pull_unwound(dk_kernel *k);               /* a host callback threw through kernel_run */
 void kernel_invalidate(dk_kernel *k, uint32_t rule);  /* queue for the next settle */
 void kernel_dispose(dk_kernel *k, uint32_t rule);
 void kernel_suspend(dk_kernel *k, uint32_t rule);
