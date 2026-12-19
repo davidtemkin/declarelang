@@ -99,6 +99,8 @@ const NO_SLOT = 0xffffffff;
 const NO_NEED = {};
 /** a visibility rule reads 18 slots on each ancestor: room for a deep chain */
 const VIS_NEED = { rules: 1, nodes: 18 * 64 };
+/** (refused for room part-way, a rewire is asked again whole: it gives its reads back first) */
+const VIS_REWIRE_NEED = { nodes: 18 * 64 };
 /** an auto-extent reads 17 slots per child, and keeps its words in the code arena */
 const extentNeed = (words, rules) => ({ rules, nodes: 17 * words + 1, code: 2 * words });
 function wasmMem(x) {
@@ -359,7 +361,15 @@ function bindWith(x, mem, image, c, hooks) {
         owner: (cell) => x.kernel_owner(k, cell),
         writer: (cell) => x.kernel_writer(k, cell),
         setWriter: (cell, rule) => { x.kernel_set_writer(k, cell, rule); },
-        run: (rule) => x.kernel_run(k, rule),
+        // (a callback that throws through the kernel unwinds its pulls without their ends: said, so the
+        // next request starts with visits of its own)
+        run: (rule) => { try {
+            return x.kernel_run(k, rule);
+        }
+        catch (e) {
+            x.kernel_pull_unwound?.(k);
+            throw e;
+        } },
         invalidate: (rule) => { x.kernel_invalidate(k, rule); },
         dispose: (rule) => { x.kernel_dispose(k, rule); },
         suspend: (rule) => { x.kernel_suspend(k, rule); },
@@ -393,7 +403,7 @@ function bindWith(x, mem, image, c, hooks) {
         viewParent: (view, parent) => { x.kernel_view_parent(k, view, parent); },
         viewRemove: (view) => { x.kernel_view_remove(k, view); },
         visAdd: (view, root) => roomy(VIS_NEED, () => x.kernel_vis_add(k, view, root)),
-        visRewire: (rule) => x.kernel_vis_rewire(k, rule),
+        visRewire: (rule) => roomy(VIS_REWIRE_NEED, () => x.kernel_vis_rewire(k, rule)),
         // the staging pointer is read AFTER edgesIn: a growth moves it, and JS
         // evaluates arguments left to right, so an inline `scratchAt` would be stale
         extentAdd: (axis, target, words) => roomy(extentNeed(words.length, 1), () => { const n = edgesIn(words); return x.kernel_extent_add(k, axis, target, scratchAt, n); }),

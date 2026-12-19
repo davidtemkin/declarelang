@@ -19,7 +19,7 @@ import { objectOf, handleOf, creatingProps, providePaintGuests } from "../engine
 import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard } from "../engine/build.js";
 import { hitAt, boxContains, rootFrameBox, rootTransform, transformBetween, rootFrameOrigin, markGeometry, noteUserScroll } from "../interaction.js";
 import { keyDefaulted } from "../view-facts.js";
-import { afterSettle, untracked } from "../reactive.js";
+import { afterSettle, untracked, settlePending, isSettling } from "../reactive.js";
 import { defineClass, setViewFixed } from "../engine/describe.js";
 import { RD, shown, whenShown } from "../engine/host.js";
 import { kids, parentOf, alive, tmplOf, rootOf, onForget, PAINTS_IN, paintsElsewhere, side as SIDE_VALUES } from "../engine/store.js";
@@ -41,7 +41,7 @@ import { slotTaken, refuseNoContentLength } from "../engine/place-pass.js";
 import { noteNegative } from "../engine/negative-size.js";
 import { strokeEqual, fillEqual, shadowEqual, backdropEqual, filtersEqual } from "../value.js";
 import { DeclareError } from "../errors.js";
-import { visibleRows, isVirtualized } from "../engine/list-facts.js";
+import { visibleRows, isVirtualized, rowOfItem, rowOfView, scrollRowNow, scrollItemNow } from "../engine/list-facts.js";
 import { markStencil } from "../engine/drawing.js";
 import { contractGaps, contractMessage } from "../a11y-roles.js";
 import { provide } from "../engine/provide.js";
@@ -573,6 +573,18 @@ export const View = defineClass("View", Node, {
             if (shown(h))
                 RD.scrollIntoView?.(h, align, smooth, inset);
         }),
+        // A LIST'S RECORDS, by record and by index (engine/list-facts.ts): a record's row, and a record
+        // brought into view whether its row is built or not. Asked from a handler, after the writes the
+        // handler made have settled (insert a record, then show it); during the person's own scroll,
+        // after it ends, as scrollIntoView
+        scrollRowIntoView: ((h, index, align, smooth, inset) => {
+            afterWrites(() => showRow(h, Number(index), align ?? "nearest", smooth === true, Number(inset ?? 0) || 0));
+        }),
+        scrollItemIntoView: ((h, item, align, smooth, inset) => {
+            afterWrites(() => showItem(h, item, align ?? "nearest", smooth === true, Number(inset ?? 0) || 0));
+        }),
+        rowOfItem: ((h, item) => rowOfItem(h, item)),
+        rowOfView: ((h, v) => { const x = v == null ? -1 : handleOf(v); return x < 0 ? -1 : rowOfView(h, x); }),
         // a view made in it now, of a class by name, its props written as script would
         createView: ((h, tag, props) => createView(h, tag, props)),
         // to the top of its parent's children (painted last), or just beneath `below`
@@ -612,6 +624,35 @@ function afterUserScroll(h, f) { AFTER_SCROLL.set(h, f); }
 const anyScrolling = (h) => { for (let x = parentOf[h]; x >= 0; x = parentOf[x])
     if (value(x, "userScrolling") === true)
         return true; return false; };
+/** Now, or — writes still to settle — once they have. */
+function afterWrites(f) { if (settlePending() || isSettling())
+    afterSettle(f);
+else
+    f(); }
+/** The record at `index` of `h`'s list into view (scrollRowIntoView). */
+function showRow(h, index, align, smooth, inset) {
+    if (!alive(h))
+        return;
+    if (value(h, "userScrolling") === true || anyScrolling(h)) {
+        afterUserScroll(h, () => showRow(h, index, align, smooth, inset));
+        return;
+    }
+    // (a windowed list scrolls its scroller to the place — a request a hidden one holds until shown, as
+    // scrollTo's is; a list built in full reveals the row, which must be on the page)
+    scrollRowNow(h, index, align, smooth, inset, (row) => { if (shown(row))
+        RD.scrollIntoView?.(row, align, smooth, inset); });
+}
+/** `item` of `h`'s lists into view (scrollItemIntoView). */
+function showItem(h, item, align, smooth, inset) {
+    if (!alive(h))
+        return;
+    if (value(h, "userScrolling") === true || anyScrolling(h)) {
+        afterUserScroll(h, () => showItem(h, item, align, smooth, inset));
+        return;
+    }
+    scrollItemNow(h, item, align, smooth, inset, (row) => { if (shown(row))
+        RD.scrollIntoView?.(row, align, smooth, inset); });
+}
 function scrollTo(h, y, glide) {
     if (value(h, "userScrolling") === true) {
         afterUserScroll(h, () => scrollTo(h, y, glide));

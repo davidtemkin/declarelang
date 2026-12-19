@@ -26,9 +26,12 @@ onForget((h) => { IMAGE[h] = undefined; });
 const stateOf = (h) => (IMAGE[h] ??= { seq: 0, bitmap: null, lastFailed: "", failedAt: 0, wentTo: "", returns: 0, held: false, asked: "" });
 /** A turn back to the failed address counts this soon after the failure; this many turns hold it. */
 const RETURN_MS = 2000, RETURN_LIMIT = 3;
-/** (Re)load `source` — when shown, and when it changes. */
+/** (Re)load `source` — when shown, and when it changes; a hidden one only once a drawing has asked
+ *  for its bitmap (`DRAWN`), since a hidden Image is how a drawing holds one. */
+const DRAWN = [];
+onForget((h) => { DRAWN[h] = undefined; });
 function load(h) {
-    if (!shown(h))
+    if (!shown(h) && DRAWN[h] !== true)
         return;
     const s = stateOf(h);
     // (the address it already asked for, arriving or arrived: one request — its source landing as it
@@ -157,6 +160,11 @@ export const Image = defineClass("Image", View, {
     methods: {
         // what it is to assistive technology
         $leafRole: (() => "image"),
+        // a drawing wants its bitmap (draw-image.ts): a hidden Image loads for it
+        $wantBitmap: ((h) => { if (DRAWN[h] !== true) {
+            DRAWN[h] = true;
+            load(h);
+        } }),
     },
 });
 //# sourceMappingURL=image.js.map

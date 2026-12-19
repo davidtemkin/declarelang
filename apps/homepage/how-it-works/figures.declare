@@ -6,12 +6,12 @@ script {
     const FIGURES = {
         "sizes": {
             "calDom": {
-                "app": 12.7,
+                "app": 12.8,
                 "lib": 13,
-                "core": 56.3,
-                "view": 7.7,
+                "core": 56.5,
+                "view": 7.9,
                 "backend": 18.9,
-                "input": 27.6,
+                "input": 27.8,
                 "draw": 17.8,
                 "anim": 6.1,
                 "text": 6.9,
@@ -19,15 +19,15 @@ script {
                 "layout": 5.1,
                 "themes": 0.1,
                 "a11y": 5,
-                "ker": 16
+                "ker": 16.5
             },
             "calCanvas": {
-                "app": 12.7,
+                "app": 12.8,
                 "lib": 13,
-                "core": 55.5,
-                "view": 7.6,
+                "core": 55.8,
+                "view": 7.8,
                 "backend": 39.6,
-                "input": 31,
+                "input": 31.2,
                 "draw": 19.8,
                 "anim": 6,
                 "text": 6.8,
@@ -35,15 +35,15 @@ script {
                 "layout": 5,
                 "themes": 0.1,
                 "a11y": 4.9,
-                "ker": 16
+                "ker": 16.4
             },
             "calMac": {
-                "app": 12.7,
+                "app": 12.8,
                 "lib": 13,
-                "core": 56.3,
-                "view": 7.7,
+                "core": 56.5,
+                "view": 7.9,
                 "backend": 8.8,
-                "input": 27.6,
+                "input": 27.8,
                 "draw": 17.8,
                 "anim": 6.1,
                 "text": 6.9,
@@ -54,18 +54,18 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 198.9,
-                "calCanvas": 223.7,
-                "calMac": 169.3
+                "calDom": 200,
+                "calCanvas": 224.8,
+                "calMac": 169.8
             }
         },
-        "runtimeKB": 157.2,
-        "kernelKB": 16,
-        "kernelWasmRawKB": 32,
+        "runtimeKB": 157.8,
+        "kernelKB": 16.5,
+        "kernelWasmRawKB": 33,
         "kernelLoaderKB": 2.9,
         "layoutKB": 5.1,
         "canvasCarriesDomBackendKB": 10.7,
-        "kernelLines": "1,800",
+        "kernelLines": "1,900",
         "surfaceMethods": 73
     }
     }

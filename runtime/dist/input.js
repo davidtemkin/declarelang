@@ -229,6 +229,9 @@ topLevel = true) {
     // press — it clicks nothing, holds nothing, and never takes the held press
     // (docs/system-design/drag.md R6). A pinch is still recognized from them.
     const others = new Map();
+    /** The pointers down now that are fingers (the press's, or another contact's): only a finger's
+     *  missing end is assumed when a new primary finger lands. */
+    const touches = new Set();
     let pressFinger = false;
     let pressEl = null;
     // the last finger lift: where, when, and on what it pressed (trailing, below)
@@ -513,6 +516,23 @@ topLevel = true) {
         }
     };
     listen("pointerdown", (e) => {
+        // A primary touch is the only FINGER on the screen (Pointer Events; a pen
+        // or a mouse button may be down beside it — each kind has its own primary):
+        // a finger's press still held, or another finger still counted, is one whose
+        // end the browser never sent. iOS Safari takes some touches with no pointercancel and no
+        // pointerup at all (its back swipe from the screen's edge, a touch that stops
+        // a coasting scroll), and left held, that press made every later touch a
+        // second finger, which clicks nothing. End each as the browser should have:
+        // canceled.
+        if (e.pointerType === "touch" && e.isPrimary) {
+            const stale = (id) => ({ pointerId: id, pointerType: "touch", isPrimary: false, clientX: e.clientX, clientY: e.clientY,
+                timeStamp: e.timeStamp, target: e.target, preventDefault() { }, stopPropagation() { } });
+            for (const id of [...others.keys()])
+                if (id !== e.pointerId && touches.has(id))
+                    onCancel(stale(id));
+            if (held !== null && pressId !== null && pressId !== e.pointerId && touches.has(pressId))
+                onCancel(stale(pressId));
+        }
         // a finger's press is undecided until it lifts: focus it asks for waits for
         // the tap (pointer-dispatch.ts). A second contact is no new press.
         const second = held !== null && pressId !== null && e.pointerId !== pressId;
@@ -544,6 +564,10 @@ topLevel = true) {
             if (o === null)
                 return;
             others.set(e.pointerId, o);
+            if (e.pointerType === "touch")
+                touches.add(e.pointerId);
+            else
+                touches.delete(e.pointerId); // (an id a lost finger had, a pen's now)
             const q = rootPoint !== undefined ? rootPoint(e) : { x: e.clientX, y: e.clientY };
             if (o.wantsTouch === true) {
                 fingers.set(e.pointerId, { id: e.pointerId, x: q.x, y: q.y });
@@ -564,6 +588,10 @@ topLevel = true) {
         pressX = p0.x;
         pressY = p0.y;
         pressId = e.pointerId;
+        if (e.pointerType === "touch")
+            touches.add(e.pointerId);
+        else
+            touches.delete(e.pointerId);
         pressFinger = e.pointerType !== "mouse";
         dragFinger = false;
         resetDrag();
@@ -805,6 +833,7 @@ topLevel = true) {
         return true;
     };
     listen("pointerup", (e) => {
+        touches.delete(e.pointerId);
         if (otherEnds(e, false))
             return;
         // the finger lifted where it landed: a tap, and the focus it asked for lands
@@ -915,7 +944,8 @@ topLevel = true) {
         if (e.pointerType === "touch")
             clearHover();
     });
-    listen("pointercancel", (e) => {
+    const onCancel = (e) => {
+        touches.delete(e.pointerId);
         if (otherEnds(e, true))
             return;
         fingerPressEnds(false); // the browser took the gesture (a scroll): no tap
@@ -962,7 +992,8 @@ topLevel = true) {
         resetDrag();
         if (e.pointerType === "touch")
             clearHover();
-    });
+    };
+    listen("pointercancel", onCancel);
     // ── The scroll-takeover detector (iOS's missing cancel) ────────────────────
     // Measured on the simulator (iOS 18.2, 2026-08-06, tools/internal/sim +
     // ?probe): when an interior `scrolls` pane takes a live finger's gesture,

@@ -956,6 +956,12 @@ export const LANGUAGE_API = {
         // the declared schemas by schema-check.ts, not here.
         `  $setData(path: string | readonly string[], v: any): void;`,
         `  scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
+        // A list's records, asked of the view that presents them (engine/list-facts.ts): by index and by
+        // record, never through a row's view — a windowed list's record may have no row
+        `  scrollRowIntoView(index: number, align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
+        `  scrollItemIntoView(item: any, align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
+        `  rowOfItem(item: any): number;`,
+        `  rowOfView(view: View | null): number;`,
         // The scroll-offset REQUEST verbs (platform-authorship.md): the platform
         // clamps to the real range (Infinity = the far end) and holds a request a
         // hidden surface cannot take yet, applying it on show. `scrollY`/`scrollX`

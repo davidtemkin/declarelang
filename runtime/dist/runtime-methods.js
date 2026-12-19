@@ -21,7 +21,7 @@
 import { SCHEMAS, RichTextSchema } from "./schema.js";
 export const RUNTIME_METHODS = {
     Node: ["discard", "afterDelay", "afterSettle", "providedTextStyle"],
-    View: ["contentBox", "bounds", "footprint", "tabDefault", "viewAt", "containsPoint", "rootBounds", "rootTransform", "transformTo", "rootOrigin", "scrollIntoView", "scrollTo", "scrollToX", "scrollBy", "createView", "raise", "onKeyDown"],
+    View: ["contentBox", "bounds", "footprint", "tabDefault", "viewAt", "containsPoint", "rootBounds", "rootTransform", "transformTo", "rootOrigin", "scrollIntoView", "scrollRowIntoView", "scrollItemIntoView", "rowOfItem", "rowOfView", "scrollTo", "scrollToX", "scrollBy", "createView", "raise", "onKeyDown"],
     App: ["hostProvided", "postToHost", "openURL", "destinationOf", "followLink", "inspect", "openWindow", "reveal"],
     Text: [],
     Image: [],

@@ -43,6 +43,10 @@ export function drawImageHandles(list) {
  *  an image that has not loaded (the read of `loaded` is the dependency that
  *  re-runs the body when it does). */
 export function drawImageOp(image, a) {
+    // a hidden Image (a drawing's holder) loads once a drawing asks for it; the read of `loaded` re-runs
+    // the drawing when it lands
+    if (!image.loaded)
+        image.$wantBitmap?.();
     if (!image.loaded || image.$bitmap === null || typeof image.$bitmap !== "object")
         return null;
     const nw = image.naturalWidth, nh = image.naturalHeight;

@@ -9,8 +9,6 @@ const F_YIELDING = 1, F_PHASE1 = 2, F_PERCENT = 4;
 const ST_QUEUED = 1, ST_DEAD = 2, ST_SUSPENDED = 4, ST_REWIRE = 8, ST_UNLANDED = 16, ST_RUNNING = 32;
 /** kernel.c ST_ONSTACK: on the path a raise in height is being carried down now */
 const ST_ONSTACK = 128;
-/** kernel.c ST_LATE: queued at the top height — a builder waiting on what it built */
-const ST_LATE = 64;
 // errors
 /** the track ring's owner mark (declare_kernel.h DK_TRACK_OWNER / DK_TRACK_NOBODY) */
 const TRACK_OWNER = 0x80000000, TRACK_NOBODY = 0x7fffffff;
@@ -76,11 +74,9 @@ export function instantiateKernelJS(host, caps = {}) {
     // runs the lowest first; rules in a LOOP (each reads, through others, what it writes) share one
     // height and run in the order they were woken. rLoop: the loop's first rule + 1 (0 = none), its
     // rules in a ring (rLNext/rLPrev), its size at that rule (rLSize). rQNext/rQPrev: the rule's place
-    // in its height's queue (rule + 1). rWHead: the first cell it writes + 1. rMaker: the rule that was
-    // running when it was made + 1 (a rule's read of what it made wakes it and does not order it).
-    // rOwed: the rules it made (theirs too, a few levels down) now queued; rWaits: its waits this settle.
+    // in its height's queue (rule + 1). rWHead: the first cell it writes + 1.
     let rH = new Uint32Array(ruleCap), rLoop = new Int32Array(ruleCap), rLNext = new Int32Array(ruleCap), rLPrev = new Int32Array(ruleCap), rLSize = new Int32Array(ruleCap);
-    let rQNext = new Uint32Array(ruleCap), rQPrev = new Uint32Array(ruleCap), rWHead = new Uint32Array(ruleCap), rMaker = new Int32Array(ruleCap), rOwed = new Int32Array(ruleCap), rWaits = new Uint8Array(ruleCap);
+    let rQNext = new Uint32Array(ruleCap), rQPrev = new Uint32Array(ruleCap), rWHead = new Uint32Array(ruleCap), rRanAt = new Uint32Array(ruleCap), rRelinks = new Uint32Array(ruleCap);
     const growRules = () => {
         const cap = ruleCap * 2;
         const g = (a) => { const b = new a.constructor(cap); b.set(a); return b; };
@@ -106,9 +102,8 @@ export function instantiateKernelJS(host, caps = {}) {
         rQNext = g(rQNext);
         rQPrev = g(rQPrev);
         rWHead = g(rWHead);
-        rMaker = g(rMaker);
-        rOwed = g(rOwed);
-        rWaits = g(rWaits);
+        rRanAt = g(rRanAt);
+        rRelinks = g(rRelinks);
         ruleCap = cap;
     };
     const known = (rule) => rule >= 0 && rule < nrules;
@@ -160,8 +155,6 @@ export function instantiateKernelJS(host, caps = {}) {
     let bHead = [new Uint32Array(64), new Uint32Array(64)], bTail = [new Uint32Array(64), new Uint32Array(64)];
     const qLow = [0, 0], qHigh = [-1, -1], qCount = [0, 0];
     const queued = () => qCount[0] > 0 || qCount[1] > 0;
-    /** kernel.c DK_HEIGHTS: the heights the queue holds; past the top, rules share it in wake order */
-    const HEIGHTS = 1024;
     let onGrowCb = null;
     const grow = (need) => {
         if (need <= capacity)
@@ -322,6 +315,7 @@ export function instantiateKernelJS(host, caps = {}) {
             freeNode(e);
         }
         rDynHead[rule] = 0;
+        rRelinks[rule]++;
     };
     const trackCell = (cell) => (active[0] < 0 ? OK : trackFor(active[0], cell));
     const trackFor = (a, cell) => {
@@ -351,12 +345,13 @@ export function instantiateKernelJS(host, caps = {}) {
             x = nx;
         } while (x !== r);
     };
-    const setHeight = (r, h0) => {
-        const h = Math.min(h0, HEIGHTS - 1);
+    const setHeight = (r, h) => {
+        if (h > hMax)
+            hMax = h;
         eachOfLoop(r, (x) => {
             if (rH[x] === h)
                 return;
-            const inQ = (rState[x] & (ST_QUEUED | ST_LATE)) === ST_QUEUED; // (queued is in the queue; a late one stays at the top)
+            const inQ = (rState[x] & ST_QUEUED) !== 0; // (queued is in the queue: nothing leaves one behind)
             if (inQ)
                 qUnlink(x);
             rH[x] = h;
@@ -433,46 +428,56 @@ export function instantiateKernelJS(host, caps = {}) {
     };
     /** `reader` reads what `w` writes: it is to run after `w` — its height above `w`'s, and what reads
      *  it in turn above it. A raise that comes back to where it began has found a loop: its rules
-     *  become one, at one height. A rule's read of what it made (a list reading its rows' heights)
-     *  wakes it and does not order it: it makes them, then reads them. */
+     *  become one, at one height, run in the order they were woken. */
     const orderAbove = (reader, w) => {
-        if (w < 0 || w === reader || !known(w) || rFreed.has(w) || inLoop(reader, w) || rMaker[w] === reader + 1)
+        if (w < 0 || w === reader || !known(w) || rFreed.has(w) || (rState[w] & ST_DEAD) !== 0 || inLoop(reader, w))
             return;
         if (rH[reader] > rH[w])
             return;
-        raise(reader, rH[w] + 1);
+        raise(reader, w);
     };
+    // (old: its height before this raise; cause: the rule it was raised past, -1 none — kernel.c Frame)
     const frames = [];
-    const pushFrame = (r) => { eachOfLoop(r, (x) => { rState[x] |= ST_ONSTACK; }); frames.push({ r, out: readersOut(r), i: 0 }); };
+    const pushFrame = (r, old, cause) => { eachOfLoop(r, (x) => { rState[x] |= ST_ONSTACK; }); frames.push({ r, out: readersOut(r), i: 0, old, cause }); };
     const popFrame = () => { const f = frames.pop(); eachOfLoop(f.r, (x) => { rState[x] &= ~ST_ONSTACK; }); };
-    const raise = (y, need0) => {
-        const need = Math.min(need0, HEIGHTS - 1);
+    /** `y` is to be above `w`, which writes what it reads (kernel.c raise_to). */
+    const raise = (y, w) => {
+        if (frames.length !== 0)
+            return; // (never begun inside another)
+        if (crowded())
+            renumber();
+        const need = rH[w] + 1;
         if (rH[y] >= need)
             return;
-        const base = frames.length; // (a raise begun inside another — never, but bounded so)
+        const was = rH[y];
         setHeight(y, need);
-        pushFrame(y);
-        while (frames.length > base) {
+        pushFrame(y, was, w);
+        while (frames.length > 0) {
             const f = frames[frames.length - 1];
             if (f.i >= f.out.length) {
                 popFrame();
                 continue;
             }
             const z = f.out[f.i++], x = f.r;
-            if (!known(z) || rFreed.has(z) || (rState[z] & ST_DEAD) !== 0 || z === x || inLoop(z, x) || rMaker[x] === z + 1)
+            if (!known(z) || rFreed.has(z) || (rState[z] & ST_DEAD) !== 0 || z === x || inLoop(z, x))
                 continue;
-            const h = Math.min(rH[x] + 1, HEIGHTS - 1);
+            if (crowded())
+                renumber();
+            const h = rH[x] + 1;
             if (rH[z] >= h)
                 continue;
             if ((rState[z] & ST_ONSTACK) !== 0) {
-                // A LOOP: the path from z's frame to here is one loop, at the highest height on it
+                // A LOOP: the path from z's frame to here is one. Its height is what feeds it from outside:
+                // each rule on the path goes back to the height it had before this raise, except the first
+                // when what lifted it stays outside (kernel.c raise_to)
                 let k = frames.length - 1;
-                while (k > base && !(frames[k].r === z || inLoop(frames[k].r, z)))
+                while (k > 0 && !(frames[k].r === z || inLoop(frames[k].r, z)))
                     k--;
-                let top = rH[x];
-                for (let j = k; j < frames.length; j++)
-                    if (rH[frames[j].r] > top)
-                        top = rH[frames[j].r];
+                const firstNow = rH[frames[k].r], firstOld = frames[k].old, cause = frames[k].cause;
+                let top = 0;
+                for (let j = k + 1; j < frames.length; j++)
+                    if (frames[j].old > top)
+                        top = frames[j].old;
                 const members = [];
                 for (let j = k; j < frames.length; j++)
                     members.push(frames[j].r);
@@ -480,14 +485,52 @@ export function instantiateKernelJS(host, caps = {}) {
                     popFrame();
                 for (const m of members)
                     joinLoops(z, m);
+                const inside = cause >= 0 && known(cause) && (cause === z || inLoop(cause, z));
+                top = Math.max(top, inside ? firstOld : firstNow);
                 setHeight(z, top);
-                pushFrame(z);
+                pushFrame(z, top, inside ? -1 : cause);
                 continue;
             }
+            const zWas = rH[z];
             setHeight(z, h);
-            if (frames.length < HEIGHTS)
-                pushFrame(z); // (kernel.c: a path no longer than the heights)
+            pushFrame(z, zWas, x);
         }
+    };
+    /** HEIGHTS ARE AN ORDER, NOT A COUNT (kernel.c renumber): the heights in use become 0, 1, 2 … in the
+     *  same order, the queue kept as it was. */
+    let hMax = 0;
+    /** kernel.c crowded: both kernels renumber at the same moments, by this one test. */
+    const crowded = () => hMax + 1 >= 2 * (nrules - ruleFree.length) + 1024;
+    const renumber = () => {
+        const held = [];
+        for (let ph = 0; ph < 2; ph++)
+            for (let h = qLow[ph]; qCount[ph] > 0 && h <= qHigh[ph]; h++)
+                while (bHead[ph][h] !== 0) {
+                    const r = bHead[ph][h] - 1;
+                    qUnlink(r);
+                    held.push(r);
+                }
+        const top = hMax, below = new Uint32Array(top + 1);
+        for (let i = 0; i < nrules; i++)
+            if (!rFreed.has(i) && (rState[i] & ST_DEAD) === 0 && rH[i] <= top)
+                below[rH[i]] = 1;
+        for (const f of frames)
+            if (f.old <= top)
+                below[f.old] = 1; // (a height a raise remembers keeps a place of its own)
+        let n = 0;
+        for (let h = 0; h <= top; h++) {
+            const used = below[h];
+            below[h] = n;
+            n += used;
+        }
+        for (let i = 0; i < nrules; i++)
+            if (!rFreed.has(i) && (rState[i] & ST_DEAD) === 0 && rH[i] <= top)
+                rH[i] = below[rH[i]];
+        for (const f of frames)
+            f.old = f.old <= top ? below[f.old] : n;
+        hMax = n > 0 ? n - 1 : 0;
+        for (const r of held)
+            qPush(r);
     };
     /** `rule` writes `cell` (its target, or a write its run made): its readers run after it. */
     const noteWriter = (cell, rule) => {
@@ -528,29 +571,8 @@ export function instantiateKernelJS(host, caps = {}) {
     /** The rule running now (any kind), or -1: what a rule made now is made by. */
     let runningRule = -1;
     // ── the scheduler ─────────────────────────────────────────────────────────
-    const qHeight = (rule) => ((rState[rule] & ST_LATE) !== 0 ? HEIGHTS - 1 : rH[rule]);
-    /** Does `b` read a cell whose writer it made (a few levels down) and is still queued? */
-    const madeBy = (w, b) => { for (let m = rMaker[w] - 1, n = 0; m >= 0 && n < 4 && known(m); m = rMaker[m] - 1, n++)
-        if (m === b)
-            return true; return false; };
-    const readsOwed = (b) => {
-        for (let h = rDynHead[b]; h !== 0; h = eNextRule[h - 1]) {
-            const w = writerOfCell(eCell[h - 1]);
-            if (w >= 0 && w !== b && known(w) && (rState[w] & ST_QUEUED) !== 0 && madeBy(w, b))
-                return true;
-        }
-        return false;
-    };
-    /** WHAT A BUILDER IS OWED: its made rules (and theirs, a few levels down) now queued. */
-    const owe = (rule, d) => {
-        for (let m = rMaker[rule] - 1, n = 0; m >= 0 && n < 4 && known(m); m = rMaker[m] - 1, n++) {
-            const v = rOwed[m] + d;
-            rOwed[m] = v < 0 ? 0 : v;
-        }
-    };
     const qPush = (rule) => {
-        owe(rule, 1);
-        const ph = rPhase[rule], h = qHeight(rule);
+        const ph = rPhase[rule], h = rH[rule];
         if (h >= bHead[ph].length) {
             let cap = bHead[ph].length;
             while (cap <= h)
@@ -577,7 +599,7 @@ export function instantiateKernelJS(host, caps = {}) {
             qHigh[ph] = h;
     };
     const qUnlink = (rule) => {
-        const ph = rPhase[rule], h = qHeight(rule), nx = rQNext[rule], pv = rQPrev[rule];
+        const ph = rPhase[rule], h = rH[rule], nx = rQNext[rule], pv = rQPrev[rule];
         if (pv !== 0)
             rQNext[pv - 1] = nx;
         else
@@ -588,8 +610,6 @@ export function instantiateKernelJS(host, caps = {}) {
             bTail[ph][h] = pv;
         rQNext[rule] = 0;
         rQPrev[rule] = 0;
-        rState[rule] &= ~ST_LATE;
-        owe(rule, -1);
         qCount[ph]--;
     };
     /** The next rule to run: the lowest height's first, phase 0 before 1 (-1: none). */
@@ -983,6 +1003,7 @@ export function instantiateKernelJS(host, caps = {}) {
         rState[rule] |= ST_RUNNING;
         const ranWas = runningRule;
         runningRule = rule;
+        rRanAt[rule] = ++runSeq;
         try {
             switch (rKind[rule]) {
                 case K_EXPR:
@@ -1062,23 +1083,49 @@ export function instantiateKernelJS(host, caps = {}) {
     /** A RUN THE HOST ASKS FOR, outside a settle (a rule's first evaluation at bind): the queued writers
      *  of what it reads run first, theirs before them, so it reads what the settle would give it
      *  (kernel.c pull). A settle needs none: it runs the lowest first. */
-    const pull = (rule, depth, seen = new Set([rule])) => {
+    // (kernel.c pull, pull_owner: ONE SET OF VISITS per outermost request — a run a body asks for
+    // inside a pull shares it; a rule running, or held by a pull further out, is not entered; each
+    // writer is held while its own writers run, and freed, not run, if it died; the walk of a rule's
+    // reads ends when the rule has died or run, and starts again when a cell was freed under it)
+    let pullSeen = null, runSeq = 0, cellGen = 0;
+    const pull = (rule, depth) => {
         if (depth > 64 || !known(rule))
             return OK;
-        for (const cell of readsOf(rule)) {
-            const o = writerOfCell(cell);
-            if (o < 0 || o === rule || !known(o) || rFreed.has(o) || seen.has(o) || (rState[o] & (ST_DEAD | ST_SUSPENDED | ST_QUEUED)) !== ST_QUEUED)
+        const seen = pullSeen, ran = rRanAt[rule];
+        let reads = readsOf(rule);
+        for (let i = 0, again = 0; i < reads.length;) {
+            const gen = cellGen, rl = rRelinks[rule], o = writerOfCell(reads[i]);
+            if (o >= 0 && o !== rule && known(o) && !rFreed.has(o) && (rState[o] & (ST_DEAD | ST_SUSPENDED | ST_QUEUED)) === ST_QUEUED && !seen.has(o) && (rState[o] & ST_RUNNING) === 0) {
+                seen.add(o);
+                rState[o] |= ST_RUNNING;
+                const e = pull(o, depth + 1);
+                rState[o] &= ~ST_RUNNING;
+                if ((rState[o] & ST_DEAD) !== 0) {
+                    freeRule(o);
+                    if (e !== OK)
+                        return e;
+                }
+                else {
+                    if (e !== OK)
+                        return e;
+                    if ((rState[o] & ST_QUEUED) !== 0) {
+                        qUnlink(o);
+                        const e2 = runQueued(o);
+                        if (e2 !== OK)
+                            return e2;
+                    }
+                }
+            }
+            if ((rState[rule] & ST_DEAD) !== 0 || rRanAt[rule] !== ran)
+                return OK;
+            if (cellGen !== gen || rRelinks[rule] !== rl) {
+                if (++again > 64)
+                    return OK;
+                reads = readsOf(rule);
+                i = 0;
                 continue;
-            seen.add(o);
-            const e = pull(o, depth + 1, seen);
-            if (e !== OK)
-                return e;
-            if ((rState[o] & ST_QUEUED) === 0)
-                continue;
-            qUnlink(o);
-            const e2 = runQueued(o);
-            if (e2 !== OK)
-                return e2;
+            }
+            i++;
         }
         return OK;
     };
@@ -1106,6 +1153,9 @@ export function instantiateKernelJS(host, caps = {}) {
         aborted = false;
         flushing = true;
         drain();
+        // (heights far above the rules there are: renumbered — kernel.c kernel_settle)
+        if (crowded())
+            renumber();
         let runs = 0, err = OK, bad = NONE, passes = 0;
         outer: for (;;) {
             stamp++;
@@ -1114,13 +1164,6 @@ export function instantiateKernelJS(host, caps = {}) {
                 // A RULE THAT BUILDS and reads what it built (a list measuring its rows): while a rule it made
                 // that writes what it reads is still queued, it waits — at the top, after everything else — and
                 // runs once that is worked out (a few waits at most)
-                if (rOwed[rule] > 0 && (rState[rule] & ST_QUEUED) !== 0 && rWaits[rule] < 8 && readsOwed(rule)) {
-                    rWaits[rule]++;
-                    rState[rule] |= ST_LATE;
-                    qPush(rule);
-                    continue;
-                }
-                rWaits[rule] = 0;
                 runs++;
                 err = runQueued(rule);
                 if (err !== OK) {
@@ -1555,8 +1598,8 @@ export function instantiateKernelJS(host, caps = {}) {
         live: () => [ncells - cellFree.length, nrules - ruleFree.length, edgeCount - edgesFree, elemBase.length - viewsFree, code.length - codeFreeWords, consts.length - constFree.length],
         highWater: () => [ncells, nrules, edgeCount, elemBase.length, code.length, consts.length],
         capacities: () => [capacity, ruleCap, edgeCap, elemBase.length, code.length, consts.length],
-        unitBytes: [53, 100, 24, 12, 4, 8],
-        arenaBytes: () => 49 * capacity + 100 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length,
+        unitBytes: [53, 172, 24, 12, 4, 8],
+        arenaBytes: () => 49 * capacity + 172 * ruleCap + 24 * edgeCap + 12 * elemBase.length + 4 * code.length + 8 * consts.length,
         kind: "js",
         rules: () => nrules,
         write: (cell, v) => {
@@ -1611,9 +1654,35 @@ export function instantiateKernelJS(host, caps = {}) {
             if ((rState[rule] & ST_DEAD) !== 0)
                 return OK; // disposed: nothing to run (kernel.c kernel_run)
             drain();
-            const e = pull(rule, 0);
+            // (held while its writers run: one may dispose it — a list's rule discarding its row — and a
+            // rule dead when the pull returns is freed here, not run: kernel.c kernel_run)
+            const held = (rState[rule] & ST_RUNNING) !== 0, outermost = pullSeen === null, ran = rRanAt[rule];
+            if (outermost)
+                pullSeen = new Set();
+            pullSeen.add(rule);
+            rState[rule] |= ST_RUNNING;
+            let e;
+            try {
+                e = pull(rule, 0);
+            }
+            finally {
+                if (outermost)
+                    pullSeen = null;
+            }
+            if (!held)
+                rState[rule] &= ~ST_RUNNING;
+            if ((rState[rule] & ST_DEAD) !== 0) {
+                if (!held)
+                    freeRule(rule);
+                return e;
+            }
             if (e !== OK)
                 return e;
+            // (run already, by a settle a body began during the pull, and not woken since — the ring's
+            // writes taken first — it is current)
+            drain();
+            if (rRanAt[rule] !== ran && (rState[rule] & ST_QUEUED) === 0)
+                return OK;
             return run(rule);
         },
         invalidate: (rule) => { drainTrack(); if (known(rule))
@@ -1691,6 +1760,7 @@ export function instantiateKernelJS(host, caps = {}) {
         clearCells: (base, n) => {
             if (base + n > ncells)
                 return;
+            cellGen++;
             for (let cell = base; cell < base + n; cell++) {
                 detachCell(cell);
                 // (its writer too: a block given to a new view is not written by its last life's rules — kernel.c)
@@ -1705,6 +1775,7 @@ export function instantiateKernelJS(host, caps = {}) {
         freeCell: (cell) => {
             if (cell >= ncells || ownerGet(cell) === FREE_CELL)
                 return; // already free: a second free would list it twice
+            cellGen++;
             detachCell(cell);
             dropWriter(cell);
             markOf[cell] = 0; // its dirty flags stay with their entries
@@ -1739,6 +1810,9 @@ export function instantiateKernelJS(host, caps = {}) {
         addRule: (target, kind, flags, edges, body = 0) => {
             if (target >= ncells)
                 return ERR_BAD;
+            for (let i = 0; i < edges.length; i++)
+                if (edges[i] >= ncells)
+                    return ERR_BAD; // (refused, it has changed nothing: kernel.c)
             let id;
             const reused = ruleFree.pop();
             if (reused !== undefined) {
@@ -1769,9 +1843,7 @@ export function instantiateKernelJS(host, caps = {}) {
             rQNext[id] = 0;
             rQPrev[id] = 0;
             rWHead[id] = 0;
-            rMaker[id] = runningRule + 1;
-            rOwed[id] = 0;
-            rWaits[id] = 0;
+            rRanAt[id] = 0;
             if (target >= 0)
                 noteWriter(target, id);
             for (let i = 0; i < edges.length; i++) {
@@ -1836,7 +1908,9 @@ export function instantiateKernelJS(host, caps = {}) {
         viewParent: (view, parent) => { if (view < elemBase.length)
             elemParent[view] = parent < 0 ? NONE : parent; },
         viewRemove: (view) => {
-            if (view >= elemBase.length)
+            // (a view never added — a handle given to something that is no view answers -1 — is not removed:
+            // kernel.c takes the id unsigned, so -1 is past the table there too)
+            if (view < 0 || view >= elemBase.length)
                 return;
             elemBase[view] = NONE;
             elemParent[view] = viewFree;

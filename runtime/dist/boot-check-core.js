@@ -324,7 +324,9 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
             // cut alike can't be told apart. A label that shows data (a record's
             // title, a name someone typed) may be cut: its length is nobody's choice,
             // and the control gives its whole text on demand.
-            if (authored !== null && isA(v, "Text") && v.truncated === true) {
+            // (a Text allowed several lines — a preview held to two — is a passage, cut where its limit says;
+            // a label is held to one, as the library's buttons and segments hold theirs)
+            if (authored !== null && isA(v, "Text") && v.truncated === true && !(v.maxLines > 1)) {
                 let ctl = v.parent;
                 for (let n = 0; n < 4 && RT.isView(ctl) && !isA(ctl, "Control"); n++)
                     ctl = ctl.parent;

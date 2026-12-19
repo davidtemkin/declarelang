@@ -22,7 +22,7 @@ import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
 import { markGeometry } from "../interaction.js";
 import { kernel, table, nulls, profileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, GOING, VIEW_ID, EARLY } from "./store.js";
-import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING } from "./values.js";
+import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf, freshenForRead } from "./rules.js";
 import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall, nameMoved } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
@@ -295,6 +295,12 @@ export function buildWaiting(h) {
     const p = profileHook, t0 = p === null ? 0 : performance.now();
     if (p !== null)
         p.begin();
+    // (the building is the engine's, not the formula's that asked: a formula calling a method of a view
+    // that waits builds it, and what that view's parts do as they come up — an onInit making an icon —
+    // is theirs, as it would be at any other build, not a change the formula made)
+    const f = FORMULA.depth, pd = PULL.depth;
+    FORMULA.depth = 0;
+    PULL.depth = 0;
     try {
         const made = [], lists = [];
         WAITED_FILL = h;
@@ -308,6 +314,8 @@ export function buildWaiting(h) {
         settleMade(h, made, lists, h, p, false);
     }
     finally {
+        FORMULA.depth = f;
+        PULL.depth = pd;
         if (p !== null)
             p.spent("build", tmplOf[h].tag, performance.now() - t0);
     }
