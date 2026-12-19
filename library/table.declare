@@ -102,9 +102,9 @@ Arrow-key travel: plain moves and selects, Shift extends the range, ⌘ moves th
 position alone so Space can toggle it. Scrolls the destination into view.
 
 ## showRow()
-Scrolls a row into view by index — **using its instance when one exists, and arithmetic
-when it does not**, so arrow travel into unmaterialized rows works and materializes on
-arrival.
+Scrolls the row at index `i` into view, the least distance that shows it, clear of a pinned
+header — `scrollRowIntoView(i, "nearest")` on the table, so a row not built yet (a virtualized
+table's far record) lands where it really lies.
 
 ## itemArray()
 The full item universe, read from the **data** through any row's cursor — never from
@@ -320,18 +320,10 @@ class Table extends Control [
     // an unmaterialized target scrolls by arithmetic (rows are assumed
     // uniform in height) and materializes on arrival.
 
-    showRow(i: number) {
-        const inst = this.children.find(c => (c as TableRow)._isTableRow === true && (c as TableRow).tableIndex() == i)
-        if (inst != null && _topInset == 0) { inst.scrollIntoView("nearest"); return }
-        const some = this.children.find(c => (c as TableRow)._isTableRow === true)
-        const unit = some != null && some.height > 0 ? some.height : 24
-        const top = inst != null ? inst.y : _topInset + i * unit
-        const h = inst != null ? inst.height : unit
-        // what stands pinned over the top of the rows (a grid's header) is not
-        // room to show a row in
-        if (top - _topInset < this.scrollY) this.scrollTo(top - _topInset)
-        else if (top + h > this.scrollY + this.height) this.scrollTo(top + h - this.height)
-        },
+    // (the list's own: built or not, windowed or not — what stands pinned over the rows' top, a
+    // grid's header, is not room to show a row in)
+
+    showRow(i: number) { this.scrollRowIntoView(i, "nearest", false, _topInset) },
     _topInset: number = 0,
 
     onKeyDown(e: KeyEvent) {

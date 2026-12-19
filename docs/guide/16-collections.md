@@ -240,6 +240,22 @@ keeps the last record's picture, with `loaded` still true, until the new `source
 ([Images](declare-docs:guide:media@images)), so `onChange` on `loaded` does not fire for the new
 record. Key what the row does for its picture off `source`, or `failed`.
 
+**Showing a record, and finding one, are the list's too.** [`scrollRowIntoView(i)`](declare-docs:View.method.scrollRowIntoView)
+on the view that holds the rows brings the record at index `i` into view, and
+[`scrollItemIntoView(record)`](declare-docs:View.method.scrollItemIntoView) brings that record — whether
+its row has been built or not: a virtualized list knows where every record lies. Going the other
+way, [`rowOfItem(record)`](declare-docs:View.method.rowOfItem) is the index at which the list shows a record,
+and [`rowOfView(v)`](declare-docs:View.method.rowOfView) the index of the row a view is in — the button pressed
+in a row, the field the focus is in. A find that turns up a record shows it in one line,
+`list.scrollItemIntoView(found)`, and a handler can add a record and show it in the same breath.
+
+```declare-fragment
+find(text: string) {
+    const hit = app.d.value.rows.find((r) => r.title.includes(text))
+    if (hit != null) app.list.scrollItemIntoView(hit, "start")
+    }
+```
+
 **The window is legible, not hidden.** [`childViews`](declare-docs:View.childViews) on a virtualized block answers with
 the instances that exist — a subset, changing as you scroll — and [`virtualized`](declare-docs:View.virtualized) tells you
 that is what you are looking at. Note where each one lives: you *declare* [`virtualize`](declare-docs:View.virtualize) on

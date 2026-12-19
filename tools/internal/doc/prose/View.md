@@ -1122,6 +1122,38 @@ top, and `"nearest"` counts a view under that band as hidden. It leaves no room 
 what sits under the view into sight with it, reveal the view that holds both. A no-op if
 nothing above it scrolls.
 
+## scrollRowIntoView()
+On a view that presents a list (its child replicates over records): brings the record at
+`index` into view in the nearest scroller, whether its row is built or not — under `virtualize`
+a record far from the screen has no row, and the list knows where it lies all the same. `align`,
+`smooth` and `inset` are `scrollIntoView`'s: `"nearest"` (the default) moves the least distance
+that shows it, and not at all when it is in view whole; `"start"` puts it at the top; `inset` is
+room left above it for something pinned there, such as a table's header. Asked from a handler, it
+acts once the handler's writes have settled, so a handler can add a record and show it in one
+go; asked while the person scrolls, it waits for the scroll to end. An index outside the list
+does nothing. A row is asked of its list by its index or its record, never by its view: a list
+that windows hands a row one record and then another. A view that presents two lists has a row at
+each index in each: the first list's is meant; by record, `scrollItemIntoView` is exact. These are
+calls for a handler or a method; a formula reads `rowIndex`, `firstVisibleRow` and `lastVisibleRow`.
+
+## scrollItemIntoView()
+On a view that presents a list: brings `item` into view, as `scrollRowIntoView` does its index.
+`item` is the record itself, as the list holds it (or the value, in a list of numbers or
+strings); one the list does not present does nothing.
+
+## rowOfItem()
+On a view that presents a list: the index at which it presents `item` — the record itself, as
+the list holds it, or the value, in a list of numbers or strings — or `-1` when it presents no
+such item. With `scrollRowIntoView`, it takes a program from "this record", the answer of a find,
+to showing it.
+
+## rowOfView()
+On a view that presents a list: the index of its row that holds `view` — the row itself, or
+anything in it: a button pressed in a row, the field the focus is in — or `-1` when `view` is in
+none of its rows. A row's own `rowIndex` answers for the row; this answers for whatever is inside
+one, asked of the list, so a list inside a row of another is never mistaken for it. Read the
+record as `:items[list.rowOfView(v)]`.
+
 ## scrollTo()
 Ask **this scroller** to go to offset `y` — a **request, not an assignment**: the platform
 clamps it to the real scroll range, and a pane that cannot take it yet (hidden, or not yet

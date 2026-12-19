@@ -1,6 +1,8 @@
-// LONG JUMPS IN A VIRTUALIZED LIST (field reports from Bram Studio and the Cognitive Tours viewer,
-// judell/declarelang ace1bf5b and 3d8cf5b8): a long jump down a list whose rows replicate their
-// children, and a scroll to the end and back. The first fill's own case is virtual-recycle-browser's.
+// LONG JUMPS AND FAR RECORDS IN A VIRTUALIZED LIST (field reports from Bram Studio and the Cognitive
+// Tours viewer, judell/declarelang ace1bf5b and 3d8cf5b8): a long jump down a list whose rows
+// replicate their children, a scroll to the end and back, and a Table's showRow of a far record —
+// the list's scrollRowIntoView, which takes its place from the window's ledger, built or not. The
+// first fill's own case is virtual-recycle-browser's.
 // virtual-recycle-browser — a virtualized list whose rows replicate their own
 // children survives a long scroll jump, in Chrome through declare-verify.
 //
@@ -159,5 +161,99 @@ App [ width = 1000, height = 600,
         Row [ datapath = :turns[], identityKey = :i, virtualize = true ] ],
     layout: SimpleLayout [ axis = y ] ]`;
 const TO_END = `const toEnd = async (drive) => { for (let i = 0; i < 40 && (await drive.read("app.list.lastVisibleRow")) < 159; i++) await drive.wheel("app.list", 1600); };`;
+
+await test("showRow on a virtualized table of uneven rows brings a far record into view from the end", () => {
+  const out = verify("show-far", SHOW_ROWS, `${TO_END}
+export default async ({ drive, expect }) => {
+  await drive.settleData();
+  await toEnd(drive);
+  await drive.call("app.list", "showRow", 100); await drive.settleMotion();
+  const first = await drive.read("app.list.firstVisibleRow"), last = await drive.read("app.list.lastVisibleRow");
+  if (!(first <= 100 && 100 <= last)) throw new Error("showRow(100) shows rows " + first + "–" + last);
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
+await test("showRow on a virtualized table brings back a record whose row the window kept far off", () => {
+  const out = verify("show-kept", SHOW_ROWS, `export default async ({ drive, expect, page }) => {
+  await drive.settleData();
+  // (script writing into a row keeps it: the window never lets it go)
+  await page.evaluate(() => { window.__declare.find("app.list.0").mark = 1; window.__declare.find("app.list.5").mark = 1; });
+  await drive.settleMotion();
+  await drive.call("app.list", "scrollTo", 999999); await drive.settleMotion();
+  if ((await drive.read("app.list.firstVisibleRow")) < 100) throw new Error("the list did not go far: the case does not hold");
+  if ((await drive.read("app.list.childViews.0.turnI")) !== 0) throw new Error("row 0 was not kept: the case does not hold");
+  await drive.call("app.list", "showRow", 5); await drive.settleMotion();
+  const first = await drive.read("app.list.firstVisibleRow"), last = await drive.read("app.list.lastVisibleRow");
+  if (!(first <= 5 && 5 <= last)) throw new Error("showRow(5) shows rows " + first + "–" + last);
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
+await test("rows landed by a far showRow lay their chips out: no two chips of a row share a place", () => {
+  // (a chip taken down hands its handle to a chip built in another row; the place its old row's
+  // layout gave it used to be given back to the new chip, at the row's origin)
+  const out = verify("stale-flow", `schema W [ id: number, w: string ]
+schema T [ i: number, wl[]: W ]
+schema RowItem [ id: number, w: string ]
+schema RowItems [ items[]: RowItem ]
+class Chip extends Control [ height = 22, padding = [0, 1, 0, 1], TextLabel [ fontSize = 14, text = :w ] ]
+class Row extends TableRow [ width = 100%, padding = [0, 0, 16, 0],
+    words: W[] = { :wl ?? [] },
+    items: Dataset [ schema = RowItems, contents = { app.rowItems(classroot.words) } ],
+    layout: SimpleLayout [ axis = x, spacing = 16, align = start ],
+    Text [ width = 70, text = { "" + (:i ?? -1) } ],
+    flow: View [ flexes = true, datapath = { classroot.items.value }, layout: WrappingLayout [ spacing = 4, rowSpacing = 4 ],
+        Chip [ datapath = :items[] ] ] ]
+App [ width = 1000, height = 600,
+    d: Dataset [ schema = [ turns[]: T ], contents = { app.make() } ],
+    rowItems(wl: any[]) -> object { return { items: wl.map((x) => ({ id: x.id, w: x.w })) } },
+    make() -> object {
+        const turns = []
+        let id = 1
+        for (let i = 0; i < 160; i++) { const wl = []; const n = 1 + (i * 37) % 90; for (let k = 0; k < n; k++) wl.push({ id: id++, w: "word" + k }); turns.push({ i: i, wl: wl }) }
+        return { turns: turns }
+        },
+    list: Table [ width = 100%, flexes = true, selects = "none", accessibilityLabel = "Turns", datapath = { app.d.value },
+        Row [ datapath = :turns[], identityKey = :i, virtualize = true ] ],
+    layout: SimpleLayout [ axis = y ] ]`, `const stacked = (page) => page.evaluate(() => {
+  const bad = [];
+  for (const r of window.__declare.find("app.list").childViews) {
+    if (!r.visible) continue;
+    const kids = r.flow.childViews;
+    const at = new Set(kids.map((c) => Math.round(c.x) + "," + Math.round(c.y)));
+    if (at.size < kids.length) bad.push((r.words[0]?.id ?? "?") + ": " + at.size + " places for " + kids.length + " chips");
+  }
+  return bad;
+});
+export default async ({ drive, page }) => {
+  await drive.settleData();
+  await drive.call("app.list", "showRow", 150); await drive.settleMotion();
+  let bad = await stacked(page);
+  if (bad.length > 0) throw new Error("after showRow(150), chips share places in rows " + bad.join("; "));
+  for (let i = 0; i < 40 && (await drive.read("app.list.firstVisibleRow")) > 0; i++) await drive.wheel("app.list", -1600);
+  await drive.call("app.list", "showRow", 140); await drive.settleMotion();
+  bad = await stacked(page);
+  if (bad.length > 0) throw new Error("after wheeling back and showRow(140), chips share places in rows " + bad.join("; "));
+};`);
+  assert.match(out, /R5 ✓/, out);
+});
+
+await test("a list built in full brings a record into view by index and by item", () => {
+  const out = verify("full-list", `App [ width = 400, height = 300,
+    d: Dataset { { "rows": [ ${Array.from({ length: 40 }, (_, i) => `{ "n": "r${i}" }`).join(", ")} ] } },
+    col: View [ datapath = { app.d.value }, width = 300, height = 200, scrolls = y, layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], width = 280, height = 30, Text [ text = :n ] ] ],
+    toRow(i: number) { app.col.scrollRowIntoView(i) },
+    toItem(i: number) { app.col.scrollItemIntoView(app.d.value.rows[i], "start") } ]`, `export default async ({ drive }) => {
+  await drive.call("app", "toRow", 30); await drive.settleMotion();
+  let first = await drive.read("app.col.firstVisibleRow"), last = await drive.read("app.col.lastVisibleRow");
+  if (!(first <= 30 && last >= 30)) throw new Error("scrollRowIntoView(30) shows rows " + first + "–" + last);
+  await drive.call("app", "toItem", 5); await drive.settleMotion();
+  first = await drive.read("app.col.firstVisibleRow");
+  if (first !== 5) throw new Error("scrollItemIntoView(rows[5], start) puts row " + first + " at the top");
+};`);
+  assert.ok(/R5 ✓/.test(out), out);
+});
 
 summarize("virtual-jump-browser");

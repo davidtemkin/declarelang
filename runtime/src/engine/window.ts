@@ -829,7 +829,27 @@ function inViewOf(h: Handle): [number, number] | undefined {
   const last = w.inViewTo > w.inViewFrom && w.ledger.offset(w.inViewTo) >= w.inViewEdge - 0.5 ? w.inViewTo - 1 : w.inViewTo;
   return [w.inViewFrom, last];
 }
-provideWindowFacts({ active: activeOf, inView: inViewOf });
+/** The record at `index` of the list `h` windows, brought into view: its place and its extent are the
+ *  ledger's, whether its row is built, kept far from the window, or not built at all; `inset` at the
+ *  scroller's top is not room to show it in (a grid's pinned header). "nearest": a record in view
+ *  whole is not moved to, one above lands at the top, one below at the bottom (one taller than the
+ *  view, at the top); "start": at the top. False: `h` windows no list now. */
+function revealAt(h: Handle, index: number, align: "start" | "nearest", smooth: boolean, inset: number): boolean {
+  const w = WINDOW[h];
+  if (w === undefined || !w.active) return false;
+  if (!(index >= 0 && index < w.items.length)) return true;
+  const sc = untracked(() => scrollerOf(h));
+  if (sc < 0) return true;
+  const top = untracked(() => offsetTo(w, sc)) + w.leading + w.ledger.offset(index) + w.dev;
+  const height = w.ledger.offset(index + 1) - w.ledger.offset(index) - w.gap;
+  const y = val(sc, "scrollY"), viewH = val(sc, "height");
+  let to: number | null = null;
+  if (align === "start" || top - inset < y) to = top - inset;
+  else if (top + height > y + viewH) to = Math.min(top - inset, top + height - viewH);
+  if (to !== null) (objectOf(sc) as unknown as { scrollTo: (y: number, glide?: object) => void }).scrollTo(Math.max(0, to), smooth ? {} : undefined);
+  return true;
+}
+provideWindowFacts({ active: activeOf, inView: inViewOf, items: (h) => { const w = WINDOW[h]; return w !== undefined && w.active ? w.items : undefined; }, reveal: revealAt });
 provideWindowRows((h) => { const w = WINDOW[h]; return w !== undefined && w.active ? w.rows.size : -1; });
 
 /** The inspector's diagnostic (materialization.md §3.6). */
