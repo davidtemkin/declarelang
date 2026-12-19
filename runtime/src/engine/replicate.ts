@@ -28,7 +28,6 @@ import { readDataRaw, readPlanRaw, showRecord, recordOf, noteListArray } from ".
 import { build, discard, realize } from "./build.js";
 import { RD } from "./host.js";
 import { kidsChanged } from "./extent.js";
-import { asRow } from "./plans.js";
 import { startWindow } from "./window.js";
 import { layoutKidsChanged } from "./layout.js";
 import type { ChildSpec, Template } from "./template.js";
@@ -197,7 +196,7 @@ export function fullRows(h: Handle, i: number, spec: ChildSpec, parts: ReturnTyp
     if (kept !== undefined) { showRecord(kept, rec); next.push(kept); continue; }
     // (its record and its place in the list, before its rules first run)
     const k = keyOf(rec), quiet = inited !== undefined && inited.has(k);
-    const row = asRow(h, () => build(t, h, scope, (r) => { showRecord(r, rec); ROW_INDEX[r] = next.length; if (late) noteLateRow(r); }, quiet));
+    const row = build(t, h, scope, (r) => { showRecord(r, rec); ROW_INDEX[r] = next.length; if (late) noteLateRow(r); }, quiet);
     inited?.add(k);
     next.push(row);
     made.push(row);
@@ -315,7 +314,7 @@ export function forgetSlots(h: Handle): void {
 // ── a row's place ────────────────────────────────────────────────────────────────────────────
 
 /** Each row's place in its list, written at each reconcile; and the cell its readers subscribe to
- *  (the row's own: a rule reading it varies from row to row, plans.ts), made on the first tracked
+ *  (the row's own), made on the first tracked
  *  read and touched when the row moves. */
 const ROW_INDEX: (number | undefined)[] = [];
 const INDEX_CELL: number[] = [];

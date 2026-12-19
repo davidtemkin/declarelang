@@ -13,11 +13,13 @@ then the engine frozen for that release.
    recorded either way.
 2. **The shortcuts answer as the plain path does.** `test/shortcuts-differential.test.mjs`: every
    app, and with `ALL=1` every program in the corpus, run with every shortcut on and with every
-   shortcut off (`DECLARE_SLOW=all`), as the page runs (`DECLARE_HEADLESS=page`), on a clock the
+   shortcut off (`DECLARE_SLOW=all`: `wait`, `lazy`, `recipe`, `plan`), as the page runs (`DECLARE_HEADLESS=page`), on a clock the
    runner turns, each control pressed — every attribute of every view the same.
-3. **Rows show their own answers.** `test/row-sharing-audit.test.mjs` over the corpus: at the close
-   of every settle each shared rule is worked out again for every row that follows it; nothing
-   differs.
+3. **Rows show their own answers.** Every row binds its own rules (engine-architecture.md): there is
+   no shared rule to audit. What is checked instead is that a value an instance takes from its
+   template is read and woken per instance (`test/template-values.test.mjs`), and — before a
+   release that touches the engine — that every app, started and pressed through, ends in the state
+   the last release's build gives (the cross-tree run described in engine-architecture.md §6).
 4. **The settle never runs a rule on half-moved inputs.** The random-graph fuzzers
    (`declare-cache/tmp/agent/adversary2/glitch*.mjs`, to be kept in `test/` as tools) at zero
    glitch runs and zero wrong finals, on both kernels; `test/kernel-conformance.test.mjs` with the
@@ -42,19 +44,17 @@ bar's items that touch it, and the whole bar runs again before the release.
 
 ## The shortcuts, and what makes each one safe
 
-- **Rows sharing a rule: off (2026-12-18).** Every row binds its own rules, as every other view
+- **Rows sharing a rule: removed (2026-12-18).** Every row binds its own rules, as every other view
   does. Sharing was the one mechanism in the engine where a value reached a view by copy, and it
-  could not be made sound by fixing what was found: it depends on knowing everything a rule's answer
-  hangs on (more than the cells it reads: its view as a value, an object it makes, a closure, a script
-  call, a clock), every way one row's value becomes its own (a write, a Spring, an Animator, an image
-  landing, a layout), and a leader row's whole life (removed, handed on, led afresh, recycled). Each
-  review found more of each — an independent review on 12-18 found ten programs, the first a plain
-  list — and the copy itself disturbed the dependency graph (issue #47: a list's rule subscribed to
-  its rows' heights). The cost, on jfb: creating 1,000 rows about 109 → 144 ms, 10,000 rows about
-  790 → 1,590 ms. The code stays in `engine/plans.ts` behind the development switch
-  `DECLARE_SHARE=on`, to measure what replaces it: a rule the compiler proves is the same for every
-  row, held once on the template in the cell that already serves a template's constants — no leader,
-  no copy. That is a design of its own, not a fix.
+  could not be made sound by fixing what was found: it depended on knowing everything a rule's answer
+  hangs on, every way one row's value becomes its own, and a leader row's whole life, and each review
+  found more of each (the first review on 12-18 found ten programs, the first a plain list). Its cost
+  was measured (jfb: creating 1,000 rows 109 → 144 ms, 10,000 rows 790 → 1,590 ms) and recovered
+  without it — by removing work no row needed — in engine-architecture.md, which also records why a
+  rule bound once on the template was measured and not built. `engine/plans.ts` is deleted.
+- **Where an attribute is read from, worked out once per template** (`values.ts planOf`): a function
+  of the template and its class as lowered, which do not change. `DECLARE_SLOW=plan` works it out at
+  every read, for the differential.
 - **A view waits to be built** (`buildWhenShown`) only where a class asks for it; that is a
   documented meaning of the language, not a hidden shortcut.
 - **Templates lowered on first use, DOM recipes cloned**: caches of deterministic steps.

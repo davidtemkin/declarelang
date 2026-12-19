@@ -50,8 +50,8 @@ const verify = (program, script) => {
 // a field edited and left as its row goes: what its element reports afterwards reaches no one
 verify(file, check);
 
-// The row whose field was built first goes, then another: the rows share the field's height rule,
-// and one that binds it for itself computes its own field's height, not the first one's.
+// The row whose field was built first goes, then another: each row's field height is its own
+// rule's, computed from its own field, whichever row was built first.
 const file2 = join(dir, "first.declare");
 const check2 = join(dir, "first.mjs");
 writeFileSync(file2, `schema Row [ id: string, name: string ]

@@ -9781,12 +9781,12 @@ await test("minScale/maxScale hold a scale however it is written — directly, b
   app.want = 1.2; settle(); assert.equal(app.b.scale, 1.2, "within the bounds, the value is the constraint's");
 });
 
-// ROW PLANS' SAFE DEFAULT (engine/plans.ts variesByRow): a cell of a row's view counts as shared only
-// where it is NAMED — one of the view's attributes, whose every change goes through values.ts (write,
-// landSide, landed), which takes a row off a plan it no longer matches. A module's own cell for a view
-// (a fact, a record, a provided value) is unnamed, and counts as per-row. So no module but values.ts
-// may give a cell an attribute's name: one that did would hold a per-view value a plan shares.
-await test("only values.ts names a view's cell (a named cell is shared by row plans until its write path says otherwise)", async () => {
+// A CELL NAMED FOR AN ATTRIBUTE (store.ts ownCell with a name) stands for that attribute's value on
+// that view: the rule that computes the attribute is taken for the cell's writer (rules.ts writerOf —
+// a handler's read after its writes, a cycle's message). values.ts makes those cells and is the one
+// path that writes them. A module's own cell for a view (a fact, a record, a provided value) is
+// unnamed. So no module but values.ts may give a cell an attribute's name.
+await test("only values.ts names a view's cell (a named cell's writer is the rule computing that attribute)", async () => {
   const { readdirSync, readFileSync } = await import("node:fs");
   const named = [];
   for (const dir of ["engine", "classes"]) for (const f of readdirSync(new URL(`../runtime/src/${dir}/`, import.meta.url))) {
@@ -9796,8 +9796,7 @@ await test("only values.ts names a view's cell (a named cell is shared by row pl
     for (const m of src.matchAll(/ownCell\(((?:[^()]|\([^()]*\))*)\)/g)) {
       let depth = 0, args = 1;
       for (const ch of m[1]) { if (ch === "(") depth++; else if (ch === ")") depth--; else if (ch === "," && depth === 0) args++; }
-      // (a scope's names cell is named too: its one write path, objects.ts nameMoved, takes the row
-      // off the plans that read it — rowWrote — as values.ts's writes do)
+      // (a scope's names cell is named too, "$names": no attribute, and no rule computes it)
       if (args > 2 && !(`${dir}/${f}` === "engine/objects.ts" && m[1].includes('"$names"'))) named.push(`${dir}/${f}: ${m[0]}`);
     }
   }

@@ -32,7 +32,6 @@ import { literalValue, literalList, declDefault } from "../literal-read.js";
 import { builtIn, describeDeclared, descends, viewFixed, viewExt, type AttrSpec, type ClassDesc } from "./describe.js";
 import { STATE_CHILD_NAMES, type Body, type ChildSpec, type MethodSpec, type OverrideSpec, type RowsSpec, type Template } from "./template.js";
 import { shapeNames } from "../shape-resolve.js";
-import { RECORD_SLOTS } from "./values.js";
 
 /** A Declare class: its description and the bodies its instances are made from, base first. */
 export interface DeclaredClass { name: string; desc: ClassDesc; chain: readonly Element[] }
@@ -133,7 +132,7 @@ function declaredAttrs(decls: readonly AttrDecl[], owner: string, shapes: Readon
       nullable: nullable !== null,
       readOnly: d.readOnly,
       ...(written === "Color" ? { color: true } : {}),
-      ...(shapes.has(written.endsWith("[]") ? written.slice(0, -2) : written) ? (RECORD_SLOTS.add(d.name), { record: true }) : {}),
+      ...(shapes.has(written.endsWith("[]") ? written.slice(0, -2) : written) ? { record: true } : {}),
     };
   }
   return specs;
@@ -179,7 +178,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
     children: [], members: [], datapath: null, layout: null,
     ownNames: [...new Set([...(dc?.chain ?? []), el].flatMap((b) => levelNames(b, ctx)))],
     written: new Set(), atSite: new Set(),
-    overrides: [],
+    overrides: [], perInstance: new Set(), reads: Object.create(null) as Template["reads"],
   };
 
   // methods and handlers: a later source's replaces an earlier one's; a source that says `super`
@@ -397,6 +396,7 @@ function compactBlock(t: Template): void {
   for (const m of t.members) if (m.family === "animator" && typeof m.t.values.attribute === "string") keep.add(m.t.values.attribute);
   // (what a State of its overrides while applied)
   for (const m of t.members) if (m.family === "state") for (const o of m.t.overrides) keep.add(o.attr);
+  t.perInstance = new Set(keep);
   // a view's extension: its own per instance where the template moves one of its fields (a rule,
   // an animator, a State's override) or scrolls (its offsets are written as it scrolls); else
   // shared — an instance that writes one later takes its own then (values.ts)

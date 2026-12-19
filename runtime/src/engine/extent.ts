@@ -20,7 +20,7 @@ import { cellOf, onExtensionMoved } from "./values.js";
 import { sizedByRun } from "./stack-pass.js";
 import { slotTaken } from "./place-pass.js";
 import { nameNativeRule } from "./rules.js";
-import { wroteByScript } from "./plans.js";
+import { wroteByScript } from "./wrote.js";
 import { write } from "./values.js";
 import { addInternalRule, retireRule } from "./rules.js";
 import { contentOf } from "../classes/view.js";

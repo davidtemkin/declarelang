@@ -18,7 +18,8 @@ import { focusedOf, containsFocusOf } from "../engine/facts.js";
 import { rowIndexOf, addChild, raiseChild } from "../engine/replicate.js";
 import { objectOf, handleOf, creatingProps, providePaintGuests } from "../engine/objects.js";
 import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard } from "../engine/build.js";
-import { hitAt, boxContains, rootFrameBox, rootTransform, transformBetween, rootFrameOrigin, markGeometry, noteUserScroll } from "../interaction.js";
+import { hitAt, boxContains, rootFrameBox, rootTransform, transformBetween, rootFrameOrigin, noteUserScroll } from "../interaction.js";
+import { markReach, provideReachGuests } from "../engine/reach.js";
 import { keyDefaulted } from "../view-facts.js";
 import { afterSettle, untracked, settlePending, isSettling } from "../reactive.js";
 import { defineClass, setViewFixed } from "../engine/describe.js";
@@ -519,13 +520,13 @@ export const View = defineClass("View", Node, {
 });
 
 // What moves, sizes, shows, transforms or clips a view: each host write of it tells the hit walk its
-// reach is stale (interaction.ts markGeometry) — so `hovered` follows a view moving, scrolling or
+// reach is stale (engine/reach.ts markReach) — so `hovered` follows a view moving, scrolling or
 // arriving under a resting pointer, and a press finds views where they are now (main's afterPush).
 // The scroll offsets, which the host writes, mark it in values.ts write.
 for (const n of ["x", "y", "width", "height", "visible", "padding", "scale", "scaleX", "scaleY", "rotation", "skewX", "skewY",
   "pivotX", "pivotY", "rotateX", "rotateY", "translateZ", "scrolls", "clip", "ignoreClip", "ignoreScroll", "paintsIn", "pointerEvents", "link", "tooltipLabel"]) {
   const spec = View.attrs[n], put = spec?.put;
-  if (put !== undefined) spec.put = (h: Handle) => { markGeometry(objectOf(h) as never); put(h); };
+  if (put !== undefined) spec.put = (h: Handle) => { markReach(h); put(h); };
 }
 
 /** The fields the kernel reads on every view (kernel_view_layout). Every view's block starts with
@@ -710,6 +711,8 @@ const GUESTS = new Set<Handle>();
  *  `$paintGuests`: interaction.ts paints and hits them above `h`'s own children). */
 export function paintGuestsOf(h: Handle): Handle[] { const out: Handle[] = []; for (const g of GUESTS) if (PAINTS_IN[g] === h) out.push(g); return out; }
 providePaintGuests(paintGuestsOf);
+const NO_GUESTS: readonly Handle[] = Object.freeze([]);
+provideReachGuests((h) => (GUESTS.size === 0 ? NO_GUESTS : paintGuestsOf(h)));
 // (either order: a host shown after its guests takes them in; a guest shown after its host — a focus
 // ring first shown when the focus arrives — goes to it)
 whenShown((h) => {

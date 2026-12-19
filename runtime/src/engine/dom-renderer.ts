@@ -497,8 +497,9 @@ function makeDomRenderer(): DomRenderer {
       const wasL = styleOf(h, e, "left"), wasT = styleOf(h, e, "top");
       if (samePx(wasL, l) && samePx(wasT, t) && OBJ[h] === undefined) return;
       // (a move: a box that moves every frame gets a layer while it moves; a clone's first place is
-      // its placing, not a move from its recipe's)
-      if (moved && (wasL !== "" || wasT !== "") && CLONED[h] === undefined) bare.moved(e);
+      // its placing, not a move from its recipe's, and so is any write before the view is in its
+      // parent — its x, then its y, as it is first shown)
+      if (moved && (wasL !== "" || wasT !== "") && CLONED[h] === undefined && !FRESH.has(h)) bare.moved(e);
       setStyle(h, e, "left", l); setStyle(h, e, "top", t);
       anchorEnds(e);
       return;

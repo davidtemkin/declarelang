@@ -14,7 +14,7 @@
 import { kernel, trackCell, touchCell, isTracking, untracked, originWanted, noteOrigin } from "../reactive.js";
 import { provideViewFacts, provideFocusedNote, provideGeometryNote, geometryWanted, focusLeaving, keyDefaulted } from "../view-facts.js";
 import { Tooltips } from "../tooltips.js";
-import { initInteraction, markGeometry } from "../interaction.js";
+import { initInteraction, geometryMoved } from "../interaction.js";
 import { trackNode, untrackNode, setChangeDispatcher } from "../change-event.js";
 import type { View } from "../view-types.js";
 import { tmplOf, parentOf, croot, named, alive, rootOf, onForget, ownCell, type Handle } from "./store.js";
@@ -24,7 +24,7 @@ import { CLASS_RULE_ATTRS } from "./rules.js";
 import { providedAt } from "./provide.js";
 import { value, provideGeometryMark } from "./values.js";
 import { rowIndexOf, recordsListedOf } from "./replicate.js";
-import { wroteByScript } from "./plans.js";
+import { wroteByScript } from "./wrote.js";
 
 const hOf = (n: object): Handle => handleOf(n);
 const handlerName = (event: string): string => "on" + event[0].toUpperCase() + event.slice(1);
@@ -113,7 +113,7 @@ provideViewFacts({
 const isEngineView = (n: unknown): n is never => { const h = handleOf(n); return h >= 0 && tmplOf[h]?.cls.family === "view"; };
 initInteraction(isEngineView);
 // (a scroller's offset moving makes the walk's reach stale, as a box moving does: values.ts)
-provideGeometryMark(markGeometry);
+provideGeometryMark(geometryMoved);
 
 // ── a node goes live: `init`, and the values it reports (`trackChanges` → `onChange`) ──────────
 

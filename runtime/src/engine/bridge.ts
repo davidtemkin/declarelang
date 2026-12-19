@@ -35,7 +35,7 @@ import { find, ambiguity, lookupBlind, pathArgIs, safeAttr, intersectBox, explai
 import { tmplOf, kids, alive, type Handle } from "./store.js";
 import { handleOf, objectOf } from "./objects.js";
 import { ruleComputing, rulePercent } from "./rules.js";
-import { scriptHasWritten } from "./plans.js";
+import { wroteByScript } from "./wrote.js";
 import { RD, shown } from "./host.js";
 import { evaluateWith, type EvalRuntime } from "../evaluate-core.js";
 import { compileExpr } from "../expr.js";
@@ -74,7 +74,7 @@ function ownValues(h: Handle): Record<string, unknown> {
   const t = tmplOf[h]!, o = objectOf(h) as unknown as Record<string, unknown>, out: Record<string, unknown> = {};
   for (const name of Object.keys(t.cls.attrs)) {
     if (name.startsWith("$")) continue;
-    if (t.written.has(name) || ruleComputing(h, name) >= 0 || scriptHasWritten(h, name)) out[name] = o[name];
+    if (t.written.has(name) || ruleComputing(h, name) >= 0 || wroteByScript(h, name)) out[name] = o[name];
   }
   return out;
 }
@@ -191,7 +191,7 @@ export function explain(node: Node, attr: string): Record<string, unknown> {
   const id = ruleComputing(h, attr);
   let constraint: Record<string, unknown> | null = null;
   // a place or a size its parent's layout gives it (not one it states): the layout's
-  if (id < 0 && (attr === "x" || attr === "y" || attr === "width" || attr === "height") && !t.atSite.has(attr) && !scriptHasWritten(h, attr)) {
+  if (id < 0 && (attr === "x" || attr === "y" || attr === "width" || attr === "height") && !t.atSite.has(attr) && !wroteByScript(h, attr)) {
     const layout = (node as unknown as { parent: { layout?: unknown } | null }).parent?.layout;
     if (layout != null && layout !== undefined) constraint = { label: `${kindName(node)}.${attr}`, static: false, live: false, deps: null, writer: declareName(layout as object), source: null, pos: null };
   }
@@ -232,7 +232,7 @@ export function explain(node: Node, attr: string): Record<string, unknown> {
   }
   const motion = nodeKids(node).find((c) => { const n = declareName(c); return n === "Spring" && (c as unknown as { attribute?: unknown }).attribute === attr; }) as unknown as { to?: unknown; stiffness?: unknown; damping?: unknown } | undefined;
   return {
-    attr, value: safeAttr(value), set: t.written.has(attr) || id >= 0 || scriptHasWritten(h, attr),
+    attr, value: safeAttr(value), set: t.written.has(attr) || id >= 0 || wroteByScript(h, attr),
     ...(id >= 0 && ruleInfo(id).spec?.kind === "default" ? { declaration: true } : {}),
     constraint, spring: motion === undefined ? null : { target: motion.to, stiffness: motion.stiffness, damping: motion.damping },
   };
@@ -281,7 +281,7 @@ function slots(node: Node): Record<string, unknown>[] {
       attr, kind, open: kind === "record" || kind === "array",
       text: kind === "view" ? kindName(v as Node) : kind === "array" ? `array[${(v as unknown[]).length}]` : kind === "record" ? "{ }" : typeof v === "string" ? JSON.stringify(v) : String(v),
       viewKind: kind === "view" ? kindName(v as Node) : undefined,
-      origin: ruleComputing(h, attr) >= 0 ? "constraint" : t.written.has(attr) || scriptHasWritten(h, attr) ? "set" : "default",
+      origin: ruleComputing(h, attr) >= 0 ? "constraint" : t.written.has(attr) || wroteByScript(h, attr) ? "set" : "default",
       motion,
     });
   }
@@ -296,7 +296,7 @@ const isSetOn = (v: Node, attr: string): boolean => {
   const h = handleOf(v);
   // (set: a literal its sources write, or a script's write — not a rule, which `written` also holds)
   const t = tmplOf[h]!;
-  if ((t.written.has(attr) && !t.rules.some((r) => r.attr === attr)) || scriptHasWritten(h, attr)) return true;
+  if ((t.written.has(attr) && !t.rules.some((r) => r.attr === attr)) || wroteByScript(h, attr)) return true;
   return (attr === "width" || attr === "height") && (parentOf[h] < 0 || sizedByRun(h, attr));
 };
 // (taken from the parent's size: a percentage, an alignment, or a `{ }` that reads the parent's size —

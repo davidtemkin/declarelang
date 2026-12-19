@@ -69,10 +69,8 @@ onForget((h) => { const r = VIS.get(h); if (r !== undefined) { VIS.delete(h); ke
 // an ancestor took its own extension: every armed walk reads it where it is now
 EXT_MOVED.push(() => { const K = kernel(); for (const r of VIS.values()) K.visRewire(r); });
 
-/** Each armed view's FACT cell: never changes, and is the view's own (store.ts ownCell), so a rule
- *  that reads one of its facts is known to read something of that view — a list's rows each run it
- *  (plans.ts: a fact varies by row). The facts' values live in the view's extension, which the plan
- *  does not take for the row's. */
+/** Each armed view's FACT cell: never changes, and is the view's own (store.ts ownCell: the tools
+ *  name what a rule read by it). The facts' values live in the view's extension. */
 const FACT = new Map<Handle, number>();
 onForget((h) => { const c = FACT.get(h); if (c !== undefined) { FACT.delete(h); FACT_READ.delete(c); kernel().freeCell(c); } });
 function noteFact(h: Handle, fact: string): void {

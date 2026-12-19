@@ -85,8 +85,8 @@ export async function bootEnginePage(program: Program, host: HTMLElement, backen
   if (embedded || chrome) return root;
   // (a development build: the engine's tables, for a developer's console and the agent's probes)
   if (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__) {
-    const [store, values, rules, plans] = await Promise.all([import("./store.js"), import("./values.js"), import("./rules.js"), import("./plans.js")]);
-    (window as unknown as { __engine?: unknown }).__engine = { store, values, rules, plans, host: await import("./host.js") };
+    const [store, values, rules] = await Promise.all([import("./store.js"), import("./values.js"), import("./rules.js")]);
+    (window as unknown as { __engine?: unknown }).__engine = { store, values, rules, host: await import("./host.js") };
   }
   await bridged;
   return root;

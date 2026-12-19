@@ -1,14 +1,11 @@
-// ROW-PLAN SLOTS ARE KEYED BY POSITION IN THE ROW, NOT BARE TEMPLATE. A reusable class's
-// internal child (Button._run.cap, or any class child reading classroot.<attr>) shares one
-// Template across every instance of that class. Keyed only by (list, Template), sibling instances
-// in the same replicated row collide in plans.ts: the first instance leads and overwrites every
-// sibling's literal and dynamic values.
+// SIBLING VIEWS FROM ONE TEMPLATE IN A ROW EACH HOLD THEIR OWN VALUES. A reusable class's internal
+// child (Button._run.cap, or any class child reading classroot.<attr>) is one Template for every
+// instance of that class, so two Buttons in one replicated row build their captions from the same
+// Template: each caption's text and width are its own Button's, in every row.
 import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { instantiate, settle, provideMeasurer, HeadlessBackend } from "../runtime/dist/index.js";
-import { handleOf } from "../runtime/dist/engine/objects.js";
-import { rowHomeOf } from "../runtime/dist/engine/plans.js";
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 
 provideMeasurer(approximateMeasurer());
@@ -69,16 +66,6 @@ App [ width = 640, height = 240,
   // Measured widths follow each button's own label rather than copying firstBtn's width.
   assert.ok(rows[0].secondBtn.width > rows[0].firstBtn.width, "secondBtn is wider than firstBtn");
   assert.ok(rows[1].thirdBtn.width > rows[0].thirdBtn.width, "dynamic row 2 button is wider than row 1");
-
-  // Sibling slots inside a row have distinct plan homes, while the same slot across rows shares one.
-  const h0First = rowHomeOf(handleOf(rows[0].firstBtn._run.cap));
-  const h0Second = rowHomeOf(handleOf(rows[0].secondBtn._run.cap));
-  const h1First = rowHomeOf(handleOf(rows[1].firstBtn._run.cap));
-  const h1Second = rowHomeOf(handleOf(rows[1].secondBtn._run.cap));
-  assert.ok(h0First !== null && h0Second !== null);
-  assert.notEqual(h0First, h0Second, "sibling buttons in one row do not share a plan home");
-  assert.equal(h0First, h1First, "firstBtn slot still shares a plan home across rows");
-  assert.equal(h0Second, h1Second, "secondBtn slot still shares a plan home across rows");
 });
 
 await test("nested reusable classes reading classroot stay isolated across sibling slots in a row", async () => {

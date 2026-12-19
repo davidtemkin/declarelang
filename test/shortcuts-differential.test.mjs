@@ -1,5 +1,5 @@
 // The engine's shortcuts answer as the plain path does. The engine skips work the plain path does
-// every time — rows share a rule, a view waits to be built until it is shown, a child's template is
+// every time — a view waits to be built until it is shown, a child's template is
 // lowered on first use, a row's elements are cloned from a recipe (runtime/src/engine/slow.ts) — and
 // each must give exactly the state the plain path gives. Here each app is run three ways, each in a
 // process of its own: twice with every shortcut on (what differs between those two is the program's
@@ -24,7 +24,7 @@ const apps = programDirs(ROOT).map(programFile).filter((f) => relative(ROOT, f).
 const files = process.env.ALL === "1" ? [...programDirs(ROOT).map(programFile), ...folder(resolve(ROOT, "apps/docs/demos")), ...folder(resolve(ROOT, "test/probe"))] : apps;
 
 const dump = (f, slow) => new Promise((done) => {
-  const p = spawn(process.execPath, [RUN, f], { env: { ...process.env, ACT: "1", DECLARE_SLOW: slow ? "all" : "", DECLARE_SHARE: "", DECLARE_HEADLESS: "page" }, stdio: ["ignore", "pipe", "ignore"] });
+  const p = spawn(process.execPath, [RUN, f], { env: { ...process.env, ACT: "1", DECLARE_SLOW: slow ? "all" : "", DECLARE_HEADLESS: "page" }, stdio: ["ignore", "pipe", "ignore"] });
   let out = ""; p.stdout.on("data", (d) => { out += d; });
   const timer = setTimeout(() => p.kill("SIGKILL"), 120000);
   p.on("close", () => { clearTimeout(timer); done(out); });

@@ -165,7 +165,7 @@ function cellAt(container: object, key: string): Cell {
   let cell = cells.get(key);
   if (cell === undefined) {
     cells.set(key, (cell = new Cell()));
-    // (the view the data is held by: a row's own Dataset makes what reads it that row's — plans.ts)
+    // (the view the data is held by: the tools name the cell by it — engine/store.ts)
     cell.owner = TAGS.get(container)?.data.$host.handle?.() ?? -1;
   }
   return cell;

@@ -777,7 +777,7 @@ function bindKernel(k: Kernel): void {
 
 /** A kernel cell is reused once freed, along many paths; whatever the engine recorded of its last
  *  owner (store.ts: which view, which attribute) goes as the cell is freed, so a cell given out again
- *  is never taken for a view it no longer belongs to (plans.ts variesByRow reads that record). */
+ *  is never taken for a view it no longer belongs to. */
 let CELL_FRESH: ((cell: number) => void) | null = null;
 export function provideCellFresh(f: (cell: number) => void): void { CELL_FRESH = f; }
 const FRESHENED = new WeakSet<object>();
@@ -892,8 +892,7 @@ export function readsCellDuring<T>(cell: number, fn: () => T): { value: T; hit: 
  *  lives (a view field); a Cell exists only once something tracked a read of
  *  the slot — pay-per-use by construction — and its kernel id only once it is
  *  tracked or changed. */
-/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: a row's
- *  rule that read it is that row's own — plans.ts variesByRow). */
+/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: store.ts). */
 let CELL_OWNER: ((cell: number, h: number) => void) | null = null;
 export function provideCellOwner(f: (cell: number, h: number) => void): void { CELL_OWNER = f; }
 
@@ -1560,14 +1559,10 @@ export function settle(): void {
     for (const fn of batch) fn();
     if (K.pending() || after.length > 0) schedule();
   }
-  if (settledHook !== null) settledHook();
   if (contained !== null) { CONTAINED = contained; throw contained; }
 }
 /** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule off). */
 const FAILED = new Map<number, { e: unknown; report: () => void }>();
-/** A check at the very close of every settle (plans.ts: a test's audit of what rows share), or null. */
-let settledHook: (() => void) | null = null;
-export function setSettledHook(f: (() => void) | null): void { settledHook = f; }
 /** The error a settle threw last for a rule it contained (already named and reported). */
 let CONTAINED: unknown = null;
 /** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's

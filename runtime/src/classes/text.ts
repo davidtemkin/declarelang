@@ -20,7 +20,7 @@ import { value, read } from "../engine/values.js";
 import { addClassRule } from "../engine/rules.js";
 import { sizedByRunForGood, sizedByRun } from "../engine/stack-pass.js";
 import { slotTaken } from "../engine/place-pass.js";
-import { wroteByScript } from "../engine/plans.js";
+import { wroteByScript } from "../engine/wrote.js";
 import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight, type TextStyle } from "../measure.js";
 import { insetSides, shadowEqual, type Inset } from "../value.js";
 import { familyCss, heldFamily } from "../font-value.js";
@@ -162,8 +162,17 @@ function dirOf(h: Handle): "ltr" | "rtl" {
   return runDirection({ direction: d, text: d === "auto" ? shownText(h) : "" });
 }
 
-/** What the host draws the run with: one value, rewritten whole when any part changes. */
+/** What the host draws the run with: one value, rewritten whole when any part changes. Runs of one
+ *  template mostly come to the same style, field for field: each is then given the one object (the
+ *  template's last, when the new one equals it), so ten thousand rows hold one style, not a copy each. */
+const LAST_STYLE = new WeakMap<object, TextStyle>();
 function styleOf(h: Handle): TextStyle {
+  const s = styleNow(h), t = tmplOf[h]!, last = LAST_STYLE.get(t);
+  if (last !== undefined && sameStyle(last, s)) return last;
+  LAST_STYLE.set(t, s);
+  return s;
+}
+function styleNow(h: Handle): TextStyle {
   const pd = padOf(h), dir = dirOf(h);
   const align = String(read(h, "textAlign") ?? "start");
   const family = familyOfRun(h);

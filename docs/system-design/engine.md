@@ -36,8 +36,8 @@ gzip). Every host green. Very close counts; further optimization comes after gre
    - class descriptions: slots, defaults, equality, the host write for each attribute, rules,
      methods — one per built-in class (from its module) and one per Declare class (from the
      compiler);
-   - templates: one per use site, shared by every instance there; rule plans shared across
-     the rows of a list;
+   - templates: one per use site, shared by every instance there (every instance binds its
+     own rules: [engine-architecture.md](engine-architecture.md));
    - instancing, discard, replication (keyed reconcile), provided values, datapaths;
    - the host interface: by handle, no surface objects in the model;
    - script-facing objects: made on demand from a class description (getters and setters over
@@ -63,7 +63,10 @@ what differs between classes is data in their descriptions.
 | `store.ts` | handles: `tmpl[h]`, `parent[h]`, `kids[h]`, `base[h]` (the block), `croot[h]` (classroot), the per-handle side values; allocation and free lists |
 | `describe.ts` | class descriptions: `defineClass` for built-ins; a Declare class's description from its `ClassDecl` (inherits its base's); slot layout per class (numeric / boolean / other), defaults, equality, the host write per attribute |
 | `template.ts` | a use site's template: its class description plus what the use site writes — the block's initial values, literal side values, rule specs, children, members, replication and layout specs |
-| `rules.ts` | an attribute's rule: a kernel rule over the instance's cell, its body run against the handle; row plans (one rule per template shared by every row, faulting to a row's own when its inputs differ) |
+| `rules.ts` | an attribute's rule: a kernel rule over the instance's cell, its body run against the handle; every instance binds its own |
+| `values.ts` | an instance's values by handle: where each attribute is read from (one plan per template and name), which cell a reader subscribes to, writes |
+| `wrote.ts` | which attributes a program has itself written on a view; which windowed rows have been written into |
+| `reach.ts` | each view's reach for the hit walk, by handle |
 | `build.ts` | instancing a template (block, initial values, rules, children, the host's element) and discarding one |
 | `replicate.ts` | a datapath's rows: keyed reconcile of a list against its rows; windowing is a separate module (`window.ts`) |
 | `provide.ts` | provided values and themes down the tree |
@@ -766,3 +769,9 @@ Since then: unit 529/564; the engine's input sink is main's (transform-aware poi
 autoscroll, the drag's held home, tooltips, carried clicks); `$inputSink`/`$attach` are the host seams.
 Open from point runs: accessibility (2: createView role check, layer-off build), accessibility-browser
 (1), reader-overlay-semantics (2), gesture (2), profile (5, page-level), runtime-metrics (7).
+
+- 2026-12-18: ROW PLANS REMOVED (`engine/plans.ts` deleted, with annotation sharing): every view
+  binds its own rules. What made that affordable — the read plan, per-instance cells for what a
+  rule decides, reach by handle — and what was measured, tried and rejected is
+  [engine-architecture.md](engine-architecture.md). The entries above that describe row plans
+  describe what was built then, not what stands.

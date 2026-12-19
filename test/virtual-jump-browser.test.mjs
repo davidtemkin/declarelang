@@ -7,20 +7,11 @@
 // children survives a long scroll jump, in Chrome through declare-verify.
 //
 // A jump far down a virtualized Table takes many rows down and builds as many
-// new ones in one settle. A row's rules are shared through plans (runtime
-// engine/plans.ts): the first row leads, the rest follow its value. A leader
-// taken down hands its plan on only once the settle is over, so a row built
-// later in the same settle used to find the plan with no leader, follow it,
-// and read a view already gone ("Cannot read properties of undefined (reading
-// 'slots')", at values.ts cellOf). Asking a plan in that state now hands it
-// on at once, to a row already built.
+// new ones in one settle: each row built there shows its own record's values.
 //
 // The second case is a row that derives its children (a Dataset of its own,
-// replicated by classFor): a recycled row's chips get a new `turnI`, the
-// leading chip lands it, and the chips are then built again, the leader taken
-// down after its new followers. The end-of-settle check of what the leader
-// landed used to copy it from the view already gone; a plan whose leader went
-// is now left to its hand-on.
+// replicated by classFor): a recycled row's chips get a new `turnI` and are
+// built again in the same settle, each chip laid out in its own place.
 //
 // The last two are Table.showRow on a virtualized table, which asks the
 // window (View._revealIndex) for the record's place: a far record from the end

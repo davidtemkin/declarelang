@@ -15,7 +15,7 @@ import { negativeSizeMessage } from "../errors.js";
 import { tmplOf, parentOf, kids, alive, rootOf, type Handle } from "./store.js";
 import { read, cellOf, ownerOfCell } from "./values.js";
 import { ruleComputing, rulePercent, ruleInfo } from "./rules.js";
-import { scriptHasWritten } from "./plans.js";
+import { wroteByScript } from "./wrote.js";
 import { slotTaken } from "./place-pass.js";
 import { shown, whenShown } from "./host.js";
 
@@ -50,7 +50,7 @@ function judge(): void {
       if (id < 0 || !(rulePercent(id) || readsParentSize(id, h, p, axis))) continue;
       // the parent has no size to give on this axis: it takes it from its content
       const pt = tmplOf[p]!;
-      if (parentOf[p] < 0 || pt.written.has(axis) || scriptHasWritten(p, axis) || slotTaken(p, axis)) continue;
+      if (parentOf[p] < 0 || pt.written.has(axis) || wroteByScript(p, axis) || slotTaken(p, axis)) continue;
       const own = ruleComputing(p, axis);
       if (own >= 0 && ruleInfo(own).spec !== null) continue;
       let said = SAID.get(root);

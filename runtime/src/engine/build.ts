@@ -20,7 +20,7 @@
 //   VIEW_ID[h]   its id in the kernel's view table (kernel_view_add), for a view
 
 import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
-import { markGeometry } from "../interaction.js";
+import { markReach, markAllReach } from "./reach.js";
 import { kernel, table, nulls, profileHook, type ProfileHook } from "../reactive.js";
 import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, type Handle, GOING, VIEW_ID, EARLY } from "./store.js";
 import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
@@ -34,7 +34,6 @@ import { takesPointerNow, sinkOf, wantsOf, scrollsAxis, claimsPlatform } from ".
 import { forgetExtent } from "./extent.js";
 import { forgetLayout } from "./layout.js";
 import { forgetReport } from "./stack-pass.js";
-import { noteMade } from "./plans.js";
 import { leaving, goLive } from "./facts.js";
 import type { ChildSpec, Template } from "./template.js";
 
@@ -135,7 +134,6 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
   if (n > 0) { table.set(t.init, at); nulls.set(t.initNulls, at); }
   placeExtension(h, t);
   if (t.cls.family === "view") VIEW_ID[h] = kernel().viewAdd(at, parent >= 0 && VIEW_ID[parent] !== undefined ? VIEW_ID[parent] : -1);
-  noteMade(h);
   made.push(h);
   // its record: a path below its parent's, or a body's answer (a rule of its own, bound with the rest)
   // its record, where its template names a path below its parent's (a body's: a rule, at build)
@@ -366,7 +364,7 @@ export function realize(h: Handle, host: HTMLElement | null, before: Handle | nu
   };
   show(h, parentOf[h] >= 0 && RD.has(parentOf[h]) ? parentOf[h] : -1, before);
   // (a child list changed: what the parent holds — its reach, and its ancestors' — is stale)
-  markGeometry(parentOf[h] >= 0 ? objectOf(parentOf[h]) as never : undefined);
+  if (parentOf[h] >= 0) markReach(parentOf[h]); else markAllReach();
   if (parentOf[h] < 0 && host !== null) RD.attachRoot(host, h);
 }
 
@@ -411,7 +409,7 @@ export function realizeWaiting(h: Handle, evenHidden = false): void {
  *  window (`evicted`: its record is still in the list, and a row will show it again). */
 export function discard(h: Handle, alone = true, evicted = false): void {
   if (!alive(h)) return;
-  markGeometry(parentOf[h] >= 0 ? objectOf(parentOf[h]) as never : undefined);
+  if (parentOf[h] >= 0) markReach(parentOf[h]); else markAllReach();
   if (!evicted) retire(h);
   if (!alive(h)) return;
   leaving(h);
@@ -466,7 +464,14 @@ function takeDown(h: Handle): void {
   forgetReport(h);
   forgetEverywhere(h);
   const p = parentOf[h];
-  if (p >= 0 && alive(p)) { const ks = kids[p], i = ks.indexOf(h); if (i >= 0) ks.splice(i, 1); }
+  if (p >= 0 && alive(p)) {
+    // (out of its parent's children: at either end without moving the rest — a list let go row by
+    // row, from the front or the back, costs each row one step, not a pass over those that remain)
+    const ks = kids[p];
+    if (ks.length > 0 && ks[0] === h) ks.shift();
+    else if (ks.length > 0 && ks[ks.length - 1] === h) ks.pop();
+    else { const i = ks.indexOf(h); if (i >= 0) ks.splice(i, 1); }
+  }
   freeExtension(h);
   freeBlock(base[h], tmplOf[h]!.slots.names.length);
   // (its object once more, last: a forget hook above may have asked for it — a stale object would

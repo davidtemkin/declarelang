@@ -30,8 +30,8 @@ import { descends, viewExt, type ClassDesc } from "./describe.js";
 import { type Body, type MethodSpec, type Template } from "./template.js";
 import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, type Handle, paintsElsewhere } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
-import { read, write, value, slotReader, rowsHear } from "./values.js";
-import { scriptWrote, sharedRuleOf } from "./plans.js";
+import { read, write, value, slotReader } from "./values.js";
+import { scriptWrote } from "./wrote.js";
 import { ruleComputing, ruleYields, retireRule } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
 import { dropAxis } from "./extent.js";
@@ -235,10 +235,7 @@ function classProto(cls: ClassDesc): object {
         if (declaredReadOnly) throw new DeclareError(`${declareName(this as never)}.${name} is read-only — it is computed from its declaration and cannot be assigned`);
         // a slot a constraint owns (one that does not yield: written in the program, not a default
         // or a measure) is the constraint's — a write would be silently overwritten
-        // (…a row that takes the value from its list's shared rule holds that rule as much as the row
-        // that runs it: plans.ts sharedRuleOf)
-        let own = ruleComputing(h, name);
-        if (own < 0) own = sharedRuleOf(h, name);
+        const own = ruleComputing(h, name);
         if (own >= 0 && !ruleYields(own)) throw new DeclareError(`${declareName(this as never)}.${name} is bound by a constraint (${declareName(this as never)}.${name}) — a direct write would be silently overwritten; change what the constraint reads instead`);
         // a place its parent's layout arranges is the layout's while it arranges the child (main's
         // layout claim: layout.ts arrangedBy)
@@ -321,19 +318,12 @@ function nameCell(scope: Handle, name: string): number {
   let m = NAME_CELLS[scope];
   if (m === undefined) NAME_CELLS[scope] = m = new Map();
   let c = m.get(name);
-  // (named, so a list's rows may share a rule that reads a name: names move rarely, and nameMoved
-  // takes the row off the plan when one does — plans.ts)
   if (c === undefined) m.set(name, (c = ownCell(kernel().addCell(0, false), scope, "$names")));
   return c;
 }
 /** `name` in `scope` came or went (a State built or took down its child, a view was discarded): its
  *  readers read again. */
 export function nameMoved(scope: Handle, name: string): void {
-  // (a name that moves — a State, `exists` among them, building or taking down a named view, a
-  // discard — is this row's own, as a write is: whether the named view is there can differ row to
-  // row, so a rule that reads the name is not shared across rows, whenever the move came, the row's
-  // build included — and whether or not this row has read it yet: plans.ts)
-  rowsHear(scope, "$names");
   const c = NAME_CELLS[scope]?.get(name);
   if (c !== undefined) touchCell(c);
 }
@@ -415,45 +405,12 @@ const USES = new WeakMap<Body, { parent: boolean; classroot: boolean; keepsThis:
  *  runs, may use the cursor. */
 const ESCAPES = /\bthis\b(?!\s*(?:\.|\?\.|\[))/;
 const CLOSURE = /=>|\bfunction\b/;
-/** Does a body use its view, its parent or its classroot AS A VALUE (`chosen == this`, `{ parent }`),
- *  not only read through it (`this.x`)? Such a body's answer differs by view even where every cell it
- *  reads is the same: a list's rows may not share it (rules.ts bindRules, plans.ts). */
-const IDENTITY = new WeakMap<Body, boolean>();
-/** A body whose answer is not a function of what it reads — a random number, the clock read
- *  directly — answers each view anew: rows may not share it either (`tint = { … Math.random() … }`
- *  is each row's own tint). Global names, kept by every build. */
-const UNREPEATABLE = /\bMath\.random\s*\(|\bDate\.now\s*\(|\bperformance\.now\s*\(|\bnew\s+Date\s*\(\s*\)|\bcrypto\.(?:randomUUID|getRandomValues)\s*\(/;
-const esc = (n: string): string => n.replace(/\$/g, "\\$");
 /** The compiler's facts on a body (lower.ts withUses), when it gave them: bits of BODY_USES. */
-const BODY_IDENTITY = 1, BODY_UNREPEATABLE = 2, BODY_KEEPS_THIS = 4, BODY_KEEPS_ROOT = 8, BODY_PARENT = 16, BODY_ROOT = 32;
+const BODY_KEEPS_THIS = 4, BODY_KEEPS_ROOT = 8, BODY_PARENT = 16, BODY_ROOT = 32;
 const usesBits = (fn: Body): number | undefined => {
   const u = (fn as { $uses?: number }).$uses ?? ((fn as { $inner?: Body }).$inner as { $uses?: number } | undefined)?.$uses;
   return typeof u === "number" ? u : undefined;
 };
-export function usesIdentity(fn: Body): boolean {
-  const bits = usesBits(fn);
-  if (bits !== undefined) return (bits & (BODY_IDENTITY | BODY_UNREPEATABLE)) !== 0;
-  let v = IDENTITY.get(fn);
-  if (v === undefined) {
-    const inner = (fn as { $inner?: Body }).$inner ?? fn;
-    if ((inner as { $thisSafe?: boolean }).$thisSafe === true) v = (inner as { $identity?: boolean }).$identity === true;
-    else {
-      // `parent` and `classroot` are the body's first two parameters, under whatever names the
-      // build gave them (a bundled program renames them); `this` is itself. A cast,
-      // `(parent as Row)._rad`, compiles to `(parent)._rad`: a read through it, not its use
-      const src = Function.prototype.toString.call(inner);
-      const open = src.indexOf("("), close = src.indexOf(")", open);
-      const names = ["this", ...src.slice(open + 1, close).split(",").map((p) => p.trim()).slice(0, 2).filter((p) => p !== "")];
-      let body = src.slice(close + 1);
-      // (only a cast's parentheses: a call's, `passage(parent)`, follow a name and stay)
-      for (const n of names) body = body.replace(new RegExp(`(?<![\\w$)\\]])\\(\\s*(${esc(n)})\\s*\\)`, "g"), "$1");
-      v = names.some((n) => new RegExp(`(?<![.\\w$])${esc(n)}(?![\\w$])(?!\\s*(?:\\.|\\?\\.|\\[|:|=(?!=)))`).test(body));
-    }
-    if (!v && UNREPEATABLE.test(Function.prototype.toString.call(inner))) v = true;
-    IDENTITY.set(fn, v);
-  }
-  return v;
-}
 function usesOf(fn: Body): { parent: boolean; classroot: boolean; keepsThis: boolean; keepsClassroot: boolean } {
   let u = USES.get(fn);
   if (u === undefined) {

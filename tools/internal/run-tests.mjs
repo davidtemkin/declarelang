@@ -141,7 +141,8 @@ const SUITE = [
   "test/include-origin-browser.test.mjs",   // a program on another origin finds its includes beside it
   "test/virtual-recycle-browser.test.mjs",  // virtualized rows of replicated children: a far jump's give-back, the first fill
   "test/virtual-jump-browser.test.mjs",   // a long jump down rows that replicate their children, to the end and back
-  "test/row-plan-slots.test.mjs",            // sibling views from one template in a row each keep their own plan
+  "test/row-plan-slots.test.mjs",            // sibling views from one template in a row each keep their own values
+  "test/template-values.test.mjs",           // a value an instance takes from its template: who is woken when one gets its own
   "test/recycled-views.test.mjs",            // nothing of a view that went reaches the view built in its place
   "test/focused-input-retirement.test.mjs",  // a TextInput in a list's row: its row goes mid-edit; the first-built field's row goes
   "test/canvas-to-image.test.mjs",           // a drawing that crosses the image limit changes element: no canvas under an image
@@ -215,7 +216,6 @@ const RELEASE = [
 // engine's shortcuts (`node test/<file>`).
 //   test/shortcuts-differential.test.mjs — every app the same with the shortcuts on and off, started
 //     and pressed through (ALL=1: the corpus)
-//   test/row-sharing-audit.test.mjs — every program's rows show their own answers where they share a rule
 
 // Files that measure the machine's own timing, run ALONE once the others are done:
 // beside other files their numbers are the load's, not the program's.

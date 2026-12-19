@@ -28,10 +28,10 @@ import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, land
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, type Handle } from "./store.js";
 import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
-import { callBody, callBodyIn, usesIdentity } from "./objects.js";
+import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import type { OverrideSpec, RuleSpec, Template } from "./template.js";
-import { inARow, planFor, follow, lead, landedRule, leaderGone, planOfRule, followedRules, provideRunDue, providePlanAccess, provideShareAudit, rowWrote, wroteByScript, sharedRuleOf } from "./plans.js";
+import { wroteByScript } from "./wrote.js";
 import { contentBox, footprintOf } from "../classes/view.js";
 import { slotTaker, slotTaken, holdIfTaken } from "./place-pass.js";
 import { METHOD_DEPTH, outsideMethods } from "./data.js";
@@ -93,12 +93,6 @@ function undue(h: Handle, id: number): void {
 }
 /** A waiting view shown for the first time: its own rules nothing has read yet run now. */
 export function runDueOf(h: Handle): void {
-  // (a row that takes a value from its list's shared rule, shown before the row leading that rule —
-  // which waits, hidden, its rules unrun: the leader's runs now, and its value comes to this row)
-  if (dueCount > 0) for (const r of followedRules(h)) {
-    const lh = RULE_H[r];
-    if (FIRST_DUE[r] === true && lh !== undefined) { undue(lh, r); firstRun(r); }
-  }
   if (DUE_ON[h] === undefined) return;
   for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) {
     if (FIRST_DUE[id] !== true) continue;
@@ -116,30 +110,16 @@ function firstRun(id: number): void {
   try { runEngineRule(id); } catch (e) { containRuleError(id, e); }
 }
 
-/** Bind `t`'s rule specs on `h` (not run: bindAll runs them). In a list's row, a rule its plan
- *  shares (plans.ts) is not bound: the row follows the leader's. Returns the rules bound. */
+/** Bind `t`'s rule specs on `h` (not run: bindAll runs them), each as a rule of `h`'s own. */
 function bindRules(h: Handle, out: number[]): void {
   const specs = tmplOf[h]!.rules;
-  if (specs.length === 0) return;
-  const row = inARow(h);
-  const attrs = tmplOf[h]!.cls.attrs;
-  specs.forEach((spec, i) => {
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i];
     // (a formula reading what the view holds, on a view that waits to build it: bound once it is
     // built — bindHeldRules — and until then the attribute keeps its default)
-    if ((spec as { readsContents?: true }).readsContents === true && WAITS?.(h) === true) { (HELD_SPECS[h] ??= []).push(spec); return; }
-    // (an attribute held elsewhere — a Dataset's `contents`, loaded into its store by `set` — is each
-    // row's own: shared, every row's dataset would hold the one answer, and a copy would skip the load)
-    // (…and a rule that uses its view as a value — `chosen == this` — answers each row differently
-    // though every cell it reads is the same: each row's own)
-    if (!row || attrs[spec.attr]?.set !== undefined || ("fn" in spec && usesIdentity(spec.fn))) { out.push(specRule(h, spec)); return; }
-    const key = "r" + i, p = planFor(h, key);
-    // (a row the plan already counts its own — bound its own rule, or holds a value of its own —
-    // neither follows it nor binds again)
-    if (p !== null && p.state === "shared") { if (!p.own.has(h)) follow(h, p); return; }
-    const id = specRule(h, spec);
-    out.push(id);
-    if (p === null) lead(h, key, id, spec.attr, (f) => { const r = specRule(f, spec); firstRun(r); return r; });
-  });
+    if ((spec as { readsContents?: true }).readsContents === true && WAITS?.(h) === true) { (HELD_SPECS[h] ??= []).push(spec); continue; }
+    out.push(specRule(h, spec));
+  }
 }
 
 /** A view that waits to be built (build.ts): its formulas that read what it holds are held till then. */
@@ -196,30 +176,15 @@ const INTERNAL_WHAT: (string | undefined)[] = [];
 export const CLASS_RULE_ATTRS = new WeakMap<object, Set<string>>();
 
 export function addClassRule(h: Handle, attr: string, compute: (h: Handle) => unknown, yielding = true): number {
-  // ONE COMPUTE FOR THE TEMPLATE: in a list's rows the rule is shared, and bound again for a row that
-  // goes its own way or takes the plan over — with that row's handle. A compute that reads its own
-  // instance from a closure, not from `x`, answers for the first row built (and reads it once gone).
-  // One that takes no parameter cannot be reading the row it is given: said, while developing.
-  if ((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && compute.length === 0 && inARow(h))
-    console.error(`[Declare] internal: ${tmplOf[h]!.cls.name}.${attr}'s class rule takes no handle — in a list's rows it would answer for the first row built (rules.ts addClassRule)`);
   const t = tmplOf[h]!;
   let ca = CLASS_RULE_ATTRS.get(t);
   if (ca === undefined) CLASS_RULE_ATTRS.set(t, (ca = new Set()));
   ca.add(attr);
-  const make = (x: Handle): number => {
-    const id = addEngineRule(cellOf(x, attr), yielding);
-    RULE_H[id] = x; COMPUTED[id] = compute; COMPUTED_ATTR[id] = attr; YIELDS[id] = yielding; OVERRIDE_BODY[id] = undefined;
-    owns(x, id);
-    // (a layout that took the slot before this measure was made keeps it: holdIfTaken)
-    if (!holdIfTaken(x, attr, id)) runEngineRule(id);
-    return id;
-  };
-  // (in a list's row, as its plan says: plans.ts)
-  if (!inARow(h)) return make(h);
-  const key = "c:" + attr, p = planFor(h, key);
-  if (p !== null && p.state === "shared") { if (!p.own.has(h)) follow(h, p); return -1; }
-  const id = make(h);
-  if (p === null) lead(h, key, id, attr, make);
+  const id = addEngineRule(cellOf(h, attr), yielding);
+  RULE_H[id] = h; COMPUTED[id] = compute; COMPUTED_ATTR[id] = attr; YIELDS[id] = yielding; OVERRIDE_BODY[id] = undefined;
+  owns(h, id);
+  // (a layout that took the slot before this measure was made keeps it: holdIfTaken)
+  if (!holdIfTaken(h, attr, id)) runEngineRule(id);
   return id;
 }
 const COMPUTED: (((h: Handle) => unknown) | undefined)[] = [];
@@ -274,7 +239,7 @@ export function ruleComputing(h: Handle, attr: string): number {
  *  hands its id to the next rule made, and a table that still named it would then name that one (a
  *  held value's id left in HELD_RULES ran an unrelated rule on a handler's read). */
 function forgetRule(id: number): void {
-  leaderGone(id); forgetHolds(id); disposeEngineRule(id);
+  forgetHolds(id); disposeEngineRule(id);
   RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined;
   if (HELD_RULES.size > 0) HELD_RULES.delete(id);
   if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id);
@@ -396,9 +361,6 @@ function runRuleOnce(id: number): number {
     }
     n = land(h, spec.attr, v);
   }
-  // a rule its list's rows share: they take what it computed (the kernel stores the leader's after
-  // this returns, so its followers are given the number itself)
-  if (planOfRule(id) !== undefined) landedRule(id, n);
   return n;
 }
 setEngineBody(runRule);
@@ -508,19 +470,10 @@ setEngineCycle((rule) => {
   const h = RULE_H[rule];
   return { label: h !== undefined && tmplOf[h] !== undefined ? `${classLabel(rule)} (at ${labelOf(h)})` : ruleLabel(rule), loop };
 });
-// (a plan's copy reads the leader's value as stored: never brought current first — engine bookkeeping)
-providePlanAccess(ownerOfCell, cellOf, landSide, (h, a) => value(h, a, false));
 // (a derived dataset's data is written as its `contents` rule lands: that rule is the data cells'
 // writer, so a settle runs it before a reader of them — never a reader on half the change)
 provideSideWriter((h, name) => ruleComputing(h, name));
-provideRunDue((id) => { const h = RULE_H[id]; if (FIRST_DUE[id] === true && h !== undefined) { undue(h, id); firstRun(id); } });
 provideCellWriter((cell, h) => { const r = ruleComputing(h, "contents"); if (r >= 0) kernel().setWriter(cell, r); });
-// (a test's audit of what rows share: a rule's answer for one row, as its own rule would land it)
-provideShareAudit((rule, key, h) => {
-  if (key.startsWith("r")) { const spec = tmplOf[h]!.rules[Number(key.slice(1))]; return spec === undefined ? undefined : compute(h, spec); }
-  const c = COMPUTED[rule];
-  return c === undefined ? undefined : c(h);
-}, labelOf);
 
 function compute(h: Handle, spec: RuleSpec): unknown {
   switch (spec.kind) {
@@ -605,7 +558,7 @@ function land(h: Handle, attr: string, v: unknown): number {
   return 0;
 }
 
-/** A side value landed (a rule's, or a row plan's copy of its leader's): stored, what it decides
+/** A side value landed by a rule: stored, what it decides
  *  with it set (a padding's totals), its readers woken, its host write queued. */
 export function landSide(h: Handle, attr: string, v: unknown): void {
   const spec = tmplOf[h]!.cls.attrs[attr];
@@ -619,13 +572,12 @@ export function landSide(h: Handle, attr: string, v: unknown): void {
   landOwn(h, attr, v);
   if (spec?.alsoSets !== undefined) for (const [n, w] of Object.entries(spec.alsoSets(v))) write(h, n, w);
   putLater(h, attr);
-  rowWrote(h, attr);   // (in a row, its own value: a shared rule that read it leaves this row)
 }
 
 const DUE = new Map<Handle, Set<string>>();
 let flushArmed = false;
-/** `h`'s `attr` changed outside the kernel's landing (a side value; a row plan's copy into a
- *  follower's cell): its host write at the settle's close. */
+/** `h`'s `attr` changed outside the kernel's landing (a side value): its host write at the settle's
+ *  close. */
 export function putLater(h: Handle, attr: string): void {
   let s = DUE.get(h);
   if (s === undefined) DUE.set(h, (s = new Set()));
@@ -663,8 +615,7 @@ export function markLive(id: number): void { (LIVE_RULE ??= new Set<number>()).a
 //
 //   THE PROGRAM'S   a formula the program wrote — a `{ }` body, a declared default, a `:field`, a
 //                   percentage or an alignment; a State's override, the State that will apply
-//                   chosen by its `applied` as it stands; a row's formula that its list's rows
-//                   share, run for this row — is worked out now, on the values as they stand (the
+//                   chosen by its `applied` as it stands — is worked out now, on the values as they stand (the
 //                   formulas it reads worked out the same way), and nothing lands. Worked out once
 //                   until the next write.
 //   HELD ELSEWHERE  a dataset's `contents`, a source's address: the store takes the value now (a
@@ -758,14 +709,7 @@ function driverOf(h: Handle, attr: string): Driver | null {
       : { kind: "align", attr: o.attr, align: o.align, yielding: false, pos: o.pos } };
   }
   const id = ruleComputing(h, attr);
-  if (id >= 0) return behind(id) ? programDriver(id) : null;
-  // a row that takes its value from its list's shared rule: the formula, run for this row
-  if (inARow(h) && !wroteByScript(h, attr)) {
-    const shared = sharedRuleOf(h, attr);
-    const spec = shared >= 0 ? RULE_SPEC[shared] : undefined;
-    if (spec !== undefined && behind(shared)) return { kind: "spec", spec };
-  }
-  return null;
+  return id >= 0 && behind(id) ? programDriver(id) : null;
 }
 
 /** A value as the read of a stored one gives it (rules.ts land, values.ts value). */

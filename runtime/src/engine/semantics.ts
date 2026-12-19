@@ -8,15 +8,14 @@
 // readable — decided per template once (a list's ten thousand plain rows cost nothing), then by
 // the view's own role at its show.
 
-import { installDomSemantics, provideAnnotationSharing, annotateOnItsOwn } from "../semantics-dom.js";
-import { rowHomeOf, readsNothingOfRow, rowOf, onRowChanged } from "./plans.js";
+import { installDomSemantics } from "../semantics-dom.js";
 import { annotate } from "../view-facts.js";
 import { roleOf } from "../semantics.js";
 import { whenShown, shown, RD } from "./host.js";
-import { tmplOf, alive, onForget, type Handle } from "./store.js";
+import { tmplOf, alive, type Handle } from "./store.js";
 import { descends } from "./describe.js";
 import { value } from "./values.js";
-import { objectOf, handleOf } from "./objects.js";
+import { objectOf } from "./objects.js";
 import { untracked } from "../reactive.js";
 import type { Template } from "./template.js";
 import type { View } from "../view-types.js";
@@ -49,20 +48,6 @@ function readable(h: Handle): boolean {
     || value(h, "link") !== "" || (value(h, "scrolls") ?? "none") !== "none" || typeof v.tabOrder === "function");
 }
 
-/** The rows whose views follow a leader's annotations, and those views: a write in one of them makes
- *  them their own (plans.ts onRowChanged). */
-const SHARING_ROWS = new Map<Handle, Set<View>>();
-const rowWritten = (row: Handle): void => {
-  const set = SHARING_ROWS.get(row);
-  if (set === undefined) return;
-  SHARING_ROWS.delete(row);
-  for (const v of [...set]) annotateOnItsOwn(v);
-  if (SHARING_ROWS.size === 0) onRowChanged(null);
-};
-
-// (a row taken down takes its entry: its handle may be the next row's)
-onForget((h) => { if (SHARING_ROWS.size !== 0) SHARING_ROWS.delete(h); });
-
 let wired = false;
 /** The page's annotations (the DOM renderer only): installed once per document. */
 export function wireSemantics(doc: Document, viewLeaf: unknown): void {
@@ -71,19 +56,6 @@ export function wireSemantics(doc: Document, viewLeaf: unknown): void {
   VIEW_LEAF = viewLeaf;
   provideSemanticsMarked((h) => marked(h));
   installDomSemantics(doc);
-  // a list's rows share their annotations by the row plans' own rule (semantics-dom.ts)
-  provideAnnotationSharing({
-    key: (v) => rowHomeOf(handleOf(v)),
-    rowFree: (rule, v) => readsNothingOfRow(rule.id, handleOf(v)),
-    following: (v, on) => {
-      const row = rowOf(handleOf(v));
-      if (row < 0) return;
-      let set = SHARING_ROWS.get(row);
-      if (on) { if (set === undefined) SHARING_ROWS.set(row, (set = new Set())); set.add(v); }
-      else if (set !== undefined) { set.delete(v); if (set.size === 0) SHARING_ROWS.delete(row); }
-      onRowChanged(SHARING_ROWS.size > 0 ? rowWritten : null);
-    },
-  });
   whenShown((h) => { const t = tmplOf[h]; if (t !== undefined && mayBeRead(t) && readable(h)) annotate(objectOf(h) as unknown as View); });
 }
 
