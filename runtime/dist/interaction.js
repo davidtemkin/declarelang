@@ -238,102 +238,25 @@ function paintChildren(v) {
     return out;
 }
 const GEOMETRY = new Cell();
-let geoDirty = true, geoGen = 0;
-const REACH = new WeakMap();
-let reachVer = 0;
-// A child's reach carried into its parent's frame — the box its parent joins — kept with the child's
-// reach version and the parent's content origin it was carried from: worked out again only when the
-// child's own reach was (its place, size, transform or subtree marks it) or the parent's inset moved,
-// so a view whose child moved joins its other children's boxes as they were.
-const CARRIED = new WeakMap();
-function carried(c, leadX, leadY) {
-    const cr = reachOf(c);
-    const ver = REACH.get(c).ver;
-    const e = CARRIED.get(c);
-    if (e !== undefined && e.ver === ver && e.ox === leadX && e.oy === leadY)
-        return e.box;
-    let box = null;
-    if (cr !== null) {
-        if (leavesPlane(c) || !Number.isFinite(cr.x0 + cr.x1 + cr.y0 + cr.y1))
-            box = UNBOUNDED;
-        else {
-            // the child's frame into this one: its paint transform, its place, this content origin
-            const b = boxThroughAffine(localAffine(c), cr.x0, cr.y0, cr.x1 - cr.x0, cr.y1 - cr.y0);
-            const ox = c.x + leadX, oy = c.y + leadY;
-            box = { x0: b.x + ox, y0: b.y + oy, x1: b.x + b.width + ox, y1: b.y + b.height + oy };
-        }
-    }
-    CARRIED.set(c, { ver, ox: leadX, oy: leadY, box });
-    return box;
-}
-const UNBOUNDED = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
-/** Some view's box, place, transform, scroll, clip or children changed: every reach is stale.
- *  Given the view that changed (`view`), only its reach and its ancestors' are — a view moving
- *  changes what its ancestors hold, nothing else — so a walk while something animates recomputes one
- *  chain, not the tree. `null`: nothing's reach changed (a scroller's offset: its reach is its frame),
- *  but a walk's answer may have — the walk is run again. */
-// (weak: a view discarded while marked is not kept by being marked — a strong set held every one
-// until the next whole-tree reset)
-let STALE = new WeakSet();
-export function markGeometry(view) {
-    if (view === undefined)
-        geoAll = true;
-    else if (view !== null)
-        for (let n = view; isView(n); n = n.parent)
-            STALE.add(n);
+let geoDirty = true;
+let REACH_OF = null;
+const EVERYWHERE = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+/** The reach of a view, from the runtime that holds the views (read at once: the object is its own). */
+export function provideReach(f) { REACH_OF = f; }
+/** Some view's box, place, transform, scroll, clip or children changed: a walk's answer may have,
+ *  and the walk is run again. */
+export function geometryMoved() {
     if (geoDirty)
         return;
     geoDirty = true;
     GEOMETRY.changed();
 }
-let geoAll = false;
-function reachOf(v) {
-    const m = REACH.get(v);
-    if (m !== undefined && m.gen === geoGen && !STALE.has(v))
-        return m.r;
-    STALE.delete(v);
-    let r = null;
-    if (v.visible) {
-        const w = v.width, h = v.height;
-        r = { x0: Math.min(0, w), y0: Math.min(0, h), x1: Math.max(0, w), y1: Math.max(0, h) };
-        // a scroller answers only inside its frame; a clip only inside its box, but
-        // for the children that ignore it
-        const scroller = v.scrolls !== "none";
-        const clips = VIEWS.clips(v);
-        const leadX = contentLead(v, "x"), leadY = contentLead(v, "y");
-        for (const c of paintChildren(v)) {
-            if (!isView(c))
-                continue;
-            if (scroller || (clips && !c.ignoreClip))
-                continue;
-            const b = carried(c, leadX, leadY);
-            if (b === null)
-                continue;
-            if (b === UNBOUNDED) {
-                r = UNBOUNDED;
-                break;
-            }
-            r.x0 = Math.min(r.x0, b.x0);
-            r.y0 = Math.min(r.y0, b.y0);
-            r.x1 = Math.max(r.x1, b.x1);
-            r.y1 = Math.max(r.y1, b.y1);
-        }
-    }
-    REACH.set(v, { gen: geoGen, r, ver: ++reachVer });
-    return r;
-}
 const VIEWS = {
     reach: (v) => {
         GEOMETRY.track();
-        if (geoDirty) {
-            geoDirty = false;
-            if (geoAll) {
-                geoAll = false;
-                geoGen++;
-                STALE = new WeakSet();
-            }
-        }
-        return untracked(() => reachOf(v));
+        geoDirty = false;
+        // (with no reach kept — nothing has provided one — no child is passed over)
+        return REACH_OF === null ? EVERYWHERE : untracked(() => REACH_OF(v));
     },
     isNode: (c) => isView(c),
     children: (v) => paintChildren(v),
@@ -494,7 +417,7 @@ function ensureApp(app) {
         if (USER_SCROLLS.size > 0 && last !== null && last.x === x && last.y === y && last.down === down && last.hovering === hovering)
             return last.result;
         // the walk depends on GEOMETRY alone — every box, place, transform, scroll, clip and child list
-        // that could move what is under the point marks it (markGeometry) — so its many reads are not
+        // that could move what is under the point marks it (geometryMoved) — so its many reads are not
         // each a dependency of this rule
         GEOMETRY.track();
         const chain = hovering ? untracked(() => chainAt(app, x, y)) : new Set();

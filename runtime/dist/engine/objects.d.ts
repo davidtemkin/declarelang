@@ -32,7 +32,6 @@ export declare function handleOf(o: unknown): Handle;
  *  computed or declared as they last stood — a script still holding it reads what it last was, as on
  *  main — and every other attribute answers its class's default. */
 export declare function forgetObject(h: Handle, keep?: boolean): void;
-export declare function usesIdentity(fn: Body): boolean;
 export declare function provideBuildOnCall(f: (h: Handle) => boolean): void;
 /** `h.name` is assigned (a handler's write, a Spring's step): a rule that only fills in for it
  *  (yielding — a declared default, a measure, a size from its children) gives way for good, as

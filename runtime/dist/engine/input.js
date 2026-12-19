@@ -94,8 +94,8 @@ function disabled(h) { return tmplOf[h].cls.attrs.disabled !== undefined && valu
 // (main's View.hovered / View.pressed, over the same driver)
 export function hoveredOf(h) { ownFacts(h); return !disabled(h) && readHovered(objectOf(h)); }
 export function pressedOf(h) { ownFacts(h); return (!disabled(h) && readPressed(objectOf(h))) || value(h, "flash") === true; }
-/** A view's `hovered` and `pressed` cells are its own (store.ts ownCell, as its focus cell is): a rule
- *  its list's rows share reads one row's hover, which is not every row's (plans.ts variesByRow). */
+/** A view's `hovered` and `pressed` cells are its own (store.ts ownCell, as its focus cell is): the
+ *  tools name what a rule read by them. */
 const FACT_CELLS = new Map();
 function ownFacts(h) {
     if (FACT_CELLS.has(h))

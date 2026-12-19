@@ -56,7 +56,7 @@ import { read, write, value } from "./values.js";
 import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
 import { build, discard, membersOf, fireInitTree, retireTree } from "./build.js";
 import { showRecord } from "./data.js";
-import { asRow, armRow, rowTouched } from "./plans.js";
+import { armRow, rowTouched, wroteByScript } from "./wrote.js";
 import { listParts, setRows, setRowIndex, provideWindowedCount, childSlot, rowIndexOf, fullRows, recordOfRow, replicationName } from "./replicate.js";
 import { report } from "./stack-pass.js";
 import { RD, whenShown } from "./host.js";
@@ -65,7 +65,6 @@ import { focusedHandle } from "./facts.js";
 import { kernel, isTracking, trackCell, touchCell, afterSettle, untracked, runEngineRule } from "../reactive.js";
 import { dropAxis, bindAxis } from "./extent.js";
 import { provideWindowFacts } from "./list-facts.js";
-import { wroteByScript } from "./plans.js";
 import { slotTaken } from "./place-pass.js";
 import { sizedByRun } from "./stack-pass.js";
 import { provideWindowedTest, heldAtEnd, readsAtEnd, correctScroll } from "./scroll-anchor.js";
@@ -832,8 +831,8 @@ function reconcile(w, arr, sc, want, dataChanged, before) {
         }
         else {
             const quiet = w.inited.has(id);
-            v = asRow(h, () => build(t, h, parts.scope, (x) => { showRecord(x, rec); setRowIndex(x, i); if (w.lastP !== null && w.booted)
-                noteLateRow(x); }, quiet));
+            v = build(t, h, parts.scope, (x) => { showRecord(x, rec); setRowIndex(x, i); if (w.lastP !== null && w.booted)
+                noteLateRow(x); }, quiet);
             made.push(v);
         }
         w.rows.set(id, { view: v, index: i, aria: -1 });

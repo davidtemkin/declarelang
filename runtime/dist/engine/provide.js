@@ -122,6 +122,10 @@ let COMPUTING = null;
 /** What `x` provides as `name`, tracked (ABSENT: it does not provide it). */
 const ABSENT = Symbol("absent");
 function providedBy(x, name) {
+    // (a view whose template writes no provision and that was handed none provides nothing: most of
+    // the views a read walks past)
+    if (tmplOf[x].provisions.length === 0 && HAS_DYNAMIC[x] !== true)
+        return ABSENT;
     const due = DUE.get(x)?.get(name);
     if (due !== undefined) {
         DUE.get(x).delete(name);

@@ -29,11 +29,9 @@ import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../en
 import { build, discard, membersOf, adoptMember, releaseMember } from "../engine/build.js";
 import { fillStateSlot } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
-import { scriptWrote, provideStateBuilt } from "../engine/plans.js";
+import { scriptWrote } from "../engine/wrote.js";
 import { Node } from "./node.js";
 const STATE = [];
-// (a row going its own way walks its views — what a State built into one is reached through the State)
-provideStateBuilt((h) => STATE[h]?.built ?? []);
 const STACKS = new Map();
 onForget((h) => { STACKS.delete(h); STATE[h] = undefined; });
 // ── the stack ────────────────────────────────────────────────────────────────────────────────
@@ -44,7 +42,7 @@ function push(view, e) {
     const attr = e.o.attr;
     let s = m.get(attr);
     if (s === undefined) {
-        // (in a list's row, the row goes its own way: its rules are its own to displace)
+        // (the program's word on the view from now on: engine/wrote.ts)
         scriptWrote(view, attr);
         // what computes it: a rule of the view's, or its size from its children (the kernel's extent)
         const own = ruleComputing(view, attr);

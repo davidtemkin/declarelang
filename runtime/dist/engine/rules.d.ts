@@ -45,11 +45,11 @@ export declare function nameNativeRule(id: number, h: Handle, what: string): voi
 export declare function nameRule(id: number, name: () => string): void;
 /** A rule's name for diagnostics (the view and what it computes). */
 export declare const describeRule: (id: number) => string;
-/** A side value landed (a rule's, or a row plan's copy of its leader's): stored, what it decides
+/** A side value landed by a rule: stored, what it decides
  *  with it set (a padding's totals), its readers woken, its host write queued. */
 export declare function landSide(h: Handle, attr: string, v: unknown): void;
-/** `h`'s `attr` changed outside the kernel's landing (a side value; a row plan's copy into a
- *  follower's cell): its host write at the settle's close. */
+/** `h`'s `attr` changed outside the kernel's landing (a side value): its host write at the settle's
+ *  close. */
 export declare function putLater(h: Handle, attr: string): void;
 /** What computes rule `id` (tooling: explain): its spec where a template's, else the attribute a
  *  class's own rule computes (`classRule`), and whether it was bound at run time (`live`). */

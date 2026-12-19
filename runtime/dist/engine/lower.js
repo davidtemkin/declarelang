@@ -30,7 +30,6 @@ import { literalValue, literalList, declDefault } from "../literal-read.js";
 import { builtIn, describeDeclared, descends, viewFixed, viewExt } from "./describe.js";
 import { STATE_CHILD_NAMES } from "./template.js";
 import { shapeNames } from "../shape-resolve.js";
-import { RECORD_SLOTS } from "./values.js";
 /** A class's own position and size are defaults a parent's layout may take over (main's
  *  CLASS_DEFAULT_GEOMETRY): what a class body binds there yields; what a use site binds claims. */
 const CLASS_DEFAULT_GEOMETRY = new Set(["x", "y", "width", "height"]);
@@ -102,7 +101,7 @@ function declaredAttrs(decls, owner, shapes = NO_SHAPES) {
             nullable: nullable !== null,
             readOnly: d.readOnly,
             ...(written === "Color" ? { color: true } : {}),
-            ...(shapes.has(written.endsWith("[]") ? written.slice(0, -2) : written) ? (RECORD_SLOTS.add(d.name), { record: true }) : {}),
+            ...(shapes.has(written.endsWith("[]") ? written.slice(0, -2) : written) ? { record: true } : {}),
         };
     }
     return specs;
@@ -145,7 +144,7 @@ function lowerFresh(el, ctx, root, cascade, owner = null) {
         children: [], members: [], datapath: null, layout: null,
         ownNames: [...new Set([...(dc?.chain ?? []), el].flatMap((b) => levelNames(b, ctx)))],
         written: new Set(), atSite: new Set(),
-        overrides: [],
+        overrides: [], perInstance: new Set(), reads: Object.create(null),
     };
     // methods and handlers: a later source's replaces an earlier one's; a source that says `super`
     // keeps what was there before it, for its bodies' `$base`
@@ -381,6 +380,7 @@ function compactBlock(t) {
         if (m.family === "state")
             for (const o of m.t.overrides)
                 keep.add(o.attr);
+    t.perInstance = new Set(keep);
     // a view's extension: its own per instance where the template moves one of its fields (a rule,
     // an animator, a State's override) or scrolls (its offsets are written as it scrolls); else
     // shared — an instance that writes one later takes its own then (values.ts)

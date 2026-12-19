@@ -219,6 +219,39 @@ export interface Template {
     atSite: ReadonlySet<string>;
     /** A State's overrides of its view (empty for any other class). */
     overrides: OverrideSpec[];
+    /** The attributes something decides instance by instance: a rule of the template's or its class's,
+     *  an animator of its own, a State's override — and, from the first time an instance is given a
+     *  value of one, an attribute instances are given values of (values.ts landOwn). Each instance's
+     *  value has a cell of its own from the first read (values.ts read); any other value held outside
+     *  the table is the template's until the instance is given one, and is read through the template's
+     *  one cell for it. */
+    perInstance: Set<string>;
+    /** Where each attribute of an instance is read from, by name: worked out on the first read of the
+     *  name on any instance made here, and the same for all of them (values.ts planOf). */
+    reads: Record<string, ReadPlan | undefined>;
+}
+/** WHERE AN ATTRIBUTE IS READ FROM, for every instance of one template (values.ts): a slot of its
+ *  block or of a view's extension (`at`), a value its class computes (`get`), a constant of the
+ *  template's, or a value held outside the table — the instance's own if it has one, else the
+ *  template's literal (`literal`, `v`), else what its region provides, its class derives, or its
+ *  class's default (`v`). Facts of the template and its class, which do not change once it is lowered. */
+export interface ReadPlan {
+    where: 0 | 1 | 2 | 3 | 4;
+    at: number;
+    nullable: boolean;
+    bool: boolean;
+    /** the template's constant or literal, else the class's default */
+    v: unknown;
+    literal: boolean;
+    provided: boolean;
+    get: ((h: number) => unknown) | undefined;
+    derive: ((h: number) => unknown) | undefined;
+    /** a record slot (describe.ts AttrSpec.record) */
+    record: boolean;
+    /** each instance's value has a cell of its own from the first read (Template.perInstance) */
+    own: boolean;
+    /** the template's one cell for the attribute, made on the first tracked read (-1: none yet) */
+    cell: number;
 }
 /** The names a State's children carry, program-wide: a name that comes and goes as its State is
  *  applied and removed, so reading it subscribes (objects.ts). */

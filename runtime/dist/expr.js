@@ -261,7 +261,7 @@ function pathFn(src) {
     // (`this` here is only walked from, never kept: a runtime that lends a body a stand-in for its
     // receiver may lend this one — engine/objects.ts runBody)
     f.$thisSafe = true;
-    // (a bare `this`, `parent` or `classroot` answers the object itself: engine/objects.ts usesIdentity)
+    // (a bare `this`, `parent` or `classroot` answers the object itself)
     if (steps.length === 0 && lookup === null)
         f.$identity = true;
     return f;

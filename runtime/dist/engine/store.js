@@ -120,9 +120,9 @@ export function setSideValue(h, name, v) {
     (side[h] ??= {})[name] = v;
 }
 /** The handle each per-handle cell belongs to that is not in its block (a side value's watcher, its
- *  record cell, a provision, a pointer fact, its child list, its content size): what a row plan asks
- *  to tell a rule that read its own row from one that did not (plans.ts). Block cells answer by
- *  their block (values.ts ownerOfCell). */
+ *  record cell, a provision, a pointer fact, its child list, its content size): what names a cell
+ *  for a message or a tool, and finds the rule that computes a side value (rules.ts writerOf). Block
+ *  cells answer by their block (values.ts ownerOfCell). */
 const CELL_HANDLE = new Map();
 /** …and the attribute a side value's watcher watches (the others watch no attribute). */
 const CELL_ATTR = new Map();

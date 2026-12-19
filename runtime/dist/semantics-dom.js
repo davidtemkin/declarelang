@@ -282,79 +282,6 @@ function again(v, item) {
     AGAIN.set(item, -1 - n); // one asked for: none more until it has run
     afterSettle(() => { AGAIN.set(item, n + 1); RULE_OF.get(v)?.run(); });
 }
-let SHARING = null;
-export function provideAnnotationSharing(s) { SHARING = s; }
-const SHARED = new Map();
-const FOLLOWS = new WeakMap();
-/** `v` follows no longer (its row was written, it took the focus, its leader went): a rule of its own. */
-export function annotateOnItsOwn(v) {
-    const p = FOLLOWS.get(v);
-    if (p === undefined)
-        return;
-    FOLLOWS.delete(v);
-    p.followers.delete(v);
-    SHARING?.following(v, false);
-    if (elementOf(v) !== null)
-        install(v, true);
-}
-/** Annotations that name another element by its id (a description, a label, what it controls or
- *  owns, the item the keys are on) name the leader's own: they are never shared. */
-const ID_REFS = ["aria-describedby", "aria-labelledby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-details", "aria-errormessage"];
-const namesElements = (a) => a !== null && ID_REFS.some((k) => k in a);
-/** The leader's rule landed `attrs`: its followers wear them — unless it now reads its own row. */
-function led(p, rule, attrs) {
-    p.attrs = attrs;
-    if (p.state !== "shared" || p.followers.size === 0)
-        return;
-    if (SHARING === null || namesElements(attrs) || !SHARING.rowFree(rule, p.leader)) {
-        p.state = "own";
-        for (const f of [...p.followers])
-            annotateOnItsOwn(f);
-        return;
-    }
-    for (const f of p.followers) {
-        if (elementOf(f) === null) {
-            p.followers.delete(f);
-            continue;
-        }
-        writeSemantics(f, attrs);
-    }
-}
-/** `v` takes its leader's annotations (true), or is one to lead or go its own way (false). */
-function share(v) {
-    const key = SHARING.key(v);
-    if (key === null)
-        return false;
-    let p = SHARED.get(key);
-    if (p === undefined || p.leader === v || elementOf(p.leader) === null) {
-        if (p !== undefined && p.leader !== v)
-            for (const f of [...p.followers])
-                annotateOnItsOwn(f);
-        SHARED.set(key, { leader: v, state: "pending", attrs: null, followers: new Set() });
-        return false;
-    }
-    if (p.state === "pending") {
-        const rule = RULE_OF.get(p.leader);
-        p.state = rule !== undefined && !namesElements(p.attrs) && SHARING.rowFree(rule, p.leader) ? "shared" : "own";
-    }
-    if (p.state !== "shared")
-        return false;
-    p.followers.add(v);
-    FOLLOWS.set(v, p);
-    SHARING.following(v, true);
-    writeSemantics(v, p.attrs);
-    const fe = focusElementOf(v);
-    if (fe !== null)
-        VIEW_OF.set(fe, v);
-    pressable(v);
-    // (a follower that goes is let go of lazily — a list of thousands asks nothing of each discard:
-    // the gone are pruned as the set doubles, and skipped when the leader lands)
-    if ((p.followers.size & (p.followers.size - 1)) === 0 && p.followers.size >= 64)
-        for (const f of p.followers)
-            if (elementOf(f) === null)
-                p.followers.delete(f);
-    return true;
-}
 /** A press a screen reader makes arrives as a click with no pointer behind it (`detail` 0); the
  *  pointer's own clicks reach press() through the router. */
 function pressable(v) {
@@ -368,17 +295,13 @@ function pressable(v) {
         untracked(() => v.press());
     });
 }
-function install(v, own = false) {
+function install(v) {
     // handed again (a view shown after it was built, now on its real surface):
     // its rule runs again against the element it has now
     if (RULES.has(v)) {
         RULE_OF.get(v)?.run();
         return;
     }
-    if (FOLLOWS.has(v))
-        return;
-    if (!own && SHARING !== null && share(v))
-        return;
     RULES.add(v);
     // the surface is the view's NOW: a view shown after it was built trades its
     // stand-in for a real surface (which replays what the stand-in kept), and the
@@ -386,12 +309,6 @@ function install(v, own = false) {
     // settle that showed it has closed
     const k = new Constraint(`${nodeLabel(v)} (accessibility)`, () => ariaOf(v), (attrs) => {
         writeSemantics(v, attrs);
-        // (a leader's followers wear what it lands)
-        if (SHARING !== null) {
-            const key = SHARING.key(v), p = key === null ? undefined : SHARED.get(key);
-            if (p !== undefined && p.leader === v)
-                led(p, k, attrs);
-        }
         const el = focusElementOf(v);
         if (el !== null)
             VIEW_OF.set(el, v);
@@ -407,27 +324,6 @@ function install(v, own = false) {
     onDiscard(v, () => { k.dispose(); order?.dispose(); if (v.focusScope === "modal")
         holdInert(v, false); });
     pressable(v);
-    // a leader that goes hands the lead to a follower still there, after the settle (a list cleared
-    // whole takes its followers with it: nothing is installed for them)
-    if (SHARING !== null) {
-        const key = SHARING.key(v);
-        if (key !== null)
-            onDiscard(v, () => afterSettle(() => {
-                const p = SHARED.get(key);
-                if (p === undefined || p.leader !== v)
-                    return;
-                const next = [...p.followers].find((f) => elementOf(f) !== null);
-                if (next === undefined) {
-                    SHARED.delete(key);
-                    return;
-                }
-                p.followers.delete(next);
-                FOLLOWS.delete(next);
-                SHARING?.following(next, false);
-                p.leader = next;
-                install(next, true);
-            }));
-    }
 }
 // ── reading order: a view's tabOrder() orders what is read, too ──────────────
 /** A view that writes its own `tabOrder()` is read in that order (semantics.ts
@@ -506,11 +402,6 @@ function holdInert(modal, open) {
 // ── real focus ───────────────────────────────────────────────────────────────
 let moving = false;
 function follow(v) {
-    // (a follower that takes the focus is read on its own: what is focused is said of it alone)
-    if (v !== null)
-        for (let x = v; isView(x); x = x.parent)
-            if (FOLLOWS.has(x))
-                annotateOnItsOwn(x);
     if (v !== null && v.$leafRole?.() === "textField")
         return; // a field focuses its own native editable
     const doc = typeof document === "undefined" ? null : document;

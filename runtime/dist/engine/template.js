@@ -20,7 +20,7 @@ export const STATE_CHILD_NAMES = new Set();
  *  its sources write (a literal, a rule, a path — `written`), what a State of its own overrides while
  *  applied, and what an animator of its own drives. One answer per template, worked out on the first
  *  ask (its States are lowered by then). A script's write at run time is the instance's own, asked
- *  of the instance (values.ts side values, plans.ts wroteByScript). */
+ *  of the instance (values.ts side values, wrote.ts wroteByScript). */
 const MAY = new WeakMap();
 export function maySet(t, attr) {
     let s = MAY.get(t);

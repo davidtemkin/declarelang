@@ -853,7 +853,7 @@ function bindKernel(k) {
 }
 /** A kernel cell is reused once freed, along many paths; whatever the engine recorded of its last
  *  owner (store.ts: which view, which attribute) goes as the cell is freed, so a cell given out again
- *  is never taken for a view it no longer belongs to (plans.ts variesByRow reads that record). */
+ *  is never taken for a view it no longer belongs to. */
 let CELL_FRESH = null;
 export function provideCellFresh(f) { CELL_FRESH = f; }
 const FRESHENED = new WeakSet();
@@ -980,8 +980,7 @@ export function readsCellDuring(cell, fn) {
  *  lives (a view field); a Cell exists only once something tracked a read of
  *  the slot — pay-per-use by construction — and its kernel id only once it is
  *  tracked or changed. */
-/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: a row's
- *  rule that read it is that row's own — plans.ts variesByRow). */
+/** Where an owned Cell's kernel cell is recorded as its view's (the engine's cell owners: store.ts). */
 let CELL_OWNER = null;
 export function provideCellOwner(f) { CELL_OWNER = f; }
 export class Cell {
@@ -1801,8 +1800,6 @@ export function settle() {
         if (K.pending() || after.length > 0)
             schedule();
     }
-    if (settledHook !== null)
-        settledHook();
     if (contained !== null) {
         CONTAINED = contained;
         throw contained;
@@ -1810,9 +1807,6 @@ export function settle() {
 }
 /** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule off). */
 const FAILED = new Map();
-/** A check at the very close of every settle (plans.ts: a test's audit of what rows share), or null. */
-let settledHook = null;
-export function setSettledHook(f) { settledHook = f; }
 /** The error a settle threw last for a rule it contained (already named and reported). */
 let CONTAINED = null;
 /** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's

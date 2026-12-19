@@ -80,7 +80,17 @@ export declare function paintsAbove(a: InteractionView, b: InteractionView): boo
  *  notice layer over a sheet's overlay layer. What an open modal leaves live
  *  (semantics, focus); beside it, in its own layer, is what it blocks. */
 export declare function paintedAbove(v: InteractionView): InteractionView[];
-export declare function markGeometry(view?: InteractionView | null): void;
+type Reach = {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+};
+/** The reach of a view, from the runtime that holds the views (read at once: the object is its own). */
+export declare function provideReach(f: (v: InteractionView) => Reach | null): void;
+/** Some view's box, place, transform, scroll, clip or children changed: a walk's answer may have,
+ *  and the walk is run again. */
+export declare function geometryMoved(): void;
 export declare function pointerOff(v: InteractionView): boolean;
 /** The view a real press at this point would reach — `hitAt` passing over views
  *  that take no presses, as the backends' input routing does. The checking
@@ -185,3 +195,4 @@ export declare function interactionCells(view: InteractionView): readonly [Cell,
 export declare function readHovered(view: InteractionView): boolean;
 /** The tracked read behind `View.pressed`. */
 export declare function readPressed(view: InteractionView): boolean;
+export {};
