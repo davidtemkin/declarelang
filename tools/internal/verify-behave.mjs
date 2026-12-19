@@ -46,13 +46,17 @@ function authorTextOf(program, appDir) {
     if (typeof f !== "string") continue;
     for (const base of [appDir ?? ROOT, ROOT]) { const p = resolve(base, f); if (existsSync(p)) { files.add(p); break; } }
   }
-  // a Dataset's literal body is data: `Dataset { … }`, braces balanced
+  // a Dataset's literal body is data: `Dataset { … }`, or `Dataset [ … ] { … }` (its attributes
+  // first: a schema), brackets and braces balanced
   const withoutData = (s) => {
     let out = "", i = 0;
-    for (const m of s.matchAll(/\bDataset\s*\{/g)) {
+    for (const m of s.matchAll(/\bDataset\s*(?=[[{])/g)) {
       if (m.index < i) continue;
+      let j = m.index + m[0].length;
+      if (s[j] === "[") { let d = 1; j++; while (j < s.length && d > 0) { if (s[j] === "[") d++; else if (s[j] === "]") d--; j++; } while (j < s.length && /\s/.test(s[j])) j++; }
+      if (s[j] !== "{") continue;   // (attributes only, no literal body: nothing to leave out)
       out += s.slice(i, m.index);
-      let j = m.index + m[0].length, depth = 1;
+      j++; let depth = 1;
       while (j < s.length && depth > 0) { if (s[j] === "{") depth++; else if (s[j] === "}") depth--; j++; }
       i = j;
     }
