@@ -473,7 +473,13 @@ class Floating [
         Keyboard.navClaim(this, false)
         },
 
-    isTop() -> boolean { return this._strata().top() == this },
+    // (a question: it looks for the layers and makes none — a formula may ask it, and a formula
+    // changes nothing; with no layers yet, nothing is open)
+
+    isTop() -> boolean {
+        for (const c of app.children) { if ((c as any)._isOverlayStrata === true) return (c as any).top() == this }
+        return false
+        },
 
     anchorBox(v: View?) -> object {
         if (v == null) return ({ x: 0, y: 0, w: 0, h: 0 })

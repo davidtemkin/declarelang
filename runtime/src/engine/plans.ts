@@ -1,5 +1,11 @@
 // engine/plans — rules shared across the rows of a list.
 //
+// OFF SINCE 2026-12-18. Sharing was the engine's one mechanism where a value reaches a view by copy,
+// and it could not be made sound by patching: it depends on knowing everything a rule's answer hangs
+// on, every way a row's value becomes its own, and a leader row's whole life, and each review found
+// more of each (docs/system-design/engine-acceptance.md). Every row binds its own rules. What is
+// below runs only under the development switch DECLARE_SHARE=on, kept to measure its replacement.
+//
 // A list's rows come from one template, and most of their rules give every row the same answer: a
 // Text's style when the region provides its face, a Control's defaults, a label's measured size when
 // its text is a literal. Running each such rule once per row is most of what building a long list
@@ -33,9 +39,8 @@
 //   PLANS         list → row template → trie of slots ({ instances, plans, children })
 //   a plan's `own`  the instances that do not follow it (they run the rule themselves)
 
-import { SLOW } from "./slow.js";
 import { kernel, table, nulls, touchCell, afterSettle, setSettledHook, untracked } from "../reactive.js";
-import { tmplOf, kids, side, parentOf, cellHandle, cellAttr, onForget, alive, going, type Handle } from "./store.js";
+import { tmplOf, kids, parentOf, cellHandle, cellAttr, onForget, alive, going, type Handle } from "./store.js";
 import type { Template } from "./template.js";
 import { constCellOf, attrOfCell, sharedExtOf } from "./values.js";
 import { putLater, ruleComputing } from "./rules.js";
@@ -44,6 +49,7 @@ import { sizedByRun } from "./stack-pass.js";
 import { slotTaken } from "./place-pass.js";
 import { membersOf } from "./build.js";
 import { RD } from "./host.js";
+import { VIEW_EXT_INDEX } from "./describe.js";
 
 export interface Plan {
   /** "pending": the leader has run, nobody has asked yet; "shared"; "own": each instance its own. */
@@ -201,15 +207,26 @@ function handleVaries(h: Handle, attr: string | undefined, cell: number, viaTemp
   // a rule of its own computes it (one no plan holds), the kernel does (a size from its children; a
   // place, or a size, its parent's layout gives it), or a value of its own is held
   if (computing(h, attr) || kernelGiven(h, attr)) return true;
-  // (else it holds its template's or class's value, read through the template's cell, and shares it —
-  // until a write gives it its own: every write to a named cell goes through values.ts, which takes the
-  // row off any plan that read it (rowWrote). A module's own cell for a view is unnamed, so it never
-  // reaches here: `attr === undefined` above counts it per-row. test/unit.test.mjs holds that line.)
-  // (strict: a cell of the row's own that no shared rule computes is the row's, whatever it holds —
-  // only a template's one cell, the same cell in every row, is read alike)
-  if (STRICT && !viaTemplate) return true;
-  const sd = side[h];
-  return ownerOfBlockCell(cell) < 0 && sd !== null && sd !== undefined && attr in sd;
+  // A CELL OF THE ROW'S OWN that no rule computes is alike in every row only when it holds what its
+  // template starts every instance with — its literal (`width = 60`) or its class's default — and
+  // nothing has written it: a write in a row takes the row off every plan that read it (values.ts
+  // rowsHear, every write's one path), and a cell some unheard write changed no longer holds the
+  // template's value, so is the row's. A side value is the row's. (A template's one cell, the same in
+  // every row, is read alike: `viaTemplate`.)
+  // (strict, a switch for developing the runtime: the row's, whatever it holds)
+  if (viaTemplate) return false;
+  if (STRICT) return true;
+  return !(ownerOfBlockCell(cell) >= 0 && !t.rules.some((r) => r.attr === attr) && holdsTemplateValue(t, attr, cell));
+}
+
+/** Does `cell` — `attr` of an instance of `t` — hold exactly what the template starts every instance
+ *  with (its literal, or its class's default)? One a write nobody heard changed does not, so is never
+ *  read as every row's. */
+function holdsTemplateValue(t: Template, attr: string, cell: number): boolean {
+  const i = t.slots.index[attr];
+  if (i !== undefined) return table[cell] === t.init[i] && nulls[cell] === t.initNulls[i];
+  const j = t.ext !== null ? VIEW_EXT_INDEX[attr] : undefined;
+  return j !== undefined && t.ext !== null && table[cell] === t.ext.init[j] && nulls[cell] === t.ext.initNulls[j];
 }
 
 // ── what a shared rule read, and a row writing it ────────────────────────────────────────────
@@ -323,7 +340,11 @@ export function planFor(h: Handle, key: string): Plan | null {
 
 /** `h` leads the plan for `key` with its rule (pending until another instance asks). */
 export function lead(h: Handle, key: string, rule: number, attr: string, bindOwn: (h: Handle) => number): void {
-  if (((typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && SHARE_MODE === "off") || OWN_ROW[ROW_OF[h]] === true) return;
+  // ROWS DO NOT SHARE (2026-12-18): every row binds its own rules, as every other view does. Sharing
+  // is off in every build — no row leads, so nothing below has a plan to act on — and stays in the
+  // source, behind a development switch (DECLARE_SHARE=on), for measuring what replaces it
+  // (docs/system-design/engine-acceptance.md).
+  if (SHARE_MODE === "off" || OWN_ROW[ROW_OF[h]] === true) return;
   const home = HOME_OF[h];
   if (home === undefined) return;
   const p: Plan = { state: "pending", rule, leader: h, attr, own: new Set(), bindOwn, home, key };
@@ -366,8 +387,11 @@ function copy(p: Plan, f: Handle): void {
     return;
   }
   // a value that is not a number (a Text's style, a padding): the same value, landed as the rule's
-  // own landing would land it
-  landSide(f, p.attr, valueOf(p.leader, p.attr));
+  // own landing would land it — read and landed untracked: a copy is the engine's bookkeeping, done
+  // inside whatever rule is running (a list's, building this row), and none of its reads is that
+  // rule's (a `centerY` read here is the row's height, and a list subscribed to its rows' heights
+  // rebuilt them as they landed, without end)
+  untracked(() => landSide(f, p.attr, valueOf(p.leader, p.attr)));
 }
 
 /** Rule `id` computed `n` (rules.ts; for a block attribute, the number the kernel will store — null
@@ -593,8 +617,8 @@ function handOnPlan(p: Plan): void {
 
 // ── checking what rows share (a test's switch) ──────────────────────────────────────────────
 // DECLARE_SHARE (Node) or `globalThis.__declareShare` (a page, set before the runtime loads):
-//   "on" (the default) — rows share a rule while what it reads is the same in each;
-//   "off" — no plan: every row binds its own rules (what sharing saves is measured against this);
+//   "off" (the default, and every shipping build) — no plan: every row binds its own rules;
+//   "on" — rows share a rule while what it reads is the same in each (for measuring: not shipped);
 //   "audit" — shared, and at the close of every settle each shared rule is worked out again for every
 //     row that follows it and compared with what that row was given. A difference is a row showing
 //     another row's answer: said, and kept in `globalThis.__declareShareAudit`.
@@ -602,8 +626,8 @@ function handOnPlan(p: Plan): void {
 // every shipping bundle defines the flag false, and it, the audit and its strings leave: build-flags.d.ts)
 const SHARE_MODE: string = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__)
   ? (globalThis as { __declareShare?: string }).__declareShare
-    ?? (typeof process !== "undefined" ? (process as { env?: Record<string, string | undefined> }).env?.DECLARE_SHARE : undefined) ?? (SLOW.has("share") ? "off" : "on")
-  : "on";
+    ?? (typeof process !== "undefined" ? (process as { env?: Record<string, string | undefined> }).env?.DECLARE_SHARE : undefined) ?? "off"
+  : "off";
 const STRICT: boolean = (typeof __DECLARE_DEV_SWITCHES__ === "undefined" || __DECLARE_DEV_SWITCHES__) && (SHARE_MODE === "strict" || SHARE_MODE === "strict-audit");
 /** rules.ts: rule `rule`'s answer for `h` (its plan's key), worked out now, read untracked. */
 // eslint-disable-next-line no-var

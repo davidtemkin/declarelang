@@ -24,7 +24,7 @@ import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds } from "./holds.js";
-import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking } from "../reactive.js";
+import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, type Handle } from "./store.js";
 import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
@@ -270,6 +270,16 @@ export function ruleComputing(h: Handle, attr: string): number {
   return -1;
 }
 
+/** EVERYTHING KEPT BY A RULE'S ID GOES WITH THE RULE — here, the one place a rule ends: the kernel
+ *  hands its id to the next rule made, and a table that still named it would then name that one (a
+ *  held value's id left in HELD_RULES ran an unrelated rule on a handler's read). */
+function forgetRule(id: number): void {
+  leaderGone(id); forgetHolds(id); disposeEngineRule(id);
+  RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined;
+  if (HELD_RULES.size > 0) HELD_RULES.delete(id);
+  if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id);
+}
+
 /** Retire one rule of its instance's: disposed, and out of the instance's list (the kernel may hand
  *  its id to another rule). */
 export function retireRule(id: number): void {
@@ -278,9 +288,7 @@ export function retireRule(id: number): void {
   for (let x = FIRST_RULE[h] ?? -1; x >= 0; prev = x, x = NEXT_RULE[x]) {
     if (x !== id) continue;
     if (prev < 0) FIRST_RULE[h] = NEXT_RULE[x]; else NEXT_RULE[prev] = NEXT_RULE[x];
-    leaderGone(id); forgetHolds(id); disposeEngineRule(id);
-    RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined;
-    if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id);
+    forgetRule(id);
     return;
   }
 }
@@ -290,7 +298,7 @@ export function dropRules(h: Handle): void {
   const first = FIRST_RULE[h];
   if (first === undefined || first < 0) return;
   if (DUE_ON[h] !== undefined) { for (let id = first; id >= 0; id = NEXT_RULE[id]) if (FIRST_DUE[id] === true) undue(h, id); }
-  for (let id = first; id >= 0; id = NEXT_RULE[id]) { leaderGone(id); forgetHolds(id); disposeEngineRule(id); RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; OVERRIDE_BODY[id] = undefined; if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id); }
+  for (let id = first; id >= 0; id = NEXT_RULE[id]) forgetRule(id);
   FIRST_RULE[h] = -1;
 }
 
@@ -500,7 +508,8 @@ setEngineCycle((rule) => {
   const h = RULE_H[rule];
   return { label: h !== undefined && tmplOf[h] !== undefined ? `${classLabel(rule)} (at ${labelOf(h)})` : ruleLabel(rule), loop };
 });
-providePlanAccess(ownerOfCell, cellOf, landSide, value);
+// (a plan's copy reads the leader's value as stored: never brought current first — engine bookkeeping)
+providePlanAccess(ownerOfCell, cellOf, landSide, (h, a) => value(h, a, false));
 // (a derived dataset's data is written as its `contents` rule lands: that rule is the data cells'
 // writer, so a settle runs it before a reader of them — never a reader on half the change)
 provideSideWriter((h, name) => ruleComputing(h, name));
@@ -602,7 +611,10 @@ export function landSide(h: Handle, attr: string, v: unknown): void {
   const spec = tmplOf[h]!.cls.attrs[attr];
   // (a colour a rule gives as text — `fill = { :tone }` over "#0A84FF" — is a colour, as a write's is)
   if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(attr))) v = toColor(v, () => `${tmplOf[h]!.cls.name}.${attr}`);
-  const was = value(h, attr);
+  // (what it holds now, for the comparison: as stored — no rule's read, so untracked (an attribute
+  // worked out from others, `centerY`, would subscribe whatever rule is running to them), and not
+  // brought current first, as a handler's read is (that runs rules, which land, which compare…)
+  const was = untracked(() => value(h, attr, false));
   if (spec?.equal !== undefined ? spec.equal(was, v) : was === v) return;
   landOwn(h, attr, v);
   if (spec?.alsoSets !== undefined) for (const [n, w] of Object.entries(spec.alsoSets(v))) write(h, n, w);
