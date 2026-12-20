@@ -217,6 +217,9 @@ export const RENAMED_CLASS_MEMBERS = {
     Button: {
         inkColor: "the button's one ink, for its label and its icons, is 'ink'",
     },
+    FontFace: {
+        src: "a face's file is its 'source', as a picture's is — 'FontFace [ source = \"brand.woff2\" ]'",
+    },
     TextInput: {
         maxLines: FIELD_CAP,
         maxRows: FIELD_CAP,

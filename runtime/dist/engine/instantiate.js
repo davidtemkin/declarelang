@@ -31,7 +31,7 @@ export { hydrateProgram } from "../hydrate.js";
 export { forEachCodeValue, serializeDeps, applyDeps } from "../deps.js";
 export { forEachElement, serializeLinks, applyLinks } from "../links.js";
 export { toCursor, provideTransport, setAppDataBase } from "../data.js";
-export { provideAssetBase, setAppAssetBase } from "../asset-base.js";
+export { provideAssetBase, setAppAssetBase, setAppBase, provideLibraryBase } from "../asset-base.js";
 export { withHostProvides } from "../starting-host.js";
 export { provideStreams } from "../stream-seam.js";
 export { Tooltips } from "../tooltips.js";

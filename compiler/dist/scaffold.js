@@ -100,6 +100,11 @@ type Radius = number | readonly [number, number, number, number];
  *  \`Radius\` and a different meaning — a radius rounds corners and counts from the
  *  top-LEFT, an inset holds edges away and counts from the TOP. */
 type Inset = number | readonly [number, number, number, number];
+/** A path that names a file: a picture's \`source\`, a DataSource's \`url\`, an island's
+ *  \`program\`. A string in every respect, relative to the app's folder; a full address is
+ *  used as written. The type marks the attributes that name files, and the function of the
+ *  same name, \`ResourcePath(path, true)\`, names a file beside the source file it is written in. */
+type ResourcePath = string;
 /** A color: \`0xRRGGBB\`, or a string of the CSS spelling — \`"#RRGGBB"\`,
  *  \`"#RRGGBBAA"\` or a CSS name (\`"royalblue"\`). A color with alpha is held in the
  *  runtime's own encoding (see \`Color.withAlpha\`). \`null\` means NO color — an
@@ -349,6 +354,23 @@ declare function measureText(text: string, style: TextStyle, width?: number): Te
  *  only place this matters; a literal document has nothing to escape.
  *  \`html = { "Assigned to <Person name='" + escapeHtml(app.me) + "'/>" }\` */
 declare function escapeHtml(s: string): string;
+/** A path that names a file, and the function that names one beside a source file.
+ *  As a TYPE, \`ResourcePath\` is a string: what a picture's \`source\`, a DataSource's
+ *  \`url\` and an island's \`program\` hold, and what a class declares for an attribute
+ *  of its own that names a file (\`icon: ResourcePath\`). A path is relative to the app's
+ *  folder wherever it is written, and a full address is used as written, so an app's own
+ *  files need nothing more: \`source = "art/cover.png"\`.
+ *  As a FUNCTION, \`ResourcePath(path, true)\` names a file relative to the folder of the
+ *  SOURCE FILE THE CALL IS WRITTEN IN — how a source file that several apps include, a
+ *  shared component or a library class, names the files beside it. The answer is the
+ *  ordinary path that names that file, a string like any other. It works wherever it is
+ *  written: an attribute's value, bare or in \`{ }\`, a face's \`source\`, a State's
+ *  override, a method, a \`script { }\` block. Script loaded from a file
+ *  (\`script [ "charts.js" ]\`) is handed the path by the code that uses it:
+ *  \`{ charts.load(ResourcePath("data/shapes.json", true)) }\`. With \`relativeToFile\` false, or left
+ *  out, the answer is \`path\` itself; so is a full address.
+ *  \`Image [ source = { ResourcePath("plates/" + :file, true) } ]\` */
+declare function ResourcePath(path: string, relativeToFile?: boolean): ResourcePath;
 /** What \`afterDelay(ms, fn)\` returns: \`cancel()\` drops the wait if it has not run. */
 interface DelayHandle { cancel(): void }
 /** A gradient built INSIDE a drawing, by \`d.createLinearGradient\` and its kin —
@@ -704,7 +726,7 @@ export function tsType(t) {
         case "number": return t.nullable === true ? "number | null" : "number";
         case "boolean": return t.nullable === true ? "boolean | null" : "boolean";
         case "flex": return "boolean | number";
-        case "string": return "string";
+        case "string": return t.path === true ? "ResourcePath" : "string";
         case "color": return "Color";
         case "shape": return "ClipPath | boolean | null"; // `clip`: a shape, or true for the view's own box
         case "dataschema": return "any"; // the parsed shape declarations — data, not a body-facing type
@@ -1063,6 +1085,9 @@ export const LANGUAGE_API = {
         `  exposed<T>(name: string, dflt: T): T;`,
         `  exposed(name: string): any;`,
     ],
+    // A file of this app's, named for the program in the island: a path as this
+    // app writes it in, the path the hosted program must write out (island.ts).
+    AppIsland: [`  islandPath(path: string): string;`],
     // The edit-session VERBS (editor.ts): `dirty`/`valid`/`error` are schema
     // attrs (readable state), but committing/reverting the draft are calls.
     // …and the selection write half (#22): one verb — a caret is a zero-length

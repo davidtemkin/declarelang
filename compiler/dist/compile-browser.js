@@ -80,6 +80,7 @@ export function memoryHost(opts = {}) {
         resolve: (fromDir, path) => searchIncludePath(fromDir, path, roots, resolveAt),
         autoincludes: () => manifest,
         resolveLibrary: (path) => resolveAt(srcDir, path),
+        libraryRoot: srcDir,
     };
 }
 /** Library sources are immutable within a BUILD_ID bucket (the whole library is
@@ -162,6 +163,7 @@ export function fetchHost(opts) {
         resolve: (fromDir, path) => searchIncludePath(fromDir, path, roots, resolveAt),
         autoincludes: () => manifest,
         resolveLibrary: (path) => resolveAt(srcDir, path),
+        libraryRoot: srcDir,
     };
 }
 /** Drop the page-lifetime library-source cache. For tests, and for a host that
@@ -251,6 +253,7 @@ export async function compileTracked(source, opts = {}) {
         resolve: (fromDir, path) => recordAsync(inner.resolve(fromDir, path)),
         autoincludes: () => inner.autoincludes(),
         resolveLibrary: (path) => recordAsync(inner.resolveLibrary(path)),
+        ...(inner.libraryRoot !== undefined ? { libraryRoot: inner.libraryRoot } : {}),
     };
     const { files: _f, manifest: _m, libraryRoot: _r, origins: _o, fetchImpl: _fi, mainId, mainValidator, validators: _v, props, trackLibrary: _t, ...compileOpts } = opts;
     const result = await compileCore(source, {

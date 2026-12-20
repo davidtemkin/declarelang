@@ -5,14 +5,17 @@ import { type HostServices } from "../classes/app.js";
 import "./all-classes.js";
 export { settle, observe, kernelReadySync } from "../reactive.js";
 export { provideTransport } from "../data.js";
+export { provideLibraryBase } from "../asset-base.js";
+export { tenantBase } from "./islands.js";
 export { provideMeasurer } from "../measure.js";
 export { Keys } from "../keys.js";
 export { Focus, deliverKeys } from "../focus.js";
 export { provideFilesHost, deliverFiles } from "../files.js";
 export { provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../clipboard.js";
 type App = Record<string, unknown>;
-/** A program built, not yet shown: with what its host provides, at the host's size, its relative
- *  assets and data resolved against `assetBase` / `dataBase` (an island's tenant: its own folder). */
+/** A program built, not yet shown: with what its host provides, at the host's size, every relative
+ *  path it writes (assets and data alike) resolved in its own folder, `assetBase` (an island's
+ *  tenant: its program's; `dataBase` is the name the same folder had for data, still taken). */
 export declare function buildProgram(program: Program, opts?: {
     provides?: Record<string, unknown>;
     size?: {

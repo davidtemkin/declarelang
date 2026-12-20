@@ -238,6 +238,7 @@ export declare function isPercent(v: AttrValue): v is Percent;
 export type AttrType = {
     readonly kind: "length" | "number" | "boolean" | "string" | "color" | "shape" | "radius" | "inset" | "flex";
     readonly nullable?: true;
+    readonly path?: true;
 } | {
     readonly kind: "dataschema";
 } | {
@@ -304,6 +305,17 @@ export type AttrType = {
 export declare function enumType(name: string, ...tokens: string[]): AttrType;
 /** An enum that also takes a number in `[min, max]` — see AttrType's `numeric`. */
 export declare function numericEnumType(name: string, range: readonly [number, number], ...tokens: string[]): AttrType;
+/** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
+ *  a string, marked so the compiler resolves a `./` path in its value against
+ *  the folder of the source file the value is written in. */
+export declare const RESOURCE_PATH: AttrType;
+/** Is a type, as written, a `ResourcePath` in one of the forms any type takes: itself, one that may
+ *  be empty (`ResourcePath?`, `ResourcePath | null`), a list (`ResourcePath[]`)? The mark goes with
+ *  the type through each: a list of paths holds paths. */
+export declare function writesPathType(written: string): boolean;
+/** Does this type name a file — a `ResourcePath` (alone, one that may be empty, or a list of them),
+ *  or a FontFace's `source`? */
+export declare function isPathType(t: AttrType | null | undefined): boolean;
 /** Resolve a written declaration type name (`count: number`), or null when
  *  the name is not in the declarable vocabulary. */
 /** An AUTHORED literal union (`"idle" | "loading"`) is an enum whose NAME is

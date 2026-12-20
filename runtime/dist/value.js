@@ -275,6 +275,29 @@ export function enumType(name, ...tokens) {
 export function numericEnumType(name, range, ...tokens) {
     return { kind: "enum", name, tokens, numeric: range };
 }
+/** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
+ *  a string, marked so the compiler resolves a `./` path in its value against
+ *  the folder of the source file the value is written in. */
+export const RESOURCE_PATH = { kind: "string", path: true };
+/** Is a type, as written, a `ResourcePath` in one of the forms any type takes: itself, one that may
+ *  be empty (`ResourcePath?`, `ResourcePath | null`), a list (`ResourcePath[]`)? The mark goes with
+ *  the type through each: a list of paths holds paths. */
+export function writesPathType(written) {
+    return /^\s*ResourcePath\s*\??\s*(\[\s*\]\s*)*(\?|\|\s*null)?\s*$/.test(written);
+}
+/** Does this type name a file — a `ResourcePath` (alone, one that may be empty, or a list of them),
+ *  or a FontFace's `source`? */
+export function isPathType(t) {
+    if (t == null)
+        return false;
+    if (t.kind === "string")
+        return t.path === true;
+    if (t.kind === "faceSource")
+        return true;
+    if (t.kind === "array")
+        return typeof t.of === "string" && writesPathType(t.of);
+    return t.kind === "object" && typeof t.written === "string" && writesPathType(t.written);
+}
 // What a user attribute declaration may name as its type (language §4:
 // "ordinary TypeScript types plus the built-in value vocabulary of §6") —
 // the TS primitives spelled as TS spells them, the value types capitalized
@@ -284,6 +307,8 @@ const DECLARED_TYPES = {
     number: { kind: "number" },
     string: { kind: "string" },
     boolean: { kind: "boolean" },
+    // A string that names a file: `icon: ResourcePath = "./icons/save.png"`.
+    ResourcePath: RESOURCE_PATH,
     Color: { kind: "color" },
     Length: { kind: "length" },
     Radius: { kind: "radius" },

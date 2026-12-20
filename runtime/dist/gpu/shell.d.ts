@@ -36,6 +36,9 @@ export declare function bootGpu(cfg: {
     provides?: Record<string, unknown>;
     externalValue?: ExternalValue;
     island?: IslandCompile;
+    /** where the page has the class library (a library class's own files); unset: what this page's
+     *  runtime was told (a production build states it before it boots) */
+    library?: string;
     /** where the renderer's parts are: by default beside this module, as runtime/dist holds them;
      *  a production build (declarec) names its own files. With `program` null, the worker carries it. */
     parts?: GpuParts;

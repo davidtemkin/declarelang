@@ -1,11 +1,13 @@
 import { type Handle } from "./store.js";
 import { type HostServices } from "../classes/app.js";
+import { tenantBaseOf } from "../classes/island.js";
 import type { Program } from "../parser.js";
-/** How a page finds an island's program by the name it gives (`program = "spring"`), and where its
- *  assets live (null: the page's). */
+/** How a page finds an island's program by the name it gives (`program = "spring"`). `assetBase`
+ *  is the tenant's folder only where the page must say it (a live-edit channel, which has no file
+ *  of its own); null leaves it to the one rule, `tenantBaseOf`. */
 export type IslandPrograms = (name: string, island: Handle) => Promise<{
     program: Program;
-    assetBase: string | null;
+    assetBase?: string | null;
 } | null>;
 export declare function provideIslandPrograms(fn: IslandPrograms | null): void;
 /** The page's own navigation, for a tenant whose island does not decide what its links mean. */
@@ -35,4 +37,7 @@ export declare function setNavigationBase(base: string): void;
 /** A tenant's link, offered to its island first: an island that declares onNavigate decides what a
  *  link inside it means (a desktop opens a window). True: it did. */
 export declare function route(h: Handle, u: string, newWindow: boolean): boolean;
-export {};
+/** The folder of the program island `island` names (the tenant folder rule, classes/island.ts), for
+ *  a host that finds or fetches that program: by the island's object. */
+export declare function tenantBase(island: object, name?: string): string | null;
+export { tenantBaseOf };

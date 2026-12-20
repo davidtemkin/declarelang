@@ -1093,7 +1093,7 @@ export function instantiateKernelJS(host, caps = {}) {
             return OK;
         const seen = pullSeen, ran = rRanAt[rule];
         let reads = readsOf(rule);
-        for (let i = 0, again = 0; i < reads.length;) {
+        for (let i = 0; i < reads.length;) {
             const gen = cellGen, rl = rRelinks[rule], o = writerOfCell(reads[i]);
             if (o >= 0 && o !== rule && known(o) && !rFreed.has(o) && (rState[o] & (ST_DEAD | ST_SUSPENDED | ST_QUEUED)) === ST_QUEUED && !seen.has(o) && (rState[o] & ST_RUNNING) === 0) {
                 seen.add(o);
@@ -1108,19 +1108,21 @@ export function instantiateKernelJS(host, caps = {}) {
                 else {
                     if (e !== OK)
                         return e;
+                    // (run, not counted against the settle's limit: once a pull — kernel.c pull_owner)
                     if ((rState[o] & ST_QUEUED) !== 0) {
                         qUnlink(o);
-                        const e2 = runQueued(o);
-                        if (e2 !== OK)
-                            return e2;
+                        rState[o] &= ~ST_QUEUED;
+                        if ((rState[o] & ST_SUSPENDED) === 0) {
+                            const e2 = run(o);
+                            if (e2 !== OK)
+                                return e2;
+                        }
                     }
                 }
             }
             if ((rState[rule] & ST_DEAD) !== 0 || rRanAt[rule] !== ran)
                 return OK;
             if (cellGen !== gen || rRelinks[rule] !== rl) {
-                if (++again > 64)
-                    return OK;
                 reads = readsOf(rule);
                 i = 0;
                 continue;

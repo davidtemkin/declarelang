@@ -21,7 +21,7 @@ import { providedAt } from "../engine/provide.js";
 import { objectOf, fireHandler } from "../engine/objects.js";
 import { labelOf } from "../engine/facts.js";
 import { BoundaryValues } from "../boundary.js";
-import { resolveAsset } from "../asset-base.js";
+import { resolvePath, rebaseAsset, assetBaseFor, pathBetween } from "../asset-base.js";
 import { observe } from "../reactive.js";
 import { View } from "./view.js";
 const BOUND = [];
@@ -133,10 +133,36 @@ export const DOMIsland = defineClass("DOMIsland", Island, {
     },
     methods: {
         // the module it mounts, resolved where the program lives
-        $sourceUrl: ((h) => { const s = String(value(h, "source") ?? ""); return s === "" ? "" : resolveAsset(s, objectOf(rootOf(h))); }),
+        $sourceUrl: ((h) => { const s = String(value(h, "source") ?? ""); return s === "" ? "" : resolvePath(s, objectOf(rootOf(h))); }),
     },
 });
+/** The folder of the app `h` belongs to, as an address: what its host stated, else the page's own. */
+function hostBaseOf(h) {
+    return assetBaseFor(objectOf(rootOf(h))) ?? (typeof document !== "undefined" && document.baseURI ? document.baseURI : null);
+}
+/** THE TENANT FOLDER RULE, for every host: the program an AppIsland names is a path in the folder
+ *  of the app that names it, and that program's own folder is its app folder — the address of its
+ *  `.declare` file, which every path it writes resolves against. Null: the island names no program,
+ *  a live-edit channel with no file of its own (`__raw__`: its page states the folder), or no
+ *  folder is known here. */
+export function tenantBaseOf(h, name = String(value(h, "program") ?? "")) {
+    if (name === "" || name.startsWith("__"))
+        return null;
+    const at = rebaseAsset(name + ".declare", hostBaseOf(h));
+    return /^[a-z][a-z0-9+.-]*:/i.test(at) ? at : null;
+}
 export const AppIsland = defineClass("AppIsland", Island, {
+    methods: {
+        // a path as this app writes it → the same file's path as the program in the island must write
+        // it (tracked on `program`: the tenant's folder follows the program named)
+        islandPath: ((h, path) => {
+            const name = String(read(h, "program") ?? "");
+            const from = hostBaseOf(h);
+            if (from === null)
+                return String(path ?? "");
+            return pathBetween(String(path ?? ""), from, tenantBaseOf(h, name));
+        }),
+    },
     attrs: {
         program: { def: "", kind: "value", put: embed },
         containOverlays: { def: false, kind: "boolean" },

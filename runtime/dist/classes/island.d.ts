@@ -20,6 +20,12 @@ export declare function islandProvisions(h: Handle): Record<string, unknown>;
 export declare function postedUp(h: Handle, topic: string, payload: unknown): void;
 export declare const Island: import("../engine/describe.js").ClassDesc;
 export declare const DOMIsland: import("../engine/describe.js").ClassDesc;
+/** THE TENANT FOLDER RULE, for every host: the program an AppIsland names is a path in the folder
+ *  of the app that names it, and that program's own folder is its app folder — the address of its
+ *  `.declare` file, which every path it writes resolves against. Null: the island names no program,
+ *  a live-edit channel with no file of its own (`__raw__`: its page states the folder), or no
+ *  folder is known here. */
+export declare function tenantBaseOf(h: Handle, name?: string): string | null;
 export declare const AppIsland: import("../engine/describe.js").ClassDesc;
 import "../engine/islands.js";
 export {};

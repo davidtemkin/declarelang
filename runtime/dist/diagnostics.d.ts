@@ -133,6 +133,9 @@ export declare const Diag: {
     accessibilityLabelUnread: (owner: string, pos: Pos) => DeclareError;
     accessibilityRadioAlone: (owner: string, pos: Pos) => DeclareError;
     choiceItemAlone: (owner: string, pos: Pos) => DeclareError;
+    plainPathInSharedFile: (path: string, attr: string, file: string, pos: Pos) => DeclareError;
+    pathNotFound: (written: string, where: string, folder: boolean, pos: Pos) => DeclareError;
+    pathCallNotLiteral: (pos: Pos) => DeclareError;
     bindingCommandMissing: (owner: string, key: string, command: string, pos: Pos) => DeclareError;
     bindingKeyUnmatchable: (owner: string, key: string, hint: string, pos: Pos) => DeclareError;
     bindingClipboardKey: (owner: string, key: string, command: string, pos: Pos) => DeclareError;

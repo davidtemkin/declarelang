@@ -3,6 +3,7 @@ import { applyPurpose } from "../purpose.js";
 import { applyEditableText } from "../editable-input.js";
 import { navigationOf } from "../navigation.js";
 import { mountSource } from "../island-source.js";
+import { libraryBaseNow } from "../asset-base.js";
 /** An AppIsland's program, for the worker that mounts it — the island ladder (host-islands
  *  resolveCompiled): a prewarmed build, else its source compiled (the dev server's compile, or
  *  the in-browser compiler). { program } | { report } | { missing } | null. */
@@ -150,7 +151,7 @@ export async function bootGpu(cfg) {
     provides = { ...provides, ...(cfg.provides ?? {}) };
     // an embedded app's address is its own state, never the page's URL (host-client's rule)
     draw({ t: "init", canvas: off, page: p0, href: location.href, port: link.port1, embedded, engine: engineUrl, fonts: fontsUrl }, [off, link.port1]);
-    post({ t: "init", page: p0, program: cfg.program, engine: engineUrl, fonts: fontsUrl, main: new URL(cfg.main, location.href).href, href: location.href,
+    post({ t: "init", page: p0, program: cfg.program, engine: engineUrl, fonts: fontsUrl, main: new URL(cfg.main, location.href).href, library: cfg.library ?? libraryBaseNow(), href: location.href,
         address: embedded ? { fragment: "", state: null, traversed: false } : address, embedded, provides, port: link.port2 }, [link.port2]);
     // Back and Forward: the entry's pair goes to the app
     if (!embedded)

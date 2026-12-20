@@ -28,7 +28,7 @@ export const ABSTRACT_SCHEMAS = new Set(["Media", "Stream", "Island", "RichText"
 // Deliberately independent of the runtime classes (view.ts): the compiler
 // front-end (APPROACH §5) reuses check — and therefore these schemas — with
 // no runtime import. instantiate.ts keeps the twin tag → class table.
-import { enumType, numericEnumType } from "./value.js";
+import { enumType, numericEnumType, RESOURCE_PATH } from "./value.js";
 import { ROLES, LIVE, SORTS, CURRENT } from "./a11y-vocab.js";
 import { PURPOSE_NAMES } from "./purpose.js";
 // The weight vocabulary: the nine CSS keywords (aliases for the hundreds) plus
@@ -412,7 +412,7 @@ const ViewSchema = {
         // `shows`: this view manifests the named location — visibility derives
         // from it (the location's destination part equals the name), and the name
         // joins the program's link registry; literal, App-tree only (check.ts).
-        link: { kind: "string" },
+        link: RESOURCE_PATH,
         replace: { kind: "boolean" },
         shows: { kind: "string" },
         // Read-only intrinsics — the auto-extent computation (view.ts), surfaced:
@@ -824,7 +824,7 @@ const ImageSchema = {
     name: "Image",
     base: ViewSchema,
     attrs: {
-        source: { kind: "string" },
+        source: RESOURCE_PATH,
         // `cover`/`contain` (2026-08-06, assessment 1.1): the aspect-PRESERVING
         // fits — contain letterboxes inside the box, cover fills and crops it —
         // beside the axis stretches, which distort by design.
@@ -866,7 +866,7 @@ const MediaSchema = {
     name: "Media",
     base: ViewSchema,
     attrs: {
-        source: { kind: "string" },
+        source: RESOURCE_PATH,
         playing: { kind: "boolean" },
         loop: { kind: "boolean" },
         muted: { kind: "boolean" },
@@ -938,7 +938,7 @@ const DOMIslandSchema = {
     name: "DOMIsland",
     base: IslandSchema,
     attrs: {
-        source: { kind: "string" },
+        source: RESOURCE_PATH,
         slot: { kind: "string" },
     },
 };
@@ -949,7 +949,7 @@ const AppIslandSchema = {
     name: "AppIsland",
     base: IslandSchema,
     attrs: {
-        program: { kind: "string" },
+        program: RESOURCE_PATH,
         containOverlays: { kind: "boolean" },
         location: { kind: "string" },
         place: { kind: "string" },
@@ -1173,7 +1173,7 @@ const DataSourceSchema = {
     name: "DataSource",
     base: DatasetSchema,
     attrs: {
-        url: { kind: "string" },
+        url: RESOURCE_PATH,
         // "json" (default), "text" or "bytes" — what the fetched bytes are (data.ts).
         format: literalUnion("json", "text", "bytes"),
         // "GET" (default) or a body-carrying verb — a non-GET sends `body` (A9).
@@ -1465,7 +1465,7 @@ const FaceSchema = {
     name: "FontFace",
     base: NodeSchema,
     attrs: {
-        src: { kind: "faceSource" },
+        source: { kind: "faceSource" },
         weight: { kind: "faceWeight" },
         italic: { kind: "boolean" },
     },

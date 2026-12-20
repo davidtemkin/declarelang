@@ -230,7 +230,8 @@ import { freeIdentifiers, hexColor8Literals } from "./free-idents.js";
 import { fillDatapaths, isWriteTarget, scanDatapaths, loweredPieces, islandEdits } from "../../runtime/dist/datapath.js";
 import { CONSTRUCTOR_NAMES, bodyScopeNames } from "../../runtime/dist/expr.js";
 import { CSS_COLORS } from "../../runtime/dist/css-colors.js";
-import { isAuthoredUnion, colorWithAlpha } from "../../runtime/dist/value.js";
+import { isAuthoredUnion, colorWithAlpha, isPathType, writesPathType } from "../../runtime/dist/value.js";
+import { SourcePaths, bodyStrings, isPlainPath, pathCalls } from "./paths.js";
 import { FORMER_HOOKS, hostGlobalHint, memberHint } from "../../runtime/dist/teach.js";
 import { PRELUDE_NAMES, sharedFunctionSignature } from "./scaffold.js";
 import { runtimeMethodsOf } from "../../runtime/dist/runtime-methods.js";
@@ -1065,7 +1066,7 @@ const RUNTIME_SERVICES = new Set(["Focus", "Keyboard", "FilePicker", "Clipboard"
 /** Every name the runtime binds in a { } body's own scope (expr.ts SCOPE): the
  *  value constructors, the literal-lowering helper, the services and presets.
  *  A script binding cannot share one — both would be declared in one body. */
-const runtimeBodyNames = () => new Set([...CONSTRUCTOR_NAMES, "measureText", "escapeHtml", ...RUNTIME_SERVICES, ...bodyScopeNames()]);
+const runtimeBodyNames = () => new Set([...CONSTRUCTOR_NAMES, "measureText", "escapeHtml", "ResourcePath", ...RUNTIME_SERVICES, ...bodyScopeNames()]);
 /** The calls a { } body rewrites to a method of its own node (the walk below):
  *  meaningful only where there is a node, so a script block refuses them. */
 const VIEW_BOUND_CALLS = new Set(["provided", "providedTextStyle", "afterDelay", "afterSettle"]);
@@ -1155,6 +1156,10 @@ async function compileUnquieted(source, opts, seen) {
         throw e;
     }
     const host = opts.host ?? NO_INCLUDES;
+    // (which files are the class library's is the host's to say: IncludeHost.libraryRoot)
+    const libraryRoot = host.libraryRoot === undefined ? null : host.libraryRoot.replace(/\\/g, "/").replace(/\/+$/, "");
+    const isLibraryFile = (id) => libraryRoot !== null && id.replace(/\\/g, "/").startsWith(libraryRoot + "/");
+    const show = (id) => displayFile(id, opts.originDir ?? "", libraryRoot);
     const resolved = await resolveIncludes(main, host, opts.originDir ?? "");
     if (resolved.errors.length > 0) {
         return { source: null, errors: resolved.errors, warnings: [], ...diagnose(resolved.errors, [], "module") };
@@ -1335,12 +1340,12 @@ async function compileUnquieted(source, opts, seen) {
         let startLine = 1;
         for (let i = 0; i < libSources.length; i++) {
             const lines = countLines(libSources[i]);
-            segments.push({ file: displayFile(libIds[i], opts.originDir ?? ""), source: libSources[i], splices: libSplices[i], startLine, lines });
+            segments.push({ file: show(libIds[i]), source: libSources[i], splices: libSplices[i], startLine, lines });
             startLine += lines; // the joining "\n" closes the segment's last line; no blank line is added
         }
     }
-    const posMap = makePosMapper(mainSource, mainSplices, segments, (id) => displayFile(id, opts.originDir ?? ""));
-    const rb = makeRebaser(mainSource, mainSplices, segments, (id) => displayFile(id, opts.originDir ?? ""));
+    const posMap = makePosMapper(mainSource, mainSplices, segments, show);
+    const rb = makeRebaser(mainSource, mainSplices, segments, show);
     const rbAll = (es) => es.map(rb);
     // Re-parse the merged source so every later phase indexes into ONE text.
     // (Each piece parsed cleanly on its own as a library / program, and a run of
@@ -1476,13 +1481,50 @@ async function compileUnquieted(source, opts, seen) {
             }
         }
     }
-    const errors = rbAll(check(program));
+    // ── `ResourcePath(path, true)` (paths.ts) ───────────────────────────────
+    // Which source file each position of the merged text is in, and so the
+    // folder a call written there is relative to. A call written as a BARE value
+    // (`source = ResourcePath("badge/star.png", true)`, a FontFace's list item,
+    // inside `url(…)`, a declaration's default) is a literal like any bare value:
+    // it becomes its path here, before the check, which then sees the string the
+    // slot takes. A call in a `{ }`, a method or a script is completed after the
+    // typecheck, below.
+    const paths = (() => {
+        const fileSpans = [];
+        for (let i = 0, at = 0; i < libSources.length; at += libSources[i].length + 1, i++)
+            fileSpans.push({ start: at, end: at + libSources[i].length + 1, id: libIds[i] });
+        return new SourcePaths(opts.originDir ?? "", host.here, host.libraryRoot, fileSpans, opts.served ?? []);
+    })();
+    // Where the text of each script FILE (`script [ "x.js" ]`) was spliced in. Such a file is
+    // normally another project's JavaScript, used as it is: the compiler does not read it for
+    // `ResourcePath` calls, complete them or warn about them. Known here only so its blocks are
+    // passed over.
+    const scriptFileBlocks = [];
+    {
+        const note = (base, splices) => {
+            let delta = 0;
+            for (const sp of splices) {
+                if (sp.files.length > 0)
+                    scriptFileBlocks.push([base + sp.start + delta, base + sp.start + delta + sp.text.length]);
+                delta += sp.text.length - (sp.end - sp.start);
+            }
+        };
+        for (let i = 0, at = 0; i < libSources.length; at += libSources[i].length + 1, i++)
+            note(at, libSplices[i] ?? []);
+        note(preludeLen, mainSplices);
+    }
+    const literalEdits = [];
+    const loweredPaths = new WeakSet();
+    const bareErrors = lowerBarePathCalls(program, merged, paths, literalEdits, loweredPaths);
+    const errors = rbAll([...bareErrors, ...check(program)]);
     if (errors.length > 0)
         return { source: null, errors, warnings: [], ...diagnose(errors, [], "structure") };
     // Resolve EVERY body — the main tree's and every included class/theme/
     // style's — so no unresolved bare name reaches the self-contained output.
     const r = new Resolver(merged, program);
     r.canBundleScripts = opts.bundleScripts !== undefined;
+    r.paths = paths;
+    r.loweredPaths = loweredPaths;
     r.checkScripts(program);
     for (const cls of program.classes)
         r.resolveElement(cls.body, [], null);
@@ -1507,7 +1549,7 @@ async function compileUnquieted(source, opts, seen) {
     r.warnings.push(...idiom.warnings);
     r.errors.push(...idiom.errors);
     const accessible = opts.accessibility ?? program.flags?.accessibility ?? true;
-    const libraryAt = inLibrary(preludeLen, libSources, libIds, libFrom);
+    const libraryAt = inLibrary(preludeLen, libSources, libIds, libFrom, isLibraryFile);
     // A program's script name meeting a member inside a LIBRARY class is no
     // concern of the program's: the library never calls the program's script,
     // and its code is not the author's to rename (Cadence run 19, `duration`)
@@ -1608,6 +1650,98 @@ async function compileUnquieted(source, opts, seen) {
         leave(program.root);
         for (const cls of program.classes)
             leave(cls.body);
+    }
+    // ── `ResourcePath(path, true)`, COMPLETED (paths.ts) ────────────────────
+    // Every call in a `{ }` value, a method or handler body and a script block
+    // is given the folder of the source file it is written in, as a third
+    // argument: an insertion, after the typecheck, so a program is checked
+    // against the two arguments it writes. A `script { }` block written in a
+    // .declare file is the program's own code and is completed like a method. A
+    // script FILE's text is not read for this at all (scriptFileBlocks, above):
+    // foreign script is handed a path by the Declare code that uses it. What each
+    // call names is noted for the missing-file report and for a build.
+    {
+        const pathWarnings = [];
+        const complete = (src, expression, offset, slot) => {
+            const calls = pathCalls(src, expression);
+            if (calls === null || calls.length === 0)
+                return src;
+            const folder = paths.folderAt(offset);
+            const inserts = [];
+            for (const c of calls) {
+                if (c.plain)
+                    continue;
+                if (c.insertAt >= 0)
+                    inserts.push({ start: c.insertAt, end: c.insertAt, text: ", " + JSON.stringify(folder) });
+                // (what it names: its quoted path, or the folder its computed path begins in — the
+                // source file's own when it begins with no literal)
+                paths.note(offset, c.literal ?? "", c.computed, slot !== null ? { address: slot.address, suffix: slot.suffix } : { program: true });
+            }
+            return applyEdits(src, inserts);
+        };
+        const bases = new Map(program.classes.map((c) => [c.name, c.base]));
+        const isIsland = (tag) => {
+            const seen = new Set();
+            for (let t = tag; t != null && !seen.has(t); t = bases.get(t)) {
+                if (t === "AppIsland")
+                    return true;
+                seen.add(t);
+            }
+            return false;
+        };
+        const slotOf = (name, holder) => ({ address: name === "url" || name === "link", suffix: name === "program" && isIsland(holder.tag) ? ".declare" : "" });
+        const walk = (el, parent) => {
+            // (a State's override is its view's attribute)
+            const sc = r.schemas[el.tag] ?? SCHEMAS[el.tag];
+            const holder = sc !== undefined && (sc.name === "State" || descendsFrom(sc, "State")) && parent !== null ? parent : el;
+            for (const a of el.attrs)
+                if (a.value.kind === "code")
+                    a.value.src = complete(a.value.src, true, a.value.pos.offset + 1, slotOf(a.name, holder));
+            for (const d of el.decls)
+                if (d.def?.kind === "code")
+                    d.def.src = complete(d.def.src, true, d.def.pos.offset + 1, slotOf(d.name, el));
+            for (const m of el.methods)
+                m.body = complete(m.body, false, m.bodyPos.offset + 1, null);
+            for (const c of el.children)
+                walk(c, el);
+        };
+        walk(program.root, null);
+        for (const cls of program.classes)
+            walk(cls.body, null);
+        for (const sc of program.scripts) {
+            if (sc.compiled === true)
+                continue;
+            const at = Math.min(sc.span.end - 1, sc.span.end - sc.src.length - 1 + 2);
+            if (scriptFileBlocks.some(([from, to]) => at >= from && at < to))
+                continue;
+            sc.src = complete(sc.src, false, at, null);
+        }
+        // A call that names nothing: the compiler knows the folder, so it can say.
+        // (Where the host can tell: the filesystem's does; a fetch host is not asked.
+        // Not for a `url` or a `link`, which may name an endpoint or a routed page.)
+        if (typeof host.exists === "function") {
+            const asked = new Map();
+            const there = async (t) => {
+                let v = asked.get(t);
+                if (v === undefined) {
+                    v = await host.exists(t);
+                    asked.set(t, v);
+                }
+                return v;
+            };
+            for (const ref of paths.references) {
+                if (ref.address || await there(ref.target))
+                    continue;
+                // (outside an attribute's value the path may be an island's program, named without its `.declare`)
+                if (ref.program && !ref.folder && await there(ref.target + ".declare"))
+                    continue;
+                pathWarnings.push(Diag.pathNotFound(ref.written, show(ref.target), ref.folder, posOf(merged, ref.offset)));
+            }
+        }
+        if (pathWarnings.length > 0) {
+            r.warnings.push(...pathWarnings);
+            r.warnings.sort((a, b) => (a.pos?.offset ?? 0) - (b.pos?.offset ?? 0));
+        }
     }
     // `script { … }` → JavaScript. Unlike a `{ }` body — where a type annotation
     // is an error and only casts need removing — a script block is ordinary
@@ -1746,12 +1880,13 @@ async function compileUnquieted(source, opts, seen) {
     // the registry's warnings are on the author's files already (rebased where made)
     const okWarnings = [...rbAll(r.warnings), ...regWarnings];
     const okHints = hs();
-    const shown = (id) => id === null ? null : displayFile(id, opts.originDir ?? "");
+    const shown = (id) => id === null ? null : show(id);
     const sources = [
         { file: "", how: "program", by: null },
         ...libIds.map((id, i) => ({ file: shown(id), ...libFrom[i], by: shown(libFrom[i].by) })),
     ];
-    const result = { sources, source: emittedSource(merged, spans, provided), deps: serializeDeps(depProgram), links: serializeLinks(depProgram), linkRegistry, errors: [], warnings: okWarnings, hints: okHints, ...diagnose([], okWarnings, "name", "name", okHints) };
+    const resources = paths.references.map(({ path, target, folder, library, stem, address }) => ({ path, target, folder, library, stem, address }));
+    const result = { sources, resources, source: emittedSource(merged, spans, provided, literalEdits), deps: serializeDeps(depProgram), links: serializeLinks(depProgram), linkRegistry, errors: [], warnings: okWarnings, hints: okHints, ...diagnose([], okWarnings, "name", "name", okHints) };
     // The program's own positions, from the merged text onto the author's
     // files — last, once nothing more here reads them as merged coordinates.
     // Every consumer builds from this program (programFromCompiled, the compile
@@ -1883,8 +2018,9 @@ function providedElement(cls, pos) {
 /** The emitted source: the merged text with every body's final text over its
  *  span, a lowering's created bodies written in, and the provided singletons
  *  as the App's last children. */
-function emittedSource(merged, spans, provided) {
-    const edits = [];
+function emittedSource(merged, spans, provided, literalEdits = []) {
+    // (a bare value the compile wrote as its literal — a ResourcePath call: paths.ts)
+    const edits = [...literalEdits];
     for (const [owner, sp] of spans) {
         edits.push({ start: sp.start, end: sp.end, text: sp.prefix + owner[sp.field] + sp.suffix });
     }
@@ -2043,6 +2179,90 @@ function appCloseBracket(src) {
     }
     return -1;
 }
+/** A BARE `ResourcePath("path", true)` — an attribute's value, a declaration's
+ *  default, an item of a list, the argument of a face's `url(…)` — becomes the
+ *  string it means, in the tree and (through `edits`) in the emitted text. Its
+ *  arguments are literals, as a bare value's are: a quoted path, and `true` or
+ *  `false`. `lowered` collects the literals made, which are a source file's own
+ *  paths already. Returns the calls written otherwise, as errors. */
+function lowerBarePathCalls(program, text, paths, edits, lowered) {
+    const errors = [];
+    const bases = new Map(program.classes.map((c) => [c.name, c.base]));
+    const descends = (tag, base) => {
+        const seen = new Set();
+        for (let t = tag; t != null && !seen.has(t); t = bases.get(t)) {
+            if (t === base)
+                return true;
+            seen.add(t);
+        }
+        return false;
+    };
+    /** The end of the call that starts at `at`: past its closing parenthesis. */
+    const callEnd = (at) => {
+        let i = text.indexOf("(", at), depth = 0;
+        for (; i >= 0 && i < text.length; i++) {
+            const c = text[i];
+            if (c === '"' || c === "'") {
+                for (i++; i < text.length && text[i] !== c; i++)
+                    if (text[i] === "\\")
+                        i++;
+            }
+            else if (c === "(")
+                depth++;
+            else if (c === ")" && --depth === 0)
+                return i + 1;
+        }
+        return -1;
+    };
+    const one = (lit, slot, holder) => {
+        if (lit.kind === "list") {
+            for (const i of lit.items)
+                one(i, slot, holder);
+            return;
+        }
+        if (lit.kind !== "call")
+            return;
+        if (lit.name !== "ResourcePath") {
+            for (const a of lit.args)
+                one(a, slot, holder);
+            return;
+        }
+        const [p, rel] = lit.args;
+        const flag = rel === undefined ? false : rel.kind === "ident" && (rel.name === "true" || rel.name === "false") ? rel.name === "true" : null;
+        const end = callEnd(lit.pos.offset);
+        if (lit.args.length < 1 || lit.args.length > 2 || p.kind !== "string" || flag === null || end < 0) {
+            errors.push(Diag.pathCallNotLiteral(lit.pos));
+            return;
+        }
+        const whole = /^[a-z][a-z0-9+.-]*:/i.test(p.value) || p.value.startsWith("/") || p.value === "";
+        const value = flag && !whole ? paths.folderAt(lit.pos.offset) + p.value : p.value;
+        if (flag)
+            paths.note(lit.pos.offset, p.value, false, { address: slot === "url" || slot === "link", suffix: slot === "program" && descends(holder.tag, "AppIsland") ? ".declare" : "" });
+        edits.push({ start: lit.pos.offset, end, text: JSON.stringify(value) });
+        const o = lit, pos = lit.pos;
+        for (const k of Object.keys(o))
+            delete o[k];
+        o.kind = "string";
+        o.value = value;
+        o.pos = pos;
+        lowered.add(lit);
+    };
+    const walk = (el, parent) => {
+        // (a State's override is its view's attribute)
+        const holder = descends(el.tag, "State") && parent !== null ? parent : el;
+        for (const a of el.attrs)
+            one(a.value, a.name, holder);
+        for (const d of el.decls)
+            if (d.def !== null)
+                one(d.def, d.name, el);
+        for (const c of el.children)
+            walk(c, el);
+    };
+    walk(program.root, null);
+    for (const cls of program.classes)
+        walk(cls.body, null);
+    return errors;
+}
 function countLines(s) {
     let n = 1;
     for (let i = 0; i < s.length; i++)
@@ -2057,11 +2277,11 @@ function countLines(s) {
  *  program's own files? Those are the files the main file includes, and the
  *  files they include, outside the library: an app split into parts is
  *  checked in every part, as the library (which its own tests hold) is not. */
-function inLibrary(preludeLen, sources, ids, from) {
+function inLibrary(preludeLen, sources, ids, from, isLibraryFile) {
     const index = new Map(ids.map((id, i) => [id, i]));
     const own = (i, depth = 0) => {
         const f = from[i];
-        if (f === undefined || f.how !== "include" || ids[i].includes("/library/") || depth > ids.length)
+        if (f === undefined || f.how !== "include" || isLibraryFile(ids[i]) || depth > ids.length)
             return false;
         if (f.by === null)
             return true;
@@ -2074,17 +2294,18 @@ function inLibrary(preludeLen, sources, ids, from) {
             ranges.push([at, at + sources[i].length]);
     return (offset) => offset < preludeLen && !ranges.some(([a, b]) => offset >= a && offset < b);
 }
-function displayFile(id, originDir) {
+function displayFile(id, originDir, libraryRoot) {
     if (originDir !== "") {
         const dir = originDir.endsWith("/") ? originDir : originDir + "/";
         if (id.startsWith(dir))
             return id.slice(dir.length);
     }
     // a class-library file (auto-included, so never under the program's
-    // directory): name it from its `library/` root, the way the map names it
-    const lib = id.lastIndexOf("/library/");
-    if (lib >= 0)
-        return id.slice(lib + 1);
+    // directory): name it from the library's root, `library/…`, the way the map
+    // names it — the host says where that root is (IncludeHost.libraryRoot)
+    const at = id.replace(/\\/g, "/");
+    if (libraryRoot !== null && at.startsWith(libraryRoot + "/"))
+        return "library/" + at.slice(libraryRoot.length + 1);
     return id;
 }
 function makeRebaser(mainSource, mainSplices, segments, display) {
@@ -2322,6 +2543,11 @@ class Resolver {
     /** A correct program the compiler knows a shorter spelling for (the hint tier). */
     hints = [];
     edits = [];
+    /** Which source file each position is in (paths.ts), for the plain-path
+     *  warning. Null until the compile hands it over. */
+    paths = null;
+    /** The literals a bare `ResourcePath(…)` call became: already a file's own. */
+    loweredPaths = new WeakSet();
     /** Public so the idiom passes below (DECLARE4011–4013) can ask the same
      *  schema chain the resolver asks, without rebuilding it. */
     schemas;
@@ -2614,6 +2840,64 @@ class Resolver {
         }
         return null;
     }
+    /** THE PLAIN-PATH WARNING (paths.ts), over one element's attributes and
+     *  declarations. A path is relative to the app's folder wherever it is written,
+     *  so one written in a source file outside that folder — a file other apps can
+     *  include, a library class — names a different file in each app. In the value
+     *  of an attribute that names a file (its type `ResourcePath`, a FontFace's
+     *  `source`), such a path is warned about: `ResourcePath(path, true)` is how a
+     *  file names what is beside it. Only the quoted value, or the literal a `{ }`
+     *  value is or begins with, is read; a full address, a `#place` and "" are not
+     *  paths. A State's override takes its view's attribute's type. */
+    resolvePaths(el, ancestors, stateOwn) {
+        const paths = this.paths;
+        if (paths === null)
+            return;
+        // (a State class's own body has no view yet: what an override there is given is not known)
+        const classState = stateOwn === null && this.isState(el) && ancestors.length === 0;
+        const isPath = (holder, slot) => {
+            const d = holder.decls.find((x) => x.name === slot);
+            return d !== undefined ? writesPathType(d.type) : isPathType(this.slotTypeOf(holder.tag, slot));
+        };
+        const one = (lit, slot) => {
+            if (this.loweredPaths.has(lit))
+                return;
+            if (lit.kind === "list") {
+                for (const i of lit.items)
+                    one(i, slot);
+                return;
+            }
+            // a face's `url("…")` (and `local("…")`, which names an installed face, not a file)
+            if (lit.kind === "call") {
+                if (lit.name === "url")
+                    for (const a of lit.args)
+                        one(a, slot);
+                return;
+            }
+            if (lit.kind === "string") {
+                if (paths.outside(lit.pos.offset) && isPlainPath(lit.value))
+                    this.warnings.push(Diag.plainPathInSharedFile(lit.value, slot, paths.nameAt(lit.pos.offset), this.posAt(lit.pos.offset)));
+                return;
+            }
+            if (lit.kind !== "code" || !paths.outside(lit.pos.offset + 1))
+                return;
+            for (const st of bodyStrings(lit.src) ?? []) {
+                const at = lit.pos.offset + 1 + st.quote;
+                if (st.leading && isPlainPath(st.text))
+                    this.warnings.push(Diag.plainPathInSharedFile(st.text, slot, paths.nameAt(at), this.posAt(at)));
+            }
+        };
+        for (const a of el.attrs) {
+            const holder = stateOwn !== null && !stateOwn.has(a.name) ? ancestors[0] : el;
+            if (classState && !this.stateMembers(el).has(a.name))
+                continue;
+            if (isPath(holder, a.name))
+                one(a.value, a.name);
+        }
+        for (const d of el.decls)
+            if (d.def !== null && isPath(el, d.name))
+                one(d.def, d.name);
+    }
     /** Walk one body root (a class body, or the main tree — `mainRoot` set
      *  there enables the lexical `App` self-name). `ancestors` is innermost
      *  first and ends at the body root. `scope` names WHICH kind of body this is,
@@ -2630,6 +2914,7 @@ class Resolver {
         // State's, `this` the State. A State class's own body has no view yet: as written.
         const state = this.isState(el) && ancestors.length > 0;
         const own = state ? this.stateMembers(el) : null;
+        this.resolvePaths(el, ancestors, own);
         for (const a of el.attrs) {
             if (a.value.kind === "code") {
                 if (own !== null && !own.has(a.name)) {

@@ -7,7 +7,7 @@
 // the Node-side front-end (compile.ts and the CLI/server) imports this. The
 // browser's fetch-based host (composition.md §1/§3) is the deferred dev-env
 // counterpart — a different module implementing the same seam.
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { searchIncludePath } from "./include-search.js";
 /** An IncludeHost backed by the local filesystem: resolves a path relative to
@@ -47,6 +47,10 @@ export function nodeIncludeHost(libraryRoot, tracker) {
     const roots = srcDir === undefined ? [] : [srcDir];
     const base = {
         resolve: (fromDir, path) => searchIncludePath(fromDir, path, roots, resolveAt),
+        ...(libraryRoot !== undefined ? { libraryRoot: resolve(libraryRoot) } : {}),
+        here: process.cwd(),
+        // (not tracked: whether a picture is there does not change what compiles)
+        exists: (canonical) => existsSync(canonical),
     };
     if (libraryRoot === undefined || srcDir === undefined)
         return base;

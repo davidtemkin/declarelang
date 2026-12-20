@@ -51,7 +51,7 @@
 <a href="apps/calendar/calendar.declare"><p>Declare Calendar</p></a>
 <p>Day, week, month and year views are one surface, zooming continuously; a view doesn’t so much switch as become the next view, and every motion can be interrupted. It runs on real data: drag an event to another day, and it’s moved.</p>
 <p>570</p>
-<p>lines of code, plus 237 of comments — four views, zoom, drag and edit</p>
+<p>lines of code, plus 235 of comments — four views, zoom, drag and edit</p>
 <p>197</p>
 <p>kb</p>
 <p>over the wire as deployed, gzipped — app (structure, logic, styling) and runtime</p>
@@ -63,12 +63,12 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3557 lines — 2032 code, 943 comment · 284 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3557 lines — 2029 code, 946 comment · 285 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
 <p>1,000,000 issues · search as you type · edit in place, with undo · virtualization built in</p>
-<p>1543 lines — 1002 code, 259 comment · 215 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
+<p>1543 lines — 1002 code, 259 comment · 216 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
 <a href="apps/tracker/tracker.declare?viewer"><p>View &amp; edit source</p></a>
 <p>And more:</p>
 <a href="apps/weather/weather.declare"><p>Weather</p></a>
@@ -585,7 +585,7 @@ Slider   [ value = { app.volume },
 <h3>Does an AI make the design decisions?</h3>
 <p>An AI can produce a standard-looking app easily, and in Declare it can produce one verifiably. A custom experience is a set of decisions — how it should look, how it should move, what should happen when — and those come from human judgment and direction. What Declare changes is how directly those decisions can be expressed in code: layout, motion, states and theming are the language itself, so what you meant stays legible in the code, and the AI that writes it, the compiler that checks it and the colleague who reads it later are all looking at the same design.</p>
 <h3>Could Declare's desktop example be built in other toolkits?</h3>
-<p>Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the <a href="https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare">desktop</a> is one program of 2,032 lines of code. That is why it makes a good stress test for any UI toolkit.</p>
+<p>Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the <a href="https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare">desktop</a> is one program of 2,029 lines of code. That is why it makes a good stress test for any UI toolkit.</p>
 <h3>What specific features make it well-suited to continuous, dynamic user experiences?</h3>
 <p>Time and change are intrinsic to the language:</p>
 <ul><li><strong>Constraints</strong> — any attribute can be a <code>{ }</code> expression; the compiler works out what it depends on, and it stays current. No re-render ceremony, no manual subscriptions.</li><li><strong>Animation as declaration</strong> — springs and animators are attributes; states are named bundles of overrides you can be <em>in</em> or <em>not in</em>.</li><li><strong>Layout as an attribute</strong> — how a view arranges its children is a value you set, not a system you fight. And layouts are written in Declare too: a class with one method, place(), so a layout of your own is no harder to make than to use.</li><li><strong>Controls you can write</strong> — the library's buttons, sliders and menus are ordinary Declare classes. Extend <code>Control</code> and yours takes clicks, taps, focus and keys exactly as theirs do, so there is no cliff between using a component and building one.</li><li><strong>Drawing and effects in the same tree</strong> — <code>draw()</code>, clipping to any shape, filters and backdrop blur are attributes of a view, alongside its layout and motion, not a separate canvas or effects layer.</li><li><strong>Performance from the model</strong> — because the compiler knows every dependency in advance, the reactive core runs as a small C kernel: WebAssembly in the browser, native on the Mac. That cut update time 42–53% on every platform measured, and made a window drag’s updates five or more times faster.</li><li><strong>Data binding</strong> — UI replicates over data with a cursor (<code>datapath</code>), and two-way binding connects editable fields to the data they edit.</li><li><strong>One input model</strong> — pointer and keyboard events are routed identically on every renderer, with a built-in keyboard focus system.</li></ul>
@@ -613,7 +613,7 @@ Slider   [ value = { app.volume },
 <h2>Performance</h2>
 <h3>What should I expect in terms of performance — download size and interactive responsiveness?</h3>
 <p>Concretely, measured from the deployed production artifacts:</p>
-<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 197 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 215 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
+<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 197 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,543 lines: 1,002 of code and 259 of comments, and no dependencies. It ships at 216 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
 <p>Live numbers are on the homepage, measured from the deployed artifacts themselves.</p>
 <h2>Declare and LLMs</h2>
 <h3>What benefits does Declare bring for LLM coding, where a human may never read or write the code?</h3>
@@ -801,7 +801,7 @@ npm start</code></pre>
 <p>Library classes it uses</p>
 <p>13.0 KB</p>
 <p>Reactive core, instantiation &amp; data</p>
-<p>54.6 KB</p>
+<p>54.9 KB</p>
 <p>DOM backend</p>
 <p>18.9 KB</p>
 <p>View</p>
@@ -826,7 +826,7 @@ npm start</code></pre>
 <p>Library</p>
 <p>13.0 KB</p>
 <p>Runtime</p>
-<p>154.8 KB</p>
+<p>155.1 KB</p>
 <p>Kernel</p>
 <p>16.5 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -881,7 +881,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=50c6be1132ae";
+  import boot from "./bundles/declare-boot.js?v=da7b29bf3e08";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

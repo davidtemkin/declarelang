@@ -35,6 +35,7 @@ import { Clipboard } from "./clipboard.js";
 import { Commands } from "./commands.js";
 import { Accessibility } from "./accessibility-service.js";
 import { measureText } from "./text-measure.js";
+import { ResourcePath } from "./asset-base.js";
 import { RuntimeMetricsService } from "./runtime-metrics-core.js";
 // escapeHtml — the one string chore rich text needs and no host global covers.
 // Content assembled by concatenation (`html = { "<Person name='" + app.me +
@@ -92,7 +93,7 @@ const cloneInBody = (v, options) => {
         JSON.stringify(trackedView(v));
     return globalThis.structuredClone(unwrapDeep(v), options);
 };
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, structuredClone: cloneInBody, ...THEME_PRESETS });
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ResourcePath, structuredClone: cloneInBody, ...THEME_PRESETS });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
 setKeysPrograms({

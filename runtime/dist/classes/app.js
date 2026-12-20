@@ -21,6 +21,7 @@ import { addClassRule } from "../engine/rules.js";
 import { tmplOf, kids, parentOf, alive, onForget } from "../engine/store.js";
 import { read, value, write } from "../engine/values.js";
 import { callHandler, objectOf } from "../engine/objects.js";
+import { resolvePath } from "../asset-base.js";
 import { afterSettle } from "../reactive.js";
 import { allowedRef } from "../backend.js";
 import { hostValuesFor } from "../boundary.js";
@@ -55,6 +56,9 @@ export function provideHostValue(app, name, v) {
     else
         hostOf(app).values.write(name, v);
 }
+// With no host to hand it to, a relative address leaves from the app's folder, as a `link`'s
+// does (asset-base.ts), not from the page that happens to run it
+const besideProgram = (h, to) => resolvePath(to, objectOf(h));
 function openURL(h, to) {
     const nav = hostOf(h).services.navigate;
     if (nav !== undefined) {
@@ -62,7 +66,7 @@ function openURL(h, to) {
         return;
     }
     if (typeof window !== "undefined")
-        window.location.assign(to);
+        window.location.assign(besideProgram(h, to));
 }
 function openWindow(h, to) {
     const open = hostOf(h).services.openWindow;
@@ -71,7 +75,7 @@ function openWindow(h, to) {
         return;
     }
     if (typeof window !== "undefined")
-        window.open(to, "_blank", "noopener");
+        window.open(besideProgram(h, to), "_blank", "noopener");
 }
 // ── links ────────────────────────────────────────────────────────────────────────────────────
 const destinationOf = (loc) => { const at = loc.indexOf("@"); return at >= 0 ? loc.slice(0, at) : loc; };

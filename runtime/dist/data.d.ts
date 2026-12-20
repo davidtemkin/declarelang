@@ -133,8 +133,14 @@ type Transport = (url: string, init?: RequestInit) => Promise<Response>;
 /** Swap the transport (headless installs a refuser; tests install stubs).
  *  Returns the PREVIOUS transport so a scoped caller can restore it. */
 export declare function provideTransport(fn: Transport): Transport;
-export declare function setAppDataBase(root: object, base: string | null): void;
-export declare function provideBuildingDataBase(base: string | null): string | null;
+/** A source's `url` as the address to ask for: resolved as every path a program
+ *  writes is (asset-base.ts resolvePath) — relative to its app's folder, a
+ *  library path joined to the host's library. The result is handed to the one
+ *  global transport above, so a headless refuser still refuses and a test stub
+ *  still intercepts: this decides which file is named, never who may fetch it. */
+export declare function resolveDataUrl(root: object, url: string): string;
+/** (the names these had while data kept a folder of its own, apart from assets) */
+export { setAppBase as setAppDataBase, provideBuildingBase as provideBuildingDataBase } from "./asset-base.js";
 /** Why a request failed — DataSource.failure, and a Stream's. A closed set, so
  *  `onError` can tell retry from report, and a write's caller whether it was
  *  carried out: not for `unsent`, `rejected`; unknown for `offline`,
@@ -313,4 +319,3 @@ export declare function rowPlace(owner: object, cursor: Cursor): {
  *  slot's type or it reads as unresolved. Recorded as an open question —
  *  these rules are language surface. */
 export declare function coerceData(type: AttrType, v: unknown, def: unknown): unknown;
-export {};

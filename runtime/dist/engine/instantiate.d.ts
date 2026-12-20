@@ -13,7 +13,7 @@ export { forEachElement, serializeLinks, applyLinks, type SerializedLink } from 
 export type { IslandNavigation } from "../navigation.js";
 export { toCursor, provideTransport, setAppDataBase } from "../data.js";
 export type { Cursor } from "../data.js";
-export { provideAssetBase, setAppAssetBase } from "../asset-base.js";
+export { provideAssetBase, setAppAssetBase, setAppBase, provideLibraryBase } from "../asset-base.js";
 export { withHostProvides } from "../starting-host.js";
 export { provideStreams } from "../stream-seam.js";
 export type { StreamMessage, StreamFactories, StreamHandle, StreamCallbacks } from "../stream-seam.js";

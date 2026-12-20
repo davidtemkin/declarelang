@@ -149,8 +149,10 @@ async function bootAt(program, opts, location, refusals, beforeSettle) {
  *  settled to data quiescence, and serialized — its own islands followed to
  *  ISLAND_DEPTH. Returns island view → tenant HTML, for staticHtml to inline.
  *  Names starting "__" are the live-edit channels (no program on disk) and stay
- *  empty. Tenant data resolves through the HOST's resolver, as the live page
- *  routes a tenant's relative urls through the page's own transport. */
+ *  empty. A tenant's paths are its own: its relative data urls, and the programs
+ *  its own islands name, resolve in the folder of the tenant's program, as on a
+ *  live page — so each is handed to the page's resolver as the path from the
+ *  page's folder (the tenant's folder, then the path it wrote). */
 async function tenantsOf(app, opts, refusals, depth) {
     const out = new Map();
     if (opts.islands === undefined || depth >= ISLAND_DEPTH)
@@ -182,9 +184,17 @@ async function tenantsOf(app, opts, refusals, depth) {
             throw new Error(`crawl: the island program '${name}' did not compile:\n${prog.report ?? ""}`);
         }
         let unlink = () => { };
-        const tenant = await bootAt(prog.program, { ...opts, registry: undefined, provides: islandProvisions(view) }, "", refusals, (t) => { unlink = linkIslandTenant(view, t); });
+        // (the tenant's folder, from this program's: where what it names is found)
+        const dir = name.includes("/") ? name.slice(0, name.lastIndexOf("/") + 1) : "";
+        const own = (path) => dir === "" || isAbsoluteUrl(path) || path.startsWith("/") ? path : dir + path;
+        const within = {
+            ...opts,
+            ...(opts.data !== undefined ? { data: (url) => opts.data(own(url)) } : {}),
+            islands: (n) => opts.islands(own(n)),
+        };
+        const tenant = await bootAt(prog.program, { ...within, registry: undefined, provides: islandProvisions(view) }, "", refusals, (t) => { unlink = linkIslandTenant(view, t); });
         try {
-            const inner = await tenantsOf(tenant, opts, refusals, depth + 1);
+            const inner = await tenantsOf(tenant, within, refusals, depth + 1);
             out.set(view, rebaseTenant(staticHtml(tenant, inner), name));
         }
         finally {

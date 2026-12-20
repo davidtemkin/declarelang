@@ -4,47 +4,47 @@
     "code": 599,
     "comment": 528,
     "blank": 333,
-    "wireGzip": 282043,
-    "programGzip": 25782
+    "wireGzip": 282714,
+    "programGzip": 25773
   },
   "calendar": {
-    "total": 1000,
+    "total": 998,
     "code": 570,
-    "comment": 237,
+    "comment": 235,
     "blank": 193,
-    "wireGzip": 201756,
-    "programGzip": 13302
+    "wireGzip": 202084,
+    "programGzip": 13307
   },
   "tracker": {
     "total": 1543,
     "code": 1002,
     "comment": 259,
     "blank": 282,
-    "wireGzip": 220621,
-    "programGzip": 19774
+    "wireGzip": 220969,
+    "programGzip": 19762
   },
   "desktop": {
     "total": 3557,
-    "code": 2032,
-    "comment": 943,
+    "code": 2029,
+    "comment": 946,
     "blank": 582,
-    "wireGzip": 291278,
-    "programGzip": 23298
+    "wireGzip": 292008,
+    "programGzip": 23245
   },
   "todo": {
     "total": 1075,
     "code": 664,
     "comment": 235,
     "blank": 176,
-    "wireGzip": 218620,
-    "programGzip": 21773,
+    "wireGzip": 218933,
+    "programGzip": 21775,
     "codeWithParts": 849
   },
   "calendarParts": {
     "calDom": {
       "app": 12.8,
       "lib": 13,
-      "core": 54.6,
+      "core": 54.9,
       "view": 7.9,
       "backend": 18.9,
       "input": 27.4,
@@ -60,7 +60,7 @@
     "calCanvas": {
       "app": 12.8,
       "lib": 13,
-      "core": 53.9,
+      "core": 54.1,
       "view": 7.8,
       "backend": 39.6,
       "input": 30.9,
@@ -76,7 +76,7 @@
     "calMac": {
       "app": 12.8,
       "lib": 13,
-      "core": 54.6,
+      "core": 54.9,
       "view": 7.9,
       "backend": 8.8,
       "input": 27.4,
@@ -90,12 +90,12 @@
       "ker": 0
     },
     "totals": {
-      "calDom": 197,
-      "calCanvas": 221.8,
-      "calMac": 167.5
+      "calDom": 197.3,
+      "calCanvas": 222.1,
+      "calMac": 167.8
     },
-    "runtimeKB": 154.8,
-    "kernelWasmGzipKB": 13.6,
+    "runtimeKB": 155.1,
+    "kernelWasmGzipKB": 13.5,
     "kernelWasmRawKB": 33,
     "kernelLoaderKB": 2.9,
     "canvasCarriesDomBackendKB": 10.7

@@ -25,12 +25,12 @@ import { descends } from "./describe.js";
 import { objectOf, handleOf, fireHandler, provideHostIsland, provideTenant } from "./objects.js";
 import { RD } from "./host.js";
 import { realize, discard } from "./build.js";
-import { bootProgram } from "./boot.js";
-import { settle, observe, settleIfIdle } from "../reactive.js";
-import { setAppAssetBase, assetBaseFor } from "../asset-base.js";
+import { bootProgramNow } from "./boot.js";
+import { settle, observe, settleIfIdle, kernelReady } from "../reactive.js";
+import { setAppBase, provideBuildingBase, assetBaseFor } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue } from "../classes/app.js";
-import { boundOf, islandProvisions, postedUp } from "../classes/island.js";
+import { boundOf, islandProvisions, postedUp, tenantBaseOf } from "../classes/island.js";
 import { wireColorScheme, wireAccessibilitySettings, wireInputFacts } from "../page-environment.js";
 import { onDepart } from "./page-location.js";
 import { wirePointerIn } from "./pointer-in.js";
@@ -135,11 +135,8 @@ export function composeIsland(h, slot) {
         if (found === null || COMPOSED.get(h) !== m || !alive(h))
             return;
         const size = { width: Number(read(h, "width")) || 0, height: Number(read(h, "height")) || 0 };
-        const root = await bootProgram(found.program, size, (r) => {
-            provideHost(r, servicesOf(h, () => found.assetBase), islandProvisions(h));
-            if (found.assetBase !== null)
-                setAppAssetBase(objectOf(r), found.assetBase);
-        });
+        const base = found.assetBase ?? tenantBaseOf(h, name);
+        const root = await buildTenant(found.program, size, base, (r) => provideHost(r, servicesOf(h, () => base), islandProvisions(h)));
         if (COMPOSED.get(h) !== m || !alive(h)) {
             discard(root);
             return;
@@ -167,6 +164,22 @@ export function feedPointer(h, root) {
         app.pointerDown = host.pointerDown === true;
         app.pointerHovering = host.pointerHovering === true;
     }, "island:pointer");
+}
+/** A tenant built: a program written as if it ran alone, so every relative path it writes — a
+ *  picture, a face, its data — resolves in its own folder `base`, whichever program hosts it. The
+ *  folder is stated for its root, and for the build itself (a source that fetches as it is made). */
+async function buildTenant(program, size, base, prepare) {
+    await kernelReady();
+    const was = provideBuildingBase(base);
+    try {
+        return bootProgramNow(program, size, (r) => {
+            prepare(r);
+            setAppBase(objectOf(r), base);
+        });
+    }
+    finally {
+        provideBuildingBase(was);
+    }
 }
 /** Run program `name` in island `h`'s box. */
 async function mount(h, box, name) {
@@ -204,13 +217,10 @@ async function mountFound(h, box, name, found) {
     box.textContent = "";
     // the island is a viewport: a tenant that will not fit pans inside its box
     box.style.overflow = "auto";
-    const services = servicesOf(h, () => found.assetBase);
+    const base = found.assetBase ?? tenantBaseOf(h, name);
+    const services = servicesOf(h, () => base);
     try {
-        const root = await bootProgram(found.program, { width: box.clientWidth, height: box.clientHeight }, (r) => {
-            provideHost(r, services, islandProvisions(h));
-            if (found.assetBase !== null)
-                setAppAssetBase(objectOf(r), found.assetBase);
-        });
+        const root = await buildTenant(found.program, { width: box.clientWidth, height: box.clientHeight }, base, (r) => provideHost(r, services, islandProvisions(h)));
         m.root = root;
         link(h, root, m.undo, box);
         const app = objectOf(root);
@@ -405,4 +415,11 @@ function syncNamed(get, put, drop, label) {
     apply(get());
     return observe(() => { const r = get(); return Object.keys(r).sort().flatMap((k) => [k, r[k]]); }, () => apply(get()), label);
 }
+/** The folder of the program island `island` names (the tenant folder rule, classes/island.ts), for
+ *  a host that finds or fetches that program: by the island's object. */
+export function tenantBase(island, name) {
+    const h = handleOf(island);
+    return h < 0 ? null : name === undefined ? tenantBaseOf(h) : tenantBaseOf(h, name);
+}
+export { tenantBaseOf };
 //# sourceMappingURL=islands.js.map

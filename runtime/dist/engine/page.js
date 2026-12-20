@@ -20,8 +20,7 @@ import { wireFiles } from "../files.js";
 import { wireClipboard } from "../clipboard.js";
 import { provideHost, provideHostValue } from "../classes/app.js";
 import { navigationOf } from "../navigation.js";
-import { setAppAssetBase } from "../asset-base.js";
-import { setAppDataBase, provideBuildingDataBase } from "../data.js";
+import { setAppBase, provideBuildingBase } from "../asset-base.js";
 import { setPageScrollWatch, watchScrolling } from "../page-scroll.js";
 import { wirePointerIn } from "./pointer-in.js";
 import { noteFinger } from "../interaction.js";
@@ -99,7 +98,8 @@ export function mountEnginePage(program, host, backend, opts = {}) {
         }
     }
     provides = { ...provides, ...(opts.provides ?? {}) };
-    const resolveNav = (u) => new URL(u, opts.navBase ?? document.baseURI).href;
+    // (the program's folder when the host states it; the page's only for a program served at its own address)
+    const resolveNav = (u) => new URL(u, opts.navBase ?? opts.assetBase ?? document.baseURI).href;
     const services = {
         ...(opts.onNavigate !== undefined ? {
             navigate: (u) => opts.onNavigate(navigationOf(resolveNav(u), false)),
@@ -112,20 +112,18 @@ export function mountEnginePage(program, host, backend, opts = {}) {
     };
     // the size it starts in, before anything is computed (its box's, or the window's)
     const size = embedded && !chrome ? { width: host.clientWidth, height: host.clientHeight } : { width: document.documentElement.clientWidth, height: window.innerHeight };
-    const dataBase = opts.dataBase ?? opts.assetBase ?? null;
-    const wasBuilding = provideBuildingDataBase(dataBase);
+    // (the app's folder: every relative path it writes, data included, resolves there — asset-base.ts)
+    const base = opts.assetBase ?? opts.dataBase ?? null;
+    const wasBuilding = provideBuildingBase(base);
     let root;
     try {
         root = bootProgramNow(program, size, (r) => {
             provideHost(r, services, provides);
-            if (opts.assetBase != null)
-                setAppAssetBase(objectOf(r), opts.assetBase);
-            if (dataBase !== null)
-                setAppDataBase(objectOf(r), dataBase);
+            setAppBase(objectOf(r), base);
         });
     }
     finally {
-        provideBuildingDataBase(wasBuilding);
+        provideBuildingBase(wasBuilding);
     }
     const app = objectOf(root);
     wireColorScheme(app);

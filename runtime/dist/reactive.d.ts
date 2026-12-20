@@ -127,6 +127,9 @@ export declare function loadJsKernel(): Promise<void>;
  *  takes the WebAssembly path below. */
 export declare function kernelReady(caps?: KernelCaps): Promise<void>;
 export declare function kernelReadySync(caps?: KernelCaps): void;
+/** A kernel cell is reused once freed, along many paths; whatever the engine recorded of its last
+ *  owner (store.ts: which view, which attribute) goes as the cell is freed, so a cell given out again
+ *  is never taken for a view it no longer belongs to. */
 export declare function provideCellFresh(f: (cell: number) => void): void;
 export declare function kernelLoaded(): boolean;
 /** Tooling: the kernel's occupancy — cells and rules allocated (high-water,

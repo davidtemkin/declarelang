@@ -20,7 +20,7 @@ import { ruleComputing } from "../engine/rules.js";
 import { RD, shown, whenShown } from "../engine/host.js";
 import { objectOf, fireHandler } from "../engine/objects.js";
 import { settleIfIdle } from "../reactive.js";
-import { resolveAsset } from "../asset-base.js";
+import { resolvePath } from "../asset-base.js";
 import { clipHost } from "../clip-host.js";
 import { View } from "./view.js";
 const MEDIA = [];
@@ -85,7 +85,7 @@ function load(h) {
             return;
         s.sink ??= clipHost().sink();
         s.sink.setVolume(Number(value(h, "volume")), value(h, "muted") === true);
-        clipHost().decode(resolveAsset(src, objectOf(rootOf(h)))).then(({ clip, duration }) => {
+        clipHost().decode(resolvePath(src, objectOf(rootOf(h)))).then(({ clip, duration }) => {
             if (seq !== s.seq || !alive(h))
                 return;
             s.clip = clip;
@@ -170,7 +170,7 @@ function load(h) {
         report(h, "position", el.currentTime);
         after();
     } };
-    el.src = resolveAsset(src, objectOf(rootOf(h)));
+    el.src = resolvePath(src, objectOf(rootOf(h)));
 }
 /** `playing` written by the program: the element plays or pauses (an in-memory Audio: a voice). */
 function syncPlaying(h) {

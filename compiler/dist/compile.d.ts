@@ -5,6 +5,8 @@ import ts from "typescript";
 /** The value bindings one `import` declaration introduces — default, namespace,
  *  and named (as-renamed) alike. Type-only imports bind nothing at runtime. */
 export declare function importedNames(st: ts.ImportDeclaration): string[];
+import { type PathReference, type Served } from "./paths.js";
+export type { PathReference, Served } from "./paths.js";
 import { type IncludeHost } from "../../runtime/dist/include.js";
 import { type Diagnostic } from "../../runtime/dist/diagnostics.js";
 /** A compile result. `source` is the resolved program (null when there are
@@ -62,6 +64,10 @@ export interface Compiled {
      *  "", as it is in a position (a compile knows no name for it). A build's account of itself
      *  (declarec --sizes) reads it. Present exactly when `source` is. */
     sources?: readonly CompiledSource[];
+    /** What the program's `ResourcePath(…, true)` calls name (paths.ts): the file
+     *  or folder of each, so a build can carry what is outside the app's own folder. Present
+     *  exactly when `source` is. */
+    resources?: readonly PathReference[];
 }
 export interface CompiledSource {
     file: string;
@@ -104,6 +110,11 @@ export interface CompileOptions {
     /** The main file's path, when there is one: its name names the program in messages
      *  (a class that takes a library name is offered `<Program><Class>`). */
     mainId?: string;
+    /** Where the host serves folders, when a folder's address is not its place on
+     *  disk (a dev server's mounts): a `./` path in a file under one served folder,
+     *  included by an app under another, is written as the path a browser follows
+     *  between the two addresses. Unset: the path between the folders themselves. */
+    served?: readonly Served[];
 }
 /** Compile a Declare source: full diagnostics (include resolve + check + scope
  *  resolution), and a SELF-CONTAINED resolved source the zero-dependency

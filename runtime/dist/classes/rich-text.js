@@ -49,7 +49,7 @@ import { beginProse, endProse, PROSE, FALLBACK_FAMILY } from "../prose.js";
 import { docNodes } from "../rich-doc.js";
 import { collectFamilies, faceGeneration, familiesGeneration } from "../face-table.js";
 import { heldFamily } from "../font-value.js";
-import { resolveAsset, assetBaseFor } from "../asset-base.js";
+import { resolvePath, assetBaseFor } from "../asset-base.js";
 import { View, createView, createInline, tagClassesFor } from "./view.js";
 import { classOfTag, vetTagAttrs, runFace } from "../inline-tags.js";
 import { provide } from "../engine/provide.js";
@@ -304,7 +304,7 @@ function render(h) {
             codeSize: num("codeSize") || PROSE.codeSize, codeFamily: heldFamily(r.key, "codeFamily", read(h, "codeFamily")) || PROSE.mono,
             codeBackground: read(h, "codeBackground"), codeRule: read(h, "codeRule"),
             layout: (read(h, "richTextLayout") ?? EMPTY),
-            resolveSrc: (src) => resolveAsset(src, objectOf(rootOf(h))), inlineViews: { resolve: (node, style, fam) => resolveSlot(h, r, node, style, fam) },
+            resolveSrc: (src) => resolvePath(src, objectOf(rootOf(h))), inlineViews: { resolve: (node, style, fam) => resolveSlot(h, r, node, style, fam) },
         });
         r.used = new Set();
         r.seq = new Map();

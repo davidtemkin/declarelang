@@ -8,7 +8,7 @@ script {
             "calDom": {
                 "app": 12.8,
                 "lib": 13,
-                "core": 54.6,
+                "core": 54.9,
                 "view": 7.9,
                 "backend": 18.9,
                 "input": 27.4,
@@ -24,7 +24,7 @@ script {
             "calCanvas": {
                 "app": 12.8,
                 "lib": 13,
-                "core": 53.9,
+                "core": 54.1,
                 "view": 7.8,
                 "backend": 39.6,
                 "input": 30.9,
@@ -40,7 +40,7 @@ script {
             "calMac": {
                 "app": 12.8,
                 "lib": 13,
-                "core": 54.6,
+                "core": 54.9,
                 "view": 7.9,
                 "backend": 8.8,
                 "input": 27.4,
@@ -54,12 +54,12 @@ script {
                 "ker": 0
             },
             "totals": {
-                "calDom": 197,
-                "calCanvas": 221.8,
-                "calMac": 167.5
+                "calDom": 197.3,
+                "calCanvas": 222.1,
+                "calMac": 167.8
             }
         },
-        "runtimeKB": 154.8,
+        "runtimeKB": 155.1,
         "kernelKB": 16.5,
         "kernelWasmRawKB": 33,
         "kernelLoaderKB": 2.9,
