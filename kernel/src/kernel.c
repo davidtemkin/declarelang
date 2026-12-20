@@ -1178,7 +1178,13 @@ static int pull_owner(dk_kernel *k, uint32_t rule, int32_t o, int depth) {
   if (e != DK_OK) return e;
   if (!(k->rules[o].state & ST_QUEUED)) return DK_OK;
   q_unlink(k, (uint32_t)o);
-  return run_queued(k, (uint32_t)o);
+  /* (run, and not counted against the settle's limit: a pull runs a writer once — its visits — so it
+     cannot loop, and the count would add up over every request made between two settles. A handler
+     that built 150 views and read a total after each had its 101st refused as a cycle, the writer
+     left unqueued and unrun.) */
+  k->rules[o].state &= (uint8_t)~ST_QUEUED;
+  if (k->rules[o].state & ST_SUSPENDED) return DK_OK;
+  return run(k, (uint32_t)o);
 }
 static int pull(dk_kernel *k, uint32_t rule, int depth) {
   if (depth > 64) return DK_OK;
@@ -1195,13 +1201,14 @@ static int pull(dk_kernel *k, uint32_t rule, int depth) {
     if ((k->rules[rule].state & ST_DEAD) || k->rules[rule].ranat != ran) return DK_OK;
   }
   uint32_t n = k->rules[rule].dyn_head;
-  for (int again = 0; n != NONE;) {
+  while (n != NONE) {
     uint32_t gen = k->cell_gen, rl = k->rules[rule].relinks;
     int e = pull_owner(k, rule, writer_of(k, k->nodes[n].cell), depth);
     if (e != DK_OK) return e;
     /* (dead, or run meanwhile — a settle some body began ran it, and its reads are new: the walk ends) */
     if ((k->rules[rule].state & ST_DEAD) || k->rules[rule].ranat != ran) return DK_OK;
-    if (k->cell_gen != gen || k->rules[rule].relinks != rl) { if (++again > 64) return DK_OK; n = k->rules[rule].dyn_head; continue; }
+    /* (begun again only after a writer ran — each runs once a pull — so the walk ends) */
+    if (k->cell_gen != gen || k->rules[rule].relinks != rl) { n = k->rules[rule].dyn_head; continue; }
     n = k->nodes[n].next_rule;
   }
   return DK_OK;

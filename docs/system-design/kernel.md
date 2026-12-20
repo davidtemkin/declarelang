@@ -185,7 +185,9 @@ run, and one found dead afterwards is freed and not run. The same holds for each
 writers run, and the walk of a rule's reads ends when the rule has died or has run and starts again when a
 cell it read was freed under it. A run a body asks for while a pull is going on (binding a row
 inside a writer the pull ran) shares that pull's visits, and a rule running or held is never
-entered.
+entered. A writer a pull runs is not counted against the settle's limit of runs: a pull runs
+each writer once, so it cannot loop, and the count would otherwise add up over every request made
+between two settles.
 
 **A call refused for room has changed nothing.** `kernel_add_rule` finds the room for every read
 before it makes the rule, and `kernel_rewire` after it has given the old reads back; the loader

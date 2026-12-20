@@ -347,4 +347,27 @@ App [ width = 400, height = 600,
   assert.equal(app.two.rowOfItem({ id: 3 }), -1);
 });
 
+// ── a view leaving through `exists` (2026-12-19) ──
+
+await test("a view leaving through `exists` whose formula throws on the values it leaves for reports nothing, and is rebuilt on settled values", async () => {
+  // A State applies at the settle's close, on settled values: the leaving view's rules may run once
+  // more first, and an error from that run is not the rule's last (it is gone) and is not reported.
+  // Arriving, it is built after every formula has run: its first runs and its onInit read them.
+  globalThis.__seen = [];
+  const app = await boot(`
+script { function note(v: any): any { (globalThis as any).__seen.push(String(v)); return v } }
+App [ width = 200, height = 100, which: string = "a",
+    rec: any = { app.which == "" ? null : ({ title: "T-" + app.which }) },
+    upper: string = { app.rec == null ? "(NONE)" : app.rec.title.toUpperCase() },
+    View [ exists = { app.which != "" }, draft: string = "", onInit() { this.draft = note(app.upper) },
+        Text [ text = { app.rec.title } ] ] ]`);
+  assert.deepEqual(globalThis.__seen, ["T-A"]);
+  const off = quietly(() => { app.which = ""; settle(); });
+  assert.equal(off.length, 0, "nothing reported as it left: " + off.join("; "));
+  globalThis.__seen = [];
+  const on = quietly(() => { app.which = "b"; settle(); });
+  assert.equal(on.length, 0, "nothing reported as it came back: " + on.join("; "));
+  assert.deepEqual(globalThis.__seen, ["T-B"], "onInit read the settled value");
+});
+
 summarize("engine-hostile");

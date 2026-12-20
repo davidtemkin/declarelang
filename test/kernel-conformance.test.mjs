@@ -468,6 +468,28 @@ await bothAgree("a writer that re-links the rule a pull is holding: the walk fol
   r("after", log.join(" "));
 });
 
+await bothAgree("150 host-asked runs between two settles each pull the writer: none is refused as a cycle", (K, h, r) => {
+  // W writes a; before each of 150 runs of a new reader of a, W is woken again. A pull runs a writer
+  // once, so it is not counted against the settle's limit of 100 runs.
+  const s = K.addCell(0, false), a = K.addCell(0, false);
+  const W = K.addRule(a, KIND.BODY, 0, [s], 0);
+  h.bodies.set(W, () => K.table[s] * 10);
+  K.run(W); K.settle();
+  const outs = [], codes = [];
+  for (let i = 1; i <= 150; i++) {
+    K.write(s, i);
+    const t = K.addCell(0, false), X = K.addRule(t, KIND.BODY, 0, [a], 0);
+    h.bodies.set(X, () => K.table[a] + 1);
+    codes.push(K.run(X)); outs.push(K.table[t]);
+  }
+  r("codes", [...new Set(codes)].join(","));
+  r("last", outs[149]);
+  assert.deepEqual([...new Set(codes)], [0], "every run answered");
+  assert.equal(outs[149], 1501, "the 150th reader read the writer's newest value");
+  r("settle", K.settle() >= 0);
+  r("a", K.table[a]);
+});
+
 await bothAgree("heights that outgrow the queue are renumbered: order holds through a long churn", (K, h, r) => {
   // a window of 8 rules in a line; each step (2,600 of them) makes a rule on the end and disposes the one at the
   // start, so heights climb by one a step though the rules never number more than 9 — past the room

@@ -328,7 +328,10 @@ export function containRuleError(rule: number, e: unknown): void {
 }
 /** An engine rule's body answered null for a nullable number: the kernel lands the null. */
 export function landNull(): void { K!.bodyNull[0] = 1; }
-export function disposeEngineRule(id: number): void { need().dispose(id); }
+// (a rule that goes takes its error with it: an error is a rule's last run's, and a rule taken down in
+// the settle it threw in — a formula of a view leaving through `exists`, run once more on the values
+// it left for — has no last run to report)
+export function disposeEngineRule(id: number): void { if (FAILED.size > 0) FAILED.delete(id); need().dispose(id); }
 
 const HOST: KernelHost = {
   body(rule) {
@@ -709,6 +712,12 @@ function kernelReadyCompiled(caps?: KernelCaps): Promise<void> {
   return loading.then(() => undefined);
 }
 
+// (freshCells' own state, below. Declared here because the statement after this one can bind a
+// kernel while this module is still evaluating — the Mac host's kernel is native and binds at
+// once — and bindKernel reads them: declared after it, the Mac bundle threw at load.)
+let CELL_FRESH: ((cell: number) => void) | null = null;
+const FRESHENED = new WeakSet<object>();
+
 // THE KERNEL STARTS LOADING WHEN THE BUNDLE EVALUATES, not when boot first asks.
 // boot awaits kernelReady() at the top of the render stage; if the fetch and the
 // WebAssembly compile begin only then, both sit on the path to first paint.
@@ -778,9 +787,7 @@ function bindKernel(k: Kernel): void {
 /** A kernel cell is reused once freed, along many paths; whatever the engine recorded of its last
  *  owner (store.ts: which view, which attribute) goes as the cell is freed, so a cell given out again
  *  is never taken for a view it no longer belongs to. */
-let CELL_FRESH: ((cell: number) => void) | null = null;
 export function provideCellFresh(f: (cell: number) => void): void { CELL_FRESH = f; }
-const FRESHENED = new WeakSet<object>();
 function freshCells(k: Kernel): void {
   if (FRESHENED.has(k)) return;
   FRESHENED.add(k);
@@ -1362,6 +1369,7 @@ export class Constraint {
     this.dead = true;
     if (this.writesRef >= 0 && REF_WRITER.get(this.writesRef) === this) REF_WRITER.delete(this.writesRef);
     if (this.id >= 0) {
+      if (FAILED.size > 0) FAILED.delete(this.id);   // (its error goes with it: disposeEngineRule)
       // a dead rule owns nothing: its id will serve another rule
       if (this.ownsCell >= 0) K!.release(this.ownsCell, this.id);
       if (this.moreCells !== null) for (const c of this.moreCells) K!.release(c, this.id);
@@ -1561,7 +1569,8 @@ export function settle(): void {
   }
   if (contained !== null) { CONTAINED = contained; throw contained; }
 }
-/** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule off). */
+/** The rules whose last run in this settle threw: reported as it ends (a later clean run takes a rule
+ *  off, and so does the rule's own end). */
 const FAILED = new Map<number, { e: unknown; report: () => void }>();
 /** The error a settle threw last for a rule it contained (already named and reported). */
 let CONTAINED: unknown = null;
