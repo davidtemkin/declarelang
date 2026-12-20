@@ -15,9 +15,10 @@
 //   STATE[h]    a stream's connection: its handle, timers and the generation its callbacks carry
 
 import { defineClass } from "../engine/describe.js";
-import { tmplOf, onForget, type Handle } from "../engine/store.js";
+import { tmplOf, onForget, rootOf, type Handle } from "../engine/store.js";
 import { read, value, write } from "../engine/values.js";
-import { callHandlerRaw as callHandler } from "../engine/objects.js";
+import { callHandlerRaw as callHandler, objectOf } from "../engine/objects.js";
+import { resolveDataUrl } from "../data.js";
 import { afterSettle } from "../reactive.js";
 import { currentStreams, defaultEventSource, offlineNow, type StreamCallbacks, type StreamEnd, type StreamHandle, type StreamRequest } from "../stream-seam.js";
 import { requestStreamOverFetch } from "../stream-request.js";
@@ -223,7 +224,8 @@ function dialEvents(h: Handle, cb: StreamCallbacks): StreamHandle {
   let req = requestOf(h);
   // a host with fetch but no EventSource (the native host) reads a plain GET as the reply to one
   if (req === null && typeof EventSource !== "function" && defaultEventSource()) req = { method: "GET", headers: {}, body: null };
-  const url = str(h, "url");
+  // (beside the program, as a DataSource's url is: not the page's address)
+  const url = resolveDataUrl(objectOf(rootOf(h)), str(h, "url"));
   if (req === null) return f.eventSource(url, listen, cb);
   return (f.request ?? requestStreamOverFetch)(url, req, listen, cb);
 }
@@ -279,5 +281,5 @@ export const Socket = defineClass("Socket", Stream, {
       fire(h, "onError");
     }) as never,
   },
-  rules: [wire((h, cb) => currentStreams().socket(str(h, "url"), cb))],
+  rules: [wire((h, cb) => currentStreams().socket(resolveDataUrl(objectOf(rootOf(h)), str(h, "url")), cb))],
 });

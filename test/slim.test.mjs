@@ -423,7 +423,7 @@ App [ width = 200, fill = white, Deep [ html = "<p>prose</p>" ] ]`;
     const js = (b) => b.files.find((f) => f.name.startsWith("app.")).contents;
     const plain = await buildProduction(`App [ width = 200, Text [ text = "plain" ] ]`, {});
     assert.ok(!js(plain).includes(PROBE), "a program declaring no Font carries no family probe");
-    const font = await buildProduction(`App [ width = 200, f: Font [ FontFace [ src = "f.woff2" ] ], Text [ text = "x", fontFamily = { [app.f, "serif"] } ] ]`, {});
+    const font = await buildProduction(`App [ width = 200, f: Font [ FontFace [ source = "f.woff2" ] ], Text [ text = "x", fontFamily = { [app.f, "serif"] } ] ]`, {});
     assert.ok(font.ok, "build failed: " + (font.errors || []).map((e) => e.message).join("; "));
     assert.ok(js(font).includes(PROBE), "a declared Font carries the probe");
   });

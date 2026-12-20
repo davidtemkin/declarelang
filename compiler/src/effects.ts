@@ -44,6 +44,10 @@ export const LANGUAGE_METHOD_EFFECTS: ReadonlyMap<string, readonly string[]> = n
   // app-scoped onFollowLink hook runs inside it imperatively, never as a tracked
   // read). The LINK relation itself is authored (`link =`), not inferred here.
   ["followLink", []],
+  // AppIsland.islandPath(path) (island.ts) — a host path as the program in the
+  // island must write it. It depends on which program the island names (the
+  // tenant's folder is that program's), so it reads the receiver's `program`.
+  ["islandPath", ["program"]],
   // App.reveal(target) (view.ts) — the default landing, exposed: an ACTION
   // that scrolls and reads no reactive cell the caller must wire. PURE.
   ["reveal", []],

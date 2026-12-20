@@ -407,10 +407,9 @@ prices. Everything else is a pure query over those tables.
 
 class Market extends DataSource [
 
-    // beside this program on its own page; beside its home when a host (the
-    // desktop) mounts it as an island and provides that home as `base`
+    // in this app's folder, on its own page and mounted in a host (the desktop)
 
-    url = { app.hostProvided("base", "") + "marketmap-data.json" },
+    url = "marketmap-data.json",
     autoFetch = true,
     schema = [ days[]: string, stocks[]: Stock, industries[]: Industry, sectors[]: Sector ],
 

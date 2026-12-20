@@ -82,7 +82,8 @@ background — which is what a dedicated app page wants.
 
 **Several apps, one page.** Pass each boot its element and the page hosts as
 many as it likes — each in its own marked box, each with its own input and
-its own asset directory, none with any page-scoped wiring:
+its own folder (each app's paths, data included, resolve in the folder of its own program),
+none with any page-scoped wiring:
 
 ```html
 <div id="a" data-declare-embed style="width: 390px; height: 700px"></div>
@@ -91,7 +92,7 @@ its own asset directory, none with any page-scoped wiring:
 <script type="module">
   import boot from "/declare/bundles/declare-boot.js";
   const birds = await boot({ main: "/apps/birds/birds.declare", host: document.getElementById("a"),
-    provides: { base: "/apps/birds/" } });                 // read in the app with app.hostProvided("base", "")
+    provides: { dark: true } });                           // read in the app with app.hostProvided("dark", false)
   await boot({ main: "/apps/weather/weather.declare", host: document.getElementById("b") });
 </script>
 ```
@@ -178,7 +179,7 @@ export function mountPlayer(box) {
 }
 ```
 
-A relative `source` is found beside the program, as an image's is. The function is
+A relative `source` is a path in the app's folder, as an image's is. The function is
 called once, with the island's **box**: an empty element the size of the island, which
 follows the island wherever it goes — fill it, and size what you put there to it. If
 the function returns a function, that one is called when the content goes away,
@@ -283,9 +284,9 @@ App [ fill = #F4F5F7,
 
 That is a real, second application running above — its own `app`, its own
 state, its own settle loop — not a copy of this one's. [`program`](declare-docs:AppIsland.program) is the
-program's path without its `.declare`, relative to the program that names it, like
-any address in a program — so `"../calendar/calendar"` reaches a calendar app from
-an app beside it, with no copy, and `"player"` is `player.declare` beside your own.
+program's path without its `.declare`, written like any path in a program: relative to
+the app's folder — so `"../calendar/calendar"` reaches a calendar app from
+an app beside it, with no copy, and `"player"` is `player.declare` in your own folder.
 `""` detaches the island. Input stays honest at the seam, too: a
 click inside the tenant belongs to the tenant, while the host hears only *a
 press on the island* — which is how a window raises itself when you
@@ -365,18 +366,33 @@ happens where the value arrives, the way a DataSource checks arriving bytes.
 With no default, a read of a value nothing provides is an error that names
 it.
 
-**A tenant's own files come through its host, too.** A tenant's relative
-`url` resolves in its host's space, not beside the tenant's own file, so a
-host can hand it any address to read. A tenant that reads its *own* data asks
-where home is, and falls back to beside itself when it runs alone:
+**A tenant is written as if it ran alone.** Every path it writes, its data included,
+resolves in its own folder — the folder of its own program — whichever program hosts it,
+however deep, on the dev server, in a package and in the Mac app. A calendar that reads
+its events reads them the same way in a desktop window as on its own page:
 
 ```declare-fragment
-data: DataSource [ autoFetch = true, url = { app.hostProvided("base", "") + "data/events.json" } ]
+data: DataSource [ autoFetch = true, url = "data/events.json" ]     // the calendar's own data/events.json
 ```
 
-The host provides each tenant's `base` — an island's `provides`, or a page's
-`boot({ provides: { base } })` as above. A package follows the same addresses, so a
-tenant written this way reads its data there exactly as on the site
+So a host cannot hand its tenant one of the host's own paths: `"notes.md"` names one file
+in the host's folder and another in the tenant's. When the host gives its tenant a file,
+it asks the island for the path as the tenant must write it,
+[`islandPath`](declare-docs:AppIsland.method.islandPath):
+
+```declare-fragment
+viewer: AppIsland [ program = "../viewer/viewer",
+    provides = ["subject"],
+    subject: string = { this.islandPath("notes.md") }      // "../desk/notes.md": this app's file, from the viewer's folder
+    ]
+```
+
+The tenant uses what it is given like any path of its own
+(`url = { app.hostProvided("subject", "") }`). The answer is the path from the tenant's
+folder to the file; where no folder holds both — the file is on another site, or, in the
+Mac app, the tenant is a program inside the application and the file is in a person's own
+folder — it is the file's whole address. It is worked out as the program runs and is never
+written in source. A package follows the same paths
 ([Packaging for production](declare-docs:guide:packaging)).
 
 ## Tenants requiring navigation

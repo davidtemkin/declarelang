@@ -19,7 +19,8 @@ import { buildProgram, mountApp, attach, surfaceOf, settle, observe, provideTran
          Keys, Focus, deliverKeys, setInspectionTarget, linkIslandTenant, islandProvisions,
          scrollPlaces, holdScrollPlaces, dropScrollPlaces, onDepart, historyVerb, islandNavigation, provideHostServices,
          provideFilesHost, deliverFiles, feedPointer,
-         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../runtime/dist/engine/mac-runtime.js";
+         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard,
+         provideLibraryBase, tenantBase } from "../runtime/dist/engine/mac-runtime.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { MacBackend, flushOps, macFrameEnd, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
          macEditInput, macEditAdmit, macEditFocus, macEditEnter, macEditSelect, embedsPending, mountEmbed, clearEmbed, surfaceById,
@@ -371,7 +372,14 @@ export async function macBoot(url) {
     catch (e) { H.log("error", "discarding the previous program: " + ((e && e.message) || e)); }
   }
   // the window's size from the first evaluation (the host keeps innerWidth/Height current)
-  const app = buildProgram(program, { provides: launchParams(base), size: { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 } });
+  // WHERE PATHS RESOLVE (runtime asset-base.ts). The program's folder is its own file's,
+  // stated so the runtime can answer for it: where an island's program is (the tenant folder
+  // rule) and what `islandPath` hands a tenant. The class library is the one this app
+  // carries, so a library class's own files (`./` in a library file) are read from inside
+  // the application, whatever folder the program is in.
+  provideLibraryBase(platformBase() ? new URL("library/", platformBase()).href : null);
+  const app = buildProgram(program, { provides: launchParams(base), size: { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 },
+    assetBase: base.replace(/[?#].*$/, "") });
   currentApp = app;
   // what the program asks of the window: an address opened here or in a window of its own (resolved
   // against the program), the Inspector over it
@@ -960,9 +968,14 @@ function liveTick() {
 async function mountChild(surfaceId, name) {
   const box = surfaceById(surfaceId);
   if (!box) return;
-  // `program` is a path relative to the host program — the web client's rule, kept.
-  const base = globalThis.__declareBase || "";
-  const url = new URL(name.endsWith(".declare") ? name : name + ".declare", new URL(".", base)).href;
+  // `program` is a path in the folder of the app that names it: the window's program for its
+  // own islands, the tenant for an island inside a tenant — the runtime's one rule (islands.ts
+  // tenantBaseOf), which also places a library path in this app's library. (Without the
+  // island's view, the window's program's folder: what this did for every island before.)
+  const bare = name.endsWith(".declare") ? name.slice(0, -".declare".length) : name;
+  const islView = islandViewById(surfaceId);
+  const url = (islView ? tenantBase(islView, bare) : null)
+    ?? new URL(bare + ".declare", new URL(".", globalThis.__declareBase || "")).href;
   const { program } = await resolveProgram(url);
   mountCompiled(surfaceId, { program }, url);
   log("island: " + name + " mounted");
@@ -989,11 +1002,10 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   kernelReadySync();
   const linkable = islView && typeof islView.post === "function";
   const child = buildProgram(compiled.program, { provides: linkable ? islandProvisions(islView) : undefined,
-    size: { width: islView.width, height: islView.height }, assetBase: assetUrl || null,
-    // its relative DATA resolves against its own program too, from its first fetch (which
-    // can start while it is built): a calendar in a desktop window fetches its events.json,
-    // not the desktop's
-    dataBase: assetUrl || null });
+    // every relative path it writes — a picture, a face, its data — resolves in its own
+    // program's folder, from its first fetch (which can start while it is built): a calendar
+    // in a desktop window fetches its events.json, not the desktop's
+    size: { width: islView.width, height: islView.height }, assetBase: assetUrl || null });
   // THE ISLAND BOUNDARY (islands.md) — the native runner is a full peer of the
   // web hosts: what the island `provides` goes down, what the tenant
   // `exposes` comes up, and the post/onPost verbs. Built WITH what the island

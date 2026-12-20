@@ -3,6 +3,7 @@ import { applyPurpose } from "../purpose.js";
 import { applyEditableText } from "../editable-input.js";
 import { navigationOf, type IslandNavigation } from "../navigation.js";
 import { mountSource } from "../island-source.js";
+import { libraryBaseNow } from "../asset-base.js";
 // shell — the page's side of render=gpu.
 //
 // The ordinary boot resolves the program (an artifact, a cached compile, or the dev
@@ -69,6 +70,9 @@ const HERE: GpuParts = {
  *  handed over `externalValue`, so `observe` follows them) and writes go to it. */
 export async function bootGpu(cfg: { program: unknown; main: string; host?: HTMLElement | null; provides?: Record<string, unknown>;
   externalValue?: ExternalValue; island?: IslandCompile;
+  /** where the page has the class library (a library class's own files); unset: what this page's
+   *  runtime was told (a production build states it before it boots) */
+  library?: string;
   /** where the renderer's parts are: by default beside this module, as runtime/dist holds them;
    *  a production build (declarec) names its own files. With `program` null, the worker carries it. */
   parts?: GpuParts;
@@ -165,7 +169,7 @@ export async function bootGpu(cfg: { program: unknown; main: string; host?: HTML
   provides = { ...provides, ...(cfg.provides ?? {}) };
   // an embedded app's address is its own state, never the page's URL (host-client's rule)
   draw({ t: "init", canvas: off, page: p0, href: location.href, port: link.port1, embedded, engine: engineUrl, fonts: fontsUrl }, [off, link.port1]);
-  post({ t: "init", page: p0, program: cfg.program, engine: engineUrl, fonts: fontsUrl, main: new URL(cfg.main, location.href).href, href: location.href,
+  post({ t: "init", page: p0, program: cfg.program, engine: engineUrl, fonts: fontsUrl, main: new URL(cfg.main, location.href).href, library: cfg.library ?? libraryBaseNow(), href: location.href,
     address: embedded ? { fragment: "", state: null, traversed: false } : address, embedded, provides, port: link.port2 }, [link.port2]);
   // Back and Forward: the entry's pair goes to the app
   if (!embedded) addEventListener("popstate", (e) => post({ t: "pop", state: e.state, fragment: decodeURIComponent(location.hash.replace(/^#/, "")) }));

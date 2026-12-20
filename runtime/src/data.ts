@@ -40,7 +40,7 @@
 
 import { formBody } from "./files.js";
 import { noteFailure, noteRequest, now as metricNow } from "./metric-sources.js";
-import { mapUrl } from "./asset-base.js";
+import { resolvePath } from "./asset-base.js";
 import { Cell, afterSettle, isSettling, isTracking, noteOrigin, noteWrite, profileAnswered, profileRequest, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
 import { DeclareError, diag } from "./errors.js";
 import type { AttrType } from "./value.js";
@@ -932,36 +932,14 @@ export function provideTransport(fn: Transport): Transport {
   return prev;
 }
 
-/** PER-APP data bases, keyed by tree root — asset-base.ts's shape, for DATA:
- *  one page can run programs from different directories at once, and each
- *  one's relative `url` means "beside MY file" (language §9's sibling rule,
- *  now per tenant instead of last-boot-wins). A registered base REBASES the
- *  url and then delegates to the one global transport above — so a headless
- *  refuser still refuses and a test stub still intercepts; this changes
- *  which file is named, never who is allowed to fetch it. Absolute urls pass
- *  through `new URL` untouched. */
-const appDataBases = new WeakMap<object, string>();
-export function setAppDataBase(root: object, base: string | null): void {
-  if (base === null) appDataBases.delete(root);
-  else appDataBases.set(root, base);
-}
-
-/** The data base of the program being BUILT (buildProgram's `dataBase`): its root is not
- *  known until the build returns, and a source that fetches while the app is built
- *  resolves against it, as every later fetch does through the app's registered base. */
-let buildingDataBase: string | null = null;
-export function provideBuildingDataBase(base: string | null): string | null {
-  const prev = buildingDataBase;
-  buildingDataBase = base;
-  return prev;
-}
-
-/** Resolve a source's url through its app's base (identity when none). */
-function appResolve(root: object, url: string): string {
-  const base = appDataBases.get(root) ?? buildingDataBase ?? undefined;
-  if (base === undefined) return mapUrl(url);
-  try { return mapUrl(new URL(url, base).href); } catch { return mapUrl(url); }
-}
+/** A source's `url` as the address to ask for: resolved as every path a program
+ *  writes is (asset-base.ts resolvePath) — relative to its app's folder, a
+ *  library path joined to the host's library. The result is handed to the one
+ *  global transport above, so a headless refuser still refuses and a test stub
+ *  still intercepts: this decides which file is named, never who may fetch it. */
+export function resolveDataUrl(root: object, url: string): string { return resolvePath(url, root); }
+/** (the names these had while data kept a folder of its own, apart from assets) */
+export { setAppBase as setAppDataBase, provideBuildingBase as provideBuildingDataBase } from "./asset-base.js";
 
 /** A DataSource is a Dataset whose value arrives over HTTP (language §9): a
  *  reactive remote resource whose LIFECYCLE is reactive state — screens
@@ -1190,10 +1168,9 @@ export class DataSource extends Dataset {
     // constraint may re-settle it while this request is in flight, and a message
     // that re-read `this.url` after the await named an address that was never
     // requested — the failure reports a different server than it talked to.
-    // Resolved through THIS APP's data base (setAppDataBase): on a page
-    // running several programs, relative means beside MY file, not the last
-    // booted one's.
-    const url = appResolve(this.$host.root(), this.url);
+    // Resolved in THIS APP's folder (asset-base.ts): on a page running several
+    // programs, a relative url means this program's folder, not its host's.
+    const url = resolvePath(this.url, this.$host.root());
     setBound(this, "loading", true);
     setBound(this, "failed", false);
     setBound(this, "failure", "none");

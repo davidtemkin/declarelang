@@ -8,10 +8,13 @@ Image [ source = { weatherIcon(:code) }, width = 52, height = 52 ]
 ```
 
 ## source
-The image URL (`string`). Literal or a `{ }` constraint — derive it from data and the
-picture follows: `source = { weatherIcon(:code) }` swaps the bitmap whenever `:code`
-changes. A stateless helper in a `script { }` beats wrapping a class around one
-computed URL.
+The picture's file (`ResourcePath`): a path relative to the app's folder
+(`"shots/cal.webp"`), or a full address. In a source file other apps include,
+`ResourcePath("badge/star.png", true)` names a file from that file's own folder, so the file
+travels with the source that names it. Literal or a `{ }` constraint — derive it from data
+and the picture follows: `source = { "plates/" + :file }` swaps the bitmap whenever
+`:file` changes. A stateless helper in a `script { }` beats wrapping a class around one
+computed path.
 
 ## fit
 How the bitmap fills a box whose size differs from the image's natural size. The axis

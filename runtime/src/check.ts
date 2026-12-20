@@ -530,10 +530,12 @@ function checkElement(
   // faces) — a font with faces is named by its object, never by a string.
   if (schema !== null && descendsFrom(schema, "FontFace")) {
     if (parentSchema === null || !descendsFrom(parentSchema, "Font")) {
-      errors.push(new DeclareError(`a FontFace belongs inside a Font — 'brand: Font [ FontFace [ src = "brand.woff2" ] ]'`, el.pos));
+      errors.push(new DeclareError(`a FontFace belongs inside a Font — 'brand: Font [ FontFace [ source = "brand.woff2" ] ]'`, el.pos));
     }
-    for (const c of el.children) errors.push(new DeclareError(`a FontFace has no children — src, weight and italic only`, c.pos));
-    if (!el.attrs.some((a) => a.name === "src")) errors.push(new DeclareError(`a FontFace needs a src — the file (or local("…") face) it is`, el.pos));
+    for (const c of el.children) errors.push(new DeclareError(`a FontFace has no children — source, weight and italic only`, c.pos));
+    // (a face still written with the attribute's former name is told that, by the unknown-attribute
+    // report: one message for one mistake)
+    if (!el.attrs.some((a) => a.name === "source" || a.name === "src")) errors.push(new DeclareError(`a FontFace needs a source — the file (or local("…") face) it is`, el.pos));
   }
   if (schema !== null && descendsFrom(schema, "Font")) {
     let faces = 0;

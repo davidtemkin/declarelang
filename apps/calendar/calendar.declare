@@ -542,12 +542,10 @@ App [ minWidth = 360, minHeight = 420, appName = "Declare Calendar",
     selectedId: number = -1,
     openSection: number = 0,
 
-    /* The data file sits beside the app. A host that embeds the calendar
-       provides `base`, the path to the app's home, and the same relative
-       address resolves through it. `auto` fetches whenever the url changes,
-       so a base that arrives late still loads the right file. */
+    /* The data file is in the app's folder: the same path on its own page
+       and in a host that embeds the calendar. */
 
-    events: Events [ autoFetch = true, url = { app.hostProvided("base", "") + "data/events.json" } ],
+    events: Events [ autoFetch = true, url = "data/events.json" ],
 
     /* The model is derived, not built: `cal.contents` recomputes when the visible
        month or the events change, and keyed replication (`:key`, `:id`) makes each

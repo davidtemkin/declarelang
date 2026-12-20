@@ -40,13 +40,15 @@ writeFileSync(path.join(root, "docs", "model.json"), JSON.stringify({ greeting: 
 writeFileSync(path.join(srcDir, "demos", "tile.declare"), `App [ width = 120, height = 40, fill = tomato, Text [ x = 8, y = 8, text = "tile mounted" ] ]`);
 // an island that lives in a SIBLING folder with its own data, and names itself
 // as an island (a cycle the build must terminate on, shipping it once). A
-// tenant's relative data resolves in its HOST's space, so it reads its own
-// file through the home its host provides — the desktop's convention.
+// tenant is written as if it ran alone: its relative data resolves in its OWN
+// folder, in a package as on the site, so it names its file plainly. (Until
+// 2026-12-19 a tenant's data resolved in its host's folder, and this fixture
+// read `hostProvided("base") + "other.json"` with the host providing the home.)
 const otherDir = path.join(root, "apps", "other");
 mkdirSync(otherDir, { recursive: true });
 writeFileSync(path.join(otherDir, "other.json"), JSON.stringify({ word: "other's own data" }));
 writeFileSync(path.join(otherDir, "other.declare"), `ship [ islands = ["../other/other"] ]
-App [ width = 160, height = 40, d: DataSource [ url = { app.hostProvided("base", "") + "other.json" }, autoFetch = true ],
+App [ width = 160, height = 40, d: DataSource [ url = "other.json", autoFetch = true ],
     t: Text [ x = 4, y = 4, text = { app.d.loaded ? app.d.value.word : "waiting" } ] ]`);
 writeFileSync(path.join(srcDir, "demos", "late.declare"), `App [ width = 120, height = 40, fill = teal, Text [ x = 8, y = 8, text = "late compiled" ] ]`);
 writeFileSync(path.join(srcDir, "shipper.declare"), `ship [
@@ -62,8 +64,7 @@ App [ width = 400, height = 300,
     greeting: Text [ x = 10, y = 10, text = { app.model.loaded ? app.model.value.greeting : "loading" } ],
     a: AppIsland [ x = 10, y = 40, width = 140, height = 50, program = { app.which } ],
     b: AppIsland [ x = 10, y = 100, width = 140, height = 50, program = { app.late } ],
-    o: AppIsland [ x = 200, y = 40, width = 160, height = 50, program = { app.which == "demos/tile" ? "../other/other" : "" },
-        provides = ["base"], base: string = "../other/" ],
+    o: AppIsland [ x = 200, y = 40, width = 160, height = 50, program = { app.which == "demos/tile" ? "../other/other" : "" } ],
 ]`);
 
 const outDir = path.join(root, "dist");

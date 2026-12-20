@@ -19,7 +19,7 @@ import { ruleComputing } from "../engine/rules.js";
 import { RD, shown, whenShown } from "../engine/host.js";
 import { objectOf } from "../engine/objects.js";
 import { labelOf } from "../engine/facts.js";
-import { resolveAsset } from "../asset-base.js";
+import { resolvePath } from "../asset-base.js";
 import { profileAnswered, profileRequest, originWanted, noteOrigin } from "../reactive.js";
 import { View } from "./view.js";
 
@@ -51,7 +51,7 @@ function load(h: Handle): void {
   if (addr === "") { s.asked = ""; RD.setImage?.(h, null); return; }
   if (typeof document === "undefined") return;
   const img = document.createElement("img");
-  const resolved = resolveAsset(addr, objectOf(rootOf(h)));
+  const resolved = resolvePath(addr, objectOf(rootOf(h)));
   const asked = profileRequest("image", objectOf(h), resolved);
   s.asked = addr;
   img.onload = () => {

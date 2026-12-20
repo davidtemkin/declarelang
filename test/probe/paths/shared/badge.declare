@@ -1,0 +1,53 @@
+/*
+A source file more than one app could include, with files of its own beside
+it (test/paths.test.mjs). Each is named with `ResourcePath(path, true)`: a
+path from this file's folder, whichever app includes it.
+*/
+
+// in a script block's function
+
+script {
+    function badgeFile(name: string): string { return ResourcePath("badge/" + name + ".png", true) }
+    }
+
+class Badge [ width = 60, height = 60,
+    kind: string = "star",
+    here: boolean = true,
+
+    // a bare value
+
+    star: Image [ source = ResourcePath("badge/star.png", true) ],
+
+    // in { }: the path computed, and whether it is this file's an expression
+
+    byKind: Image [ source = { ResourcePath("badge/" + classroot.kind + ".png", classroot.here) } ],
+
+    // a State's override, bare
+
+    turning: Image [ source = ResourcePath("badge/star.png", true),
+        night: State [ applied = { app.night }, source = ResourcePath("badge/moon.png", true) ]
+        ],
+
+    // through the script's function, and set from a handler
+
+    scripted: Image [ source = { badgeFile("star") } ],
+    assigned: Image [ ],
+    onInit() { this.assigned.source = ResourcePath("badge/moon.png", true) },
+
+    // a string is a string, whatever it starts with
+
+    caption: Text [ y = 44, fontSize = 10, text = "./configure" ]
+    ]
+
+
+// a class's own attribute that names a file: its default is this file's, and a
+// call written where the class is used is the user's file
+
+class PathButton [ width = 30, height = 30,
+    icon: ResourcePath = ResourcePath("badge/star.png", true),
+    pic: Image [ source = { classroot.icon } ]
+    ]
+
+
+class BadgeFace extends Font [ FontFace [ source = [url(ResourcePath("badge/mono.woff2", true)), local("Menlo")] ]
+    ]

@@ -11,7 +11,7 @@ import { win, setPage, setVisible, pointer, touch, key, windowEvent, busy, busyL
 import { settle, kernelReady, observe } from "../reactive.js";
 import { provideMeasurer } from "../measure.js";
 import { provideTransport } from "../data.js";
-import { provideAssetBase } from "../asset-base.js";
+import { provideAssetBase, provideLibraryBase } from "../asset-base.js";
 import { setFontHost, fontsSettled } from "../font-loading.js";
 import { Focus, deliverKeys } from "../focus.js";
 import { Keys } from "../keys.js";
@@ -20,16 +20,16 @@ import { realize } from "../engine/build.js";
 import { useRenderer } from "../engine/host.js";
 import { objectRenderer } from "../engine/renderer.js";
 import { objectOf, handleOf, callHandler } from "../engine/objects.js";
-import { tmplOf, alive, rootOf, type Handle } from "../engine/store.js";
+import { tmplOf, alive, type Handle } from "../engine/store.js";
 import { takeVerb } from "../engine/page-location.js";
 import { engineBridge } from "../engine/bridge.js";
-import { setNavigationBase, composeIsland, provideIslandPrograms, providePageNavigation, provideIslandSettle } from "../engine/islands.js";
+import { setNavigationBase, composeIsland, provideIslandPrograms, providePageNavigation, provideIslandSettle, tenantBaseOf } from "../engine/islands.js";
 import { App, provideHost, provideHostValue } from "../classes/app.js";
 import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireInputFacts, wireSafeArea, wireWindow, type EnvApp } from "../page-environment.js";
 import { setDeclared } from "./fonts.js";
 import { seedAddress, wireAddress, type AddressSeed } from "./address.js";
 import { mediaEvent, clipEvent } from "./media.js";
-import { mapUrl, assetBaseFor } from "../asset-base.js";
+import { mapUrl } from "../asset-base.js";
 import { MacBackend, flushOps, macWheel, macScrollFacts, provideHitPath, islandViewById, macEditInput, macEditFocus, macEditEnter } from "../mac-backend.js";
 import init, { Engine } from "../../engine/engine.js";
 import { RemoteHost } from "./remote-host.js";
@@ -92,9 +92,8 @@ const navServices = {
 /** An AppIsland's program, found beside its host's (the island's own folder for a tenant's tenant),
  *  compiled by the page: islands.ts composes it into the island's surface (composeIsland). */
 provideIslandPrograms(async (name, h) => {
-  let dir = mainDirOf().href;
-  if (app !== null && objectOf(rootOf(h)) !== app) { const b = assetBaseFor(objectOf(rootOf(h)) as never); if (b) dir = new URL(".", b).href; }
-  const url = new URL(name + ".declare", dir).href;
+  // (the tenant folder rule, islands.ts: the program is a path in the folder of the app that names it)
+  const url = tenantBaseOf(h, name) ?? new URL(name + ".declare", mainDirOf().href).href;
   const got = await islandProgram(url) as { program?: unknown; report?: unknown; missing?: boolean } | null;
   if (got?.program == null) {
     if (!reported.has(url)) {
@@ -103,7 +102,7 @@ provideIslandPrograms(async (name, h) => {
     }
     return null;
   }
-  return { program: got.program as never, assetBase: url };
+  return { program: got.program as never };
 });
 // (leaving, from a tenant whose island does not decide its links: the page's, through its message;
 // and each island change sent on to the compositor)
@@ -311,6 +310,8 @@ async function boot(m: Msg): Promise<void> {
   setImageSink((handle, bmp) => toCompositor({ t: "image", handle, bitmap: bmp }));
   provideTransport((url: string, init?: RequestInit) => fetch(mapUrl(new URL(url, mainDir).href), init));
   provideAssetBase(mainDir.href);
+  // (where the page has the class library: a library class's own files — asset-base.ts)
+  provideLibraryBase(typeof m.library === "string" ? m.library : null);
   // A program's own fonts: each face's file goes to both engines, and the generation's name
   // (font.ts: declare-font-N-G) resolves to the family the file says it is. Adding is
   // registering here, so a face never added is never seen; the engines keep what they loaded.

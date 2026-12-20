@@ -1,0 +1,46 @@
+/*
+The path rules, on every host (test/paths.test.mjs). A path is relative to
+this app's folder; `ResourcePath(path, true)` names a file from the folder of
+the source file the call is written in; a program in an island resolves its own
+paths in its own folder, and is handed a file of this app's through `islandPath`.
+*/
+
+include [ "../shared/badge.declare" ]
+
+App [ width = 640, height = 420, fill = white, textColor = #172530,
+    night: boolean = false,
+
+    // this app's own files: plainly, and with `./` (the same folder here)
+
+    own: Image [ x = 10, y = 10, source = "art/own.png" ],
+    notes: DataSource [ url = "./notes.json", autoFetch = true ],
+
+    // a shared file's own files
+
+    badge: Badge [ x = 60, y = 10 ],
+    face: BadgeFace [ ],
+    set: Text [ x = 60, y = 80, text = "set in the badge's face", fontFamily = { [app.face, "monospace"] } ],
+
+    // a class's ResourcePath attribute: its default, and a value written here
+
+    byDefault: PathButton [ x = 140, y = 10 ],
+    byUser: PathButton [ x = 180, y = 10, icon = ResourcePath("art/own.png", true) ],
+
+    // a tenant in a sibling folder, handed this app's notes
+
+    isl: AppIsland [ x = 10, y = 120, width = 300, height = 120, program = "../tenant/tenant",
+        provides = ["subject"],
+        subject: string = { this.islandPath("notes.json") }
+        ],
+
+    // a tenant in the class library, as a `ResourcePath(…, true)` call written
+    // in a library file names one (there the folder the compiler supplies is
+    // `declare-library:` and the path within the library): the Viewer, handed this file to show. On the
+    // Mac the library is inside the application, so no path leads from it to
+    // this folder and the Viewer is handed this file's whole address.
+
+    lib: AppIsland [ x = 320, y = 120, width = 300, height = 280, program = "declare-library:platform-apps/viewer/viewer",
+        provides = ["subject"],
+        subject: string = { this.islandPath("paths.declare") }
+        ]
+    ]

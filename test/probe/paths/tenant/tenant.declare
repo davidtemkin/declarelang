@@ -1,0 +1,15 @@
+/*
+A program written as if it ran alone (test/paths.test.mjs): its data and its
+picture are in its own folder. A host that mounts it in an AppIsland hands it
+one file of the host's own, `subject`, written as this program must write it.
+*/
+
+App [ width = 300, height = 120, fill = #EEF3F7, exposes = ["who", "handed", "pictured"],
+    data: DataSource [ url = "here.json", autoFetch = true ],
+    who: string = { data.loaded ? "" + data.value.who : "" },
+    given: DataSource [ url = { app.hostProvided("subject", "") }, autoFetch = true ],
+    handed: string = { given.loaded ? "" + given.value.note : "" },
+    pic: Image [ x = 8, y = 8, source = ResourcePath("tenant.png", true) ],
+    pictured: boolean = { pic.loaded },
+    Text [ x = 8, y = 40, text = { app.who + " / " + app.handed } ]
+    ]

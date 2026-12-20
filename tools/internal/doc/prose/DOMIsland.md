@@ -24,7 +24,7 @@ What the island shows. A module — a `.js` or `.mjs` file, with the function to
 the island's box and its handle: an empty element the size of the island, which follows the
 island wherever it goes. If the function returns a function, that is called when the content
 goes, because `source` changed or the island closed. Or a page, shown in a frame filling the
-box. A relative source is found beside the program, as an image's is. `""` (the default)
+box. A relative source is a path in the app's folder, as an image's is. `""` (the default)
 shows nothing of the island's own.
 
 ## slot

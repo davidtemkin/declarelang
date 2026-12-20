@@ -456,7 +456,10 @@ export type AttrType =
   // `nullable` (number and boolean): a declared `number | null` — a table slot
   // whose cell carries null beside its number (attributes.ts, kernel.c)
   // `flex`: true, false, or a number — `flexes`, whose number weights the share
-  | { readonly kind: "length" | "number" | "boolean" | "string" | "color" | "shape" | "radius" | "inset" | "flex"; readonly nullable?: true }
+  // `path` (string only): the attribute names a file — the type `ResourcePath`.
+  // A string in every other respect; the mark is what the compiler reads to
+  // resolve a `./` path written in the attribute's value (compile.ts).
+  | { readonly kind: "length" | "number" | "boolean" | "string" | "color" | "shape" | "radius" | "inset" | "flex"; readonly nullable?: true; readonly path?: true }
   // A data-shape (B4, language §9's optional `schema` — the "shape" kind
   // above is the SVG clip path, unrelated): the slot holds parsed ShapeField
   // declarations, literal-only (`[ city: string, rows[]: [ … ] ]`).
@@ -535,7 +538,7 @@ export type AttrType =
   // list mixing both (font-value.ts resolves it where text measures and paints).
   // Never null — except a slot whose null means "the house default" (`codeFamily`).
   | { readonly kind: "font"; readonly nullable?: boolean }
-  // A FontFace's `src`: a URL string, `url("…")`, `local("…")`, or a list of them.
+  // A FontFace's `source`: a URL string, `url("…")`, `local("…")`, or a list of them.
   | { readonly kind: "faceSource" }
   // A FontFace's `weight`: a token, a number 1–1000, or `range(lo, hi)`.
   | { readonly kind: "faceWeight" };
@@ -551,6 +554,26 @@ export function numericEnumType(name: string, range: readonly [number, number], 
   return { kind: "enum", name, tokens, numeric: range };
 }
 
+/** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
+ *  a string, marked so the compiler resolves a `./` path in its value against
+ *  the folder of the source file the value is written in. */
+export const RESOURCE_PATH: AttrType = { kind: "string", path: true };
+/** Is a type, as written, a `ResourcePath` in one of the forms any type takes: itself, one that may
+ *  be empty (`ResourcePath?`, `ResourcePath | null`), a list (`ResourcePath[]`)? The mark goes with
+ *  the type through each: a list of paths holds paths. */
+export function writesPathType(written: string): boolean {
+  return /^\s*ResourcePath\s*\??\s*(\[\s*\]\s*)*(\?|\|\s*null)?\s*$/.test(written);
+}
+/** Does this type name a file — a `ResourcePath` (alone, one that may be empty, or a list of them),
+ *  or a FontFace's `source`? */
+export function isPathType(t: AttrType | null | undefined): boolean {
+  if (t == null) return false;
+  if (t.kind === "string") return t.path === true;
+  if (t.kind === "faceSource") return true;
+  if (t.kind === "array") return typeof t.of === "string" && writesPathType(t.of);
+  return t.kind === "object" && typeof (t as { written?: string }).written === "string" && writesPathType((t as { written: string }).written);
+}
+
 // What a user attribute declaration may name as its type (language §4:
 // "ordinary TypeScript types plus the built-in value vocabulary of §6") —
 // the TS primitives spelled as TS spells them, the value types capitalized
@@ -560,6 +583,8 @@ const DECLARED_TYPES: Readonly<Record<string, AttrType>> = {
   number: { kind: "number" },
   string: { kind: "string" },
   boolean: { kind: "boolean" },
+  // A string that names a file: `icon: ResourcePath = "./icons/save.png"`.
+  ResourcePath: RESOURCE_PATH,
   Color: { kind: "color" },
   Length: { kind: "length" },
   Radius: { kind: "radius" },

@@ -172,8 +172,8 @@ const cfg = ${JSON.stringify(cfg)};
 // a program this one embeds (an AppIsland) is fetched beside it and compiled by
 // this harness's server, as the dev server compiles one
 cfg.islandBase = ${JSON.stringify(baseHref)};
-cfg.compile = async (source, name, dir) => {
-  const r = await fetch("/__verify__/compile", { method: "POST", body: JSON.stringify({ source, name, dir: dir || cfg.islandBase }) });
+cfg.compile = async (source, name, dir, at) => {
+  const r = await fetch("/__verify__/compile", { method: "POST", body: JSON.stringify({ source, name, dir: dir || cfg.islandBase, at: at || null }) });
   return r.ok ? r.json() : null;
 };
 bootHost(cfg);
@@ -202,10 +202,13 @@ bootHost(cfg);
       req.on("data", (c) => { body += c; });
       req.on("end", async () => {
         try {
-          const { source, name, dir } = JSON.parse(body);
+          const { source, name, dir, at } = JSON.parse(body);
           const { compile } = await import(pathToFileURL(join(ROOT, "compiler/dist/compile-node.js")).href);
-          const file = fileOf(String(dir ?? baseHref).replace(/\/?$/, "/") + String(name) + ".declare");
-          const r = await compile(source, { originDir: dirname(file) });
+          // (`at`: the program's own address, where the runtime worked one out — a library path's
+          // is not its name joined to a folder)
+          const served = (u) => { try { return decodeURIComponent(new URL(String(u), "http://x").pathname); } catch { return String(u); } };
+          const file = fileOf(at ? served(at) : served(String(dir ?? baseHref).replace(/\/?$/, "/") + String(name) + ".declare"));
+          const r = await compile(source, { originDir: dirname(file), mainId: file });
           const out = r.errors.length > 0 ? { report: r.errors.map((e) => e.message).join("\n") } : { program: r.program };
           res.writeHead(200, { "content-type": "application/json" });
           res.end(JSON.stringify(out));

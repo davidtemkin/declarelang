@@ -15,7 +15,7 @@
 // is the surface's own hook into dom-backend's page-wide coalesced iOS region
 // refresh, which stays there because its pending list is shared with the plain
 // text leaves.
-import { rebaseAsset } from "./asset-base.js";
+import { resolveAgainst } from "./asset-base.js";
 import { isStructural, type RichBlock, type RichNode, type SlotBox } from "./backend.js";
 import { colorToCss, isGradient, gradientCss } from "./value.js";
 import { cssWeight } from "./measure.js";
@@ -186,7 +186,7 @@ export function setRichClamp(h: RichHost, maxLines: number): number {
  *  (App.openURL), so its anchor — what a new tab or a copied link takes — is made whole against
  *  it. `onLink` still hears the link as written. */
 let LINK_BASE: string | null = null;
-const anchorHref = (href: string): string => rebaseAsset(href, LINK_BASE);
+const anchorHref = (href: string): string => resolveAgainst(href, LINK_BASE);
 
 function renderBlock(doc: Document, b: RichBlock, onLink: (href: string) => void, para = "p"): HTMLElement {
   // A `pre` block is a real <pre>: whitespace preserved and, being code, it does

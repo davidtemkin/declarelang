@@ -17,9 +17,9 @@ program that uses it makes one, usually on its App:
 App [ serif: SiteSerif [ ], fontFamily = { [app.serif, ...Faces.serifFallback] }, … ]
 ```
 
-The files' `src` paths are written from the homepage's folder, so they resolve
-the same from any program in a sibling folder (the hosted How it works
-article included). Both fonts are under the SIL Open Font License; the
+The files are named with `ResourcePath(path, true)`, from this file's own folder,
+so they are the same files from every program that includes it (the docs, the hosted How
+it works article). Both fonts are under the SIL Open Font License; the
 license texts are beside the files.
 */
 
@@ -39,13 +39,13 @@ theme Faces [
 
 
 class SiteSerif extends Font [ wait = 900,
-    FontFace [ src = "../homepage/fonts/alegreya-400-normal.woff2", weight = regular ],
-    FontFace [ src = "../homepage/fonts/alegreya-700-normal.woff2", weight = bold ],
-    FontFace [ src = "../homepage/fonts/alegreya-400-italic.woff2", weight = regular, italic = true ],
-    FontFace [ src = "../homepage/fonts/alegreya-700-italic.woff2", weight = bold, italic = true ]
+    FontFace [ source = ResourcePath("fonts/alegreya-400-normal.woff2", true), weight = regular ],
+    FontFace [ source = ResourcePath("fonts/alegreya-700-normal.woff2", true), weight = bold ],
+    FontFace [ source = ResourcePath("fonts/alegreya-400-italic.woff2", true), weight = regular, italic = true ],
+    FontFace [ source = ResourcePath("fonts/alegreya-700-italic.woff2", true), weight = bold, italic = true ]
     ]
 
 
 class SiteMono extends Font [ wait = 900,
-    FontFace [ src = "../homepage/fonts/ibm-plex-mono-400-normal.woff2", weight = regular ]
+    FontFace [ source = ResourcePath("fonts/ibm-plex-mono-400-normal.woff2", true), weight = regular ]
     ]

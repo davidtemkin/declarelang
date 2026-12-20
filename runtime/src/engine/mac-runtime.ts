@@ -20,14 +20,16 @@ import { scrollPlaces as placesOf, holdScrollPlaces as holdPlaces, dropScrollPla
 import { onDepart as departs, takeVerb } from "./page-location.js";
 import { setEngineInspectionTarget } from "./inspect-service.js";
 import { provideHost, provideHostValue, type HostServices } from "../classes/app.js";
-import { setAppAssetBase } from "../asset-base.js";
-import { setAppDataBase, provideBuildingDataBase } from "../data.js";
+import { setAppBase, provideBuildingBase } from "../asset-base.js";
 import { fontsSettled } from "../font-loading.js";
 import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireInputFacts, wireSafeArea, wireWindow, type EnvApp } from "../page-environment.js";
 import "./all-classes.js";
 
 export { settle, observe, kernelReadySync } from "../reactive.js";
 export { provideTransport } from "../data.js";
+// (where this host has the class library, and the folder of the program an island names)
+export { provideLibraryBase } from "../asset-base.js";
+export { tenantBase } from "./islands.js";
 export { provideMeasurer } from "../measure.js";
 export { Keys } from "../keys.js";
 export { Focus, deliverKeys } from "../focus.js";
@@ -37,19 +39,20 @@ export { provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from 
 type App = Record<string, unknown>;
 const h = (app: unknown): number => handleOf(app);
 
-/** A program built, not yet shown: with what its host provides, at the host's size, its relative
- *  assets and data resolved against `assetBase` / `dataBase` (an island's tenant: its own folder). */
+/** A program built, not yet shown: with what its host provides, at the host's size, every relative
+ *  path it writes (assets and data alike) resolved in its own folder, `assetBase` (an island's
+ *  tenant: its program's; `dataBase` is the name the same folder had for data, still taken). */
 export function buildProgram(program: Program, opts: { provides?: Record<string, unknown>; size?: { width: number; height: number }; assetBase?: string | null; dataBase?: string | null } = {}): App {
-  const was = provideBuildingDataBase(opts.dataBase ?? null);
+  const base = opts.assetBase ?? opts.dataBase ?? null;
+  const was = provideBuildingBase(base);
   try {
     const size = opts.size !== undefined && opts.size.width > 0 ? opts.size : undefined;
     const root = bootProgramNow(program, size, (r) => {
       for (const [n, v] of Object.entries(opts.provides ?? {})) provideHostValue(r, n, v);
-      if (opts.assetBase != null) setAppAssetBase(objectOf(r) as never, opts.assetBase);
-      if (opts.dataBase != null) setAppDataBase(objectOf(r), opts.dataBase);
+      setAppBase(objectOf(r) as never, base);
     });
     return objectOf(root) as App;
-  } finally { provideBuildingDataBase(was); }
+  } finally { provideBuildingBase(was); }
 }
 
 /** The window's program shown on `backend` (the window's root layer is `host`), its environment —

@@ -10,9 +10,9 @@ binding: the reference (`Font`, `FontFace`) and the guide's Fonts section are th
 ```
 App [ fontFamily = { [brand, "Helvetica", "sans-serif"] },
     brand: Font [ wait = 800,
-        FontFace [ src = [local("Work Sans"), "ws-400.woff2"] ],
-        FontFace [ src = "ws-700.woff2", weight = bold ] ],
-    serif: Font [ FontFace [ src = "serif-var.woff2", weight = range(200, 900) ] ],
+        FontFace [ source = [local("Work Sans"), "ws-400.woff2"] ],
+        FontFace [ source = "ws-700.woff2", weight = bold ] ],
+    serif: Font [ FontFace [ source = "serif-var.woff2", weight = range(200, 900) ] ],
     ui:    Font [ family = "Helvetica Neue" ]            // a system font: no faces
     …
 ```
@@ -23,7 +23,7 @@ App [ fontFamily = { [brand, "Helvetica", "sans-serif"] },
 - **Web and system fonts are one object type.** A Font with faces loads them; one with no
   faces names a `family` the machine has. Symmetry is the point: a slot that holds one
   holds the other, and switching between them is an assignment.
-- **`FontFace [ src, weight, italic ]`**: `src` is a URL, `url("…")`, `local("…")`, or a list
+- **`FontFace [ source, weight, italic ]`**: `source` is a URL, `url("…")`, `local("…")`, or a list
   tried in order; `weight` is a token, a number 1–1000, or `range(lo, hi)` for a variable
   file; `italic` marks the slanted face.
 
@@ -46,7 +46,7 @@ special name resolution, no program-scope live values.
 **Why not keep it top-level for component libraries?** A component gets its face through
 the provided `fontFamily` its App sets, which needs nothing new; a component that truly
 owns a face (an icon font) holds a `Font` child. **Why not compile-time visibility?** A
-literal `src` is as visible to the build in a tree node as in a declaration, and the build
+literal `source` is as visible to the build in a tree node as in a declaration, and the build
 already runs the app headless to extract it, so it can see exactly which fonts exist at
 start.
 
@@ -57,7 +57,7 @@ with the view, and its faces are withdrawn when the view retires (the web's font
 ## Registration
 
 A web Font registers its faces under a name of its own, `declare-font-<id>-<generation>`,
-never under an author string: two fonts cannot collide, and a changed `src` loads a new
+never under an author string: two fonts cannot collide, and a changed `source` loads a new
 generation beside the faces it replaces, so text keeps the old face until the new one is
 ready. The text machinery asks the font what family it names **now** (font-value.ts) —
 its registered name, or a system font's family — and features (OpenType figures) derive

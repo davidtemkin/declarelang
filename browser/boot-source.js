@@ -64,7 +64,8 @@ async function run() {
     } else {
       const viewerSrc = await fetch(new URL("library/platform-apps/viewer/viewer.declare", ROOT), { cache: "no-cache" })
         .then((r) => { if (!r.ok) throw new Error(r.status + " fetching the code viewer"); return r.text(); });
-      const out = await (await clientP).compileProgram(viewerSrc);
+      // (compiled as its own file: its includes and `./` paths are read from its folder, not this page's)
+      const out = await (await clientP).compileProgram(viewerSrc, { mainId: new URL(VIEWER_MAIN, ROOT).href });
       if (!out.program) {
         // The compile's own rendered report — the ONE renderer's output.
         return showError(host, out.report || "the code viewer failed to compile");
@@ -83,7 +84,7 @@ async function run() {
       async (u) => { const r = await fetch(u, { cache: "no-cache" }); return r.ok ? r.text() : null; },
       (u) => u.startsWith(new URL("library/", ROOT).href));
     const relPath = new URL(target).pathname.replace(new URL(ROOT).pathname, "");
-    const viewedDir = new URL(".", target).href;    // the file's own directory — the island child's data/asset base
+    const viewedDir = new URL(".", target).href;    // the file's own folder: where the program run in the edit pane resolves its paths
     document.title = (relPath.split("/").pop() || "source") + " — source";
     await bootHost({
       program,
@@ -91,17 +92,21 @@ async function run() {
       // translates it into the viewer's INITIAL location (docs/system-design/location.md §4).
       // A real URL fragment still wins, so a shared `…#source` deep link holds.
       location: mode,
-      // The viewed program's own directory. This page's <base> is the Viewer's,
-      // so without these the island child asks library/platform-apps/viewer/ for the file's data,
-      // bitmaps and web faces — and a 404'd face aborts the child's render, which
-      // is what left the edit pane blank for every app declaring a font.
-      dataBase: viewedDir, assetBase: viewedDir,
-      seeds: { __source__: JSON.stringify(segments), __raw__: raw, __path__: relPath,
+      // The Viewer is an app like any other: its own paths resolve in its own folder,
+      // wherever this page is (`mainAssetBase`). The file it shows runs in the edit pane,
+      // an island with no file of its own, so the page states that program's folder
+      // (`assetBase`): its data, bitmaps and web faces are read from beside the viewed file.
+      mainAssetBase: new URL("library/platform-apps/viewer/", ROOT).href, assetBase: viewedDir,
+      // (`__root__`: the deploy root as the Viewer addresses it — the paths it is seeded with,
+      // and the files it follows to, are written from there)
+      seeds: { __source__: JSON.stringify(segments), __raw__: raw, __path__: relPath, __root__: ROOT.href,
         __metrics__: JSON.stringify(index.metrics), __defs__: JSON.stringify(index.defs) },
       // the live-edit mode's recompile seam — the warm-loading client above,
       // reporting failure as `{ report }` so the viewer's diagnostics pane fills
+      // (the edited text is the viewed file's: compiled as that file, so its includes and `./`
+      // paths are read from its folder)
       compile: async (s) => {
-        const o = await (await clientP).compileProgram(s);
+        const o = await (await clientP).compileProgram(s, { mainId: new URL(target).href });
         return o.program ? { program: o.program } : { report: o.report || "compile failed" };
       },
     });

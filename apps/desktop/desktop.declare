@@ -1428,8 +1428,7 @@ environment it hands the island.
 */
 
 class AppWindow extends DeskWindow [ width = 880, height = 560,
-    base: string = { :props.base ?? "" },       // provided: the hosted app's home, in this app's transport
-    subject: string = { :props.subject ?? "" },  // provided: the program a viewer window shows
+    subject: string = { :props.subject ?? "" },  // the program a viewer window shows, as a path of this app's
 
     // the window's name is the hosted app's name, reflected up from the embedded
     // child (`island.childName`): the viewer titles by the file it shows and
@@ -1472,12 +1471,14 @@ class AppWindow extends DeskWindow [ width = 880, height = 560,
         // what the window provides its tenant, each read there with
         // app.hostProvided(name, default): the desktop's appearance (a tenant's
         // Auto mode follows it; toggling re-derives the hosted app), and the
-        // app's own base and subject. A tenant that never asks ignores them.
+        // subject. A tenant that never asks ignores them. The hosted app's own
+        // files need nothing from here: its paths resolve in its own folder.
+        // The subject is a file of the desktop's, so it is handed over as the
+        // tenant must write it: islandPath gives the path from the tenant's folder.
 
-        provides = ["dark", "base", "subject"],
+        provides = ["dark", "subject"],
         dark: boolean = { app.darkMode },
-        base: string = { classroot.base },
-        subject: string = { classroot.subject }
+        subject: string = { classroot.subject == "" ? "" : this.islandPath(classroot.subject) }
         ]
     ]
 
@@ -1996,7 +1997,6 @@ class DesktopApp extends Node [
 
 class HostedApp extends DesktopApp [             // a foreign program — the same citizen
     prog: string = "",                           // the program the window's island mounts
-    base: string = "",                           // provided to it: its home, relative to this app
     subject: string = "",                        // provided to it: the program it shows (the viewer)
     place: string = "",                          // window placement policy ("clearDock")
     backForward: boolean = false,                // its windows carry ‹ › over the places it shows
@@ -2068,7 +2068,7 @@ class ViewerApp extends HostedApp [ id = "declareviewer", label = "Declare Viewe
 class DocsApp extends HostedApp [ id = "docs", label = "Documentation", title = "Declare Docs",
     blurb = "The actual apps/docs — the guide and the reference — hosted as an embedded app.",
     hue1 = #FFA94D, hue2 = #F7811E, drawn = true, backForward = true,
-    prog = "../docs/docs", base = "../docs/", src = "../docs/docs.declare",
+    prog = "../docs/docs", src = "../docs/docs.declare",
     face(d: DrawContext) {
         // an open book, flat and schematic: the page block's edge showing
         // under two white pages that meet at the spine
@@ -2104,7 +2104,7 @@ class DocsApp extends HostedApp [ id = "docs", label = "Documentation", title = 
 class CalendarApp extends HostedApp [ id = "calendar", label = "Calendar", title = "Declare Calendar",
     blurb = "The actual apps/calendar, running as an embedded child app in this window's island.",
     hue1 = #FFFFFF, hue2 = #EFEFF2, drawn = true, canOpen = false,
-    prog = "../calendar/calendar", base = "../calendar/", src = "../calendar/calendar.declare",
+    prog = "../calendar/calendar", src = "../calendar/calendar.declare",
     place = "clearDock",
     face(d: DrawContext) {
         d.fillStyle = 0xFFFFFF
@@ -2150,7 +2150,7 @@ class JotsApp extends DesktopApp [ id = "jots", label = "Jots", title = "Jots",
 class BirdsApp extends HostedApp [ id = "birds", label = "50 Birds", title = "50 Birds",
     blurb = "The actual apps/birds — Audubon's plates as a field guide — hosted as an embedded app.",
     hue1 = #66C95F, hue2 = #2C9243, drawn = true, backForward = true,
-    prog = "../birds/birds", base = "../birds/", src = "../birds/birds.declare",
+    prog = "../birds/birds", src = "../birds/birds.declare",
     face(d: DrawContext) {
         // the bird: a perched songbird facing right — one white
         // silhouette (beak, crown, back, tail, breast), with the eye and
@@ -2184,7 +2184,7 @@ class BirdsApp extends HostedApp [ id = "birds", label = "50 Birds", title = "50
 class MarketMapApp extends HostedApp [ id = "marketmap", label = "Market Map", title = "Market Map",
     blurb = "The actual apps/marketmap — the S&P 500 as a treemap through the years — hosted as an embedded app.",
     hue1 = #1C1E22, hue2 = #1C1E22, drawn = true,
-    prog = "../marketmap/marketmap", base = "../marketmap/", src = "../marketmap/marketmap.declare",
+    prog = "../marketmap/marketmap", src = "../marketmap/marketmap.declare",
     face(d: DrawContext) {
         // the map itself, edge to edge like the calendar's page: one large cap
         // and its neighbours in the day's two colours (the system green and
@@ -2213,7 +2213,7 @@ class MarketMapApp extends HostedApp [ id = "marketmap", label = "Market Map", t
 class TrackerApp extends HostedApp [ id = "tracker", label = "Tracker", title = "Tracker",
     blurb = "The actual apps/tracker — ten thousand issues to list, filter and edit — hosted as an embedded app.",
     hue1 = #8E7CF0, hue2 = #5B45C9, drawn = true,
-    prog = "../tracker/tracker", base = "../tracker/", src = "../tracker/tracker.declare",
+    prog = "../tracker/tracker", src = "../tracker/tracker.declare",
     face(d: DrawContext) {
         // the list: three rows, each a status dot and a title bar, the first
         // one's dot filled — an issue closed
@@ -2821,7 +2821,7 @@ class Launcher extends Node [
             this.openWin(app.wm.mintId(), "AppWindow", a,
                 ({ appPath: "" + a.prog, appTitle: "" + a.title, wx: wx, wy: wy,
                     width: ww, height: wh,
-                    base: "" + a.base, subject: subject != "" ? subject : "" + a.subject, location: at ?? "", backForward: a.backForward,
+                    subject: subject != "" ? subject : "" + a.subject, location: at ?? "", backForward: a.backForward,
                     bornX: o != null ? o.x - wx : -1, bornY: o != null ? o.y - wy - app.menuBarH : -1 }), v)
             })
         },

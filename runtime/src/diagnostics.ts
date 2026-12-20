@@ -497,6 +497,17 @@ export const Diag = {
     err(code4(4032), `${owner} is a radio outside a RadioGroup — a screen reader hears no "one of N", and the arrows do not move between the choices. Make the radios the direct children of a RadioGroup; or, drawn as your own, make them ChoiceItems, the direct children of a ChoiceControl`, pos),
   choiceItemAlone: (owner: string, pos: Pos): DeclareError =>
     err(code4(4036), `${owner} is a ChoiceItem outside a ChoiceControl — it has no control to read what is chosen from, or to deliver its choice to. Make the items the direct children of a ChoiceControl`, pos),
+  // WARNINGS about paths. A path is relative to the app's folder wherever it is
+  // written, so one written in a file other apps include names a different file
+  // in each of them.
+  plainPathInSharedFile: (path: string, attr: string, file: string, pos: Pos): DeclareError =>
+    err(code4(4046), `${JSON.stringify(path)} is relative to the folder of whichever app includes ${file} — a path means the app's folder wherever it is written. For a file that belongs with this source file, name it from this file's folder: ${attr} = ResourcePath("…", true); if the app's own file is meant, take the path as an attribute and let the app set it`, pos),
+  // The compiler knows the folder a ResourcePath(…, true) call names, so it can see whether the file is there.
+  pathNotFound: (written: string, where: string, folder: boolean, pos: Pos): DeclareError =>
+    err(code4(4048), `ResourcePath(${JSON.stringify(written)}${folder ? " + …" : ""}, true) names no ${folder ? "folder" : "file"} — it is relative to the folder of the source file it is written in, so this is ${where}, and nothing is there`, pos),
+  // A bare value is a literal: the call's arguments are, too.
+  pathCallNotLiteral: (pos: Pos): DeclareError =>
+    err(code4(2000), `as a bare value, ResourcePath takes a quoted path and, to name a file beside this source file, true: ResourcePath("icons/save.png", true). A computed path is a { } value: { ResourcePath("icons/" + name + ".png", true) }`, pos),
   bindingCommandMissing: (owner: string, key: string, command: string, pos: Pos): DeclareError =>
     err(code4(4037), `keyBindings on ${owner} binds ${key} to "${command}", which is no method of ${owner} — the key would do nothing. Declare ${command}() on it, or fix the name`, pos),
   bindingKeyUnmatchable: (owner: string, key: string, hint: string, pos: Pos): DeclareError =>
@@ -686,6 +697,8 @@ export const DIAGNOSTIC_CATALOG: ReadonlyArray<{ code: string; phase: DiagPhase;
   { code: code4(4042), phase: "name", summary: "a method under a delivery hook's former name (input for commit, sortInput for applySort, expandInput for applyExpanded, …) — never called (warning)" },
   { code: code4(4027), phase: "name", summary: "a control hidden from a screen reader that the keyboard still reaches (warning)" },
   { code: code4(4025), phase: "name", summary: "a constraint whose decisions are nested three deep, or one condition with four or more parts (warning)" },
+  { code: code4(4046), phase: "name", summary: "a path in a source file outside the app's folder — it means each including app's folder; ResourcePath(path, true) names a file beside the source file (warning)" },
+  { code: code4(4048), phase: "name", summary: "a ResourcePath(…, true) call that names no file (warning)" },
   { code: code4(4014), phase: "name", summary: "afterDelay() in a { } value — a value computes and never waits" },
   { code: code4(4015), phase: "name", summary: "a class, schema, theme or style takes a name TypeScript's standard library or Declare's own types declare" },
   { code: code4(5000), phase: "module", summary: "include/module error (unclassified)" },

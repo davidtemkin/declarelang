@@ -431,6 +431,9 @@ export default async function boot(cfg) {
     currentCfg = { ...cfg, backend: undefined };
     return shell.bootGpu({ program: programObj, main: mainUrl.href, host: cfg.host, provides: cfg.provides, externalValue,
       onPost: cfg.onPost, onNavigate: cfg.onNavigate,
+      // (where this distro has the class library: a library class's own files, an island's
+      // program named by a library path)
+      library: new URL("library/", ROOT).href,
       onError: (msg) => failed("boot failed — the program compiled but did not come up:\n\n" + msg, mainUrl.href),
       island: { prewarm: (u) => prewarmIsland(u, ROOT), serverCompile, compiler: () => loadCompiler().then(ensureLibrary) } });
   }

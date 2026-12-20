@@ -859,7 +859,7 @@ App [ textColor = whitesmoke, appName = "Weather",
     // beside the program (fonts/inter.woff2, weight and optical size; SIL OFL). An
     // Apple device never downloads it: a font loads only when text reaches it.
 
-    inter: Font [ FontFace [ src = "fonts/inter.woff2", weight = range(100, 900) ]
+    inter: Font [ FontFace [ source = "fonts/inter.woff2", weight = range(100, 900) ]
         ],
     fontFamily = { ["-apple-system", "BlinkMacSystemFont", app.inter, "Helvetica Neue", "Helvetica", "sans-serif"] },
 

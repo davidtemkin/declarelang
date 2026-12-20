@@ -73,11 +73,13 @@ try {
     });
 
     // (the DOM mounts an island's program on its element, and has its own proof of this)
-    if (r !== "dom") await test(`${r}: the viewer inside the desktop gets its host's data`, async () => {
-      // the canvas island mount once coupled the child's DATA base to its asset base, so the
-      // viewer tenant's `desktop.declare?segments` resolved against the viewer's folder and
-      // 404'd — "no code in the viewer" (found live 2026-08-21). Data resolves through the
-      // HOST's space; only assets are child-relative.
+    if (r !== "dom") await test(`${r}: the viewer inside the desktop is handed its subject as it must write it, and loads it`, async () => {
+      // A program in an island is written as if it ran alone: its paths, data included, resolve
+      // in ITS folder (until 2026-12-19 a tenant's data resolved in its host's, and this test
+      // held that the viewer fetched the host-relative `desktop.declare`). So the desktop cannot
+      // hand the viewer `desktop.declare`, which there names a file in the viewer's folder: it
+      // hands over `island.islandPath("desktop.declare")`, the path from the viewer's folder to
+      // the desktop's file, and the viewer fetches that as its own data.
       const d = await hosts.open(r, "apps/desktop/desktop.declare");
       try {
         await until(d, `globalThis.__declare?.find?.("app.wins") != null`, "the desktop");
@@ -85,8 +87,9 @@ try {
         await d.ask(`(() => { const a = ${APP}; const L = a.launcher ?? a; L.openSource(L.desk ?? "desktop"); return true; })()`);
         const tenant = `globalThis.__declare.find("app.wins").childViews.map((w) => w.island).filter(Boolean).find((i) => i.__childApp)?.__childApp`;
         await until(d, `(() => { const t = ${tenant}; return t != null && (t.segSrc.loaded || t.segSrc.failed); })()`, "the viewer tenant's source");
-        const st = await d.ask(`(() => { const t = ${tenant}; return { seg: t.segSrc.loaded ? "loaded" : t.segSrc.failed ? "failed" : "pending", len: String(t.segSrc.value || "").length }; })()`);
-        assert.equal(st.seg, "loaded", "segments resolved host-relative");
+        const st = await d.ask(`(() => { const t = ${tenant}; return { subject: t.hostProgram, seg: t.segSrc.loaded ? "loaded" : t.segSrc.failed ? "failed" : "pending", len: String(t.segSrc.value || "").length }; })()`);
+        assert.equal(st.subject, "../../../apps/desktop/desktop.declare", "the subject is the desktop's file, as a path from the viewer's folder");
+        assert.equal(st.seg, "loaded", "the viewer loaded it, resolved in its own folder");
         assert.ok(st.len > 100000, `the whole source arrived (got ${st.len})`);
       } finally { await d.close(); }
     });

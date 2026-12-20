@@ -60,13 +60,13 @@ and the login over everything until you sign in.
 
 App [ fill = #FFFFFF, appName = "Laszlo Dashboard",
     vera: Font [
-        FontFace [ src = "resources/fonts/verabd.ttf", weight = bold ]
+        FontFace [ source = "resources/fonts/verabd.ttf", weight = bold ]
         ],
     veraRoman: Font [
-        FontFace [ src = "resources/fonts/vera.ttf" ]
+        FontFace [ source = "resources/fonts/vera.ttf" ]
         ],
     kroe: Font [
-        FontFace [ src = "resources/fonts/kroeger-6-plain-regular.ttf" ]
+        FontFace [ source = "resources/fonts/kroeger-6-plain-regular.ttf" ]
         ],
 
     // the original's defaults: 8px Verdana, for text that names no face or size of its own

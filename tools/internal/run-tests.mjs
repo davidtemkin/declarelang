@@ -133,6 +133,7 @@ const SUITE = [
   "test/draw-redraw.test.mjs",
   "test/audio-in-memory.test.mjs",
   "test/island.test.mjs",
+  "test/paths.test.mjs",           // how a program names files: `./` and ResourcePath, a tenant's own folder, islandPath (--gpu, --mac for those hosts)
   "test/keyboard-focus.test.mjs",
   "test/keyboard-classroot.test.mjs",   // a body naming Keyboard still gets parent and classroot
   "test/fetch-family.test.mjs",

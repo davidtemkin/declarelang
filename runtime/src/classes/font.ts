@@ -2,8 +2,8 @@
 //
 //   App [ fontFamily = { [brand, "Helvetica", "sans-serif"] },
 //       brand: Font [ wait = 800,
-//           FontFace [ src = "brand-400.woff2" ],
-//           FontFace [ src = "brand-700.woff2", weight = bold ] ],
+//           FontFace [ source = "brand-400.woff2" ],
+//           FontFace [ source = "brand-700.woff2", weight = bold ] ],
 //       ui: Font [ family = "Helvetica Neue" ] ]              // a system font
 //
 // A Font owns its faces (its FontFace members); one with none is a SYSTEM font naming a family the
@@ -33,7 +33,7 @@ import { objectOf } from "../engine/objects.js";
 import { FONT_CSS, FONT_DEMAND, FONT_PENDING } from "../font-value.js";
 import { hostNow, provideFontsSettled } from "../font-loading.js";
 import { noteLoadedFaces, noteUnloadedFamily, type LoadedFace } from "../face-table.js";
-import { assetBaseFor, rebaseAsset } from "../asset-base.js";
+import { resolvePath } from "../asset-base.js";
 import { faceSourceCss, faceWeightDescriptor } from "../face-literal.js";
 import { Node } from "./node.js";
 import { settleIfIdle } from "../reactive.js";
@@ -61,7 +61,7 @@ onForget((h) => {
 
 /** Its faces (its FontFace members), as the watch reads them. */
 function signatureOf(h: Handle): string {
-  const faces = membersOf(h).filter((m) => tmplOf[m]?.cls === FontFace).map((f) => [read(f, "src"), read(f, "weight"), read(f, "italic")]);
+  const faces = membersOf(h).filter((m) => tmplOf[m]?.cls === FontFace).map((f) => [read(f, "source"), read(f, "weight"), read(f, "italic")]);
   return JSON.stringify([read(h, "family"), faces]);
 }
 
@@ -81,11 +81,11 @@ function reload(h: Handle, s: State, sig: string): void {
     return;
   }
   const fh = hostNow();
-  const base = assetBaseFor(objectOf(rootOf(h)));
-  const rebase = (url: string): string => (base === null ? url : rebaseAsset(url, base));
+  const root = objectOf(rootOf(h));
+  const rebase = (url: string): string => resolvePath(url, root);
   const gen: Generation = { name: `declare-font-${s.id}-${++s.gen}`, handles: [], timer: null, expired: false, settled: false };
   const specs = faces
-    .map((f) => ({ src: faceSourceCss(value(f, "src") as string, rebase), weight: faceWeightDescriptor(value(f, "weight") as string), style: value(f, "italic") === true ? "italic" : "normal" }))
+    .map((f) => ({ src: faceSourceCss(value(f, "source") as string, rebase), weight: faceWeightDescriptor(value(f, "weight") as string), style: value(f, "italic") === true ? "italic" : "normal" }))
     .filter((x) => x.src !== "");
   if (fh === null) {   // no face loader here (headless): the name stands for the faces
     retire(s.current);
@@ -191,7 +191,7 @@ function demand(h: Handle): void {
 
 export const FontFace = defineClass("FontFace", Node, {
   attrs: {
-    src: { def: "", kind: "value" },
+    source: { def: "", kind: "value" },
     weight: { def: "regular", kind: "value" },
     italic: { def: false, kind: "boolean" },
   },

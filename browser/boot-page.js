@@ -75,9 +75,10 @@ export async function bootPage(cfg) {
   // resolve against the page program's directory, and an island inside an embedded
   // app against THAT app's (`dir`).
   const islandBase = mainDir.href;                                // where an island's program is fetched from
-  const liveCompile = async (src, name, dir = null) => {
+  const liveCompile = async (src, name, dir = null, at = null) => {
     try {
-      const origin = name && !name.startsWith("__") ? new URL(name + ".declare", dir || islandBase) : mainUrl;
+      // (`at`: the address the runtime worked out for an island's program — islands.ts tenantBaseOf)
+      const origin = at ? new URL(at) : name && !name.startsWith("__") ? new URL(name + ".declare", dir || islandBase) : mainUrl;
       // The host's own compile when it has one (the dev server's); else the
       // external compiler. Either way a PROGRAM (compileProgram: parsed,
       // checked, deps applied), so the page instantiates it with no parser.
@@ -101,7 +102,7 @@ export async function bootPage(cfg) {
   // offer (boot-uniform, a site page); a deployed app has none, and its islands
   // compile through `compile`.
   const prewarmChild = cfg.prewarm
-    ? async (name) => { try { return await cfg.prewarm(new URL(name + ".declare", islandBase), name); } catch { return null; } }
+    ? async (name, at) => { try { return await cfg.prewarm(at ? new URL(at) : new URL(name + ".declare", islandBase), name); } catch { return null; } }
     : async () => null;
 
   const sRender = perfStage("render");

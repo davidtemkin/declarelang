@@ -212,7 +212,7 @@ function renderType(t) {
     case "inset": return "Inset";
     case "number": return "number";
     case "boolean": return "boolean";
-    case "string": return "string";
+    case "string": return t.path === true ? "ResourcePath" : "string";
     case "color": return "Color";
     case "shape": return "ClipPath";
     // an authored-style union's NAME is its quoted member list — the spelling

@@ -16,7 +16,7 @@
 // Relative import so the whole tree is subpath-portable (GitHub Pages project
 // pages live under /<repo>/): resolved against THIS module's URL, not the page's.
 import { installLiveEdit } from "./live-edit.js";
-import { mapUrl } from "../runtime/dist/asset-base.js";
+import { mapUrl, provideLibraryBase, libraryBaseNow } from "../runtime/dist/asset-base.js";
 import { observe } from "../runtime/dist/reactive.js";
 import { CanvasBackend } from "../runtime/dist/canvas-backend.js";
 
@@ -27,11 +27,12 @@ import { CanvasBackend } from "../runtime/dist/canvas-backend.js";
  *   pageWeight?: number, sourceLines?: number,
  *   seeds?: Record<string,string>,        // { <demo>: editorSeedSource, __page__: rawPageSource }
  *   islandBase?: string,                  // abs URL of the page program's folder; an island with no seed fetches <islandBase><program>.declare on demand
- *   compile?: (source: string, name: string) => Promise<{program:object}|{report:string}|null>,  // live recompile (server/in-browser); null = keep last
+ *   compile?: (source: string, name: string, dir?: string|null, at?: string|null) => Promise<{program:object}|{report:string}|null>,  // live recompile (server/in-browser); null = keep last. `dir`: the folder of the tenant an island is in (null: the page's own); `at`: an island program's own address
  *   canCompile?: boolean,        // false: no compiler on this host (a production build) — an island with no artifact is an error, not a retry
  *   location?: string,           // initial app.location when it is NOT in the URL fragment — the host's ?view= → initial-location translation (docs/system-design/location.md §4); a real fragment still wins
- *   dataBase?: string,           // abs/page-relative URL of the VIEWED program's directory: a source page's <base> points at the Viewer, so the island's relative DataSource urls (its data lives beside its file) are re-based here via the transport seam
- *   assetBase?: string,          // the same rule for the island child's BITMAPS and web FACES (asset-base.ts): a "__"-named live-edit island (the Viewer's edit pane) has no path of its own, so the host states the viewed program's directory. A named island derives its own from islandBase.
+ *   mainAssetBase?: string,      // the page program's own folder: every relative path it writes (assets and data alike) resolves there (asset-base.ts). Unset: the page's base, which a page sets to its program's.
+ *   assetBase?: string,          // the folder of a "__"-named live-edit island (the Viewer's edit pane): it has no file of its own, so the host states the viewed program's folder, and the program run there resolves its paths in it. A named island's folder is its own program's (islands.ts tenantBaseOf).
+ *   libraryBase?: string,        // where the class library is served (a library class's own files); unset: beside this module's folder
  * }}
  */
 /** The page's handle on an app it booted (`boot()` resolves to it). */
@@ -41,47 +42,62 @@ export function tenantOf(app) { return TENANTS.get(app) ?? null; }
 /** THE ENGINE (runtime/src/engine; docs/system-design/engine.md): the program on the engine,
  *  drawn by the DOM's own renderer or the canvas backend, with the engine's `__declare`. */
 export async function bootEngineHost(cfg) {
-  const [{ bootEnginePage }, { engineBridge }, { objectOf }, { provideIslandPrograms, remountIsland, onTenantMounted }, { rootOf }, { assetBaseFor }] = await Promise.all([
+  const [{ bootEnginePage }, { engineBridge }, { objectOf }, { provideIslandPrograms, remountIsland, onTenantMounted, tenantBaseOf }, { rootOf }] = await Promise.all([
     import("../runtime/dist/engine/page.js"), import("../runtime/dist/engine/bridge.js"), import("../runtime/dist/engine/objects.js"),
-    import("../runtime/dist/engine/islands.js"), import("../runtime/dist/engine/store.js"), import("../runtime/dist/asset-base.js"),
+    import("../runtime/dist/engine/islands.js"), import("../runtime/dist/engine/store.js"),
     import("../runtime/dist/engine/all-classes.js")]);
+  // where this host has the class library: beside this module's folder (`browser/` and `library/`
+  // are siblings in a distro, as `bundles/` and `library/` are), unless the page says (a package)
+  if (cfg.libraryBase) provideLibraryBase(new URL(cfg.libraryBase, document.baseURI).href);
+  else if (libraryBaseNow() === null) provideLibraryBase(new URL("../library/", import.meta.url).href);
   const backend = cfg.backend === "CanvasBackend" ? new CanvasBackend() : undefined;
   const host = cfg.host ?? document.getElementById("host") ?? document.body;
-  // (the program's own folder: its bitmaps, faces and islands' default; a host that shows another
-  // program's file — the Viewer — names that file's folder as the base its island children read)
-  const given = cfg.mainAssetBase || cfg.assetBase || null;
+  // (the folder a live-edit island's program runs in: it has no file of its own, so a host that
+  // shows another program's file — the Viewer — names that file's folder)
+  // (the page program's own folder is another thing — `own`, below: taken for this one, a program
+  // shown in the Viewer's edit pane on a static site read its data from the Viewer's folder)
+  const given = cfg.assetBase || null;
   const base = given === null ? null : new URL(given, document.baseURI).href;
+  // (the page program's own folder: where its relative paths resolve, and its islands' programs
+  // are found — stated by the page, else the page's base)
+  const own = cfg.mainAssetBase || cfg.islandBase || null;
+  const pageBase = own === null ? null : new URL(own, document.baseURI).href;
   const seeds = cfg.seeds ?? {};
   let app = null;
   // `compile` hot-swaps for the real one once a static host warm-loads it (as bootHost's)
   let compile = cfg.compile ?? null;
   provideIslandPrograms(async (name, island) => {
-    // beside the program that names it: the page's own islands, the page program's folder; an
-    // island in a tenant, that tenant's
+    // An island's program is a path in the folder of the app that names it, and its own folder is
+    // that program's: ONE rule, the runtime's (islands.ts tenantBaseOf), for where the program is
+    // fetched from here and where its paths resolve once it runs. A live-edit channel (`__raw__`)
+    // has no file: its source is seeded, and it runs in the folder the page states.
     // (islands mount as the program boots: before it is the page's, any island is the page's own)
     const owner = objectOf(rootOf(island));
-    const ownBase = app === null || owner === app ? null : assetBaseFor(owner);
-    const dir = ownBase ? new URL(".", ownBase).href : null;
-    const assetBase = name.startsWith("__") ? (base ?? null) : new URL(name + ".declare", new URL(dir ?? cfg.islandBase ?? base ?? document.baseURI, document.baseURI)).href;
+    const pages = app === null || owner === app;
+    const channel = name.startsWith("__");
+    const at = channel ? null : tenantBaseOf(island, name) ?? new URL(name + ".declare", pageBase ?? base ?? document.baseURI).href;
+    // (the folder an island inside a tenant compiles from; null: the page's own)
+    const dir = pages || at === null ? null : new URL(".", at).href;
+    const assetBase = channel ? (base ?? null) : null;
     if (dir === null && typeof cfg.prewarm === "function") {
-      const warm = await cfg.prewarm(name).catch(() => null);
+      const warm = await cfg.prewarm(name, at).catch(() => null);
       if (warm?.program) return { program: warm.program, assetBase };
     }
-    if (name.startsWith("__") && seeds[name] == null) return null;
+    if (channel && seeds[name] == null) return null;
     if (compile === null || cfg.canCompile === false) {
       console.error(`[Declare] island '${name}' names a program this build did not compile — a build compiles the programs its islands name as literals; a computed name is declared at the top of the program: ship [ islands = ["${name}"] ] — then rebuild`);
       return null;
     }
     let src = dir === null ? seeds[name] : undefined;
     if (src == null) {
-      const from = dir ?? cfg.islandBase;
-      if (!from) return null;
-      const res = await fetch(mapUrl(new URL(name + ".declare", new URL(from, document.baseURI)).href), { cache: "no-cache" }).catch(() => null);
-      if (res === null || !res.ok) { console.error(`[Declare] island '${name}': no such program (${from})`); return null; }
+      if (at === null) return null;
+      const res = await fetch(mapUrl(at), { cache: "no-cache" }).catch(() => null);
+      if (res === null || !res.ok) { console.error(`[Declare] island '${name}': no such program (${at})`); return null; }
       src = await res.text();
       if (dir === null) seeds[name] = src;
     }
-    const out = await compile(src, name, dir);
+    // (`at`: the program's own address — a library path's is not its name joined to a folder)
+    const out = await compile(src, name, dir, at);
     return out?.program ? { program: out.program, assetBase } : null;
   });
   // (islands mount as the program boots: a tenant mounted before live editing is installed waits)
@@ -90,10 +106,9 @@ export async function bootEngineHost(cfg) {
   onTenantMounted((child, box, undo) => { if (live === null) early.push([child, box, undo]); else { live.watchChild(child, box, undo); live.watchAll(); } });
   const root = await bootEnginePage(cfg.program, host, backend, {
     provides: cfg.provides, onPost: cfg.onPost, onNavigate: cfg.onNavigate, location: cfg.location,
-    // (an address the program opens is relative to the program, as its assets are — App.openURL;
-    // without a stated folder, the page's base, which a page sets to its program's)
-    navBase: cfg.mainAssetBase ? new URL(cfg.mainAssetBase, document.baseURI).href : null,
-    assetBase: cfg.mainAssetBase ? new URL(cfg.mainAssetBase, document.baseURI).href : null, dataBase: cfg.dataBase ? new URL(cfg.dataBase, document.baseURI).href : base,
+    // (the page program's folder: its assets, its data and the addresses it opens all resolve
+    // there — asset-base.ts; without a stated folder, the page's base, which a page sets to its program's)
+    navBase: pageBase, assetBase: pageBase,
   });
   app = objectOf(root);
   app.__setCompile = (fn) => { if (typeof fn === "function") compile = fn; };

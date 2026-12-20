@@ -184,6 +184,12 @@ export function createDeclareServer(config = {}) {
       throw new Error(`proxy prefix ${r.prefix} shadows a mount; give them disjoint prefixes`);
 
   const PLAT = mounts.platformPrefix;                      // e.g. "/declare/"
+  // Where each folder is served, for the compiler: a `./` path in a file under one mount,
+  // included by an app under another, is written as the path between the two ADDRESSES — the
+  // path between the folders on disk is not the one a browser follows. Left out when every
+  // mount serves one tree (the distro), where the two are the same path.
+  const SERVED = mounts.list.some((m) => m.dir !== mounts.root.dir && !m.dir.startsWith(mounts.root.dir + path.sep))
+    ? { served: mounts.list.map((m) => ({ dir: m.dir, prefix: m.prefix })) } : {};
   const platURL = (rel) => PLAT + rel;                     // platform asset → its URL
   // The RUN page boots the platform from the ROOT prefix when the platform IS the
   // root (distro mode: "/" and "/declare/" are the same directory). boot-uniform
@@ -309,7 +315,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
 
   async function sourcePage(relPath, segments, rawSource, metrics, defs, backendClass, mode = "", flags = "") {
     // the PROGRAM form — the page instantiates it with no parser of its own
-    const r = await toolchain.compileProgram(readFileSync(path.join(VIEWER_DIR, "viewer.declare"), "utf8"), { originDir: VIEWER_DIR });
+    const r = await toolchain.compileProgram(readFileSync(path.join(VIEWER_DIR, "viewer.declare"), "utf8"), { originDir: VIEWER_DIR, mainId: path.join(VIEWER_DIR, "viewer.declare") });
     if (r.program === null) {
       return `<!doctype html><meta charset="utf-8"><title>viewer — compile errors</title>
 <pre style="color:#c33;font:13px/1.5 ui-monospace,monospace;padding:20px;white-space:pre-wrap">${esc(r.report)}</pre>`;
@@ -317,15 +323,14 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
     const title = relPath.split("/").pop();
     const cfg = {
       backend: backendClass, program: r.program, location: mode,
-      // the viewed program's own directory — the island's relative data urls
-      // (e.g. the Tracker's issues.json) resolve here, not at the Viewer's <base>
-      dataBase: "/" + relPath.replace(/^\/+/, "").replace(/[^/]*$/, ""),
-      // …and the same directory for the island's relative BITMAPS and web faces
-      // (`Face [ src = "resources/fonts/vera.ttf" ]`), which the Viewer's <base>
-      // would otherwise 404 against library/platform-apps/viewer/ — a missing face used to abort
-      // the child's render outright and leave the edit pane blank
+      // The file it shows runs in the edit pane, an island with no file of its own, so this
+      // page states that program's folder: its data (the Tracker's issues.json), bitmaps and
+      // web faces are read from beside the viewed file. The Viewer's own paths resolve in
+      // its own folder, this page's <base>.
       assetBase: "/" + relPath.replace(/^\/+/, "").replace(/[^/]*$/, ""),
-      seeds: { __source__: JSON.stringify(segments), __raw__: rawSource, __path__: relPath,
+      // (`__root__`: the server's root as the Viewer addresses it — the path it is seeded
+      // with, and the files it follows to, are written from there)
+      seeds: { __source__: JSON.stringify(segments), __raw__: rawSource, __path__: relPath, __root__: "/",
         __metrics__: JSON.stringify(metrics), __defs__: JSON.stringify(defs), __flags__: flags,
         // the class library's tag → file manifest, with the URL the files are
         // served at, so the viewer can link a bare `Button [` to button.declare
@@ -690,7 +695,7 @@ bootHost(cfg);
         if (out === null) {
           try {
             // the PROGRAM form: the page instantiates it with no parser of its own
-            const r = await toolchain.compileProgram(body, { ...(originDir ? { originDir } : {}), ...(mainAbs ? { mainId: mainAbs } : {}) });
+            const r = await toolchain.compileProgram(body, { ...(originDir ? { originDir } : {}), ...(mainAbs ? { mainId: mainAbs } : {}), ...SERVED });
             // The BUILD STAMP: when this program was compiled, from which main
             // file, reading which other files, by which server. It rides with the
             // compile (a cache hit keeps its original stamp — that IS when the

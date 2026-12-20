@@ -232,11 +232,12 @@ App [ fill = { provided("theme").background },
 
     appName = { app.baseName() },
 
-    // Embedded self-loading: a host (the desktop) passes `env.program` — a
-    // program path valid in the host's transport base — and this app fetches
-    // its own reader artifacts from that program URL's ?segments and ?file
-    // requests: the same bytes the serve wrapper seeds via demoSources,
-    // pulled by the app itself, on either hosting mode. A seeded
+    // Embedded self-loading: a host (the desktop) provides `subject`, the
+    // program to show, written as this app must write it — a path from this
+    // app's own folder (the host's `islandPath`), or a whole address — and
+    // this app fetches its own reader artifacts from that program's ?segments
+    // and ?file requests: the same bytes the serve wrapper seeds via
+    // demoSources, pulled by the app itself, on either hosting mode. A seeded
     // demoSources still wins wherever both exist.
     //
     // Following an include is the same self-loading, aimed elsewhere: the
@@ -263,20 +264,23 @@ App [ fill = { provided("theme").background },
 
     // the url the two sources fetch: the followed file when the location names
     // one, else the host's program when embedded, nothing when the seeds serve.
-    // With a host's program, a followed file is spelled the way the program
-    // is — relative to the same base, or a whole URL — so it is fetched as
-    // written. Standalone, it is named by its path from the deploy root, and
-    // the sources resolve against the opened program's own directory, so the
-    // path climbs from there to the root: the same request on a host serving
-    // at its origin and on one serving under a subpath (a project's GitHub
-    // Pages).
+    // Every path here is this app's own, so it resolves in this app's folder,
+    // whoever hosts it. With a host's program, a followed file is spelled the
+    // way the program is — a path from this folder, or a whole address — so it
+    // is fetched as written. Standalone, a file is named by its path from the
+    // deploy root, which the page says how to reach from here (`root`).
 
     srcUrl(q: string) -> string {
         if (app.fileRel == "") return app.hostProgram == "" ? "" : app.hostProgram + q
         if (app.hostProgram != "") return app.fileRel + q
-        const depth = app.seededPath().replace(/^\/+/, "").split("/").length - 1
-        return "../".repeat(depth) + app.fileRel + q
+        return app.root() + app.fileRel + q
         },
+
+    // the deploy root, as this app addresses it: the page seeds it (a server
+    // that mounts the platform under a prefix serves programs elsewhere); in a
+    // distro this folder is three below it
+
+    root() -> string { return (app.demoSources && app.demoSources["__root__"]) || "../../../" },
 
     // the program a host names as the subject (the desktop's viewer window); "" standalone
 
@@ -370,7 +374,7 @@ App [ fill = { provided("theme").background },
         if (app.fileRel != "") return app.srcUrl(q)
         if (app.hostProgram != "") return app.hostProgram + q
         // standalone, the file is named by the seeds, which land after boot
-        return app.demoSources && app.demoSources["__path__"] ? app.baseName() + q : ""
+        return app.demoSources && app.demoSources["__path__"] ? app.root() + app.seededPath().replace(/^\/+/, "") + q : ""
         },
     sizeView: Dataset [ schema = [ parts[]: SizeLine, program[]: SizeLine, library[]: SizeLine,
             core[]: SizeLine, included[]: SizeLine, excluded[]: SizeLine, tools[]: SizeLine,
@@ -664,7 +668,10 @@ App [ fill = { provided("theme").background },
         contents = { { phrases: !app.hasMetrics ? [] : [({ text: "This file:", bold: true }), ...app.counts(app.metrics(), app.hasWhole ? " ·" : ""),
             ...(!app.hasWhole ? [] : [({ text: "Whole app", bold: true }), ({ text: "(" + app.metrics().app.files + " files):", bold: false }),
                 ...app.counts(app.metrics().app, "")])] } } ],
-    dirName() { const p = app.filePath(); const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1) },
+
+    // (shown without the climb out of this app's folder that a host's path begins with)
+
+    dirName() { const p = app.filePath().replace(/^(\.\.\/)+/, ""); const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i + 1) },
     baseName() { const p = app.filePath(); const i = p.lastIndexOf("/"); return i < 0 ? p : p.slice(i + 1) },
 
     // the editor foreground (plain text / punctuation) behind the accent spans

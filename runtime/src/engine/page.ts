@@ -24,8 +24,7 @@ import { wireClipboard } from "../clipboard.js";
 import type { Handle } from "./store.js";
 import { provideHost, provideHostValue, type HostServices } from "../classes/app.js";
 import { navigationOf } from "../navigation.js";
-import { setAppAssetBase } from "../asset-base.js";
-import { setAppDataBase, provideBuildingDataBase } from "../data.js";
+import { setAppBase, provideBuildingBase } from "../asset-base.js";
 import { setPageScrollWatch, watchScrolling } from "../page-scroll.js";
 import { wirePointerIn } from "./pointer-in.js";
 import { noteFinger } from "../interaction.js";
@@ -108,7 +107,8 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   const attr = host.getAttribute?.("data-declare-provide");
   if (attr) { try { provides = JSON.parse(attr) as Record<string, unknown>; } catch { console.error(`[Declare] data-declare-provide is not valid JSON — nothing provided: ${attr.slice(0, 80)}`); } }
   provides = { ...provides, ...(opts.provides ?? {}) };
-  const resolveNav = (u: string): string => new URL(u, opts.navBase ?? document.baseURI).href;
+  // (the program's folder when the host states it; the page's only for a program served at its own address)
+  const resolveNav = (u: string): string => new URL(u, opts.navBase ?? opts.assetBase ?? document.baseURI).href;
   const services: HostServices = {
     ...(opts.onNavigate !== undefined ? {
       navigate: (u: string) => opts.onNavigate!(navigationOf(resolveNav(u), false)),
@@ -121,16 +121,16 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   };
   // the size it starts in, before anything is computed (its box's, or the window's)
   const size = embedded && !chrome ? { width: host.clientWidth, height: host.clientHeight } : { width: document.documentElement.clientWidth, height: window.innerHeight };
-  const dataBase = opts.dataBase ?? opts.assetBase ?? null;
-  const wasBuilding = provideBuildingDataBase(dataBase);
+  // (the app's folder: every relative path it writes, data included, resolves there — asset-base.ts)
+  const base = opts.assetBase ?? opts.dataBase ?? null;
+  const wasBuilding = provideBuildingBase(base);
   let root: Handle;
   try {
     root = bootProgramNow(program, size, (r) => {
       provideHost(r, services, provides);
-      if (opts.assetBase != null) setAppAssetBase(objectOf(r), opts.assetBase);
-      if (dataBase !== null) setAppDataBase(objectOf(r), dataBase);
+      setAppBase(objectOf(r), base);
     });
-  } finally { provideBuildingDataBase(wasBuilding); }
+  } finally { provideBuildingBase(wasBuilding); }
   const app = objectOf(root) as unknown as EnvApp;
   wireColorScheme(app);
   wireAccessibilitySettings(app);

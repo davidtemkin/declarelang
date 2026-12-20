@@ -50,6 +50,9 @@ compiler, no source library, no server — and nothing beyond it is ever asked f
   <!--stat:calendar.wireKB-->197<!--/stat--> KB gzipped, the figure the homepage reports;
 - **your program's folder, swept in** — its data, images, fonts, anything beside the
   `.declare` file — minus its sources and its `tests/` folder of verify fixtures;
+- **the files its `ResourcePath(…, true)` calls name outside that folder** — a shared component's pictures, a
+  library class's own files — collected by the build from the paths themselves, with
+  nothing written for them ([Where a file is](declare-docs:guide:media@where-a-file-is));
 - **`BUILD.json`**, what the package was built from, so a committed build can say whether
   it is current.
 
@@ -65,7 +68,9 @@ modifier given to `declarec` (`--render=dom`), or on the request (`?render=dom`)
 ## What your program says it needs: `ship`
 
 A build reads your source for everything a literal names: the classes the tree uses,
-the data a `url` names beside the program, the programs an island's [`program`](declare-docs:AppIsland.program) names.
+the files in the program's folder, the file or folder every `ResourcePath(…, true)` call names, the programs
+an island's [`program`](declare-docs:AppIsland.program) names. Every path resolves in a
+package exactly as it does on the dev server.
 What no literal says, your program states in one top-level block. The desktop's reads:
 
 ```declare-fragment
@@ -103,9 +108,10 @@ would carry if it were packaged alone: its compiled program, its folder's data a
 assets, its own `ship` block. That holds however deep the nesting goes, and each program
 ships once, however many hosts name it — a program that embeds itself included.
 
-A tenant that reads its own files through its host's `base`
-([Embedding](declare-docs:guide:embedding@the-boundary-provides-exposes-and-post)) finds them in
-the package at the same addresses as on the site.
+A tenant's paths, data included, resolve in its own program's folder
+([Embedding](declare-docs:guide:embedding@the-boundary-provides-exposes-and-post)), in the
+package as on the site: the files it reads are there at the same paths. An island inside a
+tenant is named from that tenant's folder, at any depth.
 
 A package carries no compiler unless its program says so. An island that names a
 program the build never compiled is a reported error at the moment it mounts, naming the

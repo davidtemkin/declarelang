@@ -58,9 +58,13 @@ export default async function boot(artifact) {
   const clientReady = loadCompiler().then((c) => { c.setDefaultLibrary(lib); return c; });
 
   // The live-edit compile, in host-client's shape: `{ program }` or `{ report }`.
-  const liveCompile = (client) => async (src) => {
+  // A named island compiles as its own file (its folder is where its includes and `./` paths
+  // are read from); a live-edit channel and the page compile as the page's program.
+  const mainUrl = artifact.mainId ? new URL(artifact.mainId, ROOT) : new URL(location.href);
+  const liveCompile = (client) => async (src, name, dir = null, at = null) => {
     try {
-      const r = await client.compileProgram(src);
+      const origin = at ? new URL(at) : name && !name.startsWith("__") ? new URL(name + ".declare", dir || new URL(".", mainUrl)) : mainUrl;
+      const r = await client.compileProgram(src, { mainId: origin.href });
       return r.program ? { program: r.program } : { report: r.report };
     } catch { return null; }
   };

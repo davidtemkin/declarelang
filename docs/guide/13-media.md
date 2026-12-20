@@ -49,8 +49,61 @@ App [ width = 340, height = 170, fill = white, textColor = #51606C, fontSize = 1
   and reads `failed` first.
 
 `source` is an attribute like any other, so an image driven by data is a constraint:
-`source = { iconFor(:code) }`. A small script function computing the URL beats a class
+`source = { iconFor(:code) }`. A small script function computing the path beats a class
 wrapped around one image.
+
+## Where a file is
+
+A path is relative to the app's folder: the folder of the file that declares the `App`.
+`source = "shots/cal.webp"` and `DataSource [ url = "data/events.json" ]` name files in the
+same place, in every source file of the app, on the dev server, in a package and in the Mac
+app. `../` reaches outside the folder, as the examples on this page do for the pictures the
+documentation shares, and a full address is used as written.
+
+A path is a string, and no string means anything because of how it starts: `"./x.png"` is
+`x.png` in the app's folder, as it is in any relative address.
+
+A component that more than one app includes keeps its pictures beside its own source file,
+and names them with a call, [`ResourcePath(path, true)`](declare-docs:type:ResourcePath):
+the path is relative to the folder of the source file the call is written in.
+
+```declare-fragment
+class Badge [
+    kind: string = "star",
+    star: Image [ source = ResourcePath("badge/star.png", true) ],
+    Image [ source = { ResourcePath("badge/" + classroot.kind + ".png", true) } ]
+    ]
+```
+
+That is `shared/badge.declare`, with `star.png` and `moon.png` in `shared/badge/` beside it.
+Whichever app includes `badge.declare` gets the same two files, and a build of that app
+carries them. The call works wherever it is written: as a bare value, in `{ }`, in a face's
+`source` list and inside `url(…)`, in a State's override, in a method or a handler, in a
+`script { }` block's function. Script loaded from a file (`script [ "charts.js" ]`) is
+usually another project's code, used as it is, so it is handed the path by the Declare code
+that uses it: `{ charts.load(ResourcePath("data/shapes.json", true)) }` in the class beside it. What it returns is an ordinary path, a string like any other,
+so records hold names (`{ "file": "robin.jpg" }`) and the view names the folder
+(`source = { ResourcePath("plates/" + :file, true) }`). The second argument may be any
+boolean; `false`, or leaving it out, gives the path itself, and a full address is returned as
+written.
+
+An attribute that names a file has the type `ResourcePath`: `source`, a `DataSource`'s
+`url`, an island's `program`, `link`, a face's `source`. A class declares one of its own the
+same way, and a call written where the class is used is in the user's file, so it names the
+user's folder:
+
+```declare-fragment
+class ToolButton [ icon: ResourcePath = ResourcePath("icons/save.png", true),     // beside this class's file
+    Image [ source = { classroot.icon } ]
+    ]
+
+ToolButton [ icon = "art/print.png" ]       // where it is used: the app's own art/print.png
+```
+
+An app's own code never needs the call: its files are in its folder, and a plain path names
+them. The compiler warns when a file outside the app's folder gives a path attribute a plain
+path, since that path names a different file in each app that includes it, and when a
+`ResourcePath(…, true)` call names a file that is not there.
 
 ## Video and audio
 

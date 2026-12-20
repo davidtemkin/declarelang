@@ -22,6 +22,7 @@ import { addClassRule } from "../engine/rules.js";
 import { tmplOf, kids, parentOf, alive, onForget, type Handle } from "../engine/store.js";
 import { read, value, write } from "../engine/values.js";
 import { callHandler, objectOf } from "../engine/objects.js";
+import { resolvePath } from "../asset-base.js";
 import { afterSettle } from "../reactive.js";
 import { allowedRef } from "../backend.js";
 import { hostValuesFor, type BoundaryValues } from "../boundary.js";
@@ -64,15 +65,18 @@ export function provideHostValue(app: Handle, name: string, v: unknown): void {
   if (v === undefined) hostOf(app).values.clear(name); else hostOf(app).values.write(name, v);
 }
 
+// With no host to hand it to, a relative address leaves from the app's folder, as a `link`'s
+// does (asset-base.ts), not from the page that happens to run it
+const besideProgram = (h: Handle, to: string): string => resolvePath(to, objectOf(h));
 function openURL(h: Handle, to: string): void {
   const nav = hostOf(h).services.navigate;
   if (nav !== undefined) { nav(to); return; }
-  if (typeof window !== "undefined") window.location.assign(to);
+  if (typeof window !== "undefined") window.location.assign(besideProgram(h, to));
 }
 function openWindow(h: Handle, to: string): void {
   const open = hostOf(h).services.openWindow;
   if (open !== undefined) { open(to); return; }
-  if (typeof window !== "undefined") window.open(to, "_blank", "noopener");
+  if (typeof window !== "undefined") window.open(besideProgram(h, to), "_blank", "noopener");
 }
 
 // ── links ────────────────────────────────────────────────────────────────────────────────────

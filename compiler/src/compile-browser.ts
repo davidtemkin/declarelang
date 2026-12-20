@@ -103,6 +103,7 @@ export function memoryHost(opts: BrowserFiles = {}): AutoIncludeHost {
     resolve: (fromDir, path) => searchIncludePath(fromDir, path, roots, resolveAt),
     autoincludes: () => manifest,
     resolveLibrary: (path) => resolveAt(srcDir, path),
+    libraryRoot: srcDir,
   };
 }
 
@@ -228,6 +229,7 @@ export function fetchHost(opts: BrowserFiles & { origins: FetchOrigins }): AutoI
     resolve: (fromDir, path) => searchIncludePath(fromDir, path, roots, resolveAt),
     autoincludes: () => manifest,
     resolveLibrary: (path) => resolveAt(srcDir, path),
+    libraryRoot: srcDir,
   };
 }
 
@@ -357,6 +359,7 @@ export async function compileTracked(source: string, opts: BrowserTrackedOptions
     resolve: (fromDir, path) => recordAsync(inner.resolve(fromDir, path)),
     autoincludes: () => inner.autoincludes(),
     resolveLibrary: (path) => recordAsync(inner.resolveLibrary(path)),
+    ...(inner.libraryRoot !== undefined ? { libraryRoot: inner.libraryRoot } : {}),
   };
   const { files: _f, manifest: _m, libraryRoot: _r, origins: _o, fetchImpl: _fi, mainId, mainValidator, validators: _v, props, trackLibrary: _t, ...compileOpts } = opts;
   const result = await compileCore(source, {

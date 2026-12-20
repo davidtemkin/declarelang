@@ -15,7 +15,7 @@ App [ width = 380, height = 240, textStyles = { { Warm } },
     theme = { app.systemDark ? BrandDark : Brand },          // app.systemDark follows the OS
     fill = { provided("theme").surface },
     fontFamily = { ["-apple-system", "Helvetica Neue", app.inter, "sans-serif"] },
-    inter: Font [ FontFace [ src = "fonts/inter.woff2", weight = range(100, 900) ] ],
+    inter: Font [ FontFace [ source = "fonts/inter.woff2", weight = range(100, 900) ] ],
     col: View [ x = 20, y = 20, width = 340,
         layout: SimpleLayout [ axis = y, spacing = 10 ],
         Heading [ text = "Tokens, not hex" ],

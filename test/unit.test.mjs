@@ -5517,7 +5517,7 @@ await test("font: a Font in a family slot names its family — a system font's, 
   const { familyCss } = await import("../runtime/dist/font-value.js");
   const r = await compile(`App [ fontFamily = { [this.body, "sans-serif"] },
     body: Font [ family = "Helvetica, Arial" ],
-    title: Font [ FontFace [ src = "https://example.com/arimo-700.woff2", weight = bold ] ],
+    title: Font [ FontFace [ source = "https://example.com/arimo-700.woff2", weight = bold ] ],
     t: Text [ text = "hi", fontFamily = { this.parent.title } ],
     under: View [ ff: object = { provided("fontFamily") } ] ]`, {});
   assert.deepEqual(r.errors, []);
@@ -5537,12 +5537,12 @@ await test("font: a Font in a family slot names its family — a system font's, 
 await test("font: a FontFace's literals — a url()/local() list, weight numbers and range(lo, hi) — become the CSS a face registers with", async () => {
   const { faceSourceCss, faceWeightDescriptor } = await import("../runtime/dist/face-literal.js");
   const app = buildProgram(await compiled(`App [ f: Font [
-    a: FontFace [ src = [local("Work Sans Bold"), "ws.woff2"], weight = bold ],
-    b: FontFace [ src = url("b.woff2"), weight = 350, italic = true ],
-    c: FontFace [ src = "vari.woff2", weight = range(100, 900) ] ] ]`));
+    a: FontFace [ source = [local("Work Sans Bold"), "ws.woff2"], weight = bold ],
+    b: FontFace [ source = url("b.woff2"), weight = 350, italic = true ],
+    c: FontFace [ source = "vari.woff2", weight = range(100, 900) ] ] ]`));
   const same = (u) => u;
-  assert.equal(faceSourceCss(app.f.a.src, same), `local("Work Sans Bold"), url("ws.woff2")`, "local() names an installed face; a list tries each");
-  assert.equal(faceSourceCss(app.f.b.src, same), `url("b.woff2")`);
+  assert.equal(faceSourceCss(app.f.a.source, same), `local("Work Sans Bold"), url("ws.woff2")`, "local() names an installed face; a list tries each");
+  assert.equal(faceSourceCss(app.f.b.source, same), `url("b.woff2")`);
   assert.equal(faceSourceCss("fonts/x.woff2", (u) => "/app/" + u), `url("/app/fonts/x.woff2")`, "a relative file resolves beside the program");
   assert.deepEqual([app.f.a.weight, app.f.b.weight, app.f.c.weight].map(faceWeightDescriptor), ["700", "350", "100 900"]);
   assert.equal(app.f.b.italic, true);
@@ -5560,20 +5560,20 @@ await test("numeric font weights: fontWeight = 350 beside the keywords; a FontFa
   assert.equal(cssWeight(app.c.fontWeight), "650", "a bound number rides the same slot");
   for (const [src, re] of [
     ["Text [ fontWeight = 1200 ]", /a FontWeight \(one of .*, or a number 1–1000\)/],
-    ["App [ f: Font [ FontFace [ src = \"f.woff2\", weight = 1200 ] ] ]", /a numeric weight is a whole number 1–1000/],
-    ["App [ f: Font [ FontFace [ src = \"f.woff2\", weight = range(900, 100) ] ] ]", /lo < hi/],
-    ["App [ f: Font [ FontFace [ src = \"f.woff2\", weight = \"bold\" ] ] ]", /a FontFace weight is a token/],
+    ["App [ f: Font [ FontFace [ source = \"f.woff2\", weight = 1200 ] ] ]", /a numeric weight is a whole number 1–1000/],
+    ["App [ f: Font [ FontFace [ source = \"f.woff2\", weight = range(900, 100) ] ] ]", /lo < hi/],
+    ["App [ f: Font [ FontFace [ source = \"f.woff2\", weight = \"bold\" ] ] ]", /a FontFace weight is a token/],
   ]) await assert.rejects(async () => build(src), re, src);
 });
 
 await test("font: a font's shape is checked — FontFace placement and children, family vs faces, sources, the retired declaration", () => {
   const errs = (src) => check(parseProgram(src)).map((e) => e.message);
-  assert.match(errs(`App [ f: Font [ FontFace [ src = "x.woff2", weight = heavy ] ] ]`)[0], /'heavy' is not a weight — a token .*, a number 1–1000, or range/);
-  assert.match(errs(`App [ f: Font [ FontFace [ weight = bold ] ] ]`)[0], /a FontFace needs a src/);
+  assert.match(errs(`App [ f: Font [ FontFace [ source = "x.woff2", weight = heavy ] ] ]`)[0], /'heavy' is not a weight — a token .*, a number 1–1000, or range/);
+  assert.match(errs(`App [ f: Font [ FontFace [ weight = bold ] ] ]`)[0], /a FontFace needs a source/);
   assert.match(errs(`App [ f: Font [ Text [ text = "x" ] ] ]`)[0], /a Font holds FontFace children only — not 'Text'/);
-  assert.match(errs(`App [ FontFace [ src = "x.woff2" ] ]`)[0], /a FontFace belongs inside a Font/);
-  assert.match(errs(`App [ f: Font [ family = "X", FontFace [ src = "x.woff2" ] ] ]`)[0], /'family' names a system font/);
-  assert.match(errs(`App [ f: Font [ FontFace [ src = 12 ] ] ]`)[0], /a face source is a URL string/);
+  assert.match(errs(`App [ FontFace [ source = "x.woff2" ] ]`)[0], /a FontFace belongs inside a Font/);
+  assert.match(errs(`App [ f: Font [ family = "X", FontFace [ source = "x.woff2" ] ] ]`)[0], /'family' names a system font/);
+  assert.match(errs(`App [ f: Font [ FontFace [ source = 12 ] ] ]`)[0], /a face source is a URL string/);
   assert.match(errs(`font Body [ family = "Helvetica" ] App [ ]`)[0], /'font Body \[ … \]' is not a top-level declaration — .*body: Font \[ … \]/);
 });
 

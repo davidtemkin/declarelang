@@ -36,7 +36,10 @@ file or a recording's samples. Pictures, sounds and video are not this: `Image`,
 and `Video` load their own.
 
 ## url
-The resource URL — a literal or a `{ }` constraint, so the source **re-points reactively**:
+The resource's address (`ResourcePath`): a path relative to the app's folder
+(`"data/events.json"`), or a full address; `ResourcePath(path, true)` names a file beside
+the source file it is written in. A program in an island resolves it in its own folder, as it
+does alone. A literal or a `{ }` constraint, so the source **re-points reactively**:
 change a dependency (a zip, a filter) and the *next* `fetch()` hits the new URL. Setting
 `url` does not load on its own — fetching stays explicit unless you opt into `autoFetch`.
 

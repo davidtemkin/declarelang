@@ -33,7 +33,8 @@ export const RUNTIME_METHODS: Readonly<Record<string, readonly string[]>> = {
   // down, the exposed values coming up, and the verbs both ways.
   Island: ["exposed", "post"],
   DOMIsland: [],
-  AppIsland: [],
+  // a path of the host app's, as the program in the island must write it (island.ts)
+  AppIsland: ["islandPath"],
   NativeText: ["select", "offsetAt"],
   RichText: [],
   Markdown: [],

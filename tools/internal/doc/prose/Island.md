@@ -14,7 +14,7 @@ island provides, the program cannot write what the tenant exposes — and only d
 graph and cannot cross. Verbs cross both ways: `post(topic, payload)` down, `onPost` up.
 
 ## provides
-The names this island offers DOWN to its tenant — `provides = ["dark", "base"]`. Each
+The names this island offers DOWN to its tenant — `provides = ["dark", "subject"]`. Each
 resolves at the island: its own attribute of that name if it has one, else the nearest
 ancestor provision (the same walk as `provided()`). A name not on the list is never
 offered, however the island is declared. `[]` (the default) offers nothing.

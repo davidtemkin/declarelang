@@ -158,11 +158,15 @@ async function assetFilesOf(dir) {
  *  or reached through a cycle (a program embedding itself), compiles and ships
  *  ONCE, and the walk terminates.
  *
- *  Names resolve as the page host resolves them at run time — every island,
- *  at any depth, relative to the PAGE program (host-client childAssetBase /
- *  sourceFor take the one page `islandBase`). An island's DATA
- *  resolves against its own program's folder, which is where its files are
- *  collected from and what their URL-map keys are relative to.
+ *  A name resolves as the runtime resolves it (islands.ts tenantBaseOf): in the
+ *  folder of the program that names it — the page's for the page's own islands,
+ *  the tenant's for an island inside a tenant, at any depth — or in the class
+ *  library for a library path (`declare-library:…`, a `./` a library file
+ *  wrote). A tenant is known to the package by its path from the PAGE program
+ *  (or its library path), which is how the entry finds it from the address the
+ *  runtime works out. Its paths, data included, resolve in its own program's
+ *  folder, which is where its files are collected from and what their URL-map
+ *  keys are relative to.
  *
  *  Returns the compiled tenants, the files they need (absolute path + the key
  *  the package's URL map answers for), and the run-time facts their `ship`
@@ -171,26 +175,30 @@ async function buildIslands(program, originDir, keepPos) {
   const tenants = [], files = [];
   let compiler = false, inspector = false;
   const seen = new Set([originDir === undefined ? "" : resolve(originDir)]);   // the page's own folder ships physically
-  const queue = [...islandNames(program)];
+  const queue = [...islandNames(program)].map((name) => ({ name, from: originDir }));
   const built = new Set();
   const within = (abs) => originDir !== undefined && (abs === resolve(originDir) || abs.startsWith(resolve(originDir) + sep));
   while (queue.length > 0) {
-    const name = queue.shift();
+    const { name, from } = queue.shift();
     if (originDir === undefined) throw new Error(`ship: this build has no source directory to resolve the island '${name}' against — build from a file (declarec <app.declare>)`);
-    const file = resolve(originDir, name + ".declare");
+    const inLibrary = name.startsWith(LIBRARY_PATH);
+    const file = inLibrary ? resolve(LIBRARY, name.slice(LIBRARY_PATH.length) + ".declare") : resolve(from, name + ".declare");
     if (built.has(file)) continue;
     built.add(file);
-    if (!existsSync(file)) throw new Error(`ship: the island '${name}' names no program — expected ${relative(originDir, file)} (a path relative to the program, as AppIsland.program spells it)`);
+    if (!existsSync(file)) throw new Error(`ship: the island '${name}' names no program — expected ${relative(originDir, file)} (a path relative to the program that names it, as AppIsland.program spells it)`);
+    // the name the package knows it by: its path from the page program, or its library path
+    const known = inLibrary ? name : relative(originDir, file).split(sep).join("/").replace(/\.declare$/, "");
     const t = await buildProgramFile(file, name, keepPos);
-    tenants.push({ name, ...t });
+    tenants.push({ name: known, ...t });
     const own = shipOf(t.program);
     compiler ||= own.compiler;
     inspector ||= own.inspector;
-    for (const n of islandNames(t.program)) queue.push(n);
-    // what the island would have carried alone: its folder's data and assets,
-    // and the files its own ship block names (relative to ITS program) —
-    // unless the folder is the page's, which the package already holds
     const dir = dirname(file);
+    for (const n of islandNames(t.program)) queue.push({ name: n, from: dir });
+    // what the island would have carried alone: its folder's data and assets,
+    // the files its own ship block names (relative to ITS program), and the
+    // files its `./` paths name outside its folder — unless the folder is the
+    // page's, which the package already holds
     const wanted = [];
     if (!seen.has(dir) && !within(dir)) { seen.add(dir); wanted.push(...await assetFilesOf(dir)); }
     for (const f of own.files) {
@@ -198,9 +206,43 @@ async function buildIslands(program, originDir, keepPos) {
       if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`ship: the island '${name}' names the file '${f}', which is not there — expected ${abs}`);
       wanted.push(abs);
     }
+    for (const abs of await resourceFiles(t.resources, dir)) wanted.push(abs);
     for (const abs of wanted) if (!within(abs)) files.push(abs);
   }
   return { tenants, files, compiler, inspector };
+}
+
+/** The class library's folder, and what a path within it starts with in a compiled program. */
+const LIBRARY = resolve(HERE, "../library");
+const LIBRARY_PATH = "declare-library:";
+
+/** The files a program's `./` paths name (the compile's `resources`: paths.ts) that the copy of
+ *  its own folder does not already carry: a file a shared source file or a library class brought
+ *  with it. A path whose file name is computed names a folder, and every file in it whose name
+ *  begins as written comes along (sources left out, as from the program's own folder). Absolute
+ *  paths; one that is not there was reported by the compile, and is left out here. */
+async function resourceFiles(resources, dir) {
+  const out = new Set();
+  for (const r of resources ?? []) {
+    // (an island's program is compiled and shipped as a program, not as a file)
+    if (r.target.endsWith(".declare")) continue;
+    if (!existsSync(r.target)) continue;
+    if (!r.folder) { if (statSync(r.target).isFile() && !copiedAlready(dir, r.target)) out.add(r.target); continue; }
+    if (!statSync(r.target).isDirectory()) continue;
+    for (const abs of await assetFilesOf(r.target)) {
+      if (r.stem !== "" && !relative(r.target, abs).split(sep).join("/").startsWith(r.stem)) continue;
+      if (!copiedAlready(dir, abs)) out.add(abs);
+    }
+  }
+  return [...out];
+}
+
+/** The key the package's URL map answers a file by: its path from the page program, as a request
+ *  for it resolves in the package — or, for a class library file, its path in the package's
+ *  `library/`, where the entry says the library is (provideLibraryBase). */
+function packagePath(originDir, abs) {
+  if (abs === LIBRARY || abs.startsWith(LIBRARY + sep)) return "library/" + relative(LIBRARY, abs).split(sep).join("/");
+  return relative(originDir, abs).split(sep).join("/");
 }
 
 /** One program compiled ahead as a PROGRAM OBJECT — an island's, or the
@@ -213,7 +255,7 @@ async function buildProgramFile(file, name, keepPos) {
   await minifyBodies(built.program);
   const programJson = JSON.parse(JSON.stringify(built.program, compactValue));
   const contents = JSON.stringify(programJson);
-  return { key: shortHash(contents), contents, usedClasses: built.usedClasses, program: built.program };
+  return { key: shortHash(contents), contents, usedClasses: built.usedClasses, program: built.program, resources: built.compiled?.resources ?? [] };
 }
 
 /** THE FILES — what the program declares it reads that no literal names, or
@@ -251,7 +293,7 @@ async function buildFiles(program, originDir, alsoAbs = []) {
   }
   // the islands' files (buildIslands): keyed by their path from THIS program,
   // which is the URL an island's own relative request resolves to in the package
-  for (const abs of alsoAbs) if (!copiedAlready(originDir, abs)) await add(relative(originDir, abs).split(sep).join("/"), abs);
+  for (const abs of alsoAbs) if (!copiedAlready(originDir, abs)) await add(packagePath(originDir, abs), abs);
   return out;
 }
 
@@ -448,7 +490,10 @@ export async function buildProduction(source, opts = {}) {
   // arrives the same way.
   const isl = await buildIslands(built.program, opts.originDir, keepPos);
   const tenants = isl.tenants;
-  const shippedFiles = await buildFiles(built.program, opts.originDir, isl.files);
+  // …and what the program's own `./` paths name outside its folder (a shared file's picture,
+  // a library class's icon): the same map answers for them
+  const ownResources = opts.originDir === undefined ? [] : await resourceFiles(built.compiled?.resources, opts.originDir);
+  const shippedFiles = await buildFiles(built.program, opts.originDir, [...isl.files, ...ownResources]);
   // the package's run-time facts: this program's, OR any island's — a hosted
   // program that compiles at run time needs the compiler aboard its host too
   const ship = { ...declared, compiler: declared.compiler || isl.compiler, inspector: declared.inspector || isl.inspector };
@@ -506,7 +551,7 @@ export async function buildProduction(source, opts = {}) {
       mods.map((m) => `import ${JSON.stringify(join(RUNTIME, m))};\n`).join("") +
       `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
       `import { provideTransport } from ${JSON.stringify(join(RUNTIME, "data.js"))};\n` +
-      `import { provideAssetBase, mapUrl } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+      `import { provideAssetBase, provideLibraryBase, rebaseAsset, mapUrl } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
       (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
       urlMapEntry +
       // (the compiler, shipped: its whereabouts, live editing, and an island's program compiled on the page)
@@ -528,10 +573,7 @@ export async function buildProduction(source, opts = {}) {
       // time one is named; its assets beside its own source (an island in a tenant: that
       // tenant's folder)
       (tenants.length === 0 ? "" :
-        `import { provideIslandPrograms } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
-        `import { objectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
-        `import { rootOf } from ${JSON.stringify(join(RUNTIME, "engine/store.js"))};\n` +
-        `import { assetBaseFor } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+        `import { provideIslandPrograms, tenantBaseOf } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
         `const ISLANDS = ${JSON.stringify(Object.fromEntries(tenants.map((t) => [t.name, "programs/" + t.key + ".json"])))};\n` +
         // (a program the build never saw: compiled on the page when the package carries the compiler)
         `let LATE = null;\n`) +
@@ -539,18 +581,24 @@ export async function buildProduction(source, opts = {}) {
       `  const dir = new URL(".", new URL(cfg.main, location.href));\n` +
       `  provideTransport((url, init) => fetch(mapUrl(new URL(url, dir).href), init));\n` +
       `  provideAssetBase(dir.href);\n` +
+      // (the parts of the class library the package carries are answered under library/, through the files map)
+      `  provideLibraryBase(new URL("library/", dir).href);\n` +
+      // An island's program, found by the ADDRESS the runtime works out for it (the tenant folder
+      // rule, islands.ts): the page's own islands and a tenant's resolve the same way, and the
+      // program's folder is left to that rule.
       (tenants.length === 0 ? "" :
+        `  const BY_ADDRESS = new Map(Object.entries(ISLANDS).map(([k, v]) => [rebaseAsset(k + ".declare", dir.href), v]));\n` +
         `  provideIslandPrograms(async (name, island) => {\n` +
-        `    const rel = ISLANDS[name]; if (rel === undefined) return LATE === null ? null : LATE(name);\n` +
+        `    const at = tenantBaseOf(island, name); const rel = at === null ? undefined : BY_ADDRESS.get(at);\n` +
+        `    if (rel === undefined) return LATE === null ? null : LATE(name, at);\n` +
         `    const r = await fetch(new URL(rel, import.meta.url)); if (!r.ok) return null;\n` +
-        `    const base = assetBaseFor(objectOf(rootOf(island))); const at = base !== null ? new URL(".", base) : dir;\n` +
-        `    return { program: hydrateProgram(await r.json()), assetBase: new URL(name + ".declare", at).href };\n` +
+        `    return { program: hydrateProgram(await r.json()) };\n` +
         `  });\n`) +
       (!ship.compiler ? "" :
-        `  const compile = (src, name) => loadCompiler().then(ensureLibrary).then((c) => c.compileProgram(src, { mainId: new URL((name && !name.startsWith("__") ? name : "main") + ".declare", dir).href })).catch(() => null);\n` +
+        `  const compile = (src, name, at) => loadCompiler().then(ensureLibrary).then((c) => c.compileProgram(src, { mainId: typeof at === "string" ? at : new URL((name && !name.startsWith("__") ? name : "main") + ".declare", dir).href })).catch(() => null);\n` +
         `  let live = null; const early = [];\n` +
         `  onTenantMounted((child, box, undo) => { if (live === null) early.push([child, box, undo]); else { live.watchChild(child, box, undo); live.watchAll(); } });\n` +
-        `  const compiled = async (name) => { const r = await fetch(new URL(name + ".declare", dir)).catch(() => null); if (r === null || !r.ok) return null; const out = await compile(await r.text(), name); return out && out.program ? { program: out.program, assetBase: new URL(name + ".declare", dir).href } : null; };\n` +
+        `  const compiled = async (name, at) => { const url = typeof at === "string" ? at : new URL(name + ".declare", dir).href; const r = await fetch(mapUrl(url)).catch(() => null); if (r === null || !r.ok) return null; const out = await compile(await r.text(), name, url); return out && out.program ? { program: out.program } : null; };\n` +
         (tenants.length === 0
           ? `  provideCompiled(compiled);\n`
           : `  LATE = compiled;\n`) +
@@ -694,6 +742,7 @@ export async function buildProduction(source, opts = {}) {
     const islands = tenants.map((t) => [t.name + ".declare", "programs/" + t.key + ".json"]);
     const pageEntry =
       `import { bootGpu } from ${JSON.stringify(join(RUNTIME, "gpu/shell.js"))};\n` +
+      `import { provideLibraryBase } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
       (islands.length === 0 ? "" : `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n`) +
       (!ship.compiler ? "" :
         `import { provideCompilerRoot, loadCompiler, ensureLibrary } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
@@ -701,7 +750,9 @@ export async function buildProduction(source, opts = {}) {
       `const here = new URL(".", import.meta.url);\n` +
       `const parts = { worker: new URL(${JSON.stringify("./" + names.worker)}, here), compositor: new URL(${JSON.stringify("./" + names.compositor)}, here),\n` +
       `  engine: new URL(${JSON.stringify("./" + names.engine)}, here), fonts: new URL("./fonts/", here) };\n` +
-      `const ISLANDS = new Map(${JSON.stringify(islands)}.map(([k, v]) => [new URL(k, here).href, v]));\n` +
+      // (the parts of the class library the package carries: answered under library/, by the worker's files map)
+      `provideLibraryBase(new URL("library/", here).href);\n` +
+      `const ISLANDS = new Map(${JSON.stringify(islands)}.map(([k, v]) => [new URL(k.startsWith(${JSON.stringify(LIBRARY_PATH)}) ? "library/" + k.slice(${LIBRARY_PATH.length}) : k, here).href, v]));\n` +
       `const island = {\n` +
       `  prewarm: async (u) => { const rel = ISLANDS.get(u.href.split(/[?#]/)[0]); if (rel === undefined) return null;\n` +
       `    const r = await fetch(new URL(rel, here)); return r.ok ? { program: ${islands.length === 0 ? "null" : "hydrateProgram(await r.json())"} } : null; },\n` +

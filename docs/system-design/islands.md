@@ -81,16 +81,16 @@ not the OS — the host is the child's operating system. The docs app's seed
 threading (`demoSources`) is an ad-hoc third passenger that `AppIsland`
 regularizes (§7).
 
-**Addresses cross the same way.** A tenant's relative DATA urls resolve in its host's
-space, not its own folder (host-client: an island child gets its own ASSET base — its
-bitmaps and faces are beside it — but deliberately no data base). The host hands a
-tenant any address it should read, and a tenant that reads its OWN files asks for its
-home: the desktop's app windows provide `base`, and Calendar, Birds, and Market Map read
-`hostProvided("base", "") + "<file>"`. A production package honors the same contract —
-its URL map answers those host-space addresses with the tenant's packaged files
-(app-packaging.md §8). An island's `program` is a path relative to the program that
-names it, like any address in a program; a build resolves every island against the page
-program, a nested one included — recorded as an open question (§8).
+**Paths do not cross.** A tenant is written as if it ran alone: every path it writes,
+its data included, resolves in its own program's folder, on every host and at every depth
+(`engine/islands.ts` states the folder as the tenant is built; `classes/island.ts`
+`tenantBaseOf` is the one rule for where that folder is). A host that gives its tenant a
+file asks the island for the path as the tenant must write it, `island.islandPath(path)`:
+the desktop hands its viewer `desktop.declare` that way. A production package follows the
+same paths — its URL map answers each tenant's addresses with the tenant's packaged files
+(app-packaging.md §8). An island's `program` is a path in the folder of the app that
+names it, like any path in a program, and a build resolves each island from the folder of
+the program that names it (language-changes-2026-12.md, "Files and paths").
 
 This rule is what dissolves the embedded-examples dilemma raised during the
 theming discussion: the ~53 doc islands need NO per-example declaration to

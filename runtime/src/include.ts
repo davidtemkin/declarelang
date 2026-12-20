@@ -153,6 +153,18 @@ export function exciseSpans(source: string, spans: readonly Span[]): string {
  *  path on the fs host). */
 export interface IncludeHost {
   resolve(fromDir: string, path: string): Resolved | null | Promise<Resolved | null>;
+  /** The class library's folder, as this host names files: every canonical key
+   *  under it is a library file. The host says it because only the host knows
+   *  (an absolute folder on disk; `library` among deploy-relative keys). Absent:
+   *  this host has no library. */
+  libraryRoot?: string;
+  /** The folder a relative `originDir` is relative to, where canonical keys are
+   *  absolute (the filesystem host: the working directory). */
+  here?: string;
+  /** Whether a file or folder is there, by canonical key — what lets a compile
+   *  report a `./` path that names nothing. Absent: this host cannot say
+   *  cheaply (a fetch host would pay a request per path), and nothing is reported. */
+  exists?(canonical: string): boolean | Promise<boolean>;
 }
 
 /** What a host hands back for one file. Named so the filesystem host and the

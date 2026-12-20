@@ -1451,7 +1451,7 @@ class ChapterDetail [ width = 100%, buildWhenShown = true,
     // and a chapter stays resident once landed, instant on return. A boot costs
     // the model plus exactly one chapter.
 
-    src: DataSource [ autoFetch = true, url = { app.base + "chapters/" + classroot.cid + ".json" } ],
+    src: DataSource [ autoFetch = true, url = { "chapters/" + classroot.cid + ".json" } ],
 
     loading: Text [ visible = { classroot.src.loading }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Loading the chapter…" ],
     failed:  Text [ visible = { classroot.src.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,
@@ -1840,7 +1840,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     searchSel: number = -1,                    // the focused result row (-1 = the field itself holds focus)
     searchOpen: boolean = false,               // undocked, the field is open across the bar
     searchIdx: DataSource [ autoFetch = true,
-        url = { app.searchQ != "" || this.loaded ? app.base + "search-index.json" : "" } ],
+        url = { app.searchQ != "" || this.loaded ? "search-index.json" : "" } ],
     searchHits: array = { app.findDocs(app.searchQ, app.searchIdx.value) },
     hits: Dataset [ contents = { { items: app.searchHits } } ],   // the same list as declared data — the results page's cursor root (the navSource idiom)
 
@@ -2025,12 +2025,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     codeFamily = { app.mono },
     codeRule = { provided("theme").rule },
 
-    // Hosted in another program (the desktop's window), this app's relative
-    // data resolves in the host's space, and the host provides where this app
-    // lives as `base`; standalone it is "" and the paths are this folder's.
+    // The model is the repository's, two folders up from this app's own —
+    // the same path alone and hosted in another program (the desktop's window).
 
-    base: string = { app.hostProvided("base", "") },
-    docs: DataSource [ url = { app.base + "../../docs/declare-model.json" } ],
+    docs: DataSource [ url = "../../docs/declare-model.json" ],
     datapath = { docs.value },                 // root every :path below into the model
     onInit() { this.docs.fetch() },            // DataSource is explicit-fetch — kick it once, on construction
 

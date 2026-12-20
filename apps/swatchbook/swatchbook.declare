@@ -37,8 +37,8 @@ App [ appName = "Swatchbook", minWidth = 340,
     fontFamily = { ["-apple-system", "BlinkMacSystemFont", "Helvetica Neue", "Helvetica", "sans-serif"] },
     textStyles = { { Warm, Big, Unit } },
 
-    roboto: Font [ FontFace [ src = "../../assets/fonts/roboto/roboto-400.woff2" ],
-        FontFace [ src = "../../assets/fonts/roboto/roboto-500.woff2", weight = medium ]
+    roboto: Font [ FontFace [ source = "../../assets/fonts/roboto/roboto-400.woff2" ],
+        FontFace [ source = "../../assets/fonts/roboto/roboto-500.woff2", weight = medium ]
         ],
 
     // `#matrix` in the address shows every section on one page; `on(p)` is

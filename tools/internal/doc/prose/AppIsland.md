@@ -3,7 +3,11 @@ as its own child app — its own reactive graph, input router, and stage — siz
 view's box. There is no coordinate sync: the program fills the box, so your width/height
 constraints size it like any view.
 
-The boundary is an island's (`Island`): list names in `provides = ["dark", "base"]`, and
+The program is written as if it ran alone: every path it writes, its data included,
+resolves in its own folder, whichever program hosts it and however deep. It needs nothing
+from its host to find its own files.
+
+The boundary is an island's (`Island`): list names in `provides = ["dark", "subject"]`, and
 the program reads each with `app.hostProvided("dark", false)`; the program lists names in its
 App's `exposes = ["docH"]`, and you read them with `island.exposed("docH", 0)`. Both are
 reactive, per settle, with no handshake to write. `post(topic, payload)` and
@@ -37,9 +41,10 @@ and focus it on a press (`onPointerDown() { Focus.focus(this) }`) to hand the pr
 keyboard; focusing an island whose program already holds focus leaves that focus where it is.
 
 ## program
-What to run: the program's path without its `.declare`, relative to the program that names
-it like any address in a program (`"player"` is `player.declare` beside it, and
-`"../calendar/calendar"` reaches the real app — **no copy of the source, ever**), or the
+What to run: the program's path without its `.declare`, written like any path in a program
+— relative to the app's folder (`"player"` is `player.declare` in it, and
+`"../calendar/calendar"` reaches the real app — **no copy of the source, ever**), or, in a
+source file other apps include, `ResourcePath("demos/tile", true)` for a program beside that file — or the
 reserved `"__raw__"` live-edit channel, where the running program is the host app's
 `liveSource` and recompiles as it changes. **`""` detaches the island** and nothing mounts,
 which is how a closed panel stops paying for its program — and what bounds the recursion when
@@ -52,6 +57,26 @@ from is the host's arrangement: on the distro, a prewarmed artifact or a compile
 `ship [ islands = [ "name", … ] ]` when the value is computed. A build carries no compiler
 unless the program declares `ship [ compiler = true ]`, so an island naming a program the
 build did not produce reports that, with the fix, rather than mounting nothing.
+
+## islandPath()
+`island.islandPath(path)` takes a path as this app writes it and returns that file's path as
+the program in the island must write it. The two programs have different folders, so a path
+that names a file here names another file there. When this app hands the program one of its
+own files, it hands over what this returns:
+
+```declare-fragment
+viewer: AppIsland [ program = "../viewer/viewer",
+    provides = ["subject"],
+    subject: string = { this.islandPath("notes.md") }    // "../desk/notes.md", from the viewer's folder
+    ]
+```
+
+The answer is the path from the program's folder to the file. Where no folder holds both
+— the file is on another site, or, in the Mac app, the program is inside the application
+and the file is in a person's own folder — it is the file's whole address, which the
+program uses as written. It follows `program`: a constraint that calls it re-derives when
+the island names another program. An island that names no program answers the file's own
+address.
 
 ## containOverlays
 Keeps the program's overlays — its menus, popovers, dialogs — inside the island's box, where

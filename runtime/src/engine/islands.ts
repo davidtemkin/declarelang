@@ -26,21 +26,22 @@ import { descends } from "./describe.js";
 import { objectOf, handleOf, fireHandler, provideHostIsland, provideTenant } from "./objects.js";
 import { RD } from "./host.js";
 import { realize, discard } from "./build.js";
-import { bootProgram } from "./boot.js";
-import { settle, observe, settleIfIdle } from "../reactive.js";
-import { setAppAssetBase, assetBaseFor } from "../asset-base.js";
+import { bootProgramNow } from "./boot.js";
+import { settle, observe, settleIfIdle, kernelReady } from "../reactive.js";
+import { setAppBase, provideBuildingBase, assetBaseFor } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue, type HostServices } from "../classes/app.js";
-import { boundOf, islandProvisions, postedUp } from "../classes/island.js";
+import { boundOf, islandProvisions, postedUp, tenantBaseOf } from "../classes/island.js";
 import { wireColorScheme, wireAccessibilitySettings, wireInputFacts, type EnvApp } from "../page-environment.js";
 import type { Program } from "../parser.js";
 import { onDepart } from "./page-location.js";
 import { wirePointerIn } from "./pointer-in.js";
 import { scrollPlaces, holdScrollPlaces, type Place } from "./scroll-places.js";
 
-/** How a page finds an island's program by the name it gives (`program = "spring"`), and where its
- *  assets live (null: the page's). */
-export type IslandPrograms = (name: string, island: Handle) => Promise<{ program: Program; assetBase: string | null } | null>;
+/** How a page finds an island's program by the name it gives (`program = "spring"`). `assetBase`
+ *  is the tenant's folder only where the page must say it (a live-edit channel, which has no file
+ *  of its own); null leaves it to the one rule, `tenantBaseOf`. */
+export type IslandPrograms = (name: string, island: Handle) => Promise<{ program: Program; assetBase?: string | null } | null>;
 let PROGRAMS: IslandPrograms | null = null;
 export function provideIslandPrograms(fn: IslandPrograms | null): void { PROGRAMS = fn; }
 
@@ -115,10 +116,8 @@ export function composeIsland(h: Handle, slot: string): void {
   void PROGRAMS(name, h).then(async (found) => {
     if (found === null || COMPOSED.get(h) !== m || !alive(h)) return;
     const size = { width: Number(read(h, "width")) || 0, height: Number(read(h, "height")) || 0 };
-    const root = await bootProgram(found.program, size, (r) => {
-      provideHost(r, servicesOf(h, () => found.assetBase), islandProvisions(h));
-      if (found.assetBase !== null) setAppAssetBase(objectOf(r), found.assetBase);
-    });
+    const base = found.assetBase ?? tenantBaseOf(h, name);
+    const root = await buildTenant(found.program, size, base, (r) => provideHost(r, servicesOf(h, () => base), islandProvisions(h)));
     if (COMPOSED.get(h) !== m || !alive(h)) { discard(root); return; }
     m.root = root;
     link(h, root, m.undo);
@@ -140,6 +139,20 @@ export function feedPointer(h: Handle, root: Handle): () => void {
     const [x, y] = rootToLocal(objectOf(h) as never, Number(host.pointerX) || 0, Number(host.pointerY) || 0);
     app.pointerX = x; app.pointerY = y; app.pointerDown = host.pointerDown === true; app.pointerHovering = host.pointerHovering === true;
   }, "island:pointer");
+}
+
+/** A tenant built: a program written as if it ran alone, so every relative path it writes — a
+ *  picture, a face, its data — resolves in its own folder `base`, whichever program hosts it. The
+ *  folder is stated for its root, and for the build itself (a source that fetches as it is made). */
+async function buildTenant(program: Program, size: { width: number; height: number }, base: string | null, prepare: (root: Handle) => void): Promise<Handle> {
+  await kernelReady();
+  const was = provideBuildingBase(base);
+  try {
+    return bootProgramNow(program, size, (r) => {
+      prepare(r);
+      setAppBase(objectOf(r), base);
+    });
+  } finally { provideBuildingBase(was); }
 }
 
 /** Run program `name` in island `h`'s box. */
@@ -166,18 +179,16 @@ export async function remountIsland(box: HTMLElement, program: Program, name: st
 let ON_MOUNT: ((app: object, box: HTMLElement, undo: (() => void)[]) => void) | null = null;
 export function onTenantMounted(f: typeof ON_MOUNT): void { ON_MOUNT = f; }
 
-async function mountFound(h: Handle, box: HTMLElement, name: string, found: { program: Program; assetBase: string | null }): Promise<void> {
+async function mountFound(h: Handle, box: HTMLElement, name: string, found: { program: Program; assetBase?: string | null }): Promise<void> {
   const m: Mounted = { name, root: -1, undo: [] };
   HELD.set(box, m);
   box.textContent = "";
   // the island is a viewport: a tenant that will not fit pans inside its box
   box.style.overflow = "auto";
-  const services = servicesOf(h, () => found.assetBase);
+  const base = found.assetBase ?? tenantBaseOf(h, name);
+  const services = servicesOf(h, () => base);
   try {
-    const root = await bootProgram(found.program, { width: box.clientWidth, height: box.clientHeight }, (r) => {
-      provideHost(r, services, islandProvisions(h));
-      if (found.assetBase !== null) setAppAssetBase(objectOf(r), found.assetBase);
-    });
+    const root = await buildTenant(found.program, { width: box.clientWidth, height: box.clientHeight }, base, (r) => provideHost(r, services, islandProvisions(h)));
     m.root = root;
     link(h, root, m.undo, box);
     const app = objectOf(root) as unknown as EnvApp;
@@ -326,3 +337,11 @@ function syncNamed(get: () => Record<string, unknown>, put: (n: string, v: unkno
   apply(get());
   return observe(() => { const r = get(); return Object.keys(r).sort().flatMap((k) => [k, r[k]]); }, () => apply(get()), label);
 }
+
+/** The folder of the program island `island` names (the tenant folder rule, classes/island.ts), for
+ *  a host that finds or fetches that program: by the island's object. */
+export function tenantBase(island: object, name?: string): string | null {
+  const h = handleOf(island);
+  return h < 0 ? null : name === undefined ? tenantBaseOf(h) : tenantBaseOf(h, name);
+}
+export { tenantBaseOf };

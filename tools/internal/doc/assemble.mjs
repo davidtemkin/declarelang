@@ -801,7 +801,7 @@ const TYPE_GROUPS = [
   ["Enums", ["AccessibilityCurrent", "AccessibilityLive", "AccessibilityRole", "AccessibilitySort", "LayoutAxis", "Backface", "BlendMode", "ClaimAxis", "RequestCredentials", "RequestFailure", "CrossAlign", "TextDirection", "SafeAreaMode",
              "FitAlign", "Focusable", "FocusScope", "FontLate", "FontWeight", "Justify", "Easing", "NumeralStyle", "NumeralWidth",
              "OutsidePress", "AnimatorOrder", "InputPurpose", "ImageRendering", "ScrollAnchor", "ScrollBelow", "Scrolls", "StreamStatus", "ImageFit", "TextAlign", "TextTransform", "UnsupportedTags", "ClockTick"]],
-  ["Values", ["Color", "ColorName", "Fill", "Gradient", "Length", "Radius", "Inset", "ClipPath", "Stroke", "BoxStroke",
+  ["Values", ["Color", "ColorName", "Fill", "Gradient", "Length", "Radius", "Inset", "ResourcePath", "ClipPath", "Stroke", "BoxStroke",
               "Shadow", "VisualFilter", "Theme", "DataCursor", "TextMetrics", "IslandMessage", "IslandNavigation", "DelayHandle", "AccessibilitySettings"]],
   ["Text", ["TextStyle", "TextStyles", "TagStyles", "TagViews", "BlockGeometry", "RichTextLayout"]],
   ["Event payloads", ["PointerEvent", "PointerUpEvent", "DragEndEvent", "TouchEvent", "Touch", "WheelEvent", "PinchEvent",

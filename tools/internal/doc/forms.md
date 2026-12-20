@@ -1193,7 +1193,7 @@ family: declaration
 spec: §9 Style
 terms: font, declare a font, web font, font family, typeface, font face
 syntax:
-    brand: Font [ FontFace [ src = "brand-400.woff2" ], FontFace [ src = "brand-700.woff2", weight = bold ] ]
+    brand: Font [ FontFace [ source = "brand-400.woff2" ], FontFace [ source = "brand-700.woff2", weight = bold ] ]
     ui: Font [ family = "Helvetica Neue" ]
     fontFamily = { [app.brand, "sans-serif"] }
 usage: form-font
@@ -1216,10 +1216,10 @@ the `Font` and `FontFace` classes.
   > probe: App [ fontFamily = [Nope, "system-ui"] ]
 - A FontFace weight is a keyword, a whole number 1–1000, or range(lo, hi) with lo < hi.
   > says: a numeric weight is a whole number 1–1000, not 1200
-  > probe: App [ f: Font [ FontFace [ src = "f.woff2", weight = 1200 ] ] ]
+  > probe: App [ f: Font [ FontFace [ source = "f.woff2", weight = 1200 ] ] ]
 - A FontFace lives inside a Font, and a Font holds FontFace children only.
   > says: a FontFace belongs inside a Font
-  > probe: App [ FontFace [ src = "x.woff2" ] ]
+  > probe: App [ FontFace [ source = "x.woff2" ] ]
 
 ### related
 

@@ -104,11 +104,20 @@ Programs are keyed by file: one named by several hosts, or reached through a cyc
 program that embeds itself — is compiled and shipped once, and the walk ends. A tenant that
 compiles at run time (`compiler = true` in its block) puts the compiler aboard its host.
 
-**Where a tenant's data resolves.** An island's relative data urls resolve in its *host's*
-space, not its own folder — the desktop hands its viewer a path in the desktop's directory.
-A tenant that reads its own file asks its host for its home, `app.hostProvided("base", "")`, as
-Calendar, Birds, and Market Map do; the package maps that address to the copy it carries.
-Island program names resolve the same way at every depth: relative to the page program.
+**Where a tenant's paths resolve.** A tenant is written as if it ran alone: every path it
+writes, its data included, resolves in its own program's folder, and the package maps each
+of those addresses to the copy it carries. A host hands its tenant a file through
+`island.islandPath(path)` — the desktop hands its viewer `desktop.declare` that way. An
+island's program is named from the folder of the program that names it, at every depth: the
+page's own islands from the page program's folder, an island inside a tenant from that
+tenant's.
+
+**What a `ResourcePath(…, true)` call names.** Such a call is relative to the source file it
+is written in, and the compile lists the file or folder each one names. The build carries
+those that lie outside the program's folder — a shared component's pictures, a library
+class's own files (answered under `library/`) — in `files/`, through the same map. A call
+whose path is computed (`ResourcePath("plates/" + :file, true)`) brings the folder its
+leading text names; that reading decides only what is carried.
 
 ### Errors in a production build
 

@@ -16,7 +16,8 @@ clip: Video [ source = "shots/tour.mp4", fit = both, loop = true,
 ```
 
 ## source
-The clip URL (`string`). Literal or a `{ }` constraint — derive it from data and the media
+The clip's file (`ResourcePath`): a path relative to the app's folder, or a full address
+(`ResourcePath(path, true)` names a file beside the source file it is written in). Literal or a `{ }` constraint — derive it from data and the media
 follows. Re-pointing it stops the clip that was playing and starts a fresh load; a
 superseded in-flight load is discarded. The load fetches the metadata at once, so
 `duration` and `loaded` arrive before anything plays. Discarding the view stops the clip.

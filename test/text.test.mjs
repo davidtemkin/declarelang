@@ -192,7 +192,7 @@ const landing = async (family, per) => {
 };
 
 await test("a Text in a Font measures in that font, and re-measures when its faces land", async () => {
-  const app = await boot(`brand: Font [ FontFace [ src = "brand.woff2" ] ],
+  const app = await boot(`brand: Font [ FontFace [ source = "brand.woff2" ] ],
     t: Text [ fontFamily = { app.brand }, text = "abcd" ]`);
   app.brand.$start?.();
   settle();
@@ -226,7 +226,7 @@ await test("a Font in a rich text's textStyles is its family there, as on a view
   // check and then failed at boot — the record was JSON-keyed (a Font is circular) and
   // its family copied raw. Now it is read as a view's fontFamily is: the font is reached.
   const before = loads.length;
-  const app = await boot(`fig: Font [ FontFace [ src = "fig.woff2" ] ],
+  const app = await boot(`fig: Font [ FontFace [ source = "fig.woff2" ] ],
     h: HTMLText [ width = 400, html = "<span class='Fig'>12</span> sessions",
       textStyles = { { Fig: { fontFamily: app.fig, fontSize: 40 } } } ]`);
   await turn();
@@ -241,12 +241,12 @@ await test("a font loads only when text reaches it: a present family before it k
   // here a family the stub measures differently from monospace.
   FACES["present face"] = 9;
   const before = loads.length;
-  const kept = await boot(`web: Font [ FontFace [ src = "kept.woff2" ] ],
+  const kept = await boot(`web: Font [ FontFace [ source = "kept.woff2" ] ],
     t: Text [ fontFamily = { ["Present Face", app.web, "sans-serif"] }, text = "abcd" ]`);
   await turn();
   assert.equal(loads.slice(before).filter((l) => l.src.includes("kept.woff2")).length, 0, "an available family first: nothing fetched");
   assert.equal(kept.web.loaded, false);
-  const reached = await boot(`web: Font [ FontFace [ src = "reached.woff2" ] ],
+  const reached = await boot(`web: Font [ FontFace [ source = "reached.woff2" ] ],
     t: Text [ fontFamily = { ["Absent Face", app.web, "sans-serif"] }, text = "abcd" ]`);
   await turn();
   assert.equal(loads.slice(before).filter((l) => l.src.includes("reached.woff2")).length, 1, "nothing before it is here: fetched");
@@ -256,7 +256,7 @@ await test("a font loads only when text reaches it: a present family before it k
 await test("switching to a font still inside its wait keeps the old family until it settles", async () => {
   FACES.alpha = 10;
   const app = await boot(`alpha: Font [ family = "Alpha" ],
-    beta: Font [ wait = 800, FontFace [ src = "beta.woff2" ] ],
+    beta: Font [ wait = 800, FontFace [ source = "beta.woff2" ] ],
     choice: Font = { app.alpha },
     t: Text [ fontFamily = { app.choice }, text = "abcd" ]`);
   app.alpha.$start?.(); app.beta.$start?.();
@@ -280,7 +280,7 @@ for (const order of ["the font, then its file", "its file, then the font"]) {
     FACES.alpha = 10;
     const app = await boot(`alpha: Font [ family = "Alpha" ],
       file: string = "gone.woff2",
-      beta: Font [ wait = 800, FontFace [ src = { app.file } ] ],
+      beta: Font [ wait = 800, FontFace [ source = { app.file } ] ],
       choice: Font = { app.alpha },
       t: Text [ fontFamily = { app.choice }, text = "abcd" ]`);
     app.alpha.$start?.(); app.beta.$start?.();
@@ -304,7 +304,7 @@ for (const order of ["the font, then its file", "its file, then the font"]) {
 }
 
 await test("late = keep: a face that arrives after the wait is never used this run", async () => {
-  const app = await boot(`slow: Font [ wait = 300, late = keep, FontFace [ src = "slow.woff2" ] ],
+  const app = await boot(`slow: Font [ wait = 300, late = keep, FontFace [ source = "slow.woff2" ] ],
     t: Text [ fontFamily = { app.slow }, text = "abcd" ]`);
   app.slow.$start?.();
   settle();
@@ -334,7 +334,7 @@ await test("measureText agrees with a Text of the same style and width", async (
 });
 
 await test("a constraint that measures text in a Font re-runs when the font's faces land", async () => {
-  const app = await boot(`brand: Font [ FontFace [ src = "m.woff2" ] ],
+  const app = await boot(`brand: Font [ FontFace [ source = "m.woff2" ] ],
     pill: View [ height = 20, width = { measureText("abcd", { fontFamily: app.brand }).width + 10 } ]`);
   app.brand.$start?.();
   settle();
@@ -346,7 +346,7 @@ await test("a constraint that measures text in a Font re-runs when the font's fa
 await test("fillText in a style draws the face as text state for that run, and re-records when its faces land", async () => {
   // (the drawing counts its own recordings, through a helper the program declares)
   const built = await compileProgram(`script { function counted(): number { const g = globalThis as any; g.__draws = (g.__draws ?? 0) + 1; return 0 } }
-App [ width = 1400, height = 800, brand: Font [ FontFace [ src = "d.woff2" ] ],
+App [ width = 1400, height = 800, brand: Font [ FontFace [ source = "d.woff2" ] ],
     plate: View [ width = 100, height = 40,
       draw(d: DrawContext) { counted(); d.fillText("plate", 0, 20, { fontFamily: app.brand, fontSize: 13, smallCaps: true, textColor: 0xff0000, textTransform: "uppercase" }) } ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
   assert.equal(built.errors.length, 0, built.errors.map((e) => e.message).join("; "));

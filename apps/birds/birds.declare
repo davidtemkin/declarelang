@@ -165,12 +165,9 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
     waypoint = "",
     appName = { app.bird != null ? app.bird.name + " · 50 Birds" : app.dest == "quiz" ? "The Quiz · 50 Birds" : "50 Birds" },
 
-    /* Standalone, the fixture sits beside the app; hosted, the host provides
-       `base` (its path to this app's home) and the same relative address
-       resolves through it. The url is a constraint, so a base that arrives
-       late refetches. */
+    /* The fixture is in the app's folder: the same path alone and hosted. */
 
-    data: DataSource [ autoFetch = true, url = { app.hostProvided("base", "") + "birds.json" }, schema = [ groups[]: Group ] ],
+    data: DataSource [ autoFetch = true, url = "birds.json", schema = [ groups[]: Group ] ],
     birds: Bird[] = { (data.value?.groups ?? []).flatMap((g) => g.birds) },
 
     // ── location → the address, parsed (grammar: "" · "b/<slug>" · "quiz") ──
