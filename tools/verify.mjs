@@ -116,12 +116,14 @@ const flags = {
   // again and again while a program is written
   noBoot: args.includes("--no-boot"),
   // --size WxH [--touch]: the window the headless boot fills (default: a
-  // laptop's). --phone: a phone held upright, touch, instead; --phone --desktop:
-  // both. --read PATH.ATTR (repeatable), --outline [PATH], --semantics [PATH]:
+  // laptop's). --phone: a phone held upright, touch, instead; --tablet: a tablet
+  // on its side, touch; any of --phone --tablet --desktop together: each of
+  // them. --read PATH.ATTR (repeatable), --outline [PATH], --semantics [PATH]:
   // answered from that boot, no browser.
   size: argVal("size"),
   touch: args.includes("--touch"),
   phone: args.includes("--phone"),
+  tablet: args.includes("--tablet"),
   desktop: args.includes("--desktop"),
   reads: args.flatMap((a, i) => a === "--read" && args[i + 1] !== undefined ? [args[i + 1]] : a.startsWith("--read=") ? [a.slice(7)] : []),
   outline: optionalVal("outline"),
@@ -270,8 +272,11 @@ async function compiledProgram() {
 // assertions are out of scope at Node rung 4 BY DESIGN (verify-and-evals.md §2.8).
 const boot = { ran: false, ok: false, nodes: 0, ms: 0, errors: [], notes: [], samples: [] };
 // THE WINDOWS ASKED FOR. With no --size, the boot fills a laptop window; --phone
-// a phone held upright (touch) instead, and --phone --desktop both. A phone is
-// checked when the program is for one — nothing here assumes it is.
+// a phone held upright (touch) instead, --tablet a tablet on its side (touch),
+// and any of --phone --tablet --desktop together, each of them. A phone or a
+// tablet is checked when the program is for one — nothing here assumes it is.
+// (Touch sizing can make a control's label longer than its box: a label cut
+// short at a tablet's width is seen only by a boot at that width.)
 const sized = (() => {
   const m = /^(\d+)x(\d+)$/.exec(flags.size ?? "");
   return m !== null ? [{ size: [Number(m[1]), Number(m[2])], touch: flags.touch, tag: "" }] : null;
@@ -292,8 +297,10 @@ if (failedRung === null && flags.rung >= 4 && !flags.noBoot) {
   boot.where = inChrome ? "chrome" : "headless";
   try {
     const program = await compiledProgram();
-    const desk = { size: [1280, 800], touch: false, tag: "" }, phone = { size: [390, 844], touch: true, tag: "" };
-    const windows = sized ?? (flags.phone && flags.desktop ? [desk, { ...phone, tag: "phone 390×844: " }] : flags.phone ? [phone] : [desk]);
+    const desk = { size: [1280, 800], touch: false, tag: "" }, phone = { size: [390, 844], touch: true, tag: "" }, tablet = { size: [1180, 820], touch: true, tag: "" };
+    // (each named device in turn, the laptop first; alone, a device's findings carry no tag)
+    const asked = [flags.desktop ? desk : null, flags.tablet ? { ...tablet, tag: "tablet 1180×820: " } : null, flags.phone ? { ...phone, tag: "phone 390×844: " } : null].filter((w) => w !== null);
+    const windows = sized ?? (asked.length === 0 ? [desk] : asked.length === 1 ? [{ ...asked[0], tag: "" }] : asked);
     const own = (program.classes ?? []).filter((c) => !String(c.pos?.file ?? "").startsWith("library/")).map((c) => c.name);
     let results;
     if (inChrome) {
@@ -499,7 +506,7 @@ if (flags.json) {
       optionalIdle || r.n > effectiveBuilt ? "·" : "✓";
     const note =
       optionalIdle || r.n > effectiveBuilt ? ` — ${r.what}` :
-      r.n === 4 && boot.ran && boot.ok ? ` (${boot.nodes} nodes, in ${boot.where === "chrome" ? "Chrome, real text" : "Node, stand-in text"}${sized ? "" : flags.phone && flags.desktop ? ", a laptop and a phone" : flags.phone ? ", a phone, touch" : ", a laptop"})${findings(boot.layout.length)}` :
+      r.n === 4 && boot.ran && boot.ok ? ` (${boot.nodes} nodes, in ${boot.where === "chrome" ? "Chrome, real text" : "Node, stand-in text"}${sized ? "" : ", " + ([flags.desktop ? "a laptop" : "", flags.tablet ? "a tablet" : "", flags.phone ? "a phone" : ""].filter((x) => x !== "").join(", ").replace(/, ([^,]*)$/, " and $1") || "a laptop") + (!flags.desktop && (flags.phone || flags.tablet) ? ", touch" : "")})${findings(boot.layout.length)}` :
       r.n === 5 && behave.ran && behave.ok ? ` (${stepsSaid(behave.log)}${behave.asserted === 0 ? "; it asserted nothing, so the pass says only that nothing threw and what the layout checks found — end a flow with an expect of what it should have done" : `, ${behave.asserted} assertion${behave.asserted === 1 ? "" : "s"}`})` :
       r.n === 6 && visual.ran && visual.ok ? ` (${visual.results.length} states${flags.bless ? ", blessed" : ""})` : "";
     console.log(`  R${r.n} ${mark} ${r.name}${note}`);
