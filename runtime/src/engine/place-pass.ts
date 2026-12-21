@@ -217,6 +217,12 @@ export function holdIfTaken(c: Handle, slot: string, rule: number): boolean {
 
 /** Has a layout taken `c`'s `slot`? */
 export function slotTaken(c: Handle, slot: string): boolean { return TAKEN.get(c)?.has(slot) === true; }
+/** Told when a layout first takes `c`'s `slot`, and when it gives it back (layout.ts: a reversed stack
+ *  mirrors within the room its view was given). */
+// (hoisted: layout.ts, in the import cycle, registers while this module is still loading)
+// eslint-disable-next-line no-var
+var SLOT_TAKEN: ((c: Handle, slot: string) => void)[] | undefined;
+export function onSlotTaken(f: (c: Handle, slot: string) => void): void { (SLOT_TAKEN ??= []).push(f); }
 
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the
  *  child's program computes it; where a yielding rule does — its own measure, its size from its
@@ -241,6 +247,7 @@ export function takeSlot(c: Handle, slot: string, how: "stretched" | "sized" = "
   if (t === undefined) TAKEN.set(c, (t = new Map()));
   t.set(slot, waiting);
   noteTaker(c, slot, how);
+  if (SLOT_TAKEN !== undefined) for (const f of SLOT_TAKEN) f(c, slot);
   return true;
 }
 function noteTaker(c: Handle, slot: string, how: "stretched" | "sized"): void {
@@ -258,6 +265,7 @@ export function releaseSlot(c: Handle, slot: string): boolean {
   if (waiting === undefined) return false;
   t!.delete(slot);
   TAKER.get(c)?.delete(slot);
+  if (SLOT_TAKEN !== undefined) for (const f of SLOT_TAKEN) f(c, slot);
   // (each runs again now: what it computes may have moved while the layout held the slot)
   for (const id of waiting) { if (rulePercent(id)) kernel().setPercent(id, true); releaseRule(id, true); }
   // a size from children never bound (taken before its rule was): bound now

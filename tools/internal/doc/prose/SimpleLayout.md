@@ -70,6 +70,15 @@ baseline row takes it as it is). A row of figures and words that must wrap when 
 is narrow is a `WrappingLayout [ align = baseline ]`, which keeps each line on its own
 baseline. A bare literal.
 
+## reversed
+The run from its **far end** (default `false`): the first child at the end edge — the right
+of a row, the bottom of a column — and the rest back toward the start, each child's place
+mirrored. On a view with a flow size of its own the run is mirrored within that size less its
+padding, so a reversed row of fixed width starts at its right edge; on a view sized by these
+children it is mirrored within the run itself. Alignment across the flow is unchanged.
+Nothing reverses by default: a row whose order should read right to left asks for it, with a
+literal or a constraint (`reversed = { app.rightToLeft }`), and it may change at run time.
+
 ## place()
 The whole strategy: one box per laid child, positioned along the axis in child order.
 **Every size stays the children's own, except along the axis for a child that flexes

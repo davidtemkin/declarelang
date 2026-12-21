@@ -1141,6 +1141,10 @@ const SimpleLayoutSchema: ClassSchema = {
     axis: enumType("LayoutAxis", "x", "y"),
     spacing: { kind: "number" },
     align: enumType("CrossAlign", "none", "start", "center", "end", "baseline", "stretch"),
+    // The run from its far end: the first child at the end edge and the rest back toward the
+    // start, on either axis — within the view's own room, or the run's length where the view is
+    // sized by its children. Nothing reverses by default; a row that reads right to left asks for it.
+    reversed: { kind: "boolean" },
   },
 };
 

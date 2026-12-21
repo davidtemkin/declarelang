@@ -93,6 +93,19 @@ content — `center` and `end` align it in the view's own height instead, so a s
 in a `height = 90` bar really sits in the middle of it; a view that derives its height
 from this flow keeps the row as the band. A bare literal.
 
+## reversed
+The flow from the right edge (default `false`): the first child at the right, the rest
+leftward, each row starting at the right. `indent`, `hangingIndent` and `justify` mirror
+with it, so `start` is the right edge; rows still run downward. Nothing reverses by default:
+a flow of words or tags in a right-to-left language asks for it.
+
+```declare
+tags: View [ width = 100%,
+    layout: WrappingLayout [ spacing = 6, rowSpacing = 6, reversed = true ],
+    Text [ text = "جري" ], Text [ text = "سباحة" ], Text [ text = "دراجة" ]
+    ]
+```
+
 ## place()
 Runs the flow, wrapping when the next child would overflow the view's width. **It owns
 both axes of each child** — a flow is 2-D — while sizes stay the children's own. A child
@@ -109,6 +122,7 @@ class WrappingLayout extends Layout [
     indent: number = 0,
     hangingIndent: number = 0,
     columns: number = 0,
+    reversed: boolean = false,
 
     place() {
         // the room to wrap in — the view's content box, its width less its own padding
@@ -124,6 +138,10 @@ class WrappingLayout extends Layout [
         const heights = [] as any   // per child, for the cross pass over its row
         const bases = [] as any     // per child: its declared baseline, or null
         const natural = [] as any   // per child: a flexing child's own content width, else null
+        // `reversed`: each child's visible start and width, kept to mirror the flow after (only then)
+        const rev = this.reversed
+        const starts = [] as any
+        const widths = [] as any
         let cx = ind0
         let cy = 0
         let rowH = 0
@@ -282,7 +300,7 @@ class WrappingLayout extends Layout [
         }
         for (let i = 0; i < kids.length; i++) {
             const c = kids[i]
-            if (!c.visible) { out.push({ x: cx, y: cy }); heights.push(0); bases.push(null); natural.push(null); continue }   // skipped: reclaim its slot
+            if (!c.visible) { out.push({ x: cx, y: cy }); heights.push(0); bases.push(null); natural.push(null); if (rev) { starts.push(0); widths.push(0) } continue }   // skipped: reclaim its slot
             // the child's footprint (scale/rotation composed, position-free —
             // place() must not read the x/y it writes), and the transform's own
             // lead offset, compensated so the visible box lands on the flow.
@@ -310,6 +328,7 @@ class WrappingLayout extends Layout [
             if (cols > 0) cw = cell
             if (!firstInRow) cx = cx + sp
             out.push(cols > 0 && flex ? { x: cx, y: cy, w: clamp(c, weight(c) > 0 ? cell : Math.min(own, cell)) } : { x: cx - leadX, y: cy - leadY })
+            if (rev) { starts.push(leadX); widths.push(cols > 0 && !flex ? f.width : cw) }
             inRow = inRow + 1
             heights.push(ch)
             const b = (c as any).baseline
@@ -320,6 +339,18 @@ class WrappingLayout extends Layout [
             firstInRow = false
         }
         finish(kids.length, cx, true)   // the last (or only) row — ragged under fill
+        // REVERSED: the flow from the far edge — each row starts at the right, its children leftward,
+        // indents and justification with it: every child's box mirrored across the room (a width
+        // the flow wrote, a flexing child's, is the one mirrored)
+        if (rev) {
+            const room = unbounded ? oneRow : w
+            for (let i = 0; i < kids.length; i++) {
+                if (!kids[i].visible) continue
+                const wd = out[i].w != null ? out[i].w : widths[i]
+                const lead = out[i].w != null ? 0 : starts[i]
+                out[i].x = room - (out[i].x + lead) - wd - lead
+            }
+        }
         // the view's content width is its children on one row, whatever the room
         // made of them; a grid's columns are cut from the width it is given, so a
         // grid has none

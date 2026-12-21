@@ -169,10 +169,10 @@ export function forgetEverywhere(h: Handle): void { for (const f of FORGET) f(h)
 export const EARLY: (Set<string> | undefined)[] = [];
 
 /** The view each plain SimpleLayout member's kernel stack arranges (layout.ts install), and what
- *  arranges it again when the member's axis or alignment is written (values.ts write): the stack
- *  baked them in. */
+ *  arranges it again when the member's axis, alignment or reversal is written (values.ts write):
+ *  the stack baked the first two in, and reads the third only where it was installed to. */
 export const STACKS: (Handle | undefined)[] = [];
-export const RESTACK: ((view: Handle, member: Handle) => void)[] = [];
+export const RESTACK: ((view: Handle, member: Handle, name: string) => void)[] = [];
 
 /** What re-links a view whose extension moved (values.ts ownExtension; registered by layout.ts and
  *  extent.ts, which load before values.ts finishes in the import cycle). */

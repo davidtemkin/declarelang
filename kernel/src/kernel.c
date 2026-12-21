@@ -1765,9 +1765,12 @@ int kernel_extent_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uin
  * write (an author owns it) — it still takes its place in the run. The rule's
  * `elem` holds the mode (kernel_layout_add). */
 #define LAYOUT_AXIS(r)   ((r)->elem & 1u)
-#define LAYOUT_ALIGN(r)  ((r)->elem >> 1)
-/* where the child words start: after the two room cells when aligned */
-#define LAYOUT_KIDS(r)   (LAYOUT_ALIGN(r) != DK_ALIGN_NONE ? 4u : 2u)
+#define LAYOUT_ALIGN(r)  (((r)->elem >> 1) & 3u)
+#define LAYOUT_REV(r)    (((r)->elem & DK_LAYOUT_REVERSIBLE) != 0)
+/* where the reversal's three words start: after the two cross room cells when aligned */
+#define LAYOUT_REVAT(r)  (LAYOUT_ALIGN(r) != DK_ALIGN_NONE ? 4u : 2u)
+/* where the child words start: after the reversal's words when reversible */
+#define LAYOUT_KIDS(r)   (LAYOUT_REVAT(r) + (LAYOUT_REV(r) ? 3u : 0u))
 static int layout_link(dk_kernel *k, uint32_t rule) {
   Rule *r = &k->rules[rule];
   const uint32_t *w = &k->code[r->code0];
@@ -1834,6 +1837,25 @@ static double layout_run(dk_kernel *k, Rule *r) {
       if (room > line) line = room;
     }
   }
+  /* reversed: the run from its far end, each place mirrored within the view's own flow room, or
+   * (a view sized by these children) within the run's length — known only after a first walk */
+  int rev = 0; double extent = 0;
+  if (LAYOUT_REV(r)) {
+    uint32_t at = LAYOUT_REVAT(r);
+    rev = cell_or(k, w[at], 0) != 0;
+    if (rev && w[at + 1] != NONE) extent = cell_or(k, w[at + 1], 0) - cell_or(k, w[at + 2], 0);
+    else if (rev) {
+      double run = 0; int any = 0;
+      for (uint32_t i = first; i < n; i++) {
+        uint32_t base = w[i] & ~DK_LAYOUT_NOWRITE;
+        if (!block_ok(k, base) || VB(base, visible) == 0) continue;
+        Footprint f = footprint_of(k, base);
+        run += (axis == 0 ? f.extX : f.extY) + spacing; any = 1;
+      }
+      extent = any ? run - spacing : 0;
+    }
+    if (extent < 0) extent = 0;
+  }
   double pos = 0;
   for (uint32_t i = first; i < n; i++) {
     uint32_t word = w[i], base = word & ~DK_LAYOUT_NOWRITE;
@@ -1845,7 +1867,7 @@ static double layout_run(dk_kernel *k, Rule *r) {
     Footprint f = footprint_of(k, base);
     double lead = axis == 0 ? f.leadX : f.leadY, ext = axis == 0 ? f.extX : f.extY;
     if (!(word & DK_LAYOUT_NOWRITE)) {
-      set_value(k, base + (axis == 0 ? k->vl.x : k->vl.y), pos - lead);
+      set_value(k, base + (axis == 0 ? k->vl.x : k->vl.y), rev ? extent - pos - ext - lead : pos - lead);
       if (align != DK_ALIGN_NONE) {
         double cext = axis == 0 ? f.extY : f.extX, clead = axis == 0 ? f.leadY : f.leadX;
         double off = align == DK_ALIGN_CENTER ? (line - cext) / 2 : align == DK_ALIGN_END ? line - cext : 0;
@@ -1857,8 +1879,9 @@ static double layout_run(dk_kernel *k, Rule *r) {
   return 0;
 }
 int32_t kernel_layout_add(dk_kernel *k, uint32_t mode, const uint32_t *words, uint32_t n) {
-  uint32_t align = mode >> 1;
-  if (!k->vl_set || align > DK_ALIGN_END || n < (align != DK_ALIGN_NONE ? 4u : 2u)) return DK_ERR_BAD;
+  uint32_t align = (mode >> 1) & 3u;
+  if (!k->vl_set || mode > (1u | (3u << 1) | DK_LAYOUT_REVERSIBLE)
+      || n < (align != DK_ALIGN_NONE ? 4u : 2u) + ((mode & DK_LAYOUT_REVERSIBLE) ? 3u : 0u)) return DK_ERR_BAD;
   int32_t id = kernel_add_rule(k, -1, DK_LAYOUT, 0, (const uint32_t *)0, 0, (const uint32_t *)0, 0, 0);
   if (id < 0) return id;
   k->rules[id].elem = mode; k->rules[id].code0 = 0; k->rules[id].ncode = 0;

@@ -1001,8 +1001,10 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   // the children.
   const LAYOUT_FIELDS = ["width", "height", "visible", "scale", "scaleX", "scaleY",
     "rotation", "skewX", "skewY", "pivotX", "pivotY", "rotateX", "rotateY", "translateZ"];
-  const ALIGN_NONE = 0, ALIGN_CENTER = 2, ALIGN_END = 3;
-  const kidsAt = (rule: number): number => (rElem[rule] >>> 1) !== ALIGN_NONE ? 4 : 2;
+  const ALIGN_NONE = 0, ALIGN_CENTER = 2, ALIGN_END = 3, REVERSIBLE = 8;
+  // (kernel.c LAYOUT_REVAT / LAYOUT_KIDS: the reversal's three words after the cross room, then the children)
+  const revAt = (rule: number): number => ((rElem[rule] >>> 1) & 3) !== ALIGN_NONE ? 4 : 2;
+  const kidsAt = (rule: number): number => revAt(rule) + ((rElem[rule] & REVERSIBLE) !== 0 ? 3 : 0);
   const cellOr = (cell: number, dflt: number): number => cell !== NONE && cell < ncells ? table[cell] : dflt;
   const layoutLink = (rule: number): number => {
     const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
@@ -1032,7 +1034,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
   };
   const layoutRun = (rule: number): number => {
     const w0 = rCode0[rule], n = rBody[rule], first = kidsAt(rule);
-    const axis = rElem[rule] & 1, align = rElem[rule] >>> 1;
+    const axis = rElem[rule] & 1, align = (rElem[rule] >>> 1) & 3;
     const L = vl as Record<string, number>;
     const spacing = n > 1 ? cellOr(code[w0 + 1], 0) : 0;
     const baseOf = (word: number): number => word < LAYOUT_NOWRITE ? word : word - LAYOUT_NOWRITE;
@@ -1050,6 +1052,24 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
         if (room > line) line = room;
       }
     }
+    // reversed (kernel.c layout_run): mirrored within the view's own flow room, or the run's length
+    let rev = false, extent = 0;
+    if ((rElem[rule] & REVERSIBLE) !== 0) {
+      const at = w0 + revAt(rule);
+      rev = cellOr(code[at], 0) !== 0;
+      if (rev && code[at + 1] !== NONE) extent = cellOr(code[at + 1], 0) - cellOr(code[at + 2], 0);
+      else if (rev) {
+        let run = 0, any = false;
+        for (let i = first; i < n; i++) {
+          const base = baseOf(code[w0 + i]);
+          if (!blockOk(base) || VB(base, "visible") === 0) continue;
+          const f = footprintOf(base);
+          run += (axis === 0 ? f.extX : f.extY) + spacing; any = true;
+        }
+        extent = any ? run - spacing : 0;
+      }
+      if (extent < 0) extent = 0;
+    }
     let pos = 0;
     for (let i = first; i < n; i++) {
       const word = code[w0 + i];
@@ -1062,7 +1082,7 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
       const f = footprintOf(base);
       const lead = axis === 0 ? f.leadX : f.leadY, ext = axis === 0 ? f.extX : f.extY;
       if (write) {
-        setValue(base + (axis === 0 ? L.x : L.y), pos - lead);
+        setValue(base + (axis === 0 ? L.x : L.y), rev ? extent - pos - ext - lead : pos - lead);
         if (align !== ALIGN_NONE) {
           const cext = axis === 0 ? f.extY : f.extX, clead = axis === 0 ? f.leadY : f.leadX;
           const off = align === ALIGN_CENTER ? (line - cext) / 2 : align === ALIGN_END ? line - cext : 0;
@@ -1321,8 +1341,8 @@ export function instantiateKernelJS(host: KernelHost, caps: KernelCaps = {}): Ke
       return layoutLink(rule);
     },
     layoutAdd: (mode, words) => {
-      const align = mode >>> 1;
-      if (vl === null || align > ALIGN_END || words.length < (align !== ALIGN_NONE ? 4 : 2)) return ERR_BAD;
+      const align = (mode >>> 1) & 3;
+      if (vl === null || mode > (1 | (ALIGN_END << 1) | REVERSIBLE) || words.length < (align !== ALIGN_NONE ? 4 : 2) + ((mode & REVERSIBLE) !== 0 ? 3 : 0)) return ERR_BAD;
       const id = self.addRule(-1, K_LAYOUT, 0, [], 0);
       if (id < 0) return id;
       rElem[id] = mode; extentStore(id, Array.from(words, (w) => w >>> 0));

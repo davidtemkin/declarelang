@@ -486,7 +486,7 @@ export function write(h: Handle, name: string, v: unknown): void {
   if (spec?.alsoSets !== undefined) for (const [n, w] of Object.entries(spec.alsoSets(v))) write(h, n, w);
   // (a kernel stack's axis or alignment: its view is arranged again — store.ts STACKS)
   const sv = STACKS[h];
-  if (sv !== undefined && (name === "axis" || name === "align")) for (const f of RESTACK) f(sv, h);
+  if (sv !== undefined && (name === "axis" || name === "align" || name === "reversed")) for (const f of RESTACK) f(sv, h, name);
   if (name === "scrollY" || name === "scrollX") GEOMETRY_MARK?.();
   // (a host write, inside the write: what it reads is not a read of the program's — no settle)
   if (spec?.put !== undefined) { PUTTING++; try { spec.put(h); } finally { PUTTING--; } }

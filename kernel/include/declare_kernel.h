@@ -332,7 +332,16 @@ int kernel_extent_rewire(dk_kernel *k, uint32_t rule, const uint32_t *words, uin
  * and cross padding cell (each or NONE), then each laid child's block base —
  * with DK_LAYOUT_NOWRITE when its flow slot is an author's; an aligned child's
  * cross slot is the layout's whenever its flow slot is ]. Writes only; a 3D
- * child declines to the host. Returns the rule id. */
+ * child declines to the host. Returns the rule id.
+ *
+ * REVERSIBLE (`mode` | DK_LAYOUT_REVERSIBLE): the run may be laid from its far
+ * end — the first child at the end edge, the rest back toward the start, each
+ * place mirrored. Three more words follow the spacing (and the cross room, when
+ * aligned): the layout's reversed cell, then the view's flow size cell and flow
+ * padding cell, each or NONE. While the reversed cell is nonzero the run is
+ * mirrored within the view's own flow room (its size less its padding), or,
+ * with those NONE (a view sized by these children), within the run's length. */
+#define DK_LAYOUT_REVERSIBLE 8u
 #define DK_ALIGN_NONE   0u
 #define DK_ALIGN_START  1u
 #define DK_ALIGN_CENTER 2u

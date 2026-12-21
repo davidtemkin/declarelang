@@ -10,6 +10,7 @@ import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { settleHeadless } from "../compiler/dist/headless.js";
 import { settle } from "../runtime/dist/index.js";
+import { STACKS } from "../runtime/dist/engine/store.js";
 
 let seed = 41;
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 15) % n; };
@@ -30,10 +31,12 @@ function same(a, b, where) {
 }
 
 /** One random run: a parent with a SimpleLayout (`tag`) over a few children. */
-function source(tag) {
+function source(tag, reversal = false) {
   const axis = pick(["x", "y"]), cross = axis === "x" ? "height" : "width", size = axis === "x" ? "width" : "height";
   const align = pick(["none", "start", "center", "end", "stretch", ...(axis === "x" ? ["baseline"] : [])]);
-  const parts = [`layout: ${tag} [ axis = ${axis}, spacing = ${rnd(12) - 2}, align = ${align} ]`];
+  // (reversed: set, from a rule, or left for a script to write later)
+  const rev = reversal ? pick([", reversed = true", ", reversed = { app.rev }", ""]) : "";
+  const parts = [`layout: ${tag} [ axis = ${axis}, spacing = ${rnd(12) - 2}, align = ${align}${rev} ]`];
   // the parent: a size of its own on the flow (room to flex or shrink in) or none (sized by its children)
   const ownFlow = rnd(3) !== 0, ownCross = rnd(2) === 0;
   const kids = [];
@@ -62,7 +65,8 @@ function source(tag) {
   }
   if (ownFlow) parts.push(`${size} = ${120 + rnd(300)}`);
   if (ownCross) parts.push(`${cross} = ${60 + rnd(120)}`);
-  return `class Defined extends SimpleLayout [ ]\nApp [ width = 800, height = 600, row: View [ ${parts.join(", ")}, ${kids.join(", ")} ] ]`;
+  if (reversal && rnd(3) === 0) parts.push(`padding = ${rnd(3) === 0 ? `[${rnd(9)}, ${rnd(15)}, ${rnd(9)}, ${rnd(21)}]` : rnd(12)}`);
+  return `class Defined extends SimpleLayout [ ]\nApp [ width = 800, height = 600, rev: boolean = ${rnd(2) === 0}, row: View [ ${parts.join(", ")}, ${kids.join(", ")} ] ]`;
 }
 
 await test("SimpleLayout's runtime arrangement ≡ its place() on 60 random runs × 6 perturbations", async () => {
@@ -98,6 +102,98 @@ await test("SimpleLayout's runtime arrangement ≡ its place() on 60 random runs
     ran++;
   }
   assert.equal(ran, 60);
+});
+
+await test("a reversed run — set, from a rule, or written by a script — is laid alike by the kernel's stack and by place(), 60 random runs × 8 perturbations", async () => {
+  let ran = 0;
+  for (let t = 0; t < 60; t++) {
+    const s0 = seed;
+    const srcA = source("SimpleLayout", true);
+    seed = s0;
+    const srcB = source("Defined", true);
+    const ra = await compile(srcA, { originDir: process.cwd() }), rb = await compile(srcB, { originDir: process.cwd() });
+    assert.equal(ra.errors.length, 0, ra.errors[0]?.message + "\n" + srcA);
+    assert.equal(rb.errors.length, 0, rb.errors[0]?.message);
+    const a = settleHeadless(ra.program), b = settleHeadless(rb.program);
+    settle();
+    same(a, b, `reversed run ${t}\n${srcA}\n`);
+    for (let p = 0; p < 8; p++) {
+      const i = rnd(a.row.childViews.length);
+      const what = pick(["rev", "write", "size", "visible", "room", "spacing"]);
+      const apply = (app) => {
+        const c = app.row.childViews[i], m = app.row.layout;
+        const flowSize = m.axis === "x" ? "width" : "height";
+        if (what === "rev") app.rev = !app.rev;
+        else if (what === "write") { try { m.reversed = !m.reversed; } catch { /* a rule's */ } }
+        else if (what === "visible") { if (c.flexes !== true && !(c.flexes > 0) && c.shrinks !== true) c.visible = !c.visible; }
+        else if (what === "size") { try { c[flowSize] = 20 + (p * 37) % 140; } catch { /* the run's */ } }
+        else if (what === "room") { try { app.row[flowSize] = 100 + (p * 53) % 300; } catch { /* sized by its children */ } }
+        else if (what === "spacing") m.spacing = (p * 3) % 14 - 2;
+      };
+      apply(a); apply(b); settle();
+      same(a, b, `reversed run ${t} step ${p} (${what})\n${srcA}\n`);
+    }
+    a.discard(); b.discard();
+    ran++;
+  }
+  assert.equal(ran, 60);
+});
+
+await test("a reversed row: the first child at the far edge, within the row's own room or its children's run; a column too; native when the stack reaches it", async () => {
+  const src = `App [ width = 400, height = 300, rev: boolean = true,
+    fixed: View [ width = 200, padding = [0, 10, 0, 30], layout: SimpleLayout [ axis = x, spacing = 5, reversed = { app.rev } ],
+        a: View [ width = 40, height = 10 ], b: View [ width = 60, height = 10 ] ],
+    auto: View [ y = 50, layout: SimpleLayout [ axis = x, spacing = 5, reversed = { app.rev } ],
+        a: View [ width = 40, height = 10 ], b: View [ width = 60, height = 10 ] ],
+    col: View [ y = 100, height = 100, layout: SimpleLayout [ axis = y, reversed = true ],
+        a: View [ width = 10, height = 30 ], b: View [ width = 10, height = 20 ] ] ]`;
+  const r = await compile(src, { originDir: process.cwd() });
+  assert.equal(r.errors.length, 0, r.errors[0]?.message);
+  const app = settleHeadless(r.program);
+  settle();
+  // (the room 200 less 40 of padding: 160; the run 40 + 5 + 60 = 105)
+  assert.deepEqual([app.fixed.a.x, app.fixed.b.x], [120, 55], "a row of its own width: from its far edge, inside its padding");
+  assert.deepEqual([app.auto.a.x, app.auto.b.x], [65, 0], "a row sized by its children: mirrored within the run");
+  assert.deepEqual([app.col.a.y, app.col.b.y], [70, 50], "a column");
+  for (const v of [app.fixed, app.auto, app.col]) assert.notEqual(STACKS[v.layout.$h], undefined, "laid by the kernel's stack, not the pass");
+  app.rev = false; settle();
+  assert.deepEqual([app.fixed.a.x, app.fixed.b.x, app.auto.a.x, app.auto.b.x], [0, 45, 0, 45], "and forward again");
+  app.discard();
+});
+
+// reversed: the run from the far end, on SimpleLayout and WrappingLayout
+async function bootSrc(src) {
+  const r = await compile(src, {});
+  assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
+  return settleHeadless(r.program);
+}
+const three = `a: View [ width = 50, height = 20 ], b: View [ width = 50, height = 20 ], c: View [ width = 50, height = 20 ]`;
+const xs = (v) => [v.a.x, v.b.x, v.c.x];
+
+await test("reversed: a row from its far edge, in its own width or the run's, a column from the bottom, and back at run time", async () => {
+  const app = await bootSrc(`App [ width = 400, height = 300, on: boolean = true,
+    own: View [ width = 300, height = 40, layout: SimpleLayout [ axis = x, spacing = 10, reversed = { app.on } ], ${three} ],
+    fit: View [ height = 40, layout: SimpleLayout [ axis = x, spacing = 10, reversed = true ], ${three} ],
+    col: View [ width = 100, height = 200, layout: SimpleLayout [ axis = y, spacing = 10, reversed = true ], ${three} ] ]`);
+  try {
+    assert.deepEqual(xs(app.own), [250, 190, 130]);
+    assert.deepEqual(xs(app.fit), [120, 60, 0], "a row sized by its children: within the run");
+    assert.equal(app.fit.width, 170);
+    assert.deepEqual([app.col.a.y, app.col.b.y, app.col.c.y], [180, 150, 120]);
+    app.on = false; settle();
+    assert.deepEqual(xs(app.own), [0, 60, 120], "forward again");
+  } finally { app.discard(); }
+});
+
+await test("reversed: a wrapping flow from the right edge, indent and justify mirrored with it", async () => {
+  const flow = (lay) => `View [ width = 170, layout: WrappingLayout [ spacing = 10, rowSpacing = 5, ${lay} ], ${three}, d: View [ width = 50, height = 20 ] ]`;
+  const app = await bootSrc(`App [ width = 400, height = 300,
+    r: ${flow("reversed = true")}, i: ${flow("reversed = true, indent = 20")}, e: ${flow("reversed = true, justify = end")} ]`);
+  try {
+    assert.deepEqual([...xs(app.r), app.r.d.x, app.r.d.y], [120, 60, 0, 120, 25]);
+    assert.deepEqual([...xs(app.i), app.i.d.x], [100, 40, 120, 60], "the first row's indent at the right");
+    assert.deepEqual([...xs(app.e), app.e.d.x], [120, 60, 0, 0], "a short last row packed to the far edge");
+  } finally { app.discard(); }
 });
 
 summarize("simplelayout-parity");
