@@ -293,4 +293,37 @@ export default async ({ drive, expect, page }) => {
   assert.ok(r.ok, r.out);
 });
 
+await test("a tap whose own pressed look shrinks its row, under the pane keeping the reader's place, is still a tap (the program's scroll is not the finger's)", () => {
+  // (a row partly scrolled past at the pane's top: its control shrinks on press, the row with it,
+  // and the pane moves to keep the reader's place — a scroll under a still finger that is the
+  // runtime's own write, which input.ts once took for the browser taking the gesture)
+  const file = join(DIR, "shrink-tap.declare");
+  writeFileSync(file, `App [ width = 390, height = 844, hits: number = 0,
+    rows: Dataset [ contents = { ({ items: Array.from({ length: 60 }, (_, i) => ({ id: i })) }) } ],
+    scroller: View [ width = 390, height = 700, scrolls = y, scrollAnchor = end,
+        list: View [ width = 390, datapath = { app.rows.value }, layout: SimpleLayout [ axis = y, spacing = 8 ],
+            Row [ datapath = :items[], virtualize = true ] ] ] ]
+class Row [ width = 390, padding = [6, 14, 6, 6],
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    play: Control [ width = 38, height = 38, cornerRadius = 19, fill = #3366FF,
+        scale = { pressed ? 0.94 : 1 }, pivotX = 19, pivotY = 19,
+        accessibilityLabel = { "Play " + (:id ?? 0) },
+        press() { app.hits = app.hits + 1 } ],
+    Text [ text = { "message " + (:id ?? 0) } ] ]
+`);
+  const r = verify(file, { name: "shrink-tap", src: `
+export const device = { width: 390, height: 844, touch: true };
+export default async ({ drive, page, expect }) => {
+  await page.evaluate(() => window.__declare.find("app").scroller.scrollTo(1700));
+  await drive.waitReal(400);
+  await page.evaluate(() => { const a = window.__declare.find("app"), s = a.scroller; s.scrollTo(a.scroller.list.childViews.find((r) => r.play.accessibilityLabel === "Play 30").y + 4); });
+  await drive.waitReal(500);
+  const b = await page.getByRole("button", { name: "Play 30" }).boundingBox();
+  await drive.clickAt("app", b.x + 19, b.y + 19);
+  await expect.attr("app", "hits", 1);
+};
+` });
+  assert.ok(r.ok, r.out);
+});
+
 summarize("touch-workout");

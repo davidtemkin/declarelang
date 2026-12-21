@@ -100,7 +100,7 @@ function reload(h: Handle, s: State, sig: string): void {
 
 /** The start-up gate's answer (font-loading.ts fontsSettled): resolved once no font is inside its wait. */
 const WAITERS: (() => void)[] = [];
-function waiting(): boolean { for (const s of FONT) if (s !== undefined && s.incoming !== null && !s.incoming.expired && !s.incoming.settled) return true; return false; }
+function waiting(): boolean { for (const s of FONT) if (s !== undefined && (s.queued || (s.incoming !== null && !s.incoming.expired && !s.incoming.settled))) return true; return false; }
 function wakeWaiters(): void { if (WAITERS.length > 0 && !waiting()) for (const r of WAITERS.splice(0)) r(); }
 provideFontsSettled(() => (waiting() ? new Promise<void>((r) => { WAITERS.push(r); }) : Promise.resolve()));
 

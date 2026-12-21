@@ -25,7 +25,7 @@ import { colorToCss, insetSides, isGradient, type Fill, type Inset, type Filter 
 import { filterCss } from "./filter-css.js";
 import { tintFilterRef } from "./dom-effects.js";
 import { revealRichAnchor as revealAnchorIn, richBlocks, richInlineSlots, richMetrics, setRichClamp, setRichContent, setRichWidth } from "./dom-rich.js";
-import { pageCanPan } from "./pointer-dispatch.js";
+import { pageCanPan, programScrolls } from "./pointer-dispatch.js";
 import { routeInput, fingerHeldByDrag, passesWheel } from "./input.js";
 import { lockFocusZoom } from "./viewport-lock.js";
 import { installDomSemantics } from "./semantics-dom.js";
@@ -618,6 +618,10 @@ function want(el: HTMLElement): { x?: number; y?: number } {
  *  (the top!), and a hidden element's range reads 0 anyway. Overshooting is
  *  fine: the browser clamps a finite number itself. */
 function wantY(el: HTMLElement, v: number): number { return v === Infinity ? el.scrollHeight : v; }
+/** The runtime writes a pane's offset: noted as its own, so the scroll event it causes is not taken
+ *  for a finger's (pointer-dispatch.ts). */
+function setTop(el: HTMLElement, v: number): void { programScrolls(el, v, el.scrollLeft); el.scrollTop = v; }
+function setLeft(el: HTMLElement, v: number): void { programScrolls(el, el.scrollTop, v); el.scrollLeft = v; }
 function wantX(el: HTMLElement, v: number): number { return v === Infinity ? el.scrollWidth : v; }
 
 /** Put the model's offsets back on a subtree that has just become showable —
@@ -627,8 +631,8 @@ function reassertScroll(root: HTMLElement): void {
   const put = (el: HTMLElement): void => {
     const w = SCROLL_WANT.get(el);
     if (w === undefined) return;
-    if (w.y !== undefined) { const t = wantY(el, w.y); if (Math.abs(el.scrollTop - t) > 0.5) el.scrollTop = t; }
-    if (w.x !== undefined) { const t = wantX(el, w.x); if (Math.abs(el.scrollLeft - t) > 0.5) el.scrollLeft = t; }
+    if (w.y !== undefined) { const t = wantY(el, w.y); if (Math.abs(el.scrollTop - t) > 0.5) setTop(el, t); }
+    if (w.x !== undefined) { const t = wantX(el, w.x); if (Math.abs(el.scrollLeft - t) > 0.5) setLeft(el, t); }
   };
   put(root);
   root.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach(put);
@@ -1100,7 +1104,7 @@ export function placeChild(parent: HTMLElement, el: HTMLElement, before: HTMLEle
     if (!leaf) el.querySelectorAll<HTMLElement>("[data-declare-scroll]").forEach((x) => scrollers.push(x));
     const saved = scrollers.map((x) => [x, x.scrollLeft, x.scrollTop] as const);
     keepingFocus(el, () => target.insertBefore(moving, at));
-    for (const [x, l, t] of saved) { if (x.scrollLeft !== l) x.scrollLeft = l; if (x.scrollTop !== t) x.scrollTop = t; }
+    for (const [x, l, t] of saved) { if (x.scrollLeft !== l) setLeft(x, l); if (x.scrollTop !== t) setTop(x, t); }
   }
   afterPlaced(el, target);
 }
@@ -1422,7 +1426,7 @@ export class DomSurface {
     // and takes the ordinary path.)
     const page = this.pageScroller();
     if (page !== null) {
-      if (Math.abs(page.scrollY - t) > 0.5) { pageScrollWatch()?.program(); page.scrollTo({ top: t, left: page.scrollX, behavior }); }
+      if (Math.abs(page.scrollY - t) > 0.5) { pageScrollWatch()?.program(); if (!glide) programScrolls(document, t, page.scrollX); page.scrollTo({ top: t, left: page.scrollX, behavior }); }
       // the box's rule, below, for the window: a page with no room to go there
       // clamps the request and sends no scroll event, and the model kept an
       // offset the page never took (hits landed that far off). Once the update
@@ -1433,7 +1437,7 @@ export class DomSurface {
       });
       return;
     }
-    if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); if (glide) el.scrollTo({ top: t, behavior }); else el.scrollTop = t; }
+    if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); if (glide) el.scrollTo({ top: t, behavior }); else setTop(el, t); }
     // A box not in the page yet, or not laid out, takes no offset at all: a pane a deep link opens
     // is written as the program is built and joins the page after. It is put back on the next
     // frames, before they paint, as soon as it can take it.
@@ -1452,7 +1456,7 @@ export class DomSurface {
         const w = want(el).y;
         if (w === undefined) return;
         const again = wantY(el, w);
-        if (Math.abs(el.scrollTop - again) > 0.5) el.scrollTop = again;
+        if (Math.abs(el.scrollTop - again) > 0.5) setTop(el, again);
         if (el.clientHeight > 0 && Math.abs(el.scrollTop - w) > 0.5) this.scrollReport?.(el.scrollTop);
       });
     }
@@ -1465,7 +1469,7 @@ export class DomSurface {
       if (w === undefined || w.y === undefined) return;
       if (!el.isConnected || el.clientHeight === 0) { if (tries > 1) this.laterY(tries - 1); return; }
       const t = wantY(el, w.y);
-      if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); el.scrollTop = t; }
+      if (Math.abs(el.scrollTop - t) > 0.5) { this.scrollWatch?.program(); setTop(el, t); }
       if (w.y !== Infinity && Math.abs(el.scrollTop - w.y) > 0.5) this.scrollReport?.(el.scrollTop);
     });
   }
@@ -1486,10 +1490,10 @@ export class DomSurface {
     const behavior: ScrollBehavior = glide ? "smooth" : "auto";
     const page = this.pageScroller();
     if (page !== null) {
-      if (Math.abs(page.scrollX - t) > 0.5) page.scrollTo({ top: page.scrollY, left: t, behavior });
+      if (Math.abs(page.scrollX - t) > 0.5) { if (!glide) programScrolls(document, page.scrollY, t); page.scrollTo({ top: page.scrollY, left: t, behavior }); }
       return;
     }
-    if (Math.abs(el.scrollLeft - t) > 0.5) { if (glide) el.scrollTo({ left: t, behavior }); else el.scrollLeft = t; }
+    if (Math.abs(el.scrollLeft - t) > 0.5) { if (glide) el.scrollTo({ left: t, behavior }); else setLeft(el, t); }
     if (!glide && el.clientWidth > 0 && Math.abs(el.scrollLeft - v) > 0.5) this.scrollXReport?.(el.scrollLeft);   // scrollToY's rule
   }
 

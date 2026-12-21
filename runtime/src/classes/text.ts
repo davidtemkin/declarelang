@@ -23,7 +23,7 @@ import { slotTaken } from "../engine/place-pass.js";
 import { wroteByScript } from "../engine/wrote.js";
 import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight, type TextStyle } from "../measure.js";
 import { insetSides, shadowEqual, type Inset } from "../value.js";
-import { familyCss, heldFamily } from "../font-value.js";
+import { familyCss, heldFamily, firstLookWaits } from "../font-value.js";
 import { familiesGeneration } from "../face-table.js";
 import { View, directsItself, trackDirections } from "./view.js";
 import { physicalAlign, runDirection } from "../text-direction.js";
@@ -36,6 +36,12 @@ import { maySet } from "../engine/template.js";
  *  written as a name, or a list of them, is itself. */
 const HOLD_KEY: (object | undefined)[] = [];
 onForget((h) => { HOLD_KEY[h] = undefined; });
+/** Is the run's font still inside its wait, the run not yet shown in any family? Then it is not
+ *  measured until the font settles (font-value.ts firstLookWaits): its size is 0 meanwhile. */
+function waitsForFace(h: Handle): boolean {
+  const v = read(h, "fontFamily");
+  return v !== null && typeof v === "object" && firstLookWaits(HOLD_KEY[h] ??= {}, "fontFamily", v);
+}
 function familyOfRun(h: Handle): string {
   const v = read(h, "fontFamily");
   if (v === null || typeof v !== "object" || Array.isArray(v)) return familyCss(v) || "sans-serif";
@@ -90,7 +96,7 @@ export function lineAdvance(h: Handle, font?: string): number {
 
 /** Its width from its text: its widest line (wrapped at `wrapWidth` when it has one), plus padding. */
 function measuredWidth(h: Handle): number {
-  if (!rendererPresent()) return 0;
+  if (!rendererPresent() || waitsForFace(h)) return 0;
   const font = fontOf(h), text = shownText(h), ls = Number(read(h, "letterSpacing")) || 0, pd = padOf(h);
   const ww = Number(read(h, "wrapWidth")) || 0;
   const lines = ww > 0 ? wrapLines(text, font, Math.max(1, ww - pd.left - pd.right), ls) : text.split("\n");
@@ -131,7 +137,7 @@ function linesOf(h: Handle, font: string, text: string, pd = padOf(h)): string[]
  *  which ends in an ellipsis (one line that does not wrap, or a word too long to). */
 function truncatedOf(h: Handle): boolean {
   const max = Number(read(h, "maxLines")) || 0;
-  if (max <= 0 || !rendererPresent()) return false;
+  if (max <= 0 || !rendererPresent() || waitsForFace(h)) return false;
   const font = fontOf(h);
   const lines = linesOf(h, font, shownText(h));
   if (lines.length > max) return true;
@@ -143,7 +149,7 @@ function truncatedOf(h: Handle): boolean {
 /** Its height from its text: its lines (wrapped at its box when it is bounded and wraps), at most
  *  `maxLines`, at their advance, plus padding. */
 function measuredHeight(h: Handle): number {
-  if (!rendererPresent()) return 0;
+  if (!rendererPresent() || waitsForFace(h)) return 0;
   const font = fontOf(h), text = shownText(h), pd = padOf(h);
   let lines = linesOf(h, font, text, pd).length;
   const max = Number(read(h, "maxLines")) || 0;

@@ -16,6 +16,7 @@ import { domRenderer } from "./dom-renderer.js";
 import { objectRenderer } from "./renderer.js";
 import type { RenderBackend } from "../backend.js";
 import { objectOf } from "./objects.js";
+import { fontsInBuild, fontsSettled } from "../font-value.js";
 import { wirePageLocation } from "./page-location.js";
 import { Focus, deliverKeys } from "../focus.js";
 import { Keys } from "../keys.js";
@@ -195,7 +196,22 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   // mount installs it for a top-level app; a build without the bridge says so
   const win = window as unknown as { __declare?: unknown };
   BRIDGED.set(root, import("./bridge.js").then((m) => { win.__declare = m.engineBridge(app); }).catch((e: unknown) => { win.__declare = { stub: String((e as Error)?.message ?? e) }; }));
+  holdForFonts(host);
   return root;
+}
+
+/** THE FIRST LOOK WAITS FOR ITS FONTS, as the GPU worker's and the Mac's start does: a program
+ *  whose text reaches a Font still inside its wait is not shown until the font settles — it
+ *  arrived, failed, or ran out of wait (the wait is the bound) — so its text is not seen first in a
+ *  fallback and then again. Its text is measured once, then (classes/text.ts waitsForFace). Only a
+ *  program that declares a Font is held. */
+function holdForFonts(host: HTMLElement): void {
+  if (!fontsInBuild() || typeof host.style !== "object") return;
+  const was = host.style.visibility;
+  let shown = false;
+  const show = (): void => { if (shown) return; shown = true; host.style.visibility = was; };
+  void fontsSettled().then(show, show);
+  if (!shown) host.style.visibility = "hidden";
 }
 /** THE PAGE IS THE APP'S SCROLLER when the App scrolls (main's boot): the window's offset is its
  *  `scrollY` — one that declares `scrolls = none` has none of its own, not even the negative one

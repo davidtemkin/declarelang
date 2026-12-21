@@ -191,17 +191,30 @@ const landing = async (family, per) => {
   settle();
 };
 
-await test("a Text in a Font measures in that font, and re-measures when its faces land", async () => {
+await test("a Text in a Font is measured once, in that font, when its faces land — not first in a fallback never shown", async () => {
   const app = await boot(`brand: Font [ FontFace [ source = "brand.woff2" ] ],
     t: Text [ fontFamily = { app.brand }, text = "abcd" ]`);
   app.brand.$start?.();
   settle();
   const name = loads.at(-1).family;
   assert.equal(app.brand.loaded, false, "loading");
-  assert.equal(app.t.width, 32, "measured in the fallback while the face is on its way");
+  assert.equal(app.t.width, 0, "not measured while the face is within its wait (the page is held meanwhile)");
   await landing(name, 16);
   assert.equal(app.brand.loaded, true);
-  assert.equal(app.t.width, 64, "re-measured in the face that landed");
+  assert.equal(app.t.width, 64, "measured in the face that landed");
+});
+
+await test("a Text whose font's wait runs out is measured in the fallback then, and in the face if it lands late", async () => {
+  const app = await boot(`slow: Font [ wait = 300, FontFace [ source = "slow.woff2" ] ],
+    t: Text [ fontFamily = { app.slow }, text = "abcd" ]`);
+  settle();
+  const name = loads.at(-1).family;
+  assert.equal(app.t.width, 0, "within its wait: not measured");
+  const timer = timers.findLast((x) => x !== null && x.ms === 300);
+  timer.fn(); settle();
+  assert.equal(app.t.width, 32, "the wait ran out: measured in the fallback, shown");
+  await landing(name, 16);
+  assert.equal(app.t.width, 64, "a late face swaps in (late = swap)");
 });
 
 await test("a Segmented's selected label takes the pill's own text colour, else the theme's text", async () => {

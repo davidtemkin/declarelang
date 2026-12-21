@@ -53,7 +53,7 @@
 import type { InputSink } from "./backend.js";
 import { dragScrolling } from "./drag-autoscroll.js";
 import { noteModifiers } from "./modifiers.js";
-import { fingerPressBegins, fingerPressEnds } from "./pointer-dispatch.js";
+import { fingerPressBegins, fingerPressEnds, wasProgramScroll } from "./pointer-dispatch.js";
 
 // ── The HOLD-GATED drag claim (ruled 2026-07-29) ─────────────────────────────
 // A view declaring `onHold` ALONGSIDE its raw drag handlers claims the finger
@@ -1011,9 +1011,12 @@ export function routeInput(
         window.removeEventListener("scroll", scrollListener, true);
         return;
       }
-      if (held === null || !pressFinger || fingerHeldByDrag() || dragScrolling()) return;
       const s = e.target;
       const isEl = typeof Element !== "undefined" && s instanceof Element;
+      // (the runtime's own write moved it — keeping the reader's place under a still finger: the
+      // program's motion, not the browser taking the gesture; the note is spent either way)
+      const own = s !== null && (isEl ? wasProgramScroll(s, (s as Element).scrollTop, (s as Element).scrollLeft) : wasProgramScroll(s, window.scrollY, window.scrollX));
+      if (own || held === null || !pressFinger || fingerHeldByDrag() || dragScrolling()) return;
       if (isEl && pressEl !== null && !(s as Element).contains(pressEl)) return;
       suppressSelection(false);
       disarmHold();
