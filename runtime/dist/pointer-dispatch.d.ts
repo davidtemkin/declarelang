@@ -13,6 +13,11 @@ export declare function fingerPressEnds(tapped: boolean): void;
 export declare function fingerPressUndecided(): boolean;
 /** Run `fn` if the finger press under way ends as a tap. */
 export declare function onFingerTap(fn: () => void): void;
+/** The runtime writes `target`'s offset (an element, or the document for the page). */
+export declare function programScrolls(target: object, top: number, left: number): void;
+/** Is a scroll of `target` that brought it to (top, left) the runtime's own write? (Asked once per
+ *  scroll event: the note is spent.) */
+export declare function wasProgramScroll(target: object, top: number, left: number): boolean;
 /** Was the last finger press one something under it could scroll? (It stays true
  *  after the press ends: a tap's lift reads it to show the look it withheld.) */
 export declare function lastFingerAmbiguous(): boolean;

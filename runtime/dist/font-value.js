@@ -32,6 +32,14 @@ export function isFontValue(v) {
 let demandHook = null;
 /** font.ts installs the demand machinery. */
 export function provideFontDemand(h) { demandHook = h; }
+/** THE START-UP GATE (a host that paints only what it has measured — the GPU worker, the Mac — and
+ *  the page's first look): settled once no declared font is still inside its wait for its faces.
+ *  The Font class answers it when it is in the build; with none, nothing waits. */
+let SETTLED = null;
+export function provideFontsSettled(f) { SETTLED = f; }
+export function fontsSettled() { return SETTLED === null ? Promise.resolve() : SETTLED(); }
+/** Is font loading in this build (a program that declares a Font)? */
+export const fontsInBuild = () => SETTLED !== null;
 /** The CSS family list a value names: a string as written, a font's current
  *  family, a list joined in order. Tracked when a font is read. Resolving it is
  *  also what demands the font text reaches (above). */
@@ -98,7 +106,9 @@ const HOLDERS = new WeakSet();
 const HELD = new WeakMap();
 /** Mark a text view as one that keeps its current look while a font loads. */
 export function holdsFamily(host) { HOLDERS.add(host); }
-/** The family `host` should measure and paint `slot` in now. */
+/** The family `host` should measure and paint `slot` in now. (Its FIRST family, while the font is
+ *  still inside its wait, is not kept: the text has no look yet, and takes its first one when the
+ *  font settles — firstLookWaits.) */
 export function heldFamily(host, slot, v) {
     const want = familyCss(v);
     const pending = familyPending(v);
@@ -108,10 +118,20 @@ export function heldFamily(host, slot, v) {
         HELD.set(host, held);
     }
     const prev = held.get(slot);
-    if (pending && prev !== undefined)
-        return prev;
+    if (pending)
+        return prev ?? want;
     held.set(slot, want);
     return want;
+}
+/** Is `host`'s `slot` reaching a font that is still inside its wait, with no look of its own yet?
+ *  Then nothing measures it: the text is measured once, in the font, when the font settles (it
+ *  arrived, failed, or its wait ran out) — not first in a fallback that is never shown and then
+ *  again. Tracked through the font's pending fact; reaching the font is what fetches its faces. */
+export function firstLookWaits(host, slot, v) {
+    if (v === null || typeof v !== "object")
+        return false;
+    familyCss(v);
+    return familyPending(v) && HELD.get(host)?.get(slot) === undefined;
 }
 /** The family a style measures in: held for a text view, current for anything
  *  else (a style record handed to measureText or a drawing — those measure what

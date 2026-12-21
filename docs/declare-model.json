@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "2dc1696b40be",
+  "buildId": "7e9d0adbfc63",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -5537,7 +5537,7 @@
    },
    "E2A6963": {
     "message": "a font is an object in the tree: declare '…: Font [ … ]' (on the App, or where it is used) and write fontFamily = { app.… } — or give a family string such as \"Helvetica, sans-serif\"",
-    "at": "font-value.ts:121"
+    "at": "font-value.ts:129"
    },
    "E4CD3F2": {
     "message": "skipped — outside a scroller's FRAME, so its whole subtree is out of view",
@@ -26193,7 +26193,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 232
+    "line": 238
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26217,7 +26217,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 215
+    "line": 221
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26241,7 +26241,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 224
+    "line": 230
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26265,7 +26265,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 217
+    "line": 223
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26289,7 +26289,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 218
+    "line": 224
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26313,7 +26313,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 219
+    "line": 225
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26337,7 +26337,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 233
+    "line": 239
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26361,7 +26361,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 216
+    "line": 222
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26385,7 +26385,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 221
+    "line": 227
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26409,7 +26409,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 225
+    "line": 231
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26444,7 +26444,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 226
+    "line": 232
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26468,7 +26468,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 223
+    "line": 229
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26492,7 +26492,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 222
+    "line": 228
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26516,7 +26516,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 227
+    "line": 233
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26540,7 +26540,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 228
+    "line": 234
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26564,7 +26564,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 229
+    "line": 235
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26588,7 +26588,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 230
+    "line": 236
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26612,7 +26612,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 231
+    "line": 237
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26636,7 +26636,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 220
+    "line": 226
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26660,7 +26660,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 238
+    "line": 244
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26684,7 +26684,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 239
+    "line": 245
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26708,7 +26708,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 240
+    "line": 246
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26732,7 +26732,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 241
+    "line": 247
    },
    "parent": "Text",
    "seeAlso": [],
@@ -26756,7 +26756,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 244
+    "line": 250
    },
    "parent": "Text",
    "seeAlso": [],
@@ -82260,7 +82260,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 232
+      "line": 238
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82284,7 +82284,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 215
+      "line": 221
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82308,7 +82308,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 224
+      "line": 230
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82332,7 +82332,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 217
+      "line": 223
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82356,7 +82356,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 218
+      "line": 224
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82380,7 +82380,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 219
+      "line": 225
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82404,7 +82404,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 233
+      "line": 239
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82428,7 +82428,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 216
+      "line": 222
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82452,7 +82452,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 221
+      "line": 227
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82476,7 +82476,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 225
+      "line": 231
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82511,7 +82511,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 226
+      "line": 232
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82535,7 +82535,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 223
+      "line": 229
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82559,7 +82559,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 222
+      "line": 228
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82583,7 +82583,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 227
+      "line": 233
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82607,7 +82607,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 228
+      "line": 234
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82631,7 +82631,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 229
+      "line": 235
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82655,7 +82655,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 230
+      "line": 236
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82679,7 +82679,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 231
+      "line": 237
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82703,7 +82703,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 220
+      "line": 226
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82727,7 +82727,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 238
+      "line": 244
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82751,7 +82751,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 239
+      "line": 245
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82775,7 +82775,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 240
+      "line": 246
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82799,7 +82799,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 241
+      "line": 247
      },
      "parent": "Text",
      "seeAlso": [],
@@ -82823,7 +82823,7 @@
      "internal": false,
      "source": {
       "file": "runtime/src/classes/text.ts",
-      "line": 244
+      "line": 250
      },
      "parent": "Text",
      "seeAlso": [],
@@ -120512,7 +120512,7 @@
    "name": "1 SATOR",
    "segs": [
     {
-     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 198 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 199 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
      "code": []
     }
    ]
@@ -130946,7 +130946,7 @@
        "subtitle": "",
        "kind": "tenet",
        "label": "Tenet",
-       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 198 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 199 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
        "preview": "Delivery, hosting, and the honest posture — the promises about running and shipping a Declare program. SATOR-1 — Programs are data A compiled program is data the toolchain can read, so one compiler powers the documentation system, static ex…"
       },
       {

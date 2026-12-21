@@ -92,7 +92,7 @@ function reload(h, s, sig) {
 /** The start-up gate's answer (font-loading.ts fontsSettled): resolved once no font is inside its wait. */
 const WAITERS = [];
 function waiting() { for (const s of FONT)
-    if (s !== undefined && s.incoming !== null && !s.incoming.expired && !s.incoming.settled)
+    if (s !== undefined && (s.queued || (s.incoming !== null && !s.incoming.expired && !s.incoming.settled)))
         return true; return false; }
 function wakeWaiters() { if (WAITERS.length > 0 && !waiting())
     for (const r of WAITERS.splice(0))

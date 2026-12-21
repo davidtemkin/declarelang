@@ -14,5 +14,7 @@ export interface FontHost {
 export declare const hostNow: () => FontHost | null;
 /** Replace the face loader (tests); null restores the environment's own. */
 export declare function setFontHost(h: FontHost | null): void;
-export declare function provideFontsSettled(f: () => Promise<void>): void;
-export declare function fontsSettled(): Promise<void>;
+/** THE START-UP GATE (a host that paints only what it has measured — the GPU worker, the Mac): settled
+ *  once no declared font is still inside its wait for its faces. The Font class answers it when it is
+ *  in the build; with none, nothing waits. */
+export { provideFontsSettled, fontsSettled } from "./font-value.js";

@@ -103,9 +103,8 @@ export function setFontHost(h) { host = h ?? undefined; }
 /** THE START-UP GATE (a host that paints only what it has measured — the GPU worker, the Mac): settled
  *  once no declared font is still inside its wait for its faces. The Font class answers it when it is
  *  in the build; with none, nothing waits. */
-let SETTLED = null;
-export function provideFontsSettled(f) { SETTLED = f; }
-export function fontsSettled() { return SETTLED === null ? Promise.resolve() : SETTLED(); }
+// (kept in font-value.ts, which every build carries: the page's first look waits on it too, engine/page.ts)
+export { provideFontsSettled, fontsSettled } from "./font-value.js";
 // The faces the page has LOADED (for the raster worker's second realm) are kept in
 // the face table (face-table.ts) — a leaf every program ships — so the raster
 // client and the feature families never import this module.

@@ -21,6 +21,10 @@ interface FontDemand {
 }
 /** font.ts installs the demand machinery. */
 export declare function provideFontDemand(h: FontDemand): void;
+export declare function provideFontsSettled(f: () => Promise<void>): void;
+export declare function fontsSettled(): Promise<void>;
+/** Is font loading in this build (a program that declares a Font)? */
+export declare const fontsInBuild: () => boolean;
 /** The CSS family list a value names: a string as written, a font's current
  *  family, a list joined in order. Tracked when a font is read. Resolving it is
  *  also what demands the font text reaches (above). */
@@ -45,8 +49,15 @@ export declare function fontsReady(root: object): Promise<void>;
 export declare function fontObjectHint(name: string): string;
 /** Mark a text view as one that keeps its current look while a font loads. */
 export declare function holdsFamily(host: object): void;
-/** The family `host` should measure and paint `slot` in now. */
+/** The family `host` should measure and paint `slot` in now. (Its FIRST family, while the font is
+ *  still inside its wait, is not kept: the text has no look yet, and takes its first one when the
+ *  font settles — firstLookWaits.) */
 export declare function heldFamily(host: object, slot: string, v: unknown): string;
+/** Is `host`'s `slot` reaching a font that is still inside its wait, with no look of its own yet?
+ *  Then nothing measures it: the text is measured once, in the font, when the font settles (it
+ *  arrived, failed, or its wait ran out) — not first in a fallback that is never shown and then
+ *  again. Tracked through the font's pending fact; reaching the font is what fetches its faces. */
+export declare function firstLookWaits(host: object, slot: string, v: unknown): boolean;
 /** The family a style measures in: held for a text view, current for anything
  *  else (a style record handed to measureText or a drawing — those measure what
  *  is available right now). */

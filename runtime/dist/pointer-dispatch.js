@@ -75,6 +75,24 @@ export function fingerPressEnds(tapped) {
 export function fingerPressUndecided() { return undecided; }
 /** Run `fn` if the finger press under way ends as a tap. */
 export function onFingerTap(fn) { atTap.push(fn); }
+// THE PROGRAM'S OWN SCROLL. An offset the runtime writes — keeping the reader's place as content
+// above it changes size, a scroll request, an offset put back — moves the pane under a finger
+// that has not moved, and its scroll event is not the browser taking the finger's gesture
+// (input.ts). Each write notes the offset it asked for; the scroll event that brings the pane
+// there is the program's. (A glide's intermediate offsets are not noted: a press under a glide
+// the program started is still taken by it.)
+const PROGRAM_SCROLL = new WeakMap();
+/** The runtime writes `target`'s offset (an element, or the document for the page). */
+export function programScrolls(target, top, left) { PROGRAM_SCROLL.set(target, { top, left }); }
+/** Is a scroll of `target` that brought it to (top, left) the runtime's own write? (Asked once per
+ *  scroll event: the note is spent.) */
+export function wasProgramScroll(target, top, left) {
+    const w = PROGRAM_SCROLL.get(target);
+    if (w === undefined)
+        return false;
+    PROGRAM_SCROLL.delete(target);
+    return Math.abs(w.top - top) <= 1 && Math.abs(w.left - left) <= 1;
+}
 /** Was the last finger press one something under it could scroll? (It stays true
  *  after the press ends: a tap's lift reads it to show the look it withheld.) */
 export function lastFingerAmbiguous() { return lastAmbiguous; }
