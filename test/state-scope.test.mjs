@@ -64,4 +64,31 @@ App [ width = 400, height = 300, box: C [ ] ]`);
   assert.equal(app.box.height, 18);
 });
 
+await test("a conditional child written in a class body and placed into another class's child keeps its class's scope", async () => {
+  // (defaultPlacement moves `inner` into Box's _body; its `exists` is a State: its condition and its
+  // view read Pick's classroot, and Box reaches the view by name, as it does a placed child)
+  const src = `class Box extends View [ defaultPlacement = _body, _body: View [ width = 80, height = 80 ] ]
+class Pick extends View [ width = 300, height = 100, flag: boolean = false,
+    _b: Box [ inner: View [ exists = { classroot.flag }, width = 50, height = { classroot.flag ? 20 : 0 } ] ] ]
+App [ width = 400, height = 200, p: Pick [ ] ]`;
+  const app = await boot(src);
+  assert.equal(app.p._b.inner ?? null, null, "not built while the flag is false");
+  app.p.flag = true; settle();
+  assert.notEqual(app.p._b.inner ?? null, null, "built when Pick's flag turns true, and named on the Box");
+  assert.equal(app.p._b.inner.height, 20, "its own constraints read Pick's classroot too");
+  app.p.flag = false; settle();
+  assert.equal(app.p._b.inner ?? null, null, "and gone again, its name with it");
+});
+
+await test("two States each building a child of one name: the name is the view of whichever is applied, in any order of coming and going", async () => {
+  const app = await boot(`App [ width = 400, height = 200, a: boolean = false, b: boolean = false,
+    v: View [ sa: State [ applied = { app.a }, k: View [ width = 1 ] ], sb: State [ applied = { app.b }, k: View [ width = 2 ] ] ],
+    r: number = { app.v.k ? app.v.k.width : -1 } ]`);
+  const step = (a, b, want) => { app.a = a; app.b = b; settle(); assert.equal(app.r, want, `a=${a} b=${b}`); };
+  step(true, false, 1); step(false, true, 2);          // one for the other, in one settle
+  step(false, false, -1); step(false, true, 2); step(true, false, 1); step(false, false, -1);
+  step(true, false, 1); step(true, true, 2); step(false, true, 2);   // the first goes while the second holds the name
+  step(false, false, -1);
+});
+
 summarize("state-scope");

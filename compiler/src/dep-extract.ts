@@ -970,10 +970,20 @@ function noteEffects(sf: ts.Node, locals: Set<string>, errors: DepError[]): void
     ts.forEachChild(n, scanAlias);
   };
   scanAlias(sf);
+  /** What to do about an assignment into a LOCAL's object: the local was given something a formula
+   *  may not change — a call's result, which may be an object something else holds. If it is the
+   *  formula's own to fill, a copy says so. */
+  const localFix = (left: ts.Expression): string | undefined => {
+    let e = strip(left);
+    if (!ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return undefined;
+    while (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) e = strip(e.expression);
+    if (!ts.isIdentifier(e) || !locals.has(e.text) || aliases.has(e.text)) return undefined;
+    return `do it in a handler; or, if '${e.text}' is this formula's own object to fill, copy what it was given first: const ${e.text} = { ...value } (what a call returns may be an object something else holds)`;
+  };
   const visit = (n: ts.Node): void => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
       // (a destructuring into locals — `[a, b] = [b, a]` — assigns nothing of the program's)
-      if (!ts.isArrayLiteralExpression(n.left) && !ts.isObjectLiteralExpression(n.left) && !ownTarget(n.left)) say(`assigns ${target(n.left)}`, n.getStart());
+      if (!ts.isArrayLiteralExpression(n.left) && !ts.isObjectLiteralExpression(n.left) && !ownTarget(n.left)) say(`assigns ${target(n.left)}`, n.getStart(), localFix(n.left));
     } else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
       if (!ownTarget(n.operand)) say(`assigns ${target(n.operand)}`, n.getStart());
     } else if (ts.isDeleteExpression(n)) {

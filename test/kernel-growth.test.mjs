@@ -34,7 +34,9 @@ const walk = (v, p) => {
   (v.childViews ?? []).forEach((c, i) => walk(c, p + "/" + i));
 };
 walk(app, "app");
-console.log(JSON.stringify({ kernel: globalThis.__declareKernelKind, stats: R.kernelStats(0), views: out }));
+const K = R.kernel();
+console.log(JSON.stringify({ kernel: globalThis.__declareKernelKind, stats: R.kernelStats(0), views: out,
+  memory: K.kind === "wasm" ? R.table.buffer.byteLength : 0, arena: K.kind === "wasm" ? K.arenaBytes() : 0 }));
 app.discard();
 `;
 
@@ -55,6 +57,8 @@ for (const app of ["calendar", "weather", "tracker"]) {
       assert.equal(tiny.kernel, kernel, `the ${kernel} kernel ran`);
       assert.ok(tiny.stats.cells > 64, `${kernel}: grew past its opening capacity (${tiny.stats.cells} cells)`);
       assert.deepEqual(tiny.views, base.views, `${kernel}: the settled tree differs from the default boot`);
+      // (grown where it stands: no arena left behind, so memory is the arena and little else)
+      if (kernel === "wasm") assert.ok(tiny.memory < tiny.arena * 1.5, `wasm: grew in place (${tiny.memory} bytes of memory for an arena of ${tiny.arena})`);
     }
   });
 }

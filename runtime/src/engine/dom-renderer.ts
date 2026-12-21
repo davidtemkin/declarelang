@@ -430,7 +430,7 @@ function makeDomRenderer(): DomRenderer {
   /** The same value, as the browser holds it: a length it serializes to six digits ("3.73828px"
    *  for 3.73828125) is the length written. */
   const samePx = (had: string, v: string): boolean =>
-    had === v || (had.endsWith("px") && v.endsWith("px") && Math.abs(parseFloat(had) - parseFloat(v)) < 1e-4);
+    had === v || (had.endsWith("px") && v.endsWith("px") && !had.includes(" ") && !v.includes(" ") && Math.abs(parseFloat(had) - parseFloat(v)) < 1e-4);
   /** A view's element cloned from its template's recipe and not written since: its style is the
    *  recipe's, read from the recipe (once per template), so a value it already has is not written.
    *  Its own `style` is never touched until one is: in Chrome merely reading an element's `style`

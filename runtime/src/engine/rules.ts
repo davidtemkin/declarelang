@@ -27,7 +27,7 @@ import { forgetHolds } from "./holds.js";
 import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, type Handle } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import type { OverrideSpec, RuleSpec, Template } from "./template.js";
@@ -568,7 +568,12 @@ export function landSide(h: Handle, attr: string, v: unknown): void {
   // worked out from others, `centerY`, would subscribe whatever rule is running to them), and not
   // brought current first, as a handler's read is (that runs rules, which land, which compare…)
   const was = untracked(() => value(h, attr, false));
-  if (spec?.equal !== undefined ? spec.equal(was, v) : was === v) return;
+  // EQUAL TO WHAT IT INHERITS IS NOT HAVING IT. A provided attribute the view does not hold yet reads
+  // as the value from above; a rule that gives the view that same value must still give it — what
+  // is above may change (a theme, a parent's font size), and the view's own answer stays. (Skipped
+  // as unchanged, `Text [ fontSize = { 13 } ]` under an App at 13 followed the App to 17.)
+  const holds = spec?.provided !== true || ownsSide(h, attr);
+  if (holds && (spec?.equal !== undefined ? spec.equal(was, v) : was === v)) return;
   landOwn(h, attr, v);
   if (spec?.alsoSets !== undefined) for (const [n, w] of Object.entries(spec.alsoSets(v))) write(h, n, w);
   putLater(h, attr);

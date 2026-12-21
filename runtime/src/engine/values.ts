@@ -189,6 +189,8 @@ const CONST_OF = new Map<number, [Template, string]>();
 export const constCellOf = (cell: number): [Template, string] | undefined => CONST_OF.get(cell);
 /** Has `h` its own value of `name` (not its template's)? */
 const ownsConst = (h: Handle, name: string): boolean => { const s = side[h]; return s !== null && name in s; };
+/** Has `h` its own value of side value `name` (not one it inherits, derives or takes from its template)? */
+export const ownsSide = ownsConst;
 
 function specOf(h: Handle, name: string): AttrSpec | undefined { return tmplOf[h]!.cls.attrs[name]; }
 
@@ -408,6 +410,21 @@ export function provideGeometryMark(f: () => void): void { GEOMETRY_MARK = f; }
 let WRITE_NOTER: ((h: Handle, name: string, from: unknown, to: unknown) => void) | null = null;
 export function setWriteNoter(f: typeof WRITE_NOTER): void { WRITE_NOTER = f; }
 
+/** `h` holds its own value of side value `name` no longer (a State's override lifted from a provided
+ *  attribute the view had never been given): it reads as it did before — from above, else its
+ *  default — and its readers are woken. */
+export function dropOwn(h: Handle, name: string): void {
+  if (PULL.depth > 0) { refuseInPull(h, name); return; }
+  const s = side[h];
+  if (s === null || !(name in s)) return;
+  bumpWrites();
+  noteEffect();
+  if (WRITE_NOTER !== null) WRITE_NOTER(h, name, s[name], undefined);
+  delete s[name];
+  const k = SIDE_CELLS.get(name)?.get(h);
+  if (k !== undefined) touchCell(k);
+}
+
 export function landOwn(h: Handle, name: string, v: unknown): void {
   if (PULL.depth > 0) { refuseInPull(h, name); return; }
   bumpWrites();
@@ -448,7 +465,9 @@ export function write(h: Handle, name: string, v: unknown): void {
   // (a record slot holds the raw record: a tracked view written in is the same record)
   if (spec?.record === true) v = unwrapValue(v);
   const was = value(h, name, false);
-  if (same(spec, was, v)) return;
+  // (a provided value the view does not hold yet is taken even when it matches what it inherits:
+  // what it inherits may change, and what the view was given must stay — rules.ts landSide)
+  if (same(spec, was, v) && (spec?.provided !== true || ownsSide(h, name))) return;
   let c = cellOf(h, name);
   if (c >= 0) {
     const t = tmplOf[h]!;

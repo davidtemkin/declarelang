@@ -145,7 +145,7 @@ function make(t: Template, parent: Handle, classroot: Handle, made: Handle[], li
     WAITING[h] = classroot; waitingNow++;
     // (its States that only set its own attributes are made now: the view is what they say while it
     // waits — a read of its own attribute from outside answers as the State has it)
-    for (const m of t.members) if (earlyState(m)) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
+    for (const m of t.members) if (earlyState(m)) placeMember(h, m, classroot, made, lists);
     return h;
   }
   fill(h, t, classroot, made, lists);
@@ -165,12 +165,11 @@ function fill(h: Handle, t: Template, classroot: Handle, made: Handle[], lists: 
   // classes/state.ts)
   // (a waited view's early States were made at its make: earlyState)
   const waited = WAITED_FILL === h;
-  if (t.cls.family !== "state") for (const m of t.members) if (!(waited && earlyState(m))) member(h, m.t, m.outer ? classroot : h, made, lists, m.name);
+  if (t.cls.family !== "state") for (const m of t.members) if (!(waited && earlyState(m))) placeMember(h, m, classroot, made, lists);
   if (t.cls.family !== "state") t.children.forEach((c, i) => {
     if (c.rows !== undefined) { lists.push({ h, i, spec: c, classroot }); return; }
     if (c.stateSlot !== undefined) { setChildSlot(h, i, []); return; }
-    // (a placed child's scope is its own source's: classroot here is the instance's own)
-    const scope = c.placed === "site" ? croot[classroot] : c.placed === "body" ? classroot : c.outer ? classroot : h;
+    const scope = scopeOf(c, h, classroot);
     const k = make(c.t, h, scope, made, lists);
     ownKids(h).push(k);
     setChildSlot(h, i, k);
@@ -244,11 +243,26 @@ export function buildWaiting(h: Handle): boolean {
   return true;
 }
 
-function member(h: Handle, t: Template, scope: Handle, made: Handle[], lists: ListDue[], name: string | null): void {
+/** The scope a child or member of `h` is made in. A placed one's is its own source's (classroot
+ *  here is the instance's own); a conditional view (`exists`) is a State member, and is placed as
+ *  the view it holds is. */
+const scopeOf = (c: { placed?: "site" | "body"; outer: boolean }, h: Handle, classroot: Handle): Handle =>
+  c.placed === "site" ? croot[classroot] : c.placed === "body" ? classroot : c.outer ? classroot : h;
+
+function placeMember(h: Handle, m: ChildSpec, classroot: Handle, made: Handle[], lists: ListDue[]): void {
+  const k = member(h, m.t, scopeOf(m, h, classroot), made, lists, m.name);
+  if (m.placed !== undefined && classroot >= 0 && m.t.cls.family === "state") PLACED_IN[k] = classroot;
+}
+function member(h: Handle, t: Template, scope: Handle, made: Handle[], lists: ListDue[], name: string | null): Handle {
   const m = make(t, h, scope, made, lists);
   (MEMBERS[h] ??= []).push(m);
   if (name !== null) { nameIn(scope, name, m); (ownNamed[h] ??= {})[name] = m; }
+  return m;
 }
+/** A placed conditional view's State → the instance it was placed in, which reaches the view by
+ *  name as it reaches any child placed in it (classes/state.ts names it as it comes and goes). */
+export const PLACED_IN: (Handle | undefined)[] = [];
+onForget((h) => { PLACED_IN[h] = undefined; });
 
 /** `k` (built on its own: a State's member, while it is applied) is a member of `owner`; and is no longer. */
 export function adoptMember(owner: Handle, k: Handle): void { (MEMBERS[owner] ??= []).push(k); }

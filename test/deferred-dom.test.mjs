@@ -381,6 +381,34 @@ class Row [ height = 10, marker: boolean = true, tip: Text [ text = { "row " + (
   assert.deepEqual(out, { panelGone: true, hostGone: true });
 });
 
+await test("a dialog painting in the overlay layer stays in it when a menu opened from it raises the layer", async () => {
+  const out = await inPage(`App [ width = 600, height = 400,
+    m: Menu [ items = { [ ({ id: "a", label: "Alpha" }) ] } ],
+    d: Dialog [ title = "T", message = "M", buttons = { [ ({ id: "ok", label: "OK", default: true }) ] },
+        b: Button [ label = "More", menu = { app.m } ] ] ]`, `
+    app.d.show(); settle(); await frame(); await frame();
+    app.m.showFor(app.d._col.content.b); settle(); await frame(); await frame();
+    const menu = host.querySelector("[role=menu]"), dialog = host.querySelector("[role=dialog]");
+    return { sameParent: menu.parentElement.parentElement === dialog.parentElement || menu.parentElement === dialog.parentElement,
+             menuAfter: !!(dialog.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING) };`);
+  assert.equal(out.sameParent, true, "the dialog is still in the layer the menu paints in");
+  assert.equal(out.menuAfter, true, "and the menu comes after it, so it paints above");
+});
+
+await test("rows of one class each show their own corner radius when it is a list of four, from the first show", async () => {
+  // (a row's element is its class's first row's, cloned: a value of several lengths was taken for
+  // the first row's when its first length matched)
+  const out = await inPage(`App [ width = 400, height = 120, pick: number = 1,
+    rows: Dataset [ contents = { { r: [ { i: 0 }, { i: 1 }, { i: 2 } ] } } ],
+    strip: View [ datapath = { app.rows.value }, Cell [ datapath = :r[] ] ] ]
+class Cell [ width = 100, height = 40, y = 20, x = { 20 + 110 * (:i ?? 0) },
+    on: boolean = { app.pick == :i }, _first: boolean = { (:i ?? 0) == 0 },
+    fill = 0x334488, cornerRadius = { this.on ? [20, 20, 20, 20] : this._first ? [20, 4, 4, 20] : [4, 4, 4, 4] } ]`, `
+    await frame(); await frame();
+    return [...host.querySelectorAll(".dk")].map((e) => getComputedStyle(e).borderRadius).filter((r) => r !== "0px");`);
+  assert.deepEqual(out, ["20px 4px 4px 20px", "20px", "4px"]);
+});
+
 await browser.close();
 server.close();
 summarize("deferred-dom");

@@ -239,6 +239,8 @@ interface Mem {
   /** Grow the allocation at `at` from `was` to `bytes` where it stands, if it is the last one
    *  (true); a memory that cannot (the native host's) has none. */
   extend?(at: number, was: number, bytes: number): boolean;
+  /** Give back the block at `at` when it is the last one handed out (so the one before it can extend). */
+  release?(at: number, bytes: number): boolean;
   u8(at: number, n: number): Uint8Array;
   u32(at: number, n: number): Uint32Array;
   i32(at: number, n: number): Int32Array;
@@ -276,6 +278,11 @@ function wasmMem(x: Exports): Mem {
       const end = at + bytes;
       if (end > mem.buffer.byteLength) mem.grow(Math.ceil((end - mem.buffer.byteLength) / 65536));
       heap = Math.ceil(end / 8) * 8;
+      return true;
+    },
+    release(at, bytes) {
+      if (heap !== Math.ceil((at + bytes) / 8) * 8) return false;
+      heap = at;
       return true;
     },
     u8: (at, n) => new Uint8Array(buf(), at >>> 0, n),
@@ -436,7 +443,12 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     let cap = scratchCap;
     while (cap < n) cap *= 2;
     let at: number;
-    try { at = mem.alloc(4 * cap); }
+    // (where it stands when it is the last block: it stays next to the arena, which can then give
+    // it back and extend — reserve)
+    try {
+      if (mem.extend?.(scratchAt, 4 * scratchCap, 4 * cap) === true) { scratchCap = cap; retake(); return; }
+      at = mem.alloc(4 * cap);
+    }
     catch (e) {
       // the one honest ceiling: the host would not give us the memory. Say so
       // with the number, rather than leaving a rule half-wired.
@@ -466,7 +478,20 @@ function bindWith(x: Calls, mem: Mem, image: Uint8Array, c: Required<KernelCaps>
     writeCaps(next);
     const bytes = x.kernel_arena_size(imgAt, image.length, capsAt);
     // where it stands when it can (kernel_grow moves the tables up within it), else a larger one
-    const inPlace = bytes !== 0 && mem.extend?.(arenaAt, arenaSize, bytes) === true;
+    let inPlace = bytes !== 0 && mem.extend?.(arenaAt, arenaSize, bytes) === true;
+    // (the staging buffer is all that stands after the arena: it steps aside — given back, the
+    // arena extended, the buffer placed after it again with what it held, which a call being
+    // retried has yet to read)
+    if (!inPlace && bytes !== 0 && scratchAt === Math.ceil((arenaAt + arenaSize) / 8) * 8) {
+      const held = scratch.slice();
+      if (mem.release?.(scratchAt, 4 * scratchCap) === true) {
+        // (put back whether or not the arena extended: a host that refuses the memory throws from
+        // `extend`, and the buffer's room must not be left free while the buffer is in use — the
+        // room it takes back is the room just given, so this cannot be refused)
+        try { inPlace = mem.extend?.(arenaAt, arenaSize, bytes) === true; }
+        finally { scratchAt = mem.alloc(4 * scratchCap); mem.u32(scratchAt, scratchCap).set(held); }
+      }
+    }
     const at = bytes === 0 ? 0 : inPlace ? arenaAt : mem.alloc(bytes);
     const grew = at !== 0 && x.kernel_grow(k, imgAt, image.length, capsAt, at, bytes) !== 0;
     writeCaps(grew ? next : caps);

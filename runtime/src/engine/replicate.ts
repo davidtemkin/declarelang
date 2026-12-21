@@ -20,7 +20,7 @@
 //               with a list among its children has slots: any other's `kids` never change)
 
 import { afterSettle, kernel, trackCell, touchCell, isTracking, runEngineRule } from "../reactive.js";
-import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget, type Handle } from "./store.js";
+import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget, paintsElsewhere, type Handle } from "./store.js";
 import { objectOf, objectOrNull } from "./objects.js";
 import { readKey } from "../data.js";
 import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
@@ -218,8 +218,12 @@ export function setRows(h: Handle, i: number, rows: Handle[], made: readonly Han
   kidsChanged(h);
   layoutKidsChanged(h);
   if (RD !== null && RD.has(h) && made.length > 0) afterSettle(() => showRows(h, made));
-  else if (RD !== null && RD.has(h)) afterSettle(() => { if (alive(h) && RD.has(h) && RD.order !== undefined) RD.order(h, kids[h]); });
+  else if (RD !== null && RD.has(h)) afterSettle(() => { if (alive(h) && RD.has(h) && RD.order !== undefined) RD.order(h, placedHere(h)); });
 }
+/** The children of `h` that its own surface holds, in order. A child that paints in another view's
+ *  frame (an overlay in its layer) is that view's to place: ordered here, its surface would be
+ *  taken back out of the layer. */
+const placedHere = (h: Handle): Handle[] => kids[h].filter((x) => !paintsElsewhere(x));
 /** A row's place in its list (the window sets it as it builds). */
 export function setRowIndex(row: Handle, i: number): void {
   if (ROW_INDEX[row] === i) return;
@@ -291,7 +295,8 @@ export function raiseChild(k: Handle, below: Handle): void {
   if (RD.has(k)) { const ks = kids[h], i = ks.indexOf(k); let next: Handle | null = null; for (let j = i + 1; j < ks.length && next === null; j++) if (ks[j] >= 0 && RD.has(ks[j])) next = ks[j]; RD.insert(h, k, next); }
   afterSettle(() => {
     if (!alive(h) || !RD.has(h)) return;
-    if (RD.order !== undefined) RD.order(h, kids[h]); else for (const x of kids[h]) RD.insert(h, x, null);
+    const order = placedHere(h);
+    if (RD.order !== undefined) RD.order(h, order); else for (const x of order) RD.insert(h, x, null);
   });
 }
 
@@ -300,8 +305,9 @@ function showRows(h: Handle, made: readonly Handle[]): void {
   if (!alive(h) || !RD.has(h)) return;
   // (a row of this list still: one taken down since and its handle given to a view elsewhere is not)
   for (const r of made) if (alive(r) && parentOf[r] === h && !RD.has(r)) realize(r, null);
-  if (RD.order !== undefined) RD.order(h, kids[h]);
-  else for (const k of kids[h]) RD.insert(h, k, null);
+  const order = placedHere(h);
+  if (RD.order !== undefined) RD.order(h, order);
+  else for (const k of order) RD.insert(h, k, null);
 }
 
 /** Forget `h`'s slots and place (its discard). */
