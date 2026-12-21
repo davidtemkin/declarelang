@@ -571,9 +571,9 @@ export function write(h, name, v) {
             write(h, n, w);
     // (a kernel stack's axis or alignment: its view is arranged again — store.ts STACKS)
     const sv = STACKS[h];
-    if (sv !== undefined && (name === "axis" || name === "align"))
+    if (sv !== undefined && (name === "axis" || name === "align" || name === "reversed"))
         for (const f of RESTACK)
-            f(sv, h);
+            f(sv, h, name);
     if (name === "scrollY" || name === "scrollX")
         GEOMETRY_MARK?.();
     // (a host write, inside the write: what it reads is not a read of the program's — no settle)

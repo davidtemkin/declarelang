@@ -1,0 +1,8 @@
+App [
+    tags: View [ width = 100%,
+        layout: WrappingLayout [ spacing = 6, rowSpacing = 6, reversed = true ],
+        Text [ text = "جري" ],
+        Text [ text = "سباحة" ],
+        Text [ text = "دراجة" ]
+        ]
+    ]

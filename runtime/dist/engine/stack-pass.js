@@ -218,6 +218,9 @@ function arrange(h, m) {
     // it, and across the flow its place and (stretch) its size
     const boxes = [];
     let pos = 0;
+    // (a reversed run keeps each child's place, size and lead to mirror them after: only then)
+    const reversed = read(m, "reversed") === true;
+    const starts = reversed ? [] : null, lens = [], leads = [];
     laid.forEach((c, i) => {
         const t = tmplOf[c];
         const flex = visible(c) && flexing(c);
@@ -248,9 +251,25 @@ function arrange(h, m) {
                 b.stretch = clampCross(c, line);
         }
         boxes.push(b);
+        if (starts !== null) {
+            starts.push(pos);
+            lens.push(flex ? given[i] : f[size]);
+            leads.push(lead);
+        }
         if (visible(c))
             pos += (flex ? given[i] : f[size]) + spacing;
     });
+    // REVERSED: the run from its far end — the first child at the end edge, the rest back toward the
+    // start: each place mirrored within the view's own flow room, or (a view sized by these children)
+    // within the run's length (the kernel's stack, kernel.c layout_run, mirrors the same way)
+    if (starts !== null) {
+        // (a size of its own — set, computed, or given by its parent's run — and not one measured from
+        // these very children: decided as an alignment's band is, above)
+        const byKids = tmplOf[m]?.cls.methods.sizedByChildren?.(m, size) === true;
+        const own = (tmplOf[h].written.has(size) || ruleComputing(h, size) >= 0 || slotTaken(h, size)) && !byKids;
+        const extent = own ? Math.max(0, contentBox(h, size)) : Math.max(0, pos - (visN > 0 ? spacing : 0));
+        boxes.forEach((b, i) => { b.at = extent - starts[i] - lens[i] - leads[i]; });
+    }
     return { laid, boxes, axis, align: al, runLength: flexN + shrinkN > 0 ? runLength : undefined };
 }
 /** SimpleLayout's place() (classes/simple-layout.ts): the run as a layout's boxes — one per laid

@@ -268,7 +268,7 @@ function decide(w) {
             reason = "no scrolling ancestor (scrolls = y) to window against";
         else if (m >= 0) {
             // a VERTICAL stack composes (its spacing joins the extents); any other arrangement falls back
-            if (!isSimpleLayout(m) || read(m, "axis") !== "y")
+            if (!isSimpleLayout(m) || read(m, "axis") !== "y" || read(m, "reversed") === true)
                 reason = UNPREDICTABLE;
             else
                 gap = Number(read(m, "spacing")) || 0;

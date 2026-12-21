@@ -21,6 +21,9 @@ export const SimpleLayout = defineClass("SimpleLayout", Layout, {
         spacing: { def: 0 },
         // the cross axis (a CrossAlign): none, start, center, end, baseline, stretch
         align: { def: "none", kind: "value" },
+        // the run from its far end: the first child at the end edge, the rest back toward the start (a
+        // cell: the kernel's stack reads it)
+        reversed: { def: false, kind: "boolean" },
     },
     methods: {
         place: ((m) => stackBoxes(m)),

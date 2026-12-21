@@ -168,8 +168,8 @@ export function forgetEverywhere(h) { for (const f of FORGET)
  *  target): values.ts write records them, the show writes them (build.ts realize). */
 export const EARLY = [];
 /** The view each plain SimpleLayout member's kernel stack arranges (layout.ts install), and what
- *  arranges it again when the member's axis or alignment is written (values.ts write): the stack
- *  baked them in. */
+ *  arranges it again when the member's axis, alignment or reversal is written (values.ts write):
+ *  the stack baked the first two in, and reads the third only where it was installed to. */
 export const STACKS = [];
 export const RESTACK = [];
 /** What re-links a view whose extension moved (values.ts ownExtension; registered by layout.ts and

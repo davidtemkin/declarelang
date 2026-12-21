@@ -42,6 +42,7 @@ export declare function mayPlace(h: Handle, m: Handle, c: Handle, slot: string, 
 export declare function holdIfTaken(c: Handle, slot: string, rule: number): boolean;
 /** Has a layout taken `c`'s `slot`? */
 export declare function slotTaken(c: Handle, slot: string): boolean;
+export declare function onSlotTaken(f: (c: Handle, slot: string) => void): void;
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the
  *  child's program computes it; where a yielding rule does — its own measure, its size from its
  *  children — that rule gives way, once, as it would to the program's own write. */
