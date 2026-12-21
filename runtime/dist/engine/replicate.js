@@ -19,7 +19,7 @@
 //   SLOTS[h]    per child spec of h's template: the child's handle, or the list's rows (only a view
 //               with a list among its children has slots: any other's `kids` never change)
 import { afterSettle, kernel, trackCell, touchCell, isTracking, runEngineRule } from "../reactive.js";
-import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget } from "./store.js";
+import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget, paintsElsewhere } from "./store.js";
 import { objectOf, objectOrNull } from "./objects.js";
 import { readKey } from "../data.js";
 import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
@@ -241,8 +241,12 @@ export function setRows(h, i, rows, made) {
         afterSettle(() => showRows(h, made));
     else if (RD !== null && RD.has(h))
         afterSettle(() => { if (alive(h) && RD.has(h) && RD.order !== undefined)
-            RD.order(h, kids[h]); });
+            RD.order(h, placedHere(h)); });
 }
+/** The children of `h` that its own surface holds, in order. A child that paints in another view's
+ *  frame (an overlay in its layer) is that view's to place: ordered here, its surface would be
+ *  taken back out of the layer. */
+const placedHere = (h) => kids[h].filter((x) => !paintsElsewhere(x));
 /** A row's place in its list (the window sets it as it builds). */
 export function setRowIndex(row, i) {
     if (ROW_INDEX[row] === i)
@@ -349,10 +353,11 @@ export function raiseChild(k, below) {
     afterSettle(() => {
         if (!alive(h) || !RD.has(h))
             return;
+        const order = placedHere(h);
         if (RD.order !== undefined)
-            RD.order(h, kids[h]);
+            RD.order(h, order);
         else
-            for (const x of kids[h])
+            for (const x of order)
                 RD.insert(h, x, null);
     });
 }
@@ -364,10 +369,11 @@ function showRows(h, made) {
     for (const r of made)
         if (alive(r) && parentOf[r] === h && !RD.has(r))
             realize(r, null);
+    const order = placedHere(h);
     if (RD.order !== undefined)
-        RD.order(h, kids[h]);
+        RD.order(h, order);
     else
-        for (const k of kids[h])
+        for (const k of order)
             RD.insert(h, k, null);
 }
 /** Forget `h`'s slots and place (its discard). */

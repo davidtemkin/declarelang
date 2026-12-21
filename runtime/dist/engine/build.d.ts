@@ -11,6 +11,9 @@ export declare const waitingToBuild: (h: Handle) => boolean;
 export declare const waitingCount: () => number;
 /** Build what `h` holds, if it waits (true: it did): made as its make would have, as one build. */
 export declare function buildWaiting(h: Handle): boolean;
+/** A placed conditional view's State → the instance it was placed in, which reaches the view by
+ *  name as it reaches any child placed in it (classes/state.ts names it as it comes and goes). */
+export declare const PLACED_IN: (Handle | undefined)[];
 /** `k` (built on its own: a State's member, while it is applied) is a member of `owner`; and is no longer. */
 export declare function adoptMember(owner: Handle, k: Handle): void;
 export declare function releaseMember(owner: Handle, k: Handle): void;

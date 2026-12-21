@@ -4,7 +4,7 @@
     "code": 599,
     "comment": 528,
     "blank": 333,
-    "wireGzip": 282714,
+    "wireGzip": 283159,
     "programGzip": 25773
   },
   "calendar": {
@@ -12,7 +12,7 @@
     "code": 570,
     "comment": 235,
     "blank": 193,
-    "wireGzip": 202084,
+    "wireGzip": 202472,
     "programGzip": 13307
   },
   "tracker": {
@@ -20,7 +20,7 @@
     "code": 1002,
     "comment": 259,
     "blank": 282,
-    "wireGzip": 220969,
+    "wireGzip": 221372,
     "programGzip": 19762
   },
   "desktop": {
@@ -28,7 +28,7 @@
     "code": 2029,
     "comment": 946,
     "blank": 582,
-    "wireGzip": 292008,
+    "wireGzip": 292421,
     "programGzip": 23245
   },
   "todo": {
@@ -36,7 +36,7 @@
     "code": 664,
     "comment": 235,
     "blank": 176,
-    "wireGzip": 218933,
+    "wireGzip": 219327,
     "programGzip": 21775,
     "codeWithParts": 849
   },
@@ -44,7 +44,7 @@
     "calDom": {
       "app": 12.8,
       "lib": 13,
-      "core": 54.9,
+      "core": 55.1,
       "view": 7.9,
       "backend": 18.9,
       "input": 27.4,
@@ -55,14 +55,14 @@
       "layout": 5.1,
       "themes": 0.1,
       "a11y": 4.3,
-      "ker": 16.5
+      "ker": 16.6
     },
     "calCanvas": {
       "app": 12.8,
       "lib": 13,
-      "core": 54.1,
+      "core": 54.4,
       "view": 7.8,
-      "backend": 39.6,
+      "backend": 39.7,
       "input": 30.9,
       "draw": 19.8,
       "anim": 6,
@@ -71,12 +71,12 @@
       "layout": 5,
       "themes": 0.1,
       "a11y": 4.2,
-      "ker": 16.4
+      "ker": 16.5
     },
     "calMac": {
       "app": 12.8,
       "lib": 13,
-      "core": 54.9,
+      "core": 55.1,
       "view": 7.9,
       "backend": 8.8,
       "input": 27.4,
@@ -90,14 +90,14 @@
       "ker": 0
     },
     "totals": {
-      "calDom": 197.3,
-      "calCanvas": 222.1,
-      "calMac": 167.8
+      "calDom": 197.7,
+      "calCanvas": 222.6,
+      "calMac": 168.1
     },
-    "runtimeKB": 155.1,
+    "runtimeKB": 155.4,
     "kernelWasmGzipKB": 13.5,
     "kernelWasmRawKB": 33,
-    "kernelLoaderKB": 2.9,
+    "kernelLoaderKB": 3,
     "canvasCarriesDomBackendKB": 10.7
   }
 }

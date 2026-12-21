@@ -197,6 +197,8 @@ const CONST_OF = new Map();
 export const constCellOf = (cell) => CONST_OF.get(cell);
 /** Has `h` its own value of `name` (not its template's)? */
 const ownsConst = (h, name) => { const s = side[h]; return s !== null && name in s; };
+/** Has `h` its own value of side value `name` (not one it inherits, derives or takes from its template)? */
+export const ownsSide = ownsConst;
 function specOf(h, name) { return tmplOf[h].cls.attrs[name]; }
 // ── where an attribute is read from ──────────────────────────────────────────────────────────
 //
@@ -459,6 +461,26 @@ var GEOMETRY_MARK;
 export function provideGeometryMark(f) { GEOMETRY_MARK = f; }
 let WRITE_NOTER = null;
 export function setWriteNoter(f) { WRITE_NOTER = f; }
+/** `h` holds its own value of side value `name` no longer (a State's override lifted from a provided
+ *  attribute the view had never been given): it reads as it did before — from above, else its
+ *  default — and its readers are woken. */
+export function dropOwn(h, name) {
+    if (PULL.depth > 0) {
+        refuseInPull(h, name);
+        return;
+    }
+    const s = side[h];
+    if (s === null || !(name in s))
+        return;
+    bumpWrites();
+    noteEffect();
+    if (WRITE_NOTER !== null)
+        WRITE_NOTER(h, name, s[name], undefined);
+    delete s[name];
+    const k = SIDE_CELLS.get(name)?.get(h);
+    if (k !== undefined)
+        touchCell(k);
+}
 export function landOwn(h, name, v) {
     if (PULL.depth > 0) {
         refuseInPull(h, name);
@@ -514,7 +536,9 @@ export function write(h, name, v) {
     if (spec?.record === true)
         v = unwrapValue(v);
     const was = value(h, name, false);
-    if (same(spec, was, v))
+    // (a provided value the view does not hold yet is taken even when it matches what it inherits:
+    // what it inherits may change, and what the view was given must stay — rules.ts landSide)
+    if (same(spec, was, v) && (spec?.provided !== true || ownsSide(h, name)))
         return;
     let c = cellOf(h, name);
     if (c >= 0) {

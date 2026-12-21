@@ -24,6 +24,8 @@ export declare function attrOfCell(h: Handle, c: number): string | undefined;
 export declare function cellOf(h: Handle, name: string): number;
 /** The template and attribute `cell` stands for, if it is a template's cell. */
 export declare const constCellOf: (cell: number) => [Template, string] | undefined;
+/** Has `h` its own value of side value `name` (not one it inherits, derives or takes from its template)? */
+export declare const ownsSide: (h: Handle, name: string) => boolean;
 /** Not worked out for the read: the stored value is the answer. */
 export declare const NOT_PULLED: unique symbol;
 /** How deep in working out values for a read (a formula that reads another's): a write meanwhile is
@@ -68,6 +70,10 @@ export declare function sideWriterIs(h: Handle, name: string, rule: number): voi
 export declare function provideGeometryMark(f: () => void): void;
 declare let WRITE_NOTER: ((h: Handle, name: string, from: unknown, to: unknown) => void) | null;
 export declare function setWriteNoter(f: typeof WRITE_NOTER): void;
+/** `h` holds its own value of side value `name` no longer (a State's override lifted from a provided
+ *  attribute the view had never been given): it reads as it did before — from above, else its
+ *  default — and its readers are woken. */
+export declare function dropOwn(h: Handle, name: string): void;
 export declare function landOwn(h: Handle, name: string, v: unknown): void;
 export declare function write(h: Handle, name: string, v: unknown): void;
 /** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for

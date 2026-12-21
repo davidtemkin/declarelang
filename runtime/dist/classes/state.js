@@ -23,10 +23,11 @@ import { defineClass } from "../engine/describe.js";
 import { DeclareError } from "../errors.js";
 import { holdRule, releaseRule } from "../engine/holds.js";
 import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget } from "../engine/store.js";
-import { value, write } from "../engine/values.js";
+import { value, write, ownsSide, dropOwn } from "../engine/values.js";
+import { providedAbove } from "../engine/provide.js";
 import { extentRule } from "../engine/extent.js";
 import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../engine/rules.js";
-import { build, discard, membersOf, adoptMember, releaseMember } from "../engine/build.js";
+import { build, discard, membersOf, adoptMember, releaseMember, PLACED_IN } from "../engine/build.js";
 import { fillStateSlot } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
 import { scriptWrote } from "../engine/wrote.js";
@@ -49,7 +50,8 @@ function push(view, e) {
         const base = own >= 0 ? own : extentRule(view, attr);
         if (base >= 0)
             holdRule(base);
-        s = { base, baseValue: base < 0 ? value(view, attr) : undefined, entries: [], top: -1 };
+        const inherited = base < 0 && tmplOf[view].cls.attrs[attr]?.provided === true && !ownsSide(view, attr);
+        s = { base, baseValue: base < 0 ? value(view, attr) : undefined, inherited, entries: [], top: -1 };
         m.set(attr, s);
     }
     let i = s.entries.length;
@@ -84,6 +86,8 @@ function pop(view, attr, priority) {
     // held the slot — and if nothing it read did, the slot still holds the State's value)
     if (s.base >= 0)
         releaseRule(s.base, true);
+    else if (s.inherited)
+        dropOwn(view, attr);
     else
         write(view, attr, s.baseValue);
 }
@@ -118,7 +122,7 @@ function overrideNow(view, attr, applied) {
     const s = STACKS.get(view)?.get(attr);
     const now = s?.entries[s.entries.length - 1];
     if (top === undefined)
-        return s === undefined ? undefined : { kind: "base", rule: s.base, value: s.baseValue };
+        return s === undefined ? undefined : { kind: "base", rule: s.base, value: s.inherited ? providedAbove(view, attr, tmplOf[view].cls.attrs[attr]?.def) : s.baseValue };
     if (now !== undefined && now.priority === top.priority)
         return undefined;
     return { kind: "override", o: top.o, scope: top.scope };
@@ -149,6 +153,15 @@ function sync(h) {
     }
 }
 const slotOf = (h, view) => tmplOf[view].children.findIndex((c) => c.stateSlot === tmplOf[h]);
+/** `name` in `owner`'s table (a scope's names, or a view's own) names `k` from now; and no longer,
+ *  when it still names `k` (another State's view that took the name since keeps it). */
+function nameTo(table, owner, name, k) { table[name] = k; nameMoved(owner, name); }
+function unname(table, owner, name, k) {
+    if (table != null && table[name] === k) {
+        delete table[name];
+        nameMoved(owner, name);
+    }
+}
 function buildChildren(h, view, S) {
     const t = tmplOf[h];
     for (const c of t.children) {
@@ -159,11 +172,12 @@ function buildChildren(h, view, S) {
         S.built.push(k);
         // (its name is the scope's and the view's both: a reader of either — `app.b`, `app.col.b` — hears it come)
         if (c.name !== null) {
-            (named[scope] ??= {})[c.name] = k;
-            (ownNamed[view] ??= {})[c.name] = k;
-            nameMoved(scope, c.name);
-            if (view !== scope)
-                nameMoved(view, c.name);
+            nameTo((named[scope] ??= {}), scope, c.name, k);
+            nameTo((ownNamed[view] ??= {}), view, c.name, k);
+            // (placed into another instance's child: that instance reaches it too, as any child placed in it)
+            const into = PLACED_IN[h];
+            if (into !== undefined && into !== view && into !== scope)
+                nameTo((ownNamed[into] ??= {}), into, c.name, k);
         }
     }
     if (t.children.length > 0)
@@ -209,20 +223,18 @@ function takeChildren(h, view, S) {
     }
     if (S.built.length === 0)
         return;
-    for (const c of t.children) {
-        if (c.name === null)
-            continue;
-        const scope = c.outer ? croot[h] : h;
-        if (named[scope]?.[c.name] !== undefined) {
-            delete named[scope][c.name];
-            nameMoved(scope, c.name);
-        }
-        if (ownNamed[view]?.[c.name] !== undefined) {
-            delete ownNamed[view][c.name];
-            if (view !== scope)
-                nameMoved(view, c.name);
-        }
-    }
+    // (each name its view took is given up where it still names that view: another State's view of
+    // the same name, built since, keeps it)
+    t.children.forEach((c, i) => {
+        const k = S.built[i];
+        if (c.name === null || k === undefined)
+            return;
+        const scope = c.outer ? croot[h] : h, into = PLACED_IN[h];
+        unname(named[scope], scope, c.name, k);
+        unname(ownNamed[view], view, c.name, k);
+        if (into !== undefined && into !== view && into !== scope)
+            unname(ownNamed[into], into, c.name, k);
+    });
     const was = S.built;
     S.built = [];
     fillStateSlot(view, slotOf(h, view), []);
