@@ -41,7 +41,9 @@ const REVERSIBLE = 8;
  *  views whose stack reads it — installed reversible: their flow room is re-decided when their
  *  parent's run takes or gives back their size. */
 const REVERSAL_ASKED = new Set<Handle>(), REVERSIBLE_STACK = new Set<Handle>();
-onForget((h) => { REVERSAL_ASKED.delete(h); REVERSIBLE_STACK.delete(h); });
+/** The stacks that align across their run, and the size they align in. */
+const ALIGNED_STACK = new Map<Handle, string>();
+onForget((h) => { REVERSAL_ASKED.delete(h); REVERSIBLE_STACK.delete(h); ALIGNED_STACK.delete(h); });
 const ALIGN: Record<string, number | undefined> = { none: 0, start: 1, center: 2, end: 3 };
 
 /** The member that is `h`'s layout, or -1. */
@@ -105,6 +107,16 @@ export function mayFlex(t: Template): boolean {
   return m;
 }
 
+/** Has `h` a size of its own on this axis — written, computed by a rule of its own, or given by its
+ *  parent's run — and not one its layout `m` finds in these very children (`sizedByChildren`: within
+ *  that, placing them would be a cycle)? What an alignment lines up in and a reversed run mirrors in,
+ *  as the layout's own definition decides it (stack-pass.ts arrange). A parent's run may take the size
+ *  or give it back later: the stack is made again then (onSlotTaken, below). */
+function ownRoom(h: Handle, m: Handle, size: string): boolean {
+  if (!(tmplOf[h]!.written.has(size) || ruleComputing(h, size) >= 0 || slotTaken(h, size))) return false;
+  return (tmplOf[m]!.cls.methods.sizedByChildren as ((m: Handle, s: string) => boolean) | undefined)?.(m, size) !== true;
+}
+
 /** The kernel's stack over `h`'s children: false when it cannot take them (the pass does). */
 function install(h: Handle, m: Handle): boolean {
   // (a development build may force the pass everywhere: the tools compare the stack against it)
@@ -120,7 +132,7 @@ function install(h: Handle, m: Handle): boolean {
     // the room the line aligns in: the view's own size less its padding, or none when its children size it
     // (a size it states — not one taken from these very children, `{ this.contentWidth + 32 }`:
     // aligning within that would be a cycle, so the line is the widest child's)
-    const sized = t.written.has(crossSize) && !readsContent(t, crossSize);
+    const sized = !(t.written.has(crossSize) && readsContent(t, crossSize)) && ownRoom(h, m, crossSize);
     words.push(sized ? cellOf(h, crossSize) : NONE, sized ? cellOf(h, axis === "x" ? "$insetY" : "$insetX") : NONE);
   }
   // REVERSED: a stack whose layout sets `reversed` (written, a rule, a State of its own) or a script
@@ -128,14 +140,12 @@ function install(h: Handle, m: Handle): boolean {
   // where the view has a size of its own (stack-pass.ts arrange: written, computed, or given by its
   // parent's run), else the run's own length
   const reversible = REVERSAL_ASKED.has(h) || maySet(tmplOf[m]!, "reversed");
-  REVERSIBLE_STACK.delete(h);
+  REVERSIBLE_STACK.delete(h); ALIGNED_STACK.delete(h);
   if (reversible) {
     const size = axis === "x" ? "width" : "height";
     // (a size measured from these very children through a rule: the pass, which asks the rule's branch)
     if (t.written.has(size) && readsContent(t, size)) return false;
-    // (the room: as an alignment's band is decided — Layout.sizedByChildren, stack-pass.ts)
-    const byKids = (tmplOf[m]!.cls.methods.sizedByChildren as ((m: Handle, s: string) => boolean) | undefined)?.(m, size) === true;
-    const own = (t.written.has(size) || ruleComputing(h, size) >= 0 || slotTaken(h, size)) && !byKids;
+    const own = ownRoom(h, m, size);
     words.push(cellOf(m, "reversed"), own ? cellOf(h, size) : NONE, own ? cellOf(h, axis === "x" ? "$insetX" : "$insetY") : NONE);
     mode |= REVERSIBLE;
   }
@@ -158,6 +168,7 @@ function install(h: Handle, m: Handle): boolean {
   STACK[h] = id;
   STACKS[m] = h;
   if (reversible) REVERSIBLE_STACK.add(h);
+  if (align !== 0) ALIGNED_STACK.set(h, axis === "x" ? "height" : "width");
   K.run(id);
   return true;
 }
@@ -202,13 +213,14 @@ export function forgetLayout(h: Handle): void {
 
 // a child whose extension moved (values.ts ownExtension): its parent's rule reads it where it is now
 onExtensionMoved((h) => { const p = parentOf[h]; if (p >= 0) layoutKidsChanged(p); });
-// a view whose size its parent's run takes or gives back: a reversed stack's room is decided again
+// a view whose size its parent's run takes or gives back: the room its stack aligns or mirrors in is
+// decided again
 onSlotTaken((h, slot) => {
   if (slot !== "width" && slot !== "height") return;
-  if (REVERSIBLE_STACK.has(h)) { layoutKidsChanged(h); return; }
-  // (a pass that may mirror asks again: its room is its own now, or its children's again)
+  if (REVERSIBLE_STACK.has(h) || ALIGNED_STACK.get(h) === slot) { layoutKidsChanged(h); return; }
+  // (a pass that aligns or may mirror asks again: its room is its own now, or its children's again)
   const m = layoutMember(h);
-  if (m >= 0 && RUNTIME.has(h) && (REVERSAL_ASKED.has(h) || maySet(tmplOf[m]!, "reversed") || value(m, "reversed") === true)) kidsChanged(h);
+  if (m >= 0 && RUNTIME.has(h) && (String(value(m, "align") ?? "none") !== "none" || REVERSAL_ASKED.has(h) || maySet(tmplOf[m]!, "reversed") || value(m, "reversed") === true)) kidsChanged(h);
 });
 
 /** WHO PLACES A CHILD (layout-ownership.md §1–§2): the arranger that places `c`'s position `slot`

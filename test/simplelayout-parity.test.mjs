@@ -196,4 +196,28 @@ await test("reversed: a wrapping flow from the right edge, indent and justify mi
   } finally { app.discard(); }
 });
 
+await test("a run aligns in the size its view's own parent gives it — flexed or stretched, taken and given back — alike by the kernel's stack and by place()", async () => {
+  const src = (tag, how, align, axis) => {
+    // the view across whose run it aligns: given its size by the outer run (along it: flexes; across it: stretched)
+    const cross = axis === "y" ? "width" : "height", outer = how === "flexes" ? (axis === "y" ? "x" : "y") : axis;
+    return `class Defined extends SimpleLayout [ ]
+    App [ width = 600, height = 500, given: boolean = true,
+      p: View [ width = 400, height = 300, layout: SimpleLayout [ axis = ${outer}${how === "stretch" ? ", align = { app.given ? \"stretch\" : \"start\" }" : ""} ],
+        o: View [ ${how === "flexes" ? "flexes = { app.given }," : ""} layout: ${tag} [ axis = ${axis}, align = ${align} ],
+          i: View [ width = 24, height = 24 ], t: View [ width = 40, height = 12 ] ] ] ]`;
+  };
+  const load = async (s) => { const r = await compile(s, { originDir: process.cwd() }); assert.equal(r.errors.length, 0, r.errors[0]?.message + "\n" + s); return settleHeadless(r.program); };
+  for (const how of ["flexes", "stretch"]) for (const align of ["start", "center", "end"]) for (const axis of ["x", "y"]) {
+    const a = await load(src("SimpleLayout", how, align, axis)), b = await load(src("Defined", how, align, axis));
+    settle();
+    const where = `${how}, ${align}, ${axis}`, [size, at] = axis === "y" ? ["width", "x"] : ["height", "y"];
+    const room = axis === "y" ? 400 : 300, own = axis === "y" ? 24 : 24, want = align === "center" ? (room - own) / 2 : align === "end" ? room - own : 0;
+    same(a, b, where);
+    assert.equal(a.p.o[size], room, where); assert.equal(a.p.o.i[at], want, where);
+    for (const given of [false, true, false, true]) { a.given = given; b.given = given; settle(); same(a, b, `${where}, ${given ? "taken" : "given back"}`); }
+    assert.equal(a.p.o.i[at], want, `${where}, taken again`);
+    a.discard(); b.discard();
+  }
+});
+
 summarize("simplelayout-parity");

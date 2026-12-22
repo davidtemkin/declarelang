@@ -217,8 +217,8 @@ export function holdIfTaken(c: Handle, slot: string, rule: number): boolean {
 
 /** Has a layout taken `c`'s `slot`? */
 export function slotTaken(c: Handle, slot: string): boolean { return TAKEN.get(c)?.has(slot) === true; }
-/** Told when a layout first takes `c`'s `slot`, and when it gives it back (layout.ts: a reversed stack
- *  mirrors within the room its view was given). */
+/** Told when a layout first takes `c`'s `slot`, and when it gives it back (layout.ts: a stack
+ *  aligns, and a reversed one mirrors, within the room its view was given). */
 // (hoisted: layout.ts, in the import cycle, registers while this module is still loading)
 // eslint-disable-next-line no-var
 var SLOT_TAKEN: ((c: Handle, slot: string) => void)[] | undefined;
