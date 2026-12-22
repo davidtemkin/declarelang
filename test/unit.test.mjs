@@ -8363,6 +8363,19 @@ await test("sources: a source member does not collide with `<->` lexing", async 
 
 // ── interaction intrinsics: hovered/pressed (interaction.ts) ─────────────────
 
+await test("hovered: runs once what moved has settled — many layouts landing in turn are not a cycle", async () => {
+  const n = 150;   // (past the settle's limit of 100 runs of one rule)
+  const boxes = Array.from({ length: n }, (_, i) => `v${i}: View [ width = 400,
+    layout: WrappingLayout [ spacing = { ${i === 0 ? "app.seed" : `app.v${i - 1}.b.x - 9`} } ],
+    a: View [ width = 10, height = 2 ], b: View [ width = 10, height = 2 ] ]`).join(",\n");
+  const app = buildProgram(await compiled(`App [ width = 400, height = 400, seed: number = 1,\n${boxes} ]`));
+  app.pointerHovering = true; app.pointerX = 5; app.pointerY = 1; settle();
+  assert.equal(app.v149.hovered, true);
+  app.seed = 7; settle();
+  assert.equal(app.v149.b.x, 17 + 149, "each layout after the one it reads");
+  assert.equal(app.v149.hovered, true);
+});
+
 await test("hovered: the hit chain — leaf and ancestors, updated by pointer writes", async () => {
   const app = buildProgram(await compiled(`App [ width = 200, height = 200,
     hb: boolean = { this.b.hovered },
