@@ -13,7 +13,8 @@
 
 import { readFile, writeFile, mkdir, cp, rm, readdir } from "node:fs/promises";
 import { existsSync, statSync, realpathSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, resolve, basename, join, relative, sep, extname, isAbsolute } from "node:path";
+import { dirname, resolve, basename, join, relative, sep, extname, isAbsolute, posix } from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
@@ -88,7 +89,7 @@ const ELIDE_EMPTY = new Set(["attrs", "decls", "methods", "children", "params",
 const ELIDE_FALSE = new Set(["hex", "many", "prevailing", "readOnly", "external", "entry"]);
 // Exported for test/hydrate.test.mjs — the round-trip invariant must exercise
 // THIS replacer, never a copy that could drift from it.
-export { compactValue, ELIDE_FALSE, minifyBodies };
+export { compactValue, ELIDE_FALSE, minifyBodies, precompileBodies };
 function compactValue(key, value) {
   if (value === false && ELIDE_FALSE.has(key)) return undefined;
   if (value === null && (key === "name" || key === "def")) return undefined;
@@ -413,6 +414,33 @@ async function precompileBodies(program, made = {}) {
     `providePrecompiled($makeBodies, $scripts, ${JSON.stringify([...keyed].sort((a, b) => a - b))});\n`;
 }
 
+
+/** The web font files the program's first look asks for, as the page would name them: found by building
+ *  that look in a process of its own (internal/first-fonts.mjs), which is given a few seconds. They are
+ *  a head start and nothing else, so a program that cannot be built there simply has none. */
+async function firstFonts(program, shippedFiles) {
+  const json = JSON.stringify(program);
+  if (!json.includes('"FontFace"')) return [];
+  // (deep enough that a path climbing out of the program's folder still names its place)
+  const base = "https://program.invalid/1/2/3/4/5/6/7/8/";
+  const out = await new Promise((done) => {
+    const p = spawn(process.execPath, [join(HERE, "internal/first-fonts.mjs"), base], { stdio: ["pipe", "pipe", "ignore"], timeout: 8000, killSignal: "SIGKILL" });
+    let text = "";
+    p.stdout.on("data", (d) => { text += d; });
+    p.stdin.on("error", () => {});
+    p.on("error", () => done("")); p.on("close", (code) => done(code === 0 ? text : ""));
+    p.stdin.end(json);
+  });
+  let urls;
+  try { urls = JSON.parse(out.trim().split("\n").at(-1)); } catch { return []; }
+  const shipped = new Map(shippedFiles.map((f) => [new URL(f.path, base).href, f.file]));
+  const home = new URL(base);
+  return urls.filter((u) => /^https?:/.test(u)).map((u) => {
+    if (shipped.has(u)) return shipped.get(u);
+    const at = new URL(u);
+    return at.origin === home.origin ? posix.relative(home.pathname, at.pathname) + at.search : u;
+  });
+}
 
 export async function buildProduction(source, opts = {}) {
   const name = opts.name ?? "app";
@@ -780,7 +808,10 @@ export async function buildProduction(source, opts = {}) {
       fonts: { raw: fonts.reduce((t, f) => t + f.contents.length, 0), gzip: fonts.reduce((t, f) => t + gz(f.contents), 0) },
     };
   }
-  const appJs = result.outputFiles[0].text;
+  // THE COMPILE HINT: Chrome compiles each function on its first call, on the page's own thread, and a
+  // boot calls about half the bundle. Said on the first line, it compiles them while the file arrives,
+  // on other threads (V8's explicit compile hints; a browser without them reads a comment).
+  const appJs = "//# allFunctionsCalledOnLoad\n" + result.outputFiles[0].text;
   const moduleName = `app.${shortHash(appJs)}.js`;
 
   // `--crawler=true`: the extracted static document (docs/system-design/capabilities.md §5) baked
@@ -831,9 +862,15 @@ export async function buildProduction(source, opts = {}) {
   const clearStatic = staticBlock
     ? `<script>document.getElementById("declare-static")?.remove()</script>\n`
     : "";
+  // THE FIRST LOOK'S FONTS, asked for by the page itself: the program asks once it has booted, and the
+  // page waits for a face the first look is set in (engine/page.ts holdForFonts). (A worker's fonts —
+  // render=gpu — are fetched by the worker, which a page's preload does not serve.)
+  const fontUrls = gpuOut !== null ? [] : await firstFonts(built.program, shippedFiles);
+  const preloads = fontUrls.map((u) => `<link rel="preload" as="font" crossorigin href="${u.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">\n`).join("");
   const html =
     `<!doctype html><meta charset="utf-8"><title>${pageTitle.replace(/</g, "&lt;")}</title>\n` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
+    preloads +
     `<style>html,body{margin:0;padding:0;height:100%}</style>\n` +
     `<div id="host">${staticBlock}</div>\n` +
     clearStatic +

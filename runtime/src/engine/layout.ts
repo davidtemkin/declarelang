@@ -89,12 +89,10 @@ export function resumeLayout(h: Handle): void {
   kidsChanged(h);
 }
 
-/** Does `t`'s own rule for `size` read its content's size (`contentWidth`/`contentHeight`)? */
-const CONTENT_READ = /content(Width|Height)\b/;
+/** Does `t`'s own rule for `size` read a content's size (`contentWidth`/`contentHeight`)? */
 export function readsContent(t: Template, size: string): boolean {
   const r = t.rules.find((x) => x.attr === size);
-  if (r === undefined || (r.kind !== "body" && r.kind !== "default")) return false;
-  return CONTENT_READ.test(r.src ?? Function.prototype.toString.call(r.fn));
+  return r !== undefined && (r.kind === "body" || r.kind === "default") && r.contentSize === true;
 }
 
 /** Can a view of `t` flex or shrink in a run — written so, or set so by a State of its own? */

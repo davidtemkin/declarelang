@@ -54,7 +54,7 @@ import { THEME_PRESET_NAMES } from "../../runtime/dist/themes.js";
 import { resolveShapes } from "../../runtime/dist/shape-resolve.js";
 import { serializeDeps } from "../../runtime/dist/deps.js";
 import { serializeLinks, type SerializedLink } from "../../runtime/dist/links.js";
-import { annotateProgram } from "./dep-extract.js";
+import { annotateProgram, BODY_USES } from "./dep-extract.js";
 import { schemaCheck } from "./schema-check.js";
 import { extractLinks, attachAuthoredLinks } from "./links.js";
 import { buildRegistry, checkReferences } from "./registry.js";
@@ -663,7 +663,7 @@ function idiomDiagnostics(
   // one that steps from such a view into what it holds, written in a body that is not inside it, is
   // refused. Inside means below it, or one of its own methods and handlers (a call builds it first:
   // runtime objects.ts callOn; a handler runs only once it is live), or one of its own values: a value
-  // of its own that reads what it holds waits with it (marked below, readsContents). Reads out of it,
+  // of its own that reads what it holds waits with it (marked below, OWN_CONTENTS). Reads out of it,
   // and of its own attributes, are free.
   const waits = (el: Element): boolean => {
     for (const b of [el, ...chainBodies(el.tag)]) {
@@ -743,8 +743,10 @@ function idiomDiagnostics(
   };
   const markContents = (el: Element, outer: readonly Element[]): void => {
     const levels = [el, ...outer];
-    for (const a of el.attrs) if (a.value.kind === "code" && readsOwnContents(el, levels, a.value.src)) (a.value as { readsContents?: true }).readsContents = true;
-    for (const d of el.decls) if (d.def !== null && d.def.kind === "code" && readsOwnContents(el, levels, d.def.src)) (d.def as { readsContents?: true }).readsContents = true;
+    // (a fact on the formula, with the others the compiler finds: annotateProgram adds to it)
+    const mark = (v: { src: string; uses?: number }): void => { if (readsOwnContents(el, levels, v.src)) v.uses = (v.uses ?? 0) | BODY_USES.OWN_CONTENTS; };
+    for (const a of el.attrs) if (a.value.kind === "code") mark(a.value);
+    for (const d of el.decls) if (d.def !== null && d.def.kind === "code") mark(d.def);
     for (const c of el.children) markContents(c, levels);
   };
   for (const c of program.classes) markContents(c.body, []);

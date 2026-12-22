@@ -12,7 +12,7 @@
 // needs to emit code that compiles text at runtime, change this test on purpose.
 import assert from "node:assert/strict";
 import http from "node:http";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { test, summarize } from "./harness.mjs";
 import { buildProduction } from "../tools/declarec.mjs";
@@ -89,6 +89,72 @@ await test("a precompiled build compiles no text at runtime", () => {
 const txt = await boot(false);
 await test("a text build trips the same trap (the check is real)", () => {
   assert.ok(txt.compiles.length > 0, "a text build compiled nothing from text — the trap is not being applied");
+});
+
+// A size that chooses between its own content and its parent's (`width = { end ? this.contentWidth :
+// parent.width }`, as Dialog's button row has): the build replaces the source with a function, so it
+// says what the runtime would have asked the source (engine/size-source.ts). Taken as always the
+// parent's, the row was left out of its parent's content, and the buttons landed past the dialog.
+await test("a precompiled build sizes a branching size as the text build does (dialog buttons inside the dialog)", async () => {
+  const out = await buildProduction(`App [ width = 700, height = 500, d: Dialog [ ],
+    onReady() { app.d.ask("Save changes?", "Lost.", (id) => { }) } ]`, { name: "sized", precompile: true });
+  assert.ok(out.ok, "build: " + (out.errors ?? []).map((e) => e.message).join("; "));
+  const files = new Map(out.files.map((f) => ["/" + f.name, Buffer.from(f.contents)]));
+  const srv = http.createServer((req, res) => {
+    const p = req.url.split("?")[0] === "/" ? "/index.html" : req.url.split("?")[0];
+    const body = files.get(p);
+    if (!body) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { "content-type": p.endsWith(".html") ? "text/html" : "application/javascript" });
+    res.end(body);
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const pg = await browser.newPage();
+  await pg.setViewport({ width: 700, height: 500 });
+  await pg.goto(`http://127.0.0.1:${srv.address().port}/`, { waitUntil: "load" });
+  let seen = null;
+  for (let i = 0; i < 60 && (seen === null || seen.buttons.length === 0); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    seen = await pg.evaluate(() => {
+      const d = document.querySelector('[role="dialog"], [role="alertdialog"]')?.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('[role="button"], button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+      return d ? { dialog: [d.left, d.right], buttons: buttons.map((r) => [r.left, r.right]) } : null;
+    });
+  }
+  await pg.close(); srv.close();
+  assert.ok(seen !== null && seen.buttons.length > 0, "the dialog and its buttons: " + JSON.stringify(seen));
+  for (const [l, r] of seen.buttons) assert.ok(l >= seen.dialog[0] && r <= seen.dialog[1], "a button past the dialog: " + JSON.stringify(seen));
+});
+
+// THE PAGE'S HEAD START: the bundle asks to be compiled as it arrives, and the page asks for the web
+// fonts its first look is set in — those and no others, once each.
+await test("a built page asks early for the fonts its first look uses, and fetches each once", async () => {
+  const font = readFileSync(new URL("../assets/fonts/roboto/roboto-400.woff2", import.meta.url));
+  const out = await buildProduction(`App [ width = 300, height = 200, more: boolean = false,
+    first: Font [ FontFace [ source = "fonts/first.woff2" ] ],
+    later: Font [ FontFace [ source = "fonts/later.woff2" ] ],
+    spare: Font [ FontFace [ source = "fonts/spare.woff2" ] ],
+    c: Text [ y = 80, fontFamily = { ["Helvetica Neue", "Arial", app.spare] }, text = "In a system font where there is one" ],
+    a: Text [ fontFamily = { [app.first, "serif"] }, text = "Shown" ],
+    b: Text [ y = 40, exists = { app.more }, fontFamily = { [app.later, "serif"] }, text = "Not yet" ] ]`, { name: "fonts" });
+  assert.ok(out.ok, "build: " + (out.errors ?? []).map((e) => e.message).join("; "));
+  const html = String(out.files.find((f) => f.name === "index.html").contents);
+  assert.deepEqual([...html.matchAll(/<link rel="preload"[^>]*href="([^"]+)"/g)].map((m) => m[1]), ["fonts/first.woff2"]);
+  assert.match(String(out.files.find((f) => f.name.startsWith("app.")).contents), /^\/\/# allFunctionsCalledOnLoad\n/);
+  const asked = [];
+  const srv = http.createServer((req, res) => {
+    const p = req.url === "/" ? "/index.html" : req.url;
+    if (p.startsWith("/fonts/")) { asked.push(p); res.writeHead(200, { "content-type": "font/woff2", "cache-control": "no-cache" }); res.end(font); return; }
+    const f = out.files.find((x) => "/" + x.name === p);
+    if (!f) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { "content-type": p.endsWith(".html") ? "text/html" : "application/javascript" }); res.end(f.contents);
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const pg = await browser.newPage();
+  await pg.goto(`http://127.0.0.1:${srv.address().port}/`, { waitUntil: "networkidle0" });
+  const loaded = await pg.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").length);
+  await pg.close(); srv.close();
+  assert.deepEqual(asked.filter((p) => p !== "/fonts/spare.woff2"), ["/fonts/first.woff2"], "one request: the program's own is served by the page's");
+  assert.ok(loaded >= 1);
 });
 
 await browser.close();

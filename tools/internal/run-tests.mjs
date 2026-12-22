@@ -167,6 +167,7 @@ const SUITE = [
   "test/simplelayout-parity.test.mjs",   // SimpleLayout's kernel stack held to its own place()
   "test/mac-geom-binary.test.mjs",
   "test/precompiled.test.mjs",
+  "test/built-suites.test.mjs",     // the interaction and layout suites again, on what a build carries
   "test/runtime-parity.test.mjs",
   "test/eval-references.test.mjs",
   "test/api-signatures.test.mjs",   // the compiler's hand-written method signatures take the runtime's parameters

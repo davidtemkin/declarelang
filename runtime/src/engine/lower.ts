@@ -229,7 +229,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   for (const s of sources) {
     for (const d of s.el.decls) {
       if (d.def?.kind !== "code" || attrs.has(d.name)) continue;
-      t.rules.push({ kind: "default", attr: d.name, fn: withUses(expr(d.def.src, el.tag, d.name, d.def.pos), (d.def as { uses?: number }).uses), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...(d.def.readsContents === true ? { readsContents: true as const } : {}) });
+      t.rules.push({ kind: "default", attr: d.name, fn: withUses(expr(d.def.src, el.tag, d.name, d.def.pos), d.def.uses), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...ruleFacts(d.def.uses) });
     }
   }
 
@@ -297,6 +297,13 @@ function withUses<F>(fn: F, uses: number | undefined): F {
   if (u !== undefined && fn !== null && typeof fn === "function") (fn as unknown as { $uses?: number }).$uses = u;
   return fn;
 }
+/** What layout and building ask of a formula before it runs, as the compiler found it (dep-extract.ts
+ *  BODY_USES) and carried on the formula: never its text, which a built program does not have. */
+const BODY_PARENT_WIDTH = 64, BODY_PARENT_HEIGHT = 128, BODY_BRANCHES = 256, BODY_CONTENT_SIZE = 512, BODY_OWN_CONTENTS = 1024;
+function ruleFacts(uses: number | undefined): { contentSize?: true; readsContents?: true } {
+  const u = uses ?? 0;
+  return { ...((u & BODY_CONTENT_SIZE) !== 0 ? { contentSize: true as const } : {}), ...((u & BODY_OWN_CONTENTS) !== 0 ? { readsContents: true as const } : {}) };
+}
 /** Does the program being built carry its bodies' facts (compiler dep-extract.ts)? boot.ts says. */
 let BODY_FACTS = false;
 export function programCarriesFacts(on: boolean): void { BODY_FACTS = on; }
@@ -345,22 +352,6 @@ function groupCascade(t: Template, given: Cascade | null): Cascade {
   return out;
 }
 
-/** Is a size taken from its parent's on the same axis (`width = { parent.width - 6 }`)? Its parent's
- *  size from its children leaves it out — counted, the two would chase each other (main's
- *  sizeFromParent: by the compiler's read paths, else by the source). */
-/** Does a body choose between branches (`?:`, `&&`, `||`, `if`, `switch`)? (main's bind.ts) */
-function branches(src: string): boolean {
-  return /\?|&&|\|\||\bif\b|\bswitch\b/.test(src.replace(/\?\?|\?\./g, ""));
-}
-
-function sizeFromParent(name: string, deps: readonly string[] | undefined, src: string): boolean {
-  const same = name === "width" ? "width|contentWidth" : name === "height" ? "height|contentHeight" : null;
-  if (same === null) return false;
-  if (deps !== undefined) { const path = new RegExp("^(?:this\\.)?parent\\.(?:" + same + ")$"); if (deps.some((d) => path.test(d))) return true; }
-  // (`parent.height`, `this.parent.height`, or through a cast: `(parent as View).height`)
-  return new RegExp("(?:^|[^\\w$.])(?:this\\s*\\.\\s*)?parent\\s*\\.\\s*(?:" + same + ")\\b").test(src)
-    || new RegExp("\\(\\s*(?:this\\s*\\.\\s*)?parent(?:\\s+as\\s+[\\w$.<>?|\\s]+)?\\s*\\)\\s*\\.\\s*(?:" + same + ")\\b").test(src);
-}
 
 /** THE COMPACT BLOCK (template.ts `slots`): an instance holds a cell only for what can differ from
  *  instance to instance. A view's block starts with the kernel's fields, in their fixed order; then
@@ -563,13 +554,16 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   }
   const yielding = !site && CLASS_DEFAULT_GEOMETRY.has(name);
   if (v.kind === "code") {
-    const fn = withUses(expr(v.src, t.tag, name, v.pos), (v as { uses?: number }).uses);
+    const fn = withUses(expr(v.src, t.tag, name, v.pos), v.uses);
     if (route === "cursor") t.datapath = { fn, outer };
     // (a size taken from the parent's: left out of the parent's content — in only some branches,
     // `byBranch`, while its last run took it, as main's bind.ts marks it)
     // (`deps`: the compiler's read-paths, for the tools — what explain names a wired rule's reads by)
-    else t.rules.push({ kind: "body", attr: name, fn, outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}), ...(v.readsContents === true ? { readsContents: true as const } : {}),
-      ...(sizeFromParent(name, v.deps, v.src) ? { fromParent: true as const, ...(branches(v.src) ? { byBranch: true as const } : {}) } : {}) });
+    else {
+      const parentSize = ((v.uses ?? 0) & (name === "width" ? BODY_PARENT_WIDTH : name === "height" ? BODY_PARENT_HEIGHT : 0)) !== 0;
+      t.rules.push({ kind: "body", attr: name, fn, outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}), ...ruleFacts(v.uses),
+        ...(parentSize ? { fromParent: true as const, ...(((v.uses ?? 0) & BODY_BRANCHES) !== 0 ? { byBranch: true as const } : {}) } : {}) });
+    }
     return;
   }
   const value = literalValue(v, attr.slotType, `${t.tag}.${name}`, attr.pos, ctx.unchecked) as AttrValue;

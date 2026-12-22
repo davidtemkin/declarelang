@@ -27,7 +27,7 @@ export type Body = (this: unknown, parent: unknown, classroot: unknown, ...args:
  *  body binds outward) rather than in a class body (binds in the class's scope). `yielding`: a
  *  class's own geometry — a default a parent's layout may take over, as a literal is. */
 export type RuleSpec =
-  | { kind: "body"; attr: string; fn: Body; outer: boolean; yielding: boolean; pos: Pos; fromParent?: true; byBranch?: true; src?: string; deps?: readonly string[]; readsContents?: true }
+  | { kind: "body"; attr: string; fn: Body; outer: boolean; yielding: boolean; pos: Pos; fromParent?: true; byBranch?: true; src?: string; deps?: readonly string[]; readsContents?: true; contentSize?: true }
   /** `name = :field` — a field of the record this instance shows, converted to the slot's type */
   | { kind: "path"; attr: string; path: string; plan?: readonly PathSeg[]; type: AttrType | null; pos: Pos }
   /** `width = 50%` — a share of the parent's size along the attribute's axis */
@@ -35,7 +35,7 @@ export type RuleSpec =
   /** `x = center` — a place in the parent along the attribute's axis */
   | { kind: "align"; attr: string; align: string; yielding: boolean; pos: Pos }
   /** a declared attribute's `{ }` default: stands only where nothing set or bound the slot */
-  | { kind: "default"; attr: string; fn: Body; outer: boolean; pos: Pos; src?: string; deps?: readonly string[]; readsContents?: true };
+  | { kind: "default"; attr: string; fn: Body; outer: boolean; pos: Pos; src?: string; deps?: readonly string[]; readsContents?: true; contentSize?: true };
 
 /** A value this instance provides to everything below it (`textColor = white`). */
 export interface ProvisionSpec { name: string; value?: unknown; fn?: Body; outer: boolean }

@@ -38,7 +38,7 @@ npx declarec apps/calendar/calendar.declare -o dist
 The folder that comes out is self-contained. It needs nothing outside itself — no
 compiler, no source library, no server — and nothing beyond it is ever asked for:
 
-- **`index.html`**, which boots the app;
+- **`index.html`**, which boots the app, and asks at once for the web fonts its first screen uses;
 - **`app.<hash>.js`**, one file carrying the runtime, the program with every `{ }` body
   already a function, and the page host that runs it — the address bar and Back, islands,
   the window title. It holds only the classes your program can construct and one
