@@ -21,7 +21,7 @@ import { addClassRule } from "../engine/rules.js";
 import { sizedByRunForGood, sizedByRun } from "../engine/stack-pass.js";
 import { slotTaken } from "../engine/place-pass.js";
 import { wroteByScript } from "../engine/wrote.js";
-import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight, type TextStyle } from "../measure.js";
+import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight, type TextStyle, type FontWeight } from "../measure.js";
 import { insetSides, shadowEqual, type Inset } from "../value.js";
 import { familyCss, heldFamily, firstLookWaits } from "../font-value.js";
 import { familiesGeneration } from "../face-table.js";
@@ -64,7 +64,7 @@ export function fontOf(h: Handle): string {
   // (its figures too: the features ride the family it measures in, as the one it paints in —
   // measure.ts effectiveFamily)
   return fontString({ fontFamily: familyOfRun(h), fontSize: Number(read(h, "fontSize")) || 16,
-    fontWeight: String(read(h, "fontWeight") ?? "normal"), italic, smallCaps: caps,
+    fontWeight: (read(h, "fontWeight") ?? "normal") as FontWeight, italic, smallCaps: caps,
     ...(setsFigures(tmplOf[h]!) ? { numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero") } : {}) } as never);
 }
 

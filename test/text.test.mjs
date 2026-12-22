@@ -117,6 +117,15 @@ await test("a family name that is not a CSS identifier is quoted, and no other n
     assert.equal(featureFamily(ok, []), ok);
 });
 
+await test("a numeric font weight is measured at that weight, as it is drawn (600 was measured at 400)", async () => {
+  const { fontOf } = await import("../runtime/dist/classes/text.js");
+  const { cssWeight } = await import("../runtime/dist/measure.js");
+  const app = await boot(`a: Text [ fontWeight = 600, text = "Repository" ], b: Text [ y = 30, fontWeight = semibold, text = "Repository" ]`);
+  assert.match(fontOf(app.a.$h), /(^| )600 /, "the font a numeric weight measures in");
+  assert.equal(fontOf(app.a.$h), fontOf(app.b.$h), "600 and semibold are one weight");
+  assert.deepEqual([cssWeight(600), cssWeight("600"), cssWeight("bold"), cssWeight("nonsense")], ["600", "600", "700", "400"]);
+});
+
 await test("a face that lands late re-measures its text — even a Text with both dimensions set", async () => {
   // Driven by ASSIGNMENT to the face table, not a load race: the race hides the bug.
   const app = await boot(`auto: Text [ fontFamily = ["Probe"], text = "abcd" ],
