@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "a42acb1f81bb",
+  "buildId": "429684afeeaf",
   "note": "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
   "pipeline": {
    "assembledFrom": [
@@ -5481,59 +5481,55 @@
    },
    "E5FEBB4": {
     "message": "… holds it hidden until its motion lands",
-    "at": "focus.ts:191"
+    "at": "focus.ts:190"
    },
    "EC44EAB": {
     "message": "Focus.focus(…): it is hidden (…), so focus can't land on it — focus it once it is shown, when the motion has landed",
-    "at": "focus.ts:193"
+    "at": "focus.ts:192"
    },
    "E6EFD4F": {
     "message": "Focus.focus(…): it is hidden (…), so focus can't land on it — focus it once it is shown",
-    "at": "focus.ts:194"
+    "at": "focus.ts:193"
    },
    "E0E8CE7": {
     "message": "Focus.focus(…): it is inside …, which is hidden (…), so the focus can't stay — focus it once that view is shown",
-    "at": "focus.ts:195"
+    "at": "focus.ts:194"
    },
    "E1BB4D7": {
     "message": "Focus.focus(…): it is not focusable, so focus did not move — set focusable = true on it, or focus a control inside it",
-    "at": "focus.ts:200"
+    "at": "focus.ts:199"
    },
    "E9CD6AE": {
     "message": "[Declare] ….focusShape() returned … — it returns the box the ring hugs, { x, y, w, h, rad } in the control's own coordinates, or null for its bounds",
-    "at": "focus.ts:321"
+    "at": "focus.ts:320"
    },
    "ED6FB39": {
     "message": "focus on … was dropped: a container's tabOrder() leaves it out, so Tab cannot reach it — list it there (compose with tabDefault()) or focus a view Tab reaches",
-    "at": "focus.ts:409"
+    "at": "focus.ts:408"
    },
    "E553948": {
     "message": "[Declare] …",
-    "at": "focus.ts:929"
-   },
-   "E72E6C8": {
-    "message": "[Declare] ….keyBindings = { … } …",
-    "at": "focus.ts:1174"
+    "at": "focus.ts:928"
    },
    "EC0EB8D": {
     "message": "[Declare] ….keyBindings threw: …",
-    "at": "focus.ts:1180"
+    "at": "focus.ts:1163"
    },
    "E5906FB": {
     "message": "[Declare] …: keyBindings … \"…\" names no method",
-    "at": "focus.ts:1196"
+    "at": "focus.ts:1177"
    },
    "EE3CEE9": {
     "message": "[Declare] …: keyBindings … \"…\" threw: …",
-    "at": "focus.ts:1201"
+    "at": "focus.ts:1182"
    },
    "E529697": {
     "message": "[Declare] …: keyBindings command \"…\" names no method",
-    "at": "focus.ts:1216"
+    "at": "focus.ts:1197"
    },
    "EC073B5": {
     "message": "[Declare] ….… threw: …",
-    "at": "focus.ts:1222"
+    "at": "focus.ts:1203"
    },
    "E2A6963": {
     "message": "a font is an object in the tree: declare '…: Font [ … ]' (on the App, or where it is used) and write fontFamily = { app.… } — or give a family string such as \"Helvetica, sans-serif\"",

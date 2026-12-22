@@ -179,14 +179,15 @@ function lowerFresh(el, ctx, root, cascade, owner = null) {
             attrs.set(a.name, { attr: a, outer: s.outer, site: s === sources[sources.length - 1] });
     // `keyBindings` is read layer by layer (key-bindings.md, main's instantiate.ts): every source that
     // declares it keeps its own table, the use site's first, then each class body's from the leaf
-    // down — declaring one adds a layer, never replaces one. The focus service walks them as a key
-    // arrives (focus.ts, through the object's `$keyLayers`); nothing is bound here.
+    // down — declaring one adds a layer, never replaces one. Its formula is compiled here, as every
+    // formula is, and run as a key arrives (focus.ts, through the object's `$keyLayers`): no rule stands
+    // for it — every control carries a table, and few are ever asked.
     if (attrs.has("keyBindings")) {
         const layers = [];
         for (let i = sources.length - 1; i >= 0; i--)
             for (const a of sources[i].el.attrs)
-                if (a.name === "keyBindings")
-                    layers.push({ attr: a, outer: sources[i].outer });
+                if (a.name === "keyBindings" && a.value.kind === "code")
+                    layers.push({ fn: expr(a.value.src, t.tag, a.name, a.value.pos), outer: sources[i].outer });
         t.keyLayers = layers;
         attrs.delete("keyBindings");
     }

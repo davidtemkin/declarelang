@@ -15,11 +15,9 @@ export interface View extends InteractionView {
     readonly childViews: View[];
     [name: string]: any;
 }
-/** One class layer's `keyBindings` (key-bindings.md): the attribute as written and the
- *  `classroot` it was written against. */
+/** One class layer's `keyBindings` (key-bindings.md): its formula, and the `classroot` it was
+ *  written against. */
 export interface KeyLayer {
-    attr: {
-        value: unknown;
-    };
+    fn: (this: unknown, parent: unknown, classroot: unknown) => unknown;
     croot: View | null;
 }

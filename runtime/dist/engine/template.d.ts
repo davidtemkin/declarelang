@@ -172,7 +172,7 @@ export interface Template {
     /** Its `keyBindings` tables, one per source that wrote one: the use site's first, then each class
      *  body's from the leaf down; `outer`: written at the use site (its classroot the scope's). */
     keyLayers: {
-        attr: import("../parser.js").Attr;
+        fn: Body;
         outer: boolean;
     }[] | null;
     ext: {
