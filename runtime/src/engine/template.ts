@@ -123,7 +123,7 @@ export interface Template {
    *  instance, -1 until then) until an instance writes one. Null: not a view. */
   /** Its `keyBindings` tables, one per source that wrote one: the use site's first, then each class
    *  body's from the leaf down; `outer`: written at the use site (its classroot the scope's). */
-  keyLayers: { attr: import("../parser.js").Attr; outer: boolean }[] | null;
+  keyLayers: { fn: Body; outer: boolean }[] | null;
   ext: { own: boolean; init: Float64Array; initNulls: Uint8Array; kinds: ("n" | "b")[]; nullable: boolean[]; shared: number } | null;
   /** Literal values that are not numbers, by attribute. */
   values: Record<string, unknown>;

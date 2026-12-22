@@ -149,7 +149,7 @@ const ENGINE_PROTO: object = Object.create(Object.prototype, {
   $keyLayers: { get(this: Obj) {
     const t = tmplOf[this.$h];
     if (t === undefined || t.keyLayers === null) return undefined;
-    return t.keyLayers.map((l) => ({ attr: l.attr, croot: l.outer ? objectOrNull(croot[this.$h]) : objectOf(this.$h) }));
+    return t.keyLayers.map((l) => ({ fn: l.fn, croot: l.outer ? objectOrNull(croot[this.$h]) : objectOf(this.$h) }));
   } },
   classroot: { get(this: Obj) { return objectOrNull(croot[this.$h]); } },
   // (every child node, as main's Node.children: its views, then the members it holds — a spring, a

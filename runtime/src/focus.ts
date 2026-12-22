@@ -22,7 +22,6 @@ import { isView, fireEvent, handles, nodeLabel, setFocusDiscardHook, setKeyDefau
 import { Keys, comboOf, comboOfCode, normalizeCombo, keyLabel, commanded, composing, typesCharacter, FIELD_CHORDS, KEYS_ON_MAC, setKeyWalk, setInForce, type KeyEvent } from "./keys.js";
 /** Classes whose focusShape() was said to return no box (said once each). */
 const BAD_SHAPE = new WeakSet<object>();
-import { compileExpr, type ExprFn } from "./expr.js";
 import { declareName } from "./declare-name.js";
 import { radiusMax } from "./value.js";
 import type { KeysService } from "./keys.js";
@@ -1157,30 +1156,12 @@ function matches(rec: BindingRecord, p: Press): boolean {
   return spec === p.combo || (p.byCode !== null && spec === p.byCode);
 }
 
-/** One layer's records, read untracked: a literal table is read once per
- *  class body and shared (its dependency list is empty); a computed one is
- *  read when the walk reaches it. */
-const LITERAL_TABLES = new WeakMap<object, readonly BindingRecord[]>();
-const TABLE_FNS = new Map<string, ExprFn | null>();
+/** One layer's records, as its formula answers now (read untracked: no rule stands for a table). */
 function layerRecords(v: View, layer: KeyLayer): readonly BindingRecord[] {
-  const val = layer.attr.value as { kind: string; src?: string; deps?: readonly string[] };
-  if (val.kind !== "code" || typeof val.src !== "string") return [];
-  const cached = LITERAL_TABLES.get(layer.attr);
-  if (cached !== undefined) return cached;
-  let fn = TABLE_FNS.get(val.src);
-  if (fn === undefined) {
-    const c = compileExpr(val.src, `${declareName(v)}.keyBindings`);
-    fn = "error" in c ? null : c.fn;
-    if ("error" in c) console.error(`[Declare] ${declareName(v)}.keyBindings = { … } ${c.error}`);
-    TABLE_FNS.set(val.src, fn);
-  }
-  if (fn === null) return [];
   let out: unknown;
-  try { out = untracked(() => fn!.call(v, v.parent, layer.croot)); }
+  try { out = untracked(() => layer.fn.call(v, v.parent, layer.croot)); }
   catch (err) { console.error(`[Declare] ${declareName(v)}.keyBindings threw: ${(err as Error)?.message ?? err}`); return []; }
-  const recs = Array.isArray(out) ? (out as unknown[]).filter((r): r is BindingRecord => r !== null && typeof r === "object") : [];
-  if (val.deps !== undefined && val.deps.length === 0) LITERAL_TABLES.set(layer.attr, recs);
-  return recs;
+  return Array.isArray(out) ? (out as unknown[]).filter((r): r is BindingRecord => r !== null && typeof r === "object") : [];
 }
 
 /** A `when` or `enabled` read: a boolean, or the name of a method of `v`. A

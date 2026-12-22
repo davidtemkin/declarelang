@@ -647,4 +647,29 @@ await test("explainKey says, before the press, who would take a key: a scroller 
   assert.match(explainKey("⌘S").key, /S$/);
 });
 
+await test("a table's formula reaches the program's script, as any formula does — in a class, at a use site, in a view built when shown", async () => {
+  const app = await boot(`script { let step = 5; function by(n: number): number { return step * n } }
+class Pad extends View [ focusable = true, width = 20, height = 20, keyBindings = { [ ({ key: "a", command: "add", args: [by(1)] }), ({ key: "z", command: "add", args: [100] }) ] },
+    add(n: number) { app.n = app.n + n } ]
+App [ width = 400, height = 300, n: number = 0, open: boolean = false, k: number = 3, add(n: number) { app.n = app.n + n },
+    p: Pad [ keyBindings = { [ ({ key: "b", command: "add", args: [by(app.k)] }) ] } ],
+    later: View [ visible = { app.open }, buildWhenShown = true,
+        q: Pad [ keyBindings = { [ ({ key: "c", command: "add", args: [by(4)] }) ] } ] ] ]`);
+  Focus.focus(app.p); settle();
+  press("a"); assert.equal(app.n, 5, "the class's table");
+  press("z"); assert.equal(app.n, 105, "a plain key beside it");
+  press("b"); assert.equal(app.n, 120, "the use site's");
+  app.k = 1; settle(); press("b"); assert.equal(app.n, 125, "read as the key arrives");
+  app.open = true; settle();
+  Focus.focus(app.later.q); settle();
+  press("c"); assert.equal(app.n, 145); press("a"); assert.equal(app.n, 150);
+});
+
+await test("two programs with one table's text each reach their own script", async () => {
+  const src = (n) => `script { function by(): number { return ${n} } }
+App [ width = 100, height = 100, n: number = 0, add(k: number) { app.n = app.n + k },
+    keyBindings = { [ ({ key: "a", command: "add", args: [by()] }) ] }, v: View [ focusable = true, width = 10, height = 10 ] ]`;
+  for (const n of [1, 7]) { const app = await boot(src(n)); Focus.focus(app.v); settle(); press("a"); assert.equal(app.n, n); }
+});
+
 summarize("key-bindings");
