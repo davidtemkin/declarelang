@@ -34,7 +34,7 @@ export type Literal = {
     pos: Pos;
     deps?: readonly string[];
     expr?: string;
-    readsContents?: true;
+    uses?: number;
 } | {
     kind: "path";
     path: string;

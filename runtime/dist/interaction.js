@@ -482,7 +482,11 @@ function ensureApp(app) {
             if (rec !== undefined)
                 settle(view, rec);
         }
-    });
+    }, 
+    // PHASE 1: after every ordinary rule, as a drawing is. Every rule that lands a box or a place
+    // writes the one cell this reads, and a rule is ordered after one writer of a cell, not all of
+    // them: in phase 0 it ran again between their landings, up to the cycle limit on a large page.
+    1);
     state = { recs, press, driver, booked: false, tap };
     APPS.set(app, state);
     // the driver leaves with its App: it reads the module's scroll cell, which

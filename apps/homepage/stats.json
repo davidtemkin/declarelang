@@ -4,69 +4,69 @@
     "code": 599,
     "comment": 528,
     "blank": 333,
-    "wireGzip": 284154,
-    "programGzip": 25784
+    "wireGzip": 284397,
+    "programGzip": 26078
   },
   "calendar": {
     "total": 998,
     "code": 570,
     "comment": 235,
     "blank": 193,
-    "wireGzip": 203361,
-    "programGzip": 13307
+    "wireGzip": 203509,
+    "programGzip": 13538
   },
   "tracker": {
     "total": 1543,
     "code": 1002,
     "comment": 259,
     "blank": 282,
-    "wireGzip": 222341,
-    "programGzip": 19768
+    "wireGzip": 222618,
+    "programGzip": 20193
   },
   "desktop": {
     "total": 3557,
     "code": 2029,
     "comment": 946,
     "blank": 582,
-    "wireGzip": 293404,
-    "programGzip": 23245
+    "wireGzip": 293718,
+    "programGzip": 23644
   },
   "todo": {
     "total": 1075,
     "code": 664,
     "comment": 235,
     "blank": 176,
-    "wireGzip": 220302,
-    "programGzip": 21781,
+    "wireGzip": 220753,
+    "programGzip": 22198,
     "codeWithParts": 849
   },
   "calendarParts": {
     "calDom": {
-      "app": 12.8,
+      "app": 13,
       "lib": 13,
-      "core": 55.1,
+      "core": 55,
       "view": 7.9,
       "backend": 18.9,
       "input": 27.5,
       "draw": 17.8,
       "anim": 6.1,
-      "text": 7,
+      "text": 7.1,
       "boot": 5.7,
-      "layout": 5.5,
+      "layout": 5.4,
       "themes": 0.1,
       "a11y": 4.3,
       "ker": 16.8
     },
     "calCanvas": {
-      "app": 12.8,
+      "app": 13,
       "lib": 13,
-      "core": 54.4,
+      "core": 54.3,
       "view": 7.8,
       "backend": 39.7,
       "input": 31,
       "draw": 19.8,
       "anim": 6,
-      "text": 6.9,
+      "text": 7,
       "boot": 5.7,
       "layout": 5.4,
       "themes": 0.1,
@@ -74,27 +74,27 @@
       "ker": 16.7
     },
     "calMac": {
-      "app": 12.8,
+      "app": 13,
       "lib": 13,
-      "core": 55.1,
+      "core": 55,
       "view": 7.9,
       "backend": 8.8,
       "input": 27.5,
       "draw": 17.8,
       "anim": 6.1,
-      "text": 7,
+      "text": 7.1,
       "boot": 5.7,
-      "layout": 5.5,
+      "layout": 5.4,
       "themes": 0.1,
       "a11y": 1.3,
       "ker": 0
     },
     "totals": {
-      "calDom": 198.6,
-      "calCanvas": 223.5,
-      "calMac": 168.7
+      "calDom": 198.7,
+      "calCanvas": 223.7,
+      "calMac": 168.8
     },
-    "runtimeKB": 156.1,
+    "runtimeKB": 156,
     "kernelWasmGzipKB": 13.8,
     "kernelWasmRawKB": 34,
     "kernelLoaderKB": 3,

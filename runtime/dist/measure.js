@@ -19,8 +19,10 @@ const WEIGHT_CSS = {
     medium: "500", semibold: "600", bold: "700", extrabold: "800", black: "900",
 };
 export function cssWeight(w) {
-    if (typeof w === "number")
-        return Number.isFinite(w) ? String(Math.round(Math.min(1000, Math.max(1, w)))) : "400";
+    // (a number, or a number written as text — a weight from data, "600")
+    const n = typeof w === "number" ? w : /^\s*\d+(\.\d+)?\s*$/.test(String(w)) ? Number(w) : NaN;
+    if (typeof w === "number" || !Number.isNaN(n))
+        return Number.isFinite(n) ? String(Math.round(Math.min(1000, Math.max(1, n)))) : "400";
     return WEIGHT_CSS[w] ?? "400";
 }
 // Created on first use — never at import or instantiation time — so the

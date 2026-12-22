@@ -20,6 +20,7 @@ export type RuleSpec = {
     src?: string;
     deps?: readonly string[];
     readsContents?: true;
+    contentSize?: true;
 }
 /** `name = :field` — a field of the record this instance shows, converted to the slot's type */
  | {
@@ -56,6 +57,7 @@ export type RuleSpec = {
     src?: string;
     deps?: readonly string[];
     readsContents?: true;
+    contentSize?: true;
 };
 /** A value this instance provides to everything below it (`textColor = white`). */
 export interface ProvisionSpec {

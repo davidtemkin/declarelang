@@ -49,6 +49,11 @@ export declare const BODY_USES: {
     readonly KEEPS_ROOT: 8;
     readonly PARENT: 16;
     readonly ROOT: 32;
+    readonly PARENT_WIDTH: 64;
+    readonly PARENT_HEIGHT: 128;
+    readonly BRANCHES: 256;
+    readonly CONTENT_SIZE: 512;
+    readonly OWN_CONTENTS: 1024;
 };
 export declare function bodyUses(src: string, expression?: boolean): number | null;
 export declare function annotateProgram(program: Program, oracle?: TypeOracle | null): {

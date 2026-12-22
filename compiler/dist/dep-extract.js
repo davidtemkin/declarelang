@@ -2240,7 +2240,18 @@ function refuseDeclLoops(constraints, out) {
 //                 object, never a stand-in lent while it runs (engine/objects.ts runBody)
 //   KEEPS_ROOT    `classroot` handed on
 //   PARENT, ROOT  it names `parent` / `classroot` at all
-export const BODY_USES = { IDENTITY: 1, UNREPEATABLE: 2, KEEPS_THIS: 4, KEEPS_ROOT: 8, PARENT: 16, ROOT: 32 };
+// and what layout asks of a size's formula before it runs (engine/lower.ts, engine/layout.ts):
+//   PARENT_WIDTH, PARENT_HEIGHT  it reads its parent's size on that axis: the parent's size from its
+//                 children leaves such a child out, or the two would chase each other
+//   BRANCHES      it chooses between branches (`?:`, `&&`, `||`, `if`, `switch`): what it reads can
+//                 differ from run to run
+//   CONTENT_SIZE  it reads a content's size (`contentWidth`, `contentHeight`)
+//   OWN_CONTENTS  it reads a child or member its own view holds (compile.ts markContents)
+export const BODY_USES = { IDENTITY: 1, UNREPEATABLE: 2, KEEPS_THIS: 4, KEEPS_ROOT: 8, PARENT: 16, ROOT: 32,
+    PARENT_WIDTH: 64, PARENT_HEIGHT: 128, BRANCHES: 256, CONTENT_SIZE: 512, OWN_CONTENTS: 1024 };
+/** A read path that is the parent's size, by axis. */
+const PARENT_SIZE = { width: BODY_USES.PARENT_WIDTH, contentWidth: BODY_USES.PARENT_WIDTH, height: BODY_USES.PARENT_HEIGHT, contentHeight: BODY_USES.PARENT_HEIGHT };
+const parentSizeBit = (name) => Object.hasOwn(PARENT_SIZE, name) ? PARENT_SIZE[name] : 0;
 export function bodyUses(src, expression = true) {
     const sf = parseBody(src, expression);
     return sf === null ? null : bodyUsesOf(sf);
@@ -2255,9 +2266,23 @@ function bodyUsesOf(sf) {
         const p = x.parent;
         return p !== undefined && (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === x;
     };
+    /** `parent` or `this.parent`, through parentheses and casts */
+    const isParent = (e) => {
+        let x = e;
+        while (ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x) || ts.isTypeAssertionExpression(x))
+            x = x.expression;
+        return ts.isIdentifier(x) ? x.text === "parent" : ts.isPropertyAccessExpression(x) && x.name.text === "parent" && x.expression.kind === ts.SyntaxKind.ThisKeyword;
+    };
     const visit = (n) => {
         if (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n))
             closure = true;
+        if (ts.isPropertyAccessExpression(n) && isParent(n.expression))
+            bits |= parentSizeBit(n.name.text);
+        if (ts.isIdentifier(n) && (n.text === "contentWidth" || n.text === "contentHeight"))
+            bits |= BODY_USES.CONTENT_SIZE;
+        if (ts.isConditionalExpression(n) || ts.isIfStatement(n) || ts.isSwitchStatement(n)
+            || (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || n.operatorToken.kind === ts.SyntaxKind.BarBarToken)))
+            bits |= BODY_USES.BRANCHES;
         if (n.kind === ts.SyntaxKind.ThisKeyword) {
             thisSeen = true;
             if (!readThrough(n))
@@ -2316,9 +2341,16 @@ export function annotateProgram(program, oracle = null) {
         // (only where it uses something: the program says once that its bodies carry these, and a body
         // with none carries nothing — runtime lower.ts reads its absence as none)
         if (c.node) {
-            const u = (bodyUses(c.node.src) ?? 0) | (c.crossed ?? 0);
+            const node = c.node;
+            let u = (bodyUses(node.src) ?? 0) | (c.crossed ?? 0) | (node.uses ?? 0);
+            // (the parent's size read through a method it calls: its read-paths say so)
+            for (const d of node.deps ?? []) {
+                const m = /^(?:this\.)?parent\.(\w+)$/.exec(d);
+                if (m !== null)
+                    u |= parentSizeBit(m[1]);
+            }
             if (u !== 0)
-                c.node.uses = u;
+                node.uses = u;
         }
         // Position the residue at the CONSTRAINT (`c.offset` is program-global — the
         // `{`), not the body-local sub-expression offset `e.offset` carries.

@@ -61,7 +61,7 @@ export function fontOf(h) {
     // (its figures too: the features ride the family it measures in, as the one it paints in —
     // measure.ts effectiveFamily)
     return fontString({ fontFamily: familyOfRun(h), fontSize: Number(read(h, "fontSize")) || 16,
-        fontWeight: String(read(h, "fontWeight") ?? "normal"), italic, smallCaps: caps,
+        fontWeight: (read(h, "fontWeight") ?? "normal"), italic, smallCaps: caps,
         ...(setsFigures(tmplOf[h]) ? { numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero") } : {}) });
 }
 function padOf(h) {
