@@ -397,7 +397,15 @@ async function boot(m) {
             console.timeEnd("gpu:flush");
     });
     // the program's answers to a tool or a test (engine/bridge.ts), asked here by the page's `ask`
-    globalThis.__declare = engineBridge(built);
+    // (a build without the bridge says so, as a page does: engine/page.ts)
+    let bridge;
+    try {
+        bridge = engineBridge(built);
+    }
+    catch (e) {
+        bridge = { stub: String(e?.message ?? e) };
+    }
+    globalThis.__declare = bridge;
     Focus.setRoot(built);
     Keys.listen(() => app !== null);
     deliverKeys(Keys, Focus);

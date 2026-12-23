@@ -1330,7 +1330,8 @@ export class DomSurface {
     if (!this.isRoot || f === null || isGradient(f)) return;
     const css = colorToCss(f);
     const doc = this.element.ownerDocument;
-    if (doc.body === null || this.element.closest("[data-declare-embed]") !== null) return;
+    // (a root not yet in its host cannot say whose it is: attachRoot paints the page for one that is the page's)
+    if (doc.body === null || !this.element.isConnected || this.element.closest("[data-declare-embed]") !== null) return;
     doc.documentElement.style.background = css;
     doc.body.style.background = css;
     let tc = doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

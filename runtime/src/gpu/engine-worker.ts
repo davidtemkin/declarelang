@@ -369,7 +369,10 @@ async function boot(m: Msg): Promise<void> {
     if (TRACE) console.timeEnd("gpu:flush");
   });
   // the program's answers to a tool or a test (engine/bridge.ts), asked here by the page's `ask`
-  (globalThis as { __declare?: unknown }).__declare = engineBridge(built);
+  // (a build without the bridge says so, as a page does: engine/page.ts)
+  let bridge: unknown;
+  try { bridge = engineBridge(built); } catch (e) { bridge = { stub: String((e as Error)?.message ?? e) }; }
+  (globalThis as { __declare?: unknown }).__declare = bridge;
   Focus.setRoot(built as never);
   Keys.listen(() => app !== null);
   deliverKeys(Keys, Focus);

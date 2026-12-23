@@ -76,8 +76,14 @@ await test("a role is fixed for the view's life: written after the view is built
 await test("a role given to createView is checked as it is created, in the compiler's words", async () => {
   // a class created by name is kept with `use`, in every mode
   const app = await boot(`use [ View ]\nApp [ ]`);
-  assert.throws(() => createViewIn(app, "View", app, { accessibilityRole: "slider", accessibilityLabel: "Volume" }),
-    /declares accessibilityRole = slider[\s\S]*no accessibilityValue/);
+  // reported, and the view made: as a production build, which says nothing, makes it
+  const said = [], was = console.error;
+  console.error = (...m) => { said.push(m.join(" ")); };
+  let made;
+  try { made = createViewIn(app, "View", app, { accessibilityRole: "slider", accessibilityLabel: "Volume" }); } finally { console.error = was; }
+  assert.equal(said.length, 1);
+  assert.match(said[0], /declares accessibilityRole = slider[\s\S]*no accessibilityValue/);
+  assert.equal(made.accessibilityRole, "slider");
   const ok = createViewIn(app, "View", app, { accessibilityRole: "group", accessibilityLabel: "Tools" });
   assert.equal(ok.accessibilityRole, "group");
 });

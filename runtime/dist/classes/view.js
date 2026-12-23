@@ -733,17 +733,15 @@ export function createView(h, tag, props) {
         creatingProps(k, () => { for (const [n, v] of Object.entries(props))
             o[n] = v; });
     // A role given here, not by the class, is the one contract the compiler could not see: checked
-    // now, in the compiler's words (a11y-roles.ts) — a developer's check, which a production build
-    // leaves out with the table
+    // now, in the compiler's words (a11y-roles.ts), and reported: the view is made either way, as a
+    // production build, which leaves the check out with the table, makes it
     if ((typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__)
         && (typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__)
         && props != null && typeof props.accessibilityRole === "string" && props.accessibilityRole !== "none") {
         const t = tmplOf[k], role = props.accessibilityRole;
         const gaps = contractGaps(role, (n) => n in props || t.written.has(n) || t.rules.some((r) => r.attr === n), (m) => typeof o[m] === "function");
-        if (gaps.length > 0) {
-            discard(k);
-            throw new DeclareError(`createView: ${contractMessage(tag, role, gaps)}`);
-        }
+        if (gaps.length > 0)
+            console.error(`[Declare] createView: ${contractMessage(tag, role, gaps)}`);
     }
     if (shown(h))
         realize(k, null);
