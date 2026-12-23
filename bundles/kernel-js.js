@@ -1475,8 +1475,9 @@ ${new Error().stack ?? ""}`);
         continue;
       if (VB(base, "visible") === 0 || VB(base, "ignoreClip") !== 0)
         continue;
-      if (percentOwned(base + (axis === 0 ? L.x : L.y)) || percentOwned(base + (axis === 0 ? L.width : L.height)))
+      if (percentOwned(base + (axis === 0 ? L.width : L.height)))
         continue;
+      const placed = percentOwned(base + (axis === 0 ? L.x : L.y));
       if (VB(base, "rotateX") !== 0 || VB(base, "rotateY") !== 0 || VB(base, "translateZ") !== 0) {
         host.decline(rule);
         return rTarget[rule] >= 0 ? table[rTarget[rule]] : 0;
@@ -1501,7 +1502,7 @@ ${new Error().stack ?? ""}`);
         lead = axis === 0 ? minX : minY;
         ext = axis === 0 ? maxX - minX : maxY - minY;
       }
-      const e = (axis === 0 ? VB(base, "x") : VB(base, "y")) + lead + ext;
+      const e = (placed ? 0 : (axis === 0 ? VB(base, "x") : VB(base, "y")) + lead) + ext;
       if (e > max)
         max = e;
     }
@@ -1578,6 +1579,8 @@ ${new Error().stack ?? ""}`);
         const base = baseOf(code[w0 + i]);
         if (!blockOk(base) || VB(base, "visible") === 0)
           continue;
+        if (code[w0 + 2] === NONE && percentOwned(base + (axis === 0 ? L.height : L.width)))
+          continue;
         const f = footprintOf(base), ext = axis === 0 ? f.extY : f.extX;
         if (ext > line)
           line = ext;
@@ -1625,7 +1628,8 @@ ${new Error().stack ?? ""}`);
         setValue(base + (axis === 0 ? L.x : L.y), rev ? extent - pos - ext - lead : pos - lead);
         if (align !== ALIGN_NONE) {
           const cext = axis === 0 ? f.extY : f.extX, clead = axis === 0 ? f.leadY : f.leadX;
-          const off = align === ALIGN_CENTER ? (line - cext) / 2 : align === ALIGN_END ? line - cext : 0;
+          const band = cext > line && VB(base, "visible") !== 0 ? cext : line;
+          const off = align === ALIGN_CENTER ? (band - cext) / 2 : align === ALIGN_END ? band - cext : 0;
           setValue(base + (axis === 0 ? L.y : L.x), off - clead);
         }
       }
@@ -1741,6 +1745,10 @@ ${new Error().stack ?? ""}`);
       drain();
       if (rRanAt[rule] !== ran && (rState[rule] & ST_QUEUED) === 0)
         return OK;
+      if (!held && (rState[rule] & ST_QUEUED) !== 0) {
+        qUnlink(rule);
+        rState[rule] &= ~ST_QUEUED;
+      }
       return run(rule);
     }, "run"),
     invalidate: /* @__PURE__ */ __name((rule) => {

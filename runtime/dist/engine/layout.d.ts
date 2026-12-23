@@ -8,8 +8,6 @@ export declare function bindLayout(h: Handle): void;
 export declare function suspendLayout(h: Handle): void;
 /** …and arranges the list again once it no longer does (bound now, if it never was). */
 export declare function resumeLayout(h: Handle): void;
-/** Does `t`'s own rule for `size` read a content's size (`contentWidth`/`contentHeight`)? */
-export declare function readsContent(t: Template, size: string): boolean;
 export declare function mayFlex(t: Template): boolean;
 /** `h`'s children changed: its stack is laid again over the new ones. */
 export declare function layoutKidsChanged(h: Handle): void;

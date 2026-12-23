@@ -21,13 +21,15 @@
 // (they would chase each other): a layout that reads `contentExtent` on an axis its view's children
 // size is told 0 by `viewExtent` (the band rule), as on the object model.
 import { DeclareError, layoutConflictMessage, givenWidthMessage } from "../errors.js";
-import { kernel, afterSettle } from "../reactive.js";
+import { afterSettle } from "../reactive.js";
 import { holdRule, releaseRule } from "./holds.js";
 import { tmplOf, alive, onForget, paintsElsewhere, parentOf } from "./store.js";
 import { value, write } from "./values.js";
-import { addInternalRule, ruleComputing, ruleYields, rulePercent, runningRule, ruleInfo } from "./rules.js";
+import { addInternalRule, ruleComputing, ruleYields, runningRule, ruleInfo } from "./rules.js";
 import { objectOf } from "./objects.js";
 import { extentRule, readKids, bindAxis } from "./extent.js";
+import { setterRule, setterMoved, setByState, stated } from "./setter.js";
+import { wroteByScript } from "./wrote.js";
 import { report } from "./stack-pass.js";
 import { labelOf } from "./facts.js";
 const SLOTS = [["x", "x"], ["y", "y"], ["w", "width"], ["h", "height"], ["vis", "visible"]];
@@ -247,37 +249,40 @@ export function holdIfTaken(c, slot, rule) {
     if (held === undefined || !ruleYields(rule) || held.includes(rule))
         return false;
     holdRule(rule);
-    if (rulePercent(rule))
-        kernel().setPercent(rule, false);
+    setterMoved(c, slot, "layout");
     held.push(rule);
     return true;
 }
 /** Has a layout taken `c`'s `slot`? */
 export function slotTaken(c, slot) { return TAKEN.get(c)?.has(slot) === true; }
-/** Told when a layout first takes `c`'s `slot`, and when it gives it back (layout.ts: a stack
- *  aligns, and a reversed one mirrors, within the room its view was given). */
-// (hoisted: layout.ts, in the import cycle, registers while this module is still loading)
-// eslint-disable-next-line no-var
-var SLOT_TAKEN;
-export function onSlotTaken(f) { (SLOT_TAKEN ??= []).push(f); }
+/** The written sizes layouts have taken the place of. */
+const STOOD = new Map();
+onForget((h) => { STOOD.delete(h); });
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the
  *  child's program computes it; where a yielding rule does — its own measure, its size from its
  *  children — that rule gives way, once, as it would to the program's own write. */
 export function takeSlot(c, slot, how = "sized") {
     const held = TAKEN.get(c)?.get(slot);
     if (held !== undefined) {
+        // (a formula the program has put on it since — a State's — is its own word now: let go)
+        if (setByState(c, slot)) {
+            const now = setterRule(c, slot);
+            if (now >= 0 && !ruleYields(now)) {
+                releaseSlot(c, slot);
+                return false;
+            }
+        }
         noteTaker(c, slot, how);
         // (a measure installed after the take — a class's, as the instance is made — gives way too)
         const late = ruleComputing(c, slot);
         if (late >= 0 && ruleYields(late) && !held.includes(late)) {
             holdRule(late);
-            if (rulePercent(late))
-                kernel().setPercent(late, false);
             held.push(late);
+            setterMoved(c, slot, "layout");
         }
         return true;
     }
-    const own = ruleComputing(c, slot);
+    const own = setterRule(c, slot);
     if (own >= 0 && !ruleYields(own))
         return false;
     const waiting = [];
@@ -289,19 +294,21 @@ export function takeSlot(c, slot, how = "sized") {
             waiting.push(e);
     }
     // (a place or size it took from the parent's is the layout's now: it counts in the parent's content)
-    for (const id of waiting) {
+    for (const id of waiting)
         holdRule(id);
-        if (rulePercent(id))
-            kernel().setPercent(id, false);
+    // (a size only written: kept, to be given back)
+    if (waiting.length === 0 && (tmplOf[c].written.has(slot) || wroteByScript(c, slot)) && !setByState(c, slot)) {
+        let s = STOOD.get(c);
+        if (s === undefined)
+            STOOD.set(c, (s = new Map()));
+        s.set(slot, value(c, slot, false));
     }
     let t = TAKEN.get(c);
     if (t === undefined)
         TAKEN.set(c, (t = new Map()));
     t.set(slot, waiting);
     noteTaker(c, slot, how);
-    if (SLOT_TAKEN !== undefined)
-        for (const f of SLOT_TAKEN)
-            f(c, slot);
+    setterMoved(c, slot, "layout");
     return true;
 }
 function noteTaker(c, slot, how) {
@@ -321,27 +328,30 @@ export function releaseSlot(c, slot) {
         return false;
     t.delete(slot);
     TAKER.get(c)?.delete(slot);
-    if (SLOT_TAKEN !== undefined)
-        for (const f of SLOT_TAKEN)
-            f(c, slot);
     // (each runs again now: what it computes may have moved while the layout held the slot)
-    for (const id of waiting) {
-        if (rulePercent(id))
-            kernel().setPercent(id, true);
+    for (const id of waiting)
         releaseRule(id, true);
-    }
     // a size from children never bound (taken before its rule was): bound now
     const bound = (slot === "width" || slot === "height") && !waiting.includes(extentRule(c, slot)) && bindAxis(c, slot);
-    return waiting.length > 0 || bound;
+    const s = STOOD.get(c), stood = s?.has(slot) === true && !setByState(c, slot);
+    if (stood) {
+        const v = s.get(slot);
+        s.delete(slot);
+        write(c, slot, v);
+    }
+    setterMoved(c, slot, "layout");
+    return waiting.length > 0 || bound || stood;
 }
 /** Is `c`'s size on `size` left to its content: no size its program states, only its own measure
  *  (a yielding rule), or this layout's stretch. */
 export function sizedByContent(c, size) {
+    if (setByState(c, size))
+        return false;
     if (TAKEN.get(c)?.has(size) === true)
         return true;
-    if (tmplOf[c].written.has(size))
+    if (stated(c, size))
         return false;
-    const own = ruleComputing(c, size);
+    const own = setterRule(c, size);
     return own < 0 || ruleYields(own);
 }
 /** A size a layout gives, within the child's range (`minWidth`/`maxWidth`; 0: no limit). */

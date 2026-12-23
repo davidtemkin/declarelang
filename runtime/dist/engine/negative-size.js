@@ -13,8 +13,9 @@ import { kernel } from "../reactive.js";
 import { negativeSizeMessage } from "../errors.js";
 import { tmplOf, parentOf, kids, alive, rootOf } from "./store.js";
 import { read, cellOf, ownerOfCell } from "./values.js";
-import { ruleComputing, rulePercent, ruleInfo } from "./rules.js";
-import { wroteByScript } from "./wrote.js";
+import { ruleComputing, ruleInfo } from "./rules.js";
+import { fromParent } from "./setter.js";
+import { programSet } from "./setter.js";
 import { slotTaken } from "./place-pass.js";
 import { shown, whenShown } from "./host.js";
 const PENDING = new Set();
@@ -55,11 +56,11 @@ function judge() {
             if (!(value < 0))
                 continue;
             const id = ruleComputing(h, axis);
-            if (id < 0 || !(rulePercent(id) || readsParentSize(id, h, p, axis)))
+            if (id < 0 || !(fromParent(h, axis) || readsParentSize(id, h, p, axis)))
                 continue;
             // the parent has no size to give on this axis: it takes it from its content
             const pt = tmplOf[p];
-            if (parentOf[p] < 0 || pt.written.has(axis) || wroteByScript(p, axis) || slotTaken(p, axis))
+            if (parentOf[p] < 0 || pt.written.has(axis) || programSet(p, axis) || slotTaken(p, axis))
                 continue;
             const own = ruleComputing(p, axis);
             if (own >= 0 && ruleInfo(own).spec !== null)
@@ -72,7 +73,7 @@ function judge() {
                 continue;
             said.add(key);
             const onlyContent = !kids[p].some((c) => c !== h && c >= 0 && alive(c) && tmplOf[c].cls.family === "view" && read(c, "visible") !== false
-                && !tmplOf[c].rules.some((r) => r.attr === axis && rulePercent(ruleComputing(c, axis))));
+                && !fromParent(c, axis));
             const pos = ruleInfo(id).spec?.pos;
             console.error("[Declare] " + negativeSizeMessage(name(h), axis, value, name(p), onlyContent, pos ?? null));
         }

@@ -53,16 +53,17 @@
 //   WINDOW[h]   a windowed list's window (one replicated slot per list windows)
 import { tmplOf, parentOf, kids, alive, onForget, provideWindowRows } from "./store.js";
 import { read, write, value } from "./values.js";
-import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
+import { programSet } from "./setter.js";
+import { addInternalRule, nameRule, noteLateRow, runningRule } from "./rules.js";
 import { build, discard, membersOf, fireInitTree, retireTree } from "./build.js";
 import { showRecord } from "./data.js";
-import { armRow, rowTouched, wroteByScript } from "./wrote.js";
+import { armRow, rowTouched } from "./wrote.js";
 import { listParts, setRows, setRowIndex, provideWindowedCount, childSlot, rowIndexOf, fullRows, recordOfRow, replicationName } from "./replicate.js";
 import { report } from "./stack-pass.js";
 import { RD, whenShown } from "./host.js";
-import { objectOf, callBody } from "./objects.js";
+import { objectOf, callListBody } from "./objects.js";
 import { focusedHandle } from "./facts.js";
-import { kernel, isTracking, trackCell, touchCell, afterSettle, untracked, runEngineRule } from "../reactive.js";
+import { kernel, isTracking, trackCell, touchCell, afterSettle, untracked, runEngineRule, containRuleError } from "../reactive.js";
 import { dropAxis, bindAxis } from "./extent.js";
 import { provideWindowFacts } from "./list-facts.js";
 import { slotTaken } from "./place-pass.js";
@@ -82,6 +83,7 @@ class Win {
     slot;
     spec;
     parts;
+    classroot;
     active = false;
     /** why the list replicates fully though it asks to window (the diagnostic), or null */
     fallback = null;
@@ -151,11 +153,12 @@ class Win {
     inViewCell = -1;
     /** wakes what asks whether the list windows (`virtualized`, the layout standing aside) */
     activeCell;
-    constructor(h, slot, spec, parts) {
+    constructor(h, slot, spec, parts, classroot) {
         this.h = h;
         this.slot = slot;
         this.spec = spec;
         this.parts = parts;
+        this.classroot = classroot;
         this.measureCell = kernel().addCell(0, false);
         this.activeCell = activeCellOf(h);
     }
@@ -206,7 +209,7 @@ function activeOf(h) {
 /** Start `h`'s list in child slot `i`, which asks to window. */
 export function startWindow(h, i, spec, classroot) {
     const parts = listParts(h, spec, classroot);
-    const w = new Win(h, i, spec, parts);
+    const w = new Win(h, i, spec, parts, classroot);
     WINDOW[h] = w;
     // (a literal `virtualize = true` binds no layout at build; one that asks by a body does, and it
     // stands aside when the window engages)
@@ -221,10 +224,13 @@ function wants(w) {
     const v = w.spec.rows.virtualize;
     if (typeof v === "boolean")
         return v;
+    // (written on the row's element, where `parent` is the view that holds the list and `classroot` the
+    // scope it is written in; there is no row yet to be `this`: the list's view stands for it)
     try {
-        return !!callBody(v.fn, w.h, null);
+        return !!callListBody(v.fn, w.h, w.classroot);
     }
-    catch {
+    catch (e) {
+        containRuleError(runningRule(), e);
         return false;
     }
 }
@@ -966,7 +972,7 @@ function placeAndPublish(w, before, lo = -Infinity, hi = Infinity) {
  *  parent's layout)? */
 function heightAuthored(h) {
     const t = tmplOf[h];
-    return t.written.has("height") || t.rules.some((r) => r.attr === "height") || wroteByScript(h, "height") || slotTaken(h, "height") || sizedByRun(h, "height");
+    return t.written.has("height") || t.rules.some((r) => r.attr === "height") || programSet(h, "height") || slotTaken(h, "height") || sizedByRun(h, "height");
 }
 function afterJumps(w) {
     if (w.jumpTimer !== null)

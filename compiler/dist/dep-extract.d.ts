@@ -54,6 +54,7 @@ export declare const BODY_USES: {
     readonly BRANCHES: 256;
     readonly CONTENT_SIZE: 512;
     readonly OWN_CONTENTS: 1024;
+    readonly KEYBOARD: 2048;
 };
 export declare function bodyUses(src: string, expression?: boolean): number | null;
 export declare function annotateProgram(program: Program, oracle?: TypeOracle | null): {

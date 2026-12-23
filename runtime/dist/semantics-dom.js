@@ -334,15 +334,16 @@ function install(v) {
 function readsInOrder(v) {
     if (typeof v.tabOrder !== "function")
         return null;
-    const k = new Constraint(`${nodeLabel(v)} (reading order)`, () => {
-        const kids = readingOrder(v).filter((c) => c.visible).map((c) => elementOf(c)).filter((e) => e !== null);
-        const natural = [...kids].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1);
-        return kids.every((e, i) => e === natural[i]) ? [] : kids;
-    }, (kids) => {
+    let alive = true;
+    let resyncQueued = false;
+    let latest = [];
+    const write = (views) => {
         const el = elementOf(v);
         if (el === null)
             return;
-        const owned = kids;
+        const kids = views.map((c) => elementOf(c)).filter((e) => e !== null && e.isConnected);
+        const natural = [...kids].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1);
+        const owned = kids.every((e, i) => e === natural[i]) ? [] : kids;
         if (owned.length === 0) {
             if (el.hasAttribute("aria-owns"))
                 el.removeAttribute("aria-owns");
@@ -354,9 +355,28 @@ function readsInOrder(v) {
         const ids = owned.map((e) => e.id).join(" ");
         if (el.getAttribute("aria-owns") !== ids)
             el.setAttribute("aria-owns", ids);
+    };
+    const k = new Constraint(`${nodeLabel(v)} (reading order)`, () => {
+        // readingOrder() reads v.children and tabDefault() untracked; read childViews so child changes wake us
+        void v.childViews;
+        return readingOrder(v).filter((c) => c.visible);
+    }, (views) => {
+        latest = views;
+        write(latest);
+        // new or reordered children realize/reorder in afterSettle (replicate.ts showRows / RD.order)
+        if (!resyncQueued) {
+            resyncQueued = true;
+            afterSettle(() => {
+                resyncQueued = false;
+                if (alive)
+                    write(latest);
+            });
+        }
     });
     k.pushes = true;
     k.owner = v;
+    const dispose = k.dispose.bind(k);
+    k.dispose = () => { alive = false; dispose(); };
     k.run();
     return k;
 }

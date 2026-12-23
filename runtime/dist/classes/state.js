@@ -25,12 +25,13 @@ import { holdRule, releaseRule } from "../engine/holds.js";
 import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget } from "../engine/store.js";
 import { value, write, ownsSide, dropOwn } from "../engine/values.js";
 import { providedAbove } from "../engine/provide.js";
-import { extentRule } from "../engine/extent.js";
+import { extentRule, bindAxis } from "../engine/extent.js";
 import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../engine/rules.js";
 import { build, discard, membersOf, adoptMember, releaseMember, PLACED_IN } from "../engine/build.js";
 import { fillStateSlot } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
-import { scriptWrote } from "../engine/wrote.js";
+import { touched } from "../engine/wrote.js";
+import { stateSets, setterMoved, provideUnder } from "../engine/setter.js";
 import { Node } from "./node.js";
 const STATE = [];
 const STACKS = new Map();
@@ -43,14 +44,15 @@ function push(view, e) {
     const attr = e.o.attr;
     let s = m.get(attr);
     if (s === undefined) {
-        // (the program's word on the view from now on: engine/wrote.ts)
-        scriptWrote(view, attr);
+        // (a row a State has changed holds state its record cannot rebuild: engine/wrote.ts)
+        touched(view);
         // what computes it: a rule of the view's, or its size from its children (the kernel's extent)
         const own = ruleComputing(view, attr);
         const base = own >= 0 ? own : extentRule(view, attr);
         if (base >= 0)
             holdRule(base);
         const inherited = base < 0 && tmplOf[view].cls.attrs[attr]?.provided === true && !ownsSide(view, attr);
+        stateSets(view, attr, true);
         s = { base, baseValue: base < 0 ? value(view, attr) : undefined, inherited, entries: [], top: -1 };
         m.set(attr, s);
     }
@@ -82,14 +84,17 @@ function pop(view, attr, priority) {
         s.top = -1;
     }
     m.delete(attr);
+    stateSets(view, attr, false);
     // (run again now, as a layout's release does: what it computes may have moved while the State
     // held the slot — and if nothing it read did, the slot still holds the State's value)
     if (s.base >= 0)
         releaseRule(s.base, true);
     else if (s.inherited)
         dropOwn(view, attr);
-    else
+    // (…or its children, where it had none when the State took it: measured from them now)
+    else if (!((attr === "width" || attr === "height") && !tmplOf[view].written.has(attr) && bindAxis(view, attr)))
         write(view, attr, s.baseValue);
+    setterMoved(view, attr);
 }
 /** The top entry drives the attribute (the one before it retired). */
 function drive(view, s) {
@@ -102,6 +107,7 @@ function drive(view, s) {
         write(view, e.o.attr, e.o.value);
     else
         s.top = bindOverride(view, e.o, e.scope);
+    setterMoved(view, e.o.attr);
 }
 // ── a handler's read after its writes ────────────────────────────────────────────────────────
 /** What drives `view`'s `attr` once the handler's writes land, as far as its States decide it (a
@@ -128,6 +134,8 @@ function overrideNow(view, attr, applied) {
     return { kind: "override", o: top.o, scope: top.scope };
 }
 provideOverrides(overrideNow);
+provideUnder((view, attr, v) => { const s = STACKS.get(view)?.get(attr); if (s !== undefined && s.base < 0)
+    s.baseValue = v; });
 // ── applying ─────────────────────────────────────────────────────────────────────────────────
 /** Install or remove `h`'s effects to match its `applied`. */
 function sync(h) {

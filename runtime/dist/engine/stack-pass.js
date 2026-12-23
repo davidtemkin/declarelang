@@ -25,6 +25,7 @@
 import { touchCell, kernel, trackCell, isTracking, afterSettle, runEngineRule } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { readKids } from "./extent.js";
+import { ownSize, stated, setByState, setterRule, fromParentHeard } from "./setter.js";
 import { takeSlot, slotTaken, releaseSlot, placeHeld, LAYOUT_OFF } from "./place-pass.js";
 import { runAxisOf } from "./layout.js";
 import { tmplOf, parentOf, ownCell, disownCell, paintsElsewhere, alive, onForget } from "./store.js";
@@ -113,7 +114,7 @@ function arrange(h, m) {
         // size of its own (on a view sized from these children there is no shortage)
         // (a size of its own: written, or given by its own parent's run — a shrinking title of shrinking
         // parts gives its parts the room it was given)
-        const own = flexN > 0 || tmplOf[h].written.has(size) || slotTaken(h, size) ? Math.max(0, contentBox(h, size)) : 0;
+        const own = flexN > 0 || stated(h, size) || slotTaken(h, size) ? Math.max(0, contentBox(h, size)) : 0;
         const room = flexN === 0 && own <= 0 ? Infinity : own;
         let used = fixed;
         for (const g of given)
@@ -177,7 +178,7 @@ function arrange(h, m) {
         }
     }
     // the line across the flow, when aligned
-    let line = 0, lineBase = 0;
+    let line = 0, lineBase = 0, band = 0, lineLength;
     const baselineOf = (c) => { const b = read(c, "baseline"); return typeof b === "number" ? b : undefined; };
     if (al === "baseline") {
         if (axis !== "x")
@@ -197,22 +198,34 @@ function arrange(h, m) {
         // within that would be a cycle, so the line is the widest child's; the layout asks the rule's last
         // reads, so the answer turns with its branch)
         const byKids = tmplOf[m]?.cls.methods.sizedByChildren?.(m, crossSize) === true;
-        const own = (tmplOf[h].written.has(crossSize) || ruleComputing(h, crossSize) >= 0 || slotTaken(h, crossSize)) && !byKids;
+        const own = ownSize(h, crossSize) && !byKids;
         const banded = al === "stretch" && own;
         // (a child this run stretches counts at its natural size — what it holds — not the size the run
         // gave it last time: the line would otherwise hold at whatever it first was)
         const natural = (c) => {
-            if (al !== "stretch" || tmplOf[c].written.has(crossSize))
+            if (al !== "stretch" || stated(c, crossSize))
                 return footprintOf(c)[crossSize];
             return clampCross(c, Number(read(c, crossSize === "width" ? "contentWidth" : "contentHeight")) || 0);
         };
+        // (measured from these children, the view leaves out one sized from it — setter.ts — and so does the
+        // line: counted, the line would grow the view, and the view the line)
+        const from = own ? [] : laid.filter((c) => visible(c) && !slotTaken(c, crossSize) && fromParentHeard(c, crossSize));
         for (const c of laid)
-            if (visible(c) && !banded)
+            if (visible(c) && !banded && !from.includes(c))
                 line = Math.max(line, natural(c));
         if (al === "center" || al === "end")
             line = Math.max(line, own ? Math.max(0, contentBox(h, crossSize)) : 0);
         else if (banded)
             line = Math.max(0, contentBox(h, crossSize));
+        band = line;
+        // (measured by a formula of its own over what it holds — `Math.max(200, this.contentWidth)` — the
+        // view may be wider than its line: the line is what it holds, said below, and the children line up
+        // with the one sized from the view as well)
+        if (from.length > 0 && setterRule(h, crossSize) >= 0) {
+            lineLength = line;
+            for (const c of from)
+                band = Math.max(band, natural(c));
+        }
     }
     // each child's box: its place along the flow (less its footprint's lead), the size the run gives
     // it, and across the flow its place and (stretch) its size
@@ -235,10 +248,12 @@ function arrange(h, m) {
         if (al !== "none" && !t.atSite.has(cross)) {
             const leadC = axis === "x" ? f.y : f.x, ext = f[crossSize];
             let off = 0;
+            // (one sized from the view, left out of the line, may be longer than it: it starts where the line does)
+            const to = ext > band && visible(c) ? ext : band;
             if (al === "center")
-                off = (line - ext) / 2 - ((Number(read(c, axis === "x" ? "centerY" : "centerX")) || 0) - (Number(read(c, crossSize)) || 0) / 2);
+                off = (to - ext) / 2 - ((Number(read(c, axis === "x" ? "centerY" : "centerX")) || 0) - (Number(read(c, crossSize)) || 0) / 2);
             else if (al === "end")
-                off = line - ext;
+                off = to - ext;
             else if (al === "baseline") {
                 const bl = axis === "x" ? baselineOf(c) : undefined;
                 if (bl !== undefined)
@@ -248,7 +263,7 @@ function arrange(h, m) {
             }
             b.across = off - (al === "baseline" ? 0 : leadC);
             if (al === "stretch")
-                b.stretch = clampCross(c, line);
+                b.stretch = clampCross(c, band);
         }
         boxes.push(b);
         if (starts !== null) {
@@ -266,11 +281,11 @@ function arrange(h, m) {
         // (a size of its own — set, computed, or given by its parent's run — and not one measured from
         // these very children: decided as an alignment's band is, above)
         const byKids = tmplOf[m]?.cls.methods.sizedByChildren?.(m, size) === true;
-        const own = (tmplOf[h].written.has(size) || ruleComputing(h, size) >= 0 || slotTaken(h, size)) && !byKids;
+        const own = ownSize(h, size) && !byKids;
         const extent = own ? Math.max(0, contentBox(h, size)) : Math.max(0, pos - (visN > 0 ? spacing : 0));
         boxes.forEach((b, i) => { b.at = extent - starts[i] - lens[i] - leads[i]; });
     }
-    return { laid, boxes, axis, align: al, runLength: flexN + shrinkN > 0 ? runLength : undefined };
+    return { laid, boxes, axis, align: al, runLength: flexN + shrinkN > 0 ? runLength : undefined, lineLength };
 }
 /** SimpleLayout's place() (classes/simple-layout.ts): the run as a layout's boxes — one per laid
  *  child, by index — and the length its view holds when it sizes a child along the flow. What a
@@ -291,9 +306,14 @@ export function stackBoxes(m) {
             box.stretch = { [ck]: b.stretch };
         return box;
     });
-    if (r.runLength === undefined)
+    if (r.runLength === undefined && r.lineLength === undefined)
         return boxes;
-    return r.axis === "x" ? { boxes, contentWidth: r.runLength } : { boxes, contentHeight: r.runLength };
+    const out = { boxes };
+    if (r.runLength !== undefined)
+        out[r.axis === "x" ? "contentWidth" : "contentHeight"] = r.runLength;
+    if (r.lineLength !== undefined)
+        out[r.axis === "x" ? "contentHeight" : "contentWidth"] = r.lineLength;
+    return out;
 }
 /** Each child the run has aligned across the flow, and its own cross place from before (null: a rule
  *  of its own computes it — given back by resuming the rule). */
@@ -335,7 +355,8 @@ function pass(h, m) {
         // (one that no longer flexes is its own size again: what the run took the place of computes it)
         else if (slotTaken(c, size))
             releaseSlot(c, size);
-        if (r.align !== "stretch" && slotTaken(c, crossSize) && !t.written.has(crossSize))
+        // (a stretch gives way where the run stretches no longer, or a State states the size)
+        if (slotTaken(c, crossSize) && (setByState(c, crossSize) || (r.align !== "stretch" && !t.written.has(crossSize))))
             releaseSlot(c, crossSize);
         if (b.across !== undefined && !placeHeld(c, cross)) {
             // (the place it had of its own before the run first aligned it: given back when the run no
@@ -345,7 +366,7 @@ function pass(h, m) {
             if (ruleComputing(c, cross) >= 0)
                 takeSlot(c, cross);
             write(c, cross, b.across);
-            if (b.stretch !== undefined && !t.written.has(crossSize) && takeSlot(c, crossSize, "stretched"))
+            if (b.stretch !== undefined && !stated(c, crossSize) && takeSlot(c, crossSize, "stretched"))
                 write(c, crossSize, b.stretch);
         }
         else if (b.across === undefined && ALIGNED.has(c) && !placeHeld(c, cross)) {
@@ -358,14 +379,8 @@ function pass(h, m) {
         }
     });
     // the report: the run's length along the flow, when it sized a child
-    const was = REPORT[h]?.[size];
-    const now = r.runLength;
-    if (was !== now) {
-        REPORT[h] = now === undefined ? undefined : { [size]: now };
-        const c = CONTENT_CELL[h];
-        if (c !== undefined && c >= 0)
-            touchCell(c);
-    }
+    report(h, size, r.runLength);
+    report(h, crossSize, r.lineLength);
 }
 const SAID = new Set();
 const JUDGING = new Set();

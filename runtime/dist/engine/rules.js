@@ -22,17 +22,18 @@ import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
 import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
-import { forgetHolds } from "./holds.js";
-import { addEngineRule, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
+import { forgetHolds, ruleDisplaced } from "./holds.js";
+import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter } from "./store.js";
 import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
-import { wroteByScript } from "./wrote.js";
+import { programSet } from "./setter.js";
 import { contentBox, footprintOf } from "../classes/view.js";
 import { slotTaker, slotTaken, holdIfTaken } from "./place-pass.js";
 import { METHOD_DEPTH, outsideMethods } from "./data.js";
+import { setterMoved } from "./setter.js";
 const RULE_H = [];
 const RULE_SPEC = [];
 const FIRST_RULE = [];
@@ -40,10 +41,10 @@ const NEXT_RULE = [];
 /** Rule `id` is `h`'s (onto the front of its list). */
 function owns(h, id) { const f = FIRST_RULE[h]; NEXT_RULE[id] = f === undefined ? -1 : f; FIRST_RULE[h] = id; }
 /** One rule spec bound on `h` (not run yet). */
-function specRule(h, spec) {
+function specRule(h, spec, scope) {
     const yielding = spec.kind === "default" || ((spec.kind === "body" || spec.kind === "percent" || spec.kind === "align") && spec.yielding);
     // (a size from the parent's — a percent, an alignment, a `{ }` reading the parent's size — is left
-    // out of the parent's size from its children)
+    // out of the parent's size from its children: setter.ts, which follows it as it turns)
     const fromParent = spec.kind === "percent" || spec.kind === "align" || (spec.kind === "body" && spec.fromParent === true);
     const cell = cellOf(h, spec.attr);
     const id = addEngineRule(cell, yielding, fromParent);
@@ -54,6 +55,8 @@ function specRule(h, spec) {
     RULE_H[id] = h;
     RULE_SPEC[id] = spec;
     YIELDS[id] = yielding;
+    if (scope !== undefined)
+        SCOPE_OF[id] = scope;
     owns(h, id);
     // (a value held outside the table — an array, a string, a record — is watched by a cell of its own,
     // which this rule writes: values.ts sideCell)
@@ -205,7 +208,6 @@ export function addClassRule(h, attr, compute, yielding = true) {
     COMPUTED[id] = compute;
     COMPUTED_ATTR[id] = attr;
     YIELDS[id] = yielding;
-    OVERRIDE_BODY[id] = undefined;
     owns(h, id);
     // (a layout that took the slot before this measure was made keeps it: holdIfTaken)
     if (!holdIfTaken(h, attr, id))
@@ -217,39 +219,34 @@ const COMPUTED = [];
  *  the attribute replaces — a layout's size among them. */
 const YIELDS = [];
 export function ruleYields(id) { return YIELDS[id] === true; }
-/** Is rule `id` a place or size taken from the parent's (the kernel's percent mark: left out of the
- *  parent's size from its children)? */
-export function rulePercent(id) {
-    const spec = RULE_SPEC[id];
-    return spec != null && (spec.kind === "percent" || spec.kind === "align" || (spec.kind === "body" && spec.fromParent === true));
+/** The rules that compute `h`'s `attr`, the latest bound first (a State's over what it stands over), held or not. */
+export function rulesOf(h, attr) {
+    let out = null;
+    for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id])
+        if (RULE_SPEC[id]?.attr === attr || (COMPUTED[id] !== undefined && COMPUTED_ATTR[id] === attr))
+            (out ??= []).push(id);
+    return out ?? NO_RULES;
 }
+const NO_RULES = [];
+/** The first of them that nothing stands in for, or -1. */
+export function ruleSetting(h, attr) {
+    for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) {
+        if ((RULE_SPEC[id]?.attr === attr || (COMPUTED[id] !== undefined && COMPUTED_ATTR[id] === attr)) && !ruleDisplaced(id))
+            return id;
+    }
+    return -1;
+}
+export const ruleSpecOf = (id) => RULE_SPEC[id] ?? null;
 const COMPUTED_ATTR = [];
-/** A COMPUTED rule that is a State's override body: a formula of the program's (a class's own rule —
- *  a Text's measure — is the platform's: pull, below). */
-const OVERRIDE_BODY = [];
+/** A State's override: the classroot its formula runs with (the scope the State was written in). */
+const SCOPE_OF = [];
 // ── one rule at a time (a State's overrides) ─────────────────────────────────────────────────
 /** Bind a State's override on `h` and run it: a body as `h`'s with `scope` its classroot, or a
  *  percentage or alignment as `h`'s own would be. */
 export function bindOverride(h, o, scope) {
-    let id;
-    if (o.kind === "body") {
-        id = addEngineRule(cellOf(h, o.attr), false);
-        RULE_H[id] = h;
-        COMPUTED[id] = (x) => callBodyIn(o.fn, x, scope);
-        COMPUTED_ATTR[id] = o.attr;
-        OVERRIDE_BODY[id] = true;
-    }
-    else if (o.kind === "percent" || o.kind === "align") {
-        const spec = o.kind === "percent"
-            ? { kind: "percent", attr: o.attr, percent: o.percent, yielding: false, pos: o.pos }
-            : { kind: "align", attr: o.attr, align: o.align, yielding: false, pos: o.pos };
-        id = addEngineRule(cellOf(h, o.attr), false, true);
-        RULE_H[id] = h;
-        RULE_SPEC[id] = spec;
-    }
-    else
+    if (o.kind === "value")
         throw new Error("a literal override is written, not bound");
-    owns(h, id);
+    const id = specRule(h, o, scope);
     firstRun(id);
     // (a view not shown yet pushes, at its first show, what its template writes and what was given it
     // early: a State applied as it is built computes this attribute by neither — kept for that show)
@@ -275,7 +272,9 @@ function forgetRule(id) {
     INTERNAL_WHAT[id] = undefined;
     NAMED[id] = undefined;
     COMPUTED[id] = undefined;
-    OVERRIDE_BODY[id] = undefined;
+    SCOPE_OF[id] = undefined;
+    READ_CONTENT[id] = undefined;
+    READ_PARENT[id] = undefined;
     if (HELD_RULES.size > 0)
         HELD_RULES.delete(id);
     if (LIVE_RULE !== undefined && LIVE_RULE.size > 0)
@@ -315,8 +314,13 @@ export function dropRules(h) {
  *  contentHeight) on its last run? A rule that does so only in some branches turns as the branch
  *  does, and what asks it (Layout.sizedByChildren: a layout aligning within that size) subscribes to
  *  the turn through the view's branch cell. */
-let READING = -1, READ_NOW = false;
+let READING = -1, READ_NOW = false, READ_ABOVE = false;
 const READ_CONTENT = [];
+/** Did a size's formula with branches read the parent's size on its last run (undefined: not run yet)? */
+const READ_PARENT = [];
+/** …and did it read its own view's content? */
+export const readContentLast = (id) => READ_CONTENT[id] === true;
+export const readParentLast = (id) => READ_PARENT[id] !== false;
 const BRANCH_CELL = [];
 onForget((h) => {
     const c = BRANCH_CELL[h];
@@ -329,9 +333,14 @@ onForget((h) => {
 });
 /** `h`'s content size `size` was read: by its own size rule, that rule now reads its content. */
 export function noteContentRead(h, size) {
-    if (READING >= 0 && RULE_H[READING] === h && RULE_SPEC[READING]?.attr === size)
+    if (READING < 0 || RULE_SPEC[READING]?.attr !== size)
+        return;
+    if (RULE_H[READING] === h)
         READ_NOW = true;
+    else if (parentOf[RULE_H[READING]] === h)
+        READ_ABOVE = true;
 }
+export const branchCellOf = (h) => BRANCH_CELL[h] ?? -1;
 /** The cell `h`'s size rules' branch turns touch (tracked by what asks which way they went). */
 export function sizeBranchCell(h) {
     let c = BRANCH_CELL[h];
@@ -406,21 +415,7 @@ function runRuleOnce(id) {
     const h = RULE_H[id];
     let n;
     if (computed !== undefined) {
-        // (a State's override is the program's formula; a class's own rule is the runtime's)
-        let v;
-        if (OVERRIDE_BODY[id] === true) {
-            const f = FORMULA.depth;
-            FORMULA.depth = 1;
-            try {
-                v = computed(h);
-            }
-            finally {
-                FORMULA.depth = f;
-            }
-        }
-        else
-            v = computed(h);
-        n = land(h, COMPUTED_ATTR[id], v);
+        n = land(h, COMPUTED_ATTR[id], computed(h));
     }
     else {
         const spec = RULE_SPEC[id];
@@ -429,26 +424,41 @@ function runRuleOnce(id) {
         // (a size rule that reads its own view's content in some branch: which way it went this run —
         // contentRead — so a layout aligning within that size hears the branch turn: sizeBranchCell)
         const watch = (spec.kind === "body" || spec.kind === "default") && (spec.attr === "width" || spec.attr === "height");
-        const was = READING, wasRead = READ_NOW;
+        const was = READING, wasRead = READ_NOW, wasAbove = READ_ABOVE;
         if (watch) {
             READING = id;
             READ_NOW = false;
+            READ_ABOVE = false;
         }
+        // (…and one that takes the parent's in only some: whether it did, by the reads it made — setter.ts)
+        const above = watch && spec.kind === "body" && spec.fromParent === true && spec.branches === true && parentOf[h] >= 0 ? cellOf(parentOf[h], spec.attr) : -1;
+        let hit = false, turned = false;
         let v;
         // (the program's formula — a body, or a class's default — changes nothing while it runs: FORMULA)
         const formula = spec.kind === "body" || spec.kind === "default", f = FORMULA.depth;
         if (formula)
             FORMULA.depth = 1;
         try {
-            v = compute(h, spec);
+            if (above >= 0) {
+                const r = readsCellDuring(above, () => compute(h, spec, SCOPE_OF[id]));
+                v = r.value;
+                hit = r.hit;
+            }
+            else
+                v = compute(h, spec, SCOPE_OF[id]);
         }
         finally {
             if (formula)
                 FORMULA.depth = f;
             if (watch) {
-                const read = READ_NOW;
+                const read = READ_NOW, took = hit || READ_ABOVE;
                 READING = was;
                 READ_NOW = wasRead;
+                READ_ABOVE = wasAbove;
+                if (above >= 0 && readParentLast(id) !== took)
+                    turned = true;
+                if (above >= 0)
+                    READ_PARENT[id] = took;
                 if (READ_CONTENT[id] !== read) {
                     const first = READ_CONTENT[id] === undefined;
                     READ_CONTENT[id] = read;
@@ -461,6 +471,8 @@ function runRuleOnce(id) {
             }
         }
         n = land(h, spec.attr, v);
+        if (turned)
+            setterMoved(h, spec.attr, "turned");
     }
     return n;
 }
@@ -604,10 +616,11 @@ setEngineCycle((rule) => {
 provideSideWriter((h, name) => ruleComputing(h, name));
 provideCellWriter((cell, h) => { const r = ruleComputing(h, "contents"); if (r >= 0)
     kernel().setWriter(cell, r); });
-function compute(h, spec) {
+/** `scope`: a State's override's, whose formula runs with the classroot the State was written in. */
+function compute(h, spec, scope) {
     switch (spec.kind) {
         case "body":
-        case "default": return callBody(spec.fn, h, spec.outer);
+        case "default": return scope === undefined ? callBody(spec.fn, h, spec.outer) : callBodyIn(spec.fn, h, scope);
         case "path": {
             // (coerced to the attribute's type; unresolved, or the wrong shape: the class's default)
             const v = spec.plan !== undefined ? readPlan(h, spec.plan) : readData(h, spec.path.split("."));
@@ -779,10 +792,7 @@ function overridable(t, attr) {
 /** Rule `id` as the program's formula, or null (the platform's). */
 function programDriver(id) {
     const spec = RULE_SPEC[id];
-    if (spec !== undefined)
-        return { kind: "spec", spec };
-    const f = COMPUTED[id];
-    return f !== undefined && OVERRIDE_BODY[id] === true ? { kind: "fn", f } : null;
+    return spec !== undefined ? { kind: "spec", spec, scope: SCOPE_OF[id] } : null;
 }
 /** BEHIND: would rule `id` compute something new — a write since it ran reached what it read, or
  *  the rule computing what it read is behind? (A rule that is not behind is read as stored: what it
@@ -846,13 +856,7 @@ function driverOf(h, attr) {
         if (st.kind === "base")
             return st.rule >= 0 ? programDriver(st.rule) : { kind: "value", v: st.value };
         const o = st.o, scope = st.scope;
-        if (o.kind === "value")
-            return { kind: "value", v: o.value };
-        if (o.kind === "body")
-            return { kind: "fn", f: (x) => callBodyIn(o.fn, x, scope) };
-        return { kind: "spec", spec: o.kind === "percent"
-                ? { kind: "percent", attr: o.attr, percent: o.percent, yielding: false, pos: o.pos }
-                : { kind: "align", attr: o.attr, align: o.align, yielding: false, pos: o.pos } };
+        return o.kind === "value" ? { kind: "value", v: o.value } : { kind: "spec", spec: o, scope };
     }
     const id = ruleComputing(h, attr);
     return id >= 0 && behind(id) ? programDriver(id) : null;
@@ -885,7 +889,7 @@ function workOut(h, attr, d) {
     IN_PULL.add(key);
     PULL.depth++;
     try {
-        return outsideMethods(() => d.kind === "fn" ? d.f(h) : compute(h, d.spec));
+        return outsideMethods(() => compute(h, d.spec, d.scope));
     }
     finally {
         PULL.depth--;
@@ -905,8 +909,13 @@ function freshen(id, depth = 0) {
     // (the store's own landing, while the formulas reading it are worked out: not theirs)
     const was = PULL.depth;
     PULL.depth = 0;
+    // (one that threw is still behind: the next read asks again, and the settle runs it and reports it)
     try {
         runEngineRule(id);
+    }
+    catch (e) {
+        kernel().invalidate(id);
+        throw e;
     }
     finally {
         PULL.depth = was;
@@ -986,7 +995,7 @@ function notePlatform(h, attr) {
     // the platform's: a slot taken, a rule not the program's, or a place or size its view leaves to
     // its layout or its content
     const id = ruleComputing(h, attr);
-    const platform = slotTaken(h, attr) || (id >= 0 ? programDriver(id) === null : PLATFORM_NAMES.has(attr) && !t.written.has(attr) && !wroteByScript(h, attr));
+    const platform = slotTaken(h, attr) || (id >= 0 ? programDriver(id) === null : PLATFORM_NAMES.has(attr) && !t.written.has(attr) && !programSet(h, attr));
     if (!platform)
         return;
     const key = h + ":" + attr;

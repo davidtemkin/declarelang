@@ -2,7 +2,7 @@
 // compute, set, bind or add a view in a node's scope, spelled as source spells it. Every runtime
 // answers alike; what it reaches of the runtime's own state is its EvalRuntime (the object model's
 // in inspect-service.ts, the engine's in engine/bridge.ts).
-import { compileExpr, validateExpr } from "./expr.js";
+import { compileTyped, validateExpr } from "./expr.js";
 import { scanDatapaths } from "./datapath.js";
 import { DeclareErrors } from "./errors.js";
 import { settle } from "./reactive.js";
@@ -225,7 +225,7 @@ export function evaluateWith(rt, app, path, src) {
         const bad = VALIDATE(qualify(node, body));
         if (bad !== null)
             return { error: bad };
-        const c = compileExpr(qualify(node, body));
+        const c = compileTyped(qualify(node, body));
         if ("error" in c)
             return { error: c.error };
         try {

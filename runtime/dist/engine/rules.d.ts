@@ -22,9 +22,11 @@ export declare function addInternalRule(h: Handle, run: () => void, now?: boolea
 export declare const CLASS_RULE_ATTRS: WeakMap<object, Set<string>>;
 export declare function addClassRule(h: Handle, attr: string, compute: (h: Handle) => unknown, yielding?: boolean): number;
 export declare function ruleYields(id: number): boolean;
-/** Is rule `id` a place or size taken from the parent's (the kernel's percent mark: left out of the
- *  parent's size from its children)? */
-export declare function rulePercent(id: number): boolean;
+/** The rules that compute `h`'s `attr`, the latest bound first (a State's over what it stands over), held or not. */
+export declare function rulesOf(h: Handle, attr: string): readonly number[];
+/** The first of them that nothing stands in for, or -1. */
+export declare function ruleSetting(h: Handle, attr: string): number;
+export declare const ruleSpecOf: (id: number) => RuleSpec | null;
 /** Bind a State's override on `h` and run it: a body as `h`'s with `scope` its classroot, or a
  *  percentage or alignment as `h`'s own would be. */
 export declare function bindOverride(h: Handle, o: OverrideSpec, scope: Handle): number;
@@ -35,8 +37,12 @@ export declare function ruleComputing(h: Handle, attr: string): number;
 export declare function retireRule(id: number): void;
 /** Drop `h`'s rules (its discard). */
 export declare function dropRules(h: Handle): void;
+/** …and did it read its own view's content? */
+export declare const readContentLast: (id: number) => boolean;
+export declare const readParentLast: (id: number) => boolean;
 /** `h`'s content size `size` was read: by its own size rule, that rule now reads its content. */
 export declare function noteContentRead(h: Handle, size: string): void;
+export declare const branchCellOf: (h: Handle) => number;
 /** The cell `h`'s size rules' branch turns touch (tracked by what asks which way they went). */
 export declare function sizeBranchCell(h: Handle): number;
 export declare const runningRule: () => number;

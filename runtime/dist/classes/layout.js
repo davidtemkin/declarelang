@@ -19,8 +19,9 @@ import { DeclareError } from "../errors.js";
 import { kernel, isTracking, trackCell } from "../reactive.js";
 import { tmplOf, parentOf, base, STACKS } from "../engine/store.js";
 import { objectOf, handleOf } from "../engine/objects.js";
-import { ruleComputing, sizeBranchCell } from "../engine/rules.js";
-import { extentRule, readKids } from "../engine/extent.js";
+import { sizeBranchCell, readContentLast } from "../engine/rules.js";
+import { readKids } from "../engine/extent.js";
+import { setterRule, ownSize } from "../engine/setter.js";
 import { laidOf, sizedByContent, slotTaken } from "../engine/place-pass.js";
 import { labelOf } from "../engine/facts.js";
 import { contentBox } from "./view.js";
@@ -41,12 +42,14 @@ function sizedByChildren(m, size) {
     // a size its parent's layout gives it (a run it flexes in, a box) is that layout's
     if (slotTaken(v, size) || sizedByRun(v, size))
         return false;
-    const own = ruleComputing(v, size);
+    const own = setterRule(v, size);
     if (own >= 0) {
         // (asked again when the rule's branch turns to or from reading its content: rules.ts)
         if (isTracking())
             trackCell(sizeBranchCell(v));
         // a rule of its own: only one that reads a laid child closes the loop
+        if (readContentLast(own))
+            return true;
         const laid = laidOf(v);
         for (const c of kernel().deps(own)) {
             for (const k of laid) {
@@ -57,9 +60,9 @@ function sizedByChildren(m, size) {
         }
         return false;
     }
-    if (extentRule(v, size) >= 0)
-        return true;
-    return !t.written.has(size);
+    if (isTracking())
+        trackCell(sizeBranchCell(v));
+    return !ownSize(v, size);
 }
 /** The room: the view's content box on `size`, never below 0 (tracked). */
 function contentExtent(m, size) {

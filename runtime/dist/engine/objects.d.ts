@@ -56,4 +56,7 @@ export declare function callBodyIn(fn: Body, h: Handle, scope: Handle): unknown;
 /** Run method `m` as `h`'s, on its template's cursor (an instance with no object of its own gets
  *  none for it): what the runtime calls on many instances alike (a drawing's `draw(d)`). */
 export declare function callMethod(m: MethodSpec, h: Handle, args: readonly unknown[]): unknown;
+/** Run a list's own formula (`virtualize`): for the view `h` that holds the list, which is both the
+ *  row's parent and, there being no row, its stand-in; `scope`: the classroot it was written in. */
+export declare function callListBody(fn: Body, h: Handle, scope: Handle): unknown;
 export {};

@@ -1,7 +1,7 @@
 // engine/wrote — what a program has written on a view itself.
 //
-// An attribute a script assigns (objects.ts: a handler's `this.width = 40`, creation props) or a
-// State overrides (classes/state.ts) is the program's word on that view from then on. Several parts
+// An attribute a script assigns (objects.ts: a handler's `this.width = 40`, creation props) is the
+// program's word on that view from then on. (A State's is, while it is applied: setter.ts programSet.) Several parts
 // of the engine ask: a Text measures only a width nobody set, a size from children yields to one, a
 // windowed row whose height was written keeps it, the tools say where a value came from.
 //
@@ -20,6 +20,10 @@ onForget((h) => { WROTE[h] = undefined; if (ARMED.size > 0) {
 /** The program wrote `h`'s `attr`. */
 export function scriptWrote(h, attr) {
     (WROTE[h] ??= new Set()).add(attr);
+    touched(h);
+}
+/** Something the program did changed `h`: an armed row it is in is touched. */
+export function touched(h) {
     if (ARMED.size > 0)
         for (let x = h; x >= 0; x = parentOf[x])
             if (ARMED.has(x))

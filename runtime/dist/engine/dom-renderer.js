@@ -509,6 +509,18 @@ function makeDomRenderer() {
      *  these, and nothing else writes them on a view's element; `isolation`, written directly too, is
      *  not remembered.) */
     const WROTE = new WeakMap();
+    /** THE BOX EACH VIEW'S ELEMENT HOLDS — its inline left, top, width and height — as the numbers last
+     *  written, a clone's its recipe's (undefined: not written, or not by these): most writes of a box
+     *  give a view what it has, and a number tells without spelling a length or asking the element. */
+    const LEFT = [], TOP = [], WIDTH = [], HEIGHT = [];
+    /** Write one side of `h`'s box, unless the element holds it. (A surface's element is always written,
+     *  as in setStyle: its feature writes some of the same properties.) */
+    const setSide = (h, e, held, prop, v) => {
+        if (held[h] === v && OBJ[h] === undefined)
+            return;
+        held[h] = v;
+        e.style[prop] = v + "px";
+    };
     /** `e`'s inline `prop` as it stands (a fresh clone's: its recipe's). */
     const styleOf = (h, e, prop) => {
         const w = WROTE.get(e)?.[prop];
@@ -517,8 +529,7 @@ function makeDomRenderer() {
         const rc = CLONED[h];
         return rc !== undefined ? recipeVal(rc, prop) : e.style[prop];
     };
-    /** Set `e`'s inline `prop` to `v`, unless it holds it already. (A clone's first place is its
-     *  placing, not a move from its recipe's: setX/setY note a move only for an element of its own.) */
+    /** Set `e`'s inline `prop` to `v`, unless it holds it already. */
     const setStyle = (h, e, prop, v) => {
         let w = WROTE.get(e);
         // (a value it wrote is the string it wrote: the same number spells the same length)
@@ -543,16 +554,40 @@ function makeDomRenderer() {
             return;
         sayOnce("dom:" + what, `[Declare engine] the DOM renderer does not carry ${what} yet (engine.md)`, true);
     };
+    /** the views that have a transform, or had one; and where every view was placed */
     const PLACE = new Map();
+    const AT_X = [], AT_Y = [];
     const placeOf = (h) => { let p = PLACE.get(h); if (p === undefined)
-        PLACE.set(h, (p = { x: 0, y: 0, m: null, px: 0, py: 0, d3: null })); return p; };
-    const place = (h, e, x, y) => {
-        const p = placeOf(h);
-        const moved = (x !== undefined && x !== p.x) || (y !== undefined && y !== p.y);
+        PLACE.set(h, (p = { m: null, px: 0, py: 0, d3: null })); return p; };
+    /** (Only a side the view has been given: first shown, it is given its x and then its y.) */
+    const put2D = (h, e, moved) => {
+        // (a place that is no number, on a view being shown: 0 — a clone holds its recipe's until written)
+        const at = (v) => v === undefined || Number.isFinite(v) || !FRESH.has(h) ? v : 0;
+        const x = at(AT_X[h]), y = at(AT_Y[h]);
+        if ((x === undefined || LEFT[h] === x) && (y === undefined || TOP[h] === y) && OBJ[h] === undefined)
+            return;
+        // (a move: a box that moves every frame gets a layer while it moves; what a view is given before
+        // it is in its parent is its placing, not a move)
+        if (moved && (LEFT[h] !== undefined || TOP[h] !== undefined) && !FRESH.has(h))
+            bare.moved(e);
         if (x !== undefined)
-            p.x = x;
+            setSide(h, e, LEFT, "left", x);
         if (y !== undefined)
-            p.y = y;
+            setSide(h, e, TOP, "top", y);
+        anchorEnds(e);
+    };
+    const place = (h, e, x, y) => {
+        const moved = (x !== undefined && x !== (AT_X[h] ?? 0)) || (y !== undefined && y !== (AT_Y[h] ?? 0));
+        if (x !== undefined)
+            AT_X[h] = x;
+        if (y !== undefined)
+            AT_Y[h] = y;
+        const p = PLACE.get(h);
+        if (p === undefined) {
+            put2D(h, e, moved);
+            return;
+        }
+        const atX = AT_X[h] ?? 0, atY = AT_Y[h] ?? 0;
         const flat = p.m !== null && !isIdentity(p.m);
         if (p.d3 === null) {
             if (flat) {
@@ -567,31 +602,20 @@ function makeDomRenderer() {
                 e.style.transform = "";
                 e.style.transformOrigin = "";
             }
-            const l = p.x + "px", t = p.y + "px";
-            const wasL = styleOf(h, e, "left"), wasT = styleOf(h, e, "top");
-            if (samePx(wasL, l) && samePx(wasT, t) && OBJ[h] === undefined)
-                return;
-            // (a move: a box that moves every frame gets a layer while it moves; a clone's first place is
-            // its placing, not a move from its recipe's, and so is any write before the view is in its
-            // parent — its x, then its y, as it is first shown)
-            if (moved && (wasL !== "" || wasT !== "") && CLONED[h] === undefined && !FRESH.has(h))
-                bare.moved(e);
-            setStyle(h, e, "left", l);
-            setStyle(h, e, "top", t);
-            anchorEnds(e);
+            put2D(h, e, moved);
             return;
         }
         if (moved)
             bare.moved(e);
-        setStyle(h, e, "left", "0px");
-        setStyle(h, e, "top", "0px");
+        setSide(h, e, LEFT, "left", 0);
+        setSide(h, e, TOP, "top", 0);
         const m = p.m ?? IDENTITY_M;
-        const t3 = p.d3 === null ? null : domTransform3D(m, p.x, p.y, p.px, p.py, p.d3);
+        const t3 = p.d3 === null ? null : domTransform3D(m, atX, atY, p.px, p.py, p.d3);
         if (!TRANSFORMS.has(e))
             TX.live++;
-        TRANSFORMS.set(e, { m, tx: p.x, ty: p.y, h: t3?.h });
+        TRANSFORMS.set(e, { m, tx: atX, ty: atY, h: t3?.h });
         e.style.transformOrigin = "0 0";
-        e.style.transform = "translate(" + p.x + "px," + p.y + "px) " + (t3?.css ?? "") + cssMatrix(m);
+        e.style.transform = "translate(" + atX + "px," + atY + "px) " + (t3?.css ?? "") + cssMatrix(m);
     };
     /** A view as the DOM backend's full surface, over its own element — the root's, for the page's
      *  wiring, and a view whose feature the host keeps state for (a scroller, an image, an island,
@@ -675,7 +699,7 @@ function makeDomRenderer() {
             const c = e.cloneNode(false);
             c.style.transform = "";
             c.style.transformOrigin = "";
-            RECIPES.set(key, { e: c, stroke: x?.stroke ?? "", shadow: x?.shadow ?? "", vals: {} });
+            RECIPES.set(key, { e: c, stroke: x?.stroke ?? "", shadow: x?.shadow ?? "", vals: {}, left: LEFT[h], top: TOP[h], width: WIDTH[h], height: HEIGHT[h] });
             return true;
         },
         makeFrom(h, key) {
@@ -703,6 +727,10 @@ function makeDomRenderer() {
             if (rc.stroke !== "" || rc.shadow !== "")
                 halves.set(h, { stroke: rc.stroke, shadow: rc.shadow });
             CLONED[h] = rc;
+            LEFT[h] = rc.left;
+            TOP[h] = rc.top;
+            WIDTH[h] = rc.width;
+            HEIGHT[h] = rc.height;
             return true;
         },
         insert(p, h, before) {
@@ -786,11 +814,14 @@ function makeDomRenderer() {
             textNode[h] = undefined;
             INLINE.delete(h);
             // (a host's own handle, below zero, is a property of these arrays, not a slot: it goes)
+            LEFT[h] = TOP[h] = WIDTH[h] = HEIGHT[h] = AT_X[h] = AT_Y[h] = undefined;
             if (h < 0) {
                 delete el[h];
                 delete OBJ[h];
                 delete textNode[h];
                 delete CLONED[h];
+                for (const a of [LEFT, TOP, WIDTH, HEIGHT, AT_X, AT_Y])
+                    delete a[h];
             }
             halves.delete(h);
             SEM.delete(h);
@@ -999,7 +1030,7 @@ function makeDomRenderer() {
             if (run !== undefined && run.rule !== null)
                 queueMicrotask(() => { if (el[h] === e)
                     showInline(e, run); });
-            setStyle(h, e, "width", v + "px");
+            setSide(h, e, WIDTH, "width", v);
             objOf(h)?.noteSize(v, undefined);
             reclip(h, e);
         },
@@ -1007,7 +1038,7 @@ function makeDomRenderer() {
             const e = el[h];
             if (e === undefined)
                 return;
-            setStyle(h, e, "height", v + "px");
+            setSide(h, e, HEIGHT, "height", v);
             noteGivenHeight(e, v);
             objOf(h)?.noteSize(undefined, v);
             anchorEnds(e);

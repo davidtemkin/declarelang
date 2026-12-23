@@ -6,9 +6,11 @@ export declare function addBodyServices(services: Record<string, unknown>): void
  *  what a build that precompiles bodies (declarec) must put in scope too. */
 export declare function bodyScopeNames(): string[];
 type PreMake = ($d: Record<string, unknown>, $s: Record<string, unknown>) => readonly unknown[];
-/** `keyed` — the slots whose body names `Keyboard`, which a minified bundle no
- *  longer shows by name (see askingKeys). */
-export declare function providePrecompiled(make: PreMake, scripts: readonly (($d: Record<string, unknown>) => unknown)[], keyed?: readonly number[]): void;
+export declare function providePrecompiled(make: PreMake, scripts: readonly (($d: Record<string, unknown>) => unknown)[]): void;
+/** A body that names `Keyboard` runs as the keyboard's CALLER: while it runs,
+ *  `Keyboard.isDown` knows which node is asking — the program it answers for, and
+ *  the view that claims the key (keys.ts). Only these bodies pay for it. */
+export declare function askingKeys<F extends (this: unknown, ...args: never[]) => unknown>(fn: F): F;
 /** Run `build` with `scope` as the active script scope. */
 /** The script scope bodies compile against now (a lowering that runs later re-enters it). */
 export declare function currentScriptScope(): Record<string, unknown>;
@@ -36,6 +38,13 @@ export declare function bodyLabel(owner: string, member: string, pos?: {
     line: number;
     file?: string;
 } | null): string;
+/** A formula typed while the program runs (the Inspector's), which carries no facts: what it names is
+ *  read from its text. */
+export declare function compileTyped(src: string): {
+    fn: ExprFn;
+} | {
+    error: string;
+};
 export declare function compileExpr(src: string, label?: string): {
     fn: ExprFn;
 } | {

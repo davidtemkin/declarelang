@@ -7,6 +7,8 @@ export declare function bindAutoExtent(h: Handle): void;
  *  (place-pass.ts releaseSlot), it is bound then. */
 export declare function bindAxis(h: Handle, axis: "width" | "height"): boolean;
 export declare function readKids(h: Handle): readonly Handle[];
+/** What reads `h`'s children reads them again — a layout's pass over them — though the list is as it was. */
+export declare function kidsAsked(h: Handle): void;
 /** `h`'s children changed: its extent rules read the new ones, and its list's readers run again. */
 export declare function kidsChanged(h: Handle): void;
 /** `h`'s extent rule for `size`, or -1. */
@@ -14,6 +16,7 @@ export declare function extentRule(h: Handle, size: string): number;
 /** The program wrote `h`'s `axis` itself: its size there is the program's now, not its children's
  *  (main's: a direct write displaces the yielding derive). */
 export declare function dropAxis(h: Handle, axis: "width" | "height"): void;
+export declare const axisAssigned: (h: Handle, axis: "width" | "height") => boolean;
 /** Drop `h`'s extent rules (its discard). */
 export declare function forgetExtent(h: Handle): void;
 type Box = {

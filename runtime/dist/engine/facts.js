@@ -22,7 +22,7 @@ import { CLASS_RULE_ATTRS } from "./rules.js";
 import { providedAt } from "./provide.js";
 import { value, provideGeometryMark } from "./values.js";
 import { rowIndexOf, recordsListedOf } from "./replicate.js";
-import { wroteByScript } from "./wrote.js";
+import { programSet } from "./setter.js";
 const hOf = (n) => handleOf(n);
 const handlerName = (event) => "on" + event[0].toUpperCase() + event.slice(1);
 // ── a view's name, for messages ──────────────────────────────────────────────────────────────
@@ -101,7 +101,7 @@ provideViewFacts({
     },
     isSet: (v, name) => {
         const h = hOf(v), t = tmplOf[h];
-        return t !== undefined && (t.written.has(name) || t.rules.some((r) => r.attr === name) || wroteByScript(h, name));
+        return t !== undefined && (t.written.has(name) || t.rules.some((r) => r.attr === name) || programSet(h, name));
     },
     ownerOf: (v, name) => {
         const t = tmplOf[hOf(v)];

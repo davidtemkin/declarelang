@@ -13,6 +13,9 @@ export declare function footprintOf(h: Handle): {
     width: number;
     height: number;
 };
+/** What `h` holds along `size`, with nothing in it giving way: the run its layout reported (a run
+ *  that sizes a child), else its visible children's furthest edge — a child sized from it left out,
+ *  one placed from it counted at its size — plus its padding on both sides. */
 export declare function contentOf(h: Handle, size: "width" | "height"): number;
 /** Can `h` hold a direction other than `inherit`? */
 export declare function directsItself(h: Handle): boolean;

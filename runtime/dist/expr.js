@@ -74,20 +74,15 @@ export function addBodyServices(services) {
 export function bodyScopeNames() { return Object.keys(SCOPE); }
 let PRE_MAKE = null;
 let PRE_SCRIPTS = [];
-let PRE_KEYED = new Set();
 const PRE_BUILT = new WeakMap();
-/** `keyed` — the slots whose body names `Keyboard`, which a minified bundle no
- *  longer shows by name (see askingKeys). */
-export function providePrecompiled(make, scripts, keyed = []) {
+export function providePrecompiled(make, scripts) {
     PRE_MAKE = make;
     PRE_SCRIPTS = scripts;
-    PRE_KEYED = new Set(keyed);
 }
 /** A body that names `Keyboard` runs as the keyboard's CALLER: while it runs,
  *  `Keyboard.isDown` knows which node is asking — the program it answers for, and
  *  the view that claims the key (keys.ts). Only these bodies pay for it. */
-const NAMES_KEYS = /\bKeyboard\b/;
-function askingKeys(fn) {
+export function askingKeys(fn) {
     const asking = function (...args) {
         const prev = keysCaller(this !== null && typeof this === "object" ? this : null);
         try {
@@ -107,7 +102,7 @@ function precompiled(src) {
         return null;
     let fns = PRE_BUILT.get(SCRIPT_SCOPE);
     if (fns === undefined) {
-        fns = PRE_MAKE(SCOPE, SCRIPT_SCOPE).map((f, i) => PRE_KEYED.has(i) ? askingKeys(f) : f);
+        fns = PRE_MAKE(SCOPE, SCRIPT_SCOPE);
         PRE_BUILT.set(SCRIPT_SCOPE, fns);
     }
     return fns[parseInt(src.slice(1), 10)] ?? null;
@@ -275,6 +270,12 @@ export function bodyLabel(owner, member, pos) {
     return `declare/${owner}.${member}${at}`.replace(/[\s()]/g, "_");
 }
 const sourceURL = (label) => (label ? `\n//# sourceURL=${label}` : "");
+/** A formula typed while the program runs (the Inspector's), which carries no facts: what it names is
+ *  read from its text. */
+export function compileTyped(src) {
+    const c = compileExpr(src);
+    return "fn" in c && /\bKeyboard\b/.test(src) ? { fn: askingKeys(c.fn) } : c;
+}
 export function compileExpr(src, label) {
     const pre = precompiled(src);
     if (pre !== null)
@@ -292,7 +293,7 @@ export function compileExpr(src, label) {
     const out = (() => {
         const path = pathFn(src);
         if (path !== null)
-            return { fn: NAMES_KEYS.test(src) ? askingKeys(path) : path };
+            return { fn: path };
         const r = rewriteDatapaths(src);
         if ("error" in r)
             return r;
@@ -303,7 +304,7 @@ export function compileExpr(src, label) {
             const build = () => new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot) { return (${r.src}\n); };${sourceURL(label)}`);
             const factory = (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("compile bodies", build) : build());
             const fn = factory(SCOPE, scripts);
-            return { fn: NAMES_KEYS.test(r.src) ? askingKeys(fn) : fn };
+            return { fn };
         }
         catch (e) {
             return { error: `is not a valid expression — ${e.message}` };
@@ -464,7 +465,7 @@ export function compileBody(params, src, label) {
             // the precompiled shape, as for an expression above
             const factory = new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot, $base${params.map((q) => ", " + q).join("")}) { { ${r.src}\n } };${sourceURL(label)}`);
             const fn = factory(SCOPE, scripts);
-            return { fn: NAMES_KEYS.test(r.src) ? askingKeys(fn) : fn };
+            return { fn };
         }
         catch (e) {
             return { error: diag `is not a valid method body — ${e.message}` };

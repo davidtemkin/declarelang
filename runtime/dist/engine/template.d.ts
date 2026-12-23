@@ -16,7 +16,7 @@ export type RuleSpec = {
     yielding: boolean;
     pos: Pos;
     fromParent?: true;
-    byBranch?: true;
+    branches?: true;
     src?: string;
     deps?: readonly string[];
     readsContents?: true;
@@ -56,6 +56,7 @@ export type RuleSpec = {
     pos: Pos;
     src?: string;
     deps?: readonly string[];
+    branches?: true;
     readsContents?: true;
     contentSize?: true;
 };
@@ -103,23 +104,9 @@ export type OverrideSpec = {
     attr: string;
     kind: "value";
     value: unknown;
-} | {
-    attr: string;
-    kind: "body";
-    fn: Body;
-    outer: boolean;
-    pos: Pos;
-} | {
-    attr: string;
-    kind: "percent";
-    percent: number;
-    pos: Pos;
-} | {
-    attr: string;
-    kind: "align";
-    align: string;
-    pos: Pos;
-};
+} | Extract<RuleSpec, {
+    kind: "body" | "percent" | "align";
+}>;
 /** A replicated child: where its records are, how one is told from another, whether only the
  *  rows near the screen are built. */
 export interface RowsSpec {
