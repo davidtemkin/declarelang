@@ -358,6 +358,21 @@ export async function programMetrics(
   return (await programIndex(src, url, read, isLibrary)).metrics;
 }
 
+/** WHAT A SOURCE FILE ANSWERS A READER (`?segments`): its highlighted segments, its line counts, and
+ *  where each of the program's classes lives. The one maker of that answer, for every host that gives
+ *  it — the dev server, a static site's service worker, the Mac app, a production package. `segments`:
+ *  the file's, when the host has them already. */
+export async function readerAnswer(
+  path: string,
+  src: string,
+  url: string,
+  read: (url: string) => string | null | Promise<string | null>,
+  isLibrary: (url: string) => boolean,
+  segments: Segment[] = highlight(src),
+): Promise<{ path: string; segments: Segment[] } & ProgramIndex> {
+  return { path, segments, ...(await programIndex(src, url, read, isLibrary)) };
+}
+
 export async function programIndex(
   src: string,
   url: string,

@@ -36,6 +36,7 @@
 //     compile-time source, so it lives here — the same gate on both hosts.
 //
 // Relative imports resolve against THIS module's URL (…/browser/) → subpath-portable.
+import "../runtime/dist/engine/all-classes.js";   // (a page given any program: every built-in class)
 import { bootPage, perfStage, perfDone, errorPanel } from "./boot-page.js";
 import { prewarmIsland } from "./prewarm-island.js";
 // The embedder's notification half (guide ch. 18): `observe(read, cb)` from the

@@ -15,7 +15,7 @@
 //
 // All sibling assets import RELATIVE to THIS module's URL (…/browser/), so the whole
 // tree is subpath-portable — a project page under /<repo>/ resolves them the same.
-import { bootHost } from "./host-client.js";
+import { bootHost } from "./host-any.js";
 import { registerServiceWorker } from "./register-sw.js";
 import { loadCompiler } from "./compiler-client.js";
 import { fnv1a, isUpToDate } from "../compiler/dist/closure.js";

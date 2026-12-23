@@ -90,7 +90,7 @@ export function createToolchain(platformDir) {
     sizes: (args) => call("sizes", { args }),
     fresh: (closure, props) => call("fresh", { closure, props }),
     highlight: (src) => call("highlight", { src }),
-    index: (src, file, libraryDir) => call("index", { src, file, libraryDir }),
+    reader: (path, src, file, libraryDir) => call("reader", { path, src, file, libraryDir }),
     fingerprint,
     stats: () => ({ spawns }),
   };

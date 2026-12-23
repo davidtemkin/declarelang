@@ -52,15 +52,11 @@ await test("a slow click is measured by the browser, counted, alerted and named;
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.evaluate(async (base, json) => {
-    const rt = await import(base + "/runtime/dist/index.js");
-    await rt.kernelReady?.();
+    const { bootHost } = await import(base + "/browser/host-any.js");
     const host = document.createElement("div");
     host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:300px";
     document.body.appendChild(host);
-    const app = rt.buildProgram(JSON.parse(json));
-    rt.mountApp(app, host, new rt.DomBackend());
-    rt.settle();
-    window.__app = app;
+    window.__app = await bootHost({ program: JSON.parse(json), host });
   }, BASE, JSON.stringify(page$.program));
   await new Promise((r) => setTimeout(r, 300));
   const overlays = await page.evaluate(() => window.__app.report().activity.overlays);
@@ -100,7 +96,7 @@ await test("programs booted as pages boot leave no view live outside every tree"
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   const r = await page.evaluate(async (base, json) => {
-    const { bootHost } = await import(base + "/browser/host-client.js");
+    const { bootHost } = await import(base + "/browser/host-any.js");
     const mount = async () => {
       const host = document.createElement("div");
       host.style.cssText = "position:relative;width:300px;height:200px";

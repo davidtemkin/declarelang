@@ -289,14 +289,12 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
     let source;
     try { source = readFileSync(absPath, "utf8"); }
     catch { return send(res, 404, "not found: " + relPath, "text/plain"); }
-    let segments;
-    try { segments = await toolchain.highlight(source); }
+    let answer;
+    try { answer = await toolchain.reader(relPath, source, absPath, path.join(PLATFORM_DIR, "library")); }
     catch (e) { return send(res, 500, String((e && e.message) || e), "text/plain"); }
-    // the file's line count (and the whole app's when it declares the App),
-    // and where each of the program's classes lives
-    const { metrics, defs } = await toolchain.index(source, absPath, path.join(PLATFORM_DIR, "library"));
     if (rt === REQ.SEGMENTS)
-      return send(res, 200, JSON.stringify({ path: relPath, segments, metrics, defs }), "application/json");
+      return send(res, 200, JSON.stringify(answer), "application/json");
+    const { segments, metrics, defs } = answer;
     const mode = viewerTab(rt);
     return send(res, 200, withServerMarker(await sourcePage(relPath, segments, source, metrics, defs, backendClass, mode, flags)));
   }
@@ -345,7 +343,7 @@ self.addEventListener("activate", (event) => event.waitUntil((async () => {
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-import { bootHost } from "${platURL("browser/host-client.js")}";
+import { bootHost } from "${platURL("browser/host-any.js")}";
 const cfg = ${JSON.stringify(cfg)};
 const MAIN = ${JSON.stringify(mainQuery)};
 cfg.compile = async (s) => { try { const r = await (await fetch("/compile?main=" + encodeURIComponent(MAIN), { method: "POST", body: s })).json(); return r.program ? { program: r.program } : { report: r.report || "compile failed" }; } catch (e) { return null; } };

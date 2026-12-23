@@ -107,7 +107,7 @@ function runtimeSizes(metafile, buf) {
 // and the program index (line counts, where each class lives).
 const COMPILER_ENTRY = path.join(OUT, ".compiler-mac-entry.js");
 writeFileSync(COMPILER_ENTRY, `
-import { compileProgram, setDefaultLibrary, highlight, programIndex } from "${path.join(ROOT, "bundles/declare-compiler.js").replace(/\\/g, "/")}";
+import { compileProgram, setDefaultLibrary, highlight, readerAnswer } from "${path.join(ROOT, "bundles/declare-compiler.js").replace(/\\/g, "/")}";
 // The Sizes tab's program part on the Mac (CompileService.sizesReport): a compiled program,
 // as the compile cache holds it, split the way declarec's report splits a shipped one — each
 // declaration by kind, with the file it came from, and the compiled tree with the rest — each
@@ -122,7 +122,7 @@ function sizePieces(json) {
   pieces.push({ kind: "structure", name: "structure (the compiled tree)", file: "", json: JSON.stringify(rest) });
   return JSON.stringify({ pieces });
 }
-globalThis.__declareCompiler = { compileProgram, setDefaultLibrary, highlight, programIndex, sizePieces };
+globalThis.__declareCompiler = { compileProgram, setDefaultLibrary, highlight, readerAnswer, sizePieces };
 `);
 
 console.log("build-mac:");

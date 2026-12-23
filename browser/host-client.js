@@ -4,8 +4,11 @@
 //   • dynamic  — a Node dev server compiles the program and delegates live
 //                recompiles to POST /compile (cfg.compile fetches it);
 //   • static   — a committed precompiled artifact supplies the program;
-//                cfg.compile is the in-browser compiler (or a no-op until it's wired).
-// Either way the program arrives as an OBJECT — parsed, checked, its
+//                cfg.compile is the in-browser compiler (or a no-op until it's wired);
+//   • built    — a production build has the program in its bundle (tools/declarec.mjs), and
+//                boots through this same path: what it leaves out (the compiler, live edits,
+//                the Inspector) is a stand-in from compiler/src/capabilities.ts, never a branch here.
+// Every way the program arrives as an OBJECT — parsed, checked, its
 // dependencies applied — and this module instantiates it; it never parses.
 //
 // The page passes a config; this module renders the app, seeds the Declare editors,
@@ -18,6 +21,10 @@
 import { installLiveEdit } from "./live-edit.js";
 import { mapUrl, provideLibraryBase, libraryBaseNow } from "../runtime/dist/asset-base.js";
 import { observe } from "../runtime/dist/reactive.js";
+import { bootEnginePage } from "../runtime/dist/engine/page.js";
+import { objectOf } from "../runtime/dist/engine/objects.js";
+import { provideIslandPrograms, remountIsland, onTenantMounted, tenantBaseOf } from "../runtime/dist/engine/islands.js";
+import { rootOf } from "../runtime/dist/engine/store.js";
 import { CanvasBackend } from "../runtime/dist/canvas-backend.js";
 
 /**
@@ -42,10 +49,6 @@ export function tenantOf(app) { return TENANTS.get(app) ?? null; }
 /** THE ENGINE (runtime/src/engine; docs/system-design/engine.md): the program on the engine,
  *  drawn by the DOM's own renderer or the canvas backend, with the engine's `__declare`. */
 export async function bootEngineHost(cfg) {
-  const [{ bootEnginePage }, { engineBridge }, { objectOf }, { provideIslandPrograms, remountIsland, onTenantMounted, tenantBaseOf }, { rootOf }] = await Promise.all([
-    import("../runtime/dist/engine/page.js"), import("../runtime/dist/engine/bridge.js"), import("../runtime/dist/engine/objects.js"),
-    import("../runtime/dist/engine/islands.js"), import("../runtime/dist/engine/store.js"),
-    import("../runtime/dist/engine/all-classes.js")]);
   // where this host has the class library: beside this module's folder (`browser/` and `library/`
   // are siblings in a distro, as `bundles/` and `library/` are), unless the page says (a package)
   if (cfg.libraryBase) provideLibraryBase(new URL(cfg.libraryBase, document.baseURI).href);
@@ -79,7 +82,7 @@ export async function bootEngineHost(cfg) {
     // (the folder an island inside a tenant compiles from; null: the page's own)
     const dir = pages || at === null ? null : new URL(".", at).href;
     const assetBase = channel ? (base ?? null) : null;
-    if (dir === null && typeof cfg.prewarm === "function") {
+    if (at !== null && typeof cfg.prewarm === "function") {
       const warm = await cfg.prewarm(name, at).catch(() => null);
       if (warm?.program) return { program: warm.program, assetBase };
     }
@@ -126,11 +129,9 @@ export async function bootEngineHost(cfg) {
   // (top-level only: an embedded program owns its box, not the page's debug handles — nor the
   // Inspector, which is the page program's tool)
   if (window.__app === app) {
-    window.__declare = engineBridge(app);
     import("./inspector-boot.js").then((m) => m.wireInspector(app)).catch(() => {});
   }
   if (host.__declareTenant) TENANTS.set(app, host.__declareTenant);
   return app;
 }
-/** Boot a program on the page (every host page's one entry): the engine. */
-export async function bootHost(cfg) { return bootEngineHost(cfg); }
+

@@ -181,6 +181,8 @@ const SUITE = [
   "test/verify-requests.test.mjs",  // an assert script checks what the program sent
   "test/chrome-cleanup.test.mjs",   // a Chrome the tools start leaves no profile and no process behind
   "test/scratch.test.mjs",          // tools write only in declare-cache/, bounded, and leave nothing after a run
+  "test/dev-build.test.mjs",        // a development page and a production build differ only as tools/internal/dev-build.mjs lists
+  "test/build-embed.test.mjs",      // a host page is given the same by a program's build as by its development page; a render=gpu build comes up
   "test/boot-bundle.test.mjs",      // the boot bundle carries no compiler; no web host imports the runtime barrel
   "test/gpu-engine.test.mjs",       // the committed render=gpu engine is the one gpu/engine builds
   "test/package.test.mjs",          // a production package is a self-contained folder: what ship [ ] names rides in it
@@ -204,6 +206,7 @@ const SUITE = [
 // they were a third of the browser time.
 const RELEASE = [
   "test/reader-overlay-semantics.test.mjs", // what a reader, a press through overlays and a screen reader are given, through declare-verify
+  "test/runtime-metrics-browser.test.mjs", // RuntimeMetrics in a real page: a slow click, motion, overlays, views left behind
   "test/pinch-list.test.mjs",       // a pinch on a drawing beside a virtualized list (Cadence's year chart)
   "test/desktop-dock.test.mjs",     // a minimized window and its dock tile agree
   "test/profile.test.mjs",          // the profiler: turns, rules, fan-out, builds, frames — timing-sensitive under a loaded machine

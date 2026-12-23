@@ -5,6 +5,6 @@
 export { settle, kernelReady } from "../../runtime/dist/reactive.js";
 export { Focus } from "../../runtime/dist/focus.js";
 export { elementOfView } from "../../runtime/dist/view-facts.js";
-import { bootHost } from "../../browser/host-client.js";
+import { bootHost } from "../../browser/host-any.js";
 /** Boot `program` in `host` (a box of the page's), as a page would. */
 export async function boot(program, host) { return bootHost({ program, host }); }

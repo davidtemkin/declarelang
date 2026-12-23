@@ -10,7 +10,15 @@ model** (`compiler/src/flags.ts`, §Compile flags); only the surface differs.
 Every deployment is one of three arrangements, and the same page boot
 (`browser/boot-page.js` → `host-client.js`) runs the program in all of them — the
 URL and history mirror, islands, the title. What differs is what is on the page
-beside it, and where a program comes from.
+beside it, and where a program comes from. The page itself is written by one shell
+(`browser/serve-core.js`) for all three.
+
+What may differ between a development page and a production build is listed in
+`tools/internal/dev-build.mjs`: the build flags, each line of the runtime that asks
+whether it is in production, and the steps only a build takes. Anything not listed is
+the same in both, and `test/dev-build.test.mjs` fails on a difference the list does not
+have. `test/dev-build-walk.mjs --record` uses every app as both, side by side; the test
+asks for it when a file that decides a difference has changed.
 
 | | **1 — Production package** (`declarec`) | **2 — Developer** (dev server) | **2A — Developer, static host** |
 |---|---|---|---|

@@ -34,12 +34,12 @@ import { hasViewerArtifacts } from "./browser/prewarm-manifest.js";
 import { fnv1a } from "./compiler/dist/closure.js";
 // the segmenter the dev server and the source page run: dependency-free (no
 // compiler), so a `?segments` with no prebaked artifact is computed here
-import { highlight, programIndex } from "./compiler/dist/highlight.js";
+import { readerAnswer } from "./compiler/dist/highlight.js";
 
 // BUILD_ID — a content hash of the platform (runtime + compiler bundle + web client +
 // this worker + index.html), stamped by tools/internal/stamp-version.mjs. Left "dev" when unstamped
 // (local serving); a real deploy stamps it so cache-busting + the SW self-update engage.
-const BUILD_ID = "5b124f3f87c2";
+const BUILD_ID = "f915f48842f2";
 
 const ROOT = new URL("./", self.location);            // <origin>/…/  (this worker's dir == the distro root)
 const ORIGIN = ROOT.origin;
@@ -159,18 +159,17 @@ async function segmentsResponse(url, req) {
     if (!res.ok) return res;
     const src = await res.text();
     const library = new URL("library/", ROOT).href;
-    const { metrics, defs } = await programIndex(src, mainUrl.href,
+    const segments = async (made) => new Response(JSON.stringify(await readerAnswer(rel, src, mainUrl.href,
       async (u) => { const r = await revalidate(new Request(u)); return r.ok ? r.text() : null; },
-      (u) => u.startsWith(library));
-    const segments = (segs) => new Response(JSON.stringify({ path: rel, segments: segs, metrics, defs }), { headers: { "content-type": "application/json" } });
+      (u) => u.startsWith(library), made)), { headers: { "content-type": "application/json" } });
     // Ask the manifest first, at no request cost: only prewarmed programs ship
     // viewer artifacts (browser/prewarm-manifest.js).
     if (hasViewerArtifacts(rel)) {
       const art = await (await revalidate(new Request(new URL("bundles/cache/" + prewarmKey(rel, "segments", {}) + ".json", ROOT).href))).json().catch(() => null);
       const want = art?.closure?.entries?.[0]?.v?.hash;
-      if (art?.payload?.segments != null && want != null && fnv1a(src) === want) return segments(art.payload.segments);
+      if (art?.payload?.segments != null && want != null && fnv1a(src) === want) return await segments(art.payload.segments);
     }
-    return segments(highlight(src));
+    return await segments();
   } catch {
     return revalidate(req);
   }

@@ -15,20 +15,23 @@ import { readFile, writeFile, mkdir, cp, rm, readdir } from "node:fs/promises";
 import { existsSync, statSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve, basename, join, relative, sep, extname, isAbsolute, posix } from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { stripSource, HOST_SOURCES } from "./internal/error-codes.mjs";
+import { webFlags } from "./internal/dev-build.mjs";
 import * as esbuild from "esbuild";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { programFromCompiled } from "../compiler/dist/program-build.js";
 import { stripPos } from "../compiler/dist/program-build.js";
+import { programPageColor } from "../compiler/dist/compile-node.js";
+import { shell } from "../browser/serve-core.js";
 import { CAPABILITIES, neededCapabilities, standIn, subsetModule, isBuildTool, triggerSays } from "../compiler/dist/capabilities.js";
 import { BLOCK_LABELS, blockOf } from "./internal/runtime-blocks.mjs";
 import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
 
 import { parseArgvFlags, FLAG_SPECS, FLAG_NAMES, flagWords } from "../compiler/dist/flags.js";
-import { highlight } from "../compiler/dist/highlight.js";
+import { highlight, readerAnswer } from "../compiler/dist/highlight.js";
 import { compile as compileFull, crawlExtract, diskDataResolver, crawlerDocument } from "../compiler/dist/compile-node.js";
 import { parseLibrary } from "../runtime/dist/parser.js";
 import { hashValidator } from "../compiler/dist/compile-node.js";
@@ -280,7 +283,9 @@ async function buildFiles(program, originDir, alsoAbs = []) {
     // highlighted form, computed here as the dev server and the prewarm tier
     // compute it, since a package has no highlighter to ask
     if (extname(abs) === ".declare") {
-      const seg = JSON.stringify({ path, segments: highlight(contents.toString("utf8")) });
+      const seg = JSON.stringify(await readerAnswer(path, contents.toString("utf8"), pathToFileURL(abs).href,
+        (u) => { try { return readFileSync(fileURLToPath(u), "utf8"); } catch { return null; } },
+        (u) => u.startsWith(pathToFileURL(join(HERE, "../library")).href + "/")));
       out.push({ path: path + "?segments", abs, file: "files/" + shortHash(seg) + ".segments.json", contents: seg });
     }
   };
@@ -557,8 +562,10 @@ export async function buildProduction(source, opts = {}) {
       `  provideUrlMap((u) => { const q = u.indexOf("?"); return map.get(u) ?? map.get(q < 0 ? u : u.slice(0, q)) ?? u; }); }\n`);
   let entry;
 
-  // THE ENTRY (engine.md): the program-relative data and asset base, the classes it names
-  // (engine/classes.ts: each one's module; Node, View and App are boot's), then the page boot.
+  // THE ENTRY: what only a build has — the program and its bodies, the classes it names
+  // (engine/classes.ts: each one's module; Node, View and App are boot's), where its islands'
+  // programs are — handed to the page boot every host uses (browser/boot-page.js). How a program
+  // starts is written there and not here.
   let engineClassImports = "";
   {
     // (render=gpu: the program's worker is the engine's — gpu/engine-worker.ts, below)
@@ -569,76 +576,32 @@ export async function buildProduction(source, opts = {}) {
     const mods = [...new Set(Object.entries(CLASS_MODULES).filter(([c]) => every || used.has(c)).map(([, m]) => m))];
     engineClassImports = mods.map((m) => `import ${JSON.stringify(join(RUNTIME, m))};\n`).join("");
     entry =
-      `import { bootEnginePage } from ${JSON.stringify(join(RUNTIME, "engine/page.js"))};\n` +
-      `import { perfStage, perfDone } from ${JSON.stringify(join(BROWSER, "boot-perf.js"))};\n` +
-      `import { errorPanel } from ${JSON.stringify(join(BROWSER, "boot-panel.js"))};\n` +
-      (canvas ? `import { CanvasBackend } from ${JSON.stringify(join(RUNTIME, "canvas-backend.js"))};\n` : "") +
-      mods.map((m) => `import ${JSON.stringify(join(RUNTIME, m))};\n`).join("") +
+      `import { bootPage } from ${JSON.stringify(join(BROWSER, "boot-page.js"))};\n` +
+      engineClassImports +
       `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
-      `import { provideTransport } from ${JSON.stringify(join(RUNTIME, "data.js"))};\n` +
-      `import { provideAssetBase, provideLibraryBase, rebaseAsset, mapUrl } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
       (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
       urlMapEntry +
-      // (the compiler, shipped: its whereabouts, live editing, and an island's program compiled on the page)
       (!ship.compiler ? "" :
-        `import { provideCompilerRoot, loadCompiler, ensureLibrary } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
-        `import { installLiveEdit } from ${JSON.stringify(join(BROWSER, "live-edit.js"))};\n` +
-        `import { observe } from ${JSON.stringify(join(RUNTIME, "reactive.js"))};\n` +
-        `import { remountIsland, onTenantMounted, provideIslandPrograms as provideCompiled } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
-        `import { objectOf as liveObjectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
+        `import { provideCompilerRoot } from ${JSON.stringify(join(BROWSER, "compiler-client.js"))};\n` +
         `provideCompilerRoot(new URL(".", import.meta.url));\n`) +
-      // (the Inspector, shipped: its program built ahead, the page bridge, the ⌥⌘D toggle)
+      `const built = async (file) => { const r = await fetch(new URL(file, import.meta.url)); return r.ok ? hydrateProgram(await r.json()) : null; };\n` +
+      // (the Inspector, shipped: its program built ahead)
       (inspector === null ? "" :
-        `import { provideInspectorProgram, wireEngineInspector } from ${JSON.stringify(join(BROWSER, "inspector-boot-engine.js"))};\n` +
-        `import { engineBridge } from ${JSON.stringify(join(RUNTIME, "engine/bridge.js"))};\n` +
-        `import { objectOf as inspectorObjectOf } from ${JSON.stringify(join(RUNTIME, "engine/objects.js"))};\n` +
-        `provideInspectorProgram(async () => hydrateProgram(await (await fetch(new URL(${JSON.stringify("programs/" + (inspector?.key ?? "") + ".json")}, import.meta.url))).json()));\n`) +
+        `import { provideInspectorProgram } from ${JSON.stringify(join(BROWSER, "inspector-boot.js"))};\n` +
+        `provideInspectorProgram(() => built(${JSON.stringify("programs/" + inspector.key + ".json")}));\n`) +
       `const PROGRAM = hydrateProgram(JSON.parse(${JSON.stringify(programJson)}));\n` +
-      // the islands' programs, by the name an island gives: fetched beside this module the first
-      // time one is named; its assets beside its own source (an island in a tenant: that
-      // tenant's folder)
+      // the islands' programs, by the name an island gives: fetched beside this module the first time
+      // one is named, and found by the ADDRESS the runtime works out for it (islands.ts tenantBaseOf)
       (tenants.length === 0 ? "" :
-        `import { provideIslandPrograms, tenantBaseOf } from ${JSON.stringify(join(RUNTIME, "engine/islands.js"))};\n` +
-        `const ISLANDS = ${JSON.stringify(Object.fromEntries(tenants.map((t) => [t.name, "programs/" + t.key + ".json"])))};\n` +
-        // (a program the build never saw: compiled on the page when the package carries the compiler)
-        `let LATE = null;\n`) +
+        `import { rebaseAsset } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+        `const ISLANDS = ${JSON.stringify(tenants.map((t) => [t.name + ".declare", "programs/" + t.key + ".json"]))};\n`) +
       `export default (cfg) => {\n` +
-      `  const dir = new URL(".", new URL(cfg.main, location.href));\n` +
-      `  provideTransport((url, init) => fetch(mapUrl(new URL(url, dir).href), init));\n` +
-      `  provideAssetBase(dir.href);\n` +
+      `  const dir = new URL(".", new URL(cfg.main, location.href)).href;\n` +
       // (the parts of the class library the package carries are answered under library/, through the files map)
-      `  provideLibraryBase(new URL("library/", dir).href);\n` +
-      // An island's program, found by the ADDRESS the runtime works out for it (the tenant folder
-      // rule, islands.ts): the page's own islands and a tenant's resolve the same way, and the
-      // program's folder is left to that rule.
+      `  return bootPage({ ...cfg, program: PROGRAM, path: "build", libraryBase: new URL("library/", dir).href` +
       (tenants.length === 0 ? "" :
-        `  const BY_ADDRESS = new Map(Object.entries(ISLANDS).map(([k, v]) => [rebaseAsset(k + ".declare", dir.href), v]));\n` +
-        `  provideIslandPrograms(async (name, island) => {\n` +
-        `    const at = tenantBaseOf(island, name); const rel = at === null ? undefined : BY_ADDRESS.get(at);\n` +
-        `    if (rel === undefined) return LATE === null ? null : LATE(name, at);\n` +
-        `    const r = await fetch(new URL(rel, import.meta.url)); if (!r.ok) return null;\n` +
-        `    return { program: hydrateProgram(await r.json()) };\n` +
-        `  });\n`) +
-      (!ship.compiler ? "" :
-        `  const compile = (src, name, at) => loadCompiler().then(ensureLibrary).then((c) => c.compileProgram(src, { mainId: typeof at === "string" ? at : new URL((name && !name.startsWith("__") ? name : "main") + ".declare", dir).href })).catch(() => null);\n` +
-        `  let live = null; const early = [];\n` +
-        `  onTenantMounted((child, box, undo) => { if (live === null) early.push([child, box, undo]); else { live.watchChild(child, box, undo); live.watchAll(); } });\n` +
-        `  const compiled = async (name, at) => { const url = typeof at === "string" ? at : new URL(name + ".declare", dir).href; const r = await fetch(mapUrl(url)).catch(() => null); if (r === null || !r.ok) return null; const out = await compile(await r.text(), name, url); return out && out.program ? { program: out.program } : null; };\n` +
-        (tenants.length === 0
-          ? `  provideCompiled(compiled);\n`
-          : `  LATE = compiled;\n`) +
-        `  const withLive = (root) => { const app = liveObjectOf(root); const host = document.getElementById("host") ?? document.body;\n` +
-        `    live = installLiveEdit({ app, host, compile: () => compile, renderChild: (box, r, name) => { void remountIsland(box, r.program, name); }, hasProgram: (r) => r != null && r.program != null, observe, isStopped: () => false, undo: [] });\n` +
-        `    for (const [c, b, u] of early.splice(0)) live.watchChild(c, b, u); live.watchAll(); return root; };\n`) +
-      // (the render a stage on the timeline, and done at the first painted frame after it: __declarePerf)
-      `  const stage = perfStage("render");\n` +
-      `  return bootEnginePage(PROGRAM, document.getElementById("host") ?? document.body${canvas ? ", new CanvasBackend()" : ""})` +
-      `.then((root) => { stage.end(); requestAnimationFrame(() => requestAnimationFrame(() => perfDone("build"))); return root; })` +
-      (ship.compiler ? `.then(withLive)` : "") +
-      (inspector === null ? "" : `.then((root) => { const app = inspectorObjectOf(root); window.__declare = engineBridge(app); wireEngineInspector(app); return root; })`) +
-      // (a boot that fails gets the panel, never a blank page — as boot-page's; the panel logs the report)
-      `.catch((e) => { errorPanel("boot failed — the program compiled but did not come up:\\n\\n" + ((e && e.stack) || e)); return null; })` +
-      `;\n` +
+        `,\n    prewarm: async (u) => { const f = ISLANDS.find(([k]) => rebaseAsset(k, dir) === u.href); const program = f === undefined ? null : await built(f[1]); return program === null ? null : { program }; }`) +
+      ` });\n` +
       `};\n`;
   }
 
@@ -720,26 +683,7 @@ export async function buildProduction(source, opts = {}) {
     // the compiler stays a lazy, external fetch (compiler-client) — a live edit's,
     // never on the path to first paint
     external: ["*declare-compiler.js"],
-    // no runtime-development switches, no native-kernel binding (build-flags.d.ts)
-    define: {
-      // `opts.marks` keeps the dev switches so the boot stamps wall-clock marks —
-      // a MEASUREMENT build (mac-host/profile/coldload.mjs), never a deploy
-      __DECLARE_DEV_SWITCHES__: opts.marks ? "true" : "false", __DECLARE_NATIVE_KERNEL__: "false",
-      // THE KERNEL RIDES INSIDE THE BUNDLE (base64). A sibling file saved ~3 KB
-      // gzipped but cost a request before first paint — one round trip on a real
-      // network (a real iPad over Wi-Fi, 2026-09-18: +50–150 ms on every app's
-      // startup, and Safari re-requested the file despite the page's preload).
-      // One file, one request; the decode is measured in the boot stages.
-      __DECLARE_INLINE_KERNEL__: "true",
-      __DECLARE_JS_KERNEL__: "false",   // a production build carries no debug kernel, not even its switch
-      __DECLARE_KERNEL__: JSON.stringify(kernel),
-      // the developer's checks stay in a --debug build (build-flags.d.ts)
-      __DECLARE_PRODUCTION__: opts.debug ? "false" : "true",
-      // the accessibility layer, or none of it (build-flags.d.ts)
-      __DECLARE_ACCESSIBILITY__: String(accessibility),
-      // the renderer this package carries: a page that boots it cannot ask for another
-      __DECLARE_RENDERER__: JSON.stringify(backend.cls),
-    },
+    define: webFlags("build", { marks: !!opts.marks, kernel, accessibility, renderer: backend.cls, debug: !!opts.debug }),
     write: false, legalComments: "none", metafile: true,
     plugins: [capabilityPlugin, ...(opts.debug || ship.inspector ? [] : [errorCodePlugin])],
   });
@@ -851,33 +795,17 @@ export async function buildProduction(source, opts = {}) {
     if (crawler && ex && ex.title) pageTitle = ex.title;
   }
 
-  // A crawler block (--crawler=true) is removed BEFORE first paint by a synchronous classic
-  // script — so a human never flashes the bare extraction while the async app module
-  // loads, while a non-JS crawler still reads it in the served HTML. Not CSS-hidden:
-  // same content for every agent, presentation swaps at mount (progressive enhancement,
-  // not cloaking). See browser/serve-core.js for the full rationale.
-  const clearStatic = staticBlock
-    ? `<script>document.getElementById("declare-static")?.remove()</script>\n`
-    : "";
   // THE FIRST LOOK'S FONTS, asked for by the page itself: the program asks once it has booted, and the
   // page waits for a face the first look is set in (engine/page.ts holdForFonts). (A worker's fonts —
   // render=gpu — are fetched by the worker, which a page's preload does not serve.)
   const fontUrls = gpuOut !== null ? [] : await firstFonts(built.program, shippedFiles);
-  const preloads = fontUrls.map((u) => `<link rel="preload" as="font" crossorigin href="${u.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">\n`).join("");
-  const html =
-    `<!doctype html><meta charset="utf-8"><title>${pageTitle.replace(/</g, "&lt;")}</title>\n` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
-    preloads +
-    `<style>html,body{margin:0;padding:0;height:100%}</style>\n` +
-    `<div id="host">${staticBlock}</div>\n` +
-    clearStatic +
-    // the page boots exactly as a site stub does (browser/serve-core.js): `main`
-    // names the program's own directory — its assets and data resolve beside
-    // it — and the module's boot() has the program in hand
-    `<script type="module">\n` +
-    `  import boot from "./${moduleName}";\n` +
-    `  boot({ main: "./${name}.declare"${canvas ? ', backend: "CanvasBackend"' : ""} });\n` +
-    `</script>\n`;
+  // THE PAGE is the one every host writes (browser/serve-core.js shell); it boots as a site stub does:
+  // `main` names the program's own directory — its assets and data resolve beside it.
+  const html = shell({ name, title: pageTitle, staticBlock, fonts: fontUrls, pageColor: programPageColor(source),
+    script: `<script type="module">\n` +
+      `  import boot from "./${moduleName}";\n` +
+      `  boot({ main: "./${name}.declare"${canvas ? ', backend: "CanvasBackend"' : ""} });\n` +
+      `</script>\n` });
 
   const sizes = {
     programRaw: programJson.length,

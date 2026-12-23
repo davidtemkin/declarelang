@@ -33,7 +33,7 @@ export { provideLib } from "./typecheck.js";
 // (the same highlight() the dev server runs for `?view=reader` / `?segments`), and the
 // line count and class index it reports beside it. They have no dependencies, so they add negligible
 // weight — the Mac host's reader reads them here.
-export { highlight, programIndex } from "./highlight.js";
+export { highlight, programIndex, readerAnswer } from "./highlight.js";
 // The parser, for a host that needs to READ a Declare snippet at run time —
 // the Inspector's evaluator (runtime/src/evaluate-core.ts provideEvalParser)
 // takes it from here when the Inspector opens, so no boot bundle carries one.

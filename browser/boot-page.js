@@ -9,7 +9,8 @@
 // launcher, no server. That is browser/boot-uniform.js's job — the distro's
 // resolver — which calls this once it knows the program. A production build
 // (tools/declarec.mjs) carries this module and nothing above it: a deployed
-// app has no artifacts to load, no worker file, no server to ask.
+// app has no artifacts to load, no worker file, no server to ask. It is the ONE page
+// boot, so a build and a development page cannot come to differ in how they start.
 //
 // Relative imports resolve against THIS module's URL (…/browser/) → subpath-portable.
 import { bootEngineHost, tenantOf } from "./host-client.js";
@@ -110,7 +111,9 @@ export async function bootPage(cfg) {
   // own renderer or the canvas backend, with the engine's `__declare`.
   let app;
   try {
-    const canvas = cfg.backend === "CanvasBackend" || new URL(location.href).searchParams.get("render") === "canvas";
+    // (a build carries one renderer, and says which: build-flags.d.ts)
+    const canvas = typeof __DECLARE_RENDERER__ !== "undefined" ? __DECLARE_RENDERER__ === "CanvasBackend"
+      : cfg.backend === "CanvasBackend" || new URL(location.href).searchParams.get("render") === "canvas";
     app = await bootEngineHost({ ...cfg, backend: canvas ? "CanvasBackend" : undefined, mainAssetBase: mainDir.href,
       seeds, islandBase, compile: liveCompile, prewarm: prewarmChild,
       // a host with its own compile (the dev server) or the compiler bundle aboard can produce any

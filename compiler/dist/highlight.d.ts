@@ -76,6 +76,14 @@ export interface ProgramIndex {
     defs: Record<string, string>;
 }
 export declare function programMetrics(src: string, url: string, read: (url: string) => string | null | Promise<string | null>, isLibrary: (url: string) => boolean): Promise<ProgramMetrics>;
+/** WHAT A SOURCE FILE ANSWERS A READER (`?segments`): its highlighted segments, its line counts, and
+ *  where each of the program's classes lives. The one maker of that answer, for every host that gives
+ *  it — the dev server, a static site's service worker, the Mac app, a production package. `segments`:
+ *  the file's, when the host has them already. */
+export declare function readerAnswer(path: string, src: string, url: string, read: (url: string) => string | null | Promise<string | null>, isLibrary: (url: string) => boolean, segments?: Segment[]): Promise<{
+    path: string;
+    segments: Segment[];
+} & ProgramIndex>;
 export declare function programIndex(src: string, url: string, read: (url: string) => string | null | Promise<string | null>, isLibrary: (url: string) => boolean): Promise<ProgramIndex>;
 /** Preprocess a .declare source into renderable segments. Pure and
  *  dependency-free, so it runs at build time (the `--highlight` flag), on the

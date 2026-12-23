@@ -41,6 +41,7 @@ import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync } from "
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { CAPABILITIES, standIn } from "../../compiler/dist/capabilities.js";
+import { webFlags } from "./dev-build.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -54,17 +55,7 @@ const RUNTIME = path.join(ROOT, "runtime/dist");
 export function bootBuildOptions(overrides = {}) {
   return {
     entryPoints: [path.join(ROOT, "browser/boot-uniform.js")],
-    // BUILD FLAGS (runtime/src/build-flags.d.ts): no runtime-development switches in
-    // a shipped bundle, and no native-kernel binding in a browser.
-    define: {
-      __DECLARE_DEV_SWITCHES__: "false", __DECLARE_NATIVE_KERNEL__: "false",
-      // the kernel's bytes ride INSIDE the bundle (base64): one request, nothing
-      // before first paint waits on a second fetch (see declarec.mjs for the
-      // measurement that decided it)
-      __DECLARE_INLINE_KERNEL__: "true",
-      // the platform page runs the compiled kernel; the JavaScript one stays the on-demand debug switch
-      __DECLARE_KERNEL__: '"wasm"',
-    },
+    define: webFlags("page"),
     bundle: true,
     format: "esm",
     platform: "browser",

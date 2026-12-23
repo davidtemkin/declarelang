@@ -246,8 +246,10 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: "state", title: "State", describe: "State: a named set of overrides", modules: [], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["State"] }] },
   { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link",
-    modules: [], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["DOMIsland", "AppIsland"] }] },
+    // (what the page boot says to it regardless: where a program is found, and who hears of one)
+    modules: ["engine/islands"], hostsKeep: true, refusal: "unused",
+    inert: { provideIslandPrograms: "noop", onTenantMounted: "noop", remountIsland: "noop", tenantBaseOf: "null" },
+    when: [{ classes: ["Island", "DOMIsland", "AppIsland"] }, { build: { render: "gpu" } }] },   // (the GPU's worker is a host itself)
   // motion: a Spring follows physics; the timed run, its curves, groups and the
   // tweening layout come only with the classes that use them (`easing` is an
   // Animator's and an AnimatorGroup's attribute, so the class carries the curves)

@@ -110,7 +110,7 @@ export function runWrapper({ name, bootUrl, staticBlock = "", iconBase = null, m
   const q = new URLSearchParams(location.search);
   boot({ main: ${JSON.stringify(main)} ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend", gpu: "GpuBackend" }[q.get("render")] });
 </script>`;
-  return shell({ name, staticBlock, iconBase, title, script, bootUrl, preloads, pageColor });
+  return shell({ name, staticBlock, iconBase, title, script, preloads, pageColor });
 }
 
 /**
@@ -144,7 +144,7 @@ export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preload
     navigator.serviceWorker.ready.then(() => location.reload());
   boot({ main: directoryProgram(location.pathname) ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend", gpu: "GpuBackend" }[q.get("render")] });
 </script>`;
-  return shell({ name, staticBlock: "", iconBase, title: "", script, bootUrl, preloads, pageColor, card });
+  return shell({ name, staticBlock: "", iconBase, title: "", script, preloads, pageColor, card });
 }
 
 /** The link card a page carries for previews (Slack, iMessage, LinkedIn, X): the
@@ -193,15 +193,16 @@ function pageBackground(pageColor) {
   return typeof pageColor === "string" && PAGE_COLOR_RE.test(pageColor) ? pageColor : "Canvas";
 }
 
-/** The one HTML shell both page kinds share — parameterized ONLY by the script block,
- *  so the stub and the run page cannot drift in shape (the serve-parity oracle locks
- *  this: identical head, identical host element, script differences documented above). */
-function shell({ name, staticBlock, iconBase, title, script, bootUrl, preloads = [], pageColor = null, card = null }) {
+/** THE PAGE: the one HTML shell every page kind has — the run page, the cold stub, and a production
+ *  build's index.html — parameterized ONLY by what its producer knows (its icons, what to fetch
+ *  early, the App's color) and the script block, so none of them can drift in shape. What a page is
+ *  before the program runs — its color scheme, its margins, its color — is said here and nowhere else. */
+export function shell({ name, staticBlock = "", iconBase = null, title = "", script, preloads = [], fonts = [], pageColor = null, card = null }) {
   const icons = iconBase
     ? `<link rel="icon" type="image/svg+xml" href="${escapeHtml(iconBase + "favicon.svg")}">\n` +
       `<link rel="icon" type="image/png" sizes="256x256" href="${escapeHtml(iconBase + "favicon.png")}">\n`
     : "";
-  const preload = preloadLinks(preloads);
+  const preload = preloadLinks(preloads) + fonts.map((u) => `<link rel="preload" as="font" crossorigin href="${escapeHtml(u)}">\n`).join("");
   // When a crawler block is baked in (the ?crawler=true flag), a SYNCHRONOUS classic script
   // immediately after the host removes it BEFORE the first paint — so a human never
   // flashes the bare extraction text while the async app module loads. This is NOT

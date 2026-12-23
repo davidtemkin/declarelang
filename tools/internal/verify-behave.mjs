@@ -167,7 +167,7 @@ async function withHost({ compiled, appDir, fixturesDir = null, backendClass = "
 <style>html,body{margin:0;padding:0}</style>
 <div id="host"></div>
 <script type="module">
-import { bootHost } from "/browser/host-client.js";
+import { bootHost } from "/browser/host-any.js";
 const cfg = ${JSON.stringify(cfg)};
 // a program this one embeds (an AppIsland) is fetched beside it and compiled by
 // this harness's server, as the dev server compiles one

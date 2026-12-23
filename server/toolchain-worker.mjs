@@ -20,7 +20,7 @@
 //   { type:"sizes",      id, args }           → the build's sizes report, nothing written
 //   { type:"fresh",      id, closure, props } → boolean (isUpToDate over diskProbe)
 //   { type:"highlight",  id, src }            → segments
-//   { type:"index",      id, src, file, libraryDir } → { metrics, defs } (highlight.ts programIndex)
+//   { type:"reader",     id, path, src, file, libraryDir } → { path, segments, metrics, defs } (highlight.ts readerAnswer)
 
 import { parentPort } from "node:worker_threads";
 import path from "node:path";
@@ -30,7 +30,7 @@ import { isUpToDate, diskProbe, crawlExtract, diskDataResolver, crawlerDocument,
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { readFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { highlight, programIndex } from "../compiler/dist/highlight.js";
+import { highlight, readerAnswer } from "../compiler/dist/highlight.js";
 import { writeProduction, buildProduction } from "../tools/declarec.mjs";
 
 async function handle(m) {
@@ -74,12 +74,11 @@ async function handle(m) {
       return isUpToDate(m.closure, m.props, diskProbe);
     case "highlight":
       return highlight(m.src);
-    case "index": {
-      // what the reader is told about the program: the file's count and the
-      // whole app's, and where each class lives — its files read from disk,
-      // the library's left out
+    case "reader": {
+      // what the reader is given of the file (highlight.ts readerAnswer): the
+      // program's files read from disk, the library's left out
       const library = pathToFileURL(m.libraryDir).href + "/";
-      return programIndex(m.src, pathToFileURL(m.file).href,
+      return readerAnswer(m.path, m.src, pathToFileURL(m.file).href,
         (u) => { try { return readFileSync(fileURLToPath(u), "utf8"); } catch { return null; } },
         (u) => u.startsWith(library));
     }

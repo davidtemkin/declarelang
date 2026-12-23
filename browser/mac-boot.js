@@ -131,12 +131,12 @@ provideTransport((url, opts) => {
  *
  *  So the host answers them itself, for every program it reads, wherever it
  *  comes from: `?file` is the read the host already does, and `?segments` is
- *  `highlight()` on the compiler this app carries — the answer the dev server
+ *  `readerAnswer()` on the compiler this app carries — the answer the dev server
  *  gives, by construction (both sides call the same functions). Only a
  *  `.declare` or `.ts` path is taken: an app's own endpoint that happens to
  *  take `?file` is left to its server.
  *
- *  `metrics` and `defs` are `programIndex()` on the same compiler: the file's
+ *  `metrics` and `defs` in it: the file's
  *  line count (for a program's main file, the whole app's too) and where each
  *  of the program's classes lives — its includes read beside it, the
  *  library's left out.
@@ -191,12 +191,10 @@ function readerRequest(href) {
     if (!(await loadCompiler(platformBase()))) return reply(503, "no compiler", "text/plain");
     try {
       const C = globalThis.__declareCompiler;
-      const segments = await C.highlight(source);
       const library = new URL("library/", platformBase()).href;
-      const { metrics, defs } = await C.programIndex(source, path,
+      return reply(200, JSON.stringify(await C.readerAnswer(path.split("/").pop(), source, path,
         async (u) => { const r = await fetch(u); return r.ok ? r.text() : null; },
-        (u) => u.startsWith(library));
-      return reply(200, JSON.stringify({ path: path.split("/").pop(), segments, metrics, defs }), "application/json");
+        (u) => u.startsWith(library))), "application/json");
     } catch (e) {
       return reply(500, String((e && e.message) || e), "text/plain");
     }

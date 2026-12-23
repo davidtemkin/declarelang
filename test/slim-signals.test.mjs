@@ -135,7 +135,10 @@ const CLASSIFIED = {
   "engine/inspect-scope→inspector-service": "build (debug, inspector); inert: Inspect answers ready = false",
   "engine/replicate→virtualize": "slot (virtualize): lowering leaves it false unless the slot is written (engine/lower.ts)",
   "engine/instantiate→bridge": "the tools' and tests' index: never a page's entry",
+  "gpu/engine-worker→bridge": "asked for whether or not it is aboard: a build without it keeps what it was told, as engine/page does (test/build-embed starts one)",
+  "gpu/engine-worker→islands": "build (render=gpu): the worker hosts islands itself, so the capability rides with it",
   "engine/mac-runtime→bridge": "the Mac host's bundle, built whole (tools/internal/build-mac.mjs): no stand-ins",
+  "engine/mac-runtime→islands": "the Mac host's bundle, built whole: no stand-ins",
   "engine/mac-runtime→inspector-service": "the Mac host's bundle, built whole: no stand-ins",
 };
 await test("every import from core into a slimmable module is classified", () => {
@@ -143,7 +146,7 @@ await test("every import from core into a slimmable module is classified", () =>
   const owner = new Map();
   for (const c of CAPABILITIES) if (c.subset === undefined) for (const m of c.modules) if (!m.startsWith("browser/")) owner.set(m, c.id);
   const edges = new Set();
-  for (const dir of ["", "engine", "classes"]) for (const f of readdirSync(resolve(RT, dir))) {
+  for (const dir of ["", "engine", "classes", "gpu"]) for (const f of readdirSync(resolve(RT, dir))) {
     if (!f.endsWith(".js")) continue;
     const mod = (dir === "" ? "" : dir + "/") + f.slice(0, -3);
     if (owner.has(mod)) continue;                       // a slimmable module's own imports ride its closure

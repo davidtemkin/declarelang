@@ -8,14 +8,14 @@
 // here (service-worker.js), passing the tab as ?mode=. Like the other boot modules, relative
 // imports resolve against THIS module's URL (…/browser/), NOT the source page's location, so
 // the runtime + the compiler always load from the distro tree regardless of which program is viewed.
-import { bootHost } from "./host-client.js";
+import { bootHost } from "./host-any.js";
 import { hydrateProgram } from "../runtime/dist/hydrate.js";
 import { registerServiceWorker } from "./register-sw.js";
 import { loadCompiler, ensureLibrary } from "./compiler-client.js";
-// highlight + programIndex are DEPENDENCY-FREE (no TS, no compiler bundle): the
+// readerAnswer (highlight + programIndex) is DEPENDENCY-FREE (no TS, no compiler bundle): the
 // segmenter the server runs is the same module, imported directly — so a source
 // page never needs the compiler download just to render segments.
-import { highlight, programIndex } from "../compiler/dist/highlight.js";
+import { readerAnswer } from "../compiler/dist/highlight.js";
 import { loadBuild } from "./prewarm-cache.js";
 import { prewarmedEntry } from "./prewarm-manifest.js";
 
@@ -77,10 +77,9 @@ async function run() {
     // __raw__ = the verbatim file (the plain-text toggle — segments can't reconstruct
     // it faithfully); __path__ = the tree-relative path shown in the head. The viewer
     // reads them off app.demoSources.
-    const segments = highlight(raw);
-    // the file's line count (and the whole app's), and where each class lives:
+    // The file's line count (and the whole app's), and where each class lives:
     // its includes fetched beside it, the library's left out
-    const index = await programIndex(raw, new URL(target).href,
+    const { segments, ...index } = await readerAnswer("", raw, new URL(target).href,
       async (u) => { const r = await fetch(u, { cache: "no-cache" }); return r.ok ? r.text() : null; },
       (u) => u.startsWith(new URL("library/", ROOT).href));
     const relPath = new URL(target).pathname.replace(new URL(ROOT).pathname, "");

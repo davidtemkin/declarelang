@@ -476,6 +476,13 @@ function pathFrom(from, to) {
 export async function programMetrics(src, url, read, isLibrary) {
     return (await programIndex(src, url, read, isLibrary)).metrics;
 }
+/** WHAT A SOURCE FILE ANSWERS A READER (`?segments`): its highlighted segments, its line counts, and
+ *  where each of the program's classes lives. The one maker of that answer, for every host that gives
+ *  it — the dev server, a static site's service worker, the Mac app, a production package. `segments`:
+ *  the file's, when the host has them already. */
+export async function readerAnswer(path, src, url, read, isLibrary, segments = highlight(src)) {
+    return { path, segments, ...(await programIndex(src, url, read, isLibrary)) };
+}
 export async function programIndex(src, url, read, isLibrary) {
     const own = lineMetrics(src);
     const top = topLevel(src);

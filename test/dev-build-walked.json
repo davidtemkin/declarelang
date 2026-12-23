@@ -1,0 +1,17 @@
+{
+ "walks": {
+  "same": 45
+ },
+ "files": {
+  "tools/internal/dev-build.mjs": "eb01ba067e64e852",
+  "tools/declarec.mjs": "0fe64ddc3b8c3755",
+  "tools/internal/error-codes.mjs": "94bbba36608d97dc",
+  "compiler/src/capabilities.ts": "47dd91d12d1e15bf",
+  "runtime/src/stand-in.ts": "2f0c266d9b662f85",
+  "runtime/src/hydrate.ts": "9b82e25c62227de9",
+  "browser/boot-page.js": "39a84a825d191086",
+  "browser/host-client.js": "2d36acba3bb5b882",
+  "browser/boot-uniform.js": "b272d1a7ef68d3c9",
+  "browser/serve-core.js": "9f665f65a9f9a531"
+ }
+}
