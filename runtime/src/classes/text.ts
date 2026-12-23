@@ -13,14 +13,15 @@
 // `wrapWidth`, clamped to `maxLines` — plus its padding. These are rules of the class's own that
 // yield to anything that sets the size.
 
-import { defineClass } from "../engine/describe.js";
+import { defineClass, descends } from "../engine/describe.js";
 import { RD, shown, rendererPresent } from "../engine/host.js";
 import { tmplOf, parentOf, onForget, type Handle } from "../engine/store.js";
 import { value, read } from "../engine/values.js";
-import { addClassRule } from "../engine/rules.js";
+import { addClassRule, rulesOf } from "../engine/rules.js";
 import { sizedByRunForGood, sizedByRun } from "../engine/stack-pass.js";
 import { slotTaken } from "../engine/place-pass.js";
-import { wroteByScript } from "../engine/wrote.js";
+import { programSet, onSetterMoved } from "../engine/setter.js";
+import { kernel } from "../reactive.js";
 import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight, type TextStyle, type FontWeight } from "../measure.js";
 import { insetSides, shadowEqual, type Inset } from "../value.js";
 import { familyCss, heldFamily, firstLookWaits } from "../font-value.js";
@@ -106,7 +107,7 @@ function measuredWidth(h: Handle): number {
 /** Does the run size its own width — nothing written, computed, given by its parent's run or a
  *  layout, or set by script? */
 function ownWidth(h: Handle): boolean {
-  return !templateGivesWidth(tmplOf[h]!) && !slotTaken(h, "width") && !wroteByScript(h, "width");
+  return !templateGivesWidth(tmplOf[h]!) && !slotTaken(h, "width") && !programSet(h, "width");
 }
 /** Does the template give its runs a width (written, a rule of its own, or a run that flexes it)? */
 const GIVES_WIDTH = new WeakMap<object, boolean>();
@@ -115,6 +116,11 @@ function templateGivesWidth(t: NonNullable<(typeof tmplOf)[number]>): boolean {
   if (v === undefined) GIVES_WIDTH.set(t, (v = t.written.has("width") || t.rules.some((r) => r.attr === "width") || t.written.has("flexes") || t.written.has("shrinks")));
   return v;
 }
+// (a run sizing its own width reads none, so its other measures are asked again as its width changes hands)
+onSetterMoved((h, attr) => {
+  if (attr !== "width" || !descends(tmplOf[h]!.cls, "Text")) return;
+  for (const a of ["height", "$style", "truncated"]) for (const id of rulesOf(h, a)) kernel().invalidate(id);
+});
 /** Does the run wrap at its box: a width given it, or one taken from a `wrapWidth` (main's
  *  $bounded)? A run sizing its own width, with no `wrapWidth`, is not — and reads no width (most
  *  labels: a rule that read it would run again as the width landed). One given its width reads it:

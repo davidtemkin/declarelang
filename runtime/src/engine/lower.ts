@@ -24,13 +24,13 @@
 //   State), class-typed slots other than `layout`.
 
 import { SLOW } from "./slow.js";
-import type { Program, Element, Attr, AttrDecl, ClassDecl } from "../parser.js";
+import type { Literal, Program, Element, Attr, AttrDecl, ClassDecl } from "../parser.js";
 import { DeclareError } from "../errors.js";
-import { compileBody, compileExpr, bodyLabel, currentScriptScope, withScriptScope } from "../expr.js";
+import { compileBody, compileExpr, askingKeys, bodyLabel, currentScriptScope, withScriptScope } from "../expr.js";
 import { isPercent, isAlign, nullablePrimitive, type AttrValue } from "../value.js";
 import { literalValue, literalList, declDefault } from "../literal-read.js";
 import { builtIn, describeDeclared, descends, viewFixed, viewExt, type AttrSpec, type ClassDesc } from "./describe.js";
-import { STATE_CHILD_NAMES, type Body, type ChildSpec, type MethodSpec, type OverrideSpec, type RowsSpec, type Template } from "./template.js";
+import { STATE_CHILD_NAMES, type Body, type ChildSpec, type MethodSpec, type OverrideSpec, type RowsSpec, type RuleSpec, type Template } from "./template.js";
 import { shapeNames } from "../shape-resolve.js";
 
 /** A Declare class: its description and the bodies its instances are made from, base first. */
@@ -215,7 +215,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   // for it — every control carries a table, and few are ever asked.
   if (attrs.has("keyBindings")) {
     const layers: { fn: Body; outer: boolean }[] = [];
-    for (let i = sources.length - 1; i >= 0; i--) for (const a of sources[i].el.attrs) if (a.name === "keyBindings" && a.value.kind === "code") layers.push({ fn: expr(a.value.src, t.tag, a.name, a.value.pos), outer: sources[i].outer });
+    for (let i = sources.length - 1; i >= 0; i--) for (const a of sources[i].el.attrs) if (a.name === "keyBindings" && a.value.kind === "code") layers.push({ fn: body(a.value, t.tag, a.name), outer: sources[i].outer });
     t.keyLayers = layers;
     attrs.delete("keyBindings");
   }
@@ -230,7 +230,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   for (const s of sources) {
     for (const d of s.el.decls) {
       if (d.def?.kind !== "code" || attrs.has(d.name)) continue;
-      t.rules.push({ kind: "default", attr: d.name, fn: withUses(expr(d.def.src, el.tag, d.name, d.def.pos), d.def.uses), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...ruleFacts(d.def.uses) });
+      t.rules.push({ kind: "default", attr: d.name, fn: body(d.def, el.tag, d.name), outer: s.outer, pos: d.def.pos, src: d.def.src, ...(d.def.deps?.length ? { deps: d.def.deps } : {}), ...ruleFacts(d.def.uses) });
     }
   }
 
@@ -295,15 +295,20 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
 function withUses<F>(fn: F, uses: number | undefined): F {
   // (a program whose bodies carry what they use gives a body that uses nothing no entry: none)
   const u = uses ?? (BODY_FACTS ? 0 : undefined);
-  if (u !== undefined && fn !== null && typeof fn === "function") (fn as unknown as { $uses?: number }).$uses = u;
+  if (fn === null || typeof fn !== "function") return fn;
+  // (one that names Keyboard runs as the keyboard's caller: expr.ts)
+  // (a program that carries no facts — one parsed and never compiled — is asked by its text, as
+  // engine/objects.ts usesOf asks it)
+  if (u !== undefined ? (u & BODY_KEYBOARD) !== 0 : /\bKeyboard\b/.test(Function.prototype.toString.call(fn))) fn = askingKeys(fn as never) as F;
+  if (u !== undefined) (fn as unknown as { $uses?: number }).$uses = u;
   return fn;
 }
 /** What layout and building ask of a formula before it runs, as the compiler found it (dep-extract.ts
  *  BODY_USES) and carried on the formula: never its text, which a built program does not have. */
-const BODY_PARENT_WIDTH = 64, BODY_PARENT_HEIGHT = 128, BODY_BRANCHES = 256, BODY_CONTENT_SIZE = 512, BODY_OWN_CONTENTS = 1024;
-function ruleFacts(uses: number | undefined): { contentSize?: true; readsContents?: true } {
+const BODY_PARENT_WIDTH = 64, BODY_PARENT_HEIGHT = 128, BODY_BRANCHES = 256, BODY_CONTENT_SIZE = 512, BODY_OWN_CONTENTS = 1024, BODY_KEYBOARD = 2048;
+function ruleFacts(uses: number | undefined): { branches?: true; contentSize?: true; readsContents?: true } {
   const u = uses ?? 0;
-  return { ...((u & BODY_CONTENT_SIZE) !== 0 ? { contentSize: true as const } : {}), ...((u & BODY_OWN_CONTENTS) !== 0 ? { readsContents: true as const } : {}) };
+  return { ...((u & BODY_BRANCHES) !== 0 ? { branches: true as const } : {}), ...((u & BODY_CONTENT_SIZE) !== 0 ? { contentSize: true as const } : {}), ...((u & BODY_OWN_CONTENTS) !== 0 ? { readsContents: true as const } : {}) };
 }
 /** Does the program being built carry its bodies' facts (compiler dep-extract.ts)? boot.ts says. */
 let BODY_FACTS = false;
@@ -542,7 +547,7 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   }
   // a provided value this instance gives everything below it
   if (route === "provision") {
-    if (v.kind === "code") t.provisions.push({ name, fn: expr(v.src, t.tag, name, v.pos), outer });
+    if (v.kind === "code") t.provisions.push({ name, fn: body(v, t.tag, name), outer });
     // (`theme = Brand` provided: the named theme record — main's resolveProvisionLiteral)
     else if (name === "theme" && v.kind === "ident" && v.name !== "null") t.provisions.push({ name, value: ctx.theme(v.name, v.pos), outer });
     else t.provisions.push({ name, value: v.kind !== "value" && ctx.provisionValue !== undefined ? ctx.provisionValue(attr) : literalValue(v, attr.slotType, `${t.tag}.${name}`, attr.pos, ctx.unchecked), outer });
@@ -555,16 +560,11 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   }
   const yielding = !site && CLASS_DEFAULT_GEOMETRY.has(name);
   if (v.kind === "code") {
-    const fn = withUses(expr(v.src, t.tag, name, v.pos), v.uses);
-    if (route === "cursor") t.datapath = { fn, outer };
+    if (route === "cursor") t.datapath = { fn: body(v, t.tag, name), outer };
     // (a size taken from the parent's: left out of the parent's content — in only some branches,
     // `byBranch`, while its last run took it, as main's bind.ts marks it)
     // (`deps`: the compiler's read-paths, for the tools — what explain names a wired rule's reads by)
-    else {
-      const parentSize = ((v.uses ?? 0) & (name === "width" ? BODY_PARENT_WIDTH : name === "height" ? BODY_PARENT_HEIGHT : 0)) !== 0;
-      t.rules.push({ kind: "body", attr: name, fn, outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}), ...ruleFacts(v.uses),
-        ...(parentSize ? { fromParent: true as const, ...(((v.uses ?? 0) & BODY_BRANCHES) !== 0 ? { byBranch: true as const } : {}) } : {}) });
-    }
+    else t.rules.push(formula(v, t.tag, name, outer, yielding));
     return;
   }
   const value = literalValue(v, attr.slotType, `${t.tag}.${name}`, attr.pos, ctx.unchecked) as AttrValue;
@@ -577,15 +577,15 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
 function lowerOverride(t: Template, attr: Attr, outer: boolean, ctx: LowerCtx, owner: string | null = null): OverrideSpec {
   const v = attr.value, name = attr.name;
   if (v.kind === "path") throw new DeclareError(`${t.tag}.${name}: a state override is a value or a { }, not a data read`, v.pos);
-  if (v.kind === "code") return { attr: name, kind: "body", fn: expr(v.src, t.tag, name, v.pos), outer, pos: v.pos };
+  if (v.kind === "code") return formula(v, t.tag, name, outer, false);
   // (a State class's literal stayed as written — its body is for whatever view a use puts it in: the
   // view it is lowered under types it, as main's instantiate routes it where the view is known)
   // (asked only of a literal the compile left as written: a shipped value needs no type — and a
   // production build carries no router)
   const type = attr.slotType ?? (owner !== null && v.kind !== "value" ? ctx.typeOf?.(owner, name) ?? undefined : undefined);
   const value = literalValue(v, type, `${t.tag}.${name}`, attr.pos, ctx.unchecked) as AttrValue;
-  if (isPercent(value)) return { attr: name, kind: "percent", percent: value.percent, pos: v.pos ?? attr.pos };
-  if (isAlign(value)) return { attr: name, kind: "align", align: value.align, pos: attr.pos };
+  if (isPercent(value)) return { attr: name, kind: "percent", percent: value.percent, yielding: false, pos: v.pos ?? attr.pos };
+  if (isAlign(value)) return { attr: name, kind: "align", align: value.align, yielding: false, pos: attr.pos };
   return { attr: name, kind: "value", value };
 }
 
@@ -600,10 +600,19 @@ function setLiteral(t: Template, name: string, value: unknown): void {
   t.initNulls[i] = 0;
 }
 
-function expr(src: string, owner: string, member: string, pos: Element["pos"]): Body {
-  const c = compileExpr(src, bodyLabel(owner, member, pos));
-  if ("error" in c) throw new DeclareError(`${owner}.${member} = { … } ${c.error}`, pos);
-  return c.fn as unknown as Body;
+/** EVERY FORMULA IS MADE HERE — an attribute's, a State's, a provision's, a list's policy, a key table —
+ *  compiled with the program's script in reach, and carrying what the compiler found it uses. */
+type Formula = Extract<Literal, { kind: "code" }>;
+function body(v: Formula, owner: string, member: string): Body {
+  const c = compileExpr(v.src, bodyLabel(owner, member, v.pos));
+  if ("error" in c) throw new DeclareError(`${owner}.${member} = { … } ${c.error}`, v.pos);
+  return withUses(c.fn as unknown as Body, v.uses);
+}
+/** The rule a formula is for `name`, on a view or in a State of one. (`fromParent`: a size it takes from
+ *  the parent's — `branches`, in some of them; `deps`: the compiler's read-paths, for the tools.) */
+function formula(v: Formula, owner: string, name: string, outer: boolean, yielding: boolean): Extract<RuleSpec, { kind: "body" }> {
+  const parentSize = ((v.uses ?? 0) & (name === "width" ? BODY_PARENT_WIDTH : name === "height" ? BODY_PARENT_HEIGHT : 0)) !== 0;
+  return { kind: "body", attr: name, fn: body(v, owner, name), outer, yielding, pos: v.pos, src: v.src, ...(v.deps?.length ? { deps: v.deps } : {}), ...ruleFacts(v.uses), ...(parentSize ? { fromParent: true as const } : {}) };
 }
 
 // ── replication ──────────────────────────────────────────────────────────────────────────────
@@ -621,7 +630,7 @@ function rowsOf(c: Element): RowsSpec | null {
   let virtualize: RowsSpec["virtualize"] = false;
   if (virt !== undefined) {
     const vv = virt.value;
-    if (vv.kind === "code") virtualize = { fn: expr(vv.src, c.tag, "virtualize", vv.pos) };
+    if (vv.kind === "code") virtualize = { fn: body(vv, c.tag, "virtualize") };
     // (a list's policy, not a routed attribute: its literal as written — a production build carries
     // no literal parser, and a boolean needs none)
     else if (vv.kind === "value") virtualize = vv.value === true;
@@ -634,7 +643,7 @@ function rowsOf(c: Element): RowsSpec | null {
     ...(many.value.plan !== undefined ? { plan: many.value.plan } : {}),
     keyPath: key !== undefined && key.value.kind === "path" ? key.value.path : null,
     virtualize,
-    ...(cf !== undefined && cf.value.kind === "code" ? { classFor: expr(cf.value.src, c.tag, "classFor", cf.value.pos) } : {}),
+    ...(cf !== undefined && cf.value.kind === "code" ? { classFor: body(cf.value, c.tag, "classFor") } : {}),
   };
 }
 

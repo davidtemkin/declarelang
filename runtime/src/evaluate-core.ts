@@ -5,7 +5,7 @@
 
 import type { Node } from "./view-types.js";
 import type { Program } from "./parser.js";
-import { compileExpr, validateExpr } from "./expr.js";
+import { compileTyped, validateExpr } from "./expr.js";
 import { scanDatapaths } from "./datapath.js";
 import { DeclareErrors } from "./errors.js";
 import { settle } from "./reactive.js";
@@ -233,7 +233,7 @@ export function evaluateWith(rt: EvalRuntime, app: Node, path: string, src: stri
     if (guard !== null) return { error: guard };
     const bad = VALIDATE(qualify(node, body));
     if (bad !== null) return { error: bad };
-    const c = compileExpr(qualify(node, body));
+    const c = compileTyped(qualify(node, body));
     if ("error" in c) return { error: c.error };
     try {
       const value = c.fn.call(node, node.parent, classroot);

@@ -208,7 +208,9 @@ itself scroll, the browser's page, and what must stay on screen opts out with
 
 A child whose size comes from its parent is not counted when the parent's size comes from
 what it holds, however the child writes it: `100%`, a `{ }` that reads `parent.width`, or a
-place by `center` or `end`. This is where an intuition from CSS misleads, because there a
+place by `center` or `end`. A `{ }` that reads the parent in only one branch, as
+`{ app.wide ? 220 : parent.width }` does, is left out only while that branch is the one taken.
+This is where an intuition from CSS misleads, because there a
 width can be worked out from the content and given back to the children in the same pass.
 The tempting mistake is to leave the list's width out, as if it could take the width of its
 widest row while each row takes the width of the list. Each size would wait on the other,

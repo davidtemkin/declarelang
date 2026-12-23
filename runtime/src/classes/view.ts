@@ -29,12 +29,13 @@ import { kidsChanged } from "../engine/extent.js";
 import { layoutKidsChanged } from "../engine/layout.js";
 import { reportedLength } from "../engine/stack-pass.js";
 import { readKids, homeOf } from "../engine/extent.js";
-import { value, num, read, write, cellOf } from "../engine/values.js";
+import { value, num, read, write } from "../engine/values.js";
 import { fromParts } from "../affine.js";
 import { filterList, insetSides, type FilterValue, type Inset } from "../value.js";
 import { Node } from "./node.js";
 import { hoveredOf, pressedOf, rewireInput } from "../engine/input.js";
 import { bindAutoExtent } from "../engine/extent.js";
+import { fromParentHeard } from "../engine/setter.js";
 import { bindLayout, layoutMember, cancelLayout } from "../engine/layout.js";
 import { bindDraw } from "../engine/drawing.js";
 import { ruleComputing, noteContentRead, addInternalRule, retireRule } from "../engine/rules.js";
@@ -83,12 +84,6 @@ export function footprintOf(h: Handle): { x: number; y: number; width: number; h
 /** What `h` holds along `size`, with nothing in it giving way: the run its layout reported (a run
  *  that sizes a child), else its visible children's furthest edge — a child sized from it left out,
  *  one placed from it counted at its size — plus its padding on both sides. */
-/** Did `c`'s `size` rule, on its last run, read `p`'s? */
-function readsSize(c: Handle, p: Handle, size: "width" | "height"): boolean {
-  const id = ruleComputing(c, size), cell = cellOf(p, size);
-  return id >= 0 && cell >= 0 && kernel().deps(id).includes(cell);
-}
-
 export function contentOf(h: Handle, size: "width" | "height"): number {
   const pad = read(h, size === "width" ? "$insetX" : "$insetY") as number;
   const reported = reportedLength(h, size);
@@ -103,19 +98,10 @@ export function contentOf(h: Handle, size: "width" | "height"): number {
     const t = tmplOf[c];
     // (a view painting in another's frame is no part of this one's content: the kernel's measure too)
     if (t === undefined || t.cls.family !== "view" || read(c, "visible") === false || read(c, "ignoreClip") === true || paintsElsewhere(c)) continue;
-    const rule = t.rules.find((r) => r.attr === size || r.attr === axis);
-    if (rule !== undefined && rule.attr === size && rule.kind === "percent") continue;
-    // a size taken from this view's is its own output, never counted (main's percentOwned): read
-    // in every branch, always; in only some, while its last run read it
-    const own = t.rules.find((r) => r.attr === size);
-    if (own !== undefined && own.kind === "body" && own.fromParent === true && (own.byBranch !== true || readsSize(c, h, size))) {
-      // (still heard, not counted: when its rule turns to the branch that does not read this view's
-      // size, the size it lands is counted again)
-      if (own.byBranch === true) read(c, size);
-      continue;
-    }
+    // a size taken from this view's is its own output, never counted (the kernel's percent_owned)
+    if (!slotTaken(c, size) && fromParentHeard(c, size)) continue;
     // (a place taken from this view's counts the child at its size; one its layout took is a place)
-    const placed = rule !== undefined && rule.attr === axis && (rule.kind === "percent" || rule.kind === "align") && !slotTaken(c, axis);
+    const placed = !slotTaken(c, axis) && fromParentHeard(c, axis);
     // (a child being dragged counts where it was picked up: extent.ts holdHome)
     const home = homeOf(c);
     const f = footprintOf(c);

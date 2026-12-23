@@ -102,7 +102,7 @@ function start(h: Handle): void {
     // the rule that otherwise computes it waits while it moves
     const own = ruleComputing(target, attr);
     e.displaced = own >= 0 ? own : (attr === "width" || attr === "height" ? extentRule(target, attr) : -1);
-    if (e.displaced >= 0) holdRule(e.displaced);
+    if (e.displaced >= 0) holdRule(e.displaced, true);
     // (a place its parent's layout gives it: held from the layout until it lands)
     if (attr === "x" || attr === "y") holdPlace(target, attr, true);
   }
@@ -173,7 +173,7 @@ function release(r: Run, finalize: boolean): void {
   if (e.count <= 0) {
     ledger.delete(r.attr);
     if (finalize) write(r.target, r.attr, e.expected);   // the exact end
-    if (e.displaced >= 0) releaseRule(e.displaced);   // what computes it, back (when nothing else holds it)
+    if (e.displaced >= 0) releaseRule(e.displaced, false, true);   // what computes it, back (when nothing else holds it)
     if (r.attr === "x" || r.attr === "y") holdPlace(r.target, r.attr, false);
   } else if (!finalize) e.expected -= r.fromJump + r.delta - r.traveled;
 }

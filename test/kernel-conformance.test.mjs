@@ -822,4 +822,33 @@ await bothAgree("what is live in each table: counted alike through allocation, f
   void short; void long; void c1;
 }, { extra_elems: 16, extra_cells: 256, extra_rules: 64, dyn_edges: 64, ring: 64, track_ring: 256, code_words: 256, consts: 16 });
 
+// A queued rule the host runs now (a handler reading a computed dataset after its writes) is current:
+// left in the queue, it ran again at every later read, and once more at the settle.
+await bothAgree("a queued rule run on request leaves the queue, and is queued again by the next write it reads", (K, h, r) => {
+  const c = K.addCell(0, false); let runs = 0;
+  const rule = K.addRule(-1, KIND.DYNAMIC, 0, [], 0);
+  h.bodies.set(rule, () => { runs++; K.trackRing[K.trackCount[0]++] = c; return 0; });
+  K.run(rule); K.write(c, 1); K.flush();
+  r("woken", K.stateOf(rule) & 1);
+  K.run(rule); r("after running", K.stateOf(rule) & 1);
+  K.settle(); r("runs after a settle", runs); assert.equal(runs, 2);
+  K.write(c, 2); K.settle(); r("woken again", runs); assert.equal(runs, 3);
+}, { extra_elems: 16, extra_cells: 64, extra_rules: 16, dyn_edges: 32, ring: 64, track_ring: 64, code_words: 64, consts: 16 });
+
+// A rule woken and run again from inside its own run: the outer run lands its older value over the
+// newer one, so the rule must still be queued for the settle to put right.
+for (const from of ["settle", "host run"]) await bothAgree(`a rule run again inside its own run ends on what its input holds (${from})`, (K, h, r) => {
+  const c = K.addCell(0, false), t = K.addCell(0, false); let armed = false, inner = false;
+  K.write(c, 1);
+  const rule = K.addRule(t, KIND.DYNAMIC, 0, [], 0);
+  h.bodies.set(rule, () => {
+    K.trackRing[K.trackCount[0]++] = c; const v = K.table[c];
+    if (armed && !inner) { inner = true; K.write(c, v + 1); K.flush(); K.run(rule); inner = false; armed = false; }
+    return v;
+  });
+  K.run(rule);
+  armed = true; K.write(c, 10); if (from === "host run") K.run(rule);
+  K.settle(); r("holds", K.table[t]); assert.equal(K.table[t], 11);
+}, { extra_elems: 16, extra_cells: 64, extra_rules: 16, dyn_edges: 64, ring: 64, track_ring: 64, code_words: 64, consts: 16 });
+
 summarize("kernel-conformance");

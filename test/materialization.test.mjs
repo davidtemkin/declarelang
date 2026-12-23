@@ -1351,4 +1351,21 @@ App [ width = 400, height = 400, theme = { SanFrancisco },
   }
 });
 
+await test("a `virtualize = { … }` reads as it is written — its parent the list's view, its classroot its class — and one that throws is named", async () => {
+  const src = (policy) => `script { function boom(): boolean { throw new Error("boom") } }
+class L extends View [ many: boolean = true, sc: View [ big: boolean = true, scrolls = y, width = 300, height = 300,
+    View [ datapath = :rows[], virtualize = { ${policy} }, width = 300, height = 30 ] ] ]
+App [ width = 400, height = 400, d: Dataset { { "rows": [] } }, l: L [ datapath = { d.value } ] ]`;
+  for (const policy of ["parent.big", "classroot.many"]) {
+    const r = await compile(src(policy));
+    assert.deepEqual(r.errors.map((e) => e.message), []);
+    const app = buildProgram(r.program); app.d.value = { rows: rows(400) }; settle();
+    assert.equal(materializationInfo(app.l.sc).windowed, true, policy);
+  }
+  const r = await compile(src("boom()")), said = [], was = console.error;
+  console.error = (...a) => { said.push(a.join(" ")); };
+  try { const app = buildProgram(r.program); app.d.value = { rows: rows(5) }; try { settle(); } catch { /* the settle throws the first such error */ } } finally { console.error = was; }
+  assert.ok(said.some((l) => /boom/.test(l)), "said: " + said.join(" | "));
+});
+
 summarize("materialization");

@@ -1239,6 +1239,10 @@ int kernel_run(dk_kernel *k, uint32_t rule) {
      in the ring taken first — it is current) */
   drain(k);
   if (k->rules[rule].ranat != ran && !(k->rules[rule].state & ST_QUEUED)) return DK_OK;
+  /* (out of the queue, as a writer the pull runs is: run now, it is current until it is woken again.
+     Not one run from inside its own run: the outer run lands its older value last, so the rule is
+     still to run again) */
+  if (!held && (k->rules[rule].state & ST_QUEUED)) { q_unlink(k, rule); k->rules[rule].state &= (uint8_t)~ST_QUEUED; }
   return run(k, rule);
 }
 
@@ -1828,6 +1832,9 @@ static double layout_run(dk_kernel *k, Rule *r) {
     for (uint32_t i = first; i < n; i++) {
       uint32_t base = w[i] & ~DK_LAYOUT_NOWRITE;
       if (!block_ok(k, base) || VB(base, visible) == 0) continue;
+      /* (measured from these children, the view leaves out one sized from it, and so does the line:
+         counted, the line would grow the view, and the view the line) */
+      if (w[2] == NONE && percent_owned(k, base + (axis == 0 ? k->vl.height : k->vl.width))) continue;
       Footprint f = footprint_of(k, base);
       double ext = axis == 0 ? f.extY : f.extX;
       if (ext > line) line = ext;
@@ -1870,7 +1877,9 @@ static double layout_run(dk_kernel *k, Rule *r) {
       set_value(k, base + (axis == 0 ? k->vl.x : k->vl.y), rev ? extent - pos - ext - lead : pos - lead);
       if (align != DK_ALIGN_NONE) {
         double cext = axis == 0 ? f.extY : f.extX, clead = axis == 0 ? f.leadY : f.leadX;
-        double off = align == DK_ALIGN_CENTER ? (line - cext) / 2 : align == DK_ALIGN_END ? line - cext : 0;
+        /* (one sized from the view, left out of the line, may be longer than it: it starts where the line does) */
+        double band = cext > line && VB(base, visible) != 0 ? cext : line;
+        double off = align == DK_ALIGN_CENTER ? (band - cext) / 2 : align == DK_ALIGN_END ? band - cext : 0;
         set_value(k, base + (axis == 0 ? k->vl.y : k->vl.x), off - clead);
       }
     }

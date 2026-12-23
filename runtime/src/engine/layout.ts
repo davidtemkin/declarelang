@@ -23,13 +23,14 @@ import { tmplOf, kids, base, parentOf, paintsElsewhere, STACKS, RESTACK, onForge
 import { maySet, type Template } from "./template.js";
 import { cellOf, value, onExtensionMoved } from "./values.js";
 import { report, bindStackPass, stackLetGo } from "./stack-pass.js";
-import { bindPlacePass, placeHeld, setPlaceHeld, passGave, releaseSlot, slotTaken, onSlotTaken, LAYOUT_OFF } from "./place-pass.js";
+import { bindPlacePass, placeHeld, setPlaceHeld, passGave, releaseSlot, slotTaken, LAYOUT_OFF } from "./place-pass.js";
 import { bindTweenPass } from "./tween-pass.js";
-import { nameNativeRule, ruleComputing } from "./rules.js";
+import { nameNativeRule } from "./rules.js";
 import { descends } from "./describe.js";
 import { windowed } from "./list-facts.js";
 import { membersOf } from "./build.js";
-import { kidsChanged } from "./extent.js";
+import { kidsChanged, kidsAsked } from "./extent.js";
+import { ownSize, setterSpec, onSetterMoved, mayTakeFromParent } from "./setter.js";
 import { provideArranged, objectOf } from "./objects.js";
 import { DeclareError, layoutConflictMessage } from "../errors.js";
 
@@ -91,10 +92,11 @@ export function resumeLayout(h: Handle): void {
   kidsChanged(h);
 }
 
-/** Does `t`'s own rule for `size` read a content's size (`contentWidth`/`contentHeight`)? */
-export function readsContent(t: Template, size: string): boolean {
-  const r = t.rules.find((x) => x.attr === size);
-  return r !== undefined && (r.kind === "body" || r.kind === "default") && r.contentSize === true;
+/** Is `h`'s `size` set now by a formula that reads a content's size (`contentWidth`/`contentHeight`) —
+ *  always, or only in some branches? */
+function readsContent(h: Handle, size: string): "no" | "always" | "some" {
+  const r = setterSpec(h, size);
+  return r === null || (r.kind !== "body" && r.kind !== "default") || r.contentSize !== true ? "no" : r.branches === true ? "some" : "always";
 }
 
 /** Can a view of `t` flex or shrink in a run — written so, or set so by a State of its own? */
@@ -112,8 +114,8 @@ export function mayFlex(t: Template): boolean {
  *  that, placing them would be a cycle)? What an alignment lines up in and a reversed run mirrors in,
  *  as the layout's own definition decides it (stack-pass.ts arrange). A parent's run may take the size
  *  or give it back later: the stack is made again then (onSlotTaken, below). */
-function ownRoom(h: Handle, m: Handle, size: string): boolean {
-  if (!(tmplOf[h]!.written.has(size) || ruleComputing(h, size) >= 0 || slotTaken(h, size))) return false;
+function ownRoom(h: Handle, m: Handle, size: "width" | "height"): boolean {
+  if (!ownSize(h, size)) return false;
   return (tmplOf[m]!.cls.methods.sizedByChildren as ((m: Handle, s: string) => boolean) | undefined)?.(m, size) !== true;
 }
 
@@ -124,7 +126,6 @@ function install(h: Handle, m: Handle): boolean {
   const axis = value(m, "axis") === "x" ? "x" : "y", cross = axis === "x" ? "y" : "x";
   const align = ALIGN[String(value(m, "align") ?? "none")];
   if (align === undefined) return false;
-  const t = tmplOf[h]!;
   const words: number[] = [NONE, cellOf(m, "spacing")];
   let mode = (axis === "x" ? 0 : 1) | (align << 1);
   if (align !== 0) {
@@ -132,7 +133,12 @@ function install(h: Handle, m: Handle): boolean {
     // the room the line aligns in: the view's own size less its padding, or none when its children size it
     // (a size it states — not one taken from these very children, `{ this.contentWidth + 32 }`:
     // aligning within that would be a cycle, so the line is the widest child's)
-    const sized = !(t.written.has(crossSize) && readsContent(t, crossSize)) && ownRoom(h, m, crossSize);
+    // (in only some branches: the pass, which asks which way the formula went)
+    const content = readsContent(h, crossSize);
+    // (…and in every one, over a child sized from the view: the pass, which measures without it and
+    // lines up with it)
+    if (content === "some" || (content === "always" && kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view" && mayTakeFromParent(tmplOf[k]!, crossSize)))) return false;
+    const sized = content === "no" && ownRoom(h, m, crossSize);
     words.push(sized ? cellOf(h, crossSize) : NONE, sized ? cellOf(h, axis === "x" ? "$insetY" : "$insetX") : NONE);
   }
   // REVERSED: a stack whose layout sets `reversed` (written, a rule, a State of its own) or a script
@@ -144,7 +150,7 @@ function install(h: Handle, m: Handle): boolean {
   if (reversible) {
     const size = axis === "x" ? "width" : "height";
     // (a size measured from these very children through a rule: the pass, which asks the rule's branch)
-    if (t.written.has(size) && readsContent(t, size)) return false;
+    if (readsContent(h, size) !== "no") return false;
     const own = ownRoom(h, m, size);
     words.push(cellOf(m, "reversed"), own ? cellOf(h, size) : NONE, own ? cellOf(h, axis === "x" ? "$insetX" : "$insetY") : NONE);
     mode |= REVERSIBLE;
@@ -215,7 +221,13 @@ export function forgetLayout(h: Handle): void {
 onExtensionMoved((h) => { const p = parentOf[h]; if (p >= 0) layoutKidsChanged(p); });
 // a view whose size its parent's run takes or gives back: the room its stack aligns or mirrors in is
 // decided again
-onSlotTaken((h, slot) => {
+onSetterMoved((h, slot, why) => {
+  // (its parent's stack lines up over what is not taken from the parent's: asked again)
+  const p = parentOf[h], s = p >= 0 ? STACK[p] : undefined;
+  if (s !== undefined && s >= 0) kernel().invalidate(s);
+  // (…and a pass takes a size again, or lets it go, as the program gives it up or takes it)
+  else if (why === "program" && p >= 0 && RUNTIME.has(p)) kidsAsked(p);
+  if (why === "turned") return;
   if (slot !== "width" && slot !== "height") return;
   if (REVERSIBLE_STACK.has(h) || ALIGNED_STACK.get(h) === slot) { layoutKidsChanged(h); return; }
   // (a pass that aligns or may mirror asks again: its room is its own now, or its children's again)

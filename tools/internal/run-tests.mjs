@@ -171,6 +171,8 @@ const SUITE = [
   "test/runtime-parity.test.mjs",
   "test/eval-references.test.mjs",
   "test/api-signatures.test.mjs",   // the compiler's hand-written method signatures take the runtime's parameters
+  "test/size-setters.test.mjs",     // a size or place a State, a script or a branch sets lays out as if written
+  "test/renderer-boxes.test.mjs",   // an element's box is what its view was last given
   "test/size-branch.test.mjs",      // a size reading its parent's in one branch is marked by the branch taken
   "test/member-by-name.test.mjs",   // a child reached by a name: written names checked, run-time names against every child
   "test/silent-failures.test.mjs",  // what went wrong without a word, now working or said

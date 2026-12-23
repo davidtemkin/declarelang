@@ -2065,8 +2065,10 @@ function refuseDeclLoops(
 //                 differ from run to run
 //   CONTENT_SIZE  it reads a content's size (`contentWidth`, `contentHeight`)
 //   OWN_CONTENTS  it reads a child or member its own view holds (compile.ts markContents)
+// and, of any body:
+//   KEYBOARD      it names Keyboard: it runs as the keyboard's caller (runtime expr.ts askingKeys)
 export const BODY_USES = { IDENTITY: 1, UNREPEATABLE: 2, KEEPS_THIS: 4, KEEPS_ROOT: 8, PARENT: 16, ROOT: 32,
-  PARENT_WIDTH: 64, PARENT_HEIGHT: 128, BRANCHES: 256, CONTENT_SIZE: 512, OWN_CONTENTS: 1024 } as const;
+  PARENT_WIDTH: 64, PARENT_HEIGHT: 128, BRANCHES: 256, CONTENT_SIZE: 512, OWN_CONTENTS: 1024, KEYBOARD: 2048 } as const;
 /** A read path that is the parent's size, by axis. */
 const PARENT_SIZE = { width: BODY_USES.PARENT_WIDTH, contentWidth: BODY_USES.PARENT_WIDTH, height: BODY_USES.PARENT_HEIGHT, contentHeight: BODY_USES.PARENT_HEIGHT } as const;
 const parentSizeBit = (name: string): number => Object.hasOwn(PARENT_SIZE, name) ? PARENT_SIZE[name as keyof typeof PARENT_SIZE] : 0;
@@ -2093,6 +2095,7 @@ function bodyUsesOf(sf: ts.Node): number {
     if (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n)) closure = true;
     if (ts.isPropertyAccessExpression(n) && isParent(n.expression)) bits |= parentSizeBit(n.name.text);
     if (ts.isIdentifier(n) && (n.text === "contentWidth" || n.text === "contentHeight")) bits |= BODY_USES.CONTENT_SIZE;
+    if (ts.isIdentifier(n) && n.text === "Keyboard" && !isNamePosition(n)) bits |= BODY_USES.KEYBOARD;
     if (ts.isConditionalExpression(n) || ts.isIfStatement(n) || ts.isSwitchStatement(n)
       || (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || n.operatorToken.kind === ts.SyntaxKind.BarBarToken))) bits |= BODY_USES.BRANCHES;
     if (n.kind === ts.SyntaxKind.ThisKeyword) {
@@ -2123,7 +2126,7 @@ const CROSSING = BODY_USES.IDENTITY | BODY_USES.UNREPEATABLE;
 export function annotateProgram(program: Program, oracle: TypeOracle | null = null): { errors: { message: string; offset: number; where: string }[] } {
   const out = extractProgram(program, oracle);
   const errors: { message: string; offset: number; where: string }[] = [];
-  (program as { bodyFacts?: boolean }).bodyFacts = true;
+  program.bodyFacts = true;
   // (each method's own facts too — what the runtime lends a method's body while it runs reads them)
   const methodFacts = (el: Element): void => {
     for (const m of el.methods ?? []) { const u = bodyUses(m.body, false); if (u !== null && u !== 0) (m as { uses?: number }).uses = u; }

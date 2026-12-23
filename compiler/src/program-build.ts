@@ -191,7 +191,11 @@ export async function programFromCompiled(c: Compiled & { closure?: Closure }, o
   if (built === undefined) {
     applyDeps(program, c.deps ?? []);
     if (opts.links) applyLinks(program, c.links ?? []);
-  } else shipShape(program, opts.links === true);
+  } else {
+    shipShape(program, opts.links === true);
+    // (said once for the program: every body carries what it uses, and one that carries nothing uses nothing)
+    if (built.bodyFacts === true) program.bodyFacts = true;
+  }
   // Compute the used-set BEFORE stripping positions (the scan walks bodies; it
   // needs nothing positional, but order it here so it reads the same program).
   const usedClasses = usedClassNames(program);

@@ -10,16 +10,16 @@ export * from "../compiler/dist/declarec.js";
 // A page has one built program, its bodies numbered from 0; a test process has many. Each program's
 // numbers here follow the last one's, so a body's token names one body in the process as in a page.
 const PROGRAMS = [];   // { at, count, make }
-const SCRIPTS = [], KEYED = [];
-const all = ($d, $s) => ({ map: (wrap) => {
+const SCRIPTS = [];
+const all = ($d, $s) => {
   const built = new Map();
   return new Proxy([], { get(_, key) {
     const n = Number(key), p = PROGRAMS.find((x) => n >= x.at && n < x.at + x.count);
     if (p === undefined) return undefined;
-    if (!built.has(p)) built.set(p, p.make($d, $s).map((f, i) => wrap(f, p.at + i)));
+    if (!built.has(p)) built.set(p, p.make($d, $s));
     return built.get(p)[n - p.at];
   } });
-} });
+};
 function renumber(v, bodies, scripts) {
   const moved = (t, by) => typeof t === "string" && t.charCodeAt(0) === 0 ? "\u0000" + (Number(t.slice(1)) + by) : t;
   for (const s of v.scripts ?? []) s.src = moved(s.src, scripts);
@@ -39,11 +39,11 @@ export async function compileProgram(source, opts) {
   const js = await precompileBodies(shipped, made);
   if (js === null) return b;   // (a script that imports modules ships as text)
   const at = PROGRAMS.length === 0 ? 0 : PROGRAMS.at(-1).at + PROGRAMS.at(-1).count, scriptsAt = SCRIPTS.length;
-  new Function("providePrecompiled", transformSync(js, { minify: true }).code)((make, scripts, keyed) => {
+  new Function("providePrecompiled", transformSync(js, { minify: true }).code)((make, scripts) => {
     PROGRAMS.push({ at, count: made.fns.length, make });
-    SCRIPTS.push(...scripts); KEYED.push(...keyed.map((k) => k + at));
+    SCRIPTS.push(...scripts);
   });
   renumber(shipped, at, scriptsAt);
-  providePrecompiled(all, SCRIPTS, KEYED);
+  providePrecompiled(all, SCRIPTS);
   return { ...b, program: hydrateProgram(JSON.parse(JSON.stringify(shipped, compactValue))) };
 }

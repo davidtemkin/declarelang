@@ -8363,6 +8363,36 @@ await test("sources: a source member does not collide with `<->` lexing", async 
 
 // ── interaction intrinsics: hovered/pressed (interaction.ts) ─────────────────
 
+await test("a computed dataset is worked out once for a handler's writes, however many reads follow them", async () => {
+  const app = buildProgram(await compiled(`script { let made = 0; function make(k: number): number { made = made + 1; return k } function count(): number { return made } }
+App [ width = 100, height = 100, k: number = 1, z: number = 0, double: number = { app.k * 2 }, made(): number { return count() },
+  d: Dataset [ schema = [ v: number ], contents = { { v: make(app.k) } } ],
+  loop(): number { app.k = app.k + 1; let last = 0; for (let i = 0; i < 20; i++) { app.z = i; last = app.double }; return last + app.d.value.v } ]`));
+  settle();
+  const before = app.made();
+  assert.equal(app.loop(), 4 + 2, "what the handler reads is current");
+  assert.equal(app.made() - before, 1, "worked out once in the handler");
+  settle();
+  assert.equal(app.made() - before, 1, "and not again as it settles");
+});
+
+await test("a computed dataset that throws as a handler reads is asked again by the next read, and reported by the settle", async () => {
+  const app = buildProgram(await compiled(`script { function f(k: number): number { if (k == 2) { throw new Error("bad k") } return k * 10 } }
+App [ width = 100, height = 100, k: number = 1, z: number = 0,
+  d: Dataset [ schema = [ v: number ], contents = { { v: f(app.k) } } ],
+  look(): string { try { return "" + app.d.value.v } catch (e) { return "throws" } },
+  go(): string { app.k = 2; const first = app.look(); app.z = 7; return first + ", " + app.look() } ]`));
+  settle();
+  const said = [], was = console.error; console.error = (...a) => { said.push(a.join(" ")); };
+  try {
+    assert.equal(app.go(), "throws, throws", "never the old value as if it were current");
+    assert.throws(() => settle(), /bad k/);
+  } finally { console.error = was; }
+  assert.ok(said.some((l) => /Dataset\.contents/.test(l) && /bad k/.test(l)), "named: " + said.join(" | "));
+  app.k = 3; settle();
+  assert.equal(app.d.value.v, 30);
+});
+
 await test("hovered: runs once what moved has settled — many layouts landing in turn are not a cycle", async () => {
   const n = 150;   // (past the settle's limit of 100 runs of one rule)
   const boxes = Array.from({ length: n }, (_, i) => `v${i}: View [ width = 400,

@@ -96,21 +96,16 @@ export function bodyScopeNames(): string[] { return Object.keys(SCOPE); }
 type PreMake = ($d: Record<string, unknown>, $s: Record<string, unknown>) => readonly unknown[];
 let PRE_MAKE: PreMake | null = null;
 let PRE_SCRIPTS: readonly (($d: Record<string, unknown>) => unknown)[] = [];
-let PRE_KEYED: ReadonlySet<number> = new Set();
 const PRE_BUILT = new WeakMap<object, readonly unknown[]>();
-/** `keyed` — the slots whose body names `Keyboard`, which a minified bundle no
- *  longer shows by name (see askingKeys). */
-export function providePrecompiled(make: PreMake, scripts: readonly (($d: Record<string, unknown>) => unknown)[], keyed: readonly number[] = []): void {
+export function providePrecompiled(make: PreMake, scripts: readonly (($d: Record<string, unknown>) => unknown)[]): void {
   PRE_MAKE = make;
   PRE_SCRIPTS = scripts;
-  PRE_KEYED = new Set(keyed);
 }
 
 /** A body that names `Keyboard` runs as the keyboard's CALLER: while it runs,
  *  `Keyboard.isDown` knows which node is asking — the program it answers for, and
  *  the view that claims the key (keys.ts). Only these bodies pay for it. */
-const NAMES_KEYS = /\bKeyboard\b/;
-function askingKeys<F extends (this: unknown, ...args: never[]) => unknown>(fn: F): F {
+export function askingKeys<F extends (this: unknown, ...args: never[]) => unknown>(fn: F): F {
   const asking = function (this: unknown, ...args: never[]): unknown {
     const prev = keysCaller(this !== null && typeof this === "object" ? this : null);
     try { return fn.apply(this, args); } finally { keysCaller(prev); }
@@ -124,7 +119,7 @@ function precompiled(src: string): unknown {
   if (PRE_MAKE === null || src.charCodeAt(0) !== 0) return null;
   let fns = PRE_BUILT.get(SCRIPT_SCOPE);
   if (fns === undefined) {
-    fns = PRE_MAKE(SCOPE, SCRIPT_SCOPE).map((f, i) => PRE_KEYED.has(i) ? askingKeys(f as (this: unknown) => unknown) : f);
+    fns = PRE_MAKE(SCOPE, SCRIPT_SCOPE);
     PRE_BUILT.set(SCRIPT_SCOPE, fns);
   }
   return fns[parseInt(src.slice(1), 10)] ?? null;
@@ -284,6 +279,12 @@ export function bodyLabel(owner: string, member: string, pos?: { line: number; f
 }
 const sourceURL = (label?: string): string => (label ? `\n//# sourceURL=${label}` : "");
 
+/** A formula typed while the program runs (the Inspector's), which carries no facts: what it names is
+ *  read from its text. */
+export function compileTyped(src: string): { fn: ExprFn } | { error: string } {
+  const c = compileExpr(src);
+  return "fn" in c && /\bKeyboard\b/.test(src) ? { fn: askingKeys(c.fn) } : c;
+}
 export function compileExpr(src: string, label?: string): { fn: ExprFn } | { error: string } {
   const pre = precompiled(src);
   if (pre !== null) return { fn: pre as ExprFn };
@@ -297,7 +298,7 @@ export function compileExpr(src: string, label?: string): { fn: ExprFn } | { err
   if (hit !== undefined) return hit;
   const out = ((): { fn: ExprFn } | { error: string } => {
     const path = pathFn(src);
-    if (path !== null) return { fn: NAMES_KEYS.test(src) ? askingKeys(path) : path };
+    if (path !== null) return { fn: path };
     const r = rewriteDatapaths(src);
     if ("error" in r) return r;
     try {
@@ -307,7 +308,7 @@ export function compileExpr(src: string, label?: string): { fn: ExprFn } | { err
       const build = (): Function => new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot) { return (${r.src}\n); };${sourceURL(label)}`);
       const factory = (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("compile bodies", build) : build());
       const fn = factory(SCOPE, scripts) as ExprFn;
-      return { fn: NAMES_KEYS.test(r.src) ? askingKeys(fn) : fn };
+      return { fn };
     } catch (e) {
       return { error: `is not a valid expression — ${(e as Error).message}` };
     }
@@ -480,7 +481,7 @@ export function compileBody(params: readonly string[], src: string, label?: stri
       // the precompiled shape, as for an expression above
       const factory = new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot, $base${params.map((q) => ", " + q).join("")}) { { ${r.src}\n } };${sourceURL(label)}`);
       const fn = factory(SCOPE, scripts) as BodyFn;
-      return { fn: NAMES_KEYS.test(r.src) ? askingKeys(fn) : fn };
+      return { fn };
     } catch (e) {
       return { error: diag`is not a valid method body — ${(e as Error).message}` };
     }

@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { test, summarize } from "./harness.mjs";
 
 const SUITES = ["overlays", "key-bindings", "key-matrix", "shortcuts", "focus-place", "forms", "library", "table",
-  "tracker", "layout-facts", "layout-padding", "layout-claims", "size-branch", "responsive-share", "visible-rows",
+  "tracker", "layout-facts", "layout-padding", "layout-claims", "size-branch", "size-setters", "responsive-share", "visible-rows",
   "recycled-views", "row-plan-slots", "databinding", "state-scope", "own-handlers", "theme-tokens", "text"];
 
 const run = (suite) => new Promise((done) => {

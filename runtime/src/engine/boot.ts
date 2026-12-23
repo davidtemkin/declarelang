@@ -161,7 +161,7 @@ export async function bootProgram(program: Program, host?: { width: number; heig
  *  synchronous `instantiate`, on the engine. */
 export function bootProgramNow(program: Program, host?: { width: number; height: number }, prepare?: (root: Handle) => void): Handle {
   kernelReadySync();
-  programCarriesFacts((program as { bodyFacts?: boolean }).bodyFacts === true);
+  programCarriesFacts(program.bodyFacts === true);
   wireKernel();
   const themes = themesOf(program);
   // the scope every body compiles against: the program's script, its style bundles, its themes

@@ -20,7 +20,7 @@ import { cellOf, onExtensionMoved } from "./values.js";
 import { sizedByRun } from "./stack-pass.js";
 import { slotTaken } from "./place-pass.js";
 import { nameNativeRule } from "./rules.js";
-import { wroteByScript } from "./wrote.js";
+import { programSet } from "./setter.js";
 import { write } from "./values.js";
 import { addInternalRule, retireRule } from "./rules.js";
 import { contentOf } from "../classes/view.js";
@@ -55,7 +55,7 @@ export function bindAutoExtent(h: Handle): void {
 export function bindAxis(h: Handle, axis: "width" | "height"): boolean {
   const t = tmplOf[h]!, i = axis === "width" ? 0 : 1;
   if (WAITING[h] === true || (EXTENT[h]?.[i] ?? -1) >= 0 || !kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view")) return false;
-  if (t.written.has(axis) || sizedByRun(h, axis) || slotTaken(h, axis) || wroteByScript(h, axis)) return false;
+  if (t.written.has(axis) || sizedByRun(h, axis) || slotTaken(h, axis) || programSet(h, axis)) return false;
   // (nor one its class measures — a Text's from its text, an App's from its host)
   if (t.cls.ruleAttrs.includes(axis)) return false;
   const id = kernel().extentAdd(i, cellOf(h, axis), words(h, axis));
@@ -73,6 +73,9 @@ export function readKids(h: Handle): readonly Handle[] {
   if (isTracking()) { let c = KIDS_CELL[h]; if (c === undefined || c < 0) KIDS_CELL[h] = c = ownCell(kernel().addCell(0, false), h); trackCell(c); }
   return kids[h];
 }
+
+/** What reads `h`'s children reads them again — a layout's pass over them — though the list is as it was. */
+export function kidsAsked(h: Handle): void { const kc = KIDS_CELL[h]; if (kc !== undefined && kc >= 0) touchCell(kc); }
 
 /** `h`'s children changed: its extent rules read the new ones, and its list's readers run again. */
 export function kidsChanged(h: Handle): void {
@@ -101,11 +104,15 @@ export function dropAxis(h: Handle, axis: "width" | "height"): void {
   forgetHolds(r[i]);
   kernel().dispose(r[i]);
   r[i] = -1;
+  DROPPED[h] = (DROPPED[h] ?? 0) | (1 << i);
 }
+/** Views whose size on an axis was measured from their children until something assigned it. */
+const DROPPED: (number | undefined)[] = [];
+export const axisAssigned = (h: Handle, axis: "width" | "height"): boolean => extentRule(h, axis) < 0 && ((DROPPED[h] ?? 0) & (axis === "width" ? 1 : 2)) !== 0;
 
 /** Drop `h`'s extent rules (its discard). */
 export function forgetExtent(h: Handle): void {
-  WAITING[h] = undefined;
+  WAITING[h] = undefined; DROPPED[h] = undefined;
   const d = DECLINED[h];
   if (d !== undefined) { DECLINED[h] = undefined; for (const id of d) if (id >= 0) retireRule(id); }
   HOME[h] = undefined;

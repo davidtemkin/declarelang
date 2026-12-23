@@ -34,7 +34,8 @@ import { read, write, value, slotReader } from "./values.js";
 import { scriptWrote } from "./wrote.js";
 import { ruleComputing, ruleYields, retireRule } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
-import { dropAxis } from "./extent.js";
+import { dropAxis, extentRule } from "./extent.js";
+import { setterMoved } from "./setter.js";
 import { readData, readPlan, writeData } from "./data.js";
 import { RD } from "./host.js";
 import { nodeLabel } from "../view-facts.js";
@@ -471,8 +472,11 @@ function programWrites(h: Handle, name: string): void {
  *  declare.md §5 says of a declared default: the assignment lands, and the formula is gone. */
 export function assigned(h: Handle, name: string): void {
   const own = ruleComputing(h, name);
-  if (own >= 0 && ruleYields(own) && !slotTaken(h, name)) retireRule(own);
-  if ((name === "width" || name === "height") && !slotTaken(h, name)) dropAxis(h, name);
+  if (slotTaken(h, name)) return;
+  const filled = own >= 0 && ruleYields(own), size = name === "width" || name === "height", measured = size && extentRule(h, name) >= 0;
+  if (filled) retireRule(own);
+  if (size) dropAxis(h, name);
+  if (filled || measured) setterMoved(h, name);
 }
 
 /** What `super.name(…)` reaches from a body: the methods installed before its source, on `self`,
@@ -551,6 +555,10 @@ export function callMethod(m: MethodSpec, h: Handle, args: readonly unknown[]): 
   enterMethod();
   try { return runBody(m.fn, h, m.outer ? croot[h] : -2, args, m.base); } finally { leaveMethod(); }
 }
+
+/** Run a list's own formula (`virtualize`): for the view `h` that holds the list, which is both the
+ *  row's parent and, there being no row, its stand-in; `scope`: the classroot it was written in. */
+export function callListBody(fn: Body, h: Handle, scope: Handle): unknown { return fn.call(objectOf(h), objectOf(h), objectOrNull(scope)); }
 
 /** (`scope`: the classroot's handle; -2, the instance itself. `base`: a method's — its `$base`
  *  goes before its arguments; undefined for a rule's body, which takes none.) */

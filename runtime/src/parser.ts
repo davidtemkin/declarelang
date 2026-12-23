@@ -355,6 +355,8 @@ export interface ScriptBlock {
  *  reference list; the resolve phase (include.ts) folds included libraries in
  *  and empties it. */
 export interface Program {
+  /** Every body carries what the compiler found it uses (compiler dep-extract.ts BODY_USES). */
+  bodyFacts?: true;
   classes: ClassDecl[];
   /** Top-level `schema Name [ … ]` declarations (typed data). Optional so
    *  hand-built Program literals stay valid. */
