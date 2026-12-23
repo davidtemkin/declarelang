@@ -213,6 +213,101 @@ await test("a tabOrder() orders what is read: Chrome's tree, the runtime's, and 
   assert.deepEqual(chrome, ours.read, "Chrome's tree reads as the runtime's does");
 });
 
+// When a view with tabOrder() adds, replaces, or removes replicated children,
+// aria-owns updates to match the live DOM elements: no removed element's id is
+// left behind, newly added rows join the order, and aria-owns is cleared once
+// the remaining children stand in natural DOM order.
+const DYNAMIC_ORDER_SOURCE = `schema Item [ id: string, label: string ]
+
+App [ width = 400, height = 300,
+    phase: number = 0,
+    pick(p: number) -> Item[] {
+        return p == 0
+            ? [({ id: "a", label: "Alpha" }), ({ id: "b", label: "Beta" })]
+            : p == 1
+                ? [({ id: "c", label: "Gamma" }), ({ id: "d", label: "Delta" })]
+                : []
+    },
+    model: Dataset [ schema = [ items[]: Item ], contents = { { items: app.pick(app.phase) } } ],
+    list: View [ y = 60, width = 400, height = 200, datapath = { app.model.value },
+        accessibilityRole = region, accessibilityLabel = "Items",
+        tabOrder() { return [this.bar as View, ...this.tabDefault().filter((v) => v != this.bar)] },
+        Button [ datapath = :items[], label = :label ],
+        bar: View [ width = 400, height = 40,
+            Button [ label = "Menu" ] ] ] ]`;
+
+await test("aria-owns updates as children change: no dangling ids, new rows included, cleared when natural", async () => {
+  const compiled = await compile(DYNAMIC_ORDER_SOURCE);
+  assert.deepEqual(compiled.errors, [], "the dynamic reading-order fixture compiles");
+  const p2 = await browser.newPage();
+  try {
+    await p2.setViewport({ width: 500, height: 400 });
+    const errs = []; p2.on("pageerror", (e) => errs.push(String(e)));
+    await p2.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    const c2 = await p2.createCDPSession();
+    const axButtons = async () => {
+      const { nodes } = await c2.send("Accessibility.getFullAXTree");
+      const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+      const out = [];
+      const walk = (n) => {
+        if (!n) return;
+        if (!n.ignored && n.role?.value === "button") out.push(n.name?.value);
+        for (const cid of n.childIds ?? []) walk(byId.get(cid));
+      };
+      walk(nodes[0]);
+      return out;
+    };
+    const inspect = () => p2.evaluate(() => {
+      const el = window.__dyn.app.list.$surface.element;
+      const raw = el.getAttribute("aria-owns");
+      const ids = raw ? raw.trim().split(/\s+/) : [];
+      const missing = ids.filter((id) => document.getElementById(id) === null);
+      return { raw, ids, missing };
+    });
+    await p2.evaluate(async (base, json) => {
+      const rt = await import(base + "/test/probe/neutral-rt.js");
+      const dom = await import(base + "/runtime/dist/semantics-dom.js");
+      await rt.kernelReady?.();
+      const host = document.createElement("div");
+      host.style.cssText = "position:absolute;left:0;top:0;width:400px;height:300px";
+      document.body.appendChild(host);
+      const app = await rt.boot(JSON.parse(json), host);
+      const frame = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+      rt.settle(); await frame(); dom.flushAnnotations(); rt.settle(); await frame();
+      window.__dyn = { rt, app, frame };
+    }, BASE, JSON.stringify(compiled.program));
+
+    const s0 = await inspect();
+    assert.equal(s0.ids.length, 3, "initial aria-owns lists bar and both rows");
+    assert.deepEqual(s0.missing, [], "initial aria-owns has no dangling ids");
+    assert.deepEqual(await axButtons(), ["Menu", "Alpha", "Beta"], "initial Chrome order puts Menu first");
+
+    // Replace both replicated rows with two new rows
+    await p2.evaluate(async () => {
+      window.__dyn.app.phase = 1;
+      window.__dyn.rt.settle();
+      await window.__dyn.frame();
+    });
+    const s1 = await inspect();
+    assert.deepEqual(s1.missing, [], "after row replacement, aria-owns names no removed boxes");
+    assert.equal(s1.ids.length, 3, "after row replacement, aria-owns lists bar and both new rows");
+    assert.deepEqual(await axButtons(), ["Menu", "Gamma", "Delta"], "Chrome reads Menu then the new rows");
+
+    // Remove all replicated rows: only bar remains, matching natural DOM order
+    await p2.evaluate(async () => {
+      window.__dyn.app.phase = 2;
+      window.__dyn.rt.settle();
+      await window.__dyn.frame();
+    });
+    const s2 = await inspect();
+    assert.equal(s2.raw, null, "aria-owns is removed once remaining children are in natural DOM order");
+    assert.deepEqual(await axButtons(), ["Menu"], "Chrome reads only Menu");
+    assert.deepEqual(errs, [], "no page errors");
+  } finally {
+    await p2.close();
+  }
+});
+
 await test("Chrome's accessibility tree says what the runtime's semantic tree says", async () => {
   const ours = await page.evaluate(() => {
     const { sem, app } = window.__t;
