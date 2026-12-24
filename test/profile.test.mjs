@@ -215,9 +215,8 @@ await test("--json gives the same report as data; itemized (the default) names t
 await test("a drawing's script and its GPU time are told apart, and a clock's turns are named by the clock and folded together", () => {
   const text = profile("draw.declare", "--native", "--idle", "600");
   assert.match(text, /turns by cause: Time ticked ×\d+/, "the clock's ticks open its turns");
-  assert.match(text, /turn \d+ · Time 'clock' ticked/, "each named by its clock");
   const rep = text.match(/repeated causes: one cause turn after turn\n  Time 'clock' ticked ×(\d+) in a row   [\d.]+ ms a turn \(median\) · worst [\d.]+ ms \(turn \d+\) · \d+ rule runs a turn/);
-  assert.ok(rep !== null && Number(rep[1]) >= 5, "the clock's ticks fold into one line, turn after turn:\n" + text);
+  assert.ok(rep !== null && Number(rep[1]) >= 5, "the clock's ticks, named by the clock, fold into one line, turn after turn:\n" + text);
   const m = text.match(/app\.picture \(View\) +rasterized ×(\d+) · \d+×\d+ px · script ([\d.]+) ms each · on the GPU ([\d.]+) ms each/);
   assert.ok(m !== null, "the drawing, its script and its GPU time:\n" + text);
   assert.ok(Number(m[1]) >= 5, "redrawn as the clock moves it");

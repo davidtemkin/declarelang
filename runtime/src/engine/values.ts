@@ -18,12 +18,13 @@
 // blocks of the same size; `CELL_OWNER` maps a cell back to its handle, for `landed`.
 
 import { provideFormulaCheck } from "../data.js";
-import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, bumpWrites, noteEffect } from "../reactive.js";
+import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, roundPending, bumpWrites, noteEffect } from "../reactive.js";
 import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY, type Handle } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt, type AttrSpec } from "./describe.js";
 import type { Template, ReadPlan } from "./template.js";
 import { providedAbove } from "./provide.js";
 import { runDue, CLASS_RULE_ATTRS } from "./rules.js";
+import { METHOD_DEPTH } from "./data.js";
 import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
 import { toColor } from "../value.js";
 import { labelOf } from "./facts.js";
@@ -239,8 +240,13 @@ export function providePull(f: PullHook): void { PULL_HOOK = f; }
 /** Building a subtree (build.ts: making it, binding and first running its rules — not its `onInit`):
  *  the runtime's reads then are its own, of what it is making, and read as stored. */
 export const BUILDING = { depth: 0 };
+/** Has a handler written what is not settled yet: outside a settle, one is on its way; in a handler
+ *  that runs as one closes (onReady, onChange, a program's afterSettle), its writes wait for the next
+ *  round — for it, and for a formula worked out for its read. (The runtime's own steps at the close
+ *  read what is stored.) */
+export const writesWait = (): boolean => (isSettling() ? (METHOD_DEPTH > 0 || PULL.depth > 0) && roundPending() : settlePending());
 /** A read now, in a handler whose writes are not settled yet? */
-export const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth === 0 && settlePending() && !isTracking() && !isSettling() && PULL_HOOK != null;
+export const readAfterWrites = (): boolean => PUTTING === 0 && BUILDING.depth === 0 && writesWait() && !isTracking() && PULL_HOOK != null;
 
 /** A program's formula running (rules.ts runRuleNow): what it computes is its value, and a write
  *  meanwhile — from the formula, or a method or script it calls — is refused (`write`), wherever
@@ -507,15 +513,21 @@ var PUTTING = 0;
 /** The kernel landed rule values in these cells (its push hook, after a settle): each changed
  *  attribute's host write. */
 export function landed(cells: Uint32Array): void {
-  for (let i = 0; i < cells.length; i++) {
-    const c = cells[i], h = ownerOfCell(c);
-    if (h < 0) continue;
-    const t = tmplOf[h];
-    if (t === undefined) continue;
-    const name = attrOfCell(h, c);
-    if (name === undefined) continue;
-    t.cls.attrs[name]?.put?.(h);
-  }
+  // (a formula's read can bring this on: a first read of `pressed` makes a rule, whose run hands over
+  // what landed before it. What a put writes then is the runtime's, not that formula's)
+  const f = FORMULA.depth, pd = PULL.depth;
+  FORMULA.depth = 0; PULL.depth = 0;
+  try {
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i], h = ownerOfCell(c);
+      if (h < 0) continue;
+      const t = tmplOf[h];
+      if (t === undefined) continue;
+      const name = attrOfCell(h, c);
+      if (name === undefined) continue;
+      t.cls.attrs[name]?.put?.(h);
+    }
+  } finally { FORMULA.depth = f; PULL.depth = pd; }
 }
 
 /** Forget `h`'s side cells (its discard). */

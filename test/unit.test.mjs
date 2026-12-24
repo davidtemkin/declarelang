@@ -381,6 +381,74 @@ App [ width = 300, height = 300, a: number = 1, z: number = 0, got: string = "",
   app.discard();
 });
 
+await test("a handler that runs as a settle closes reads its own writes as any handler does: onReady, onChange, a program's afterSettle", async () => {
+  // (the same reads in each: a formula through a formula, a State the write turns on, a derived dataset,
+  // a view's own formula; and the layout's place as last laid out)
+  const program = (members) => `script {
+  const counter = { n: 0 }
+  function seen(v: number): number { counter.n++; return v }
+  function runs(): number { return counter.n }
+}
+schema Item [ k: number ]
+App [ width = 300, height = 300, a: number = 1, z: number = 0, k: number = 0, got: string = "", ran: number = 0,
+  b: number = { a * 2 }, c: number = { b + 1 }, wide: boolean = { a > 3 }, both: number = { seen(a + z) },
+  tag: View [ width = 10, height = 10, visible = { app.wide }, big: State [ applied = { app.wide }, width = 77 ] ],
+  items: Dataset [ schema = [ rows[]: Item ], contents = { ({ rows: [...Array(app.a).keys()].map((i) => ({ k: i })) }) } ],
+  col: View [ layout: SimpleLayout [ axis = y ],
+    first: View [ width = 20, height = { app.a * 10 } ], second: View [ width = 20, height = 10 ] ],
+  runCount() -> number { return runs() },
+  look() -> string { return [c, col.first.height, tag.width, tag.visible, items.value.rows.length, col.second.y].join(" ") },
+  turn() { ran = runs(); a = 5; got = look(); a = 6; got = got + " | " + look(); z = 1 }, ${members} ]`;
+  const WANT = "11 50 77 true 5 10 | 13 60 77 true 6 10";
+  for (const [what, members, go] of [
+    ["onReady", "onReady() { this.turn() }", () => {}],
+    ["onChange", `trackChanges = ["k"], onChange(e: ChangeEvent) { this.turn() }`, (app) => { app.k = 1; }],
+    ["afterSettle", "go() { afterSettle(() => this.turn()) }", (app) => { app.go(); }],
+    ["a handler outside a settle", "go() { this.turn() }", (app) => { app.go(); }],
+  ]) {
+    const app = await build(program(members));
+    settle();
+    go(app);
+    settle();
+    assert.equal(app.got, WANT, what);
+    assert.equal(app.runCount(), app.ran + 1, `${what}: a formula over all it wrote runs once, when it is done`);
+    assert.equal(app.look(), "13 60 77 true 6 60", `${what}: settled, everything is where it ended up`);
+    app.discard();
+  }
+});
+
+await test("a place a handler reads and then assigns is not warned of as one the platform moved", async () => {
+  const said = [], was = console.warn;
+  console.warn = (...a) => { said.push(String(a[0])); };
+  try {
+    // (warned of once per class and attribute: a class of its own for each)
+    for (const [cls, members, go] of [["Mover", "go() { this.turn() }", (app) => app.go()], ["Follower", `trackChanges = ["k"], onChange(e: ChangeEvent) { this.turn() }`, (app) => { app.k = 1; }]]) {
+      const app = await build(`class ${cls} extends View [ ] App [ width = 100, height = 100, k: number = 0, n: number = 0, v: ${cls} [ width = 5, height = { app.n + 5 } ],
+        turn() { n = 1; if (this.v.x < 40) this.v.x = 40 }, ${members} ]`);
+      settle(); go(app); settle();
+      assert.equal(app.v.x, 40);
+      assert.deepEqual(said, []);
+      app.discard();
+    }
+  } finally { console.warn = was; }
+});
+
+await test("what the runtime writes as a value lands is not taken for the write of a formula running then", async () => {
+  // (a row's first read of `pressed`, inside its formula, hands over what landed before it: here the
+  // bound that lifts the scale)
+  const said = [], was = console.error;
+  console.error = (...a) => { said.push(String(a[0])); };
+  try {
+    const app = await build(`App [ width = 300, height = 300, on: boolean = true, rows: Dataset { { "list": [ { "id": 1 }, { "id": 2 } ] } },
+      p: View [ width = 10, height = 10, scale = 1, minScale = { app.on ? 2 : 1 } ],
+      list: View [ datapath = { app.rows.value }, View [ datapath = :list[], width = 20, height = 20, fill = { this.pressed ? 0xff0000 : 0x0000ff } ] ] ]`);
+    settle();
+    assert.deepEqual(said, []);
+    assert.equal(app.p.scale, 2);
+    app.discard();
+  } finally { console.error = was; }
+});
+
 await test("every pointer event carries both frames — local x/y through the view's transform, rootX/rootY, and deltaX/deltaY since the press", async () => {
   const app = buildProgram(await compiled(`App [ width = 400, height = 300,
     got: object = null,

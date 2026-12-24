@@ -414,13 +414,17 @@ const HOST: KernelHost = {
     if (ringCount[0] > 0 || K!.pending()) return true;
     stepsRan = true;
     const batch = after.splice(0);
+    closing = true;
     try { for (const step of batch) step(); }
     catch (e) { if (pendingError === null) pendingError = e; K!.abort(); }
+    finally { closing = false; }
     return true;
   },
   fireChanges() {
+    closing = true;
     try { return fireChanges(); }
     catch (e) { if (pendingError === null) pendingError = e; K!.abort(); return false; }
+    finally { closing = false; }
   },
   endChain() { endChangeChain(); },
   decline(rule: number) { const c = RULES[rule]; if (c != null) c.onDecline?.(); else ENGINE_DECLINE?.(rule); },
@@ -486,6 +490,11 @@ function rethrow(): void {
 
 /** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
 export function settlePending(): boolean { return scheduled; }
+/** At the settle's close, running what it ran for — its steps, the change handlers — with something
+ *  they wrote waiting for the next round? */
+export function roundPending(): boolean { return closing && K!.pending(); }
+/** The settle's rules have run and its steps or change handlers are running. */
+let closing = false;
 
 /** WRITES SO FAR: a count every write moves on (a cell's, a side value's). A value worked out for a
  *  handler's read (rules.ts pull) holds until the next write. */

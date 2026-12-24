@@ -15,6 +15,7 @@
 import { formulaRefuses } from "../engine/values.js";
 import { defineClass } from "../engine/describe.js";
 import { afterSettle as atSettleClose, noteOrigin } from "../reactive.js";
+import { inMethod } from "../engine/data.js";
 import { DeclareError } from "../errors.js";
 import { alive, onForget, type Handle } from "../engine/store.js";
 import { providedAt, FACE } from "../engine/provide.js";
@@ -64,7 +65,7 @@ function afterSettle(h: Handle, fn: () => void): void {
   let done = false;
   const cancel = (): void => { if (!done) { done = true; PENDING[h]?.delete(cancel); } };
   pendingOf(h).add(cancel);
-  atSettleClose(() => { if (done) return; done = true; PENDING[h]?.delete(cancel); fn(); });
+  atSettleClose(() => { if (done) return; done = true; PENDING[h]?.delete(cancel); inMethod(fn); });   // (the program's code, as a handler is)
 }
 
 /** `provided(name)` / `provided(name, default)`: the nearest value of `name` above `h` (or its own

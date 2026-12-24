@@ -24,10 +24,10 @@ import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds, ruleDisplaced } from "./holds.js";
-import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
+import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, type Handle } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites, writesWait } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import type { OverrideSpec, RuleSpec, Template } from "./template.js";
@@ -771,7 +771,7 @@ function pullHeld(h: Handle): void {
 }
 /** A request about to be sent (data.ts fetch): its address and body as the handler's writes make them. */
 export function pullHeldNow(h: Handle): void {
-  if (settlePending() && !isSettling() && !isTracking()) pullHeld(h);
+  if (writesWait() && !isTracking()) pullHeld(h);
 }
 
 function pull(h: Handle, attr: string, computed: boolean): unknown {
@@ -829,6 +829,8 @@ function checkNoted(): void {
   NOTED_KEYS.clear();
   for (const { h, attr, v } of noted) {
     if (tmplOf[h] === undefined) continue;
+    // (read, then assigned by the program itself: not the platform's to have moved)
+    if (programSet(h, attr)) continue;
     const now = value(h, attr, false);
     if (now === v || (typeof now === "number" && typeof v === "number" && Math.abs(now - v) < 0.5)) continue;
     const k = `${tmplOf[h]!.cls.name}.${attr}`;
