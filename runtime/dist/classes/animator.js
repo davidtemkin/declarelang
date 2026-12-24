@@ -31,7 +31,7 @@ import { fireHandler, objectOf } from "../engine/objects.js";
 import { afterSettle, settleIfIdle } from "../reactive.js";
 import { holdRule, releaseRule } from "../engine/holds.js";
 import { sharedClock, DEFAULT_MOTION } from "../animate.js";
-import { sample } from "../easing.js";
+import { motionToken, sample } from "../easing.js";
 import { Node } from "./node.js";
 import { holdPlace } from "../engine/layout.js";
 const isGroup = (h) => descends(tmplOf[h]?.cls ?? null, "AnimatorGroup");
@@ -112,16 +112,22 @@ function start(h) {
     }
     const pre = num(target, attr);
     const from = value(h, "from");
+    // (a `from` moves the attribute there at once: on one another animator is moving, where that one
+    // will leave it moves as far)
+    r.fromJump = typeof from === "number" ? from - pre : 0;
     if (fresh)
         e.expected = typeof from === "number" ? from : pre;
+    else
+        e.expected += r.fromJump;
     const to = num(h, "to");
     r.delta = value(h, "relative") === true ? to : to - e.expected;
     e.expected += r.delta;
     e.count += 1;
-    r.fromJump = typeof from === "number" ? from - pre : 0;
     r.traveled = 0;
     r.duration = num(h, "duration");
-    r.motion = value(h, "easing") ?? DEFAULT_MOTION;
+    // (written bare, a curve's name was resolved as it was compiled; chosen in a { }, it is a name)
+    const easing = value(h, "easing");
+    r.motion = (typeof easing === "string" ? motionToken(easing) : easing) ?? DEFAULT_MOTION;
     const rep = value(h, "repeat");
     r.cyclesLeft = typeof rep === "number" ? rep : 1;
     r.ticker.perpetual = r.cyclesLeft === Infinity;
