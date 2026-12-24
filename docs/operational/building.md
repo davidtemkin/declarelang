@@ -139,7 +139,9 @@ E3A14CE — a runtime error. Its message:
 A code is derived from the message itself, so it is stable across releases that don't reword
 it, and a reworded message gets a new code. `declarec --debug` keeps the full sentences — as
 do the dev server, the live-compile pages, and every test run, which is where you meet these
-errors in the first place. Text an *app* renders (a `DataSource`'s `.error`) is never coded.
+errors in the first place. An app's own text is never coded; the platform's is, wherever it could
+reach a person, a `DataSource`'s `.error` included. So an app says why a request failed in its own
+words, chosen by `failure`, never by showing `.error`.
 
 The same treatment covers every developer diagnostic, not only the thrown ones: a contained
 `[Declare] …` report (a layout refusing a child, a handler removed from the clock), the
@@ -148,8 +150,7 @@ called, the reasons a hit trace or a virtualizer records. In the runtime source 
 their reader through a helper rather than a `throw`, so they carry the `diag` tag
 (`runtime/src/errors.ts`) — an identity join in dev, and the author's declaration to the strip
 that the sentence is a diagnostic. The strip codes what a constructor names, never what a
-string looks like, which is what keeps app copy safe. In a shipped calendar the diagnostic
-prose that remains is one sentence — the `.error` an app may show.
+string looks like, which is what keeps app copy safe.
 
 ## Flags
 

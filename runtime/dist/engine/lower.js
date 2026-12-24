@@ -23,13 +23,18 @@
 //   links (the compiler's navigation relation), `exists` and State (lowered by the parser to a
 //   State), class-typed slots other than `layout`.
 import { SLOW } from "./slow.js";
-import { DeclareError } from "../errors.js";
+import { DeclareError, diag } from "../errors.js";
 import { compileBody, compileExpr, askingKeys, bodyLabel, currentScriptScope, withScriptScope } from "../expr.js";
 import { isPercent, isAlign, nullablePrimitive } from "../value.js";
 import { literalValue, literalList, declDefault } from "../literal-read.js";
 import { builtIn, describeDeclared, descends, viewFixed, viewExt } from "./describe.js";
 import { STATE_CHILD_NAMES } from "./template.js";
 import { shapeNames } from "../shape-resolve.js";
+/** May this program make a `tag` it names by a string (`createView`, `classFor`)? A class of its own, always;
+ *  a built-in one where the compile found the program uses it, or `use [ … ]` keeps it. The same answer on
+ *  a development page, which carries every class, as in a production build, which carries those. */
+export const mayMake = (ctx, tag) => ctx.classes.has(tag) || (builtIn(tag) !== undefined && (ctx.permitted === undefined || ctx.permitted.has(tag) || tag === "View" || tag === "Node"));
+export const noClassNamed = (by, tag) => new DeclareError(diag `${by}: no class named '${tag}' — declare the class, include its library, or keep it with 'use [ ${tag} ]'`);
 /** A class's own position and size are defaults a parent's layout may take over (main's
  *  CLASS_DEFAULT_GEOMETRY): what a class body binds there yields; what a use site binds claims. */
 const CLASS_DEFAULT_GEOMETRY = new Set(["x", "y", "width", "height"]);
@@ -248,6 +253,8 @@ function lowerFresh(el, ctx, root, cascade, owner = null) {
                         if (cls === c.tag)
                             return spec.t;
                         let v = made.get(cls);
+                        if (v === undefined && !mayMake(ctx, cls))
+                            throw noClassNamed("classFor", cls);
                         if (v === undefined)
                             made.set(cls, (v = withScriptScope(scope, () => lowerTemplate({ ...row, tag: cls }, ctx))));
                         return v;

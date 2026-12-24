@@ -595,8 +595,9 @@ covers the library's own overlays built this way.
 [`createView`](declare-docs:View.method.createView) is for the rare structure that has no data to
 drive it; a collection comes from replication, which reconciles, keys and removes for you. A view you create is yours
 to [`discard()`](declare-docs:View.method.discard). A
-class you only ever name as a string needs `use [ Name ]` at the top level, or a production
-build, which drops classes nothing names, leaves it out.
+built-in or library class you only ever name as a string needs `use [ Name ]` at the top level:
+without it the name is refused, on a development page as in a production build, which carries
+only the classes a program uses. A class the program itself declares needs nothing.
 
 ---
 

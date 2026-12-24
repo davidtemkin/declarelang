@@ -24,7 +24,7 @@ export declare function trackDirections(): void;
 export declare const View: import("../engine/describe.js").ClassDesc;
 /** The template a class name builds in a running program (engine/boot.ts provides it: View is
  *  loaded before the boot that runs programs, and imports none of it). */
-declare let templateFor: ((tag: string, root: Handle) => Template) | null;
+declare let templateFor: ((tag: string, root: Handle, named: boolean) => Template) | null;
 export declare function provideTemplateFor(f: typeof templateFor): void;
 /** `tag` made in `h` now, with `props` written: shown at once if `h` is. */
 /** What a rich text's inline views are built through (engine/boot.ts: a tag's element lowered in
@@ -38,7 +38,9 @@ export declare const tagClassesFor: (h: Handle) => import("../inline-tags.js").T
  *  and a class body's rule on that slot never installs — and it wears the run's face (`provides`)
  *  from before its first rule runs. */
 export declare function createInline(h: Handle, cls: string, attrs: readonly import("../parser.js").Attr[], provides: Record<string, unknown>): Handle;
-export declare function createView(h: Handle, tag: string, props?: Record<string, unknown>): unknown;
+/** `named`: the program's own call, which may name only what it is found to use (engine/lower.ts mayMake);
+ *  the runtime's (a rich text's lines) names what its class brought with it. */
+export declare function createView(h: Handle, tag: string, props?: Record<string, unknown>, named?: boolean): unknown;
 /** The views painting in `h` though declared elsewhere, in the order they arrived (the hit walk's
  *  `$paintGuests`: interaction.ts paints and hits them above `h`'s own children). */
 export declare function paintGuestsOf(h: Handle): Handle[];

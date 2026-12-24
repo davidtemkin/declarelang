@@ -267,7 +267,25 @@ export function stackBoxes(m: Handle): unknown {
 /** Each child the run has aligned across the flow, and its own cross place from before (null: a rule
  *  of its own computes it — given back by resuming the rule). */
 const ALIGNED = new Map<Handle, unknown>();
-onForget((h) => { ALIGNED.delete(h); });
+/** The axis each view's pass last ran along, and — once one has turned — each child's own place along the
+ *  axis it runs along now, from when that was across the flow. */
+const RAN: ("x" | "y" | undefined)[] = [];
+const ALONG = new Map<Handle, unknown>();
+onForget((h) => { ALIGNED.delete(h); ALONG.delete(h); RAN[h] = undefined; });
+/** A child's own place on `slot` as its template has it: what a run that placed it gives back. */
+function ownPlace(c: Handle, slot: "x" | "y"): unknown {
+  const t = tmplOf[c]!, i = t.slots.index[slot];
+  return i !== undefined ? t.init[i] : (slot in t.consts ? t.consts[slot] : t.cls.attrs[slot]?.def ?? 0);
+}
+/** The run turned onto `axis`: the place it gave each child along the old one is the child's own again,
+ *  or its alignment's (the pass gives back what ALIGNED holds, once it does not align). */
+function turned(laid: readonly Handle[], axis: "x" | "y", cross: "x" | "y"): void {
+  for (const c of laid) {
+    const was = ALONG.has(c) ? ALONG.get(c) : slotTaken(c, cross) ? null : ownPlace(c, cross);
+    ALONG.set(c, ALIGNED.has(c) ? ALIGNED.get(c) : ruleComputing(c, axis) >= 0 ? null : value(c, axis));
+    if (tmplOf[c]!.atSite.has(cross)) ALIGNED.delete(c); else ALIGNED.set(c, was);
+  }
+}
 /** The kernel's stack aligned `h`'s children across the flow and is let go (an alignment or axis
  *  written at run time): each laid child's own cross place — its template's, the kernel never wrote
  *  over a use site's — is what the pass gives back when it no longer aligns. */
@@ -275,8 +293,7 @@ export function stackLetGo(h: Handle, cross: "x" | "y"): void {
   for (const c of readKids(h)) {
     const t = tmplOf[c];
     if (t === undefined || t.cls.family !== "view" || ALIGNED.has(c) || t.atSite.has(cross) || ruleComputing(c, cross) >= 0) continue;
-    const i = t.slots.index[cross];
-    ALIGNED.set(c, i !== undefined ? t.init[i] : (cross in t.consts ? t.consts[cross] : t.cls.attrs[cross]?.def ?? 0));
+    ALIGNED.set(c, ownPlace(c, cross));
   }
 }
 
@@ -287,6 +304,7 @@ function pass(h: Handle, m: Handle): void {
   const r = arrange(h, m);
   const axis = r.axis, cross = axis === "x" ? "y" : "x";
   const size = axis === "x" ? "width" : "height", crossSize = axis === "x" ? "height" : "width";
+  if (RAN[h] !== axis) { if (RAN[h] !== undefined) turned(r.laid, axis, cross); RAN[h] = axis; }
   r.laid.forEach((c, i) => {
     const t = tmplOf[c]!, b = r.boxes[i];
     // (a place its class body computes is a default the run replaces: the rule gives way while the

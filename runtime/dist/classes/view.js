@@ -573,7 +573,7 @@ export const View = defineClass("View", Node, {
         rowOfItem: ((h, item) => rowOfItem(h, item)),
         rowOfView: ((h, v) => { const x = v == null ? -1 : handleOf(v); return x < 0 ? -1 : rowOfView(h, x); }),
         // a view made in it now, of a class by name, its props written as script would
-        createView: ((h, tag, props) => createView(h, tag, props)),
+        createView: ((h, tag, props) => createView(h, tag, props, true)),
         // to the top of its parent's children (painted last), or just beneath `below`
         raise: ((h, below) => raiseChild(h, below == null ? -1 : handleOf(below))),
         // the base of every view's onKeyDown: the focus service's default (arrows in a focusScope = stop…)
@@ -715,10 +715,12 @@ export function createInline(h, cls, attrs, provides) {
         realize(k, null);
     return k;
 }
-export function createView(h, tag, props) {
+/** `named`: the program's own call, which may name only what it is found to use (engine/lower.ts mayMake);
+ *  the runtime's (a rich text's lines) names what its class brought with it. */
+export function createView(h, tag, props, named = false) {
     if (formulaRefuses("createView"))
         return null;
-    const k = build(templateFor(tag, rootOf(h)), h, rootOf(h));
+    const k = build(templateFor(tag, rootOf(h), named), h, rootOf(h));
     addChild(h, k);
     const o = objectOf(k);
     // (a name the class does not have would be set on the object and read by nothing: refused, naming it)

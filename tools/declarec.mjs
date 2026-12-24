@@ -23,7 +23,7 @@ import { webFlags } from "./internal/dev-build.mjs";
 import * as esbuild from "esbuild";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { programFromCompiled } from "../compiler/dist/program-build.js";
-import { stripPos } from "../compiler/dist/program-build.js";
+import { stripPos, islandPrograms } from "../compiler/dist/program-build.js";
 import { programPageColor } from "../compiler/dist/compile-node.js";
 import { shell } from "../browser/serve-core.js";
 import { CAPABILITIES, neededCapabilities, standIn, subsetModule, isBuildTool, triggerSays } from "../compiler/dist/capabilities.js";
@@ -109,32 +109,6 @@ const gz = (s) => gzipSync(Buffer.from(s)).length;
 const NO_SHIP = { islands: [], files: [], compiler: false, inspector: false };
 const shipOf = (program) => ({ ...NO_SHIP, ...(program.ship ?? {}) });
 
-/** The island program names a program mounts: an island whose `program` is
- *  a LITERAL, found in the tree, plus the program's `ship [ islands = [ … ] ]`
- *  for islands whose `program` is computed and so unreadable to a build. */
-function islandNames(program) {
-  const names = new Set(shipOf(program).islands);
-  const bases = new Map(program.classes.map((c) => [c.name, c.base]));
-  const isIsland = (tag) => {
-    const seen = new Set();
-    let t = tag;
-    while (t !== null && t !== undefined && !seen.has(t)) { if (t === "AppIsland") return true; seen.add(t); t = bases.get(t) ?? null; }
-    return false;
-  };
-  const walk = (el) => {
-    if (isIsland(el.tag)) {
-      const a = (el.attrs ?? []).find((x) => x.name === "program");
-      // a compiled program carries the name as its value (compiler/src/lower-literals.ts)
-      const name = a?.value?.kind === "string" || a?.value?.kind === "value" ? a.value.value : null;
-      if (typeof name === "string" && name !== "" && !name.startsWith("__")) names.add(name);
-    }
-    for (const c of el.children ?? []) walk(c);
-  };
-  walk(program.root);
-  for (const c of program.classes) walk(c.body);
-  return names;
-}
-
 /** The files a program would carry if it were packaged on its own: every
  *  sibling of its source except sources, generated output, and dev/VCS cruft —
  *  copyAssets' rule, as a list of absolute paths. */
@@ -179,15 +153,18 @@ async function buildIslands(program, originDir, keepPos) {
   const tenants = [], files = [];
   let compiler = false, inspector = false;
   const seen = new Set([originDir === undefined ? "" : resolve(originDir)]);   // the page's own folder ships physically
-  const queue = [...islandNames(program)].map((name) => ({ name, from: originDir }));
+  const queue = [...islandPrograms(program)].map(([name, said]) => ({ name, said, from: originDir }));
   const built = new Set();
   const within = (abs) => originDir !== undefined && (abs === resolve(originDir) || abs.startsWith(resolve(originDir) + sep));
   while (queue.length > 0) {
-    const { name, from } = queue.shift();
+    const { name, said, from } = queue.shift();
+    if (originDir === undefined && !said) continue;
     if (originDir === undefined) throw new Error(`ship: this build has no source directory to resolve the island '${name}' against — build from a file (declarec <app.declare>)`);
     const inLibrary = name.startsWith(LIBRARY_PATH);
     const file = inLibrary ? resolve(LIBRARY, name.slice(LIBRARY_PATH.length) + ".declare") : resolve(from, name + ".declare");
     if (built.has(file)) continue;
+    // (a string a formula compares with, and no program: nothing to compile)
+    if (!said && !existsSync(file)) continue;
     built.add(file);
     if (!existsSync(file)) throw new Error(`ship: the island '${name}' names no program — expected ${relative(originDir, file)} (a path relative to the program that names it, as AppIsland.program spells it)`);
     // the name the package knows it by: its path from the page program, or its library path
@@ -198,7 +175,7 @@ async function buildIslands(program, originDir, keepPos) {
     compiler ||= own.compiler;
     inspector ||= own.inspector;
     const dir = dirname(file);
-    for (const n of islandNames(t.program)) queue.push({ name: n, from: dir });
+    for (const [n, s] of islandPrograms(t.program)) queue.push({ name: n, said: s, from: dir });
     // what the island would have carried alone: its folder's data and assets,
     // the files its own ship block names (relative to ITS program), and the
     // files its `./` paths name outside its folder — unless the folder is the
@@ -614,8 +591,9 @@ export async function buildProduction(source, opts = {}) {
   // again. Here each message becomes `[Declare E42] <its runtime values>`: the
   // throw, the position and every interpolated value survive, so a production
   // failure is still diagnosable on its own, and `declare-help E42` gives the
-  // sentence back. (App-RENDERABLE text is untouched — a DataSource's `.error`
-  // is a plain Error, never a DeclareError.) The catalog rides out on the
+  // sentence back. (The app's own text is untouched; the
+  // platform's is coded wherever it would reach a person, a DataSource's `.error`
+  // included: error-codes.mjs.) The catalog rides out on the
   // build result so a caller can publish it.
   // REGISTERED LAST (see the esbuild call): esbuild gives a file to the FIRST
   // matching onLoad, so a capability's stand-in must claim its module before this

@@ -36,6 +36,13 @@ export interface ProgramBuild {
         why: string;
     }>;
 }
+/** The island programs a program names: an `AppIsland` (or a subclass) whose
+ *  `program` is a literal, or a `{ }` choosing among names it writes, plus
+ *  `ship [ islands = … ]` for one it computes. The one reading: what the program
+ *  may mount, on any page (Program.permittedIslands), and what a production build
+ *  compiles ahead (tools/declarec.mjs). True: the program says it is a program;
+ *  false: a string in such a `{ }`, which may be there to be compared with. */
+export declare function islandPrograms(program: Program): Map<string, boolean>;
 /** The class NAMES a program may instantiate: its STATIC tree references
  *  (tags + class bases) ∪ any class a `{ }` body names as a value (`new
  *  Markdown()`, `v instanceof Card`, `const C = Video`: the compile writes each as

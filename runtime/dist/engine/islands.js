@@ -25,7 +25,7 @@ import { descends } from "./describe.js";
 import { objectOf, handleOf, fireHandler, provideHostIsland, provideTenant } from "./objects.js";
 import { RD } from "./host.js";
 import { realize, discard } from "./build.js";
-import { bootProgramNow } from "./boot.js";
+import { bootProgramNow, islandPermitted } from "./boot.js";
 import { settle, observe, settleIfIdle, kernelReady } from "../reactive.js";
 import { setAppBase, provideBuildingBase, assetBaseFor } from "../asset-base.js";
 import { navigationOf } from "../navigation.js";
@@ -37,6 +37,17 @@ import { wirePointerIn } from "./pointer-in.js";
 import { scrollPlaces, holdScrollPlaces } from "./scroll-places.js";
 let PROGRAMS = null;
 export function provideIslandPrograms(fn) { PROGRAMS = fn; }
+/** The programs' finder, for island `h` to run `name`: null, and why said, where there is none or `h`'s program
+ *  may not mount it. The same on a development page, which could compile it, as in a build, which has not. */
+function finderFor(h, name) {
+    if (PROGRAMS === null)
+        console.error(`[Declare] island '${name}': this page has no way to find an island's program`);
+    else if (!islandPermitted(rootOf(h), name))
+        console.error(`[Declare] island '${name}' names a program this program does not declare — a build compiles the programs its islands name as literals; a computed name is declared at the top of the program: ship [ islands = ["${name}"] ]`);
+    else
+        return PROGRAMS;
+    return null;
+}
 /** The page's own navigation, for a tenant whose island does not decide what its links mean. */
 let PAGE_NAV = {
     navigate: (u) => { window.location.assign(u); },
@@ -127,11 +138,10 @@ export function composeIsland(h, slot) {
     endComposed(h);
     const m = { name, root: -1, undo: [] };
     COMPOSED.set(h, m);
-    if (PROGRAMS === null) {
-        console.error(`[Declare] island '${name}': this page has no way to find an island's program`);
+    const find = finderFor(h, name);
+    if (find === null)
         return;
-    }
-    void PROGRAMS(name, h).then(async (found) => {
+    void find(name, h).then(async (found) => {
         if (found === null || COMPOSED.get(h) !== m || !alive(h))
             return;
         const size = { width: Number(read(h, "width")) || 0, height: Number(read(h, "height")) || 0 };
@@ -183,11 +193,10 @@ async function buildTenant(program, size, base, prepare) {
 }
 /** Run program `name` in island `h`'s box. */
 async function mount(h, box, name) {
-    if (PROGRAMS === null) {
-        console.error(`[Declare] island '${name}': this page has no way to find an island's program`);
+    const find = finderFor(h, name);
+    if (find === null)
         return;
-    }
-    const found = await PROGRAMS(name, h).catch((e) => { console.error(`[Declare] island '${name}' failed to load`, e); return null; });
+    const found = await find(name, h).catch((e) => { console.error(`[Declare] island '${name}' failed to load`, e); return null; });
     if (found === null || !alive(h) || BOX_OF.get(h) !== box || HELD.has(box))
         return;
     await mountFound(h, box, name, found);

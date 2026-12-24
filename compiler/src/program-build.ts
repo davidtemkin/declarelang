@@ -61,10 +61,15 @@ const STRING_NAME = /["'`]([A-Za-z_$][\w$]*)["'`]/g;
 
 
 /** The island programs a program names: an `AppIsland` (or a subclass) whose
- *  `program` is a literal, plus `ship [ islands = … ]` for one it computes. The
- *  same reading a production build ships tenants by (tools/declarec.mjs). */
-function islandProgramNames(program: Program): string[] {
-  const names = new Set<string>(program.ship?.islands ?? []);
+ *  `program` is a literal, or a `{ }` choosing among names it writes, plus
+ *  `ship [ islands = … ]` for one it computes. The one reading: what the program
+ *  may mount, on any page (Program.permittedIslands), and what a production build
+ *  compiles ahead (tools/declarec.mjs). True: the program says it is a program;
+ *  false: a string in such a `{ }`, which may be there to be compared with. */
+export function islandPrograms(program: Program): Map<string, boolean> {
+  const names = new Map<string, boolean>((program.ship?.islands ?? []).map((n) => [n, true]));
+  // (a live-edit channel, `__raw__`, is the host's to fill)
+  const add = (n: string, said: boolean): void => { if (n !== "" && !n.startsWith("__")) names.set(n, said || names.get(n) === true); };
   const bases = new Map(program.classes.map((c) => [c.name, c.base]));
   const isIsland = (tag: string): boolean => {
     const seen = new Set<string>();
@@ -77,15 +82,15 @@ function islandProgramNames(program: Program): string[] {
   const walk = (el: Element): void => {
     if (isIsland(el.tag)) {
       const v = el.attrs.find((x) => x.name === "program")?.value as { kind?: string; value?: unknown } | undefined;
-      if ((v?.kind === "string" || v?.kind === "value") && typeof v.value === "string" && v.value !== "") names.add(v.value);
+      if ((v?.kind === "string" || v?.kind === "value") && typeof v.value === "string") add(v.value, true);
       // a `{ }` choosing among names it writes (`{ open ? "player" : "" }`) names each
-      if (v?.kind === "code") for (const m of String((v as { src?: string }).src ?? "").matchAll(/["'`]([^"'`$\\]+)["'`]/g)) names.add(m[1]);
+      if (v?.kind === "code") for (const m of String((v as { src?: string }).src ?? "").matchAll(/["'`]([^"'`$\\]+)["'`]/g)) add(m[1], false);
     }
     for (const c of el.children) walk(c);
   };
   walk(program.root);
   for (const c of program.classes) walk(c.body);
-  return [...names];
+  return names;
 }
 
 /** The class NAMES a program may instantiate: its STATIC tree references
@@ -200,7 +205,7 @@ export async function programFromCompiled(c: Compiled & { closure?: Closure }, o
   // needs nothing positional, but order it here so it reads the same program).
   const usedClasses = usedClassNames(program);
   program.permitted = usedClasses;
-  program.permittedIslands = program.ship?.compiler === true ? null : islandProgramNames(program);
+  program.permittedIslands = program.ship?.compiler === true ? null : [...islandPrograms(program).keys()];
   // Facts are read from the program as written, before its literals become values.
   const facts = opts.facts ? programFacts(program, usedClasses) : undefined;
   const { kept } = lowerLiterals(program, literals);

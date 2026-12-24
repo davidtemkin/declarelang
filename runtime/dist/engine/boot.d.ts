@@ -8,9 +8,13 @@ import "../classes/view.js";
 import "../classes/app.js";
 /** The roots of the programs running now (tooling: RuntimeMetrics walks them). */
 export declare function programRoots(): Handle[];
+/** May the program `root` runs mount the program `name` in an island (Program.permittedIslands)? One it names
+ *  as a literal, or in `ship [ islands ]`; any, where it ships the compiler. A live-edit channel (`__raw__`)
+ *  is the host's, not the program's. */
+export declare function islandPermitted(root: Handle, name: string): boolean;
 /** The template of a `tag` made at run time in `root`'s program (View.createView): one per class,
  *  lowered on first use as an element with nothing written at its site. */
-export declare function templateFor(tag: string, root: Handle): Template;
+export declare function templateFor(tag: string, root: Handle, named?: boolean): Template;
 /** The template an element parsed at run time builds (the evaluator's `Tag [ … ]`), in `root`'s
  *  program: lowered as its own source's would be. */
 export declare function templateOfElement(el: Element, root: Handle): Template;

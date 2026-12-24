@@ -1,8 +1,8 @@
 // classes/media — Media and its two kinds: Video (a picture that plays, fitted like an Image) and
 // Audio (sound only; it takes no room in a layout).
 //
-// A Media's `source` is loaded when it is shown and whenever it changes; only the latest load
-// speaks. `playing` is both the program's wish and the element's report: written, it plays or
+// A Media's `source` is loaded as it is made and whenever it changes, shown or not; only the latest
+// load speaks. `playing` is both the program's wish and the element's report: written, it plays or
 // pauses; the element starting, pausing or ending writes it back (without asking again). The same
 // for `position` (a write seeks; time passing reports it). `loaded`, `duration`, `buffering`,
 // `ended` and `failed` are the element's facts. `play()` plays from the start. `onEnded`.
@@ -70,9 +70,8 @@ function release(s: Played): void {
 /** An in-memory Audio's: the clip host is there to decode it. */
 const held = (h: Handle): boolean => isAudio(h) && value(h, "inMemory") === true && clipHost() !== null;
 
-/** (Re)load `source` — when shown, and when it (or `inMemory`) changes. */
+/** (Re)load `source`: as the view is made, and when it (or `inMemory`) changes. */
 function load(h: Handle): void {
-  if (!shown(h)) return;
   const s = stateOf(h);
   const seq = ++s.seq;
   silence(s); s.clip = null;
@@ -93,7 +92,7 @@ function load(h: Handle): void {
     }, () => { if (seq === s.seq && alive(h)) { write(h, "failed", true); after(); } });
     return;
   }
-  if (src === "") { if (isVideo(h)) RD.setImage?.(h, null); return; }
+  if (src === "") { if (isVideo(h) && shown(h)) RD.setImage?.(h, null); return; }
   if (typeof document === "undefined") return;
   const el = document.createElement(isVideo(h) ? "video" : "audio");
   // (by its class, not the element's: off the page — the GPU worker, the Mac — an element stands in)
@@ -201,7 +200,6 @@ const tune = (name: "loop" | "muted" | "volume" | "playbackRate") => (h: Handle)
 whenShown((h) => {
   if (!descends(tmplOf[h]?.cls ?? null, "Media")) return;
   if (isVideo(h)) { RD.setImageStretch?.(h, value(h, "fit") as never); const el = MEDIA[h]?.el; if (el != null && value(h, "loaded") === true) RD.setImage?.(h, el as never); }
-  load(h);
 });
 
 export const Media = defineClass("Media", View, {
@@ -220,6 +218,7 @@ export const Media = defineClass("Media", View, {
     failed: { def: false, kind: "boolean", readOnly: true },
   },
   methods: { play: play as never },
+  rules: [load],
 });
 
 export const Video = defineClass("Video", Media, {

@@ -25,7 +25,7 @@
 
 import { SLOW } from "./slow.js";
 import type { Literal, Program, Element, Attr, AttrDecl, ClassDecl } from "../parser.js";
-import { DeclareError } from "../errors.js";
+import { DeclareError, diag } from "../errors.js";
 import { compileBody, compileExpr, askingKeys, bodyLabel, currentScriptScope, withScriptScope } from "../expr.js";
 import { isPercent, isAlign, nullablePrimitive, type AttrValue } from "../value.js";
 import { literalValue, literalList, declDefault } from "../literal-read.js";
@@ -51,9 +51,20 @@ export interface LowerCtx {
   typeOf?(cls: string, name: string): import("../value.js").AttrType | null;
   /** Is `cls.name` read-only (computed, never assignable)? */
   readOnlyOf?(cls: string, name: string): boolean;
+  /** The built-in classes this program may make by a name worked out as it runs (Program.permitted);
+   *  absent: a program no compile has seen, which may make any. */
+  permitted?: ReadonlySet<string>;
   /** The program's schema names (a slot declared as one holds a record: AttrSpec.record). */
   shapes?: ReadonlySet<string>;
 }
+
+/** May this program make a `tag` it names by a string (`createView`, `classFor`)? A class of its own, always;
+ *  a built-in one where the compile found the program uses it, or `use [ … ]` keeps it. The same answer on
+ *  a development page, which carries every class, as in a production build, which carries those. */
+export const mayMake = (ctx: LowerCtx, tag: string): boolean =>
+  ctx.classes.has(tag) || (builtIn(tag) !== undefined && (ctx.permitted === undefined || ctx.permitted.has(tag) || tag === "View" || tag === "Node"));
+export const noClassNamed = (by: string, tag: string): DeclareError =>
+  new DeclareError(diag`${by}: no class named '${tag}' — declare the class, include its library, or keep it with 'use [ ${tag} ]'`);
 
 /** A class's own position and size are defaults a parent's layout may take over (main's
  *  CLASS_DEFAULT_GEOMETRY): what a class body binds there yields; what a use site binds claims. */
@@ -268,6 +279,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
           rows.variant = (cls) => {
             if (cls === c.tag) return spec.t;
             let v = made.get(cls);
+            if (v === undefined && !mayMake(ctx, cls)) throw noClassNamed("classFor", cls);
             if (v === undefined) made.set(cls, (v = withScriptScope(scope, () => lowerTemplate({ ...row, tag: cls }, ctx))));
             return v;
           };

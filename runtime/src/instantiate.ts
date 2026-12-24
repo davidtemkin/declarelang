@@ -6,5 +6,5 @@ import { handleOf } from "./engine/objects.js";
 
 /** `createViewIn(root, tag, parent, props)`: a view of `tag` made in `parent`. */
 export function createViewIn(_root: unknown, tag: string, parent: unknown, props?: Record<string, unknown>): unknown {
-  return createView(handleOf(parent), tag, props);
+  return createView(handleOf(parent), tag, props, true);
 }

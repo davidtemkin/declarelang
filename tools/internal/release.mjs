@@ -259,6 +259,14 @@ function scaffold(version) {
   const verPath = join(ROOT, "runtime", "src", "version.ts");
   writeFileSync(verPath, readFileSync(verPath, "utf8").replace(/DECLARE_VERSION = "[^"]*"/, `DECLARE_VERSION = "${version}"`));
   mkdirSync(join(ROOT, RELEASES), { recursive: true });
+  // (the lock file names the version twice: left behind, `npm install` changed it in a fresh clone)
+  const lockPath = join(ROOT, "package-lock.json");
+  if (existsSync(lockPath)) {
+    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+    lock.version = version;
+    lock.packages[""].version = version;
+    writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
+  }
   writeFileSync(join(ROOT, file), scaffoldText());
   console.log(`release: package.json → ${version}; wrote ${file}`);
   console.log("");

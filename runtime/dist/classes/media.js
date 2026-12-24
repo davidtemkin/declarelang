@@ -1,8 +1,8 @@
 // classes/media — Media and its two kinds: Video (a picture that plays, fitted like an Image) and
 // Audio (sound only; it takes no room in a layout).
 //
-// A Media's `source` is loaded when it is shown and whenever it changes; only the latest load
-// speaks. `playing` is both the program's wish and the element's report: written, it plays or
+// A Media's `source` is loaded as it is made and whenever it changes, shown or not; only the latest
+// load speaks. `playing` is both the program's wish and the element's report: written, it plays or
 // pauses; the element starting, pausing or ending writes it back (without asking again). The same
 // for `position` (a write seeks; time passing reports it). `loaded`, `duration`, `buffering`,
 // `ended` and `failed` are the element's facts. `play()` plays from the start. `onEnded`.
@@ -68,10 +68,8 @@ function release(s) {
 }
 /** An in-memory Audio's: the clip host is there to decode it. */
 const held = (h) => isAudio(h) && value(h, "inMemory") === true && clipHost() !== null;
-/** (Re)load `source` — when shown, and when it (or `inMemory`) changes. */
+/** (Re)load `source`: as the view is made, and when it (or `inMemory`) changes. */
 function load(h) {
-    if (!shown(h))
-        return;
     const s = stateOf(h);
     const seq = ++s.seq;
     silence(s);
@@ -102,7 +100,7 @@ function load(h) {
         return;
     }
     if (src === "") {
-        if (isVideo(h))
+        if (isVideo(h) && shown(h))
             RD.setImage?.(h, null);
         return;
     }
@@ -282,7 +280,6 @@ whenShown((h) => {
         if (el != null && value(h, "loaded") === true)
             RD.setImage?.(h, el);
     }
-    load(h);
 });
 export const Media = defineClass("Media", View, {
     attrs: {
@@ -300,6 +297,7 @@ export const Media = defineClass("Media", View, {
         failed: { def: false, kind: "boolean", readOnly: true },
     },
     methods: { play: play },
+    rules: [load],
 });
 export const Video = defineClass("Video", Media, {
     // (its views are a full surface of the renderer's, not a bare element)

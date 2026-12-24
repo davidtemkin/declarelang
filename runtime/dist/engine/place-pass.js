@@ -190,9 +190,12 @@ function vacate(h, now) {
             // (only to a child of its own: a child that went has handed its handle to some other view)
             if (!alive(c) || parentOf[c] !== h || GIVEN.get(h)?.get(c)?.has(slot) === true)
                 continue;
-            if ((slot === "width" || slot === "height") && releaseSlot(c, slot))
-                continue;
             const k = c + ":" + slot;
+            // (what computed it before the layout took it — a size's measure, a place its class works out — does again)
+            if (releaseSlot(c, slot)) {
+                BEFORE.delete(k);
+                continue;
+            }
             if (BEFORE.has(k)) {
                 write(c, slot, BEFORE.get(k));
                 BEFORE.delete(k);

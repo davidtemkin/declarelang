@@ -1,8 +1,9 @@
 // classes/image — Image: a picture from an address (`source`), fitted to its box (`fit`, aligned by
 // `alignX`/`alignY`), optionally tinted (`tint`: a color over the bitmap's alpha).
 //
-// LOADING. The picture is asked for when the view is shown and whenever `source` changes; only the
-// latest request lands. On arrival: `naturalWidth`/`naturalHeight`, the natural size where nothing
+// LOADING. The picture is asked for as the view is made and whenever `source` changes, shown or not (a
+// hidden Image is how a drawing holds one, and how a program has a picture ready); only the latest
+// request lands. On arrival: `naturalWidth`/`naturalHeight`, the natural size where nothing
 // else sizes the view, `loaded`, and the bitmap a drawing paints from (`bitmap`). A failure sets
 // `failed` (about the current source) and keeps whatever bitmap showed. A source that keeps turning
 // back to an address whose load just failed (`source = { failed ? other : url }`) is caught after a
@@ -27,13 +28,8 @@ onForget((h) => { IMAGE[h] = undefined; });
 const stateOf = (h) => (IMAGE[h] ??= { seq: 0, bitmap: null, lastFailed: "", failedAt: 0, wentTo: "", returns: 0, held: false, asked: "" });
 /** A turn back to the failed address counts this soon after the failure; this many turns hold it. */
 const RETURN_MS = 2000, RETURN_LIMIT = 3;
-/** (Re)load `source` — when shown, and when it changes; a hidden one only once a drawing has asked
- *  for its bitmap (`DRAWN`), since a hidden Image is how a drawing holds one. */
-const DRAWN = [];
-onForget((h) => { DRAWN[h] = undefined; });
+/** (Re)load `source`: as the view is made, and when it changes. */
 function load(h) {
-    if (!shown(h) && DRAWN[h] !== true)
-        return;
     const s = stateOf(h);
     // (the address it already asked for, arriving or arrived: one request — its source landing as it
     // is shown asks once)
@@ -50,7 +46,8 @@ function load(h) {
     const addr = String(value(h, "source") ?? "");
     if (addr === "") {
         s.asked = "";
-        RD.setImage?.(h, null);
+        if (shown(h))
+            RD.setImage?.(h, null);
         return;
     }
     if (typeof document === "undefined")
@@ -129,14 +126,13 @@ function turnsBack(h, s) {
     console.error(`[Declare] ${labelOf(h)}: its source keeps turning back to "${addr.slice(0, 80)}", whose load failed — a source that reads the Image's own \`failed\` (\`source = { failed ? other : url }\`) clears it by moving away, so it turns back again. It now holds "${s.wentTo.slice(0, 80)}". \`failed\` speaks about the current source: put the other picture under this one instead (\`Image [ source = other ]\`, then this Image with \`source = { url }\` and \`visible = { !this.failed }\`)`);
     return true;
 }
-// shown: what arrived before (a view shown later takes it), and the load
+// shown: what arrived before (a view shown later takes it)
 whenShown((h) => {
     if (!descends(tmplOf[h]?.cls ?? null, "Image"))
         return;
     const s = IMAGE[h];
     if (s?.bitmap != null)
         RD.setImage?.(h, s.bitmap);
-    load(h);
 });
 const align = (h) => { if (shown(h))
     RD.setImageAlign?.(h, String(value(h, "alignX")), String(value(h, "alignY"))); };
@@ -161,11 +157,7 @@ export const Image = defineClass("Image", View, {
     methods: {
         // what it is to assistive technology
         $leafRole: (() => "image"),
-        // a drawing wants its bitmap (draw-image.ts): a hidden Image loads for it
-        $wantBitmap: ((h) => { if (DRAWN[h] !== true) {
-            DRAWN[h] = true;
-            load(h);
-        } }),
     },
+    rules: [load],
 });
 //# sourceMappingURL=image.js.map

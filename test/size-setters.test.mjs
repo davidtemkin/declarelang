@@ -128,6 +128,27 @@ await test("a State on every row of a pass's list is applied in one pass over th
   assert.ok(ms < 400, `${Math.round(ms)} ms (a pass over the list for each row took 800 and more)`);
 });
 
+await test("a run whose axis turns lays its children as one built on that axis does", async () => {
+  // (a phone turned, a window narrowed: `axis = { app.narrow ? "y" : "x" }`; or the axis assigned)
+  const bad = [];
+  for (const lay of ["SimpleLayout", "Mine"]) for (const how of ["rule", "script"]) for (const more of ["", "align = center,", "align = stretch,", "reversed = true,"])
+    for (const kid of ["width = 20, height = 9", "width = 20, height = 9, scale = 2", "shrinks = true, minWidth = 5, minHeight = 5, View [ width = 14, height = 8 ]", "Placed"]) {
+      const src = (on, big) => `class Mine extends SimpleLayout [ ]
+class Placed extends View [ x = { app.big / 10 }, y = 4, width = 20, height = 9 ]
+App [ width = 600, height = 500, on: boolean = ${on}, big: number = ${big}, p: View [ layout: ${lay} [ axis = ${how === "rule" ? '{ app.on ? "x" : "y" }' : on ? "x" : "y"}, ${more} spacing = 5 ],
+  k: View [ width = { app.big }, height = 30 ], ${kid === "Placed" ? "c: Placed [ ]" : `c: View [ ${kid} ]`}, e: View [ width = 7, height = 7 ] ] ]`;
+      const live = await boot(src(true, 100));
+      for (const [on, big] of [[false, 100], [false, 40], [true, 40], [true, 90], [false, 90]]) {
+        if (how === "rule") live.on = on; else live.p.layout.axis = on ? "x" : "y";
+        live.big = big; settle();
+        const fresh = await boot(src(on, big)), got = boxes(live.p), want = boxes(fresh.p);
+        fresh.discard();
+        if (got.join() !== want.join()) { bad.push(`${lay}, axis by a ${how}, ${more} [${kid}], ${on ? "row" : "column"}\n      got  ${got.join(" | ")}\n      want ${want.join(" | ")}`); break; }
+      }
+      live.discard();
+    }
+  assert.equal(bad.length, 0, `${bad.length} differ:\n    ` + bad.slice(0, 4).join("\n    "));
+});
 if (process.env.DECLARE_KERNEL !== "js") await test("the JavaScript kernel lays them out alike", async () => {
   const { spawnSync } = await import("node:child_process");
   const r = spawnSync(process.execPath, [...process.execArgv, "test/size-setters.test.mjs"], { env: { ...process.env, DECLARE_KERNEL: "js", SEEDS: "15", FROM: "500" }, encoding: "utf8" });

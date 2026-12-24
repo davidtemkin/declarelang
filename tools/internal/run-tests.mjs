@@ -182,6 +182,8 @@ const SUITE = [
   "test/chrome-cleanup.test.mjs",   // a Chrome the tools start leaves no profile and no process behind
   "test/scratch.test.mjs",          // tools write only in declare-cache/, bounded, and leave nothing after a run
   "test/dev-build.test.mjs",        // a development page and a production build differ only as tools/internal/dev-build.mjs lists
+  "test/dev-build-names.test.mjs",  // a class or a program named only as the program runs: the same on a development page and in its build
+  "test/hidden-media.test.mjs",     // a picture, clip or sound loads shown or not; each game comes to its opening screen
   "test/build-embed.test.mjs",      // a host page is given the same by a program's build as by its development page; a render=gpu build comes up
   "test/boot-bundle.test.mjs",      // the boot bundle carries no compiler; no web host imports the runtime barrel
   "test/gpu-engine.test.mjs",       // the committed render=gpu engine is the one gpu/engine builds

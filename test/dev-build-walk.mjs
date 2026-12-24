@@ -44,6 +44,14 @@ const SAME = () => {
   window.setTimeout = later(false); window.setInterval = later(true); window.clearTimeout = window.clearInterval = (i) => { timers.delete(i); };
   window.requestIdleCallback = (f) => later(false)(() => f({ didTimeout: false, timeRemaining: () => 50 }), 1); window.cancelIdleCallback = window.clearTimeout;
   window.fetch = async (...a) => { away++; try { const r = await realFetch(...a), b = await r.arrayBuffer(); const out = new Response([101, 204, 205, 304].includes(r.status) ? null : b, { status: r.status, statusText: r.statusText, headers: r.headers }); Object.defineProperty(out, "url", { value: r.url }); return out; } finally { realFrame(() => away--); } };
+  // (a picture asked for before it is put on the page is on its way too)
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v) {
+    src.set.call(this, v);
+    if (this.complete || this.loading === "lazy") return;
+    away++; let on = true; const here = () => { if (on) { on = false; realFrame(() => away--); } };
+    this.addEventListener("load", here, { once: true }); this.addEventListener("error", here, { once: true });
+  } });
   const waiting = () => away > 0 || document.fonts.status === "loading" || [...document.images].some((i) => !i.complete);
   const run = (f, ...a) => { try { f(...a); } catch (e) { reportError(e); } };
   const moment = (dt) => { T += dt; for (const [i, t] of [...timers].filter(([, t]) => t.at <= T).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])) { if (!timers.has(i)) continue; if (t.every > 0) t.at = T + t.every; else timers.delete(i); run(t.f); } const now = frames; frames = new Map(); for (const f of now.values()) run(f, T); };

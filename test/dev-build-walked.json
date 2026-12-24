@@ -3,8 +3,8 @@
   "same": 45
  },
  "files": {
-  "tools/internal/dev-build.mjs": "eb01ba067e64e852",
-  "tools/declarec.mjs": "0fe64ddc3b8c3755",
+  "tools/internal/dev-build.mjs": "eccd91aa7b3af8a0",
+  "tools/declarec.mjs": "2f216fbf4aa487a2",
   "tools/internal/error-codes.mjs": "94bbba36608d97dc",
   "compiler/src/capabilities.ts": "47dd91d12d1e15bf",
   "runtime/src/stand-in.ts": "2f0c266d9b662f85",

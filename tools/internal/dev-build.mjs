@@ -48,12 +48,12 @@ export const PRODUCTION_ONLY = {
 /** THE STEPS a build takes that a development page does not: what each changes, and where it is done. */
 export const STEPS = {
   capabilities: ["compiler/src/capabilities.ts", "a module the program does not reach is a stand-in made from its exports; each is listed there with what brings it aboard"],
-  classes: ["tools/declarec.mjs", "only the built-in classes the program uses are aboard (engine/classes.ts)"],
+  classes: ["tools/declarec.mjs", "only the built-in classes the program uses are aboard (engine/classes.ts); one it names only as it runs is refused on every page alike (engine/lower.ts mayMake)"],
   bodies: ["runtime/src/expr.ts", "bodies and scripts are functions in the bundle, each named in the program by a token, not text compiled as the page runs; what a body reads and uses is told by the program, never by its text"],
   compact: ["runtime/src/hydrate.ts", "the program is JSON without its empty fields, put back as it is read; without source positions, unless the Inspector is aboard"],
   "error-codes": ["tools/internal/error-codes.mjs", "an error's sentence is its code and its values; `declare-help` gives the sentence back"],
   minify: ["tools/declarec.mjs", "names inside the bundle are shortened, class names too: nothing asks for one but a report (declare-name.ts)"],
-  "ready-made": ["tools/declarec.mjs", "the islands' programs, shipped files and the Inspector are files beside the page, where a development page asks a host for them; an island's program compiles in the page only when the package ships the compiler"],
+  "ready-made": ["tools/declarec.mjs", "the islands' programs, shipped files and the Inspector are files beside the page, where a development page asks a host for them; an island's program compiles in the page only when the package ships the compiler, and one the program does not declare is refused on every page alike (engine/boot.ts islandPermitted)"],
   "page-title": ["tools/declarec.mjs", "until the program says its name the page is called `todo`, not `todo · Declare`"],
   early: ["tools/declarec.mjs", "the page asks for its first fonts itself, and the bundle's first line has the browser compile it as it arrives"],
   hosting: ["browser/boot-uniform.js", "what finds and compiles a program, keeps it in a cache, and answers ?viewer and ?sizes (the Viewer's Sizes tab has nothing to show in a build) is the development page's alone: a build has its program in hand"],

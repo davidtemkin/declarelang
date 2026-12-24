@@ -9,7 +9,7 @@
 import { programCarriesFacts } from "./lower.js";
 import { provideTemplateFor, provideInlineSupport } from "../classes/view.js";
 import { kernel, kernelReady, kernelReadySync, settleContaining, setPushHook, afterSettle } from "../reactive.js";
-import { DeclareError, diag } from "../errors.js";
+import { DeclareError } from "../errors.js";
 import type { Element, Program } from "../parser.js";
 import type { Template } from "./template.js";
 import type { TagClasses } from "../inline-tags.js";
@@ -19,7 +19,7 @@ import { evalScript, withScriptScope } from "../expr.js";
 import { bundleRecord, setStyleBundles } from "../style-bundles.js";
 import { makeRouter, routeProgram } from "../route.js";
 import { resolveShapes, shapeNames } from "../shape-resolve.js";
-import { describeProgram, lowerTemplate, type LowerCtx } from "./lower.js";
+import { describeProgram, lowerTemplate, mayMake, noClassNamed, type LowerCtx } from "./lower.js";
 import { build } from "./build.js";
 import { landed, write, value } from "./values.js";
 import { kernelViewLayout } from "../classes/view.js";
@@ -55,20 +55,28 @@ function wireKernel(): void {
  *  handed in directly) is routed first. */
 /** Each running program's lowering context and script scope, by its root — kept for what is
  *  built at run time. (One page runs several programs: its own, and each island's tenant.) */
-interface ProgramCtx { ctx: LowerCtx; scope: Record<string, unknown>; byTag: Map<string, Template> }
+interface ProgramCtx { ctx: LowerCtx; scope: Record<string, unknown>; byTag: Map<string, Template>; islands: ReadonlySet<string> | null }
 const PROGRAMS = new Map<Handle, ProgramCtx>();
 onForget((h) => { PROGRAMS.delete(h); });
 /** The roots of the programs running now (tooling: RuntimeMetrics walks them). */
 export function programRoots(): Handle[] { return [...PROGRAMS.keys()]; }
+/** May the program `root` runs mount the program `name` in an island (Program.permittedIslands)? One it names
+ *  as a literal, or in `ship [ islands ]`; any, where it ships the compiler. A live-edit channel (`__raw__`)
+ *  is the host's, not the program's. */
+export function islandPermitted(root: Handle, name: string): boolean {
+  const may = PROGRAMS.get(root)?.islands ?? null;
+  return may === null || name.startsWith("__") || may.has(name);
+}
 /** The template of a `tag` made at run time in `root`'s program (View.createView): one per class,
  *  lowered on first use as an element with nothing written at its site. */
-export function templateFor(tag: string, root: Handle): Template {
+export function templateFor(tag: string, root: Handle, named = false): Template {
   const p = PROGRAMS.get(root);
   if (p === undefined) throw new DeclareError(`createView("${tag}"): no program is running here`);
+  if (named && !mayMake(p.ctx, tag)) throw noClassNamed("createView", tag);
   let t = p.byTag.get(tag);
   if (t !== undefined) return t;
   // (a name no class answers to: said with the fix, as main's createView says it)
-  if (!p.ctx.classes.has(tag) && builtIn(tag) === undefined) throw new DeclareError(diag`createView: no class named '${tag}' — declare the class, include its library, or keep it with 'use [ ${tag} ]'`);
+  if (!p.ctx.classes.has(tag) && builtIn(tag) === undefined) throw noClassNamed("createView", tag);
   t = withScriptScope(p.scope, () => lowerTemplate(bareElement(tag), p.ctx));
   p.byTag.set(tag, t);
   return t;
@@ -134,6 +142,7 @@ function lowerCtxOf(program: Program, themes: Map<string, unknown>): LowerCtx {
   return {
     classes: describeProgram(program),
     shapes: shapeNames(program),
+    ...(program.permitted === undefined ? {} : { permitted: new Set(program.permitted) }),
     unchecked: program.trusted !== true,
     // (a provided literal still as written — `fontFamily = "Inter"` on an App — is coerced by its
     // name's face slot: a routed program's router made on first need, as main's ctx.router)
@@ -187,7 +196,7 @@ export function bootProgramNow(program: Program, host?: { width: number; height:
   else if (program.scripts.length > 0) Object.assign(scope, evalScript(program.scripts.map((s) => s.src).join("\n;\n")));
   const ctx = lowerCtxOf(program, themes);
   const rootT: Template = withScriptScope(scope, () => lowerTemplate(program.root, ctx, true));
-  const entry: ProgramCtx = { ctx, scope, byTag: new Map() };
+  const entry: ProgramCtx = { ctx, scope, byTag: new Map(), islands: program.permittedIslands == null ? null : new Set(program.permittedIslands) };
   // a program's root is an App; a percent on it has no parent to resolve against
   if (!descends(rootT.cls, "App")) throw new DeclareError("a program's root must be 'App [ … ]'", program.root.pos);
   for (const r of rootT.rules) if (r.kind === "percent") {

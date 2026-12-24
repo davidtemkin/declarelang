@@ -493,7 +493,7 @@ export const View = defineClass("View", Node, {
     rowOfItem: ((h: Handle, item: unknown) => rowOfItem(h, item)) as never,
     rowOfView: ((h: Handle, v: unknown) => { const x = v == null ? -1 : handleOf(v); return x < 0 ? -1 : rowOfView(h, x); }) as never,
     // a view made in it now, of a class by name, its props written as script would
-    createView: ((h: Handle, tag: string, props?: Record<string, unknown>) => createView(h, tag, props)) as never,
+    createView: ((h: Handle, tag: string, props?: Record<string, unknown>) => createView(h, tag, props, true)) as never,
     // to the top of its parent's children (painted last), or just beneath `below`
     raise: ((h: Handle, below?: unknown) => raiseChild(h, below == null ? -1 : handleOf(below))) as never,
     // the base of every view's onKeyDown: the focus service's default (arrows in a focusScope = stop…)
@@ -581,7 +581,7 @@ onForget((h) => { AFTER_SCROLL.delete(h); HELD_SCROLL.delete(h); });
 
 /** The template a class name builds in a running program (engine/boot.ts provides it: View is
  *  loaded before the boot that runs programs, and imports none of it). */
-let templateFor: ((tag: string, root: Handle) => Template) | null = null;
+let templateFor: ((tag: string, root: Handle, named: boolean) => Template) | null = null;
 export function provideTemplateFor(f: typeof templateFor): void { templateFor = f; }
 
 /** `tag` made in `h` now, with `props` written: shown at once if `h` is. */
@@ -604,9 +604,11 @@ export function createInline(h: Handle, cls: string, attrs: readonly import("../
   return k;
 }
 
-export function createView(h: Handle, tag: string, props?: Record<string, unknown>): unknown {
+/** `named`: the program's own call, which may name only what it is found to use (engine/lower.ts mayMake);
+ *  the runtime's (a rich text's lines) names what its class brought with it. */
+export function createView(h: Handle, tag: string, props?: Record<string, unknown>, named = false): unknown {
   if (formulaRefuses("createView")) return null;
-  const k = build(templateFor!(tag, rootOf(h)), h, rootOf(h));
+  const k = build(templateFor!(tag, rootOf(h), named), h, rootOf(h));
   addChild(h, k);
   const o = objectOf(k) as unknown as Record<string, unknown>;
   // (a name the class does not have would be set on the object and read by nothing: refused, naming it)
