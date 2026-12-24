@@ -116,6 +116,9 @@ export declare function landNull(): void;
 export declare function disposeEngineRule(id: number): void;
 /** Is a settle on its way — something written outside one (a handler's write) not yet settled? */
 export declare function settlePending(): boolean;
+/** At the settle's close, running what it ran for — its steps, the change handlers — with something
+ *  they wrote waiting for the next round? */
+export declare function roundPending(): boolean;
 export declare const writesSoFar: () => number;
 export declare function bumpWrites(): void;
 export declare function loadJsKernel(): Promise<void>;

@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "ff6e3ac86c2c",
+  "buildId": "cf828bcffbc7",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -6112,75 +6112,75 @@
    },
    "E31FF2C": {
     "message": "constraint cycle: … re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:432"
+    "at": "reactive.ts:436"
    },
    "E22F953": {
     "message": "constraint cycle: these values kept changing each other and never settled — …. (…, which reads them, reached the limit of … runs in one settle.)",
-    "at": "reactive.ts:445"
+    "at": "reactive.ts:449"
    },
    "E05055F": {
     "message": "constraint cycle: ……)` : \"\"} re-evaluated … times in one settle — it (transitively) depends on its own output…` : \"\"}",
-    "at": "reactive.ts:446"
+    "at": "reactive.ts:450"
    },
    "E3C0F6D": {
     "message": "afterSettle: steps kept one settle going for … rounds — a step (transitively) registers itself again",
-    "at": "reactive.ts:453"
+    "at": "reactive.ts:457"
    },
    "EE00CFC": {
     "message": "onChange: change handlers kept one settle going for … rounds — …: what a handler assigns keeps changing what it tracks. The settle stopped; what was assigned so far stands",
-    "at": "reactive.ts:454"
+    "at": "reactive.ts:458"
    },
    "E7B03FB": {
     "message": "kernel: settle failed (…) at …`}",
-    "at": "reactive.ts:456"
+    "at": "reactive.ts:460"
    },
    "E641483": {
     "message": "the kernel rides alongside the bundle as …, and this page has no origin to fetch it from (…) — build with inlineKernel to compile the kernel into the bundle instead",
-    "at": "reactive.ts:539"
+    "at": "reactive.ts:548"
    },
    "E1D2613": {
     "message": "the kernel did not load: … answered … (it rides alongside the bundle — a deploy that copies only the .js files will miss it)",
-    "at": "reactive.ts:547"
+    "at": "reactive.ts:556"
    },
    "E747ADA": {
     "message": "the kernel at … arrived as … bytes, not the … it was built as — something between the file and here rewrote it (a host or proxy that \"fixes\" text assets: a trailing newline, a BOM, a re-encoding). Serve it verbatim, or build with inlineKernel.",
-    "at": "reactive.ts:561"
+    "at": "reactive.ts:570"
    },
    "E1A16AC": {
     "message": "the kernel at … is not a WebAssembly module (… bytes, starting …) — a proxy or host that rewrites text assets will have altered it",
-    "at": "reactive.ts:572"
+    "at": "reactive.ts:581"
    },
    "E05D8C1": {
     "message": "the kernel is not loaded yet — await kernelReady() before instantiating a program (this build fetches the kernel alongside the bundle)",
-    "at": "reactive.ts:586"
+    "at": "reactive.ts:595"
    },
    "E9CAC26": {
     "message": "this is the Mac host's runtime, and the host installed no kernel — the app's build is incomplete (mac-host/build.sh links the kernel; Bridge.swift installs it)",
-    "at": "reactive.ts:672"
+    "at": "reactive.ts:681"
    },
    "EFCF742": {
     "message": "the JavaScript kernel was asked for but is not loaded yet — await kernelReady() (a page: set globalThis.__declareKernelJS before boot and reload)",
-    "at": "reactive.ts:744"
+    "at": "reactive.ts:753"
    },
    "EC32436": {
     "message": "the kernel is not loaded — await kernelReady() before instantiating a program (…)",
-    "at": "reactive.ts:836"
+    "at": "reactive.ts:845"
    },
    "E57F1C9": {
     "message": "kernel: out of cells — the program exceeds the runtime's cell capacity",
-    "at": "reactive.ts:926"
+    "at": "reactive.ts:935"
    },
    "E9E8D8A": {
     "message": "…: a disposed constraint cannot run",
-    "at": "reactive.ts:1246"
+    "at": "reactive.ts:1255"
    },
    "E6BFAE9": {
     "message": "…: wire() after the constraint already ran",
-    "at": "reactive.ts:1272"
+    "at": "reactive.ts:1281"
    },
    "E9CD748": {
     "message": "kernel: settle failed (…)",
-    "at": "reactive.ts:1553"
+    "at": "reactive.ts:1562"
    },
    "EF1EE98": {
     "message": "schema '…' is declared twice",

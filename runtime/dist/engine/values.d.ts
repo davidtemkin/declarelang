@@ -40,6 +40,11 @@ export declare function providePull(f: PullHook): void;
 export declare const BUILDING: {
     depth: number;
 };
+/** Has a handler written what is not settled yet: outside a settle, one is on its way; in a handler
+ *  that runs as one closes (onReady, onChange, a program's afterSettle), its writes wait for the next
+ *  round — for it, and for a formula worked out for its read. (The runtime's own steps at the close
+ *  read what is stored.) */
+export declare const writesWait: () => boolean;
 /** A read now, in a handler whose writes are not settled yet? */
 export declare const readAfterWrites: () => boolean;
 /** A program's formula running (rules.ts runRuleNow): what it computes is its value, and a write

@@ -14,6 +14,7 @@
 import { formulaRefuses } from "../engine/values.js";
 import { defineClass } from "../engine/describe.js";
 import { afterSettle as atSettleClose, noteOrigin } from "../reactive.js";
+import { inMethod } from "../engine/data.js";
 import { DeclareError } from "../errors.js";
 import { alive, onForget } from "../engine/store.js";
 import { providedAt, FACE } from "../engine/provide.js";
@@ -75,7 +76,7 @@ function afterSettle(h, fn) {
     } };
     pendingOf(h).add(cancel);
     atSettleClose(() => { if (done)
-        return; done = true; PENDING[h]?.delete(cancel); fn(); });
+        return; done = true; PENDING[h]?.delete(cancel); inMethod(fn); }); // (the program's code, as a handler is)
 }
 /** `provided(name)` / `provided(name, default)`: the nearest value of `name` above `h` (or its own
  *  provision). Without a default, a name nothing provides is an error, as main's is. */

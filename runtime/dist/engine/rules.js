@@ -23,10 +23,10 @@ import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds, ruleDisplaced } from "./holds.js";
-import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, settlePending, isSettling, isTracking, untracked } from "../reactive.js";
+import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
 import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter } from "./store.js";
-import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites } from "./values.js";
+import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites, writesWait } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
 import { programSet } from "./setter.js";
@@ -929,7 +929,7 @@ function pullHeld(h) {
 }
 /** A request about to be sent (data.ts fetch): its address and body as the handler's writes make them. */
 export function pullHeldNow(h) {
-    if (settlePending() && !isSettling() && !isTracking())
+    if (writesWait() && !isTracking())
         pullHeld(h);
 }
 function pull(h, attr, computed) {
@@ -1011,6 +1011,9 @@ function checkNoted() {
     NOTED_KEYS.clear();
     for (const { h, attr, v } of noted) {
         if (tmplOf[h] === undefined)
+            continue;
+        // (read, then assigned by the program itself: not the platform's to have moved)
+        if (programSet(h, attr))
             continue;
         const now = value(h, attr, false);
         if (now === v || (typeof now === "number" && typeof v === "number" && Math.abs(now - v) < 0.5))
