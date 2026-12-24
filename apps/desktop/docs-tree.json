@@ -1,0 +1,1974 @@
+{
+ "tree": [
+  {
+   "name": "Language",
+   "subtitle": "",
+   "kind": "category",
+   "children": [
+    {
+     "name": "The language",
+     "subtitle": "declare.md — the whole language",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/declare.md",
+     "preview": "Declare is a language for building application interfaces. This file is the language: every form the grammar accepts and every rule the compiler enforces. The compiler completes it — every error carries a code, a position, and the rewrite t…"
+    },
+    {
+     "name": "Tenets",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "1 SATOR",
+       "subtitle": "",
+       "kind": "tenet",
+       "label": "Tenet",
+       "doc": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 201 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+       "preview": "Delivery, hosting, and the honest posture — the promises about running and shipping a Declare program. SATOR-1 — Programs are data A compiled program is data the toolchain can read, so one compiler powers the documentation system, static ex…"
+      },
+      {
+       "name": "2 AREPO",
+       "subtitle": "",
+       "kind": "tenet",
+       "label": "Tenet",
+       "doc": "# The wager\n\nWhy the language is shaped the way it is: built for the era when much code is\nwritten by machines, and bet on verifiability over familiarity.\n\n### AREPO-1 — Built for machine-written code\nWhen machines write the code, familiarity matters less and *verifiability* matters\nmore. Declare is designed around that shift, not retrofitted to it.\n*Held in:* homepage hero (\"a UI language for you and your AI\"); FAQ (\"Declare is built for the era when much code is written by machines\").\n\n### AREPO-2 — The whole language fits in a model's context\nThe declarative surface is small, closed, and regular — its *entire* definition is\none file (`docs/declare.md`, on the order of 21,000 tokens). No model has\ntrained on Declare, and none needs to: a model can hold the complete spec while it\nwrites.\n*Held in:* declare.md preamble (\"the language, in one file … no LLM has been trained on it\"); FAQ; the \"why\" essay.\n\n### AREPO-3 — Comprehension leverage, not corpus leverage\nDeclare competes on the kind of leverage a new language *can* have: a language\nsmall enough to hand a model whole, regular enough to be analyzed rather than\npattern-matched, backed by a compiler that turns each mistake into a precise\ncorrection. With less code passing under human eyes, the language and its compiler\nare the one reviewer always present.\n*Held in:* the \"why\" essay (\"Two kinds of leverage\").\n\n### AREPO-4 — Type-checking is mandatory, and trustworthy\nEvery `{ }` body is type-checked on every compile, with no opt-out, and the\nchecker is held to **zero false positives** across the repository's own corpus —\nevery app, component, and doc example it ships. So an error always means something\nis genuinely wrong.\n*Held in:* FAQ (\"Mandatory type-checking … zero false positives\").\n\n### AREPO-5 — Diagnostics name the fix\nA compiler message is written to steer the *next* attempt — it states the rule and\nnames the rewrite that fixes it, including \"did you mean\" guidance for instincts\ncarried from other frameworks. The primary reader of a diagnostic, now, is a model\ndeciding what to do next.\n*Held in:* FAQ (\"Diagnostics that name the fix\"); the \"why\" essay.\n\n### AREPO-6 — No magic\nDeclare consistently chooses predictability over cleverness: dependencies are\nextracted statically, events don't bubble, there is one way to say most things.\nWhere it looks familiar it behaves as you'd assume; where it is genuinely new it\n*looks* new — a cue to consult the spec rather than autocomplete from memory.\n*Held in:* FAQ (\"No magic\"); the \"why\" essay.\n\n### AREPO-7 — Tested against models, not assumed\nThe claim that Declare suits LLMs is tested: an evaluation harness gives\nmodel tiers application-building tasks cold, one-shot and iterated, and failures\nfeed back into the language, the diagnostics, and the docs. The documentation\ndoubles as training material — every code fence in the teaching docs is\ncompiled by the test suite, so nothing a model reads is stale or wrong.\n*Held in:* FAQ (\"What has been done during Declare's development to optimize for LLM usage\").\n\n### AREPO-8 — The human owns intent; the toolchain keeps the text honest\nThe workflow the language is designed around: a person directs and reviews; a\nmodel writes the text; the compiler stays in the loop. The flagship calendar\nreports its own number — zero lines written by hand.\n*Held in:* FAQ (\"The calendar says '0 lines written by hand'\").",
+       "preview": "Why the language is shaped the way it is: built for the era when much code is written by machines, and bet on verifiability over familiarity. AREPO-1 — Built for machine-written code When machines write the code, familiarity matters less an…"
+      },
+      {
+       "name": "3 TENET",
+       "subtitle": "",
+       "kind": "tenet",
+       "label": "Tenet",
+       "doc": "# The standing model\n\nReactivity and continuity — the central idea the whole language is arranged\naround.\n\n### TENET-1 — A binding is a standing relationship the runtime keeps true\nRead a reactive value inside a binding and you are subscribed; assign to one and\neverything bound to it updates. That is the defining idea, and it holds with no\nre-render, no diffing, no dependency array, and no hook — the relationship is\nkept true for you, not re-run by you.\n*Held in:* declare.md §1.\n\n### TENET-2 — Reactivity is derived by the compiler, not guessed at runtime\nThe compiler works out what every binding depends on, statically. Behavior is\ntherefore predictable and analyzable by tools rather than discovered as the\nprogram runs — the model reasons about exactly what the compiler verifies.\n*Held in:* FAQ (\"reactivity is *derived by the compiler*, not guessed at runtime\"); the \"why\" essay.\n\n### TENET-3 — Continuity is the grain, not the garnish\nLayout, states, springs, and data all derive from the same constraints, so a view\ndoesn't switch so much as *become* the next one — and the continuous version of\nan interface is often *less* code than the discrete one. The prized, usually\nbespoke layer of UX moves into the declarative, analyzable layer.\n*Held in:* README (\"continuity is the grain, not the garnish\"); the \"why\" essay (\"Declare makes continuity the grain, not the garnish\").\n\n### TENET-4 — Motion, layout, and modes are all just values\nMotion is physics on an attribute — a `Spring` toward where a thing belongs, with\ninterruption just the target changing. Layout is a reactive slot you can swap,\nderive, or animate. A mode is a reversible bundle of overrides that cannot leak,\nso modes compose and interrupt cleanly.\n*Held in:* declare.md §1, §5, §8.\n\n### TENET-5 — State derives from data and location, not from control flow\nScreens follow data state (`shown = { data.loaded }`), not navigation code. There\nis no router object: `location` is an attribute wired to the URL fragment, and\nstate *derives* from it the same way everything else derives — a deep link is\njust an initial value.\n*Held in:* declare.md §7; FAQ (\"There's no router object — location is an attribute, like everything else\").",
+       "preview": "Reactivity and continuity — the central idea the whole language is arranged around. TENET-1 — A binding is a standing relationship the runtime keeps true Read a reactive value inside a binding and you are subscribed; assign to one and every…"
+      },
+      {
+       "name": "4 OPERA",
+       "subtitle": "",
+       "kind": "tenet",
+       "label": "Tenet",
+       "doc": "# How you write it\n\nThe shape of the language and how programs compose — the promises about the\nauthoring surface.\n\n### OPERA-1 — Two delimiters carry the whole model\n`[ … ]` is the view tree — a component's attributes, children, and declarations,\nits bracket nesting *being* the tree. `{ … }` is TypeScript — a value, a handler\nbody, a script. Those two are the entire mental model.\n*Held in:* declare.md §2; getstarted (\"Two delimiters carry the whole model\").\n\n### OPERA-2 — All real logic is ordinary TypeScript\nEverything inside `{ }` is ordinary TypeScript — no new expression language to\nlearn — type-checked with full knowledge of every component's attributes. What\nyou (or a model) already know about TypeScript carries over — at full expression\nstrength; type annotations and declarations live on attributes, not in bodies.\n*Held in:* README (\"with all real logic in ordinary TypeScript\"); FAQ (\"There is no new expression language to learn\").\n\n### OPERA-3 — No CSS, by design\nStyling is part of the language: paint attributes on views, and provided values in\nplace of the cascade. A value a node provides — a theme record, the text face — is\nread below it with `provided(…)`, explicitly, so one theme reskins a whole subtree\nfrom one place and a subtree can extend the theme above it. No cascade, no\nspecificity, no selectors. CSS *knowledge* transfers — colors, font stacks, shadows\nread the same — but there is no stylesheet, which is also what makes a non-DOM\nrenderer possible.\n*Held in:* FAQ (\"Can I use CSS to style a Declare app? No — and that's a feature\").\n\n### OPERA-4 — Values derive down, information travels up, internals stay private\nA component is a class; its attributes are its public interface, and values\n*derive down* through constraints. Information travels back *up* through events a\ncomponent declares and fires — delivered to the handler that declared interest,\nnever bubbled through the tree. Inside, code reaches other parts only through\nexplicit scopes (`this`, `parent`, `classroot`, `app`), so a component's\ninternals stay its own.\n*Held in:* FAQ (\"How do encapsulation and composition work\"); declare.md.\n\n### OPERA-5 — The library is written in Declare, with no privileged API\nThe entire standard library is written in Declare itself, in readable source you\ncan open and live-edit. There is no privileged component API underneath: library\ncomponents are the same kind of thing your components are, used identically —\nincluding replication over data.\n*Held in:* FAQ (\"How are Declare's UI components created?\").\n\n### OPERA-6 — Data binds declaratively\nData enters the way everything else does: a `Dataset` or fetched `DataSource`, a\n`datapath` cursor whose descendants read relative to it, replication per element\nof a bound array, and two-way binding for editable fields. Large collections can declare a\nwindowed materialization (`virtualize`, opt-in) rather than building everything.\n*Held in:* FAQ (\"How do I get data into an app?\").",
+       "preview": "The shape of the language and how programs compose — the promises about the authoring surface. OPERA-1 — Two delimiters carry the whole model … is the view tree — a component's attributes, children, and declarations, its bracket nesting bei…"
+      },
+      {
+       "name": "5 ROTAS",
+       "subtitle": "",
+       "kind": "tenet",
+       "label": "Tenet",
+       "doc": "# What Declare is\n\nThe nature of the thing — the promises about what kind of language it is.\n\n### ROTAS-1 — A language, not a framework\nDeclare is a domain-specific language for user interfaces — the way SQL is a DSL\nfor queries — not a library inside JavaScript. There is no framework runtime to\norchestrate, no lifecycle to manage.\n*Held in:* homepage hero; FAQ (\"It's a language, not a framework inside JavaScript\").\n\n### ROTAS-2 — The UI is a standing structure, not a re-run function\nAn interface is a standing tree that values flow through when things change —\nnever a function the platform re-runs and diffs. There is no re-render, no\nvirtual-DOM pass, no reconciliation.\n*Held in:* declare.md §1 (\"A binding is a relationship, not a callback … standing expressions the runtime keeps true\"); FAQ (\"the UI is a *standing structure* … nothing re-renders because nothing was ever a render\").\n\n### ROTAS-3 — One program, any renderer\nOne source tree renders to managed DOM or directly to pixels on a canvas — and\nruns headlessly, no screen at all — with the same layout and input handling. The\nlanguage owns its semantics; no DOM assumptions leak into a program. The DOM and\ncanvas renderers are held equal, verified pixel-for-pixel. Two more are experimental: a\nGPU renderer, drawing with WebGPU from a worker, and the native Mac host. Both answer the\nconformance suite, and the Mac host is held to per-program pictures; neither is yet held to\nevery check the first two pass, and neither yet carries what a screen reader reads. (The\nMac host is not yet a way to deliver an offline desktop application, which needs\nintegration the host does not have.)\n*Held in:* FAQ (\"renderer-independence\"); the guide's Renderers chapter.\n\n### ROTAS-4 — One tree, one language\nStructure, style, and behavior are one tree in one language — not the HTML/CSS/JS\ntrinity. There is no separate stylesheet, template, and script to keep in sync.\n*Held in:* FAQ (\"There is also no HTML/CSS/JS trinity — structure, style, and behavior are one tree in one language\").\n\n### ROTAS-5 — Compiled, everywhere\nDeclare is a compiled language, and the compiler runs anywhere the program does —\nin Node and in the browser, the same compiler with byte-identical output.\n*Held in:* FAQ (\"The compiler itself runs anywhere — in Node, or in the browser\"); declare.md §1.\n\n### ROTAS-6 — A successor that kept the convictions\nDeclare is a from-the-ground-up successor to OpenLaszlo (2002): it keeps the\ndeclarative tree, constraint-based reactivity, and a real compiler, and rebuilds\neverything else — keyword-free syntax, TypeScript for logic, DOM and canvas\nrenderers, in-browser compilation — for the modern, LLM era.\n*Held in:* FAQ (\"Where does Declare come from?\").",
+       "preview": "The nature of the thing — the promises about what kind of language it is. ROTAS-1 — A language, not a framework Declare is a domain-specific language for user interfaces — the way SQL is a DSL for queries — not a library inside JavaScript.…"
+      }
+     ]
+    },
+    {
+     "name": "FAQ",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "apps/homepage/declare-faq.md",
+     "preview": "The basics What is Declare? Declare is a programming language for user interfaces — a domain-specific language, the way SQL is a domain-specific language for querying data. You describe an interface as a tree of views with attributes; any a…"
+    },
+    {
+     "name": "Getting started",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "apps/homepage/getstarted.md",
+     "preview": "Open Claude Code — or another coding agent — in an empty folder, and tell it what you want, for example: Write me a kanban board using Declare, here: https://github.com/davidtemkin/declarelang Write me a personal budgeting app using Declare…"
+    }
+   ]
+  },
+  {
+   "name": "Guide",
+   "subtitle": "",
+   "kind": "category",
+   "children": [
+    {
+     "name": "Start here",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "1. Core concepts",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/01-what-declare-is.md",
+       "preview": "Declare is a language for user interfaces, the way SQL is a language for queries. It is not a general-purpose language that UI code happens to be written in; it is a notation for the interface itself. You describe a tree of views and the ot…",
+       "loc": "guide/01-what-declare-is"
+      },
+      {
+       "name": "2. Notation",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/02-notation.md",
+       "preview": "A Declare program is made of two kinds of text, and you can always tell which one you are reading: holds structure. { } holds TypeScript. Square brackets hold a node's members: its attributes, its children, its methods. Nesting the brackets…",
+       "loc": "guide/02-notation"
+      },
+      {
+       "name": "3. Constraints",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/03-constraints.md",
+       "preview": "A constraint is an attribute value written in braces: width = { parent.width - 40 }. It is re-evaluated when, and only when, something it reads changes, and it stays true from then on. This chapter is how that works: what a constraint depen…",
+       "loc": "guide/03-constraints"
+      },
+      {
+       "name": "4. Structure",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/04-structure.md",
+       "preview": "The chapters before this one taught the pieces: values, members, constraints. This one is about where they go. The same shape holds from a twenty-line example to a whole app, and it comes from three questions: what data the program holds, w…",
+       "loc": "guide/04-structure"
+      },
+      {
+       "name": "5. Running and checking",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/05-run-and-check.md",
+       "preview": "The examples in this guide run in the page. This chapter is how to run your own programs, read what the compiler tells you, and check that a program does what you meant. It comes this early because everything after it is easier with the loo…",
+       "loc": "guide/05-run-and-check"
+      }
+     ]
+    },
+    {
+     "name": "Building",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "6. Size, position, layout",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/06-layout.md",
+       "preview": "Layout in Declare is a small model that goes a long way. Where CSS gives you several layout systems, each with its own vocabulary and its own negotiations, Declare gives you a handful of ideas — a view that is as large as its content unless…",
+       "loc": "guide/06-layout"
+      },
+      {
+       "name": "7. Scrolling",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/07-scrolling.md",
+       "preview": "Scrolling looks like several features — a page that scrolls, panes that scroll inside it, chrome that stays put — but it is one model, and it starts from who does it: Scrolling is the platform's. It moves a scroller on its own time — the us…",
+       "loc": "guide/07-scrolling"
+      },
+      {
+       "name": "8. Controls",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/08-controls.md",
+       "preview": "The standard library ships the controls an interface needs — buttons, checkboxes, sliders, text fields, menus — themed, keyboard-ready, and available by name with no import. Use them. The catalog is short; what is worth learning is the two…",
+       "loc": "guide/08-controls"
+      },
+      {
+       "name": "9. Pointer and keyboard",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/09-pointer-and-keyboard.md",
+       "preview": "A program hears the user through handlers — methods whose names begin with on. There is no addEventListener, no listener cleanup, and no bubbling: an event fires on the one node it happened to, and when something else needs to know, the han…",
+       "loc": "guide/09-pointer-and-keyboard"
+      },
+      {
+       "name": "10. Touch and gestures",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/10-touch.md",
+       "preview": "With a mouse, the pointer is almost entirely yours. A touch screen is different: the browser arrives owning most of what a finger can do — pan, pinch, double tap — and an app that wants any of it takes it deliberately. This chapter covers w…",
+       "loc": "guide/10-touch"
+      },
+      {
+       "name": "11. Paint and themes",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/11-paint-and-themes.md",
+       "preview": "Everything about how a program looks is an attribute — the same kind of value as width, set the same way, bindable by the same constraints. There is no second system for appearance, which is why restyling is ordinary programming and why the…",
+       "loc": "guide/11-paint-and-themes"
+      },
+      {
+       "name": "12. Text and fonts",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/12-text.md",
+       "preview": "Text comes in two kinds. A Text(declare-docs:Text) is one run in one style — a label, a heading, a number. Markdown(declare-docs:Markdown) and HTMLText(declare-docs:HTMLText) are flowing, structured prose — headings, paragraphs, lists, link…",
+       "loc": "guide/12-text"
+      },
+      {
+       "name": "13. Images, video, audio",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/13-media.md",
+       "preview": "Image(declare-docs:Image), Video(declare-docs:Video) and Audio(declare-docs:Audio) are ordinary views whose loading and playback are reactive state. There are no load callbacks: a picture reports loaded and failed as facts you derive from,…",
+       "loc": "guide/13-media"
+      },
+      {
+       "name": "14. Data",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/14-data.md",
+       "preview": "In most stacks, data arrives as events: a fetch resolves, a callback fires, you copy values into state and schedule an update. Declare treats data as a place. You point part of the tree at a place in a dataset, and that part of the tree der…",
+       "loc": "guide/14-data"
+      },
+      {
+       "name": "15. Typed data: schemas",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/15-schemas.md",
+       "preview": "A program relies on the shape of its data. When the server renames label, three screens go blank; when a number arrives as a string, the wrong value surfaces four constraints away from the fetch that caused it. Most stacks answer with a val…",
+       "loc": "guide/15-schemas"
+      },
+      {
+       "name": "16. Large collections",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/16-collections.md",
+       "preview": "A path that matches many records replicates its view, one instance per record (Data(declare-docs:guide:data@datasets-cursors-and-paths)). This chapter is what happens when \"many\" stops being three and becomes a hundred thousand — the point…",
+       "loc": "guide/16-collections"
+      },
+      {
+       "name": "17. Your own views",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/17-your-own-views.md",
+       "preview": "Everything you have used so far — Button(declare-docs:Button), Slider(declare-docs:Slider), Table(declare-docs:Table), Menu(declare-docs:Menu) — is written in Declare, in library/, in the language you have been reading. No library class nam…",
+       "loc": "guide/17-your-own-views"
+      },
+      {
+       "name": "18. Menus and overlays",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/18-overlays.md",
+       "preview": "Menus, popovers, dialogs, sheets, toasts, tooltips — everything that appears over an interface rather than in it. In the stacks you know these are the awkward ones: portals to escape a clipping ancestor, z-index arithmetic, an outside-click…",
+       "loc": "guide/18-overlays"
+      },
+      {
+       "name": "19. Accessibility",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/19-accessibility.md",
+       "preview": "A Declare program is usable with a screen reader and with the keyboard alone, and most of that comes with the classes you already use. Every view that means something — a button, a checkbox, a menu, a row in a table, a dialog — tells assist…",
+       "loc": "guide/19-accessibility"
+      },
+      {
+       "name": "20. URLs, links, history",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/20-urls.md",
+       "preview": "This chapter is where an app becomes a citizen of the web: a thing with real addresses you can hand to anyone, a Back button that tells the truth, and pages a crawler can read — with no router, no history listener, and no server. The browse…",
+       "loc": "guide/20-urls"
+      }
+     ]
+    },
+    {
+     "name": "Continuity",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "21. Motion and states",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/21-motion.md",
+       "preview": "This part of the guide is not about animation in the sense you are used to. In most stacks, animation is an effects layer: something added after the interface works, to make it feel finished. Declare treats motion as something else entirely…",
+       "loc": "guide/21-motion"
+      },
+      {
+       "name": "22. Time and changes",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/22-time.md",
+       "preview": "Almost everything in a Declare program follows: a value reads another, the other changes, and the first is already right. This chapter covers the tools for the cases where following is not the whole story: the clock, as a member you can rea…",
+       "loc": "guide/22-time"
+      },
+      {
+       "name": "23. Animated layouts",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/23-animated-arrangements.md",
+       "preview": "Core concepts(declare-docs:guide:what-declare-is) showed a card that becomes a panel: one sprung number, three constraints reading it. This chapter is that idea at the scale of whole layouts — the signature idiom of the language, and what s…",
+       "loc": "guide/23-animated-arrangements"
+      }
+     ]
+    },
+    {
+     "name": "Where it runs",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "24. Renderers and hosts",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/24-renderers.md",
+       "preview": "A Declare program runs unchanged in more places than a browser tab. This chapter is that story, and it needs one distinction drawn cleanly first, because they are different claims: A renderer paints the program. A host runs it — owns the pr…",
+       "loc": "guide/24-renderers"
+      },
+      {
+       "name": "25. Embedding",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/25-embedding.md",
+       "preview": "Real work has borders: a product page that wants one live Declare widget in the middle of ordinary HTML; a Declare app that needs web content inside it — a video player, a map, your existing React widget; an app that wants a whole other Dec…",
+       "loc": "guide/25-embedding"
+      }
+     ]
+    },
+    {
+     "name": "Shipping and working",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "26. Packaging",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/26-packaging.md",
+       "preview": "During development a program is an address: the dev server compiles it when you ask for it (Running and checking(declare-docs:guide:run-and-check)). To ship it to users, you package it: declarec builds one program, ahead of time, into a fol…",
+       "loc": "guide/26-packaging"
+      },
+      {
+       "name": "27. Writing with an LLM",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/27-with-an-llm.md",
+       "preview": "The calendar app reports a number on the homepage: zero lines written by hand. A person decided what the calendar should be, reviewed its behavior and pushed back; an LLM wrote every line, with the compiler in the loop. That is the workflow…",
+       "loc": "guide/27-with-an-llm"
+      },
+      {
+       "name": "28. Reading the calendar",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/28-calendar.md",
+       "preview": "Core concepts(declare-docs:guide:what-declare-is) made a promise: that you would end this guide by opening a real calendar application — four views, continuous zoom, drag-to-reschedule; 570 lines of code, about 998 with its detailed comment…",
+       "loc": "guide/28-calendar"
+      }
+     ]
+    },
+    {
+     "name": "Appendix",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "29. Formatting",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/29-formatting.md",
+       "preview": "There is exactly one canonical form for a Declare program, and a tool produces it: bash npx declare-format --write app.declare Run it on save and your files match every other file in the corpus. Because canon is deterministic, formatting an…",
+       "loc": "guide/29-formatting"
+      },
+      {
+       "name": "30. Glossary",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/30-glossary.md",
+       "preview": "Declare gives ordinary words specific meanings, and uses one word per idea. This page is that list: the term, what it means, and where the guide teaches it. When two words seem to name the same thing, the one here is the one the platform me…",
+       "loc": "guide/30-glossary"
+      },
+      {
+       "name": "31. Other frameworks",
+       "subtitle": "",
+       "kind": "doc",
+       "label": "Guide chapter",
+       "path": "docs/guide/31-coming-from.md",
+       "preview": "You already know how to build interfaces somewhere else. That knowledge is worth something here: you know what a card is, what a disclosure feels like, when a list wants to virtualize. What does not carry over is the machinery — and the fas…",
+       "loc": "guide/31-coming-from"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Reference",
+   "subtitle": "",
+   "kind": "category",
+   "children": [
+    {
+     "name": "Language forms",
+     "subtitle": "every form the grammar accepts — docs: language/<form>",
+     "kind": "category",
+     "children": [
+      {
+       "name": "App [ … ]",
+       "subtitle": "Structure",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "app",
+       "loc": "language/app",
+       "preview": "declare-fragment App members A program is one tree, and App … is its root — one per program. With width and height unset it fills its host, which is the common case: the page, the window, the island it is mounted in. Everything else nests i…"
+      },
+      {
+       "name": "Type [ … ]",
+       "subtitle": "Structure",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "instance",
+       "loc": "language/instance",
+       "preview": "declare-fragment Type members name: Type members Square brackets hold a node's members — attributes, declarations, methods, handlers, children — and the nesting of brackets is the tree. Naming a type with a bracketed body instantiates it: T…"
+      },
+      {
+       "name": "class",
+       "subtitle": "Structure",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "class",
+       "loc": "language/class",
+       "preview": "declare-fragment class Name members // a view class Name extends Base members // any other base This is the one way to define a class. Everything inside the brackets is a member: name = value sets an attribute the base already has, name: Ty…"
+      },
+      {
+       "name": "extends",
+       "subtitle": "Structure",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "extends",
+       "loc": "language/extends",
+       "preview": "declare-fragment class Name extends Base … Single inheritance from another class — a library class or one of your own. The subclass sees every attribute, child, method, and event of the base. Re-stating an attribute with name = value overri…"
+      },
+      {
+       "name": "<Class/>",
+       "subtitle": "Structure",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "inlineview",
+       "loc": "language/inlineview",
+       "preview": "declare-fragment tagViews = { { Chip: Chip, Issue: Issue } } // which tags are views, and of which class HTMLText html = \"Filed under <Chip label='docs'/ today.\" Markdown text = \"Fixed by <Issue id='142'/.\" <Chip key='a' label='docs'/ // ke…"
+      },
+      {
+       "name": "name = value",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "set",
+       "loc": "language/set",
+       "preview": "declare-fragment name = literal name = { expression } name = :path Sets an attribute the class already has. The right-hand side is one of three things, and the spelling says which: a bare literal (a number, a percent, a color, a string, a k…"
+      },
+      {
+       "name": "name: Type = value",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "declare",
+       "loc": "language/declare",
+       "preview": "declare-fragment name: Type = value name: Type // no default: undefined until written rows: Row = panel: Menu? = null // a class — the attribute holds an instance Declares a new reactive attribute — the way state enters a program. The type…"
+      },
+      {
+       "name": "name: Type [ … ]",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "child",
+       "loc": "language/child",
+       "preview": "declare-fragment name: Type members Type members // anonymous A child is a member that is itself an instance. Named, it is reachable from its siblings and its class as name; anonymous, it is placed and painted but never addressed. Children…"
+      },
+      {
+       "name": "name(a: T) -> R { … }",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "method",
+       "loc": "language/method",
+       "preview": "declare-fragment name() { statements } name(v: number, c: Menu?) - string { statements } A method is a typed signature, name first, and a statement body. Every parameter carries a written type — a primitive, a class, an event payload, a fun…"
+      },
+      {
+       "name": "onEvent(e: Payload) { … }",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "handler",
+       "loc": "language/handler",
+       "preview": "declare-fragment onClick() { statements } onPointerMove(e: PointerEvent) { statements } A handler is a method named on + an event this node fires — onClick, onPointerMove, onInit, onKeyDown — and it is a method in every respect: a subclass'…"
+      },
+      {
+       "name": "super.name(…)",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "super",
+       "loc": "language/super",
+       "preview": "declare-fragment name(v: T) { super.name(v) } fetch() { log = log + \"fetching\"; super.fetch() } A method a subclass declares replaces the base's method of the same name, handlers included. super.name(args) calls the one it replaced: the nea…"
+      },
+      {
+       "name": "->",
+       "subtitle": "Members",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "arrow",
+       "loc": "language/arrow",
+       "preview": "declare-fragment name(a: T) - R { … } f: (id: string) - void // a function type, in a parameter or a declaration The return-type marker in a signature, and the arrow of a function type. quant(v: number) - number { … } returns a number; omit…"
+      },
+      {
+       "name": "{ … }",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "constraint",
+       "loc": "language/constraint",
+       "preview": "declare-fragment name = { expression } name: Type = { expression } Braces hold TypeScript, and as an attribute's value the expression is a constraint — re-evaluated when, and only when, something it reads changes, and kept true from then on…"
+      },
+      {
+       "name": ":path",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "datapath",
+       "loc": "language/datapath",
+       "preview": "declare-fragment text = :title // a read, relative to the nearest datapath View datapath = :rows, … // replicates: one instance per record text = { :on ? :title : \"—\" } // a read inside a body commit(v: boolean) { :done = v } // a write, in…"
+      },
+      {
+       "name": "identityKey",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "identityKey",
+       "loc": "language/identityKey",
+       "preview": "declare-fragment View datapath = :people, identityKey = :email Replication reuses an instance across sorts, filters and edits when it can tell which record is which. By convention that is the record's id field, with nothing declared. When a…"
+      },
+      {
+       "name": "<->",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "twoway",
+       "loc": "language/twoway",
+       "preview": "declare-fragment TextInput value <- :title Checkbox checked <- app.muted Sheet shown <- app.editing // an overlay open while the state says TextInput value <- { :@(classroot.field) } // a field chosen by name A control's value and a place,…"
+      },
+      {
+       "name": "Stroke(…) · Shadow(…) · Gradient.linear(…) · VisualFilter.frost(…)",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "constructors",
+       "loc": "language/constructors",
+       "preview": "declare-fragment fill = Gradient.linear(F8F8F8, D8D8D8) // bare: colors in the bare vocabulary fill = { Gradient.linear(\"180deg\", 0xF8F8F8, 0xD8D8D8) } stroke = Stroke(1, B0B0B0) // drawn inside the box stroke = Stroke(1, B0B0B0), null, Str…"
+      },
+      {
+       "name": "12 · 50% · center · navy · #336699 · \"text\" · true",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "literals",
+       "loc": "language/literals",
+       "preview": "declare-fragment width = 240 // a number width = 100% // a percent, of the parent x = center // a position literal, on x/y fill = navy // a named color fill = 336699 // a hex color; RRGGBBAA carries alpha text = \"one line\" // a string ends…"
+      },
+      {
+       "name": "this · parent · classroot · app",
+       "subtitle": "Scope",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "scope",
+       "loc": "language/scope",
+       "preview": "declare-fragment this.width // the node the code is written on parent.width // its parent classroot.label // the instance of the class being defined app.theme // the running application A bare name resolves outward through the enclosing bra…"
+      },
+      {
+       "name": "include",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "include",
+       "loc": "language/include",
+       "preview": "declare-fragment include \"path.declare\" include \"a.declare\", \"b.declare\" Merges another file's top-level declarations — its classes, scripts, styles, themes, schemas — into this program, once, however many times it is named. It is not a mod…"
+      },
+      {
+       "name": "use",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "use",
+       "loc": "language/use",
+       "preview": "declare-fragment use Name, Other Keeps classes the production build would otherwise drop. The build tree-shakes anything no tag instantiates; a class your code constructs by name at runtime — app.createView(\"Badge\"), an icon named by a stri…"
+      },
+      {
+       "name": "ship",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "ship",
+       "loc": "language/ship",
+       "preview": "declare-fragment ship islands = \"name\", \"../../other/other\" ship files = \"../../docs/model.json\", \"app.declare\" ship compiler = true, inspector = true States what a self-contained package of this program must carry beyond what its source na…"
+      },
+      {
+       "name": "defaultFlags",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "defaultFlags",
+       "loc": "language/defaultFlags",
+       "preview": "declare-fragment defaultFlags render = canvas defaultFlags kernel = js, crawler = true The program's own defaults for the platform's flags, the same ones a request names in its URL (?render=canvas) and declarec takes (--render=canvas), with…"
+      },
+      {
+       "name": "declareVersion",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "declareVersion",
+       "loc": "language/declareVersion",
+       "preview": "declare-fragment declareVersion \"0.6.0\" The release of Declare a file was written for. No program needs it: npx declare-changes --done writes it, first in the file, once a program has been moved to a release, so the next release's list of c…"
+      },
+      {
+       "name": "script",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "script",
+       "loc": "language/script",
+       "preview": "declare-fragment script { … } // inline TypeScript script \"file.ts\" // the same, from a file A top-level block of plain TypeScript, wholly outside the reactive system: pure functions of their arguments (date arithmetic, formatting, parsing)…"
+      },
+      {
+       "name": "font",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "font",
+       "loc": "language/font",
+       "preview": "declare-fragment brand: Font FontFace source = \"brand-400.woff2\" , FontFace source = \"brand-700.woff2\", weight = bold ui: Font family = \"Helvetica Neue\" fontFamily = { app.brand, \"sans-serif\" } A typeface is an object in the tree, not a top…"
+      },
+      {
+       "name": "style",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "style",
+       "loc": "language/style",
+       "preview": "declare-fragment style Keyword textColor = C678DD, fontWeight = bold HTMLText html = \"<span class='Keyword'class</span\" // a run wears the bundle by name d.fillText(\"class\", 0, 20, Keyword) // so does a drawn run A named record of text attr…"
+      },
+      {
+       "name": "theme",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "theme",
+       "loc": "language/theme",
+       "preview": "declare-fragment theme Brand accent = CC3333, surface = FFF7F5 // a named token record App theme = Brand // PROVIDE it — a plain set, no keyword fill = { provided(\"theme\").surface } // READ a token anywhere below theme = { { ...provided(\"th…"
+      },
+      {
+       "name": "provided(\"name\")",
+       "subtitle": "Values",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "provided",
+       "loc": "language/provided",
+       "preview": "declare-fragment provided(\"name\") // the nearest ancestor's value under name provided(\"name\", default) // … or the default when no ancestor provides one density: number = 2 // PROVIDE: declare a typed value on an ancestor fontSize = 13 // a…"
+      },
+      {
+       "name": "schema",
+       "subtitle": "Top level",
+       "kind": "form",
+       "label": "Language form",
+       "slug": "schema",
+       "loc": "language/schema",
+       "preview": "declare-fragment schema Task id: string, done: boolean, status: \"open\" \"closed\", note?: string d: DataSource url = \"tasks.json\", schema = tasks: Task sel: Task? = null // the name in any type position A named data shape, declared at the top…"
+      }
+     ]
+    },
+    {
+     "name": "Core",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "View",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/View",
+       "preview": "The base of every visual thing in Declare — a rectangular box with a position, a size, and decoration (fill, corner radius, border, shadow). Everything you see descends from View: Text, Image, and every class of yours that names no other ba…"
+      },
+      {
+       "name": "App",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/App",
+       "preview": "The root of every Declare program, and its reactive environment. There is exactly one, at the top of the tree; reach it from any depth with the app noun (app.hostWidth, app.scrollY) rather than a fragile parent chain. It extends View, so it…"
+      },
+      {
+       "name": "Node",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Node",
+       "preview": "The plain object-graph atom — a non-visual node you subclass, with class X extends Node … , for logic that paints nothing: the rules for a kind of record, a service, shared state with rules to keep, machinery several views drive. It lives i…"
+      }
+     ]
+    },
+    {
+     "name": "Text",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Text",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Text",
+       "preview": "A run of text, sized by native browser metrics when you don't give it a width or height — so a bare Text text = \"hi\" is exactly as wide and tall as its glyphs. Its face lives with Text: textColor, fontSize, fontFamily, fontWeight, and lette…"
+      },
+      {
+       "name": "TextLabel",
+       "subtitle": "extends Text",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextLabel",
+       "preview": "A Text that centers its ink in its parent's height — the vertical placement a label wants, as opposed to a paragraph. Use it for the text inside a control or any centered caption; use plain Text for flowing copy. Why it exists. A plain Text…"
+      },
+      {
+       "name": "Font",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Font",
+       "preview": "A typeface as an object in the tree, like an Image: create it where it belongs — usually on the App, so it lives as long as the program — and use it anywhere a family goes. A Font owns its FontFace children, one file each. A Font with no fa…"
+      },
+      {
+       "name": "FontFace",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/FontFace",
+       "preview": "One file of a Font: where its bytes come from, the weight or weights it covers, and whether it is the italic. A FontFace lives only inside a Font and has no children; a Font picks among its faces at the use site by the run's fontWeight and…"
+      },
+      {
+       "name": "RichText",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/RichText",
+       "preview": "The abstract family of flowing, structured, styled text — the shared base of Markdown and HTMLText. You never write RichText directly (like Layout, it names no format); you write one of its two concrete formats, which differ only in how the…"
+      },
+      {
+       "name": "Markdown",
+       "subtitle": "extends RichText",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Markdown",
+       "preview": "Rich content authored in Markdown — point it at a string and it parses (headings, lists, tables, inline code, links) into a stack of real, wrapped, prose-styled views, not a foreign HTML blob (so it lays out, sizes, and renders identically…"
+      },
+      {
+       "name": "HTMLText",
+       "subtitle": "extends RichText",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/HTMLText",
+       "preview": "Renders rich content authored — or loaded — as a small, whitelisted subset of HTML. The sibling of Markdown: it parses the string at render time into the same stack of real, wrapped, prose-styled views (identical on every renderer), so para…"
+      }
+     ]
+    },
+    {
+     "name": "Media",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Image",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Image",
+       "preview": "An async-loaded bitmap. Set source to a URL; the image loads in the background and, unless you constrain its size, adopts its natural pixel dimensions once loaded (so width/height left unset \"pop\" to the real size on load — constrain them i…"
+      },
+      {
+       "name": "Media",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Media",
+       "preview": "The abstract base of the timed-media leaves — Video and Audio extend it. Not instantiable: write the leaf that says what you have. Everything a clip is lives here; the leaves add only whether there is a picture. There are no player controls…"
+      },
+      {
+       "name": "Video",
+       "subtitle": "extends Media",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Video",
+       "preview": "Moving pictures, declared the way a still one is. The whole transport — source, playing, position, duration, volume, the read-only facts — is Media's shared surface; see that page. What Video adds is exactly the picture: set source to a URL…"
+      },
+      {
+       "name": "Audio",
+       "subtitle": "extends Media",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Audio",
+       "preview": "Sound, declared. The whole transport — source, playing, position, duration, volume, the read-only ended/buffering/loaded/failed — is Media's shared surface; see that page. Audio is the transport with nothing to look at, and adds one choice:…"
+      }
+     ]
+    },
+    {
+     "name": "Layout",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Layout",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Layout",
+       "preview": "The abstract base every layout strategy extends — never used directly (layout: Layout names no arrangement and is a pointed error). A strategy is its place(): pure geometry from the strategy's own attributes and its view's box, one box per…"
+      },
+      {
+       "name": "SimpleLayout",
+       "subtitle": "extends Layout",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/SimpleLayout",
+       "preview": "The stacking idiom: siblings placed one after another along axis, in child order, spacing apart (negative overlaps). The cross axis and all sizes stay the children's own — a child centers itself across a row with the ordinary y = center. In…"
+      },
+      {
+       "name": "WrappingLayout",
+       "subtitle": "extends Layout",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/WrappingLayout",
+       "preview": "A horizontal flow that wraps: children run left to right spacing apart, and when the next one would overflow the view's width it drops to a new row, rowSpacing down. With room for one row it is a plain row; as the view narrows it stacks — c…"
+      },
+      {
+       "name": "ResponsiveLayout",
+       "subtitle": "extends Layout",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ResponsiveLayout",
+       "preview": "A view's children often want one arrangement when there is room and another when there isn't: three panels side by side on a wide screen, the same panels stacked on a phone; an optional control that appears only when space allows. Responsiv…"
+      },
+      {
+       "name": "TweenLayout",
+       "subtitle": "extends Layout",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/TweenLayout",
+       "preview": "The animated-reflow base you extend to glide children between two whole layouts through one scalar t. Your subclass supplies a place() and its own state; drive t from 0→1 with a constraint or an Animator and the children slide between arran…"
+      },
+      {
+       "name": "Spacer",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Spacer",
+       "preview": "When a row (or stack) does not fill its container, the leftover room has to go somewhere. A Spacer says where, structurally: put one between two groups and they push apart (\"logo left, actions right\"); put one on each side of a run and it c…"
+      }
+     ]
+    },
+    {
+     "name": "Controls",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Control",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Control",
+       "preview": "The interaction-state base every stateful control extends. It owns how the pointer, keyboard, and focus relate to this view — and nothing semantic: checked, value, and their kin live on the concrete control. The pointer half is the language…"
+      },
+      {
+       "name": "Button",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Button",
+       "preview": "A labeled action control. The action is its onClick — write it at the use site exactly as on any View; Button adds the interaction states, the themed look, and keyboard activation (Space/Enter drives the same onClick). primary = true fills…"
+      },
+      {
+       "name": "Checkbox",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Checkbox",
+       "preview": "A boolean control. Its value is the checked attribute; commit owns the value's destination — by default the destination is the checkbox itself, so it works standalone with zero wiring: mute: Checkbox label = \"Mute\" … visible = { mute.checke…"
+      },
+      {
+       "name": "Switch",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Switch",
+       "preview": "A boolean control with a sliding thumb — same value contract as Checkbox (checked, commit owns the destination), different body language: the thumb springs between its two rest points, so toggling moves rather than jumps. Its label comes fi…"
+      },
+      {
+       "name": "Slider",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Slider",
+       "preview": "A bounded number by drag. Same value contract as every control — value is the attribute, commit owns the destination (default: itself) — and a drag is one edit: the thumb is the person's until they let go, committed at every move by default…"
+      },
+      {
+       "name": "RangeSlider",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/RangeSlider",
+       "preview": "Two values on one track — the low and the high end of a range: a price from $20 to $100, the hours a shop is open. Each end is a thumb of its own: a Tab stop that the arrow keys move, and to a screen reader a slider of its own, named for it…"
+      },
+      {
+       "name": "RadioGroup",
+       "subtitle": "extends ChoiceControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/RadioGroup",
+       "preview": "One of several, said as radios: a ChoiceControl whose items are Radios, stacked in a column. Radios are written as the group's direct children — the group's layout arranges them, and each radio reaches its group as parent. A radio replicate…"
+      },
+      {
+       "name": "Radio",
+       "subtitle": "extends ChoiceItem",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Radio",
+       "preview": "One choice in a RadioGroup: a ChoiceItem with a dot and a label, a direct child of the group, naming itself with choice. A radio stores nothing — it derives on from the group's value and delivers its choice to the group when pressed, so tur…"
+      },
+      {
+       "name": "ChoiceControl",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ChoiceControl",
+       "preview": "A choice among several, drawn as you like: the control holds what is chosen, and its direct children that have a choice are the things chosen — each a ChoiceItem, a tile, a chip, a row with a picture. It has no look of its own: its layout a…"
+      },
+      {
+       "name": "ChoiceItem",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ChoiceItem",
+       "preview": "One of the things a ChoiceControl chooses between: a direct child of the control, naming itself with choice, and drawn as you like. It stores nothing — on is derived from the control — and a press delivers its choice to the control. A Radio…"
+      },
+      {
+       "name": "Field",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Field",
+       "preview": "A labeled form row: the label, then whatever control the use site nests, and under the control what is wrong with it — its error, once it has been judged: Field label = \"Name\", TextInput width = 220, height = 30, required = \"Enter your name…"
+      },
+      {
+       "name": "Form",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Form",
+       "preview": "The place a set of fields is submitted from. The controls inside it — every TextInput and ValueControl that exists and is not disabled — join it by being inside it; there is nothing to register. It holds no values: they live wherever the pr…"
+      },
+      {
+       "name": "ValueControl",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ValueControl",
+       "preview": "The base of a control that holds a value a person sets — a checkbox, a switch, a choice of one, a date, a number — and so can be checked, required, refused by a service, and gathered into a Form. It is a Control (focus, keyboard, disabled)…"
+      },
+      {
+       "name": "TextInput",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextInput",
+       "preview": "An editable text field, realized as a native editable element (an input on the page, an overlay on the canvas and GPU renderers, a native field on the Mac), so the caret, selection, input methods, the clipboard, undo and accessibility are t…"
+      },
+      {
+       "name": "NativeText",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/NativeText",
+       "preview": "The platform's own editable text, inside a view of yours: placed as a child, it makes that view a native text field (an input on the page, an overlay on the canvas and GPU renderers, an AppKit field on the Mac), so the caret, selection, inp…"
+      },
+      {
+       "name": "SearchField",
+       "subtitle": "extends TextInput",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/SearchField",
+       "preview": "A text field for searching, that a screen reader announces as a search field, with \"Search\" as its placeholder until you give it your own. Its look is the theme's: a stadium — round at both ends, searchFieldCornerRadius = \"round\" — unless t…"
+      },
+      {
+       "name": "Combobox",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Combobox",
+       "preview": "Filter-as-you-type over a collection: a text field owning a query plus a dismissable option list owning a choice — a derived selection over data. Composition, not invention: a TextInput for the entry (its entry, the one Tab stop, which a sc…"
+      },
+      {
+       "name": "Segmented",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Segmented",
+       "preview": "A row of mutually exclusive choices — the control you reach for when the options are few, named, and worth showing all at once. Its choices are data — items, records like Menu's items and DataGrid's columns: declare-fragment Segmented value…"
+      },
+      {
+       "name": "SegmentedItem",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/SegmentedItem",
+       "preview": "One choice of a Segmented, materialized from that control's items data — never authored directly, which is why it carries almost nothing of its own. It is a full Control: its own tab stop, activated by Space or Enter, so a user can tab to a…"
+      },
+      {
+       "name": "TabBar",
+       "subtitle": "extends Segmented",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TabBar",
+       "preview": "A Segmented that is a row of tabs, switching what is shown below it — see Segmented § Tabs. It looks and moves like a Segmented and takes the same items, value and commit; to a screen reader it is a tab list, each segment a tab. The keys ar…"
+      },
+      {
+       "name": "Stepper",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Stepper",
+       "preview": "A number you change a step at a time — a quantity, a font size, a count of copies. It shows the value between a − and a + on the same rounded track a Segmented sits on, and is one Tab stop: declare App width = 300, height = 100, copies: num…"
+      },
+      {
+       "name": "DatePicker",
+       "subtitle": "extends ValueControl",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/DatePicker",
+       "preview": "A field that shows a date and opens a month to pick one from. Press it — or Enter, Space or Down on it — and a Popover opens below it holding a MonthCalendar, with the focus on the chosen day; picking a day sets it and closes, and the focus…"
+      },
+      {
+       "name": "MonthCalendar",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MonthCalendar",
+       "preview": "A month of days to pick one from: the month and year with buttons to the months either side, a row of weekday initials, and six weeks of days. Days of the months either side fill the first and last weeks, in muted ink, and pressing one pick…"
+      },
+      {
+       "name": "Toolbar",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Toolbar",
+       "preview": "A row of commands that is one Tab stop — a text editor's Bold, Italic and Underline, a drawing app's tools. Tab lands on its first command (or the one last used), the arrows move along the row, Home and End go to its ends, and the next Tab…"
+      },
+      {
+       "name": "ToolButton",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ToolButton",
+       "preview": "One command in a Toolbar: a label or an icon, quiet until hovered. A toggle holds a state — Bold on or off — and shows it with the raised pill a Segmented shows its choice with. declare App width = 300, height = 80, wrap: boolean = true, To…"
+      },
+      {
+       "name": "ToolbarDivider",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ToolbarDivider",
+       "preview": "A hairline between groups of commands in a Toolbar. To a screen reader, a separator. declare App width = 300, height = 80, Toolbar x = 20, y = 20, accessibilityLabel = \"Edit\", ToolButton label = \"Cut\" , ToolButton label = \"Copy\" , ToolbarDi…"
+      },
+      {
+       "name": "Splitter",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Splitter",
+       "preview": "The divider between two panes — a mail list and the message beside it, a sidebar and the page — that a person drags to give one pane more room. It is only the divider: you arrange the panes yourself, and the pane before it reads value for i…"
+      },
+      {
+       "name": "ProgressBar",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ProgressBar",
+       "preview": "Display-only bounded number — the read-only sibling of Slider (same value/ min/max vocabulary, no interaction, no commit). Restyle by theme; set width at the use site (220 by default)."
+      },
+      {
+       "name": "FocusRing",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/FocusRing",
+       "preview": "The travelling focus indicator: a shape-hugging rounded outline that flies to the focused control and reshapes to its own silhouette on arrival. The ring springs position, size and cornerRadius together, which is why a Radio's row ring, a p…"
+      },
+      {
+       "name": "AppearanceSwitch",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/AppearanceSwitch",
+       "preview": "The light/dark control: one icon that shows the appearance you are in — a sun in light, a moon in dark — and a press flips to the other. Two states, not three. The third state other switches carry, \"follow the system\", is not a choice here…"
+      },
+      {
+       "name": "TextSizeSwitch",
+       "subtitle": "extends Segmented",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextSizeSwitch",
+       "preview": "The reading-size control: three sizes — smaller, the default, larger — each shown as the letter A at that size, with the size in use marked. It is a Segmented, so it holds its value the way every segmented control does, Tab reaches it as on…"
+      }
+     ]
+    },
+    {
+     "name": "Structure",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Gauge",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Gauge",
+       "preview": "A labeled horizontal value bar: an optional caption, then a rounded track filled to value. It follows the theme like every library control — the fill is the theme's accent, the track its gaugeTrackFill (else trackFill, else control), the ca…"
+      },
+      {
+       "name": "Card",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Card",
+       "preview": "The box everything else sits on: the theme's surface fill, its corner radius, a hairline edge in its line token, and — the part that saves the wrapper view — a default layout that stacks and pads, so a Card's children are written as a plain…"
+      },
+      {
+       "name": "Divider",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Divider",
+       "preview": "A single line in the theme's line token, sized to the room it is given: drop one into a stack and it spans the content, drop one into a row with axis = y and it stands on end. It is a painted view, not a border — which is what lets it be a…"
+      },
+      {
+       "name": "MenuBar",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MenuBar",
+       "preview": "The record-driven menu bar: whole menus are data — menus = { ({ id, label, bold?, items: …menu records… }), … } — and the class arranges. One internal Menu serves every title; its items constraint derives from the open title's record, so it…"
+      },
+      {
+       "name": "ShortcutsPanel",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ShortcutsPanel",
+       "preview": "The keys that do something where the person is, shown when they hold ⌘ (Ctrl elsewhere) on its own for a moment, and gone when they let go — the way to find a program's shortcuts without a manual. It lists every labelled key binding and eve…"
+      },
+      {
+       "name": "Accordion",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Accordion",
+       "preview": "Stacked pane headers with one pane open at a time, each pane sliding open and closed on a spring over its height. The load-bearing mechanic: a pane's content is present through the whole open and close, revealed and concealed by the pane's…"
+      },
+      {
+       "name": "AccordionPane",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/AccordionPane",
+       "preview": "One pane of an Accordion: a header you press and the content you write as its ordinary children. A pane derives open from the group's value — it never stores it — and slides open and closed on a spring over its height, its content present t…"
+      },
+      {
+       "name": "Carousel",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Carousel",
+       "preview": "Pages side by side, one in view at a time. A finger drags the row of pages and it follows 1:1; on release it settles on a page on a spring — the next one when the drag went past a third of the width or was a quick flick, otherwise back wher…"
+      },
+      {
+       "name": "Disclosure",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Disclosure",
+       "preview": "A section that opens and closes under a line that names it — \"Advanced options\", \"Show details\". Press the line and the section slides open below it, its chevron turning as it goes; press again and it slides shut. Accordion is a stack of th…"
+      },
+      {
+       "name": "Tree",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Tree",
+       "preview": "An outline whose rows open and close to show their children — a file browser, the sidebar of a mail program or a Finder window. Like Segmented's and Menu's items, what it shows is data: nested records, each { id, label, icon?, children? }.…"
+      },
+      {
+       "name": "Breadcrumb",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Breadcrumb",
+       "preview": "The path to where you are — Home › Guide › Layout — each step a way back up. The steps are records, outermost first; the last is where you are, shown in the stronger ink and not pressable. A step with a location is a real link (⌘-click, cop…"
+      },
+      {
+       "name": "Window",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Window",
+       "preview": "A window inside a program: a raised surface with a title bar you drag it by and a button at its end that closes it — and, when resizable, edges that resize it. It is the theme's surface, hairline, rounding and shadow, as a dialog or a popov…"
+      }
+     ]
+    },
+    {
+     "name": "Overlays",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Floating",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Floating",
+       "preview": "The base of every overlay in the library — Popover, Sheet, Dialog, Toast, and the menus — and of a program's own (class Viewer extends Dialog … ). It is declared where it belongs, in its owner, and paints above everything in its context: in…"
+      },
+      {
+       "name": "Menu",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Menu",
+       "preview": "The record-driven menu: items are data — the class arranges; the author never composes rows. The standard record covers real OS menus: { id, label, key?, command?, icon?, enabled?, checked?, group?, divider?, submenu?, kind?, props?, minWid…"
+      },
+      {
+       "name": "ContextMenu",
+       "subtitle": "extends Menu",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ContextMenu",
+       "preview": "The right-click / long-press menu: Menu's machinery whole — overlay, raise, pointer-anchored placement with viewport clamping, the Mac light-dismiss rule (an outside press closes and is swallowed), Escape closes the chain — with a gesture-o…"
+      },
+      {
+       "name": "Popover",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Popover",
+       "preview": "A bubble anchored to a view, holding your own content — a picker, a few settings, an info card. It opens next to its anchor (below, else above where there is no room), follows it as it moves, and closes when you press anywhere outside it, t…"
+      },
+      {
+       "name": "Dialog",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Dialog",
+       "preview": "A modal over its context: everything behind it is held back — presses aimed past it go nowhere and do not close it — and Tab stays inside it. It closes by its buttons, or Esc. Its content is yours (its children), and an alert is the most co…"
+      },
+      {
+       "name": "Sheet",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Sheet",
+       "preview": "A modal panel attached to an edge of its context — a form, a detail, a set of choices. On a phone-width screen it rises from the bottom, and a downward swipe on its handle puts it away; on a wide screen it slides in from the end edge (edge…"
+      },
+      {
+       "name": "Toast",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Toast",
+       "preview": "A short message that appears at the bottom of its context and goes away by itself — \"Saved\", \"Copied\", \"Message deleted · Undo\". It takes no focus and blocks nothing: presses beside it, and on its message, go where they were aimed, and it s…"
+      },
+      {
+       "name": "Tooltip",
+       "subtitle": "extends Floating",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Tooltip",
+       "preview": "The layer system's floor: any view sets tooltipLabel = \"…\" and this singleton renders it — hover delay, placement, flip, and theming are nobody's problem at the use site. It arrives automatically when any view in the program carries a tip,…"
+      }
+     ]
+    },
+    {
+     "name": "Data",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Dataset",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Dataset",
+       "preview": "A named node holding a JSON value — the in-memory data a subtree reads through datapaths. Its data is either a raw { } body (the JSON literal) or a derived contents = { } constraint — one or the other; point a view's datapath at it (or a sl…"
+      },
+      {
+       "name": "DataSource",
+       "subtitle": "extends Dataset",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/DataSource",
+       "preview": "A Dataset whose value arrives over HTTP — a reactive remote resource. The one thing to know: fetch() is explicit — a DataSource does not auto-load (autoFetch = true is a deliberate opt-in for reactive addresses, not the default). Call it wh…"
+      },
+      {
+       "name": "Stream",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Stream",
+       "preview": "The abstract base of the live-connection sources — EventStream (SSE) and Socket (WebSocket) extend it. Not instantiable: write the concrete transport. The one thing to know: there is no connect() or disconnect() — the declaration decides. A…"
+      },
+      {
+       "name": "EventStream",
+       "subtitle": "extends Stream",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/EventStream",
+       "preview": "Server-Sent Events (text/event-stream) as a source: the server pushes, the app receives, an onMessage that concatenates is the whole consumer. See Stream for the shared surface (url/active/retry, the read-only status/open/error/last). Recei…"
+      },
+      {
+       "name": "Socket",
+       "subtitle": "extends Stream",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Socket",
+       "preview": "WebSocket as a source: the Stream surface plus send(text) — send is a call you make, onMessage is it calling you. See Stream for url/active/retry and the read-only status/open/error/last. Unlike SSE the platform has no native reconnect, so…"
+      }
+     ]
+    },
+    {
+     "name": "Tables",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Table",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Table",
+       "preview": "The list collection, componentized: the selection-bearing, scroll-owning frame around a replicated (or written) collection, carrying the selection model so no app hand-rolls it again: - Selection is the Table's value — selectedItem (the pri…"
+      },
+      {
+       "name": "TableRow",
+       "subtitle": "extends Control",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TableRow",
+       "preview": "One row of a Table: a direct child of it, replicated over data (datapath = :rows) or written by hand. A row carries no selection wiring of its own — it reads whether it is selected or active from its table, and hands clicks to the table's r…"
+      },
+      {
+       "name": "DataGrid",
+       "subtitle": "extends Table",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/DataGrid",
+       "preview": "Records as rows, one column per field you choose: headers that sort, reorder and resize by drag (touch-correct), selection and keyboard travel from Table, and a windowed collection, so ten thousand rows cost a screenful of views. A DataGrid…"
+      },
+      {
+       "name": "DataGridCell",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/DataGridCell",
+       "preview": "One cell of a DataGrid row: placed and sized from its column, with the row's record as the data of what it draws — the column's cell class, an edit field for an edit column, or the field as text. The grid makes it; a program writes the clas…"
+      }
+     ]
+    },
+    {
+     "name": "Motion and state",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Animator",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Animator",
+       "preview": "Drives one numeric attribute from from to to over duration, on an easing curve — the timed half of the animation family. A non-visual node you place inside the view it animates, naming the target attribute with attribute. For motion toward…"
+      },
+      {
+       "name": "AnimatorGroup",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/AnimatorGroup",
+       "preview": "Coordinates several Animators as a unit, running them sequential (one after another, the default) or simultaneous (all at once). Its own to / from / duration / easing / attribute / relative / repeat are a default cascade — a member that omi…"
+      },
+      {
+       "name": "Spring",
+       "subtitle": "extends Animator",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Spring",
+       "preview": "The follow half of the animation family: drives its attribute toward a live, reactive to with spring physics — re-settling whenever to changes, and sleeping at rest (zero cost while idle). Use it wherever the target keeps moving: a cursor t…"
+      },
+      {
+       "name": "State",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/State",
+       "preview": "A named bundle of overrides that snaps on and off together. Its body is not ordinary children: a name = value entry is an override of the enclosing view's own attribute (checked against that view's schema, not the State's), applied while th…"
+      },
+      {
+       "name": "Time",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Time",
+       "preview": "The clock as a member: declare one and the current time becomes reactive facts any { } derives from — now (the instant, epoch milliseconds) and the local-zone components year month day hour minute second weekday — plus onTick(dt), the one p…"
+      }
+     ]
+    },
+    {
+     "name": "Services",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "KeyListener",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/KeyListener",
+       "preview": "The keyboard, as a member: a KeyListener … is how the keyboard calls you, with every key that goes down and up. Its other half is Keyboard(declare-docs:Keyboard), the keyboard you ask — Keyboard.isDown(\"KeyA\") from any { } body. It is the r…"
+      },
+      {
+       "name": "Keyboard",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Keyboard",
+       "preview": "The keyboard, as a service you ask from any { } body: whether a key is down, which keys are held, which keys are in force where focus is. Nothing to declare — it is no member (a KeyListener is the keyboard's member, which hears every key as…"
+      },
+      {
+       "name": "Shortcuts",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Shortcuts",
+       "preview": "Keyboard shortcuts, declared as data: records with the key that triggers each, the label a person reads, and the id the action receives. A set covers the view it is declared on and everything inside it. A key press is looked up from the foc…"
+      },
+      {
+       "name": "Focus",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Focus",
+       "preview": "The focus service: what a program asks of focus from any { } body — Focus.focus(this), Focus.byKeyboard(). Where focus is, is a state: app.focusedView (the focused view, or null), a view's containsFocus (focus is on it or inside it), and ap…"
+      },
+      {
+       "name": "RuntimeMetrics",
+       "subtitle": "extends Node",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/RuntimeMetrics",
+       "preview": "How the running program is doing — memory, growth, frames, input, startup, failures and the rest — asked for by the program itself, as data, in two forms. RuntimeMetrics.report() from any body is the report as of now; a RuntimeMetrics membe…"
+      }
+     ]
+    },
+    {
+     "name": "Embedding",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Island",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/Island",
+       "preview": "The abstract base of the two islands — DOMIsland (web content) and AppIsland (a Declare program) extend it. Not instantiable: write the island that says what it holds. An island is a view whose box is yours and whose inside is a tenant's: D…"
+      },
+      {
+       "name": "DOMIsland",
+       "subtitle": "extends Island",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/DOMIsland",
+       "preview": "Web content inside your program — a map widget, a video player, a code editor, a chart library, a page from another site. On the outside it is a view like any other: it has a box, sits in a layout, and moves, resizes and hides with constrai…"
+      },
+      {
+       "name": "AppIsland",
+       "subtitle": "extends Island",
+       "kind": "element",
+       "label": "Built-in element",
+       "loc": "reference/AppIsland",
+       "preview": "Another Declare program running inside a box: give it a program and it mounts that program as its own child app — its own reactive graph, input router, and stage — sized to this view's box. There is no coordinate sync: the program fills the…"
+      },
+      {
+       "name": "boot",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Page API",
+       "loc": "reference/boot",
+       "preview": "Runs a Declare program in this page: fetches or compiles it, builds the app, mounts it in options.host (or the whole page), and resolves to the page's Tenant handle on it — null if it could not come up, after showing why. import boot from \"…"
+      },
+      {
+       "name": "observe",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Page API",
+       "loc": "reference/observe",
+       "preview": "Watches a value out of a running program: read is called under tracking, and onChange runs with its result once per settle in which that changed. Returns the unwatch. import boot, { observe } from \"/declare/bundles/declare-boot.js\"."
+      },
+      {
+       "name": "runtimeMetrics",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Page API",
+       "loc": "reference/runtimeMetrics",
+       "preview": "How the running program is doing, for the page's own script: the report the program itself reads from RuntimeMetrics.report() (memory, growth, frames, input, startup, failures and the rest; every field is in the guide's \"Measuring a running…"
+      },
+      {
+       "name": "Tenant",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Page API",
+       "loc": "reference/Tenant",
+       "preview": "The page's handle on a program it booted: what boot() resolves to, and what the host element carries as el.declareTenant. It speaks to the program in an island's words — values down and up, and messages both ways."
+      },
+      {
+       "name": "IslandHandle",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Page API",
+       "loc": "reference/IslandHandle",
+       "preview": "The handle web content inside a DOMIsland uses to reach the program around it — the second argument the function a source module names is called with, or, for a page filling the island by its slot, the box's el.declareIsland. It reaches wha…"
+      }
+     ]
+    },
+    {
+     "name": "Themes",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "SanFrancisco",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/SanFrancisco",
+       "preview": "Declare's own look — named for where Declare is made — and the theme a widget renders when nothing provides one: control.declare defaults theme to SanFrancisco (the light record), so an app that never mentions a theme is San Francisco light…"
+      },
+      {
+       "name": "SanFranciscoDark",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/SanFranciscoDark",
+       "preview": "The dark half of SanFrancisco(declare-docs:SanFrancisco): the same tokens, with values for a dark ground. Everything said there applies; provide this record where the app is dark, or let AppearanceSwitch(declare-docs:AppearanceSwitch) choos…"
+      },
+      {
+       "name": "Cupertino",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Cupertino",
+       "preview": "The compact-desktop record — a preset is data riding one machinery, never a code path: Cupertino metrics — compact controls, 6px radii, the tight hairline focus halo hugging the control (gap 0), a muted disabled treatment. A Mac control doe…"
+      },
+      {
+       "name": "CupertinoDark",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/CupertinoDark",
+       "preview": "The dark half of Cupertino(declare-docs:Cupertino): the same tokens, with values for a dark ground. Everything said there applies; provide this record where the app is dark, or let AppearanceSwitch(declare-docs:AppearanceSwitch) choose betw…"
+      },
+      {
+       "name": "MountainView",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MountainView",
+       "preview": "The Material 3 record: pill buttons (buttonCornerRadius saturates at half the height), square-ish fields, the grow-on-check switch thumb (switchThumbOffSize < the checked size), the bar-handle slider with its track gap, M3's 38% disabled op…"
+      },
+      {
+       "name": "MountainViewDark",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MountainViewDark",
+       "preview": "The dark half of MountainView(declare-docs:MountainView): the same tokens, with values for a dark ground. Everything said there applies; provide this record where the app is dark, or let AppearanceSwitch(declare-docs:AppearanceSwitch) choos…"
+      },
+      {
+       "name": "Redmond",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Redmond",
+       "preview": "The Fluent-fidelity record (Windows 11): 4px radii on everything, the Windows accent blue (light-on-dark flips to the pale 4CC2FF with dark text on it), compact 32px buttons, the 40×20 toggle with its 12px off-thumb, the round slider grabbe…"
+      },
+      {
+       "name": "RedmondDark",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/RedmondDark",
+       "preview": "The dark half of Redmond(declare-docs:Redmond): the same tokens, with values for a dark ground. Everything said there applies; provide this record where the app is dark, or let AppearanceSwitch(declare-docs:AppearanceSwitch) choose between…"
+      },
+      {
+       "name": "ThemeDefaults",
+       "subtitle": "",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ThemeDefaults",
+       "preview": "The value every optional library token takes when the theme in force does not state it. The runtime lays any provided theme over this record, so a library class reads provided(\"theme\").segmentedHeight and always gets a number: a theme state…"
+      }
+     ]
+    },
+    {
+     "name": "Icons",
+     "subtitle": "",
+     "kind": "category",
+     "children": [
+      {
+       "name": "Icon",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/Icon",
+       "preview": "A small monochrome mark, drawn rather than typed. A font's glyphs are not marks: they are not guaranteed to be present, they rasterize differently on every platform, and the ones that exist are the wrong shapes — a ✓ sits on the text baseli…"
+      },
+      {
+       "name": "IconHost",
+       "subtitle": "extends View",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/IconHost",
+       "preview": "Turns an icon's class name into a live view. A control names its icon (iconLeft = \"TrashIcon\") rather than nesting one: a control is a leaf, and a name is the one form that is the same whether it is written or read from data. IconHost build…"
+      },
+      {
+       "name": "ArrowIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ArrowIcon",
+       "preview": "An arrow, not a chevron — the two mean different things and must not look alike. A chevron discloses; an arrow points at a direction that is itself the state: sort ascending, a trend, a transfer. The shaft is what a chevron lacks. The two o…"
+      },
+      {
+       "name": "ChevronIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/ChevronIcon",
+       "preview": "The disclosure mark: a menu drops, a pane opens, a select expands. Every disclosure in the chrome is this one class turned by its dir, which is what makes them agree. For a direction that is itself the state — a sort order, a trend — reach…"
+      },
+      {
+       "name": "CheckIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/CheckIcon",
+       "preview": "The tick — a checked menu row, a Checkbox's mark, a confirmation. Ink stays local: a menu row inverts its check on the highlighted row while a checkbox always uses the accent text color, so the host sets ink rather than the icon assuming it…"
+      },
+      {
+       "name": "CloseIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/CloseIcon",
+       "preview": "The dismiss mark: a window close box, a chip's remove affordance, a dialog's corner."
+      },
+      {
+       "name": "PlusIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/PlusIcon",
+       "preview": "Add. Pairs with MinusIcon at the same stroke and cap, so a stepper's two ends match."
+      },
+      {
+       "name": "MinusIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MinusIcon",
+       "preview": "Remove, and the partially-checked state of a tri-state box. Pairs with PlusIcon."
+      },
+      {
+       "name": "LightbulbIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/LightbulbIcon",
+       "preview": "The help affordance — the one FILLED mark in a stroked set: a continuous teardrop of glass over a three-bar tapering base."
+      },
+      {
+       "name": "SunIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/SunIcon",
+       "preview": "\"Light\" in the appearance triad — a disc with rays, sharing its radius and stroke with MoonIcon and AutoIcon so the three read as one family at 14px."
+      },
+      {
+       "name": "MoonIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/MoonIcon",
+       "preview": "\"Dark\" in the appearance triad. The crescent is the region between two equal circles, the second offset by (3, −3) — so both arcs meet exactly at the circles' intersection points and the horns close to a point instead of leaving the ragged…"
+      },
+      {
+       "name": "AutoIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/AutoIcon",
+       "preview": "\"System\" in the appearance triad — the same disc, half of it taken away. The ring stays around the empty half so it reads as part of one object rather than as a gap. The one mark of the three whose meaning is its fill, which is why a mixed…"
+      },
+      {
+       "name": "TextSizeIcon",
+       "subtitle": "extends Icon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextSizeIcon",
+       "preview": "The letter A, drawn: two legs and a crossbar, standing on the box's baseline. Its three named sizes are TextSmallIcon, TextMediumIcon and TextLargeIcon; a control names them in data."
+      },
+      {
+       "name": "TextSmallIcon",
+       "subtitle": "extends TextSizeIcon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextSmallIcon",
+       "preview": "The small A of a text-size control."
+      },
+      {
+       "name": "TextMediumIcon",
+       "subtitle": "extends TextSizeIcon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextMediumIcon",
+       "preview": "The default A of a text-size control."
+      },
+      {
+       "name": "TextLargeIcon",
+       "subtitle": "extends TextSizeIcon",
+       "kind": "element",
+       "label": "Class",
+       "loc": "reference/TextLargeIcon",
+       "preview": "The large A of a text-size control."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Vocabulary",
+   "subtitle": "",
+   "kind": "category",
+   "children": [
+    {
+     "name": "Types and functions",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Types and functions\n\n*The shared vocabulary every `{ }` body can name. The scaffold declares all of it into\neach program's check block, so it is typechecked for your code exactly as for the\nstandard library's.*\n\nBeyond the tree, a bare name in a body may be one of three things, the same on every\nrenderer: an **ES built-in** (`Math`, `JSON`, `Date`, `Promise`, `Map`, …); one of the\n**host chores declared below** (timers, `console`, `fetch` and the `URL` family) — each\nwith the one narrow shape it has everywhere Declare runs; or a **runtime service**\n(`Focus`, `Keys`, `Themes`, `afterSettle`). Nothing else: `document`, `window`,\n`localStorage`, `process` are the host's, and the compiler refuses each by name with the\nDeclare way beside it. A capability the language lacks arrives through an `external`\nattribute the host supplies, never through a bare global. A body is synchronous — there\nis no `await`; a value the screen derives from is a `DataSource`.\n\n## `DrawContext` — what a `draw(d)` method receives\n\n`draw(d: DrawContext)` is an ordinary method a view defines to paint itself. `View` calls it from a\nconstraint of its own (`drawing = { record(draw) }` — the View page), so it runs on invalidation\nand re-runs when what it *read* changes, **never per frame** — the rule every method has when a\nconstraint calls it. So a drawing composes with attributes and constraints instead of escaping\nthem — `ink`, `width` and state are ordinary reads, and changing one re-records. What it records\nis a display list every renderer paints.\n\nThis is how the library draws every mark a font cannot give it: a `Checkbox`'s tick and the\nwhole `Icon` set are recorded paths, not glyphs. Author an icon in a 16×16 box and scale it\ninside the body (see `Icon`); **never animate a drawing's size** — reading size inside `draw`\nmakes the recording size-dependent, so an animated size re-records and reallocates its backing\ncanvas every frame.\n\n```declare-fragment\ndraw(d: DrawContext) {\n    d.fillStyle = provided(\"theme\").accent\n    d.beginPath()\n    d.arc(width / 2, height / 2, 6, 0, Math.PI * 2, false)\n    d.fill()\n    }\n```\n\n`d.w` / `d.h` are the view's own size, for a drawing that sizes itself. Reading one is\nwhat opts a drawing into re-recording when the view resizes — a body that never mentions\nthem never pays for the resize. (There is no `d.x`/`d.y`: a recording's origin IS the\nview's top-left, so they could only be 0.)\n\n**State you set:** `w: number` · `h: number` · `fillStyle: string \\| Color \\| DrawGradient` · `strokeStyle: string \\| Color \\| DrawGradient` · `lineWidth: number` · `lineCap: string` · `lineJoin: string` · `miterLimit: number` · `lineDashOffset: number` · `globalAlpha: number` · `globalCompositeOperation: string` · `shadowBlur: number` · `shadowColor: string \\| Color` · `shadowOffsetX: number` · `shadowOffsetY: number` · `filter: string` · `imageSmoothingEnabled: boolean` · `imageSmoothingQuality: string` · `font: string` · `textAlign: string` · `textBaseline: string` · `direction: string` · `letterSpacing: string` · `wordSpacing: string` · `fontKerning: string`\n\n**Calls:** `arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean): void` · `arcTo(x1: number, y1: number, x2: number, y2: number, r: number): void` · `beginPath(): void` · `bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void` · `clearRect(x: number, y: number, w: number, h: number): void` · `clip(rule?: string): void` · `closePath(): void` · `createConicGradient(startAngle: number, x: number, y: number): DrawGradient` · `createLinearGradient(x0: number, y0: number, x1: number, y1: number): DrawGradient` · `createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): DrawGradient` · `drawImage(image: DrawImageSource, dx: number, dy: number): void` · `drawImage(image: DrawImageSource, dx: number, dy: number, dw: number, dh: number): void` · `drawImage(image: DrawImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void` · `ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean): void` · `fill(rule?: string): void` · `fillRect(x: number, y: number, w: number, h: number): void` · `fillText(text: string, x: number, y: number, maxWidth?: number): void` · `fillText(text: string, x: number, y: number, style: TextStyle, maxWidth?: number): void` · `lineTo(x: number, y: number): void` · `list(): any` · `moveTo(x: number, y: number): void` · `quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void` · `rect(x: number, y: number, w: number, h: number): void` · `resetTransform(): void` · `restore(): void` · `rotate(angle: number): void` · `roundRect(x: number, y: number, w: number, h: number, radii: number | number[]): void` · `save(): void` · `scale(x: number, y: number): void` · `setLineDash(segments: number[]): void` · `setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void` · `stroke(): void` · `strokeRect(x: number, y: number, w: number, h: number): void` · `strokeText(text: string, x: number, y: number, maxWidth?: number): void` · `strokeText(text: string, x: number, y: number, style: TextStyle, maxWidth?: number): void` · `transform(a: number, b: number, c: number, d: number, e: number, f: number): void` · `translate(x: number, y: number): void`\n\n\n## Event payloads\n\n*What a handler's argument carries.*\n\n| type | what it is | members |\n|---|---|---|\n| `PointerEvent` | a pointer went down, moved, or a view was clicked | `x: number` · `y: number` · `rootX: number` · `rootY: number` · `deltaX: number` · `deltaY: number` · `shift: boolean` · `ctrl: boolean` · `alt: boolean` · `meta: boolean` · `down: boolean` |\n| `PointerUpEvent` | a pointer release — carries **`canceled`**, true when the browser reclaimed the gesture | `x: number` · `y: number` · `rootX: number` · `rootY: number` · `deltaX: number` · `deltaY: number` · `shift: boolean` · `ctrl: boolean` · `alt: boolean` · `meta: boolean` · `down: boolean` · `canceled: boolean` |\n| `DragEndEvent` | a drag's end — a release, or taken back (**`canceled`**) by a system interruption, Escape, or the window losing focus | `canceled: boolean` · `canceled: boolean` |\n| `WheelEvent` | a wheel or trackpad gesture — carries **`pinch`**, true for a trackpad pinch | `x: number` · `y: number` · `rootX: number` · `rootY: number` · `deltaX: number` · `deltaY: number` · `shift: boolean` · `ctrl: boolean` · `alt: boolean` · `meta: boolean` · `down: boolean` · `pinch: boolean` |\n| `TouchEvent` | the multi-finger stream — carries the finger list | `x: number` · `y: number` · `rootX: number` · `rootY: number` · `deltaX: number` · `deltaY: number` · `shift: boolean` · `ctrl: boolean` · `alt: boolean` · `meta: boolean` · `down: boolean` · `touches: readonly Touch[]` · `changed: readonly Touch[]` |\n| `Touch` | one finger within a `TouchEvent` | `id: number` · `x: number` · `y: number` |\n| `KeyEvent` | a key went down or up — `key`, `code`, and modifier flags; never a numeric code | `code: string` · `key: string` · `shift: boolean` · `ctrl: boolean` · `alt: boolean` · `meta: boolean` · `repeat: boolean` · `isComposing: boolean` · `altGraph: boolean` |\n| `FocusGeometry` | the focused control's live silhouette, for a focus indicator | `x: number` · `y: number` · `w: number` · `h: number` · `rad: number` · `view: View` · `root: View` · `scroller: View` · `homeX: number` · `homeY: number` · `homeW: number` · `homeH: number` · `homeRad: number` · `homeRot: number` · `theme: any` |\n| `TooltipEvent` | a tooltip a view asks for: what `app.tooltipRequest` holds | `readonly text: string` · `readonly x: number` · `readonly y: number` · `readonly w: number` · `readonly h: number` · `readonly root: View` |\n| `StreamMessage` | one arrival from an `EventStream` or `Socket` | `readonly data: string` · `readonly type: string` · `readonly id: string` |\n\n## Value types\n\n| type | what it is | shape |\n|---|---|---|\n| `Length` | a number of pixels, or a percent of the parent from a bare `50%` literal | `number \\| { percent: number }` |\n| `Radius` | | `number \\| readonly [number, number, number, number]` |\n| `Inset` | | `number \\| readonly [number, number, number, number]` |\n| `ResourcePath` | | `string` |\n| `Color` | a packed `0xRRGGBB` number in a `{ }` body — `null` means *no paint*, not black. **Alpha, by context**: a constant carries it in the literal — `0xRRGGBBAA` (or `#RRGGBBAA`), in bare slots and `{ }` bodies alike; a computed alpha calls `colorWithAlpha(rgb, a)` in a body; inside `draw()` the canvas takes its own CSS string (`\"rgba(51,102,153,0.5)\"`). `rgba(…)` is never a slot spelling | `number \\| \\`#\\${string}\\` \\| ColorName \\| null` |\n| `ColorName` | | `${Object.keys(CSS_COLORS).map((n) => JSON.stringify(n)).join(\" \\| \")}` |\n| `ClipPath` | a clip shape | `string \\| null` |\n| `Fill` | what paints a box: a `Color` or a `Gradient` | `Color \\| Gradient` |\n| `BoxStroke` | | `Stroke \\| readonly [Stroke \\| null, Stroke \\| null, Stroke \\| null, Stroke \\| null] \\| null` |\n| `VisualFilter` | one function of the filter vocabulary, for `visualFilter` (the view's own paint) and `backdrop` (what lies beneath); a list applies them in order | `{ fn: \"blur\"; radius: number } \\| { fn: \"brightness\" \\| \"contrast\" \\| \"saturate\" \\| \"grayscale\" \\| \"invert\" \\| \"sepia\"; amount: number } \\| { fn: \"hueRotate\"; degrees: number } \\| { fn: \"colorize\"; color: Color } \\| Shadow` |\n| `Theme` | a design-token record; see **Theme tokens** for the vocabulary classes read | `Readonly<Record<string, any>>` |\n| `TextStyles` | | `Readonly<Record<string, TextStyle>>` |\n| `TagViews` | | `Readonly<Record<string, abstract new (...args: any[]) => View>>` |\n| `RichTextLayout` | | `Readonly<Record<string, BlockGeometry>>` |\n| `Gradient` | colour stops along a line (`gradient(…)`), out from a centre (`radialGradient(…)`) or around one (`conicGradient(…)`) | `kind?: \"linear\" \\| \"radial\" \\| \"conic\"` · `angle: number` · `cx?: number` · `cy?: number` · `r?: number` · `stops: readonly { offset: number \\| null; color: Color }[]` |\n| `Stroke` | a width and a colour — build it with `stroke(w, c)`. A border *is* a stroke | `width: number` · `color: Color` |\n| `Shadow` | offset, blur and colour — build it with `shadow(dx, dy, blur, c)` | `fn: \"shadow\"` · `dx: number` · `dy: number` · `blur: number` · `color: Color` |\n| `DataCursor` | a datapath's resolved position — `.data` and `.path` | `readonly data: any` · `readonly path: readonly string[]` |\n| `IslandMessage` | | `readonly topic: string` · `readonly payload: unknown` |\n| `IslandNavigation` | | `readonly to: string` · `readonly program: string` · `readonly location: string` · `readonly newWindow: boolean` |\n| `TextStyle` | | `fontFamily?: string \\| Font \\| readonly (string \\| Font)[] \\| null` · `fontSize?: number` · `fontWeight?: FontWeight` · `italic?: boolean` · `letterSpacing?: number` · `lineHeight?: number` · `textColor?: Color \\| null` · `textShadow?: Shadow \\| null` · `textTransform?: \"none\" \\| \"uppercase\" \\| \"lowercase\" \\| \"capitalize\"` · `smallCaps?: boolean` · `numeralStyle?: \"normal\" \\| \"lining\" \\| \"oldstyle\"` · `numeralWidth?: \"normal\" \\| \"tabular\" \\| \"proportional\"` · `slashedZero?: boolean` · `textFill?: Fill \\| null` · `textStroke?: Stroke \\| null` · `underline?: boolean` · `strike?: boolean` |\n| `TagStyles` | | `strong?: string` · `em?: string` · `strike?: string` · `code?: string` · `link?: string` · `quote?: string` · `h1?: string` · `h2?: string` · `h3?: string` · `h4?: string` · `h5?: string` · `h6?: string` |\n| `BlockGeometry` | | `maxWidth?: number` · `margin?: readonly [number, number]` · `align?: \"left\" \\| \"center\" \\| \"right\"` |\n| `RuntimeReport` | | `readonly at: number` · `readonly memory: {` · `readonly used: number` · `readonly peak: number` · `readonly reserved: number` · `readonly views: number` · `readonly hidden: number` · `readonly outOfTree: number` · `readonly outOfTreeClasses: readonly string[]` · `readonly programs: readonly { readonly name: string; readonly views: number; readonly bytes: number }[]` · `readonly byClass: readonly { readonly className: string; readonly views: number; readonly source?: string }[]` · `readonly jsHeap: number \\| null` · `};` · `readonly growth: readonly { readonly checkpoint: string; readonly what: string; readonly perVisit: number; readonly visits: number }[]` · `readonly graphics: {` · `readonly drawings: { readonly count: number; readonly bytes: number }` · `readonly images: { readonly count: number; readonly bytes: number }` · `readonly layers: number \\| null` · `readonly rasterCache: { readonly entries: number; readonly bytes: number; readonly budgetScale: number; readonly shrinks: number; readonly paints: number; readonly rasterized: number } \\| null` · `readonly estimated: boolean` · `};` · `readonly data: {` · `readonly datasets: number` · `readonly records: number` · `readonly sources: { readonly count: number; readonly loading: number; readonly failed: number }` · `readonly streams: number` · `readonly network: { readonly requests: number; readonly failures: number; readonly bytes: number; readonly ms: number }` · `readonly virtualized: { readonly lists: number; readonly rows: number }` · `};` · `readonly media: { readonly audio: { readonly sounds: number; readonly bytes: number }; readonly videos: number }` · `readonly text: { readonly faces: number; readonly measures: number; readonly measureMs: number; readonly measureHits: number; readonly cacheClears: number }` · `readonly failures: {` · `readonly total: number` · `readonly rules: number` · `readonly handlers: number` · `readonly fetches: number` · `readonly last: { readonly kind: string; readonly where: string; readonly message: string } \\| null` · `};` · `readonly frames: { readonly motion: number; readonly slow: number; readonly long: number; readonly longest: number; readonly interval: number \\| null; readonly lastLong: { readonly ms: number; readonly moving: string } \\| null }` · `readonly input: { readonly interactions: number \\| null; readonly slow: number; readonly worst: { readonly ms: number; readonly event: string; readonly cause: string } \\| null } \\| null` · `readonly activity: { readonly animations: number; readonly moving: readonly string[]; readonly overlays: number }` · `readonly startup: { readonly path: string \\| null; readonly compile: number \\| null; readonly render: number \\| null; readonly firstFrame: number \\| null }` · `readonly environment: { readonly version: string; readonly build: \"production\" \\| \"debug\"; readonly renderer: \"dom\" \\| \"canvas\" \\| \"gpu\" \\| \"mac\" \\| null; readonly kernel: \"wasm\" \\| \"js\"; readonly host: \"web\" \\| \"mac\" \\| \"headless\" }` · `readonly internals: any` |\n| `RuntimeAlert` | | `readonly kind: \"growth\" \\| \"longFrame\" \\| \"slowInput\" \\| \"failure\"` · `readonly message: string` · `readonly value: number` |\n| `AccessibilitySettings` | | `readonly reduceMotion: boolean` · `readonly increaseContrast: boolean` · `readonly reduceTransparency: boolean` · `readonly textScale: number` |\n| `TextMetrics` | | `readonly width: number` · `readonly height: number` · `readonly baseline: number` · `readonly capHeight: number` · `readonly lines: number` |\n| `DelayHandle` | | `cancel(): void` |\n| `DrawGradient` | a gradient built inside a drawing, via `d.createLinearGradient(…)` | `addColorStop(offset: number, color: string \\| Color): void` |\n| `DrawImageSource` | what `d.drawImage(…)` paints from — any `Image` view (its `loaded`, `naturalWidth`, `naturalHeight`) | `loaded: boolean` · `naturalWidth: number` · `naturalHeight: number` |\n| `ValueChange` | one changed value — its `name`, its `previousValue`, and its `currentValue` | `readonly name: string` · `readonly previousValue: any` · `readonly currentValue: any` |\n| `ChangeEvent` | values this node tracks (`trackChanges`) changed in this settle — `changed`, one `ValueChange` each | `readonly changed: readonly ValueChange[]` |\n| `PinchEvent` | | `scale: number` · `center: { readonly x: number; readonly y: number }` |\n| `File` | | `readonly name: string` · `readonly size: number` · `readonly type: string` · `readonly modified: number` · `readonly path: string` · `readonly url: string` |\n| `FilesOverEvent` | | `readonly count: number` · `readonly x: number` · `readonly y: number` |\n| `FilesDropEvent` | | `readonly files: File[]` · `readonly x: number` · `readonly y: number` |\n| `ClipboardEvent` | | `readonly types: string[]` · `readonly text: string` · `readonly files: File[]` · `get(type: string): string \\| null` · `put(text: string): void` · `put(type: string, data: string): void` |\n| `FilePickOptions` | | `accept?: string[]` · `multiple?: boolean` · `folder?: boolean` |\n| `TraceChange` | | `path: string` · `attr: string` · `from?: number \\| boolean \\| string \\| null` · `to?: number \\| boolean \\| string \\| null` · `by: { rule: string; source: string \\| null; line?: number; file?: string } \\| null` |\n| `TraceSettle` | | `n: number` · `at: number` · `ms: number` · `origin: string[]` · `runs: number` · `triggers: TraceChange[]` · `changes: TraceChange[]` · `unnamed: number` |\n| `Headers` | a response's headers — `get(name)` | `get(name: string): string \\| null` · `has(name: string): boolean` · `forEach(fn: (value: string, key: string) => void): void` |\n| `AbortSignal` | the cancellation handle an `AbortController` issues | `readonly aborted: boolean` · `addEventListener(type: \"abort\", fn: () => void): void` |\n| `AbortController` | cancel an in-flight `fetch` — pass `.signal`, call `.abort()` | `readonly signal: AbortSignal` · `abort(reason?: unknown): void` |\n| `RequestInit` | the options `fetch` takes — `method`, `headers`, `body`, `signal` | `method?: string` · `headers?: Record<string, string> \\| [string, string][]` · `body?: string \\| FormData \\| Blob \\| ArrayBuffer \\| null` · `credentials?: \"omit\" \\| \"same-origin\" \\| \"include\"` · `mode?: \"cors\" \\| \"no-cors\" \\| \"same-origin\"` · `cache?: string` · `redirect?: \"follow\" \\| \"error\" \\| \"manual\"` · `signal?: AbortSignal \\| null` · `keepalive?: boolean` |\n| `Response` | what `fetch` resolves to — `ok`, `status`, `json()`, `text()` | `readonly ok: boolean` · `readonly status: number` · `readonly statusText: string` · `readonly url: string` · `readonly headers: Headers` · `readonly bodyUsed: boolean` · `json(): Promise<any>` · `text(): Promise<string>` · `arrayBuffer(): Promise<ArrayBuffer>` · `blob(): Promise<Blob>` · `clone(): Response` |\n| `Blob` | a binary body | `readonly size: number` · `readonly type: string` · `text(): Promise<string>` · `arrayBuffer(): Promise<ArrayBuffer>` |\n| `FormData` | a multipart body | `append(name: string, value: string \\| Blob, fileName?: string): void` · `get(name: string): string \\| Blob \\| null` · `has(name: string): boolean` |\n| `URLSearchParams` | a query string as a map — `get`, `set`, `append`, `toString()` | `constructor(init?: string \\| Record<string, string> \\| [string, string][])` · `get(name: string): string \\| null` · `getAll(name: string): string[]` · `has(name: string): boolean` · `set(name: string, value: string): void` · `append(name: string, value: string): void` · `delete(name: string): void` · `forEach(fn: (value: string, key: string) => void): void` · `toString(): string` |\n| `URL` | parse or build a URL — `new URL(path, base)`, then `.searchParams`, `.pathname`, `.href` | `constructor(url: string \\| URL, base?: string \\| URL)` · `href: string` · `readonly origin: string` · `protocol: string` · `host: string` · `hostname: string` · `port: string` · `pathname: string` · `search: string` · `hash: string` · `readonly searchParams: URLSearchParams` · `toString(): string` |\n\n## Global functions\n\n| call | what it does |\n|---|---|\n| `Stroke(width: number, color: Color): Stroke` | a width and a colour — build it with `stroke(w, c)`. A border *is* a stroke |\n| `Shadow(dx: number, dy: number, blur: number, color: Color): Shadow` | offset, blur and colour — build it with `shadow(dx, dy, blur, c)` |\n| `measureText(text: string, style: TextStyle, width?: number): TextMetrics` |  |\n| `escapeHtml(s: string): string` | a value, made safe to concatenate into rich-text content — escape what you interpolate, not the markup |\n| `ResourcePath(path: string, relativeToFile?: boolean): ResourcePath` |  |\n| `setTimeout(fn: (...args: any[]) => void, ms?: number): number` | deferred work — **a timer does not die with its node; cancel it yourself** |\n| `clearTimeout(id: number): void` | cancel a `setTimeout` |\n| `setInterval(fn: (...args: any[]) => void, ms?: number): number` | repeating work — same caveat as `setTimeout` |\n| `clearInterval(id: number): void` | cancel a `setInterval` |\n| `fetch(input: string \\| URL, init?: RequestInit): Promise<Response>` | the host's `fetch` — for an imperative request; a `DataSource` is the declarative one, and the usual answer |\n| `queueMicrotask(fn: () => void): void` | run after the current turn, before anything else |\n| `structuredClone<T>(value: T): T` | a deep copy |\n| `encodeURIComponent(s: string \\| number \\| boolean): string` | percent-encode one query value |\n| `decodeURIComponent(s: string): string` | the inverse of `encodeURIComponent` |\n| `encodeURI(s: string): string` | percent-encode a whole URL, keeping its structure |\n| `decodeURI(s: string): string` | the inverse of `encodeURI` |\n\n## `Gradient`\n\ncolour stops along a line (`gradient(…)`), out from a centre (`radialGradient(…)`) or around one (`conicGradient(…)`)\n\n| call | |\n|---|---|\n| `Gradient.linear(...args: (Color \\| \\`\\${number}deg\\` \\| { offset: number \\| null; color: Color })[]): Gradient` |  |\n| `Gradient.radial(cx: number, cy: number, r: number, ...stops: (Color \\| { offset: number \\| null; color: Color })[]): Gradient` |  |\n| `Gradient.conic(cx: number, cy: number, angle: number, ...stops: (Color \\| { offset: number \\| null; color: Color })[]): Gradient` |  |\n| `Gradient.stop(offset: number, color: Color): { offset: number; color: Color }` |  |\n\n## `VisualFilter`\n\none function of the filter vocabulary, for `visualFilter` (the view's own paint) and `backdrop` (what lies beneath); a list applies them in order\n\n| call | |\n|---|---|\n| `VisualFilter.frost(radius: number, saturation?: number): readonly VisualFilter[]` |  |\n| `VisualFilter.blur(radius: number): VisualFilter` |  |\n| `VisualFilter.brightness(amount: number): VisualFilter` |  |\n| `VisualFilter.contrast(amount: number): VisualFilter` |  |\n| `VisualFilter.saturate(amount: number): VisualFilter` |  |\n| `VisualFilter.grayscale(amount: number): VisualFilter` |  |\n| `VisualFilter.invert(amount: number): VisualFilter` |  |\n| `VisualFilter.sepia(amount: number): VisualFilter` |  |\n| `VisualFilter.hueRotate(degrees: number): VisualFilter` |  |\n| `VisualFilter.colorize(color: Color): VisualFilter` |  |\n\n## `Color`\n\na packed `0xRRGGBB` number in a `{ }` body — `null` means *no paint*, not black. **Alpha, by context**: a constant carries it in the literal — `0xRRGGBBAA` (or `#RRGGBBAA`), in bare slots and `{ }` bodies alike; a computed alpha calls `colorWithAlpha(rgb, a)` in a body; inside `draw()` the canvas takes its own CSS string (`\"rgba(51,102,153,0.5)\"`). `rgba(…)` is never a slot spelling\n\n| call | |\n|---|---|\n| `Color.withAlpha(c: Color, alpha: number): Color` |  |\n| `Color.mix(a: Color, b: Color, t: number): Color` |  |\n| `Color.lighter(c: Color, k: number): Color` |  |\n| `Color.darker(c: Color, k: number): Color` |  |\n| `Color.contrast(a: Color, b: Color): number` |  |\n| `Color.components(c: Color): { readonly r: number; readonly g: number; readonly b: number; readonly a: number } \\| null` |  |\n| `Color.hex(c: Color): \\`#\\${string}\\` \\| null` |  |\n| `Color.from(s: string): Color` |  |\n\n## `Clipboard`\n\n\n\n| call | |\n|---|---|\n| `Clipboard.copy(what: string \\| Record<string, string>): void` |  |\n\n## `Commands`\n\n\n\n| call | |\n|---|---|\n| `Commands.run(name: string, from?: unknown): boolean` |  |\n| `Commands.state(name: string, from?: unknown): \"on\" \\| \"off\" \\| \"none\"` |  |\n| `Commands.target(): any` |  |\n\n## `FilePicker`\n\n\n\n| call | |\n|---|---|\n| `FilePicker.pick(options?: FilePickOptions): Promise<File[]>` |  |\n| `FilePicker.save(contents: string \\| Blob, options: { name: string; type?: string }): Promise<boolean>` |  |\n\n## `Accessibility`\n\n\n\n| call | |\n|---|---|\n| `Accessibility.announce(text: string, politeness?: \"polite\" \\| \"assertive\"): void` |  |\n| `Accessibility.announced(): readonly { text: string; politeness: \"polite\" \\| \"assertive\" }[]` |  |\n\n## `Easing`\n\n\n\n| call | |\n|---|---|\n| `Easing.cubicBezier(x1: number, y1: number, x2: number, y2: number): Easing` |  |\n| `Easing.back(overshoot: number): Easing` |  |\n| `Easing.steps(n: number, jump?: \"jumpStart\" \\| \"jumpEnd\"): Easing` |  |\n| `Easing.laszlo(beginPole: number, endPole: number): Easing` |  |\n\n## `Inspect`\n\nThe running program's introspection surface, behind the same door as `__declare.explain` — dev tooling, stubbed in a production build unless you pass `declarec --debug`.\n\n| call | |\n|---|---|\n| `Inspect.ready(): boolean` |  |\n| `Inspect.rows(open: Record<string, boolean>): { path: string; name: string; kind: string; depth: number; hasKids: boolean; visible: boolean; constrained: boolean; motion: boolean }[]` |  |\n| `Inspect.node(path: string): any` |  |\n| `Inspect.kindOf(path: string): string` |  |\n| `Inspect.slots(path: string): { attr: string; text: string; kind: string; open: boolean; origin: string; motion: boolean; viewKind?: string; color?: string }[]` |  |\n| `Inspect.explain(path: string, attr: string): any` |  |\n| `Inspect.depValue(path: string, readPath: string): string` |  |\n| `Inspect.depTargetPath(path: string, readPath: string): string` |  |\n| `Inspect.expand(path: string, attr: string, trail: readonly string[]): any` |  |\n| `Inspect.dependents(attr: string): { path: string; attr: string; label: string }[]` |  |\n| `Inspect.rect(path: string): { x: number; y: number; width: number; height: number } \\| null` |  |\n| `Inspect.at(x: number, y: number, pierce?: boolean): string` |  |\n| `Inspect.stats(): { nodes: number; ownedSlots: number; motionBusy: boolean }` |  |\n| `Inspect.hasData(path: string): boolean` |  |\n| `Inspect.dataKeys(path: string): string[]` |  |\n| `Inspect.dataRows(path: string): { key: string; text: string; kind: string; open: boolean }[]` |  |\n| `Inspect.dataPreview(path: string): string` |  |\n| `Inspect.evaluate(path: string, src: string): { ok: boolean; input: string; text: string; verb: string; temporary?: boolean }` |  |\n| `Inspect.clock: { manual(): void; auto(): void; step(ms?: number): void; settleMotion(maxMs?: number): boolean; now(): number }` |  |\n| `Inspect.trace: {` |  |\n| `Inspect.start(cap?: number): void` |  |\n| `Inspect.stop(): void` |  |\n| `Inspect.clear(): void` |  |\n| `Inspect.active(): boolean` |  |\n| `Inspect.read(): TraceSettle[]` |  |\n| `Inspect.text(settles?: TraceSettle[]): string` |  |\n| `Inspect.};` |  |\n| `Inspect.profile: { start(why?: boolean): void; stop(): string; active(): boolean }` |  |\n\n## `performance`\n\n\n\n| call | |\n|---|---|\n| `performance.now(): number` |  |",
+     "preview": "The shared vocabulary every { } body can name. The scaffold declares all of it into each program's check block, so it is typechecked for your code exactly as for the standard library's. Beyond the tree, a bare name in a body may be one of t…"
+    },
+    {
+     "name": "Theme tokens",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Theme tokens\n\n*The vocabulary the standard library reads off the `theme` provided value. Measured from\nthe library sources, so it cannot drift from what the classes actually consult.*\n\nA `theme` is a plain record, a **provided value**: set it high in the tree and every\ndescendant reads it with `provided(\"theme\")` until one overrides it. Start from a preset and\nspread to change a token — **an empty record is not a theme**, because the library reads\nspecific names:\n\n```declare-fragment\ntheme = { app.systemDark ? SanFranciscoDark : SanFrancisco },     // on the App\ntheme = { { ...provided(\"theme\"), accent: 0xCC3333 } }       // override one token below\n```\n\nPresets, each with a light record and a `…Dark` companion: [`Cupertino`](declare-docs:Cupertino) · [`MountainView`](declare-docs:MountainView) · [`Redmond`](declare-docs:Redmond) · [`SanFrancisco`](declare-docs:SanFrancisco).\n\n## Required — the contract\n\n**15 tokens are read bare**, with no fallback. A record missing one of these\nbreaks the classes that read it, which is why a theme is built from a preset rather than\nfrom scratch.\n\n| token | read by |\n|---|---|\n| `accent` | button, checkbox, combobox, datagrid, datepicker, focusring, … |\n| `accentHovered` | button, datepicker |\n| `accentPressed` | button, datepicker |\n| `accentTextColor` | button, checkbox, datepicker, dialog, menu |\n| `control` | accordion, button, checkbox, gauge, progressbar, rangeslider, … |\n| `controlCornerRadius` | accordion, appearanceswitch, breadcrumb, button, card, checkbox, … |\n| `controlHovered` | appearanceswitch, button, datepicker, disclosure, segmented, stepper, … |\n| `controlPressed` | appearanceswitch, button, datepicker, disclosure, segmented, stepper, … |\n| `controlSelected` | accordion, button, menubar, switch, table, tree |\n| `focusRingStyle` | focusring |\n| `line` | card, checkbox, combobox, datagrid, datepicker, dialog, … |\n| `surface` | card, datagrid, datepicker, dialog, focusring, menu, … |\n| `text` | accordion, appearanceswitch, breadcrumb, button, datepicker, dialog, … |\n| `textFaint` | shortcutspanel, window |\n| `textMuted` | accordion, appearanceswitch, breadcrumb, checkbox, combobox, datagrid, … |\n\n## Optional — the tuning surface\n\n**86 tokens have a default.** Every provided theme is laid over the library's\ndefaults record (`ThemeDefaults`), so a theme states only what it changes; a token whose\ndefault is another token (`trackFill` is `control` unless stated) is read with `??`.\nThese are what a city preset reaches for to change platform character — button geometry,\nmenu material, focus-ring behaviour, dialog arrangement.\n\n| token | default | read by |\n|---|---|---|\n| `accordionFontSize` | `14` | accordion, disclosure |\n| `accordionHeaderFill` | `null` | accordion |\n| `accordionHeaderHeight` | `34` | accordion, disclosure |\n| `appearanceSwitchSize` | `32` | appearanceswitch |\n| `buttonCornerRadius` | — | button |\n| `buttonHeight` | `40` | button |\n| `buttonStrokeColor` | — | button |\n| `checkboxCornerRadius` | — | checkbox |\n| `checkboxSize` | `20` | checkbox |\n| `comboboxHeight` | `30` | combobox, datepicker |\n| `dialogBodyFontSize` | `13` | dialog |\n| `dialogButtonLayout` | `\"end\"` | dialog |\n| `dialogCornerRadius` | `null` | dialog, window |\n| `dialogShadow` | `null` | dialog, window |\n| `dialogTextAlign` | — | dialog, window |\n| `dialogTitleFontSize` | `15` | dialog |\n| `dialogWidth` | `420` | dialog |\n| `disabledOpacity` | `0.45` | accordion, button, checkbox, datepicker, menu, radiogroup, … |\n| `dragShadow` | `Shadow(0, 4, 14, #00000038)` | datagrid |\n| `error` | `#C93429` | checkbox, combobox, datepicker, dialog, field |\n| `fieldCornerRadius` | — | datepicker |\n| `fieldPadding` | — | datepicker |\n| `focusAnimate` | `true` | focusring |\n| `focusRingColor` | — | focusring |\n| `focusRingGap` | `0` | focusring |\n| `focusRingInnerColor` | — | focusring |\n| `focusRingInnerWidth` | `0` | focusring |\n| `focusRingWidth` | `3` | focusring |\n| `focusSights` | `false` | focusring |\n| `gaugeTrackFill` | `null` | gauge |\n| `gridCellCornerRadius` | `3` | datagrid |\n| `gridFontSize` | `13` | datagrid |\n| `gridHeaderFontSize` | `12` | datagrid |\n| `gridHeaderHeight` | `30` | datagrid |\n| `gridRowHeight` | `28` | datagrid |\n| `menuBackdrop` | — | menu |\n| `menuBarFontSize` | `14` | menubar |\n| `menuBarHeight` | `25` | menubar |\n| `menuBarTitleCornerRadius` | `6` | menubar |\n| `menuCornerRadius` | `8` | dialog, menu, window |\n| `menuFill` | — | menu |\n| `menuFontSize` | `13` | menu, tree |\n| `menuHighlightCornerRadius` | `5` | menu |\n| `menuHighlightFill` | — | menu |\n| `menuHighlightTextColor` | — | menu |\n| `menuKeyFontSize` | `12` | menu |\n| `menuRowHeight` | `26` | menu, tree |\n| `menuShadow` | `Shadow(0, 10, 40, #00000038)` | dialog, menu, window |\n| `menuTitleHighlightFill` | — | menubar |\n| `popoverCornerRadius` | `12` | popover |\n| `popoverShadow` | `Shadow(0, 10, 32, #00000033)` | popover |\n| `progressBarHeight` | `8` | progressbar |\n| `radioSize` | `18` | radiogroup |\n| `scrimFill` | `#000000` | dialog, sheet |\n| `scrimOpacity` | `0.32` | dialog, sheet |\n| `searchFieldCornerRadius` | `\"round\"` | searchfield |\n| `searchFieldFill` | `null` | searchfield |\n| `searchFieldHeight` | `32` | searchfield |\n| `searchFieldPadding` | `16` | searchfield |\n| `searchFieldStroke` | `null` | searchfield |\n| `segmentDividerColor` | — | segmented |\n| `segmentedCornerRadius` | `8` | segmented, stepper, toolbar |\n| `segmentedFontSize` | `13` | breadcrumb, segmented, stepper, toolbar |\n| `segmentedHeight` | `30` | breadcrumb, segmented, stepper, toolbar |\n| `segmentedLabelInset` | `12` | segmented |\n| `segmentedSelectedFill` | — | segmented, toolbar |\n| `segmentedSelectedTextColor` | `null` | segmented, toolbar |\n| `sheetCornerRadius` | `16` | popover, sheet |\n| `sheetShadow` | `Shadow(0, 8, 40, #00000040)` | sheet |\n| `sliderHandleStyle` | — | slider |\n| `sliderThumbFill` | — | rangeslider, slider |\n| `sliderTrackHeight` | `4` | rangeslider, slider |\n| `switchHeight` | `24` | switch |\n| `switchThumbFill` | — | switch |\n| `switchThumbOffSize` | — | switch |\n| `switchWidth` | `44` | switch |\n| `toastCornerRadius` | `12` | toast |\n| `toastFontSize` | `13` | toast |\n| `toastShadow` | `Shadow(0, 6, 24, #00000040)` | toast |\n| `tooltipCornerRadius` | `4` | tooltip |\n| `tooltipFill` | `#1B2733` | toast, tooltip |\n| `tooltipFontSize` | `12` | tooltip |\n| `tooltipPlacement` | `\"below\"` | tooltip |\n| `tooltipStrokeColor` | — | toast, tooltip |\n| `tooltipTextColor` | `#F4F6FA` | toast, tooltip |\n| `trackFill` | — | gauge, progressbar, rangeslider, segmented, slider, stepper, … |\n",
+     "preview": "The vocabulary the standard library reads off the theme provided value. Measured from the library sources, so it cannot drift from what the classes actually consult. A theme is a plain record, a provided value: set it high in the tree and e…"
+    },
+    {
+     "name": "Enums",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Enums\n\n*The language's fixed token sets — write the token itself, never a CSS-style value. Each has a page of its own in the reference (`type/<Name>`), with where it is used.*\n\n**Backface** — `visible` · `hidden`\n\nWhat a view shows once a rotation turns it more than 90° about X or Y. `hidden`\ntakes the turned-away face out of the picture **and out of hit-testing**, so a\npointer passes through to whatever is behind it; `visible` keeps painting the\nmirrored face.\n\n**BlendMode** — `normal` · `multiply` · `screen` · `overlay` · `darken` · `lighten` · `colorDodge` · `colorBurn` · `hardLight` · `softLight` · `difference` · `exclusion` · `hue` · `saturation` · `color` · `luminosity` · `plusLighter`\n\nThe W3C blend modes, in camelCase, naming how a view lands against what has\nalready painted beneath it. The operator is not a filter on the view: it reaches\ndown to the nearest **isolating** ancestor, so what a `multiply` chip blends with\ndepends on where the isolation is, not on how deeply it is nested. `normal` is no\nblending at all, and the value every view has until one is named.\n\n**ImageRendering** — `smooth` · `pixelated`\n\nHow a view's images and drawings look when they are shown larger or smaller. `smooth`\nblends neighbouring pixels, which suits photographs and an ordinary interface under a\nzoom. `pixelated` shows every pixel as a solid block, so pixel art stays sharp. A view's\nwhole subtree follows its setting.\n\n**Scrolls** — `none` · `y` · `x` · `both`\n\nWhich axes of interior overflow a view scrolls. Overflow along a declared axis\nbecomes scroll range; overflow along any other axis is simply out of frame,\nbecause a scroller clips to its box either way. The value is a token **string** in\na `{ }` body, so compare it explicitly — `\"none\"` is truthy, and a bare truth test\nsays every view scrolls.\n\n**ClaimAxis** — `both` · `x` · `y`\n\nThe axis a declared drag takes for itself. `both` (the default) gives the drag the\nwhole gesture; `x` or `y` leaves the other axis to the enclosing scroller, so a\nhorizontal column-drag and a vertical page scroll can share one finger. It\n**scopes** a drag that already exists and never creates one — a view with no\npointer handler ignores it.\n\n**ScrollAnchor** — `content` · `end` · `none`\n\nWhat a scroller keeps still while its content changes size. `content` keeps the\nreader's place: the view at the top edge stays where it is, and a pane at its very\nstart stays at its start. `end` is for a pane read from the bottom, such as a\nterminal or a build's output: at its end it stays at the end as content grows, and away\nfrom the end it keeps the reader's place. `none` leaves the offset alone.\n\n**TextDirection** — `inherit` · `ltr` · `rtl` · `auto`\n\nThe direction a view's text runs in, and what it holds: `ltr`, `rtl`, or `auto` (from the\nfirst strong letter of the text); `inherit`, the default, takes the nearest ancestor's.\nA right-to-left paragraph is laid out from the right — its lines start there unless its\n`textAlign` says otherwise — and a field types from the right.\n\n**OutsidePress** — `none` · `dismiss` · `dismissAndDeliver` · `block` · `ignore`\n\nWhat a press aimed past an open overlay does: `dismiss` (the overlay closes; the press goes\nno further — a menu), `dismissAndDeliver` (it closes; the press goes on — a popover), `block`\n(the press goes nowhere; the overlay stays — a dialog), `ignore` (the press goes on as if the\noverlay were not there — a toast). `none` is every ordinary view.\n\n**ScrollBelow** — `none` · `block` · `allow` · `dismiss`\n\nWhat a scroll aimed past an open overlay does: `block` (nothing behind it scrolls — a menu,\na dialog), `allow` (it goes on — a popover, a toast), `dismiss` (the overlay closes and the\nscroll goes on — a tooltip). `none` is every ordinary view.\n\n**Focusable** — `quiet`\n\nWhether a view takes keyboard focus. `false`: it does not. `true`: it is a Tab stop. `quiet`:\nthe program can give it focus, and Tab never lands on it — a heading or a summary the\nperson is taken to; Tab goes on from it to the next stop.\n\n**FocusScope** — `none` · `stop` · `capture` · `region` · `modal`\n\nWhat Tab does at a view's edge. `none`: its stops are its parent's. `stop`: it is one Tab stop\nand the arrows move inside (a radio group, a list). `capture`: Tab walks in and through its\nstops (an entry form). `region`: one stop from outside, a cycle of its own inside, left with\nF6 (a window, a pane). `modal`: Tab wraps inside and never leaves (a dialog).\n\n**AccessibilityRole** — `none` · `button` · `toggle` · `checkbox` · `switch` · `radio` · `slider` · `progress` · `textField` · `link` · `image` · `heading` · `list` · `listItem` · `grid` · `row` · `cell` · `columnHeader` · `rowHeader` · `tabList` · `tab` · `tabPanel` · `menu` · `menuBar` · `menuItem` · `menuItemRadio` · `dialog` · `alertDialog` · `group` · `toolbar` · `region` · `status` · `listbox` · `option` · `tree` · `treeItem` · `radioGroup` · `combobox` · `separator` · `searchBox` · `spinButton` · `meter` · `navigation` · `main` · `search` · `banner` · `complementary` · `contentinfo`\n\nWhat a view is to assistive technology — the closed vocabulary every platform's accessibility\nAPI shares, so a program is written for none of them in particular. Each word is a contract: it\nnames the facts the role reads and the methods its actions call, and the compiler holds a class\nthat declares it to them. `none` is transparent — the view is read as part of its parent.\n\n**AccessibilityLive** — `off` · `polite` · `assertive`\n\nHow a change to a live view is announced. `off`: it is not. `polite`: at the next pause, without\ninterrupting. `assertive`: at once, interrupting what is being read — for what cannot wait.\n\n**AccessibilitySort** — `none` · `ascending` · `descending`\n\nWhich way the column a `columnHeader` heads is sorted, as a screen reader says it with the\nheader's name: `none` (not the sorted column), `ascending` or `descending`.\n\n**AccessibilityCurrent** — `none` · `page` · `step` · `location` · `date` · `time` · `item`\n\nWhere the person is, among views of one kind: `page` (the page shown now), `step` (in a\nsequence), `location` (on a map or a diagram), `date` or `time` (in a calendar), `item` (the\ncurrent one of anything else), or `none`.\n\n**SafeAreaMode** — `safe` · `cover`\n\nHow an app meets the device's **own** chrome — a notch, a home-indicator bar.\n`safe` keeps the app inside the safe region and every `safe*` inset then reads 0,\nbecause there is nothing left to handle. `cover` is the edge-to-edge opt-in: the\nbox extends under the system chrome and the insets carry real numbers, which is\nwhat pinned chrome needs to place itself.\n\n**FontWeight** — `thin` · `extralight` · `light` · `regular` · `normal` · `medium` · `semibold` · `bold` · `extrabold` · `black`\n\nThe named weights, and a **number from 1 to 1000 is the same attribute** — the\nkeywords are the names of the hundreds. That is what puts a variable font's weight\naxis in reach at any point between the names — `fontWeight = 480` is as legal as\n`fontWeight = regular`, and there is no second attribute to learn for it.\n\n**TextAlign** — `start` · `center` · `end` · `left` · `right`\n\nHorizontal alignment of wrapped lines inside the run's own width: `start`, `center` and\n`end` follow the run's direction, as a layout's `start` and `end` follow its axis;\n`left` and `right` are the page's sides, whatever the direction. It only means\nanything once the run **has** a width to align within — a `Text` that sizes itself\nto its content is already exactly as wide as its longest line, so every value\nlooks the same.\n\n**TextTransform** — `none` · `uppercase` · `lowercase` · `capitalize`\n\nReshapes the painted glyphs **without changing `text`**: selection, find-in-page\nand `$data` all see the original string, exactly as CSS `text-transform` behaves.\nThe measurer shapes the transformed glyphs, so an `uppercase` run still wraps\ncorrectly at its real width on every renderer.\n\n**NumeralStyle** — `normal` · `lining` · `oldstyle`\n\nThe **shape** of the digits in a face that carries more than one set. `normal` is\nwhatever the face does by itself, and faces differ on that, so it is worth naming\nthe one you want rather than relying on the default. A face with a single set\nignores the value, silently and correctly.\n\n**NumeralWidth** — `normal` · `tabular` · `proportional`\n\nThe **advance** of the digits, which is a different question from their shape.\n`tabular` gives every digit the same width, so a column of figures lines up and a\ncounter does not jitter as it counts; `proportional` lets each digit take its\nnatural width and reads better in prose. `normal` defers to the face, and faces\ndisagree about which of the two that is.\n\n**ImageFit** — `none` · `width` · `height` · `both` · `cover` · `contain`\n\nThe type of `fit` on Image and Video: how a picture (a bitmap, or a video's\nframe) fills a box whose size differs from its natural size. The axis values\n— `width`, `height`, `both` — **distort by design**; the aspect-preserving fits\nnever do: `contain` puts the whole picture in the box and letterboxes the\nremainder, `cover` fills the box and crops the overflow. `none` paints at natural\nsize. Both fits center the picture until `FitAlign` says otherwise.\n\n**FitAlign** — `start` · `center` · `end`\n\nWhich end of the box an aspect-preserving fit keeps, one axis at a time. It is\nread only by `contain` (which letterboxes on one axis) and `cover` (which crops on\none) — under a distorting stretch there is nothing left over to align, and the\nvalue is ignored.\n\n**InputPurpose** — `text` · `name` · `email` · `username` · `password` · `newPassword` · `oneTimeCode` · `tel` · `url` · `digits` · `decimal` · `cardNumber` · `cardName` · `cardExpiry` · `cardCode` · `addressLine1` · `addressLine2` · `city` · `region` · `postalCode` · `country`\n\nWhat a text field holds — an email address, a password, a card number, a line of an\naddress — said once on `TextInput.purpose`, so the platform can help: autofill and\npassword managers recognise the field, a phone brings up the keyboard that suits it,\nand a password is hidden. `text`, the default, says nothing.\n\n**UnsupportedTags** — `strip` · `error`\n\nThe type of `HTMLText.unsupported`: what a tag outside HTMLText's whitelist does. `strip`\n(the default) unwraps it — the tag goes, its text stays, and `<script>` / `<style>` go\nwhole — so loaded markup renders what it safely can. `error` throws on the first one,\nnaming it, for content where unexpected markup should be a hard failure.\n\n**LayoutAxis** — `x` · `y`\n\nWhich way an arrangement runs. It is a **bare token, not a string** — `axis = x`\nnames the axis, and the `x` here is unrelated to the position attribute of the same\nname. Every stacking layout takes one, and `y` is the house default, so a column is\nwhat you get by naming no axis at all.\n\n**CrossAlign** — `none` · `start` · `center` · `end` · `baseline` · `stretch`\n\nWhere a laid child sits across the flow — `y` on a row, `x` on a stack. `none`\nleaves the cross placement to the child, which is what lets an ordinary\n`y = center` keep working; `start | center | end` place every child for you. Pick\n`baseline` only where each child can report one: a `Text` does by itself, and a\ncomposite must **declare** which of its parts carries it.\n\n**RequestCredentials** — `omit` · `sameOrigin` · `include`\n\nWhether a request carries cookies, TLS client certificates and authentication\nheaders. These are the Fetch API's three modes as tokens, so `sameOrigin` is the\ncamelCase spelling of the wire's `same-origin`. `include` is the only one that\nreaches another origin, and it works **only** when that origin's CORS response\nnames your origin back — a wildcard `*` cannot combine with it.\n\n**RequestFailure** — `none` · `unsent` · `offline` · `networkError` · `timedOut` · `rejected` · `serverError` · `unreadable`\n\nWhy a request failed, as a closed set: `none`, `unsent`, `offline`, `networkError`,\n`timedOut`, `rejected`, `serverError`, `unreadable`. What to do next differs by kind, and\nfor a write, so does whether it was carried out — `DataSource.failure` says what each means.\n\n**AnimatorOrder** — `sequential` · `simultaneous`\n\nWhether the members of an `AnimatorGroup` run one after another or all at once. It\nis the group's own control — nothing else in the language reads it — and it is\nwhat makes a group more than a list of animators started together.\n\n**ClockTick** — `frame` · `second` · `minute` · `hour` · `day`\n\nHow often a `Time` fires, from the display's own rate up to a calendar boundary.\nThe calendar tiers aim at the **boundary** — aligned and drift-free, so an\nhour-ticking clock changes on the hour rather than an hour after it started —\nwhile `frame` follows the display and is the one to reach for when something is\nbeing animated rather than counted. A number instead of a token is a period in\nmilliseconds — `tick = 30000` — counted from when the `Time` starts, for a repeating\njob that is not about the time of day.\n\n**FontLate** — `swap` · `keep`\n\nThe type of `Font.late`: what a font whose files finish loading **after** its\n`wait` has run out does to text already on screen. A font's faces load and settle\ntogether. `swap` changes to the font — one redraw, and the usual answer. `keep`\nleaves the fallback in place for the rest of the run, which is how a reflow\nmid-read is avoided; a font kept this way reports `loaded = false` for the life of\nthe run.\n\n**StreamStatus** — `closed` · `connecting` · `open` · `retrying` · `failed`\n\nA live connection's lifecycle as one read-only fact, the same shape a `DataSource`'s `loaded` / `loading` / `failed` facts\nhas for a fetch. `retrying` is the one worth planning for: it covers both the\nplatform's own recovery and a declared retry waiting to re-dial, and it is the\ndifference between a stream that is coming back and `failed`, which is not.\n\n**Easing** — `linear` · `ease` · `easeIn` · `easeOut` · `easeBoth` · `sineIn` · `sineOut` · `sineBoth` · `quadIn` · `quadOut` · `quadBoth` · `cubicIn` · `cubicOut` · `cubicBoth` · `quartIn` · `quartOut` · `quartBoth` · `quintIn` · `quintOut` · `quintBoth` · `expoIn` · `expoOut` · `expoBoth` · `circIn` · `circOut` · `circBoth` · `backIn` · `backOut` · `backBoth` · `laszloIn` · `laszloOut` · `laszloBoth`\n\nThe shape of an interpolation over its duration: which fraction of the travel has\nbeen covered at each fraction of the time. Read a token as a family plus a\ndirection — `In` bends at the start, `Out` at the end, `Both` at each end with the\nfastest part in the middle.\n\nThe polynomial families bend progressively harder in this order: `sine`, `quad`,\n`cubic`, `quart`, `quint`, `expo`, `circ` — so `quadOut` is a gentle settle and\n`expoOut` a sharp one. `easeIn`, `easeOut` and `easeBoth` are the `quad` family\nunder an older set of names, and `ease` on its own is the CSS default curve, not a\nmember of any family. `back` overshoots the target and comes back, which reads as\nweight. `laszlo` is the one curve that reads how far the animator is actually\ntravelling, so its bend adapts to the distance rather than being fixed by the\ntoken. `linear` is no easing at all.\n\n**Justify** — `start` · `center` · `end` · `fill`\n\nHow a finished row sits along the direction of flow. `start`, `center` and `end`\nmove the row; `fill` does not — it spreads the row's slack into the gaps between\nits children, so every full row ends flush. As in justified text, the **last row\nstays at `start`** under `fill`, and a row holding one child has no gap to widen.\n",
+     "preview": "The language's fixed token sets — write the token itself, never a CSS-style value. Each has a page of its own in the reference (type/<Name), with where it is used. Backface — visible · hidden What a view shows once a rotation turns it more…"
+    },
+    {
+     "name": "Named colors",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Named colors\n\n*The color names a **bare** slot accepts — `fill = navy`, `textColor = slategray` — the CSS set, with the hex each stands for. Inside a `{ }` body write the number: `0x000080`, not `navy`; the checker names the rewrite. A hex literal takes alpha as a fourth pair: `#RRGGBBAA`.*\n\n| name | hex |\n|---|---|\n| `aliceblue` | `#F0F8FF` |\n| `antiquewhite` | `#FAEBD7` |\n| `aqua` | `#00FFFF` |\n| `aquamarine` | `#7FFFD4` |\n| `azure` | `#F0FFFF` |\n| `beige` | `#F5F5DC` |\n| `bisque` | `#FFE4C4` |\n| `black` | `#000000` |\n| `blanchedalmond` | `#FFEBCD` |\n| `blue` | `#0000FF` |\n| `blueviolet` | `#8A2BE2` |\n| `brown` | `#A52A2A` |\n| `burlywood` | `#DEB887` |\n| `cadetblue` | `#5F9EA0` |\n| `chartreuse` | `#7FFF00` |\n| `chocolate` | `#D2691E` |\n| `coral` | `#FF7F50` |\n| `cornflowerblue` | `#6495ED` |\n| `cornsilk` | `#FFF8DC` |\n| `crimson` | `#DC143C` |\n| `cyan` | `#00FFFF` |\n| `darkblue` | `#00008B` |\n| `darkcyan` | `#008B8B` |\n| `darkgoldenrod` | `#B8860B` |\n| `darkgray` | `#A9A9A9` |\n| `darkgreen` | `#006400` |\n| `darkgrey` | `#A9A9A9` |\n| `darkkhaki` | `#BDB76B` |\n| `darkmagenta` | `#8B008B` |\n| `darkolivegreen` | `#556B2F` |\n| `darkorange` | `#FF8C00` |\n| `darkorchid` | `#9932CC` |\n| `darkred` | `#8B0000` |\n| `darksalmon` | `#E9967A` |\n| `darkseagreen` | `#8FBC8F` |\n| `darkslateblue` | `#483D8B` |\n| `darkslategray` | `#2F4F4F` |\n| `darkslategrey` | `#2F4F4F` |\n| `darkturquoise` | `#00CED1` |\n| `darkviolet` | `#9400D3` |\n| `deeppink` | `#FF1493` |\n| `deepskyblue` | `#00BFFF` |\n| `dimgray` | `#696969` |\n| `dimgrey` | `#696969` |\n| `dodgerblue` | `#1E90FF` |\n| `firebrick` | `#B22222` |\n| `floralwhite` | `#FFFAF0` |\n| `forestgreen` | `#228B22` |\n| `fuchsia` | `#FF00FF` |\n| `gainsboro` | `#DCDCDC` |\n| `ghostwhite` | `#F8F8FF` |\n| `gold` | `#FFD700` |\n| `goldenrod` | `#DAA520` |\n| `gray` | `#808080` |\n| `green` | `#008000` |\n| `greenyellow` | `#ADFF2F` |\n| `grey` | `#808080` |\n| `honeydew` | `#F0FFF0` |\n| `hotpink` | `#FF69B4` |\n| `indianred` | `#CD5C5C` |\n| `indigo` | `#4B0082` |\n| `ivory` | `#FFFFF0` |\n| `khaki` | `#F0E68C` |\n| `lavender` | `#E6E6FA` |\n| `lavenderblush` | `#FFF0F5` |\n| `lawngreen` | `#7CFC00` |\n| `lemonchiffon` | `#FFFACD` |\n| `lightblue` | `#ADD8E6` |\n| `lightcoral` | `#F08080` |\n| `lightcyan` | `#E0FFFF` |\n| `lightgoldenrodyellow` | `#FAFAD2` |\n| `lightgray` | `#D3D3D3` |\n| `lightgreen` | `#90EE90` |\n| `lightgrey` | `#D3D3D3` |\n| `lightpink` | `#FFB6C1` |\n| `lightsalmon` | `#FFA07A` |\n| `lightseagreen` | `#20B2AA` |\n| `lightskyblue` | `#87CEFA` |\n| `lightslategray` | `#778899` |\n| `lightslategrey` | `#778899` |\n| `lightsteelblue` | `#B0C4DE` |\n| `lightyellow` | `#FFFFE0` |\n| `lime` | `#00FF00` |\n| `limegreen` | `#32CD32` |\n| `linen` | `#FAF0E6` |\n| `magenta` | `#FF00FF` |\n| `maroon` | `#800000` |\n| `mediumaquamarine` | `#66CDAA` |\n| `mediumblue` | `#0000CD` |\n| `mediumorchid` | `#BA55D3` |\n| `mediumpurple` | `#9370DB` |\n| `mediumseagreen` | `#3CB371` |\n| `mediumslateblue` | `#7B68EE` |\n| `mediumspringgreen` | `#00FA9A` |\n| `mediumturquoise` | `#48D1CC` |\n| `mediumvioletred` | `#C71585` |\n| `midnightblue` | `#191970` |\n| `mintcream` | `#F5FFFA` |\n| `mistyrose` | `#FFE4E1` |\n| `moccasin` | `#FFE4B5` |\n| `navajowhite` | `#FFDEAD` |\n| `navy` | `#000080` |\n| `oldlace` | `#FDF5E6` |\n| `olive` | `#808000` |\n| `olivedrab` | `#6B8E23` |\n| `orange` | `#FFA500` |\n| `orangered` | `#FF4500` |\n| `orchid` | `#DA70D6` |\n| `palegoldenrod` | `#EEE8AA` |\n| `palegreen` | `#98FB98` |\n| `paleturquoise` | `#AFEEEE` |\n| `palevioletred` | `#DB7093` |\n| `papayawhip` | `#FFEFD5` |\n| `peachpuff` | `#FFDAB9` |\n| `peru` | `#CD853F` |\n| `pink` | `#FFC0CB` |\n| `plum` | `#DDA0DD` |\n| `powderblue` | `#B0E0E6` |\n| `purple` | `#800080` |\n| `rebeccapurple` | `#663399` |\n| `red` | `#FF0000` |\n| `rosybrown` | `#BC8F8F` |\n| `royalblue` | `#4169E1` |\n| `saddlebrown` | `#8B4513` |\n| `salmon` | `#FA8072` |\n| `sandybrown` | `#F4A460` |\n| `seagreen` | `#2E8B57` |\n| `seashell` | `#FFF5EE` |\n| `sienna` | `#A0522D` |\n| `silver` | `#C0C0C0` |\n| `skyblue` | `#87CEEB` |\n| `slateblue` | `#6A5ACD` |\n| `slategray` | `#708090` |\n| `slategrey` | `#708090` |\n| `snow` | `#FFFAFA` |\n| `springgreen` | `#00FF7F` |\n| `steelblue` | `#4682B4` |\n| `tan` | `#D2B48C` |\n| `teal` | `#008080` |\n| `thistle` | `#D8BFD8` |\n| `tomato` | `#FF6347` |\n| `turquoise` | `#40E0D0` |\n| `violet` | `#EE82EE` |\n| `wheat` | `#F5DEB3` |\n| `white` | `#FFFFFF` |\n| `whitesmoke` | `#F5F5F5` |\n| `yellow` | `#FFFF00` |\n| `yellowgreen` | `#9ACD32` |",
+     "preview": "The color names a bare slot accepts — fill = navy, textColor = slategray — the CSS set, with the hex each stands for. Inside a { } body write the number: 0x000080, not navy; the checker names the rewrite. A hex literal takes alpha as a four…"
+    },
+    {
+     "name": "Flags",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Compile flags\n\n*Modifiers, one set of names and values, written `name = value` in a program's `defaultFlags`, `?name=value` on a URL, and `--name=value` to `declarec`.*\n\n| flag | what it does | default |\n|---|---|---|\n| `render` | render through managed DOM, a single <canvas>, or (experimental) WebGPU with the program in a worker; unset, the program's flags decide | `dom` |\n| `crawler` | embed the crawled document in the host page, for crawlers; unset, the program's flags decide | `false` |\n| `kernel` | the reactive kernel a build carries: the C kernel as WebAssembly, or the JavaScript one (a smaller download); unset, the program's flags decide | `wasm` |\n| `accessibility` | carry the accessibility layer: what screen readers and the platform's accessibility API are given, the accessibility warnings, and the accessibility settings an app can read; unset, the program's flags decide | `true` |\n| `lint` | report the compiler's lint: advice on readability and idiom; it changes nothing that is built; unset, the program's flags decide | `true` |\n| `devices` | the devices the program is for: desktop quiets what matters only on a phone, mobile what matters only on a desktop; it changes nothing that is built; unset, the program's flags decide | `all` |",
+     "preview": "Modifiers, one set of names and values, written name = value in a program's defaultFlags, ?name=value on a URL, and --name=value to declarec. flag what it does default --------- render render through managed DOM, a single <canvas, or (exper…"
+    },
+    {
+     "name": "Diagnostics",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Diagnostic codes\n\n*Every compiler diagnostic carries a `DECLARE####` code, and its message names the fix. `npx declare-help DECLARE4001` answers one code in full.*\n\n## Syntax\n\n| code | what it means |\n|---|---|\n| `DECLARE1001` | the parser rejected a token or shape |\n| `DECLARE1002` | a value body wrapped whole in parentheses — { expr } says it (hint) |\n\n## Structure\n\n| code | what it means |\n|---|---|\n| `DECLARE2000` | structural error (unclassified) |\n| `DECLARE2001` | unknown class tag |\n| `DECLARE2002` | a name is declared more than once |\n| `DECLARE2003` | a member is placed where its node-kind forbids it |\n| `DECLARE2004` | a name violates the member namespace |\n| `DECLARE2005` | a Spring drives an attribute its view also binds — the target belongs in the Spring's to |\n| `DECLARE2006` | a class declares an accessibilityRole whose contract it does not meet |\n| `DECLARE2007` | accessibilityRole written as a { } value — a role is a word, fixed for the view's life |\n| `DECLARE2008` | declareVersion names a release newer than this compiler |\n| `DECLARE2009` | declareVersion names an earlier release — declare-changes lists what changed since (warning) |\n| `DECLARE2010` | buildWhenShown written as a { } value — it is true or false, fixed for the view's life |\n| `DECLARE2011` | a body outside a buildWhenShown view names something inside it, which does not exist until it is first shown |\n\n## Values and types\n\n| code | what it means |\n|---|---|\n| `DECLARE3000` | type/value error (unclassified) |\n| `DECLARE3001` | a value does not fit its attribute's type |\n| `DECLARE3002` | a percent with no axis to resolve against |\n| `DECLARE3003` | a malformed datapath |\n| `DECLARE3004` | an attribute is set twice |\n| `DECLARE3005` | a text field's size sits under the iOS focus-zoom line (warning) |\n| `DECLARE3006` | a datapath { } is a literal — a fresh value no Dataset holds |\n\n## Names and scope\n\n| code | what it means |\n|---|---|\n| `DECLARE4000` | name-resolution error (unclassified) |\n| `DECLARE4001` | a bare name resolves to nothing in scope |\n| `DECLARE4002` | a bare name shadows an outer member (warning) |\n| `DECLARE4003` | a body writes a script { } variable (a body holds a copy — state lives on a node) |\n| `DECLARE4004` | a body names a host global (document, window, process, …) — the Declare way is named |\n| `DECLARE4005` | a bare enum token inside { } — the quoted form is named |\n| `DECLARE4006` | a per-frame Time's onTick ignores dt — polling, not integration (warning) |\n| `DECLARE4007` | a { } reads the ambient clock (Date.now(), new Date()) — a stopped clock (warning) |\n| `DECLARE4008` | no 'shows' name matches the initial location — every screen starts hidden (warning) |\n| `DECLARE4010` | a class is named like a rich-text tag — that tag builds this class inside content (warning) |\n| `DECLARE4011` | a constraint centers a box by hand — x = center says it (hint) |\n| `DECLARE4012` | an Animator nothing ever starts — no 'started', no start() call (warning) |\n| `DECLARE4013` | a press() override on a Button — the click runs onClick, not this (warning) |\n| `DECLARE4019` | a method named on… that answers no event of its class — an ordinary method (warning) |\n| `DECLARE4016` | a Control with no accessibilityRole (warning) |\n| `DECLARE4017` | a view whose role needs a name has none (warning) |\n| `DECLARE4018` | a drawn, focusable view with no accessibilityRole (warning) |\n| `DECLARE4020` | a control inside a control — interactive inside interactive (warning) |\n| `DECLARE4021` | a view clipped to zero size to hide what a screen reader still reads (warning) |\n| `DECLARE4022` | a control that shows it is chosen and reports no state (warning) |\n| `DECLARE4023` | rowIndex read on a view that is not replicated — its own, never the row's (warning) |\n| `DECLARE4024` | a write to a dataset that computes its value with contents (warning) |\n| `DECLARE4026` | sibling toggles that each turn on for one value of the same thing — one of several, said as separate toggles (warning) |\n| `DECLARE4028` | a State's own member read bare in an override value, which runs on the view |\n| `DECLARE4029` | a method in a State that the State does not have — a State cannot change the view's methods |\n| `DECLARE4030` | a size range beside a size the view states itself, where it bounds nothing (warning) |\n| `DECLARE4032` | a radio whose parent is no RadioGroup — no group to be one of (warning) |\n| `DECLARE4033` | a browser script that looks up elements in the page — the views belong to the runtime (warning) |\n| `DECLARE4035` | an accessibilityLabel on a view with no role — nothing reads it (warning) |\n| `DECLARE4031` | an onKeyDown on a Control that never calls super.onKeyDown — Space, Enter and the arrows stop (warning) |\n| `DECLARE4041` | an onChange on a node that tracks nothing — it never runs (warning) |\n| `DECLARE4043` | a view written inside a Button, which places only its own icon and label (warning) |\n| `DECLARE4045` | a bare name that both a member and a top-level script binding answer to |\n| `DECLARE4044` | onHold beside onPointerMove with no drag event — on touch, the carry goes to the page's scroll (warning) |\n| `DECLARE4042` | a method under a delivery hook's former name (input for commit, sortInput for applySort, expandInput for applyExpanded, …) — never called (warning) |\n| `DECLARE4027` | a control hidden from a screen reader that the keyboard still reaches (warning) |\n| `DECLARE4025` | a constraint whose decisions are nested three deep, or one condition with four or more parts (warning) |\n| `DECLARE4046` | a path in a source file outside the app's folder — it means each including app's folder; ResourcePath(path, true) names a file beside the source file (warning) |\n| `DECLARE4048` | a ResourcePath(…, true) call that names no file (warning) |\n| `DECLARE4014` | afterDelay() in a { } value — a value computes and never waits |\n| `DECLARE4015` | a class, schema, theme or style takes a name TypeScript's standard library or Declare's own types declare |\n\n## Files and includes\n\n| code | what it means |\n|---|---|\n| `DECLARE5000` | include/module error (unclassified) |\n| `DECLARE5001` | two included files declare the same class |\n| `DECLARE5002` | an include path cannot be found |\n| `DECLARE5003` | an included library has a tree root |\n\n## Type checking\n\n| code | what it means |\n|---|---|\n| `DECLARE6000` | typecheck error (unclassified) |\n| `DECLARE6001` | a { } body fails the TypeScript typecheck |\n\n## Constraints\n\n| code | what it means |\n|---|---|\n| `DECLARE7000` | constraint dependency error (unclassified) |\n| `DECLARE7001` | a { } constraint cannot be statically analyzed (residue) |",
+     "preview": "Every compiler diagnostic carries a DECLARE code, and its message names the fix. npx declare-help DECLARE4001 answers one code in full. Syntax code what it means ------ DECLARE1001 the parser rejected a token or shape DECLARE1002 a value bo…"
+    },
+    {
+     "name": "Requests",
+     "subtitle": "",
+     "kind": "reference",
+     "label": "Reference",
+     "doc": "# Request types\n\n*What a program URL returns. One request per URL; with no request key, a program runs. A request combines with the compile flags — `?viewer=edit&render=canvas`.*\n\n| request | URL | what it returns |\n|---|---|---|\n| `run` | *(no key)* | boot and run the program — what an ordinary link to a `.declare` file does |\n| `build` | `?build` | the self-contained production package `declarec` makes, served as a directory |\n| `reader` | `?viewer` | Declare Viewer's Reader: the source highlighted, its block comments rendered as prose |\n| `source` | `?viewer=source` | the Viewer showing the source verbatim |\n| `edit` | `?viewer=edit` | the Viewer's workbench: the source in an editor, the running program below it |\n| `sizes-tab` | `?viewer=sizes` | the Viewer's Sizes tab: what the production package is made of and what each part weighs, every file and runtime module with what brought it aboard |\n| `file` | `?file` | the raw source file as plain text — what an `include` or `curl` reads |\n| `segments` | `?segments` | the Reader's data alone — the highlighted segments as JSON, for tooling |\n| `extract` | `?extract` | the HTML a crawler reads: the program's content at its first frame |\n| `sizes` | `?sizes` | what the production package is made of and what each part weighs, as JSON — on the dev server, as `?build` is |",
+     "preview": "What a program URL returns. One request per URL; with no request key, a program runs. A request combines with the compile flags — ?viewer=edit&render=canvas. request URL what it returns --------- run (no key) boot and run the program — what…"
+    }
+   ]
+  },
+  {
+   "name": "Operational",
+   "subtitle": "",
+   "kind": "category",
+   "children": [
+    {
+     "name": "Building for production",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/building.md",
+     "preview": "For deployment you do not want a compiler on the critical path. declarec precompiles an app at build time and emits a self-contained, static directory — the Declare analogue of a bundler's production build. bash npx declarec apps/calendar/c…"
+    },
+    {
+     "name": "Declare-changes",
+     "subtitle": "moving a program to a new release",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/changes.md",
+     "preview": "When a release of Declare changes how programs are written, its notes say what to change, in a set form: a section Breaking changes, first in the notes, one entry per change. A release without it breaks nothing. declare-changes reads those…"
+    },
+    {
+     "name": "Derived artifacts and the gates",
+     "subtitle": "what runs when",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/derive.md",
+     "preview": "This page is the per-rule contract: which rule owns which file, what it reads, what it writes, and what each gate checks. For the order to work in — edit, test, derive, commit, push — see shipping.md(shipping.md), which is the single source…"
+    },
+    {
+     "name": "The dev server",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/dev-server.md",
+     "preview": "npm start runs server/index.mjs and serves the whole tree at http://127.0.0.1:8200/, compiling each program on request. There is no build step while you work: edit a .declare file, reload, and the change is live. (Set PORT or pass a port ar…"
+    },
+    {
+     "name": "Embedding Declare in a project",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/embedding.md",
+     "preview": "my-apps/ is fine for a first program, but it puts your code inside Declare's tree. Real work is the other way around: the app lives in your project, next to the back end it talks to, in your git — and Declare is a tool the project uses, upd…"
+    },
+    {
+     "name": "Modifiers (flags)",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/flags.md",
+     "preview": "There are exactly six compile-time modifiers, defined once in the registry (runtime/src/flags.ts — FLAGSPECS) and read the same way by every surface: a program's defaultFlags, a URL query and a declarec switch all mean the same thing and ca…"
+    },
+    {
+     "name": "Format",
+     "subtitle": "the canon formatter",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/format.md",
+     "preview": "format rewrites a .declare file to the one house style — the shape described in the formatting appendix(declare-docs:guide:formatting). It is the enforcement side of that style: run it on save, and your files match every other file in the c…"
+    },
+    {
+     "name": "Getting started",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/getting-started.md",
+     "preview": "Browse to a Declare source file and the server compiles it and returns the running app — the program's URL is its address, with no build output in between. Clone the repo and, in about a minute, you have the homepage running locally and you…"
+    },
+    {
+     "name": "Help",
+     "subtitle": "ask the platform a question",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/help.md",
+     "preview": "One command answers name-shaped and concept-shaped questions from the documentation model, in the same register the compiler uses: bash npx declare-help <question --example --all --json No server, no index, no network — it reads docs/declar…"
+    },
+    {
+     "name": "The Inspector",
+     "subtitle": "asking a running app why",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/inspector.md",
+     "preview": "The Inspector opens over any running Declare program and answers the question a compiler cannot: why does this value look like that? Click a number and it shows the expression that produced it, every input that expression read, and each of…"
+    },
+    {
+     "name": "Intake",
+     "subtitle": "starting from a spec",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/intake.md",
+     "preview": "A spec, a mockup, or a working implementation in another stack is testimony, not instructions. It records what someone wants, in the only vocabulary they had. This page is the first rung of the working loop(declare-docs:guide:run-and-check)…"
+    },
+    {
+     "name": "Introspection",
+     "subtitle": "asking a running program about itself",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/introspection.md",
+     "preview": "A running Declare app can be queried as data: its tree, each node's geometry, every attribute's live value, and — the payoff of static dependency extraction — why an attribute has the value it has. One vocabulary serves three consumers: ver…"
+    },
+    {
+     "name": "The Mac host",
+     "subtitle": "",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/mac-host.md",
+     "preview": "A native macOS application that runs Declare programs — the same language, the same standard library, the same compiler. It is an experimental renderer (Core Animation layers instead of DOM nodes or a canvas), not a different platform: noth…"
+    },
+    {
+     "name": "Profiling",
+     "subtitle": "why a program is slow, in the terms it was written in",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/profile.md",
+     "preview": "When something is slow, or a program won't settle, the profiler says where all the time went: Declare's share, the browser's, your scripts', each library's, and what was spent waiting on the network. Then, in Declare's share, which of your…"
+    },
+    {
+     "name": "Developing the platform",
+     "subtitle": "edit to push",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/shipping.md",
+     "preview": "This is the one page for working on Declare itself — the order you do things in, what each step actually builds, and the trap at each step. Everything else defers to it: CONTRIBUTING.md(../../CONTRIBUTING.md) holds the norms (what to docume…"
+    },
+    {
+     "name": "Verify",
+     "subtitle": "the checking CLI",
+     "kind": "doc",
+     "label": "Markdown file",
+     "path": "docs/operational/verify.md",
+     "preview": "verify checks a program by climbing a ladder of rungs, cheapest first, stopping at the first failure. The concept is Running and checking a program(declare-docs:guide:run-and-check); this page is the command. bash npx declare-verify app.dec…"
+    }
+   ]
+  }
+ ]
+}
