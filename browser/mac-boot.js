@@ -35,7 +35,7 @@ provideMeasurer(globalThis.__declareMeasurer);
 provideHitPath((d, x, y) => H.pathHit(d, x, y));
 // Relative data URLs resolve against the PROGRAM's directory — the web
 // client's rule (boot-uniform's `new URL(url, mainDir)`), which is what makes
-// `url = "../../docs/declare-model.json"` mean the same thing in every host.
+// `url = "../../docs/declare.md"` mean the same thing in every host.
 // The person's files (runtime files.ts): Files.pick is the open panel, and
 // files dragged into the window go to the view under them, by the runtime's
 // own hit test. Both arrive as file records with file: URLs.

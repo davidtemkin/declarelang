@@ -9,24 +9,25 @@
 // link that lands there — plus the invariant that keeps the change safe: a type
 // with no page is still painted, still tinted, and still not a link.
 //
-// Indices come from the model rather than being typed in, so a reordered
+// Indices come from the page files rather than being typed in, so a reordered
 // attribute list moves the assertions with it instead of breaking them.
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const model = JSON.parse(readFileSync(resolve(ROOT, "docs/declare-model.json"), "utf8"));
+const pageFile = (p) => JSON.parse(readFileSync(resolve(ROOT, "apps/docs/pages", p + ".json"), "utf8"));
 const attrIndex = (cls, name) =>
-  model.tree.find((c) => c.name === cls).attributes.findIndex((a) => a.name === name);
+  pageFile("reference/" + cls).attributes.findIndex((a) => a.name === name);
 
 export default async ({ drive, expect }) => {
-  // the whole app is one DataSource away; nothing below exists until it lands
+  // the rail is one DataSource away; nothing below exists until it lands
   await drive.settleData();
   await expect.attr("app", "mode", "guide");
 
   // ── a type page is a LOCATION ─────────────────────────────────────────────
   await drive.set("app", "location", "type/Easing");
+  await drive.settleData();                                // the page is a file of its own
   await expect.attr("app", "mode", "type");
   await expect.attr("app", "tname", "Easing");
 
@@ -37,13 +38,13 @@ export default async ({ drive, expect }) => {
   // …and it renders its TOKENS, grouped by family (the first group is the
   // loose one — `linear` belongs to no family; the second is `ease`)
   await expect.visible(`${page}.tokens`);
-  const [loose, family] = model.types.pages.Easing.tokenGroups;
+  const [loose, family] = pageFile("type/Easing").tokenGroups;
   await expect.text(`${page}.tokens.fams.0.row.0.lbl`, loose.tokens[0].name);
   await expect.text(`${page}.tokens.fams.1.row.0.lbl`, family.tokens[0].name);
 
-  // every token on the page, counted off the model — a page that rendered half
+  // every token on the page, counted off its file — a page that rendered half
   // its vocabulary would pass a single-token check
-  const total = model.types.pages.Easing.nTokens;
+  const total = pageFile("type/Easing").nTokens;
   const painted = await drive.page.evaluate((p) => {
     let n = 0;
     const walk = (x) => { if (x.kind === "Chip") n++; (x.children ?? []).forEach(walk); };
@@ -54,6 +55,7 @@ export default async ({ drive, expect }) => {
 
   // ── a printed type in a SIGNATURE is a link to that page ──────────────────
   await drive.set("app", "location", "reference/Animator");
+  await drive.settleData();
   await expect.attr("app", "mode", "reference");
   const row = `app.detail.col.refCol.0.attrs.${attrIndex("Animator", "easing") + 1}`;
   await expect.text(`${row}.sig.ty`, ": Easing");

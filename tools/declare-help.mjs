@@ -204,7 +204,14 @@ const TYPES = model.types ?? { pages: {}, order: [] };
  *  is a page of its own (`type/<Name>`), so an answer here ends where a form's
  *  does: with the location that documents it. */
 const typePage = (name) => TYPES.pages[name] ?? null;
-const TREE = new Map(model.tree.map((n) => [n.id, n]));
+/** A class (a service, a theme) as its page lists it: its public methods as entries. */
+const CLASSES = new Map();
+const classOf = (id) => {
+  const e = REF[id];
+  if (e === undefined || e.internal === true || !Array.isArray(e.methods)) return undefined;
+  if (!CLASSES.has(id)) CLASSES.set(id, { ...e, methods: e.methods.map((m) => REF[m]).filter((m) => m !== undefined && m.internal !== true) });
+  return CLASSES.get(id);
+};
 const CONCEPTS = SPINE.concepts ?? { synonyms: {}, forms: [], negative: [] };
 /** The theme's vocabulary as the library reads it (the *Theme tokens* page). */
 const TOKENS = SPINE.themeTokens ?? { required: [], optional: [], presets: [] };
@@ -232,7 +239,7 @@ const schemaOf = (cls) => ownKey(SPINE.schemas, cls) ?? ownKey(SPINE.librarySche
 /** The inheritance chain of a class, itself first — from the tree when it is
  *  documented there, from the schema spine's base links otherwise. */
 function chainOf(cls, { withNode = false } = {}) {
-  const t = TREE.get(cls);
+  const t = classOf(cls);
   if (t?.chain) return withNode ? t.chain : t.chain.filter((c) => c !== "Node");
   const out = [];
   for (let c = cls; c !== null && schemaOf(c) !== null; c = schemaOf(c).base) out.push(c);
@@ -291,7 +298,7 @@ function sayEntry(e) {
   // the page's side of embedding (origin "page", browser/declare-boot.d.ts) is
   // JavaScript a page calls, not a class a program writes — say which it is
   const bits = [e.origin === "page" && e.kind === "class" ? (e.signature ? "page API function" : "page API handle")
-    : TREE.get(e.id)?.service === true ? "service · ask it from any { } body, nothing to place" : e.kind ?? "entry"];
+    : classOf(e.id)?.service === true ? "service · ask it from any { } body, nothing to place" : e.kind ?? "entry"];
   if (e.type) bits.push(`type ${e.type}`);
   if (e.default !== undefined && e.default !== null && e.default !== "") bits.push(`default ${String(e.default)}`);
   if (e.readOnly) bits.push("read-only");
@@ -343,7 +350,7 @@ function presetValues(source, name) {
  *  the budget with the pointer `--all` lifts. */
 function sayClass(cls) {
   const s = schemaOf(cls);
-  const t = TREE.get(cls);
+  const t = classOf(cls);
   // A THEME PRESET is a record, not a class: one line says how it is used,
   // and its pair is the other appearance of the same design.
   if (t?.kind === "theme") {
@@ -351,14 +358,14 @@ function sayClass(cls) {
     else say(`${cls} — a theme preset (${t.appearance}) · \`theme = ${cls}\` on the App provides it · pair: ${t.pair}`);
     if (t.doc) say(`  ${firstSentence(t.doc)}`);
     // what it sets each token to — the values a program spreads over or reads
-    const values = presetValues(t.source, cls);
+    const values = presetValues(t.source.file, cls);
     if (values.length > 0) {
       say(`  its values (${values.length}):`);
       const cap = ALL ? Infinity : 24;
       for (const [k, v] of values.slice(0, cap)) say(`    ${k} = ${v}`);
       if (values.length > cap) say(`    …and ${values.length - cap} more — declare-help ${cls} --all`);
     }
-    say(`  which classes read each token: declare-help "theme tokens" · the record: ${t.source}`);
+    say(`  which classes read each token: declare-help "theme tokens" · the record: ${t.source.file}`);
     json = { kind: "theme", name: cls, appearance: t.appearance, pair: t.pair, doc: t.doc ?? null, values: Object.fromEntries(values) };
     return true;
   }
@@ -398,7 +405,7 @@ function sayClass(cls) {
     // in the order the class documents itself — its attributes, then its methods
     // and events — and never its `_` machinery
     const names = [...Object.keys(bs.attrs).filter((n) => !n.startsWith("_") && !(own && Object.hasOwn(own.attrs, n))),
-      ...(TREE.get(base)?.methods ?? []).filter((m) => !m.name.startsWith("_")).map((m) => `${m.name}()`),
+      ...(classOf(base)?.methods ?? []).filter((m) => !m.name.startsWith("_")).map((m) => `${m.name}()`),
       ...(bs.events ?? []).map((e) => `on${e.charAt(0).toUpperCase() + e.slice(1)}()`)];
     if (names.length > 0) say(`  from ${base}: ${names.slice(0, ALL ? Infinity : 24).join(", ")}${names.length > 24 && !ALL ? ", …" : ""}`);
   }
@@ -444,7 +451,7 @@ let json = null; // the --json payload for the shape that answered
 function answerDotted(cls, member) {
   const schema = schemaOf(cls);
   // a service's page has no class schema, only its calls (Focus.focus, Keyboard.isDown)
-  if (schema === null && TREE.get(cls)?.service !== true) return false;
+  if (schema === null && classOf(cls)?.service !== true) return false;
   const hit = findMember(cls, member);
   if (hit) { sayEntry(hit); json = { kind: "entry", entry: hit }; return true; }
   // a BUILT-IN provided value (schema.ts BUILTIN_PROVIDED): any container sets it
@@ -468,7 +475,7 @@ function answerDotted(cls, member) {
   if (hinted !== null) { say(`${cls} has no attribute '${member}'${cssAttributeHint(hinted)}`); json = { kind: "foreign", name: member, hint: cssAttributeHint(hinted) }; return true; }
   // a member a class BELOW it has (`ValueControl.onEnter` is TextInput's): that
   // class, rather than a near-miss on this one
-  const below = (c) => (TREE.get(c)?.subclasses ?? []).flatMap((k) => [k, ...below(k)]);
+  const below = (c) => (classOf(c)?.subclasses ?? []).flatMap((k) => [k, ...below(k)]);
   const sub = below(cls).find((k) => findMember(k, member));
   const near = sub !== undefined ? null : nearestName(member, memberNames(cls));
   if (near !== null) {
@@ -499,9 +506,9 @@ function answerDotted(cls, member) {
 /** The icons the library ships — every class that extends `Icon`, each with
  *  what it is for, so one can be found without knowing its name. */
 function sayIcons() {
-  const icons = TREE.get("Icon")?.subclasses ?? [];
+  const icons = classOf("Icon")?.subclasses ?? [];
   say(`  the icons that ship (${icons.length}) — use one as a view, e.g. CloseIcon [ iconSize = 16 ]:`);
-  for (const n of icons) say(`    ${n} — ${firstSentence(REF[n]?.doc ?? TREE.get(n)?.doc ?? "")}`);
+  for (const n of icons) say(`    ${n} — ${firstSentence(REF[n]?.doc ?? classOf(n)?.doc ?? "")}`);
 }
 
 /** The theme's vocabulary — the reference page *Theme tokens*, from the same
@@ -547,7 +554,7 @@ function answer() {
   const dot = query.match(/^([A-Za-z][A-Za-z0-9]*)\.([A-Za-z][A-Za-z0-9]*)$/);
   if (dot) {
     const [, cls, member] = dot;
-    if (schemaOf(cls) !== null || TREE.get(cls)?.service === true) return answerDotted(cls, member);
+    if (schemaOf(cls) !== null || classOf(cls)?.service === true) return answerDotted(cls, member);
     // a page-API handle's member (Tenant.post, IslandHandle.watchProvided, boot.host)
     if (REF[cls]?.origin === "page") {
       const hit = REF[`${cls}.${member}`] ?? REF[`${cls}.method.${member}`];

@@ -5,9 +5,9 @@
 //
 //   1. docs/declare-model.json — the comprehensive machine-readable structure:
 //      meta + SPINE (schemas, api, enum vocabularies, flags, requests,
-//      diagnostics, library, commands) + links + reference + guide. For
-//      PROGRAMS (the docs app's model stays its own artifact; this one is the
-//      superset for tooling/agents/tests).
+//      diagnostics, library, commands) + reference + types + guide. For
+//      TOOLS, which read it from disk (declare-help, agents, tests). The docs app
+//      and the desktop load small files of their own, written here too.
 //   2. Marker-injected GENERATED blocks inside the human docs — the flags
 //      table (operational/flags.md) and the setup commands
 //      (operational/getting-started.md) — so the pages' tables are literally
@@ -21,12 +21,13 @@
 // assembly in-memory and comparing bytes.
 //
 //   node tools/internal/doc/assemble.mjs           # write all three projections
+//   node tools/internal/doc/assemble.mjs --pages   # write the docs app's pages alone (below)
 //   node tools/internal/doc/assemble.mjs --check   # exit 1 if any projection is stale
 //
 // Chain position: after extract (it reads its output and scans the corpus), before
 // prewarm (nothing downstream reads it yet).
 
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FLAG_SPECS, DEFAULT_FLAGS, flagWords } from "../../../compiler/dist/flags.js";
@@ -42,10 +43,11 @@ import { CODE_PREFIX } from "../../../runtime/dist/diagnostics.js";
 import { catalogFor, HOST_SOURCES } from "../error-codes.mjs";
 import { MOTION_TOKENS } from "../../../runtime/dist/easing.js";
 import { OPS } from "../ops.mjs";
-import { buildRegistry, scan } from "./links.mjs";
+import { committedDocs } from "./committed.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CHECK = process.argv.includes("--check");
+const PAGES_ONLY = process.argv.includes("--pages");
 
 // ── spine sections, each from its live source ───────────────────────────────
 
@@ -445,16 +447,23 @@ function stampTeaches(guide, spine) {
 // Curated in concepts.json BESIDE this tool (declare-help.md §4) and folded into the
 // spine here so the staleness gate covers it; declare-help.test.mjs asserts every
 // synonym target resolves and every negative entry answers its triggers.
+// The doc tree comes from extract's working file (.derive/docs-extract.json) when there is one —
+// the normal case, since derive orders extract before this — and from the committed pages otherwise
+// (a standalone run, a fresh clone).
+let DOC_TREE = null;
+function docTree() {
+  const EXTRACT = join(ROOT, ".derive/docs-extract.json");
+  return DOC_TREE ??= existsSync(EXTRACT) ? JSON.parse(readFileSync(EXTRACT, "utf8")) : committedDocs(ROOT);
+}
+
 function conceptSpine() {
   const raw = JSON.parse(readFileSync(join(ROOT, "tools/internal/doc/concepts.json"), "utf8"));
   // The FORMS come from the registry (forms.md → the extract's `forms`), never
   // from concepts.json: one source for the language pages and the help tool's
   // answers. An answer is the syntax, the lead's first paragraph, and where the
   // page is. (The extract is read here directly — the spine is built before the
-  // model is assembled — with the committed model as the fallback.)
-  const EXTRACT = join(ROOT, ".derive/docs-extract.json");
-  let pagesOf = { order: [], pages: {} };
-  try { pagesOf = JSON.parse(readFileSync(existsSync(EXTRACT) ? EXTRACT : join(ROOT, "docs/declare-model.json"), "utf8")).forms ?? pagesOf; } catch {}
+  // model is assembled.)
+  const pagesOf = docTree().forms ?? { order: [], pages: {} };
   const forms = (pagesOf.order ?? []).map((slug) => {
     const f = pagesOf.pages[slug];
     const lead = f.lead.split("\n\n")[0].replace(/\n/g, " ");
@@ -510,68 +519,8 @@ const listDocs = (dir, label) => {
   });
 };
 
-// ── hydrators: a structured node → a finished Markdown reference page. Purely
-// MECHANICAL (same input → same page), run HERE at build time so the model
-// carries the finished DOCUMENT — the desktop just renders it, and an LLM reads
-// the page rather than the raw JSON. This is where the docs consolidation lives.
-function elementDoc(id, ref) {
-  const c = ref[id];
-  const kind = c.origin === "library" ? "Class" : c.origin === "page" ? "Page API" : c.abstract ? "Abstract element" : "Built-in element";
-  const link = (n) => (ref[n] ? `[${n}](declare-docs:${n})` : `\`${n}\``);
-  const chain = c.chain ?? [c.name];
-  const L = [`# ${c.name}`, ""];
-  // the ANCESTRY line: the whole chain, each link live — a reader can walk up
-  // from any page, which was impossible while `extends` was prose
-  L.push(chain.length > 1 ? `*${kind} — ${chain.slice(1).map(link).join(" → ")}*` : `*${kind}*`, "");
-  if (c.signature) L.push("`" + c.signature + "`", "");      // a page-API function says how it is called
-  if (c.abstract) L.push("Extend it; it is not a tag you write.", "");
-  if (c.doc) L.push(c.doc.trim(), "");
-
-  const pick = (ids) => (ids ?? []).map((i) => ref[i]).filter((n) => n && n.api);
-  // A getter is a read-only MEMBER, not a call — it reads like an attribute, so
-  // it is listed with them rather than under Methods.
-  const split = (ms) => [ms.filter((m) => m.getter), ms.filter((m) => !m.getter)];
-
-  const section = (nodes, heading, level) => {
-    const [attrs, meths, evts] = nodes;
-    if (!attrs.length && !meths.length && !evts.length) return;
-    if (heading) L.push(heading, "");
-    if (attrs.length) {
-      L.push(`${level} Attributes`, "", "| name | type | default | |", "|---|---|---|---|");
-      for (const a of attrs) {
-        const badge = a.readOnly ? "read-only" : "";
-        L.push(`| \`${a.name}\` | ${a.type ?? (a.returns ?? "")} | ${a.default != null ? "\`" + a.default + "\`" : ""} | ${badge} |`);
-      }
-      L.push("");
-      for (const a of attrs) if (a.doc) L.push(`**\`${a.name}\`** — ${a.doc.trim()}`, "");
-    }
-    if (evts.length) { L.push(`${level} Events`, ""); for (const e of evts) L.push(`- \`${e.signature ?? e.name}\`${e.doc ? " — " + e.doc.trim() : ""}`); L.push(""); }
-    if (meths.length) { L.push(`${level} Methods`, ""); for (const m of meths) L.push(`- \`${m.signature ?? m.name}\`${m.doc ? " — " + m.doc.trim() : ""}`); L.push(""); }
-  };
-
-  const own = (n) => {
-    const [getters, methods] = split(pick(ref[n].methods));
-    return [[...pick(ref[n].attributes), ...getters], methods, pick(ref[n].events)];
-  };
-
-  section(own(c.name), null, "##");
-
-  // …then one section per ANCESTOR, nearest first. The model stays normalized —
-  // nothing is copied into this class — so the walk happens here, at render.
-  // Before this, a Button page showed 4 members and hid 97.
-  for (const base of chain.slice(1)) {
-    if (!ref[base]) continue;
-    section(own(base), `## Inherited from ${link(base)}`, "###");
-  }
-
-  // an abstract base is the index of its family
-  if (c.subclasses?.length) {
-    const subs = c.subclasses.map((sid) => ref[sid]?.name).filter(Boolean);
-    if (subs.length) L.push("## Subclasses", "", subs.map(link).join(" · "), "");
-  }
-  return L.join("\n");
-}
-
+// ── hydrators: a structured node → a finished Markdown page, for what has no page
+// in the docs app (the vocabulary tables). MECHANICAL: same input, same page.
 const enumsDoc = (spine, types) => ["# Enums", "", "*The language's fixed token sets — write the token itself, never a CSS-style value. Each has a page of its own in the reference (`type/<Name>`), with where it is used.*", "",
   ...Object.entries(spine.enums).flatMap(([n, toks]) => [
     `**${n}** — ${toks.map((t) => "`" + t + "`").join(" · ")}`,
@@ -989,9 +938,12 @@ const themeTokensDoc = (spine) => {
   ].join("\n");
 };
 
-// ── the BROWSE tree: the single walkable IA. Every leaf is a DOCUMENT — either
-// an authored .md (a `path`) or a page hydrated from the structured model above
-// (an inline `doc`). Folders drill; documents open. One family, no special case.
+// ── the DOCS TREE (apps/desktop/docs-tree.json): the documentation as folders, for the
+// desktop's Files window and nothing else, so it is a file of its own beside that app. Every
+// leaf is a DOCUMENT, named by where it opens: a place in the docs app (`loc`), an authored
+// .md (`path`), or — for the few with neither — its text here (`doc`). A page the docs app
+// shows is never written out in it: they were once, with all each class inherits, 10 MB that
+// both apps loaded and neither showed.
 function buildBrowse(dm, spine, types) {
   const ref = dm.reference;
   const cat = (name, children, subtitle = "") => ({ name, subtitle, kind: "category", children });
@@ -1000,7 +952,7 @@ function buildBrowse(dm, spine, types) {
   // leaf there; a leaf without one is a document the docs app does not show
   const elementLeaf = (id) => ({ name: ref[id].name, subtitle: ref[id].extends ? "extends " + ref[id].extends : "", kind: "element",
     label: ref[id].origin === "library" ? "Class" : ref[id].origin === "page" ? "Page API" : "Built-in element", loc: "reference/" + id,
-    doc: elementDoc(id, ref), preview: preview(ref[id].doc || "") });
+    preview: preview(ref[id].doc || "") });
   const hydrated = (name, md) => ({ name, subtitle: "", kind: "reference", label: "Reference", doc: md, preview: preview(md) });
   const tenetLeaf = (t) => ({ name: t.name ?? t.title, subtitle: "", kind: "tenet", label: "Tenet", doc: segMd(t.segs), preview: preview(segText(t.segs)) });
   return [
@@ -1018,7 +970,7 @@ function buildBrowse(dm, spine, types) {
       cat("Language forms", ((dm.forms?.order) ?? []).map((slug) => {
         const f = dm.forms.pages[slug];
         const md = "# " + f.name + "\n\n```declare-fragment\n" + f.syntax.join("\n") + "\n```\n\n" + f.lead;
-        return { name: f.name, subtitle: f.group, kind: "form", label: "Language form", slug, loc: "language/" + slug, doc: md, preview: preview(md) };
+        return { name: f.name, subtitle: f.group, kind: "form", label: "Language form", slug, loc: "language/" + slug, preview: preview(md) };
       }), "every form the grammar accepts — docs: language/<form>"),
       ...(dm.classGroups ?? []).map((g) => cat(g.name, g.classes.map((c) => elementLeaf(c.name)))),
     ]),
@@ -1037,19 +989,53 @@ function buildBrowse(dm, spine, types) {
 
 // ── projection 1: the comprehensive JSON ─────────────────────────────────────
 
-function comprehensiveModel(spine) {
-  // The doc tree comes from extract's INTERMEDIATE (.derive/docs-extract.json)
-  // when one exists — the normal case, since derive orders extract before this —
-  // and falls back to the committed model's own doc-tree sections otherwise (a
-  // standalone or fresh-clone run: the same self-read this tool always did).
-  // This is what makes docs/declare-model.json a single-author artifact: extract
-  // no longer touches it, so a bare extract can no longer corrupt it.
-  const EXTRACT = join(ROOT, ".derive/docs-extract.json");
-  const docsModel = JSON.parse(readFileSync(existsSync(EXTRACT) ? EXTRACT : join(ROOT, "docs/declare-model.json"), "utf8"));
+// ── the DOCS APP's files (apps/docs/): what its rail lists, and a file per page ──
+// The model above is for tools, which read it from disk. The app reads these: the index
+// when it opens, and a class, a form or a type when its page is shown, as a guide chapter
+// is (extract.mjs writes those). `inherited.json` holds, once per class, the names a page
+// lists for each of its ancestors, so no page repeats them.
+//
+// The index gives each class the address of its page, because a class and a function can
+// differ by case alone (RuntimeMetrics, runtimeMetrics), which is one file on a Mac.
+function docsPages(dm, types) {
+  const forms = dm.forms ?? { groups: [], pages: {}, order: [] };
+  const line = (x) => JSON.stringify(x) + "\n";
+  const files = new Map();
+  const add = (path, x) => {
+    if ([...files.keys()].some((p) => p.toLowerCase() === path.toLowerCase())) throw new Error(`assemble: two docs pages would be written to ${path}`);
+    files.set(path, line(x));
+  };
+  const byName = new Map(dm.tree.map((c) => [c.name, c]));
+  const pageOf = (c) => `pages/${c.origin === "page" ? "page-api" : "reference"}/${c.name}.json`;
+  for (const c of dm.tree) add(pageOf(c), c);
+  for (const [slug, f] of Object.entries(forms.pages)) add(`pages/language/${slug}.json`, f);
+  for (const [name, t] of Object.entries(types.pages)) add(`pages/type/${name}.json`, t);
+  // a class's opening paragraph as plain text: the one line under an ancestor's name
+  const lead = (md) => md.split("\n\n")[0].replace(/\n/g, " ").replace(/\*\*/g, "").replace(/`/g, "").replace(/\*/g, "").replace(/\s*\(docs\/system-design[^)]*\)/g, "").trim();
+  const ancestors = [...new Set(dm.tree.flatMap((c) => (c.chain ?? []).slice(1)))].sort().filter((n) => byName.has(n));
+  add("pages/inherited.json", Object.fromEntries(ancestors.map((n) => {
+    const c = byName.get(n), reads = c.reads ?? { theme: [], provided: [] };
+    return [n, { name: n, lead: lead(c.doc ?? ""), reads, n: reads.theme.length + reads.provided.length,
+      attributes: c.attributes.map((a) => ({ name: a.name, label: a.name + ": " + a.type })),
+      methods: c.methods.map((m) => ({ name: m.name, label: m.signature })),
+      events: c.events.map((e) => ({ name: e.name, label: e.signature })) }];
+  })));
+  add("docs-index.json", {
+    guide: dm.guide.map(({ id, num, title, short }) => ({ id, num, title, short })), guideParts: dm.guideParts,
+    forms: { groups: forms.groups, docSegs: forms.docSegs }, types: { groups: types.groups, index: types.index },
+    classGroups: (dm.classGroups ?? []).map((g) => ({ ...g, classes: g.classes.map((c) => ({ ...c, page: pageOf(byName.get(c.name)) })) })),
+  });
+  return [...files].map(([path, next]) => ({ name: path, isFile: true, pages: true, path: "apps/docs/" + path, next }));
+}
+
+function comprehensiveModel(spine) {   // → [the model, the desktop's docs tree, the docs app's files]
+  const docsModel = docTree();
   const types = buildTypes(spine, docsModel);
-  const registry = buildRegistry(docsModel.reference, types.order, docsModel.forms?.order ?? []);
-  const links = { ids: Object.fromEntries(Object.keys(registry).sort().map((k) => [k, registry[k]])), outgoing: scan(registry).outgoing };
-  return JSON.stringify({
+  // the reference by name: each entry once, its prose whole. How the docs app lays that prose out
+  // (`docSegs`: runs of text and live examples) is in the page files.
+  const abstract = new Set(docsModel.tree.filter((c) => c.abstract === true).map((c) => c.id));
+  const reference = Object.fromEntries(Object.entries(docsModel.reference).map(([id, { docSegs: _, ...e }]) => [id, abstract.has(id) ? { ...e, abstract: true } : e]));
+  return [JSON.stringify({
     meta: {
       // The id comes from bundles/version.json, which stamp-version has already
       // written by the time this runs (assemble is last in the derive graph,
@@ -1060,27 +1046,21 @@ function comprehensiveModel(spine) {
         try { return JSON.parse(readFileSync(join(ROOT, "bundles/version.json"), "utf8")).build ?? "dev"; }
         catch { return docsModel.meta?.buildId ?? "dev"; }
       })(),
-      note: "THE single documentation model — one walkable data structure for every documented element. Read by the docs app, the desktop's embedded docs, the link registry, the eval harness, and any agent. extract.mjs writes the doc tree (reference/roots/tree/guide/tenets) here; this tool augments the SAME file in place with spine/links/meta. One file, no intermediate.",
+      note: "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
       pipeline: {
-        assembledFrom: ["runtime schemas (live code)", "compiler/dist/scaffold LANGUAGE_API", "compiler/dist/flags FLAG_SPECS", "compiler/dist/reqtypes REQ", "runtime diagnostics catalog (source-scanned codes)", "library/autoincludes.json", "tools/ops.mjs (the operations registry)", "apps/docs/docs-model.json (extract.mjs)", "the declare-docs: link registry (links.mjs, called as a library)"],
+        assembledFrom: ["runtime schemas (live code)", "compiler/dist/scaffold LANGUAGE_API", "compiler/dist/flags FLAG_SPECS", "compiler/dist/reqtypes REQ", "runtime diagnostics catalog (source-scanned codes)", "library/autoincludes.json", "tools/ops.mjs (the operations registry)", ".derive/docs-extract.json (extract.mjs)"],
         chain: "tsc → build-compiler → build-boot → extract → ASSEMBLE → prewarm → bake",
         projections: ["docs/declare-model.json (this file — for programs)", "marker-injected blocks <!-- generated:NAME --> in docs/operational/flags.md + getting-started.md (for humans)", ".claude/skills/declare/SKILL.md (a gated byte-copy of the authored skill/SKILL.md for Claude Code auto-discovery)"],
         gates: ["docs.test: assemble --check (staleness)", "docs.test: links --check", "ops.test: executes spine.commands entries marked test:true"],
       },
     },
     spine,
-    links,
-    reference: docsModel.reference,
-    roots: docsModel.roots,
-    tree: docsModel.tree,
-    classGroups: docsModel.classGroups ?? [],
+    reference,
     guide: stampTeaches(docsModel.guide, spine),
     guideParts: docsModel.guideParts,
     tenets: docsModel.tenets,
-    forms: docsModel.forms ?? { groups: [], pages: {}, order: [] },
     types,
-    browse: buildBrowse(docsModel, spine, types),
-  }, null, 1) + "\n";
+  }, null, 1) + "\n", JSON.stringify({ tree: buildBrowse(docsModel, spine, types) }, null, 1) + "\n", docsPages(docsModel, types)];
 }
 
 // ── projections 2+3: marker-injected blocks ──────────────────────────────────
@@ -1122,8 +1102,11 @@ const spine = buildSpine();
 // SKILL.md is now fully AUTHORED (no generated block) — assemble no longer
 // writes it, only READS it to project the Claude Code discovery copy below.
 const skillSource = readFileSync(join(ROOT, "skill/SKILL.md"), "utf8");
+const [model, docsTree, pages] = comprehensiveModel(spine);
 const targets = [
-  { name: "declare-model", isFile: true, path: "docs/declare-model.json", next: comprehensiveModel(spine) },
+  { name: "declare-model", isFile: true, path: "docs/declare-model.json", next: model },
+  { name: "docs-tree", isFile: true, path: "apps/desktop/docs-tree.json", next: docsTree },
+  ...pages,
   inject("docs/operational/flags.md", "flags-table", flagsTable(spine)),
   inject("docs/operational/getting-started.md", "setup-commands", setupBlock(spine)),
   inject("README.md", "setup-commands", setupBlock(spine)),
@@ -1155,13 +1138,24 @@ const targets = [
 ];
 
 let stale = 0;
+// a page whose entry is gone goes with it
+const PAGES = join(ROOT, "apps/docs/pages"), wanted = new Set(pages.map((t) => join(ROOT, t.path)));
+for (const f of existsSync(PAGES) ? readdirSync(PAGES, { recursive: true }) : []) {
+  const path = join(PAGES, f);
+  if (!f.endsWith(".json") || wanted.has(path)) continue;
+  if (CHECK) { console.log(`  STALE ${path.replace(ROOT + "/", "")} — its entry is gone`); stale++; } else unlinkSync(path);
+}
+let wrotePages = 0;
 for (const t of targets) {
+  if (PAGES_ONLY && !t.pages) continue;
   const path = t.isFile ? join(ROOT, t.path) : t.p;
   const current = t.isFile ? (() => { try { return readFileSync(path, "utf8"); } catch { return null; } })() : t.current;
   if (current === t.next) continue;
   if (CHECK) { console.log(`  STALE ${t.isFile ? t.path : t.p.replace(ROOT + "/", "")} — run \`node tools/internal/doc/assemble.mjs\``); stale++; }
+  else if (t.pages) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, t.next); wrotePages++; }
   else { writeFileSync(path, t.next); console.log(`assemble: wrote ${t.isFile ? t.path : t.p.replace(ROOT + "/", "")}`); }
 }
 if (CHECK && stale === 0) console.log("assemble: all projections fresh");
 if (CHECK && stale > 0) process.exit(1);
-if (!CHECK && targets.every((t) => true)) console.log("assemble: done");
+if (wrotePages > 0) console.log(`assemble: wrote ${wrotePages} of the docs app's ${pages.length} files`);
+if (!CHECK) console.log("assemble: done");

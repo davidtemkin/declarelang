@@ -1,12 +1,13 @@
-// audit.mjs — the reference MISS CHECK, over the committed model: what the docs
-// gates enforce, read back from docs/declare-model.json as one report, so a
+// audit.mjs — the reference MISS CHECK, over the committed docs: what the docs
+// gates enforce, read back from the files as one report, so a
 // hole is a line here and not a page someone happens to open. Run from the
 // repo root: node tools/internal/doc/audit.mjs   (exit 1 when anything is missing)
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { committedDocs } from "./committed.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const m = JSON.parse(readFileSync(path.join(ROOT, "docs/declare-model.json"), "utf8"));
+const m = committedDocs(ROOT);
 const problems = [];
 const say = (s) => problems.push(s);
 

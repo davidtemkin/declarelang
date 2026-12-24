@@ -58,24 +58,13 @@ const TARGETS = [                                        // the documented class
   "Stream", "EventStream", "Socket",
   "State", "Node",
 ];
-// THE single documentation model. extract writes the walkable doc tree here;
-// assemble.mjs then augments the SAME file in place with the spine/links/meta.
-// One model, two scoped writers, no intermediate artifact.
-// The extractor's output is an INTERMEDIATE, not the committed artifact.
-// docs/declare-model.json has exactly one author — assemble — which reads this
-// file and emits the final model (spine, links, browse, meta + the doc tree
-// carried through). Two tools writing one committed file in sequence was the
-// structural bug behind a whole class of failures: a bare extract used to
-// DELETE assemble's half (patched with a carry-forward hack, now deleted), and
-// the buildId extract baked in was one stamp-version behind by construction.
-// Untracked (.derive/ is gitignored); derive.mjs orders extract before assemble
-// by declared IO, and a standalone assemble falls back to the committed model's
-// own doc-tree sections — the same self-read it always did.
+// The extractor's output is a WORKING FILE, not a committed one (.derive/ is gitignored).
+// assemble.mjs reads it and is the one author of what is committed: docs/declare-model.json for
+// tools, the docs app's index and pages, the desktop's docs tree. derive.mjs orders extract before
+// assemble by declared IO; an assemble run with no working file reads the committed pages back.
 const OUT = path.join(ROOT, ".derive/docs-extract.json");
 
-// `--check` is the prose-binding GATE and must be READ-ONLY: extract writes the
-// model, assemble then augments the SAME file with its spine/browse sections —
-// so a checking run that wrote would silently strip them. (It did, once.)
+// `--check` is the prose-binding GATE and must be READ-ONLY.
 const CHECK = process.argv.includes("--check");
 const DEMOS = path.join(ROOT, "apps/docs/demos");         // generated islands land here (the docs app runs them from here)
 

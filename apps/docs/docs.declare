@@ -2,8 +2,8 @@
 # Declare docs
 
 The Declare documentation, rendered as a Declare app — Declare documenting
-Declare. It loads `docs/declare-model.json`, one walkable data structure, and
-renders four modes over it: the guide, chapter by chapter; the language, one
+Declare. It loads an index of the documentation, then each page as it is opened,
+and has four modes: the guide, chapter by chapter; the language, one
 page per form the grammar accepts; the types, one page per named vocabulary a
 signature prints; and the class reference, a page per class with its prose,
 members, and live examples. A left rail navigates the mode, a detail pane
@@ -913,11 +913,23 @@ class Block [ width = 100%,
     ]
 
 
+// what stands in a reference page's place until the page chosen has landed
+
+class PageWait [ width = 100%,
+    src: DataSource? = null,
+    waiting: boolean = false,
+    visible = { this.waiting },
+    Text [ visible = { !classroot.src!.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Loading the page…" ],
+    Text [ visible = { classroot.src!.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,
+        text = { "The page did not load — " + (classroot.src!.failure == "offline" ? "you’re offline." : "try again in a moment.") } ]
+    ]
+
+
 /*
 ## The class page
 
 One class's whole detail page. A single instance exists — the use site
-(refCol, below) computes the selected class's model node as its datapath, so
+(refCol, below) gives it the selected class's file as its datapath, so
 switching classes re-roots this subtree and constructs exactly the page being
 read, and a boot never pays for the pages it is not showing.
 */
@@ -937,8 +949,8 @@ class ClassDetail [ width = 100%,
     // the ancestor projections as DECLARED data (the value-root idiom), so the
     // chain row and the strips can replicate over them
 
-    ancestry:  Dataset [ contents = { { items: app.ancestryOf(classroot.cname) } } ],
-    ancestors: Dataset [ contents = { { items: app.ancestorsOf(classroot.cname) } } ],
+    ancestry:  Dataset [ contents = { { items: app.ancestry() } } ],
+    ancestors: Dataset [ contents = { { items: app.ancestors() } } ],
 
     /* ### Header — the class, where it sits, and its opener */
 
@@ -1044,7 +1056,7 @@ class ClassDetail [ width = 100%,
 
     /* ### Provided — what the class READS from above: its contract with its container */
 
-    hasReads: boolean = { :reads.theme.length + :reads.provided.length > 0 || app.ancestorsOf(classroot.cname).some((a) => a.n > 0) },
+    hasReads: boolean = { :reads.theme.length + :reads.provided.length > 0 || app.ancestors().some((a) => a.n > 0) },
     reads: View [ width = 100%, visible = { classroot.hasReads }, anchor = "provided",
         layout: SimpleLayout [ axis = y, spacing = 18 ],
         SectionHead [ head = "Provided",
@@ -1449,7 +1461,7 @@ class ChapterDetail [ width = 100%, buildWhenShown = true,
     // make every boot pay the whole corpus. The page is built the first time it
     // is shown (buildWhenShown), its source with it, so the fetch starts then;
     // and a chapter stays resident once landed, instant on return. A boot costs
-    // the model plus exactly one chapter.
+    // the index plus exactly one chapter.
 
     src: DataSource [ autoFetch = true, url = { "chapters/" + classroot.cid + ".json" } ],
 
@@ -1745,11 +1757,42 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     pageFound: boolean = { app.docs.value == null || app.pageExists(app.mode) },
     pageExists(mode: string) -> boolean {
         if (mode == "guide") return (app.docs.read(["guide"]) || []).some(c => c.id == app.chapter)
-        if (mode == "reference") return (app.docs.read(["tree"]) || []).some(c => c.name == app.selected)
-        if (mode == "language") return app.form == "" || ((app.docs.read(["forms", "pages"]) || {}) as any)[app.form] != null
-        if (mode == "type") return ((app.docs.read(["types", "pages"]) || {}) as any)[app.tname] != null
+        if (mode == "reference") return app.refPage != ""
+        if (mode == "language") return app.form == "" || app.formEntry(app.form) != null
+        if (mode == "type") return app.typePage != ""
         return false
         },
+
+    // the index's entry for a form or a class: what the rail shows of it, and a
+    // class's address
+
+    formEntry(slug: string) -> object? {
+        const groups = (app.docs.read(["forms", "groups"]) || []) as any[]
+        return groups.flatMap((g) => g.forms).find((f) => f.slug == slug) ?? null
+        },
+    classEntry(name: string) -> object? {
+        const groups = (app.docs.read(["classGroups"]) || []) as any[]
+        return groups.flatMap((g) => g.classes).find((c) => c.name == name) ?? null
+        },
+
+    /* ## The pages
+       A class, a form or a type is a file of its own, as a guide chapter is, fetched
+       when its page is shown: a boot costs the index and the one page it opens on.
+       Each kind has one source, whose address follows the selection (`""`, nothing to
+       fetch, until that kind is first shown or while the location names no page). */
+
+    refPage:  string = { "" + ((app.classEntry(app.selected) as any)?.page ?? "") },
+    formPage: string = { app.formEntry(app.form) != null ? "pages/language/" + app.form + ".json" : "" },
+    typePage: string = { ((app.docs.read(["types", "groups"]) || []) as any[]).some((g) => g.types.some((t) => t.name == app.tname))
+        ? "pages/type/" + app.tname + ".json" : "" },
+    classSrc: DataSource [ autoFetch = true, url = { app.refSeen ? app.refPage : "" } ],
+    formSrc:  DataSource [ autoFetch = true, url = { app.langSeen ? app.formPage : "" } ],
+    typeSrc:  DataSource [ autoFetch = true, url = { app.typeSeen ? app.typePage : "" } ],
+
+    // the names each page lists for its ancestors, once per class: with the
+    // first class page
+
+    inherited: DataSource [ autoFetch = true, url = { app.refSeen ? "pages/inherited.json" : "" } ],
 
     // Each mode's pane is built the first time that mode is shown, and kept
     // after, so a return to it is instant: a boot on a guide chapter builds the
@@ -1777,8 +1820,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     // a form's display name, for a related-forms chip
 
     formName(slug: string) -> string {
-        const pages = (app.docs.read(["forms", "pages"]) || {}) as any
-        return pages[slug] != null ? "" + pages[slug].name : slug
+        const f = app.formEntry(slug) as any
+        return f != null ? "" + f.name : slug
         },
 
     /* ## Typed signatures
@@ -1845,35 +1888,17 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     hits: Dataset [ contents = { { items: app.searchHits } } ],   // the same list as declared data — the results page's cursor root (the navSource idiom)
 
     /* ## The class page's projections
-       The model stays normalized — inherited members are never copied into
-       each class — so the page computes its ancestor views here, from the
-       tree, per selection: the ancestry as links, each ancestor's strip
-       (names, types, signatures, its one-line lead, its own reads), and a
-       label's words for the wrapping chip. */
+       A class's page carries its own members and the names of its ancestors
+       (`chain`). What the page shows of each ancestor — its strip of names and
+       signatures, its one-line lead, its own reads — comes from `inherited`. */
 
-    classNode(name: string) -> object { return (app.docs.read(["tree"]) || []).find((c) => c.name == name) || null },
+    chainAbove(): string[] { return ((app.classSrc.read(["chain"]) || []) as string[]).slice(1) },
 
-    ancestryOf(name: string) -> array {
-        const me = app.classNode(name) as any
-        return me == null ? [] : me.chain.slice(1).map((n, i) => ({ name: n, arrow: i > 0 }))
-        },
+    ancestry() -> array { return app.chainAbove().map((n, i) => ({ name: n, arrow: i > 0 })) },
 
-    ancestorsOf(name: string) -> array {
-        const me = app.classNode(name) as any
-        if (me == null) return []
-        return me.chain.slice(1).map((id) => app.classNode(id) as any).filter((c) => c != null).map((c) => ({
-            name: c.name, lead: app.plainLead(c.doc || ""),
-            reads: c.reads || ({ theme: [], provided: [] }),
-            n: c.reads ? c.reads.theme.length + c.reads.provided.length : 0,
-            attributes: c.attributes.map((a) => ({ name: a.name, label: a.name + ": " + a.type })),
-            methods: c.methods.map((m) => ({ name: m.name, label: m.signature })),
-            events: c.events.map((e) => ({ name: e.name, label: e.signature })) }))
-        },
-
-    // the first paragraph of a class's prose, as plain text — a strip's one-line lead
-
-    plainLead(md: string) -> string {
-        return md.split("\n\n")[0].replace(/\n/g, " ").replace(/\*\*/g, "").replace(/\u0060/g, "").replace(/\*/g, "").replace(/\s*\(docs\/system-design[^)]*\)/g, "").trim()
+    ancestors() -> array {
+        const all = (app.inherited.value || ({ })) as any
+        return app.chainAbove().map((n) => all[n]).filter((c) => c != null)
         },
 
     hasOverrides(list: array) -> boolean { return (list || []).some((a) => a.overrides != null) },
@@ -2025,11 +2050,11 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     codeFamily = { app.mono },
     codeRule = { provided("theme").rule },
 
-    // The model is the repository's, two folders up from this app's own —
-    // the same path alone and hosted in another program (the desktop's window).
+    // The index: what the rail lists, and the page each printed type name leads to.
+    // Generated, like every page, by tools/internal/doc/assemble.mjs.
 
-    docs: DataSource [ url = "../../docs/declare-model.json" ],
-    datapath = { docs.value },                 // root every :path below into the model
+    docs: DataSource [ url = "docs-index.json" ],
+    datapath = { docs.value },                 // root every :path below into the index
     onInit() { this.docs.fetch() },            // DataSource is explicit-fetch — kick it once, on construction
 
     // A page switch starts at the top of the new page — the detail pane keeps its
@@ -2122,7 +2147,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
                visibility requires of a navigator. */
 
             refCol: View [ width = 100%, visible = { app.mode == "reference" }, exists = { app.refSeen },
-                ClassDetail [ datapath = { (app.docs.read(["tree"]) || []).find(c => c.name == app.selected) }, cname = :name ]
+                ClassDetail [ datapath = { app.classSrc.value }, cname = :name ],
+                PageWait [ src = { app.classSrc }, waiting = { app.refPage != "" && app.classSrc.read(["name"]) != app.selected } ]
                 ],
 
             // the language pane: the index (no cursor) or ONE form's page, re-rooted to
@@ -2130,14 +2156,16 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
             langCol: View [ width = 100%, visible = { app.mode == "language" }, exists = { app.langSeen },
                 FormIndex [ datapath = { app.docs.read(["forms"]) } ],
-                FormDetail [ datapath = { ((app.docs.read(["forms", "pages"]) || {}) as any)[app.form] }, slug = { "" + :slug } ]
+                FormDetail [ datapath = { app.formSrc.value }, slug = { "" + :slug } ],
+                PageWait [ src = { app.formSrc }, waiting = { app.formPage != "" && app.formSrc.read(["slug"]) != app.form } ]
                 ],
 
             // the type pane — ONE page, re-rooted to the selection, exactly as
             // the reference and language panes are
 
             typeCol: View [ width = 100%, visible = { app.mode == "type" }, exists = { app.typeSeen },
-                TypeDetail [ datapath = { ((app.docs.read(["types", "pages"]) || {}) as any)[app.tname] }, tname = { "" + :name } ]
+                TypeDetail [ datapath = { app.typeSrc.value }, tname = { "" + :name } ],
+                PageWait [ src = { app.typeSrc }, waiting = { app.typePage != "" && app.typeSrc.read(["name"]) != app.tname } ]
                 ],
 
             // a location that names no page

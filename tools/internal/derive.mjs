@@ -142,7 +142,7 @@ const RULES = [
   },
   {
     name: "extract",                 // the doc tree: intermediate model + the docs app's chapters and demo islands
-    inputs: [{ dir: "tools/internal/doc", exclude: ["assemble.mjs"] }, "runtime/dist", "compiler/dist", "library",
+    inputs: [{ dir: "tools/internal/doc", exclude: ["assemble.mjs", "committed.mjs", "links.mjs", "audit.mjs", "inspect.mjs"] }, "runtime/dist", "compiler/dist", "library",
              "docs/guide", "docs/tenets",
              "browser/declare-boot.d.ts",   // the page API, the reference's Embedding entries
              "tools/format.mjs",     // the generated islands are written THROUGH canonize — a formatter change changes them
@@ -150,6 +150,15 @@ const RULES = [
     outputs: [".derive/docs-extract.json", "apps/docs/chapters", "apps/docs/search-index.json",
               { dir: "apps/docs/demos", pre: "seg_" }],         // the generated islands, and only those
     run: () => run("node", ["tools/internal/doc/extract.mjs"]),
+  },
+  {
+    name: "docs-pages",              // the docs app's index, and a file per class, form and type page
+    // Before stats, as extract is: the docs program ships inside the desktop's build, which
+    // carries these. The rest of what assemble writes waits for the final build id.
+    inputs: ["tools/internal/doc/assemble.mjs", "tools/internal/doc/committed.mjs", "tools/internal/ops.mjs", "tools/internal/doc/concepts.json",
+             ".derive/docs-extract.json", "compiler/dist", "runtime/dist", "library"],
+    outputs: ["apps/docs/docs-index.json", "apps/docs/pages"],
+    run: () => run("node", ["tools/internal/doc/assemble.mjs", "--pages"]),
   },
   {
     name: "stats",                   // the measured figures (in-memory production builds; no crawl, no prose read)
@@ -164,7 +173,7 @@ const RULES = [
     // a measured program, so it is left out here.
     inputs: ["tools/internal/prewarm.mjs", "tools/internal/site-figures.mjs", "tools/declarec.mjs", "compiler/dist", "runtime/dist", "library", "browser",
              { dir: "apps", ext: ".declare", exclude: ["dist", "figures.declare"], notPre: "seg_" },
-             "apps/docs/chapters", "apps/docs/search-index.json", { dir: "apps/docs/demos", pre: "seg_" }],
+             "apps/docs/chapters", "apps/docs/docs-index.json", "apps/docs/pages", "apps/docs/search-index.json", { dir: "apps/docs/demos", pre: "seg_" }],
     outputs: ["apps/homepage/stats.json"],
     run: () => run("node", ["tools/internal/prewarm.mjs", "--stats-only"]),
   },
@@ -236,7 +245,7 @@ const RULES = [
   },
   {
     name: "assemble",                // the ONE committed doc model + projections; needs the final build id
-    inputs: ["tools/internal/doc/assemble.mjs", "tools/internal/doc/links.mjs", "tools/internal/ops.mjs",
+    inputs: ["tools/internal/doc/assemble.mjs", "tools/internal/doc/committed.mjs", "tools/internal/ops.mjs",
              // conceptSpine() reads this file directly (prose/ arrives via the
              // extract intermediate, but concepts.json has no such carrier) —
              // undeclared, an edit to it never invalidated the model and only
@@ -249,7 +258,7 @@ const RULES = [
              "runtime/src", "browser/host-client.js", "browser/boot-page.js", "tools/internal/error-codes.mjs",
              "bundles/version.json", "skill/SKILL.md",
              { dir: "docs", exclude: ["declare-model.json"] }],
-    outputs: ["docs/declare-model.json", ".claude/skills/declare/SKILL.md"],
+    outputs: ["docs/declare-model.json", "apps/desktop/docs-tree.json", ".claude/skills/declare/SKILL.md"],
     stamps: ["docs/operational/flags.md", "docs/operational/getting-started.md"],
     run: () => run("node", ["tools/internal/doc/assemble.mjs"]),
   },

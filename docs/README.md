@@ -14,7 +14,7 @@ teaching corpus.) The governing spec is
 | [`guide/`](guide/) | **The guide** — the teaching path, in chapter order (the numeric prefix is ordering, not identity). | [`01-what-declare-is.md`](guide/01-what-declare-is.md) |
 | [`operational/`](operational/) | **Operating the toolchain** — server, builds, verify, format, flags, the Mac host. | [`getting-started.md`](operational/getting-started.md) |
 | the reference | **Generated from the `@api` surface** — browsable in the docs app (`apps/docs/`); the data rides [`declare-model.json`](declare-model.json). | the docs app |
-| [`declare-model.json`](declare-model.json) | **The comprehensive machine model** — the SPINE (schemas, enum tokens, flags, requests, diagnostic codes, library, commands) + links + reference + guide, assembled from the live registries (`tools/internal/doc/assemble.mjs`); its `meta.pipeline` describes its own derivation. Generated; do not edit. | — |
+| [`declare-model.json`](declare-model.json) | **The comprehensive machine model** — the SPINE (schemas, enum tokens, flags, requests, diagnostic codes, library, commands) + reference + types + the guide's list, assembled from the live registries (`tools/internal/doc/assemble.mjs`); its `meta.pipeline` describes its own derivation. Generated; do not edit. | — |
 
 Reading order for a newcomer (human or model): `operational/getting-started.md` →
 `guide/` in order → `declare.md` when you want the whole language at once → the
@@ -30,11 +30,11 @@ the symbol itself (`View.width`) — so files renumber and move freely under sta
 
 - **The registry and the gate:** `node tools/internal/doc/links.mjs` builds the ID registry and
   reports every link; `--check` (run by `npm run test:derived`) fails on any dangling link, so a
-  wrong target cannot ship; the graph itself travels inside `declare-model.json`.
+  wrong target cannot ship.
 - **Resolvers:** each packaging resolves the same IDs its own way — the docs app
   navigates in-app (guide and reference IDs switch the pane; the rest leave through
-  `openURL`); on disk and for LLMs, the `links` section of `declare-model.json`
-  maps any ID to its file.
+  `openURL`); on disk and for LLMs, a guide or operational
+  ID is its file's name, as above, and any other is a name to ask `npx declare-help` about.
 
 ## For LLMs
 
@@ -48,5 +48,5 @@ Walk it either way:
   routing table into these chapters).
 - **Walkable JSON:** [`declare-model.json`](declare-model.json) — the one
   comprehensive structure: exact facts (names, tokens, flags, commands) in its
-  `spine`, plus the link graph, the reference, and the guide as data. For a
+  `spine`, plus the reference by name, the types, and the guide's list as data. For a
   quick fact, grep the spine before reading prose.

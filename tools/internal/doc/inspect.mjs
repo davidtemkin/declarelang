@@ -6,7 +6,8 @@
 import puppeteer from "puppeteer-core";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { launchChrome } from "../chrome.mjs";
-const model = JSON.parse(readFileSync("docs/declare-model.json", "utf8"));
+import { committedDocs } from "./committed.mjs";
+const model = committedDocs(".");
 const which = process.argv.find((a, i) => i >= 2 && !a.startsWith("--") && process.argv[i - 1] !== "--base") ?? "all";                // all | reference | language | <name>
 let pages = [];
 if (which === "all" || which === "reference") pages.push(...model.tree.filter((x) => x.attributes).map((x) => "reference/" + x.id));

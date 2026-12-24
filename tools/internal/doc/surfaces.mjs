@@ -47,10 +47,10 @@ export function preludeText() {
   return t;
 }
 
-const railNames = (model) => {
+const railNames = () => {
   const out = new Set();
   const walk = (nodes) => { for (const n of nodes ?? []) n.kind === "category" ? walk(n.children) : n.kind === "element" && out.add(n.name); };
-  walk(model.browse);
+  walk(JSON.parse(read("apps/desktop/docs-tree.json")).tree);
   return out;
 };
 
@@ -59,19 +59,19 @@ export const SURFACES = [
     id: "classes",
     label: "every class — runtime and library",
     source: "runtime SCHEMAS + library/autoincludes.json",
-    docsLive: "the reference, and the browse rail",
+    docsLive: "the reference, and the docs tree (apps/desktop/docs-tree.json)",
     spineKeys: ["schemas", "librarySchemas", "library"],
     gated: true,
     async check(model) {
       const { SCHEMAS } = await import("../../../runtime/dist/schema.js");
       const manifest = JSON.parse(read("library/autoincludes.json"));
       const expected = [...Object.keys(SCHEMAS), ...Object.keys(manifest).filter((k) => !k.startsWith("$"))];
-      const rail = railNames(model);
+      const rail = railNames();
       return expected.flatMap((n) => [
         ...(n in model.reference ? [] : [`${n} — no reference entry`]),
         // a class marked **Internal.** (made by another class, never written) has its
         // reference entry, deliberately off the rail
-        ...(rail.has(n) || model.reference[n]?.internal === true ? [] : [`${n} — absent from the browse rail`]),
+        ...(rail.has(n) || model.reference[n]?.internal === true ? [] : [`${n} — absent from the docs tree`]),
       ]);
     },
   },

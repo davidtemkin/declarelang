@@ -1219,7 +1219,7 @@ class LeafColumn extends FilesColumn [
 ## FilesWindow — a column browser over the repo's own documentation
 
 Three columns — folders, files, and a preview — over a tree derived live from
-the documentation model (`app.docsModel`), so nothing here goes stale when the
+the documentation tree (`app.docsTree`), so nothing here goes stale when the
 docs move. The window's title is the deepest open folder. The columns scroll
 and clip independently, the dividers between them drag, and a double-click
 opens a document in the Viewer.
@@ -1229,7 +1229,7 @@ class FilesWindow extends DeskWindow [
 
     // the selection chain: the open nodes' names, newline-joined, one per column
     // ("" = nothing open). Every level of the hierarchy — even the top — is data
-    // (app.docsModel.value.browse, the one documentation model); this window
+    // (app.docsTree, generated with the documentation); this window
     // chooses no categories of its own.
 
     selPath: string = { :props.selPath ?? "" },
@@ -1256,20 +1256,20 @@ class FilesWindow extends DeskWindow [
 
     title = { this.selPath != "" ? (("" + this.selPath).split("\n").pop() ?? "Documentation") : (this.rootPath != "" ? (("" + this.rootPath).split("\n").pop() ?? "Documentation") : "Documentation") },
 
-    // Walk `browse` along selPath into a flat list of columns: one list column
+    // Walk the tree along selPath into a flat list of columns: one list column
     // per level (its child nodes), then a detail column once the deepest
     // selection is a leaf. Each item carries `at` — the exact selPath that opens
     // it — so a row's click is one assignment and truncation is automatic (the
     // list re-derives). Miller columns fall straight out of a recursive walk.
 
-    columnData(selPath: string, model: object, rootPath: string) -> array {
+    columnData(selPath: string, docs: object, rootPath: string) -> array {
         const rootParts = rootPath == "" ? [] : rootPath.split("\n")
         const parts = selPath == "" ? [] : selPath.split("\n")
         const item = (n, p) => ({ name: "" + n.name, kind: "" + (n.kind || ""), label: "" + (n.label || ""),
             hasKids: (n.children != null && n.children.length > 0),
             path: "" + (n.path || ""), doc: "" + (n.doc || ""), loc: "" + (n.loc || ""), preview: "" + (n.preview || ""),
             at: p.join("\n") })
-        let level = ((model || ({ })).browse) || []
+        let level = ((docs || ({ })).tree) || []
         // descend to the window's root folder — its children are the first column
         for (let i = 0; i < rootParts.length; i = i + 1) {
             const n = level.find((x) => x.name == rootParts[i])
@@ -1294,13 +1294,13 @@ class FilesWindow extends DeskWindow [
         }
         return cols
         },
-    cols: Dataset [ contents = { { list: classroot.columnData(classroot.selPath, app.docsModel.value, classroot.rootPath) } } ],
+    cols: Dataset [ contents = { { list: classroot.columnData(classroot.selPath, app.docsTree.value, classroot.rootPath) } } ],
 
     // open a leaf — every leaf is a document. One the docs app shows (`loc`, its
     // place there: a guide chapter, a reference page) opens in Docs, as a
     // Finder opens a document in its application; any other opens in the
     // Markdown window — an authored file (`path`) as its source, a hydrated page
-    // (`doc`, assembled by the model) whole. The browser special-cases nothing.
+    // (`doc`, carried by the tree) whole. The browser special-cases nothing.
 
     // `v` is the view the open came from — the row, the Open button, never the
     // whole window — and it is what the new window zooms out of.
@@ -1372,7 +1372,7 @@ class FilesWindow extends DeskWindow [
 
     openSelection() {
         if (this.selPath == "") return
-        const cols = this.columnData(this.selPath, app.docsModel.value, this.rootPath)
+        const cols = this.columnData(this.selPath, app.docsTree.value, this.rootPath)
         const last = cols[cols.length - 1]
         if (last != null && last.leaf != null) this.openLeaf(last.leaf, null)
         else app.launcher.openFolderWindow("" + this.selPath, this)
@@ -1495,8 +1495,8 @@ class ViewerWindow extends DeskWindow [ width = 640, height = 460,
     path: string = { :props.path ?? "" },
 
     // a viewer opens either a real file (a `path` it fetches) or a hydrated doc
-    // handed over whole (`inlineDoc` — a page the model already assembled, e.g.
-    // an element's reference). Its title is `docName` for a hydrated doc, else
+    // handed over whole (`inlineDoc` — a page the docs tree carries, e.g.
+    // the enums table). Its title is `docName` for a hydrated doc, else
     // the file's basename — the rule the standalone viewer titles itself by.
 
     inlineDoc: string = { :props.inlineDoc ?? "" },
@@ -2777,8 +2777,8 @@ class Launcher extends Node [
         },
     openViewer(p: string, v: View?) { if (p != "") this.openMarkdown(({ path: p }), v) },
 
-    // …and a hydrated document — Markdown the model already assembled (an
-    // element's reference, the enums page), handed over whole instead of fetched.
+    // …and a hydrated document — Markdown the docs tree carries (a
+    // tenet, the enums page), handed over whole instead of fetched.
 
     openDoc(md: string, nm: string, v: View?) { if (md != "") this.openMarkdown(({ inlineDoc: md, docName: nm }), v) },
 
@@ -2968,11 +2968,11 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
     darkChoice: boolean = false,
     darkMode: boolean = { this.darkLocked ? this.darkChoice : app.systemDark },
 
-    // ── The documentation model: one fetch of the docs app's own spine. The
-    // Files browser's Guide and Reference folders, and the synthesized reference
-    // pages, all derive from it.
+    // ── The documentation as folders, generated with the docs themselves: names,
+    // previews and where each opens. What a document says is fetched when it is
+    // opened, by the Docs app or a Markdown window.
 
-    docsModel: DataSource [ url = "../../docs/declare-model.json" ],
+    docsTree: DataSource [ url = "docs-tree.json" ],
 
     // The boot windows open at onReady — the first settle's close, tree
     // standing and geometry live (the welcome's position derives from
@@ -2980,7 +2980,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
     // opens first, then the Files window on top of it, so you arrive with
     // Files frontmost and the greeting resting behind.
 
-    onInit() { this.docsModel.fetch() },
+    onInit() { this.docsTree.fetch() },
     onReady() { app.launcher.openWelcome(); app.launcher.newFiles() },
 
     keys: KeyListener [
