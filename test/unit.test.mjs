@@ -6529,6 +6529,42 @@ await test("A2 additive: a later ABSOLUTE `to` measures its delta against the EX
   assert.equal(view.x, 40, "the later absolute `to` lands where its author said, composing with what was in flight");
 });
 
+await test("A2 additive: a second animator with a `from` lands on its `to` with no jump, whichever of the two ends first", async () => {
+  for (const [first, second] of [[1000, 200], [200, 1000]]) {
+    const sched = fakeScheduler();
+    setClock(new Clock(sched));
+    const { view, a, b } = await withAnimators("x = 0", ["a", "b"], "x");
+    Object.assign(a, { to: 100, duration: first, easing: LINEAR });
+    Object.assign(b, { from: 100, to: 200, duration: second, easing: LINEAR });
+    a.start();
+    sched.frame(0);
+    sched.frame(100);
+    b.start();
+    const at = [];
+    for (let t = 100; t <= 1300; t += 20) { sched.frame(t); at.push(view.x); }
+    assert.equal(view.x, 200, `rests on its to (${first}, ${second})`);
+    assert.ok(Math.max(...at) <= 200 + 1e-9, `never past it: ${Math.max(...at)}`);
+    // (the first frame is the `from`: the attribute goes there at once)
+    for (let i = 2; i < at.length; i++) assert.ok(Math.abs(at[i] - at[i - 1]) < 15, `no jump: ${at[i - 1]} → ${at[i]}`);
+  }
+});
+
+await test("Animator.easing chosen in a { }: a curve's name there is the curve it names bare", async () => {
+  const at = async (easing) => {
+    const sched = fakeScheduler();
+    setClock(new Clock(sched));
+    const app = buildProgram(await compiled(`App [ width=100, height=100, on: boolean = true, v: View [ x = 0, a: Animator [ attribute = x, to = 100, duration = 100, started = false, easing = ${easing} ] ] ]`));
+    settle();
+    app.v.a.start();
+    sched.frame(0);
+    sched.frame(30);
+    return app.v.x;
+  };
+  assert.equal(await at(`{ app.on ? "cubicOut" : "cubicIn" }`), await at("cubicOut"));
+  assert.equal(await at(`{ app.on ? "linear" : Easing.back(2) }`), await at("linear"));
+  assert.notEqual(await at("cubicOut"), await at("linear"));
+});
+
 await test("A2 additive: a lone animator still displaces a constraint ONCE and resumes it (ledger-held displaced)", async () => {
   const sched = fakeScheduler();
   setClock(new Clock(sched));

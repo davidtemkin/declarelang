@@ -34,8 +34,9 @@ a spinner, a typing indicator. A loop like that is never "about to finish", so a
 is a motion that ends, and holds it).
 
 ## easing
-The easing curve — a token (`quad`, `back`, …) naming the shape of the interpolation
-between `from` and `to`.
+The easing curve — a token (`quadOut`, `backIn`, …) naming the shape of the interpolation
+between `from` and `to`. Written bare, or chosen in a `{ }` as a string:
+`easing = { app.quick ? "cubicOut" : "easeBoth" }`.
 
 ## relative
 When true, `to`/`from` are **offsets** from the current value rather than absolute targets —
