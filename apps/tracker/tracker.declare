@@ -649,7 +649,7 @@ class EditorCard [
                 disabled = { !app.draftDirty },
                 onClick() { if (!disabled) app.commitDraft() }
                 ],
-            cancel: Button [ width = { app.phone ? 96 : 84 }, height = { app.footRowH }, label = "Cancel",
+            cancel: Button [ width = 96, height = { app.footRowH }, label = "Cancel",
                 onClick() { app.closeDetail() }
                 ],
             meta: Text [ fontSize = 11, wrap = false, textColor = { provided("theme").textMuted }, visible = { !app.creating && !app.phone },
@@ -659,7 +659,7 @@ class EditorCard [
             // the destructive action wears the same button as its neighbours and
             // says what it is in its ink and outline
 
-            del: Button [ width = { app.phone ? 108 : 84 }, height = { app.footRowH }, visible = { !app.creating }, label = "Delete…",
+            del: Button [ width = 108, height = { app.footRowH }, visible = { !app.creating }, label = "Delete…",
                 ink = { provided("theme").danger }, stroke = { Stroke(1, provided("theme").danger) },
                 onClick() { app.deleteSelection() }
                 ]
