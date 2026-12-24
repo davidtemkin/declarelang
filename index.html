@@ -719,7 +719,7 @@ npm start</code></pre>
 <p>components, a store, re-rendering</p>
 <p>Button, Slider, SimpleLayout: the same kind of code as yours</p>
 <p>Runtime</p>
-<p>decides everything below: ~158 KB gz</p>
+<p>decides everything below: ~159 KB gz</p>
 <p>Kernel — C, as WebAssembly or linked natively</p>
 <p>the settle and the geometry rules: 16.8 KB gzipped, as shipped</p>
 <p>render seam · one interface, 73 methods</p>
@@ -801,7 +801,7 @@ npm start</code></pre>
 <p>Library classes it uses</p>
 <p>13.0 KB</p>
 <p>Reactive core, instantiation &amp; data</p>
-<p>55.9 KB</p>
+<p>56.0 KB</p>
 <p>DOM backend</p>
 <p>19.1 KB</p>
 <p>View</p>
@@ -815,9 +815,9 @@ npm start</code></pre>
 <p>Text &amp; fonts</p>
 <p>7.1 KB</p>
 <p>Boot</p>
-<p>6.8 KB</p>
+<p>6.9 KB</p>
 <p>Layout</p>
-<p>5.7 KB</p>
+<p>5.8 KB</p>
 <p>Accessibility</p>
 <p>Kernel — WebAssembly + loader</p>
 <p>16.8 KB</p>
@@ -826,7 +826,7 @@ npm start</code></pre>
 <p>Library</p>
 <p>13.0 KB</p>
 <p>Runtime</p>
-<p>158.4 KB</p>
+<p>158.7 KB</p>
 <p>Kernel</p>
 <p>16.8 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -881,7 +881,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=f915f48842f2";
+  import boot from "./bundles/declare-boot.js?v=292a8da36131";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().
