@@ -63,7 +63,7 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3557 lines — 2029 code, 946 comment · 292 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3557 lines — 2029 code, 946 comment · 293 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
@@ -801,7 +801,7 @@ npm start</code></pre>
 <p>Library classes it uses</p>
 <p>13.0 KB</p>
 <p>Reactive core, instantiation &amp; data</p>
-<p>56.1 KB</p>
+<p>56.2 KB</p>
 <p>DOM backend</p>
 <p>19.1 KB</p>
 <p>View</p>
@@ -826,7 +826,7 @@ npm start</code></pre>
 <p>Library</p>
 <p>13.0 KB</p>
 <p>Runtime</p>
-<p>158.8 KB</p>
+<p>158.9 KB</p>
 <p>Kernel</p>
 <p>16.8 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -881,7 +881,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=cf828bcffbc7";
+  import boot from "./bundles/declare-boot.js?v=b2bdb8811f6b";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

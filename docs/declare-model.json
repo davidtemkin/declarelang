@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "cf828bcffbc7",
+  "buildId": "b2bdb8811f6b",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -10659,7 +10659,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 165
+    "line": 180
    },
    "parent": "App",
    "seeAlso": [],
@@ -10677,7 +10677,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 166
+    "line": 181
    },
    "parent": "App",
    "seeAlso": [],
@@ -10717,7 +10717,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 183
+    "line": 198
    },
    "parent": "App",
    "seeAlso": [],
@@ -10735,7 +10735,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 184
+    "line": 199
    },
    "parent": "App",
    "seeAlso": [],
@@ -10753,7 +10753,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 185
+    "line": 200
    },
    "parent": "App",
    "seeAlso": [],
@@ -10771,7 +10771,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 186
+    "line": 201
    },
    "parent": "App",
    "seeAlso": [],
@@ -10789,7 +10789,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 187
+    "line": 202
    },
    "parent": "App",
    "seeAlso": [],
@@ -10807,7 +10807,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 194
+    "line": 209
    },
    "parent": "App",
    "seeAlso": [],
@@ -10825,7 +10825,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 195
+    "line": 210
    },
    "parent": "App",
    "seeAlso": [],
@@ -10843,7 +10843,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 196
+    "line": 211
    },
    "parent": "App",
    "seeAlso": [],
@@ -10861,7 +10861,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 172
+    "line": 187
    },
    "parent": "App",
    "seeAlso": [],
@@ -10879,7 +10879,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 173
+    "line": 188
    },
    "parent": "App",
    "seeAlso": [],
@@ -10897,7 +10897,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 167
+    "line": 182
    },
    "parent": "App",
    "seeAlso": [],
@@ -10915,7 +10915,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 169
+    "line": 184
    },
    "parent": "App",
    "seeAlso": [],
@@ -10933,7 +10933,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 171
+    "line": 186
    },
    "parent": "App",
    "seeAlso": [],
@@ -10951,7 +10951,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 188
+    "line": 203
    },
    "parent": "App",
    "seeAlso": [],
@@ -10969,7 +10969,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 189
+    "line": 204
    },
    "parent": "App",
    "seeAlso": [],
@@ -10987,7 +10987,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 190
+    "line": 205
    },
    "parent": "App",
    "seeAlso": [],
@@ -11005,7 +11005,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 191
+    "line": 206
    },
    "parent": "App",
    "seeAlso": [],
@@ -11023,7 +11023,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 199
+    "line": 214
    },
    "parent": "App",
    "seeAlso": [],
@@ -11041,7 +11041,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 200
+    "line": 215
    },
    "parent": "App",
    "seeAlso": [],
@@ -11059,7 +11059,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 201
+    "line": 216
    },
    "parent": "App",
    "seeAlso": [],
@@ -11077,7 +11077,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 202
+    "line": 217
    },
    "parent": "App",
    "seeAlso": [],
@@ -11095,7 +11095,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 203
+    "line": 218
    },
    "parent": "App",
    "seeAlso": [],
@@ -11113,7 +11113,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 204
+    "line": 219
    },
    "parent": "App",
    "seeAlso": [],
@@ -11131,7 +11131,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 205
+    "line": 220
    },
    "parent": "App",
    "seeAlso": [],
@@ -11167,7 +11167,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 209
+    "line": 224
    },
    "parent": "App",
    "seeAlso": [],
@@ -11185,7 +11185,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 210
+    "line": 225
    },
    "parent": "App",
    "seeAlso": [],
@@ -11203,7 +11203,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 176
+    "line": 191
    },
    "parent": "App",
    "seeAlso": [],
@@ -11221,7 +11221,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 175
+    "line": 190
    },
    "parent": "App",
    "seeAlso": [],
@@ -11239,7 +11239,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 211
+    "line": 226
    },
    "parent": "App",
    "seeAlso": [],
@@ -11257,7 +11257,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/app.ts",
-    "line": 212
+    "line": 227
    },
    "parent": "App",
    "seeAlso": [],
