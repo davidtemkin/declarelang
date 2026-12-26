@@ -71,6 +71,13 @@ function anyRichPending(root: RevealView): boolean {
   return pending;
 }
 
+/** Is a data source of the program still loading? What it brings may stand above the target, or be what
+ *  makes the page long enough to scroll to it. */
+function anyLoading(root: RevealView): boolean {
+  const walk = (n: unknown): boolean => ((n as { loading?: unknown }).loading === true && !isView(n)) || kidsOf(n).some(walk);
+  return walk(root);
+}
+
 /** One resolved name: the target view (a heading's: the flow it is in) and its default landing. */
 interface AnchorHit { view: RevealView; fire: () => boolean }
 
@@ -123,7 +130,8 @@ export function resolveReveal(app: RevealApp): string | null {
     fireEvent(app as never, "arrive", hit.view);
     return name;
   }
-  if (hit.fire()) { it.pending = null; return name; }
+  // (landed: kept, and landed again each frame, while data still loads — until the person scrolls)
+  if (hit.fire()) { if (!anyLoading(app)) it.pending = null; return name; }
   return null;
 }
 

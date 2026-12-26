@@ -149,6 +149,7 @@ const SUITE = [
   "test/canvas-to-image.test.mjs",           // a drawing that crosses the image limit changes element: no canvas under an image
   "test/engine-hostile.test.mjs",            // a hostile battery's engine regressions: rows, stand-ins, discards, throws
   "test/engine-hostile-browser.test.mjs",    // …and those only a page shows: recipes, a virtualized list's start, a waiting view's State
+  "test/anchor-arrival.test.mjs",           // a link to an anchor lands, its page unbuilt or its words late
   "test/files-save.test.mjs",      // FilePicker.save: what a native host is handed, and what it answers
   "test/unsaved-changes.test.mjs",  // app.unsavedChanges: leaving the page asks while it is true
   "test/clipboard-browser.test.mjs", // copy, cut and paste at the focused view, by the page's own events

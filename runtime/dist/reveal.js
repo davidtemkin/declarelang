@@ -54,6 +54,12 @@ function anyRichPending(root) {
     walk(root);
     return pending;
 }
+/** Is a data source of the program still loading? What it brings may stand above the target, or be what
+ *  makes the page long enough to scroll to it. */
+function anyLoading(root) {
+    const walk = (n) => (n.loading === true && !isView(n)) || kidsOf(n).some(walk);
+    return walk(root);
+}
 function findAnchor(root, name) {
     const inset = root.revealInset ?? 0;
     const views = [];
@@ -113,8 +119,10 @@ export function resolveReveal(app) {
         fireEvent(app, "arrive", hit.view);
         return name;
     }
+    // (landed: kept, and landed again each frame, while data still loads — until the person scrolls)
     if (hit.fire()) {
-        it.pending = null;
+        if (!anyLoading(app))
+            it.pending = null;
         return name;
     }
     return null;

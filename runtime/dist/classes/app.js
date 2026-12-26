@@ -19,6 +19,7 @@ import { focusedViewOf, focusGeometryOf, tooltipRequestOf } from "../engine/fact
 import { defineClass } from "../engine/describe.js";
 import { addClassRule } from "../engine/rules.js";
 import { tmplOf, kids, parentOf, alive, onForget } from "../engine/store.js";
+import { buildWaiting, waitingToBuild } from "../engine/build.js";
 import { read, value, write } from "../engine/values.js";
 import { callHandler, objectOf } from "../engine/objects.js";
 import { resolvePath } from "../asset-base.js";
@@ -86,8 +87,24 @@ function* views(h) {
         if (k >= 0)
             yield* views(k);
 }
-/** The destination an anchored view sits in: null, no such anchor; "", none around it. */
+/** Could a view of this template, or one in it, have the anchor: written so, or worked out by a formula? */
+function mayAnchor(t, name) {
+    return t.values.anchor === name || t.consts.anchor === name || t.rules.some((r) => r.attr === "anchor")
+        || t.children.some((c) => mayAnchor(c.t, name)) || t.members.some((c) => mayAnchor(c.t, name));
+}
+/** The destination an anchored view sits in: null, no such anchor; "", none around it. A page still
+ *  waiting to be built (`buildWhenShown`) has no views to look among yet: one that may hold the anchor
+ *  is built first, as a call of one of its methods builds it. */
 function destinationOfAnchor(app, name) {
+    const found = destinationAmong(app, name);
+    if (found !== null)
+        return found;
+    for (const v of views(app))
+        if (waitingToBuild(v) && mayAnchor(tmplOf[v], name) && buildWaiting(v))
+            return destinationOfAnchor(app, name);
+    return null;
+}
+function destinationAmong(app, name) {
     for (const v of views(app)) {
         if (value(v, "anchor") !== name)
             continue;
