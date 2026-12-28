@@ -20,6 +20,7 @@
 // and JSON-posted at flush. Opcodes are ints so the wire stays small; strings
 // (colors, text, path data) ride verbatim. A surface is an integer id — the
 // Swift side keeps id → CALayer.
+import { rasterPad } from "./draw.js";
 import { IDENTITY as IDENTITY_AFFINE, apply as applyAffine, fromParts as affineFromParts, invert as invertAffine, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf } from "./affine.js";
 import { applyH, frontFacing, homography, inFront, invertH } from "./projective.js";
 import { effectiveFamily } from "./measure.js";
@@ -76,6 +77,17 @@ export const OP = {
     /** A change judged after it landed, corrected: (from, text) — applied as one
      *  undoable edit while the field still holds `from` (case 51). */
     EDITAPPLY: 51,
+    /** Whether a scroller shows its bars: 1 or 0 (case 52). */
+    SCROLLBAR: 52,
+    /** Paint above the siblings that are not: 1 or 0 (case 53). */
+    ONTOP: 53,
+    /** Hold at an edge as a pane scrolls (`Scroll.stays`): (pane id, 1 = y / 0 = x, from, to, shift0,
+     *  shift1), or null (case 54). */
+    STAY: 54,
+    /** Where a scroll may rest: (xs | null, ys | null), content offsets (case 55). */
+    SNAP: 55,
+    /** The cuts of a nine-slice image, in from its top, right, bottom and left, or null (case 56). */
+    SLICE: 56,
 };
 /** A Declare easing token as the cubic bezier the host animates with — the
  *  platform's motion honoring the program's curve (scrolling.md: "where a
@@ -141,7 +153,11 @@ export function macFrameEnd() {
 export function countOps() { return ops.length + geomN; }
 /** The serialized size of the pending buffer, for measuring the crossing. */
 export function peekOps() { return JSON.stringify(ops).length; }
+/** Heard at every flush, whether it sends anything or not: the program may have changed (engine/mac-semantics.ts). */
+let flushed = null;
+export function onMacFlush(f) { flushed = f; }
 export function flushOps() {
+    flushed?.();
     payOwedDrawings(); // before the flag drops: its DRAW ops ride this flush
     flushScheduled = false;
     // LAYOUT HAS SETTLED — re-clamp every scroller before the ops cross. Nothing
@@ -801,6 +817,47 @@ class MacSurface {
         this.ignoresScroll = on;
         emit(OP.IGNORESCROLL, this.id, on ? 1 : 0);
     }
+    /** Above its siblings (a view that ignores the scroll or stays, or was raised over one): painted,
+     *  and hit, after them. */
+    onTop = false;
+    setOnTop(on) {
+        if (on === this.onTop)
+            return;
+        this.onTop = on;
+        emit(OP.ONTOP, this.id, on ? 1 : 0);
+    }
+    /** `scrollBehavior` (scroll-behavior.ts). A view that STAYS at an edge is held there by the host, in
+     *  the frame that scrolls its pane; its shift is worked out here too, for the hit walk. A change
+     *  needs nothing: its attributes follow the scroll as the program's values do. */
+    stay = null;
+    setScrollPlan(plan) {
+        const pane = plan !== null && plan.kind === "stay" ? plan.pane.$surface : null;
+        if (plan === null || plan.kind !== "stay" || !(pane instanceof MacSurface)) {
+            if (this.stay !== null) {
+                this.stay = null;
+                emit(OP.STAY, this.id, null);
+            }
+            return plan === null;
+        }
+        this.stay = { pane, axis: plan.axis, from: plan.from, to: plan.to, shift0: plan.shift0, shift1: plan.shift1 };
+        emit(OP.STAY, this.id, pane.id, plan.axis === "y" ? 1 : 0, plan.from, plan.to, plan.shift0, plan.shift1);
+        return true;
+    }
+    drawnShift() {
+        const st = this.stay;
+        if (st === null)
+            return NO_SHIFT;
+        const at = st.axis === "y" ? st.pane.scrollOffset : st.pane.scrollXOffset;
+        const t = Math.min(1, Math.max(0, (at - st.from) / Math.max(st.to - st.from, 1e-3)));
+        const d = st.shift0 + (st.shift1 - st.shift0) * t;
+        return st.axis === "y" ? [0, d] : [d, 0];
+    }
+    /** `scrollSnap`: the host lands a scroll on one of these (LayerTree.snapTarget). */
+    setScrollSnap(x, y) {
+        emit(OP.SNAP, this.id, x === null ? null : [...x], y === null ? null : [...y]);
+    }
+    /** `hideScrollbars`: the pane scrolls as ever, with no bar drawn or grabbed. */
+    setScrollbar(on) { emit(OP.SCROLLBAR, this.id, on ? 1 : 0); }
     /** An app ROOT (top-level or an island tenant) — roots keep to their frame
      *  and never self-scroll (the DOM's applyScrollStyle root branch). Stamped by
      *  attachRoot / mountEmbed, which run AFTER attach's scrolls push — so the
@@ -977,7 +1034,7 @@ class MacSurface {
                 ? { angle: style.textFill.angle,
                     stops: style.textFill.stops.map((st) => [st.offset, colorToCss(st.color)]) }
                 : null,
-            align: style.align ?? "left", wrap: style.wrap === true,
+            align: style.align ?? "left", rtl: style.direction === "rtl", wrap: style.wrap === true,
             maxLines: style.maxLines ?? 0,
             letterSpacing: style.letterSpacing ?? 0,
             // Leading as a fontSize multiplier (0 = natural); TextLayer spaces the
@@ -1056,7 +1113,8 @@ class MacSurface {
         let made = 0;
         if (h.drawRaster) {
             const r = encodeRecording(list);
-            made = h.drawRaster(this.id, r.nums, r.at, r.strs, fin(b.x, 0), fin(b.y, 0), fin(b.w, this.width), fin(b.h, this.height), density, pixelated ? 1 : 0);
+            const pad = rasterPad(list); // room for its shadows and blurs, as every renderer leaves
+            made = h.drawRaster(this.id, r.nums, r.at, r.strs, fin(b.x, 0) - pad, fin(b.y, 0) - pad, fin(b.w, this.width) + 2 * pad, fin(b.h, this.height) + 2 * pad, density, pixelated ? 1 : 0);
         }
         this.bitmapK = made > 0 ? density : 0;
         emit(OP.DRAW, this.id, made === 0 ? null : { h: made });
@@ -1073,36 +1131,50 @@ class MacSurface {
         emit(OP.IMAGE, this.id, handle);
     }
     setImageStretch(stretch) { emit(OP.STRETCH, this.id, stretch); }
+    /** Nine-slice (nine-slice.ts): the host lays out the nine parts (LayerTree.placeSlices). */
+    setImageSlice(slices) {
+        emit(OP.SLICE, this.id, slices === null ? null : [...slices]);
+    }
     setImageAlign(ax, ay) { emit(OP.IMAGEALIGN, this.id, ax, ay); }
     /** Tint (compositing.md §3.4): the color rides as CSS text; the Swift side
      *  re-derives the bitmap as an alpha-mask fill (LayerTree case 37). */
     setImageTint(color) {
         emit(OP.TINT, this.id, color === null ? null : colorToCss(color));
     }
-    /** Native rich text: the host lays the blocks out (Core Text) and answers
-     *  the flowed height, which the runtime treats exactly as the DOM
-     *  backend's measured height. `selectable` mounts a real NSTextView so
-     *  selection is the platform's own. */
-    setRichContent(blocks, selectable, width, onResize, onLink) {
-        richCallbacks.set(this.id, { onResize, onLink });
-        // Inline image runs cross the bridge as they are: the native flow draws them
-        // as NSTextAttachments (Overlays.swift RichImages) and, for a bitmap that
-        // lands late, pushes the re-laid height back through `__declareRichHeight`
-        // → onResize — the same parity the DOM and Canvas flows have.
-        // SYNCHRONOUS, like the DOM backend: the flow's height is a fact this
-        // settle needs (the view sizes to it). AppKit's text system lays the
-        // blocks out and answers now; an async answer would leave every flow at
-        // height 0 for a frame — and a zero-height flow stacks on its siblings.
-        this.richHeight = host().richLayout(this.id, JSON.stringify(blocks), selectable, width);
+    /** Rich text: TextKit lays the WHOLE document out — its lists, quotes, code and tables too — as one
+     *  flow (Overlays.swift), as the browser does on the web. Synchronous, like the DOM's: the flow's
+     *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
+     *  on top of it. An image or a face landing later sends the new height through onResize. */
+    richBlocks = true;
+    richInlineSlots = true;
+    richFacts = null;
+    setRichContent(blocks, selectable, width, onResize, onLink, onSlots) {
+        richCallbacks.set(this.id, { onResize, onLink, onSlots });
+        // (a document in a right-to-left part of the page: said first, for all of its paragraphs)
+        const said = this.readsRight() ? [{ tag: "direction", rtl: true }, ...blocks] : blocks;
+        return this.tookFacts(host().richLayout(this.id, JSON.stringify(said), selectable, width));
+    }
+    /** The flow re-wrapped at a new width: its new height. */
+    setRichWidth(width) { return this.tookFacts(host().richWidth(this.id, width)); }
+    /** `direction` as set on this view ("" : inherited). A Text and a field are given theirs worked out. */
+    direction = "";
+    setDirection(d) { this.direction = d === "inherit" ? "" : d; }
+    readsRight() {
+        for (let s = this; s !== null; s = s.parent)
+            if (s.direction !== "")
+                return s.direction === "rtl";
+        return false;
+    }
+    tookFacts(f) {
+        this.richFacts = f;
+        this.richHeight = f[0];
+        if (f[3] !== "")
+            richCallbacks.get(this.id)?.onSlots?.(JSON.parse(f[3]));
         return this.richHeight;
     }
-    /** Width-only: an all-`pre` flow cannot re-wrap, so its lines and height are
-     *  unchanged — but the host box must still adopt the width, because it bounds
-     *  the pre's native horizontal scroller and a box left at its boot-time width
-     *  clips the flow to nothing. No blocks cross the bridge: the host holds the
-     *  laid-out state and only re-sizes its container. */
-    setRichWidth(width) {
-        emit(OP.RICHWIDTH, this.id, width);
+    richMetrics() {
+        const f = this.richFacts ??= host().richFacts(this.id);
+        return { firstBaseline: f[1] < 0 ? null : f[1], widest: f[2] };
     }
     /** The flow's LINE CLAMP (`RichText.maxLines`). Synchronous like `richLayout`
      *  and for the same reason: the clamped height is a fact this settle needs,
@@ -1110,16 +1182,15 @@ class MacSurface {
      *  HOW MANY lines (it owns the budget across the whole document); TextKit
      *  decides where the last one ends, being the thing that wrapped it. */
     setRichClamp(maxLines) {
-        const h = host().richClamp(this.id, maxLines);
-        if (h >= 0)
-            this.richHeight = h;
-        return h;
+        const whole = this.richFacts, f = host().richClamp(this.id, maxLines);
+        if (f[0] < 0)
+            return -1;
+        // (its inline views are the cut flow's; its widest line is the whole text's, as a browser measures it)
+        return this.tookFacts(maxLines > 0 && whole !== null ? [f[0], f[1], whole[2], f[3]] : f);
     }
     /** Called from the host when a rich flow's laid-out height is known. */
     applyRichHeight(h) {
-        if (h === this.richHeight)
-            return;
-        this.richHeight = h;
+        this.tookFacts(host().richFacts(this.id)); // (its inline views may have moved with it)
         richCallbacks.get(this.id)?.onResize(h);
     }
     /** A REQUEST on y/x (scrollTo/scrollToX) — clamped like every other write.
@@ -1219,7 +1290,15 @@ class MacSurface {
             }
         }
     }
-    revealRichAnchor(_slug, _within) { return false; }
+    /** A heading of the flow brought to the top of its scroller (location.md §0.5); false until the flow
+     *  has it. */
+    revealRichAnchor(slug, _within, inset = 0) {
+        const down = host().richAnchor(this.id, slug);
+        if (down < 0)
+            return false;
+        this.scrollIntoView("start", false, inset - down);
+        return true;
+    }
     /** An embed marker (DOMIsland's `slot`, and so AppIsland's `run:…` key).
      *  Natively nothing mounts into an element — the host reads the pending
      *  markers and inserts a child app's ROOT SURFACE here, so the tenant
@@ -1280,7 +1359,7 @@ class MacSurface {
             // every field fall back to the default face, which is why the Viewer's
             // code editor was proportional where the DOM's was monospace.
             style: {
-                family: spec.style.fontFamily, size: spec.style.fontSize,
+                family: spec.style.fontFamily, size: spec.style.fontSize, rtl: spec.style.direction === "rtl",
                 weight: spec.style.fontWeight, italic: spec.style.italic === true,
                 color: spec.style.color === null ? null : colorToCss(spec.style.color),
                 align: spec.style.align ?? "left",
@@ -1401,6 +1480,7 @@ class MacSurface {
 }
 // ── registries the host talks back through ──────────────────────────────────
 const surfaces = new Map();
+const NO_SHIFT = [0, 0];
 const richCallbacks = new Map();
 const editCallbacks = new Map();
 /** Surfaces carrying an embed marker (`slot`), for the host's island wiring. */
@@ -1417,14 +1497,19 @@ export function surfaceOrigin(id) {
     const s = surfaces.get(id);
     if (s === undefined)
         return [0, 0];
-    let x = s.x, y = s.y;
-    for (let p = s.parent; p !== null; p = p.parent) {
-        if (p.scrolls)
-            y -= p.scrollOffset;
-        if (p.scrollsX)
-            x -= p.scrollXOffset;
-        x += p.x;
-        y += p.y;
+    let [x, y] = s.drawnShift();
+    x += s.x;
+    y += s.y;
+    for (let c = s, p = s.parent; p !== null; c = p, p = p.parent) {
+        if (!c.ignoresScroll) {
+            if (p.scrolls)
+                y -= p.scrollOffset;
+            if (p.scrollsX)
+                x -= p.scrollXOffset;
+        }
+        const d = p.drawnShift();
+        x += p.x + d[0];
+        y += p.y + d[1];
     }
     return [x, y];
 }
@@ -1533,6 +1618,9 @@ export function createOverlaySurface() {
     s.setY(0);
     s.setWidth(macRoot.width);
     s.setHeight(macRoot.height);
+    // over the window, not on the page: it neither scrolls with it nor goes under what stays put on it
+    s.setIgnoreScroll(true);
+    s.setOnTop(true);
     macRoot.insertChild(s, null);
     return s;
 }

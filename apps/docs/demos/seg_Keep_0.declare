@@ -1,0 +1,10 @@
+App [ width = 360, height = 160, fill = #F6F8FA, textColor = #24303B, fontSize = 13,
+    card: View [ x = 20, y = 20, width = 120, height = 72, cornerRadius = 12, fill = #2E6FE0,
+        onClick() { nudge.start() },
+        nudge: AnimatorGroup [ process = simultaneous,
+            Keep [ attribute = fill, value = { 0xFF7F50 } ],
+            Animator [ attribute = x, from = 20, to = 200, duration = 900 ]
+            ]
+        ],
+    Text [ x = 20, y = 112, text = "Press the card: it is coral while it moves." ]
+    ]

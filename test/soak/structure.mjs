@@ -56,7 +56,7 @@ const CASES = {
     theme = { app.dark ? SanFranciscoDark : SanFrancisco },
     d: Dataset [ contents = { ({ rows: [0, 1, 2, 3].map((i) => ({ t: "r" + i + app.seq })) }) } ],
     View [ datapath = { app.d.value }, layout: SimpleLayout [ axis = y ],
-      View [ datapath = :rows[], height = 30, width = 300, fill = { provided("theme").surface },
+      View [ datapath = :rows[], height = 30, width = 300, fill = { @theme.colorSurface },
         Button [ label = :t ], Checkbox [ x = 120, label = "c" ], Text [ x = 200, text = :t ] ] ] ]`, (app) => { app.seq++; app.dark = !app.dark; }],
   sharedRecord: [`App [ width = 800, height = 600, on: boolean = false, seq: number = 0,
     src: Dataset { { "rows": [ { "id": "a", "t": "a" }, { "id": "b", "t": "b" } ] } },

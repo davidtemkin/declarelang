@@ -1,0 +1,17 @@
+// Undo: a field's own, a field that has its own, and the program's (test/mac-clipboard.test.mjs).
+
+App [ width = 600, height = 300, fill = white,
+    mine: number = 0,
+    inField: number = 0,
+    can: boolean = true,
+    keyBindings = { [ ({ key: "Ctrl+Z", command: "undoMine", when: "canUndo" }) ] },
+    canUndo() -> boolean { return app.can },
+    undoMine() { app.mine = app.mine + 1 },
+    plain: string = "plain",
+    own: string = "own",
+    a: TextInput [ x = 20, y = 20, width = 200, accessibilityLabel = "Plain", value <-> app.plain ],
+    b: TextInput [ x = 20, y = 80, width = 200, accessibilityLabel = "Own", value <-> app.own,
+        keyBindings = { [ ({ key: "Ctrl+Z", command: "undoHere" }) ] },
+        undoHere() { app.inField = app.inField + 1 }
+        ]
+    ]

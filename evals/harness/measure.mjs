@@ -248,9 +248,39 @@ for (const e of events) {
   }
 }
 
+// A RUN STOPPED BEFORE ITS RESULT (its time limit, a kill): priced from the stream itself — each
+// assistant message's own usage, once per message id (the stream repeats a message for each of its
+// content blocks), and the wall clock from the first event to the last. Marked as stopped.
+let stopped = false;
 if (result === null) {
-  console.error("the stream has no result record — the run did not finish, or the log is truncated");
-  process.exit(2);
+  stopped = true;
+  // (a message's records repeat its input and cache counts, exact; its output the stream does not
+  // record — only the first few tokens — so output is a LOWER BOUND, from the characters of what
+  // it wrote at four a token; thinking is not in the stream at all)
+  const perMessage = new Map(), wrote = new Map();
+  let first = NaN, last = NaN;
+  for (const e of events) {
+    const at = ts(e.timestamp);
+    if (!Number.isNaN(at)) { if (Number.isNaN(first)) first = at; last = at; }
+    const m = e.message;
+    if (m?.role !== "assistant" || m.usage === undefined || m.id === undefined) continue;
+    if (!perMessage.has(m.id)) perMessage.set(m.id, m);
+    let n = 0;
+    for (const b of Array.isArray(m.content) ? m.content : []) n += b?.type === "text" ? String(b.text ?? "").length : b?.type === "tool_use" ? JSON.stringify(b.input ?? {}).length : 0;
+    wrote.set(m.id, (wrote.get(m.id) ?? 0) + n);
+  }
+  const byModel = {};
+  for (const m of perMessage.values()) {
+    const u = (byModel[m.model ?? "unknown"] ??= { inputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, outputTokens: 0 });
+    u.inputTokens += m.usage.input_tokens ?? 0;
+    u.cacheCreationInputTokens += m.usage.cache_creation_input_tokens ?? 0;
+    u.cacheReadInputTokens += m.usage.cache_read_input_tokens ?? 0;
+    u.outputTokens += Math.max(m.usage.output_tokens ?? 0, Math.round((wrote.get(m.id) ?? 0) / 4));
+  }
+  const seenIds = perMessage;
+  if (seenIds.size === 0) { console.error("the stream has no result record and no priced messages — the log is empty or truncated"); process.exit(2); }
+  result = { modelUsage: byModel, duration_ms: Number.isNaN(first) ? 0 : last - first, duration_api_ms: 0, num_turns: turns };
+  console.error("the stream has no result record (the run was stopped): input and cache exact from its messages; output a LOWER BOUND (what it wrote, at four characters a token; thinking unrecorded); wall clock from its first event to its last");
 }
 
 // ── tokens, per model ───────────────────────────────────────────────────────
@@ -292,7 +322,7 @@ const report = {
   // `turns` is the CLI's own count (a turn is a request/response round); the
   // assistant-message count is larger and is not the same unit, so it is not
   // reported as one.
-  shape: { turns: result.num_turns ?? turns, toolCalls: calls.length, failedChecks: failures, messagesAfterBuild: afterBuild },
+  shape: { turns: result.num_turns ?? turns, toolCalls: calls.length, failedChecks: failures, messagesAfterBuild: afterBuild, ...(stopped ? { stopped: true, outputIsLowerBound: true } : {}) },
   friction: {
     diagnostics: [...codes.values()].sort((a, b) => b.occasions - a.occasions || b.count - a.count)
       .map((v) => ({ code: v.code, seen: v.count, compiles: v.occasions, sites: v.positions.size, said: v.said })),

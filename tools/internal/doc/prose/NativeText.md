@@ -29,7 +29,7 @@ class CodeBox extends ValueControl [ value: string = "", fieldValue = { value },
     ]
 ```
 
-The face — font, size, weight, colour — is the provided face values', as any text leaf's is.
+The face — font, size, weight, color — is the provided face values', as any text leaf's is.
 
 ## text
 **What the field shows**, the view's to constrain. A change the person makes does not write
@@ -65,8 +65,8 @@ Whether the caret and the selection's highlight show while focused. Follows the 
 What is typed is hidden, as a password is. Follows `purpose` until set.
 
 ## textColor
-The colour of the text, the nearest provided value unless set — so setting `textColor` on the
-field view colours what is typed, as it colours a `Text` inside it.
+The color of the text, the nearest provided value unless set — so setting `textColor` on the
+field view colors what is typed, as it colors a `Text` inside it.
 
 ## fontSize
 The text's size, the nearest provided value unless set.

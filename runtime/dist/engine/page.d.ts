@@ -23,6 +23,7 @@ export interface EnginePageOptions {
     navBase?: string | null;
     /** Where the program starts, as the host has it (main's bootHost `location`): an embedded program
      *  starts there; a page's starts at its address's fragment, else there. */
+    /** the location the program starts at (its address), where the URL does not say one (a host's own: ?view=) */
     location?: string;
 }
 /** Build `program` and show it in `host` — drawn by the DOM's own renderer, or by a surface-object

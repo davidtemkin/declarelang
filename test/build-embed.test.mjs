@@ -19,7 +19,7 @@ const SOURCE = `App [ fill = #336699, exposes = ["total"], total: number = 5, he
   go() { app.postToHost("up", 7); app.openURL("next/page.html") },
   child: string = "",
   island: AppIsland [ y = 40, width = 50, height = 50, program = { app.child } ],
-  t: Text [ text = { app.start + " " + app.location } ] ]`;
+  t: Text [ text = { app.start + " " + app.location.address } ] ]`;
 writeFileSync(path.join(DIR, "one.declare"), SOURCE);
 const out = await buildProduction(SOURCE, { name: "one", originDir: DIR });
 assert.ok(out.ok, out.report);

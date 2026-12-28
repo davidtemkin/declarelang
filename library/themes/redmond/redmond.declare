@@ -1,0 +1,262 @@
+/*
+# Redmond
+
+Windows 11's look, Fluent 2, from WinUI's own theme resources (microsoft-ui-xaml): Segoe UI at
+14, 32-point controls at the regular size, corners of 4 on controls and 8 on menus and dialogs,
+the default blue accent (#005FB8 in light, #60CDFF in dark with black text on it), and WinUI's
+colors laid over the page as Windows lays them. A button has a one-pixel edge darker along its
+bottom (lighter along its top in dark); check boxes and radio buttons are 20; the toggle is
+40 × 20 with a 12-point thumb; a field is underlined, two points of accent while focused; a
+progress bar is a 3-point accent bar over a hairline. A chosen row is a quiet tint with a short
+accent bar at its start; in a calendar, today is filled and the chosen day ringed. Fluent's
+focus rectangle is two strokes, dark over light in light and light over dark in dark, appearing
+in place rather than travelling. Dialogs put equal-width buttons, the default first, in a band;
+menus have 32-point rows with rounded highlights and a column each for checks and icons; tabs are labels over a short accent line; a
+toast is a card at the bottom end. On touch the design is the same and larger: controls and rows
+44, text 16. The library's icons are drawn as Fluent System Icons.
+
+```declare
+App [ width = 380, height = 80, theme: Redmond [ appearance = { app.systemDark ? "dark" : "light" } ],
+    fill = @theme.colorBackground,
+    row: View [ x = 20, y = 20, layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ], Button [ label = "Save", primary = true ], Checkbox [ label = "Remember" ] ] ]
+```
+
+## typeBodySize
+Fluent's body text, 14; 16 on touch.
+
+## windowInactiveTitleTextColor
+The faint text color: Windows 11 greys the title of a window that is not in front.
+
+## typeLabelSize
+Small labels at Windows 11's 12; 15 on touch.
+
+## typeHeadingSize
+Dialog titles and section headings at 15; 16 on touch.
+
+## sizeControlPadding
+Fluent's control sizes: 24, 32 and 40 at small, regular and large; 36, 44 and 52 on touch.
+
+## checkboxSize
+The control height less 12: 20 at regular; 24 on touch.
+
+## radioSize
+20, and 24 on touch.
+
+## switchWidth
+40, and 48 on touch.
+
+## switchHeight
+20, and 24 on touch.
+
+## switchThumbOffSize
+12, and 14 on touch.
+
+## switchThumbOnSize
+12, and 14 on touch.
+
+## drawIcon()
+Draws the library's icons as Fluent System Icons.
+
+## menuRowHeight
+Fluent's 32 with a pointer; the theme's row on touch.
+
+## toastFill
+The surface: a Windows notification is a light card, not an inverse one.
+
+## toastTextColor
+The text color, on that card.
+
+## typeCaptionSize
+Fluent's caption, 12; 13 on touch.
+
+## buttonFaceTextColor
+The text color, on the button's face.
+
+## buttonFacePressedTextColor
+The secondary text color: WinUI dims a held button's label.
+
+## buttonFacePrimaryTextColor
+The text on the accent, on an accent button.
+
+## monthCalendarDaySize
+40 with a pointer, as CalendarView spaces its days; 44 on touch.
+
+## monthCalendarTodayFill
+The accent: WinUI's calendar fills today and rings the chosen day.
+
+## tooltipTextColor
+The text color.
+
+## tooltipFontSize
+Fluent's caption, 12.
+
+## menuHighlightTextColor
+The text color: a WinUI menu marks its item with a subtle fill, not an inverse one.
+## accentDark
+Windows's #60CDFF for the default blue; another accent mixed toward white.
+
+## colorAccentHovered
+The accent at 90% over the page, as WinUI lays AccentFillColorSecondary.
+
+## colorAccentPressed
+The accent at 80% over the page: AccentFillColorTertiary.
+
+## colorLink
+The accent, as WinUI's hyperlink text.
+
+## dialogWidth
+WinUI's ContentDialog, 448, kept in step with text.
+
+## dialogTitleFontSize
+20, a ContentDialog's title, at the person's text size.
+
+## dialogBodyFontSize
+14, its body, at the person's text size.
+*/
+
+include [ "../theme.declare", "pieces.declare", "icons.declare" ]
+
+class Redmond extends Theme [
+    // ── color: WinUI's resources (Common_themeresources_any.xaml), each translucent one laid over
+    //    the page's #F3F3F3 as Windows lays it; the accent is Windows's default blue ──
+
+    colorBackground = #F3F3F3, colorSurface = #FBFBFB, colorLine = #E5E5E5,
+    colorText = #1A1A1A, colorTextMuted = #5C5C5C, colorTextFaint = #868686,
+
+    // the accent: Windows's AccentFillColorDefault (#005FB8, SystemAccentColorDark1 of the default blue),
+    // its hover and press the accent at 90% and 80% over the page, as WinUI lays them; in dark, the
+    // designed #60CDFF (Light2), or for another accent the accent mixed toward white (Windows makes
+    // its shades by its own method; this approximates it)
+
+    accent = #005FB8, presetAccent = #005FB8, accentDark = { accented(0x60CDFF, Color.mix(accent, 0xFFFFFF, 0.4)) },
+    colorAccentHovered = { Color.mix(colorAccent, colorBackground, 0.1) }, colorAccentPressed = { Color.mix(colorAccent, colorBackground, 0.2) },
+    colorLink = { accented(0x005FB8, colorAccent) },
+    colorControl = #FBFBFB, colorControlHovered = #F6F6F6, colorControlPressed = #F5F5F5, colorControlSelected = #EAEAEA,
+    colorError = #C42B1C, colorSuccess = #0F7B0F, colorWarning = #9D5D00, colorScrim = #000000, opacityScrim = 0.3, opacityDisabled = 0.36,
+
+    // ── type and size: Fluent's ──
+
+    typeFamily = "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif",
+    typeBodySize = { scaledFont(touch ? 16 : 14) }, typeCaptionSize = { scaledFont(touch ? 13 : 12) },
+    typeLabelSize = { scaledFont(touch ? 15 : 12) }, typeHeadingSize = { scaledFont(touch ? 16 : 15) },
+    typeLabelWeight = regular,
+    windowInactiveTitleTextColor = { colorTextFaint },
+    sizeControlPadding = { touch ? _bySize(14, 22, 30) : _bySize(5, 13, 21) },   // 24, 32, 40; on touch 36, 44, 52
+    radiusS = 4, radiusM = 4, radiusL = 8,
+
+    // the library's icons in Fluent's drawing
+
+    drawIcon(d: DrawContext, name: string, detail: any, size: number, ink: Color) -> boolean {
+        const path = FLUENT_ICONS[name]
+        if (path == null) return false
+        drawIconPath(d, path, size, ink)
+        return true
+        },
+
+    // ── focus: FocusStrokeColorOuter over FocusStrokeColorInner ──
+
+    focusRingStyle = "rest", focusRingWidth = 2, focusRingInnerWidth = 1,
+    focusRingColor = #1A1A1A, focusRingInnerColor = #FFFFFF,
+
+    // ── components ──
+
+    // buttons (Button_themeresources): regular weight, 11 either side, a face of WinUI's own
+
+    // (a combo box's list opens over it, the chosen item in its place)
+
+    buttonMenuPlacement = "over",
+    buttonLabelWeight = regular, buttonPaddingX = 11, buttonFacePiece = "RedmondButtonFace",
+    buttonFaceTextColor = { colorText }, buttonFacePressedTextColor = { colorTextMuted }, buttonFacePrimaryTextColor = { colorAccentText },
+    checkboxSize = { touch ? 24 : sizeControlHeight - 12 }, checkboxCornerRadius = 4, checkboxMarkPiece = "RedmondCheckMark",
+    radioSize = { touch ? 24 : 20 }, radioMarkPiece = "RedmondRadioMark",
+
+    // a field (TextBox_themeresources): the control's fill, its edge the control stroke but for the
+    // strong stroke along its bottom, which turns to two points of accent while focused
+
+    searchFieldIconPlacement = "end",
+    textInputPadding = 10, textInputStyle = "underline", textInputUnderlineStrokeColor = #868686,
+
+    // the toggle (ToggleSwitch_themeresources): 40 × 20, a 12-point thumb either way; off, the
+    // track a faint fill inside the strong stroke and the thumb the secondary text color
+
+    switchWidth = { touch ? 48 : 40 }, switchHeight = { touch ? 24 : 20 }, switchThumbOffSize = { touch ? 14 : 12 }, switchThumbOnSize = { touch ? 14 : 12 },
+    switchTrackFill = #00000006, switchTrackOffStrokeColor = #868686, switchThumbOffFill = #5C5C5C, switchThumbFill = #FFFFFF,
+
+    // the slider: the round grabber with the accent dot, over a 4-point track of the strong fill
+
+    sliderThumbStyle = "dot", sliderTrackFill = #00000072,
+
+    // a progress bar (ProgressBar_themeresources): a 3-point accent bar over a hairline
+
+    progressBarPiece = "RedmondProgressBar", progressBarHeight = 3,
+
+    segmentedSelectedFill = #FFFFFF,
+    tabBarStyle = "underline", tabBarUnderlineWidth = 16,
+
+    // chosen rows (ListViewItem, TreeViewItem): the subtle fill, a short accent bar at the start
+
+    rowSelectionStyle = "indicator",
+
+    // the calendar (CalendarView_themeresources): days 40 apart, round; today filled in the accent,
+    // the chosen day ringed in it
+
+    monthCalendarDaySize = { scaledLength(touch ? 44 : 40) }, monthCalendarSelectedStyle = "ring", monthCalendarTodayFill = { colorAccent },
+
+    cardStrokeColor = #E5E5E5,
+
+    // a tooltip (ToolTip_themeresources): the flyout's ground and edge, text at 12
+
+    tooltipFill = #F9F9F9, tooltipTextColor = { colorText }, tooltipStrokeColor = #EAEAEA, tooltipFontSize = { typeCaptionSize },
+    tooltipCornerRadius = 4, tooltipPlacement = "above", tooltipDelay = 1000,
+
+    // menus (MenuFlyout_themeresources): 32-point rows, the item under the pointer a subtle fill
+    // with corners of 4, the flyout's ground with its corners of 8
+
+    menuRowHeight = { touch ? sizeRowHeight : scaledLength(32) },
+
+    // the text 15 in; a check and an icon each a column of 28 before it, the icon 16 (MenuFlyoutItem's
+    // placeholders)
+
+    menuTextInset = 15, menuCheckInset = 15, menuCheckSize = 12, menuCheckGap = 16, menuIconGap = 12,
+    menuFill = #F9F9F9, menuCornerRadius = 8, menuShadow = Shadow(0, 8, 16, #00000024),
+    menuHighlightFill = #00000009, menuHighlightTextColor = { colorText }, menuHighlightCornerRadius = 4,
+    menuPressedFill = #00000006,                 // an item held: SubtleFillColorTertiary, as WinUI's MenuFlyoutItem; no blink
+
+    // a popover as a flyout (FlyoutPresenter)
+
+    popoverFill = #F9F9F9, popoverStrokeColor = #E0E0E0, popoverCornerRadius = 8,
+
+    // a dialog (ContentDialog_themeresources): 24 of padding, a title at 20, the buttons on the base
+
+    dialogWidth = { scaledLength(448) }, dialogButtonLayout = "fill", dialogButtonOrder = "affirmativeFirst", dialogFooterFill = #F3F3F3,
+    dialogTitleFontSize = { scaledFont(20) }, dialogBodyFontSize = { scaledFont(14) }, dialogCornerRadius = 8,
+    toastPlacement = "bottomEnd", windowControlsPlacement = "end", toastCornerRadius = 8, toastFill = { colorSurface }, toastTextColor = { colorText },
+
+    // ── dark: the same resources from WinUI's Default dictionary, over #202020 ──
+
+    // on touch, the same design larger: controls and rows 44, the touch target Windows' guidance
+    // gives for an interface used by hand, and text at 16
+
+    redmondTouch: State [ applied = { touch },
+        sliderThumbSize = 24 ],
+
+    redmondDark: State [ applied = { appearance == "dark" },
+        colorBackground = #202020, colorSurface = #2B2B2B, colorLine = #303030,
+        colorText = #FFFFFF, colorTextMuted = #CCCCCC, colorTextFaint = #969696,
+        colorAccent = { accentDark }, colorAccentText = #000000,
+        colorAccentHovered = { Color.mix(colorAccent, colorBackground, 0.1) }, colorAccentPressed = { Color.mix(colorAccent, colorBackground, 0.2) },
+        colorLink = { accented(0x99EBFF, Color.mix(accentDark, 0xFFFFFF, 0.4)) },
+        colorControl = #2D2D2D, colorControlHovered = #323232, colorControlPressed = #272727, colorControlSelected = #2D2D2D,
+        colorError = #FF99A4, colorSuccess = #6CCB5F, colorWarning = #FCE100, colorScrim = #000000, opacityScrim = 0.5,
+        shadowHigh = Shadow(0, 10, 40, #00000066),
+        focusRingColor = #FFFFFF, focusRingInnerColor = #0A0A0A,
+        textInputUnderlineStrokeColor = #9A9A9A, cardStrokeColor = #1D1D1D,
+        switchTrackFill = #00000019, switchTrackOffStrokeColor = #9A9A9A, switchThumbOffFill = #CCCCCC, switchThumbFill = #000000,
+        sliderTrackFill = #FFFFFF8B,
+        segmentedSelectedFill = #505050, gaugeTrackFill = #343434,
+        tooltipFill = #2C2C2C, tooltipTextColor = #FFFFFF, tooltipStrokeColor = #1C1C1C,
+        menuFill = #2C2C2C, menuShadow = Shadow(0, 8, 16, #00000042), menuHighlightFill = #FFFFFF0F, menuPressedFill = #FFFFFF0A, menuHighlightTextColor = #FFFFFF,
+        popoverFill = #2C2C2C, popoverStrokeColor = #1C1C1C,
+        dialogFooterFill = #202020 ]
+    ]

@@ -151,7 +151,7 @@ class Doc extends Node [
     opens: number = 0,
     open(v: View?) -> number { return this.opens + 1 },
     ]
-App [ width = 200, height = 100,
+App [ width = 200, height = 100, theme = null,
     current: Doc [ ],
     w: Widgetry [ width = 10, height = 10 ],
     bag: object = null,
@@ -171,7 +171,7 @@ App [ width = 200, height = 100,
 await test("L-20: a pointer slot repoints live — and the through-read follows the NEW node, not the old", async () => {
   const src = `
 class Doc extends Node [ hue: number = 3 ]
-App [ width = 100, height = 100,
+App [ width = 100, height = 100, theme = null,
     a: Doc [ hue = 5 ], b: Doc [ hue = 7 ],
     which: boolean = true,
     ap: Doc = { this.which ? this.a : this.b },
@@ -193,7 +193,7 @@ App [ width = 100, height = 100,
 await test("L-24: reading through an opaque return (find over an array) is legal and live", async () => {
   const src = `
 class Doc extends Node [ id: string = "", hue: number = 3 ]
-App [ width = 100, height = 100,
+App [ width = 100, height = 100, theme = null,
     a: Doc [ id = "a", hue = 5 ], b: Doc [ id = "b", hue = 7 ],
     roster: object = null,
     onInit() { this.roster = [this.a, this.b] },

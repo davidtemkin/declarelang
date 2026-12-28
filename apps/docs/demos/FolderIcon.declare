@@ -1,0 +1,12 @@
+// FolderIcon, at three sizes
+// `iconSize` sets how large the mark is drawn and `ink` its color. A theme that has icons of its own draws it its own way.
+
+App [ textColor = #172530,
+    row: View [ x = 20, y = 20, height = 40, width = { this.contentWidth },
+        layout: SimpleLayout [ axis = x, spacing = 24, align = center ],
+        FolderIcon [ iconSize = 16 ],
+        FolderIcon [ iconSize = 24 ],
+        FolderIcon [ iconSize = 32 ],
+        FolderIcon [ iconSize = 32, ink = #2E6FE0 ]
+        ]
+    ]

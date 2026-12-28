@@ -1,0 +1,324 @@
+/*
+# Cupertino
+
+Apple's look: the Mac's with a pointer, the iPhone's on touch. With a pointer every
+control in a row is 24 points at the regular size (20 small, 28 large), as AppKit
+draws them; on touch the theme's touch sizes apply, as iOS's do. Corners of 6,
+the tight focus halo hugging the control, a muted disabled treatment, and frosted
+menus. A Mac control does not answer a passing pointer, so the hover tones equal
+the rest tones; pressing darkens a control in light and lightens it in dark.
+Alerts are narrow, centered and stacked.
+
+```declare
+App [ width = 360, height = 80, theme: Cupertino [ appearance = { app.systemDark ? "dark" : "light" } ],
+    fill = @theme.colorBackground,
+    row: View [ x = 20, y = 20, layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ], Button [ label = "Save", primary = true ], Checkbox [ label = "Remember" ] ] ]
+```
+
+## colorAccentHovered
+The accent's own: a Mac control does not answer a passing pointer.
+
+## colorControlHovered
+The control's own, for the same reason.
+
+## sizeControlPadding
+The Mac's control sizes: 20, 24 and 28 at small, regular and large.
+
+## switchHeight
+The control height with a pointer, as a Mac switch is; shorter on touch, as an iPhone's is.
+
+## switchWidth
+In the Mac's proportion with a pointer, and the iPhone's on touch.
+
+## menuRowHeight
+The Mac's 24 with a pointer, section headers included; the theme's row on touch.
+
+## menuMinWidth
+None with a pointer, as the Mac's menus have none; on touch, as wide as a finger's menu is.
+
+## menuArrowColor
+The label's color, as the Mac draws a submenu's arrow.
+
+## sliderThumbSize
+18 with a pointer, as the Mac's slider knob; larger on touch.
+
+## accordionOpenFill
+The button fill: an open section's header is a quiet control, not a selection.
+
+## accordionHeaderTextColor
+The label color, on that quiet fill.
+
+## segmentedSelectedFill
+The accent: the Mac marks a chosen segment in it, with white text.
+
+## monthCalendarDaySize
+22 with a pointer, as NSDatePicker's calendar sets its days; larger on touch.
+
+## monthCalendarSelectedTextColor
+The label color, on the gray square that marks the chosen day.
+
+## monthCalendarWeekdayTextColor
+The secondary label color.
+
+## tooltipTextColor
+The label color.
+
+## windowInactiveTitleTextColor
+The muted text color: macOS draws the title of a window that is not in front dimmed.
+
+## menuHighlightFill
+The Mac's menu highlight, #3478F6 with the blue accent; the accent itself with any other.
+
+## segmentedTextColor
+The label color: a Mac segment's label is not dimmed while it is not chosen.
+
+## dialogBodyTextColor
+The label color: an alert's informative text, as NSAlert sets it.
+
+## toastFill
+The help tag's surface: macOS has no toast, so a toast takes the tooltip's look.
+
+## toastTextColor
+The help tag's text.
+
+## macAccent
+One of the Mac's eight accent choices (System Settings › Appearance), named. It is the app's
+choice, not read from the system. Each brings the
+colors AppKit gives it in light and dark and the iOS system color of the same name; set
+`accent` instead for any other color.
+
+## _accents
+**Internal.** The eight accents as measured on macOS 27: the accent in light and dark, the
+selection in light and dark, the focus ring in light and dark, and the iOS color in light and dark.
+
+## _named
+**Internal.** The accent's measured row when it is one of the Mac's eight; null for any other color.
+
+## accent
+The chosen `macAccent`'s color, #007AFF for blue; any color recolors the theme.
+
+## accentDark
+The accent's designed dark partner when it is one of the Mac's eight; the accent itself otherwise.
+
+## colorAccent
+The accent, in each mode as that mode reads it.
+
+## colorAccentPressed
+The Mac's selection color for the accent (#0064E1 for blue); a shade darker for another color.
+
+## colorControlSelected
+The same selection color: AppKit's selectedContentBackgroundColor.
+
+## focusRingColor
+The accent's keyboard focus color, at half.
+
+## sizeRowHeight
+The Mac's 24, kept in step with text.
+
+## tooltipFontSize
+11, the Mac's tooltip text, at the person's text size.
+
+## buttonMenuPlacement
+Over the button with a pointer, as a Mac's pop-up button opens; beside it on touch, as an iPhone's does.
+
+## dialogWidth
+An alert's 260, kept in step with text.
+
+## dialogTitleFontSize
+13, an alert's bold title, at the person's text size.
+
+## dialogBodyFontSize
+12, an alert's informative text, at the person's text size.
+*/
+
+include [ "../theme.declare", "pieces.declare" ]
+
+class Cupertino extends Theme [
+    // ── color: AppKit's own named colors (NSColor, macOS 27), each translucent one laid over the
+    //    window as AppKit lays it; the page is the under-page ground, the cards the window's ──
+
+    colorBackground = #F6F6F6, colorSurface = #FFFFFF, colorLine = #E6E6E6,
+    colorText = #272727, colorTextMuted = #808080, colorTextFaint = #BDBDBD,
+
+    // the accent: the Mac's eight (System Settings › Appearance), each as AppKit reports it in light
+    // and dark (controlAccentColor, selectedContentBackgroundColor, keyboardFocusIndicatorColor,
+    // measured on macOS 27 by switching the setting), with the iOS 26 system color of the same name;
+    // any other color derives them. The link color is Apple's own blue whatever the accent
+
+    macAccent: "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "graphite" = "blue",
+    _accents: object = { {
+        blue: [0x007AFF, 0x007AFF, 0x0064E1, 0x0059D1, 0x0067F4, 0x1AA9FF, 0x0088FF, 0x0091FF],
+        purple: [0x953D96, 0xA550A7, 0x7D2A7E, 0x803482, 0x842685, 0xDC78DE, 0xCB30E0, 0xDB34F2],
+        pink: [0xF74F9E, 0xF74F9E, 0xD93B86, 0xC93379, 0xEC398D, 0xFF77D4, 0xFF2D55, 0xFF375F],
+        red: [0xE0383E, 0xFF5257, 0xC4262B, 0xD13539, 0xD32127, 0xFF7A80, 0xFF383C, 0xFF4245],
+        orange: [0xF7821B, 0xF7821B, 0xD96B0A, 0xC96003, 0xEC7002, 0xFFB33A, 0xFF8D28, 0xFF9230],
+        yellow: [0xFFC726, 0xFFC600, 0xE1AC15, 0xD19E00, 0xF4B90E, 0xFFFF1A, 0xFFCC00, 0xFFD600],
+        green: [0x62BA46, 0x62BA46, 0x4DA033, 0x43932A, 0x4EAB30, 0x8DF56C, 0x34C759, 0x30D158],
+        graphite: [0x989898, 0x8C8C8C, 0x808080, 0x696969, 0x99999E, 0xC3C3C3, 0x8E8E93, 0x98989D] } },
+    _named: array? = { (Object.values(_accents) as number[][]).find((a) => a[0] == accent) ?? null },
+    apple(i: number, derived: Color) -> Color { return _named != null ? _named[i] : derived },
+
+    accent = { (_accents as any)[macAccent][0] }, presetAccent = 0x007AFF,
+    accentDark = { apple(1, accent) },
+    colorAccent = { accent }, colorAccentHovered = { colorAccent }, colorLink = #0068DA, colorAccentText = #FFFFFF,
+    searchFieldIconPlacement = "start",                                      // a search field leads with a magnifying glass, on the Mac and on iOS
+    colorAccentPressed = { apple(2, Color.mix(colorAccent, 0x000000, 0.12)) },
+    colorControl = #00000014, colorControlHovered = { colorControl }, colorControlPressed = #00000024,
+    colorControlSelected = { apple(2, Color.mix(colorAccent, 0x000000, 0.12)) },
+    colorTrack = #00000019, colorError = #FF383C, colorSuccess = #34C759, colorWarning = #FF8D28, colorScrim = #000000, opacityScrim = 0.12, opacityDisabled = 0.5,
+
+    // ── type and size: the Mac's; on touch iOS 26.5's, as UIKit measures: a list row 52, and buttons
+    //    28, 34 and 50 at small, medium and large, with 17-point text ──
+
+    typeFamily = "-apple-system, BlinkMacSystemFont, Helvetica Neue, system-ui, sans-serif",
+    sizeControlPadding = { touch ? _bySize(5, 11, 27) : _bySize(2, 6, 10) },   // 20, 24, 28
+    sizeRowHeight = { scaledLength(touch ? 52 : 24) },
+    radiusM = 6,
+
+    // ── focus: the keyboard focus indicator color, at half ──
+
+    focusRingWidth = 3.5, focusRingColor = { Color.withAlpha(apple(4, colorAccent), 0.5) },
+
+    // ── components, as macOS draws them (measured from AppKit's own controls) ──
+
+    // buttons and pop-ups: a flat fill of the secondary system fill, no edge, corners of 6
+
+    // (a Mac's pop-up button opens over itself, what was chosen staying where it was; an iPhone's opens
+    // beside it. Both mark a button that shows a choice with two chevrons, one of commands with one)
+
+    buttonMenuStyle = "chevrons", buttonMenuPlacement = { touch ? "below" : "over" },
+    buttonStrokeColor = null, buttonPaddingX = 11,
+
+    // check boxes and radio buttons: 16, the system fill when off, the accent when on
+
+    checkboxSize = 16, checkboxMarkPiece = "CupertinoCheckMark", radioSize = 16, radioMarkPiece = "CupertinoRadioMark",
+
+    // fields: white inside an edge of the grid color's depth, corners of 5
+
+    textInputPadding = 7, textInputStrokeColor = #D1D1D1, textInputCornerRadius = 5,
+    comboboxDropButtonPiece = "CupertinoDropButton", comboboxDropButtonWidth = 20,
+
+    // the stepper: the Mac's, a rounded box of up and down beside its field
+
+    stepperStyle = "spin", spinButtonPiece = "CupertinoSpinButton", spinButtonWidth = 20, spinButtonGap = 4,
+
+    // the switch: 54 × 24 with a pointer, its thumb a white pill
+
+    switchHeight = { touch ? sizeControlHeight - 6 : sizeControlHeight },
+    switchWidth = { Math.round(switchHeight * 2.25) }, switchThumbAspect = 1.6,
+    switchThumbFill = #FFFFFF, switchTrackFill = #00000019, sliderThumbFill = #FFFFFF,
+    progressBarHeight = 7, sliderTrackHeight = 5, sliderThumbSize = { touch ? sizeControlHeight - 12 : 18 },
+
+    // a gauge as NSLevelIndicator's continuous capacity (measured): 18 high, corners of 3, green, yellow
+    // past its warning value and red past its critical, on a pale track inside an edge
+
+    gaugeHeight = 18, gaugeCornerRadius = 3, gaugeFill = #30C047, gaugeWarningFill = #FEC309, gaugeCriticalFill = #FC1D2F,
+    gaugeTrackFill = #EDEDED, gaugeTrackStrokeColor = #CECECE,
+
+    // a section header open: the button fill, its text the label color
+
+    accordionOpenFill = { colorControl }, accordionHeaderTextColor = { colorText },
+
+    // windows: the three lights at the start of the title bar
+
+    windowControlsPiece = "CupertinoWindowControls", windowControlsSpacing = 20, windowInactiveTitleTextColor = { colorTextMuted }, windowGripStyle = "none", windowControlsPlacement = "start", windowTitleAlign = "center",
+
+    // a segmented control: the button fill for its track, the chosen segment the accent
+
+    segmentedSelectedFill = { colorAccent }, segmentedSelectedTextColor = #FFFFFF, segmentedDividerColor = null, segmentedPillInset = 0, segmentedTextColor = { colorText },
+
+    // the calendar (NSDatePicker's): days 22 apart, the chosen one a gray square under the label color
+
+    monthCalendarDaySize = { touch ? sizeControlHeight + 2 : scaledLength(22) }, monthCalendarDayCornerRadius = 4,
+    monthCalendarSelectedFill = #DCDCDC, monthCalendarSelectedTextColor = { colorText }, monthCalendarWeekdayTextColor = { colorTextMuted },
+    tooltipFill = #F0F0F0, tooltipTextColor = { colorText }, tooltipStrokeColor = #C6C6C8,
+    toastFill = { tooltipFill }, toastTextColor = { tooltipTextColor },       // a toast (macOS has none) on the help tag's surface
+    tooltipPlacement = "pointer", tooltipDelay = 1000, tooltipFontSize = { scaledFont(11) },
+
+    // menus as macOS 27 draws them (a real NSMenu captured on screen, light and dark): 24-point rows,
+    // section headers included; labels 17 in, or 32 where a row has a check (at 14); each shortcut's key in a
+    // column of its own ending 20 from the edge, its modifiers before it; the submenu arrow 5.5 by 9 in the
+    // label's color, ending 21 in; 17 after a label with no shortcut; no least width (a one-item submenu is
+    // as wide as its item); the item whose submenu is open a light gray while the highlight is in the submenu
+    // from the edge; the highlight inset 5 at the sides, the row's full height, corners of 7
+
+    menuRowHeight = { touch ? sizeRowHeight : scaledLength(24) }, menuTextInset = 17, menuCheckInset = 14, menuCheckSize = 9, menuCheckGap = 9,
+    menuKeyEndInset = 20, menuKeyAlign = "columns", menuEndInset = 17, menuHighlightInsetY = 0, menuHighlightCornerRadius = 7,
+    menuArrowSize = 17, menuArrowEndInset = 21, menuArrowColor = { colorText }, menuTrailFill = #0000001C,
+    menuMinWidth = { touch ? 220 : 0 },
+
+    // a pick as macOS 27 shows it (recorded on screen): the item's highlight off and on once, 40 ms
+    // each (80 off after Return, a frame after a click), then the menu fades out over 230 ms, and
+    // the pick arrives as the fade ends
+
+    menuPickBlinkCount = 1, menuPickBlinkTime = 40, menuPickFadeTime = 230,
+    menuCornerRadius = 13, menuShadow = Shadow(0, 12, 44, #00000040), menuHighlightFill = { accented(0x3478F6, colorAccent) },
+    menuFill = #F9F9FBDB, menuBackdrop = VisualFilter.frost(24, 1.5), menuBarTitleHighlightFill = #FFFFFF24,
+    dialogWidth = { scaledLength(260) }, dialogButtonLayout = "stack", dialogTextAlign = "center",
+    dialogTitleFontSize = { scaledFont(13) }, dialogTitleWeight = bold, dialogBodyFontSize = { scaledFont(12) }, dialogIconPlacement = "top",
+    dialogBodyTextColor = { colorText },   // an alert's informative text is the label color (NSAlert)
+    dialogButtonCornerRadius = 999,        // and its buttons are capsules
+
+    // ── touch: the iPhone's (iOS 26.5, UIKit's own controls measured in the Simulator and its named
+    //    colors resolved): capsule buttons, the switch 63 × 28 and green while on, a white pill for
+    //    the chosen segment, the chosen day a pale circle in the accent, the grouped backgrounds ──
+
+    cupertinoTouch: State [ applied = { touch },
+        menuRowHeight = { scaledLength(44) },
+
+        // a segmented control 32 (2 under a button); a slider's track 6 and its thumb a 37 × 24
+        // capsule (Liquid Glass); a progress bar 4
+
+        segmentedHeight = { sizeControlHeight - 2 },
+        sliderTrackHeight = 6, sliderThumbHeight = { scaledLength(24) }, sliderThumbSize = { scaledLength(37) },
+        progressBarHeight = 4,
+        colorAccent = { apple(6, accent) }, colorAccentPressed = { accented(0x0070D6, Color.mix(colorAccent, 0x000000, 0.16)) },
+        colorLink = #007AFF,
+        colorBackground = #F2F2F7, colorSurface = #FFFFFF, colorText = #000000, colorTextMuted = #3C3C4399, colorTextFaint = #3C3C434C,
+        colorLine = #C6C6C8, colorControl = #78788029, colorControlPressed = #78788033, colorTrack = #78788029,
+        buttonCornerRadius = 999, segmentedCornerRadius = { sizeControlHeight / 2 },
+        switchHeight = 28, switchWidth = 63, switchTrackOnFill = #34C759, switchTrackFill = #78788029,
+        segmentedSelectedFill = #FFFFFF, segmentedSelectedTextColor = { colorText }, segmentedPillInset = 2,
+        monthCalendarSelectedFill = { Color.withAlpha(colorAccent, 0.12) }, monthCalendarSelectedTextColor = { colorAccent }, monthCalendarDayCornerRadius = { monthCalendarDaySize / 2 },
+        textInputCornerRadius = 6, textInputStrokeColor = #C6C6C8,
+
+        // a search field as iOS 26's: a borderless capsule on the surface, 44 points tall, the glass at the start
+
+        searchFieldHeight = { scaledLength(44) }, searchFieldPadding = 8, searchFieldFill = { colorSurface }, searchFieldStroke = null, searchFieldFocusedStroke = null,
+
+        // a gauge as SwiftUI's capacity Gauge (measured): a 13-point capsule in the accent, no thresholds
+
+        gaugeHeight = 13, gaugeCornerRadius = 6.5, gaugeFill = { colorAccent }, gaugeWarningFill = null, gaugeCriticalFill = null,
+        gaugeTrackFill = #E3E3E9, gaugeTrackStrokeColor = null ],
+
+    // ── dark: the same colors in AppKit's dark appearance ──
+
+    cupertinoDark: State [ applied = { appearance == "dark" }, menuTrailFill = #FFFFFF18,
+        colorControlHovered = { colorControl },                    // as in light: a Mac control does not change under the pointer
+        colorBackground = #282828, colorSurface = #1E1E1E, colorLine = #393939,
+        colorText = #DDDDDD, colorTextMuted = #9A9A9A, colorTextFaint = #565656,
+        colorAccent = { accentDark }, colorLink = #419CFF,
+        colorAccentPressed = { apple(3, Color.mix(colorAccent, 0x000000, 0.12)) },
+        colorControl = #FFFFFF14, colorControlPressed = #FFFFFF24,
+        colorControlSelected = { apple(3, Color.mix(colorAccent, 0x000000, 0.12)) },
+        colorTrack = #FFFFFF19, colorError = #FF4245, colorSuccess = #30D158, colorWarning = #FF9230, colorScrim = #000000, opacityScrim = 0.3,
+        shadowHigh = Shadow(0, 10, 40, #00000066),
+        focusRingColor = { Color.withAlpha(apple(5, colorAccent), 0.5) }, textInputStrokeColor = #2E2E2E,
+        switchThumbFill = #FFFFFF, switchTrackFill = #FFFFFF19, sliderThumbFill = #FFFFFF,
+        monthCalendarSelectedFill = #464646, gaugeTrackFill = #2F2F2F, gaugeTrackStrokeColor = #292929,
+        gaugeFill = #2ECC46, gaugeWarningFill = #FECF0A, gaugeCriticalFill = #FC2836,
+        tooltipFill = #2C2C2E, tooltipTextColor = { colorText }, tooltipStrokeColor = #48484A,
+        menuShadow = Shadow(0, 12, 44, #00000073),
+        menuFill = #2C2C2EE6, menuBarTitleHighlightFill = #FFFFFF26 ],
+
+    cupertinoTouchDark: State [ applied = { touch && appearance == "dark" },
+        colorAccent = { apple(7, accentDark) },
+        colorAccentPressed = { accented(0x3AA7FF, Color.mix(colorAccent, 0xFFFFFF, 0.2)) }, colorLink = #0984FF,
+        colorBackground = #000000, colorSurface = #1C1C1E, colorText = #FFFFFF, colorTextMuted = #EBEBF599, colorTextFaint = #EBEBF54C,
+        colorLine = #38383A, colorControl = #7878805C, colorControlPressed = #78788066, colorTrack = #7878805C,
+        switchTrackOnFill = #30D158, switchTrackFill = #7878805C,
+        searchFieldFill = #7676803D,                                  // iOS's dark tertiary fill
+        gaugeFill = { colorAccent }, gaugeWarningFill = null, gaugeCriticalFill = null, gaugeTrackFill = #1C1C1E, gaugeTrackStrokeColor = null,
+        segmentedSelectedFill = #636366, monthCalendarSelectedFill = { Color.withAlpha(colorAccent, 0.2) }, monthCalendarSelectedTextColor = { colorAccent }, textInputStrokeColor = #38383A ]
+    ]

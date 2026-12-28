@@ -320,17 +320,6 @@ export function fillEqual(a: Fill, b: Fill): boolean {
     a.stops.every((s, i) => s.offset === b.stops[i].offset && s.color === b.stops[i].color);
 }
 
-/** A theme: a plain immutable record of design tokens (ruled, v1 —
- *  wholesale-swapped, never mutated in place). `provided("theme").role`
- *  ALWAYS resolves: the theme is the one provided value with a built-in
- *  default (attributes.ts providedRead), so no provider means San Francisco,
- *  never a fallback expression in class source. `depth` (0 = flat … 1 =
- *  dimensional) is the treatment dial classes translate in their decoration
- *  constraints. Partial reskin is explicit-base spread:
- *  `theme = { { ...provided("theme"), accent: 0xE05252 } }`. */
-export type Theme = Readonly<Record<string, unknown>>;
-// The preset records live in themes-data.ts and are served by name through
-// themes.ts (the `theme Name [ … ]` declarations project into that module).
 
 /** A parent-relative percentage, as written (`{ percent: 50 }` for `50%`).
  *  It stays symbolic: resolving it against a parent measurement is constraint
@@ -485,7 +474,9 @@ export type AttrType =
       readonly numeric?: readonly [number, number];
       /** A vocabulary that also takes `true` and `false` — `focusable = quiet` beside
        *  `focusable = true`. The scaffold alias gains `| boolean`. */
-      readonly boolean?: true }
+      readonly boolean?: true;
+      /** A declared `T?` (`fontWeight: FontWeight? = null`): null too, meaning none. */
+      readonly nullable?: true }
   // `required`: a DECLARED attribute written without `?` (`child: Menu`) —
   // never empty. A schema slot (`layout: Layout`) never carries it: null is
   // its "none".
@@ -505,6 +496,13 @@ export type AttrType =
   // named slot exists and is numeric is the one animation compile check, run
   // against the TARGET's schema at the element walk (check.ts), not here.
   | { readonly kind: "slotref" }
+  // Members of the same element, by name: one bare name or a bare list of them
+  // (`exitAnimation = presence`, `= [fade, drop]`), kept as a list of names. That
+  // each names a member of the right kind is checked at the element walk (check.ts).
+  | { readonly kind: "memberrefs" }
+  // A view's scroll behavior (scroll-value.ts): the bare tokens `follows` and
+  // `ignores`, or a `Scroll.…` value built in a `{ }` body.
+  | { readonly kind: "scroll" }
   // Styling: a typed token record (a Theme — a design-token record, wholesale-
   // swapped; provided as a named theme, a `{ }` binding, or an inline `Theme
   // [ … ]` record) and the three decoration slots, whose literal
@@ -554,6 +552,11 @@ export function numericEnumType(name: string, range: readonly [number, number], 
   return { kind: "enum", name, tokens, numeric: range };
 }
 
+/** The weight vocabulary: the named weights (aliases for the hundreds), OR any number 1–1000 —
+ *  OpenType's usWeightClass line, which a variable font's `wght` axis covers continuously
+ *  (`fontWeight = 350`). Shared by View's `fontWeight` and a theme's weight tokens. */
+export const FONT_WEIGHT_TYPE: AttrType = numericEnumType("FontWeight", [1, 1000], "thin", "extralight", "light", "regular",
+  "medium", "semibold", "bold", "extrabold", "black");
 /** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
  *  a string, marked so the compiler resolves a `./` path in its value against
  *  the folder of the source file the value is written in. */
@@ -604,9 +607,18 @@ const DECLARED_TYPES: Readonly<Record<string, AttrType>> = {
   array: { kind: "array" },
   object: { kind: "object" },
   View: { kind: "view" },
-  // The design-token record views style off, read with `provided("theme")`.
-  // A named record type, declarable for an attribute that holds a theme.
-  Theme: { kind: "record", name: "Theme" },
+  // A weight, declarable so a theme's type roles hold one (`typeTitleWeight: FontWeight = bold`).
+  FontWeight: FONT_WEIGHT_TYPE,
+  // The decoration values, declarable with the literals a view's own slots take
+  // (`menuShadow: Shadow = Shadow(0, 10, 40, #00000038)`, `menuHighlightFill: Fill = Gradient.linear(…)`):
+  // a theme's tokens, and a class's own look.
+  Fill: { kind: "fill" },
+  Stroke: { kind: "stroke" },
+  Shadow: { kind: "shadow" },
+  VisualFilter: { kind: "filter" },
+  // A face to set text in, as `fontFamily` takes one: a family string, a Font, or a list of them
+  // to fall back through (a theme's `typeFamily`).
+  FontFamily: { kind: "font" },
   // What `afterDelay` hands back: a node can keep the pending call and
   // `cancel()` it from a later handler (a notice that a newer one replaces).
   DelayHandle: { kind: "record", name: "DelayHandle", data: true },
@@ -627,6 +639,8 @@ const DECLARED_TYPES: Readonly<Record<string, AttrType>> = {
   // A run's digit advance and its place across its box — `Text`'s words, declarable
   // so the library's TextInput takes them as Text does (`numeralWidth = tabular`).
   NumeralWidth: enumType("NumeralWidth", "normal", "tabular", "proportional"),
+  NumeralStyle: enumType("NumeralStyle", "normal", "lining", "oldstyle"),
+  TextTransform: enumType("TextTransform", "none", "uppercase", "lowercase", "capitalizeWords"),
   TextAlign: enumType("TextAlign", "start", "center", "end", "left", "right"),
 };
 

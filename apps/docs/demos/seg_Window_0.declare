@@ -1,4 +1,4 @@
-App [ width = 640, height = 360, fill = { provided("theme").background },
+App [ width = 640, height = 360, fill = { @theme.colorBackground },
     notesOpen: boolean = true,
     Button [ x = 20, y = 316, label = "Show notes", disabled = { app.notesOpen },
         onClick() { app.notesOpen = true }
@@ -13,7 +13,7 @@ App [ width = 640, height = 360, fill = { provided("theme").background },
             ]
         ],
     Window [ x = 330, y = 60, width = 280, height = 220, title = "Notes", resizable = true,
-        open = { app.notesOpen },
+        visible = { app.notesOpen },
         commit(v: boolean) { app.notesOpen = v },
         View [ width = 100%, padding = 16,
             layout: SimpleLayout [ axis = y, spacing = 10 ],

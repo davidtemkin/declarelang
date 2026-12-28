@@ -31,12 +31,15 @@
 // Compare Scenario I (dial/pulse + index.html): same two directions, but with
 // an HTML host the wiring is imperative page JS. Here it is constraints.
 
-App [ width = 960, height = 600, fill = #101820,
+include [ "board.declare" ]
+
+App [ height = 600, fill = @theme.colorBackground, theme = { look },
+    look: Board [ ],
 
     // The master fact. The Declare slider writes it, and the PAGE writes it
     // too (the demo keeps one hue everywhere — the page forwards the dial's).
 
-    masterHue: number = 210,
+    masterHue: number = 46,
 
     // The last verb heard from a tenant — posts are consumed, so anything
     // worth showing later must be written down as a fact.
@@ -58,7 +61,7 @@ App [ width = 960, height = 600, fill = #101820,
 
     // ── the host's own chrome: master slider, swatch, reset ──
 
-    tag: Text [ x = 24, y = 16, textColor = #6C7683, fontSize = 11,
+    tag: Text [ x = 24, y = 16, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "DECLARE APP · CROSSINGS — the host" ],
 
     swatch: View [ x = 24, y = 38, width = 26, height = 26, cornerRadius = 13,
@@ -69,7 +72,7 @@ App [ width = 960, height = 600, fill = #101820,
         commit(v: number) { app.masterHue = v }
         ],
 
-    masterOut: Text [ x = 374, y = 42, textColor = #E7EEF2, fontSize = 14,
+    masterOut: Text [ x = 374, y = 42, textColor = @theme.colorText, fontSize = 14,
         fontWeight = medium, text = { "master hue " + Math.round(app.masterHue) + "°" } ],
 
     // A VERB, not a fact: "become zero again" is a command the tenants apply
@@ -85,12 +88,12 @@ App [ width = 960, height = 600, fill = #101820,
     // ── the two islands: sized and placed by constraints like any view, ──
     // ── interiors owned by foreign code the host never reaches into     ──
 
-    tallyLabel: Text [ x = 24, y = 84, textColor = #6C7683, fontSize = 11,
+    tallyLabel: Text [ x = 24, y = 84, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "FOREIGN TENANT · TALLY.JS (PLAIN DOM)" ],
 
     tally: DOMIsland [ x = 24, y = 102, height = 320,
         width = { (parent.width - 72) / 2 },
-        fill = #1A222C, cornerRadius = 10, slot = "tally",
+        fill = @theme.colorSurface, cornerRadius = 10, slot = "tally",
 
         // offered down: the tenant follows it whenever masterHue settles
 
@@ -100,14 +103,14 @@ App [ width = 960, height = 600, fill = #101820,
         onPost(m: IslandMessage) { app.log = "tally posted \"" + m.topic + "\" at " + m.payload }
         ],
 
-    orbitLabel: Text [ y = 84, textColor = #6C7683, fontSize = 11,
+    orbitLabel: Text [ y = 84, textColor = @theme.colorTextFaint, fontSize = 11,
         x = { (parent.width - 72) / 2 + 48 },
         text = "FOREIGN TENANT · ORBIT.JS (CANVAS)" ],
 
     orbit: DOMIsland [ y = 102, height = 320,
         x = { (parent.width - 72) / 2 + 48 },
         width = { (parent.width - 72) / 2 },
-        fill = #1A222C, cornerRadius = 10, slot = "orbit",
+        fill = @theme.colorSurface, cornerRadius = 10, slot = "orbit",
 
         provides = ["hue", "dots"],
         hue: number = { app.masterHue },
@@ -123,19 +126,19 @@ App [ width = 960, height = 600, fill = #101820,
     // ── readouts: host constraints DERIVING from tenant-exposed values ──
 
     gaugeTrack: View [ x = 24, y = 446, height = 10, cornerRadius = 5,
-        width = { parent.width - 48 }, fill = #1A222C ],
+        width = { parent.width - 48 }, fill = @theme.colorTrack ],
 
     gaugeFill: View [ x = 24, y = 446, height = 10, cornerRadius = 5,
         width = { Math.min(app.taps, 60) / 60 * (parent.width - 48) },
         fill = { app.hueColor(app.masterHue, 0.62, 0.55) } ],
 
-    derived: Text [ x = 24, y = 468, textColor = #E7EEF2, fontSize = 14,
+    derived: Text [ x = 24, y = 468, textColor = @theme.colorText, fontSize = 14,
         text = { app.taps + " taps in tally · orbit spinning "
             + app.taps + " dots at speed " + app.orbit.exposed("speed", 1).toFixed(1) } ],
 
-    logOut: Text [ x = 24, y = 494, textColor = #6C7683, fontSize = 12, italic = true,
+    logOut: Text [ x = 24, y = 494, textColor = @theme.colorTextMuted, fontSize = 12, italic = true,
         text = { "last verb heard: " + app.log } ],
 
-    key: Text [ x = 24, y = 560, textColor = #46505C, fontSize = 11,
+    key: Text [ x = 24, y = 560, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "values cross as provides ↓ / exposed ↑ · commands cross as post/onPost · the interiors never do" ]
     ]

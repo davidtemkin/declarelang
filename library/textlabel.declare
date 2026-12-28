@@ -17,7 +17,7 @@ It is a plain constraint over the Text's own live metric facts (`baseline`, `cap
 measured from the effective font), so it follows the font and the size. A label placed by
 hand (`y = 4`) is placed as written.
 
-The centre is the cap band because that is what the platform control themes
+The center is the cap band because that is what the platform control themes
 (Cupertino, Mountain View, Redmond) are matched against.
 
 ## y
@@ -32,5 +32,5 @@ its own `y = center` or a row's `align = center`, centers this.
 
 class TextLabel extends Text [
     y = center,
-    centerY = { baseline - capHeight / 2 }
+    centerY = { baseline - capHeight / 2 + @theme.typeLabelRise }
     ]

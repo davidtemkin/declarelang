@@ -1,0 +1,96 @@
+/*
+# ButtonFaceHost
+
+**Internal.** The host a `Button` builds its theme's `buttonFacePiece` in, behind its label.
+
+## down
+Pressed now, or its menu is open.
+
+## hot
+Under the pointer.
+
+## isDefault
+The button Return presses: a dialog's default, a `primary` button.
+
+## enabled
+Not disabled.
+
+## keyed
+Has the keyboard focus, shown (a focus ring would be drawn): a classic face may draw its own.
+
+## choice
+Whether the button shows its menu's choice: its label is one of the menu's items.
+
+## popUp
+Whether the button is a pop-up: it has a menu, under a theme whose `buttonMenuStyle` is `"popUp"`.
+*/
+
+include [ "../piece.declare" ]
+
+class ButtonFaceHost extends PieceHost [
+    down: boolean = false,
+    hot: boolean = false,
+    isDefault: boolean = false,
+    enabled: boolean = true,
+    keyed: boolean = false,
+    popUp: boolean = false,
+    choice: boolean = false
+    ]
+
+
+/*
+# ButtonFace
+
+The contract of a button's piece: it draws the button's face (its ground and edge) the size of
+the button; the button draws its label over it. A face may draw past its box with a child placed
+there, as the heavy outline round a classic default button does, without taking room.
+
+```declare
+class Slab extends ButtonFace [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? @theme.colorControlPressed : hot ? @theme.colorControlHovered : @theme.colorControl
+        d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = isDefault ? @theme.colorAccent : @theme.colorLine
+        d.fillRect(0, d.h - 3, d.w, 3)
+        }
+    ]
+class Slabs extends SanFrancisco [ buttonFacePiece = "Slab" ]
+use [ Slab ]
+App [ width = 300, height = 80, theme: Slabs [ ],
+    row: View [ x = 20, y = 20, layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ], Button [ label = "Save", primary = true ] ] ]
+```
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## isDefault
+Its host's `isDefault`: the button Return presses.
+
+## enabled
+Its host's `enabled`: not disabled.
+
+## keyed
+Its host's `keyed`: has the keyboard focus, shown.
+
+## choice
+Its host's `choice`: the label is one of the menu's items, so its menu picks one, and Cupertino 2000
+marks it with two arrows; a button whose menu holds commands gets one.
+
+## popUp
+Its host's `popUp`: the button opens a menu and the theme draws it as a pop-up
+(`buttonMenuStyle = "popUp"`): the face draws the pop-up's own mark, and the label sits at its start.
+*/
+
+class ButtonFace extends ThemePiece [
+    down: boolean = { (host as ButtonFaceHost).down },
+    hot: boolean = { (host as ButtonFaceHost).hot },
+    isDefault: boolean = { (host as ButtonFaceHost).isDefault },
+    enabled: boolean = { (host as ButtonFaceHost).enabled },
+    keyed: boolean = { (host as ButtonFaceHost).keyed },
+    popUp: boolean = { (host as ButtonFaceHost).popUp },
+    choice: boolean = { (host as ButtonFaceHost).choice }
+    ]

@@ -8,11 +8,11 @@
 //            laid out taller moves the slab
 //   bottom   run fills, solid and gradient — one ramp across a run, not one per word
 
-style Small [ fontSize = 26, fontWeight = semibold, fontFamily = "system-ui, -apple-system, 'Helvetica Neue', sans-serif" ]
+class Small extends Style [ fontSize = 26, fontWeight = semibold, fontFamily = "system-ui, -apple-system, 'Helvetica Neue', sans-serif" ]
 
-style Solid [ textFill = #E4572E ]
+class Solid extends Style [ textFill = #E4572E ]
 
-style Ramp [ fontSize = 96, textFill = Gradient.linear(90, #2E6FE0, #E4572E) ]
+class Ramp extends Style [ fontSize = 96, textFill = Gradient.linear(90, #2E6FE0, #E4572E) ]
 
 App [ width = 1280, height = 800, fill = white, textColor = #1A1A1A,
     tight: Text [ x = 20, y = 30, fontFamily = ["Avenir Next Condensed", "Arial Narrow", "sans-serif"], fontWeight = bold,
@@ -21,13 +21,17 @@ App [ width = 1280, height = 800, fill = white, textColor = #1A1A1A,
     tightBottom: View [ x = 20, y = { app.tight.y + app.tight.height }, width = { app.tight.width }, height = 2, fill = #2E6FE0 ],
 
     mixed: HTMLText [ x = 720, y = 30, width = 540, lineHeight = 1, fontSize = 110, fontWeight = bold,
-        fontFamily = "'Avenir Next Condensed', 'Arial Narrow', sans-serif", textStyles = { { Small } },
-        html = "55<span class='Small'>&nbsp;sessions</span>" ],
+        fontFamily = "'Avenir Next Condensed', 'Arial Narrow', sans-serif",
+        small: Small [ ],
+        html = "55<span class='Small'>&nbsp;sessions</span>"
+        ],
     slab: View [ x = 720, y = { app.mixed.y + app.mixed.height }, width = 540, height = 120, fill = #17A34A ],
 
     fills: HTMLText [ x = 20, y = 300, width = 1240, fontSize = 64, fontWeight = bold,
-        textStyles = { { Solid, Ramp } },
-        html = "plain <span class='Solid'>solid fill</span><br/><span class='Ramp'>one ramp over words</span>" ],
+        solid: Solid [ ],
+        ramp: Ramp [ ],
+        html = "plain <span class='Solid'>solid fill</span><br/><span class='Ramp'>one ramp over words</span>"
+        ],
     textFillRamp: Text [ x = 20, y = 590, fontSize = 64, fontWeight = bold,
         textFill = Gradient.linear(90, #2E6FE0, #E4572E), text = "Text gradient fill" ],
     key: Text [ x = 20, y = 740, fontSize = 15, textColor = #6A6A6A,

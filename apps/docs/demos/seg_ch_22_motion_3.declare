@@ -1,0 +1,14 @@
+App [ width = 360, height = 170, fill = white, textColor = white,
+    showNote: boolean = true,
+    Button [ x = 20, y = 16, label = "Show or hide", textColor = black,
+        onClick() { app.showNote = !app.showNote }
+        ],
+    note: View [ x = 20, y = 66, width = 220, height = 80, cornerRadius = 12, fill = #2E6FE0,
+        visible = { app.showNote },
+        enterAnimation = presence, exitAnimation = presence,
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 350, bounce = 0 ],
+        opacity = { this.t },
+        Text [ x = 16, y = 30, text = "Here I am" ]
+        ]
+    ]

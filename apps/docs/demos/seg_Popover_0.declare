@@ -1,6 +1,6 @@
 App [ width = 420, height = 240,
     b: Button [ x = 20, y = 20, label = "Font…",
-        onClick() { app.pick.showFor(this) }
+        onClick() { app.pick.openFor(this) }
         ],
     pick: Popover [
         Text [ text = "Size" ],

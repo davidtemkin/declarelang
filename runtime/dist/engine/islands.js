@@ -16,11 +16,14 @@
 // The island discarded (its window closed) ends the program it holds. Programs are found by name
 // through what the page provides (provideIslandPrograms): a production build ships them beside
 // the page (declarec), a development page compiles them.
+import { arriveAs } from "../location.js";
 import { onIslandSlot } from "../backend.js";
 import { mountSource } from "../island-source.js";
 import { tmplOf, alive, onForget, rootOf } from "./store.js";
 import { rootToLocal } from "../interaction.js";
-import { read, write } from "./values.js";
+import { read, write, value } from "./values.js";
+import { watchScrolling } from "../page-scroll.js";
+import { userScrolled } from "../classes/view.js";
 import { descends } from "./describe.js";
 import { objectOf, handleOf, fireHandler, provideHostIsland, provideTenant } from "./objects.js";
 import { RD } from "./host.js";
@@ -31,7 +34,7 @@ import { setAppBase, provideBuildingBase, assetBaseFor } from "../asset-base.js"
 import { navigationOf } from "../navigation.js";
 import { provideHost, provideHostValue } from "../classes/app.js";
 import { boundOf, islandProvisions, postedUp, tenantBaseOf } from "../classes/island.js";
-import { wireColorScheme, wireAccessibilitySettings, wireInputFacts } from "../page-environment.js";
+import { wireColorScheme, wireAccessibilitySettings, wireBoxInsets, wireInputFacts, wireLanguages, wireWindowActive } from "../page-environment.js";
 import { onDepart } from "./page-location.js";
 import { wirePointerIn } from "./pointer-in.js";
 import { scrollPlaces, holdScrollPlaces } from "./scroll-places.js";
@@ -230,16 +233,28 @@ async function mountFound(h, box, name, found) {
     const services = servicesOf(h, () => base);
     try {
         const root = await buildTenant(found.program, { width: box.clientWidth, height: box.clientHeight }, base, (r) => provideHost(r, services, islandProvisions(h)));
+        // (the island closed, or was given another program, while this one was being made)
+        if (HELD.get(box) !== m || !alive(h)) {
+            discard(root);
+            return;
+        }
         m.root = root;
         link(h, root, m.undo, box);
         const app = objectOf(root);
-        wireColorScheme(app);
-        wireAccessibilitySettings(app);
+        // the box is the program's window: what it pans is the program's own scroll, as a page's
+        // window is a top-level program's (page.ts wirePageScroll)
+        wireBoxScroll(root, box, m.undo);
+        m.undo.push(wireColorScheme(app), wireAccessibilitySettings(app));
+        // (the person, and whether they are in this window: its page's, as its colors are)
+        m.undo.push(wireLanguages(app), wireWindowActive(app));
         // what the device points with (touchFirst, hasTouch, hasMouse): the page's, as a top-level program reads it
         m.undo.push(wireInputFacts(app));
+        // the window's safe areas and keyboard, as they reach the box (a tenant under the status bar
+        // keeps its content below it; a field low in a tenant comes out from behind the keyboard)
+        m.undo.push(wireBoxInsets(app, box));
         realize(root, box);
         // (where the pointer is, in the box's own units: the tenant's pointerX/Y, through the box's scale)
-        wirePointerIn(objectOf(root), box);
+        m.undo.push(wirePointerIn(objectOf(root), box));
         // (its box keeps the key the page's tools know an AppIsland by: `run:` and its program — embedKey)
         RD.setTenant?.(h, "run:" + name, objectOf(root));
         ON_MOUNT?.(objectOf(root), box, m.undo);
@@ -340,21 +355,24 @@ export function link(h, root, undo, box = null) {
     // its name, mirrored
     undo.push(observe(() => read(root, "appName"), (n) => { const s = typeof n === "string" ? n : ""; if (read(h, "childName") !== s)
         write(h, "childName", s); }, "link:childName"));
-    // where it is: the island's location and the tenant's, each following the other
-    const at = String(read(h, "location") ?? "");
-    if (at !== "" && read(root, "location") !== at)
-        write(root, "location", at);
-    undo.push(observe(() => read(root, "location"), (v) => { if (read(h, "location") !== v)
-        write(h, "location", v); }, "link:location-up"));
-    undo.push(observe(() => read(h, "location"), (v) => {
-        if (read(root, "location") === v)
+    // where it is: the island's address and the tenant's, each following the other (the host's
+    // value seeds the tenant as an address it was opened at)
+    const where = handleOf(read(root, "location"));
+    const addr = () => where < 0 ? "" : read(where, "address");
+    const at = String(read(h, "address") ?? "");
+    if (at !== "" && addr() !== at && where >= 0)
+        arriveAs("address", () => write(where, "address", at));
+    undo.push(observe(addr, (v) => { if (read(h, "address") !== v)
+        write(h, "address", v); }, "link:address-up"));
+    undo.push(observe(() => read(h, "address"), (v) => {
+        if (addr() === v)
             return;
         const follow = objectOf(root).followLink;
         if (typeof follow === "function")
             follow.call(objectOf(root), "#" + String(v));
-        else
-            write(root, "location", v);
-    }, "link:location-down"));
+        else if (where >= 0)
+            write(where, "address", v);
+    }, "link:address-down"));
     // WHERE IN IT the tenant was (main's linkIslandTenant): its panes' scroll by path and its box's
     // own, published as `departedPlace` the moment it leaves a location, and landed when the host
     // sets `place`. Opaque to the host, which keeps it with its own record and hands it back.
@@ -431,4 +449,23 @@ export function tenantBase(island, name) {
     return h < 0 ? null : name === undefined ? tenantBaseOf(h) : tenantBaseOf(h, name);
 }
 export { tenantBaseOf };
+/** An island's box pans the program it holds (mountFound): its offset is the program's `scrollY`
+ *  and `scrollX`, and its scroll, start to finish, the program's `userScrolling`. */
+function wireBoxScroll(root, box, undo) {
+    const mirror = () => {
+        if (!alive(root))
+            return;
+        const none = value(root, "scrolls") === "none";
+        const y = none ? 0 : box.scrollTop, x = none ? 0 : box.scrollLeft;
+        if (value(root, "scrollY") !== y)
+            write(root, "scrollY", y);
+        if (value(root, "scrollX") !== x)
+            write(root, "scrollX", x);
+    };
+    mirror();
+    const watch = watchScrolling(box, (a) => { if (alive(root))
+        userScrolled(root, a); });
+    box.addEventListener("scroll", mirror, { passive: true });
+    undo.push(() => { box.removeEventListener("scroll", mirror); watch.stop(); });
+}
 //# sourceMappingURL=islands.js.map

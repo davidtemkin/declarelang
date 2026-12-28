@@ -1,0 +1,613 @@
+/*
+# SwipeRow
+
+A row whose face slides aside to show what can be done to it — Delete, Archive, Flag — and
+snaps open or shut by the throw: a flick toward the actions opens it, one back closes it, and
+a slow drag rests whichever way it was nearer. The actions are records, as a Menu's items
+are; pressing one hands its `id` to `picked` and closes the row. They are buttons all the
+time, so the keyboard and a screen reader reach them with the row shut: focusing one opens
+it.
+
+```declare
+App [ width = 340, height = 200, fill = #F4F5F7, theme: SanFrancisco [ ],
+    note: string = "",
+    SwipeRow [ x = 20, y = 20, width = 300,
+        actions = { [ ({ id: "flag", label: "Flag", tone: 0xE08A00 }), ({ id: "delete", label: "Delete", tone: 0xD0342C }) ] },
+        picked(id: string) { app.note = id },
+        View [ width = 100%, height = 56, fill = white, padding = 14, Text [ text = "Swipe me left" ] ]
+        ],
+    Text [ x = 20, y = 100, text = { app.note } ]
+    ]
+```
+
+What the use site writes inside it is the face. The actions ride in at its trailing edge as
+it slides, so nothing covers them; shut, they are past the row's end, out of sight.
+
+## actions
+The actions, as records: `{ id, label, tone?, icon?, destructive? }`, in the order they stand
+from the face's edge outward. `destructive` marks an action that removes the row (Delete): its
+full swipe carries the face off the row, as iOS's does; another's (Mark as Unread) stops partway,
+runs, and lets the row spring back shut. `tone` is the action's color (the theme's `error` if none). `icon` names an icon
+class, as a `Menu` record's does; it is shown when the actions are `round`. Round (iOS 26's look),
+each action is a colored circle with its icon and its label below it, on the list's background;
+otherwise (the default) each is a filled block with its label.
+
+## round
+Whether the actions are round, as iOS 26 draws them: each a colored capsule or circle with its
+icon and label (`actionSize`), standing on the list's background as the face uncovers it. False
+by default: filled blocks.
+
+## leadingActions
+Actions at the face's leading edge, shown by a swipe the other way (toward the end): a Pin, a
+Mark as Read. The same records as `actions`, in the order they stand from the face's edge.
+
+## fullSwipe
+When `true`, a swipe carried far enough across runs that side's outermost action (the last
+record), as a long swipe does on iOS, and `picked` gets its `id`. A destructive outermost action
+arms at 82% of the row (its label fades, its icon moves to the face's side) and, let go, the face
+goes off the row while the action covers it. Any other runs when let go past 52%; the face resists
+past 60% and springs back shut once the action has run.
+
+## side
+Which side is open: `"trailing"` (the `actions`) or `"leading"` (the `leadingActions`).
+
+## picked()
+`picked(id)`: an action was pressed. The row has already closed.
+
+## height
+Its face's height.
+
+## open
+Whether the actions show. Set it to open or close the row from elsewhere.
+
+## shift
+How far the face stands aside, in pixels: 0 shut, minus the actions' width open, the
+finger's position in between, sprung.
+
+## actionWidth
+How wide each action is.
+
+## actionSize
+With round actions, how large each is: 0 (the default) for capsules 60 wide and 42 tall, as
+iOS's lists draw them; a size for circles that size, as iOS Mail's are (51), 10 apart and the
+outermost 10 from the row's end.
+
+## dragging
+True while a finger holds the face.
+
+## close()
+Shuts the row.
+
+## face
+**Internal.** What shows: the use site's content, which slides.
+
+## outsidePress
+While the row is open, `"dismiss"`: a press anywhere outside the row closes it and goes no
+further, as on iOS.
+
+## scrollBelow
+While the row is open, `"dismiss"`: a scroll outside the row closes it, and the scroll goes on.
+
+## onOutsidePress
+Closes the row.
+
+## tabOrder()
+The leading actions, then the face, then the trailing ones, in the order they stand across the
+row: the trays are declared before the face so that it paints over them, and this puts the
+trailing ones after it for Tab and screen readers.
+
+## _over
+**Internal.** How far a trailing swipe has gone past the actions' width. The outermost action
+widens by this much, so it fills the row as a full swipe goes on.
+
+## _trailShown
+**Internal.** How far the face has moved toward its leading edge, uncovering the trailing actions.
+
+## _leadShown
+**Internal.** How far the face has moved toward its trailing edge, uncovering the leading actions.
+
+## _armed
+**Internal.** Whether a full swipe has gone far enough (82% of the row for a destructive action,
+52% for another) that letting go runs the outermost action.
+
+## _gone
+**Internal.** True from the moment a full swipe runs its action: the face goes off the row
+and the outermost action covers it.
+
+## _tearOff
+**Internal.** Whether the outermost trailing action is destructive.
+
+## _leadTearOff
+**Internal.** Whether the outermost leading action is destructive.
+
+## _armShown
+**Internal.** Armed, on a side whose outermost action is destructive: the only arming that shows.
+
+## _ran
+**Internal.** True for a moment after a full swipe that keeps the row has run: its actions
+shrink away as the face springs back.
+
+## _armT
+**Internal.** 0 to 1 as a destructive full swipe arms: the outermost action's label fades and its icon
+moves to its leading end.
+
+## _armSpring
+**Internal.** The spring that carries `_armT`.
+
+## _goneT
+**Internal.** 0 to 1 as a run full swipe's outermost action covers the row.
+
+## _goneSpring
+**Internal.** The spring that carries `_goneT`.
+
+## _lift
+**Internal.** 0 to 1 as the face lifts into a rounded card, round style only.
+
+## _liftSpring
+**Internal.** The spring that carries `_lift`.
+
+## commit()
+**Internal.** `commit(lead)`: runs a full swipe on one side.
+
+## _roundTray
+**Internal.** The trailing actions, round style.
+
+## _roundLead
+**Internal.** The leading actions, round style.
+
+## _outer
+**Internal.** The `id` of the outermost trailing action.
+
+## _shield
+**Internal.** While the row is open, a transparent view over the face: a tap on the face closes
+the row instead of reaching the face's controls, as on iOS, and a drag moves the face as a drag
+on the face does. It stays while a drag that began on it goes on.
+
+## _dragStart()
+**Internal.** A drag on the face, or on the shield, began.
+
+## _drag()
+**Internal.** The drag moved: the face follows it.
+
+## _dragEnd()
+**Internal.** The drag ended: the row opens, shuts or runs its full swipe.
+
+
+## _tray
+**Internal.** The actions, just past the face's trailing edge, moving with it.
+
+## _heldActs
+**Internal.** The trailing actions as they were when the last drag began.
+
+## _heldLeads
+**Internal.** The leading actions as they were when the last drag began.
+
+## _live
+**Internal.** Whether the row is at rest and shut: the actions shown are the current ones.
+
+## _acts
+**Internal.** The actions as data, for the tray to replicate over.
+
+## _leads
+**Internal.** The leading actions as data.
+
+## _leadTray
+**Internal.** The leading actions, just before the face's leading edge, moving with it.
+
+## _lead
+**Internal.** How wide the leading actions are together.
+
+## _rest
+**Internal.** Where the face rests now: shut, open on one side, or gone off the row.
+
+## _openAt
+**Internal.** Where the face rests open, on the side that is open.
+
+## _goneAt
+**Internal.** Where the face goes when a full swipe runs: just past the row's end.
+
+## _slide
+**Internal.** The spring that carries the face, and that the finger holds.
+
+## _x0
+**Internal.** Where the face stood when the drag began.
+
+## _wheelTravel
+**Internal.** How far a trackpad's sideways swipe has moved the face.
+
+## _wheelPause
+**Internal.** The pause that ends a trackpad swipe.
+
+## _wheel()
+**Internal.** A trackpad's sideways swipe: it moves the face as a finger's drag does, and a
+pause ends it as letting go does.
+
+## _wide
+**Internal.** How wide the actions are together.
+*/
+
+class SwipeRow [ width = 100%, clip = true,
+    defaultPlacement = face,
+    actions: array = [],
+    leadingActions: array = [],
+    fullSwipe: boolean = false,
+    side: string = "trailing",
+    picked(id: string) { },
+    open: boolean = false,
+    shift: number = 0,
+    actionWidth: number = 88,
+    actionSize: number = 0,
+
+    // round actions: each one's width, the step from one to the next, and the outermost's
+    // distance from the row's end
+
+    _aSize: number = { this.actionSize > 0 ? this.actionSize : 60 },
+    _aPitch: number = { this._aSize + 10 },
+    _aInset: number = { this.actionSize > 0 ? 10 : 9 },
+    dragging: boolean = false,
+    _x0: number = 0,
+    round: boolean = false,
+
+    // how wide each side's actions are together: round actions stand a step apart (_aPitch),
+    // the outermost _aInset from the row's end, and 10 from the face
+
+    _wide: number = { this.actions.length == 0 ? 0 : this.round ? this._aInset + this.actions.length * this._aPitch : this.actions.length * this.actionWidth },
+    _lead: number = { this.leadingActions.length == 0 ? 0 : this.round ? this._aInset + this.leadingActions.length * this._aPitch : this.leadingActions.length * this.actionWidth },
+    _openAt: number = { this.side == "leading" ? this._lead : -this._wide },
+    _goneAt: number = { this.side == "leading" ? this.width + 24 : -this.width - 24 },
+    _rest: number = { this._gone ? this._goneAt : this.open ? this._openAt : 0 },
+
+    // how far each side shows, and past its actions' width; the outermost action takes that width
+
+    _trailShown: number = { Math.max(0, -this.shift) },
+    _leadShown: number = { Math.max(0, this.shift) },
+    _over: number = { Math.max(0, -this.shift - this._wide) },
+    _outer: string = { this.actions.length ? "" + this.actions[this.actions.length - 1].id : "" },
+    _tearOff: boolean = { this.actions.length > 0 && this.actions[this.actions.length - 1].destructive == true },
+    _leadTearOff: boolean = { this.leadingActions.length > 0 && this.leadingActions[this.leadingActions.length - 1].destructive == true },
+
+    // a full swipe is armed once the face has gone most of the way across: let go there and
+    // the outermost action runs. Armed, the outermost action's label goes and its icon moves
+    // to its leading end; run, it covers the row while the face goes off it
+
+    _armed: boolean = { this.fullSwipe && !this._gone && (this.actions.length > 0 && this._trailShown > this.width * (this._tearOff ? 0.82 : 0.52)
+        || this.leadingActions.length > 0 && this._leadShown > this.width * (this._leadTearOff ? 0.82 : 0.52)) },
+
+    // armed the way that shows: only a destructive action's look changes
+
+    _armShown: boolean = { this._armed && (this.shift < 0 ? this._tearOff : this._leadTearOff) },
+    _gone: boolean = false,
+
+    // a full swipe that keeps the row has just run: its actions shrink away as the face returns
+
+    _ran: boolean = false,
+    _armT: number = 0,
+    _armSpring: Spring [ attribute = _armT, to = { classroot._armShown || classroot._gone ? 1 : 0 }, duration = 260, bounce = 0 ],
+    _goneT: number = 0,
+    _goneSpring: Spring [ attribute = _goneT, to = { classroot._gone ? 1 : 0 }, duration = 300, bounce = 0 ],
+
+    // round, the face lifts into a rounded card as it leaves its place
+
+    _lift: number = 0,
+    _liftSpring: Spring [ attribute = _lift, to = { classroot.dragging || Math.abs(classroot.shift) > 0.5 ? 1 : 0 }, duration = 220, bounce = 0 ],
+
+    // while open, a press anywhere else closes the row and goes no further, and a scroll of
+    // what is around it closes it too, as on iOS
+
+    outsidePress = { this.open ? "dismiss" : "none" },
+    scrollBelow = { this.open ? "dismiss" : "none" },
+    onOutsidePress() { this.close() },
+    height = { this.face.height },
+    close() { open = false },
+
+    // a full swipe: the face goes off the row, the action runs; if the row is still here once
+    // the face has gone (the action did not remove it), it comes back shut (_slide's onStop)
+
+    commit(lead: boolean) {
+        const list = lead ? this.leadingActions : this.actions
+        side = lead ? "leading" : "trailing"
+        open = false
+        if (lead ? this._leadTearOff : this._tearOff) _gone = true
+        else _ran = true
+        this.picked("" + list[list.length - 1].id)
+        },
+
+    // across the row, as the actions stand: the leading ones, the row, the trailing ones, though
+    // the trays are declared first so that the face paints over them
+
+    tabOrder() { return [this._leadTray, this._roundLead, this.face, this._tray, this._roundTray].filter((v) => v != null) as View[] },
+
+    // while the row is away from rest the actions show as they were when the drag began: one
+    // that changes its own label when run (Unread to Read) keeps its word until it is out of sight
+
+    _heldActs: array = [],
+    _heldLeads: array = [],
+    _wheelTravel: number = 0,
+    _wheelPause: DelayHandle? = null,
+    _live: boolean = { !this.dragging && Math.abs(this.shift) < 0.5 },
+    _acts: Dataset [ contents = { { items: classroot._live || classroot._heldActs.length == 0 ? classroot.actions : classroot._heldActs } } ],
+    _leads: Dataset [ contents = { { items: classroot._live || classroot._heldLeads.length == 0 ? classroot.leadingActions : classroot._heldLeads } } ],
+    _leadTray: View [ exists = { !classroot.round }, x = { classroot.shift - classroot._lead }, width = { classroot._lead }, height = 100%, datapath = { classroot._leads.value },
+        layout: SimpleLayout [ axis = x, align = stretch ],
+        Button [ datapath = :items[], width = { classroot.actionWidth }, cornerRadius = 0,
+            label = { :label }, fill = { :tone ?? @theme.colorAccent }, textColor = white,
+            onFocus() { classroot.side = "leading"; classroot.open = true },
+            onClick() { classroot.open = false; classroot.picked(:id) }
+            ]
+        ],
+
+    // the tray rides at the face's trailing edge; focusing an action opens the row. Past the
+    // tray's width, during a full swipe, the outermost action widens to fill the gap
+
+    _tray: View [ exists = { !classroot.round }, x = { classroot.width + classroot.shift }, width = { classroot._wide + classroot._over }, height = 100%, datapath = { classroot._acts.value },
+        layout: SimpleLayout [ axis = x, align = stretch ],
+        Button [ datapath = :items[], cornerRadius = 0,
+            width = { classroot.actionWidth + (:id == classroot._outer ? classroot._over : 0) },
+            label = { :label }, fill = { :tone ?? @theme.colorError }, textColor = white,
+            onFocus() { classroot.side = "trailing"; classroot.open = true },
+            onClick() { classroot.open = false; classroot.picked(:id) }
+            ]
+        ],
+
+    // round: each action stands in its own place at the row's end and grows into view as the
+    // face uncovers it; the outermost is declared last, so it paints over the others
+
+    _roundLead: View [ exists = { classroot.round }, width = 100%, height = 100%, datapath = { classroot._leads.value },
+        // the outermost, at the left, is declared last (so that it paints over the others); Tab
+        // goes from it inward, left to right
+
+        tabOrder() { return (this.children as View[]).slice().reverse() },
+        SwipeActionFace [ datapath = :items[], lead = true,
+            nth = { classroot.leadingActions.length - 1 - this.rowIndex },
+            tone = { :tone ?? @theme.colorAccent }, label = { :label }, icon = { :icon ?? "" },
+            onFocus() { classroot.side = "leading"; classroot.open = true },
+            press() { classroot.open = false; classroot.picked(:id) }
+            ]
+        ],
+    _roundTray: View [ exists = { classroot.round }, width = 100%, height = 100%, datapath = { classroot._acts.value },
+        SwipeActionFace [ datapath = :items[], lead = false,
+            nth = { classroot.actions.length - 1 - this.rowIndex },
+            tone = { :tone ?? @theme.colorError }, label = { :label }, icon = { :icon ?? "" },
+            onFocus() { classroot.side = "trailing"; classroot.open = true },
+            press() { classroot.open = false; classroot.picked(:id) }
+            ]
+        ],
+
+    _dragStart(e: PointerEvent) { this._x0 = this.shift - e.deltaX; this._heldActs = this.actions; this._heldLeads = this.leadingActions; this.dragging = true },
+    _drag(e: PointerEvent) { this._dragBy(e.deltaX) },
+    _dragBy(dx: number) {
+        // as far as each side's actions go, then resistance; with fullSwipe, on across
+        const full = this.fullSwipe ? this.width : 0
+        const lo = -Math.max(this._wide, this._wide > 0 ? (this._tearOff ? full : full * 0.6) : 0)
+        const hi = Math.max(this._lead, this._lead > 0 ? (this._leadTearOff ? full : full * 0.6) : 0)
+        const raw = this._x0 + dx
+        const v = raw > hi ? hi + (raw - hi) * 24 / (raw - hi + 24) : raw < lo ? lo - (lo - raw) * 24 / (lo - raw + 24) : raw
+        this._slide.hold(v)
+        },
+    _dragEnd(e: DragEndEvent) {
+        this.dragging = false
+        if (e.canceled || this._gone) return
+        this._release(e.predictedDeltaX)
+        },
+    _release(predicted: number) {
+        // let go armed (and not thrown back) runs the outermost action, as on iOS, where a
+        // throw alone never does; else where the throw would come to rest decides: open on a
+        // side, or shut
+        const rest = this._x0 + predicted
+        const w = this.width
+        if (this.fullSwipe && this._wide > 0 && this.shift < 0 && this._armed && rest < this.shift + 40) { this.commit(false); return }
+        if (this.fullSwipe && this._lead > 0 && this.shift > 0 && this._armed && rest > this.shift - 40) { this.commit(true); return }
+        if (this._wide > 0 && rest < -this._wide / 2) { this.side = "trailing"; this.open = true }
+        else if (this._lead > 0 && rest > this._lead / 2) { this.side = "leading"; this.open = true }
+        else this.open = false
+        },
+
+    // a trackpad's sideways swipe holds the face as a finger does (its momentum included), and a
+    // pause ends it: the swipe has come to rest where it is
+
+    _wheel(e: WheelEvent) {
+        if (e.pinch || this._gone) return
+        if (!this.dragging) { this._x0 = this.shift; this._wheelTravel = 0; this._heldActs = this.actions; this._heldLeads = this.leadingActions; this.dragging = true }
+        this._wheelTravel = this._wheelTravel - e.deltaX
+        this._dragBy(this._wheelTravel)
+        this._wheelPause?.cancel()
+        this._wheelPause = afterDelay(90, () => { this.dragging = false; this._release(this._wheelTravel) })
+        },
+
+    // (a trackpad's swipe is no gesture that a hold lasts through, so while `dragging` the target
+    // is where the face already is)
+
+    _slide: Spring [ attribute = shift, to = { classroot.dragging ? classroot.shift : classroot._rest },
+        duration = 380, bounce = 0,
+        onStop() { if (!classroot.dragging) { classroot._gone = false; classroot._ran = false } }
+        ],
+
+    face: View [ width = 100%, x = { classroot.shift }, claim = x,
+        cornerRadius = { classroot.round ? 22 * classroot._lift : 0 }, clip = { classroot.round && classroot._lift > 0 },
+
+        // the face follows the finger from where the drag was recognized, as iOS's rows do, rather
+        // than jumping the distance the finger travelled before it was
+
+        onDragStart(e: PointerEvent) { classroot._dragStart(e) },
+        onDrag(e: PointerEvent) { classroot._drag(e) },
+        onDragEnd(e: DragEndEvent) { classroot._dragEnd(e) },
+
+        // a trackpad's sideways swipe does the same; one up or down goes on to the list (claim = x)
+
+        onWheel(e: WheelEvent) { classroot._wheel(e) }
+        ],
+
+    // while open, a tap on the face closes the row and reaches nothing under it
+
+    _shield: View [ x = { classroot.shift }, width = 100%, height = 100%, visible = { classroot.open || classroot.dragging }, claim = x,
+        onClick() { classroot.close() },
+        onDragStart(e: PointerEvent) { classroot._dragStart(e) },
+        onDrag(e: PointerEvent) { classroot._drag(e) },
+        onDragEnd(e: DragEndEvent) { classroot._dragEnd(e) },
+        onWheel(e: WheelEvent) { classroot._wheel(e) }
+        ]
+    ]
+
+
+/*
+# SwipeActionFace
+
+**Internal.** A swipe action as iOS 26 draws it: a colored capsule with the action's icon, its
+label below, standing in its own place at the row's end. It grows into view as the face
+uncovers its place; past the actions' width the outermost widens toward the face and the others
+move with the face and fade; armed for a full swipe, the outermost's label goes and its icon
+moves to its leading end; run, it covers the row.
+
+## row
+The SwipeRow it belongs to: its tray's parent.
+
+## lead
+Whether it is one of the leading actions.
+
+## nth
+Its place counted from the row's end: 0 for the outermost.
+
+## tone
+The capsule's color.
+
+## label
+The word below the capsule.
+
+## icon
+The icon class shown in the capsule, or `""` for none.
+
+## accessibilityLabel
+Its label, so that a screen reader says what the action does.
+
+## width
+Its capsule's width: 60, the outermost widened toward the face past its side's actions, and
+covering the row as a full swipe runs.
+
+## x
+Its place from the row's end; shut, past the row's end.
+
+## scale
+How far it has grown into view: small as the face begins to uncover it, whole once its place
+shows; whole while shut.
+
+## opacity
+How far it has grown into view; an inner action fades as the outermost widens past it.
+
+## _made
+**Internal.** Whether the icon has been created.
+
+## _size
+**Internal.** Its width at rest: 60.
+
+## _pitch
+**Internal.** From one action's place to the next: 70.
+
+## _inset
+**Internal.** How far the outermost stands from the row's end: 9.
+
+## _outermost
+**Internal.** Whether it is the outermost action of its side.
+
+## _shown
+**Internal.** How far the face has uncovered this action's side.
+
+## _past
+**Internal.** How far past its side's actions the face has gone, plus 30 once a full swipe arms.
+
+## _home
+**Internal.** How far its edge nearest the row's end stands from that end at rest.
+
+## _fromEnd
+**Internal.** How far its edge nearest the row's end stands from that end now.
+
+## _uncovered
+**Internal.** How much of its place the face has uncovered, 0 to 1: what it grows toward.
+
+## _grown
+**Internal.** How far it has grown into view, 0 to 1, following `_uncovered` a moment behind.
+
+## _growSpring
+**Internal.** The spring that carries `_grown`.
+
+## _shut
+**Internal.** Whether its side is shut: it waits past the row's end, full size.
+*/
+
+class SwipeActionFace extends Control [ height = 100%, accessibilityRole = button,
+    accessibilityLabel = { this.label },
+    row: SwipeRow = { this.parent.parent as SwipeRow },
+    lead: boolean = false,
+    nth: number = 0,
+    tone: Color = null,
+    label: string = "",
+    icon: string = "",
+    _made: boolean = false,
+
+    // its measure, the row's: by default a capsule 60 wide, 10 apart from the next, the outermost
+    // 9 from the row's end, as iOS 26's lists set it; or a circle of the row's actionSize
+
+    _size: number = { this.row._aSize },
+    _pitch: number = { this.row._aPitch },
+    _inset: number = { this.row._aInset },
+    _circle: boolean = { this.row.actionSize > 0 },
+    _outermost: boolean = { this.nth == 0 },
+
+    // how far the face has uncovered its side, and how far past that side's actions; once a
+    // full swipe arms, 30 further, as iOS's actions jump toward the face when it does
+
+    _shown: number = { this.lead ? this.row._leadShown : this.row._trailShown },
+    _past: number = { Math.max(0, this._shown - (this.lead ? this.row._lead : this.row._wide)) + 30 * this.row._armT },
+
+    // how far its edge nearest the row's end stands from that end: at rest (`_home`), and now,
+    // the outermost holding its place and widening toward the face, the others moving with it
+
+    _home: number = { this._inset + this.nth * this._pitch },
+    _fromEnd: number = { this._home + (this._outermost ? 0 : this._past) },
+
+    // its width: its size, the outermost widened by how far past; as a full swipe runs, the
+    // outermost covers the row
+
+    width = { !this._outermost ? this._size
+        : (this._size + this._past) * (1 - this.row._goneT) + (this.row.width - 2 * this._inset) * this.row._goneT },
+
+    // how much of its place the face has uncovered, 0 to 1 over its last 40 points; it grows
+    // toward that a moment behind (`_grown`), so that a fast swipe shows it small. It shrinks
+    // away once a full swipe that keeps the row has run, and the outermost stays whole while
+    // one that takes the row away runs
+
+    _uncovered: number = { this._outermost && this.row._gone ? 1 : this.row._ran ? 0
+        : Math.max(0, Math.min(1, (this._shown - this._home - 30) / 40)) },
+    _grown: number = 0,
+    _growSpring: Spring [ attribute = _grown, to = { classroot._uncovered }, duration = 260, bounce = 0 ],
+
+    // shut, it waits past the row's end at its full size, where a key or a screen reader still
+    // reaches it (and focusing it opens the row)
+
+    _shut: boolean = { this._shown == 0 && !this.row._gone },
+    x = { (this.lead ? this._fromEnd : this.row.width - this._fromEnd - this.width)
+        + (this._shut ? (this.lead ? -this.row.width : this.row.width) : 0) },
+    scale = { this._shut ? 1 : 0.2 + 0.8 * this._grown },
+
+    // it grows from the middle of its capsule
+
+    pivotX = { this.width / 2 }, pivotY = { this.disc.y + this.disc.height / 2 },
+
+    // the inner ones fade as the outermost widens past them
+
+    opacity = { this._grown * (this._outermost ? 1 : 1 - 0.55 * Math.min(1, this._past / 40)) },
+
+    // the capsule (or circle), centred a little above the row's middle; armed, its icon moves to
+    // the end nearest the face
+
+    disc: View [ y = { classroot._circle ? parent.height / 2 - 10 - classroot._size / 2 : parent.height / 2 - 32 },
+        width = 100%, height = { classroot._circle ? classroot._size : 42 }, cornerRadius = { this.height / 2 }, fill = { classroot.tone },
+        ico: View [ y = center, width = 22, height = 22, textColor = white,
+            x = { (parent.width - 22) / 2 * (1 - classroot.row._armT) + (classroot.lead ? parent.width - 40 : 18) * classroot.row._armT } ]
+        ],
+
+    // the label under it; armed, the outermost's goes
+
+    Text [ x = center, y = { classroot.disc.y + classroot.disc.height + (classroot._circle ? 6 : 5) }, fontSize = { classroot._circle ? 13 : 12 }, wrap = false, textColor = { @theme.colorTextMuted },
+        opacity = { classroot._outermost ? 1 - classroot.row._armT : 1 }, text = { classroot.label } ],
+    onInit() { if (this.icon != "" && !this._made) { this._made = true; this.disc.ico.createView(this.icon, ({})) } }
+    ]

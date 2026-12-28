@@ -41,19 +41,22 @@ schema Keys [ items[]: Key ]
 // sit under 3:1 on the surface, so every bar carries a tooltip and the table gives
 // every figure as text.
 
-theme RunsLight [
-    background = #F6F6F4, surface = #FCFCFB, card = #FCFCFB,
-    line = #E6E5E1, grid = #ECEBE7, hover = #F0EFEB, selection = #E3E7F0,
-    text = #0B0B0B, textMuted = #52514E, textFaint = #84837E,
-    series = [#2A78D6, #EB6834, #1BAF7A, #EDA100, #E87BA4], unsplit = #A9A8A2
-    ]
+class Runs extends SanFrancisco [
+    colorBackground = #F6F6F4, colorSurface = #FCFCFB,
+    card: Color = #FCFCFB,
+    colorLine = #E6E5E1,
+    grid: Color = #ECEBE7,
+    hover: Color = #F0EFEB,
+    selection: Color = #E3E7F0,
+    colorText = #0B0B0B, colorTextMuted = #52514E, colorTextFaint = #84837E,
+    series: Color[] = [#2A78D6, #EB6834, #1BAF7A, #EDA100, #E87BA4],
+    unsplit: Color = #A9A8A2,
 
-
-theme RunsDark [
-    background = #121211, surface = #1A1A19, card = #1A1A19,
-    line = #2C2C2A, grid = #252523, hover = #232321, selection = #26303F,
-    text = #F0EFEC, textMuted = #C3C2B7, textFaint = #8A8981,
-    series = [#3987E5, #D95926, #199E70, #C98500, #D55181], unsplit = #5E5D58
+    runsDark: State [ applied = { appearance == "dark" },
+        colorBackground = #121211, colorSurface = #1A1A19, card = #1A1A19,
+        colorLine = #2C2C2A, grid = #252523, hover = #232321, selection = #26303F,
+        colorText = #F0EFEC, colorTextMuted = #C3C2B7, colorTextFaint = #8A8981,
+        series = [#3987E5, #D95926, #199E70, #C98500, #D55181], unsplit = #5E5D58 ]
     ]
 
 
@@ -96,7 +99,7 @@ class Seg [
     top: boolean = false,
     lower: boolean = false,
     h: number = 0,
-    Spring [ attribute = h, to = { classroot.v * app.pxPer }, stiffness = 180, damping = 24 ],
+    Spring [ attribute = h, to = { classroot.v * app.pxPer }, duration = 468, bounce = 0.11 ],
     x = 0, width = { parent.width },
     y = { app.plotH - classroot.base - classroot.h },
     height = { Math.max(0, classroot.h - (classroot.lower ? 2 : 0)) },
@@ -120,7 +123,7 @@ class Bar extends Control [ height = { app.plotH + 22 },
     // the column behind the marks: lit on hover, tinted when chosen
 
     col: View [ width = 100%, height = { app.plotH }, cornerRadius = 3,
-        fill = { classroot.chosen ? provided("theme").selection : classroot.hovered ? provided("theme").hover : null } ],
+        fill = { classroot.chosen ? @theme.selection : classroot.hovered ? @theme.hover : null } ],
 
     s0: Seg [ v = { classroot.parts[0] ?? 0 }, base = 0, top = { classroot.topK == 0 },
         tone = { app.toneOf(0) } ],
@@ -139,7 +142,7 @@ class Bar extends Control [ height = { app.plotH + 22 },
     paceBar: View [ width = 100%,
         p: number = 0,
         Spring [ attribute = p, to = { app.measure == "pace" ? ((classroot.rec.pace ?? 1) - 1) * app.pacePx : 0 },
-            stiffness = 180, damping = 24 ],
+            duration = 468, bounce = 0.11 ],
         y = { app.plotH / 2 - Math.max(this.p, 0) },
         height = { Math.abs(this.p) },
         cornerRadius = { this.p >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] },
@@ -149,7 +152,7 @@ class Bar extends Control [ height = { app.plotH + 22 },
     // under the axis, the first run of a group names it: its day, or its app
 
     label: Text [ y = end, visible = { app.labelIds.includes(classroot.rec.id) }, fontSize = 11, wrap = false,
-        textColor = { provided("theme").textFaint },
+        textColor = { @theme.colorTextFaint },
         text = { app.order == "app" ? app.appLabel(classroot.rec.app) : app.dayLabel(classroot.rec.date) } ]
     ]
 
@@ -159,7 +162,7 @@ class Bar extends Control [ height = { app.plotH + 22 },
 class LegendKey [ height = 20,
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     View [ width = 10, height = 10, cornerRadius = 2, fill = { app.toneOf(:k ?? 0) } ],
-    Text [ fontSize = 12, wrap = false, textColor = { provided("theme").textMuted }, text = { :label ?? "" } ]
+    Text [ fontSize = 12, wrap = false, textColor = { @theme.colorTextMuted }, text = { :label ?? "" } ]
     ]
 
 
@@ -167,7 +170,7 @@ class Stat [ width = 100%, height = 24,
     label: string = "",
     value: string = "",
     layout: SimpleLayout [ axis = x, align = center ],
-    Text [ flexes = true, fontSize = 13, textColor = { provided("theme").textMuted }, text = { classroot.label } ],
+    Text [ flexes = true, fontSize = 13, textColor = { @theme.colorTextMuted }, text = { classroot.label } ],
     Text [ fontSize = 13, fontWeight = semibold, text = { classroot.value } ]
     ]
 
@@ -177,16 +180,16 @@ class Stat [ width = 100%, height = 24,
 
 class Gridlines [
     draw(d: DrawContext) {
-        const t = provided("theme")
+        const t = @theme
         d.font = "11px -apple-system, system-ui, sans-serif"
         d.textAlign = "right"
         d.textBaseline = "middle"
         for (const tick of app.ticks) {
             const y = Math.round(tick.y) + 0.5
-            d.strokeStyle = tick.base ? t.textFaint : t.grid
+            d.strokeStyle = tick.base ? t.colorTextFaint : t.grid
             d.lineWidth = 1
             d.beginPath(); d.moveTo(app.axisW, y); d.lineTo(this.width, y); d.stroke()
-            d.fillStyle = t.textFaint
+            d.fillStyle = t.colorTextFaint
             d.fillText(tick.label, app.axisW - 6, y)
             }
         }
@@ -196,9 +199,10 @@ class Gridlines [
 // ── The app ─────────────────────────────────────────────────────────────────
 
 App [ appName = "Eval runs", minWidth = 340,
-    theme = { app.systemDark ? ({ ...SanFranciscoDark, ...RunsDark }) : ({ ...SanFrancisco, ...RunsLight }) },
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    theme = { look },
+    look: Runs [ appearance = { app.systemDark ? "dark" : "light" } ],
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
     fontFamily = { ["-apple-system", "system-ui", "Segoe UI", "Helvetica Neue", "sans-serif"] },
 
     // ── the records
@@ -278,8 +282,8 @@ App [ appName = "Eval runs", minWidth = 340,
         return k
         },
     toneOf(k: number) -> Color {
-        if (app.measure == "minutes" && k == 3) return provided("theme").unsplit
-        return provided("theme").series[k] ?? provided("theme").unsplit
+        if (app.measure == "minutes" && k == 3) return @theme.unsplit
+        return @theme.series[k] ?? @theme.unsplit
         },
     keys: Dataset [ schema = Keys, contents = { app.keysFor(app.measure) } ],
     keysFor(m: string) -> Keys {
@@ -380,7 +384,7 @@ App [ appName = "Eval runs", minWidth = 340,
             layout: SimpleLayout [ axis = y, spacing = 6 ],
             Text [ accessibilityRole = heading, fontSize = { app.wide ? 28 : 24 }, fontWeight = bold, letterSpacing = -0.4,
                 text = "Eval runs" ],
-            Text [ width = 100%, fontSize = 14, textColor = { provided("theme").textMuted },
+            Text [ width = 100%, fontSize = 14, textColor = { @theme.colorTextMuted },
                 text = { app.summary == "" ? "Loading…" : app.summary + ". One bar per run; choose one for its figures." } ]
             ],
 
@@ -404,7 +408,7 @@ App [ appName = "Eval runs", minWidth = 340,
             layout: SimpleLayout [ axis = { app.wide ? "x" : "y" }, spacing = 16 ],
 
             chart: Card [ width = { app.wide ? app.pageW - app.sideW - 16 : app.pageW },
-                Text [ fontSize = 13, fontWeight = semibold, textColor = { provided("theme").textMuted },
+                Text [ fontSize = 13, fontWeight = semibold, textColor = { @theme.colorTextMuted },
                     text = { app.measure == "pace" ? "Pace, 1.00 is an ordinary run" : "Per run, in " + app.unit } ],
                 legend: View [ width = 100%, datapath = { app.keys.value },
                     layout: WrappingLayout [ spacing = 14, rowSpacing = 4 ],
@@ -421,12 +425,12 @@ App [ appName = "Eval runs", minWidth = 340,
                             ]
                         ]
                     ],
-                Text [ width = 100%, fontSize = 12, textColor = { provided("theme").textFaint }, text = { app.fitLine } ]
+                Text [ width = 100%, fontSize = 12, textColor = { @theme.colorTextFaint }, text = { app.fitLine } ]
                 ],
 
             detail: Card [ width = { app.wide ? app.sideW : app.pageW },
                 Text [ fontSize = 18, fontWeight = bold, text = { app.chosen == null ? "" : app.title(app.chosen) } ],
-                Text [ width = 100%, fontSize = 13, textColor = { provided("theme").textMuted },
+                Text [ width = 100%, fontSize = 13, textColor = { @theme.colorTextMuted },
                     text = { app.chosen == null ? "" : app.dayLabel(app.chosen.date) + " · " + app.levelLabel(app.chosen.level)
                         + " · " + (app.chosen.tree == "" ? "tree unrecorded" : app.chosen.tree) } ],
                 Stat [ label = "Total", value = { app.mins(app.chosen?.total) } ],
@@ -442,7 +446,7 @@ App [ appName = "Eval runs", minWidth = 340,
             ],
 
         table: Card [ width = 100%,
-            Text [ fontSize = 13, fontWeight = semibold, textColor = { provided("theme").textMuted }, text = "Every run" ],
+            Text [ fontSize = 13, fontWeight = semibold, textColor = { @theme.colorTextMuted }, text = "Every run" ],
             DataGrid [ width = 100%, height = 420, selects = "single",
                 items = { app.bars },
                 columns = { [ { id: "date", title: "Date", width: 100 }, { id: "app", title: "App", width: 110 },

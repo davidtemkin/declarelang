@@ -8,17 +8,17 @@ set each costly turn off; what your drawings cost the GPU; and how long each fra
 reach the screen and where that time went. It names classes, attributes and source lines,
 never the runtime's internals.
 
-There are three ways in: the command line, a behaviour script, and the
+There are three ways in: the command line, a behavior script, and the
 [Inspector](declare-docs:operational:inspector) while you use the app.
 
 ```bash
 npx declare-profile app.declare                              # boot, then a second of idle
-npx declare-profile app.declare --scenario checks/flow.mjs   # boot, then a behaviour script
+npx declare-profile app.declare --scenario checks/flow.mjs   # boot, then a behavior script
 npx declare-profile app.declare --phone --scenario checks/phone.mjs
 npx declare-profile app.declare --mac --for 5000             # in the Mac host, for five seconds
 ```
 
-A scenario is an ordinary [`declare-verify`](declare-docs:operational:verify) behaviour
+A scenario is an ordinary [`declare-verify`](declare-docs:operational:verify) behavior
 script (`export default async ({ drive, expect }) => { … }`): it drives the program with
 real input while the profiler records. `--url` points at your dev server, as for verify;
 `--fixtures <dir>` answers the program's requests from files; `--idle <ms>` is how long to
@@ -115,7 +115,7 @@ data.
 - **Painting, by view** (Chrome). The layers the browser re-rasterized most, each named by
   its view (or the page's own layer), and the views that changed meanwhile, with what each
   declares that costs to paint: a shadow and its blur, a filter, a backdrop, opacity, a
-  drawing. A view whose look changes every frame (its size, its colour, its drawing)
+  drawing. A view whose look changes every frame (its size, its color, its drawing)
   repaints the layer it sits in and everything painted there with it. A view that only
   moves, with nothing painted over it, does not: it is given a layer of its own while it
   moves. One moving under other views repaints what it passes under.
@@ -188,7 +188,7 @@ display's interval are not late in themselves: a program whose picture changes 6
 second commits every other frame of a 120 Hz display. The host must carry the current
 runtime: `npm run build:mac` after a runtime change.
 
-## From a behaviour script
+## From a behavior script
 
 ```js
 export default async ({ drive, expect }) => {

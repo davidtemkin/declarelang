@@ -13,7 +13,6 @@ import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { CAPABILITIES, neededCapabilities } from "../compiler/dist/capabilities.js";
 import { REGISTRY_NAMES } from "../runtime/dist/registry.js";
-import { THEME_PRESET_NAMES } from "../runtime/dist/themes.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DOM = { render: "dom", debug: false, inspector: false, compiler: false, hosts: false };
@@ -61,17 +60,32 @@ for (const [way, src] of Object.entries(GLOBAL_WAYS)) {
     for (const G of EFFECT_GLOBALS) if (!(await facts(src(G))).needed.has("effects")) missed.push(G);
     assert.deepEqual(missed, []);
   });
-  await test(`every theme preset ${way} survives the table's cut`, async () => {
-    const missed = [];
-    for (const P of THEME_PRESET_NAMES) if (!(await facts(src(P))).facts.mentions.has(P)) missed.push(P);
-    assert.deepEqual(missed, []);
-  });
 }
 await test("a direct eval keeps every global: effects, and the whole theme table", async () => {
   // (in a handler: a formula may not run text the compiler cannot follow — dep-extract noteEffects)
   const { needed, facts: f } = await facts(`App [ k: any = null, go() { this.k = eval("blur") } ]`);
   assert.ok(needed.has("effects"));
   assert.ok(f.mentions.has("eval"));
+});
+
+await test("Scroll, named any way, carries its builders", async () => {
+  for (const [way, src] of Object.entries(GLOBAL_WAYS)) assert.ok((await facts(src("Scroll"))).needed.has("scroll-value"), way);
+  assert.ok((await facts(`App [ k: any = null, go() { this.k = eval("Scroll") } ]`)).needed.has("scroll-value"), "eval");
+});
+await test("an animation class, used any way, carries exits and entrances", async () => {
+  for (const C of ["Animator", "Spring", "Momentum", "AnimatorGroup"]) for (const [way, src] of Object.entries(CLASS_WAYS))
+    assert.ok((await facts(src(C))).needed.has("exit"), `${C}, ${way}`);
+});
+// what a script can set with a plain value has no signal: it is in every build, so it is no capability
+await test("matchKey, glides, identityKey, a scroll behavior and easing are no capability", () => {
+  const slim = new Set(CAPABILITIES.flatMap((c) => c.modules));
+  for (const m of ["engine/match", "engine/glide-pass", "engine/identity", "scroll-behavior", "scroll-token", "easing"]) assert.ok(!slim.has(m), m);
+});
+// …and the picture queue is the Image class's own: nothing else asks for it
+await test("Image.lazy is carried by the Image class alone", () => {
+  const RT = resolve(HERE, "../runtime/dist"), who = [];
+  for (const dir of ["", "engine", "classes", "gpu"]) for (const f of readdirSync(resolve(RT, dir))) if (f.endsWith(".js") && /from\s*"[^"]*\/image-priority\.js"/.test(readFileSync(resolve(RT, dir, f), "utf8"))) who.push((dir && dir + "/") + f);
+  assert.deepEqual(who, ["classes/image.js"]);
 });
 
 // ── syntax: each construct carries its capability ─────────────────────────────
@@ -120,6 +134,18 @@ await test("a capability decided by a name decides by a global, never a property
 const CLASSIFIED = {
   // reached only under the capability's own signal
   "expr→effects": "global (the constructors are the body's names)",
+  // a view's coming and going (engine/exit.ts) ships only with an animation class: a view plays none
+  // but its own animations, however enterAnimation or exitAnimation is set, so with no such class
+  // nothing is held, entered or frozen, and each inert answers what the program would see anyway
+  // (test/slim-bypass tries the ways around)
+  "classes/view→exit": "class (Animator, AnimatorGroup); inert: no view has a motion, so nothing turns or enters; `visible` is carried by view.ts itself",
+  "classes/state→exit": "class (Animator, AnimatorGroup); inert: no child should be held, so a State's children simply go",
+  "engine/replicate→exit": "class (Animator, AnimatorGroup); inert: no row should be held, so a removed row simply goes",
+  "engine/identity→exit": "class (Animator, AnimatorGroup); inert: a view replaced has no exit to hold it",
+  "engine/match→exit": "class (Animator, AnimatorGroup); inert: a flight is an animation",
+  "classes/animator→exit": "class (Animator, AnimatorGroup): its own",
+  "focus→exit": "class (Animator, AnimatorGroup); inert: no view is ever going, so none is refused focus",
+  "expr→scroll-value": "global (Scroll: its builders are reached only through the name)",
   "expr→color": "global (Color: its operations are reached only through the name)",
   "services→text-measure": "global (measureText: reached only through the name)",
   "services→runtime-metrics": "global (RuntimeMetrics.report/checkpoint: reached only through the name); inert: pageReport answers null",
@@ -127,8 +153,6 @@ const CLASSIFIED = {
   "value→literal-parsing": "syntax (an unlowered literal)",
   "expr→datapath-scanner": "build (debug, hosting); inert",
   // the engine's modules
-  "classes/animator→easing": "class (Animator, and every motion class through its base: the facts close over bases)",
-  "engine/tween-pass→easing": "class (TweenLayout: only a TweenLayout binds the tween pass, engine/layout.ts)",
   "classes/rich-text→rich-doc": "class (rich text: the class module rides only with it)",
   "classes/view→size-report": "build (debug); inert: noteNegative notes nothing",
   "engine/boot→routing": "syntax (unrouted), class (rich text), build: a compiled program arrives routed, and the router is made only for a provided literal still as written, which the compile leaves only where routing rides",

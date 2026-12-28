@@ -1,0 +1,86 @@
+/*
+# CheckMarkHost
+
+**Internal.** The host a `Checkbox` builds its theme's `checkboxMarkPiece` in, over the box.
+
+## on
+Checked.
+
+## mixed
+Neither checked nor unchecked: a box that stands for a set whose members differ.
+
+## down
+Pressed now.
+
+## hot
+Under the pointer.
+
+## enabled
+Not disabled.
+
+## error
+The control's field has an error.
+*/
+
+include [ "../piece.declare" ]
+
+class CheckMarkHost extends PieceHost [
+    on: boolean = false,
+    mixed: boolean = false,
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true,
+    error: boolean = false
+    ]
+
+
+/*
+# CheckMark
+
+The contract of a check box's piece: it draws the box and its mark, the size of the box. Its
+states are its host's.
+
+```declare
+class Ring extends CheckMark [
+    draw(d: DrawContext) {
+        d.strokeStyle = @theme.colorText
+        d.lineWidth = 1.5
+        d.beginPath()
+        d.arc(d.w / 2, d.h / 2, d.w / 2 - 1, 0, Math.PI * 2)
+        d.stroke()
+        if (on) { d.fillStyle = @theme.colorAccent; d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 4, 0, Math.PI * 2); d.fill() }
+        }
+    ]
+class Ringed extends SanFrancisco [ checkboxMarkPiece = "Ring" ]
+use [ Ring ]
+App [ width = 300, height = 80, theme: Ringed [ ],
+    Checkbox [ x = 20, y = 20, label = "Rings", checked = true ] ]
+```
+
+## on
+Its host's `on`: checked.
+
+## mixed
+Its host's `mixed`: neither checked nor unchecked.
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## enabled
+Its host's `enabled`: not disabled.
+
+## error
+Its host's `error`: the control's field has an error.
+*/
+
+class CheckMark extends ThemePiece [
+    on: boolean = { (host as CheckMarkHost).on },
+    mixed: boolean = { (host as CheckMarkHost).mixed },
+    down: boolean = { (host as CheckMarkHost).down },
+    hot: boolean = { (host as CheckMarkHost).hot },
+    enabled: boolean = { (host as CheckMarkHost).enabled },
+    error: boolean = { (host as CheckMarkHost).error }
+    ]

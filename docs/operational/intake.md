@@ -54,17 +54,17 @@ Each of these words names a solution in another stack. None of them is a thing h
 
 | the spec says | it means | the house form |
 |---|---|---|
-| **modal** | focus on one thing, keep context | a state; the detail grows from what was clicked, interruptible, reversible |
+| **modal** | focus on one thing, keep context | a [`Dialog`](declare-docs:Dialog) or a [`Sheet`](declare-docs:Sheet) when it asks for something; when it shows more of what was pressed, that thing itself, grown |
 | **page** / **route** | this content, not that | a state bound to the URL ([URLs, links and history](declare-docs:guide:urls)) — not a swapped subtree |
-| **toast** | tell them it worked | a view whose presence and offset derive from a value; it travels in and out |
-| **hover state** / **active state** | respond to the pointer | a scalar sprung 0↔1, with color, scale, and shadow derived from it |
-| **loading spinner** / **skeleton** | something is happening | reserve the space, hold the frame still, derive content from data state |
+| **toast** | tell them it worked | a [`Toast`](declare-docs:Toast), and one line to say it |
+| **hover state** / **active state** | respond to the pointer | `hovered` and `pressed`, read in a constraint, with the theme's hover and pressed colors; a spring reading them where the change should ease |
+| **loading spinner** / **skeleton** | something is happening | reserve the space, hold the layout still, derive content from data state |
 | **component** | a reusable piece | a view class — and when the spec *enumerates* instances, find the data that generates them |
 | **responsive breakpoint** | it should work small | constraints that were already true at every width; writing a breakpoint usually means something upstream was hard-coded |
 | **transition** / **animation** | make it move | a spring on the value itself; motion is a consequence of the constraint, not a layer over it |
 | **API call** / **fetch** / **save** | read or change something on a server | a `DataSource` per request — `url`, `method`, `body`; its `loading` and `failed` drive the screen and its `onLoad()` does what follows the reply ([Talking to a server](declare-docs:guide:data@talking-to-a-server)) |
 | **timer** / **polling** / **debounce** | later, or on a schedule | usually neither — a constraint on the thing being waited for; otherwise `afterDelay(ms, fn)` once, or a `Time` with a period (`tick = 5000`) |
-| **constants** / **design tokens** | a value used in many places | a token in a `theme` read with `provided("theme")`, or a `style` — never a script constant |
+| **constants** / **design tokens** | a value used in many places | a token of the theme class, read with `@theme` — never a script constant |
 
 The [vocabulary in `declare-model.json`](declare-docs:reference:index) carries the exact names
 once you know which thing you want. This table is for getting there.

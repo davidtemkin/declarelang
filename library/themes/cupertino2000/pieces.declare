@@ -1,0 +1,716 @@
+/*
+# Cupertino2000's pieces
+
+The parts of controls that `Cupertino2000` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+include [ "../../scrollbarpiece.declare" ]
+
+// The push button, from Mac OS X 10.0 running in an emulator (TextEdit's Close sheet): a pill 21
+// rows high over 2 rows of shadow, each row the color captured in the straight part of the button.
+// Clear gray at rest. The default is blue and pulses, as 10.0's did, between its lightest and its
+// darkest captured frames (held at the middle one when the person asks for less motion), and is
+// the darkest while pressed; a pressed plain button turns blue too. Disabled, pale and flat.
+
+class Cupertino2000ButtonFace extends ButtonFace [
+    // the default's pulse: a cycle every 1.9 seconds, lightest at its ends and darkest at its middle
+
+    _cycle: number = 0,
+    _still: boolean = { @theme.reduceMotion },
+    _throb: Animator [ attribute = _cycle, from = 0, to = 1, duration = 1900, easing = linear,
+        repeat = { Infinity }, started = { classroot.isDefault && classroot.enabled && !classroot.down && !classroot._still } ],
+    draw(d: DrawContext) {
+        if (popUp) { this.drawPopUp(d); return }
+        // 21 rows as captured over two of shadow; taller (touch sizes), the rows stretch
+        const w = Math.round(d.w), h = Math.max(21, Math.round(d.h) - 2), r = h / 2, k = (y: number) => Math.min(20, Math.floor(y * 21 / h))
+        const rows = !enabled ? AQUA_ROWS_OFF : isDefault ? null : down ? AQUA_ROWS_DOWN : AQUA_ROWS
+        const t = down ? 1 : _still ? 0.5 : (1 - Math.cos(2 * Math.PI * _cycle)) / 2
+        // the shadow, two rows under the pill
+        if (enabled) {
+            aquaShadow(d, () => { d.beginPath(); d.roundRect(0, 0, w, h, r) })
+            }
+        // the rows, inside the pill
+        d.save()
+        d.beginPath(); d.roundRect(0, 0, w, h, r); d.clip()
+        for (let y = 0; y < h; y++) {
+            d.fillStyle = rows == null ? aquaMix(AQUA_ROWS_LIGHT[k(y)], AQUA_ROWS_DARK[k(y)], t) : rows[k(y)]
+            d.fillRect(0, y, w, 1)
+            }
+        d.restore()
+        // the outline round the ends, the top row's color above, the bottom's below
+        const edge = d.createLinearGradient(0, 0, 0, h)
+        const top = rows == null ? aquaMix(AQUA_ROWS_LIGHT[0], AQUA_ROWS_DARK[0], t) : rows[0]
+        const bottom = rows == null ? aquaMix(AQUA_ROWS_LIGHT[20], AQUA_ROWS_DARK[20], t) : rows[20]
+        edge.addColorStop(0, top); edge.addColorStop(1, bottom)
+        d.strokeStyle = edge; d.lineWidth = 1
+        d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, r - 0.5); d.stroke()
+        },
+
+    // The pop-up, from Mac OS X 10.0 (System Preferences' General pane): a box of 21 rows with
+    // corners of 4 over a row of shadow, white gel shading down to white, and at its end a blue cap
+    // 21 wide holding two black arrows, up and down; each row the color captured. Held, the cap
+    // darkens; disabled, all of it faded toward white (not captured).
+
+    drawPopUp(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.max(21, Math.round(d.h) - 2), cap = 21, k = (y: number) => Math.min(20, Math.floor(y * 21 / h))
+        const fade = (c: number) => !enabled ? aquaMix(c, 0xFFFFFF, 0.55) : c
+        if (enabled) aquaShadow(d, () => { d.beginPath(); d.roundRect(0, 0, w, h, 4) })
+        d.save()
+        d.beginPath(); d.roundRect(0, 0, w, h, 4); d.clip()
+        for (let y = 0; y < h; y++) {
+            d.fillStyle = fade(AQUA_POPUP_BODY[k(y)]); d.fillRect(0, y, w - cap, 1)
+            d.fillStyle = fade(down ? aquaMix(AQUA_POPUP_CAP[k(y)], 0x000000, 0.25) : AQUA_POPUP_CAP[k(y)]); d.fillRect(w - cap, y, cap, 1)
+            }
+        d.restore()
+        d.strokeStyle = fade(0x9C9C9C); d.lineWidth = 1
+        d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 3.5); d.stroke()
+        d.fillStyle = fade(0x6BA5DE); d.fillRect(w - cap, 1, 1, h - 2)
+        d.fillStyle = enabled ? 0x000000 : 0x8C8C8C
+        // (two arrows on a pop-up; one, down, on a button whose menu holds commands)
+        const arrows = choice ? AQUA_POPUP_ARROWS : AQUA_PULLDOWN_ARROW
+        for (let r = 0; r < arrows.length; r++) {
+            const row = arrows[r]
+            for (let x = 0; x < row.length; x++) if (row[x] == "#") d.fillRect(w - cap + 5 + x, Math.round((h - 21) / 2) + 4 + r, 1, 1)
+            }
+        }
+    ]
+
+
+// The check box, from Mac OS X 10.0 running in an emulator (the Finder's View Options): 14 by 13
+// pixels over two rows of shadow, each row the color captured — gray gel off, blue gel on (a light
+// band at the top, dark two rows down, brightening to #D6FFFF), darker while held — with a gray edge
+// at each side, and the captured black check, which rises two rows above the box at its right.
+// Disabled, the same faded toward white (not captured). Mixed, a dash across its middle.
+
+class Cupertino2000CheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const lit = on || mixed
+        const k = lit ? (down ? AQUA_CHECK_ON_DOWN : AQUA_CHECK_ON) : down ? AQUA_CHECK_OFF_DOWN : AQUA_CHECK_OFF
+        const fade = (c: number) => enabled ? c : aquaMix(c, 0xFFFFFF, 0.55)
+        for (let y = 0; y < 15; y++) {
+            const c = fade(k[y]), e = fade(AQUA_CHECK_EDGE[y])
+            d.fillStyle = c; d.fillRect(1, y, 12, 1)
+            if (y > 0 && y < 12) { d.fillStyle = aquaMix(c, e, 0.3); d.fillRect(1, y, 1, 1); d.fillRect(12, y, 1, 1) }
+            d.fillStyle = e; d.fillRect(0, y, 1, 1); d.fillRect(13, y, 1, 1)
+            }
+        if (mixed) { d.fillStyle = enabled ? 0x000000 : 0x8C8C8C; d.fillRect(3, 5, 8, 2); return }
+        if (!on) return
+        for (let r = 0; r < AQUA_CHECK_MARK.length; r++) {
+            const row = AQUA_CHECK_MARK[r]
+            for (let x = 0; x < row.length; x++) {
+                if (row[x] == ".") continue
+                d.fillStyle = !enabled ? 0x8C8C8C : row[x] == "#" ? 0x000000 : "rgba(0,0,0,0.45)"
+                d.fillRect(x, r - 2, 1, 1)
+                }
+            }
+        }
+    ]
+
+
+// The radio button, from Mac OS X 10.0 running in an emulator (the Finder's View Options): its
+// pixels as captured — a 14-pixel gel circle over a row of shadow, gray off, blue on with a black
+// dot at its middle, dark gray while held. Disabled, the off pixels faded toward white (not
+// captured). Pixels of the capture's ground are left clear, so it sits on any surface.
+
+class Cupertino2000RadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        const t = down ? AQUA_RADIO_DOWN : on ? AQUA_RADIO_ON : AQUA_RADIO_OFF
+        for (let y = 0; y < t.length; y++) for (let x = 0; x < t[y].length; x++) {
+            const c = t[y][x]
+            if (c < 0) continue
+            d.fillStyle = enabled ? c : aquaMix(c, 0xFFFFFF, 0.55); d.fillRect(x, y, 1, 1)
+            }
+        }
+    ]
+
+
+// The slider's thumb, from Mac OS X 10.0 (System Preferences' Sound pane): a 15-pixel blue gel
+// marble over two rows of shadow, its middle column as captured and darker toward its rim, a navy
+// edge; darker while held
+
+class Cupertino2000SliderThumb extends SliderThumb [
+    draw(d: DrawContext) {
+        const cx = 8, cy = 8, r = 7.5
+        // its shadow, two rows under it
+        d.fillStyle = 0xA5A5A5; d.beginPath(); d.arc(cx, cy + 2, r, 0, Math.PI * 2); d.fill()
+        d.fillStyle = 0x4A4A4A; d.beginPath(); d.arc(cx, cy + 1, r, 0, Math.PI * 2); d.fill()
+        // down its middle as captured: a light band at the top, darker at the middle, a glow below
+        const g = d.createLinearGradient(0, cy - r, 0, cy + r)
+        const stops = [[0, 0x949CCE], [0.13, 0xA5C6E7], [0.33, 0x7BA5D6], [0.42, 0x6B9CD6], [0.6, 0x9CC6F7], [0.8, 0xC6EFFF], [1, 0xD6FFFF]]
+        for (const [at, c] of stops) g.addColorStop(at, down ? aquaMix(c, 0x000000, 0.25) : c)
+        d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill()
+        // darker toward its rim, to #1052A5 at its sides
+        const v = d.createRadialGradient(cx, cy + 1, 2, cx, cy, r)
+        v.addColorStop(0, "rgba(16,82,165,0)"); v.addColorStop(0.5, "rgba(16,82,165,0.1)"); v.addColorStop(0.85, "rgba(16,82,165,0.6)"); v.addColorStop(1, "rgba(16,82,165,1)")
+        d.fillStyle = v; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill()
+        // the gel's glint: a bright reflection across its upper part
+        const glint = d.createLinearGradient(0, cy - r + 1, 0, cy)
+        glint.addColorStop(0, "rgba(255,255,255,0.9)"); glint.addColorStop(1, "rgba(255,255,255,0.15)")
+        d.fillStyle = glint; d.beginPath(); d.ellipse(cx, cy - r * 0.42, r * 0.62, r * 0.42, 0, 0, Math.PI * 2); d.fill()
+        // the navy edge only at its top, where the light band meets it
+        d.strokeStyle = enabled ? "rgba(0,0,99,0.85)" : 0x9C9C9C; d.lineWidth = 1; d.beginPath(); d.arc(cx, cy, r - 0.5, Math.PI * 1.15, Math.PI * 1.85); d.stroke()
+        }
+    ]
+
+
+// the close control: a red gel dot, gray in a window that is not active, an x while pressed
+
+// The window's buttons, from Mac OS X 10.0 (a Finder window): three 13-pixel gel circles 22 apart,
+// the first 9 from the window's edge and 3 below its top. Close is red (#731010 rim, #C64231 to a
+// bright #FFBDAD at its bottom), with an x under the pointer; a window here only closes, so minimize
+// and zoom are drawn as 10.0 drew a button that is not available, a hollow gray ring. In a window
+// not in front, all three are hollow rings.
+
+class Cupertino2000WindowControls extends WindowControls [
+    draw(d: DrawContext) {
+        const r = 6.5, cx = d.w / 2, cy = d.h / 2 - 1
+        const ring = (x: number) => {
+            const g = d.createLinearGradient(0, cy - r, 0, cy + r)
+            g.addColorStop(0, 0xE4E4E4); g.addColorStop(1, 0xF7F7F7)
+            d.fillStyle = g; d.beginPath(); d.arc(x, cy, r, 0, Math.PI * 2); d.fill()
+            d.strokeStyle = 0x9C9C9C; d.lineWidth = 1; d.stroke()
+            }
+        if (active) {
+            // its shadow, then the gel: down its middle as captured, deep at the top, a light glow
+            // near the bottom, a little darker at the last row
+            d.fillStyle = 0x737373; d.beginPath(); d.arc(cx, cy + 1.5, r, 0, Math.PI * 2); d.fill()
+            const g = d.createLinearGradient(0, cy - r, 0, cy + r)
+            g.addColorStop(0, down ? 0x8C2418 : 0xC6524A); g.addColorStop(0.25, down ? 0xB0402E : 0xE77363); g.addColorStop(0.375, down ? 0xC65A4A : 0xF7847B)
+            g.addColorStop(0.6, down ? 0xD87A6C : 0xFFA59C); g.addColorStop(0.85, down ? 0xE89A8C : 0xFFBDAD); g.addColorStop(1, down ? 0xC86454 : 0xEF8473)
+            d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill()
+            // darker toward the rim all round, as a lit sphere of gel
+            const v = d.createRadialGradient(cx, cy + 1, 1.5, cx, cy, r)
+            v.addColorStop(0, "rgba(140,20,10,0.05)"); v.addColorStop(0.6, "rgba(140,20,10,0.3)"); v.addColorStop(1, "rgba(115,16,16,0.85)")
+            d.fillStyle = v; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill()
+            // the glint at its top
+            d.fillStyle = "rgba(255,255,255,0.8)"; d.beginPath(); d.ellipse(cx, cy - 4, 2.5, 1.3, 0, 0, Math.PI * 2); d.fill()
+            d.strokeStyle = 0x731010; d.lineWidth = 1; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.stroke()
+            if (hot || down) {
+                d.strokeStyle = 0x5A0E09; d.lineWidth = 1.5
+                d.beginPath(); d.moveTo(cx - 2.5, cy - 2.5); d.lineTo(cx + 2.5, cy + 2.5); d.moveTo(cx + 2.5, cy - 2.5); d.lineTo(cx - 2.5, cy + 2.5); d.stroke()
+                }
+        } else ring(cx)
+        ring(cx + 22); ring(cx + 44)
+        }
+    ]
+
+
+// the title bar: fine horizontal lines; flat in a window that is not active
+
+class Cupertino2000TitleBar extends WindowTitleBar [
+    draw(d: DrawContext) {
+        // from Mac OS X 10.0: 21 rows as captured, their stripes darkening toward the bottom, over a
+        // #848484 line; a window not in front, pale and flat
+        const h = Math.round(d.h)
+        for (let y = 0; y < h - 1; y++) {
+            const v = active ? TITLE_ROWS[Math.min(TITLE_ROWS.length - 1, y)] : 0xF2
+            d.fillStyle = v * 0x10101; d.fillRect(0, y, d.w, 1)
+            }
+        d.fillStyle = active ? 0x848484 : 0xB5B5B5; d.fillRect(0, h - 1, d.w, 1)
+        }
+    ]
+
+
+// The scroll bar, from Mac OS X 10.0 running in an emulator (the list in System Preferences' Sound
+// pane): 15 pixels wide with a gray edge at its left; an arrow at each end in a light box of 16 (10.0
+// has no setting to put them together); between them a recessed channel, shaded across as captured
+// and darkening into its ends; a 12-pixel capsule thumb of blue gel, down its middle as captured
+// (deep at its ends, bright at its middle), lit along a stripe left of center, a shadow down its
+// right. In a window not in front the thumb is an outline only; an arrow held fills blue. Content
+// that fits: the channel alone, no thumb.
+
+class Cupertino2000ScrollBar extends ScrollBar [
+    endRoom = 16, arrows = "ends",
+    draw(d: DrawContext) {
+        const w = 15, h = Math.round(d.h), cell = 16, top = cell, bottom = h - cell
+        // the channel: a groove with round ends, the box's gray at its corners; shaded across as
+        // captured, darker into its ends over 9 rows
+        d.fillStyle = 0xE4E4E4; d.fillRect(1, top, w - 1, bottom - top)
+        d.fillStyle = 0xBDBDBD; d.fillRect(0, top, 1, bottom - top)
+        d.save()
+        d.beginPath(); d.roundRect(1, top, w - 1, bottom - top, 7); d.clip()
+        for (let x = 0; x < w; x++) { d.fillStyle = AQUA_CHANNEL[x]; d.fillRect(x, top, 1, bottom - top) }
+        const capTop = d.createLinearGradient(0, top, 0, top + 9)
+        capTop.addColorStop(0, "rgba(0,0,0,0.42)"); capTop.addColorStop(1, "rgba(0,0,0,0)")
+        d.fillStyle = capTop; d.fillRect(1, top, w - 1, 9)
+        const capBottom = d.createLinearGradient(0, bottom - 9, 0, bottom)
+        capBottom.addColorStop(0, "rgba(0,0,0,0)"); capBottom.addColorStop(1, "rgba(0,0,0,0.42)")
+        d.fillStyle = capBottom; d.fillRect(1, bottom - 9, w - 1, 9)
+        d.restore()
+        // the arrows: a 7-wide triangle in a light box, the box blue while held
+        for (let k = 0; k < 2; k++) {
+            const y0 = k == 0 ? 0 : h - cell, held = pressing == (k == 0 ? "start" : "end")
+            const g = d.createLinearGradient(0, y0, 0, y0 + cell)
+            if (held) { g.addColorStop(0, 0x9CC6F6); g.addColorStop(0.5, 0x5284C6); g.addColorStop(1, 0x94CEFF) }
+            else { g.addColorStop(0, 0xD6D6D6); g.addColorStop(0.3, 0xE7E7E7); g.addColorStop(1, 0xDEDEDE) }
+            d.fillStyle = g; d.fillRect(1, y0, w - 1, cell)
+            d.fillStyle = 0xBDBDBD; d.fillRect(0, y0, 1, cell)
+            d.fillStyle = !active || !scrollable ? 0x848484 : 0x424242
+            for (let r = 0; r < 4; r++) {
+                const yy = k == 0 ? y0 + 6 + r : y0 + 9 - r
+                d.fillRect(7 - r, yy, 2 * r + 1, 1)
+                }
+            }
+        if (!hasThumb) return
+        const t = thumbY, th = thumbH, x = 1, tw = 12
+        if (!active) {
+            d.strokeStyle = 0x8C8C8C; d.lineWidth = 1
+            d.beginPath(); d.roundRect(x + 0.5, t + 0.5, tw - 1, th - 1, 5.5); d.stroke()
+            return
+            }
+        d.save()
+        d.beginPath(); d.roundRect(x, t, tw, th, 6); d.clip()
+        // down its middle: deep at its ends, bright through its middle
+        const v = d.createLinearGradient(0, t, 0, t + th)
+        const ends = Math.min(0.45, 8 / Math.max(1, th))
+        v.addColorStop(0, down ? 0x002C8C : 0x0042AD); v.addColorStop(ends * 0.5, down ? 0x2A64B0 : 0x3984DE)
+        v.addColorStop(ends, down ? 0x4A84CE : 0x63A5EF); v.addColorStop(1 - ends, down ? 0x4A84CE : 0x5A9CEF)
+        v.addColorStop(1 - ends * 0.5, down ? 0x2A64B0 : 0x3984D6); v.addColorStop(1, down ? 0x003C94 : 0x105AB5)
+        d.fillStyle = v; d.fillRect(x, t, tw, th)
+        // across: a lit stripe left of center, brighter toward the right, a shadow down the right edge
+        const across = d.createLinearGradient(x, 0, x + tw, 0)
+        across.addColorStop(0, "rgba(0,40,160,0.35)"); across.addColorStop(0.15, "rgba(255,255,255,0.32)"); across.addColorStop(0.35, "rgba(255,255,255,0.25)")
+        across.addColorStop(0.45, "rgba(0,40,160,0.12)"); across.addColorStop(0.8, "rgba(180,230,255,0.25)"); across.addColorStop(1, "rgba(40,40,40,0.6)")
+        d.fillStyle = across; d.fillRect(x, t, tw, th)
+        d.restore()
+        d.strokeStyle = "rgba(0,40,150,0.85)"; d.lineWidth = 1
+        d.beginPath(); d.roundRect(x + 0.5, t + 0.5, tw - 1, th - 1, 5.5); d.stroke()
+        }
+    ]
+
+
+// A tab, from Mac OS X 10.0 running in an emulator (System Preferences' Date & Time pane): 23 rows
+// with its upper corners rounded over 4, each row the color captured — blue gel when selected (a
+// navy outline), gray gel otherwise — over the blue strip that runs under the tabs, 6 rows drawn
+// just below the tab's own box. The selected tab runs on into the strip. Held, darker.
+
+class Cupertino2000TabFace extends SegmentFace [
+    draw(d: DrawContext) {
+        // the base under a tab bar given more width than its tabs: the strip alone, the whole width
+        if (base) {
+            for (let y = 0; y < AQUA_TAB_STRIP.length; y++) { d.fillStyle = AQUA_TAB_STRIP[y]; d.fillRect(0, 23 + y, Math.round(d.w), 1) }
+            return
+            }
+        const w = Math.round(d.w), h = Math.max(23, Math.round(d.h)), rows = on ? AQUA_TAB_ON : AQUA_TAB_OFF, k = (y: number) => Math.min(22, Math.floor(y * 23 / h))
+        d.save()
+        d.beginPath(); d.roundRect(0, 0, w, h + 1, [5, 5, 0, 0]); d.clip()
+        for (let y = 0; y < h; y++) {
+            d.fillStyle = down && !on ? aquaMix(rows[k(y)], 0x000000, 0.15) : rows[k(y)]
+            d.fillRect(0, y, w, 1)
+            }
+        d.restore()
+        d.strokeStyle = on ? 0x10298C : 0x737373; d.lineWidth = 1
+        d.beginPath(); d.moveTo(0.5, h); d.lineTo(0.5, 4.5); d.arcTo(0.5, 0.5, 4.5, 0.5, 4); d.lineTo(w - 4.5, 0.5); d.arcTo(w - 0.5, 0.5, w - 0.5, 4.5, 4); d.lineTo(w - 0.5, h); d.stroke()
+        // the strip under the tabs, the selected tab running on into its top row
+        const strip = on ? AQUA_TAB_STRIP_ON : AQUA_TAB_STRIP
+        for (let y = 0; y < strip.length; y++) { d.fillStyle = strip[y]; d.fillRect(0, h + y, w, 1) }
+        }
+    ]
+
+
+// A segment of a segmented control (10.0 had the Finder's view switch, a row of such segments): the
+// push button's captured rows, gray at rest and the default's blue when selected, a pixel's divider
+// between segments, the row's ends rounded by 4 over two rows of shadow; held, darker.
+
+class Cupertino2000SegmentFace extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.max(21, Math.round(d.h) - 2), rl = first ? 4 : 0, rr = last ? 4 : 0, k = (y: number) => Math.min(20, Math.floor(y * 21 / h))
+        const shape = (y: number) => { d.beginPath(); d.roundRect(0, y, w, h, [rl, rr, rr, rl]) }
+        if (enabled) aquaShadow(d, () => shape(0))
+        d.save(); shape(0); d.clip()
+        for (let y = 0; y < h; y++) {
+            const c = !enabled ? AQUA_ROWS_OFF[k(y)] : on ? aquaMix(AQUA_ROWS_LIGHT[k(y)], AQUA_ROWS_DARK[k(y)], 0.5) : AQUA_ROWS[k(y)]
+            d.fillStyle = down ? aquaMix(c, 0x000000, 0.15) : c; d.fillRect(0, y, w, 1)
+            }
+        d.restore()
+        d.strokeStyle = on ? 0x18397B : 0x737373; d.lineWidth = 1
+        d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, [Math.max(0, rl - 0.5), Math.max(0, rr - 0.5), Math.max(0, rr - 0.5), Math.max(0, rl - 0.5)]); d.stroke()
+        }
+    ]
+
+
+// A switch's track (10.0 had no switch): Aqua's gel when on — a rim, a sharp white reflection across
+// its top half, saturated blue below glowing toward cyan, a soft shadow — and the slider's groove
+// when off. Its knob is the slider's marble (`switchThumbPiece`).
+
+class Cupertino2000SwitchTrack extends TrackPiece [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h) - 1
+        if (on) aquaGel(d, 0, 0, w, h, h / 2, down, enabled)
+        else aquaGroove(d, 0, 0, w, h, h / 2)
+        }
+    ]
+
+
+// The progress bar, as 10.0's: a groove, and the progress in Aqua's blue gel with white diagonal
+// stripes that run along it (still when the person asks for less motion); indeterminate, the
+// whole groove filled and running.
+
+class Cupertino2000ProgressBar extends TrackPiece [
+    _phase: number = 0,
+    _still: boolean = { @theme.reduceMotion },
+    _run: Animator [ attribute = _phase, from = 0, to = 1, duration = 900, easing = linear,
+        repeat = { Infinity }, started = { !classroot._still && classroot.enabled } ],
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h) - 1, r = h / 2
+        aquaGroove(d, 0, 0, w, h, r)
+        const fw = indeterminate ? w : Math.round(w * value)
+        if (fw < h) return
+        aquaGel(d, 0, 0, fw, h, r, false, enabled)
+        // the stripes, over the gel and under its reflection's brightest part
+        d.save()
+        d.beginPath(); d.roundRect(0, 0, fw, h, r); d.clip()
+        d.fillStyle = "rgba(255,255,255,0.28)"
+        const pitch = 14, shift = (_still ? 0 : _phase) * pitch
+        for (let x = -h - pitch + shift; x < fw + h; x += pitch) {
+            d.beginPath(); d.moveTo(x, h); d.lineTo(x + h, 0); d.lineTo(x + h + 6, 0); d.lineTo(x + 6, h); d.closePath(); d.fill()
+            }
+        d.restore()
+        }
+    ]
+
+
+// A column's header, from 10.0's Finder (a list view): 16 rows of gray gel over a #424242 line, the
+// column the list is sorted by in blue gel, a pixel of darker gray between columns; held, darker.
+// Taller (touch sizes), the rows stretch.
+
+class Cupertino2000GridHeader extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h) - 1, rows = on && !base ? AQUA_HEAD_ON : AQUA_HEAD_OFF
+        for (let y = 0; y < h; y++) {
+            const i = Math.min(15, Math.floor(y * 16 / h))
+            d.fillStyle = down ? aquaMix(rows[i], 0x000000, 0.12) : rows[i]; d.fillRect(0, y, w, 1)
+            if (!base) { d.fillStyle = AQUA_HEAD_SEP[i]; d.fillRect(w - 1, y, 1, 1) }
+            }
+        d.fillStyle = 0x424242; d.fillRect(0, h, w, 1)
+        }
+    ]
+
+
+// A stepper as 10.0's little arrows (Date & Time): a capsule of gray gel 15 wide beside the field,
+// a small black arrow in each half; the half held darkens. Taller or shorter, the capsule's rows
+// stretch to fit.
+
+class Cupertino2000SpinButton extends SpinButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), from = up ? 0 : 11
+        for (let y = 0; y < h; y++) {
+            const sy = from + Math.min(11, Math.floor(y * 12 / h))
+            for (let x = 0; x < w; x++) {
+                const c = AQUA_ARROWS[sy][Math.min(14, Math.floor(x * 15 / w))]
+                d.fillStyle = !enabled ? aquaMix(c, 0xEEEEEE, 0.55) : down ? aquaMix(c, 0x000000, 0.18) : c
+                d.fillRect(x, y, 1, 1)
+                }
+            }
+        }
+    ]
+
+
+// A gauge (10.0 had none): the progress bar's groove and blue gel, still, without its stripes.
+
+class Cupertino2000Gauge extends TrackPiece [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.min(Math.round(d.h), 15), y = Math.round((d.h - h) / 2), r = h / 2
+        d.save(); d.translate(0, y)
+        aquaGroove(d, 0, 0, w, h, r)
+        const fw = Math.round(w * value)
+        if (fw >= h) aquaGel(d, 0, 0, fw, h, r, false, enabled)
+        d.restore()
+        }
+    ]
+
+
+// A combo box's button (10.0 had no combo box; it used pop-ups): the pop-up's blue cap, its rows
+// as captured, set against the field's end with its outer corners rounded by 4 and a single black
+// arrow pointing down; held, darker.
+
+class Cupertino2000DropButton extends ComboboxDropButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), k = (y: number) => Math.min(19, Math.floor(y * 20 / h))
+        const fade = (c: number) => !enabled ? aquaMix(c, 0xFFFFFF, 0.55) : down ? aquaMix(c, 0x000000, 0.25) : c
+        d.save(); d.beginPath(); d.roundRect(0, 0, w, h, [0, 4, 4, 0]); d.clip()
+        for (let y = 0; y < h; y++) { d.fillStyle = fade(AQUA_POPUP_CAP[k(y)]); d.fillRect(0, y, w, 1) }
+        d.restore()
+        d.fillStyle = fade(0x6BA5DE); d.fillRect(0, 0, 1, h)
+        d.strokeStyle = fade(0x185AAD); d.lineWidth = 1; d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, [0, 3.5, 3.5, 0]); d.stroke()
+        d.fillStyle = enabled ? 0x000000 : 0x8C8C8C
+        const cx = Math.round(w / 2), cy = Math.round(h / 2)
+        d.beginPath(); d.moveTo(cx - 4, cy - 2); d.lineTo(cx + 4, cy - 2); d.lineTo(cx, cy + 3); d.closePath(); d.fill()
+        }
+    ]
+
+
+// A splitter's grip, after 10.0's split views (Mail's): a bar 9 wide, shaded across like the
+// window's ground and edged in gray, with a round dimple pressed into its middle; blue gel while it
+// is dragged.
+
+class Cupertino2000SplitterGrip extends SplitterGrip [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), x = axis == "x"
+        const g = x ? d.createLinearGradient(0, 0, w, 0) : d.createLinearGradient(0, 0, 0, h)
+        g.addColorStop(0, 0xF7F7F7); g.addColorStop(0.5, 0xE4E4E4); g.addColorStop(1, 0xD0D0D0)
+        d.fillStyle = g; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0x9C9C9C
+        if (x) { d.fillRect(0, 0, 1, h); d.fillRect(w - 1, 0, 1, h) } else { d.fillRect(0, 0, w, 1); d.fillRect(0, h - 1, w, 1) }
+        // the dimple: pressed in, darker toward its top left, lit at its bottom right
+        const cx = w / 2, cy = h / 2, r = 3.5
+        if (down) { aquaGel(d, cx - r, cy - r, 2 * r, 2 * r, r, false, true); return }
+        const dg = d.createLinearGradient(cx - r, cy - r, cx + r, cy + r)
+        dg.addColorStop(0, 0x8C8C8C); dg.addColorStop(0.55, 0xC6C6C6); dg.addColorStop(1, 0xFFFFFF)
+        d.fillStyle = dg; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill()
+        d.strokeStyle = "rgba(0,0,0,0.3)"; d.lineWidth = 1; d.beginPath(); d.arc(cx, cy, r - 0.5, Math.PI * 0.8, Math.PI * 1.7); d.stroke()
+        }
+    ]
+
+
+// Aqua's ground, from Mac OS X 10.0: horizontal pinstripes repeating every four rows (#FFFFFF,
+// #EFEFEF, #E7E7E7, #EFEFEF), under a sheet or an alert and under a window, in front or not
+
+class Cupertino2000DialogFrame extends DialogFrame [
+    draw(d: DrawContext) { aquaStripes(d) }
+    ]
+
+
+// a menu's ground, from Mac OS X 10.0 (the Finder's View menu): the same pinstripes, a little
+// translucent, so what is under a menu shows faintly through it, with no edge (its shadow bounds it)
+
+class Cupertino2000MenuFrame extends DialogFrame [
+    draw(d: DrawContext) {
+        d.globalAlpha = 0.94
+        aquaStripes(d)
+        d.globalAlpha = 1
+        }
+    ]
+
+
+// the menu bar's ground, from Mac OS X 10.0 (the Finder's bar): lighter pinstripes than a window's,
+// repeating every four rows (#EAEAEA, #F9F9F9, #FFFFFF, #F9F9F9) under a top edge (#EBEBEB, two white
+// rows, #FBFBFB), and a soft row (#D4D4D4) over the bar's dark line
+
+class Cupertino2000MenuBarFrame extends DialogFrame [
+    draw(d: DrawContext) {
+        const top = [0xEBEBEB, 0xFFFFFF, 0xFFFFFF, 0xFBFBFB]
+        const rows = [0xEAEAEA, 0xF9F9F9, 0xFFFFFF, 0xF9F9F9]
+        for (let y = 0; y < d.h; y++) {
+            d.fillStyle = y < 4 ? top[y] : y == d.h - 2 ? 0xD4D4D4 : y == d.h - 1 && @theme.menuBarStrokeColor != null ? @theme.menuBarStrokeColor : rows[y % 4]
+            d.fillRect(0, y, d.w, 1)
+            }
+        }
+    ]
+
+
+class Cupertino2000WindowFrame extends WindowFrame [
+    draw(d: DrawContext) { aquaStripes(d) }
+    ]
+
+
+script {
+    // the little arrows (10.0's Date & Time), 15 by 23, arrows and all; the upper half's arrow is the up one
+    const AQUA_ARROWS = [[0xE7E7E7, 0xE7E7E7, 0xA5A5A5, 0x6B6B6B, 0x5A5A5A, 0x525252, 0x636363, 0x636363, 0x636363, 0x5A5A5A, 0x525252, 0x6B6B6B, 0xA5A5A5, 0xDEDEDE, 0xE7E7E7],
+        [0xDEDEDE, 0xA5A5A5, 0x4A4A4A, 0x6B6B6B, 0x9C9C9C, 0xBDBDBD, 0xCECECE, 0xCECECE, 0xCECECE, 0xB5B5B5, 0x9C9C9C, 0x6B6B6B, 0x4A4A4A, 0xADADAD, 0xEFEFEF],
+        [0xE7E7E7, 0x6B6B6B, 0x5A5A5A, 0x9C9C9C, 0xCECECE, 0xDEDEDE, 0xDEDEDE, 0xE7E7E7, 0xDEDEDE, 0xDEDEDE, 0xD6D6D6, 0x9C9C9C, 0x5A5A5A, 0x6B6B6B, 0xE7E7E7],
+        [0xCECECE, 0x424242, 0x636363, 0xB5B5B5, 0xD6D6D6, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xD6D6D6, 0xB5B5B5, 0x636363, 0x4A4A4A, 0xD6D6D6],
+        [0xB5B5B5, 0x4A4A4A, 0x7B7B7B, 0xBDBDBD, 0xCECECE, 0xCECECE, 0xD6D6D6, 0x8C8C8C, 0xD6D6D6, 0xCECECE, 0xC6C6C6, 0xBDBDBD, 0x7B7B7B, 0x525252, 0xBDBDBD],
+        [0xC6C6C6, 0x5A5A5A, 0x848484, 0xA5A5A5, 0xB5B5B5, 0xB5B5B5, 0xA5A5A5, 0x292929, 0x9C9C9C, 0xB5B5B5, 0xADADAD, 0xADADAD, 0x7B7B7B, 0x5A5A5A, 0xBDBDBD],
+        [0xC6C6C6, 0x636363, 0x848484, 0xA5A5A5, 0xA5A5A5, 0x9C9C9C, 0x313131, 0x000000, 0x292929, 0x949494, 0xADADAD, 0x9C9C9C, 0x8C8C8C, 0x636363, 0xCECECE],
+        [0xBDBDBD, 0x737373, 0x8C8C8C, 0xA5A5A5, 0xADADAD, 0x6B6B6B, 0x181818, 0x000000, 0x181818, 0x737373, 0xB5B5B5, 0xA5A5A5, 0x8C8C8C, 0x737373, 0xB5B5B5],
+        [0xADADAD, 0x7B7B7B, 0x949494, 0xADADAD, 0xBDBDBD, 0xBDBDBD, 0xC6C6C6, 0xCECECE, 0xC6C6C6, 0xBDBDBD, 0xB5B5B5, 0xADADAD, 0x9C9C9C, 0x7B7B7B, 0xB5B5B5],
+        [0xB5B5B5, 0x848484, 0xA5A5A5, 0xB5B5B5, 0xC6C6C6, 0xCECECE, 0xCECECE, 0xD6D6D6, 0xCECECE, 0xC6C6C6, 0xBDBDBD, 0xBDBDBD, 0xA5A5A5, 0x848484, 0xBDBDBD],
+        [0xC6C6C6, 0x8C8C8C, 0xA5A5A5, 0xBDBDBD, 0xC6C6C6, 0xCECECE, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xC6C6C6, 0xBDBDBD, 0xADADAD, 0x8C8C8C, 0xCECECE],
+        [0xB5B5B5, 0x949494, 0xB5B5B5, 0xC6C6C6, 0xD6D6D6, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xD6D6D6, 0xDEDEDE, 0xD6D6D6, 0xC6C6C6, 0xB5B5B5, 0x949494, 0xBDBDBD],
+        [0xB5B5B5, 0x949494, 0xBDBDBD, 0xCECECE, 0xD6D6D6, 0xDEDEDE, 0xE7E7E7, 0xDEDEDE, 0xE7E7E7, 0xE7E7E7, 0xD6D6D6, 0xD6D6D6, 0xB5B5B5, 0x949494, 0xBDBDBD],
+        [0xBDBDBD, 0x9C9C9C, 0xBDBDBD, 0xD6D6D6, 0xE7E7E7, 0xE7E7E7, 0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xE7E7E7, 0xE7E7E7, 0xD6D6D6, 0xC6C6C6, 0x9C9C9C, 0xB5B5B5],
+        [0xC6C6C6, 0x9C9C9C, 0xC6C6C6, 0xDEDEDE, 0xE7E7E7, 0x8C8C8C, 0x292929, 0x000000, 0x212121, 0x8C8C8C, 0xE7E7E7, 0xDEDEDE, 0xC6C6C6, 0x9C9C9C, 0xCECECE],
+        [0xBDBDBD, 0xA5A5A5, 0xC6C6C6, 0xDEDEDE, 0xEFEFEF, 0xDEDEDE, 0x393939, 0x000000, 0x424242, 0xDEDEDE, 0xEFEFEF, 0xE7E7E7, 0xCECECE, 0xA5A5A5, 0xB5B5B5],
+        [0xADADAD, 0xA5A5A5, 0xCECECE, 0xE7E7E7, 0xEFEFEF, 0xF7F7F7, 0xD6D6D6, 0x424242, 0xD6D6D6, 0xF7F7F7, 0xEFEFEF, 0xE7E7E7, 0xCECECE, 0xA5A5A5, 0xB5B5B5],
+        [0xBDBDBD, 0x949494, 0xD6D6D6, 0xEFEFEF, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xADADAD, 0xFFFFFF, 0xF7F7F7, 0xF7F7F7, 0xEFEFEF, 0xCECECE, 0x949494, 0xBDBDBD],
+        [0xCECECE, 0x949494, 0xCECECE, 0xE7E7E7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xE7E7E7, 0xCECECE, 0x9C9C9C, 0xD6D6D6],
+        [0xCECECE, 0x9C9C9C, 0xA5A5A5, 0xDEDEDE, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xF7F7F7, 0xDEDEDE, 0xA5A5A5, 0x9C9C9C, 0xD6D6D6],
+        [0xCECECE, 0xB5B5B5, 0x8C8C8C, 0x9C9C9C, 0xC6C6C6, 0xDEDEDE, 0xEFEFEF, 0xE7E7E7, 0xEFEFEF, 0xE7E7E7, 0xBDBDBD, 0x9C9C9C, 0x949494, 0xADADAD, 0xD6D6D6],
+        [0xEFEFEF, 0xD6D6D6, 0xB5B5B5, 0xA5A5A5, 0x848484, 0x7B7B7B, 0x848484, 0x7B7B7B, 0x7B7B7B, 0x7B7B7B, 0x8C8C8C, 0x9C9C9C, 0xB5B5B5, 0xCECECE, 0xE7E7E7],
+        [0xFFFFFF, 0xF7F7F7, 0xE7E7E7, 0xDEDEDE, 0xD6D6D6, 0xC6C6C6, 0xC6C6C6, 0xCECECE, 0xC6C6C6, 0xCECECE, 0xCECECE, 0xDEDEDE, 0xE7E7E7, 0xF7F7F7, 0xFFFFFF]]
+
+    // a list's header (10.0's Finder, a list view): 16 rows over a #424242 line; the sorted column
+    // blue, the others gray, and between columns a pixel of the gray a shade darker
+    const AQUA_HEAD_ON = [0x294A9C, 0x6B94C6, 0x84ADD6, 0x9CBDDE, 0x9CBDDE, 0x8CB5E7, 0x6BA5DE, 0x73ADDE, 0x7BB5E7, 0x8CBDF7,
+        0x9CCEFF, 0xA5D6FF, 0xADDEFF, 0xADDEFF, 0xB5E7FF, 0xBDEFFF]
+    const AQUA_HEAD_OFF = [0x949494, 0xBDBDBD, 0xD6D6D6, 0xDEDEDE, 0xD6D6D6, 0xDEDEDE, 0xD6D6D6, 0xD6D6D6, 0xDEDEDE, 0xE7E7E7,
+        0xF7F7F7, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF]
+    const AQUA_HEAD_SEP = [0x9C9C9C, 0x949494, 0xA5A5A5, 0xB5B5B5, 0xB5B5B5, 0xADADAD, 0xADADAD, 0xADADAD, 0xBDBDBD, 0xBDBDBD,
+        0xCECECE, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6]
+
+    // the push button's 21 rows (Mac OS X 10.0, TextEdit's Close sheet): at rest; the default at the
+    // lightest and the darkest of its pulse; pressed; disabled
+    const AQUA_ROWS = [0x737373, 0xB5B5B5, 0xCECECE, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xE7E7E7, 0xDEDEDE, 0xCECECE, 0xDEDEDE, 0xD6D6D6,
+        0xE7E7E7, 0xEFEFEF, 0xF7F7F7, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xF7F7F7, 0x737373]
+    const AQUA_ROWS_LIGHT = [0x18397B, 0x638CB5, 0x9CB5CE, 0xADC6DE, 0xADC6DE, 0xB5CEE7, 0xB5CEE7, 0x94BDDE, 0x84ADDE, 0x8CB5DE, 0x94BDE7,
+        0x9CC6E7, 0xADCEF7, 0xB5DEFF, 0xBDE7FF, 0xC6EFFF, 0xC6EFFF, 0xC6F7FF, 0xBDE7FF, 0xB5DEFF, 0x738494]
+    const AQUA_ROWS_DARK = [0x212152, 0x6B6B9C, 0x8C94C6, 0x9CADD6, 0x8CADD6, 0x94B5D6, 0x84ADDE, 0x6394CE, 0x4284C6, 0x4A84C6, 0x5A94CE,
+        0x6394D6, 0x6BA5E7, 0x73ADEF, 0x84BDFF, 0x84BDFF, 0x84BDFF, 0x84C6FF, 0x7BBDFF, 0x73ADF7, 0x738494]
+    // pressed, from the agent's measurement of 10.0's pressed button (outline #214284, #638CB5,
+    // #8CB5DE at the middle, #CEF7FF near the bottom), filled to 21 rows
+    const AQUA_ROWS_DOWN = [0x214284, 0x638CB5, 0x739CC6, 0x7BA5CE, 0x84ADD6, 0x84ADD6, 0x84ADD6, 0x84ADD6, 0x8CB5DE, 0x8CB5DE, 0x8CB5DE,
+        0x94BDE7, 0x9CC6E7, 0xA5CEEF, 0xADD6F7, 0xB5DEF7, 0xBDE7FF, 0xC6EFFF, 0xCEF7FF, 0xC6EFFF, 0x7B8494]
+    // disabled, from 10.0's Date & Time pane (outlines #ADADAD and #B5B5B5, a flat pale body)
+    const AQUA_ROWS_OFF = [0xADADAD, 0xE7E7E7, 0xE7E7E7, 0xEBEBEB, 0xEBEBEB, 0xEBEBEB, 0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xF2F2F2,
+        0xF2F2F2, 0xF2F2F2, 0xF5F5F5, 0xF5F5F5, 0xF5F5F5, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xB5B5B5]
+    // the pop-up's 22 rows (21 of box, 1 of shadow), in its body and in its blue cap, and its arrows
+    // (Mac OS X 10.0, System Preferences' General pane)
+    const AQUA_POPUP_BODY = [0xA5A5A5, 0xDEDEDE, 0xE7E7E7, 0xE7E7E7, 0xEFEFEF, 0xE7E7E7, 0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xF7F7F7, 0xEFEFEF, 0xF7F7F7, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x636363, 0xADADAD]
+    const AQUA_POPUP_CAP = [0x185AAD, 0x9CBDDE, 0xBDD6EF, 0xB5CEE7, 0xA5C6E7, 0x84ADDE, 0x73ADE7, 0x73ADE7, 0x8CBDF7, 0x8CC6F7, 0x9CCEFF, 0x9CD6FF, 0x9CD6FF, 0xA5D6FF, 0xADDEFF, 0xADDEFF, 0xB5EFFF, 0xB5EFFF, 0xBDF7FF, 0xBDF7FF, 0x636363, 0xADADAD]
+    const AQUA_PULLDOWN_ARROW = ["", "", "", "", "..#####..", "..#####..", "...###...", "....#....", "....#...."]
+    const AQUA_POPUP_ARROWS = [
+        "....#....",
+        "....#....",
+        "...###...",
+        "..#####..",
+        "..#####..",
+        ".........",
+        ".........",
+        "..#####..",
+        "...###...",
+        "...###...",
+        "....#...."
+    ]
+    // a tab's 23 rows, selected and not, and the strip's 6 rows under it (Mac OS X 10.0, System
+    // Preferences' Date & Time pane)
+    const AQUA_TAB_ON = [0x10298C, 0x84A5CE, 0xA5BDDE, 0xA5C6DE, 0x84ADD6, 0x6B94C6, 0x73A5D6, 0x73A5CE, 0x7BA5D6, 0x84ADD6, 0x8CB5D6, 0x8CB5DE,
+        0x94BDDE, 0x94BDDE, 0xA5C6EF, 0xA5C6EF, 0xADCEF7, 0xADCEF7, 0xB5D6FF, 0xBDDEFF, 0xBDE7FF, 0xC6EFFF, 0xCEF7FF]
+    const AQUA_TAB_OFF = [0x737373, 0xD6D6D6, 0xE7E7E7, 0xDEDEDE, 0xD6D6D6, 0xC6C6C6, 0xCECECE, 0xCECECE, 0xCECECE, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6,
+        0xDEDEDE, 0xDEDEDE, 0xE7E7E7, 0xE7E7E7, 0xEFEFEF, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF]
+    const AQUA_TAB_STRIP = [0x0852AD, 0xA5BDDE, 0xB5CEEF, 0x73ADE7, 0x9CD6FF, 0xBDEFFF]
+    const AQUA_TAB_STRIP_ON = [0xCEF7FF, 0xADCEEF, 0xB5CEEF, 0x7BADEF, 0x9CCEFF, 0xBDEFFF]
+    // the scroll bar's channel across its 15 columns (Mac OS X 10.0, the Sound pane's list)
+    const AQUA_CHANNEL = [0xB5B5B5, 0xC6C6C6, 0xC6C6C6, 0xD6D6D6, 0xDEDEDE, 0xDEDEDE, 0xEFEFEF, 0xEFEFEF, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xF7F7F7, 0xEFEFEF, 0xEFEFEF]
+    const AQUA_STRIPES = [0xFFFFFF, 0xEFEFEF, 0xE7E7E7, 0xEFEFEF]
+    function aquaStripes(d: DrawContext) {
+        const h = Math.round(d.h)
+        for (let y = 0; y < h; y++) { d.fillStyle = AQUA_STRIPES[y % 4]; d.fillRect(0, y, d.w, 1) }
+        }
+    // Aqua's gel, the recipe of 10.0's default button and scroll thumb: a soft shadow under it, a
+    // body darkest just below its middle and glowing toward cyan at the bottom, a sharp white
+    // reflection across its top half, a navy rim
+    function aquaGel(d: DrawContext, x: number, y: number, w: number, h: number, r: number, down: boolean, enabled: boolean) {
+        if (!enabled) { aquaGroove(d, x, y, w, h, r); return }
+        aquaShadow(d, () => { d.beginPath(); d.roundRect(x, y, w, h, r) })
+        const body = d.createLinearGradient(0, y, 0, y + h)
+        body.addColorStop(0, down ? 0x1E4A92 : 0x3A72C4); body.addColorStop(0.5, down ? 0x1A56B0 : 0x2C6FD2)
+        body.addColorStop(0.55, down ? 0x1D5DBA : 0x3479DA); body.addColorStop(1, down ? 0x6AAEE8 : 0x9CE0FF)
+        d.fillStyle = body; d.beginPath(); d.roundRect(x, y, w, h, r); d.fill()
+        // the reflection: inset from the ends, ending sharply a little above the middle
+        const inset = Math.min(r * 0.6, w / 4), top = y + 1.5, rh = h * 0.46
+        const shine = d.createLinearGradient(0, top, 0, top + rh)
+        shine.addColorStop(0, "rgba(255,255,255,0.92)"); shine.addColorStop(1, "rgba(255,255,255,0.32)")
+        d.fillStyle = shine; d.beginPath(); d.roundRect(x + inset, top, w - 2 * inset, rh, Math.max(0, rh / 2)); d.fill()
+        d.strokeStyle = down ? 0x0F2A66 : 0x1B3F86; d.lineWidth = 1
+        d.beginPath(); d.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5)); d.stroke()
+        }
+    // the groove a slider runs in (10.0's Sound pane: #525252 at its top shading to #C6C6C6)
+    function aquaGroove(d: DrawContext, x: number, y: number, w: number, h: number, r: number) {
+        const g = d.createLinearGradient(0, y, 0, y + h)
+        g.addColorStop(0, 0x6B6B6B); g.addColorStop(0.3, 0xA5A5A5); g.addColorStop(1, 0xDEDEDE)
+        d.fillStyle = g; d.beginPath(); d.roundRect(x, y, w, h, r); d.fill()
+        d.strokeStyle = "rgba(0,0,0,0.25)"; d.lineWidth = 1
+        d.beginPath(); d.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0, r - 0.5)); d.stroke()
+        }
+    // the soft shadow under a gel part, as Quartz drew it: a pixel down, blurred over two, filled
+    // under the part's own shape
+    function aquaShadow(d: DrawContext, shape: () => void) {
+        d.save()
+        d.shadowColor = "rgba(0,0,0,0.42)"; d.shadowBlur = 2.5; d.shadowOffsetY = 1.2
+        d.fillStyle = 0x888888; shape(); d.fill()
+        d.restore()
+        }
+    // one color between two, by t from 0 to 1
+    function aquaMix(a: number, b: number, t: number): number {
+        const c = (sh: number) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t)
+        return (c(16) << 16) | (c(8) << 8) | c(0)
+        }
+    // the check box's 15 rows (13 of box, 2 of shadow), on and off, at rest and held, and its edge
+    // column (Mac OS X 10.0, the Finder's View Options); the check, from two rows above the box,
+    // '#' black and '+' half
+    const AQUA_CHECK_ON = [0x18185A, 0x8494C6, 0x8CADDE, 0x528CD6, 0x316394, 0x639CDE, 0x7BADE7, 0x8CBDEF, 0x9CC6EF, 0xADD6F7, 0xB5E7F7, 0xD6FFFF, 0x94B5B5, 0x525252, 0x9C9C9C]
+    const AQUA_CHECK_OFF = [0x4A4A4A, 0xADADAD, 0xC6C6C6, 0xBDBDBD, 0xADADAD, 0xBDBDBD, 0xC6C6C6, 0xD6D6D6, 0xD6D6D6, 0xE7E7E7, 0xF7F7F7, 0xFFFFFF, 0xA5A5A5, 0x525252, 0x9C9C9C]
+    const AQUA_CHECK_ON_DOWN = [0x000031, 0x636B9C, 0x638CB5, 0x296BAD, 0x08396B, 0x3973B5, 0x5284BD, 0x6394C6, 0x739CCE, 0x84ADD6, 0x94BDD6, 0xADD6DE, 0x6B8C94, 0x525252, 0x9C9C9C]
+    const AQUA_CHECK_OFF_DOWN = [0x292929, 0x8C8C8C, 0x9C9C9C, 0x949494, 0x8C8C8C, 0x949494, 0x9C9C9C, 0xADADAD, 0xB5B5B5, 0xC6C6C6, 0xCECECE, 0xD6D6D6, 0x848484, 0x525252, 0x9C9C9C]
+    const AQUA_CHECK_EDGE = [0xC6C6C6, 0x8C8C94, 0x848494, 0x848C94, 0x7B848C, 0x7B848C, 0x848C94, 0x8C8C94, 0x848C8C, 0x8C8C94, 0x848C8C, 0x94949C, 0x9C9C9C, 0xB5B5B5, 0xDEDEDE]
+    const AQUA_CHECK_MARK = [
+        ".............##.",
+        "............+#..",
+        "............#...",
+        "...........##...",
+        "...........##...",
+        "..........##....",
+        "...#+.....#.....",
+        "...##....##.....",
+        "....#+..+#......",
+        "....##..#+......",
+        ".....#++#.......",
+        ".....+##+.......",
+        "......##........"
+    ]
+    // the radio button's pixels, on, off and held (Mac OS X 10.0, the Finder's View Options); -1 is
+    // the capture's ground, left clear
+    const AQUA_RADIO_ON = [
+        [-1, -1, -1, 0xCECED6, 0x7B7B84, 0x4A4A52, 0x313139, 0x313131, 0x4A4A4A, 0x6B6B73, 0xC6C6C6, -1, -1, -1],
+        [-1, -1, 0xB5B5C6, 0x4A4A7B, 0x424273, 0x7B7B94, 0x9494A5, 0x9C9CA5, 0x7B7B8C, 0x525273, 0x42426B, 0xA5A5B5, -1, -1],
+        [-1, 0xBDC6CE, 0x31427B, 0x314294, 0x7B84C6, 0xB5B5DE, 0xCECEEF, 0xDED6EF, 0xCEC6E7, 0x949CCE, 0x525A9C, 0x29296B, 0xADADB5, -1],
+        [0xDEDEDE, 0x526B94, 0x104A94, 0x3973B5, 0x7BA5DE, 0x94B5E7, 0xADC6FF, 0xADCEFF, 0x9CBDEF, 0x84ADDE, 0x427BC6, 0x103994, 0x31427B, 0xCECED6],
+        [0xB5BDBD, 0x21528C, 0x296BB5, 0x4284CE, 0x5A94D6, 0x5A8CBD, 0x42526B, 0x425263, 0x5A84AD, 0x5A94D6, 0x4A8CD6, 0x2163B5, 0x083984, 0xA5A5AD],
+        [0x9CA5AD, 0x316BAD, 0x4A84C6, 0x639CE7, 0x6394D6, 0x182939, 0x000000, 0x080000, 0x101821, 0x5A8CC6, 0x5A94DE, 0x4A8CCE, 0x296BB5, 0x7B8C9C],
+        [0x8C949C, 0x528CCE, 0x6B9CDE, 0x7BADEF, 0x73A5D6, 0x080808, 0x000000, 0x000008, 0x000000, 0x6384B5, 0x7BB5F7, 0x6B9CDE, 0x4A84C6, 0x738494],
+        [0x8C9494, 0x6394CE, 0x84BDEF, 0x94C6FF, 0x84B5DE, 0x293142, 0x000000, 0x000000, 0x182131, 0x739CCE, 0x94C6FF, 0x7BADE7, 0x6394CE, 0x7B8494],
+        [0x9C9CA5, 0x6B8CBD, 0x94C6FF, 0xA5CEFF, 0x9CCEF7, 0x7394B5, 0x4A5A6B, 0x425263, 0x6B84A5, 0x9CC6EF, 0x9CCEFF, 0x8CBDF7, 0x6B94C6, 0x8C9494],
+        [0xB5B5B5, 0x73849C, 0x9CCEF7, 0xB5DEFF, 0xADD6FF, 0xA5C6EF, 0x9CBDD6, 0x8CB5CE, 0x9CC6E7, 0xA5D6FF, 0xADDEFF, 0x94C6FF, 0x738CA5, 0xADADB5],
+        [0xCECECE, 0x7B8484, 0x7394B5, 0xB5E7FF, 0xC6EFFF, 0xBDEFFF, 0xB5DEEF, 0xADD6EF, 0xBDE7FF, 0xBDEFFF, 0xB5E7FF, 0x7B9CBD, 0x7B7B84, 0xBDBDBD],
+        [0xD6D6D6, 0x9C9C9C, 0x73737B, 0x7B94AD, 0xBDE7F7, 0xCEFFFF, 0xDEFFFF, 0xDEFFFF, 0xD6FFFF, 0xBDE7FF, 0x849CB5, 0x6B7373, 0x949494, 0xCECECE],
+        [-1, 0xCECECE, 0x9C9C9C, 0x6B6B73, 0x6B737B, 0x7B949C, 0x94B5BD, 0x9CB5BD, 0x849CA5, 0x6B737B, 0x63636B, 0x949494, 0xC6C6C6, -1],
+        [-1, -1, 0xCECECE, 0xADADAD, 0x8C8C8C, 0x7B7B7B, 0x6B6B6B, 0x6B6B6B, 0x737373, 0x8C8C8C, 0xADADAD, 0xCECECE, -1, -1],
+        [-1, -1, -1, 0xD6D6D6, 0xC6C6C6, 0xADADB5, 0xA5A5A5, 0x9C9C9C, 0xADADAD, 0xBDBDBD, 0xD6D6D6, -1, -1, -1]
+    ]
+    const AQUA_RADIO_OFF = [
+        [-1, -1, -1, 0xD6D6D6, 0x7B7B7B, 0x525252, 0x424242, 0x393939, 0x525252, 0x737373, 0xC6C6C6, -1, -1, -1],
+        [-1, -1, 0xC6C6C6, 0x6B6B6B, 0x5A5A5A, 0x848484, 0x949494, 0x9C9C9C, 0x848484, 0x636363, 0x5A5A5A, 0xADADAD, -1, -1],
+        [-1, 0xCECECE, 0x737373, 0x7B7B7B, 0xADADAD, 0xC6C6C6, 0xCECECE, 0xD6D6D6, 0xCECECE, 0xB5B5B5, 0x8C8C8C, 0x5A5A5A, 0xB5B5B5, -1],
+        [0xDEDEDE, 0x8C8C8C, 0x848484, 0x9C9C9C, 0xBDBDBD, 0xC6C6C6, 0xD6D6D6, 0xD6D6D6, 0xCECECE, 0xC6C6C6, 0xA5A5A5, 0x7B7B7B, 0x737373, 0xCECECE],
+        [0xBDBDBD, 0x7B7B7B, 0x9C9C9C, 0xADADAD, 0xBDBDBD, 0xC6C6C6, 0xBDBDBD, 0xC6C6C6, 0xBDBDBD, 0xBDBDBD, 0xB5B5B5, 0x9C9C9C, 0x737373, 0xADADAD],
+        [0xADADAD, 0x949494, 0xADADAD, 0xBDBDBD, 0xBDBDBD, 0xC6C6C6, 0xC6C6C6, 0xC6C6C6, 0xBDBDBD, 0xC6C6C6, 0xB5B5B5, 0xB5B5B5, 0x9C9C9C, 0x949494],
+        [0x9C9C9C, 0xB5B5B5, 0xBDBDBD, 0xC6C6C6, 0xD6D6D6, 0xD6D6D6, 0xCECECE, 0xD6D6D6, 0xD6D6D6, 0xCECECE, 0xCECECE, 0xBDBDBD, 0xADADAD, 0x8C8C8C],
+        [0x949494, 0xB5B5B5, 0xCECECE, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, -1, 0xDEDEDE, 0xDEDEDE, 0xDEDEDE, 0xC6C6C6, 0xB5B5B5, 0x8C8C8C],
+        [0x9C9C9C, 0xA5A5A5, 0xD6D6D6, 0xDEDEDE, -1, -1, -1, -1, -1, -1, 0xDEDEDE, 0xD6D6D6, 0xADADAD, 0x949494],
+        [0xB5B5B5, 0x949494, 0xDEDEDE, -1, -1, -1, -1, -1, -1, -1, -1, 0xDEDEDE, 0x949494, 0xB5B5B5],
+        [0xCECECE, 0x848484, 0x9C9C9C, -1, -1, -1, -1, -1, -1, -1, -1, 0xA5A5A5, 0x848484, 0xBDBDBD],
+        [0xD6D6D6, 0x9C9C9C, 0x7B7B7B, 0x9C9C9C, -1, -1, -1, -1, -1, -1, 0xA5A5A5, 0x737373, 0x949494, 0xCECECE],
+        [-1, 0xCECECE, 0x9C9C9C, 0x737373, 0x737373, 0x949494, 0xADADAD, 0xB5B5B5, 0x9C9C9C, 0x737373, 0x6B6B6B, 0x949494, 0xC6C6C6, -1],
+        [-1, -1, 0xCECECE, 0xADADAD, 0x8C8C8C, 0x7B7B7B, 0x6B6B6B, 0x6B6B6B, 0x737373, 0x8C8C8C, 0xADADAD, 0xCECECE, -1, -1],
+        [-1, -1, -1, 0xD6D6D6, 0xC6C6C6, 0xADADAD, 0xA5A5A5, 0x9C9C9C, 0xADADAD, 0xBDBDBD, 0xD6D6D6, -1, -1, -1]
+    ]
+    const AQUA_RADIO_DOWN = [
+        [-1, -1, -1, 0xCECECE, 0x737373, 0x393939, 0x181818, 0x181818, 0x313131, 0x636363, 0xC6C6C6, -1, -1, -1],
+        [-1, -1, 0xB5B5B5, 0x4A4A4A, 0x313131, 0x5A5A5A, 0x6B6B6B, 0x737373, 0x5A5A5A, 0x393939, 0x393939, 0xA5A5A5, -1, -1],
+        [-1, 0xC6C6C6, 0x525252, 0x5A5A5A, 0x848484, 0x9C9C9C, 0xA5A5A5, 0xADADAD, 0xA5A5A5, 0x8C8C8C, 0x636363, 0x393939, 0xADADAD, -1],
+        [0xDEDEDE, 0x737373, 0x5A5A5A, 0x7B7B7B, 0x9C9C9C, 0x9C9C9C, 0xADADAD, 0xADADAD, 0xA5A5A5, 0x9C9C9C, 0x7B7B7B, 0x525252, 0x525252, 0xCECECE],
+        [0xB5B5B5, 0x5A5A5A, 0x737373, 0x848484, 0x949494, 0x9C9C9C, 0x949494, 0x9C9C9C, 0x9C9C9C, 0x949494, 0x8C8C8C, 0x737373, 0x4A4A4A, 0xA5A5A5],
+        [0x9C9C9C, 0x6B6B6B, 0x848484, 0x949494, 0x9C9C9C, 0x9C9C9C, 0x9C9C9C, 0x9C9C9C, 0x949494, 0x9C9C9C, 0x949494, 0x8C8C8C, 0x737373, 0x848484],
+        [0x8C8C8C, 0x8C8C8C, 0x949494, 0xA5A5A5, 0xADADAD, 0xADADAD, 0xADADAD, 0xADADAD, 0xADADAD, 0xA5A5A5, 0xA5A5A5, 0x949494, 0x8C8C8C, 0x737373],
+        [0x848484, 0x8C8C8C, 0xA5A5A5, 0xB5B5B5, 0xB5B5B5, 0xBDBDBD, 0xB5B5B5, 0xBDBDBD, 0xB5B5B5, 0xB5B5B5, 0xB5B5B5, 0x9C9C9C, 0x949494, 0x7B7B7B],
+        [0x949494, 0x848484, 0xADADAD, 0xB5B5B5, 0xC6C6C6, 0xC6C6C6, 0xCECECE, 0xC6C6C6, 0xC6C6C6, 0xC6C6C6, 0xBDBDBD, 0xADADAD, 0x848484, 0x848484],
+        [0xB5B5B5, 0x737373, 0xB5B5B5, 0xC6C6C6, 0xC6C6C6, 0xCECECE, 0xDEDEDE, 0xCECECE, 0xCECECE, 0xC6C6C6, 0xC6C6C6, 0xB5B5B5, 0x7B7B7B, 0xADADAD],
+        [0xCECECE, 0x737373, 0x7B7B7B, 0xC6C6C6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xD6D6D6, 0xC6C6C6, 0x848484, 0x6B6B6B, 0xBDBDBD],
+        [0xD6D6D6, 0x9C9C9C, 0x636363, 0x7B7B7B, 0xC6C6C6, 0xD6D6D6, 0xD6D6D6, 0xDEDEDE, 0xD6D6D6, 0xC6C6C6, 0x848484, 0x5A5A5A, 0x949494, 0xCECECE],
+        [-1, 0xCECECE, 0x9C9C9C, 0x6B6B6B, 0x5A5A5A, 0x737373, 0x8C8C8C, 0x8C8C8C, 0x7B7B7B, 0x5A5A5A, 0x5A5A5A, 0x949494, 0xC6C6C6, -1],
+        [-1, -1, 0xCECECE, 0xADADAD, 0x8C8C8C, 0x7B7B7B, 0x6B6B6B, 0x6B6B6B, 0x737373, 0x8C8C8C, 0xADADAD, 0xCECECE, -1, -1],
+        [-1, -1, -1, 0xD6D6D6, 0xC6C6C6, 0xADADAD, 0xA5A5A5, 0x9C9C9C, 0xADADAD, 0xBDBDBD, 0xD6D6D6, -1, -1, -1]
+    ]
+    // the active title bar's rows, gray levels top to bottom (Mac OS X 10.0)
+    const TITLE_ROWS = [0xFF, 0xFF, 0xEF, 0xE7, 0xF7, 0xFF, 0xEF, 0xE7, 0xEF, 0xF7, 0xEF, 0xDE, 0xEF, 0xF7, 0xE7, 0xDE, 0xE7, 0xF7, 0xDE, 0xD6, 0xDE]
+    }
+
+
+use [ Cupertino2000MenuBarFrame, Cupertino2000DropButton, Cupertino2000Gauge, Cupertino2000SpinButton,
+    Cupertino2000GridHeader, Cupertino2000SplitterGrip, Cupertino2000MenuFrame, Cupertino2000SwitchTrack,
+    Cupertino2000ProgressBar, Cupertino2000SegmentFace, Cupertino2000TabFace, Cupertino2000DialogFrame,
+    Cupertino2000WindowFrame, Cupertino2000RadioMark, Cupertino2000ButtonFace, Cupertino2000CheckMark,
+    Cupertino2000SliderThumb, Cupertino2000WindowControls, Cupertino2000TitleBar, Cupertino2000ScrollBar,
+    ScrollBarHost
+    ]

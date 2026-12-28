@@ -1,0 +1,34 @@
+// A header that stretches. Pulled down past the top, the picture at the head of the page grows to
+// fill the gap instead of leaving white above it; scrolled up, it goes up more slowly than the
+// page.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare" ]
+
+class StretchScreen extends PhoneScreen [ fill = white,
+    pull: number = { Math.max(0, this.pane.pullY) },
+    s: number = { Math.max(0, this.pane.scrollY) },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+
+        // room for the picture, which stands over it
+
+        View [ width = 100%, height = 300 ],
+        Text [ x = 20, fontSize = 28, fontWeight = 700, textColor = black, text = "Big Sur" ],
+        View [ width = 100%, height = 8 ],
+        Text [ x = 20, width = 350, fontSize = 17, textColor = #3C3C43,
+            text = "Pull the page down from the top: the picture stretches to meet it, and springs back as you let go. Scroll up, and it goes up more slowly than the words, as if further away." ],
+        View [ width = 100%, height = 16 ],
+        Text [ x = 20, width = 350, fontSize = 17, textColor = #3C3C43,
+            text = "The coast road runs ninety miles between the mountains and the sea, through redwood canyons and over bridges that cross the mouths of creeks. Fog comes in most afternoons in summer; in winter the light is low and clear." ],
+        View [ width = 100%, height = 16 ],
+        Text [ x = 20, width = 350, fontSize = 17, textColor = #3C3C43,
+            text = "There are few towns. Most of what is there is the road itself, the turnouts along it, and the view from each of them, which is of the water and the next headland." ],
+        View [ width = 100%, height = 600 ]
+        ],
+
+    // the picture: pinned to the top and as tall as the pull makes it; scrolled, half the speed
+
+    head: Image [ width = 100%, fit = cover, source = ResourcePath("../../media/p13-t.jpg", true), pointerEvents = none,
+        y = { -classroot.s * 0.5 }, height = { 300 + classroot.pull },
+        opacity = { 1 - Math.min(1, classroot.s / 400) } ]
+    ]

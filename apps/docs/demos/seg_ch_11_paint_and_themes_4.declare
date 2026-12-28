@@ -1,0 +1,7 @@
+App [ width = 320, height = 120, fill = @theme.colorBackground,
+    card: View [ x = 20, y = 20, width = 280, padding = 16, cornerRadius = @theme.radiusL, fill = @theme.colorSurface,
+        layout: SimpleLayout [ axis = y, spacing = 4 ],
+        Text [ textRole = heading, text = "Billing" ],
+        Text [ textColor = @theme.colorTextMuted, text = "Your plan renews on March 3." ]
+        ]
+    ]

@@ -1,0 +1,7 @@
+App [ width = 320, height = 120, fill = white, textColor = #172530,
+    n: number = 1280,
+    RollingNumber [ x = 20, y = 20, fontSize = 40, fontWeight = bold, value = { app.n } ],
+    Button [ x = 20, y = 76, label = "Add 47",
+        onClick() { app.n = app.n + 47 }
+        ]
+    ]

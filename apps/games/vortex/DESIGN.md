@@ -143,10 +143,11 @@ rushes past.
 
 ### Color
 
-Per-level palettes are **theme records** (`theme Blue [ web = …, claw = …,
-flipper = … ]`, then Red, Yellow, Green, Violet), laid over the dark preset, and the App's
-`theme = { … }` picks one from the level. Every drawing and text reads
-`provided("theme").<token>`, so a change of level re-colors everything with no code.
+Per-level palettes are **themes**: `LevelColors`, a class extending `SanFrancisco` with
+`appearance = "dark"` and the game's own color tokens (`web`, `claw`, `flipper`, …), and a
+subclass for each later set (Red, Yellow, Cyan, Unseen, Green). The App holds one instance
+of each, and its `theme = { app.palette }` picks one from the level. Every drawing and text
+reads `@theme.<token>`, so a change of level re-colors everything with no code.
 
 ### Keyboard
 
@@ -215,8 +216,6 @@ Where it was awkward:
   `Time`, `afterDelay`); they advance only through `drive.wait`. `declare-look --wait`
   advances them once per wait, so a period `Time` fires once. The check scripts wait
   in 50–60 ms steps.
-- **The App can't read its own provided theme.** `provided()` walks up and never reaches
-  the App itself, so the App's flash color reads `app.palette.web` directly.
 - **No per-record Node.** Models can't be replicated (guide 14), so the per-foe rules
   are `Playfield` methods that take the record as an argument.
 
@@ -246,7 +245,7 @@ written only on events):
   then (`chooseKind`: each kind's least and most at once, seven in the tube, the
   tankers' cargo counted, the lane's spike deciding between tanker and spiker).
 - **Sixteen tubes; color sets every sixteen levels** (blue, red, yellow, cyan,
-  the unseen tube, green), as six theme records; `paletteFor(level)` picks one.
+  the unseen tube, green), as six theme instances; `paletteFor(level)` picks one.
   The unseen tube is just a theme whose `web` is black.
 - **Tanker cargo** (flippers, pulsars, fuseballs by wave), drawn inside the tanker;
   **fuseball points** (250/500/750 by depth) as a `PointsPop`, picked with

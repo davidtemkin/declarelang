@@ -40,14 +40,14 @@ const COMBO = `App [ width = 400, height = 300,
 await test("Combobox: a value set from outside shows in the field (the text derives from the choice)", async () => {
   const app = await boot(`App [ width = 400, height = 300, country: object = null,
     c: Combobox [ x = 20, y = 20, items = ["France", "Japan"], value = { app.country }, commit(v: object) { app.country = v } ] ]`);
-  assert.equal(app.c.entry.text, "", "no choice: empty");
+  assert.equal(app.c._entry.text, "", "no choice: empty");
   app.country = "Japan"; settle();
-  assert.equal(app.c.entry.text, "Japan", "a saved choice shows as surely as a picked one");
+  assert.equal(app.c._entry.text, "Japan", "a saved choice shows as surely as a picked one");
   app.c.query = "Fr"; app.c.filtering = true; settle();
-  assert.equal(app.c.entry.text, "Fr", "while a query is typed, the query shows");
+  assert.equal(app.c._entry.text, "Fr", "while a query is typed, the query shows");
   app.c.pickIndex(0); settle();
   assert.equal(app.country, "France");
-  assert.equal(app.c.entry.text, "France");
+  assert.equal(app.c._entry.text, "France");
 });
 
 await test("Combobox: the matches are a derivation — typing filters, the count rides along", async () => {
@@ -75,15 +75,15 @@ await test("Combobox: picking delivers the MEMBER, echoes the label, closes the 
   const c = app.c;
   c.open();
   settle();
-  assert.equal(c.list.shown, true, "the Menu machinery is the overlay");
+  assert.equal(c.list.visible, true, "the Menu machinery is the overlay");
   c.query = "tur";
   c.filtering = true;
   settle();
   c.pickIndex(0);
   settle();
   assert.equal(c.value, c.items[1], "the value is the member — the record itself");
-  assert.equal(c.entry.text, "Alan Turing", "the field echoes the choice");
-  assert.equal(c.list.shown, false, "pick closes");
+  assert.equal(c._entry.text, "Alan Turing", "the field echoes the choice");
+  assert.equal(c.list.visible, false, "pick closes");
 });
 
 await test("Combobox: Enter over the whole list keeps the choice already made", async () => {
@@ -93,15 +93,15 @@ await test("Combobox: Enter over the whole list keeps the choice already made", 
   const c = app.c;
   c.open(); settle();
   c.query = "tur"; c.filtering = true; settle();
-  c.entry.onEnter(); settle();
+  c._entry.onEnter(); settle();
   assert.equal(c.value, c.items[1], "typed, then Enter: the first match");
-  c.entry.onEnter(); settle();
-  assert.equal(c.list.shown, false, "a choice made, list down: Return goes on (as a field's does), it doesn't reopen");
+  c._entry.onEnter(); settle();
+  assert.equal(c.list.visible, false, "a choice made, list down: Return goes on (as a field's does), it doesn't reopen");
   c.open(); settle();
   assert.equal(c.matchCount, 3, "Down or the chevron opens the whole list");
-  c.entry.onEnter(); settle();
+  c._entry.onEnter(); settle();
   assert.equal(c.value, c.items[1], "Enter with no row roved keeps the choice");
-  assert.equal(c.list.shown, false, "and closes the list");
+  assert.equal(c.list.visible, false, "and closes the list");
 });
 
 await test("Combobox: last in a form, Enter with the list down and a choice made submits — under enterMoves too", async () => {
@@ -111,11 +111,11 @@ await test("Combobox: last in a form, Enter with the list down and a choice made
     f: Form [ enterMoves = ${moves}, send() { app.sent = app.sent + 1 },
         c: Combobox [ name = "who", items = { [({ id: "a", label: "Alpha" })] } ] ] ]`);
     const c = app.f.c;
-    c.entry.onEnter(); settle();
-    assert.equal(c.list.shown, true, "nothing chosen: Enter opens the list");
+    c._entry.onEnter(); settle();
+    assert.equal(c.list.visible, true, "nothing chosen: Enter opens the list");
     assert.equal(app.sent, 0);
     c.pickIndex(0); settle();
-    c.entry.onEnter(); settle();
+    c._entry.onEnter(); settle();
     assert.equal(app.sent, 1, `chosen, list down: the form's Return (enterMoves = ${moves})`);
   }
 });
@@ -142,14 +142,14 @@ await test("ContextMenu: showAt(v, e) anchors at the pointer; pick delivers and 
       picked(id: string) { app.last = id },
     ],
     v: View [ x = 100, y = 100, width = 200, height = 100,
-      onContextMenu(e: PointerEvent) { app.m.showAt(this, e) },
-      onHold(e: PointerEvent) { app.m.showAt(this, e) },
+      onContextMenu(e: PointerEvent) { app.m.openAt(this, e) },
+      onHold(e: PointerEvent) { app.m.openAt(this, e) },
     ],
   ]`);
-  assert.equal(app.m.shown, false);
+  assert.equal(app.m.visible, false);
   app.v.onContextMenu({ x: 30, y: 40 });
   settle();
-  assert.equal(app.m.shown, true, "the gesture opened it");
+  assert.equal(app.m.visible, true, "the gesture opened it");
   assert.equal(app.m.opener, app.v, "the serving view is the opener");
   assert.equal(app.m.x + 0, 130, "anchored at the pointer (root space)");
   assert.equal(app.m.y + 0, 140);
@@ -161,7 +161,7 @@ await test("ContextMenu: showAt(v, e) anchors at the pointer; pick delivers and 
   await new Promise((r) => setTimeout(r, 0));
   settle();
   assert.equal(app.last, "copy", "delivery through the ordinary path");
-  assert.equal(app.m.shown, false, "…and closed");
+  assert.equal(app.m.visible, false, "…and closed");
 });
 
 await test("ContextMenu: picked() still knows its opener — one menu serving every row acts on the row picked", async () => {
@@ -170,8 +170,8 @@ await test("ContextMenu: picked() still knows its opener — one menu serving ev
     m: ContextMenu [ items = { [({ id: "delete", label: "Delete" })] },
       picked(id: string) { app.last = id + " " + (this.opener == null ? "nothing" : (this.opener as any).tag) },
     ],
-    a: View [ tag: string = "first", x = 0, y = 0, width = 200, height = 50, onContextMenu(e: PointerEvent) { app.m.showAt(this, e) } ],
-    b: View [ tag: string = "second", x = 0, y = 60, width = 200, height = 50, onContextMenu(e: PointerEvent) { app.m.showAt(this, e) } ],
+    a: View [ tag: string = "first", x = 0, y = 0, width = 200, height = 50, onContextMenu(e: PointerEvent) { app.m.openAt(this, e) } ],
+    b: View [ tag: string = "second", x = 0, y = 60, width = 200, height = 50, onContextMenu(e: PointerEvent) { app.m.openAt(this, e) } ],
   ]`);
   app.b.onContextMenu({ x: 10, y: 10 }); settle();
   app.m.pick("delete");
@@ -188,7 +188,7 @@ await test("ContextMenu: a serving view inside a SCROLLED pane anchors where the
     sc: View [ x = 0, y = 50, width = 500, height = 300, scrolls = y, clip = true,
       tall: View [ width = 500, height = 2000,
         pad: View [ x = 40, y = 600, width = 200, height = 100,
-          onContextMenu(e: PointerEvent) { app.m.showAt(this, e) },
+          onContextMenu(e: PointerEvent) { app.m.openAt(this, e) },
         ],
       ],
     ],
@@ -210,7 +210,7 @@ await test("Menu: viewport-aware — a list that won't fit below emerges ABOVE; 
     btn: View [ x = 50, y = 240, width = 120, height = 30 ],
   ]`);
   assert.equal(Keys.navClaimed(), false);
-  app.m.showFor(app.btn);
+  app.m.openFor(app.btn);
   settle();
   assert.equal(Keys.navClaimed(), true, "an open menu claims the nav keys from page scroll");
   const h = app.m.expectedHeight();
@@ -220,16 +220,71 @@ await test("Menu: viewport-aware — a list that won't fit below emerges ABOVE; 
   assert.equal(Keys.navClaimed(), false, "closed releases the claim");
 });
 
+await test("Menu: its height is known before its rows are built, dividers and headers and all, so one that opens above ends at the button", async () => {
+  const app = await boot(`App [ width = 400, height = 400,
+    m: Menu [ items = { [({ header: "H" }), ({ id: "a", label: "A" }), ({ divider: true }), ({ id: "b", label: "B" }), ({ divider: true }), ({ id: "c", label: "C" })] } ],
+    btn: Button [ x = 50, y = 340, label = "Do", menu = { app.m } ] ]`);
+  const before = app.m.expectedHeight();
+  app.btn.openMenu(); settle();
+  assert.equal(before, app.m._panel.height);
+  assert.equal(app.m.y + app.m._panel.height, app.btn.y - app.theme.menuGap);
+  app.m.close(); settle();
+});
+
+await test("Button: one whose label is an item of its menu shows the choice — over it, that item on the label, where the theme says so; any other opens below", async () => {
+  const src = (theme) => `include [ "themes/cupertino1984/cupertino1984.declare" ]
+App [ width = 500, height = 500, ${theme} pick: string = "Two",
+    m: Menu [ items = { ["One", "Two", "A longer one"].map((l) => ({ id: l, label: l, group: "g", checked: app.pick == l })) }, picked(id: string) { app.pick = id } ],
+    c: Menu [ items = { [({ id: "x", label: "Do this" })] } ],
+    choice: Button [ x = 100, y = 200, label = { app.pick }, menu = { app.m } ],
+    commands: Button [ x = 100, y = 300, label = "Actions", menu = { app.c } ] ]`;
+  for (const [theme, over] of [["theme: Cupertino1984 [ ],", "inPlace"], ["theme: Cupertino [ touch = false ],", "over"], ["theme: Cupertino [ touch = true ],", "below"], ["", "below"]]) {
+    const app = await boot(src(theme)), b = app.choice, m = app.m, name = theme || "the default";
+    const width = b.width;
+    for (const pick of ["Two", "One", "A longer one"]) {
+      app.pick = pick; settle();
+      if (over !== "below") assert.equal(b.width, width, `${name}: the same width whichever is chosen`);
+      b.openMenu(); settle();
+      if (over === "below") assert.equal(m.y, b.y + b.height + app.theme.menuGap, name);
+      else {
+        const row = m._panel._body.children[["One", "Two", "A longer one"].indexOf(pick)];
+        const mid = m.y + app.theme.menuPaddingY + row.y + row.height / 2 + app.theme.menuTextInsetY;
+        assert.ok(Math.abs(mid - (b.y + b.height / 2)) <= 0.5, `${name}: ${pick} is where the label was`);
+        assert.ok(Math.abs(m.x + m._textEdge - (b.x + b._run.x)) <= 0.5, `${name}: its text starts where the label did`);
+        assert.equal(m.activeRow, row, `${name}: standing on it`);
+        if (over === "inPlace") assert.deepEqual([m.x, m.width], [b.x, b.width], "edge to edge with the button");
+      }
+      m.close(); settle();
+    }
+    app.commands.openMenu(); settle();
+    assert.equal(app.c.y, app.commands.y + app.commands.height + app.theme.menuGap, `${name}: a menu of commands opens below`);
+    app.c.close(); settle(); app.discard?.();
+  }
+});
+
+await test("Menu: under Cupertino 1984 the rows are words alone, 15 in, and 16 tall, a title's among them", async () => {
+  const app = await boot(`include [ "themes/cupertino1984/cupertino1984.declare" ]
+App [ width = 400, height = 400, theme: Cupertino1984 [ ],
+    m: Menu [ items = { [({ header: "H" }), ({ id: "a", label: "A", icon: "PlusIcon" }), ({ id: "b", label: "B" }), ({ divider: true }), ({ id: "c", label: "C" })] } ],
+    btn: Button [ x = 50, y = 40, label = "Do", menu = { app.m } ] ]`);
+  app.btn.openMenu(); settle();
+  const rows = app.m._panel._body.children;
+  assert.deepEqual(rows.map((r) => r.height), [16, 16, 16, 16, 16]);
+  assert.deepEqual([rows[1]._lbl.x, rows[2]._lbl.x, rows[4]._lbl.x, rows[0].headerText.x], [15, 15, 15, 15]);
+  assert.equal(rows[1]._icoHost.visible, false);
+  app.m.close(); settle();
+});
+
 await test("Menu: a long list caps at the viewport and its body scrolls (the rover reveals)", async () => {
   const app = await boot(`App [ width = 400, height = 260,
     m: Menu [ items = { Array.from({ length: 40 }, (_, i) => ({ id: "" + i, label: "Item " + i })) } ],
     btn: View [ x = 50, y = 10, width = 120, height = 30 ],
   ]`);
-  app.m.showFor(app.btn);
+  app.m.openFor(app.btn);
   settle();
   assert.ok(app.m._panel.height <= 260 - 8, "the panel caps at the viewport");
-  assert.equal(app.m._panel.body.scrolls, "y", "…and the body is the scroller");
-  assert.ok(app.m._panel.body.contentHeight > app.m._panel.body.height, "content overflows into the scroll");
+  assert.equal(app.m._panel._body.scrolls, "y", "…and the body is the scroller");
+  assert.ok(app.m._panel._body.contentHeight > app.m._panel._body.height, "content overflows into the scroll");
   app.m.close(); // release the nav claim — Keys is a process singleton
 });
 
@@ -246,13 +301,13 @@ await test("Menu: the ruled COLUMN model — check space always, icon column iff
     ] } ],
     btn: View [ x = 40, y = 10, width = 100, height = 24 ],
   ]`);
-  app.m.showFor(app.btn);
+  app.m.openFor(app.btn);
   settle();
   assert.equal(app.m.hasIcons, true);
-  const rows = app.m._panel.body.children.filter((r) => r.lbl !== undefined);
-  for (const r of rows) assert.equal(r.lbl.x, 50, "one text edge for iconed and plain rows alike");
-  assert.equal(rows[0].check.x, 7, "the check column leads");
-  assert.equal(rows[0].icoHost.x, 25, "icons get their own column");
+  const rows = app.m._panel._body.children.filter((r) => r._lbl !== undefined);
+  for (const r of rows) assert.equal(r._lbl.x, 50, "one text edge for iconed and plain rows alike");
+  assert.equal(rows[0]._check.x, 7, "the check column leads");
+  assert.equal(rows[0]._icoHost.x, 25, "icons get their own column");
   app.m.close();
   // no icons anywhere: the icon column does not exist — text at 24, but the
   // CHECK column is still reserved (no row text ever starts at the inset)
@@ -260,11 +315,11 @@ await test("Menu: the ruled COLUMN model — check space always, icon column iff
     m: Menu [ items = { [({ id: "a", label: "One" }), ({ id: "b", label: "Two", checked: true })] } ],
     btn: View [ x = 40, y = 10, width = 100, height = 24 ],
   ]`);
-  app2.m.showFor(app2.btn);
+  app2.m.openFor(app2.btn);
   settle();
   assert.equal(app2.m.hasIcons, false);
-  const rows2 = app2.m._panel.body.children.filter((r) => r.lbl !== undefined);
-  for (const r of rows2) assert.equal(r.lbl.x, 24, "no icons → no icon gutter; the check column alone leads");
+  const rows2 = app2.m._panel._body.children.filter((r) => r._lbl !== undefined);
+  for (const r of rows2) assert.equal(r._lbl.x, 24, "no icons → no icon gutter; the check column alone leads");
   app2.m.close();
 });
 
@@ -275,7 +330,7 @@ await test("Combobox: the list lives at the APP layer — it paints over the com
   c.open();
   settle();
   assert.equal(c.list.parent, app, "the shipped overlay idiom: an app-level instance (the Menu-cascade door)");
-  assert.equal(c.list.shown, true);
+  assert.equal(c.list.visible, true);
   c.query = "tur";
   c.filtering = true;
   c.syncList();
@@ -283,15 +338,15 @@ await test("Combobox: the list lives at the APP layer — it paints over the com
   assert.equal(c.list.items.length, 1, "typing re-pushes the derived matches");
   c.pickIndex(0);
   settle();
-  assert.equal(c.list.shown, false);
+  assert.equal(c.list.visible, false);
 });
 
 await test("Menu: a row's key shows as the person's keyboard spells it (Keyboard.keyLabel)", async () => {
   const { Keys } = await import("../runtime/dist/keys.js");
-  const app = await boot(`App [ width = 400, height = 300,
+  const app = await boot(`App [ width = 800, height = 300,
     m: Menu [ items = { [ ({ id: "g", label: "Group", key: "Ctrl+G" }) ] } ],
     btn: View [ x = 50, y = 10, width = 120, height = 30 ] ]`);
-  app.m.showFor(app.btn); settle();
+  app.m.openFor(app.btn); settle();
   const shown = [];
   const walk = (v) => { if (typeof v.text === "string" && v.text !== "" && v.visible) shown.push(v.text); for (const c of v.childViews ?? []) walk(c); };
   walk(app.m);
@@ -335,7 +390,7 @@ await test("Button: a label that grows widens the button again, and one that shr
   app.long = true; settle();
   const wide = app.b.width;
   assert.ok(wide > short, `the button widened: ${short} → ${wide}`);
-  assert.equal(app.b._run.cap.truncated, false, "and its label is whole");
+  assert.equal(app.b._run._cap.truncated, false, "and its label is whole");
   app.long = false; settle();
   assert.equal(app.b.width, short, "and narrows back");
 });
@@ -354,7 +409,7 @@ const GRID = `App [ width = 700, height = 400,
 const ROWS = (n) =>
   Array.from({ length: n }, (_, i) => ({ id: i, title: "Issue " + i, state: i % 2 ? "open" : "done" }));
 
-const gridRows = (g) => g.children.filter((c) => c._isGridRow === true);
+const gridRows = (g) => g.body.children.filter((c) => c._isGridRow === true);
 const cellsOf = (row) => row._cells.children.filter((c) => c._isGridCell === true);
 const cellTexts = (row) => cellsOf(row).map((c) => c._drawn()?._t?.text);
 
@@ -369,8 +424,9 @@ await test("DataGrid: no children — rows from items, cells from the columns' r
   assert.equal(rows.length, 3);
   assert.deepEqual(cellTexts(rows[1]), ["1", "Issue 1", "open"], "a cell with no class shows its field as text");
   assert.equal(app.g._hdr.y, 0, "the header takes the top of the grid's own box");
-  assert.equal(app.g._hdr.ignoreScroll, true, "pinned there while the rows scroll");
-  assert.equal(rows[0].y, app.g.headerHeight, "rows begin below it — a layout placing the grid places header and rows together");
+  assert.equal(app.g.scrolls, "none"); assert.equal(app.g.body.y, app.g.headerHeight, "the rows scroll in a pane under it");
+  assert.equal(app.g.body.height, app.g.height - app.g.headerHeight, "…which takes the rest");
+  assert.equal(app.g.body.y + rows[0].y, app.g.headerHeight, "rows begin below it — a layout placing the grid places header and rows together");
 });
 
 await test("DataGrid: header click is a SORT DELIVERY — it names a derivation, data stays the truth", async () => {
@@ -529,7 +585,7 @@ await test("DataGrid: a heading record is a heading row — full width, no cells
                              { "id": "h2", "heading": "Done" }, { "id": 3, "title": "Three" } ] } },
     g: DataGrid [ x = 10, y = 10, width = 600, height = 300, selects = "multi", items = { app.d.value.rows },
       columns = { [ { id: "title", title: "Title", width: 240 } ] } ] ]`);
-  const heads = app.g.children.filter((c) => c._isGridHeading === true);
+  const heads = app.g.body.children.filter((c) => c._isGridHeading === true);
   assert.equal(heads.length, 2, "two headings");
   assert.equal(gridRows(app.g).length, 3, "three ordinary rows");
   const texts = [];
@@ -554,7 +610,7 @@ await test("DataGrid: a heading record is a heading row — full width, no cells
   assert.deepEqual(app.g.selection.map((r) => r.id), [1, 2, 3], "a range leaves the heading out");
 });
 
-await test("DataGrid: windowing composes — the header offsets the window (the leading anchor)", async () => {
+await test("DataGrid: windowing composes — a window of rows in the pane under the header", async () => {
   const app = await boot(`App [ width = 700, height = 400,
     d: Dataset { { "rows": [] } },
     g: DataGrid [ x = 10, y = 10, width = 600, height = 300, items = { app.d.value.rows },
@@ -566,7 +622,7 @@ await test("DataGrid: windowing composes — the header offsets the window (the 
   assert.ok(rows.length < 60, "10k rows, a window's worth of instances");
   const first = rows.find((r) => r.tableIndex() === 0);
   assert.ok(first !== undefined);
-  assert.equal(first.y, app.g.headerHeight, "row 0 sits below the header — its place leads the window");
+  assert.equal(first.y, 0, "row 0 is at the top of the pane, which is below the header");
   assert.deepEqual(cellTexts(first), ["0", "Issue 0"], "cells render in the window");
 });
 
@@ -587,20 +643,20 @@ await test("DataGrid: a FOCUSED cell's row is never recycled — focus is touch 
   ]`);
   app.d.value = { rows: Array.from({ length: 1000 }, (_, i) => ({ id: i, done: i % 2 == 1 })) };
   settle();
-  const row = app.g.children.find((c) => c._isGridRow === true && c.tableIndex() === 3);
+  const row = app.g.body.children.find((c) => c._isGridRow === true && c.tableIndex() === 3);
   const box = cellsOf(row)[1]._drawn().box;
   Focus.setRoot(app);
   Focus.focus(box);
   settle();
   same(Focus.getFocus(), box, "the cell's control has the focus");
   const rec = row.rec;
-  app.g.scrollY = 20000; // the window leaves row 3 far behind
+  app.g.body.scrollY = 20000; // the window leaves row 3 far behind
   settle();
-  assert.ok(app.g.children.includes(row), "the focused row is RETAINED, not recycled or parked");
+  assert.ok(app.g.body.children.includes(row), "the focused row is RETAINED, not recycled or parked");
   same(row.rec, rec, "…still presenting ITS record — focus never teleports to another row");
   same(Focus.getFocus(), box, "focus itself is undisturbed");
   Focus.blur();
-  app.g.scrollY = 0;
+  app.g.body.scrollY = 0;
   settle();
 });
 
@@ -617,7 +673,7 @@ App [ width = 900, height = 300,
   // whether a label is cut short is measured, and measuring starts when a renderer is attached
   app.$attach(new HeadlessBackend(), null);
   settle();
-  const fits = (seg) => { const t = seg._t, inset = seg.parent._inset; return t.x >= inset - 0.5 && t.x + t.width <= seg.width - inset + 0.5; };
+  const fits = (seg) => { const t = seg._t, inset = seg.parent.parent._inset; return t.x >= inset - 0.5 && t.x + t.width <= seg.width - inset + 0.5; };
   // no width: every label whole, segments equal, each label inside its margins
   const eq = app.eq.segs();
   assert.ok(eq.every((s) => !s._t.truncated), "with no width, no label is cut short");
@@ -687,19 +743,19 @@ await test("Segmented: every segment is a STOP — tab to an inactive choice, Sp
   Focus.blur();
 });
 
-await test("Segmented: a choice with a location is a real link — declared, not navigated by hand; replace follows the group", async () => {
+await test("Segmented: a choice with an address is a real link — declared, not navigated by hand; replace follows the group", async () => {
   const r = await (await import("../compiler/dist/compile-node.js")).compile(`App [ width = 500, height = 200,
-    s: Segmented [ replace = true, items = { [ ({ id: "g", label: "Guide", location: "guide" }), ({ id: "x", label: "Plain" }) ] } ],
+    s: Segmented [ replace = true, items = { [ ({ id: "g", label: "Guide", address: "guide" }), ({ id: "x", label: "Plain" }) ] } ],
     guide: View [ shows = "guide" ] ]`);
   assert.deepEqual((r.warnings ?? []).map((w) => w.message), [], "no crawl-edge lint from library code");
   const app = await boot(`App [ width = 500, height = 200, picked: string = "",
     s: Segmented [ replace = true, commit(v: object) { app.picked = "" + v },
-      items = { [ ({ id: "g", label: "Guide", location: "guide" }), ({ id: "x", label: "Plain" }) ] } ],
+      items = { [ ({ id: "g", label: "Guide", address: "guide" }), ({ id: "x", label: "Plain" }) ] } ],
     guide: View [ shows = "guide" ] ]`);
   const [g, x] = app.s.segs();
   assert.equal(g.link, "#guide", "the segment declares its destination");
   assert.equal(g.replace, true, "…with the group's history verb");
-  assert.equal(x.link, "", "a choice with no location is no link");
+  assert.equal(x.link, "", "a choice with no address is no link");
   g.onClick(); settle();
   assert.equal(app.picked, "g", "the click still delivers the pick");
 });
@@ -846,14 +902,14 @@ await test("Combobox creates: text that names no item is offered, and asked for,
       createRequested(t: string) { app.asked = t } ] ]`);
   const c = app.c;
   c.query = "Print"; c.filtering = true; c.syncList(); settle();
-  assert.equal(c._offersNew, true, "nothing is called Print");
+  assert.equal(c._offersNew(), true, "nothing is called Print");
   assert.equal(c.list.items.at(-1).id, "new", "the last row offers it");
   c.query = "acme"; c.syncList(); settle();
-  assert.equal(c._offersNew, false, "an item's own name is no new item");
+  assert.equal(c._offersNew(), false, "an item's own name is no new item");
   c.open(); c.query = "Printworks"; c.filtering = true; c.syncList(); settle();
-  c.entry.onEnter(); settle();
+  c._entry.onEnter(); settle();
   assert.equal(app.asked, "Printworks", "Return with nothing matching asks for it");
-  assert.equal(c.entry.text, "Printworks", "the text stays while the new choice is made");
+  assert.equal(c._entry.text, "Printworks", "the text stays while the new choice is made");
 });
 
 await test("RangeSlider: two thumbs that never cross, each on a step", async () => {

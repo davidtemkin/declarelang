@@ -33,6 +33,7 @@ export declare function paintBoxShadow(ctx: CanvasRenderingContext2D, box: Path2
  *  space evenly between their placed neighbors (first 0, last 1), offsets
  *  monotonic. */
 export declare function realizeGradient(ctx: CanvasRenderingContext2D, g: Gradient, w: number, h: number): CanvasGradient;
+export declare function resolveStopOffsets(g: Gradient): number[];
 /** The part of a gradient laid over `whole` that falls on `part` (both boxes in
  *  one coordinate space), as a gradient of `part`'s own — so a run of text split
  *  into several painted pieces shows ONE ramp across all of them, as the DOM's

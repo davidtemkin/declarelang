@@ -2,7 +2,7 @@
 # Accordion
 
 Stacked pane headers with one pane open at a time, each pane sliding open and
-closed on a spring over its height.
+closed on a spring.
 
 The load-bearing mechanic: a pane's content is **present through the whole open
 and close**, revealed and concealed by the pane's own clip as its height
@@ -60,7 +60,7 @@ class Accordion [
 
 One pane of an `Accordion`: a header you press and the content you write as its
 ordinary children. A pane derives `open` from the group's `value` — it never stores
-it — and slides open and closed on a spring over its height, its content present the
+it — and slides open and closed on a spring, its content present the
 whole way and revealed by the pane's own clip.
 
 ```declare
@@ -83,22 +83,26 @@ or when the label is user-facing copy you expect to change**, so the group's `va
 does not move under you when the wording does.
 
 ## initiallyOpen
-Seeds the group: the first pane declaring `initiallyOpen = true` opens if nothing else has
+Seeds the group: the first pane declaring `initiallyOpen = true` starts open if nothing else has
 claimed `value` yet. A one-shot at init, not a constraint — **to drive which pane is open
 from state, constrain the group's `value` instead**.
 
 ## open
 Whether this pane is the group's current one. Derived; read it to style your content.
 
-## _twist
-**Internal.** The header chevron's angle in radians, sprung between 0 and −π/2 in step with the height.
+## _header
+**Internal.** The pane's header: the theme's fill and a turning chevron, or a segment of the theme's
+(`segmentFacePiece`) selected while open, or the theme's own header (`accordionHeaderPiece`), which draws its
+mark itself. Its text takes the theme's `accordionHeaderTextColor` and `accordionHeaderWeight`
+where it gives them.
 
-## tabOrder()
-Contributes the pane's contents to keyboard traversal only while it is open. A closed
-pane is clip-occluded rather than hidden — its content must stay visible for the slide
-to carry it — so **this is what stops Tab from descending into a pane the user cannot
-see**. The header itself remains a stop either way.
-An override keeps that: a closed pane contributes nothing.
+## _body
+**Internal.** What the pane holds, on the theme's `accordionBodyFill` and inside its
+`accordionBodyStrokeColor` where it gives them.
+
+## height
+The header, and as much of the content as the slide has let out. While it slides shut the
+content is drawn but takes no press or focus.
 
 ## focusShape()
 Rings the header — the part Space and Enter press — rather than the whole pane with its
@@ -113,11 +117,11 @@ Applies `initiallyOpen`. Fires once per pane.
 An override calls `super.onInit()`, or `initiallyOpen` does nothing.
 
 ## width
-A pane is as wide as its accordion; only its height is its own.
+A pane is as wide as its accordion.
 
 ## opacity
-Disabled dims the whole pane, header and content alike, rather than recolouring it — to
-the theme's `disabledOpacity`, or 0.45 when the theme states none. A disabled pane
+Disabled dims the whole pane, header and content alike, rather than recoloring it — to
+the theme's `opacityDisabled`, or 0.45 when the theme states none. A disabled pane
 neither opens nor closes; whatever it shows stays as it is.
 
 ## accessibilityLabel
@@ -143,60 +147,66 @@ class AccordionPane extends Control [ width = 100%, clip = true,
 
     open: boolean = { (parent as Accordion).value == name && name != "" },
 
-    onInit() { if (initiallyOpen && (parent as Accordion).value == "") (parent as Accordion).value = name },
+    // (it starts open: its slide has nothing to show)
 
-    // the slide: height springs between the bare header and the content's own
-    // wanted extent; `clip = true` is what carries the content through the
-    // whole motion — concealed by the clip, never removed
+    onInit() {
+        if (!initiallyOpen || (parent as Accordion).value != "") return
+        _body.slide.arrive()
+        ;(parent as Accordion).value = name
+        },
 
-    _slide: Spring [ attribute = height, to = { open ? contentHeight : classroot._header.height }, stiffness = 220, damping = 26, epsilon = 0.4 ],
+    // the slide: the body comes and goes by its own animation (`_body.t`, 0 to 1), and the
+    // pane is as tall as its header and that much of the body; `clip = true` conceals the rest
 
-    // a closed pane is clip-occluded, not hidden — its content stays visible
-    // so the slide can carry it, but focus must never descend into it (the
-    // web's inert rule; ARIA's inactive-panel rule). The traversal protocol
-    // handles it: while closed, this AccordionPane contributes no members — the header
-    // stop (the AccordionPane itself) remains.
-
-    tabOrder() { return open ? this.tabDefault() : [] },
+    height = { _header.height + _body.t * _body.height },
 
     press()   { (parent as Accordion).value = name },
 
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     layout: SimpleLayout [ axis = y, spacing = 0 ],
 
     // headers are filled, edgeless — an edge reads as an input field. Keyboard
     // focus is the ring's, shaped to the header (focusShape): one indicator.
 
-    focusShape() { return ({ x: 0, y: 0, w: this.width, h: this._header.height, rad: provided("theme").controlCornerRadius }) },
+    focusShape() { return ({ x: 0, y: 0, w: this.width, h: this._header.height, rad: @theme.radiusM }) },
 
-    // The twisty rotates rather than swapping between two marks, and it does it
-    // on a spring — so it turns in step with the pane sliding open instead of
-    // snapping while the height animates. `ChevronIcon` takes an `angle` for
-    // exactly this: `dir` is the sugar for four resting orientations, the angle
-    // underneath is a number, and a number can be sprung.
-
-    _twist: number = 0,
-    Spring [ attribute = _twist, to = { classroot.open ? 0 : -Math.PI / 2 },
-        stiffness = 220, damping = 26, epsilon = 0.004 ],
-
-    _header: View [ width = 100%, height = { provided("theme").accordionHeaderHeight },
+    _header: View [ width = 100%, height = { @theme.accordionHeaderHeight },
         accessibilityRole = button,
         accessibilityExpanded = { classroot.open },
         press() { classroot.press() },
-        cornerRadius = { provided("theme").controlCornerRadius },
-        fill = { classroot.open || classroot.hovered || classroot.pressed ? provided("theme").controlSelected : ((provided("theme").accordionHeaderFill ?? provided("theme").control)) },
-        chev: ChevronIcon [ x = 11, y = center, iconSize = 14,
-            angle = { classroot._twist }, ink = { provided("theme").textMuted } ],
-        t: TextLabel [ x = 32, fontSize = { provided("theme").accordionFontSize }, fontWeight = { classroot.open ? "semibold" : "medium" },
-            textColor = { provided("theme").text }, text = { classroot.label } ]
+        cornerRadius = { @theme.radiusM },
+        _lit() -> boolean { return classroot.open || classroot.hovered || classroot.pressed },
+
+        // a fill of its own; or, under a theme that draws its own segments (`segmentFacePiece`), one
+        // segment the width of the pane, selected while open (Cupertino2000's gel)
+
+        // …or the theme's own header (`accordionHeaderPiece`), which draws its mark too
+
+        _own() -> boolean { return @theme.accordionHeaderPiece != null },
+        _plain() -> boolean { return @theme.segmentFacePiece == null && !this._own() },
+        fill = { !this._plain() ? null : this._lit() ? @theme.accordionOpenFill : ((@theme.accordionHeaderFill ?? @theme.colorControl)) },
+        _seg: SegmentFaceHost [ exists = { (@theme.accordionHeaderPiece ?? @theme.segmentFacePiece) != null }, kind = { @theme.accordionHeaderPiece ?? @theme.segmentFacePiece ?? "" }, on = { classroot.open }, first = true, last = true,
+            down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ],
+
+        // the text that reads on the fill: the selected tone can be dark (a classic theme's black)
+
+        _ink() -> Color { return @theme.accordionHeaderTextColor ?? (!this._plain() ? @theme.colorText : this._lit() ? @theme.readableOn(@theme.accordionOpenFill) : @theme.colorText) },
+        _chev: ChevronIcon [ x = 11, y = center, iconSize = 14, visible = { !parent._own() },
+            angle = { (classroot._body.t - 1) * Math.PI / 2 }, ink = { parent._lit() || !parent._plain() ? parent._ink() : @theme.colorTextMuted } ],
+        _t: TextLabel [ x = { parent._own() ? 12 : 32 }, fontSize = { @theme.accordionFontSize },
+            fontWeight = { @theme.accordionHeaderWeight ?? (classroot.open ? "semibold" : "medium") },
+            textColor = { parent._ink() }, text = { classroot.label } ]
         ],
 
     // `open` here too, so content reads its pane's state as `parent.open`
 
     _body: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 0 ],
+        fill = { @theme.accordionBodyFill }, stroke = { @theme.accordionBodyStrokeColor == null ? null : Stroke(1, @theme.accordionBodyStrokeColor) },
         open: boolean = { classroot.open },
-        visible = { classroot.open || classroot.height > classroot._header.height + 0.5 }
+        visible = { classroot.open }, enterAnimation = slide, exitAnimation = slide,
+        t: number = 0,
+        slide: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = { @theme.motionGentleDuration }, bounce = { @theme.motionGentleBounce }, epsilon = 0.002 ]
         ]
     ]

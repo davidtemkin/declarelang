@@ -26,8 +26,8 @@ export function renderClamped(el: HTMLElement, raw: string, rule: ClampRule, wid
   // cut the RAW text where the lengths agree, so CSS keeps the case transform
   // and a copy is the text as written; else the transformed text, as shown
   const src = disp.length === raw.length ? raw : disp;
-  el.style.textTransform = src === raw && rule.transform !== "capitalize" ? (rule.transform ?? "none") : "none";
-  const shown = src === raw && rule.transform === "capitalize" ? disp : src;
+  el.style.textTransform = src === raw && rule.transform !== "capitalize" && rule.transform !== "capitalizeWords" ? (rule.transform ?? "none") : "none";
+  const shown = src === raw && (rule.transform === "capitalize" || rule.transform === "capitalizeWords") ? disp : src;
   const cut = width > 0 ? clampCut(disp, rule, width) : -1;
   el.replaceChildren();
   if (cut < 0) { el.textContent = shown; return; }
@@ -56,7 +56,7 @@ export function renderClamped(el: HTMLElement, raw: string, rule: ClampRule, wid
 function clampCut(text: string, r: ClampRule, width: number): number {
   const all = r.wrap ? wrapLines(text, r.font, width, r.letterSpacing) : text.split("\n");
   const max = r.wrap ? r.max : 1;
-  const kept = clampLines(all, max, r.font, width, r.letterSpacing);
+  const kept = clampLines(all, max, r.font, width, r.letterSpacing, !r.wrap);
   const last = kept[kept.length - 1] ?? "";
   if (!last.endsWith("…") || (kept.length === all.length && kept[kept.length - 1] === all[all.length - 1])) return -1;
   let at = 0;

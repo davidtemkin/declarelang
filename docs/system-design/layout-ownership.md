@@ -76,7 +76,6 @@ entry stating what it can place, as a function of its literal configuration:
 | | a tier aligned `"stretch"`, for a child its content sizes | + that child's cross-axis size, as a stretch |
 | | any, for a child a tier names in `share` | + that child's `width` |
 | | any, for a child a tier gives `share: 0` | + that child's `visible` |
-| `TweenLayout` | any | what its own `place()` returns, reached through `t` |
 
 Every size a layout gives a child — a flow share, a shrink, a stretch, a `w` or `h` of
 your own — is kept within the child's range (`minWidth`, `maxWidth`, `minHeight`,

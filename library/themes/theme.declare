@@ -1,0 +1,641 @@
+/*
+# Theme
+
+The base of every theme: each token the library reads, with its default, and the
+modes that change them. A theme is an instance of a class that extends `Theme`;
+its tokens are attributes, so a misspelled token is a compile error, and a token
+derived from another follows it, in every mode. The values here are
+SanFrancisco's, Declare's own look, so `SanFrancisco` adds nothing to this class.
+
+An app has a theme before it declares one: the App's `theme` is a `SanFrancisco`
+instance by default. A view reads a token with `@theme`
+(`fill = @theme.colorSurface`).
+
+**The roles, which every library control and every mode reads.** Set these, in a class
+of your own, before adding any setting; a setting of your own that means one of them
+(`danger` beside `colorError`, a `card` the color of `colorSurface`) misses the library's
+controls and is left behind by dark mode:
+
+| Group | Roles |
+|---|---|
+| Surfaces | `colorBackground`, `colorSurface`, `colorSurfaceRaised`, `colorScrim` |
+| Text | `colorText`, `colorTextMuted`, `colorTextFaint`, `colorLink`, `colorTextInverse` |
+| Lines | `colorLine`, `colorControlStroke` |
+| Controls | `colorControl`, `colorControlHovered`, `colorControlPressed`, `colorControlSelected`, `colorTrack` |
+| Status | `colorError`, `colorSuccess`, `colorWarning` |
+| Accent | `accent` and `accentDark` (the input), read as `colorAccent`; `colorAccentText` on an accent fill |
+| Type, shape, depth | `typeFamily`, `typeBodySize`…, `radiusS` `radiusM` `radiusL`, `spaceS`…, `shadowLow` `shadowMid` `shadowHigh` (three steps of elevation, for anything raised) |
+
+Add a setting of your own only for a value no role covers: a wordmark's color, a chart's
+series. The steps from a brand color to controls of your own, and every setting with
+what it governs: the guide's chapter 11, *Paint and themes*.
+
+**Recoloring** takes one input: `accent`. No mode assigns it, so it holds in light,
+dark and touch alike; each mode reads it. With a preset's own accent every color is
+the preset's designed value; with another, the colors that follow the accent on that
+platform are derived from it (`accented`), and the rest stay designed:
+
+```declare
+App [ width = 360, height = 80, theme: Cupertino [ accent = "teal", appearance = { app.systemDark ? "dark" : "light" } ],
+    fill = @theme.colorBackground,
+    row: View [ x = 20, y = 20, layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ], Button [ label = "Save", primary = true ], Checkbox [ label = "Remember" ] ] ]
+```
+
+**A design of your own** extends a preset and states what differs; a mode of its own
+is a State, declared after the preset's, so it wins where they overlap. A dark design
+is its own dark State:
+
+```declare-fragment
+class Acme extends SanFrancisco [
+    accent = firebrick, colorBackground = linen, radiusM = 4,
+    acmeDark: State [ applied = { appearance == "dark" }, accentDark = tomato, colorBackground = #1E1C1A ]
+    ]
+```
+
+**Text size** has two inputs: `textScale`, the person's text size, and `textSize`, the app's,
+which multiplies it (a reader's size switch sets it on a region's theme, through `adjusted`).
+`textScale` is 1 unless the app follows the person's system setting, which it states on its
+theme, with the largest size it has been checked at:
+`look: SanFrancisco [ textScale = { Math.min(app.accessibilitySettings.textScale, 1.35) } ]`.
+An app that does not is drawn the same on every machine, as it is light until it chooses dark. Type sizes
+follow both through `scaledFont`, and so do the lengths that hold text (rows, bars,
+calendar days, a dialog's width) through `scaledLength`; at the default sizes each
+returns its argument.
+
+**Three tiers.** A theme's tokens fall in three: the inputs (`accent`, `appearance`,
+`touch`, `textSize`…), the roles every control shares (the families: color, type, size,
+space, radius, shadow, motion and focus), and a component's own settings, which start with
+its name and default to roles (`menuHighlightFill`, `switchTrackOnFill`).
+
+**Names** follow one order. A role is its family, its element, then its property and state:
+`colorAccentHovered`, `typeBodySize`, `radiusM`, `motionSnappyDuration`. A component setting is
+its component, then the part, then the state, and ends with the property: `menuHighlightFill`,
+`buttonFacePressedTextColor`, `switchTrackOnFill`. A part several controls share stands in for
+the component (`sliderTrackFill`, a slider's and a progress bar's; `comboboxDropButtonPiece`; `disclosureMarkStyle`;
+`pressStyle`). The last word says what the setting is, from one list: `Fill` (an
+area), `TextColor` (text), `StrokeColor` (an edge), `Color` (a mark: a check, an arrow, a ring),
+`Stroke`, `StrokeWidth`, `CornerRadius`, `Width`, `Height`, `Size`, `Padding`, `Inset`, `Gap`,
+`Indent`, `Offset`, `FontSize`, `Weight`, `Shadow`, `Backdrop`, `Opacity`, `Aspect`, `Count`,
+`Delay`, `Time`, `Placement`, `Align`, `Order`, `Layout`, `Spacing`, `Style` (a choice between
+renditions: always an enumeration, never a boolean) and `Piece` (a drawing class, by name; null
+leaves the control's own drawing).
+
+**Modes** are States on the inputs: `dark` while `appearance` is dark,
+`moreContrast` while the person asks for more contrast, `lessMotion` while they ask for
+less motion (what the controls move then lands at once). Sizes are worked out from `touch` where
+they are set, `{ scaledFont(touch ? 17 : 13) }`, so a size a theme of your own sets is its size
+everywhere. The four modern presets (SanFrancisco, Cupertino,
+Redmond, MountainView) share this scheme: their own modes are `<name>Dark` and, where the
+platform looks different on touch, `<name>Touch` and `<name>TouchDark`. The historical
+presets (Cupertino1984, Cupertino2000, Redmond2001) are fixed looks, as their systems were:
+one appearance, their own colors, the same sizes on touch; an always-on State keeps the
+base's modes from moving them.
+
+**The sampler's Theme page** (apps/sampler, `ThemeTable`) shows every setting of each preset
+in every mode, read from live instances, with what the preset sets itself marked.
+
+**A part of the app** can have the theme above it adjusted:
+`theme = { @theme.adjusted({ controlSize: "small" }) }`.
+
+## _bySize()
+**Internal.** The one of three lengths that goes with `controlSize`.
+*/
+
+class Theme extends Node [
+
+    // ── inputs: what the theme answers to ──────────────────────────────────────────────
+
+    appearance: "light" | "dark" = "light",                                       // light or dark: the app chooses (AppearanceSwitch sets it)
+    compactWidth: number = 600,                                                    // narrower than this is a phone: touch sizing, and an app's phone arrangement
+    touch: boolean = { app.width < compactWidth || app.touchFirst },              // sized for a finger: the app is narrow, or the device is touch-first
+    contrast: "standard" | "more" = { app.accessibilitySettings.increaseContrast ? "more" : "standard" },   // the person's contrast setting
+    reduceMotion: boolean = { app.accessibilitySettings.reduceMotion },          // the person's reduce-motion setting
+    textScale: number = 1,                                                         // the person's text size: 1 unless the app follows the system's (see Text size above)
+    textSize: number = 1,                                                          // the app's own text size, times the person's: 1.2 for a fifth larger (a region's, through adjusted())
+    controlSize: "small" | "regular" | "large" = "regular",                        // the size of controls in this part of the app: set it with adjusted()
+
+    // ── drawing ────────────────────────────────────────────────────────────────────────
+
+    // Draws one of the library's icons in this theme's own hand, and answers true; or answers false,
+    // and the icon draws itself. `name` is an everyday icon's `glyph` ("cut", "copy", "share"), or
+    // "check", "close", "plus", "minus", "magnifier", "sun",
+    // "moon", "auto", "text" (its letter's height in `detail`), or "chevron" with the way it points
+    // in `detail` ("down", "up", "left", "right"); `size` is the square it fills.
+
+    drawIcon(d: DrawContext, name: string, detail: any, size: number, ink: Color) -> boolean { return false },
+
+    // ── color ──────────────────────────────────────────────────────────────────────────
+    // The accent is an input: set it to recolor the theme (`Cupertino [ accent = "teal" ]`). No mode
+    // assigns it, so it holds in every mode; each mode reads it (dark reads `accentDark`). With the
+    // preset's own accent every color is the preset's designed value; with another, the colors that
+    // follow the accent on that platform are derived from it (`accented`). Other colors are designed
+    // values: override them in a subclass, and in its own dark State for dark mode.
+
+    accent: Color = #2E6FE0,                                                       // the accent, in light mode
+    accentDark: Color = { accent },                                                // the accent in dark mode: the preset's designed partner, else the same color
+    presetAccent: Color = #2E6FE0,                                                 // the accent the preset's designed colors belong to
+
+    colorBackground: Color = #F4F6FA,                                              // the window behind everything
+    colorSurface: Color = #FFFFFF,                                                 // cards, fields, menus, sheets
+    colorSurfaceRaised: Color = { colorSurface },                                  // a surface above another: menus, dialogs, popovers
+    colorLine: Color = #DBE1E9,                                                    // hairlines, dividers, the edges of cards, menus and panes
+    colorControlStroke: Color = { colorLine },                                     // the edge of a control: a check box, a radio button, a switch's track, a field
+    colorText: Color = #1B2733,                                                    // body text
+    colorTextMuted: Color = #596570,                                               // secondary text and placeholders
+    colorTextFaint: Color = #AAB4BE,                                               // tertiary and disabled text
+    colorAccent: Color = { accent },                                               // primary buttons, selection, focus
+    colorAccentHovered: Color = { Color.mix(colorAccent, 0x000000, 0.08) },       // the accent under the pointer
+    colorAccentPressed: Color = { Color.mix(colorAccent, 0x000000, 0.16) },       // the accent while pressed
+    colorAccentText: Color = { readableOn(colorAccent) },                          // text on an accent fill
+    colorLink: Color = { accented(0x2062D6, Color.mix(colorAccent, 0x000000, 0.06)) },   // link text
+    colorControl: Color = #E7EBF1,                                                 // a control's resting fill
+    colorControlHovered: Color = { Color.mix(colorControl, colorText, 0.05) },    // a control under the pointer
+    colorControlPressed: Color = { Color.mix(colorControl, colorText, 0.12) },    // a control while pressed
+    colorControlSelected: Color = { Color.mix(colorSurface, colorAccent, 0.22) },  // a selected row, segment or item
+    colorTrack: Color = { colorControl },                                          // a slider's or switch's track
+    colorSuccess: Color = #1F8A4C,                                                 // success: saved, done, healthy
+    colorWarning: Color = #B4690E,                                                 // a warning: needs attention, not yet an error
+    colorError: Color = #C23528,                                                   // errors and destructive actions
+    colorScrim: Color = #10151B,                                                   // the dimming behind a dialog or sheet
+    colorSurfaceInverse: Color = { colorText },                                    // a surface dark on light (light on dark): tooltips, toasts
+    colorTextInverse: Color = { colorBackground },                                 // text on that surface
+    opacityScrim: number = 0.32,                                                   // how strongly the scrim dims
+    opacityDisabled: number = 0.45,                                                // a disabled control's opacity
+    disabledVeilPiece: string? = null,                                             // a piece (a ThemePiece class) drawn over a disabled control's label; the label only fades when null
+
+    // ── type ───────────────────────────────────────────────────────────────────────────
+
+    typeFamily: FontFamily = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",      // the interface face
+    typeLabelRise: number = 0,                                                     // how far above its middle a control's label sits: half a pixel for a bitmap face, which then lands on whole ones
+    typeSystemFamily: FontFamily = { typeFamily },                                 // the face of what the system draws (controls, menus, dialogs, window titles) and of titles and headings
+    typeCaptionFamily: FontFamily = { typeFamily },                                // captions: a bitmap face exists at one size, so the small role may need its own
+    typeTitleSize: number = { scaledFont(touch ? 22 : 20) },                                        // page titles
+    typeHeadingSize: number = { scaledFont(touch ? 17 : 15) },                                      // dialog titles and section headings
+    typeBodySize: number = { scaledFont(touch ? 17 : 13) },                                         // body text, and the text in controls, menus and grids
+    typeLabelSize: number = { scaledFont(touch ? 15 : 12) },                                        // small labels: shortcuts in menus, grid headers, tooltips
+    typeCaptionSize: number = { scaledFont(touch ? 12 : 11) },                                      // captions and footnotes
+    typeTitleWeight: FontWeight = bold,                                            // page titles
+    typeHeadingWeight: FontWeight = semibold,                                      // headings: grid headers, a window's or dialog's title
+    typeBodyWeight: FontWeight = regular,                                          // body text
+    typeLabelWeight: FontWeight = medium,                                          // labels in controls: buttons, segments, toolbars
+    typeCaptionWeight: FontWeight = regular,                                       // captions
+    typeLineHeight: number = 1.35,                                                 // a line's height as a multiple of its text size
+
+    // ── size ───────────────────────────────────────────────────────────────────────────
+
+    sizeControlPadding: number = { touch ? _bySize(5, 11, 21) : _bySize(6, 12, 18) },   // added to a text line to make a control
+    sizeControlHeight: number = { Math.round(typeBodySize * typeLineHeight) + sizeControlPadding },   // every control in a row: 24, 30, 36; on touch 28, 34, 44
+    sizeRowHeight: number = { scaledLength(touch ? 44 : 28) },                                                  // every row in a list, menu, grid or table; 44 on touch
+    sizeTouchTarget: number = { touch ? 44 : 0 },                                  // the least a pressable thing measures on touch: a finger's; none with a pointer
+
+    // ── space ──────────────────────────────────────────────────────────────────────────
+
+    spaceXS: number = 4,                                                           // an icon to its label
+    spaceS: number = 8,                                                            // inside a control; a label to its field
+    spaceM: number = 12,                                                           // between controls in a group
+    spaceL: number = 16,                                                           // between groups
+    spaceXL: number = 24,                                                          // between sections
+
+    // ── radius ─────────────────────────────────────────────────────────────────────────
+
+    radiusS: number = 4,                                                           // small parts: tooltips, grid cells
+    radiusM: number = 7,                                                           // controls
+    radiusL: number = 12,                                                          // popovers and toasts
+    radiusPill: number? = null,                                                    // a track's, bar's or switch's corners; half its height when null
+
+    // ── shadow ─────────────────────────────────────────────────────────────────────────
+
+    shadowLow: Shadow = Shadow(0, 6, 24, #00000040),                               // the first step of elevation: what rests just above the page — a card, a handle, a toast
+    shadowMid: Shadow = Shadow(0, 10, 32, #00000033),                              // the second: what is lifted over the content — a popover, a card picked up
+    shadowHigh: Shadow = Shadow(0, 10, 40, #00000038),                             // the top: what floats over everything — a menu, a dialog
+    shadowDrag: Shadow = Shadow(0, 4, 14, #00000038),                              // what is being dragged
+
+    // ── motion ─────────────────────────────────────────────────────────────────────────
+
+    motionSnappyDuration: number = 390,                                            // a control's part moving to where a choice puts it (a segment's pill, a carousel's page), in ms, as felt
+    motionSnappyBounce: number = 0.07,                                             // and how far it overshoots: 0 not at all
+    motionGentleDuration: number = 424,                                            // a section opening or closing (an accordion, a disclosure, a tree row) and its mark turning, in ms, as felt
+    motionGentleBounce: number = 0.12,                                             // and how far it overshoots: 0 not at all
+
+    // ── focus ──────────────────────────────────────────────────────────────────────────
+
+    focusRingStyle: "both" | "rest" | "travel" | "off" = "both",                   // the ring at rest on the focused control, travelling between controls, both, or off
+    focusRingWidth: number = 3,                                                    // the ring's width
+    focusRingInnerWidth: number = 0,                                               // a second, inner band, when above 0
+    focusRingGap: number = 0,                                                      // the space between the control and its ring; below 0, inside it
+    focusRingStrokeStyle: "solid" | "dotted" | "sights" = "solid",              // the ring drawn whole, as a square rectangle of alternate pixels (Windows), or as open-bracket sights
+    focusRingColor: Color = { colorAccent },                                      // the ring's color
+    focusRingInnerColor: Color = { colorSurface },                                // the inner band's color
+
+    // ── press ──────────────────────────────────────────────────────────────────────────
+
+    pressStyle: "fill" | "ripple" = "fill",                                        // how a control answers a press: its fill darkens, or a ripple spreads from the press
+
+    // ── components: accordion ────────────────────────────────────────────────────────────
+
+    accordionFontSize: number = { typeBodySize + 1 },                              // a section header's text
+    accordionHeaderFill: Color? = null,                                            // a section header's fill; none by default
+    accordionOpenFill: Color = { colorControlSelected },                           // a section header's fill while open or under the pointer
+    accordionHeaderHeight: number = { sizeControlHeight + 4 },                     // a section header's height
+    accordionHeaderPiece: string? = null,                                               // a piece that draws a section header, its mark too (a SegmentFace class, on while open)
+    accordionHeaderTextColor: Color? = null,                                       // a section header's text; the text color for its fill when null
+    accordionHeaderWeight: FontWeight? = null,                                     // a section header's weight; semibold open and medium shut when null
+    accordionBodyFill: Color? = null,                                              // an open section's ground; none by default
+    accordionBodyStrokeColor: Color? = null,                                       // an open section's edge; none by default
+
+    // ── components: appearance switch ────────────────────────────────────────────────────
+
+    appearanceSwitchSize: number = { sizeControlHeight },                          // the light and dark toggle, a square
+
+    // ── components: button ───────────────────────────────────────────────────────────────
+
+    buttonHeight: number = { sizeControlHeight },                                  // a button
+    buttonPaddingX: number = 16,                                                   // the room at either side of a button's label
+    buttonMenuStyle: "chevron" | "chevrons" | "popUp" = "chevron",          // a button with a menu: its label and a chevron (two, up and down, on one that shows the menu's choice), or a pop-up (its label at the start, the face's own mark)
+    buttonMenuPlacement: "below" | "over" | "inPlace" = "below",            // the menu of a button that shows its choice: below it; over it, the chosen item on the label; or in its place, as wide as the button too
+    buttonCornerRadius: number = { radiusM },                                     // its corners; large values make pills
+    buttonLabelWeight: FontWeight = { typeLabelWeight },                           // its label's weight
+    buttonFill: Color? = null,                                                     // a button that is not the primary one, a little darker under the pointer; colorControl when null
+    buttonStrokeColor: Color? = null,                                              // its outline; none in flat themes
+    buttonDestructiveTextColor: Color = { colorError },                           // a destructive button's label: the error color, or the text's where a platform did not mark them
+    buttonFacePiece: string? = null,                                                    // a piece that draws the button's face (a ButtonFace class); the library's when null
+    buttonFaceTextColor: Color = { colorText },                                   // a label over a theme's own face, default or not
+    buttonFacePressedTextColor: Color = { buttonFaceTextColor },                  // and while it is pressed (a classic face inverts)
+    buttonFacePrimaryTextColor: Color? = null,                                      // a primary button's label on the face; the face's label color when null
+
+    // ── components: month calendar (MonthCalendar, and DatePicker's popover) ───────────────────────────────────────────────
+
+    monthCalendarDaySize: number = { sizeControlHeight + 2 },                           // a day in a month calendar, square
+    monthCalendarDayCornerRadius: number = { monthCalendarDaySize / 2 },                   // a day's corners: round
+    monthCalendarSelectedFill: Color = { colorAccent },                                 // the chosen day
+    monthCalendarSelectedTextColor: Color = { colorAccentText },                        // the chosen day's number
+    monthCalendarWeekdayFill: Color? = null,                                            // a band behind the weekday initials
+    monthCalendarWeekdayTextColor: Color = { colorTextMuted },                          // the weekday initials
+    monthCalendarSelectedStyle: "fill" | "ring" = "fill",                               // the chosen day: filled, or ringed in the accent with its number in the accent
+    monthCalendarTodayFill: Color? = null,                                              // today filled in this, its number in the accent's text color; a ring when null
+
+    // ── components: card ─────────────────────────────────────────────────────────────────
+
+    cardStrokeColor: Color? = { colorLine },                                       // a card's edge; none when null
+
+    // ── components: checkbox and radio ───────────────────────────────────────────────────
+
+    checkboxSize: number = { sizeControlHeight - 10 },                             // a checkbox's box: 20; 24 on touch
+    checkboxCornerRadius: number = { Math.min(radiusS, checkboxSize / 4) },        // its corners
+    checkboxMarkPiece: string? = null,                                                  // a piece that draws the box and its mark (a CheckMark class); the library's when null
+    radioSize: number = { checkboxSize - 2 },                                      // a radio button's circle
+    checkboxLabelGap: number = 8,                                                    // a check box's or radio button's box to its label
+    radioMarkPiece: string? = null,                                                     // a piece that draws the circle and its dot (a RadioMark class); the library's when null
+
+    // ── components: combobox ─────────────────────────────────────────────────────────────
+
+    comboboxHeight: number = { sizeControlHeight },                                // a combobox and a date picker
+    comboboxDropButtonPiece: string? = null,                                              // a piece for the button that opens a combo box or date picker (a ComboboxDropButton class); a chevron when null
+    comboboxDropButtonWidth: number = 22,                                             // that button's width, inside the field's right end
+
+    // ── components: dialog ───────────────────────────────────────────────────────────────
+
+    dialogWidth: number = { scaledLength(420) },                                                     // its width
+    dialogTitleFontSize: number = { typeHeadingSize },                             // its title
+    dialogTitleWeight: FontWeight = { typeHeadingWeight },                         // its title's weight
+    dialogBodyFontSize: number = { typeBodySize },                                 // its message
+    dialogBodyTextColor: Color = { colorTextMuted },                               // its message
+    dialogTextAlign: "start" | "center" = "start",                               // the text's alignment
+    dialogButtonLayout: "end" | "center" | "fill" | "stack" | "divided" = "end",   // its buttons: at the end, in the middle, sharing the width, stacked, or full-width cells divided by hairlines
+    dialogDestructivePlacement: "inline" | "apart" = "inline",                    // a destructive button (Don't Save) in the row, or set apart at its start
+    dialogButtonMinWidth: number = 86,                                             // the narrowest dialog button
+    dialogButtonCornerRadius: number = { buttonCornerRadius },                     // a dialog button's corners
+    dialogButtonWidthStyle: "fit" | "equal" = "fit",                              // each button as wide as its label, or every one as wide as the widest (the classic Mac's alerts)
+    dialogPadding: number[] = [20, 20, 20, 20],                                    // the room inside its edge: top, end, bottom, start
+    dialogIconGap: number = 14,                                                    // an icon at the start to the text
+    dialogIconOffsetY: number = 0,                                                    // that icon's top below the text's
+    dialogSpacing: number = 12,                                                    // between its text, its content and its buttons
+    dialogButtonGap: number = 10,                                                  // between its buttons
+    dialogButtonOrder: "affirmativeLast" | "affirmativeFirst" = "affirmativeLast",  // where the default button goes; reading and focus order follow
+    dialogActionStyle: "button" | "text" = "button",                               // its buttons drawn as buttons, or as text
+    dialogIconPlacement: "start" | "top" | "none" = "none",                        // where its icon sits, when it has one
+    dialogIconPiece: string? = null,                                                    // a piece that draws its icon for each kind (a DialogIcon class); none when null
+    dialogIconSize: number = 32,                                                   // the icon's size
+    dialogFramePiece: string? = null,                                                   // a piece that draws its edge (a DialogFrame class); the theme's outline when null
+    dialogFooterFill: Color? = null,                                               // a band behind its buttons; none by default
+    dialogFill: Color = { colorSurfaceRaised },                                    // its surface
+    dialogStrokeColor: Color? = { colorLine },                                     // its edge; none when null
+    dialogPlacement: "upper" | "center" = "upper",                                // a third of the way down the screen, as an alert sits, or centered
+    dialogCornerRadius: number = { radiusL },                                      // its corners
+    dialogShadow: Shadow = { shadowHigh },                                         // its shadow
+
+    // ── components: disclosure mark (DisclosureMark, and every menu arrow), tree and rows ──
+
+    disclosureMarkStyle: "stroke" | "triangle" = "stroke",                             // a disclosure mark: a stroked chevron, or a solid triangle
+    disclosureMarkPiece: string? = null,                                                // a piece for the mark that opens a tree row or a disclosure (a DisclosureMark class); a turning chevron when null
+    treeRowHeight: number = { sizeRowHeight },                                     // a tree's row
+    treeIndent: number = 16,                                                       // how far each level of a tree sits inside its parent
+    treeSelectionStyle: "row" | "label" = "row",                                   // the chosen row: the whole row tinted, or its label in the accent
+    rowSelectionStyle: "fill" | "indicator" = "fill",                            // a chosen tree or table row filled, or marked with a short accent bar at its start as Windows marks one
+
+    // ── components: gauge ────────────────────────────────────────────────────────────────
+
+    gaugeTrackFill: Color = #8E99A640,                                             // a gauge's track, translucent so it reads on any ground
+    gaugeFill: Color = { colorAccent },                                            // a gauge's reading, unless the gauge is given its own tint
+    gaugeHeight: number = 8,                                                       // a gauge's bar
+    gaugeCornerRadius: number = { radiusM },                                     // its corners
+    gaugeTrackStrokeColor: Color? = null,                                          // an edge round its track; none when null
+    gaugeWarningFill: Color? = null,                                               // the reading past its warning value; unchanged when null
+    gaugeCriticalFill: Color? = null,                                              // the reading past its critical value; unchanged when null
+    gaugePiece: string? = null,                                                         // a piece that draws a gauge's track and reading (a TrackPiece class, its value 0 to 1); the fills when null
+
+    // ── components: table (Table, and DataGrid) ───────────────────────────────────────────
+
+    tableRowHeight: number = { sizeRowHeight },                                     // a row: 28; 44 on touch
+    tableHeaderHeight: number = { sizeControlHeight },                              // the header row
+    tableFontSize: number = { typeBodySize },                                       // a cell's text
+    tableHeaderFontSize: number = { typeLabelSize },                                // a header's text
+    tableCellCornerRadius: number = { step(radiusS, -1) },                          // a selected cell's corners
+    tableHeaderPiece: string? = null,                                                // a piece that draws each column's header (a SegmentFace class, on while sorted by it); the surface and hairlines when null
+    tableHeaderTextColor: Color = { colorTextMuted },                               // a header's text
+    tableHeaderWeight: FontWeight = { typeHeadingWeight },                          // a header's weight
+    tableSortMarkColor: Color = { colorTextMuted },                                 // the mark of the column sorted by
+
+    // ── components: menu bar ─────────────────────────────────────────────────────────────
+
+    menuBarHeight: number = { scaledLength(25) },                                                    // the bar
+    menuBarFill: Fill? = null,                                                     // the bar's fill; none when null
+    menuBarStrokeColor: Color? = null,                                               // a line along its bottom edge; none when null
+    menuBarFontSize: number = { typeBodySize + 1 },                                // a title in the bar
+    menuBarTitlePadding: number = 10,                                              // the room either side of a title's text
+    menuBarTextShadow: Shadow? = null,                                             // a shadow under each title; none by default
+    menuBarFramePiece: string? = null,                                                  // a DialogFrame piece that draws the bar's ground; null: menuBarFill
+    menuBarTitleCornerRadius: number = { step(radiusS, 2) },                       // an open title's corners
+    menuBarTitleInsetY: number = 4,                                                // an open title's highlight, in from the bar's top and bottom
+    menuBarTitleHighlightFill: Color = { colorControlSelected },                   // an open title's fill
+    menuBarTitleHighlightTextColor: Color? = null,                                 // an open title's text; unchanged when null
+    menuBarTitleWeight: FontWeight = medium,                                       // a title's weight
+
+    // ── components: menu ─────────────────────────────────────────────────────────────────
+
+    menuRowHeight: number = { sizeRowHeight },                                     // an item: 28; 44 on touch
+    menuFontSize: number = { typeBodySize },                                       // an item's text
+    menuKeyFontSize: number = { typeLabelSize },                                   // a shortcut's text
+    menuHeaderFontSize: number = { typeCaptionSize },                              // a section header's text
+    menuHeaderHeight: number = { menuHeaderFontSize + 14 },                       // a section title's row
+    menuFill: Fill = { colorSurfaceRaised },                                       // the menu's fill
+    menuFramePiece: string? = null,                                                     // a piece that draws the menu's ground (a DialogFrame class); its fill and edge when null
+    menuBackdrop: VisualFilter? = null,                                          // a frosted backdrop behind the menu
+    menuCornerRadius: number = { step(radiusM, 1) },                               // its corners
+    menuShadow: Shadow = { shadowHigh },                                           // its shadow
+    menuHighlightFill: Fill = { accent == presetAccent ? Gradient.linear(0x306FE6, 0x2563D6) : Gradient.linear(Color.mix(colorAccent, 0xFFFFFF, 0.03), Color.mix(colorAccent, 0x000000, 0.07)) },   // the item under the pointer or keys
+    menuHighlightTextColor: Color = { colorAccentText },                           // that item's text
+    menuHighlightCornerRadius: number = { step(radiusS, 1) },                      // that item's corners
+    menuHighlightInsetY: number = 1,                                               // that item's highlight, in from its row's top and bottom
+    menuHighlightInsetX: number = 5,                                               // that item's highlight, in from the menu's sides
+    menuSelectedFill: Fill? = null,                                                // a checked item's fill; none when null
+    menuSelectedTextColor: Color? = null,                                          // a checked item's text and check; unchanged when null
+    menuSelectedCornerRadius: number = { menuHighlightCornerRadius },              // a checked item's corners
+    menuTrailFill: Fill? = null,                                                   // the item whose submenu is open while the highlight is in the submenu; null keeps it highlighted
+    menuOpenStyle: "none" | "grow" = { touch ? "grow" : "none" },                  // how a menu comes and goes: at once; or growing out of where it opens, fading, as a phone's does
+    menuPressStyle: "dismiss" | "dismissAndDeliver" = "dismiss",                   // a press outside an open menu: closes it and goes no further; or goes on to what was pressed too
+    menuPickBlinkCount: number = 0,                                                    // a picked item's blinks before the menu closes: its highlight off, then on
+    menuPickBlinkTime: number = 70,                                                // each half of a blink, in milliseconds
+    menuPickFadeTime: number = 0,                                                  // then the menu's fade, in milliseconds, before the pick is delivered; 0: it closes at once
+    menuPickFadeStyle: "menu" | "item" = "menu",                                  // what fades after a pick: the whole menu, or the picked item alone, the rest gone at once
+    menuPressedFill: Fill = { menuHighlightFill },                                // an item held down
+    menuPaddingY: number = 5,                                                      // the space above the first item and below the last
+    menuGap: number = 4,                                                           // between a control and the menu it opens below or above it
+    menuBarMenuGap: number = 4,                                                    // between a menu bar and the menus it opens
+    menuTextInset: number = 17,                                                    // an item's text from the menu's edge
+    menuCheckInset: number = 7,                                                        // a check mark's place from the menu's edge
+    menuCheckSize: number = 12,                                                    // its size
+    menuCheckGap: number = 5,                                                      // the room between it and the item's text
+    menuCheckPlacement: "column" | "icon" = "column",                              // a check in a column of its own, or in its item's icon's place, as Material puts it
+    menuIconSize: number = 16,                                                     // an item's icon
+    menuIconGap: number = 10,                                                      // the room between it and the item's text
+    menuIconStyle: "drawn" | "none" = "drawn",                                         // the icons items name; a classic Mac's menus are words
+    menuTextInsetY: number = 0,                                                    // how far below the middle of its row an item's text sits
+    menuKeyGap: number = 26,                                                       // the least room between an item's text and its shortcut
+    menuKeyEndInset: number = 16,                                                  // the shortcut column's end from the menu's edge
+    menuKeyAlign: "end" | "start" | "columns" = "end",                                      // a shortcut right-aligned, or set as the Mac does: the key in a column of its own, its modifiers before it
+    menuArrowSize: number = 12,                                                    // the submenu arrow's icon size
+    menuArrowEndInset: number? = { menuKeyEndInset },                              // the arrow's point from the menu's edge, level with the shortcuts; null: its box 17 in
+    menuArrowColor: Color = { colorTextMuted },                                    // the arrow, on an item not highlighted
+    menuEndInset: number = 18,                                                     // the room after an item's text when it has no key
+    menuWidthStyle: "columns" | "item" = "columns",                               // as wide as its widest label plus its widest shortcut, or as its widest single item (the classic Mac's)
+    menuMinWidth: number = { touch ? 220 : 120 },                                  // the narrowest menu: on touch, as wide as a finger's
+    menuDividerHeight: number = 11,                                                // a divider's row
+    menuDividerStyle: "line" | "space" = "line",                                  // a divider: a hairline, or space alone
+    menuDividerPiece: string? = null,                                              // a piece (a ThemePiece class) that draws the divider's whole row; the style's when null
+
+    // ── components: popover, sheet, toast ────────────────────────────────────────────────
+
+    popoverFill: Color = { colorSurfaceRaised },                                   // a popover's surface
+    popoverCornerRadius: number = { radiusL },                                     // its corners
+    popoverShadow: Shadow = { shadowMid },                                         // its shadow
+    popoverStrokeColor: Color = { colorLine },                                     // its edge
+    popoverFramePiece: string? = null,                                                  // a piece that draws its ground (a DialogFrame class); its fill and edge when null
+    sheetCornerRadius: number = { step(radiusL, 4) },                              // a sheet's corners
+    sheetShadow: Shadow = Shadow(0, 8, 40, #00000040),                             // a sheet's shadow
+    sheetStrokeColor: Color? = null,                                               // its edge; none when null
+    sheetFill: Color = { colorSurfaceRaised },                                     // a sheet's surface
+    toastFill: Color = { colorSurfaceInverse },                                    // a toast's surface
+    toastFramePiece: string? = null,                                                    // a piece that draws its ground (a DialogFrame class); its fill when null
+    toastTextColor: Color = { colorTextInverse },                                  // its text
+    toastCornerRadius: number = { radiusL },                                       // its corners
+    toastFontSize: number = { typeBodySize },                                      // its text size
+    toastShadow: Shadow = { shadowLow },                                           // its shadow
+    toastPlacement: "bottom" | "bottomStart" | "bottomEnd" = "bottom",             // where it appears
+
+    // ── components: progress bar ─────────────────────────────────────────────────────────
+
+    progressBarHeight: number = 8,                                                 // a progress bar's track
+    progressBarFill: Fill? = { colorAccent },                                     // the bar showing the progress
+    progressBarPiece: string? = null,                                                   // a piece that draws the track and the bar (a TrackPiece class); the fills when null
+
+    // ── components: scroll bar ───────────────────────────────────────────────────────────
+
+    scrollBarPiece: string? = null,                                                     // a piece that draws scroll bars (a ScrollBar class); the platform's when null
+    scrollBarWidth: number = 15,                                                   // a scroll bar piece's width
+
+    // ── components: search field ─────────────────────────────────────────────────────────
+
+    searchFieldHeight: number = { sizeControlHeight },                             // a search field
+    searchFieldPadding: number = 16,                                               // the space before its text, after the icon
+    searchFieldFill: Color = { colorSurface },                                    // its fill
+    searchFieldStroke: Stroke? = { Stroke(1, colorControlStroke) },              // its outline; none when null
+    searchFieldFocusedStroke: Stroke? = { Stroke(1, colorAccent) },              // its outline while it has the focus; none when null
+    searchFieldIconPlacement: "start" | "end" | "none" = "none",                           // a magnifying glass at the start or the end, or none
+    searchFieldIconColor: Color = { colorTextMuted },                             // the glass's color
+
+    // ── components: segmented control (Segmented) and tab bar (TabBar) ──────────────────────
+
+    segmentedHeight: number = { sizeControlHeight },                               // a segmented control and a stepper
+    segmentedFontSize: number = { typeBodySize },                                  // a segment's label
+    segmentedLabelInset: number = 12,                                              // the space at either side of a label
+    segmentedCornerRadius: number = { step(radiusM, 1) },                          // the control's corners
+    segmentedTrackFill: Color = { colorTrack },                                    // the track a segmented control, a toolbar and a stepper sit in
+    segmentedSelectedFill: Color = { colorSurface },                               // the selected segment
+    segmentedPillInset: number = 2,                                                // the chosen segment's pill, in from the track's edge; 0 fills it
+    segmentedTextColor: Color = { colorTextMuted },                                // a segment's label while not chosen
+    segmentedSelectedTextColor: Color = { colorText },                            // the selected segment's text
+    segmentedDividerColor: Color? = null,                                          // lines between segments; none when null
+    segmentedStyle: "track" | "outlined" | "connected" = "track",                                // a track with a thumb, outlined buttons, or connected buttons
+    segmentedGap: number = 2,                                                      // between connected segments
+    segmentedInnerCornerRadius: number = 8,                                        // a connected segment's corners where it meets another
+    tabBarStyle: "segmented" | "underline" = "segmented",                             // a tab bar as a segmented control, or labels over an underline
+    tabBarHeight: number = { segmentedHeight },                                      // a tab bar
+    tabBarWidthStyle: "equal" | "proportional" = "equal",                              // tabs all as wide as the widest, or each as its label
+    tabBarLabelInset: number = { segmentedLabelInset },                               // the space at either side of a tab's label
+    tabBarLabelOffsetY: number = 0,                                                      // how much lower a label sits on a tab not chosen
+    tabBarUnderlineWidth: number? = null,                                             // an underline tab bar's line: this wide, centered under the label; the label's width when null
+    tabBarFacePiece: string? = null,                                                       // a piece that draws each tab (a SegmentFace class); the tab style's when null
+    segmentFacePiece: string? = null,                                                   // a piece that draws each segment of a segmented control; its style's when null
+
+    // ── components: slider (Slider; its track is a progress bar's too) ──────────────────────
+
+    sliderTrackHeight: number = 4,                                                 // the track's thickness
+    sliderTrackFill: Fill? = { colorTrack },                                            // a slider's or progress bar's track
+    sliderTrackStrokeColor: Color? = null,                                               // an outline round a slider's or progress bar's track; none when null
+    sliderTrackPiece: string? = null,                                                   // a piece that draws the track (a TrackPiece class, its value 0 to 1); the fills when null
+    sliderThumbSize: number = { sizeControlHeight - 12 },                          // the thumb: 18; larger on touch
+    sliderThumbHeight: number = { sliderThumbSize },                               // the thumb's height, for a thumb taller than it is wide
+    sliderValueFill: Color? = { colorAccent },                                     // the track from its start to the thumb; unfilled when null
+    sliderThumbFill: Color = { colorSurface },                                     // the thumb
+    sliderThumbPiece: string? = null,                                                   // a piece that draws the thumb (a SliderThumb class); the library's when null
+    sliderThumbStyle: "round" | "bar" | "dot" = "round",                         // the thumb: round, a tall bar (Material's handle), or a dot
+    sliderThumbBarWidth: number = 5,                                                 // a bar thumb's width
+    sliderThumbBarHeight: number? = null,                                            // a bar thumb's height; the thumb's and 6 when null
+    sliderThumbGap: number = 5,                                                   // the track's gap either side of a bar thumb
+
+    // ── components: splitter ─────────────────────────────────────────────────────────────
+
+    splitterWidth: number = 8,                                                 // a splitter's strip
+    splitterGripPiece: string? = null,                                                  // a piece that draws the strip (a SplitterGrip class); a line when null
+
+    // ── components: stepper ──────────────────────────────────────────────────────────────
+
+    stepperStyle: "row" | "spin" = "row",                                          // a stepper: − value + in a row, or a field with spin buttons
+    spinButtonPiece: string? = null,                                                    // a piece for each spin button (a SpinButton class); chevrons when null
+    spinButtonWidth: number = 16,                                                  // the spin buttons' width, beside the field
+    spinButtonGap: number = 2,                                                     // the space between the field and its spin buttons
+
+    // ── components: switch ───────────────────────────────────────────────────────────────
+
+    switchHeight: number = { sizeControlHeight - 6 },                              // the switch: 24; 28 on touch
+    switchWidth: number = { Math.round(switchHeight * 1.83) },                     // its width: 44
+    switchThumbFill: Color = { colorSurface },                                     // the thumb
+    switchThumbStrokeColor: Color? = null,                                         // an outline round the thumb; none when null
+    switchThumbPiece: string? = null,                                                   // a piece that draws the thumb (a SliderThumb class); the plain thumb when null
+    switchTrackFill: Fill? = null,                                                 // the track while off; the track color when null
+    switchTrackOnFill: Fill? = { colorAccent },                                   // the track while on
+    switchTrackPiece: string? = null,                                                   // a piece that draws the track (a TrackPiece class); the fills when null
+    switchThumbOffSize: number = { switchHeight - 4 },                            // the thumb while off; smaller, as Material draws it, where a theme says so
+    switchThumbOnSize: number = { switchHeight - 4 },                             // the thumb while on: the track's height less 4
+    switchThumbOffFill: Color? = null,                                             // the thumb while off; the thumb's fill when null
+    switchTrackOffStrokeColor: Color? = null,                                      // the track's edge while off; the line color when null
+    switchTrackStrokeWidth: number = 1,                                            // the track's edge, while off
+    switchThumbAspect: number = 1,                                                 // the thumb's width to its height: 1 round, more a pill
+
+    // ── components: text input (TextInput, and the box of a Combobox, DatePicker or Stepper) ──
+
+    textInputHeight: number = { sizeControlHeight },                                   // a one-line field
+    textInputPadding: number = { spaceS + 2 },                                         // the space inside it at either side
+    textInputCornerRadius: number = { radiusM },                                      // its corners
+    textInputUnderlineStrokeColor: Color = { colorTextMuted },                               // the stronger line under an underlined field (`textInputStyle = "underline"`)
+    textInputStrokeColor: Color = { colorControlStroke },                                       // a field's edge: a text field's, a combo box's, a date picker's
+    textInputStyle: "box" | "underline" | "outlined" = "box",                         // its rendition: a box, a line beneath, or an outline its label sits in
+    textInputStroke: BoxStroke? = null,                                                  // a field's own edge, one stroke per side (top, right, bottom, left), over the style's: a sunken bevel; the style's when null
+    textInputFocusedStroke: BoxStroke? = { textInputStroke },                               // that edge while focused, where the focus ring alone shows focus
+
+    // ── components: tooltip ──────────────────────────────────────────────────────────────
+
+    tooltipFill: Color = { colorSurfaceInverse },                                  // its fill
+    tooltipTextColor: Color = { colorTextInverse },                                // its text
+    tooltipFontSize: number = { typeLabelSize },                                   // its text size
+    tooltipCornerRadius: number = { radiusS },                                     // its corners
+    tooltipStrokeColor: Color? = null,                                             // its outline; none when null
+    tooltipPlacement: "below" | "above" | "pointer" = "below",                   // where it opens: below its view, above it, or at the pointer
+    tooltipDelay: number = 600,                                                    // how long the pointer rests before it opens, in milliseconds
+
+    // ── components: window ───────────────────────────────────────────────────────────────
+
+    windowControlsPlacement: "start" | "end" = "start",                            // the close control's side of the title bar
+    windowControlsPiece: string? = null,                                                // a piece that draws the window controls; the library's when null
+    windowTitleBarPiece: string? = null,                                                // a piece that draws the title bar's ground (a WindowTitleBar class); none when null
+    windowFramePiece: string? = null,                                                   // a piece that draws a framed window's ground (a WindowFrame class); its surface color when null
+    windowTitleBarHeight: number = { scaledLength(36) },                                             // the title bar
+    windowTitleBarStrokeColor: Color? = { colorLine },                             // a line along its bottom edge; none when null
+    windowTitleTextColor: Color = { colorText },                                   // the title
+    windowInactiveTitleTextColor: Color = { windowTitleTextColor },                // …in a window not in front
+    windowGripStyle: "lines" | "none" = "lines",                                   // a resizable window's corner mark: drawn lines, or none (Aqua's)
+    windowGripPiece: string? = null,                                               // a piece (a ThemePiece class) that draws that corner, 15 square; the style's when null
+    windowTitleWeight: FontWeight = { typeHeadingWeight },                         // the title's weight
+    windowTitleAlign: "start" | "center" = "start",                                // the title's alignment
+    windowCornerRadius: number = { step(dialogCornerRadius, 2) },                  // a framed window's corners
+    windowShadow: Shadow? = { dialogShadow },                                      // a framed window's shadow
+    windowInactiveShadow: Shadow? = { windowShadow },                              // …and a window not in front
+    windowControlsSpacing: number? = null,                                           // where the piece draws all three controls, close first: the distance between them; null when it draws only close
+
+    // ── adjusting it for part of the app ───────────────────────────────────────────────
+
+    // this theme with the tokens named changed, for the view that provides it to its subtree:
+    // theme = { @theme.adjusted({ controlSize: "small" }) }. The copy is the view's, made once;
+    // what the app set on this theme carries over, live; what the class derives is worked out
+    // again. What is named here is what the subtree gets, in every mode; a value worked out from
+    // the theme above (`@theme.typeBodySize * 1.5`) follows it.
+
+    adjusted(changes: ThemeChanges<this>) -> this { return this.$adjusted(this, changes) },
+
+    // ── how the theme works its values out ─────────────────────────────────────────────
+
+    // a corner a step from the scale's (radiusM + 1), square wherever the scale is
+
+    step(r: number, by: number) -> number { return r == 0 ? 0 : Math.max(0, r + by) },
+
+    // a text role's size at the text size in force (the person's, times the app's): small text
+    // grows faster, as Apple's Dynamic Type sizes do
+
+    scaledFont(size: number) -> number { return Math.round(size * Math.pow(textScale * textSize, 1.6 - size / 40)) },
+
+    // a length that keeps pace with text, as body text grows: a row's height, an inset, a dialog's
+    // width; at the default text size, the length itself
+
+    scaledLength(length: number) -> number { return Math.round(length * Math.pow(textScale * textSize, 1.275)) },
+
+    // the one of three that goes with the control size
+
+    _bySize(small: number, regular: number, large: number) -> number { return controlSize == "small" ? small : controlSize == "large" ? large : regular },
+
+    // the preset's designed value with the preset's own accent; with another accent, the derived one
+
+    accented(exact: Color, derived: Color) -> Color { return accent == presetAccent ? exact : derived },
+
+    // the text that reads on a fill: white where it clears 4.5:1, else the text color; in dark mode, where
+    // that is light too, the background's dark on a fill too light for it (white under 3:1)
+
+    readableOn(fill: Color) -> Color {
+        const white = Color.contrast(fill, 0xFFFFFF)
+        return white >= 4.5 ? 0xFFFFFF : appearance == "dark" && white < 3 ? colorBackground : colorText
+        },
+
+    // ── modes ──────────────────────────────────────────────────────────────────────────
+
+    dark: State [ applied = { appearance == "dark" },
+        colorBackground = #0F1620, colorSurface = #18212C, colorLine = #2A3642,
+        colorText = #E7EEF2, colorTextMuted = #9DB0BC, colorTextFaint = #556673,
+        colorAccent = { accentDark }, colorLink = { accented(0x4C8DFF, Color.mix(accentDark, 0xFFFFFF, 0.2)) }, colorControl = #223040,
+        colorControlHovered = { Color.mix(colorControl, colorText, 0.05) },
+        colorControlPressed = { Color.mix(colorControl, colorText, 0.12) },
+        colorControlSelected = { accented(0x1F3B54, Color.mix(colorSurface, colorAccent, 0.22)) },
+        colorError = #FF7A6E, colorSuccess = #4CC27E, colorWarning = #F0A93B, colorScrim = #000000, opacityScrim = 0.5,
+        shadowHigh = Shadow(0, 10, 40, #00000066),
+        segmentedSelectedFill = { accented(0x34465A, Color.mix(colorControl, colorText, 0.1)) }, gaugeTrackFill = { colorControl } ],
+
+    moreContrast: State [ applied = { contrast == "more" },
+        colorLine = { Color.mix(colorSurface, colorText, 0.45) },
+        colorTextMuted = { Color.mix(colorSurface, colorText, 0.8) } ],
+
+    // what the controls move lands at once for a person who asks for less motion; a control with a
+    // motion of its own reads `reduceMotion`
+
+    lessMotion: State [ applied = { reduceMotion },
+        motionSnappyDuration = 0, motionGentleDuration = 0, menuOpenStyle = "none", menuPickFadeTime = 0 ]
+    ]

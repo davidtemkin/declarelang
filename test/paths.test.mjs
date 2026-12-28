@@ -273,7 +273,7 @@ await test("a bare call's arguments are literals; a computed path is a { } value
 await test("FontFace `src` is `source`: the old name is refused, naming the new one", async () => {
   const out = await compile(`App [ f: Font [ FontFace [ src = "f.woff2" ] ] ]`, {});
   assert.ok(out.errors.length > 0);
-  assert.match(out.report, /a face's file is its 'source'/);
+  assert.match(out.report, /use 'source'/);
 });
 
 // ── the runtime ─────────────────────────────────────────────────────────────────────────────

@@ -28,7 +28,7 @@ element writes back when something outside the program changes it — the browse
 backgrounded tab, a media key, an autoplay the platform refused. Constrain it to a fact about
 the world (`playing = { visible && app.pageVisible }`) rather than assigning it from a
 handler, and the clip does the right thing without anything scheduling it. A `true`
-that arrives before the metadata is honoured when the metadata lands.
+that arrives before the metadata is honored when the metadata lands.
 
 Several clips where only one may play is app state, not a stop call: hold the playing
 clip's id (`playing = { app.playing == clipId }`), and starting another changes the id.

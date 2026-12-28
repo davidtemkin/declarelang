@@ -1,17 +1,18 @@
 {
  "walks": {
-  "same": 45
+  "same": 44,
+  "once": 1
  },
  "files": {
-  "tools/internal/dev-build.mjs": "eccd91aa7b3af8a0",
-  "tools/declarec.mjs": "2f216fbf4aa487a2",
+  "tools/internal/dev-build.mjs": "915cb97b33e2ef9f",
+  "tools/declarec.mjs": "f3784ceb76668401",
   "tools/internal/error-codes.mjs": "94bbba36608d97dc",
-  "compiler/src/capabilities.ts": "47dd91d12d1e15bf",
+  "compiler/src/capabilities.ts": "3e30f0bfa17e74f2",
   "runtime/src/stand-in.ts": "2f0c266d9b662f85",
-  "runtime/src/hydrate.ts": "9b82e25c62227de9",
+  "runtime/src/hydrate.ts": "db938d4530aaf45e",
   "browser/boot-page.js": "39a84a825d191086",
   "browser/host-client.js": "2d36acba3bb5b882",
   "browser/boot-uniform.js": "b272d1a7ef68d3c9",
-  "browser/serve-core.js": "9f665f65a9f9a531"
+  "browser/serve-core.js": "01b141f52fa2172f"
  }
 }

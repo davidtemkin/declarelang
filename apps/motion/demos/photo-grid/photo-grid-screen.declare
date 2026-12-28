@@ -1,0 +1,170 @@
+// PanZoom, case 2: a photo grid that changes its column count as it is pinched, as Photos'
+// does. Nothing is scaled by a transform: the program places every thumbnail. During a pinch the
+// grid's current layout is placed larger or smaller about the fingers; released, the zoom goes
+// to the nearest column count (five at zoom 1, three at 5/3, one at 5), and as it goes each
+// thumbnail glides from its place in the old layout to its place in the new one. A content
+// point is a thumbnail's index and a place within it, so the thumbnail under the fingers stays
+// under them.
+
+include [ "../../components/nav.declare" ]
+
+class PhotoGridScreen extends View [ width = 100%, height = 100%, clip = true, fill = white,
+    // this demo, as its other classes reach it: `demo`
+
+    demo: PhotoGridScreen = { this },
+
+    // the eighteen photos' shapes and names (media/manifest.json), shown ninety times over
+
+    media: Dataset { { "items": [ { "w": 900, "h": 1600, "title": "Abandoned Truck Interior" }, { "w": 900, "h": 1600, "title": "Above the Clouds" }, { "w": 1600, "h": 1066, "title": "Abstract Architecture Curves" }, { "w": 1600, "h": 900, "title": "Abstract Ocean Sunset Long Exposure" }, { "w": 1600, "h": 900, "title": "Acorns and Autumn Leaf" }, { "w": 1600, "h": 1600, "title": "Airplane Against Pink Clouds" }, { "w": 1200, "h": 1600, "title": "Airplane in Pink Sunset Sky" }, { "w": 1600, "h": 1200, "title": "Almond Cookies and Daffodils (2)" }, { "w": 900, "h": 1600, "title": "Almond Cookies and Daffodils" }, { "w": 900, "h": 1600, "title": "Alpine Forest in Fog" }, { "w": 1200, "h": 1600, "title": "Alpine Forest in Mist" }, { "w": 900, "h": 1600, "title": "Alpine Lake and Mountain" }, { "w": 900, "h": 1600, "title": "Alpine Lake with Sailboat" }, { "w": 900, "h": 1600, "title": "Amish Farmer Hay Baling" }, { "w": 900, "h": 1600, "title": "Antelope Canyon Curves" }, { "w": 900, "h": 1600, "title": "Antler and Red Velvet" }, { "w": 1600, "h": 1066, "title": "Arc de Triomphe Looking Up" }, { "w": 1600, "h": 900, "title": "Aurora Borealis Over Mountains" } ] } },
+    photos: Dataset [ contents = { { items: Array.from({ length: 90 }, (_, i) => ({ i, k: i % 18, file: "p" + String(i % 18 + 1).padStart(2, "0") })) } } ],
+
+    // whether whatever shows this screen draws its own back button at the top left, calling
+    // goBack() (the motion gallery does): then this screen draws none of its own
+
+    hostBack: boolean = false,
+
+    // back out of the viewer, if it is open: whether it went back
+
+    goBack(): boolean { if (!this.viewer.visible) return false; this.viewer.close(); return true },
+
+    // the photo open in the viewer
+
+    shown: number = 0,
+
+    // how many times a photo has been opened: each opening starts it fitted
+
+    opens: number = 0,
+    grid: PhotoGrid [ width = 100%, height = 100%, count = 90, datapath = { classroot.photos.value },
+        Thumb [ datapath = :items[] ]
+        ],
+
+    // the viewer: the photo open, zooming up from its thumbnail and back into it
+
+    viewer: ZoomedDetail [ GridPhotoPage [ ]
+        ]
+    ]
+
+
+// the grid: a PanZoom whose content is placed by the program. `cols` is the column count the
+// layout has now; while a released zoom settles, `toCols` is the one it is going to
+
+class PhotoGrid extends PanZoom [ minZoom = 1, maxZoom = 5, zoomRests = { [1, 5 / 3, 5] },
+    accessibilityRole = grid, accessibilityLabel = "Photos",
+    count: number = 0,
+    gap: number = 2,
+    cols: number = 5,
+    toCols: number = 5,
+    fromZoom: number = 1,
+    toZoom: number = 1,
+
+    // the zoom at which n columns fill the width
+
+    zoomFor(n: number) -> number { return 5 / n },
+
+    // a thumbnail's top-left, and the side of each, in the layout of n columns, at a zoom: the
+    // layout as it fills the width, enlarged by how far the zoom is from that layout's own
+
+    slot(i: number, n: number, zoom: number) -> PanZoomPoint {
+        const k = zoom / this.zoomFor(n), step = (this.width + this.gap) / n * k
+        return { x: (i % n) * step, y: Math.floor(i / n) * step }
+        },
+    side(n: number, zoom: number) -> number { return ((this.width + this.gap) / n - this.gap) * zoom / this.zoomFor(n) },
+
+    // how far a settling zoom has come from where it was let go to its rest, 0 to 1
+
+    settle(zoom: number) -> number {
+        if (this.toCols == this.cols) return 0
+        const span = Math.log(this.toZoom / this.fromZoom)
+        return Math.abs(span) < 0.0001 ? 1 : Math.max(0, Math.min(1, Math.log(zoom / this.fromZoom) / span))
+        },
+    tileAt(i: number, zoom: number) -> PanZoomPoint {
+        const a = this.slot(i, this.cols, zoom), f = this.settle(zoom)
+        if (f == 0) return a
+        const b = this.slot(i, this.toCols, zoom)
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }
+        },
+    tileSide(zoom: number) -> number {
+        const f = this.settle(zoom)
+        return this.side(this.cols, zoom) + (this.side(this.toCols, zoom) - this.side(this.cols, zoom)) * f
+        },
+    place(p: PanZoomPoint, zoom: number) -> PanZoomPoint {
+        const i = Math.max(0, Math.min(this.count - 1, Math.floor(p.x)))
+        const t = this.tileAt(i, zoom), s = this.tileSide(zoom)
+        return { x: t.x + (p.x - i) * s, y: t.y + p.y * s }
+        },
+    unplace(s: PanZoomPoint, zoom: number) -> PanZoomPoint {
+        // the thumbnail there in the current layout, and the place within it
+        const n = this.cols, k = zoom / this.zoomFor(n), step = (this.width + this.gap) / n * k
+        const col = Math.max(0, Math.min(n - 1, Math.floor(s.x / step))), row = Math.max(0, Math.floor(s.y / step))
+        const i = Math.min(this.count - 1, row * n + col)
+        const t = this.tileAt(i, zoom), side = this.tileSide(zoom)
+        return { x: i + Math.max(0, Math.min(0.999, (s.x - t.x) / side)), y: Math.max(0, Math.min(1, (s.y - t.y) / side)) }
+        },
+    panBounds(zoom: number) -> PanZoomBounds {
+        const last = this.tileAt(this.count - 1, zoom)
+        const h = last.y + this.tileSide(zoom)
+        return { minX: 0, maxX: 0, minY: Math.min(0, this.height - h), maxY: 0 }
+        },
+    doubleTapZoom(p: PanZoomPoint) -> number { return 0 },
+
+    // a released zoom heads for a column count: the thumbnails start toward its layout
+
+    zoomSettling(from: number, to: number) {
+        this.fromZoom = from
+        this.toZoom = to
+        this.toCols = Math.max(1, Math.round(5 / to))
+        },
+
+    // and once it is there, that layout is the grid's
+
+    settled() { this.cols = this.toCols }
+    ]
+
+
+// a thumbnail, placed by the grid's camera; off screen, it is not shown. A tap opens it
+
+class Thumb extends Control [
+    demo: PhotoGridScreen = { @demo },
+    accessibilityLabel = { (demo.media.value.items as any[])[:k as number].title },
+    press() { demo.shown = :k as number; demo.opens = demo.opens + 1; demo.viewer.openFor(this) },
+    grid: PhotoGrid = { this.parent as PhotoGrid },
+    at: PanZoomPoint = { this.grid.place({ x: :i as number, y: 0 }, this.grid.zoom) },
+    side: number = { this.grid.tileSide(this.grid.zoom) },
+    x = { this.at.x + this.grid.panX }, y = { this.at.y + this.grid.panY },
+    width = { this.side }, height = { this.side },
+    visible = { this.y + this.side > 0 && this.y < this.grid.height },
+    clip = true, fill = #E5E5EA,
+    Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :file + "-t.jpg", true) } ]
+    ]
+
+
+// the photo open: a ZoomPane holding it fitted to the screen, on black, with a back button
+
+class GridPhotoPage extends View [ width = 100%, height = 100%, fill = black,
+    demo: PhotoGridScreen = { @demo },
+    photo: object = { (demo.media.value.items as any[])[demo.shown] },
+    shape: number = { (this.photo as any).w / (this.photo as any).h },
+    fitW: number = { Math.min(this.width, this.height * this.shape) },
+    fitH: number = { this.fitW / this.shape },
+    pane: ZoomPane [ width = 100%, height = 100%, contentW = { classroot.fitW }, contentH = { classroot.fitH },
+        minZoom = 1, maxZoom = 4, accessibilityRole = image, accessibilityLabel = { (classroot.photo as any).title },
+        Image [ width = { classroot.fitW }, height = { classroot.fitH }, fit = cover,
+            source = { ResourcePath("../../media/p" + String(demo.shown + 1).padStart(2, "0") + ".jpg", true) } ]
+        ],
+
+    // each opening shows the photo fitted, whatever the last one was left at
+
+    _fresh: Node [ n: number = { demo.opens },
+        trackChanges = ["n"],
+        onChange() { classroot.pane.fit() }
+        ],
+
+    // the way back out of the viewer
+
+    close: Control [ x = 16, y = { Math.max(47, app.safeTop + 4) }, width = 44, height = 44, cornerRadius = 22,
+        fill = "#FFFFFF30", backdrop = { VisualFilter.blur(12) }, accessibilityLabel = "Back",
+        visible = { !demo.hostBack },
+        press() { demo.viewer.close() },
+        BackMark [ x = center, y = center, ink = white ]
+        ]
+    ]

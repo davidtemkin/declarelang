@@ -9,13 +9,15 @@
 // was not a tracked read. A face that landed after boot changed every width in
 // the program and invalidated nothing.
 //
-// This is that read. One `Cell` per family, created only when something
-// measures in it (`Cell`'s own pay-per-use rule), tracked by `fontString`, and
-// rung by `noteLoadedFaces` when a face for that family registers. Nothing else
+// This is that read. One `Cell` per family list (`"Inter, Helvetica, sans-serif"`), created only
+// when something measures in it (`Cell`'s own pay-per-use rule), tracked by `fontString`, and
+// rung by `noteLoadedFaces` when a face registers for any family in the list. One per list, not
+// per name: a measurement links to one cell however long the list is (a theme's system stack
+// names five or more). Nothing else
 // has to know: the constraints that were already reading the measurer re-run,
 // the widths change, the layout follows.
 //
-// Per FAMILY, deliberately, and not one signal for the whole program: a late
+// Per family list, deliberately, and not one signal for the whole program: a late
 // face should re-lay-out the text that asked for it, not the whole app.
 //
 // What the browser does here is the same invalidation by a different route — it
@@ -48,7 +50,6 @@ function names(family) {
         NAMES.clear(); // bounded: family strings are authored, few; this is a guard, not a policy
     NAMES.set(family, Object.freeze(out));
     return out;
-    return out;
 }
 /** Record that the running computation measured in `family` (a CSS family list;
  *  every name in it counts, since a face landing for ANY of them can change
@@ -56,14 +57,12 @@ function names(family) {
 export function trackFamilies(family) {
     if (collecting !== null)
         collecting.add(family);
-    for (const n of names(family)) {
-        let c = CELLS.get(n);
-        if (c === undefined) {
-            c = new Cell();
-            CELLS.set(n, c);
-        }
-        c.track();
+    let c = CELLS.get(family);
+    if (c === undefined) {
+        c = new Cell();
+        CELLS.set(family, c);
     }
+    c.track();
 }
 /** A face for `family` registered: re-measure everything that measured in it.
  *  Safe to call for a family nothing tracked — no Cell exists, so nothing
@@ -101,10 +100,13 @@ export function familiesGeneration(families) {
 }
 export function familyChanged(family) {
     noteOrigin(`font '${family}' loaded`); // a turn's cause, to the profiler and the wake trace
-    for (const n of names(family)) {
+    const landed = names(family);
+    for (const n of landed)
         GEN.set(n, (GEN.get(n) ?? 0) + 1);
-        CELLS.get(n)?.changed();
-    }
+    // (every list that names any of them)
+    for (const [list, c] of CELLS)
+        if (names(list).some((n) => landed.includes(n)))
+            c.changed();
     generation++;
     ALL.changed();
 }

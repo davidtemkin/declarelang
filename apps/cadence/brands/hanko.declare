@@ -1,0 +1,676 @@
+/*
+# ケイデンス 判子帳 — for an Osaka company sports club
+
+The idea: training kept the way an attendance card is kept — every session a
+vermilion seal pressed into a ruled box on washi paper, so diligence is
+something you can see. Mincho type, sumi black and one red; quiet, orderly,
+warm. The week is a row of seven stamp boxes; a hard session is pressed
+bolder, with a double ring.
+
+Its own feature: **皆勤 (perfect attendance)** — this month as a stamp
+calendar, and the attendance award pressed once every week of the month has
+at least three sessions, saying what remains this week; with today's
+seasonal term (二十四節気) under the date.
+
+Beyond its theme it needs a stage of its own (a stamp book's double page over
+a year-long scroll), a layout for the spread, a month calendar derived from
+the history, and the seal drawn as a helper every mark uses. It speaks
+Japanese throughout.
+*/
+
+schema HankoCell [ id: string, n: number, day: number, count: number, effort: number, sport: string,
+    today: boolean, future: boolean, blank: boolean ]
+schema HankoMonth [ cells[]: HankoCell ]
+schema HankoAttend [ need: number, lost: boolean, award: boolean, weeks: number ]
+
+class HankoBrand extends Brand [
+    wLoading = "記録を読み込んでいます…", wLoadFailed = "記録を読み込めませんでした。",
+    stageClass = "HankoStage", chromeClass = "HankoChrome",
+    brandId = "hanko",
+    brandName = "ケイデンス",
+    brandLine = "Osaka company athletes · Japanese · the stamp book",
+    brandLocale = "ja-JP",
+    appearance = "light",
+
+    shippori: Font [
+        FontFace [ weight = medium, source = "https://fonts.gstatic.com/s/shipporimincho/v17/VdGDAZweH5EbgHY6YExcZfDoj0B4L9aW45sPxeymzw.woff2" ],
+        FontFace [ weight = 800, source = "https://fonts.gstatic.com/s/shipporimincho/v17/VdGDAZweH5EbgHY6YExcZfDoj0B4e9OW45sPxeymzw.woff2" ]
+        ],
+    typeFamily = { [this.shippori, "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "serif"] },
+    faceDisplay = { [this.shippori, "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "serif"] },
+    faceFigure = { [this.shippori, "Hiragino Mincho ProN", "Yu Mincho", "serif"] },
+    typeBodyWeight = medium,
+    typeLineHeight = 1.25,
+
+    // washi, sumi and shu (vermilion)
+
+    accent = #C63A1E, accentDark = #C63A1E,
+    colorBackground = #EFE7D4, colorSurface = #F6F0E1, colorSurfaceRaised = #F8F3E7,
+    colorText = #231D17, colorTextMuted = #6C5E4A, colorTextFaint = #9A8B72,
+    colorLine = #BCA988, colorControlStroke = #8C7A5C,
+    colorControl = #F3EBDA, colorControlHovered = #EAE0C9, colorControlPressed = #DDD0B2,
+    colorControlSelected = #F0D8CC,
+    colorHot = #A8210C, colorCool = #A1907A,
+    sportInks = [#C63A1E, #C63A1E, #C63A1E, #C63A1E],
+    hankoContrast: State [ applied = { contrast == "more" }, colorTextMuted = #43392B, colorLine = #7D6B4E ],
+    colorChrome = #2A241F, colorChromeText = #F3EBDA, colorChromeAccent = #E0583A,
+    radiusS = 2, radiusM = 2, radiusL = 3,
+    buttonCornerRadius = 2, sheetCornerRadius = 3, textInputCornerRadius = 2,
+    toastCornerRadius = 2, popoverCornerRadius = 2, segmentedCornerRadius = 2,
+    shadowLow = Shadow(0, 1, 0, #BCA98880), shadowMid = Shadow(0, 2, 0, #BCA98880), shadowHigh = Shadow(0, 3, 6, #2A241F30),
+    sheetShadow = Shadow(0, -2, 10, #2A241F30),
+    toastFill = #2A241F, toastTextColor = #F3EBDA,
+
+    // ── the voice: Japanese
+
+    wThisWeek = "今週",
+    wStreak = "連続",
+    wShape = "今週の判",
+    wLast = "前回",
+    wLive = "練習中",
+    wToday = "今日",
+    wYear = "一年",
+    wAdd = "記録する",
+    wAddShort = "記録",
+    wSave = "保存",
+    wSaveEdit = "修正を保存",
+    wEditTitle = "記録を直す",
+    wEdit = "直す",
+    wDelete = "消す",
+    wDeleted = "記録を消しました",
+    wUndo = "元に戻す",
+    wCancel = "やめる",
+    wSport = "種目",
+    wDate = "日付",
+    wDuration = "時間",
+    wDistance = "距離",
+    wEffort = "強度",
+    wHeart = "平均心拍",
+    wNote = "ひとこと",
+    wNotePrompt = "ひとこと(任意)",
+    wNoDistance = "距離なし",
+    wReady = "このまま保存できます — 他は任意",
+    wSaving = "保存中…",
+    wAgainst = "これまでと比べて",
+    wPeriodEmpty = "この期間は記録なし。",
+    wFortnight = "二週間",
+    wSeason = "季節",
+    wAll = "全期間",
+    wCloser = "寄る",
+    wWider = "引く",
+    wEarlier = "前へ",
+    wLater = "後へ",
+    wOther = "他の日…",
+    wPullCloser = "広げると一回ずつ選べます。",
+    wHardest = "いちばんきつかった日",
+    wBusiest = "いちばん多かった週",
+
+    weekLine(n: number, minutes: number) -> string { return n + "回 · " + this.dur(minutes) },
+    streakLine(n: number) -> string { return n == 0 ? "連続なし" : n + "日" },
+    dur(m: number) -> string {
+        const t = Math.max(0, Math.round(m))
+        const h = Math.floor(t / 60), r = t % 60
+        return h > 0 ? h + "時間" + r + "分" : r + "分"
+        },
+    km(k: number) -> string { return (Math.round(k * 10) / 10).toFixed(1) + " km" },
+    bpm(h: number) -> string { return "心拍 " + Math.round(h) },
+    count(n: number) -> string { return n + "回" },
+    sportName(s: string) -> string { return ({ run: "走る", ride: "自転車", lift: "筋トレ", swim: "泳ぐ" } as Record<string, string>)[s] ?? s },
+    sportNoun(s: string) -> string { return ({ run: "ランニング", ride: "自転車", lift: "筋トレ", swim: "水泳" } as Record<string, string>)[s] ?? s },
+    sealOf(s: string) -> string { return ({ run: "走", ride: "輪", lift: "力", swim: "泳" } as Record<string, string>)[s] ?? "練" },
+    effortWord(e: number) -> string { return e <= 2 ? "楽" : e <= 4 ? "やや楽" : e <= 6 ? "ふつう" : e <= 8 ? "きつい" : "限界" },
+    effortLine(e: number) -> string { return "強度 " + e + " · " + this.effortWord(e) },
+    pace(s: Session) -> string {
+        const k = s.distanceKm ?? 0
+        if (k <= 0) return ""
+        if (s.sport == "ride") return "時速 " + (k / s.minutes * 60).toFixed(1) + " km"
+        const p = s.sport == "swim" ? s.minutes / (k * 10) : s.minutes / k
+        return Math.floor(p) + "分" + String(Math.round((p % 1) * 60)).padStart(2, "0") + "秒" + (s.sport == "swim" ? "/100m" : "/km")
+        },
+
+    wd(n: number) -> string { return ["日", "月", "火", "水", "木", "金", "土"][dateOf(n).getUTCDay()] },
+    dayLetter(n: number) -> string { return this.wd(n) },
+    dayShort(n: number) -> string { return this.wd(n) },
+    dateShort(n: number) -> string { const t = dateOf(n); return (t.getUTCMonth() + 1) + "月" + t.getUTCDate() + "日(" + this.wd(n) + ")" },
+    dateLong(n: number) -> string { const t = dateOf(n); return t.getUTCFullYear() + "年" + (t.getUTCMonth() + 1) + "月" + t.getUTCDate() + "日 " + this.wd(n) + "曜日" },
+    monthShort(n: number) -> string { return (dateOf(n).getUTCMonth() + 1) + "月" },
+    monthYear(n: number) -> string { const t = dateOf(n); return t.getUTCFullYear() + "年" + (t.getUTCMonth() + 1) + "月" },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return "今日"
+        if (n == today - 1) return "昨日"
+        return this.dateShort(n)
+        },
+    relShort(n: number, today: number) -> string {
+        if (n >= today - 1) return this.relDay(n, today)
+        return dateOf(n).getUTCDate() + "日(" + this.wd(n) + ")"
+        },
+    periodLabel(from: number, to: number) -> string {
+        const a = dateOf(from), b = dateOf(to - 1)
+        const end = (a.getUTCFullYear() == b.getUTCFullYear() ? "" : b.getUTCFullYear() + "年") + (b.getUTCMonth() + 1) + "月" + b.getUTCDate() + "日"
+        return a.getUTCFullYear() + "年" + (a.getUTCMonth() + 1) + "月" + a.getUTCDate() + "日 〜 " + end
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return p.count + "回 · " + this.dur(p.minutes) + " · 平均強度 " + p.effort.toFixed(1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100)
+        const what = this.sportNoun(sport)
+        if (kind == "longer") return "これまでの" + what + "の " + pct + "% より長い"
+        if (kind == "harder") return "全記録の " + pct + "% よりきつい"
+        if (kind == "faster") return "これまでの" + what + "の " + pct + "% より速い"
+        return "心拍はこれまでの" + what + "の " + pct + "% より高い"
+        },
+    liveLine(secs: number) -> string { return Math.floor(secs / 60) + "分" + String(Math.floor(secs % 60)).padStart(2, "0") + "秒" },
+    moreLine(n: number) -> string { return "ほか " + n + " 回 — 広げると見えます" },
+
+    // the seasonal term a day falls in (二十四節気, by their usual dates)
+
+    sekki(n: number) -> string {
+        const t = dateOf(n), md = (t.getUTCMonth() + 1) * 100 + t.getUTCDate()
+        const terms: [number, string][] = [[105, "小寒"], [120, "大寒"], [204, "立春"], [219, "雨水"], [305, "啓蟄"], [320, "春分"],
+            [404, "清明"], [420, "穀雨"], [505, "立夏"], [521, "小満"], [605, "芒種"], [621, "夏至"], [707, "小暑"], [722, "大暑"],
+            [807, "立秋"], [823, "処暑"], [907, "白露"], [923, "秋分"], [1008, "寒露"], [1023, "霜降"], [1107, "立冬"],
+            [1122, "小雪"], [1207, "大雪"], [1221, "冬至"]]
+        let name = "冬至"
+        for (const tm of terms) { if (md >= tm[0]) name = tm[1] }
+        return name
+        },
+
+    // ── drawing: everything is a seal pressed into a ruled box
+
+    // a seal: round or square, a character inside, a second ring when hard
+
+    drawSeal(d: DrawContext, cx: number, cy: number, r: number, ch: string, ink: Color, square: boolean, double: boolean) {
+        if (r <= 0) return
+        d.strokeStyle = ink
+        d.lineWidth = Math.max(1, r * 0.13)
+        d.beginPath()
+        if (square) d.rect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8)
+        else d.arc(cx, cy, r, 0, 6.3)
+        d.stroke()
+        if (double) {
+            d.lineWidth = Math.max(0.8, r * 0.07)
+            d.beginPath()
+            if (square) d.rect(cx - r * 0.7, cy - r * 0.7, r * 1.4, r * 1.4)
+            else d.arc(cx, cy, r * 0.78, 0, 6.3)
+            d.stroke()
+            }
+        if (r >= 6) {
+            const fs = r * (double ? 0.95 : 1.15)
+            const tw = /^[0-9]+$/.test(ch) ? fs * 0.56 * ch.length : fs * ch.length
+            d.fillText(ch, cx - tw / 2, cy + fs * 0.36,
+                ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
+            }
+        },
+    inkFor(e: number) -> Color { return Color.withAlpha(e >= 8 ? colorHot : accent, 0.55 + 0.45 * clamp(e / 10, 0, 1)) },
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        this.drawSeal(d, 8, 8, 7, this.sealOf(sport), ink, sport == "ride" || sport == "lift", false)
+        },
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        d.strokeStyle = c.today ? accent : colorLine
+        d.lineWidth = c.today ? 2 : 1
+        d.strokeRect(1, 1, d.w - 2, d.h - 2)
+        if (c.future || c.count == 0) return
+        const r = (Math.min(d.w, d.h) / 2 - 4) * (0.55 + 0.45 * Math.min(1, lv))
+        this.drawSeal(d, d.w / 2, d.h / 2, r, this.sealOf(c.sport), this.inkFor(c.effort), false, c.effort >= 7)
+        },
+
+    // the year as a long scroll: ruled months, a column of sumi for each
+    // day's time, and along the top a dot of shu for each session
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const top = 50, base = d.h - 26
+        d.fillStyle = colorLine
+        d.fillRect(0, top, d.w, 1); d.fillRect(0, base, d.w, 1)
+        const every = pxDay * 30 >= 40 ? 1 : pxDay * 30 >= 20 ? 2 : 3
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorLine
+            d.fillRect(x, 0, 1, d.h)
+            if (dateOf(n).getUTCMonth() % every == 0) d.fillText(this.monthShort(n), x + 5, d.h - 8, ({ fontSize: 13, fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: colorTextMuted }))
+            })
+        for (let i = 0; i < y.minutes.length; i++) {
+            const x = (y.first + i - y.start) * pxDay
+            if (x < -pxDay || x > d.w) continue
+            const m = y.minutes[i]
+            if (m <= 0) continue
+            const h = Math.min(1, m / y.scale) * (base - top - 8)
+            d.fillStyle = y.effort[i] >= 8 ? colorHot : Color.withAlpha(colorText, 0.35 + 0.06 * y.effort[i])
+            d.fillRect(x + pxDay * 0.25, base - h, Math.max(1, pxDay * 0.5), h)
+            if (pxDay < 18) {
+                d.fillStyle = this.inkFor(y.effort[i])
+                d.beginPath(); d.arc(x + pxDay / 2, top / 2, Math.max(1.2, Math.min(pxDay * 0.45, 6)), 0, 6.3); d.fill()
+                }
+            }
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 2) { d.fillStyle = accent; d.fillRect(tx - 1, 0, 2, d.h) }
+        },
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const r = Math.min(d.w, 40) / 2 - 3
+        if (on) { d.fillStyle = Color.withAlpha(accent, 0.15); d.fillRect(0, 0, d.w, d.h) }
+        this.drawSeal(d, d.w / 2, Math.min(d.h, 42) / 2, Math.min(r, 12), this.sealOf(s.sport), this.inkFor(s.effort), s.sport == "ride" || s.sport == "lift", s.effort >= 7)
+        },
+
+    // washi: short fibres scattered through the paper; a card adds the ruled
+    // double border of a stamp card; the spread adds a binding down the middle
+
+    drawPanel(d: DrawContext, kind: string) {
+        const rnd = (i: number) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x) }
+        if (kind == "card" || kind == "page") { d.fillStyle = colorSurface; d.fillRect(0, 0, d.w, d.h) }
+        const n = Math.min(700, Math.floor(d.w * d.h / 700))
+        d.strokeStyle = Color.withAlpha(colorTextFaint, 0.28)
+        d.lineWidth = 0.6
+        d.beginPath()
+        for (let i = 0; i < n; i++) {
+            const x = rnd(i) * d.w, y = rnd(i + 999) * d.h, l = 3 + rnd(i + 77) * 9, a = rnd(i + 5) * 6.3
+            d.moveTo(x, y); d.quadraticCurveTo(x + Math.cos(a) * l * 0.6 + 2, y + Math.sin(a) * l * 0.6, x + Math.cos(a) * l, y + Math.sin(a) * l)
+            }
+        d.stroke()
+        if (kind == "card") {
+            d.strokeStyle = colorText; d.lineWidth = 1.5; d.strokeRect(0.75, 0.75, d.w - 1.5, d.h - 1.5)
+            d.lineWidth = 0.6; d.strokeRect(4, 4, d.w - 8, d.h - 8)
+            }
+        if (kind == "page") {
+            d.strokeStyle = colorLine; d.lineWidth = 1; d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+            }
+        },
+
+    // effort: ten boxes in a row, a seal pressed in each up to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            const cx = i * w + w / 2, cy = d.h / 2
+            if (d.h >= 26) { d.strokeStyle = colorLine; d.lineWidth = 1; d.strokeRect(i * w + 1, 1, w - 2, d.h - 2) }
+            if (i < e) {
+                const ink = this.inkFor(e)
+                if (d.h >= 26) this.drawSeal(d, cx, cy, Math.min(w, d.h) / 2 - 4, "" + (i + 1), ink, false, e >= 8)
+                else { d.fillStyle = ink; d.beginPath(); d.arc(cx, cy, Math.max(0, Math.min(w, d.h) / 2 - 0.3), 0, 6.3); d.fill() }
+            } else if (d.h < 26) {
+                d.strokeStyle = colorLine; d.lineWidth = 1; d.beginPath(); d.arc(cx, cy, Math.max(0, Math.min(w, d.h) / 2 - 1.5), 0, 6.3); d.stroke()
+            }
+            }
+        },
+
+    // a ruled scale of ten ticks, and the seal where the figure sits
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorLine
+        d.fillRect(0, y, d.w, 1)
+        for (let i = 0; i <= 10; i++) d.fillRect(Math.min(d.w - 1, i * d.w / 10), y - 3, 1, 7)
+        d.fillStyle = accent
+        d.beginPath(); d.arc(clamp(f * d.w, 6, d.w - 6), y, 6, 0, 6.3); d.fill()
+        },
+
+    // practising now: the seal 練, pressed again and again
+
+    drawLive(d: DrawContext, t: number) {
+        const r = d.w / 2 - 1
+        this.drawSeal(d, d.w / 2, d.h / 2, r * (0.8 + 0.2 * (1 - t)), "練", Color.withAlpha(accent, 1 - 0.6 * t), false, false)
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A heading set the old way, one character under another.
+
+class HankoVertical extends Text [ label: string = "",
+    width = 22, fontSize = 18, fontWeight = 800, lineHeight = 1.1,
+    textColor = @theme.colorText, text = { classroot.label.split("").join("\n") }
+    ]
+
+
+// The spread: two pages side by side on a desk, one above the other on a phone.
+
+class HankoSpread extends Layout [
+    wide: boolean = false,
+    gap: number = 0,
+    place() {
+        const w = this.contentExtent("width")
+        const kids = this.laid()
+        if (this.wide) {
+            const cw = (w - this.gap) / 2
+            return kids.map((c, i) => ({ x: i * (cw + this.gap), y: 0, w: cw }))
+            }
+        let y = 0
+        return kids.map((c) => { const b = ({ x: 0, y: y, w: w }); y = y + (c.visible ? c.height + this.gap : 0); return b })
+        }
+    ]
+
+
+// A key pressed like a small square seal.
+
+class HankoKey extends Control [ height = { Math.max(@theme.sizeTouchTarget, 36) }, padding = [0, 12, 0, 12],
+    label: string = "",
+    accessibilityLabel = { classroot.label },
+    stroke = { Stroke(1.5, @theme.colorAccent) },
+    fill = { pressed ? @theme.colorControlSelected : null },
+    TextLabel [ x = center, fontWeight = 800, textColor = @theme.colorAccent, text = { classroot.label } ]
+    ]
+
+
+// A section label in the card's left margin.
+
+class HankoLabel extends Text [ fontSize = 13, letterSpacing = 2, textColor = @theme.colorTextMuted ]
+
+// A day of the week's stamp row.
+
+class HankoDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 2, align = center ],
+    Text [ fontSize = 15, fontWeight = 800, textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorText },
+        text = { @theme.dayShort(classroot.cell.n) } ],
+    DayMark [ width = 100%, height = { app.wide ? 58 : 50 } ],
+    Text [ fontSize = 12, textColor = @theme.colorTextMuted,
+        text = { classroot.cell.count == 0 ? (classroot.cell.future ? " " : "—") : Math.round(classroot.cell.minutes) + "分" } ]
+    ]
+
+
+// A day of the attendance calendar.
+
+class HankoMonthDay [ flexes = true, height = { app.wide ? 46 : 42 },
+    c: HankoCell = { :@ },
+    accessibilityRole = image,
+    accessibilityLabel = { classroot.c.blank ? "" : classroot.c.day + "日" + (classroot.c.count > 0 ? " 済" : "") },
+    accessibilityHidden = { classroot.c.blank },
+    draw(d: DrawContext) {
+        if (c.blank) return
+        d.strokeStyle = c.today ? @theme.colorAccent : @theme.colorLine
+        d.lineWidth = c.today ? 2 : 0.8
+        d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        d.fillText("" + c.day, 4, 13, ({ fontSize: 11, fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorTextMuted }))
+        if (c.count > 0) {
+            d.strokeStyle = Color.withAlpha(c.effort >= 8 ? @theme.colorHot : @theme.colorAccent, 0.8)
+            d.lineWidth = 1.6
+            d.beginPath(); d.arc(d.w / 2 + 3, d.h / 2 + 3, Math.max(0, Math.min(d.w, d.h) / 2 - 7), 0, 6.3); d.stroke()
+            const fs = Math.min(d.w, d.h) / 2 - 2
+            d.fillText("済", d.w / 2 + 3 - fs / 2, d.h / 2 + 3 + fs * 0.36,
+                ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorAccent }))
+            }
+        }
+    ]
+
+
+// The award: a large square seal, 皆勤, pressed once it is earned.
+
+class HankoAward [ width = 76, height = 76,
+    on: boolean = false,
+    accessibilityRole = image, accessibilityLabel = { classroot.on ? "皆勤賞" : "皆勤賞 まだ" },
+    draw(d: DrawContext) {
+        const ink = on ? @theme.colorAccent : Color.withAlpha(@theme.colorTextFaint, 0.6)
+        d.strokeStyle = ink
+        d.lineWidth = on ? 4 : 1.5
+        d.strokeRect(4, 4, d.w - 8, d.h - 8)
+        d.lineWidth = 1.2
+        d.strokeRect(9, 9, d.w - 18, d.h - 18)
+        const fs = (d.w - 24) / 2
+        d.fillText("皆", d.w / 2 - fs / 2, d.h / 2 - 2, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
+        d.fillText("勤", d.w / 2 - fs / 2, d.h / 2 + fs - 4, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
+        }
+    ]
+
+
+// The house seal beside the name.
+
+class HankoMon [ width = 34, height = 34, accessibilityHidden = true,
+    draw(d: DrawContext) {
+        d.fillStyle = @theme.colorAccent
+        d.fillRect(1, 1, d.w - 2, d.h - 2)
+        const fs = d.w * 0.62
+        d.fillText("練", d.w / 2 - fs / 2, d.h / 2 + fs * 0.36, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorSurface }))
+        }
+    ]
+
+
+class HankoStage extends BrandStage [ width = 100%,
+
+    tabWith(key: View) -> View[] {
+        return app.wide ? [this.head.log, key, ...this.tabDefault().filter((v) => v != this.head)] : [key, this]
+        },
+    padding = { app.wide ? [0, 40, 48, 40] : [0, 0, 112 + app.safeBottom, 0] },
+
+    // ── the month, as stamp boxes; and whether the award is earned
+
+    month: Dataset [ schema = HankoMonth, contents = { classroot.monthOf(app.sessions.todayN, app.sessions.all().length) } ],
+    monthOf(today: number, k: number) -> HankoMonth {
+        const t = dateOf(today)
+        const first = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / 86400000)
+        const last = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 1) / 86400000)
+        const out: HankoCell[] = []
+        for (let i = 0; i < weekdayOf(first); i++)
+            out.push(({ id: "b" + i, n: 0, day: 0, count: 0, effort: 0, sport: "", today: false, future: false, blank: true }))
+        for (let n = first; n < last; n++) {
+            const ss = app.sessions.between(n, n + 1)
+            out.push(({ id: isoOf(n), n: n, day: n - first + 1, count: ss.length, effort: ss.reduce((e, s) => Math.max(e, s.effort), 0),
+                sport: ss.length > 0 ? ss[0].sport : "", today: n == today, future: n > today, blank: false }))
+            }
+        return ({ cells: out })
+        },
+    attend: HankoAttend = { classroot.attendance(app.sessions.todayN, app.sessions.all().length) },
+    attendance(today: number, k: number) -> HankoAttend {
+        const t = dateOf(today)
+        const first = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / 86400000)
+        let mon = first + ((7 - weekdayOf(first)) % 7)
+        let lost = false, need = 0, weeks = 0
+        while (mon <= today) {
+            const c = app.sessions.between(mon, Math.min(mon + 7, today + 1)).length
+            weeks = weeks + 1
+            if (mon + 6 < today) { if (c < 3) lost = true }
+            else need = Math.max(0, 3 - c)
+            mon = mon + 7
+            }
+        return ({ need: need, lost: lost, award: !lost && need == 0 && weeks > 0, weeks: weeks })
+        },
+    attendLine: string = { classroot.attend.award ? "今月はここまで、毎週三回以上。皆勤です。"
+        : classroot.attend.lost ? "今月の皆勤は逃しました。来月また一から。"
+        : "今週あと " + classroot.attend.need + " 回で、今月の皆勤を守れます。" },
+
+    layout: SimpleLayout [ axis = y, spacing = 0 ],
+
+    draw(d: DrawContext) { @theme.drawPanel(d, "washi") },
+
+    // ── the head: the house seal and name, the date and its season
+
+    head: View [ width = 100%, padding = { [16 + app.safeTop, app.wide ? 0 : 16, 14, app.wide ? 0 : 16] },
+        stroke = { [null, null, Stroke(2, @theme.colorText), null] },
+        layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+        HankoMon [ ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y, spacing = 0 ],
+            Text [ fontSize = 26, fontWeight = 800, letterSpacing = 3, text = "ケイデンス" ],
+            Text [ width = 100%, fontSize = 13, textColor = @theme.colorTextMuted, letterSpacing = 1,
+                text = { "大阪本社運動部 · " + @theme.dateShort(app.sessions.todayN) + " · " + app.hanko.sekki(app.sessions.todayN) } ]
+            ],
+        log: HankoKey [ visible = { app.wide }, label = { "＋ " + @theme.wAdd },
+            press() { app.startAdd() }
+            ],
+        BrandSlot [ ]
+        ],
+
+    // ── the stamp book: this week on the left page, the month on the right
+
+    book: View [ width = 100%, visible = { app.wide || app.screen == "today" },
+        padding = { app.wide ? [24, 0, 0, 0] : [16, 12, 0, 12] },
+        layout: HankoSpread [ wide = { app.wide }, gap = { app.wide ? 0 : 14 } ],
+
+        left: View [ padding = 18,
+            draw(d: DrawContext) { @theme.drawPanel(d, "card") },
+            layout: SimpleLayout [ axis = y, spacing = 14 ],
+
+            week: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 12 ],
+                HankoVertical [ label = { @theme.wThisWeek } ],
+                View [ flexes = true,
+                    layout: SimpleLayout [ axis = y, spacing = 2 ],
+                    Text [ width = 100%, fontSize = { app.wide ? 38 : 32 }, fontWeight = 800, lineHeight = 1.1, text = { app.weekLine } ],
+                    HankoLabel [ text = "月曜から今日まで" ]
+                    ]
+                ],
+            streak: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 12 ],
+                HankoVertical [ label = { @theme.wStreak } ],
+                View [ flexes = true,
+                    layout: SimpleLayout [ axis = y, spacing = 2 ],
+                    Text [ fontSize = { app.wide ? 38 : 32 }, fontWeight = 800, lineHeight = 1.1,
+                        textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorText }, text = { app.streakLine } ],
+                    HankoLabel [ text = { "これまでの最長 " + app.sessions.longestStreak + "日" } ]
+                    ]
+                ],
+
+            HankoLabel [ text = { @theme.wShape } ],
+            days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                layout: SimpleLayout [ axis = x, spacing = 3 ],
+                HankoDay [ datapath = :days[] ]
+                ],
+
+            live: View [ width = 100%, visible = { app.liveRec != null }, padding = 12,
+                accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                fill = @theme.colorControlSelected, stroke = { Stroke(1.5, @theme.colorAccent) },
+                layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+                LivePulse [ width = 40, height = 40 ],
+                View [ flexes = true,
+                    layout: SimpleLayout [ axis = y ],
+                    Text [ fontWeight = 800, textColor = @theme.colorAccent, text = { @theme.wLive + " · " + @theme.sportName(app.liveRec?.sport ?? "run") } ],
+                    Text [ width = 100%, textColor = @theme.colorTextMuted,
+                        text = { @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                    ],
+                Text [ fontSize = 22, fontWeight = 800, text = { @theme.liveLine(app.liveSecs) } ]
+                ],
+
+            HankoLabel [ text = { @theme.wLast } ],
+            last: View [ width = 100%, visible = { app.lastRec != null },
+                stroke = { [Stroke(1, @theme.colorLine), null, Stroke(1, @theme.colorLine), null] },
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                ]
+            ],
+
+        right: View [ padding = 18,
+            draw(d: DrawContext) { @theme.drawPanel(d, "card") },
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+            top: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 12 ],
+                View [ flexes = true,
+                    layout: SimpleLayout [ axis = y, spacing = 4 ],
+                    Text [ fontSize = 24, fontWeight = 800, letterSpacing = 2,
+                        text = { "皆勤帳 · " + @theme.monthShort(app.sessions.todayN) } ],
+                    Text [ width = 100%, textColor = @theme.colorTextMuted, text = "週に三回以上で、その月は皆勤。" ],
+                    Text [ width = 100%, fontWeight = 800,
+                        textColor = { classroot.attend.lost ? @theme.colorTextMuted : @theme.colorAccent }, text = { classroot.attendLine } ]
+                    ],
+                HankoAward [ on = { classroot.attend.award } ]
+                ],
+            heads: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 2 ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "月" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "火" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "水" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "木" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "金" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "土" ],
+                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "日" ]
+                ],
+            cal: View [ width = 100%, datapath = { classroot.month.value },
+                layout: WrappingLayout [ columns = 7, spacing = 2, rowSpacing = 2 ],
+                HankoMonthDay [ datapath = :cells[] ]
+                ]
+            ]
+        ],
+
+    // ── the year, as a scroll beneath the book
+
+    scroll: View [ width = 100%, visible = { app.wide || app.screen == "year" },
+        padding = { app.wide ? [28, 0, 0, 0] : [16, 12, 0, 12] },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        head: View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 12 ],
+            HankoVertical [ label = { @theme.wYear }, fontSize = 22, width = 26 ],
+            View [ flexes = true,
+                layout: SimpleLayout [ axis = y, spacing = 4 ],
+                Text [ width = 100%, fontSize = { app.wide ? 26 : 21 }, fontWeight = 800, text = { app.periodTitle } ],
+                Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ]
+                ]
+            ],
+        surface: YearSurface [ height = { app.wide ? 260 : 230 }, fill = @theme.colorSurface,
+            stroke = { Stroke(1.5, @theme.colorText) } ],
+        keys: View [ width = 100%,
+            layout: WrappingLayout [ spacing = 6, rowSpacing = 6 ],
+            HankoKey [ label = { "◀ " + @theme.wEarlier },
+                press() { app.glideBy(-0.5) }
+                ],
+            HankoKey [ label = { @theme.wLater + " ▶" },
+                press() { app.glideBy(0.5) }
+                ],
+            HankoKey [ label = { @theme.wCloser },
+                press() { app.glideZoom(0.5) }
+                ],
+            HankoKey [ label = { @theme.wWider },
+                press() { app.glideZoom(2) }
+                ],
+            HankoKey [ label = { @theme.wFortnight },
+                press() { app.showSpan(14) }
+                ],
+            HankoKey [ label = { @theme.wSeason },
+                press() { app.showSpan(91) }
+                ],
+            HankoKey [ label = { @theme.wAll },
+                press() { app.showAll() }
+                ]
+            ],
+        hardest: View [ width = 100%, visible = { app.hardestRec != null },
+            layout: SimpleLayout [ axis = y, spacing = 2 ],
+            HankoLabel [ text = { @theme.wHardest } ],
+            SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+            ],
+        HankoLabel [ text = "この期間の記録" ],
+        rows: View [ width = 100%, datapath = { app.periodRows.value }, padding = [4, 8, 4, 8],
+            draw(d: DrawContext) { @theme.drawPanel(d, "page") },
+            layout: SimpleLayout [ axis = y ],
+            SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+            ],
+        Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted, text = { @theme.moreLine(app.periodMore) } ]
+        ]
+    ]
+
+
+// On a phone, pinned to the foot: the two pages, and the seal to press.
+
+class HankoChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 92 + app.safeBottom }, padding = { [12, 16, 12 + app.safeBottom, 16] },
+    fill = @theme.colorChrome,
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    HankoTab [ which = "today", label = { @theme.wToday } ],
+    HankoTab [ which = "year", label = { @theme.wYear } ],
+    Spacer [ ],
+    seal: Control [ width = 68, height = 68, accessibilityLabel = { @theme.wAdd },
+        scale = { pressed ? 0.93 : 1 }, pivotX = 34, pivotY = 34,
+        press() { app.startAdd() },
+        draw(d: DrawContext) {
+            d.fillStyle = @theme.colorChromeAccent
+            d.beginPath(); d.arc(34, 34, 33, 0, 6.3); d.fill()
+            d.strokeStyle = @theme.colorChromeText; d.lineWidth = 1.5
+            d.beginPath(); d.arc(34, 34, 28, 0, 6.3); d.stroke()
+            d.fillText("記録", 34 - 22, 34 + 8, ({ fontSize: 22, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorChromeText }))
+            }
+        ]
+    ]
+
+
+class HankoTab extends Control [ width = 72, height = 56,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    stroke = { classroot.on ? Stroke(2, @theme.colorChromeAccent) : Stroke(1, @theme.colorChromeText) },
+    fill = { classroot.on ? @theme.colorChromeText : null },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 18, fontWeight = 800,
+        textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText }, text = { classroot.label } ]
+    ]

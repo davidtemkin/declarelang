@@ -3,6 +3,9 @@ export declare function provideWindowedTest(f: (h: Handle) => boolean): void;
 /** A correction from outside the anchor (a windowed list keeping its reader's place): the offset,
  *  written straight to the surface. */
 export declare function correctScroll(s: Handle, y: number): void;
+/** How many times the program has asked `s` for a place: a correction booked before one, to keep the
+ *  place it had, is not made after it. */
+export declare const requestsOf: (s: Handle) => number;
 /** How a correction reaches the surface (classes/view.ts: a pane not shown yet holds it). */
 export declare function provideScrollPut(f: (h: Handle, y: number) => void): void;
 /** Install the anchor on a scroller (idempotent). */

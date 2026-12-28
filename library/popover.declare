@@ -8,7 +8,7 @@ pressed. On a phone-width screen it presents as a sheet rising from the bottom i
 
 ```declare
 App [ width = 420, height = 240,
-    b: Button [ x = 20, y = 20, label = "Font…", onClick() { app.pick.showFor(this) } ],
+    b: Button [ x = 20, y = 20, label = "Font…", onClick() { app.pick.openFor(this) } ],
     pick: Popover [
         Text [ text = "Size" ],
         Slider [ width = 180 ]
@@ -24,17 +24,37 @@ opener, Shift-Tab past its first gives the focus back to the opener. What must b
 before anything else is a `Sheet` or a `Dialog`.
 
 ## anchorTo
-What it opens next to when shown without one — `showFor(v)` names it per opening instead.
+What it opens next to when opened without one — `openFor(v)` names it per opening instead.
 
 ## placement
 Which side it prefers: `"below"` (the default) or `"above"`; it takes the other side when
-the preferred one has no room.
+the preferred one has no room. `"over"` places it over its anchor instead, as iOS shows a
+confirmation from a button: it grows from the button, its bottom aligned with the button's
+bottom and its outer edge with the button's outer edge. With `"over"` it stays a bubble on a
+narrow screen, where the other placements become a sheet.
+
+## _over
+**Internal.** Whether it opens over its anchor (`placement = "over"`).
+
+## _overRight
+**Internal.** With `"over"`, whether it aligns with the anchor's right edge (the anchor is in
+the right half of the screen) or its left edge.
+
+## _bubbleX
+**Internal.** The bubble's left edge before it is kept on screen: centered on its anchor, or
+with `"over"`, aligned with the anchor's outer edge.
+
+## _besideY
+**Internal.** Its top edge when placed below or above the anchor.
+
+## _bubbleY
+**Internal.** Its top edge: with `"over"`, bottom-aligned with the anchor; otherwise beside it.
 
 ## gap
 The space between the anchor and the bubble.
 
 ## _asSheet
-**Internal.** Whether it presents as a bottom sheet — by default when the screen is narrower than 560.
+**Internal.** Whether it presents as a bottom sheet: when the app is narrower than the theme's `compactWidth`, a phone.
 Only the look changes: as a sheet it is still not modal.
 
 ## keyBindings
@@ -76,6 +96,21 @@ Centered on its anchor, kept inside its layer.
 ## y
 Below its anchor, or above it; risen from the bottom as a sheet.
 
+## onPointerDown
+A press anywhere inside it stops there: what is beneath never hears it.
+
+## openT
+How far open it is, 0 to 1, sprung: what its motion is drawn from.
+
+## _motion
+**Internal.** The spring that carries `openT`, in and out.
+
+## enterAnimation
+Its motion in: `_motion`. Set `null` for none.
+
+## exitAnimation
+Its motion out: `_motion`. Set `null` for none.
+
 ## opacity
 Its open blend, as a bubble.
 
@@ -114,6 +149,10 @@ class Popover extends Floating [
     // walks through it as through what opened it. A modal is a Sheet or a Dialog.
 
     pressPolicy = "dismissAndDeliver",
+
+    // …and one inside it, on an empty part or a corner, is its own
+
+    onPointerDown(e: PointerEvent) { },
     scrollPolicy = "allow",
     takesFocus = true,
     focusScope = capture,
@@ -139,41 +178,62 @@ class Popover extends Floating [
     anchorTo: View? = null,
     placement: string = "below",
     gap: number = 8,
-    _asSheet: boolean = { app.width < 560 },
+    _asSheet: boolean = { app.width < @theme.compactWidth && this.placement != "over" },
+    _over: boolean = { this.placement == "over" },
+
+    // with "over": aligned with the anchor's edge nearest the screen center
+
+    _overRight: boolean = { this._ab.x + this._ab.w / 2 > this._hostW / 2 },
 
     _anchorView: View? = { this.opener != null ? this.opener : this.anchorTo },
 
     // (its anchor's box while it is open or closing: asked of a closed popover, the call would build it)
 
-    _ab: object = { this.shown || this.present ? this.anchorBox(this._anchorView) : ({ x: 0, y: 0, w: 0, h: 0 }) },
+    _ab: object = { this.visible || this.exiting ? this.anchorBox(this._anchorView) : ({ x: 0, y: 0, w: 0, h: 0 }) },
     _roomBelow: boolean = { this._ab.y + this._ab.h + this.gap + this.height <= this._hostH - 8 },
     _roomAbove: boolean = { this._ab.y - this.gap - this.height >= 8 },
     _below: boolean = { this.placement == "above" ? !this._roomAbove && this._roomBelow : this._roomBelow || !this._roomAbove },
 
     width = { this._asSheet ? this._hostW : this._body.contentWidth },
     height = { this._body.height },
-    x = { this._asSheet ? 0 : Math.max(8, Math.min(this._hostW - this.width - 8, this._ab.x + this._ab.w / 2 - this.width / 2)) },
-    y = { this._asSheet ? this._hostH - this.height * this.openT
-        : this._below ? this._ab.y + this._ab.h + this.gap : this._ab.y - this.gap - this.height },
+
+    // the bubble's position: centered on its anchor, or with "over", aligned with its outer edge
+
+    _bubbleX: number = { !this._over ? this._ab.x + this._ab.w / 2 - this.width / 2
+        : this._overRight ? this._ab.x + this._ab.w - this.width : this._ab.x },
+    _besideY: number = { this._below ? this._ab.y + this._ab.h + this.gap : this._ab.y - this.gap - this.height },
+    _bubbleY: number = { this._over ? Math.max(8, this._ab.y + this._ab.h - this.height) : this._besideY },
+    x = { this._asSheet ? 0 : Math.round(Math.max(8, Math.min(this._hostW - this.width - 8, this._bubbleX))) },
+    y = { this._asSheet ? this._hostH - this.height * this.openT : this._bubbleY },
 
     // motion: a bubble grows from its anchor's side; a sheet rises
 
+    openT: number = 0,
+    _motion: Spring [ attribute = openT, to = { classroot.exiting ? 0 : 1 }, duration = { @theme.reduceMotion ? 0 : 276 }, bounce = 0.12 ],
+    enterAnimation = _motion, exitAnimation = _motion,
     opacity = { this._asSheet ? 1 : this.openT },
-    scale = { this._asSheet ? 1 : this._baseScale * (0.92 + 0.08 * this.openT) },
+    scale = { this._asSheet ? 1 : this._baseScale * (this._over ? 0.25 + 0.75 * this.openT : 0.92 + 0.08 * this.openT) },
     rotation = { this._asSheet ? 0 : this._baseRotation },
-    pivotX = { this.width / 2 },
-    pivotY = { this._asSheet || this._below ? 0 : this.height },
+    pivotX = { this._over ? this._ab.x + this._ab.w / 2 - this.x : this.width / 2 },
+    pivotY = { this._over ? this._ab.y + this._ab.h / 2 - this.y : this._asSheet || this._below ? 0 : this.height },
 
     // the popover paints its own fill, as any view does; the panel gives it the
     // theme's surface when it sets none, and its edge and shadow
 
-    cornerRadius = { this._asSheet ? [(provided("theme").sheetCornerRadius) - 2, (provided("theme").sheetCornerRadius) - 2, 0, 0] : (provided("theme").popoverCornerRadius) },
+    cornerRadius = { this._asSheet ? [(@theme.sheetCornerRadius) - 2, (@theme.sheetCornerRadius) - 2, 0, 0] : (@theme.popoverCornerRadius) },
 
     _panel: View [ width = 100%, height = 100%,
         cornerRadius = { classroot.cornerRadius },
-        fill = { classroot.fill == null ? provided("theme").surface : null },
-        stroke = { classroot._asSheet ? null : Stroke(1, provided("theme").line) },
-        shadow = { provided("theme").popoverShadow } ],
+        _own: boolean = { @theme.popoverFramePiece != null && !classroot._asSheet },
+        fill = { classroot.fill == null && !this._own ? @theme.popoverFill : null },
+        stroke = { classroot._asSheet || this._own ? null : Stroke(1, @theme.popoverStrokeColor) },
+        shadow = { @theme.popoverShadow },
+
+        // or a theme's own ground (`popoverFramePiece`, a DialogFrame piece), clipped to the corners
+
+        _frame: DialogFrameHost [ exists = { parent._own && classroot.fill == null && @theme.popoverFramePiece != null }, kind = { @theme.popoverFramePiece ?? "" },
+            cornerRadius = { classroot.cornerRadius }, clip = true ]
+        ],
 
     _body: View [ padding = { classroot._asSheet ? [18, 18, 28, 18] : 14 },
         width = { classroot._asSheet ? classroot._hostW : parent.width },

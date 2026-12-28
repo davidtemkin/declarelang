@@ -14,7 +14,9 @@ interface RevealView {
 }
 /** What it reads of the App. */
 interface RevealApp extends RevealView {
-    readonly location: string;
+    readonly location: {
+        readonly address: string;
+    } | null;
     readonly revealInset: number;
 }
 /** Resolve the held `@name` against the settled tree (the pump calls it each frame while one is

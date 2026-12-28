@@ -4,7 +4,7 @@
 
 ### What is Declare?
 
-Declare is a programming language for user interfaces — a domain-specific language, the way SQL is a domain-specific language for querying data. You describe an interface as a tree of views with attributes; any attribute can be a live expression, and when the things it reads change, everything that depends on it updates. All real logic is ordinary TypeScript. Programs compile in the browser or ahead of time, and one program renders to the DOM or directly to pixels on a canvas, and, experimentally, with WebGPU or as a native Mac app.
+Declare is a programming language for user interfaces — a domain-specific language, the way SQL is a domain-specific language for querying data. You describe an interface as a tree of views with attributes; any attribute can be a live expression, and when the things it reads change, everything that depends on it updates. All real logic is ordinary TypeScript. Programs compile in the browser or ahead of time, and one program renders to the DOM, directly to pixels on a canvas, or in a native Mac app, and, experimentally, with WebGPU.
 
 ### Why should I use it?
 
@@ -20,7 +20,7 @@ An AI can produce a standard-looking app easily, and in Declare it can produce o
 
 ### Could Declare's desktop example be built in other toolkits?
 
-Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->2,029<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
+Yes, with effort. Windows that drag, resize and layer; minimizing into live thumbnails; a magnifying dock; menus that follow focus; other programs running inside windows. In a mainstream web stack each of those is usually its own library or its own project, and keeping them coherent (focus, stacking, hit-testing, animation that can be interrupted) is where the effort goes. In Declare they are the language and its library, and the [desktop](https://github.com/davidtemkin/declarelang/blob/main/apps/desktop/desktop.declare) is one program of <!--stat:desktop.code-->1,838<!--/stat--> lines of code. That is why it makes a good stress test for any UI toolkit.
 
 ### What specific features make it well-suited to continuous, dynamic user experiences?
 
@@ -31,7 +31,7 @@ Time and change are intrinsic to the language:
 - **Layout as an attribute** — how a view arranges its children is a value you set, not a system you fight. And layouts are written in Declare too: a class with one method, place(), so a layout of your own is no harder to make than to use.
 - **Controls you can write** — the library's buttons, sliders and menus are ordinary Declare classes. Extend `Control` and yours takes clicks, taps, focus and keys exactly as theirs do, so there is no cliff between using a component and building one.
 - **Drawing and effects in the same tree** — `draw()`, clipping to any shape, filters and backdrop blur are attributes of a view, alongside its layout and motion, not a separate canvas or effects layer.
-- **Performance from the model** — because the compiler knows every dependency in advance, the reactive core runs as a small C kernel: WebAssembly in the browser, native on the Mac. That cut update time 42–53% on every platform measured, and made a window drag’s updates five or more times faster.
+- **Performance from the model** — because the compiler knows every dependency in advance, the reactive core runs as a small C kernel: WebAssembly in the browser, native on the Mac. A change costs what it touches: only the values that read what changed are worked out again.
 - **Data binding** — UI replicates over data with a cursor (`datapath`), and two-way binding connects editable fields to the data they edit.
 - **One input model** — pointer and keyboard events are routed identically on every renderer, with a built-in keyboard focus system.
 
@@ -51,11 +51,11 @@ The `[ ]` structure is Declare; everything inside `{ }` — expressions, event h
 
 ### How do encapsulation and composition work in Declare?
 
-A reusable view is a class: `class PriceTag [ … ]`. Its attributes are its public interface, and it reports back through events it declares. Composition is just nesting: your classes are used exactly like built-ins, including replication over data.
+A reusable view is a class: `class PriceTag [ … ]`. Its attributes are its public interface, and it reports back by calling a method the place that uses it supplies. Composition is just nesting: your classes are used exactly like built-ins, including replication over data.
 
 ### Can I use CSS to style a Declare app?
 
-No. Styling is part of the language itself: paint attributes on views (`fill`, `cornerRadius`, `stroke`, `shadow`, text styles), theme records that reskin an entire subtree from one place, and named style bundles a subtree can switch between at runtime. Your CSS *knowledge* transfers — colors (named or hex), font stacks, shadows all read the same — but there is no cascade, no specificity, no selector debugging. This is also what makes renderer independence possible: the canvas renderer couldn't consult a stylesheet the browser owns.
+No. Styling is part of the language itself: paint attributes on views (`fill`, `cornerRadius`, `stroke`, `shadow`, text styles), and themes, which restyle a whole app or a part of it from one place, dark mode and touch sizes included. Your CSS *knowledge* transfers — colors (named or hex), font stacks, shadows all read the same — but there is no cascade, no specificity, no selector debugging. This is also what makes renderer independence possible: the canvas renderer couldn't consult a stylesheet the browser owns.
 
 ### Can I intermix React and Declare code?
 
@@ -75,7 +75,11 @@ Because the compiler runs in the page, the page can edit and re-run itself: ever
 
 ### What does Declare's renderer-independence bring to the table?
 
-One program renders through managed DOM elements, directly to a single canvas, and, experimentally, with WebGPU from a worker or in a native Mac host — same tree, same layout, same input handling, held to each other by a conformance suite (append `?render=canvas` to any app URL to see it, or `?render=gpu` in a browser with WebGPU). The Mac host is a native macOS application, Core Animation layers in place of DOM nodes, with the runtime's kernel linked in natively; you build it from the repository with one command (`npm run build:mac`). What this buys: the language owns its semantics, so no DOM assumptions leak into your program; the canvas path suits environments where a DOM isn't available or isn't fast enough; and future renderers can be added without rewriting applications. Programs also run headlessly — no screen, no renderer at all — which is what powers static extraction and testing.
+One program renders through managed DOM elements, directly to a single canvas, or in a native Mac application; an experimental renderer draws with WebGPU from a worker — same tree, same layout, same input handling, held to each other by a conformance suite (append `?render=canvas` to any app URL to see it, or `?render=gpu` in a browser with WebGPU). What this buys: the language owns its semantics, so no DOM assumptions leak into your program; the canvas path suits environments where a DOM isn't available or isn't fast enough; and future renderers can be added without rewriting applications. Programs also run headlessly — no screen, no renderer at all — which is what powers static extraction and testing.
+
+### Does Declare run natively on the Mac?
+
+Yes. `declarec app.declare --platform=mac` builds a program as its own Mac app, with your name and icon and no browser inside it. It needs macOS 14 or later and has no local storage yet. The guide's Packaging chapter has the rest.
 
 ## Performance
 
@@ -83,8 +87,8 @@ One program renders through managed DOM elements, directly to a single canvas, a
 
 Concretely, measured from the deployed production artifacts:
 
-- **Wire size**: the entire Declare calendar — application *and* runtime — ships at about <!--stat:calendar.wireKB-->202<!--/stat--> KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).
-- **Source size**: the tracker — a million issues, search as you type, editing in place with undo — is <!--stat:tracker.total-->1,543<!--/stat--> lines: <!--stat:tracker.code-->1,002<!--/stat--> of code and <!--stat:tracker.comment-->259<!--/stat--> of comments, and no dependencies. It ships at <!--stat:tracker.wireKB-->220<!--/stat--> KB gzipped before its data, which a `DataSource` fetches at run time.
+- **Wire size**: the entire Declare calendar — application *and* runtime — ships at about <!--stat:calendar.wireKB-->226<!--/stat--> KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).
+- **Source size**: the tracker — a million issues, search as you type, editing in place with undo — is <!--stat:tracker.total-->1,571<!--/stat--> lines: <!--stat:tracker.code-->1,020<!--/stat--> of code and <!--stat:tracker.comment-->265<!--/stat--> of comments, and no dependencies. It ships at <!--stat:tracker.wireKB-->248<!--/stat--> KB gzipped before its data, which a `DataSource` fetches at run time.
 - **Responsiveness**: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.
 - **Finding what's slow**: the profiler (`declare-profile`, or the Inspector while you use the app) says which of *your* rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.
 - **Startup**: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.
@@ -109,7 +113,7 @@ Two ways. First, the language is small enough that its *entire definition* fits 
 
 - **Steered toward idiomatic code** — the Declare skill and documentation don't just teach the syntax; they steer the model to use the language's own constructs (constraints, states, layouts, data binding) rather than carrying over habits from other frameworks, so what it writes is shorter, clearer and easier to check.
 - **Mandatory type-checking** — every `{ }` body, every compile, no opt-out; the checker is held to zero false positives across the repository's own corpus (every app, library class, and documentation example it ships), so an error always means something is actually wrong.
-- **Diagnostics that name the fix** — messages are written to steer the *next* attempt, including "did you mean" guidance for common instincts from other frameworks (e.g., reaching for a CSS property).
+- **Diagnostics that name the fix** — messages are written to steer the *next* attempt, and say what to use when the name is from another framework, such as a CSS property.
 - **No magic** — Declare consistently chooses predictability over cleverness: dependencies are extracted statically, events don't bubble, there's one way to say most things. Code that looks right *is* right more often, and when it isn't, the compiler says so.
 - **Verification tooling** — a `verify` command compiles, type-checks, boots the program in a real browser at laptop and phone sizes, and drives it with real input, so an agent can prove its output works before handing it back.
 
@@ -147,7 +151,7 @@ Node.js and git. Then:
 
 <!-- generated:setup-commands-bare -->
 ```
-git clone https://github.com/davidtemkin/declarelang.git && cd declarelang
+git clone --depth 1 https://github.com/davidtemkin/declarelang.git && cd declarelang
 npm install
 npm start
 ```
@@ -169,11 +173,11 @@ Your live edits belong to the session; copy the source out to keep it (it's one 
 
 ### How do I test a Declare app?
 
-With `verify`, which climbs six rungs, cheapest first, and stops at the first failure. The first three read the program: structure, names, types. The fourth boots it in Chrome, at a laptop's size and a phone's, and notes what it can see wrong in the layout — a control clipped out of reach, a child spilling out of its box, text running past its edge, a phone target smaller than 44 × 44. The fifth drives the app with real input from a script and checks what happens; the sixth compares screenshots against baselines. It suits CI and an agent's loop alike. Because programs settle deterministically, you can also drive one headlessly and assert on the resulting tree — that's how Declare's own test suite works. And a Declare app is a web page, so standard end-to-end tooling (Playwright, Puppeteer) applies unchanged. The platform itself is held to a stricter bar: a conformance suite holds the DOM and canvas renderers to the same answers on every change, and the experimental GPU and Mac renderers when asked.
+With `verify`, which climbs six rungs, cheapest first, and stops at the first failure. The first three read the program: structure, names, types. The fourth boots it in Chrome, at a laptop's size and a phone's, and notes what it can see wrong in the layout — a control clipped out of reach, a child spilling out of its box, text running past its edge, a phone target smaller than 44 × 44. The fifth drives the app with real input from a script and checks what happens; the sixth compares screenshots against baselines. It suits CI and an agent's loop alike. Because programs settle deterministically, you can also drive one headlessly and assert on the resulting tree — that's how Declare's own test suite works. And a Declare app is a web page, so standard end-to-end tooling (Playwright, Puppeteer) applies unchanged. The platform itself is held to a stricter bar: a conformance suite holds the DOM and canvas renderers to the same answers on every change, and the Mac app and the experimental GPU renderer before a release.
 
 ### Is Declare accessible?
 
-Yes. The library's controls tell a screen reader what they are, what they are called and what state they are in, and keep it current; dialogs, sheets and menus hold and return the focus as their kind should; text fields are native, and say what they hold so autofill works. A control you draw yourself is given a role, and the compiler holds it to that role, as it does the library's. This is on the DOM renderer, the default; the canvas renderer, the experimental GPU renderer and the Mac host do not yet carry it. The guide's Accessibility chapter has the detail.
+Yes. The library's controls tell a screen reader what they are, what they are called and what state they are in, and keep it current; dialogs, sheets and menus hold and return the focus as their kind should; text fields are native, and say what they hold so autofill works. A control you draw yourself is given a role, and the compiler holds it to that role, as it does the library's. This is on the DOM renderer, the default, and in the Mac app, where VoiceOver reads the same roles, names and states. The canvas renderer and the experimental GPU renderer do not yet carry it. The guide's Accessibility chapter has the detail.
 
 ### What do I need to learn in order to use it, with or without an LLM?
 
@@ -191,7 +195,7 @@ Declare is young and moving quickly. The language surface is deliberately small 
 
 ### What browsers and devices does it support?
 
-Modern browsers. Input is a unified pointer model, so touch works alongside mouse and keyboard; layouts are constraint-driven, so apps adapt to the window they're given. The DOM renderer produces real elements — native text selection, native form fields, built-in keyboard focus and tab navigation.
+Modern browsers. Input is a unified pointer model, so touch works alongside mouse and keyboard; layouts are constraint-driven, so apps adapt to the window they're given. The DOM renderer produces real elements — native text selection, native form fields, built-in keyboard focus and tab navigation. Outside the browser, a program can be built as a native Mac app, for macOS 14 or later.
 
 ### What license is Declare offered under?
 

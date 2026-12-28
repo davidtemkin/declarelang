@@ -115,7 +115,7 @@ no build step on install.
 
 `npm install` pulls it into `node_modules/declarelang`; `npm run dev` starts the server.
 To hold a release rather than the newest commit, end the line with its tag, `#v` and the
-version; the current release is v<!--stat:version-->0.8.2<!--/stat-->.
+version; the current release is v<!--stat:version-->0.9.0<!--/stat-->.
 With pnpm, approve esbuild's install script when it asks (`pnpm approve-builds`).
 Either way the version is pinned per project: your project decides when to update, and a
 teammate gets the same version from the lockfile. To update, name the new release in one
@@ -179,12 +179,12 @@ proxied too.
 ## Building for production
 
 The dev server compiles on request; for deployment you ship a build instead, so no compiler
-is on the critical path. [`declare build`](declare-docs:operational:building) precompiles one
+is on the critical path. [`declarec`](declare-docs:operational:building) precompiles one
 app to a self-contained static directory — an `index.html`, a content-hashed `app.<hash>.js`,
 and your data assets — with the runtime bundled in and everything else tree-shaken out.
 
 ```bash
-declare build shop.declare -o ../server/static/shop
+npx declarec shop.declare -o ../server/static/shop
 ```
 
 Nothing named `declarelang` appears in that output: Declare is a build-time tool, like a

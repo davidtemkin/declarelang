@@ -20,7 +20,7 @@
 import type { Node } from "../view-types.js";
 import type { View } from "../view-types.js";
 import { pathOf, indexStep } from "../node-path.js";
-import { authoredNameOf, isView as isViewFact, isNode as isNodeFact } from "../view-facts.js";
+import { authoredNameOf, drawn, isView as isViewFact, isNode as isNodeFact } from "../view-facts.js";
 import { hitAt, pressAt, rootTransform, rootFrameOrigin, rootFrameBox, type InteractionView } from "../interaction.js";
 import { apply as applyAffine } from "../affine.js";
 import { freshClick } from "../input.js";
@@ -89,7 +89,7 @@ function inspectNode(node: Node, path: string): Record<string, unknown> {
     const b = rootFrameBox(v); rootWidth = b.width; rootHeight = b.height;
   }
   let shown = true;
-  for (let n: Node | null = node; n !== null; n = n.parent) if (isViewFact(n) && (n as unknown as { visible: boolean }).visible === false) { shown = false; break; }
+  for (let n: Node | null = node; n !== null; n = n.parent) if (isViewFact(n) && !drawn(n as unknown as { visible: boolean })) { shown = false; break; }
   let inView = shown && v !== null;
   if (inView) {
     let box = rootFrameBox(v!) as { x: number; y: number; width: number; height: number };
@@ -230,11 +230,11 @@ export function explain(node: Node, attr: string): Record<string, unknown> {
       constraint = { label: `${kindName(node)}.${attr}`, static: false, live: false, deps: null, writer: by, source: null, pos: null, why };
     }
   }
-  const motion = nodeKids(node).find((c) => { const n = declareName(c); return n === "Spring" && (c as unknown as { attribute?: unknown }).attribute === attr; }) as unknown as { to?: unknown; stiffness?: unknown; damping?: unknown } | undefined;
+  const motion = nodeKids(node).find((c) => { const n = declareName(c); return n === "Spring" && (c as unknown as { attribute?: unknown }).attribute === attr; }) as unknown as { to?: unknown; duration?: unknown; bounce?: unknown } | undefined;
   return {
     attr, value: safeAttr(value), set: t.written.has(attr) || id >= 0 || programSet(h, attr),
     ...(id >= 0 && ruleInfo(id).spec?.kind === "default" ? { declaration: true } : {}),
-    constraint, spring: motion === undefined ? null : { target: motion.to, stiffness: motion.stiffness, damping: motion.damping },
+    constraint, spring: motion === undefined ? null : { target: motion.to, duration: motion.duration, bounce: motion.bounce },
   };
 }
 
@@ -330,8 +330,8 @@ const ENGINE_CHECK: CheckRuntime = {
   judgeEmpty: (app, fresh) => {
     const out: string[] = [], said = new Set<string>();
     const walk = (v: View): void => {
-      if (!v.visible) return;
-      const kidsOf = (v.children as unknown as View[]).filter((c) => isViewFact(c) && c.visible && !(c as unknown as { ignoreLayout?: boolean }).ignoreLayout);
+      if (!drawn(v)) return;
+      const kidsOf = (v.children as unknown as View[]).filter((c) => isViewFact(c) && drawn(c) && !(c as unknown as { ignoreLayout?: boolean }).ignoreLayout);
       for (const axis of ["width", "height"] as const) {
         if (kidsOf.length === 0 || contentBox(handleOf(v), axis) > 0.5) continue;
         const r = specOf(v as unknown as Node, axis);
@@ -356,7 +356,7 @@ const ENGINE_CHECK: CheckRuntime = {
     walk(app);
     return out;
   },
-  constructedClassNames: function* () { for (const c of MADE_CLASSES) for (let k: typeof c | null = c; k !== null; k = k.base) yield k.name; },
+  constructedClassNames: () => MADE_CLASSES.values(),
   isDataSource: (n) => { const h = handleOf(n); return h >= 0 && descends(tmplOf[h]?.cls ?? null, "DataSource"); },
   pinsToFrame: (v) => {
     const p = v.parent as unknown as { parent: unknown; scrolls?: unknown } | null;
@@ -464,6 +464,21 @@ export function engineBridge(app: object): Record<string, unknown> {
   const at = (path?: string | object): Node | null => (path === undefined ? root : typeof path === "string" ? find(root, path) : (path as Node));
   return {
     find: (path: string) => find(root, path),
+    // every node below `path` whose class is `className` or extends it, in tree order
+    findAll: (className: string, path?: string) => {
+      const start = path === undefined ? root : find(root, path);
+      const h0 = start === null ? -1 : handleOf(start as object);
+      const out: unknown[] = [];
+      const walk = (h: Handle): void => {
+        for (const k of kids[h] ?? []) {
+          if (k < 0 || !alive(k)) continue;
+          if (descends(tmplOf[k]!.cls, className)) out.push(objectOf(k));
+          walk(k);
+        }
+      };
+      if (h0 >= 0) walk(h0);
+      return out;
+    },
     inspect: (path?: string) => {
       const n = at(path);
       return n === null || handleOf(n) < 0 ? null : inspectNode(n, path ?? "app");

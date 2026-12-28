@@ -15,7 +15,7 @@ function check(label, cond, detail) {
 }
 const b = await launchChrome({ executablePath: chrome, headless: true, args: ["--no-sandbox"] });
 const scrollY = (pg) => pg.evaluate(() => (window.__app && window.__app.body ? window.__app.body.scrollY : -1));
-const setLoc = async (pg, v) => { await pg.evaluate((s) => { window.__app.location = s; }, v); await wait(500); };
+const setLoc = async (pg, v) => { await pg.evaluate((s) => { window.__app.location.address = s; }, v); await wait(500); };
 
 for (const backend of ["DomBackend", "CanvasBackend"]) {
   const render = backend === "CanvasBackend" ? "?render=canvas" : "";

@@ -17,10 +17,12 @@
 
 use [ Button ]
 
-style err [ fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace" ]
+class Err extends Style [ fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace" ]
 
 App [ minWidth = 360,
-    theme = SanFranciscoDark,                     // the Button styles from the provided theme; dark matches the page
+    theme = { dark },                             // the Button styles from the provided theme; dark matches the page
+    dark: SanFrancisco [ appearance = "dark" ],
+    err: Err [ ],                                 // what a diagnostic's <span class='err'> wears
     fill = #1E1E20, textColor = #E8E8EA,
 
     // what the host provides, each with a default, so an unhosted open (a

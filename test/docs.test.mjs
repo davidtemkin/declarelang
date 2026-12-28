@@ -108,6 +108,13 @@ await test("spine: assembled projections are fresh (assemble.mjs --check)", () =
   if (r.status !== 0) throw new Error((r.stdout + r.stderr).trim());
 });
 
+// The themes chapter's appendix lists every Theme setting; it is generated from theme.declare,
+// so a setting added, renamed or redescribed there shows here until the appendix is regenerated.
+await test("the themes chapter's appendix of settings is fresh (theme-appendix.mjs --check)", () => {
+  const r = spawnSync(process.execPath, [resolve(HERE, "..", "tools/internal/doc/theme-appendix.mjs"), "--check"], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error((r.stdout + r.stderr).trim());
+});
+
 // ── COMPLETENESS: is every public surface reachable in the documentation? ────
 // One question, one answer. These used to be five tests here plus two in
 // schema-completeness, each organized around whichever registry it happened to

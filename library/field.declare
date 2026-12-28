@@ -11,7 +11,8 @@ above it with `stacked = true`. The control reports itself to the field it is in
 field shows its message without being told which control it holds; a control of your own
 that extends `ValueControl` does the same. It may sit at any depth inside the field — in a
 row of its own beside a button, say — and a field holds **one** value control: the label
-names it to a screen reader, and the message under it is its error. Two controls under one
+names it to a screen reader, and the message under it is its error. A hint after the control, a
+`Text [ width = 100% ]`, goes under it: what has no room beside the one before does. Two controls under one
 caption are two fields (or a field each, side by side).
 
 ```declare
@@ -88,10 +89,10 @@ class Field [
     layout: FieldLayout [ ],
 
     _cap: Text [ wrap = false,
-        textColor = { provided("theme").textMuted }, text = { label } ],
+        textColor = { @theme.colorTextMuted }, text = { label } ],
 
-    _msg: Text [ visible = { classroot.message != "" }, wrap = true, fontSize = 13,
-        textColor = { provided("theme").error }, text = { classroot.message } ]
+    _msg: Text [ visible = { classroot.message != "" }, wrap = true, textRole = caption,
+        textColor = { @theme.colorError }, text = { classroot.message } ]
     ]
 
 
@@ -109,18 +110,31 @@ class FieldLayout extends Layout [
         const out = [] as any
         const cap = kids[0] as Text
         const x0 = f.stacked ? 0 : f.labelWidth + 12
+        const room = this.viewExtent("width") - x0
+        // what it holds, side by side; what has no room beside the one before goes under it
+        const at = [] as any
         let x = x0
-        let h = 0
+        let top = 0
+        let line = 0
+        let widest = 0
         let first = null as any
         for (let i = 2; i < kids.length; i++) {
             const c = kids[i]
+            if (c.visible && x > x0 && room > 0 && x - x0 + c.width > room + 0.5) {
+                top = top + line + 4
+                x = x0
+                line = 0
+                }
+            at.push({ x: x, y: top })
             if (!c.visible) continue
             if (first == null) first = c
             x = x + c.width + 12
-            h = Math.max(h, c.height)
+            line = Math.max(line, c.height)
+            widest = Math.max(widest, x - 12 - x0)
             }
+        const h = top + line
         // beside the control, the caption sits on its baseline when it declares
-        // one (a field's text), else centred on it (a slider, a bar); whichever
+        // one (a field's text), else centered on it (a slider, a bar); whichever
         // of the two is lower sets the line
         let capY = f.stacked ? 0 : 6
         let y0 = f.stacked ? cap.height + 6 : 0
@@ -133,15 +147,9 @@ class FieldLayout extends Layout [
         // the message spans the controls, at least 160 so a short one's is not
         // cramped — but never past the field's own room, when it has one (a
         // half-width field on a phone ran its message off the screen)
-        const room = this.viewExtent("width") - x0
-        const span = Math.max(160, x - 12 - x0)
+        const span = Math.max(160, widest)
         out.push({ x: x0, y: y0 + h + 4, w: room > 0 ? Math.min(span, room) : span })
-        let cx = x0
-        for (let i = 2; i < kids.length; i++) {
-            const c = kids[i]
-            out.push({ x: cx, y: y0 })
-            if (c.visible) cx = cx + c.width + 12
-            }
+        for (const p of at) out.push({ x: p.x, y: y0 + p.y })
         return out
         }
     ]

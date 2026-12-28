@@ -24,7 +24,7 @@ class FieldRow [ width = 100%, height = 30, padding = [0, 8, 0, 8],
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     defs: Dataset [ schema = [ items[]: FieldDef ] ] { { "items": [] } },
     values: Dataset { { } },
     onInit() { app.defs.set(["items"], fields()); app.values.set([], empty()) },

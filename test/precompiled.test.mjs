@@ -38,8 +38,8 @@ App [ width = 200, height = 60,
     shown: Text [ text = { mark() + app.c.log } ] ]`;
 
 /** Build for production, serve it, boot it with eval and Function trapped. */
-async function boot(precompile) {
-  const out = await buildProduction(SOURCE, { name: "precompiled", precompile });
+async function boot(precompile, source = SOURCE) {
+  const out = await buildProduction(source, { name: "precompiled", precompile });
   assert.ok(out.ok, "build: " + (out.errors ?? []).map((e) => e.message).join("; "));
   const files = new Map(out.files.map((f) => ["/" + f.name, Buffer.from(f.contents)]));
   const srv = http.createServer((req, res) => {
@@ -74,7 +74,7 @@ async function boot(precompile) {
   }
   const seen = await pg.evaluate(() => ({ compiles: globalThis.__textCompiles, text: document.getElementById("host")?.innerText ?? "" }));
   await pg.close(); srv.close();
-  return { ...seen, errors };
+  return { ...seen, errors, asText: out.bodiesAsText };
 }
 
 const pre = await boot(true);
@@ -84,6 +84,23 @@ await test("a precompiled build runs the same: super reaches its base", () => {
 });
 await test("a precompiled build compiles no text at runtime", () => {
   assert.deepEqual(pre.compiles, [], "compiled from text: " + pre.compiles.join(" | "));
+});
+
+// A parameter may have the name of something in the script, or of one of the helpers every body can
+// name: it is the parameter inside its method, and the method is compiled ahead as any other.
+await test("a parameter with a script's name, or a helper's, is compiled ahead and means the parameter", async () => {
+  const r = await boot(true, `
+script {
+    const label = "script"
+    function pad(n: number): string { return "0" + n }
+    }
+App [ width = 400, height = 100,
+    say(label: string) -> string { return label },
+    size(pad: number, Color: number) -> number { return pad + Color },
+    Text [ text = { "log:" + app.say("mine") + app.size(1, 2) + label + pad(7) } ],
+    TextInput [ y = 40, width = 200, accessibilityLabel = "Name" ] ]`);
+  assert.deepEqual([r.errors, r.compiles, r.asText], [[], [], []]);
+  assert.match(r.text, /log:mine3script07/, "rendered: " + JSON.stringify(r.text));
 });
 
 const txt = await boot(false);

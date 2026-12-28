@@ -72,7 +72,7 @@ divide one run, so a row whose shares add to more than 100 is an error naming
 the plan and the total, rather than a row that runs its children off the end.
 And a share that is neither a number from 0 to 100 nor the word `"auto"` is
 an error naming the child, rather than a `NaN` width on it and a `NaN`
-position on its neighbours.
+position on its neighbors.
 
 **The two things authors miss.** `share` is not row-only: a `"stack"` entry
 may carry shares too, and they set each band's width — the narrow plan above
@@ -107,7 +107,7 @@ tier, which is exactly when it stops meaning anything:
             { from: 420, flow: "row",   gap: 18, align: "center", offset: { source: 1 } },
             { from: 0,   flow: "stack", gap: 14 },
         ] } ],
-        run:    Button [ width = 240, height = 46 ],   // the row centres the pair on it
+        run:    Button [ width = 240, height = 46 ],   // the row centers the pair on it
         source: Text   [ text = "View & edit source →" ],
     ]
 
@@ -257,7 +257,7 @@ class ResponsiveLayout extends Layout [
         // the child out means. Anything else is a mistake and is refused
         // here, because unrefused it would reach the arithmetic and come out
         // the other side as a NaN width on that child and a NaN x on its
-        // neighbours, silently.
+        // neighbors, silently.
         const shares = new Map()
         let total = 0
         for (const name of Object.keys(share)) {

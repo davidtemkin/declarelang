@@ -162,6 +162,8 @@ await test("a reversed row: the first child at the far edge, within the row's ow
 });
 
 // reversed: the run from the far end, on SimpleLayout and WrappingLayout
+// reversed: the run from the far end, on SimpleLayout and WrappingLayout; a row that reads asks
+// for it from the direction in force, which a right-to-left language gives with nothing set
 async function bootSrc(src) {
   const r = await compile(src, {});
   assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
@@ -194,6 +196,54 @@ await test("reversed: a wrapping flow from the right edge, indent and justify mi
     assert.deepEqual([...xs(app.i), app.i.d.x], [100, 40, 120, 60], "the first row's indent at the right");
     assert.deepEqual([...xs(app.e), app.e.d.x], [120, 60, 0, 0], "a short last row packed to the far edge");
   } finally { app.discard(); }
+});
+
+await test("@direction: the App's language with nothing set, a view's own below it; a reading row follows it", async () => {
+  const row = (extra = "") => `View [ width = 300, height = 40, ${extra} layout: SimpleLayout [ axis = x, spacing = 10, reversed = { @direction == "rightToLeft" } ], ${three} ]`;
+  const app = await bootSrc(`App [ width = 400, height = 300, language = "ar-MA",
+    r: ${row()}, l: ${row("direction = leftToRight,")}, d: View [ dir: string = { @direction } ] ]`);
+  try {
+    assert.equal(app.d.dir, "rightToLeft");
+    assert.deepEqual(xs(app.r), [250, 190, 130]);
+    assert.deepEqual(xs(app.l), [0, 60, 120], "a view that sets its own direction");
+  } finally { app.discard(); }
+  const en = await bootSrc(`App [ width = 400, height = 300, language = "en", r: ${row()} ]`);
+  try { assert.deepEqual(xs(en.r), [0, 60, 120]); } finally { en.discard(); }
+  // a script's write onto a view whose template never sets the name still reaches what is below it
+  const w = await bootSrc(`App [ width = 400, height = 300, language = "en", box: View [ r: ${row()} ] ]`);
+  try {
+    w.box.direction = "rightToLeft"; settle();
+    assert.deepEqual(xs(w.box.r), [250, 190, 130], "a written direction wakes the readers below");
+    w.box.direction = "leftToRight"; settle();
+    assert.deepEqual(xs(w.box.r), [0, 60, 120]);
+  } finally { w.discard(); }
+});
+
+await test("reversed: a row written to follow the direction stays on the kernel's stack, forward or turned by the language", async () => {
+  const { STACKS } = await import("../runtime/dist/engine/store.js");
+  const { handleOf } = await import("../runtime/dist/engine/objects.js");
+  const native = (v) => STACKS[handleOf(v.layout)] !== undefined;
+  const row = `View [ width = 300, height = 40, layout: SimpleLayout [ axis = x, spacing = 10, reversed = { @direction == "rightToLeft" } ], ${three} ]`;
+  const app = await bootSrc(`App [ width = 400, height = 300, language = "en", r: ${row}, s: ${row} ]`);
+  try {
+    assert.ok(native(app.r) && native(app.s), "forward under en: the kernel's stack");
+    assert.deepEqual(xs(app.r), [0, 60, 120]);
+    app.language = "ar"; settle();
+    assert.deepEqual(xs(app.r), [250, 190, 130], "the language turns every such row");
+    assert.deepEqual(xs(app.s), [250, 190, 130]);
+    assert.ok(native(app.r), "reversed, still the kernel's stack");
+    app.language = "en"; settle();
+    assert.deepEqual(xs(app.r), [0, 60, 120], "and back");
+    assert.deepEqual(xs(app.s), [0, 60, 120]);
+  } finally { app.discard(); }
+  const w = await bootSrc(`App [ width = 400, height = 300, r: View [ width = 300, height = 40, layout: SimpleLayout [ axis = x, spacing = 10 ], ${three} ] ]`);
+  try {
+    assert.ok(native(w.r));
+    w.r.layout.reversed = true; settle();
+    assert.deepEqual(xs(w.r), [250, 190, 130], "a script's write");
+    w.r.layout.reversed = false; settle();
+    assert.deepEqual(xs(w.r), [0, 60, 120]);
+  } finally { w.discard(); }
 });
 
 await test("a run aligns in the size its view's own parent gives it — flexed or stretched, taken and given back — alike by the kernel's stack and by place()", async () => {

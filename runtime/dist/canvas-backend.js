@@ -26,6 +26,7 @@
 // from declared handlers). Rotation/scale inverses — originally left out with
 // the rest — arrived with the compositing arc (2026-08: `invertPoint` below,
 // so the hit walk tells the truth about a turned or scaled surface).
+import { nineSlice } from "./nine-slice.js";
 import { wireEditableInput, setEditableValue, applyEditableText, applyCaret } from "./editable-input.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { watchSelection } from "./edit-selection.js";
@@ -146,6 +147,7 @@ function applyCanvasEditStyle(el, st) {
     s.letterSpacing = st.letterSpacing === 0 ? "normal" : st.letterSpacing + "px";
     s.color = colorToCss(st.color);
     s.textAlign = st.align ?? "left";
+    s.direction = st.direction ?? "";
     s.fontStyle = st.italic === true ? "italic" : "normal";
     const m = fontMetrics(fontString(st));
     s.lineHeight = m.ascent + m.descent + "px";
@@ -406,6 +408,24 @@ class ScrollLoop {
         // no begin(): a glide is the PROGRAM's motion, and `userScrolling` is the user's
         this.comp.invalidate(s);
     }
+    /** A wheel gone quiet between two resting points (`scrollSnap`): carried to the nearest, and
+     *  still the person's scroll until it is there. */
+    toRest(s) {
+        if (this.pending.has(s) || this.tweens.has(s) || this.touch?.s === s)
+            return;
+        const rest = (axis, pts, at, max) => {
+            if (pts === null || pts.length === 0 || max <= 0)
+                return;
+            const near = pts.reduce((a, p) => (Math.abs(p - at) < Math.abs(a - at) ? p : a));
+            const to = Math.min(max, Math.max(0, near));
+            if (Math.abs(to - at) > 0.5)
+                this.glide(s, axis, to, {});
+        };
+        if (s.scrollsX)
+            rest("x", s.snapX, s.scrollXOffset, s.contentExtentX() - s.width);
+        if (s.scrolls)
+            rest("y", s.snapY, s.scrollOffset, s.contentExtent() - s.height);
+    }
     cancelGlides(s) {
         if (!this.tweens.delete(s))
             return;
@@ -418,6 +438,8 @@ class ScrollLoop {
         this.tweens.delete(s);
         const physics = new ScrollPhysics({ contentWidth: s.contentExtentX(), contentHeight: s.contentExtent(), viewportWidth: s.width, viewportHeight: s.height });
         physics.setContentOffset(s.scrollXOffset, s.scrollOffset);
+        physics.snapX = s.snapX;
+        physics.snapY = s.snapY;
         this.touch = { s, physics, started: false, x0: x, y0: y, last: t };
         physics.handleFingerEvent({ type: "down", x, y, time: t });
     }
@@ -455,6 +477,7 @@ class ScrollLoop {
         const maxY = Math.max(0, s.contentExtent() - s.height), maxX = Math.max(0, s.contentExtentX() - s.width);
         if (s.scrolls) {
             s.scrollVisualY = st.contentOffsetY - st.overscrollY;
+            s.reportPull(st.phase === "dragging" ? st.overscrollY : 0);
             const y = Math.min(maxY, Math.max(0, st.contentOffsetY));
             s.wantY = null;
             if (y !== s.scrollOffset) {
@@ -493,7 +516,7 @@ class ScrollLoop {
             // a wheel stream ends when it goes quiet
             const q = this.quiet.get(s);
             clearPlatformTimeout(q);
-            this.quiet.set(s, platformTimeout(() => { this.quiet.delete(s); if (this.idle(s))
+            this.quiet.set(s, platformTimeout(() => { this.quiet.delete(s); this.toRest(s); if (this.idle(s))
                 this.settle(s); }, 120));
         }
         this.pending.clear();
@@ -537,6 +560,7 @@ class ScrollLoop {
                 ts.s.scrollVisualY = null;
                 ts.s.scrollVisualX = null;
                 this.mark(ts.s);
+                ts.s.reportPull(0);
                 this.touch = null;
                 if (this.idle(ts.s))
                     this.settle(ts.s);
@@ -1497,6 +1521,10 @@ class CanvasSurface {
      *  shifts by `scrollOffset` shifts by `scrollXOffset` beside it. */
     scrollsX = false;
     scrollXOffset = 0;
+    /** `scrollSnap`'s resting points: a coast started here lands on one. */
+    snapX = null;
+    snapY = null;
+    setScrollSnap(x, y) { this.snapX = x; this.snapY = y; }
     /** A program request past the end this surface knew when it came (the box
      *  can land later in the same update): settled at the next paint. */
     wantY = null;
@@ -1547,17 +1575,15 @@ class CanvasSurface {
         this.barTouch = touch;
         this.compositor.invalidateBar(this);
     }
-    /** Whether the bars sit on dark content (the nearest solid fill up from the
-     *  pane): a light thumb then, as the platform's. */
+    /** The color its bars stand on (view.ts syncScrollGround): a light thumb on a dark one, as the platform's. */
+    barGround = null;
+    setScrollGround(v) {
+        this.barGround = v;
+        this.compositor.invalidateBar(this);
+    }
     barOnDark() {
-        for (let s = this; s !== null; s = s.parent) {
-            const m = s.fill !== null ? /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s.fill) : null;
-            if (m === null || (m[2] !== undefined && parseInt(m[2], 16) < 128))
-                continue;
-            const v = parseInt(m[1], 16);
-            return (0.2126 * (v >> 16) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255 < 0.5;
-        }
-        return false;
+        const v = this.barGround;
+        return v !== null && (0.2126 * (v >> 16) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255 < 0.5;
     }
     /** Paint the bars (frame-local), and book the paint that fades them. */
     paintBars(ctx) {
@@ -1727,6 +1753,8 @@ class CanvasSurface {
      *  and the cached line break — recomputed when text/style/width change so the
      *  paint walk stays measure-free after the first frame. */
     maxLines = 0;
+    /** clamped without wrapping: its first line, cut at a letter */
+    oneLine = false;
     wrap = false;
     align = "left";
     textLines = null;
@@ -2223,6 +2251,7 @@ class CanvasSurface {
         this.wrap = st.wrap ?? false;
         // a clamped non-wrapping run is a one-line clamp (the DOM does the same)
         this.maxLines = st.maxLines != null && st.maxLines > 0 ? (this.wrap ? st.maxLines : 1) : 0;
+        this.oneLine = this.maxLines > 0 && !this.wrap;
         if (this.maxLines > 0)
             this.wrap = true;
         this.align = st.align ?? "left";
@@ -2283,6 +2312,12 @@ class CanvasSurface {
         this.stretch = stretch;
         this.compositor.invalidate(this);
     }
+    /** Nine-slice (nine-slice.ts): drawn as nine drawImage calls, the corners at their own size. */
+    slices = null;
+    setImageSlice(slices) {
+        this.slices = slices;
+        this.compositor.invalidate(this);
+    }
     setInput(sink, wants) {
         this.sink = sink; // input state changes no pixels — no invalidate
         this.wants = wants;
@@ -2292,6 +2327,38 @@ class CanvasSurface {
      *  child of a scroller as UNSHIFTED by that scroller's offset (it stands
      *  against the frame) and exclude it from the scroll range. */
     ignoresScroll = false;
+    /** A view that stays at an edge (scroll-behavior.ts): drawn shifted by the
+     *  held amount, from its pane's offset at paint. A change needs nothing here:
+     *  this renderer draws from the program's values, which follow the scroll. */
+    stay = null;
+    setScrollPlan(plan) {
+        if (plan === null || plan.kind !== "stay") {
+            this.stay = null;
+            this.compositor.invalidate(this);
+            return plan === null;
+        }
+        const pane = plan.pane.$surface;
+        if (pane === null)
+            return false;
+        this.stay = { pane, axis: plan.axis, from: plan.from, to: plan.to, shift0: plan.shift0, shift1: plan.shift1 };
+        this.compositor.invalidate(this);
+        return true;
+    }
+    stayShift() {
+        const st = this.stay;
+        const at = st.axis === "y" ? (st.pane.scrollVisualY ?? st.pane.scrollOffset) : (st.pane.scrollVisualX ?? st.pane.scrollXOffset);
+        const t = Math.min(1, Math.max(0, (at - st.from) / Math.max(st.to - st.from, 1e-3)));
+        return st.shift0 + (st.shift1 - st.shift0) * t;
+    }
+    drawnShift() {
+        if (this.stay === null)
+            return [0, 0];
+        const d = this.stayShift();
+        return this.stay.axis === "y" ? [0, d] : [d, 0];
+    }
+    /** Above its siblings (a view that ignores the scroll or stays): painted after them. */
+    onTop = false;
+    setOnTop(on) { this.onTop = on; this.compositor.invalidate(this); }
     setIgnoreScroll(on) {
         this.ignoresScroll = on;
         this.compositor.invalidate(this);
@@ -2569,6 +2636,8 @@ class CanvasSurface {
         ctx.font = font;
         ctx.fillStyle = empty ? "#757575" : colorToCss(st.color);
         ctx.textBaseline = "alphabetic";
+        ctx.textAlign = "left";
+        ctx.direction = st.direction ?? "ltr";
         const lsCtx = ctx;
         if (ls !== 0)
             lsCtx.letterSpacing = ls + "px";
@@ -2785,6 +2854,22 @@ class CanvasSurface {
     }
     extentFloor() { return this.virtualExtent; }
     trailingInset(axis) { return axis === "y" ? this.padBottom : this.padRight; }
+    /** The `pullY` fact's report: how far a dragging finger has the pane past its top. */
+    onPullCb = null;
+    lastPull = 0;
+    setPull(onPull) {
+        if (onPull === null && this.lastPull !== 0)
+            this.onPullCb?.(0);
+        this.onPullCb = onPull;
+        this.lastPull = 0;
+    }
+    reportPull(d) {
+        const v = Math.max(0, Math.round(d * 10) / 10);
+        if (v === this.lastPull)
+            return;
+        this.lastPull = v;
+        this.onPullCb?.(v);
+    }
     setScroll(on, onScroll, onScrolling) {
         this.scrolls = on;
         this.onScrollCb = on ? onScroll : null;
@@ -3067,13 +3152,18 @@ class CanvasSurface {
         const cy = this.scrolls ? ly + this.scrollOffset : ly;
         const cx = this.scrollsX ? lx + this.scrollXOffset : lx;
         let took = false;
-        for (let i = this.children.length - 1; i >= 0; i--) {
-            const c = this.children[i];
-            if (c.wheelRoute(this.scrollsX && c.ignoresScroll ? lx : cx, this.scrolls && c.ignoresScroll ? ly : cy, d)) {
-                took = true;
-                break;
-            }
-        }
+        // the topmost first, as painted: what is on top, then the rest, each where it is drawn
+        const into = (c) => {
+            const [hx, hy] = c.drawnShift();
+            return c.wheelRoute((this.scrollsX && c.ignoresScroll ? lx : cx) - hx, (this.scrolls && c.ignoresScroll ? ly : cy) - hy, d);
+        };
+        const lifted = this.children.some((c) => c.onTop);
+        for (let i = this.children.length - 1; lifted && !took && i >= 0; i--)
+            if (this.children[i].onTop)
+                took = into(this.children[i]);
+        for (let i = this.children.length - 1; !took && i >= 0; i--)
+            if (!this.children[i].onTop)
+                took = into(this.children[i]);
         if (d.dx === 0 && d.dy === 0)
             return took;
         // the page root's own scroll is the browser's — never consumed here
@@ -3388,6 +3478,13 @@ class CanvasSurface {
         }
         ctx.save();
         ctx.translate(this.x, this.y);
+        if (this.stay !== null) {
+            const d = this.stayShift();
+            if (this.stay.axis === "y")
+                ctx.translate(0, d);
+            else
+                ctx.translate(d, 0);
+        }
         if (!affineIsIdentity(this.xform)) {
             // one matrix: scale, skew, rotate about the shared pivot (affine.ts)
             const m = this.xform;
@@ -3910,7 +4007,10 @@ class CanvasSurface {
             const pixelated = this.pixelated();
             if (pixelated)
                 ctx.imageSmoothingEnabled = false; // imageRendering = pixelated: every pixel a solid block
-            if (st === "cover" || st === "contain") {
+            if (this.slices !== null) {
+                nineSlice(natW, natH, this.slices, 0, 0, this.width, this.height, (s, d) => ctx.drawImage(bmp, s[0], s[1], s[2], s[3], d[0], d[1], d[2], d[3]));
+            }
+            else if (st === "cover" || st === "contain") {
                 // Aspect-preserving: one scale for both axes — max fills-and-crops
                 // (cover), min letterboxes (contain) — centered either way; cover
                 // clips to the box, exactly object-fit's crop.
@@ -4032,7 +4132,7 @@ class CanvasSurface {
                 // within the box. The greedy breaker (measure.ts) is the one BOTH
                 // backends share, so the DOM's native wrap and this agree.
                 if (this.textLines === null) {
-                    this.textLines = clampLines(wrapLines(disp, this.font, tw, this.letterSpacing), this.maxLines, this.font, tw, this.letterSpacing);
+                    this.textLines = clampLines(this.oneLine ? disp.split("\n") : wrapLines(disp, this.font, tw, this.letterSpacing), this.maxLines, this.font, tw, this.letterSpacing, this.oneLine);
                 }
                 const lines = this.textLines;
                 for (let i = 0; i < lines.length; i++) {
@@ -4109,7 +4209,7 @@ class CanvasSurface {
             ctx.rect(0, 0, this.width, this.height);
             ctx.clip();
             let shifted = false;
-            for (const child of this.children) {
+            for (const child of onTopLast(this.children)) {
                 if (skipExempt && child.ignoresClip)
                     continue;
                 if (!child.ignoresScroll !== shifted) {
@@ -4132,7 +4232,7 @@ class CanvasSurface {
             this.paintBars(ctx);
         }
         else {
-            for (const child of this.children) {
+            for (const child of onTopLast(this.children)) {
                 if (skipExempt && child.ignoresClip)
                     continue;
                 child.paint(ctx);
@@ -4147,6 +4247,10 @@ class CanvasSurface {
     paintBox(ctx) {
         this.box = paintBox(ctx, this, this.box);
     }
+}
+/** Children in paint order: those standing above their siblings last. */
+function onTopLast(kids) {
+    return kids.some((k) => k.onTop) ? [...kids.filter((k) => !k.onTop), ...kids.filter((k) => k.onTop)] : kids;
 }
 // ─── DEV ONLY (profiling builds) ────────────────────────────────────────────
 // Everything below is reached only from sites guarded by the build flag named

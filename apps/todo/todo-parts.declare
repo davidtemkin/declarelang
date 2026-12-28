@@ -1,11 +1,11 @@
 /*
 # To-do: the parts
 
-The look of the to-do app, kept apart from how it works: the two color
-themes, the drawn icons, and the small pieces the screen is made of (chips,
-pills, tiles, the sidebar). `todo.declare` includes this file. Read it when you
-want to see how a palette, an icon or a small control is made; the app's
-structure is all in the other file.
+The look of the to-do app, kept apart from how it works: the color theme,
+light and dark, the drawn icons, and the small pieces the screen is made of
+(chips, pills, tiles, the sidebar). `todo.declare` includes this file. Read it
+when you want to see how a palette, an icon or a small control is made; the
+app's structure is all in the other file.
 */
 
 // The appearance control names its icons by class name, so the build keeps them.
@@ -14,50 +14,62 @@ use [ SunIcon, MoonIcon, AutoIcon ]
 
 // ── Colors ──────────────────────────────────────────────────────────────────
 //
-// A `theme` is a record of design tokens. The App lays one of these over a
-// library preset (`SanFrancisco`), so library controls read the same palette
-// (`background`, `surface`, `text`, `accent` … are names they know), and views
-// read ours by name: `provided("theme").overdue`.
+// A theme is an object: an instance of a class that extends a library preset
+// (`SanFrancisco`), which the App provides as its `theme`. `Paper` sets the
+// library's own tokens (`colorBackground`, `colorText`, `accent` … are
+// names every library control reads) and declares the app's own, with their
+// types, only for what no library setting means: a list's colors, a tag's.
+// Any view reads either with `@theme`, as in `@theme.colorError` or `@theme.flagTint`.
+//
+// Light and dark are one theme. The values below are the light ones; the
+// State `paperDark` holds the dark ones, and applies while the theme's
+// `appearance` is "dark", which the App sets.
 //
 // Every place (a smart list or a list) has a `hue`, an index into three
 // parallel lists: `fills` (icons, checkboxes, the add button, with white on
 // top), `inks` (its title) and `tints` (its tile). A list added to the data
 // picks a hue; nothing in the code names it.
 
-theme PaperLight [
-    background = #FFFFFF, surface = #F5F4F1, card = #FFFFFF,
-    line = #ECEAE6, lineStrong = #DAD8D3, quiet = #F2F1EE, hover = #F6F5F2, selection = #E8E6E1,
-    text = #1D1D1F, textMuted = #6E6E73, textFaint = #8E8E93,
-    accent = #2563EB, linkColor = #2563EB,
-    control = #F2F1EE, controlHovered = #ECEAE6, controlSelected = #E8E6E1,
-    overdue = #D0342C, danger = #D0342C, flag = #B86E00, flagTint = #FDF3E1, fabImportant = #C77700,
-    swipeDone = #2E9A63, swipeFlag = #C77700,
-    tooltipFill = #1F1F22, tooltipTextColor = #F2F2F4,
+class Paper extends SanFrancisco [
+    colorBackground = #FFFFFF, colorSurface = #F5F4F1, colorSurfaceRaised = #FFFFFF,   // the page, the sidebar, a card
+    colorLine = #ECEAE6, colorControlStroke = #DAD8D3,
+    radiusM = 8,                          // controls' corners: the library's and Todo's own
+    rowHovered: Color = #F6F5F2,          // a list row under the pointer: lighter than a control's hover
+    colorText = #1D1D1F, colorTextMuted = #6E6E73, colorTextFaint = #8E8E93,
+    accent = #2563EB, accentDark = #5B8DEF, colorLink = { colorAccent },   // the accent, light and dark; links in it
+    colorControl = #F2F1EE, colorControlHovered = #ECEAE6, colorControlSelected = #E8E6E1,
+    colorError = #D0342C, colorWarning = #B86E00, colorSuccess = #2E9A63,   // overdue and delete; a flag; a swipe to done
+    flagTint: Color = #FDF3E1,
+    fabImportant: Color = #C77700,
+    textOnFill: Color = #FFFFFF,          // the text and icons on a list's color: the add button, the round new-task button
+    shadowLow = Shadow(0, 6, 16, #0000002E),   // the first step of elevation: the round new-task button, a toast
+    swipeFlag: Color = #C77700,
+    colorSurfaceInverse = #1F1F22, colorTextInverse = #F2F2F4,          // tooltips and toasts
+    segmentedSelectedFill = #FFFFFF,     // the selected segment: white, above the tinted surface
 
-    //        Today    Scheduled Important All      Done     terracotta indigo  green    teal     rose
+    //                 Today    Scheduled Important All      Done     terracotta indigo  green    teal     rose
 
-    fills = [#2F7CF6, #E5484D, #F29B05, #5B6270, #8B8E96, #E0703A, #5B5BD6, #2E9A6A, #1F9AA8, #C2457A],
-    inks  = [#1F6FE5, #D6403A, #B86E00, #4B5563, #6E6E73, #C8572F, #5249C9, #23885C, #167F8B, #A8365F],
-    tints = [#EAF2FE, #FDECEC, #FDF3E1, #EEF0F3, #F1F1F2, #FCEEE6, #EEEDFB, #E6F4EC, #E3F4F6, #F9E8EF],
-    tagInks = [#1F75B8, #A8457D, #23825A, #B05A1E, #6A4FC9],
-    tagTints = [#E7F1F9, #F7EAF1, #E6F3EC, #F7EDE4, #EFEBFA]
-    ]
+    fills: Color[] = [#2F7CF6, #E5484D, #F29B05, #5B6270, #8B8E96, #E0703A, #5B5BD6, #2E9A6A, #1F9AA8, #C2457A],
+    inks: Color[] = [#1F6FE5, #D6403A, #B86E00, #4B5563, #6E6E73, #C8572F, #5249C9, #23885C, #167F8B, #A8365F],
+    tints: Color[] = [#EAF2FE, #FDECEC, #FDF3E1, #EEF0F3, #F1F1F2, #FCEEE6, #EEEDFB, #E6F4EC, #E3F4F6, #F9E8EF],
+    tagInks: Color[] = [#1F75B8, #A8457D, #23825A, #B05A1E, #6A4FC9],
+    tagTints: Color[] = [#E7F1F9, #F7EAF1, #E6F3EC, #F7EDE4, #EFEBFA],
 
-
-theme PaperDark [
-    background = #1C1C1E, surface = #232325, card = #27272A,
-    line = #333336, lineStrong = #48484C, quiet = #2F2F33, hover = #262629, selection = #36363A,
-    text = #F2F2F4, textMuted = #A1A1A8, textFaint = #7C7C84,
-    accent = #5B8DEF, linkColor = #5B8DEF,
-    control = #2F2F33, controlHovered = #36363A, controlSelected = #3A3A3F,
-    overdue = #FF6A5F, danger = #FF6A5F, flag = #FFB340, flagTint = #3A2E17, fabImportant = #C77700,
-    swipeDone = #2E9A63, swipeFlag = #C77700,
-    tooltipFill = #F2F2F4, tooltipTextColor = #1F1F22,
-    fills = [#3B82F6, #E5484D, #F5A524, #8A92A0, #7A7D85, #E87A45, #6E6AE8, #34A874, #2BB3C2, #D9598F],
-    inks  = [#5A9BFF, #FF6B66, #FFB340, #A7AFBD, #A1A1A8, #F08A5D, #8D87F5, #4CC38A, #4FC9D6, #F08AB4],
-    tints = [#1C2A40, #3A1F20, #3A2E17, #2A2D33, #2C2C2F, #3A251B, #26243F, #1B3227, #16313A, #3A1E2B],
-    tagInks = [#5AAEEB, #E07BB4, #4CC38A, #F0A060, #A592F5],
-    tagTints = [#1A2C3A, #3A2130, #1B3227, #3A2A1B, #2A2440]
+    paperDark: State [ applied = { appearance == "dark" },
+        colorBackground = #1C1C1E, colorSurface = #232325, colorSurfaceRaised = #27272A,
+        colorLine = #333336, colorControlStroke = #48484C, rowHovered = #262629,
+        colorText = #F2F2F4, colorTextMuted = #A1A1A8, colorTextFaint = #7C7C84,
+        colorLink = { colorAccent },
+        colorControl = #2F2F33, colorControlHovered = #36363A, colorControlSelected = #3A3A3F,
+        colorError = #FF6A5F, colorWarning = #FFB340, colorSuccess = #2E9A63, flagTint = #3A2E17,
+        colorSurfaceInverse = #F2F2F4, colorTextInverse = #1F1F22,
+        shadowLow = Shadow(0, 6, 16, #00000080),
+        segmentedSelectedFill = #3A3A3F,     // the selected segment in dark: a raised gray, as the light one is white
+        fills = [#3B82F6, #E5484D, #F5A524, #8A92A0, #7A7D85, #E87A45, #6E6AE8, #34A874, #2BB3C2, #D9598F],
+        inks  = [#5A9BFF, #FF6B66, #FFB340, #A7AFBD, #A1A1A8, #F08A5D, #8D87F5, #4CC38A, #4FC9D6, #F08AB4],
+        tints = [#1C2A40, #3A1F20, #3A2E17, #2A2D33, #2C2C2F, #3A251B, #26243F, #1B3227, #16313A, #3A1E2B],
+        tagInks  = [#5AAEEB, #E07BB4, #4CC38A, #F0A060, #A592F5],
+        tagTints = [#1A2C3A, #3A2130, #1B3227, #3A2A1B, #2A2440] ]
     ]
 
 
@@ -162,17 +174,17 @@ class Chip extends Control [ height = { app.tap }, cornerRadius = { this.height 
     label: string = "",
     on: boolean = false,
     index: number = 0,              // which tag ink
-    ink: Color = { provided("theme").tagInks[classroot.index] },
+    ink: Color = { @theme.tagInks[classroot.index] },
     accessibilityRole = toggle,
     accessibilityPressed = { on },
-    stroke = { Stroke(1, provided("theme").lineStrong) },
-    fill = { hovered ? provided("theme").hover : null },
-    State [ applied = { classroot.on }, fill = { provided("theme").tagTints[classroot.index] }, stroke = null ],
+    stroke = { Stroke(1, @theme.colorControlStroke) },
+    fill = { hovered ? @theme.rowHovered : null },
+    State [ applied = { classroot.on }, fill = { @theme.tagTints[classroot.index] }, stroke = null ],
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     dot: View [ visible = { !classroot.on }, width = 7, height = 7, cornerRadius = 4, fill = { classroot.ink } ],
     tick: Glyph [ visible = { classroot.on }, shape = "done", iconSize = 11, weight = 2, ink = { classroot.ink } ],
     Text [ fontSize = { app.wide ? 13 : 14 }, fontWeight = medium, wrap = false,
-        textColor = { classroot.on ? classroot.ink : provided("theme").textMuted },
+        textColor = { classroot.on ? classroot.ink : @theme.colorTextMuted },
         text = { classroot.label } ]
     ]
 
@@ -185,12 +197,12 @@ class Pill extends Control [ height = { app.touchFirst ? 44 : 28 }, cornerRadius
     glyph: string = "",
     on: boolean = false,
     tone: Color = gray,
-    fill = { hovered ? provided("theme").controlHovered : provided("theme").quiet },
-    State [ applied = { classroot.on }, fill = { provided("theme").flagTint } ],
+    fill = { hovered ? @theme.colorControlHovered : @theme.colorControl },
+    State [ applied = { classroot.on }, fill = { @theme.flagTint } ],
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     Glyph [ shape = { classroot.glyph }, iconSize = 13, filled = { classroot.on }, ink = { classroot.tone } ],
     Text [ fontSize = 13, fontWeight = medium, wrap = false,
-        textColor = { classroot.on ? classroot.tone : provided("theme").text }, text = { classroot.label } ]
+        textColor = { classroot.on ? classroot.tone : @theme.colorText }, text = { classroot.label } ]
     ]
 
 
@@ -199,7 +211,7 @@ class Pill extends Control [ height = { app.touchFirst ? 44 : 28 }, cornerRadius
 class IconButton extends Control [ width = { app.wide ? 30 : 44 }, height = { this.width }, cornerRadius = { this.width / 2 },
     shape: string = "",
     tone: Color = gray,
-    fill = { hovered || pressed ? provided("theme").hover : null },
+    fill = { hovered || pressed ? @theme.rowHovered : null },
     Glyph [ x = center, y = center, iconSize = { app.wide ? 16 : 20 }, weight = 1.8,
         shape = { classroot.shape }, ink = { classroot.tone } ]
     ]
@@ -224,7 +236,7 @@ class SmartTile [ height = { app.wide ? 68 : 76 }, cornerRadius = { app.wide ? 1
     TextLabel [ x = end, height = { app.wide ? 26 : 30 }, fontSize = { app.wide ? 20 : 22 }, fontWeight = bold,
         textColor = { app.inkOf(classroot.id) }, text = { "" + app.countIn(classroot.id) } ],
     Text [ y = end, fontSize = { app.wide ? 13 : 15 }, fontWeight = semibold, wrap = false,
-        textColor = { provided("theme").textMuted }, text = { classroot.name } ]
+        textColor = { @theme.colorTextMuted }, text = { classroot.name } ]
     ]
 
 
@@ -236,12 +248,12 @@ class ListItem [ width = 100%, height = { app.wide ? 34 : 48 }, cornerRadius = 7
     here: boolean = { app.viewId == classroot.id },
     link = { "#" + classroot.id },
     onClick() { app.listsOpen = false },
-    fill = { hovered ? provided("theme").hover : null },
-    State [ applied = { classroot.here }, fill = { provided("theme").selection } ],
+    fill = { hovered ? @theme.rowHovered : null },
+    State [ applied = { classroot.here }, fill = { @theme.colorControlSelected } ],
     layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
     Badge [ width = { app.wide ? 22 : 28 }, height = { this.width }, place = { classroot.id } ],
     Text [ flexes = true, fontSize = { app.wide ? 14 : 17 }, wrap = false, text = { classroot.name } ],
-    Text [ fontSize = { app.wide ? 13 : 17 }, textColor = { provided("theme").textMuted },
+    Text [ fontSize = { app.wide ? 13 : 17 }, textColor = { @theme.colorTextMuted },
         text = { "" + app.countIn(classroot.id) } ]
     ]
 
@@ -262,10 +274,10 @@ class Sidebar [ width = 100%,
         ],
     Text [ padding = [22, 0, 6, 8], fontSize = { app.wide ? 12 : 20 }, fontWeight = semibold,
         fontFamily = { app.wide ? app.uiFace : app.titleFace },
-        textColor = { app.wide ? provided("theme").textFaint : provided("theme").text }, text = "My Lists" ],
+        textColor = { app.wide ? @theme.colorTextFaint : @theme.colorText }, text = "My Lists" ],
     lists: View [ width = 100%, datapath = { app.tasks.value },
         cornerRadius = 14, padding = { app.wide ? 0 : [4, 8, 4, 8] },
-        fill = { app.wide ? null : provided("theme").card },
+        fill = { app.wide ? null : @theme.colorSurfaceRaised },
         layout: SimpleLayout [ axis = y, spacing = 2 ],
         ListItem [ datapath = :lists[], id = :id, name = :name ]
         ],

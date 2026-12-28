@@ -51,7 +51,7 @@ function baseOfChain(n: ts.Node): ts.Node {
 }
 const GLOBALS = new Set(["Inspect","RuntimeMetrics","Math","Object","JSON","Array","Number","String","Boolean","Date","console","parseInt","parseFloat","isNaN","isFinite","Infinity","NaN","undefined","null","RegExp","Symbol","Map","Set","Promise","Intl","Error"]);
 // The builders and the Color operations: pure, their arguments carry any deps.
-const CONSTRUCTORS = new Set(["Stroke","Shadow","Gradient","VisualFilter","Easing","Color"]);
+const CONSTRUCTORS = new Set(["Stroke","Shadow","Gradient","VisualFilter","Easing","Color","Scroll"]);
 const ITER = new Set(["map","filter","find","findIndex","some","every","reduce","reduceRight","forEach","sort","flatMap","slice","concat","indexOf","includes","join","keys","values","entries","flat","at","reverse","fill","findLast"]);
 const PURE_METHODS = new Set(["toFixed","toString","toPrecision","valueOf","toExponential","toUpperCase","toLowerCase","trim","trimStart","trimEnd","padStart","padEnd","charAt","charCodeAt","codePointAt","substring","substr","repeat","startsWith","endsWith","split","replace","replaceAll","match","matchAll","search","normalize","localeCompare","slice","at","indexOf","lastIndexOf","includes","getFullYear","getMonth","getDate","getDay","getHours","getMinutes","getSeconds","getTime","getMilliseconds","getTimezoneOffset","toISOString","toLocaleDateString","toLocaleTimeString","toLocaleString","toDateString","getUTCFullYear","getUTCMonth","getUTCDate"]);
 const NODE_COLLECTIONS = new Set(["children","childViews","subviews","views","members","instances"]);
@@ -717,8 +717,8 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
             }
             if (text !== null) reads.add(":" + text);
             else errors.push(new DepError(`dynamic datapath — $data(<expr>) resolves the region at runtime; use a literal path`, s.getStart()));
-          } else if (m === "$provided" && recv.kind === ts.SyntaxKind.ThisKeyword) {
-            // `provided("name")` compiled (compile.ts) to `this.$provided("name")`:
+          } else if ((m === "$at" || m === "$above") && recv.kind === ts.SyntaxKind.ThisKeyword) {
+            // `@name` compiled (compile.ts) to `this.$at("name")` (or `$above` in its own definition):
             // a read that resolves the nearest PROVIDING ANCESTOR at runtime.
             // Which ancestor provides depends on the tree, so the edge is dynamic
             // — wired by re-executing the call under tracking. Record the call
@@ -727,8 +727,8 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
             // re-probes on structural change. The default argument, if any, was
             // already walked for its own reads during the chain descent above.
             const a0 = s.arguments[0];
-            if (a0 !== undefined && ts.isStringLiteral(a0)) reads.add(`this.$provided(${JSON.stringify(a0.text)})`);
-            else errors.push(new DepError(`provided(<expr>) — the provided value's name must be a literal string so its dependency can be wired; write provided("name")`, s.getStart()));
+            if (a0 !== undefined && ts.isStringLiteral(a0)) reads.add(`this.${m}(${JSON.stringify(a0.text)})`);
+            else errors.push(new DepError(`a provided value's name must be a literal so its dependency can be wired: write @name`, s.getStart()));
           } else if (m === "hostProvided") {
             // `app.hostProvided("name", …)`: a read of a value the program's HOST
             // provides (islands.md). Recorded as the call on its receiver; the
@@ -745,13 +745,17 @@ function extractBody(sf: ts.Node, locals: Set<string>, inlinable?: (receiver: st
             const a0 = s.arguments[0];
             if (a0 !== undefined && ts.isStringLiteral(a0)) reads.add(`${pathTextOf(recv)}.exposed(${JSON.stringify(a0.text)})`);
             else errors.push(new DepError(`exposed(<expr>) — the name must be a literal string (it is what the hosted side exposes); write exposed("name", default)`, s.getStart()));
+          } else if (m === "$adjusted" && recv.kind === ts.SyntaxKind.ThisKeyword) {
+            // `this.$adjusted(theme, changes)` (Theme.adjusted): the copy reads what it carries over
+            // as it is made, under the asking provision's tracking; its arguments carry their reads
+            intoTree(s.arguments);
           } else if (m === "providedTextStyle" && recv.kind === ts.SyntaxKind.ThisKeyword) {
             // `providedTextStyle(…)`, the node's own (a bare call is `this.`'s):
             // it reads the FIVE provided face names, so it wires to exactly the
             // five edges the hand-written form would have. No new edge kind —
             // each is the same dynamic provided read as above, so a face change
             // anywhere up the chain re-derives a measurement taken with it.
-            for (const name of PROVIDED_FACE_NAMES) reads.add(`this.$provided(${JSON.stringify(name)})`);
+            for (const name of PROVIDED_FACE_NAMES) reads.add(`this.$at(${JSON.stringify(name)})`);
           } else if (ts.isIdentifier(recv) && CONSTRUCTORS.has(recv.text)) {
             // a builder on its type (`Gradient.linear(…)`, `VisualFilter.blur(3)`):
             // pure, its arguments carry any deps
@@ -1911,7 +1915,31 @@ export function extractProgram(program: Program, oracle: TypeOracle | null = nul
   ({ fns: SCRIPT_FUNCTIONS, mutable: SCRIPT_MUTABLE, classes: SCRIPT_CLASSES } = scriptFunctions(program.scripts.map((s) => s.src)));
   type Owned = { tag: string; name: string | null; attr: string; src: string; offset: number; node: CodeValue; owner: unknown; classRoot: unknown; decl?: boolean };
   const constraints: Owned[] = [];
+  // A State placed in a tree is transparent for its overrides: an override's value is the view's,
+  // computed with the view as `this` (instantiate.ts; compile.ts resolves its names the same way),
+  // so its constraint's owner is the view. The State's own members (`applied`, what it or its
+  // class declares) stay the State's.
+  const isStateTag = (tag: string): boolean => {
+    for (let t: string | undefined = tag, n = 0; t !== undefined && n < 64; n++) {
+      if (t === "State") return true;
+      t = CLASS_BASE.get(t) ?? (Object.hasOwn(SCHEMAS, t) ? (SCHEMAS[t].base?.name ?? undefined) : undefined);
+    }
+    return false;
+  };
+  const stateOwnNames = (el: Element): Set<string> => {
+    const own = new Set<string>(["applied"]);
+    for (const d of el.decls as AttrDecl[]) own.add(d.name);
+    for (let t: string | undefined = el.tag, n = 0; t !== undefined && n < 64; n++) {
+      const body = CLASS_EL.get(t) as Element | undefined;
+      if (body) for (const d of body.decls as AttrDecl[]) own.add(d.name);
+      t = CLASS_BASE.get(t);
+    }
+    return own;
+  };
+  for (const c of program.classes) { CLASS_EL.set(c.name, c.body); CLASS_BASE.set(c.name, c.base); }
   const collect = (el: Element, classRoot: unknown): void => {
+    const host = PARENT_OF.get(el) !== undefined && isStateTag(el.tag) ? PARENT_OF.get(el) : undefined;
+    const own = host !== undefined ? stateOwnNames(el) : null;
     for (const d of el.decls as AttrDecl[]) {
       const t = (d.type ?? "").replace(/\?$/, "");
       if (t !== "" && (COMPONENT_TAGS.has(t) || DECLARED_CLASSES.has(t))) NODE_SLOTS.add(d.name);
@@ -1924,7 +1952,11 @@ export function extractProgram(program: Program, oracle: TypeOracle | null = nul
       METHODS_OF.set(el, mm);
       METHOD_EL_ID.set(el, METHOD_EL_ID.size);
     }
-    for (const a of el.attrs as Attr[]) { const v = asCode(a.value); if (v) constraints.push({ tag: el.tag, name: el.name ?? null, attr: a.name, src: v.src, offset: v.pos?.offset ?? 0, node: v, owner: el, classRoot }); }
+    for (const a of el.attrs as Attr[]) {
+      const v = asCode(a.value);
+      if (v) constraints.push({ tag: el.tag, name: el.name ?? null, attr: a.name, src: v.src, offset: v.pos?.offset ?? 0, node: v,
+        owner: own !== null && !own.has(a.name) ? host : el, classRoot });
+    }
     for (const d of el.decls as AttrDecl[]) {
       const v = asCode(d.def);
       if (v) {
@@ -1970,6 +2002,8 @@ export function extractProgram(program: Program, oracle: TypeOracle | null = nul
     // targeting descendants) are skipped — their `this.` frame is the override's
     // owner, not the target slot. (The rare explicit `classroot.<attr>` spelling
     // on a class root's own slot is not caught in v1.)
+    // (a provided value that holds an object is no property of the view: `this.theme` in
+    // `theme = { this.theme }` reads the member of that name, the theme written in place)
     if (!c.attr.includes(".")) {
       const selfPaths = [`this.${c.attr}`, ...(c.tag === "App" ? [`this.$root.${c.attr}`] : [])];
       // A computed DECL DEFAULT that (transitively) reads its own slot is the

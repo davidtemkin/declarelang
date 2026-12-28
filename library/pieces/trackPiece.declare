@@ -1,0 +1,79 @@
+/*
+# TrackPieceHost
+
+**Internal.** The host a `Switch` builds its theme's `switchTrackPiece` in, and a `ProgressBar` its
+`progressBarPiece`, the size of the track.
+
+## on
+A switch: whether it is on. A progress bar: true.
+
+## value
+How far along, 0 to 1: a progress bar's progress; a switch's 1 when on, else 0.
+
+## indeterminate
+A progress bar whose progress is unknown.
+
+## down
+Whether it is pressed now.
+
+## enabled
+Whether it is not disabled.
+*/
+
+include [ "../piece.declare" ]
+
+class TrackPieceHost extends PieceHost [
+    on: boolean = false,
+    value: number = 0,
+    indeterminate: boolean = false,
+    down: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# TrackPiece
+
+The contract of a track's piece: it draws a switch's track, or a progress bar's track and the bar
+along it, the size of its host — for a glossy gel, a striped bar, a groove of a theme's own. The
+control's plain fill and edge stand aside while a theme draws its track; a switch's thumb is its own
+(`switchThumbPiece`).
+
+```declare
+class Striped extends TrackPiece [
+    draw(d: DrawContext) {
+        d.fillStyle = 0xDDDDDD; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = 0x2F6FE0; d.fillRect(0, 0, d.w * value, d.h)
+        d.fillStyle = "rgba(255,255,255,0.35)"
+        for (let x = -d.h; x < d.w * value; x += 8) { d.beginPath(); d.moveTo(x, d.h); d.lineTo(x + d.h, 0); d.lineTo(x + d.h + 3, 0); d.lineTo(x + 3, d.h); d.fill() }
+        }
+    ]
+class StripedTheme extends SanFrancisco [ progressBarPiece = "Striped" ]
+use [ Striped ]
+App [ width = 320, height = 60, theme: StripedTheme [ ],
+    ProgressBar [ x = 20, y = 24, width = 280, value = 60, accessibilityLabel = "Copying" ] ]
+```
+
+## on
+Its host's `on`.
+
+## value
+Its host's `value`: how far along, 0 to 1.
+
+## indeterminate
+Its host's `indeterminate`.
+
+## down
+Its host's `down`.
+
+## enabled
+Its host's `enabled`.
+*/
+
+class TrackPiece extends ThemePiece [
+    on: boolean = { (host as TrackPieceHost).on },
+    value: number = { (host as TrackPieceHost).value },
+    indeterminate: boolean = { (host as TrackPieceHost).indeterminate },
+    down: boolean = { (host as TrackPieceHost).down },
+    enabled: boolean = { (host as TrackPieceHost).enabled }
+    ]

@@ -38,7 +38,7 @@ import { LANGUAGE_API, LANGUAGE_STATICS } from "../../../compiler/dist/scaffold.
 import { compile } from "../../../compiler/dist/compile-node.js";
 import { compileProgram } from "../../../compiler/dist/declarec.js";
 import { settleHeadless } from "../../../compiler/dist/headless.js";
-import { parseProgram, parseLibrary } from "../../../runtime/dist/parser.js";
+import { parseProgram } from "../../../runtime/dist/parser.js";
 
 // RichText is the abstract base of Markdown/HTMLText — documented, but not in the
 // instantiable SCHEMAS registry (like Layout). Fold it in for the extractor only.
@@ -52,11 +52,12 @@ const DOC_SCHEMAS = { ...SCHEMAS, RichText: RichTextSchema,
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const TARGETS = [                                        // the documented class surface
   "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "Island", "DOMIsland", "AppIsland", "NativeText",
-  "Layout", "SimpleLayout", "TweenLayout",
+  "Layout", "SimpleLayout",
   "Dataset", "DataSource",
-  "Animator", "AnimatorGroup", "Spring", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
+  "Animator", "AnimatorGroup", "Spring", "Momentum", "Keep", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
+  "Location", "History",
   "Stream", "EventStream", "Socket",
-  "State", "Node",
+  "State", "Style", "Node",
 ];
 // The extractor's output is a WORKING FILE, not a committed one (.derive/ is gitignored).
 // assemble.mjs reads it and is the one author of what is committed: docs/declare-model.json for
@@ -316,8 +317,8 @@ const subclassIndex = {};                               // base name → [subcla
 
 const DECOR = readDecorations(["runtime/src/classes/view.ts", "runtime/src/classes/app.ts", "runtime/src/classes/text.ts", "runtime/src/classes/image.ts", "runtime/src/classes/media.ts"]);
 
-// A class is ABSTRACT when no registry can instantiate it by name: Layout,
-// TweenLayout and RichText are bases you extend, never tags you write.
+// A class is ABSTRACT when no registry can instantiate it by name: Layout
+// and RichText are bases you extend, never tags you write.
 // Derived from the registries rather than a hand list, so it cannot drift.
 const INSTANTIABLE = new Set(REGISTRY_NAMES.filter((n) => !ABSTRACT_NAMES.includes(n)));
 
@@ -608,6 +609,18 @@ const headerProseOf = (text, blockIndex) => {
   }
   return { class: parts[0].trim() || null, members, methods, internal, blockIndex };
 };
+// A declaration's or a set's own trailing comment, on the line it starts at `offset`: its prose
+// when its class's header has no `## name` section for it (a theme's many short tokens say each
+// once, where they are declared). Capitalized, and ended as a sentence.
+function trailingComment(text, offset) {
+  if (offset < 0) return null;
+  const lineEnd = text.indexOf("\n", offset);
+  const line = text.slice(offset, lineEnd < 0 ? text.length : lineEnd);
+  const m = /\/\/\s*(.+?)\s*$/.exec(line);
+  if (m === null || /^\s*["'`]/.test(m[1])) return null;
+  const t = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+  return /[.!?:]$/.test(t) ? t : t + ".";
+}
 // The library's one naming rule for what is not its interface: a member marked
 // `**Internal.**` is named `_name`, and a `_name` is marked internal — so a
 // program's own names never meet the library's machinery, and the two never drift.
@@ -617,6 +630,8 @@ const checkNaming = (tag, name, internal) => {
   else if (!internal && name.startsWith("_")) namingProblems.push(`${tag}.${name} is named as internal ('_') but its section does not open with **Internal.**`);
 };
 const LIBRARY = JSON.parse(readFileSync(path.join(ROOT, "library/autoincludes.json"), "utf8"));
+const LIB_TEXTS = new Map();
+const LIB_TEXT = (tag) => { const f = path.join(ROOT, "library", LIBRARY[tag]); if (!LIB_TEXTS.has(f)) LIB_TEXTS.set(f, readFileSync(f, "utf8")); return LIB_TEXTS.get(f); };
 for (const [tag, file] of Object.entries(LIBRARY)) {
   if (tag.startsWith("$") || typeof file !== "string") continue;  // $provide etc.
   const rel = "library/" + file;
@@ -657,9 +672,13 @@ for (const [tag, file] of Object.entries(LIBRARY)) {
     }
   }
   const attributes = [], methods = [], events = [];
+  // A declaration with no `## name` section is documented by its own trailing comment, when it
+  // has one on the line it starts: a class of many short attributes (a theme's tokens) says each
+  // once, where it is declared. The comment's first letter is capitalized and it ends a sentence.
+  const trailing = (d) => trailingComment(src, d.pos?.offset ?? -1);
   for (const d of cls.body.decls) {
     const id = `${tag}.${d.name}`;
-    const pd = prose.members[d.name] ?? null;
+    const pd = prose.members[d.name] ?? trailing(d);
     if (!classInternal) checkNaming(tag, d.name, prose.internal.has(d.name));
     nodes[id] = { id, name: d.name, kind: "attribute", doc: pd, docSegs: await segmentize(pd, id),
       api: !classInternal && !prose.internal.has(d.name), internal: classInternal || prose.internal.has(d.name),
@@ -696,45 +715,6 @@ for (const [tag, file] of Object.entries(LIBRARY)) {
     extends: baseName, subclasses: [], origin: "library",
     attributes, methods, events, example: await readExample(tag) };
   if (!classInternal) roots.push(tag);
-}
-
-// ── the THEME PRESETS — one reference entry per declared record ──
-// The library's themes live in `library/themes/*.declare` as `theme Name [ … ]`
-// declarations, not classes, so the manifest-driven loop above never sees
-// them — and the reference carried none of the eight names the glossary and the
-// guide point a reader at (`CupertinoDark` was a help-tool miss). Each file
-// declares a light record and its `…Dark` companion under one header, so both
-// entries carry that header's prose.
-{
-  const dir = path.join(ROOT, "library/themes");
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".declare")).sort()) {
-    const rel = "library/themes/" + f;
-    const src = readFileSync(path.join(ROOT, rel), "utf8");
-    let decls;
-    try { decls = parseLibrary(src).themes ?? []; } catch { decls = []; }
-    if (decls.length === 0) continue;
-    const head = decls.find((d) => !/Dark$/.test(d.name))?.name ?? decls[0].name;
-    const prose = headerProse(src, head);
-    for (const d of decls) {
-      const dark = /Dark$/.test(d.name);
-      const id = d.name;
-      if (nodes[id]) continue;
-      PROSE[id] = prose;
-      // The dark record's page points at its light twin rather than repeating it:
-      // the header prose is written once, about the pair.
-      const light = id.replace(/Dark$/, "");
-      const doc = dark && decls.some((x) => x.name === light)
-        ? `The dark half of [\`${light}\`](declare-docs:${light}): the same tokens, with values for a dark ground. Everything said there applies; provide this record where the app is dark, or let [\`AppearanceSwitch\`](declare-docs:AppearanceSwitch) choose between the two.`
-        : prose.class;
-      nodes[id] = { id, name: id, kind: "theme",
-        doc, docSegs: await segmentize(doc, id), api: true,
-        source: { file: rel, line: 0 }, parent: null, seeAlso: [],
-        extends: null, subclasses: [], origin: "library",
-        attributes: [], methods: [], events: [], example: null,
-        appearance: dark ? "dark" : "light", pair: dark ? id.replace(/Dark$/, "") : id + "Dark" };
-      roots.push(id);
-    }
-  }
 }
 
 // reverse edge: subclasses (only among documented classes carry a live link)
@@ -848,7 +828,7 @@ for (const c of Object.values(nodes)) {
       text = "{ " + lines.map((l, i) => (i === 0 ? l : l.replace(new RegExp("^ {0," + set.col + "}"), ""))).join("\n") + " }";
     } else if (set.value?.kind === "written") text = set.value.text;
     else text = renderDefault(set.value);
-    const doc = prose.members[set.name] ?? null;
+    const doc = prose.members[set.name] ?? trailingComment(LIB_TEXT(c.id), set.value?.pos?.offset ?? -1);
     const id = `${c.id}.${set.name}`;
     const setInternal = prose.internal?.has(set.name) === true;
     nodes[id] = { id, name: set.name, kind: "attribute", doc, docSegs: await segmentize(doc, id), api: !setInternal, internal: setInternal,
@@ -942,16 +922,18 @@ const PAGE_API = [];
 // alphabet (which would put Radio before RadioGroup). The gate below files EVERY
 // documented class exactly once — a new class fails extract until it is placed.
 const CLASS_GROUPS = [
-  ["Core",          ["View", "App", "Node"]],
-  ["Text",          ["Text", "TextLabel", "Font", "FontFace", "RichText", "Markdown", "HTMLText"]],
+  ["Core",          ["View", "App", "Location", "History", "Node"]],
+  ["Text",          ["Text", "TextLabel", "Font", "FontFace", "Style", "RichText", "Markdown", "HTMLText"]],
+  // a theme and its presets, then the pieces a theme can name and the hosts that build them
+  ["Themes",        ["Theme", "SanFrancisco", "Cupertino", "Redmond", "MountainView", "PieceHost", "ThemePiece", "CheckMarkHost", "CheckMark", "RadioMarkHost", "RadioMark", "WindowFrameHost", "WindowFrame", "SegmentFaceHost", "SegmentFace", "TrackPieceHost", "TrackPiece", "SplitterGripHost", "SplitterGrip", "ComboboxDropButtonHost", "ComboboxDropButton", "SpinButtonHost", "SpinButton", "DisclosureMarkHost", "DisclosureMark", "ButtonFaceHost", "ButtonFace", "SliderThumbHost", "SliderThumb", "WindowControlsHost", "WindowControls", "WindowTitleBarHost", "WindowTitleBar", "DialogIconHost", "DialogIcon", "DialogFrameHost", "DialogFrame", "ScrollBarHost", "ScrollBar"]],
   ["Media",         ["Image", "Media", "Video", "Audio"]],
-  ["Layout",        ["Layout", "SimpleLayout", "WrappingLayout", "ResponsiveLayout", "TweenLayout", "Spacer"]],
+  ["Layout",        ["Layout", "SimpleLayout", "WrappingLayout", "ResponsiveLayout", "Spacer"]],
   ["Controls",      ["Control", "Button", "Checkbox", "Switch", "Slider", "RangeSlider", "RadioGroup", "Radio", "ChoiceControl", "ChoiceItem", "Field", "FieldLayout", "Form", "ValueControl", "TextInput", "NativeText", "SearchField", "Combobox", "Segmented", "SegmentedItem", "TabBar", "TabBarTab", "Stepper", "DatePicker", "MonthCalendar", "MonthCalendarDay", "MonthCalendarArrow", "Toolbar", "ToolButton", "ToolbarDivider", "Splitter", "ProgressBar", "FocusRing", "AppearanceSwitch", "TextSizeSwitch"]],
   // "Structure", not "Chrome": the word is the browser the gates drive, and the
   // reference is read by agents as often as by people, so the collision was one
   // we would have been adding on purpose. It is also the word the language file's
   // own map already uses for these — "controls, structure, layouts, embedding".
-  ["Structure",     ["Gauge", "Card", "Divider", "MenuBar", "ShortcutsPanel", "Accordion", "AccordionPane", "Carousel", "CarouselLayout", "Disclosure", "Tree", "TreeRow", "Breadcrumb", "BreadcrumbStep", "BreadcrumbLink", "BreadcrumbCurrent", "Window"]],
+  ["Structure",     ["Gauge", "Card", "Divider", "MenuBar", "ShortcutsPanel", "Accordion", "AccordionPane", "Carousel", "CarouselLayout", "PanZoom", "ZoomPane", "RollingNumber", "Disclosure", "Tree", "TreeRow", "Breadcrumb", "BreadcrumbStep", "BreadcrumbLink", "BreadcrumbCurrent", "Window"]],
   // what paints above everything in its context (planes.md §3.3): one base, the
   // objects every platform converges on, and the layers they paint in
   ["Overlays",      ["Floating", "Menu", "ContextMenu", "Popover", "Dialog", "Sheet", "Toast", "Tooltip", "OverlayStrata"]],
@@ -959,11 +941,10 @@ const CLASS_GROUPS = [
   // views that display it — a different kind of thing, filed with their kind.
   ["Data",          ["Dataset", "DataSource", "Stream", "EventStream", "Socket"]],
   ["Tables",        ["Table", "TableRow", "DataGrid", "DataGridRow", "DataGridHeadingRow", "DataGridHeading", "DataGridCell", "DataGridText", "DataGridEdit"]],
-  ["Motion and state", ["Animator", "AnimatorGroup", "Spring", "State", "Time"]],
+  ["Motion and state", ["Animator", "AnimatorGroup", "Spring", "Momentum", "Keep", "MatchedFlight", "ZoomedDetail", "State", "Time"]],
   ["Services",      ["KeyListener", "Keyboard", "Shortcuts", "Focus", "RuntimeMetrics"]],
   ["Embedding",     ["Island", "DOMIsland", "AppIsland", "boot", "observe", "runtimeMetrics", "Tenant", "IslandHandle"]],
-  ["Themes",        ["SanFrancisco", "SanFranciscoDark", "Cupertino", "CupertinoDark", "MountainView", "MountainViewDark", "Redmond", "RedmondDark", "ThemeDefaults"]],
-  ["Icons",         ["Icon", "IconHost", "ArrowIcon", "ChevronIcon", "CheckIcon", "CloseIcon", "PlusIcon", "MinusIcon", "LightbulbIcon", "SunIcon", "MoonIcon", "AutoIcon", "TextSizeIcon", "TextSmallIcon", "TextMediumIcon", "TextLargeIcon"]],
+  ["Icons",         ["Icon", "IconHost", "ArrowIcon", "ChevronIcon", "CheckIcon", "CloseIcon", "MagnifierIcon", "PlusIcon", "MinusIcon", "LightbulbIcon", "SunIcon", "MoonIcon", "AutoIcon", "TextSizeIcon", "TextSmallIcon", "TextMediumIcon", "TextLargeIcon", "LineIcon", "CutIcon", "CopyIcon", "PasteIcon", "EditIcon", "DeleteIcon", "ShareIcon", "SettingsIcon", "UndoIcon", "RedoIcon", "SaveIcon", "FolderIcon", "FileIcon", "DownloadIcon", "UploadIcon", "PrintIcon", "LinkIcon", "ImageIcon", "MailIcon", "PhoneIcon", "CalendarIcon", "ClockIcon", "PersonIcon", "PeopleIcon", "HomeIcon", "StarIcon", "HeartIcon", "BellIcon", "LockIcon", "EyeIcon", "EyeOffIcon", "InfoIcon", "WarningIcon", "HelpIcon", "FilterIcon", "SortIcon", "MoreIcon", "MenuIcon", "RefreshIcon", "PlayIcon", "PauseIcon", "PlaceIcon", "TagIcon", "SignOutIcon", "ExternalIcon", "MaterialIcon", "FluentIcon"]],
 ];
 const groupProblems = [];
 {

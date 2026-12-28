@@ -7,7 +7,7 @@
 //   - host→tenant: writing the host's `vol` re-derives the tenant's hostProvided read;
 //   - verbs round-trip: host post → tenant onPost bumps what it exposes and acks →
 //     host sees both the new pos and the ack;
-//   - where the tenant is crosses both ways: it starts at the island's location,
+//   - where the tenant is crosses both ways: it starts at the island's address,
 //     and its openURL() comes to the island's onNavigate, not the page.
 //
 // Written against the conformance driver (conform/driver.mjs):
@@ -63,9 +63,9 @@ async function run(r) {
       assert.equal(s.log, "ack;", "…and the tenant's post landed on the island's onPost");
     });
 
-    await test(`${r}: the tenant starts at the island's location, and its navigation comes to the island`, async () => {
-      const s = await d.ask(`({ at: ${tenantOf}.location, nav: ${APP}.nav })`);
-      assert.equal(s.at, "start", "the island's location seeded the tenant's");
+    await test(`${r}: the tenant starts at the island's address, and its navigation comes to the island`, async () => {
+      const s = await d.ask(`({ at: ${tenantOf}.location.address, nav: ${APP}.nav })`);
+      assert.equal(s.at, "start", "the island's address seeded the tenant's");
       assert.equal(s.nav, "other|there|false", "the tenant's openURL() reached onNavigate, broken into program and place");
       if (d.page) assert.ok((await d.page.evaluate(() => location.pathname)).endsWith("bridge-host.declare"), "the page did not navigate");
     });
@@ -75,14 +75,14 @@ async function run(r) {
       const box = `document.querySelector('[data-declare-slot^="run:"]')`;
       await page.evaluate(`${box}.scrollTop = 150`);
       await sleep(100);
-      await page.evaluate(`window.__app.player.location = "elsewhere"`);    // the tenant leaves "start"
+      await page.evaluate(`window.__app.player.address = "elsewhere"`);    // the tenant leaves "start"
       await sleep(150);
       const left = await page.evaluate(`window.__app.player.departedPlace`);
       assert.equal(JSON.parse(left).s, 150, "departedPlace holds the box's scroll at the moment of leaving");
       await page.evaluate(`${box}.scrollTop = 0`);
-      await page.evaluate(`(() => { const i = window.__app.player; i.place = ${JSON.stringify(left)}; i.location = "start" })()`);
+      await page.evaluate(`(() => { const i = window.__app.player; i.place = ${JSON.stringify(left)}; i.address = "start" })()`);
       await sleep(300);
-      const s = await page.evaluate(`({ at: ${tenantOf}.location, y: ${box}.scrollTop, place: window.__app.player.place })`);
+      const s = await page.evaluate(`({ at: ${tenantOf}.location.address, y: ${box}.scrollTop, place: window.__app.player.place })`);
       assert.equal(s.at, "start");
       assert.equal(s.y, 150, "the box scrolled back to where it was left");
       assert.equal(s.place, "", "the place was taken");

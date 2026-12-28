@@ -4,7 +4,7 @@
 # Reading the calendar
 
 [Core concepts](declare-docs:guide:what-declare-is) made a promise: that you would end this guide by opening a real calendar
-application — four views, continuous zoom, drag-to-reschedule; <!--stat:calendar.code-->570<!--/stat--> lines of code, about <!--stat:calendar.total-->998<!--/stat--> with its detailed comments — and understanding all of it. This is that chapter. Run the app first:
+application — four views, continuous zoom, drag-to-reschedule; <!--stat:calendar.code-->593<!--/stat--> lines of code, about <!--stat:calendar.total-->1,026<!--/stat--> with its detailed comments — and understanding all of it. This is that chapter. Run the app first:
 `apps/calendar/calendar.declare` in your running distro, or the **Run Declare
 Calendar** button on the homepage. Switch Month to Week to Day to Year. Drag an
 event somewhere else. Click one open and edit it. Interrupt every transition
@@ -12,7 +12,7 @@ halfway. Then open the source beside this chapter — `?viewer=reader` on the sa
 gives you the annotated reading view.
 
 This is not a line-by-line walk, because you don't need one — most of the file is
-composition covered in the Building part: bar chrome, theme records, a
+composition covered in the Building part: bar chrome, a theme class, a
 detail panel, replicated cells. What the walk covers is the four mechanisms that make
 the parts that look hardest to build — and each one is a chapter of this guide, under
 load. None of it is required: a program takes as much of this as it benefits from. Nor
@@ -30,10 +30,10 @@ c0To: number = { app.mode == "day" ? app.anchorCol : 0 },
 r0To: number = { app.mode == "week" || app.mode == "day" ? app.anchorRow : 0 },
 ncTo: number = { app.mode == "day" ? 1 : 7 },
 nrTo: number = { app.mode == "week" || app.mode == "day" ? 1 : app.monthRows },
-Spring [ attribute = c0, to = { app.c0To }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = r0, to = { app.r0To }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = nc, to = { app.ncTo }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = nr, to = { app.nrTo }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
+Spring [ attribute = c0, to = { app.c0To }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = r0, to = { app.r0To }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = nc, to = { app.ncTo }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = nr, to = { app.nrTo }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
 colW: number = { (app.bodyW - 2 * app.pad - app.gutter + app.edgeReach) / app.nc },
 rowH: number = { (app.bodyH - app.headH) / app.nr }
 ```
@@ -44,7 +44,7 @@ one assignment to `mode`; the targets re-derive, the springs chase, and every ce
 geometry — a constraint reading `colW`/`rowH` — follows in lock-step. (That is why the
 cells place themselves with `x` and `y`: the grid is a scene whose geometry is the springs.
 A page of cards and rows is a layout's job instead.) Now connect it
-to the argument in [Motion and states](declare-docs:guide:motion), in the running app:
+to the argument in [Motion](declare-docs:guide:motion), in the running app:
 when you click **Week**, watch what your eyes do. Nothing. You never lose the day
 you were looking at, because it never ceases to exist — *that* is continuity keeping
 the user oriented, delivered by a mechanism you can now write from memory.

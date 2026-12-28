@@ -1,0 +1,18 @@
+class Ledger extends SanFrancisco [
+    accent = #1F6F5C,
+    money(n: number) -> string { return "$" + n.toFixed(2) },
+    drawUnderline(d: DrawContext, w: number, h: number) {
+        d.fillStyle = this.colorAccent
+        d.fillRect(0, h - 3, w, 3)
+        }
+    ]
+
+
+App [ width = 300, height = 90,
+    theme: Ledger [ ],
+    fill = @theme.colorBackground,
+    total: Text [ x = 20, y = 20, text = { @theme.money(1234.5) } ],
+    View [ x = 20, y = 52, width = 120, height = 12,
+        draw(d: DrawContext) { @theme.drawUnderline(d, this.width, this.height) }
+        ]
+    ]

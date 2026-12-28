@@ -13,8 +13,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const argv = process.argv.slice(2);
 const opt = (n, d) => { const i = argv.indexOf(n); return i < 0 ? d : argv[i + 1]; };
 const RUNS = Number(opt("--runs", "3"));
-const OUT = path.join(ROOT, "bench/dist/controls/declare");
-if (!argv.includes("--nobuild")) execFileSync("node", [path.join(ROOT, "tools/declarec.mjs"), path.join(ROOT, "bench/cases/controls/declare/controls.declare"), "-o", OUT, "--quiet"], { stdio: "inherit" });
+const CASE = opt("--case", "controls"), N = Number(opt("--n", "120"));   // the case, and its row count
+const OUT = path.join(ROOT, `bench/dist/${CASE}/declare`);
+if (!argv.includes("--nobuild")) execFileSync("node", [path.join(ROOT, "tools/declarec.mjs"), path.join(ROOT, `bench/cases/${CASE}/declare/controls.declare`), "-o", OUT, "--quiet"], { stdio: "inherit" });
 
 const { server, base } = await serve();
 const browser = await chrome();
@@ -33,8 +34,8 @@ try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 900 });
     const t0 = Date.now();
-    await page.goto(`${base}/controls/declare/`, { waitUntil: "load" });
-    await page.waitForFunction(() => /of 120 on/.test(document.body.innerText) && document.querySelectorAll("input").length >= 120, { timeout: 60000 });
+    await page.goto(`${base}/${CASE}/declare/`, { waitUntil: "load" });
+    await page.waitForFunction((n) => new RegExp(`of ${n} on`).test(document.body.innerText) && document.querySelectorAll("input").length >= Math.min(n, 120), { timeout: 120000 }, N);
     res.boot.push(Date.now() - t0);
     await quiet(page, 400);
     if (r === 0) {
@@ -81,10 +82,13 @@ try {
     res.menu.push(m?.firstFrame); res.split.menu.push(split(m));
     await page.close();
   }
-  console.log(`controls · startup ${median(res.boot)} ms · heap ${fmt(mem.heap)} MB · ${mem.elements} elements`);
+  console.log(`${CASE} · startup ${median(res.boot)} ms · heap ${fmt(mem.heap)} MB · ${mem.elements} elements`);
   console.log(`  views reaching the DOM: ${census.bare} bare (by handle) · ${census.promoted} promoted (${Object.entries(census.why).map(([k, v]) => `${k} ${v}`).join(", ")})`);
   console.log(`  All on (120 records): ${fmt(median(res.allOn))} ms to the frame (script ${fmt(median(res.allOnScript))}) · one checkbox ${fmt(median(res.check))} ms · keystroke ${fmt(median(res.key))} ms (script ${fmt(median(res.keyScript), 2)})`);
   console.log(`  slider drag (20 moves): main thread busy ${fmt(median(res.drag))} ms over ${median(res.dragFrames)} frames · menu open ${fmt(median(res.menu))} ms to the frame`);
+  if (argv.includes("--json")) console.log("JSON " + JSON.stringify({ case: CASE, n: N, boot: median(res.boot), heap: mem.heap, elements: mem.elements,
+    allOn: median(res.allOn), allOnScript: median(res.allOnScript), check: median(res.check), key: median(res.key), keyScript: median(res.keyScript),
+    drag: median(res.drag), menu: median(res.menu) }));
   if (argv.includes("--split")) for (const [k, xs] of Object.entries(res.split)) {
     const f = (n) => fmt(median(xs.filter(Boolean).map((x) => x[n])));
     console.log(`  ${k.padEnd(6)} script ${f("script")} · style ${f("style")} · layout ${f("layout")} · paint ${f("paint")} · gc ${f("gc")} ms`);

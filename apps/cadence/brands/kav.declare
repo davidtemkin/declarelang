@@ -1,0 +1,432 @@
+/*
+# Cadence Kav — for a Tel Aviv promenade runners' club
+
+The idea: training kept the way the White City is built. Tel Aviv's Bauhaus houses are white
+plaster with long horizontal balconies, rounded corners and a strip of sea beyond; Kav (קו,
+"line") sets the log in those: white ground, horizontal bands, rounded ends, the sea's blue for
+what is done and terracotta for what was hard. It speaks Hebrew, so its text and dates run from
+the right, and its own drawings (the week's balconies, the effort steps) fill from the right.
+
+Its own drawing: **the tide** — the year as a band of sea, one column a day, deeper for a longer
+session and warmer for a harder one, under a line of sand.
+*/
+
+class KavBrand extends Brand [
+    stageClass = "KavStage", chromeClass = "KavChrome",
+    brandId = "kav",
+    brandName = "קדנס · קו",
+    brandLine = "Tel Aviv promenade runners · Hebrew · the tide",
+    hasDark = true,
+    brandLocale = "he-IL",
+    hasNight = true,
+
+    // Rubik, in two files: its Hebrew letters, and its Latin (the digits) after them
+
+    rubikHebrew: Font [ FontFace [ weight = range(300, 900), source = "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nDrXyw023e1Ik.woff2" ]
+        ],
+    rubikLatin: Font [ FontFace [ weight = range(300, 900), source = "https://fonts.gstatic.com/s/rubik/v31/iJWKBXyIfDnIV7nBrXyw023e.woff2" ]
+        ],
+    typeFamily = { [this.rubikHebrew, this.rubikLatin, "Arial Hebrew", "sans-serif"] },
+    faceDisplay = { [this.rubikHebrew, this.rubikLatin, "Arial Hebrew", "sans-serif"] },
+    faceFigure = { [this.rubikLatin, "Arial", "sans-serif"] },
+    typeTitleWeight = bold,
+
+    // white plaster, the sea's blue, terracotta for what was hard
+
+    accent = #1E6FA8, accentDark = #6FB3DE,
+    colorBackground = #F3F0E8, colorSurface = #FFFFFF, colorSurfaceRaised = #FFFFFF,
+    colorText = #1D2A31, colorTextMuted = #5C6A71, colorTextFaint = #8C979C,
+    colorLine = #D8D1C2, colorControlStroke = #B9B09E,
+    colorControl = #FFFFFF, colorControlHovered = #F8F6F1, colorControlPressed = #E9E4D8,
+    colorHot = #D24A2B, colorCool = #7DB4D4,
+    sportInks = [#1E6FA8, #D24A2B, #1D2A31, #2E9AAE],
+    radiusS = 8, radiusM = 14, radiusL = 22,
+    buttonCornerRadius = 999,
+    colorChrome = #1E6FA8, colorChromeText = #FFFFFF, colorChromeAccent = #F3D28A,
+
+    // at night: the sea after dark, the plaster lit
+
+    kavNight: State [ applied = { appearance == "dark" },
+        colorBackground = #0D2230, colorSurface = #132E40, colorSurfaceRaised = #183850,
+        colorText = #F1EEE6, colorTextMuted = #A9BBC6, colorTextFaint = #6F8796,
+        colorLine = #24465C, colorControlStroke = #3B6079,
+        colorControl = #132E40, colorControlHovered = #1A3A52, colorControlPressed = #0A1A26,
+        colorHot = #F07A55, colorCool = #4F8FB5, colorChrome = #0A1A26 ],
+
+    // ── the voice: Hebrew, a club's warm and plain
+
+    wThisWeek = "השבוע",
+    wStreak = "רצף",
+    wShape = "השבוע, יום אחר יום",
+    wLast = "האימון האחרון",
+    wLive = "רצים עכשיו",
+    wToday = "היום",
+    wYear = "השנה",
+    wAdd = "רישום אימון",
+    wAddShort = "רישום",
+    wSave = "שמירה",
+    wSaveEdit = "שמירת השינויים",
+    wEditTitle = "תיקון האימון",
+    wEdit = "תיקון",
+    wDelete = "מחיקה",
+    wDeleted = "האימון נמחק",
+    wLoading = "טוענים את האימונים…",
+    wLoadFailed = "לא הצלחנו לטעון את האימונים.",
+    wUndo = "ביטול",
+    wCancel = "ביטול",
+    wSport = "סוג",
+    wDate = "מתי",
+    wDuration = "כמה זמן",
+    wDistance = "כמה רחוק",
+    wEffort = "איך הרגיש",
+    wHeart = "דופק ממוצע",
+    wNote = "הערה",
+    wNotePrompt = "הוספת הערה (לא חובה)",
+    wNoDistance = "בלי מרחק",
+    wReady = "מוכן לשמירה — השאר לא חובה",
+    wSaving = "שומרים…",
+    wAgainst = "מול כל מה שעשית",
+    wPeriodEmpty = "אין אימונים בקטע הזה.",
+    wFortnight = "שבועיים",
+    wSeason = "רבעון",
+    wAll = "הכול",
+    wCloser = "קרוב יותר",
+    wWider = "רחב יותר",
+    wEarlier = "קודם",
+    wLater = "אחר כך",
+    wOther = "יום אחר…",
+    wPullCloser = "קרבו את השנה כדי לבחור אימון.",
+    wHardest = "הכי קשה",
+    wBusiest = "השבוע העמוס",
+
+    weekLine(n: number, minutes: number) -> string { return this.count(n) + " · " + this.dur(minutes) },
+    streakLine(n: number) -> string { return n == 0 ? "אין רצף" : n == 1 ? "יום אחד" : n + " ימים" },
+    dur(m: number) -> string {
+        const h = Math.floor(m / 60), r = Math.round(m % 60)
+        return h == 0 ? r + " דק׳" : r == 0 ? h + " ש׳" : h + " ש׳ " + r + " דק׳"
+        },
+    km(k: number) -> string { return k.toFixed(1) + " ק״מ" },
+    bpm(h: number) -> string { return Math.round(h) + " פעימות" },
+    pace(s: Session) -> string {
+        const k = s.distanceKm ?? 0
+        if (k <= 0) return ""
+        if (s.sport == "ride") return (k / s.minutes * 60).toFixed(1) + " קמ״ש"
+        if (s.sport == "swim") { const p = s.minutes / (k * 10); return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " ל־100 מ׳" }
+        const p = s.minutes / k
+        return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " לק״מ"
+        },
+    count(n: number) -> string { return n == 1 ? "אימון אחד" : n + " אימונים" },
+    sportName(s: string) -> string { return ({ run: "ריצה", ride: "רכיבה", lift: "כוח", swim: "שחייה" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string { return e <= 2 ? "קליל" : e <= 4 ? "נינוח" : e <= 6 ? "בינוני" : e <= 8 ? "קשה" : "עד הסוף" },
+    effortLine(e: number) -> string { return "מאמץ " + e + " · " + this.effortWord(e) },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return wToday
+        if (n == today - 1) return "אתמול"
+        return this.dayShort(n) + " " + this.dateShort(n)
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return this.count(p.count) + " · " + this.dur(p.minutes) + " · מאמץ ממוצע " + p.effort.toFixed(1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100)
+        if (kind == "longer") return "ארוך מ־" + pct + "% מאימוני ה" + this.sportName(sport)
+        if (kind == "harder") return "קשה מ־" + pct + "% מכל מה שעשית"
+        if (kind == "faster") return "מהיר מ־" + pct + "% מאימוני ה" + this.sportName(sport)
+        return "דופק גבוה מ־" + pct + "% מאימוני ה" + this.sportName(sport)
+        },
+    moreLine(n: number) -> string { return "עוד " + n + " בטווח — קרבו כדי לראות" },
+
+    // ── drawing
+    // a sport as a rounded tile with a white mark, the corner of a balcony
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.fillStyle = ink
+        d.beginPath(); d.roundRect(0, 0, 16, 16, 5); d.fill()
+        // (the figure in white, or in the accent on a light plate: a chosen button's)
+
+        const figure = Color.contrast(ink, 0xFFFFFF) < 3 ? colorAccent : 0xFFFFFF
+        d.strokeStyle = figure
+        d.fillStyle = figure
+        d.lineWidth = 1.6
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        if (sport == "run") {
+            d.arc(9.8, 3.6, 1.4, 0, 6.3); d.fill()
+            d.beginPath(); d.moveTo(9, 5.8); d.lineTo(7.4, 9.6); d.lineTo(9.6, 11.4); d.lineTo(9, 13.8)
+            d.moveTo(7.4, 9.6); d.lineTo(5, 11.4); d.moveTo(8.8, 6.6); d.lineTo(11.6, 8.2); d.moveTo(8.6, 6.6); d.lineTo(5.8, 7.6)
+            d.stroke()
+        } else if (sport == "ride") {
+            d.arc(4.6, 10.6, 2.6, 0, 6.3); d.moveTo(14, 10.6); d.arc(11.4, 10.6, 2.6, 0, 6.3)
+            d.moveTo(4.6, 10.6); d.lineTo(7.4, 6.2); d.lineTo(10.6, 6.2); d.lineTo(11.4, 10.6)
+            d.stroke()
+        } else if (sport == "lift") {
+            d.moveTo(2, 8); d.lineTo(14, 8); d.stroke()
+            d.beginPath(); d.roundRect(3, 4.5, 2.6, 7, 1); d.roundRect(10.4, 4.5, 2.6, 7, 1); d.fill()
+        } else {
+            d.arc(10.4, 4.6, 1.4, 0, 6.3); d.fill()
+            d.beginPath(); d.moveTo(1.6, 11.6); d.bezierCurveTo(4, 9.8, 5.5, 13.4, 8, 11.6); d.bezierCurveTo(10.5, 9.8, 12, 13.4, 14.4, 11.6)
+            d.moveTo(3.4, 8.4); d.lineTo(6.4, 6.6); d.lineTo(9.4, 8.6)
+            d.stroke()
+        }
+        },
+
+    // a day is a balcony: a rounded band from the right, as long as the day's load, terracotta when hard
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const y = d.h / 2
+        d.fillStyle = colorLine
+        d.beginPath(); d.roundRect(0, y - 3, d.w, 6, 3); d.fill()
+        if (c.future || lv <= 0) return
+        const w = Math.max(8, d.w * Math.min(1, lv))
+        d.fillStyle = c.effort >= 8 ? colorHot : colorAccent
+        d.beginPath(); d.roundRect(d.w - w, y - 6, w, 12, 6); d.fill()
+        },
+
+    // the year as the tide: the week's load, a rolling seven days, as a body of sea under a line of
+    // sand — deeper where the training was heavier — with a terracotta float on each hard day;
+    // months marked along the sand
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const sand = d.h - 30
+        const room = sand - 14
+        // the rolling load: each day, the minutes of it and the six before it
+        const load: number[] = []
+        let sum = 0
+        for (let i = 0; i < y.minutes.length; i++) {
+            sum += Math.max(0, y.minutes[i])
+            if (i >= 7) sum -= Math.max(0, y.minutes[i - 7])
+            load.push(sum)
+            }
+        const top = Math.max(60, ...load)
+        const xOf = (i: number) => (y.first + i - y.start) * pxDay + pxDay / 2
+        const yOf = (i: number) => sand - (load[i] / top) * room
+        d.fillStyle = Gradient.linear("180deg", Color.withAlpha(colorAccent, 0.85), Color.withAlpha(colorCool, 0.35))
+        d.beginPath()
+        d.moveTo(xOf(0), sand)
+        for (let i = 0; i < load.length; i++) d.lineTo(xOf(i), yOf(i))
+        d.lineTo(xOf(load.length - 1), sand)
+        d.closePath()
+        d.fill()
+        d.strokeStyle = colorAccent; d.lineWidth = 1.5
+        d.beginPath()
+        for (let i = 0; i < load.length; i++) { if (i == 0) d.moveTo(xOf(i), yOf(i)); else d.lineTo(xOf(i), yOf(i)) }
+        d.stroke()
+        for (let i = 0; i < y.minutes.length; i++) {
+            if (y.minutes[i] <= 0 || y.effort[i] < 8) continue
+            const x = xOf(i)
+            if (x < -6 || x > d.w + 6) continue
+            d.fillStyle = colorHot
+            d.beginPath(); d.arc(x, yOf(i) - 5, 3.5, 0, 6.3); d.fill()
+            }
+        d.fillStyle = colorLine
+        d.fillRect(0, sand, d.w, 4)
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorTextMuted
+            d.fillRect(x, sand, 1.5, 9)
+            d.fillText(this.monthShort(n), x + 4, d.h - 6, ({ fontSize: 12, fontWeight: "bold", textColor: colorTextMuted }))
+            })
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 4) { d.fillStyle = colorHot; d.beginPath(); d.roundRect(tx - 2, 4, 4, sand - 4, 2); d.fill() }
+        },
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 10
+        d.beginPath(); d.arc(cx, cy, 7, 0, 6.3)
+        d.fillStyle = on ? colorHot : colorSurface
+        d.fill()
+        d.lineWidth = 2.5; d.strokeStyle = s.effort >= 8 ? colorHot : colorAccent; d.stroke()
+        },
+
+    // effort as ten rounded steps from the right, filled up to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            const x = d.w - (i + 1) * w
+            d.fillStyle = i < e ? (e >= 8 ? colorHot : colorAccent) : colorLine
+            d.beginPath(); d.roundRect(x + 1, 0, w - 2, d.h, Math.min(4, d.h / 2)); d.fill()
+            }
+        },
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorLine
+        d.beginPath(); d.roundRect(0, y - 3, d.w, 6, 3); d.fill()
+        const x = d.w - f * d.w
+        d.fillStyle = colorHot
+        d.beginPath(); d.arc(x, y, 6, 0, 6.3); d.fill()
+        },
+
+    // the lamp on the promenade: a breathing circle, white on the live panel's blue
+
+    drawLive(d: DrawContext, t: number) {
+        const r = Math.min(d.w, d.h) / 2
+        d.fillStyle = Color.withAlpha(colorAccentText, 0.5 + 0.5 * (0.5 + 0.5 * Math.cos(t * 6.283)))
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, Math.max(0, r - 1), 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A heading over a section: small, bold, muted.
+
+class KavLabel extends Text [ fontSize = 13, fontWeight = bold, textColor = @theme.colorTextMuted ]
+
+// A panel: a white band with rounded ends, as a balcony is.
+
+class KavPanel [ width = 100%, padding = 16, cornerRadius = { @theme.radiusL },
+    fill = @theme.colorSurface, stroke = { Stroke(1, @theme.colorLine) },
+    layout: SimpleLayout [ axis = y, spacing = 8 ]
+    ]
+
+
+// A day of the week: its name, its balcony, what it was and how long.
+
+class KavDay [ width = 100%, height = 34,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+    Text [ width = 64, fontWeight = { classroot.cell.today ? 700 : 400 }, wrap = false,
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorText },
+        text = { @theme.dayShort(classroot.cell.n) } ],
+    DayMark [ flexes = true, height = 22 ],
+    SportGlyph [ iconSize = 18, visible = { classroot.cell.sport != "" }, sport = { classroot.cell.sport },
+        ink = { @theme.sportInk(classroot.cell.sport) } ],
+    Text [ width = 72, textAlign = end, fontFamily = { @theme.faceFigure }, wrap = false, textColor = @theme.colorTextMuted,
+        text = { classroot.cell.count == 0 ? (classroot.cell.future ? "" : "—") : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+class KavStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 96 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // ── the header: the name on the sea's blue, a horizontal band
+
+    header: View [ width = 100%, height = { 72 + app.safeTop }, padding = { [app.safeTop, 18, 0, 18] },
+        fill = @theme.colorChrome, textColor = @theme.colorChromeText,
+        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+        BrandSlot [ ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y ],
+            Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = 26, fontWeight = 900, text = "קדנס · קו" ],
+            Text [ width = 100%, fontSize = 13, textColor = @theme.colorChromeAccent, text = "רצי הטיילת · תל אביב" ]
+            ]
+        ],
+
+    // ── the body: today beside the year on a desk; one or the other on a phone
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = start, plan = { [
+            ({ from: 900, flow: "row", share: ({ today: 42, year: 58 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
+            ] } ],
+
+        today: View [ padding = { app.wide ? [24, 20, 0, 28] : [16, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+
+            KavPanel [
+                KavLabel [ width = 100%, text = { @theme.wThisWeek } ],
+                week: Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 38 : 32 }, fontWeight = 900,
+                    lineHeight = 1.1, text = { app.weekLine } ],
+                View [ width = 100%,
+                    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+                    KavLabel [ text = { @theme.wStreak } ],
+                    streak: Text [ fontSize = 20, fontWeight = bold,
+                        textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorAccent },
+                        text = { app.streakLine } ]
+                    ]
+                ],
+
+            // running now
+
+            live: KavPanel [ visible = { app.liveRec != null }, fill = @theme.colorAccent, stroke = null,
+                textColor = @theme.colorAccentText, accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                View [ width = 100%,
+                    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+                    LivePulse [ ],
+                    Text [ flexes = true, fontWeight = bold, text = { @theme.wLive } ],
+                    Text [ fontFamily = { @theme.faceFigure }, fontWeight = bold, fontSize = 22, text = { @theme.liveLine(app.liveSecs) } ]
+                    ],
+                Text [ width = 100%, wrap = false,
+                    text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                ],
+
+            KavPanel [
+                KavLabel [ width = 100%, text = { @theme.wShape } ],
+                days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                    layout: SimpleLayout [ axis = y ],
+                    KavDay [ datapath = :days[] ]
+                    ]
+                ],
+
+            last: KavPanel [ visible = { app.lastRec != null },
+                KavLabel [ width = 100%, text = { @theme.wLast } ],
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                ],
+
+            logWide: Button [ visible = { app.wide }, width = 100%, height = 52, primary = true,
+                label = { "+ " + @theme.wAdd },
+                onClick() { app.startAdd() }
+                ]
+            ],
+
+        year: View [ padding = { app.wide ? [24, 28, 0, 20] : [16, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            KavPanel [
+                KavLabel [ width = 100%, text = { @theme.wYear } ],
+                Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 28 : 24 }, fontWeight = bold, text = { app.periodTitle } ],
+                Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+                surface: YearSurface [ height = { app.wide ? 280 : 240 } ],
+                YearControls [ width = 100% ]
+                ],
+            hardest: KavPanel [ visible = { app.hardestRec != null },
+                KavLabel [ width = 100%, text = { @theme.wHardest } ],
+                SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                ],
+            KavPanel [
+                KavLabel [ width = 100%, text = "אימונים בקטע הזה" ],
+                rows: View [ width = 100%, datapath = { app.periodRows.value },
+                    layout: SimpleLayout [ axis = y ],
+                    SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                    ],
+                Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted,
+                    text = { @theme.moreLine(app.periodMore) } ]
+                ]
+            ]
+        ]
+    ]
+
+
+// What stays put on a phone while the page scrolls: today or the year, and logging a session.
+
+class KavChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 76 + app.safeBottom }, padding = { [10, 12, 10 + app.safeBottom, 12] },
+    fill = @theme.colorChrome,
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 8, align = center ],
+    KavTab [ which = "today", label = { @theme.wToday } ],
+    KavTab [ which = "year", label = { @theme.wYear } ],
+    log: Control [ flexes = true, height = 56, cornerRadius = 28, accessibilityLabel = { @theme.wAdd },
+        fill = { pressed ? @theme.colorChromeAccent : Color.mix(@theme.colorChromeAccent, @theme.colorChromeText, 0.2) },
+        press() { app.startAdd() },
+        TextLabel [ x = center, fontSize = 18, fontWeight = bold, textColor = @theme.colorChrome, text = { "+ " + @theme.wAddShort } ]
+        ]
+    ]
+
+
+class KavTab extends Control [ width = 92, height = 56, cornerRadius = 28,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    fill = { classroot.on ? @theme.colorChromeText : null },
+    stroke = { Stroke(1, @theme.colorChromeText) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 15, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
+        text = { classroot.label } ]
+    ]

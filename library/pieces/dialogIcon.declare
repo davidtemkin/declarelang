@@ -1,0 +1,44 @@
+/*
+# DialogIconHost
+
+**Internal.** The host a `Dialog` builds its theme's `dialogIconPiece` in, the size of the icon.
+
+## says
+What the dialog says: `"notice"`, `"question"`, `"warning"` or `"error"`.
+*/
+
+include [ "../piece.declare" ]
+
+class DialogIconHost extends PieceHost [
+    says: string = "notice"
+    ]
+
+
+/*
+# DialogIcon
+
+The contract of a dialog's icon: it draws the icon for the kind of thing the dialog says, the size
+of the theme's `dialogIconSize`. A theme names it with `dialogIconPiece`, and `dialogIconPlacement`
+puts it at the start of the dialog or above its title.
+
+```declare
+class Mark extends DialogIcon [
+    draw(d: DrawContext) {
+        d.fillStyle = says == "error" ? @theme.colorError : @theme.colorAccent
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 2, 0, Math.PI * 2); d.fill()
+        }
+    ]
+class Marked extends SanFrancisco [ dialogIconPiece = "Mark", dialogIconPlacement = "start" ]
+use [ Mark ]
+App [ width = 520, height = 240, theme: Marked [ ],
+    d: Dialog [ ],
+    onReady() { app.d.error("Couldn't save", "The disk is full.") } ]
+```
+
+## says
+Its host's `says`: `"notice"`, `"question"`, `"warning"` or `"error"`.
+*/
+
+class DialogIcon extends ThemePiece [
+    says: string = { (host as DialogIconHost).says }
+    ]

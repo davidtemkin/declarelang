@@ -1,0 +1,78 @@
+// A stack of cards. The top card follows the finger and tilts as it goes; thrown to a side it
+// flies off and the next rises. The buttons under the stack shrink under the finger and send the
+// top card the way they say.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare" ]
+
+schema DeckCity [ id: number, title: string, tone: string ]
+
+class CardsScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: CardsScreen = { this },
+    deck: Dataset [ schema = [ items[]: DeckCity ] ] { { "items": [
+        { "id": 1, "title": "Lisbon", "tone": "#FF9500" }, { "id": 2, "title": "Kyoto", "tone": "#AF52DE" },
+        { "id": 3, "title": "Oaxaca", "tone": "#34C759" }, { "id": 4, "title": "Reykjavík", "tone": "#5AC8FA" },
+        { "id": 5, "title": "Marrakesh", "tone": "#FF3B30" } ] } },
+    count: number = { this.deck.value.items.length },
+    away: number = 1,
+    throwTop(dir: number) {
+        const items = this.deck.value.items
+        if (items.length == 0) return
+        away = dir
+        deck.set("/items", items.slice(0, items.length - 1))
+        },
+    deal() { deck.set("/items", [ ({ id: 1, title: "Lisbon", tone: "#FF9500" }), ({ id: 2, title: "Kyoto", tone: "#AF52DE" }),
+        ({ id: 3, title: "Oaxaca", tone: "#34C759" }), ({ id: 4, title: "Reykjavík", tone: "#5AC8FA" }), ({ id: 5, title: "Marrakesh", tone: "#FF3B30" }) ]) },
+    LargeTitle [ y = 104, text = "Cities" ],
+    pile: View [ x = 45, y = 180, width = 300, height = 400, datapath = { classroot.deck.value },
+        // later siblings paint on top, so the last record is the top card
+
+        StackCard [ datapath = :items[] ]
+        ],
+    Text [ x = center, y = 380, fontSize = 17, textColor = #8A8A8E, text = "No more cities", visible = { classroot.count == 0 } ],
+    PressButton [ x = 45, y = 640, width = 140, label = "Pass", tone = #E5E5EA, textTone = #FF3B30,
+        press() { classroot.throwTop(-1) }
+        ],
+    PressButton [ x = 205, y = 640, width = 140, label = "Keep", tone = #34C759,
+        press() { classroot.throwTop(1) }
+        ],
+    PressButton [ x = center, y = 710, width = 160, label = "Deal Again", tone = #E5E5EA, textTone = #007AFF,
+        press() { classroot.deal() }
+        ]
+    ]
+
+
+// a card of the stack
+
+class StackCard extends View [ width = 300, height = 400, cornerRadius = 26, claim = x,
+    demo: CardsScreen = { @demo },
+    accessibilityRole = image,
+    enterAnimation = sx, exitAnimation = sx,
+    fill = { Color.from(:tone) },
+    shadow = { Shadow(0, 10, 24, 0x0000002E) },
+    accessibilityLabel = { :title },
+    depth: number = { demo.count - 1 - rowIndex },
+    top: boolean = { this.depth == 0 },
+    dx: number = 0,
+    dy: number = 0,
+    x0: number = 0,
+    y0: number = 0,
+    sx: Spring [ attribute = dx, to = { exiting ? demo.away * 480 : 0 }, duration = 420, bounce = 0.18 ],
+    sy: Spring [ attribute = dy, to = 0, duration = 420, bounce = 0.18 ],
+    rise: number = 0,
+    riser: Spring [ attribute = rise, to = { Math.min(3, classroot.depth) }, duration = 380, bounce = 0.2 ],
+    x = { this.dx }, y = { this.dy + this.rise * 12 },
+    scale = { 1 - this.rise * 0.05 },
+    rotation = { this.dx / 16 },
+    pivotX = 150, pivotY = 520,
+    opacity = { this.depth > 3 ? 0 : 1 },
+    pointerEvents = { this.top ? "auto" : "none" },
+    onDragStart(e: PointerEvent) { x0 = dx; y0 = dy },
+    onDrag(e: PointerEvent) { sx.hold(x0 + e.deltaX); sy.hold(y0 + e.deltaY) },
+    onDragEnd(e: DragEndEvent) {
+        if (e.canceled || Math.abs(e.predictedDeltaX) < 160) return
+        demo.throwTop(e.predictedDeltaX < 0 ? -1 : 1)
+        },
+    Text [ x = 24, y = 340, textColor = white, fontSize = 30, fontWeight = 700, text = { :title } ]
+    ]

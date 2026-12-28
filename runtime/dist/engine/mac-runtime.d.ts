@@ -1,17 +1,25 @@
 import type { Program } from "../parser.js";
 import type { RenderBackend } from "../backend.js";
 import { setEngineInspectionTarget } from "./inspect-service.js";
+export { provideEvalParser } from "../evaluate-core.js";
 import { type HostServices } from "../classes/app.js";
 import "./all-classes.js";
+export { startSemantics, semanticRequest } from "./mac-semantics.js";
 export { settle, observe, kernelReadySync } from "../reactive.js";
 export { provideTransport } from "../data.js";
 export { provideLibraryBase } from "../asset-base.js";
 export { tenantBase } from "./islands.js";
 export { provideMeasurer } from "../measure.js";
 export { Keys } from "../keys.js";
-export { Focus, deliverKeys } from "../focus.js";
+export { Focus, deliverKeys, fieldBinds, explainKey } from "../focus.js";
 export { provideFilesHost, deliverFiles } from "../files.js";
 export { provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../clipboard.js";
+export { arriveAs } from "../location.js";
+/** The Mac host's moves for the program's `app.history` (its window's own Back and Forward). */
+export declare function setHistoryHost(history: unknown, host: {
+    back(): void;
+    forward(): void;
+} | null): void;
 type App = Record<string, unknown>;
 /** A program built, not yet shown: with what its host provides, at the host's size, every relative
  *  path it writes (assets and data alike) resolved in its own folder, `assetBase` (an island's
@@ -25,9 +33,18 @@ export declare function buildProgram(program: Program, opts?: {
     assetBase?: string | null;
     dataBase?: string | null;
 }): App;
-/** The window's program shown on `backend` (the window's root layer is `host`), its environment —
- *  the system's appearance, its accessibility settings — wired as a page's is. */
-export declare function mountApp(app: App, host: unknown, backend: RenderBackend): void;
+/** What the window's next program is shown on: said before it is built, as a page's renderer is there before
+ *  its program. Built with none, a program has everything built at once (a crawler's view of it): every page
+ *  and dialog that says `buildWhenShown`, opened or not. */
+export declare function useBackend(backend: RenderBackend): void;
+/** The window's program shown (the window's root layer is `host`), its environment —
+ *  the system's appearance, its accessibility settings — wired as a page's is. What it returns takes
+ *  that wiring off: the window goes on to other programs, and a listener left behind would hold this
+ *  one, whole, and go on writing to it. */
+export declare function mountApp(app: App, host: unknown): () => void;
+/** An island's program told of the person and the machine, as a page's islands are; what it returns takes
+ *  that off. */
+export declare function wireTenant(app: App): () => void;
 /** A program shown on the backend already in use, as nobody's child: its root surface is the
  *  caller's to place (an island's embed, the Inspector's overlay). */
 export declare function attach(app: App): void;

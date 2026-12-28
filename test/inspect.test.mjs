@@ -28,14 +28,14 @@ async function boot(src) {
   return app;
 }
 
-const APP = `App [ width = 400, height = 300, n: number = 10,
+const APP = `App [ width = 400, height = 300, theme = null, n: number = 10,
     panel: View [ x = 20, y = 30, width = 200, height = 100,
         lbl: Text [ x = 8, y = 8, text = "hello" ],
         wide: View [ width = { app.n * 4 }, height = 10 ],
         View [ width = 5, height = 5 ],
         ],
     ball: View [ x = 0, y = 200, width = 20, height = 20,
-        slide: Spring [ attribute = x, to = { app.n * 10 }, stiffness = 200, damping = 30 ],
+        slide: Spring [ attribute = x, to = { app.n * 10 }, duration = 444, bounce = -0.06 ],
         ],
     ]`;
 
@@ -211,7 +211,7 @@ await test("a spring whose target is no number sleeps, rather than ticking forev
   clock.manual();
   const app = await boot(`App [ width = 300, height = 100, w: number = 40,
     ball: View [ width = 20, height = 20,
-        slide: Spring [ attribute = x, to = { app.w * 2 }, stiffness = 200, damping = 30 ] ] ]`);
+        slide: Spring [ attribute = x, to = { app.w * 2 }, duration = 444, bounce = -0.06 ] ] ]`);
   const ball = find(app, "app.ball");
   clock.step(16.7);
   assert.equal(ball.x, 80);

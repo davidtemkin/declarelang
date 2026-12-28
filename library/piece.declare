@@ -1,0 +1,55 @@
+/*
+# PieceHost
+
+**Internal.** Builds the class a theme token names, to draw one small element of a
+control — a check mark, a button's face, a slider's thumb, a window's controls — and builds it
+again when the name changes (a different theme comes into force). The control keeps its
+behavior, its geometry, its focus and what a screen reader hears; the piece only draws. A piece
+takes no presses, so a press goes to the control under it.
+
+Each kind of piece has a contract: a host class the control sets (`CheckMarkHost`'s `on`,
+`mixed`, `down`, `hot`, `enabled`) and a base class a piece extends, which reads those states as
+its own attributes (`CheckMark`). The states are named apart from a view's own (`down` and `hot`,
+never `pressed` and `hovered`), because a piece is not the view being pressed.
+
+A theme names its pieces by class (`checkboxMarkPiece = "Cupertino1984CheckMark"`), and keeps those
+classes with `use [ … ]`, since no static reference reaches them.
+
+
+## kind
+The class to build: a class name, or `""` for none. It is built as the child `_piece`, and built
+again when `kind` changes.
+
+## visible
+Not shown when it names no class.
+*/
+
+class PieceHost [
+    kind: string = "",
+    width = 100%, height = 100%,
+    pointerEvents = none,
+    visible = { kind != "" },
+
+    // the piece: the class the theme names, built again when another theme comes into force
+
+    _piece: ThemePiece [ exists = { parent.kind != "" }, classFor = { parent.kind } ]
+    ]
+
+
+/*
+# ThemePiece
+
+**Internal.** The base of every piece: a view the size of its host, which takes no presses and draws. A piece
+extends one of the contract classes (`CheckMark`, `ButtonFace`, `SliderThumb`, `WindowControls`,
+`WindowTitleBar`, and `ScrollBar` in a theme package),
+which give it the states its control sets.
+
+## host
+The host it was built in, whose states the contract reads.
+*/
+
+class ThemePiece [
+    width = 100%, height = 100%,
+    pointerEvents = none,
+    host: any = { parent }
+    ]

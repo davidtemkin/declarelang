@@ -2,7 +2,7 @@
 // (planes.md §14; my-apps/focus-stress is the browser page these came from):
 // Tab reveals a control clear of a scroller's pinned bars; the ring over the
 // scrolled content stacks beneath them; a turned control's geometry carries its
-// turn; a second Tab flies the ring rather than landing it. Headless.
+// turn; a second Tab flies the ring rather than landing it, and a press never does. Headless.
 
 import assert from "node:assert/strict";
 import { test, summarize } from "./harness.mjs";
@@ -99,6 +99,20 @@ await test("the ring over scrolled content stacks beneath the page's pinned bar,
   assert.ok(Math.abs(ring._tx - ring.x) > 50, `the ring is headed for B, not landed on it (x ${ring.x}, tx ${ring._tx})`);
   stopAt(app.bar.hb);
   assert.ok(kids().indexOf(ring) > kids().indexOf(app.bar), "ring for the bar's own control paints above it");
+});
+
+await test("a press after a Tab lands the ring at once on a field that shows it; it never flies there", async () => {
+  const app = await boot(`App [ width = 400, height = 300,
+    a: TextInput [ x = 20, y = 20, width = 200, accessibilityLabel = "A" ],
+    b: Button [ x = 20, y = 80, label = "B" ],
+    c: TextInput [ x = 20, y = 200, width = 200, accessibilityLabel = "C" ] ]`);
+  stopAt(app.a);
+  const ring = app.childViews.find((c) => "_trad" in c);
+  Focus.pressAt(app.c); Focus.focus(app.c); settle();
+  assert.ok(Focus.getFocus() === app.c && !Focus.byKeyboard(), "pressed, not tabbed");
+  assert.ok(ring.shown, "a field's ring shows however focus came");
+  assert.ok(Math.abs(ring._tx - ring.x) < 1 && Math.abs(ring._ty - ring.y) < 1, `landed on C, not headed there (y ${ring.y}, ty ${ring._ty})`);
+  assert.ok(ring.opacity > 0.5, `shown at once, not faded in (opacity ${ring.opacity})`);
 });
 
 await test("focus moved by an arrow's handler is keyboard focus: the ring stays on, and flies", async () => {
@@ -204,7 +218,7 @@ await test("inside a dialog, a press on its plain content keeps the next Tab in 
     out: Button [ x = 10, y = 10, label = "Out" ],
     dlg: Dialog [ title = "T", buttons = { [ ({ id: "ok", label: "OK", default: true }) ] },
         body: View [ width = 200, height = 40 ], f: Button [ label = "In" ] ] ]`);
-  app.dlg.show(); settle();
+  app.dlg.open(); settle();
   await new Promise((r) => setTimeout(r, 0)); settle();
   Focus.pressAt(app.dlg.body); settle();
   Focus.next(); settle();

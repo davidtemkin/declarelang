@@ -33,10 +33,10 @@ opening bracket. Declarations, methods, states, layouts, and child instances eac
 line of their own; they never share the header line with plain config.
 
 ```declare-fragment
-card: View [ width = 220, height = 96, cornerRadius = 8, fill = { provided("theme").surface },
+card: View [ width = 220, height = 96, cornerRadius = 8, fill = { @theme.colorSurface },
 
     title: Text [ x = 12, y = 10, fontWeight = medium, text = :name ],
-    body:  Text [ x = 12, y = 32, textColor = { provided("theme").textMuted }, text = :summary ]
+    body:  Text [ x = 12, y = 32, textColor = { @theme.colorTextMuted }, text = :summary ]
     ]
 ```
 
@@ -48,8 +48,8 @@ with one declaration reads best:
 
 ```declare-fragment
 class Screen [ shown: boolean = false,
-    opacity = { shown ? 1 : 0 },
-    visible = { opacity > 0 }
+    visible = { shown },
+    fill = @theme.colorBackground
     ]
 ```
 
@@ -100,7 +100,7 @@ handlers — and a blank line before the hanging close. This is what makes a bod
 outline instead of a wall.
 
 ```declare-fragment
-App [ width = 240, height = 320, fill = { provided("theme").background },
+App [ width = 240, height = 320, fill = { @theme.colorBackground },
 
     zip: string = "94403",
 
@@ -234,7 +234,7 @@ the formatter keeps the one you chose.
 The top level takes its declarations in any order, and a class may extend one declared
 further down, so order never changes what a program means. Most programs read well in
 one ordinary order, top to bottom: `include` and `use`; `script`; the `schema`s; the
-classes with no view, dataset classes first; the `theme` and `style` records; the view
+classes with no view, dataset classes first; the theme and the text styles; the view
 classes, each part before the classes that place it; and the `App` last. A reader then
 meets the data before the views that show it, and reaches the App knowing every class it
 names.

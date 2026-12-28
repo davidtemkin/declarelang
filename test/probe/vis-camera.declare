@@ -14,7 +14,7 @@ App [ width = 900, height = 400, fill = #FFFFFF,
     camScale: number = 1,
     camTarget: number = 1,
     zoom: number = 1,
-    spring: Spring [ attribute = camScale, to = { app.camTarget }, stiffness = 600, damping = 40 ],
+    spring: Spring [ attribute = camScale, to = { app.camTarget }, duration = 257, bounce = 0.18 ],
 
     world: View [ x = 0, y = 60, scale = { app.camScale * app.zoom }, pivotX = 400, pivotY = 100,
         width = 3000, height = 200,

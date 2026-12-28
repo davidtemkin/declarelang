@@ -87,7 +87,7 @@ schema RowItem [ id: number, kind: "w" | "i", w?: string ]
 schema RowItems [ items[]: RowItem ]
 class RowChip extends Control [ height = 22 ]
 class WordChip extends RowChip [ padding = [0, 1, 0, 1],
-    turnI: number = { provided("turnI") },
+    turnI: number = { @turnI },
     fill = { app.sel == classroot.turnI ? 0xDDEEFF : null },
     TextLabel [ fontSize = 14, text = :w ] ]
 class InfoChip extends RowChip [ width = 18, height = 18 ]
@@ -243,6 +243,44 @@ await test("a list built in full brings a record into view by index and by item"
   await drive.call("app", "toItem", 5); await drive.settleMotion();
   first = await drive.read("app.col.firstVisibleRow");
   if (first !== 5) throw new Error("scrollItemIntoView(rows[5], start) puts row " + first + " at the top");
+};`);
+  assert.ok(/R5 ✓/.test(out), out);
+});
+
+await test("a list cut short while its pane is far down it, and a scroll the program asks for as that settle closes: the program's place stands", () => {
+  const out = verify("shrink", `App [ width = 400, height = 400, many: boolean = true,
+  data: Dataset [ contents = { { rows: Array.from({ length: app.many ? 5000 : 80 }, (_, i) => ({ id: i })) } } ],
+  go() { many = false; afterSettle(() => { app.pane.scrollTo(0) }) },
+  short() { many = false },
+  pane: View [ width = 100%, height = 100%, scrolls = y,
+    View [ datapath = { app.data.value }, layout: SimpleLayout [ axis = y ],
+      Text [ datapath = :rows[], virtualize = true, height = 24, text = { "row " + :id } ] ] ] ]`, `
+export default async ({ drive }) => {
+  for (const [does, want] of [["go", 0], ["short", 80 * 24 - 400]]) {
+    await drive.set("app", "many", true); await drive.settleMotion();
+    await drive.call("app.pane", "scrollTo", 90000); await drive.wait(300);
+    await drive.call("app", does); await drive.wait(300);
+    const y = await drive.read("app.pane.scrollY");
+    if (Math.abs(y - want) > 1) throw new Error(does + ": the pane is at " + y + ", not " + want);
+  }
+};`);
+  assert.ok(/R5 ✓/.test(out), out);
+});
+
+await test("a press on a focusable view taller than its pane gives it the focus and scrolls nothing; the program's focus() shows it", () => {
+  const out = verify("tall", `App [ width = 400, height = 400,
+  pane: View [ width = 100%, height = 100%, scrolls = y,
+    big: View [ focusable = true, accessibilityRole = group, accessibilityLabel = "Grid", width = 380, height = 7200, fill = lightblue ] ],
+  has: boolean = { app.pane.big.focused },
+  ask() { Focus.blur(); Focus.focus(app.pane.big) } ]`, `
+export default async ({ drive, page }) => {
+  await drive.call("app.pane", "scrollTo", 3000); await drive.wait(200);
+  await page.mouse.click(100, 200); await drive.wait(200);
+  let y = await drive.read("app.pane.scrollY");
+  if (y !== 3000 || await drive.read("app.has") !== true) throw new Error("after a press: at " + y);
+  await drive.call("app", "ask"); await drive.wait(200);
+  y = await drive.read("app.pane.scrollY");
+  if (y !== 0) throw new Error("after focus(): at " + y);
 };`);
   assert.ok(/R5 ✓/.test(out), out);
 });

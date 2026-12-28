@@ -52,6 +52,7 @@ Narrative context and the session in which each was found lives in
 | L-34 | build | A program whose script imports a module ships its bodies as text | low | open |
 | L-35 | build | A page that hosts islands carries every capability, not its tenants' union | low | open |
 | L-36 | tooling | The slim corpus gate runs by hand: no hook or CI runs it | medium | open |
+| L-37 | language | A subclass cannot change, add to or replace a child it inherits | low | design — optional, not planned |
 
 ---
 
@@ -368,7 +369,7 @@ from the other direction.
 
 `TextInput` carries **self-chrome**: `text-input.ts` derives its own `fill`, `stroke`,
 `cornerRadius` and `padding` from the prevailing theme, reading the v1 role names
-`components-baseline.md` §5 rules — `surface`, `line`, `accent`, `fieldCornerRadius`. When the
+`components-baseline.md` §5 rules — `surface`, `line`, `accent`, `textInputCornerRadius`. When the
 theme does not carry a role, it falls back to a hardcoded constant:
 
 ```ts
@@ -1219,4 +1220,77 @@ a browser and minutes, so it is outside `npm test`; the pre-push hook runs no
 tests and the repository has no test CI. It has caught shipped defects (v0.5.3's
 blank slimmed program with no theme). It belongs in whatever runs before a
 release.
+
+## L-37 — A subclass cannot change, add to or replace a child it inherits · low · design — optional, not planned
+
+**What can't be expressed.** A class that extends another can set the base's attributes,
+override its methods and add children of its own, but it cannot touch a child the base
+declares: setting one of its attributes, adding a view inside it, removing it or swapping
+it for a variant are all refused (redeclaring the name is DECLARE2000, which only fails at
+instantiate, with a message that misreads the intent). It was first hit in August, when
+`BarButton extends Button` tried to restyle Button's label `cap`
+(`chrome-standardization.md` §3, left open there), and again in the theme design (December
+2026): a design system can't change the base `Theme`'s `dark` State, so it adds a State of
+its own that overrides it. The workaround in both cases is the one OpenLaszlo's users were
+given: make what varies an attribute of the base that the child reads, or add a State.
+
+**Why it's refused.** OPERA-4: a class's attributes are its public interface and its
+internals stay its own, so a library can rename or rebuild a part without breaking the
+classes that extend it. Named children are reachable by path in tests and the Inspector,
+but that is the checking tools' access, not interface.
+
+**Precedents.** Two families, with opposite track records:
+
+| System | Mechanism | Track record |
+|---|---|---|
+| Godot (editable children), Unity (prefab variants) | Any inherited node's properties overridden by path | Overrides lost or out of sync when the base changes; the common advice is to expose values on the root instead |
+| Figma | Nested instance overrides; later, "exposed" nested properties | Deep overrides reported unreliable after swaps; exposure is all-or-nothing |
+| OpenLaszlo | None: parameterize the child through attributes, or restructure in `init` | — |
+| Jsonnet | `child+: { … }` merges into a nested field | Works, but it is plain data with nothing private |
+| QML | A base exposes a child with `property alias`; only aliases are reachable | Explicit; the base author decides |
+| Web components | `part="label"` on an inner element; outsiders style `::part(label)`; wildcard forwarding is deliberately invalid | Well regarded |
+| MUI | Named `slots` (replace a part) and `slotProps` (configure it), standardized across components | Being made universal |
+| Kotlin, Swift | Members are final unless declared `open` | The model for opt-in |
+
+Reaching any child by path breaks as bases evolve; named parts the base chooses to expose
+hold up.
+
+**A design, if it's ever wanted.** Opt-in per child, with two forms:
+
+```declare-fragment
+class Card extends View [
+    open header: View [ height = 40, title: Text [ … ] ],   // part of Card's interface
+    body: View [ … ]                                        // internal, as today
+    ]
+
+class NoteCard extends Card [
+    header [ fill = #FFF4C2, Button [ label = "Pin" ] ],     // into an open child: its attributes, and children added
+    ]
+
+class PlainCard extends Card [
+    header: SlimHeader [ ]                                  // replaced, allowed because SlimHeader extends View, header's class
+    ]
+
+note: Card [ header [ exists = false ] ]                     // removed: exists is an attribute; the same forms on an instance
+```
+
+- **`open`** marks a child as part of the class's interface, as Kotlin's `open` marks a
+  member that may be overridden. Unmarked children stay internal, so nothing changes for
+  existing classes.
+- **A bracket on an inherited name** (`header [ … ]`, no colon and no class) works inside
+  that child: the attributes set there are set on it, and views listed there are added to
+  it (where its `defaultPlacement` says). Removing it is `exists = false`, an ordinary
+  attribute. A constraint written there reads as if written inside the child.
+- **Redeclaring an open child with a class** replaces it, only if the new class extends the
+  child's declared class, so everything the base reads from it still exists. The compiler
+  checks the class and every name.
+- One form for subclasses and instances, as MUI's slots work for any caller. For themes:
+  `open dark: State [ … ]` in `Theme`, and `dark [ colorSurface = #101418 ]` in a design
+  system.
+
+**Costs.** A keyword and a second meaning for a bracket after a name; library authors must
+decide which children are interface; renaming an open child is a breaking change, like
+renaming an attribute. **Status:** recorded as an option. Declare doesn't need it now:
+attributes on the base and an extra State cover the cases met so far. Revisit if a third
+real case appears.
 

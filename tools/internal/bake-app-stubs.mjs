@@ -41,7 +41,7 @@ import { stubPage } from "../../browser/serve-core.js";
 import { programDirs } from "./program-dirs.mjs";
 import { prewarmedEntry } from "../../browser/prewarm-manifest.js";
 import { prewarmKey } from "../../browser/prewarm-cache.js";
-import { programPageColor, programAppName } from "../../compiler/dist/compile-node.js";
+import { programPageColor, programAppName, programCovers } from "../../compiler/dist/compile-node.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -110,6 +110,7 @@ for (const dir of RUN_AS_TOOL ? stubDirs() : []) {
     iconBase: `${toRoot}assets/`,
     preloads: preloadsFor(`${rel}/${name}.declare`, toRoot),
     pageColor,
+    cover: programCovers(source),
     card: cardFor(rel, source),
   });
   if (prior === html) { kept++; continue; }

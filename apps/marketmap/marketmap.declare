@@ -379,17 +379,24 @@ schema SecNode [ name: string, inds[]: IndNode ]
 
 Every color the app paints, named by role: Finviz's dark console, its yellow
 highlight, and the inks that sit on each. The day's change on a tile is not
-here — that is a scale over the data (`changeColor`), not a token. The App
-provides this record over the house tokens, so the library's Slider still
-finds everything it reads.
+here — that is a scale over the data (`changeColor`), not a token. The class
+extends the house theme, so the library's Slider still finds every token it
+reads; the App provides an instance of it.
 */
 
-theme MarketMap [
-    page = #101216, panel = #16191F, stage = #12151B, scrim = #0B0D11,
-    highlight = #FFD54A, highlightHover = #E8BD2E, inkOnHighlight = #14161A,
-    sectorBand = #171A21, industryBand = #1D212A, bandInk = #A6B0C0, industryInk = #8792A3,
-    chip = #1E222B, chipHover = #2A2F3A, chipInk = #B7C0CE, probeChip = #0E1116,
-    ink = #FFFFFF, inkSoft = #E6EAF0, inkMuted = #98A2B3
+class MarketMap extends SanFrancisco [
+    colorBackground = #101216, colorSurface = #16191F, colorScrim = #0B0D11,
+    accent = #FFD54A, colorAccentHovered = #E8BD2E, colorAccentText = #14161A,   // the highlight, and the text on it
+    colorText = #FFFFFF, colorTextMuted = #98A2B3,
+    colorControl = #1E222B, colorControlHovered = #2A2F3A,                       // a chip
+    stage: Color = #12151B,
+    sectorBand: Color = #171A21,
+    industryBand: Color = #1D212A,
+    bandInk: Color = #A6B0C0,
+    industryInk: Color = #8792A3,
+    chipInk: Color = #B7C0CE,
+    probeChip: Color = #0E1116,
+    inkSoft: Color = #E6EAF0
     ]
 
 
@@ -581,7 +588,7 @@ enough — the name gates on its own measured width, so it appears exactly when
 it fits.
 */
 
-class Tile [ cursor = "pointer",
+class Tile [ cursor = pointer,
 
     pid: string = { :sym },
     slot: Rect = { rectFor(mapPartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH), :sym) },
@@ -599,17 +606,17 @@ class Tile [ cursor = "pointer",
 
     sym: Text [ x = center,
         y = { (classroot.height - this.height) / 2 - (classroot.roomy ? 12 : 0) },
-        fontWeight = bold, textColor = { provided("theme").ink },
+        fontWeight = bold, textColor = { @theme.colorText },
         fontSize = { Math.max(8, Math.min(22, Math.round(classroot.width / 5))) },
         visible = { classroot.width > 26 && classroot.height > 16 },
         text = :sym ],
     companyName: Text [ x = center, y = { classroot.height / 2 + 6 }, fontSize = 9,
-        letterSpacing = 1, textColor = { provided("theme").ink }, opacity = 0.6,
+        letterSpacing = 1, textColor = { @theme.colorText }, opacity = 0.6,
         visible = { classroot.roomy && this.width < classroot.width - 10 },
         text = { (:name || "").toUpperCase() } ],
     pct: Text [ x = center,
         y = { classroot.height / 2 + (classroot.roomy ? 24 : 13) },
-        fontSize = 9, textColor = { provided("theme").inkSoft }, opacity = 0.85,
+        fontSize = 9, textColor = { @theme.inkSoft }, opacity = 0.85,
         visible = { classroot.width > 58 && classroot.height > 48 },
         text = { fmtPct(classroot.dayChange) } ]
     ]
@@ -626,37 +633,37 @@ cleared by pointer-out events — when the pointer leaves the grid, the derived
 gate drops and every highlight follows.
 */
 
-class SectorBand [ cursor = "pointer", clip = true,
+class SectorBand [ cursor = pointer, clip = true,
 
     pid: string = { "sector:" + :id },
     hot: boolean = { app.hotGroup == "sec:" + :id && app.zoom < 0.05 && app.fieldHover },
 
     height = { SECTOR_BAND_H },
     width = { rectFor(mapPartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH), this.pid).w },
-    fill = { this.hot ? provided("theme").highlight : provided("theme").sectorBand },
+    fill = { this.hot ? @theme.colorAccent : @theme.sectorBand },
 
     onPointerOver() { app.hotGroup = "sec:" + :id },
     onClick() { app.openGroup("sec:" + :id) },
 
     Text [ x = 7, y = center, fontSize = 9, letterSpacing = 2, fontWeight = bold,
-        textColor = { classroot.hot ? provided("theme").inkOnHighlight : provided("theme").bandInk }, text = :label ]
+        textColor = { classroot.hot ? @theme.colorAccentText : @theme.bandInk }, text = :label ]
     ]
 
 
-class IndustryBand [ cursor = "pointer", clip = true,
+class IndustryBand [ cursor = pointer, clip = true,
 
     pid: string = { "ind:" + :id },
     hot: boolean = { app.hotGroup == :id && app.zoom < 0.05 && app.fieldHover },
 
     height = { INDUSTRY_BAND_H },
     width = { rectFor(mapPartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH), this.pid).w },
-    fill = { this.hot ? provided("theme").highlight : provided("theme").industryBand },
+    fill = { this.hot ? @theme.colorAccent : @theme.industryBand },
 
     onPointerOver() { app.hotGroup = (:id) },
     onClick() { app.openGroup(:id) },
 
     Text [ x = 6, y = center, fontSize = 8, letterSpacing = 1,
-        textColor = { classroot.hot ? provided("theme").inkOnHighlight : provided("theme").industryInk }, text = :label ]
+        textColor = { classroot.hot ? @theme.colorAccentText : @theme.industryInk }, text = :label ]
     ]
 
 
@@ -677,7 +684,7 @@ Staged tiles replicate from the roster, so every instance here is on stage (or
 departing mid-drill — `mine` keeps the leavers laid until the morph lands).
 */
 
-class StageTile [ cursor = "pointer", clip = true,
+class StageTile [ cursor = pointer, clip = true,
     x = -900, y = -900,                             // parked until the layout places it
 
     pid: string = { :sym },
@@ -736,7 +743,7 @@ class StageTile [ cursor = "pointer", clip = true,
             if (v > 0) { if (v < lo) lo = v; if (v > hi) hi = v }
         }
         if (hi <= lo) return
-        const ink = provided("theme").ink
+        const ink = @theme.colorText
         d.strokeStyle = Color.withAlpha(ink, 0.28)
         d.lineWidth = 1
         d.beginPath()
@@ -762,14 +769,14 @@ class StageTile [ cursor = "pointer", clip = true,
         if (u >= 0) {
             const px = 10 + (w - 20) * u
             const v = interpClose(closes, day - TRADING_YEAR + TRADING_YEAR * u)
-            d.strokeStyle = Color.withAlpha(provided("theme").highlight, 0.55)
+            d.strokeStyle = Color.withAlpha(@theme.colorAccent, 0.55)
             d.lineWidth = 1
             d.beginPath()
             d.moveTo(px, h * 0.62)
             d.lineTo(px, top + span)
             d.stroke()
             if (v > 0) {
-                d.fillStyle = provided("theme").highlight
+                d.fillStyle = @theme.colorAccent
                 d.beginPath()
                 d.arc(px, top + span - ((v - lo) / (hi - lo)) * span, 3, 0, Math.PI * 2)
                 d.fill()
@@ -779,24 +786,24 @@ class StageTile [ cursor = "pointer", clip = true,
 
     sym: Text [ x = center,
         y = { classroot.big ? classroot.height * 0.18 : (classroot.height - this.height) / 2 },
-        fontWeight = bold, textColor = { provided("theme").ink },
+        fontWeight = bold, textColor = { @theme.colorText },
         fontSize = { Math.max(8, Math.min(30, Math.round(classroot.width / 5))) },
         visible = { classroot.width > 20 && classroot.height > 14 },
         text = { classroot.mine ? :sym : "" } ],
     companyName: Text [ x = center, y = { classroot.height * 0.18 + 36 }, fontSize = 10,
-        letterSpacing = 1, textColor = { provided("theme").ink }, opacity = 0.7,
+        letterSpacing = 1, textColor = { @theme.colorText }, opacity = 0.7,
         visible = { classroot.big && classroot.tall && this.width < classroot.width - 12 },
         text = { classroot.mine ? (:name || "").toUpperCase() : "" } ],
     pct: Text [ x = center,
         y = { classroot.big
             ? classroot.height * 0.18 + (classroot.tall ? 56 : 34)
             : classroot.height / 2 + 15 },
-        fontSize = { classroot.big ? 12 : 10 }, textColor = { provided("theme").inkSoft }, opacity = 0.9,
+        fontSize = { classroot.big ? 12 : 10 }, textColor = { @theme.inkSoft }, opacity = 0.9,
         visible = { classroot.width > 48 && classroot.height > 44 },
         text = { classroot.mine ? fmtPct(classroot.dayChange) + (classroot.big ? " TODAY" : "") : "" } ],
     statLine: Text [ x = center,
         y = { classroot.height * 0.18 + (classroot.tall ? 76 : 54) }, fontSize = 10,
-        textColor = { provided("theme").inkSoft }, opacity = 0.75,
+        textColor = { @theme.inkSoft }, opacity = 0.75,
         visible = { classroot.big && classroot.height >= 180 },
         text = { classroot.mine && classroot.big
             ? fmtPrice(app.market.priceAt(:closes, app.day)) + "  ·  "
@@ -804,14 +811,14 @@ class StageTile [ cursor = "pointer", clip = true,
                 + "  ·  1Y " + fmtPct(classroot.yearReturn)
             : "" } ],
 
-    probeChip: View [ fill = { provided("theme").probeChip }, cornerRadius = 4, height = 18, opacity = 0.94,
-        pointerEvents = "none",
+    probeChip: View [ fill = { @theme.probeChip }, cornerRadius = 4, height = 18, opacity = 0.94,
+        pointerEvents = none,
         visible = { classroot.probeU >= 0 && classroot.big && app.zoom > 0.5 },
         width = { this.t.width + 14 },
         x = { Math.max(4, Math.min(classroot.width - this.width - 4,
             10 + (classroot.width - 20) * Math.max(0, classroot.probeU) - this.width / 2)) },
         y = { classroot.height * SPARK_TOP - 26 },
-        t: TextLabel [ x = 7, fontSize = 9, letterSpacing = 1, textColor = { provided("theme").highlight },
+        t: TextLabel [ x = 7, fontSize = 9, letterSpacing = 1, textColor = { @theme.colorAccent },
             text = { classroot.probeU >= 0
                 ? app.market.probeLine(:closes, :shares, app.day, classroot.probeU)
                 : "" } ]
@@ -827,7 +834,7 @@ yellow treatment as the map bands, driven by the same `hotStaged` key the
 staged tiles write, gated on the stage being under the pointer.
 */
 
-class StageBand [ cursor = "pointer", clip = true,
+class StageBand [ cursor = pointer, clip = true,
     x = -900, y = -900,                             // parked until the layout places it
 
     pid: string = { "stgband:" + :id },
@@ -842,13 +849,13 @@ class StageBand [ cursor = "pointer", clip = true,
     width = { Math.max(0, this.bandSlot.w) },
     height = { Math.max(0, this.bandSlot.h) },
     visible = { this.mine && app.zoom > 0.002 && this.x > -800 },
-    fill = { this.hot ? provided("theme").highlight : provided("theme").industryBand },
+    fill = { this.hot ? @theme.colorAccent : @theme.industryBand },
 
     onPointerOver() { app.hotStaged = (:id) },
     onClick() { app.drill(:id) },
 
     Text [ x = 6, y = center, fontSize = 9, letterSpacing = 1,
-        textColor = { classroot.hot ? provided("theme").inkOnHighlight : provided("theme").bandInk },
+        textColor = { classroot.hot ? @theme.colorAccentText : @theme.bandInk },
         text = { classroot.mine ? :label : "" } ]
     ]
 
@@ -860,12 +867,12 @@ Console furniture. A chip flies the map to a date (nearest trading day — LAST
 DAY simply names a far-future date); a swatch shows the color scale.
 */
 
-class EraChip extends Control [ height = 20, cornerRadius = 10, cursor = "pointer", padding = [0, 9, 0, 9],
+class EraChip extends Control [ height = 20, cornerRadius = 10, cursor = pointer, padding = [0, 9, 0, 9],
     label: string = "",
     iso: string = "",
-    fill = { hovered ? provided("theme").chipHover : provided("theme").chip },
+    fill = { hovered ? @theme.colorControlHovered : @theme.colorControl },
     press() { app.flyTo(this.iso) },
-    t: TextLabel [ fontSize = 9, letterSpacing = 1.5, textColor = { provided("theme").chipInk },
+    t: TextLabel [ fontSize = 9, letterSpacing = 1.5, textColor = { @theme.chipInk },
         text = { label } ]
     ]
 
@@ -874,7 +881,7 @@ class LegendSwatch [ height = 18, cornerRadius = 2,
     pct: number = 0,
     width = { app.narrow ? 40 : 52 },
     fill = { changeColor(this.pct / 100) },
-    Text [ x = center, y = center, fontSize = 9, fontWeight = bold, textColor = { provided("theme").ink },
+    Text [ x = center, y = center, fontSize = 9, fontWeight = bold, textColor = { @theme.colorText },
         text = { (pct > 0 ? "+" : "") + pct + "%" } ]
     ]
 
@@ -888,33 +895,25 @@ as self-positioned chrome), and the legend. All interaction state is a handful
 of app attributes; every appearance below derives from them.
 */
 
-App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").page }, appName = "Market Map",
+App [ theme = { look }, fill = { @theme.colorBackground }, appName = "Market Map",
+    look: MarketMap [ ],
     fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
 
-    // when the data lands, open on its last day outright — writing both the
-    // sprung attribute and its target parks the spring there, so the map does
-    // not fly in from day zero
+    // when the data lands, open on its last day outright: `arrive()` takes the
+    // spring's next target at once, so the map does not fly in from day zero
 
-    market: Market [
-        onLoad() {
-            // the payload's own count: a handler reads the world as it was when
-            // it began, before anything derived from this arrival has moved
-            const last = (this.value?.days ?? []).length - 1
-            app.day = last
-            app.targetDay = last
-            }
+    market: Market [ onLoad() { app.flight.arrive() }
         ],
 
     // ── time: one sprung scalar. The slider retargets it stiffly, a chip
     // softly — same spring, different constants, so a chip click flies the
     // map through every intervening day and stays interruptible.
-    // The defaults only cover the beat before the data arrives.
 
-    day: number = { app.nDays - 1 },
-    targetDay: number = { app.nDays - 1 },
+    day: number = 0,
+    targetDay: number = { app.nDays - 1 },         // the last day, until a date is picked
     gliding: boolean = false,
     flight: Spring [ attribute = day, to = { app.targetDay },
-        stiffness = { app.gliding ? 5 : 230 }, damping = { app.gliding ? 4.4 : 26 } ],
+        duration = { app.gliding ? 2810 : 414 }, bounce = { app.gliding ? 0.02 : 0.14 } ],
 
     scrub(v: number) { this.gliding = false
         this.targetDay = v },
@@ -922,19 +921,17 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
         this.targetDay = this.market.dayIndexOf(iso) },
 
     // ── the stage: which group is zoomed, how far, and the drill morph.
-    // `prevStageKey` is kept through a close so the collapse still has
-    // geometry to return to. The drill is a flip-flop: each drill toggles
-    // `drillFlip`, the spring chases it, and progress reads 0→1 either way.
+    // `stageOpen` is the intent; the stage (`field.staged`) shows while it holds
+    // and names one spring as its entrance and its exit, and `zoom` is that
+    // spring's value, for everything that moves with it. A drill starts
+    // `drillProgress` over at 0, and its spring carries it back to 1.
 
     stageKey: string = "",
     prevStageKey: string = "",
     stageOpen: boolean = false,
-    zoom: number = 0,
-    zoomer: Spring [ attribute = zoom, to = { app.stageOpen ? 1 : 0 }, stiffness = 240, damping = 26 ],
-    drillFlip: boolean = false,
-    drillT: number = 0,
-    driller: Spring [ attribute = drillT, to = { app.drillFlip ? 1 : 0 }, stiffness = 240, damping = 26 ],
-    drillProgress: number = { this.drillFlip ? this.drillT : 1 - this.drillT },
+    zoom: number = { app.field.staged.zoom },
+    drillProgress: number = 1,
+    driller: Spring [ attribute = drillProgress, to = 1, duration = 406, bounce = 0.16 ],
 
     openGroup(k: string) { if (this.stageOpen) return
         this.prevStageKey = ""
@@ -944,7 +941,7 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
         this.prevStageKey = this.stageKey
         this.stageKey = k
         this.hotStaged = ""
-        this.drillFlip = !this.drillFlip },
+        this.drillProgress = 0 },
     closeGroup() { this.stageOpen = false
         this.hotStaged = "" },
 
@@ -966,7 +963,7 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
     hotGroup: string = "",
     hotStaged: string = "",
     fieldHover: boolean = { this.field.hovered },
-    stageHover: boolean = { this.field.stage.hovered || this.field.stagebox.hovered },
+    stageHover: boolean = { this.field.staged.stage.hovered || this.field.staged.stagebox.hovered },
 
     // the company under the pointer: hovering writes which one, and the
     // legend's line derives from it at the day showing
@@ -985,7 +982,7 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
 
     // ── the console ──
 
-    top: View [ width = 100%, fill = { provided("theme").panel },
+    top: View [ width = 100%, fill = { @theme.colorSurface },
 
         // the console has an inside: every control is written against it, and
         // the panel is as tall as what it holds plus the inset under it
@@ -1000,13 +997,13 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
             // the span reads off the data itself, so a different file retitles the app
 
             title: Text [ y = 2, fontSize = 10, letterSpacing = 3, fontWeight = bold,
-                textColor = { provided("theme").inkMuted }, visible = { !app.narrow },
+                textColor = { @theme.colorTextMuted }, visible = { !app.narrow },
                 text = { "MARKET MAP — S&P 500" + (app.market.ready
                     ? ", " + fmtMonthYear(app.market.dateAt(0)) + " → " + fmtMonthYear(app.market.dateAt(app.nDays - 1))
                     : "") } ],
             date: Text [ x = end,
                 fontSize = { app.narrow ? 13 : 17 }, fontWeight = bold,
-                letterSpacing = 1, textColor = { provided("theme").ink },
+                letterSpacing = 1, textColor = { @theme.colorText },
                 text = { fmtDateLong(app.market.dateAt(app.day)) } ]
             ],
 
@@ -1047,14 +1044,9 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
 
         // self-positioned chrome opts out of the layout
 
-        scrim: View [ ignoreLayout = true, width = 100%, height = 100%, fill = { provided("theme").scrim },
-            pointerEvents = "none",
-            opacity = { app.zoom * 0.62 },
-            visible = { app.zoom > 0.01 } ],
-
         // the finviz-yellow halo around whichever group is hot
 
-        halo: View [ ignoreLayout = true, pointerEvents = "none", fill = null,
+        halo: View [ ignoreLayout = true, pointerEvents = none, fill = null,
             r: Rect = { rectFor(mapPartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH) as Record<string, Rect>,
                 app.hotGroup.slice(0, 4) == "sec:" ? "sector:" + app.hotGroup.slice(4) : "zone:" + app.hotGroup) },
             hot: boolean = { app.hotGroup != "" && app.fieldHover },
@@ -1063,72 +1055,85 @@ App [ theme = { { ...SanFrancisco, ...MarketMap } }, fill = { provided("theme").
             y = { this.r.y - 1 },
             width = { this.r.w + 2 },
             height = { this.r.h + 2 },
-            stroke = { Stroke(2, provided("theme").highlight) }
+            stroke = { Stroke(2, @theme.colorAccent) }
             ],
 
-        // the stage: backdrop + yellow title bar; its roster paints above
+        // a group, staged: the dimmed map behind it, its panel, its roster and its
+        // close box. It zooms out of the group's place on the map as it comes and
+        // back into it as it goes, taking no presses then
 
-        stage: View [ ignoreLayout = true, fill = { provided("theme").stage },
-            r: Rect = { rectFor(stagePartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH, app.stageKey, app.zoom, app.prevStageKey, app.drillProgress), "zone:" + app.stageKey) },
-            visible = { app.zoom > 0.002 && app.stageKey != "" },
-            x = { this.r.x },
-            y = { this.r.y },
-            width = { this.r.w },
-            height = { this.r.h },
-            stroke = { Stroke(2, provided("theme").highlight) },
+        staged: View [ ignoreLayout = true, width = 100%, height = 100%, visible = { app.stageOpen },
+            enterAnimation = zoomer, exitAnimation = zoomer,
+            zoom: number = 0,
+            zoomer: Spring [ attribute = zoom, to = { exiting ? 0 : 1 }, duration = 406, bounce = 0.16 ],
 
-            head: View [ width = 100%, height = { STAGE_HEAD_H }, fill = { provided("theme").highlight }, clip = true,
-                padding = [0, 36, 0, 10],                     // the right inset leaves room for the close box
-                onPointerOver() { app.hotStaged = "" },       // the bar is not a subitem
-                layout: SimpleLayout [ axis = x, spacing = 12 ],
-                Text [ y = center, shrinks = true, maxLines = 1, fontSize = 11, letterSpacing = 2, fontWeight = bold,
-                    textColor = { provided("theme").inkOnHighlight }, opacity = { app.zoom },
-                    text = { stageTitle(app.stageKey) } ],
-                Spacer [ ],
-                Text [ y = center, fontSize = 10,
-                    letterSpacing = 1, textColor = { provided("theme").inkOnHighlight }, opacity = { app.zoom * 0.75 },
-                    text = { app.zoom > 0.3 ? app.market.groupStat(app.stageKey, app.day) : "" } ]
+            scrim: View [ width = 100%, height = 100%, fill = { @theme.colorScrim },
+                pointerEvents = none,
+                opacity = { app.zoom * 0.62 } ],
+
+            // the stage: backdrop + yellow title bar; its roster paints above
+
+            stage: View [ fill = { @theme.stage },
+                r: Rect = { rectFor(stagePartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH, app.stageKey, app.zoom, app.prevStageKey, app.drillProgress), "zone:" + app.stageKey) },
+                x = { this.r.x },
+                y = { this.r.y },
+                width = { this.r.w },
+                height = { this.r.h },
+                stroke = { Stroke(2, @theme.colorAccent) },
+
+                head: View [ width = 100%, height = { STAGE_HEAD_H }, fill = { @theme.colorAccent }, clip = true,
+                    padding = [0, 36, 0, 10],                     // the right inset leaves room for the close box
+                    onPointerOver() { app.hotStaged = "" },       // the bar is not a subitem
+                    layout: SimpleLayout [ axis = x, spacing = 12 ],
+                    Text [ y = center, shrinks = true, maxLines = 1, fontSize = 11, letterSpacing = 2, fontWeight = bold,
+                        textColor = { @theme.colorAccentText }, opacity = { app.zoom },
+                        text = { stageTitle(app.stageKey) } ],
+                    Spacer [ ],
+                    Text [ y = center, fontSize = 10,
+                        letterSpacing = 1, textColor = { @theme.colorAccentText }, opacity = { app.zoom * 0.75 },
+                        text = { app.zoom > 0.3 ? app.market.groupStat(app.stageKey, app.day) : "" } ]
+                    ]
+                ],
+
+            // the staged roster — bands, tiles, and the sub-group halo
+
+            stagebox: View [ width = 100%, height = 100%,
+                datapath = { app.stageRoster.value },
+                layout: StageLayout [ ],
+                StageBand [ datapath = :bands[] ],
+                StageTile [ datapath = :rows[] ],
+                stghalo: View [ ignoreLayout = true, pointerEvents = none, fill = null,
+                    r: Rect = { rectFor(stagePartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH, app.stageKey, app.zoom, app.prevStageKey, app.drillProgress), "stgzone:" + app.hotStaged) },
+                    hot: boolean = { app.stageKey.slice(0, 4) == "sec:" && app.hotStaged != "" && app.stageHover },
+                    visible = { this.hot && app.zoom > 0.5 && this.r.x > -800 },
+                    x = { this.r.x - 1 },
+                    y = { this.r.y - 1 },
+                    width = { this.r.w + 2 },
+                    height = { this.r.h + 2 },
+                    stroke = { Stroke(2, @theme.colorAccent) }
+                    ]
+                ],
+
+            // the stage's close box, last in the field so nothing paints over it —
+            // the roster above the stage covers the whole field and would take its
+            // press; placed at the stage's top-right corner
+
+            closeBox: Control [ x = { parent.stage.x + parent.stage.width - 26 }, y = { parent.stage.y + 4 },
+                width = 22, height = 22,
+                cornerRadius = 4, cursor = pointer, tooltipLabel = "Close",
+                fill = { hovered ? @theme.colorAccentHovered : @theme.colorAccent },
+                opacity = { app.zoom },
+                press() { app.closeGroup() },
+                CloseIcon [ x = center, y = center, iconSize = 14, ink = { @theme.colorAccentText } ]
                 ]
-            ],
-
-        // the staged roster — bands, tiles, and the sub-group halo
-
-        stagebox: View [ ignoreLayout = true, width = 100%, height = 100%,
-            datapath = { app.stageRoster.value },
-            layout: StageLayout [ ],
-            StageBand [ datapath = :bands[] ],
-            StageTile [ datapath = :rows[] ],
-            stghalo: View [ ignoreLayout = true, pointerEvents = "none", fill = null,
-                r: Rect = { rectFor(stagePartition(app.market.stocks, app.market.tree, app.day, app.mapW, app.mapH, app.stageKey, app.zoom, app.prevStageKey, app.drillProgress), "stgzone:" + app.hotStaged) },
-                hot: boolean = { app.stageKey.slice(0, 4) == "sec:" && app.hotStaged != "" && app.stageHover },
-                visible = { this.hot && app.zoom > 0.5 && this.r.x > -800 },
-                x = { this.r.x - 1 },
-                y = { this.r.y - 1 },
-                width = { this.r.w + 2 },
-                height = { this.r.h + 2 },
-                stroke = { Stroke(2, provided("theme").highlight) }
-                ]
-            ],
-
-        // the stage's close box, last in the field so nothing paints over it —
-        // the roster above the stage covers the whole field and would take its
-        // press; placed at the stage's top-right corner and shown with it
-
-        closeBox: Control [ ignoreLayout = true, x = { parent.stage.x + parent.stage.width - 26 }, y = { parent.stage.y + 4 },
-            width = 22, height = 22, visible = { parent.stage.visible },
-            cornerRadius = 4, cursor = "pointer", tooltipLabel = "Close",
-            fill = { hovered ? provided("theme").highlightHover : provided("theme").highlight },
-            opacity = { app.zoom },
-            press() { app.closeGroup() },
-            CloseIcon [ x = center, y = center, iconSize = 14, ink = { provided("theme").inkOnHighlight } ]
             ]
         ],
 
     // ── the legend ──
 
     legend: View [ y = { parent.height - app.legendH }, width = 100%, height = { app.legendH },
-        fill = { provided("theme").panel }, clip = true,
-        readout: Text [ x = 24, y = 8, fontSize = 11, textColor = { provided("theme").inkSoft },
+        fill = { @theme.colorSurface }, clip = true,
+        readout: Text [ x = 24, y = 8, fontSize = 11, textColor = { @theme.inkSoft },
             opacity = 0.85, maxLines = 1, width = { app.narrow ? parent.width - 48 : parent.gamut.x - 40 },
             text = { app.spotLine } ],
         gamut: View [ height = 18,

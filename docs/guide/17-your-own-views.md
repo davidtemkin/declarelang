@@ -48,18 +48,18 @@ class Counter extends ValueControl [ width = 96, height = 28, cornerRadius = 7,
     commit(v: number) { value = v },
     press() { edit(value + step) },
 
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : provided("theme").control },
-    t: Text [ x = center, y = center, fontSize = 13, textColor = { provided("theme").text },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
+    t: Text [ x = center, y = center, fontSize = 13, textColor = { @theme.colorText },
         text = { "" + classroot.shown } ]
     ]
 
 
-App [ width = 320, height = 130, theme = { SanFrancisco },
+App [ width = 320, height = 130,
     n: number = 0,
     col: View [ x = 20, y = 20,
         layout: SimpleLayout [ axis = y, spacing = 12 ],
         Counter [ value <-> app.n ],
-        Text [ textColor = { provided("theme").text }, text = { `count: ${app.n}` } ]
+        Text [ textColor = { @theme.colorText }, text = { `count: ${app.n}` } ]
         ]
     ]
 ```
@@ -75,7 +75,7 @@ hover tracking, and the focus ring that travels to it was declared by nobody.
 - **Focus**: the control is a tab stop, a click focuses it, and the app's focus ring finds it.
   Override `focusShape()` to ring only part of it, as a [`Radio`](declare-docs:Radio) rings its dot.
 - **The theme**: a control reads the app's theme the way any view does,
-  `provided("theme").control`. Read tokens rather than literal colors, and the view follows
+  `@theme.colorControl`. Read tokens rather than literal colors, and the view follows
   any app's theme and dark mode.
 
 A method you declare in a subclass replaces the base's method of the same name, handlers
@@ -87,15 +87,16 @@ class Counter extends ValueControl [ width = 96, height = 28, accessibilityLabel
     value: number = 0,
     fieldValue = { value },
     commit(v: number) { value = v },
-    press() { edit(value + 1) }
+    press() { edit(value + 1) },
+    Text [ x = center, y = center, text = { "" + classroot.value } ]
     ]
 
 class BoundedCounter extends Counter [ max: number = 5,
     press() { if (value < max) super.press() }
     ]
 
-App [ width = 320, height = 60, theme = { SanFrancisco },
-    BoundedCounter [ x = 20, y = 16, fill = { provided("theme").control } ]
+App [ width = 320, height = 60,
+    BoundedCounter [ x = 20, y = 16, fill = { @theme.colorControl } ]
     ]
 ```
 
@@ -142,11 +143,73 @@ its children read them.
 
 > **A class owns its members. A use site speaks to it through attributes and content.**
 
-## A frame around content
+## A part whose class is chosen by a value
 
-A class is often a frame — a panel with a title and padding, a card with a header and a row
+Usually a child's class is written where the child is: `Text [ … ]`, `TaskRow [ … ]`. Sometimes
+the class depends on a value instead: a setting, the app's state, or a class that an app using
+yours supplies. `classFor` gives one named child its class from a value:
+
+```declare
+class PanelBody [ width = 200, height = 40, fill = #EEF1F5, label: string = "Notes",
+    Text [ x = 8, y = center, text = { parent.label } ] ]
+class ChecklistBody extends PanelBody [ fill = #E6F4EA, label = "Checklist" ]
+
+class Panel [ width = 220, height = 90,
+    bodyClass: string = "PanelBody",
+    title: Text [ text = "Panel", fontWeight = semibold ],
+    body: PanelBody [ y = 28, classFor = { parent.bodyClass } ]
+]
+
+App [ width = 480, height = 120,
+    Panel [ x = 20, y = 20 ],
+    Panel [ x = 250, y = 20, bodyClass = "ChecklistBody" ]
+]
+```
+
+The class written on the child's line, `PanelBody`, is the class the child is guaranteed to be.
+`classFor` gives that class or a subclass of it; everything else on the line, `y` here, applies
+to whichever is built. Code elsewhere can rely on what `PanelBody` declares, and nothing more.
+Inside the `{ }`, a class's name written bare (`ChecklistBody`) is checked: it must exist and
+extend the class on the line. A name held in a value (`bodyClass`) is a string, checked when the
+app runs.
+
+**When the value changes, the child is built again** as the new class. Its own state goes with
+the old one: text typed into it, its scroll position, anything it set on itself. What it reads
+from the app or its parent stays, because the new one reads the same values. If the value names
+the class already built, nothing happens; if it names nothing, the class on the line is built.
+
+**The `{ }` runs before the child exists**, so it reads what is around it: `parent` (the panel
+here), `app`, a record.
+
+**Several classes, chosen by a key,** read best as a method:
+
+```declare-fragment
+stageFor(mode: string) -> string {
+    switch (mode) {
+        case "timetable": return "TimetableStage"
+        case "map": return "MapStage"
+        default: return "Stage"
+    }
+},
+stage: Stage [ width = 100%, height = 100%, classFor = { app.stageFor(app.mode) } ]
+```
+
+When to use which:
+
+- If a part is either shown or not, use `exists = { … }`: the part is one class, built or not.
+- If a part is always there but should be one of several classes, use `classFor`.
+- If a part stays the same class and only its look changes (colors, size, text), set those
+  attributes, or use a `State`. Don't switch classes for that: `classFor` builds the part again
+  from scratch, losing what was typed into it or where it was scrolled.
+
+The same attribute chooses each row's class in a list whose records are different things; see
+[Collections](declare-docs:guide:collections).
+
+## A wrapper around content
+
+A class is often a wrapper — a panel with a title and padding, a card with a header and a row
 of actions — whose content each subclass or use site supplies. The children
-a subclass writes are appended to the instance, beside the base's own; the frame says where
+a subclass writes are appended to the instance, beside the base's own; the wrapper says where
 they belong instead with [`defaultPlacement`](declare-docs:View.defaultPlacement), naming one of
 its own children:
 
@@ -251,8 +314,10 @@ native Mac host's.
   takes clicks. Draw the part that is genuinely a shape; leave the box to attributes.
 - **`d` is shaped like Canvas2D** — `fillStyle`, `strokeStyle`, `lineWidth`, `beginPath`,
   `moveTo`, `arc`, `bezierCurveTo`, [`fill`](declare-docs:View.fill), [`stroke`](declare-docs:View.stroke), the transforms. `d.w` and `d.h` are
-  the view's size; reading one is what makes the drawing re-record on resize. The `DrawContext`
-  type in the reference lists the whole surface.
+  the view's size; reading one is what makes the drawing re-record on resize. `fillStyle` and
+  `strokeStyle` take a color, a `Gradient` value as `fill` does (`Gradient.linear("90deg", a, b)`,
+  laid over the view's box), or one built with `createLinearGradient`. The `DrawContext` type in
+  the reference lists the whole surface.
 - **Never animate a drawing's size.** A drawing that reads its size re-records and
   reallocates its backing store every frame an animated size changes. Animate position,
   opacity or color freely.
@@ -302,20 +367,21 @@ Canvas2D's argument shapes) and draws nothing until the bitmap arrives. Reading
 `Image [ visible = false, source = … ]` is the usual holder.
 
 **Text in a drawing.** `d.fillText` and `d.strokeText` take a style after the position — a
-`style` bundle ([Text and fonts](declare-docs:guide:text@reusing-a-text-style)) or an inline record with
-[`Text`](declare-docs:Text)'s attribute names — and `measureText` measures with the same record,
+[`Style`](declare-docs:Style) instance ([Text and fonts](declare-docs:guide:text@reusing-a-text-style)) or an inline record with
+[`Text`](declare-docs:Text)'s attribute names — and `measureText` measures with the same style,
 so a drawing can size a run before painting it:
 
 ```declare
-style Caption [ fontSize = 13, smallCaps = true, letterSpacing = 0.5, textColor = #1B2733 ]
+class Caption extends Style [ fontSize = 13, smallCaps = true, letterSpacing = 0.5, textColor = #1B2733 ]
 
 App [ width = 240, height = 80, fill = white,
+    caption: Caption [ ],
     plate: View [ x = 20, y = 20, width = 200, height = 40,
         draw(d: DrawContext) {
-            const m = measureText("Plate 4", Caption)
+            const m = measureText("Plate 4", app.caption)
             d.fillStyle = 0xE7EBF1
             d.fillRect((d.w - m.width) / 2 - 8, 0, m.width + 16, d.h)
-            d.fillText("Plate 4", (d.w - m.width) / 2, (d.h - m.height) / 2 + m.baseline, Caption)
+            d.fillText("Plate 4", (d.w - m.width) / 2, (d.h - m.height) / 2 + m.baseline, app.caption)
             }
         ]
     ]
@@ -382,28 +448,28 @@ class Knob extends ValueControl [ width = 72, height = 72, cornerRadius = 36, cl
         const start = Math.PI * 0.75, sweep = Math.PI * 1.5, turned = start + sweep * frac
         d.lineWidth = 6
         d.lineCap = "round"
-        d.strokeStyle = provided("theme").line
+        d.strokeStyle = @theme.colorLine
         d.beginPath()
         d.arc(36, 36, 28, start, start + sweep, false)
         d.stroke()
-        d.strokeStyle = provided("theme").accent
+        d.strokeStyle = @theme.colorAccent
         d.beginPath()
         d.arc(36, 36, 28, start, turned, false)
         d.stroke()
-        d.fillStyle = provided("theme").text
+        d.fillStyle = @theme.colorText
         d.beginPath()
         d.arc(36 + Math.cos(turned) * 16, 36 + Math.sin(turned) * 16, 4, 0, Math.PI * 2, false)
         d.fill()
         },
-    opacity = { disabled ? provided("theme").disabledOpacity : 1 }
+    opacity = { disabled ? @theme.opacityDisabled : 1 }
     ]
 
-App [ width = 320, height = 160, theme = { SanFrancisco },
+App [ width = 320, height = 160,
     volume: number = 40,
     row: View [ x = 20, y = 20,
         layout: SimpleLayout [ axis = x, spacing = 20, align = center ],
         Field [ label = "Volume", stacked = true, Knob [ value <-> app.volume ] ],
-        Text [ textColor = { provided("theme").text }, text = { `volume: ${app.volume}` } ]
+        Text [ textColor = { @theme.colorText }, text = { `volume: ${app.volume}` } ]
         ]
     ]
 ```
@@ -414,7 +480,7 @@ Taken a part at a time:
   [delivery contract](#delivering-a-controls-value): the knob reports turns with `edit`, and
   the use site's `value <-> app.volume` decides where they land.
 - **The drawing** reads `shown`, so the arc follows the finger while a drag is open. Its
-  colours come from the theme, so the knob fits any app that themes it.
+  colors come from the theme, so the knob fits any app that themes it.
 - **The drag** is one edit from press to release: `beginEdit()` on the press, `edit` on
   each `onDrag`, `endEdit()` on the release. The override of `onPointerDown` calls `super` first,
   which is what gives the knob focus when it is pressed. `claim = y` keeps a vertical drag
@@ -481,16 +547,34 @@ on its own; where no text color is provided it falls back to black, so state `in
 you are not sure.
 
 A control names its icons by class: `Button [ iconLeft = "PlusIcon" ]`, and `iconRight`
-for the trailing slot. Any icon class works, your own included, and a subclass that sets
+for the trailing slot. The library's marks include `ChevronIcon`, `ArrowIcon`, `CheckIcon`,
+`CloseIcon`, `PlusIcon`, `MinusIcon` and `MagnifierIcon`, the glass a search field shows. Any icon class works, your own included, and a subclass that sets
 an attribute is the way to give a control a variant of a library mark:
 
 ```declare
 class BackChevron extends ChevronIcon [ dir = "left" ]
 
-App [ width = 320, height = 80, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 320, height = 80, fill = { @theme.colorBackground },
     Button [ x = 20, y = 20, label = "Albums", iconLeft = "BackChevron" ]
     ]
 ```
+
+The library has the everyday marks, each a class that takes its size and color from where it sits:
+
+`CutIcon`, `CopyIcon`, `PasteIcon`, `EditIcon`, `DeleteIcon`, `ShareIcon`, `SettingsIcon`,
+`UndoIcon`, `RedoIcon`, `SaveIcon`, `FolderIcon`, `FileIcon`, `DownloadIcon`, `UploadIcon`,
+`PrintIcon`, `LinkIcon`, `ImageIcon`, `MailIcon`, `PhoneIcon`, `CalendarIcon`, `ClockIcon`,
+`PersonIcon`, `PeopleIcon`, `HomeIcon`, `StarIcon`, `HeartIcon`, `BellIcon`, `LockIcon`,
+`EyeIcon`, `EyeOffIcon`, `InfoIcon`, `WarningIcon`, `HelpIcon`, `FilterIcon`, `SortIcon`,
+`MoreIcon`, `MenuIcon`, `RefreshIcon`, `PlayIcon`, `PauseIcon`, `PlaceIcon`, `TagIcon`,
+`SignOutIcon`, `ExternalIcon`.
+
+A control shows one by name: `Button [ label = "Share", iconLeft = "ShareIcon" ]`, a menu item's
+`icon: "CopyIcon"`, or a text field's `iconLeft = "MailIcon"`. Where only data names a class, keep
+it in the build with `use [ ShareIcon ]`. A theme may draw the whole set in its own hand: under
+Redmond they are Fluent's and under Mountain View Material's. To have one of those sets under any
+theme, use `FluentIcon [ glyph = "share" ]` or `MaterialIcon [ glyph = "share" ]`. Their names are
+the library's, so a class of your own needs another.
 
 ## Writing a layout
 
@@ -568,13 +652,12 @@ decide it.
 A layout of your own reads the same facts the library's do — each child's natural size
 (`contentWidth`, `contentHeight`), its range, whether it flexes or shrinks — and a `w` or `h`
 in a box sizes that child within its range ([Sizes](declare-docs:guide:layout@a-list-that-fills-and-scrolls)). For an arrangement that glides between two
-layouts, extend [`TweenLayout`](declare-docs:TweenLayout) instead
-([Animated arrangements](declare-docs:guide:animated-arrangements@tweenlayout)).
+layouts, give it `glides = true`
+([Animated arrangements](declare-docs:guide:animated-arrangements@layouts-that-glide)).
 
-## Runtime services for overlays
+## Runtime services
 
-When you build something the library has no equivalent for — a popover, a palette, a
-window — you reach for the same short list its own overlays use:
+A view of your own sometimes needs something only the runtime can do. This is the short list:
 
 | you need | the call |
 |---|---|
@@ -582,15 +665,12 @@ window — you reach for the same short list its own overlays use:
 | a view's position in the app's coordinates | `v.rootOrigin()` |
 | move keyboard focus, or save and restore it | [`Focus.focus(v)`](declare-docs:Focus.method.focus) · [`Focus.getFocus()`](declare-docs:Focus.method.getFocus) |
 | answer keys, nearest the focus first | [`keyBindings`](declare-docs:View.keyBindings), each key a method of yours |
-| take the arrow keys from the page while an overlay is open | [`Keyboard.navClaim(this, true)`](declare-docs:Keyboard.method.navClaim) |
 | build structure that genuinely cannot be declared | `parent.createView("Name", props)` · `v.discard()` |
 | decide what Tab reaches inside a container | override [`tabOrder()`](declare-docs:View.method.tabOrder), compose [`tabDefault()`](declare-docs:View.method.tabDefault) |
 
-Two habits keep such a thing well-behaved. **Claim in pairs**: a
-`navClaim(…, true)` on open needs its `false` on close, or the page stays unscrollable. **Restore focus a turn
-later**: a keystroke still in flight should finish against the old focus, or the key that
-closed your panel reopens it. [Menus, dialogs and overlays](declare-docs:guide:overlays)
-covers the library's own overlays built this way.
+Something that opens over the interface needs none of it: extend the library's
+[`Floating`](declare-docs:Floating), or the kind of overlay you mean, and its layer, its focus and
+its closing come with it ([Your own overlay](declare-docs:guide:overlays@your-own-overlay)).
 
 [`createView`](declare-docs:View.method.createView) is for the rare structure that has no data to
 drive it; a collection comes from replication, which reconciles, keys and removes for you. A view you create is yours
@@ -607,6 +687,6 @@ move you cannot make.
 
 **What you can now do:** build a control on equal terms with the library's, extend a
 class and still reach its base, draw what attributes cannot say, author crisp icons,
-write a layout, and use the runtime services overlays need.
+write a layout, and ask the runtime for what only it can do.
 
 [Next: **Menus, dialogs and overlays** →](declare-docs:guide:overlays)

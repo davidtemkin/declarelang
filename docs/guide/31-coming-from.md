@@ -9,10 +9,10 @@ wants to virtualize. What does not carry over is the *machinery* — and the fas
 to write bad Declare is to reach for the machinery you have and translate it
 mechanically.
 
-So this appendix is a phrasebook, not a mapping. Each row names a reflex from another
-stack and says what the same intention is called here. Read the right-hand column as the
+So this appendix is a phrasebook, not a mapping. Each row names something from another
+stack and says what to write here for the same purpose. Read the right-hand column as the
 whole answer: it is not "the Declare equivalent of X", it is what you write instead, and
-in several rows the honest answer is *nothing* — the problem the reflex solves does not
+in several rows the honest answer is *nothing* — the problem it solves does not
 arise. Where a row names something, the reference has it in full
 (`npx declare-help <name>`), and the chapter it belongs to teaches it
 properly.
@@ -26,12 +26,12 @@ what dissolves most of the left-hand columns below.
 
 ## React
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `useState` | a declared attribute, on the node it belongs to: `count: number = 0` |
 | `useMemo`, derived state | a `{ }` constraint: `total = { count * price }` — no dependency array, and no staleness to reason about |
 | controlled input (`value` + `onChange`) | `value = { app.title }` with `commit(v: string) { app.title = v }` — the field shows what your state says, and typing reaches it through `commit`; said once, `value <-> app.title`. Unlike React, the field keeps showing what the person types while they type, even when your state rounds or rejects it |
-| `useContext` / a provider | `provided("name")`; *providing* is just holding the value on an ancestor |
+| `useContext` / a provider | `@name`; *providing* is just holding the value on an ancestor |
 | `items.map(…)` | `datapath = :items[]` on the node — one instance per record, reconciled for you |
 | `key={…}` | the record's `id`, by default and with nothing declared; `identityKey = :field` when identity lives under another name |
 | `cond && <Thing/>` | `visible = { cond }` — the view stays constructed and keeps its state; it just paints and hit-tests nothing. To build it only while `cond` holds, `exists = { cond }` |
@@ -41,7 +41,8 @@ what dissolves most of the left-hand columns below.
 | `padding: 16` | `padding = 16` on the view itself — no wrapper, no style object, and a child's `width = 100%` is the room *inside* it |
 | `useMediaQuery`, a breakpoint hook | a [`ResponsiveLayout`](declare-docs:ResponsiveLayout) plan: `{ from: 600, flow: "row", share: { … } }` |
 | `framer-motion`, a CSS transition | [`Spring [ attribute = x, to = { … } ]`](declare-docs:Spring) to follow a moving target, [`Animator`](declare-docs:Animator) for a timed run, [`State`](declare-docs:State) for a bundle that snaps on and off together |
-| styled-components, Tailwind classes | attributes on the view — [`fill`](declare-docs:View.fill), [`cornerRadius`](declare-docs:View.cornerRadius), [`stroke`](declare-docs:View.stroke), [`shadow`](declare-docs:View.shadow), [`opacity`](declare-docs:View.opacity) — with shared values in a `theme` read by `provided("theme")` |
+| `AnimatePresence`, `layoutId` | [`enterAnimation`](declare-docs:View.enterAnimation) and [`exitAnimation`](declare-docs:View.exitAnimation) on the view; the same [`matchKey`](declare-docs:View.matchKey) on two views |
+| styled-components, Tailwind classes | attributes on the view — [`fill`](declare-docs:View.fill), [`cornerRadius`](declare-docs:View.cornerRadius), [`stroke`](declare-docs:View.stroke), [`shadow`](declare-docs:View.shadow), [`opacity`](declare-docs:View.opacity) — with shared values in a `theme` read by `@theme` |
 
 ```declare-fragment
 count: number = 0,
@@ -61,16 +62,16 @@ prevented from re-rendering.
 The consequence worth internalizing is where your state lives. Because a descendant reads
 an ancestor by name (`app.count`, `parent.width`, `classroot.label`), there is no props
 plumbing and no reason to lift state — declare it where it belongs and read it where you
-need it. `provided(…)` is for values a whole subtree should inherit without being asked
-for, which is a narrower job than React context usually ends up doing.
+need it. A provided value, read with `@name`, is for values a whole subtree should inherit
+without being asked for, which is a narrower job than React context usually ends up doing.
 
 ## HTML and CSS
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `<div>` | [`View [ … ]`](declare-docs:View) — a box with a `fill`, or nothing at all |
 | a stylesheet rule, a class name | none: every visual value is an attribute on the view it affects. A repeated look is a **class** in Declare's sense — subclass `View` and set the attributes once |
-| a CSS custom property | a `theme` token, read with `provided("theme").accent` |
+| a CSS custom property | a `theme` token, read with `@theme.colorAccent` |
 | `display: flex` | `layout: SimpleLayout [ axis = x, spacing = 12 ]` |
 | `flex-wrap` | [`WrappingLayout`](declare-docs:WrappingLayout) |
 | `flex: 1`, `flex-grow` | [`flexes = true`](declare-docs:View.flexes) on the child, or a weight: `flexes = 2` |
@@ -83,7 +84,8 @@ for, which is a narrower job than React context usually ends up doing.
 | `width: 100%` | `width = 100%` — a percent of the parent's **content box**, as in CSS, so it already stops inside the parent's padding. `{ parent.width }` is the escape hatch that means the parent's literal box |
 | `margin` | the parent's own `padding`, the layout's `spacing`, or the child's own `x`/`y` |
 | `position: absolute` | the default — a view sits at its `x`/`y` in its parent unless a [`layout`](declare-docs:View.layout) is arranging it |
-| `position: fixed` | `ignoreScroll = true` |
+| `position: fixed` | [`scrollBehavior = ignores`](declare-docs:View.scrollBehavior) |
+| `position: sticky` | `scrollBehavior = { Scroll.stays("top") }` |
 | `z-index` | source order: a later sibling draws above an earlier one |
 | `@media (min-width: …)` | a `ResponsiveLayout` plan, `{ from: 600, … }`; `share: 0` drops a child at a width |
 | `:hover`, `:active` | the [`hovered`](declare-docs:View.hovered) and [`pressed`](declare-docs:View.pressed) facts, read in a constraint: `fill = { pressed ? … : hovered ? … : null }` |
@@ -102,7 +104,7 @@ row: View [ width = 100%, height = 44, fill = { hovered ? 0xEEF2F6 : null },
 
 **The structural difference: there is no cascade and no stylesheet.** Nothing at a
 distance sets a value on a view; the value is written on the view, or inherited by the one
-explicit mechanism — `provided(…)`, which the text face and the theme use. Specificity,
+explicit mechanism — a provided value, read with `@`, which the text face and the theme use. Specificity,
 selector order, `!important` and "which rule won" have no analogue, because there is only
 ever one place a value comes from.
 
@@ -110,21 +112,20 @@ The second surprise is the default. HTML's default is flow layout, and absolute 
 is the thing you opt into; here it is exactly the other way round. A view with no `layout`
 places its children at their own `x`/`y` — that is the base case, and it is right for a
 diagram, an overlay, a badge on a corner. Arranging is a *job*, done by a [`Layout`](declare-docs:Layout) you
-attach to the container. So the CSS instinct "wrap it in a flex container and let the
-box model sort it out" becomes "give the container a layout, and let it own the placing" —
-and a child that must stay put inside one says `ignoreLayout = true`.
+attach to the container. So give the container a layout, and let it place its children;
+a child that must stay put inside one says `ignoreLayout = true`.
 → [Size, position and layout](declare-docs:guide:layout)
 
 ## SwiftUI
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `@State` | a declared attribute: `expanded: boolean = false` |
 | a computed `var body` value | a `{ }` constraint on the attribute itself |
 | `@Binding` | usually just a constraint reading the owner (`checked = { app.muted }`) plus a `commit` override; `<->` when the change goes back to the same place it reads |
-| `@Environment`, `@EnvironmentObject` | `provided("name")` |
+| `@Environment`, `@EnvironmentObject` | `@name` |
 | `ForEach` | `datapath = :items[]` |
-| `if` inside a `ViewBuilder` | `visible = { … }`, or a `State` whose body holds a conditional subtree |
+| `if` inside a `ViewBuilder` | `exists = { … }` builds the view while the condition holds; `visible = { … }` keeps it built and hides it; a `State` holds a subtree with the changes that go with it |
 | `@FocusState`, a view identity you hold onto | a named member; [`Focus`](declare-docs:Focus) for keyboard focus |
 | `onAppear` / `onDisappear` | `onReady` (App, first settle), `onRetire` (a view's presence ending) |
 | `VStack` / `HStack` | `layout: SimpleLayout [ axis = y ]` / `[ axis = x ]`, with `spacing` and `align` |
@@ -133,6 +134,7 @@ and a child that must stay put inside one says `ignoreLayout = true`.
 | `.frame(maxWidth: .infinity)` | `width = 100%` — the parent's content box, so inside a padded parent it already stops at the inset |
 | size classes, `GeometryReader` | read the geometry directly (`parent.width`, [`contentHeight`](declare-docs:View.contentHeight)) — it is always available, no reader view required; `ResponsiveLayout` for whole arrangement changes |
 | `withAnimation`, `.animation(…)` | `Spring` on the attribute that moves; one spring per motion, with everything else constrained to its value |
+| `.transition(…)`, `matchedGeometryEffect` | [`enterAnimation`](declare-docs:View.enterAnimation) and [`exitAnimation`](declare-docs:View.exitAnimation) on the view; the same [`matchKey`](declare-docs:View.matchKey) on two views |
 | a chain of `.foregroundColor(…).background(…)` | the attributes themselves: [`textColor`](declare-docs:Text.textColor), `fill`, `cornerRadius`, `stroke`, `shadow` |
 
 ```declare-fragment
@@ -159,12 +161,12 @@ override `place()` — the same seam every library layout is built on. Reaching 
 
 ## Jetpack Compose
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `remember { mutableStateOf(0) }` | a declared attribute: `count: number = 0` — no remember, no key, and no scope it can fall out of |
 | `derivedStateOf` | a `{ }` constraint: `total = { count * price }` |
 | `rememberSaveable` | no equivalent: there is no state-restoration mechanism, and a value that must outlive the process is yours to store |
-| `CompositionLocal`, `CompositionLocalProvider` | `provided("name")` — and *providing* is holding the value on an ancestor, not wrapping the subtree in anything |
+| `CompositionLocal`, `CompositionLocalProvider` | `@name` — and *providing* is holding the value on an ancestor, not wrapping the subtree in anything |
 | `Modifier.padding(16.dp)` | `padding = 16` on the view — one attribute, so a padding "before" and a padding "after" `background` are the same thing: the fill is always the full box |
 | `Modifier.fillMaxWidth()` | `width = 100%` — the parent's content box, the inset already taken off |
 | `Column` / `Row` | `layout: SimpleLayout [ axis = y ]` / `[ axis = x ]` on the container |
@@ -174,17 +176,17 @@ override `place()` — the same seam every library layout is built on. Reaching 
 | `items(list, key = { it.id })` | the record's `id`, with nothing declared; `identityKey = :field` to name another |
 | `Modifier.clickable { }` | an `onClick()` handler on the view itself |
 | `animateFloatAsState`, `animateDpAsState` | `Spring [ attribute = x, to = { … } ]` — it follows a live target and sleeps at rest |
-| `AnimatedVisibility` | `visible = { … }` with a `Spring` on `opacity` (the view persists, so nothing is torn down and rebuilt), or a `State` bundle that snaps a set of overrides together |
+| `AnimatedVisibility` | `visible = { … }` with an [`enterAnimation`](declare-docs:View.enterAnimation) and an [`exitAnimation`](declare-docs:View.exitAnimation) naming the view's own `Spring` or `Animator`; the view stays on screen until its exit has come to rest |
 | `updateTransition`, `Animatable` | `Animator` — a timed `from`→`to` run on an `easing` curve |
 | `LaunchedEffect(key)` | usually a constraint. `onReady` for the first settle; `onChange` with `trackChanges = [ … ]` when a change is genuinely an event the program must act on |
 | `DisposableEffect` | `onRetire` |
-| `MaterialTheme`, `MaterialTheme.colorScheme` | `theme Name [ … ]` set on an ancestor, read anywhere below with `provided("theme")` |
+| `MaterialTheme`, `MaterialTheme.colorScheme` | a theme (`class Brand extends MountainView [ … ]`) set as an ancestor's `theme`, read anywhere below with `@theme` |
 | `Modifier.background(…)`, `.clip(…)` | `fill`, `cornerRadius`, [`clip`](declare-docs:View.clip) — named attributes on the view, set in any order |
 | `BoxWithConstraints` | `parent.width` and friends, read directly in any `{ }` |
 | recomposition, `@Stable`, `@Immutable`, skipping | there is none — no recomposition scope, no stability to annotate, and nothing to skip |
 
 ```declare-fragment
-panel: View [ width = 100%, fill = { provided("theme").surface },
+panel: View [ width = 100%, fill = { @theme.colorSurface },
     padding = 16,
 
     layout: SimpleLayout [ axis = y, spacing = 8 ]
@@ -209,7 +211,7 @@ several views read. → [Paint and themes](declare-docs:guide:paint-and-themes)
 
 ## Svelte
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `let count = 0` and assignment, or `$state(0)` | a declared attribute: `count: number = 0`. Every attribute is reactive already, so there is no rune to opt a value into and no distinction between a plain local and a reactive one |
 | `$derived(…)`, or a `$:` reactive assignment | a `{ }` constraint: `total = { count * price }` |
@@ -218,13 +220,14 @@ several views read. → [Paint and themes](declare-docs:guide:paint-and-themes)
 | `$props()`, `export let` | the attributes the class declares; the instance site sets them by name |
 | `bind:this`, a component reference | the child's own name — there are no refs. An attribute typed by a class (`panel: Menu? = null`) holds an instance |
 | a `writable` store, `$store` | an attribute on the `App` or any common ancestor, read by its path (`app.count`); a [`Dataset`](declare-docs:Dataset) when the shared thing is a JSON collection |
-| `setContext` / `getContext` | `provided("name")` |
+| `setContext` / `getContext` | `@name` |
 | `{#each items as item (item.id)}` | `datapath = :items[]` on the node — one instance per record, keyed by `id`, or `identityKey = :field` |
-| `{#if …}` | `visible = { … }` — the subtree stays constructed and keeps its state |
+| `{#if …}` | `exists = { … }`; or `visible = { … }`, where the subtree stays constructed and keeps its state |
 | `{#await promise}` | a [`DataSource`](declare-docs:DataSource) and its own facts: `loaded`, [`loading`](declare-docs:DataSource.loading), `failed` |
 | `bind:value` | `<->`, on any control with a value: [`TextInput [ value <-> app.title ]`](declare-docs:TextInput), `Checkbox [ checked <-> :done ]`; when the change needs work first, `value = { … }` with a `commit(v)` that does it |
 | `on:click` | an `onClick()` handler on the view. Nothing bubbles and there is no dispatcher: a child tells its owner by calling a method on it |
-| `transition:fade`, `in:` / `out:` | a `Spring` on `opacity` — the view persists rather than being removed, so there is no outro to coordinate; `Animator` for a timed run, `State` for a bundle of overrides that snaps on and off together |
+| `transition:fade`, `in:` / `out:` | [`enterAnimation`](declare-docs:View.enterAnimation) and [`exitAnimation`](declare-docs:View.exitAnimation), naming the view's own `Spring` or `Animator`; the view stays on screen until its exit has come to rest |
+| `animate:flip` | `glides = true` on the layout |
 | `class:` and `style:` directives | the attributes themselves — `fill`, `textColor`, `cornerRadius`, `opacity` |
 | `use:action` | no equivalent: there is no element to attach to, and `{ }` bodies never touch the DOM. [`DOMIsland`](declare-docs:DOMIsland) is the door when foreign content is genuinely the point |
 | a snippet, `<slot>` | children written inside the instance's own `[ ]`; a class-typed attribute when a subtree is handed over by name |
@@ -261,28 +264,28 @@ winning. → [Constraints](declare-docs:guide:constraints)
 
 ## Vue
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `ref()`, `reactive()`, `data()` | a declared attribute: `count: number = 0`. There is no `.value` to unwrap and no deep-vs-shallow question |
 | `computed` | a `{ }` constraint |
 | `v-model` | `<->`, on any control with a value: `TextInput [ value <-> app.title ]`, `Checkbox [ checked <-> app.muted ]`, `Slider [ value <-> :volume ]`; `v-model.lazy` is `commitOn = "end"`; a conversion is `value = { … }` with a `commit(v)` that converts back |
-| `provide` / `inject` | `provided("name")` and, to provide, simply setting the value on an ancestor |
+| `provide` / `inject` | `@name` and, to provide, simply setting the value on an ancestor |
 | `v-for` | `datapath = :items[]` |
 | `:key` | the record's `id`; `identityKey = :field` to name a different one |
-| `v-if` / `v-show` | `visible = { … }` (the `v-show` sense — the view persists and is inert) |
+| `v-if` / `v-show` | `exists = { … }` / `visible = { … }` |
 | template `ref` | the child's own name |
 | `watch`, `watchEffect` | a constraint, in almost every case. `afterSettle(…)` when the work is irreducibly a reading of new geometry |
 | flex/grid wrapper | `layout: SimpleLayout [ … ]`, `WrappingLayout`, or your own `Layout` subclass |
 | padding utility | `padding` on the view — an attribute, not a class name or a wrapper element |
 | a media query in `<style>` | a `ResponsiveLayout` plan |
-| `<Transition>` | `Spring`, `Animator`, `State` |
+| `<Transition>`, `<TransitionGroup>` | [`enterAnimation`](declare-docs:View.enterAnimation) and [`exitAnimation`](declare-docs:View.exitAnimation) on the view, a list's rows included; `glides = true` on the layout moves the rest |
 | scoped CSS | attributes on the view; `theme` for shared tokens |
 
 **The structural difference: there is no template/script/style split.** One file, one
 tree, two brackets — `[ ]` holds structure, `{ }` holds a TypeScript expression — and a
 class's markup, its state, its methods and its look are all members of the same class
 body. There is also no directive vocabulary to learn: `v-if`, `v-for` and `v-model` are
-not special syntax here, they are ordinary attributes ([`visible`](declare-docs:View.visible), [`datapath`](declare-docs:Node.datapath)) and one
+not special syntax here, they are ordinary attributes (`exists`, [`datapath`](declare-docs:Node.datapath)) and one
 operator (`<->`).
 
 And reactivity is not a wrapper you opt a value into. Every attribute is reactive
@@ -291,23 +294,24 @@ ask. → [Notation](declare-docs:guide:notation)
 
 ## Flutter
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `StatefulWidget` + `setState` | a declared attribute and a plain assignment in a handler: `onClick() { count = count + 1 }` |
 | `StatelessWidget` | there is no distinction — every view's kind is a `class`, and holding state costs nothing |
 | a `build()` method | there is none: the tree is written once, in `[ ]`, and its values change |
 | `ValueListenableBuilder`, a derived value | a `{ }` constraint |
 | `TextEditingController` | `value <-> app.title` (or `value = { … }` with a `commit` that writes your state); `text` reads what is on screen, `select()` and `selectionStart`/`selectionEnd` the selection; an input formatter is `admit` |
-| `InheritedWidget`, Provider | `provided("name")` |
+| `InheritedWidget`, Provider | `@name` |
 | `ListView.builder` | `datapath = :items[]`, plus `virtualize` when the collection is large |
-| `Visibility` / a conditional in `build` | `visible = { … }` |
+| `Visibility` / a conditional in `build` | `visible = { … }` / `exists = { … }` |
 | a `GlobalKey` to reach a widget | the child's name |
 | `initState` / `dispose` | `onReady`, `onRetire` |
 | `Column` / `Row` | `layout: SimpleLayout [ axis = y ]` / `[ axis = x ]` on the container |
 | `Padding(…)` as a wrapper | `padding` on the view — a value, not a node in the tree, and the view's own `fill` still covers it |
 | `LayoutBuilder`, `MediaQuery` | `parent.width` and friends read directly; `ResponsiveLayout` for a plan per width |
 | `AnimationController`, `AnimatedBuilder` | `Spring` (follows a live target, sleeps at rest) or `Animator` (timed `from`→`to`, with an `easing` curve) |
-| `BoxDecoration`, `ThemeData` | attributes on the view; `theme Name [ … ]` for the token record, `provided("theme")` to read it |
+| `AnimatedSwitcher`, `Hero` | [`enterAnimation`](declare-docs:View.enterAnimation) and [`exitAnimation`](declare-docs:View.exitAnimation) on the view; the same [`matchKey`](declare-docs:View.matchKey) on two views |
+| `BoxDecoration`, `ThemeData` | attributes on the view; a theme class for the settings, `@theme` to read them |
 
 **The structural difference: nothing is rebuilt, so nothing is a wrapper.** A Flutter tree
 is a description that gets re-created; here a view is a long-lived object whose attributes
@@ -331,7 +335,7 @@ direction, and the runtime settles the arithmetic. Sizing to content is a constr
 
 ## QML
 
-| your reflex | the Declare answer |
+| there | in Declare |
 |---|---|
 | `property int count: 0` | a declared attribute: `count: number = 0` |
 | `width: parent.width - 40` | `width = { parent.width - 40 }` — the same idea, in brackets rather than after a colon |
@@ -343,14 +347,14 @@ direction, and the runtime settles the arithmetic. Sizing to content is a constr
 | `states` + `PropertyChanges` | `State` — a named bundle of overrides that snaps on and off together |
 | `transitions`, `Behavior on x` | `Spring` to follow a live target, `Animator` for a timed run on an `easing` curve |
 | `signal` + `onClicked`, `Connections` | the view's own events, answered by `on…` methods. There are no custom signals and nothing bubbles: a child tells its owner by calling a method |
-| a context property, a QML singleton | `provided("name")`, or an attribute on the `App` |
-| `Loader` | usually a `visible` constraint on a subtree that is already written. [`createView(…)`](declare-docs:View.method.createView) with `use [ Name ]` when structure genuinely has to be built at runtime |
+| a context property, a QML singleton | `@name`, or an attribute on the `App` |
+| `Loader` | `exists = { … }`, or `classFor` where a value names the class. [`createView(…)`](declare-docs:View.method.createView) with `use [ Name ]` when structure genuinely has to be built at runtime |
 | `Qt.binding(…)` to restore a broken binding | nothing to restore: a set attribute is owned by its constraint for the life of the program, and a direct assignment to it is refused rather than silently replacing the binding |
 
 **What is the same:** a dedicated language for a tree of objects, each with named
 properties; a value written as an expression over other properties and kept true; states
 and transitions as declared things rather than code; and one file that holds structure,
-behaviour and look together. A Qt developer reads a Declare program on sight.
+behavior and look together. A Qt developer reads a Declare program on sight.
 
 **What is not.** Dependency extraction happens at **compile time**, not by watching
 property reads as a binding runs, so a `{ }` body may only read things the compiler can
@@ -361,14 +365,14 @@ statements that assign attributes, neither touches the DOM, and plain code lives
 top-level `script` block wholly outside the reactive system. And a layout is not an item in the tree with children of its own — `layout` is a
 reactive attribute of the container holding a `Layout` instance, which is a class you may
 subclass when the library's do not arrange what you mean.
-→ [Motion and states](declare-docs:guide:motion)
+→ [Motion](declare-docs:guide:motion)
 
 ## Reflexes from any stack
 
 Some habits are not tied to one framework. Each works in Declare, and each quietly costs
 what the language is for.
 
-| the reflex | what it was for | the Declare form |
+| the habit | what it is for | in Declare |
 |---|---|---|
 | state as a pile of variables on the root | somewhere to keep it | records in a **dataset** where their scope is, the logic of those records on the dataset's class, other logic with no view in a class that extends **`Node`** ([Data](declare-docs:guide:data)) |
 | a loop that creates views | a list | a path that matches many: `Row [ datapath = :items[] ]` |
@@ -380,11 +384,11 @@ what the language is for.
 | an "is loading" flag you set | a spinner | `visible = { source.loading }` |
 | a counter bumped to force something to recompute | a stale value | read the value the computation actually depends on |
 
-**Timing reflexes.** A Declare program never checks whether something has happened yet.
+**Waiting.** A Declare program never checks whether something has happened yet.
 Every loop or timer that watches the program is waiting for something specific; depend on
 that instead:
 
-| the reflex | what it was waiting for | the Declare form |
+| the wait | what it is waiting for | in Declare |
 |---|---|---|
 | poll until a fetch lands | the data | a constraint on `source.loaded`, or `onLoad` |
 | wait, then read a view's size | layout | `afterSettle(…)` from the handler that made the change ([Constraints](declare-docs:guide:constraints)) |

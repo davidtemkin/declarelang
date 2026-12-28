@@ -146,7 +146,7 @@ await test("a polled key is claimed while a shown view of the keyboard program p
 });
 
 await test("focusing a focusable view that is hidden says hidden, not 'not focusable' — and when a layout holds it", async () => {
-  // Presentify run 13: a slide just added to a TweenLayout is held hidden until its glide lands,
+  // Presentify run 13: a slide just added to a gliding layout is held hidden until its glide lands,
   // and focusing it was answered "it is not focusable"
   const app = await boot(`App [ width = 300, height = 200,
     own: View [ width = 20, height = 20, focusable = true, visible = false ],

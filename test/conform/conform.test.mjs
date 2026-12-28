@@ -351,6 +351,69 @@ await test("conform: an onWheel CLAIM hears its stream on every renderer", async
   assert.equal(r.answers[0].value.dy, 60, "the delta arrived unscaled");
 });
 
+await test("conform: a view that ignores the scroll or stays takes the press where it is drawn", async () => {
+  // at the top the bar, under it the heading held there, then the row: in a pane scrolled 150
+  const r = await conform("test/probe/scroll-behavior.declare",
+    [["click", 100, 20], ["click", 100, 55], ["click", 100, 100], ["wait", 0.3]],
+    `__declare.find("app").heard`, "press on what stays");
+  assert.equal(r.answers[0].value, "bar heading row ");
+});
+
+await test("conform: a scroll comes to rest on a resting point", async () => {
+  // both axes, let go between two points: which point is each platform's own coast to say,
+  // that it is one is the program's
+  const r = await conform("test/probe/scroll-snap.declare",
+    [["scroll", 380, 150, 150, 0], ["wait", 1.5], ["scroll", 100, 150, 0, 130], ["wait", 1.5]],
+    `(() => { const p = __declare.find("app.pages").scrollX, y = __declare.find("app.rows").scrollY; return { pageOff: Math.round(p % 240), moved: p > 0, rowOff: Math.round(y % 200), down: y > 0 }; })()`,
+    "resting points");
+  assert.deepEqual(r.answers[0].value, { pageOff: 0, moved: true, rowOff: 0, down: true });
+});
+
+await test("conform: a document cut by maxLines says so, where the cut falls between blocks too", async () => {
+  const r = await conform("test/probe/text.declare", [], `[__declare.find("app.fc5").truncated, __declare.find("app.fc3").truncated]`, "truncated");
+  assert.deepEqual(r.answers[0].value, [true, true]);
+});
+
+await test("conform: a document stands as tall, breaks as wide and holds its inline views in the same places on every renderer", async () => {
+  // (heights are whole lines and gaps, the same everywhere; an inline view's x follows the words before
+  // it, whose widths differ by a fraction between text engines: to 4)
+  const r = await conform("test/probe/rich-document.declare", [], `(() => { const f = (p) => __declare.find(p), near = (v) => Math.round(v / 4) * 4;
+    const chips = Object.values(f("app.b").$inlineSlots?.() ?? {}).map((b) => [Math.round(b.y), b.width, b.height]).sort((p, q) => p[0] - q[0]);
+    return { heights: ["a", "b", "c", "d", "e"].map((n) => f("app." + n).height), wide: near(f("app.e").width), cut: f("app.c").truncated, chips }; })()`, "a document");
+  assert.equal(r.answers[0].value.chips.length, 3);
+});
+
+await test("conform: a document not shown has its height; a heading is brought to its pane's top; a link goes to onLink", async () => {
+  const r = await conform("test/probe/rich-behavior.declare", [["click", 34, 20], ["wait", 0.4]], `(() => { const f = (p) => __declare.find(p), a = f("app");
+    return { hidden: f("app.away.doc").height, sized: a.under.height, link: a.went, found: f("app.pane.doc").$revealAnchor("far-down", 10), none: f("app.pane.doc").$revealAnchor("no-such") }; })()`, "a document's behavior");
+  const v = r.answers[0].value;
+  assert.ok(v.hidden > 40 && v.sized === v.hidden, JSON.stringify(v));
+  assert.deepEqual([v.link, v.found, v.none], ["https://example.com/x", true, false]);
+  // cut to its first line, and as wide as all its text would be
+  const cut = await conform("test/probe/rich-behavior.declare", [], `(() => { const s = __declare.find("app.short"); return { cut: s.truncated, height: s.height, wide: Math.round(s.width / 4) * 4 }; })()`, "a document cut to a short line");
+  assert.ok(cut.answers[0].value.cut && cut.answers[0].value.wide > 200, JSON.stringify(cut.answers));
+  // where a reveal comes to rest, asked once the page has scrolled
+  const hs = await hosts("test/probe/rich-behavior.declare"), at = [];
+  for (const h of hs) {
+    await h.focus?.();
+    await h.ask(`__declare.find("app.pane.doc").$revealAnchor("far-down", 10)`);
+    await new Promise((done) => setTimeout(done, 500));
+    at.push({ host: h.label, value: await h.ask(`Math.round(__declare.find("app.pane").scrollY)`) });
+  }
+  // a late picture: the line grows for it and the view after it moves along (the canvas shows its alt
+  // text instead), and the flow is laid out once more, not over and over
+  const late = [];
+  for (const h of hs) if (h.label !== "canvas") late.push({ host: h.label, value: await h.ask(`(() => { const d = __declare.find("app.late"), b = Object.values(d.$inlineSlots())[0]; return { height: d.height, y: Math.round(b.y), after: b.x > 55 && b.x < 80 }; })()`) });
+  await close(hs);
+  compare("a document whose picture landed late", late);
+  assert.ok(at[0].value > 100, JSON.stringify(at));
+  compare("where a revealed heading rests", at);
+});
+
+await test("conform: a right-to-left document stands as tall everywhere, and is cut and measured as another is", async () => {
+  await conform("test/probe/right-to-left.declare", [], `(() => { const f = (p) => __declare.find(p); return { a: f("app.ar.doc").height, b: f("app.auto.doc").height, text: f("app.ar.wrap").height }; })()`, "right to left");
+});
+
 await test("conform: a scroller nested INSIDE the claimant keeps its own wheel", async () => {
   // The delegation walk's other half: the nearer scroller wins, the claimant
   // hears nothing, the pane moves — identically on all three.

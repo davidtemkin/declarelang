@@ -5,6 +5,7 @@
 // later in that handler moves the page), and hands it back when a traversal arrives. Landing is
 // an intent: held, tried once a frame until the content can hold each offset (for at most two
 // seconds), dropped by the user's first scroll.
+import { drawn } from "../view-facts.js";
 import { kids, tmplOf } from "./store.js";
 import { objectOf } from "./objects.js";
 import { pathOf, findPath } from "../node-path.js";
@@ -19,7 +20,7 @@ export function scrollPlaces(root) {
             if (tmplOf[k]?.cls.family !== "view")
                 continue;
             const v = objectOf(k);
-            if (v.visible === false)
+            if (!drawn(v))
                 continue;
             if (v.scrolls !== "none" && v.scrolls != null && (v.scrollY !== 0 || v.scrollX !== 0))
                 out[pathOf(app, v)] = v.scrollX !== 0 ? [v.scrollX, v.scrollY] : v.scrollY;

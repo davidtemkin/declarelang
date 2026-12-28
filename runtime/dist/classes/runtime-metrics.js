@@ -57,7 +57,7 @@ function walk(owner) {
             }
             else if (k === "video")
                 w.videos++;
-            else if (k === "overlay" && value(h, "shown") === true)
+            else if (k === "overlay" && value(h, "visible") === true)
                 w.overlays++;
             // (a view holding a windowed list: the list, and the rows it holds now)
             const rows = windowRows(h);

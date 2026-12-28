@@ -77,7 +77,8 @@ test("ternary takes the union of ALL branches (over-subscription, by design)", a
 });
 
 test("record projection off an attribute — the read-path resolves to the slot cell", async () => {
-  const r = await extract(`App [ pal: Theme = { SanFrancisco }, v: View [ fill = { app.pal.pageBg } ] ]`);
+  const r = await extract(`schema Palette [ pageBg: number ]
+App [ pal: Palette = { { pageBg: 0xFFFFFF } }, v: View [ fill = { app.pal.pageBg } ] ]`);
   // reading a field off a record slot resolves to the SLOT cell — the `.pageBg`
   // projection is a plain (untracked) property access, so the tracked read-path
   // is the `pal` slot itself (verified against the tracker in the cross-check).
@@ -157,16 +158,18 @@ test("residue — opaque call target blocks (not assumed pure)", async () => {
   assert.ok(!d.source && d.errors.some((x) => /'mysteryLib' is not a member/.test(x.message)), d.report);
 });
 
-test("a conditional theme provision wires to its condition alone (no residue)", async () => {
-  // A `{ }` theme provision switched by a boolean: the preset names are
-  // body-scope globals (not reads), so the constraint COMPILES and its only dep
-  // is the condition, statically WIRED (not tracked, not residue).
+test("a conditional theme provision wires to its condition and the instances it names (no residue)", async () => {
+  // A `{ }` theme provision switched by a boolean between two theme instances the
+  // App holds: the constraint COMPILES and its deps — the condition and the two
+  // members — are statically WIRED (not tracked, not residue).
   const src = `App [ night: boolean = true,
-    theme = { night ? SanFranciscoDark : SanFrancisco },
+    theme = { night ? dark : day }, day: SanFrancisco [ ], dark: SanFrancisco [ appearance = "dark" ],
     v: View [ ] ]`;
   const r = await compile(src, {});
   assert.ok(r.source, "should compile: " + r.errors.map((e) => e.message).join("; "));
-  assert.deepEqual(readsOf(extractProgram(parseProgram(r.source)), "theme"), ["this.night"]);
+  const list = extractProgram(parseProgram(r.source));
+  assert.deepEqual(readsOf(list, "theme"), ["this.dark", "this.day", "this.night"]);
+  assert.deepEqual(errsOf(list, "theme"), []);
 });
 
 test("aggregation over DATA is fine (not node) — no error", async () => {
@@ -534,15 +537,15 @@ test("a method in one class never joins the read of a same-named default in anot
   assert.ok(r.source !== null, "expected it to compile: " + r.errors.map((e) => e.message).join("; "));
 });
 
-test("a subtree reskins by spreading the provided value it overrides — NOT self", async () => {
-  // `p` provides a new theme derived from the one it inherits: `provided("theme")`
+test("a subtree reskins by adjusting the provided value it overrides — NOT self", async () => {
+  // `p` provides a new theme derived from the one it inherits: `@theme`
   // in a `theme` provision's own body resolves UP the chain (the value being
   // overridden), not to the provision being defined — so it is a blessed read,
   // never a self-dependency.
   const r = await extract(`App [ width = 100, height = 100,
-      theme = { { a: 1 } },
-      p: View [ theme = { { ...provided("theme"), b: 2 } } ] ]`);
+      p: View [ theme = { @theme.adjusted({ colorAccent: 0xC2410C }) } ] ]`);
   assert.equal(errsOf(r, "theme", "p").length, 0);
+  assert.deepEqual(readsOf(r, "theme", "p"), ['this.$above("theme")'], "the read is the parent's provision");
 });
 
 test("self-dep — content intrinsics are not self (`width` reading contentWidth)", async () => {

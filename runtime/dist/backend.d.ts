@@ -3,11 +3,12 @@ import type { Affine } from "./affine.js";
 import type { TextStyle, FontWeight } from "./measure.js";
 import type { DisplayList } from "./draw.js";
 /** The reference schemes a link may carry (location.md §0.4): the app's own
- *  fragment, the web's, mail, or a relative path — never javascript:/data:.
+ *  fragment, the web's, mail, a phone's (a call, a message), or a relative path — never javascript:/data:.
  *  Shared by BOTH enforcement points: App.followLink (the operation), and the
  *  realization seam (a disallowed scheme never becomes an href, so the native
  *  paths that bypass follow — copy-link, middle-click — stay shut too). */
 export declare function allowedRef(ref: string): boolean;
+export declare function refusedRef(ref: string): boolean;
 /** One styled run of rich text (or a hard line break). Fully RESOLVED — the
  *  RichText class bakes the effective font/color into each run so a backend
  *  just realizes what it is told (no palette knowledge across the seam). */
@@ -25,7 +26,7 @@ export type RichRun = {
     underline?: boolean;
     shadow?: Shadow;
     outline?: Stroke;
-    transform?: "uppercase" | "lowercase" | "capitalize";
+    transform?: "uppercase" | "lowercase" | "capitalize" | "capitalizeWords";
     smallCaps?: boolean;
 } | {
     img: {
@@ -253,6 +254,10 @@ export interface InputWants {
      *  recognizes two fingers and delivers pinchStart/pinch/pinchEnd with
      *  cumulative `scale` and the root-space `center`. */
     wantsPinch: boolean;
+    /** Declares the onPinch family and takes a TRACKPAD's pinch too (`pinchDevices`
+     *  is not `touch`): its wheel-with-ctrl stream, and Safari's gesture events,
+     *  arrive as the same pinchStart/pinch/pinchEnd (trackpad-pinch.ts). */
+    wantsTrackpadPinch?: boolean;
     /** Declares `onWheel` — claims the wheel stream over this view, trackpad
      *  pinch included (it arrives as wheel deltas). ⌘+/− dispatches no event
      *  and stays out of everyone's reach. */
@@ -511,6 +516,18 @@ export interface Surface {
     /** Whether this scroller draws its scrollbar (View.hideScrollbars); false
      *  scrolls the same with no bar. Optional: a host may always show its own. */
     setScrollbar?(on: boolean): void;
+    /** The color this scroller's bar stands on (null: none to say), so the bar shows against it. */
+    setScrollGround?(color: number | null): void;
+    /** Where a scroll may come to rest, per axis, in content offsets (`scrollSnap`);
+     *  null on an axis that rests anywhere. */
+    setScrollSnap?(x: readonly number[] | null, y: readonly number[] | null): void;
+    /** Report how far a finger pulls this pane past its top, while it does (`pullY`); null stops. */
+    setPull?(onPull: ((d: number) => void) | null): void;
+    /** Draw above the rest of its pane's content (a stuck heading, `onTop`). */
+    setOnTop?(on: boolean): void;
+    /** Run a plan as the pane around it scrolls (`scrollBehavior`, scroll-behavior.ts): true when this
+     *  surface runs it itself; null stops. */
+    setScrollPlan?(plan: import("./scroll-behavior.js").ScrollPlan | null): boolean;
     setScrollX?(on: boolean, onScroll?: (x: number) => void, onScrolling?: (active: boolean) => void): void;
     /** Mark this surface as opted OUT of its nearest enclosing scroll regime
      *  (`ignoreScroll` — the third member of the opt-out family): it rides the
@@ -560,7 +577,7 @@ export interface Surface {
      *  tables) as well as paragraphs and headings, in one flowing region. The
      *  rich text then hands it the document as one flow; absent, only runs of
      *  paragraphs and headings are handed over and the structure is built from
-     *  views (the canvas and the Mac). */
+     *  views (the canvas). */
     readonly richBlocks?: boolean;
     /** OPTIONAL — the facts a rich text claims from its flow, read off the flow
      *  the renderer laid out: the first line's baseline (null when the flow
@@ -769,6 +786,10 @@ export interface Surface {
      *  masked color layer, the Mac as an alpha-mask fill). null = untouched.
      *  Optional — a backend without bitmaps omits it; the seam table says. */
     setImageTint?(color: Color): void;
+    /** Nine-slice (Image.slice, nine-slice.ts): the bitmap cut at these insets, its corners kept at
+     *  their own size and the rest stretched to the box; null for the plain fit. A renderer without
+     *  one stretches the whole bitmap to the box. */
+    setImageSlice?(slices: readonly [number, number, number, number] | null): void;
     /** Route pointer input to this surface (null stops it). A surface with a
      *  sink is *interactive*: it owns its geometry box for hit-testing, and
      *  the backend delivers events through the sink in view-local

@@ -26,7 +26,7 @@ export default async ({ drive, expect }) => {
   await expect.attr("app", "mode", "guide");
 
   // ── a type page is a LOCATION ─────────────────────────────────────────────
-  await drive.set("app", "location", "type/Easing");
+  await drive.set("app.location", "address", "type/Easing");
   await drive.settleData();                                // the page is a file of its own
   await expect.attr("app", "mode", "type");
   await expect.attr("app", "tname", "Easing");
@@ -54,7 +54,7 @@ export default async ({ drive, expect }) => {
   expect.equal(painted, total, "token chips on the Easing page");
 
   // ── a printed type in a SIGNATURE is a link to that page ──────────────────
-  await drive.set("app", "location", "reference/Animator");
+  await drive.set("app.location", "address", "reference/Animator");
   await drive.settleData();
   await expect.attr("app", "mode", "reference");
   const row = `app.detail.col.refCol.0.attrs.${attrIndex("Animator", "easing") + 1}`;
@@ -75,7 +75,7 @@ export default async ({ drive, expect }) => {
   await drive.waitReal(600);
   await drive.settleMotion();
   await drive.click(`${row}.sig.ty`);
-  await expect.attr("app", "location", "type/Easing");
+  await expect.attr("app.location", "address", "type/Easing");
   await expect.attr("app", "tname", "Easing");
   await expect.visible("app.detail.col.typeCol.0");
 };

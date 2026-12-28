@@ -29,6 +29,7 @@ function inFile(e, file) {
     return e instanceof DeclareErrors ? e.errors.map(one) : [one(e)];
 }
 import { Diag } from "./diagnostics.js";
+import { noteLibraryFiles } from "./library-files.js";
 /** The file an included class or schema was declared in, as its `include`
  *  names it — for a message about the declaration made after the files are
  *  merged, whose position is that file's own line. */
@@ -143,9 +144,6 @@ export async function resolveIncludes(program, host, originDir) {
     const errors = [];
     const classes = [...program.classes];
     const shapes = [...(program.shapes ?? [])];
-    const themes = [...program.themes];
-    const styles = [...program.styles];
-    const fonts = [...program.fonts];
     // The keep-list folds across libraries too: a library declaring its own
     // `use [ … ]` contributes its dynamic deps to the merged program's list.
     const uses = [...program.uses];
@@ -177,12 +175,6 @@ export async function resolveIncludes(program, host, originDir) {
         origin.set(c.name, MAIN);
     for (const d of program.shapes ?? [])
         origin.set(d.name, MAIN);
-    for (const s of program.themes)
-        origin.set(s.name, MAIN);
-    for (const s of program.styles)
-        origin.set(s.name, MAIN);
-    for (const f of program.fonts)
-        origin.set(f.name, MAIN);
     const visited = new Set();
     /** Fold one included declaration into the flat namespace, or report a
      *  collision naming both files and skip it. Returns whether it was folded. */
@@ -242,15 +234,6 @@ export async function resolveIncludes(program, host, originDir) {
                     shapes.push(d);
                     includedFrom.set(d, from);
                 }
-            for (const s of lib.themes)
-                if (fold(s.name, s.pos, from))
-                    themes.push(s);
-            for (const s of lib.styles)
-                if (fold(s.name, s.pos, from))
-                    styles.push(s);
-            for (const f of lib.fonts)
-                if (fold(f.name, f.pos, from))
-                    fonts.push(f);
             uses.push(...lib.uses);
             ship = mergeShip(ship, lib.ship);
             if (lib.flags !== undefined) {
@@ -274,7 +257,7 @@ export async function resolveIncludes(program, host, originDir) {
     };
     await walk(program.includes, originDir, null);
     return {
-        program: { classes, shapes, themes, styles, fonts, includes: [], includeSpans: [], uses: [...new Set(uses)], ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), scripts, root: program.root },
+        program: { classes, shapes, includes: [], includeSpans: [], uses: [...new Set(uses)], ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), scripts, root: program.root },
         sources,
         sourceIds,
         sourceFrom,
@@ -358,13 +341,11 @@ prefix = "My") {
     // most likely to fumble. The checker cannot ask the host itself — `check()`
     // takes only the program — so the manifest's keys are published here, the
     // same module-level seam shape the runtime already uses for its providers.
-    autoIncludable = Object.keys(manifest);
+    autoIncludable = Object.keys(manifest).filter((k) => !k.startsWith("$"));
+    noteLibraryFiles(manifest["$include"]);
     const errors = [];
     const classes = [...program.classes];
     const shapes = [...(program.shapes ?? [])];
-    const themes = [...program.themes];
-    const styles = [...program.styles];
-    const fonts = [...program.fonts];
     const scripts = [...program.scripts];
     // the keep-list folds here exactly as in resolveIncludes: an auto-pulled
     // library's `use [ … ]` (its by-name construction deps) joins the program's
@@ -382,12 +363,6 @@ prefix = "My") {
         origin.set(c.name, "the app");
     for (const d of program.shapes ?? [])
         origin.set(d.name, "the app");
-    for (const s of program.themes)
-        origin.set(s.name, "the app");
-    for (const s of program.styles)
-        origin.set(s.name, "the app");
-    for (const f of program.fonts)
-        origin.set(f.name, "the app");
     // A NAME THE LIBRARY ALREADY HAS. The author's declaration would silently
     // win — the library's is then never pulled — so taking one is refused,
     // naming what it replaces. Not when the file being compiled IS that library
@@ -420,26 +395,9 @@ prefix = "My") {
     // a self/mutual reference does not re-pull. The ROOT's own tag is pulled too
     // (referencedTags walks children only) — a root-position library tag then
     // reports its precise misplacement, not "unknown class".
-    // A theme, style or font of the app shares the one namespace with classes,
-    // so one named like a library class keeps that class from being pulled: a
-    // tag naming it then finds no class. Said where the tag is written, once.
-    const appKind = new Map();
-    for (const s of program.themes)
-        appKind.set(s.name, "theme");
-    for (const s of program.styles)
-        appKind.set(s.name, "style");
-    for (const f of program.fonts)
-        appKind.set(f.name, "font");
-    const hidden = new Set();
     const pull = async (tag, pos, by) => {
-        if (origin.has(tag)) {
-            const kind = appKind.get(tag);
-            if (kind !== undefined && origin.get(tag) === "the app" && manifest[tag] !== undefined && !hidden.has(tag)) {
-                hidden.add(tag);
-                errors.push(new DeclareError(`'${tag} [ … ]' names the library class ${tag}, but this program's ${kind} ${tag} takes that name — themes, styles, fonts and classes share one namespace, so the ${kind} hides the class; rename the ${kind} (as '${tag}${kind[0].toUpperCase()}${kind.slice(1)}')`, pos));
-            }
+        if (origin.has(tag))
             return;
-        }
         const path = manifest[tag];
         if (path === undefined)
             return; // not a magic tag → unknownClass, post-merge
@@ -453,6 +411,11 @@ prefix = "My") {
             origin.set(tag, path);
             return;
         }
+        await take(resolved, path, { how: "auto", by, name: tag });
+    };
+    /** One library file, whichever way it was reached: what it includes, what it
+     *  references, then itself. */
+    const take = async (resolved, path, how) => {
         visited.add(resolved.canonical);
         let lib;
         try {
@@ -469,7 +432,16 @@ prefix = "My") {
         for (const c of lib.classes)
             if (foldOne(c.name, c.pos, path))
                 mine.push(c);
-        // dependency-first: pull what this library references, then emit it
+        // dependency-first: the files it includes, then what it references, then itself
+        for (const inc of lib.includes) {
+            const dep = await host.resolve(resolved.dir, inc.path);
+            if (dep === null) {
+                errors.push(...inFile(Diag.missingInclude(inc.path, inc.pos), path));
+                continue;
+            }
+            if (!visited.has(dep.canonical))
+                await take(dep, inc.path, { how: "include", by: resolved.canonical });
+        }
         for (const r of referencedTags(null, lib.classes))
             await pull(r.tag, r.pos, resolved.canonical);
         for (const c of mine)
@@ -477,22 +449,13 @@ prefix = "My") {
         for (const d of lib.shapes ?? [])
             if (foldOne(d.name, d.pos, path))
                 shapes.push(d);
-        for (const s of lib.themes)
-            if (foldOne(s.name, s.pos, path))
-                themes.push(s);
-        for (const s of lib.styles)
-            if (foldOne(s.name, s.pos, path))
-                styles.push(s);
-        for (const f of lib.fonts)
-            if (foldOne(f.name, f.pos, path))
-                fonts.push(f);
         scripts.push(...lib.scripts);
         uses.push(...lib.uses);
         ship = mergeShip(ship, lib.ship);
         const splices = [];
         sources.push(await spliceScriptFiles(resolved.source, lib.scriptFiles, lib.scriptFileSpans, resolved.dir, host, errors, lib.includeSpans, splices));
         sourceIds.push(resolved.canonical);
-        sourceFrom.push({ how: "auto", by, name: tag });
+        sourceFrom.push(how);
         sourceSplices.push(splices);
     };
     for (const r of referencedTags(root, program.classes))
@@ -511,7 +474,7 @@ prefix = "My") {
         // `uses` is the FOLDED list — the root's plus every included library's
         // (returning the root's alone silently dropped a library's keep-list,
         // which broke by-name construction inside classes).
-        program: { classes, shapes, themes, styles, fonts, includes: [], includeSpans: [], uses: [...new Set(uses)], ...(ship === undefined ? {} : { ship }), ...(program.flags === undefined ? {} : { flags: program.flags }), scripts, root: program.root },
+        program: { classes, shapes, includes: [], includeSpans: [], uses: [...new Set(uses)], ...(ship === undefined ? {} : { ship }), ...(program.flags === undefined ? {} : { flags: program.flags }), scripts, root: program.root },
         sources,
         sourceIds,
         sourceFrom,

@@ -455,7 +455,7 @@ App [ width = 500, height = 500,
         more: Button [ label = "More", menu = { app.m } ],
         city: Combobox [ width = 200, placeholder = "City", items = ["Boston", "Berlin", "Bern"] ],
         tbl: Table [ width = 200, height = 100, accessibilityLabel = "Cities", datapath = { app.cities.value },
-            TableRow [ datapath = :rows[], height = 28, onContextMenu(e: PointerEvent) { app.ctx.showAt(this, e) },
+            TableRow [ datapath = :rows[], height = 28, onContextMenu(e: PointerEvent) { app.ctx.openAt(this, e) },
                 Text [ x = 8, y = center, text = :name ] ] ],
         save: Button [ label = "Save", tooltipLabel = "Save the draft" ] ],
     dlg: Dialog [ ],
@@ -638,7 +638,7 @@ await test("a run cut short with an ellipsis is named and copied whole; a narrow
   await pg.setViewport({ width: 400, height: 200 });
   const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
   await pg.goto(BASE + "/", { waitUntil: "domcontentloaded" });
-  const src = `App [ width = 400, height = 200, theme = { SanFrancisco },
+  const src = `App [ width = 400, height = 200,
     col: View [ padding = 10, layout: SimpleLayout [ axis = y, spacing = 8 ],
         cut: Button [ label = "Comfortable", width = 80 ],
         whole: Button [ label = "Comfortable" ],

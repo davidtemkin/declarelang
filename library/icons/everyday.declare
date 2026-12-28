@@ -1,0 +1,532 @@
+/*
+# LineIcon
+
+**Internal.** The base of the everyday icons (`CutIcon`, `CopyIcon`, `ShareIcon` and the rest): an
+outline drawn in a line of the icon's `weight`, unless the theme draws the icon in its own hand
+(`Theme.drawIcon`), as Redmond draws Fluent's and MountainView Material's. The outlines are
+Lucide's (ISC License; `icons/LICENSE.txt`).
+
+## glyph
+**Internal.** The icon's name, as `Theme.drawIcon` is asked for it: "cut", "copy".
+
+## lines
+**Internal.** Its lines, on a square of 960.
+
+## draw()
+Renders the icon.
+*/
+
+include [ "icon.declare" ]
+
+class LineIcon extends Icon [
+    glyph: string = "",
+    lines: string = "",
+    draw(d: DrawContext) {
+        if (!@theme.drawIcon(d, glyph, null, this.width, ink)) drawIconPath(d, lines, this.width, ink, weight)
+        }
+    ]
+
+
+/*
+# CutIcon
+
+Cut: an icon drawn in the theme's own set.
+*/
+
+class CutIcon extends LineIcon [ glyph = "cut",
+    lines = "M120 240C120 174 174 120 240 120C306 120 360 174 360 240C360 306 306 360 240 360C174 360 120 306 120 240M325 325L480 480M800 160L325 635M120 720C120 654 174 600 240 600C306 600 360 654 360 720C360 786 306 840 240 840C174 840 120 786 120 720M592 592L800 800"
+    ]
+
+
+/*
+# CopyIcon
+
+Copy: an icon drawn in the theme's own set.
+*/
+
+class CopyIcon extends LineIcon [ glyph = "copy",
+    lines = "M400 320L800 320C844 320 880 356 880 400L880 800C880 844 844 880 800 880L400 880C356 880 320 844 320 800L320 400C320 356 356 320 400 320ZM160 640C116 640 80 604 80 560L80 160C80 116 116 80 160 80L560 80C604 80 640 116 640 160"
+    ]
+
+
+/*
+# PasteIcon
+
+Paste: an icon drawn in the theme's own set.
+*/
+
+class PasteIcon extends LineIcon [ glyph = "paste",
+    lines = "M600 80L360 80C338 80 320 98 320 120L320 200C320 224 336 240 360 240L600 240C624 240 640 224 640 200L640 120C640 96 624 80 600 80ZM320 160L240 160C196 160 160 196 160 240L160 800C160 844 196 880 240 880L720 880C764 880 800 844 800 800M640 160L720 160C764 160 800 196 800 240L800 320M440 560L840 560M680 400L840 560L680 720"
+    ]
+
+
+/*
+# EditIcon
+
+Edit: an icon drawn in the theme's own set.
+*/
+
+class EditIcon extends LineIcon [ glyph = "edit",
+    lines = "M847 272C891 228 891 157 847 113C803 69 732 69 688 113L154 647C144 656 138 668 134 680L81 854C79 861 81 869 86 874C91 879 99 881 106 879L280 826C292 823 304 816 313 806L847 272ZM600 200L760 360"
+    ]
+
+
+/*
+# DeleteIcon
+
+Delete: an icon drawn in the theme's own set.
+*/
+
+class DeleteIcon extends LineIcon [ glyph = "delete",
+    lines = "M120 240L840 240M760 240L760 800C760 840 720 880 680 880L280 880C240 880 200 840 200 800L200 240M320 240L320 160C320 120 360 80 400 80L560 80C600 80 640 120 640 160L640 240M400 440L400 680M560 440L560 680"
+    ]
+
+
+/*
+# ShareIcon
+
+Share: an icon drawn in the theme's own set.
+*/
+
+class ShareIcon extends LineIcon [ glyph = "share",
+    lines = "M600 200C600 134 654 80 720 80C786 80 840 134 840 200C840 266 786 320 720 320C654 320 600 266 600 200M120 480C120 414 174 360 240 360C306 360 360 414 360 480C360 546 306 600 240 600C174 600 120 546 120 480M600 760C600 694 654 640 720 640C786 640 840 694 840 760C840 826 786 880 720 880C654 880 600 826 600 760M344 540L617 700M616 260L344 420"
+    ]
+
+
+/*
+# SettingsIcon
+
+Settings: an icon drawn in the theme's own set.
+*/
+
+class SettingsIcon extends LineIcon [ glyph = "settings",
+    lines = "M489 80L471 80C427 80 391 116 391 160L391 167C391 196 376 222 351 236L334 246C309 261 279 261 254 246L248 243C210 221 161 234 139 272L130 288C108 326 121 375 159 397L165 401C190 415 205 441 205 470L205 490C205 519 190 545 165 560L159 563C121 585 108 634 130 672L139 688C161 726 210 739 248 717L254 714C279 699 309 699 334 714L351 724C376 738 391 764 391 793L391 800C391 844 427 880 471 880L489 880C533 880 569 844 569 800L569 793C569 764 584 738 609 724L626 714C651 699 681 699 706 714L712 717C750 739 799 726 821 688L830 672C852 634 839 585 801 563L795 560C770 545 755 519 755 490L755 470C755 441 770 415 795 400L801 397C839 375 852 326 830 288L821 272C799 234 750 221 712 243L706 246C681 261 651 261 626 246L609 236C584 222 569 196 569 167L569 160C569 116 533 80 489 80ZM360 480C360 414 414 360 480 360C546 360 600 414 600 480C600 546 546 600 480 600C414 600 360 546 360 480"
+    ]
+
+
+/*
+# UndoIcon
+
+Undo: an icon drawn in the theme's own set.
+*/
+
+class UndoIcon extends LineIcon [ glyph = "undo",
+    lines = "M360 560L160 360L360 160M160 360L580 360C702 360 800 458 800 580C800 702 702 800 580 800L440 800"
+    ]
+
+
+/*
+# RedoIcon
+
+Redo: an icon drawn in the theme's own set.
+*/
+
+class RedoIcon extends LineIcon [ glyph = "redo",
+    lines = "M600 560L800 360L600 160M800 360L380 360C258 360 160 458 160 580C160 702 258 800 380 800L520 800"
+    ]
+
+
+/*
+# SaveIcon
+
+Save: an icon drawn in the theme's own set.
+*/
+
+class SaveIcon extends LineIcon [ glyph = "save",
+    lines = "M608 120C629 120 649 129 664 144L816 296C831 311 840 331 840 352L840 760C840 804 804 840 760 840L200 840C156 840 120 804 120 760L120 200C120 156 156 120 200 120L608 120ZM680 840L680 560C680 538 662 520 640 520L320 520C298 520 280 538 280 560L280 840M280 120L280 280C280 302 298 320 320 320L600 320"
+    ]
+
+
+/*
+# FolderIcon
+
+Folder: an icon drawn in the theme's own set.
+*/
+
+class FolderIcon extends LineIcon [ glyph = "folder",
+    lines = "M800 800C844 800 880 764 880 720L880 320C880 276 844 240 800 240L484 240C457 240 431 227 416 204L384 156C369 134 344 120 317 120L160 120C116 120 80 156 80 200L80 720C80 764 116 800 160 800L800 800Z"
+    ]
+
+
+/*
+# FileIcon
+
+File: an icon drawn in the theme's own set.
+*/
+
+class FileIcon extends LineIcon [ glyph = "file",
+    lines = "M600 80L240 80C196 80 160 116 160 160L160 800C160 844 196 880 240 880L720 880C764 880 800 844 800 800L800 280L600 80ZM560 80L560 240C560 284 596 320 640 320L800 320"
+    ]
+
+
+/*
+# DownloadIcon
+
+Download: an icon drawn in the theme's own set.
+*/
+
+class DownloadIcon extends LineIcon [ glyph = "download",
+    lines = "M840 600L840 760C840 804 804 840 760 840L200 840C156 840 120 804 120 760L120 600M280 400L480 600L680 400M480 600L480 120"
+    ]
+
+
+/*
+# UploadIcon
+
+Upload: an icon drawn in the theme's own set.
+*/
+
+class UploadIcon extends LineIcon [ glyph = "upload",
+    lines = "M840 600L840 760C840 804 804 840 760 840L200 840C156 840 120 804 120 760L120 600M680 320L480 120L280 320M480 120L480 600"
+    ]
+
+
+/*
+# PrintIcon
+
+Print: an icon drawn in the theme's own set.
+*/
+
+class PrintIcon extends LineIcon [ glyph = "print",
+    lines = "M240 720L160 720C116 720 80 684 80 640L80 440C80 396 116 360 160 360L800 360C844 360 880 396 880 440L880 640C880 684 844 720 800 720L720 720M240 360L240 120C240 98 258 80 280 80L680 80C702 80 720 98 720 120L720 360M280 560L680 560C702 560 720 578 720 600L720 840C720 862 702 880 680 880L280 880C258 880 240 862 240 840L240 600C240 578 258 560 280 560Z"
+    ]
+
+
+/*
+# LinkIcon
+
+Link: an icon drawn in the theme's own set.
+*/
+
+class LinkIcon extends LineIcon [ glyph = "link",
+    lines = "M400 520C435 566 488 596 546 600C604 604 661 583 702 542L822 422C897 343 896 218 819 141C742 64 617 63 539 139L470 207M560 440C525 394 472 364 414 360C356 356 299 377 258 418L138 538C63 617 64 742 141 819C218 896 343 897 421 821L490 753"
+    ]
+
+
+/*
+# ImageIcon
+
+Image: an icon drawn in the theme's own set.
+*/
+
+class ImageIcon extends LineIcon [ glyph = "image",
+    lines = "M200 120L760 120C804 120 840 156 840 200L840 760C840 804 804 840 760 840L200 840C156 840 120 804 120 760L120 200C120 156 156 120 200 120ZM280 360C280 316 316 280 360 280C404 280 440 316 440 360C440 404 404 440 360 440C316 440 280 404 280 360M840 600L717 477C685 445 635 445 603 477L240 840"
+    ]
+
+
+/*
+# MailIcon
+
+Mail: an icon drawn in the theme's own set.
+*/
+
+class MailIcon extends LineIcon [ glyph = "mail",
+    lines = "M160 160L800 160C844 160 880 196 880 240L880 720C880 764 844 800 800 800L160 800C116 800 80 764 80 720L80 240C80 196 116 160 160 160ZM880 280L521 508C496 524 464 524 439 508L80 280"
+    ]
+
+
+/*
+# PhoneIcon
+
+Phone: an icon drawn in the theme's own set.
+*/
+
+class PhoneIcon extends LineIcon [ glyph = "phone",
+    lines = "M880 677L880 797C880 819 871 841 854 856C837 871 815 879 793 877C670 863 551 821 448 754C351 693 269 611 208 514C140 410 98 291 85 167C83 145 90 123 105 106C121 89 142 80 164 80L284 80C325 80 359 109 364 149C369 187 379 225 392 261C403 290 396 323 374 346L324 396C381 497 463 579 564 636L614 586C637 564 670 557 699 568C735 581 773 591 811 596C851 601 881 636 880 677Z"
+    ]
+
+
+/*
+# CalendarIcon
+
+Calendar: an icon drawn in the theme's own set.
+*/
+
+class CalendarIcon extends LineIcon [ glyph = "calendar",
+    lines = "M320 80L320 240M640 80L640 240M200 160L760 160C804 160 840 196 840 240L840 800C840 844 804 880 760 880L200 880C156 880 120 844 120 800L120 240C120 196 156 160 200 160ZM120 400L840 400"
+    ]
+
+
+/*
+# ClockIcon
+
+Time: an icon drawn in the theme's own set.
+*/
+
+class ClockIcon extends LineIcon [ glyph = "clock",
+    lines = "M80 480C80 259 259 80 480 80C701 80 880 259 880 480C880 701 701 880 480 880C259 880 80 701 80 480M480 240L480 480L640 560"
+    ]
+
+
+/*
+# PersonIcon
+
+Person: an icon drawn in the theme's own set.
+*/
+
+class PersonIcon extends LineIcon [ glyph = "person",
+    lines = "M760 840L760 760C760 672 688 600 600 600L360 600C272 600 200 672 200 760L200 840M320 280C320 192 392 120 480 120C568 120 640 192 640 280C640 368 568 440 480 440C392 440 320 368 320 280"
+    ]
+
+
+/*
+# PeopleIcon
+
+People: an icon drawn in the theme's own set.
+*/
+
+class PeopleIcon extends LineIcon [ glyph = "people",
+    lines = "M640 840L640 760C640 672 568 600 480 600L240 600C152 600 80 672 80 760L80 840M200 280C200 192 272 120 360 120C448 120 520 192 520 280C520 368 448 440 360 440C272 440 200 368 200 280M880 840L880 760C880 687 831 623 760 605M640 125C711 143 760 207 760 280C760 353 711 417 640 435"
+    ]
+
+
+/*
+# HomeIcon
+
+Home: an icon drawn in the theme's own set.
+*/
+
+class HomeIcon extends LineIcon [ glyph = "home",
+    lines = "M600 840L600 520C600 498 582 480 560 480L400 480C378 480 360 498 360 520L360 840M120 400C120 376 130 354 148 339L428 99C458 74 502 74 532 99L812 339C830 354 840 376 840 400L840 760C840 804 804 840 760 840L200 840C156 840 120 804 120 760L120 400Z"
+    ]
+
+
+/*
+# StarIcon
+
+Star: an icon drawn in the theme's own set.
+*/
+
+class StarIcon extends LineIcon [ glyph = "star",
+    lines = "M461 92C465 85 472 80 480 80C488 80 495 85 499 92L591 279C604 304 628 321 655 325L862 356C870 357 876 362 879 370C881 378 879 386 874 392L724 537C704 557 695 585 700 612L735 818C736 826 733 834 727 839C720 844 711 844 704 840L519 743C495 730 465 730 441 743L256 840C249 844 240 844 233 839C227 834 224 826 225 818L260 612C265 585 256 557 236 537L86 392C81 386 78 378 81 370C83 362 90 357 98 356L305 325C332 321 356 304 369 279L461 92Z"
+    ]
+
+
+/*
+# HeartIcon
+
+Favorite: an icon drawn in the theme's own set.
+*/
+
+class HeartIcon extends LineIcon [ glyph = "heart",
+    lines = "M760 560C820 502 880 432 880 340C880 218 782 120 660 120C590 120 540 140 480 200C420 140 370 120 300 120C178 120 80 218 80 340C80 432 140 502 200 560L480 840L760 560Z"
+    ]
+
+
+/*
+# BellIcon
+
+Notifications: an icon drawn in the theme's own set.
+*/
+
+class BellIcon extends LineIcon [ glyph = "bell",
+    lines = "M240 320C240 187 347 80 480 80C613 80 720 187 720 320C720 600 840 680 840 680L120 680C120 680 240 600 240 320M412 840C426 865 452 880 480 880C508 880 534 865 548 840"
+    ]
+
+
+/*
+# LockIcon
+
+Locked: an icon drawn in the theme's own set.
+*/
+
+class LockIcon extends LineIcon [ glyph = "lock",
+    lines = "M200 440L760 440C804 440 840 476 840 520L840 800C840 844 804 880 760 880L200 880C156 880 120 844 120 800L120 520C120 476 156 440 200 440ZM280 440L280 280C280 170 370 80 480 80C590 80 680 170 680 280L680 440"
+    ]
+
+
+/*
+# EyeIcon
+
+Show: an icon drawn in the theme's own set.
+*/
+
+class EyeIcon extends LineIcon [ glyph = "eye",
+    lines = "M82 494C79 485 79 475 82 466C149 305 306 200 480 200C654 200 811 305 878 466C881 475 881 485 878 494C811 655 654 760 480 760C306 760 149 655 82 494M360 480C360 414 414 360 480 360C546 360 600 414 600 480C600 546 546 600 480 600C414 600 360 546 360 480"
+    ]
+
+
+/*
+# EyeOffIcon
+
+Hide: an icon drawn in the theme's own set.
+*/
+
+class EyeOffIcon extends LineIcon [ glyph = "eyeOff",
+    lines = "M429 203C621 180 804 288 878 466C881 475 881 485 878 494C863 530 843 563 820 593M563 566C516 612 441 611 395 565C349 519 348 444 394 397M699 700C592 764 462 777 344 738C225 698 130 609 82 494C79 485 79 475 82 466C118 380 180 308 260 260M80 80L880 880"
+    ]
+
+
+/*
+# InfoIcon
+
+Information: an icon drawn in the theme's own set.
+*/
+
+class InfoIcon extends LineIcon [ glyph = "info",
+    lines = "M80 480C80 259 259 80 480 80C701 80 880 259 880 480C880 701 701 880 480 880C259 880 80 701 80 480M480 640L480 480M480 320"
+    ]
+
+
+/*
+# WarningIcon
+
+Warning: an icon drawn in the theme's own set.
+*/
+
+class WarningIcon extends LineIcon [ glyph = "warning",
+    lines = "M869 720L549 160C535 135 508 119 480 119C451 119 424 135 410 160L90 720C76 745 76 776 90 800C105 825 131 840 160 840L800 840C829 840 855 825 869 800C883 775 883 745 869 720M480 360L480 520M480 680"
+    ]
+
+
+/*
+# HelpIcon
+
+Help: an icon drawn in the theme's own set.
+*/
+
+class HelpIcon extends LineIcon [ glyph = "help",
+    lines = "M80 480C80 259 259 80 480 80C701 80 880 259 880 480C880 701 701 880 480 880C259 880 80 701 80 480M364 360C383 305 439 272 497 282C555 291 597 341 597 400C597 480 477 520 477 520M480 680"
+    ]
+
+
+/*
+# FilterIcon
+
+Filter: an icon drawn in the theme's own set.
+*/
+
+class FilterIcon extends LineIcon [ glyph = "filter",
+    lines = "M120 240L840 240M280 480L680 480M400 720L560 720"
+    ]
+
+
+/*
+# SortIcon
+
+Sort: an icon drawn in the theme's own set.
+*/
+
+class SortIcon extends LineIcon [ glyph = "sort",
+    lines = "M840 640L680 800L520 640M680 800L680 160M120 320L280 160L440 320M280 160L280 800"
+    ]
+
+
+/*
+# MoreIcon
+
+More: an icon drawn in the theme's own set.
+*/
+
+class MoreIcon extends LineIcon [ glyph = "more",
+    lines = "M440 480C440 458 458 440 480 440C502 440 520 458 520 480C520 502 502 520 480 520C458 520 440 502 440 480M720 480C720 458 738 440 760 440C782 440 800 458 800 480C800 502 782 520 760 520C738 520 720 502 720 480M160 480C160 458 178 440 200 440C222 440 240 458 240 480C240 502 222 520 200 520C178 520 160 502 160 480"
+    ]
+
+
+/*
+# MenuIcon
+
+Menu: an icon drawn in the theme's own set.
+*/
+
+class MenuIcon extends LineIcon [ glyph = "menu",
+    lines = "M160 480L800 480M160 240L800 240M160 720L800 720"
+    ]
+
+
+/*
+# RefreshIcon
+
+Refresh: an icon drawn in the theme's own set.
+*/
+
+class RefreshIcon extends LineIcon [ glyph = "refresh",
+    lines = "M840 480C840 679 679 840 480 840C281 840 120 679 120 480C120 281 281 120 480 120C581 120 677 160 750 230L840 320M840 120L840 320L640 320"
+    ]
+
+
+/*
+# PlayIcon
+
+Play: an icon drawn in the theme's own set.
+*/
+
+class PlayIcon extends LineIcon [ glyph = "play",
+    lines = "M240 120L800 480L240 840L240 120Z"
+    ]
+
+
+/*
+# PauseIcon
+
+Pause: an icon drawn in the theme's own set.
+*/
+
+class PauseIcon extends LineIcon [ glyph = "pause",
+    lines = "M600 160L680 160C702 160 720 178 720 200L720 760C720 782 702 800 680 800L600 800C578 800 560 782 560 760L560 200C560 178 578 160 600 160ZM280 160L360 160C382 160 400 178 400 200L400 760C400 782 382 800 360 800L280 800C258 800 240 782 240 760L240 200C240 178 258 160 280 160Z"
+    ]
+
+
+/*
+# PlaceIcon
+
+Location: an icon drawn in the theme's own set.
+*/
+
+class PlaceIcon extends LineIcon [ glyph = "place",
+    lines = "M800 400C800 600 578 808 504 872C490 883 470 883 456 872C382 808 160 600 160 400C160 223 303 80 480 80C657 80 800 223 800 400M360 400C360 334 414 280 480 280C546 280 600 334 600 400C600 466 546 520 480 520C414 520 360 466 360 400"
+    ]
+
+
+/*
+# TagIcon
+
+Tag: an icon drawn in the theme's own set.
+*/
+
+class TagIcon extends LineIcon [ glyph = "tag",
+    lines = "M503 103C488 88 468 80 447 80L160 80C116 80 80 116 80 160L80 447C80 468 88 488 103 503L452 852C489 889 551 889 588 852L852 588C889 551 889 489 852 452L503 103ZM280 300C280 289 289 280 300 280C311 280 320 289 320 300C320 311 311 320 300 320C289 320 280 311 280 300"
+    ]
+
+
+/*
+# SignOutIcon
+
+Sign out: an icon drawn in the theme's own set.
+*/
+
+class SignOutIcon extends LineIcon [ glyph = "signOut",
+    lines = "M360 840L200 840C156 840 120 804 120 760L120 200C120 156 156 120 200 120L360 120M640 680L840 480L640 280M840 480L360 480"
+    ]
+
+
+/*
+# ExternalIcon
+
+Opens in a new window: an icon drawn in the theme's own set.
+*/
+
+class ExternalIcon extends LineIcon [ glyph = "external",
+    lines = "M600 120L840 120L840 360M400 560L840 120M720 520L720 760C720 804 684 840 640 840L200 840C156 840 120 804 120 760L120 320C120 276 156 240 200 240L440 240"
+    ]
+
+
+// How an icon's outline is drawn from the text that writes it: M, L, C, Q and Z as SVG writes them,
+// each followed by whole numbers on a square of 960. Filled, or stroked `stroke` points wide.
+
+script {
+    function drawIconPath(d: DrawContext, path: string, size: number, ink: Color, stroke: number = 0) {
+        const k = size / 960
+        d.beginPath()
+        for (const step of path.match(/[A-Z][^A-Z]*/g) ?? []) {
+            const n = (step.slice(1).match(/-?[0-9]+/g) ?? []).map((v) => Number(v) * k)
+            if (step[0] == "M") d.moveTo(n[0], n[1])
+            else if (step[0] == "L") d.lineTo(n[0], n[1])
+            else if (step[0] == "C") d.bezierCurveTo(n[0], n[1], n[2], n[3], n[4], n[5])
+            else if (step[0] == "Q") d.quadraticCurveTo(n[0], n[1], n[2], n[3])
+            else d.closePath()
+            }
+        if (stroke == 0) { d.fillStyle = ink; d.fill(); return }
+        d.strokeStyle = ink; d.lineWidth = stroke; d.lineCap = "round"; d.lineJoin = "round"; d.stroke()
+        }
+    }

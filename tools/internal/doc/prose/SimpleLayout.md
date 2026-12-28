@@ -50,10 +50,10 @@ The **cross axis** — `y` on a row, `x` on a stack. `none` (the default) leaves
 children, who place themselves with the ordinary `y = center`. `start | center | end`
 aligns every child within the **band**: the view's own cross **content** extent — so a
 column `width = 260` centres a `width = { parent.width - 32 }` child at 16, with the slack
-split evenly — falling back to the **line**, the tallest (widest) laid child's extent, on a view
-that derives its own cross size from these very children (reading an extent this
-arrangement feeds would be a cycle, and on such a view the line *is* that extent). A
-child wider than the band keeps the line, so it never hangs out both sides.
+split evenly, and a column at least so wide, `width = { Math.max(104, this.contentWidth) }`,
+centres its children in all of that width. A view with no cross size of its own is as wide as its
+widest child, the **line**, and they align within that. A child wider than the band starts where
+the band does, so it never hangs out both sides.
 `stretch` makes every child its content sizes fill the band across the flow, within
 each child's range: on a view with a cross size of its own, that size — a row of panes
 as tall as the row, a scrolling pane held to the page whatever it holds; on a view sized
@@ -76,8 +76,9 @@ of a row, the bottom of a column — and the rest back toward the start, each ch
 mirrored. On a view with a flow size of its own the run is mirrored within that size less its
 padding, so a reversed row of fixed width starts at its right edge; on a view sized by these
 children it is mirrored within the run itself. Alignment across the flow is unchanged.
-Nothing reverses by default: a row whose order should read right to left asks for it, with a
-literal or a constraint (`reversed = { app.rightToLeft }`), and it may change at run time.
+Nothing reverses by default: a row whose order should read right to left asks for it from the
+direction in force, `reversed = { @direction == "rightToLeft" }`, which a right-to-left language
+gives with nothing set; it may also be a literal, and it may change at run time.
 
 ## place()
 The whole strategy: one box per laid child, positioned along the axis in child order.

@@ -313,7 +313,7 @@ const SINK_RAW = `App [ width = 640, height = 400, fill = #202830,
         tall: View [ x = 0, y = 0, width = 640, height = 1200 ],
         ],
     ]`;
-// A field told `pointerEvents = "none"` takes no press: the press reaches the
+// A field told `pointerEvents = none` takes no press: the press reaches the
 // row beneath it (Ledger run 6: an invisible edit field over each grid cell
 // took the row's press, because the native input was forced back to `auto`).
 const INERT_FIELD_RAW = `App [ width = 640, height = 400, fill = white,
@@ -321,7 +321,7 @@ const INERT_FIELD_RAW = `App [ width = 640, height = 400, fill = white,
     fieldFocused: boolean = false,
     row: View [ x = 20, y = 20, width = 400, height = 60, fill = #EEEEFF,
         onClick() { app.presses = app.presses + 1 },
-        f: TextInput [ x = 2, y = 10, width = 396, height = 40, opacity = 0, pointerEvents = "none",
+        f: TextInput [ x = 2, y = 10, width = 396, height = 40, opacity = 0, pointerEvents = none,
             accessibilityLabel = "Hidden", onFocus() { app.fieldFocused = true } ] ] ]`;
 const inertFieldCompiled = await compile(INERT_FIELD_RAW);
 assert.deepEqual(inertFieldCompiled.errors, [], "inert-field fixture compiles clean");
@@ -372,7 +372,7 @@ assert.deepEqual(padpinCompiled.errors, [], "padded-pin fixture compiles clean")
 // DRAG HANDOFF (input.ts): controls inside views that claim a drag — a pan
 // surface holding a Button and a Slider, a Carousel with a Button on its page,
 // and a board that drags from a hold, holding a Button.
-const HANDOFF_RAW = `App [ width = 640, height = 400, fill = #202830, theme = { SanFrancisco },
+const HANDOFF_RAW = `App [ width = 640, height = 400, fill = #202830, theme = { look }, look: SanFrancisco [ ],
     taps: number = 0, panX: number = 0, grab: number = 0, held: number = 0, holdDragged: number = 0,
     surface: View [ x = 0, y = 0, width = 300, height = 200, fill = #334455,
         onDragStart() { app.grab = app.panX },
@@ -1661,7 +1661,7 @@ await test("a touch whose element leaves the page under the finger still ends: `
 
     await test(`${r}: a Carousel turns from a Button on its page sideways, and not on a vertical travel`, async () => {
       await load(tp, `/${r}-handoff`);
-      const at = await centre(tp, "deck.childViews.0.b");
+      const at = await centre(tp, "deck._track.childViews.0.b");
       await finger(tp, at, 0, 60);
       await sleep(400);
       assert.equal((await read(tp)).page, 0, "travel across the Carousel's axis is not its");

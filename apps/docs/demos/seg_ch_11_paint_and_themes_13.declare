@@ -1,0 +1,22 @@
+class Acme extends SanFrancisco [
+    accent = sienna,
+    chipFill: Color = { Color.mix(colorSurface, colorAccent, 0.15) },
+    chipTextColor: Color = { colorAccent }
+    ]
+
+
+class Chip [ label: string = "",
+    height = { @theme.scaledLength(24) }, width = { this.t.width + 20 },
+    cornerRadius = { height / 2 }, fill = @theme.chipFill,
+    t: Text [ x = 10, y = center, textRole = label, textColor = @theme.chipTextColor, text = { classroot.label } ]
+    ]
+
+
+App [ width = 300, height = 70, fill = @theme.colorBackground,
+    theme: Acme [ ],
+    row: View [ x = 20, y = 20,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Chip [ label = "Draft" ],
+        Chip [ label = "Shared" ]
+        ]
+    ]

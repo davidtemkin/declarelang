@@ -6,8 +6,8 @@
 Scrolling looks like several features — a page that scrolls, panes that scroll inside
 it, chrome that stays put — but it is one model, and it starts from who does it:
 
-> **Scrolling is the platform's.** It moves a scroller on its own time — the user's hand,
-> momentum, a glide — and the program never sets where a scroller is. It reads the facts the
+> **Scrolling is the platform's.** It moves a pane on its own time — the user's hand,
+> momentum, a glide — and the program never sets where a pane is. It reads the facts the
 > platform writes (`scrollY`, `userScrolling`) and makes requests the platform carries out
 > when it can (`scrollTo`, `scrollIntoView`): clamped to the content, held until the pane can
 > take them, waiting while the user scrolls.
@@ -15,7 +15,7 @@ it, chrome that stays put — but it is one model, and it starts from who does i
 The rest of this chapter is that sentence worked out. The second idea is where scrolling
 happens:
 
-> **Every scroller is a pane, the App included, and content scrolls only where it outgrows
+> **Every view that scrolls is a pane, the App included, and content scrolls only where it outgrows
 > its room.** A layout that fits its window never scrolls; choosing how an app scrolls is
 > choosing whose content may outgrow its room.
 
@@ -29,13 +29,13 @@ Both are good designs; they answer different layouts.
 ## The page scroll
 
 An [`App`](declare-docs:App) fills its window. When its content is taller than the window, the page itself
-scrolls, and [`app.scrollY`](declare-docs:App.scrollY) reports where it is — the same fact every scroller reports.
+scrolls, and [`app.scrollY`](declare-docs:App.scrollY) reports where it is — the same fact every pane reports.
 An app whose content fits, like the calendar, simply has nothing to scroll: a "fixed
 window" is not a mode you declare, it is scrolling with nothing to do. `scrolls = none` on the
 App says something else, that overflow is cut off and the page does not bounce.
 
-Every scroller, the App included, **keeps to its frame**. Overflow along a scrolling
-axis becomes scroll range; overflow along any other axis is out of frame — not drawn,
+Every pane, the App included, **keeps to its own box**. Overflow along a scrolling
+axis becomes scroll range; overflow along any other axis is outside the box — not drawn,
 not reachable, contributing nothing. That is why nothing can hand the page a sideways
 scrollbar by accident.
 
@@ -56,56 +56,78 @@ what it holds, so it has nothing to scroll; it grows, and the page scrolls inste
 program's check at boot names such a pane.
 
 A finger or wheel on the pane scrolls the pane; elsewhere it scrolls the page. The
-nearest scroller wins, with native momentum and its own edge bounce, and panes nest to
+nearest pane wins, with native momentum and its own edge bounce, and panes nest to
 any depth. Back and Forward return each pane, like the page, to where the user left it,
 with no code of yours. Inside a `{ }` body the axis is a string, so compare it explicitly
 (`scrolls == "y"`); `"none"` is a truthy string.
 
-**A scroller takes the pointer over its whole box**, whether or not it declares a
+**A pane takes the pointer over its whole box**, whether or not it declares a
 handler, because answering drags and wheels is what scrolling is. So a scrolling pane
 laid over other content hides that content from clicks as well as from the eye.
 Anything that must stay clickable goes in front of the pane — later in the body — or
 outside it.
 
-## Fixed headers: `ignoreScroll`
+## What a view does while its pane scrolls
 
-A header that must not scroll away is a child that opts out of its scroller's scroll:
+A view in a pane moves with the content when the pane scrolls: the scroll carries it. Its
+[`scrollBehavior`](declare-docs:View.scrollBehavior) says when it should do something
+else. The platform runs what it says as it scrolls, so the view never trails the scroll:
+
+| `scrollBehavior` | The view |
+|---|---|
+| `follows` | moves with the content. The default. |
+| `ignores` | stands still in its pane while the content scrolls under it: a bar, a toolbar. |
+| `{ Scroll.stays("top") }` | moves with the content until it reaches the pane's top edge, stays there while its section passes, and leaves with the section's end: a heading. |
+| `{ Scroll.changes([ … ]) }` | is changed by the scroll: a title that shrinks, a picture that drifts, a card that rises. |
+
+These are the values of the type [`Scroll`](declare-docs:type:Scroll): outside braces `follows`
+and `ignores` are written bare; inside braces, `Scroll.follows` and `Scroll.ignores()`.
+
+Why not place such a view from [`scrollY`](declare-docs:View.scrollY)? The platform reports
+where a pane is from time to time as it moves, about once a frame at most, and a
+constraint reading `scrollY` runs after each report. That is fine for deciding something,
+or for how a view looks: a color or a shadow a frame late can't be seen. But a view
+*placed* from `scrollY` is a frame or more behind the content it should move with, and
+the eye sees it jitter. Moving with the scroll is the platform's job, so the program
+describes it, here, and the platform does it.
+
+**Stacking.** Views paint in the order they are declared, except that **a view that
+ignores the scroll or stays at an edge paints above its siblings.** It stands still while
+they scroll past, so it belongs over them. So a bar or a heading is declared where it
+belongs, first: it takes its place in the layout, it is first for Tab and for a screen
+reader, and it still paints over what scrolls beneath it. A view held still *behind* the
+content, a backdrop the page scrolls over, says so:
+`{ Scroll.ignores({ onTop: false }) }` paints in declared order, so a backdrop is declared
+first.
+
+A view has one scroll behavior. Where a design wants two, they are two views, one inside
+the other: a bar that ignores the scroll, with a background inside it that the scroll
+changes. A view's children go where it goes.
+
+### Standing still: `ignores`
+
+A header that must not scroll away:
 
 ```declare-fragment
-App [
-    column: View [ y = 56, width = { Math.min(680, app.width - 48) }, x = center,
+App [ layout: SimpleLayout [ axis = y ],
+    bar: View [ scrollBehavior = ignores, width = 100%, height = 56, fill = #10202C ],
+    column: View [ width = { Math.min(680, app.width - 48) }, x = center,
         layout: SimpleLayout [ axis = y, spacing = 24 ]
-        ],
-    bar: View [ ignoreScroll = true, width = 100%, height = 56, fill = #10202C ]
+        ]
     ]
 ```
 
-`ignoreScroll = true` makes a child stand still against its scroller's frame — the
-window when the page is the scroller, the pane's own frame inside a `scrolls` view —
-and contribute nothing to the scroll range. It is a child's opt-out from its **own
-parent's** scroll, so the pinned view is a child of the App (for the page) or of the
-pane: one declared deeper, inside a screen that does not scroll, has nothing to opt out
-of and moves with that screen. A bar that belongs to one screen is still a child of the
-scroller it pins against, shown with that screen's condition; the boot check names one
-that is nested. It is the third of the opt-outs a child
-declares for itself, with [`ignoreLayout`](declare-docs:View.ignoreLayout) and [`ignoreClip`](declare-docs:View.ignoreClip)
-([Size, position and layout](declare-docs:guide:layout)).
+The bar is the first view in the page's layout, so the layout gives it its room and the
+column starts below it. It stands still while the page scrolls, and paints over the column
+as it passes beneath. It stands against its own parent's scroll, so a view that ignores
+the scroll is a child of the App (for the page) or of a pane: one declared deeper, inside
+a screen that does not scroll, moves with that screen, and the boot check names it.
 
-A pinned view paints in the order it is declared, like any other: the bar comes after
-the column, so the column scrolls *under* it. Declared first, it would be a backdrop the
-column scrolls over. Declaring a bar last also makes it last for Tab and for a screen
-reader; when it belongs first, the scroller's [`tabOrder()`](declare-docs:View.method.tabOrder)
-says so, and both follow it:
-
-```declare-fragment
-tabOrder() { return [this.bar as View, ...this.tabDefault().filter((v) => v != this.bar)] },
-```
-
-**A bar at the window's foot** is placed with `y = end`, as a child of the App:
+**A bar at the window's foot** sits outside the layout, placed with `y = end`:
 
 ```declare-fragment
 App [ edges = cover,
-    bar: View [ ignoreScroll = true, y = end, width = 100%, height = 64,
+    bar: View [ scrollBehavior = ignores, ignoreLayout = true, y = end, width = 100%, height = 64,
         Button [ x = 16, y = 10, width = { parent.width - 32 }, label = "Pay" ] ]
     ]
 ```
@@ -119,46 +141,145 @@ A phone's on-screen keyboard covers the window's foot while it is up, and
 always on a desktop. A bar there lifts what it holds by it (as bottom padding), or steps aside
 while someone types.
 
-A bar pinned against an edge also tells the keyboard where the scroller's view really
-starts. When Tab moves to a control the scroller has to bring into view, it scrolls the
+A bar standing against an edge also tells the keyboard where the pane's view really
+starts. When Tab moves to a control the pane has to bring into view, it scrolls the
 control clear of the bar, not under it, and a control scrolled under the bar takes its
-focus ring under with it. Nothing is declared for this: a pinned child counts as a bar
-when it stands against an edge, takes the pointer, and covers less than half the frame.
+focus ring under with it. Nothing is declared for this: such a bar counts when it stands
+against an edge, takes the pointer, and covers less than half the pane.
 
 A view may extend past a non-scrolling edge; it is simply not drawn there. On a
-scrolling axis, though, past-the-edge *is* scroll range. So a panel that waits offstage
-on a scrolling page is staged inside a frame-sized layer that ignores the scroll, and
-parked beyond *the layer's* edge:
+scrolling axis, though, past-the-edge *is* scroll range. So a panel that slides over
+a scrolling page from its edge is held in a window-sized layer that ignores the scroll:
 
 ```declare-fragment
-overlay: View [ ignoreScroll = true, width = { app.hostWidth }, height = { app.hostHeight },
-    detail: View [ width = 360, height = { parent.height },
-        away: number = 360,                     // how far past the edge it sits
+overlay: View [ scrollBehavior = ignores, ignoreLayout = true, width = { app.hostWidth }, height = { app.hostHeight },
+    detail: View [ width = 360, height = { parent.height }, visible = { app.open },
+        enterAnimation = slide, exitAnimation = slide,
+        away: number = 360,                     // how far past the edge it is
         x = { parent.width - 360 + away },
-        slide: Spring [ attribute = away, to = { app.open ? 0 : 360 } ]
+        slide: Spring [ attribute = away, to = { exiting ? 360 : 0 } ]
         ]
     ]
 ```
 
-The page sees one frame-sized layer; the panel sliding in and out of it adds no scroll
-range. The [`Spring`](declare-docs:Spring) drives `away`, a number of the panel's own,
-rather than `x`: a spring owns the attribute it moves, so that attribute carries no
-constraint, while `x` stays one and keeps the panel against the edge as the window
-resizes ([Motion and states](declare-docs:guide:motion)).
+The page sees one window-sized layer; the panel sliding in and out of it adds no scroll
+range. Closed, the panel is hidden, so Tab and a screen reader pass it by; it is the
+[`Spring`](declare-docs:Spring) it names that carries it in and out
+([Motion](declare-docs:guide:motion@coming-and-going)). The spring drives `away`, a number of
+the panel's own, rather than `x`: a spring owns the attribute it moves, so that attribute
+carries no constraint, while `x` stays one and keeps the panel against the edge as the window
+resizes. (A panel that asks for something and is put away again is a
+[`Sheet`](declare-docs:Sheet), which does all of this:
+[Menus, dialogs and overlays](declare-docs:guide:overlays@sheets).)
 
-## Moving a scroller
+([`ignoreScroll`](declare-docs:View.ignoreScroll)` = true` stands a view still in the same
+way, painted in the order it is declared, as `Scroll.ignores({ onTop: false })` does.)
+
+### Staying within a section: `Scroll.stays`
+
+`Scroll.stays(edge)` keeps a view at one edge of its pane (`"top"`, `"bottom"`, `"left"` or
+`"right"`) while its **section** crosses that edge. The section is the nearest ancestor that
+lays out its children: in a list of sections, the section the heading belongs to.
+
+```declare-fragment
+class Section [ width = 100%, layout: SimpleLayout [ axis = y ],
+    heading: View [ width = 100%, height = 36, fill = @theme.colorSurface,
+        scrollBehavior = { Scroll.stays("top") },
+        Text [ x = 14, y = center, text = :name ] ],
+    Row [ datapath = :rows[] ] ]
+```
+
+1. Until its section reaches the pane's top edge, the heading scrolls with the content.
+2. While the section passes under that edge, the heading stays at it, and the section's
+   rows slide by beneath it.
+3. When the section's end arrives at the edge, the heading goes with it, pushed off as the
+   next section's heading arrives.
+
+It never leaves its section's box. `{ inset: 56 }` keeps it 56 px from the edge, below a
+bar that ignores the scroll; `{ within: v }` names another section, any view that contains
+it. The heading is an ordinary first child of its section: the layout gives it its room,
+and it reads first. Its `x` and `y` stay where the layout put it; only where it is drawn
+follows the scroll, as scrolling never changes a view's `y`, so staying never changes the
+section's size.
+
+In a list written as one long run of rows, with headings as a kind of row, every
+heading's section is the whole list: the headings stay one on top of another, each new one
+covering the last. For headings that push each other off, give each group its own view.
+
+### Changed by the scroll: `Scroll.changes`
+
+`Scroll.changes` takes a list of entries. Each pairs a scroll position with values for some
+of the view's attributes:
+
+```declare-fragment
+title: Text [ x = 18, text = "Almanac", fontSize = 30,
+    scrollBehavior = { Scroll.changes([ { scrollY: 0,   y: 40, scale: 1 },
+                                        { scrollY: 120, y: 6,  scale: 0.58 } ]) } ]
+```
+
+Where the pane's `scrollY` is 0, the title's `y` is 40 and its `scale` 1; where it is 120,
+they are 6 and 0.58. Between entries each value moves in a straight line, or along an
+easing named on the entry it moves toward (`easing: Easing.cubicOut`); past the first or
+last entry, values hold. The values follow the scroll position wherever it is: the scroll
+never has to land on an entry. Entries are listed in increasing order and keyed by
+`scrollY`, for the nearest pane that scrolls down (the App's page included), or by
+`scrollX`; `"end"` is the end of the scroll, and stays the end as content grows. `{ of: v }`
+names another pane.
+
+A change sets `x`, `y`, `scale`, `scaleX`, `scaleY`, `rotation` and `opacity`: where a view
+is drawn, and how strongly. Everything else about how a view looks, its color, shadow or
+blur, comes from an ordinary constraint reading `scrollY`, with no visible lag. While a
+change is the view's scroll behavior it sets the attributes it names, overriding the view's
+own values for them as a [`State`](declare-docs:State) override does; when it is not, the
+view's own values apply. So for someone who asks for less motion:
+
+```declare-fragment
+title: Text [ y = 40, scale = 1,
+    scrollBehavior = { @theme.reduceMotion ? Scroll.follows : Scroll.changes([ … ]) } ]
+```
+
+**A view's trip through its pane.** [`Scroll.passage(v)`](declare-docs:type:Scroll) describes the
+stretch of the scroll during which `v` crosses its pane, from its leading edge entering to
+its trailing edge leaving. Given as `over`, it makes the entries' key `progress`, 0 to 1
+across that trip:
+
+```declare-fragment
+class Entry [ width = 100%, height = 64,           // laid out in the list
+    card: View [ width = 100%, height = 56,
+        scrollBehavior = { Scroll.changes([ { progress: 0, opacity: 0, y: 26 }, { progress: 0.2, opacity: 1, y: 0 } ],
+            { over: Scroll.passage(parent) }) } ] ]
+```
+
+**Changing a view in a layout.** A layout decides the place of the views it lays out, so a
+change can't move, scale or turn one of them: move a view inside it, filling it, as `card`
+is inside `Entry` above. The layout keeps the outer view in place and the scroll moves the
+inner one. For the same reason the moving view's parent has a size of its own, not one
+from its content. Both are refused with the fix. Opacity is free: a change that only fades
+a view works on any view.
+
+### Views that depend on a moving one
+
+The values a scroll behavior sets are the program's: `title.y` reads where the title is,
+from the scroll position the platform last reported. Anything may depend on them, and what
+depends on them follows that report, a frame or more behind the screen. Deciding something
+from them shows no lag. *Placing* another view from them does: a badge at
+`y = { title.y + 4 }` trails the title and shakes against it while the page scrolls. Put
+the two in one view and let that view carry the movement; a view's children go where it
+goes. A heading that stays keeps its layout `y`, so a view placed from it goes inside it.
+
+## Moving a pane
 
 [`scrollY`](declare-docs:View.scrollY) and [`scrollX`](declare-docs:View.scrollX) are **facts**: the platform writes them as the user scrolls, and
 you read them — a header that fades as the page scrolls is
 `opacity = { 1 - app.scrollY / 200 }`. Assigning one is a compile error. To move a
-scroller, ask:
+pane, ask:
 
 - `pane.scrollTo(y)` — go to an offset; [`scrollTo(Infinity)`](declare-docs:View.method.scrollTo) means the far end.
   Add a glide with `scrollTo(y, { duration: 300 })`.
 - `pane.scrollToX(x)` — the same for the horizontal axis.
 - `pane.scrollTo({ x, y })` — one request for both axes, with the same optional glide.
 - `pane.scrollBy(dx, dy)` — move relative to where it is.
-- `view.scrollIntoView()` — bring a view into its nearest scroller's visible area.
+- `view.scrollIntoView()` — bring a view into its nearest pane's visible area.
 - `scrollStartY = …` — where a pane starts, applied once.
 
 A request goes as far as the content reaches, and a pane that cannot take one yet (hidden,
@@ -174,7 +295,7 @@ Content changes size while people read it. An image finishes loading and takes
 its real height, a row expands to show its details, earlier entries load in above.
 If nothing compensated, each of those would move the text the reader is looking at.
 
-So a scroller compensates. Before anything in it changes size, it notes which view
+So a pane compensates. Before anything in it changes size, it notes which view
 sits at the top edge of its visible area, and how far below that edge the view
 starts. After the change, it adjusts its own `scrollY` so that the same view starts
 the same distance below the top edge. It does this before the next frame is drawn,
@@ -196,7 +317,7 @@ loaded.
 
 This is [`scrollAnchor`](declare-docs:View.scrollAnchor), and its default value,
 `content`, is everything above. The view that stays put is the one crossing the top
-edge. Inside a long view the scroller looks for the smallest view that crosses the
+edge. Inside a long view the pane looks for the smallest view that crosses the
 edge, so in a long post it's the paragraph being read that stays put, not the top of
 the post.
 
@@ -266,7 +387,7 @@ and an offset written while the finger drives it would stop its momentum. So whi
 is scrolling a pane in a browser, a change above the reader is not corrected; when the
 scroll is over, the pane simply takes the reader's place as it now is. The reader sees one
 shift, never a jump back. A wheel, a trackpad or the scrollbar is corrected at once, and so
-is everything in the Mac app and on canvas, where Declare moves the scroller itself.
+is everything in the Mac app and on canvas, where Declare moves the pane itself.
 
 What never works is doing this yourself: reading `scrollY` when something changes and
 writing a new position back with `scrollTo`. That runs a settle late, it can't tell
@@ -276,13 +397,13 @@ the hand holding the pane. If you find yourself writing it, set `scrollAnchor`.
 ## Dragging to an edge
 
 When something being dragged — a card, a row being reordered — reaches the edge of a
-scroller it sits in, the scroller scrolls to reveal more, faster the deeper the pointer goes
+pane it sits in, the pane scrolls to reveal more, faster the deeper the pointer goes
 into the edge — once the drag has travelled toward that edge, so a drag that starts near one
 and moves along it scrolls nothing. You write nothing: while the pointer rests there, your
 `onDrag` hears the move again every frame at the same root point, so its local `x`/`y` follow
 the content, its `deltaX`/`deltaY` grow by what scrolled
 and the dragged thing (or a `viewAt` drop test) keeps up. It stops when the pointer leaves
-the edge, the scroller reaches its end, or the press ends. This scrolling is not the user's
+the edge, the pane reaches its end, or the press ends. This scrolling is not the user's
 scroll: `userScrolling` stays false, and the dragged view is never the one kept still.
 
 While it is dragged, a view counts toward the size of what holds it from where it was
@@ -297,9 +418,9 @@ lets a quick swipe still scroll — is [Touch and gestures](declare-docs:guide:t
 ---
 
 **What you can now do:** decide where scrolling lives (the page, a pane, both), keep
-chrome on screen with [`ignoreScroll`](declare-docs:View.ignoreScroll), let a pane keep the
+chrome on screen with [`scrollBehavior`](declare-docs:View.scrollBehavior), let a pane keep the
 reader's place or follow the bottom with [`scrollAnchor`](declare-docs:View.scrollAnchor),
-move a scroller by request without fighting the person scrolling it, and let a drag reveal
+move a pane by request without fighting the person scrolling it, and let a drag reveal
 more by reaching an edge.
 
 [Next: **Controls** →](declare-docs:guide:controls)

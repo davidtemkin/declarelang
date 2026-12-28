@@ -1,0 +1,289 @@
+/*
+# MountainView
+
+Material 3 as Google's own apps and a Pixel show it: Google Sans, which ships with the theme, and
+Google's blue with the palette those apps publish. With another `accent` the whole palette comes
+from that color by tonal steps, as Material works out a brand's: the accent is its tone 40 in
+light and a pale 80 in dark, as strong as it was picked, the surfaces are tinted neutrals of the same hue, and the hover and pressed
+tones are Material's state layers. Any color works, Material's baseline purple (`#6750A4`) included.
+
+Pill buttons, 36 tall with a pointer and 40 on touch, a second button in the light blue of the
+accent, borderless cards on a tinted page, outlined fields, the switch with a check or a cross on
+its thumb, the bar-handle slider, a 38% disabled opacity, the offset focus ring, dialogs with
+28-point corners and text buttons, menus with a chosen item's check in its icon's place, tabs over
+an underline, connected segmented buttons, the snackbar at the bottom start, and the ripple. On
+touch, body text is 16. The library's icons are drawn as Material Symbols.
+
+```declare
+App [ width = 400, height = 90, theme: MountainView [ accent = #386A20, appearance = { app.systemDark ? "dark" : "light" } ],
+    fill = @theme.colorBackground,
+    row: View [ x = 20, y = 20, layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ], Button [ label = "Save", primary = true ], Checkbox [ label = "Remember" ] ] ]
+```
+
+## typeFamily
+Google Sans, from the theme's own file; Roboto and the system's for letters it lacks.
+
+## typeLabelSize
+Small labels at 12; Material's label size, 14, on touch.
+
+## typeHeadingSize
+Dialog titles and section headings at 15; Material's 16 on touch.
+
+## sizeControlPadding
+28, 36 and 44 at small, regular and large with a pointer, as Compose sizes a button for one; 32, 40
+and 48 on touch.
+
+## segmentedCornerRadius
+Half the control height: Material's segmented buttons are fully round at the ends.
+
+## tooltipFill
+Tone 20 of the seed, nearly gray: Material's inverse surface (tone 90 when dark).
+
+## tooltipTextColor
+Tone 95 of the seed, nearly gray, on that surface (tone 20 when dark).
+
+## menuRowHeight
+44 on touch, a Material 3 Expressive menu's item; 40 with a pointer.
+
+## windowTitleBarHeight
+40, as Android's desktop windows have, kept in step with text.
+
+## windowTitleTextColor
+The text on the secondary container; the text color when dark.
+
+## windowInactiveTitleTextColor
+The muted text color.
+
+## menuSelectedFill
+A checked item: the secondary container.
+
+## menuSelectedTextColor
+Its text and check: on the secondary container.
+
+## menuPressedFill
+A pressed item, as a Pixel shows it: the menu's fill with the text color at 16% over it, the
+row's full width.
+
+## menuHighlightFill
+A hovered item: the menu's fill with the text color at 8% over it, Material's hover state layer.
+
+## menuHighlightTextColor
+The text color: a hovered item's text does not change.
+
+## toastFill
+The inverse surface, as a Material snackbar is.
+
+## toastTextColor
+Its text, on the inverse surface.
+
+## textInputHeight
+56 on touch, Material's text field; 48 with a pointer.
+
+## switchTrackOffStrokeColor
+The outline color, two points wide round the track while off.
+
+## colorLine
+Outline-variant, tone 80 of the seed (30 when dark): Material's dividers and outlined cards.
+
+## colorControlStroke
+Outline: the edge of a text field, a check box, a radio button and the switch.
+
+## monthCalendarDaySize
+40 with a pointer, 48 on touch: Material's date picker.
+
+## sliderTrackFill
+Secondary-container: the inactive track of Material's slider.
+
+## _role()
+**Internal.** A color role: the value Google's apps publish for Google's blue, else that role's tone
+of the accent, softened for what fills more of the screen, as Material's schemes do.
+
+## buttonFill
+The primary container: Material's tonal button.
+
+## searchFieldFill
+Surface-container-high, with no outline: Google's search field.
+
+## menuIconGap
+12 with a pointer and 8 on touch, as Compose spaces a menu item.
+
+## drawIcon()
+Draws the library's icons as Material Symbols.
+
+## sizeRowHeight
+48 on touch and 40 with a pointer, kept in step with text.
+
+## dialogWidth
+340, kept in step with text.
+
+## dialogTitleFontSize
+24, Material's small headline, as a Pixel's alert shows it, following text size.
+
+## dialogBodyFontSize
+14, its supporting text, at the person's text size.
+*/
+
+include [ "../theme.declare", "pieces.declare", "icons.declare" ]
+
+class MountainView extends Theme [
+    accent = #0B57D0, presetAccent = #0B57D0,                                        // Google's blue, the primary of its own apps
+
+    // ── color: the palette of Google's own apps (the gm3 roles its pages publish: Gmail's, Play's).
+    //    From any other accent, the accent at the role's tone, as strong as it was picked; and for the
+    //    containers and surfaces, softer tones of its hue, as Material's schemes make them ──
+
+    _role(exact: Color, t: number, c: number) -> Color { return accented(exact, Color.tone(accent, t, c)) },
+
+    colorAccent = { accented(0x0B57D0, Color.tone(accent, 40.3)) },               // primary: the accent as strong as it was picked
+    colorAccentText = { _role(0xFFFFFF, 97.8, 0.0093) },                           // on-primary
+    colorAccentHovered = { Color.mix(colorAccent, colorAccentText, 0.08) },       // colorAccent with 8% of colorAccentText over it: Material's state layer
+    colorAccentPressed = { Color.mix(colorAccent, colorAccentText, 0.12) },       // colorAccent with 12% of colorAccentText over it: Material's state layer
+    colorLink = { colorAccent },                                                  // links in the accent
+    colorBackground = { _role(0xF0F4F9, 94, 0.012) },                              // surface-container: the page behind cards
+    colorSurface = { _role(0xFFFFFF, 98.5, 0.006) },                               // surface
+    colorSurfaceRaised = { _role(0xE9EEF6, 92, 0.013) },                           // surface-container-high
+    colorLine = { _role(0xC4C7C5, 80, 0.0156) },                                 // outline-variant: dividers, outlined cards
+    colorControlStroke = { _role(0x747775, 51.4, 0.0154) },                        // outline: fields, check boxes, the switch
+    colorText = { _role(0x1F1F1F, 20.9, 0.0145) },                                 // on-surface
+    colorTextMuted = { _role(0x444746, 40.4, 0.0145) },                            // on-surface-variant
+    colorTextFaint = { _role(0x747775, 51.4, 0.0154) },                            // outline
+    colorControl = { _role(0xE9EEF6, 90.1, 0.0149) },                              // surface-container-highest
+    colorControlHovered = { Color.mix(colorControl, colorText, 0.08) },           // colorControl with 8% of colorText over it: Material's state layer
+    colorControlPressed = { Color.mix(colorControl, colorText, 0.12) },           // colorControl with 12% of colorText over it: Material's state layer
+    colorControlSelected = { _role(0xD3E3FD, 90.1, 0.045) },                       // primary-container
+    colorError = #B3261E, colorSuccess = #146C2E, colorWarning = #E37400, colorScrim = #000000, opacityScrim = 0.6, opacityDisabled = 0.38,
+
+    // ── type and size: Material's ──
+
+    // Google Sans, the face of Google's own apps, shipped with the theme (its Latin letters, regular
+    // to bold; SIL Open Font License, fonts/google-sans-OFL.txt); Roboto, Android's, for the rest
+
+    googleSans: Font [ FontFace [ weight = range(400, 700), source = ResourcePath("fonts/google-sans.woff2", true) ]
+        ],
+    typeFamily = { [ googleSans, "Roboto", "system-ui", "sans-serif" ] },
+    typeBodySize = { scaledFont(touch ? 16 : 14) },                                      // body text at Material's 14; 16 on touch
+    typeLabelSize = { scaledFont(touch ? 14 : 12) }, typeHeadingSize = { scaledFont(touch ? 16 : 15) },
+
+    // with a pointer, the sizes Compose's Material takes for one (a button 36), and one or two of
+    // Material's density steps of 4 off its rows and fields
+
+    sizeControlPadding = { touch ? _bySize(10, 18, 26) : _bySize(9, 17, 25) },    // 28, 36, 44; on touch 32, 40, 48
+    sizeRowHeight = { scaledLength(touch ? 48 : 40) },
+    radiusM = 4, radiusL = 12,
+    pressStyle = "ripple", windowControlsPlacement = "end",
+
+    // the library's icons in Material's drawing
+
+    drawIcon(d: DrawContext, name: string, detail: any, size: number, ink: Color) -> boolean {
+        const path = MATERIAL_ICONS[name]
+        if (path == null) return false
+        drawIconPath(d, path, size, ink)
+        return true
+        },
+
+    // a window as Android's desktop windows are (WindowManager Shell's app header): a bar 40 high in the
+    // secondary container, paler in a window behind, its title 14 medium; corners of 16
+
+    windowTitleBarPiece = "MountainViewTitleBar", windowTitleBarHeight = { scaledLength(40) }, windowTitleBarStrokeColor = null,
+    windowTitleWeight = medium, windowTitleTextColor = { menuSelectedTextColor }, windowInactiveTitleTextColor = { colorTextMuted },
+    windowCornerRadius = 16,
+
+    // ── focus ──
+
+    focusRingGap = 2,
+
+    // ── components ──
+
+    buttonCornerRadius = 999,
+
+    // a second button is Material's tonal one, in the primary container
+
+    buttonFill = { colorControlSelected },
+    cardStrokeColor = null,                                                        // a filled card, on the page's tint
+    searchFieldIconPlacement = "start", searchFieldFill = { colorControl }, searchFieldStroke = null,
+
+    // the check box and radio button (md-comp-checkbox, md-comp-radio-button): 18 with corners of
+    // 2, and 20, each a 2-point outline in on-surface-variant, the primary when selected
+
+    checkboxSize = 18, checkboxCornerRadius = 2, checkboxMarkPiece = "MountainViewCheckMark",
+    radioSize = 20, radioMarkPiece = "MountainViewRadioMark",
+
+    // an outlined field (md-comp-outlined-text-field), its corners extra-small (4): 56 high on touch
+
+    textInputPadding = 16, textInputStyle = "outlined", textInputHeight = { scaledLength(touch ? 56 : 48) },
+
+    // the switch (md-comp-switch, with its icons, as Android 17 shows it): 52 × 32, a 2-point outline
+    // while off, its handle 24 with a check on and a cross off
+
+    switchWidth = 52, switchHeight = 32, switchThumbOffSize = 24, switchThumbOnSize = 24, switchThumbPiece = "MountainViewSwitchThumb",
+    switchTrackOffStrokeColor = { colorControlStroke }, switchTrackStrokeWidth = 2,
+
+    // a progress bar (md-comp-linear-progress-indicator, with the 2024 gap and stop): 4 high
+
+    progressBarPiece = "MountainViewProgressBar", progressBarHeight = 4,
+
+    // the date picker's days (md-comp-date-picker-docked): 40 across, today outlined
+
+    monthCalendarDaySize = { scaledLength(touch ? 48 : 40) },
+
+    // the slider (Material 3 Expressive, m3_comp_slider): a 16 track in secondary-container, a 4 × 44
+    // handle in the primary 6 clear of it, a stop dot at the end
+
+    sliderThumbStyle = "bar", sliderTrackHeight = 16, sliderThumbBarWidth = 4, sliderThumbBarHeight = 44, sliderThumbGap = 6,
+    sliderTrackFill = { colorControlSelected },
+
+    // the segmented control as Material 3 Expressive's connected button group (Compose's
+    // ConnectedButtonGroupSmallTokens): buttons 2 apart, round at the ends and 8 inside, the chosen
+    // one round all over in the primary
+
+    segmentedStyle = "connected", segmentedGap = 2, segmentedInnerCornerRadius = 8, segmentedCornerRadius = { sizeControlHeight / 2 }, tabBarStyle = "underline",
+    tooltipFill = { _role(0x303030, 20, 0.0086) }, tooltipTextColor = { _role(0xF2F2F2, 95, 0.0087) },
+
+    // a menu as Material 3 Expressive draws it (Compose's SegmentedMenuTokens): corners of 16,
+    // items 44 high inside 4 of padding, their text 16 in from the item; hover is the text color
+    // at 8% over the menu on an item with corners of 4, a press 16%; a checked item sits on the
+    // secondary container with corners of 12, its check in its icon's place
+
+    menuCornerRadius = 16, menuShadow = Shadow(0, 4, 12, #00000026), menuRowHeight = { scaledLength(touch ? 44 : 40) },
+    menuCheckPlacement = "icon", menuIconSize = 20, menuIconGap = { touch ? 8 : 12 },
+    menuTextInset = 20, menuPaddingY = 4, menuHighlightInsetY = 0, menuHighlightInsetX = 4, menuHighlightCornerRadius = 4,
+    menuSelectedCornerRadius = 12,
+    menuSelectedFill = { accented(0xC2E7FF, Color.tone(colorAccent, 90, 0.04)) }, menuSelectedTextColor = { accented(0x001D35, Color.tone(colorAccent, 10, 0.04)) },
+    menuHighlightFill = { Color.mix(colorSurfaceRaised, colorText, 0.08) }, menuHighlightTextColor = { colorText },
+
+    // a pick: the pressed row, then the whole menu fades out over 250 ms; it does not shrink
+
+    menuPressedFill = { Color.mix(colorSurfaceRaised, colorText, 0.16) }, menuPickFadeTime = 250,
+    dialogWidth = { scaledLength(340) }, dialogTitleFontSize = { scaledFont(24) }, dialogBodyFontSize = { scaledFont(14) }, dialogCornerRadius = 28, dialogActionStyle = "text",
+    dialogTitleWeight = regular, dialogStrokeColor = null, dialogPlacement = "center",
+    toastFill = { _role(0x303030, 20, 0.0086) }, toastTextColor = { _role(0xF2F2F2, 95, 0.0087) },
+    toastPlacement = "bottomStart", toastCornerRadius = 4,
+
+    // ── touch: Android's own sizes, buttons 40 and rows 48, with body text at 16 ──
+
+    // ── dark ──
+
+    mountainViewDark: State [ applied = { appearance == "dark" },
+        colorLink = { colorAccent }, colorScrim = #000000, opacityScrim = 0.6,                    // as in light: Android's dim, not the base's dark one
+        colorControlHovered = { Color.mix(colorControl, colorText, 0.08) }, colorControlPressed = { Color.mix(colorControl, colorText, 0.12) },
+        colorAccent = { accented(0xA8C7FA, Color.tone(accent, 80)) },
+        colorAccentText = { _role(0x062E6F, 27, 0.0596) },
+        colorBackground = { _role(0x131314, 6, 0.0086) },
+        colorSurface = { _role(0x1E1F20, 11, 0.0103) },
+        colorSurfaceRaised = { _role(0x282A2C, 16, 0.0122) },
+        colorLine = { _role(0x444746, 30.6, 0.014) },
+        colorControlStroke = { _role(0x8E918F, 49.4, 0.0155) },
+        colorText = { _role(0xE3E3E3, 91.2, 0.0149) },
+        colorTextMuted = { _role(0xC4C7C5, 78, 0.0157) },
+        colorTextFaint = { _role(0x8E918F, 49.4, 0.0155) },
+        colorControl = { _role(0x333537, 21, 0.0155) },
+        colorControlSelected = { _role(0x004A77, 30, 0.085) },
+        colorError = #F2B8B5, colorSuccess = #81C995, colorWarning = #FDD663,
+        shadowHigh = Shadow(0, 10, 40, #00000066), menuShadow = Shadow(0, 4, 12, #0000004D),
+        menuSelectedFill = { accented(0x004A77, Color.tone(colorAccent, 30, 0.085)) }, menuSelectedTextColor = { accented(0xC2E7FF, Color.tone(colorAccent, 90, 0.04)) },
+        segmentedSelectedFill = { colorControlSelected }, gaugeTrackFill = { colorControl },
+        windowTitleTextColor = { colorText },
+        tooltipFill = { _role(0xE3E3E3, 91.2, 0.0082) }, tooltipTextColor = { _role(0x303030, 20, 0.0066) },
+        toastFill = { _role(0xE3E3E3, 91.2, 0.0082) }, toastTextColor = { _role(0x303030, 20, 0.0066) } ]
+    ]

@@ -19,7 +19,7 @@ export const OPS = {
   setup: {
     title: "Get set up",
     steps: [
-      { id: "clone", cmd: "git clone https://github.com/davidtemkin/declarelang.git && cd declarelang",
+      { id: "clone", cmd: "git clone --depth 1 https://github.com/davidtemkin/declarelang.git && cd declarelang",
         description: "Get the repository.", test: false },
       { id: "install", cmd: "npm install",
         description: "Install the toolchain's dependencies (TypeScript, esbuild, and the Chrome driver the checking tools run on). The clone ships prebuilt — no build step before first run. pnpm works too — the repo pre-approves esbuild's install script.",
@@ -94,6 +94,9 @@ export const OPS = {
       { id: "build-app", cmd: "node tools/declarec.mjs <app.declare> -o <outdir>",
         description: "Precompile to a self-contained production bundle (~45KB gz + your program). --render=canvas selects the canvas renderer; --debug keeps positions.",
         test: false, docs: "declare-docs:operational:building" },
+      { id: "build-mac-app", cmd: "node tools/declarec.mjs <app.declare> --platform=mac",
+        description: "Build the program as a Mac app of its own, in dist/mac/, with the name and icon in its platforms/ folder. Needs a Mac.",
+        test: false, docs: "declare-docs:guide:packaging" },
       { id: "crawler", cmd: "node tools/declarec.mjs <app.declare> -o <outdir> --crawler=true",
         description: "Also bake the crawled document (every linked location's content) into the built page for crawlers.",
         test: false, docs: "declare-docs:guide:urls" },

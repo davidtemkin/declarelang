@@ -1,0 +1,266 @@
+/*
+# Cadence: the model
+
+The training history and everything that is true of it whoever is looking:
+this week, the streak, the week's shape, the year as a series of days, where a
+session stands against the rest, and what a new session most likely is. The
+history is fourteen months of sample sessions in `data/sessions.json`; `Sessions`
+loads it once and is then kept current by the app's own writes, so every figure
+derived here follows an add, a correction or a delete in the same settle.
+
+"Today" is the data's own (`data/today.json`), never the machine's clock, so the
+sample week is the same week whenever the app runs. A day is handled as a day number (days since 1970-01-01, UTC), which
+makes weeks and windows plain arithmetic.
+*/
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+//
+// Functions of their arguments: date arithmetic and the fixed formats the brief
+// asks for (3h 40m, 45m, 12.4 km). A brand speaking another language formats
+// through its theme, which calls these or its own.
+
+script {
+    function dayNum(iso: string): number {
+        const p = iso.split("-").map(Number)
+        return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000)
+    }
+    function isoOf(n: number): string { return new Date(n * 86400000).toISOString().slice(0, 10) }
+    // 0 is Monday: the week the brief means starts on Monday
+    function weekdayOf(n: number): number { return (new Date(n * 86400000).getUTCDay() + 6) % 7 }
+    function dateOf(n: number): Date { return new Date(n * 86400000) }
+
+    function fmtDur(m: number): string {
+        const t = Math.max(0, Math.round(m))
+        const h = Math.floor(t / 60), r = t % 60
+        return h > 0 ? h + "h " + r + "m" : r + "m"
+    }
+    function fmtKm(k: number): string { return (Math.round(k * 10) / 10).toFixed(1) + " km" }
+    function plural(n: number, one: string, many: string): string { return n + " " + (n == 1 ? one : many) }
+
+    function median(xs: number[]): number {
+        if (xs.length == 0) return 0
+        const s = [...xs].sort((a, b) => a - b)
+        const m = Math.floor(s.length / 2)
+        return s.length % 2 == 1 ? s[m] : (s[m - 1] + s[m]) / 2
+    }
+    // the share of xs strictly below v, and half of those equal: a percentile from 0 to 1
+    function rankOf(xs: number[], v: number): number {
+        if (xs.length == 0) return 0.5
+        let below = 0, same = 0
+        for (const x of xs) { if (x < v) below++; else if (x == v) same++ }
+        return (below + same / 2) / xs.length
+    }
+    function clamp(v: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, v)) }
+    function lerp(a: number, b: number, t: number): number { return a + (b - a) * t }
+    }
+
+
+// ── The shape of the data ───────────────────────────────────────────────────
+
+schema Session [ id: string, date: string, sport: "run" | "ride" | "lift" | "swim", minutes: number,
+    distanceKm?: number, effort: number, heartAvg?: number, note?: string ]
+
+schema LiveSession [ id: string, date: string, sport: string, startedSecondsAgo: number, minutes: number,
+    distanceKm?: number, heartNow: number, effort: number ]
+
+// One day of the week's shape. `level` is the day's minutes over the week's
+// biggest day, so a light week and a heavy one are told apart by the marks'
+// size against a fixed scale (`scaleMinutes`), not against each other.
+
+schema DayCell [ id: string, n: number, minutes: number, effort: number, count: number,
+    sport: string, today: boolean, future: boolean ]
+schema WeekDays [ days[]: DayCell ]
+
+// Where one session stands against the rest of the history: each a share
+// from 0 to 1 (0.9: longer than nine in ten). `faster` is -1 where there is no
+// distance to make a pace from.
+
+schema Standing [ longer: number, harder: number, faster: number, hotter: number, sameSport: number ]
+
+// The period on the year surface: what it is looking at and what happened in it.
+
+schema Period [ from: number, to: number, count: number, minutes: number, effort: number,
+    km: number, hardestId: string, busiestWeek: number, mix: number[] ]
+
+schema Marks [ marks[]: Session ]
+schema Rows [ rows[]: Session ]
+
+
+// ── The records ─────────────────────────────────────────────────────────────
+
+class Sessions extends DataSource [ autoFetch = true, schema = [ sessions[]: Session ],
+
+    // The App sets this: the data's today. The history loads once it is known.
+
+    today: string = "",
+    url = { this.today == "" ? "" : "data/sessions.json" },
+
+    todayN: number = { this.today == "" ? 0 : dayNum(this.today) },
+    weekStartN: number = { this.todayN - weekdayOf(this.todayN) },
+
+    all() -> Session[] { return this.value?.sessions ?? [] },
+    byId(id: string) -> Session? { return this.all().find((s) => s.id == id) ?? null },
+    sports: string[] = { ["run", "ride", "lift", "swim"] },
+
+    // ── this week: Monday to today
+
+    week() -> Session[] {
+        const a = this.weekStartN, b = this.todayN
+        return this.all().filter((s) => { const n = dayNum(s.date); return n >= a && n <= b })
+        },
+    weekCount: number = { this.week().length },
+    weekMinutes: number = { this.week().reduce((t, s) => t + s.minutes, 0) },
+
+    // ── the streak: consecutive days with a session, up to today (or up to
+    //    yesterday, while today has none yet)
+
+    streak: number = { this.streakFrom(this.todayN) },
+    streakFrom(end: number) -> number {
+        const days = new Set(this.all().map((s) => dayNum(s.date)))
+        let n = days.has(end) ? end : end - 1
+        let run = 0
+        while (days.has(n)) { run = run + 1; n = n - 1 }
+        return run
+        },
+    longestStreak: number = { this.longestRun() },
+    longestRun() -> number {
+        const ns = [...new Set(this.all().map((s) => dayNum(s.date)))].sort((a, b) => a - b)
+        let best = 0, run = 0, prev = -9
+        ns.forEach((n) => { run = n == prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n })
+        return best
+        },
+
+    // ── the week's shape: seven days, Monday first
+
+    weekDays: Dataset [ schema = WeekDays, contents = { classroot.shape(classroot.weekStartN) } ],
+    shape(start: number) -> WeekDays {
+        const all = this.all()
+        const out: DayCell[] = []
+        for (let i = 0; i < 7; i++) {
+            const n = start + i
+            const mine = all.filter((s) => dayNum(s.date) == n)
+            const big = mine.reduce((b: Session | null, s) => b == null || s.minutes > b.minutes ? s : b, null)
+            out.push(({ id: isoOf(n), n: n, minutes: mine.reduce((t, s) => t + s.minutes, 0),
+                effort: mine.reduce((e, s) => Math.max(e, s.effort), 0), count: mine.length,
+                sport: big == null ? "" : big.sport, today: n == this.todayN, future: n > this.todayN }))
+            }
+        return ({ days: out })
+        },
+
+    // a heavy day for this person: the marks of the week's shape are drawn
+    // against this, so a light week looks light
+
+    scaleMinutes: number = { Math.max(90, this.dayQuantile(0.95)) },
+    dayQuantile(q: number) -> number {
+        const totals = this.dayMinutes.filter((m) => m > 0).sort((a, b) => a - b)
+        return totals.length == 0 ? 90 : totals[Math.min(totals.length - 1, Math.floor(q * totals.length))]
+        },
+
+    last: Session? = { this.all()[0] ?? null },
+
+    // ── the year: every day from the first session to today, as a series
+
+    firstN: number = { this.all().reduce((m, s) => Math.min(m, dayNum(s.date)), this.todayN) },
+    dayMinutes: number[] = { this.series("") },
+    daySeries: number[][] = { this.sports.map((sp) => this.series(sp)) },
+    dayEffort: number[] = { this.efforts() },
+    efforts() -> number[] {
+        const out = new Array(Math.max(0, this.todayN - this.firstN + 1)).fill(0)
+        this.all().forEach((s) => { const i = dayNum(s.date) - this.firstN; if (i >= 0 && i < out.length) out[i] = Math.max(out[i], s.effort) })
+        return out
+        },
+    series(sport: string) -> number[] {
+        const out = new Array(Math.max(0, this.todayN - this.firstN + 1)).fill(0)
+        this.all().forEach((s) => {
+            if (sport != "" && s.sport != sport) return
+            const i = dayNum(s.date) - this.firstN
+            if (i >= 0 && i < out.length) out[i] = out[i] + s.minutes
+            })
+        return out
+        },
+
+    // ── one session against everything else
+
+    standing(s: Session) -> Standing {
+        const same = this.all().filter((x) => x.sport == s.sport)
+        const pace = (x: Session) => (x.distanceKm ?? 0) > 0 ? (x.distanceKm ?? 0) / x.minutes : -1
+        const paces = same.map(pace).filter((p) => p > 0)
+        const hrs = same.map((x) => x.heartAvg ?? 0).filter((h) => h > 0)
+        return ({ longer: rankOf(same.map((x) => x.minutes), s.minutes),
+            harder: rankOf(this.all().map((x) => x.effort), s.effort),
+            faster: pace(s) > 0 ? rankOf(paces, pace(s)) : -1,
+            hotter: (s.heartAvg ?? 0) > 0 ? rankOf(hrs, s.heartAvg ?? 0) : -1,
+            sameSport: same.length })
+        },
+
+    // ── what a new session most likely is: the sport this person does on
+    //    this day of the week, at about their usual length and effort
+
+    usualSport(n: number) -> string {
+        const wd = weekdayOf(n)
+        const recent = this.all().filter((s) => this.todayN - dayNum(s.date) <= 84)
+        const counts = new Map<string, number>()
+        recent.forEach((s) => {
+            const w = weekdayOf(dayNum(s.date)) == wd ? 3 : 1
+            counts.set(s.sport, (counts.get(s.sport) ?? 0) + w)
+            })
+        let best = "run", most = -1
+        counts.forEach((c, sp) => { if (c > most) { most = c; best = sp } })
+        return best
+        },
+    usualMinutes(sport: string) -> number {
+        const m = median(this.all().filter((s) => s.sport == sport).slice(0, 20).map((s) => s.minutes))
+        return m > 0 ? Math.round(m / 5) * 5 : 45
+        },
+    usualEffort(sport: string) -> number {
+        const e = median(this.all().filter((s) => s.sport == sport).slice(0, 20).map((s) => s.effort))
+        return e > 0 ? Math.round(e) : 5
+        },
+
+    // km per minute, from the person's own sessions of the sport
+
+    usualPace(sport: string) -> number {
+        return median(this.all().filter((s) => s.sport == sport && (s.distanceKm ?? 0) > 0)
+            .slice(0, 20).map((s) => (s.distanceKm ?? 0) / s.minutes))
+        },
+
+    // ── a period on the year surface
+
+    period(from: number, to: number) -> Period {
+        const a = Math.floor(from), b = Math.ceil(to)
+        const ss = this.all().filter((s) => { const n = dayNum(s.date); return n >= a && n < b })
+        const hardest = ss.reduce((h: Session | null, s) => h == null || s.effort * s.minutes > h.effort * h.minutes ? s : h, null)
+        const weeks = new Map<number, number>()
+        ss.forEach((s) => { const n = dayNum(s.date); const w = n - weekdayOf(n); weeks.set(w, (weeks.get(w) ?? 0) + s.minutes * s.effort) })
+        let busiest = -1, load = -1
+        weeks.forEach((l, w) => { if (l > load) { load = l; busiest = w } })
+        return ({ from: a, to: b, count: ss.length,
+            minutes: ss.reduce((t, s) => t + s.minutes, 0),
+            effort: ss.length == 0 ? 0 : ss.reduce((t, s) => t + s.effort, 0) / ss.length,
+            km: ss.reduce((t, s) => t + (s.distanceKm ?? 0), 0),
+            hardestId: hardest?.id ?? "", busiestWeek: busiest,
+            mix: this.sports.map((sp) => ss.filter((s) => s.sport == sp).reduce((t, s) => t + s.minutes, 0)) })
+        },
+    between(from: number, to: number) -> Session[] {
+        const a = Math.floor(from), b = Math.ceil(to)
+        return this.all().filter((s) => { const n = dayNum(s.date); return n >= a && n < b })
+        },
+
+    // ── the writes: a saved session lands here (replacing its earlier self, or new), and
+    //    a deleted one leaves, so everything derived from the history follows.
+
+    absorb(s: Session) {
+        const all = this.all()
+        const i = all.findIndex((x) => x.id == s.id)
+        if (i >= 0 && all[i].date == s.date) { this.set(["sessions", i], s); return }
+        if (i >= 0) this.removeAt(["sessions"], i)
+        const rest = this.all()
+        // keep newest first, as the data is: before the first session on an older day
+        const at = rest.findIndex((x) => x.date < s.date)
+        this.insert(["sessions"], at < 0 ? rest.length : at, s)
+        },
+    drop(id: string) {
+        const i = this.all().findIndex((x) => x.id == id)
+        if (i >= 0) this.removeAt(["sessions"], i)
+        }
+    ]

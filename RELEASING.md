@@ -167,7 +167,9 @@ Watch for: a change in behaviour that produces no error.
   class extending it, the library's and the program's own: a program's subclass of a changed
   class needs the change where the class does. Leave it out when no spelling is honest; the entry is then
   listed for every program under "check these too".
-- **The two fragments** are the before and the after; both must parse (the docs test).
+- **The two fragments** are the before and the after; both must parse (the docs test). A form the
+  release removes from the language cannot parse: its before is fenced `declare-fragment removed`,
+  which `declare-changes` shows and the docs test leaves unparsed.
 - **`Docs:`** links the reference and guide pages for the new form.
 - **`Watch for:`**, optional, is what changes with no error. These matter most.
 

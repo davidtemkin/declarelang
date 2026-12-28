@@ -31,6 +31,9 @@ tools/internal/pointer
 # scripts: those go in declare-cache/tmp/agent/ and go with it; a test worth
 # keeping goes into test/, a tool into tools/, an eval's output into evals/runs/.
 my-apps/
+# the port of declare-anim-ext onto main's engine: its ledger, file list, main's originals and
+# held hunks, kept with the tree until the merge into main (port-record/port/LEDGER.md)
+port-record/
 
 # Stargate's checked entry: the game plus the arcade recording its checks replay, written
 # beside the game by my-apps/stargate-port/tools/make-checked.mjs

@@ -22,9 +22,9 @@ import type { Block, Inline, ReadOptions } from "./md.js";
 // What the tree needs of a rich document, from the runtime's own class: its
 // blocks, read from its source (no inline views: those are real children, read
 // after it), and which children are the flow's own rendered views.
-interface Doc { $parseSource(o: ReadOptions): Block[]; built: View[] }
+interface Doc { $parseSource(o: ReadOptions): Block[]; $showsText(c: View): boolean }
 const documentOf = (v: View): readonly Block[] => (v as unknown as Doc).$parseSource({});
-const isFlowView = (v: View, c: View): boolean => (v as unknown as Doc).built.includes(c);
+const isFlowView = (v: View, c: View): boolean => (v as unknown as Doc).$showsText(c);
 const isText = (v: View): boolean => v.$leafRole?.() === "text";
 const isDocument = (v: View): boolean => v.$leafRole?.() === "document";
 const textOfRun = (v: View): string => String((v as unknown as { text: string }).text ?? "");
@@ -48,6 +48,10 @@ export interface SemNode {
   /** a row of one: its place, 1-based */
   rowIndex?: number;
   level?: number;
+  /** A node of a rich document (id -1): where a link of it goes. */
+  href?: string;
+  /** The same: the document's own id, said only where a host asks for the views (semanticTreeOf). */
+  of?: number;
   children: SemNode[];
 }
 
@@ -84,6 +88,21 @@ export function semanticTree(root: View): SemNode {
   });
 }
 
+/** The tree, with the view behind each id: for a host that presents it as elements of its own and
+ *  takes requests back (the Mac's: engine/mac-semantics.ts). */
+export function semanticTreeOf(root: View): { tree: SemNode; views: ReadonlyMap<number, View> } {
+  const seen = (SEEN = new Map<number, View>());
+  try { return { tree: semanticTree(root), views: seen }; } finally { SEEN = null; }
+}
+let SEEN: Map<number, View> | null = null;
+/** `v`'s id, noted where the views are asked for. */
+function idOf(v: View): number {
+  const id = semanticId(v);
+  SEEN?.set(id, v);
+  return id;
+}
+function stamp(ns: readonly SemNode[], of: number): void { for (const n of ns) { n.of = of; stamp(n.children, of); } }
+
 /** The ids of the items a composite names in `accessibilityActiveItem`, this build. */
 const ACTIVE = new Set<number>();
 function markActive(n: SemNode): void {
@@ -95,7 +114,7 @@ function markActive(n: SemNode): void {
 function topModal(root: View): View | null {
   let found: View | null = null;
   const visit = (v: View): void => {
-    if (!v.visible) return;
+    if (!v.visible) return;   // (one leaving is no longer in front of anything)
     if (v !== root && v.focusScope === "modal") found = v;
     for (const c of v.children) if (isView(c)) visit(c);
   };
@@ -106,9 +125,11 @@ function topModal(root: View): View | null {
 /** The view's role as the tree reads it: what it declares, or what a runtime
  *  leaf is (a field, a picture). A scroller with a name and no role is a
  *  `group` of that name: a scroller is a stop of its own (focus.ts), and a
- *  name needs a role to be read by (ARIA names no generic element). */
+ *  name needs a role to be read by (ARIA names no generic element). A button with
+ *  a link goes somewhere: it is a link. */
 export function roleOf(v: View): string {
   const r = v.accessibilityRole;
+  if (r === "button" && v.link !== "") return "link";
   if (r !== "none") return r;
   const leaf = v.$leafRole?.();
   if (leaf === "textField" || leaf === "image") return leaf;
@@ -155,16 +176,18 @@ export function readingOrder(v: View): View[] {
 function walk(v: View, out: SemNode[]): void {
   // what cannot be seen is not read: hidden, or faded to nothing; nor is what
   // is seen and marked hidden from a screen reader
-  if (!v.visible || v.opacity === 0 || v.accessibilityHidden) return;
+  if (!v.visible || v.opacity === 0 || v.accessibilityHidden || v.exiting) return;
 
   // a run of text that declares a role (a heading) reads as that role, below
   if (isText(v) && v.accessibilityRole === "none") {
     const t = textOfRun(v);
-    if (t.trim() !== "") out.push({ id: semanticId(v), role: "text", name: t, states: [], actions: [], frame: frameOf(v), children: [] });
+    if (t.trim() !== "") out.push({ id: idOf(v), role: "text", name: t, states: [], actions: [], frame: frameOf(v), children: [] });
     return;
   }
   if (isDocument(v) && v.accessibilityRole === "none") {
+    const from = out.length;
     for (const b of documentOf(v)) blockNodes(b, out);
+    if (SEEN !== null) stamp(out.slice(from), idOf(v));
     // inline views the document placed in its lines read after it (a known
     // defect of reading order: text-selection.md)
     for (const c of v.children) if (isView(c) && !isFlowView(v, c)) walk(c, out);
@@ -180,6 +203,8 @@ function walk(v: View, out: SemNode[]): void {
   if (role === "image" && node.name === "") return;
   const fromContent = NAMED_BY_CONTENT.has(role) && v.accessibilityLabel === "";
   if (fromContent) node.name = nameOfContent(v);
+  // (a run of text given a role that is not named by its content — a status line — is still its words)
+  else if (node.name === "" && isText(v)) node.name = textOfRun(v).trim();
   // nameless, inside a Field: the field's caption names it
   if (node.name === "") node.name = fieldCaption(v, role);
   // a tip that is not the name describes: "Archive" on a button that says "A"
@@ -199,7 +224,7 @@ function walk(v: View, out: SemNode[]): void {
 
 function nodeFor(v: View, role: string): SemNode {
   const a = v as unknown as Any;
-  const node: SemNode = { id: semanticId(v), role, name: v.accessibilityLabel, states: [], actions: [], frame: frameOf(v), children: [] };
+  const node: SemNode = { id: idOf(v), role, name: v.accessibilityLabel, states: [], actions: [], frame: frameOf(v), children: [] };
   if (role === "textField" || role === "searchBox") {
     if (node.name === "") node.name = String(a.placeholder ?? "");
     // a hidden field's text is not said, as a platform's secure field's is not
@@ -295,7 +320,7 @@ export function contentOf(v: View): { words: string; marks: string } {
   const marks: string[] = [];
   const visit = (x: View): void => {
     // what cannot be seen names nothing, as it is not read; nor does what is hidden from a screen reader
-    if (!x.visible || x.opacity === 0 || x.accessibilityHidden) return;
+    if (!x.visible || x.opacity === 0 || x.accessibilityHidden || x.exiting) return;
     if (isText(x)) { const t = textOfRun(x).trim(); if (t !== "") words.push(t); return; }
     if (isDocument(x)) { for (const b of documentOf(x)) words.push(blockText(b)); return; }
     // a control inside a row or an item is a stop of its own, reached and read
@@ -346,7 +371,7 @@ const leaf = (role: string, name: string, extra: Partial<SemNode> = {}): SemNode
 /** The links and pictures inside a run of inline content, as nodes. */
 function inlineNodes(xs: readonly Inline[], out: SemNode[]): void {
   for (const x of xs) {
-    if (x.t === "link") out.push(leaf("link", inlineText(x.inline), { actions: ["press"] }));
+    if (x.t === "link") out.push(leaf("link", inlineText(x.inline), { actions: ["press"], href: x.href }));
     else if (x.t === "image") { if (x.alt !== "") out.push(leaf("image", x.alt)); }
     else if ("inline" in x) inlineNodes(x.inline, out);
   }

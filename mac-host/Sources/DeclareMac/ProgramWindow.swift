@@ -54,6 +54,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
     func refreshChrome() {
         chrome?.refresh(viewing: viewing, inspecting: inspectorIsOpen)
         nav?.refresh(canGoBack: canGoBack, canGoForward: canGoForward)
+        bridge.historyCan(back: canGoBackInProgram, forward: canGoForwardInProgram)
     }
     /// Did a program ever load here? An empty window is a slot to reuse
     /// rather than a document to preserve.
@@ -76,7 +77,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         bridge = Bridge(view: view)
         super.init()
         bridge.program = self
-        window.title = "Declare"
+        window.title = Packaged.isPackaged ? Packaged.name : "Declare"
         // ⚠ AppKit releases a programmatically-created NSWindow when it closes,
         // which under ARC is one release too many — `window` above is already a
         // strong reference. It never bit while the host had exactly one window
@@ -93,7 +94,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         window.contentView = view
         view.bridge = bridge
-        bridge.onTitle = { [weak self] t in self?.window.title = t.isEmpty ? "Declare" : t }
+        bridge.onTitle = { [weak self] t in self?.window.title = t.isEmpty ? (Packaged.isPackaged ? Packaged.name : "Declare") : t }
         bridge.onKeyAnswer = { [weak self] id, taken in self?.view.keyAnswered(id, taken: taken) }
         bridge.onBootFailed = { [weak self] msg in self?.showError(msg) }
         bridge.onReady = { [weak self] in self?.finishedStarting() }
@@ -113,6 +114,11 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         bridge.onNavigate = { [weak self] url, newWindow in
             DispatchQueue.main.async {
                 guard let self else { return }
+                if External.takes(url) { External.open(url); return }
+                // an app built from one program goes to no other; and a program from the web sends
+                // the window to none on this Mac
+                // (but for the error page's Retry, of the program this window was opened on)
+                if Packaged.isPackaged || (self.bridge.files.ranWebCode && FileAccess.leadsToDisk(url) && url != self.errorSubject) { NSLog("[link] not opened: %@", url); return }
                 if newWindow { self.owner?.openInNewWindow(url) } else { self.open(url) }
             }
         }
@@ -141,6 +147,11 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // square-by-replace). A boot square also releases a held cross-program
         // traversal: that entry keeps the id it had, and travel hands it to the
         // program, which lands where the user was on it.
+        // the program's own Back and Forward, as the arrows move — within the program only
+        bridge.onHistoryMove = { [weak self] dir in
+            guard let self else { return }
+            if dir < 0 { if canGoBackInProgram { goBack() } } else if canGoForwardInProgram { goForward() }
+        }
         bridge.onHistorySquare = { [weak self] loc, step, id in
             guard let self, trailAt >= 0 else { return }
             // In Source mode the program's own entry stands for the Viewer's
@@ -166,12 +177,18 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
             } else {
                 trail[trailAt].id = id
             }
+            // a program just booted, or just arrived: it learns whether its own
+            // Back and Forward would move
+            bridge.historyCan(back: canGoBackInProgram, forward: canGoForwardInProgram)
         }
         window.makeFirstResponder(view)
-        nav = WindowNav(owner: self)
-        window.addTitlebarAccessoryViewController(nav)
-        chrome = WindowChrome(owner: self)
-        window.addTitlebarAccessoryViewController(chrome)
+        // (the development app's tools; an app built from one program has a plain title bar)
+        if !Packaged.isPackaged {
+            nav = WindowNav(owner: self)
+            window.addTitlebarAccessoryViewController(nav)
+            chrome = WindowChrome(owner: self)
+            window.addTitlebarAccessoryViewController(chrome)
+        } else { settle() }
         refreshChrome()                 // back/forward start out with nowhere to go
         // While the control channel drives this window its content refuses a
         // person's input, and a refused event points at the label (Automation.swift).
@@ -183,6 +200,40 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // ⚠ NOT ordered front yet — see `present()`. A harness is the exception:
         // it addresses windows the moment it makes them.
         if Launch.isAutomated { present() }
+    }
+
+    // ── an app of its own: its window's size and place ──────────────────────
+
+    /// The size the window first opens at: what the build was told, or else a comfortable one,
+    /// 1100 × 760 and never more than most of the screen; in either case no more than the screen
+    /// has room for. (Its place is the system's to choose: `settle`.)
+    static func firstFrame() -> NSRect {
+        let room = (NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)).size
+        let bar = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
+        let want = Packaged.size ?? NSSize(width: min(1100, (room.width * 0.85).rounded()), height: min(760, (room.height * 0.85).rounded()))
+        return NSRect(x: 0, y: 0, width: min(want.width, room.width), height: min(want.height, room.height - bar))
+    }
+    /// As macOS has it: where the person left the window last time, kept by the system under the app's
+    /// own name; the first time, where the system centers a window. The program's smallest size is the
+    /// window's, as far as the screen allows.
+    private func settle() {
+        if let m = Packaged.smallest {
+            let room = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? m
+            window.contentMinSize = NSSize(width: min(m.width, room.width), height: min(m.height, room.height - 40))
+        }
+        guard !Launch.isAutomated else { window.center(); return }        // (a test leaves nothing behind, and finds nothing)
+        if !window.setFrameUsingName("main") { window.center() }
+        window.setFrameAutosaveName("main")
+    }
+    /// No larger than its screen, and all of it there: a remembered frame may come back on a smaller
+    /// display, or on one that is gone.
+    func keepOnScreen() {
+        guard let room = (window.screen ?? NSScreen.main)?.visibleFrame, !window.styleMask.contains(.fullScreen) else { return }
+        var f = window.frame
+        f.size = NSSize(width: min(f.width, room.width), height: min(f.height, room.height))
+        f.origin.x = max(room.minX, min(f.origin.x, room.maxX - f.width))
+        f.origin.y = max(room.minY, min(f.origin.y, room.maxY - f.height))
+        if f != window.frame { window.setFrame(f, display: true) }
     }
 
     /// Has this window been put on screen?
@@ -211,8 +262,10 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // machine is doing, run after run. A test that reads the model needs no
         // visible window, and one that shoots it captures by window id, which a
         // covered window answers. A rig that wants the foreground asks (`activate`).
+        if Packaged.isPackaged { keepOnScreen() }
         if Launch.isAutomated { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
         publishGeometry()
+        pushPerson()
     }
 
     /// Load a program here. `history` says what this navigation MEANS: an
@@ -235,6 +288,15 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
             }
             if req.inspector { inspectAfterBoot = true }
             open(req.clean, history: history)
+            return
+        }
+        // From a program off the web to one on this Mac: a window of its own, in this one's place.
+        // What the first left in this window's engine would otherwise run beside the second, and
+        // read the files it may.
+        // (the error page stays: it only names its program, and once web code has run no file is granted)
+        if loaded, bridge.files.ranWebCode, FileAccess.leadsToDisk(url), !url.hasPrefix(Bridge.platformBase() + "library/platform-apps/error/"), let owner {
+            owner.openInNewWindow(url, frame: window.contentRect(forFrameRect: window.frame))
+            window.close()
             return
         }
         if history == .push { remember(url) }
@@ -267,6 +329,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
         // Balanced by finishedStarting, which the bridge calls on the first
         // commit or on a boot failure, whichever comes first.
         if !starting { starting = true; owner?.beginStarting() }
+        waitSoon()
         bridge.mark("open()", url)
         bridge.boot(url: url)
         owner?.sessionChanged()
@@ -277,9 +340,36 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
     /// app's count.
     private var starting = false
 
+    // ── a program that takes a while ────────────────────────────────────────
+
+    /// What the window shows meanwhile; nil when it is not waiting.
+    private(set) var waiting: WaitingView?
+    private var opens = 0
+    /// Has any program been on screen here? One that has stays there until the next is ready.
+    private var hasShown = false
+    /// Half a second on, a window with nothing in it yet says what it waits for, on screen even if it
+    /// had not come up. A quicker program never shows this.
+    private func waitSoon() {
+        guard !hasShown else { return }
+        opens += 1
+        let this = opens
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.starting, !self.hasShown, this == self.opens else { return }
+            let v = WaitingView(for: self.currentURL)
+            v.frame = self.view.bounds
+            v.autoresizingMask = [.width, .height]
+            self.view.addSubview(v)
+            self.waiting = v
+            self.present()
+            self.owner?.shownWaiting()
+        }
+    }
+
     private func finishedStarting() {
         guard starting else { return }
         starting = false
+        hasShown = true
+        waiting?.removeFromSuperview(); waiting = nil
         present()
         // Every boot, not just the first: present() is once-only, and a harness
         // shoots whatever the LAST boot put on screen.
@@ -357,6 +447,10 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
 
     var canGoBack: Bool { trailAt > 0 }
     var canGoForward: Bool { trailAt >= 0 && trailAt < trail.count - 1 }
+    /// The program's own Back and Forward stay within it: the neighbour that way
+    /// is a stop of the program on screen.
+    var canGoBackInProgram: Bool { canGoBack && trail[trailAt - 1].url == trail[trailAt].url }
+    var canGoForwardInProgram: Bool { canGoForward && trail[trailAt + 1].url == trail[trailAt].url }
 
     @objc func goBack() {
         guard canGoBack else { return }
@@ -569,6 +663,17 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
     /// timeout. When we are being driven, record it, log it, and let the caller
     /// ask with `lasterror`.
     func showError(_ msg: String) {
+        // (no error page to show, and nothing a person could mend: said once, and the app ends)
+        if Packaged.isPackaged {
+            NSLog("[error] %@", msg)
+            guard !Launch.isAutomated else { return }
+            let a = NSAlert()
+            a.messageText = "\(Packaged.name) could not start."
+            a.informativeText = msg
+            a.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         window.title = "Declare"
         NSLog("[error] %@", msg)
         // THE ERROR STATE, IN THE WINDOW. One window is one Declare app, and an
@@ -696,7 +801,7 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
                   r.box.width, r.box.height, r.layer.position.x, r.layer.position.y, window.inLiveResize ? 1 : 0)
         }
     }
-    static let resizeDebug = ProcessInfo.processInfo.environment["DECLARE_DEBUG_RESIZE"] != nil
+    static let resizeDebug = Env.vars["DECLARE_DEBUG_RESIZE"] != nil
 
     /// The occlusion fact → the app's `pageVisible` slot (runtime schema.ts):
     /// fully covered by other windows, miniaturized, or on a sleeping display
@@ -718,7 +823,14 @@ final class ProgramWindow: NSObject, NSWindowDelegate {
     }
     func windowDidChangeBackingProperties(_ n: Notification) { syncSize() }
     func windowDidMove(_ n: Notification) { owner?.sessionChanged() }
-    func windowDidBecomeKey(_ n: Notification) { publishGeometry() }
+    func windowDidBecomeKey(_ n: Notification) { publishGeometry(); pushPerson() }
+    func windowDidResignKey(_ n: Notification) { pushPerson() }
+    /// Whether this window has the person's attention, and their settings, as they are now: the
+    /// environment tells the program what of it has changed.
+    func pushPerson() {
+        bridge.call("__declarePersonChanged", [Person.active(window)])
+        bridge.needsFrame()
+    }
 
     /// A program with unsaved changes (`app.unsavedChanges`, shown as the edited
     /// mark) asks before its window closes.

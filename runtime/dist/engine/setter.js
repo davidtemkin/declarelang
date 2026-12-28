@@ -13,7 +13,7 @@
 //   setterMoved              it changed hands, or its formula turned: the kernel's mark of a size taken
 //                            from the parent follows, and what decided by the old answer decides again
 import { kernel, touchCell, isTracking, trackCell } from "../reactive.js";
-import { tmplOf, parentOf, onForget } from "./store.js";
+import { tmplOf, parentOf, forgetIn, forgetAt } from "./store.js";
 import { cellOf, write } from "./values.js";
 import { ruleSetting, ruleSpecOf, readParentLast, sizeBranchCell, branchCellOf } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
@@ -22,7 +22,7 @@ import { wroteByScript } from "./wrote.js";
 const GEOMETRY = new Set(["x", "y", "width", "height"]);
 /** The attributes a State of the view's sets now. */
 const STATED = [];
-onForget((h) => { STATED[h] = undefined; });
+forgetAt(STATED);
 export function stateSets(h, attr, on) {
     if (on)
         (STATED[h] ??= new Set()).add(attr);
@@ -46,14 +46,40 @@ export function mayTakeFromParent(t, size) {
 /** `h`'s natural `attr` arrived (a picture's size): written, or — a State standing over it — kept for
  *  when the State lifts. */
 export function writeNatural(h, attr, v) {
-    if (setByState(h, attr) && UNDER != null)
-        UNDER(h, attr, v);
+    (NATURAL[h] ??= {})[attr] = v;
+    if (setByState(h, attr))
+        keepUnder(h, attr, v);
     else
         write(h, attr, v);
 }
+/** What `h`'s `attr` will be when the State that sets it lifts. */
+export function keepUnder(h, attr, v) { UNDER?.(h, attr, v); }
+const NATURAL = [];
+forgetAt(NATURAL);
+/** What `h`'s `attr` is when nothing sets it: its natural size, where it has one, else its class's default. */
+export const unset = (h, attr) => NATURAL[h]?.[attr] ?? tmplOf[h].cls.attrs[attr]?.def ?? 0;
 // eslint-disable-next-line no-var
 var UNDER;
 export function provideUnder(f) { UNDER = f; }
+/** `h`'s `attr` is `v` from now on beneath the States that set it now, whatever computed it (true), or no
+ *  State does (false: it is the caller's to write). */
+// eslint-disable-next-line no-var
+var SEATED;
+export function provideSeated(f) { SEATED = f; }
+/** What an instance names for good, over the States of its own that would set it (engine/adjust.ts). */
+export const PINNED = new Map();
+forgetIn(PINNED);
+export const pinned = (h, attr) => PINNED.size > 0 && PINNED.get(h)?.has(attr) === true;
+export const seatUnder = (h, attr, v) => SEATED?.(h, attr, v) === true;
+/** Told when a State or an assignment takes or gives back any attribute, a size or not (classes/animator.ts). */
+// eslint-disable-next-line no-var
+var HANDED;
+export function provideHanded(f) { HANDED = f; }
+/** The State that sets `h`'s `attr` now, setting it again (classes/state.ts). */
+// eslint-disable-next-line no-var
+var RESTATE;
+export function provideRestate(f) { RESTATE = f; }
+export function restate(h, attr) { RESTATE?.(h, attr); }
 export const setterRule = (h, attr) => ruleSetting(h, attr);
 export function setterSpec(h, attr) {
     const id = setterRule(h, attr);
@@ -90,6 +116,8 @@ var MOVED;
  *  within the room its view has of its own). */
 export function onSetterMoved(f) { (MOVED ??= []).push(f); }
 export function setterMoved(h, attr, why = "program") {
+    if (why === "program")
+        HANDED?.(h, attr);
     if (!GEOMETRY.has(attr))
         return;
     const cell = cellOf(h, attr), K = kernel();

@@ -19,13 +19,12 @@
 
 import { provideFormulaCheck } from "../data.js";
 import { kernel, table, nulls, trackCell, touchCell, isTracking, isSettling, settlePending, roundPending, bumpWrites, noteEffect } from "../reactive.js";
-import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY, type Handle } from "./store.js";
+import { tmplOf, base, side, setSideValue, ownCell, disownCell, EXT_MOVED, STACKS, RESTACK, EARLY, forgetIn, parentOf, type Handle } from "./store.js";
 import { VIEW_EXT_INDEX, viewExt, type AttrSpec } from "./describe.js";
 import type { Template, ReadPlan } from "./template.js";
-import { providedAbove } from "./provide.js";
+import { providedAbove, faceDefault } from "./provide.js";
 import { runDue, CLASS_RULE_ATTRS } from "./rules.js";
 import { METHOD_DEPTH } from "./data.js";
-import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
 import { toColor } from "../value.js";
 import { labelOf } from "./facts.js";
 import { shown } from "./host.js";
@@ -103,9 +102,10 @@ export function placeExtension(h: Handle, t: Template): void {
     return;
   }
   if (e.shared < 0) {
-    const at = kernel().addCells(EXT_N());
+    const at = takeBlock(-1, EXT_N());   // (no instance's)
     table.set(e.init, at); nulls.set(e.initNulls, at);
     e.shared = at;
+    madeFor(t).blocks.push(at);
   }
   table[slot] = -(e.shared + 1);
 }
@@ -174,7 +174,9 @@ function constCell(t: Template, name: string, p: ReadPlan): number {
     const kept = UNPLANNED?.get(t)?.get(name);
     p.cell = kept ?? kernel().addCell(0, false);
     if (kept === undefined) {
-      CONST_OF.set(p.cell, [t, name]);
+      const made = madeFor(t);
+      made.cells.push(p.cell);
+      CONST_OF.set(p.cell, [made.ref, name]);
       if (UNPLANNED !== null) { let m = UNPLANNED.get(t); if (m === undefined) UNPLANNED.set(t, (m = new Map())); m.set(name, p.cell); }
     }
   }
@@ -185,13 +187,68 @@ const constCellIfAny = (t: Template, name: string): number => (UNPLANNED !== nul
 /** With the plan shortcut off (engine/slow.ts), where each template's cells are kept; else null. */
 const UNPLANNED: WeakMap<Template, Map<string, number>> | null = SLOW.has("plan") ? new WeakMap() : null;
 /** Each template cell's template and attribute (the tools name a cell by them: bridge.ts). */
-const CONST_OF = new Map<number, [Template, string]>();
+const CONST_OF = new Map<number, [WeakRef<Template>, string]>();
 /** The template and attribute `cell` stands for, if it is a template's cell. */
-export const constCellOf = (cell: number): [Template, string] | undefined => CONST_OF.get(cell);
+export const constCellOf = (cell: number): [Template, string] | undefined => { const c = CONST_OF.get(cell), t = c?.[0].deref(); return t === undefined ? undefined : [t, c![1]]; };
+/** What the kernel gave each template (a cell for an attribute its instances share, the block of its
+ *  shared extension), returned once the template is collected: a program opened in an island makes its
+ *  templates, and they go when it has closed. (No rule reads one by then: a rule belongs to an
+ *  instance, and an instance holds its template.) */
+interface Made { cells: number[]; blocks: number[] }
+const MADE_FOR = new WeakMap<Template, Made & { ref: WeakRef<Template> }>();
+const TEMPLATE_GONE = new FinalizationRegistry<Made>((m) => {
+  for (const c of m.cells) { CONST_OF.delete(c); kernel().freeCell(c); }
+  for (const at of m.blocks) freeBlock(at, EXT_N());
+});
+function madeFor(t: Template): Made & { ref: WeakRef<Template> } {
+  let m = MADE_FOR.get(t);
+  if (m === undefined) {
+    const held: Made = { cells: [], blocks: [] };
+    MADE_FOR.set(t, (m = { ...held, ref: new WeakRef(t) }));
+    TEMPLATE_GONE.register(t, held);
+  }
+  return m;
+}
 /** Has `h` its own value of `name` (not its template's)? */
 const ownsConst = (h: Handle, name: string): boolean => { const s = side[h]; return s !== null && name in s; };
 /** Has `h` its own value of side value `name` (not one it inherits, derives or takes from its template)? */
 export const ownsSide = ownsConst;
+/** Would `value(h, name)` answer from `h` itself (a slot, a constant, a getter, a value landed on it,
+ *  a literal, or a non-provided attribute's default) rather than from above? value()'s own cases. */
+export function answersItself(h: Handle, name: string): boolean {
+  // (a rule of its own not yet run runs first, as value() runs it before answering)
+  runDue(h, name);
+  const t = tmplOf[h]!, p = t.reads[name] ?? planOf(t, name);
+  if (p.where !== READ_SIDE) return true;
+  const s = side[h];
+  return (s !== null && name in s) || p.literal || !p.provided;
+}
+/** Subscribe to `h`'s own value of `name` appearing (a reader that passed `h` by): as any read of a
+ *  value the view does not hold subscribes — its own cell if it has one, else its template's one
+ *  cell, which the first value of its own rings. */
+export function trackOwnValue(h: Handle, name: string): void {
+  if (!isTracking()) return;
+  const t = tmplOf[h]!, p = t.reads[name] ?? planOf(t, name);
+  trackCell(p.own || ownsConst(h, name) ? sideCell(h, name) : constCell(t, name, p));
+}
+
+/** Does no view of `t` hold the provided `name` itself (no literal, no rule of its own, and no instance
+ *  given one so far)? A walk up for `name` passes such a view without asking it, and subscribes once,
+ *  however many it passed (`trackGiven`). */
+export function passesBy(t: Template, name: string): boolean {
+  const p = t.reads[name] ?? planOf(t, name);
+  return p.where === READ_SIDE && p.provided && !p.literal && !p.own;
+}
+/** Per provided name, the cell written as the first instance of a template is given one: a walk that
+ *  passed that template's views asks them from then on. */
+const GIVEN_CELL = new Map<string, number>();
+/** Subscribe to that. */
+export function trackGiven(name: string): void {
+  if (!isTracking()) return;
+  let c = GIVEN_CELL.get(name);
+  if (c === undefined) GIVEN_CELL.set(name, (c = kernel().addCell(0, false)));
+  trackCell(c);
+}
 
 function specOf(h: Handle, name: string): AttrSpec | undefined { return tmplOf[h]!.cls.attrs[name]; }
 
@@ -310,6 +367,7 @@ export function slotReader(t: Template, name: string): ((h: Handle) => unknown) 
   return (h) => { const c = xbaseOf(h) + j; if (isTracking()) trackCell(c); return finish(h, c, nullable, bool); };
 }
 
+
 /** `h`'s `name` as the table holds it, for a reader that runs once the settle is done (every rule has
  *  run: nothing is due, nothing to settle first) and asks often — a walk over many views (the scroll
  *  anchor's pick, on every scroll event). A value the table does not hold is `value`'s answer. */
@@ -348,8 +406,54 @@ export function value(h: Handle, name: string, settleFirst = true): unknown {
   if (s !== null && name in s) return s[name];
   if (p.literal) return p.v;
   // inherited from the nearest provider above, while the instance sets nothing itself
-  if (p.provided) return providedAbove(h, name, p.v);
+  if (p.provided) {
+    // (with nothing above providing it, its default: computed from the instance where the class says
+    // how — the text face's, from the theme in force — as an attribute's `derive` is)
+    if (p.derive === undefined) return providedAbove(h, name, p.v);
+    const v = providedAbove(h, name, NOT_PROVIDED);
+    return v !== NOT_PROVIDED ? v : defaultOf(h, name);
+  }
   return p.derive !== undefined ? p.derive(h) : p.v;
+}
+
+const NOT_PROVIDED: unique symbol = Symbol("not provided");
+
+/** The default instances views hold for class-typed attributes they set themselves (build.ts: an
+ *  instance written in place beside the view's own setting of that attribute is its default, not
+ *  its value). */
+const DEFAULT_FILLS = new Map<Handle, Record<string, unknown>>();
+forgetIn(DEFAULT_FILLS);
+export function recordDefaultFill(h: Handle, name: string, v: unknown): void {
+  let r = DEFAULT_FILLS.get(h);
+  if (r === undefined) DEFAULT_FILLS.set(h, (r = {}));
+  r[name] = v;
+}
+
+/** `name`'s default at `h`, the value the walk ends on when nothing above answers: the default
+ *  instance `h` holds for it, else its class's (the attribute's derive, else its declared default).
+ *  A reader whose class does not declare the name (a layout reading `@direction`) takes the
+ *  default of the nearest view above it whose class does. A View provides the text face without
+ *  declaring it, so for a face name nothing declares, the default is what a run of text there
+ *  would take (faceDefault); any other name has none: undefined, as before. */
+export function defaultOf(h: Handle, name: string): unknown {
+  const fill = DEFAULT_FILLS.size > 0 ? DEFAULT_FILLS.get(h)?.[name] : undefined;
+  if (fill !== undefined) return fill;
+  const t = tmplOf[h]!;
+  if (t.cls.attrs[name] === undefined) {
+    for (let x = parentOf[h]; x >= 0 && tmplOf[x] !== undefined; x = parentOf[x]) if (tmplOf[x]!.cls.attrs[name] !== undefined) return defaultOf(x, name);
+    return faceDefault(h, name);
+  }
+  // (`density: number = { @density ?? 2 }`: with nothing above, the read is undefined, so `??` answers)
+  if (t.cls.attrs[name]!.byFormula === true) return undefined;
+  const p = t.reads[name] ?? planOf(t, name);
+  return p.derive !== undefined ? (p.derive(h) ?? p.v) : p.v;
+}
+
+/** `name` read from above `h` (`@name` in its own definition): the nearest provider above, else
+ *  `h`'s default. */
+export function aboveOrDefault(h: Handle, name: string): unknown {
+  const v = providedAbove(h, name, NOT_PROVIDED);
+  return v !== NOT_PROVIDED ? v : defaultOf(h, name);
 }
 
 /** `h`'s value of `name` as a number (`dflt` when it is not one). */
@@ -374,6 +478,18 @@ export function read(h: Handle, name: string): unknown {
     if (p.record) { const v = value(h, name); return inDataset(v) ? trackedView(v) : v; }
   }
   return value(h, name);
+}
+
+/** The cells a tracked read of `h`'s `name` subscribes to: its block cell, or — for a value the
+ *  template holds (a fact the runtime writes, until it is written) — the template's cell and the
+ *  instance's own. (A rule that read it may have subscribed to either.) */
+export function readCellsOf(h: Handle, name: string): number[] {
+  const c = cellOf(h, name);
+  if (c >= 0) return [c];
+  if (tmplOf[h]?.cls.attrs[name]?.get !== undefined) return [];
+  // (the template's cell only if a read has made it: a plan's cell is made by its first read)
+  const cc = constCellIfAny(tmplOf[h]!, name);
+  return cc >= 0 ? [cc, sideCell(h, name)] : [sideCell(h, name)];
 }
 
 /** The cell a side value is watched by: made on its first tracked read, written (`touchCell`)
@@ -450,7 +566,7 @@ export function landOwn(h: Handle, name: string, v: unknown): void {
     // own cell from its first read, as one a rule decides has (template.ts perInstance) — so the
     // next instance's first value wakes that instance's readers, not every instance's. (Which cell a
     // reader takes is a matter of cost: a write touches both, whichever its readers hold.)
-    if (!t.perInstance.has(name)) { t.perInstance.add(name); const p = t.reads[name]; if (p !== undefined) p.own = true; }
+    if (!t.perInstance.has(name)) { t.perInstance.add(name); const p = t.reads[name]; if (p !== undefined) p.own = true; const g = GIVEN_CELL.get(name); if (g !== undefined) touchCell(g); }
   }
 }
 
@@ -466,7 +582,7 @@ export function write(h: Handle, name: string, v: unknown): void {
   bumpWrites();
   const spec = specOf(h, name);
   // (text reaching a color — from data, at run time — is read as its color, as main's write reads it)
-  if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(name))) v = toColor(v, () => `${labelOf(h)}.${name}`);
+  if (typeof v === "string" && spec?.color === true) v = toColor(v, () => `${labelOf(h)}.${name}`);
   if (spec?.set !== undefined) { spec.set(h, v); return; }
   // (a record slot holds the raw record: a tracked view written in is the same record)
   if (spec?.record === true) v = unwrapValue(v);
@@ -510,13 +626,15 @@ export function landedBeforeShown(h: Handle, name: string): void {
 // eslint-disable-next-line no-var
 var PUTTING = 0;
 
+/** Is `landed` making its puts: what a put hears of was computed by a rule, not assigned? */
+export const LANDING = { depth: 0 };
 /** The kernel landed rule values in these cells (its push hook, after a settle): each changed
  *  attribute's host write. */
 export function landed(cells: Uint32Array): void {
-  // (a formula's read can bring this on: a first read of `pressed` makes a rule, whose run hands over
+  // (a formula's read can bring this on: the first `pressed` read makes a rule, whose run hands over
   // what landed before it. What a put writes then is the runtime's, not that formula's)
   const f = FORMULA.depth, pd = PULL.depth;
-  FORMULA.depth = 0; PULL.depth = 0;
+  FORMULA.depth = 0; PULL.depth = 0; LANDING.depth++;
   try {
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i], h = ownerOfCell(c);
@@ -527,7 +645,7 @@ export function landed(cells: Uint32Array): void {
       if (name === undefined) continue;
       t.cls.attrs[name]?.put?.(h);
     }
-  } finally { FORMULA.depth = f; PULL.depth = pd; }
+  } finally { FORMULA.depth = f; PULL.depth = pd; LANDING.depth--; }
 }
 
 /** Forget `h`'s side cells (its discard). */

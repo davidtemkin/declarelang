@@ -75,9 +75,14 @@ const buildAllWaiting = async () => {
 // could press: a control on a page not shown yet is not one, built or waiting — settling after each;
 // a digest of the state after each press goes out with the final dump
 const steps = [];
+// A Menu in a theme whose menus do not grow (`_grows` false) has a spring that carries nothing in: built
+// late it stands at its end, built at the start, before the theme came to it, at its beginning. Nothing
+// reads its `openT` there, and neither listing says it.
+const idle = (h, a) => a === "openT" && tmplOf[h].cls.name === "Menu" && value(h, "_grows") === false;
 // (what is shown, and what it holds: a view that waits until shown is not built yet while the shortcuts
-// are on, and built at once while they are off — what neither run shows is no difference)
-const snapshot = () => { const lines = []; const seen = new Set(); const v = (h, member = false) => { if (!alive(h) || seen.has(h)) return; if (!member && tmplOf[h].cls.family === "view" && !shown(h)) return; seen.add(h); for (const a of Object.keys(tmplOf[h].cls.attrs)) { if (a.startsWith("$")) continue; let x; try { x = value(h, a); } catch { x = "T"; } lines.push((process.env.SNAPLINES === "1" ? tmplOf[h].cls.name + "#" + (tmplOf[h].name ?? "") + " " : "") + a + "=" + (typeof x === "number" ? Math.round(x * 1000) / 1000 : typeof x === "object" && x !== null ? (handleOf(x) >= 0 ? "view" : (() => { try { return JSON.stringify(x, (k, y) => k.startsWith("$") ? undefined : (y && typeof y === "object" && handleOf(y) >= 0) ? "view" : y)?.slice(0, 200); } catch { return "o"; } })()) : String(x))); } for (const k of kids[h] ?? []) if (k >= 0) v(k); for (const m of membersOf(h)) v(m, true); }; v(root); const kept = lines.filter((l) => !/^(now|second|minute|hour|millis)=/.test(l)).map((l) => l.replace(/declare-font-\d+-\d+/g, "declare-font")); globalThis.__snapN = (globalThis.__snapN ?? -1) + 1; if (process.env.SNAPLINES === "1" && globalThis.__snapN === Number(process.env.SNAPSTEP ?? 0) && !globalThis.__snapShown) { globalThis.__snapShown = true; process.stderr.write(kept.join("\n") + "\n"); } return createHash("sha1").update([...kept].sort().join("\n")).digest("hex").slice(0, 10); };   // (as a set: the order a view's members were made in is not a value)
+// are on, and built at once while they are off — what neither run shows is no difference. `shown`: it
+// has been; a page that fetches as it is first shown has had its loading text up, one built at once not)
+const snapshot = () => { const lines = []; const seen = new Set(); const v = (h) => { if (!alive(h) || seen.has(h)) return; if (tmplOf[h].cls.family === "view" && (!shown(h) || value(h, "visible") === false)) return; seen.add(h); for (const a of Object.keys(tmplOf[h].cls.attrs)) { if (a.startsWith("$") || idle(h, a)) continue; let x; try { x = value(h, a); } catch { x = "T"; } lines.push((process.env.SNAPLINES === "1" ? tmplOf[h].cls.name + "#" + (tmplOf[h].name ?? "") + " " : "") + a + "=" + (typeof x === "number" ? Math.round(x * 1000) / 1000 : typeof x === "object" && x !== null ? (handleOf(x) >= 0 ? "view" : (() => { try { return JSON.stringify(x, (k, y) => k.startsWith("$") ? undefined : (y && typeof y === "object" && handleOf(y) >= 0) ? "view" : y)?.slice(0, 200); } catch { return "o"; } })()) : String(x))); } for (const k of kids[h] ?? []) if (k >= 0) v(k); for (const m of membersOf(h)) v(m); }; v(root); const kept = lines.filter((l) => !/^(now|second|minute|hour|millis)=/.test(l)).map((l) => l.replace(/declare-font-\d+-\d+/g, "declare-font")); globalThis.__snapN = (globalThis.__snapN ?? -1) + 1; if (process.env.SNAPLINES === "1" && globalThis.__snapN === Number(process.env.SNAPSTEP ?? 0) && !globalThis.__snapShown) { globalThis.__snapShown = true; process.stderr.write(kept.join("\n") + "\n"); } return createHash("sha1").update([...kept].sort().join("\n")).digest("hex").slice(0, 10); };   // (as a set: the order a view's members were made in is not a value)
 if (process.env.ACT === "1") {
   const presses = [];
   const find = (h) => { if (!alive(h) || presses.length >= 30) return; const o = objectOf(h); if (o && (typeof o.press === "function" || typeof o.onClick === "function") && tmplOf[h].cls.family === "view" && shown(h)) presses.push([h, o]); for (const k of kids[h] ?? []) if (k >= 0) find(k); for (const m of membersOf(h)) find(m); };
@@ -117,7 +122,7 @@ const visit = (h, path) => {
 visit(root, "app");
 for (const [h, path] of pathOf) {
   const attrs = Object.keys(tmplOf[h].cls.attrs).sort();
-  for (const a of attrs) { let v; try { v = value(h, a); } catch { v = "THREW"; } out.push(`${path}.${a}=${norm(v)}`); }
+  for (const a of attrs) { if (idle(h, a)) continue; let v; try { v = value(h, a); } catch { v = "THREW"; } out.push(`${path}.${a}=${norm(v)}`); }
 }
 console.error = said;
 // (written whole before the process ends: a pipe takes a large write in parts, and an exit at once cut

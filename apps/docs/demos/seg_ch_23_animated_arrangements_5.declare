@@ -1,0 +1,29 @@
+App [ width = 360, height = 300, fill = #EEF1F5,
+    open: boolean = false,
+    Button [ x = 20, y = 20, label = "Open",
+        onClick() { app.open = !app.open }
+        ],
+    sheet: View [ width = 100%, height = 100%, visible = { app.open },
+        enterAnimation = arrive, exitAnimation = leave,
+        scrim: View [ width = 100%, height = 100%, fill = #000000, opacity = 0 ],
+        card: View [ x = 20, y = 300, width = 320, height = 180, cornerRadius = 16, fill = white,
+            title: Text [ x = 20, y = 20, opacity = 0, text = "One animation, three views" ]
+            ],
+
+        // showing: the dim background, then the card, then its title
+
+        arrive: AnimatorGroup [ process = sequential, duration = 300,
+            Spring [ target = { app.sheet.scrim }, attribute = opacity, to = 0.4 ],
+            Spring [ target = { app.sheet.card }, attribute = y, to = 100, bounce = 0.15 ],
+            Spring [ target = { app.sheet.card.title }, attribute = opacity, to = 1 ]
+            ],
+
+        // hiding: the same three in reverse order
+
+        leave: AnimatorGroup [ process = sequential, duration = 250,
+            Spring [ target = { app.sheet.card.title }, attribute = opacity, to = 0 ],
+            Spring [ target = { app.sheet.card }, attribute = y, to = 300 ],
+            Spring [ target = { app.sheet.scrim }, attribute = opacity, to = 0 ]
+            ]
+        ]
+    ]

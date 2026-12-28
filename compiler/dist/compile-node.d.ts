@@ -32,6 +32,12 @@ export declare function programFlags(source: string, originDir: string): Promise
  *  runtime paints the page with the App's live fill (dom-backend setFill); this only
  *  covers the moment before, so a page opens on the color its app declares. */
 export declare function programPageColor(source: string): string | null;
+/** Whether a program's App declares `edges = cover`: its page must say so in the HTML it is
+ *  served in (viewport-fit=cover and the Home Screen metas, browser/serve-core.js), not only
+ *  once the program runs. A Home Screen app reads them as it launches: added later, iOS lays
+ *  the page out below its status bar and then draws it under it, and every tap lands a status
+ *  bar's height off. */
+export declare function programCovers(source: string): boolean;
 /** The name a page shows for a program before it runs (a link preview reads it
  *  then): the App's `appName` when it is a literal string; null when it is a
  *  rule, is absent, or the source does not parse. */

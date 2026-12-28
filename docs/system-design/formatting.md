@@ -430,10 +430,10 @@ step:  number = 1,
 the meaning (calendar's focus-rectangle springs):
 
 ```Declare
-Spring [ attribute = c0, to = { app.c0To }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = r0, to = { app.r0To }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = nc, to = { app.ncTo }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
-Spring [ attribute = nr, to = { app.nrTo }, stiffness = 150, damping = 24, mass = 0.9, epsilon = 0.002 ],
+Spring [ attribute = c0, to = { app.c0To }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = r0, to = { app.r0To }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = nc, to = { app.ncTo }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
+Spring [ attribute = nr, to = { app.nrTo }, duration = 487, bounce = -0.03, epsilon = 0.002 ],
 ```
 
 **Geometry pairs** — coordinates that belong together share a line
@@ -510,10 +510,10 @@ run itself. slider.declare's declaration block (§2.8) and focusring.declare's
 Spring travel block are the exemplars:
 
 ```Declare
-Spring [ attribute = x,      to = { tx }, stiffness = 220, damping = 16 ],
-Spring [ attribute = y,      to = { ty }, stiffness = 220, damping = 16 ],
-Spring [ attribute = width,  to = { tw }, stiffness = 220, damping = 18 ],
-Spring [ attribute = height, to = { th }, stiffness = 220, damping = 18 ],
+Spring [ attribute = x,      to = { tx }, duration = 424, bounce = 0.46 ],
+Spring [ attribute = y,      to = { ty }, duration = 424, bounce = 0.46 ],
+Spring [ attribute = width,  to = { tw }, duration = 424, bounce = 0.39 ],
+Spring [ attribute = height, to = { th }, duration = 424, bounce = 0.39 ],
 ```
 
 The machine default stays single-space and the formatter never *builds* a

@@ -52,7 +52,7 @@ function walk(owner: number): Walked {
         const px = (Number(value(h, "naturalWidth")) || 0) * (Number(value(h, "naturalHeight")) || 0);
         if (px > 0) { w.images.count++; w.images.bytes += px * 4; }
       } else if (k === "video") w.videos++;
-      else if (k === "overlay" && value(h, "shown") === true) w.overlays++;
+      else if (k === "overlay" && value(h, "visible") === true) w.overlays++;
       // (a view holding a windowed list: the list, and the rows it holds now)
       const rows = windowRows(h);
       if (rows >= 0) { w.virtualLists++; w.virtualRows += rows; }

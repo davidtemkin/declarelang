@@ -45,7 +45,12 @@ The last day that can be picked; days after it are disabled. `""` for no limit.
 The day a week starts on: `0` Sunday (the default), `1` Monday, and so on.
 
 ## daySize
-The width and height of a day, 32 by default.
+The width and height of a day: the theme's `monthCalendarDaySize`, by default its `sizeControlHeight`
+and 2, so 32 with a pointer and larger on touch.
+
+## _weekdays
+**Internal.** The row of weekday initials, on the theme's `monthCalendarWeekdayFill` where it has one,
+in its `monthCalendarWeekdayTextColor`.
 
 ## today
 Today, `"YYYY-MM-DD"`, from the calendar's own clock, so it turns over at midnight.
@@ -133,7 +138,8 @@ Picks the day.
 The calendar's keys first; then Enter and Space pick.
 
 ## ink
-The day's number colour: on the accent when chosen, muted outside the shown month.
+The day's number color: the theme's `monthCalendarSelectedTextColor` when chosen (the text on its
+accent unless it says otherwise), muted outside the shown month.
 
 ## accessibilityRole
 `cell`, one of the grid's.
@@ -154,19 +160,36 @@ Outside `min` and `max`: not focusable, not pickable, dimmed.
 As wide as it is tall.
 
 ## cornerRadius
-Round.
+Round, unless the theme gives `monthCalendarDayCornerRadius`.
 
 ## fill
-The accent when chosen; the theme's hover and pressed fills otherwise; nothing at rest.
+The accent when chosen; the theme's hover and pressed fills otherwise; nothing at rest. Where the
+theme rings the chosen day (`monthCalendarSelectedStyle = "ring"`), it takes no fill; where it fills
+today (`monthCalendarTodayFill`), today takes that fill.
+
+## _ring
+**Internal.** Whether the theme rings the chosen day rather than filling it.
+
+## _dayInk
+**Internal.** A day's number color when neither chosen nor today: the text color in the shown month,
+muted outside it.
+
+## _chosenInk()
+**Internal.** The chosen day's number color: the link color where the theme rings it, else its
+`monthCalendarSelectedTextColor`.
+
+## _todayFilled
+**Internal.** Whether this is today and the theme fills today.
 
 ## stroke
 A ring in the accent on today.
 
 ## opacity
-Dimmed to the theme's `disabledOpacity` when disabled.
+Dimmed to the theme's `opacityDisabled` when disabled.
 
 ## accentFill
-The chosen day's ground: the theme's accent, or its hovered or pressed shade.
+The chosen day's ground: the theme's `monthCalendarSelectedFill` (its accent unless it says otherwise),
+or the accent's hovered or pressed shade.
 
 ## plainFill
 Any other day's ground: the control's hovered or pressed shade, or none at rest.
@@ -188,19 +211,19 @@ A button.
 "Previous month" or "Next month".
 
 ## width
-28.
+The theme's `sizeControlHeight` less 2.
 
 ## height
-28.
+As wide.
 
 ## cornerRadius
-The theme's `controlCornerRadius`.
+The theme's `buttonCornerRadius`.
 
 ## fill
 The theme's hover and pressed fills; nothing at rest.
 
 ## opacity
-Dimmed to the theme's `disabledOpacity` when disabled.
+Dimmed to the theme's `opacityDisabled` when disabled.
 */
 
 /*
@@ -274,25 +297,37 @@ own text names it.
 180.
 
 ## height
-The theme's `comboboxHeight`.
+The theme's `comboboxHeight`; a button's height where the theme draws it as a pop-up.
 
 ## fill
-The theme's `surface`, as a field.
+The theme's `surface`, as a field. None where the theme draws it as a pop-up: where its buttons
+with a menu are pop-ups (`buttonMenuStyle = "popUp"`), the field is the theme's pop-up face.
 
 ## stroke
-The theme's `line`, and the `accent` while the calendar is open.
+The theme's `line`, and the `accent` while the calendar is open; as a pop-up, none but an error's.
+
+## _asPopUp
+**Internal.** Whether the field draws as the theme's pop-up button.
 
 ## cornerRadius
-The theme's `fieldCornerRadius`, else `controlCornerRadius`.
+The theme's `textInputCornerRadius`, else `buttonCornerRadius`.
 
 ## opacity
-Dimmed to the theme's `disabledOpacity` when disabled.
+Dimmed to the theme's `opacityDisabled` when disabled.
 
 ## fieldValue
 Follows `value`: what `required` and `validate` judge (see `ValueControl`).
 
-## _edge
-**Internal.** The picker's edge colour: `error` while it says what is wrong, the accent while open, else the line.
+## _edge()
+**Internal.** The picker's edge color: `error` while it says what is wrong, the accent while open, else the line.
+
+
+## _calBuilt
+**Internal.** The popover has opened once: the calendar is built then, and kept.
+
+## _textX
+**Internal.** Where the date starts: the field's padding, and past the `iconLeft` icon when
+there is one.
 */
 
 include [ "valuecontrol.declare", "popover.declare", "spacer.declare", "textlabel.declare", "icons/core.declare" ]
@@ -302,7 +337,7 @@ class MonthCalendar [
     min: string = "",
     max: string = "",
     weekStart: number = 0,
-    daySize: number = 32,
+    daySize: number = { @theme.monthCalendarDaySize },
 
     commit(v: string) { value = v },
 
@@ -417,17 +452,17 @@ class MonthCalendar [
 
     // the month and year, and the buttons to the months either side
 
-    _header: View [ width = { classroot._gridW }, height = 30,
+    _header: View [ width = { classroot._gridW }, height = @theme.sizeControlHeight,
         layout: SimpleLayout [ axis = x, spacing = 2 ],
-        heading: View [ y = center, padding = [0, 0, 0, 6], accessibilityRole = heading, accessibilityLive = polite,
-            Text [ fontSize = 14, fontWeight = semibold, wrap = false, textColor = { provided("theme").text }, text = { classroot.title } ]
+        _heading: View [ y = center, padding = [0, 0, 0, 6], accessibilityRole = heading, accessibilityLive = polite,
+            Text [ textRole = heading, wrap = false, textColor = { @theme.colorText }, text = { classroot.title } ]
             ],
         Spacer [ ],
-        prev: MonthCalendarArrow [ dir = -1, y = center,
+        _prev: MonthCalendarArrow [ dir = -1, y = center,
             disabled = { classroot.min != "" && classroot.shownMonth <= classroot.min.slice(0, 7) },
             press() { if (!disabled) classroot._step(-1) }
             ],
-        next: MonthCalendarArrow [ dir = 1, y = center,
+        _next: MonthCalendarArrow [ dir = 1, y = center,
             disabled = { classroot.max != "" && classroot.shownMonth >= classroot.max.slice(0, 7) },
             press() { if (!disabled) classroot._step(1) }
             ]
@@ -436,11 +471,11 @@ class MonthCalendar [
     // the weekday initials are read in each day's name, so to a screen reader
     // the row is decoration: a picture with no name
 
-    _weekdays: View [ height = 20, accessibilityRole = image, datapath = { classroot._initials.value },
+    _weekdays: View [ height = 20, accessibilityRole = image, datapath = { classroot._initials.value }, fill = { @theme.monthCalendarWeekdayFill },
         layout: SimpleLayout [ axis = x, spacing = 2 ],
         View [ datapath = :days[], width = { classroot.daySize }, height = 20,
-            TextLabel [ x = center, fontSize = 11, fontWeight = medium, wrap = false,
-                textColor = { provided("theme").textMuted }, text = { "" + :label } ]
+            TextLabel [ x = center, fontSize = @theme.typeCaptionSize, fontWeight = @theme.typeLabelWeight, wrap = false,
+                textColor = { @theme.monthCalendarWeekdayTextColor }, text = { "" + :label } ]
             ]
         ],
 
@@ -471,21 +506,29 @@ class MonthCalendarDay extends Control [
 
     width = 32,
     height = { this.width },
-    cornerRadius = { this.width / 2 },
-    accentFill: Color = { pressed ? provided("theme").accentPressed : hovered ? provided("theme").accentHovered : provided("theme").accent },
-    plainFill: Color? = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-    fill = { :selected == true ? this.accentFill : this.plainFill },
-    stroke = { :today == true && :selected != true ? Stroke(1.5, provided("theme").accent) : null },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    cornerRadius = { @theme.monthCalendarDayCornerRadius ?? this.width / 2 },
+    accentFill: Color = { pressed ? @theme.colorAccentPressed : hovered ? @theme.colorAccentHovered : @theme.monthCalendarSelectedFill },
+    plainFill: Color? = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
 
-    ink: Color = { :selected == true ? provided("theme").accentTextColor
-        : :inMonth == true ? provided("theme").text : provided("theme").textMuted },
+    // the chosen day filled, or ringed (`monthCalendarSelectedStyle`); today ringed, or filled where the
+    // theme gives it a fill (`monthCalendarTodayFill`), as Windows marks it
+
+    _ring: boolean = { @theme.monthCalendarSelectedStyle == "ring" },
+    _todayFilled: boolean = { :today == true && @theme.monthCalendarTodayFill != null },
+    fill = { this._todayFilled ? @theme.monthCalendarTodayFill : :selected == true && !this._ring ? this.accentFill : this.plainFill },
+    stroke = { :selected == true && this._ring ? Stroke(1, @theme.colorAccent)
+        : :today == true && :selected != true && !this._todayFilled ? Stroke(1.5, @theme.colorAccent) : null },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
+
+    _chosenInk() -> Color { return this._ring ? @theme.colorLink : @theme.monthCalendarSelectedTextColor },
+    _dayInk: Color = { :inMonth == true ? @theme.colorText : @theme.colorTextMuted },
+    ink: Color = { this._todayFilled ? @theme.colorAccentText : :selected == true ? this._chosenInk() : this._dayInk },
 
     // the number is what the eye reads; a screen reader hears the full date,
     // so to it the number is decoration — a picture with no name
 
     _num: View [ width = 100%, height = 100%, accessibilityRole = image,
-        t: TextLabel [ x = center, fontSize = 13, wrap = false,
+        _t: TextLabel [ x = center, wrap = false,
             fontWeight = { :selected == true || :today == true ? "semibold" : "regular" },
             textColor = { classroot.ink }, text = { "" + (:day ?? "") } ]
         ],
@@ -504,21 +547,21 @@ class MonthCalendarArrow extends Control [
     dir: number = 1,
     accessibilityRole = button,
     accessibilityLabel = { dir < 0 ? "Previous month" : "Next month" },
-    width = 28,
-    height = 28,
-    cornerRadius = { provided("theme").controlCornerRadius },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    width = { @theme.sizeControlHeight - 2 },
+    height = { this.width },
+    cornerRadius = { @theme.radiusM },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
     _g: ChevronIcon [ iconSize = 14, x = center, y = center,
         dir = { classroot.dir < 0 ? "left" : "right" },
-        ink = { classroot.hovered || classroot.pressed ? provided("theme").text : provided("theme").textMuted } ]
+        ink = { classroot.hovered || classroot.pressed ? @theme.colorText : @theme.colorTextMuted } ]
     ]
 
 
 class DatePicker extends ValueControl [
     accessibilityRole = button,
-    accessibilityExpanded = { this._pop.shown },
-    accessibilityLabel = { provided("fieldLabel", "") != "" ? provided("fieldLabel", "") + (display != "" ? ", " + display : "") : "" },
+    accessibilityExpanded = { this._pop.visible },
+    accessibilityLabel = { (@fieldLabel ?? "") != "" ? (@fieldLabel ?? "") + (display != "" ? ", " + display : "") : "" },
 
     value: string = "",
     min: string = "",
@@ -532,12 +575,23 @@ class DatePicker extends ValueControl [
     display: string = { this._formatted(value, app.language) },
 
     width = 180,
-    height = { provided("theme").comboboxHeight },
-    fill = { provided("theme").surface },
-    _edge: Color = { this.error != "" ? provided("theme").error : this._pop.shown ? provided("theme").accent : provided("theme").line },
-    stroke = { Stroke(1, this._edge) },
-    cornerRadius = { provided("theme").fieldCornerRadius ?? provided("theme").controlCornerRadius },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+
+    // a field with a chevron; or, where the theme's buttons with a menu are pop-ups
+    // (`buttonMenuStyle = "popUp"`), the theme's pop-up face, as a button with a menu draws it
+
+    _asPopUp: boolean = { @theme.buttonMenuStyle == "popUp" && @theme.buttonFacePiece != null },
+    height = { this._asPopUp ? @theme.buttonHeight : @theme.comboboxHeight },
+    fill = { this._asPopUp ? null : @theme.colorSurface },
+    _edge() -> Color { return this.error != "" ? @theme.colorError : this._pop.visible ? @theme.colorAccent : @theme.textInputStrokeColor },
+
+    stroke = { this._asPopUp && this.error == "" ? null : Stroke(1, this._edge()) },
+    cornerRadius = { @theme.textInputCornerRadius },
+
+    // The theme's button face, drawn as a pop-up, where `_asPopUp`.
+
+    _face: ButtonFaceHost [ exists = { classroot._asPopUp && @theme.buttonFacePiece != null }, kind = { @theme.buttonFacePiece ?? "" }, popUp = true,
+        down = { classroot.pressed || classroot._pop.visible }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ],
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     _formatted(iso: string, lang: string) -> string {
         if (iso == "") return ""
@@ -547,9 +601,10 @@ class DatePicker extends ValueControl [
         },
 
     open() {
-        if (this._pop.shown || disabled) return
-        this._pop.showMonthOf(value)
-        this._pop.showFor(this)
+        if (this._pop.visible || disabled) return
+        if (this._calBuilt) this._pop.showMonthOf(value)
+        this._calBuilt = true
+        this._pop.openFor(this)
         },
 
     _choose(v: string) {
@@ -561,8 +616,8 @@ class DatePicker extends ValueControl [
     // past it; the click that follows must not open it again
 
     press() {
-        if (this._pop.shown) this._pop.close()
-        else if (!this._pop.present) this.open()
+        if (this._pop.visible) this._pop.close()
+        else if (!this._pop.exiting) this.open()
         },
 
     onKeyDown(e: KeyEvent) {
@@ -570,26 +625,48 @@ class DatePicker extends ValueControl [
         super.onKeyDown(e)
         },
 
-    _label: TextLabel [ x = { provided("theme").fieldPadding ?? 10 }, wrap = false,
+    // a leading icon (Control's `iconLeft`), at the field's start; the date clears it
+
+    _lead: IconHost [ exists = { classroot.iconLeft != "" }, kind = { classroot.iconLeft }, x = { @theme.textInputPadding }, y = center,
+        ink = { @theme.colorTextMuted } ],
+    _textX: number = { @theme.textInputPadding + (this.iconLeft != "" ? 16 + 6 : 0) },
+
+    _label: TextLabel [ x = { classroot._textX }, wrap = false,
         width = { classroot.width - this.x - 26 }, clip = true,
-        textColor = { classroot.display == "" ? provided("theme").textMuted : provided("theme").text },
+
+        // (on the theme's pop-up face, the face's own ink: open, it may be dark)
+
+        textColor = { classroot._asPopUp && (classroot.pressed || classroot._pop.visible) ? @theme.buttonFacePressedTextColor : classroot.display == "" ? @theme.colorTextMuted : @theme.colorText },
         text = { classroot.display == "" ? classroot.placeholder : classroot.display } ],
 
-    _mark: ChevronIcon [ iconSize = 13, ink = { provided("theme").textMuted }, y = center,
+    // the theme's own button that opens the calendar (`comboboxDropButtonPiece`), inside the field's right end
+
+    _drop: ComboboxDropButtonHost [ exists = { !classroot._asPopUp && @theme.comboboxDropButtonPiece != null }, kind = { @theme.comboboxDropButtonPiece ?? "" },
+        width = { @theme.comboboxDropButtonWidth }, height = { classroot.height - 4 }, x = { classroot.width - this.width - 2 }, y = 2,
+        down = { classroot.pressed || classroot._pop.visible }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ],
+
+    _mark: ChevronIcon [ iconSize = 13, ink = { @theme.colorTextMuted }, y = center, visible = { !classroot._asPopUp && @theme.comboboxDropButtonPiece == null },
         x = { classroot.width - 13 - 6 - 4 } ],
 
-    _pop: Popover [ accessibilityLabel = { provided("fieldLabel", "") || classroot.placeholder },
-        // (the month the calendar opens on: the value's, or today's; its own method, so the calendar
-        // is built when the popover first opens — buildWhenShown — and is there to set)
+    // the calendar: below the field with a pointer; on a phone the popover rises from the bottom as
+    // a sheet, as a phone's own date choosers do. It is built the first time the popover opens, on
+    // the value's month, and kept.
 
-        showMonthOf(v: string) { cal.shownMonth = (v != "" ? v : cal.today).slice(0, 7) },
+    _calBuilt: boolean = false,
+
+    _pop: Popover [ accessibilityLabel = { (@fieldLabel ?? "") || classroot.placeholder },
+
+        // (the month the calendar opens on, when it opens again: the value's, or today's)
+
+        showMonthOf(v: string) { if (_cal != null) _cal.shownMonth = (v != "" ? v : _cal.today).slice(0, 7) },
         focusFirst() {
-            const c = this.cal
+            const c = this._cal
+            if (c == null) { afterSettle(() => { if (this._cal != null) this.focusFirst(); else Focus.focusIn(this) }); return }   // built as it opens
             const v = c._cellFor(c._entryDay())
             if (v != null) Focus.focus(v)
             else Focus.focusIn(this)
             },
-        cal: MonthCalendar [ value = { classroot.value }, min = { classroot.min }, max = { classroot.max },
+        _cal: MonthCalendar [ exists = { classroot._calBuilt }, x = center, value = { classroot.value }, min = { classroot.min }, max = { classroot.max },
             weekStart = { classroot.weekStart },
             commit(v: string) { classroot._choose(v) }
             ]

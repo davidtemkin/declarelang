@@ -31,7 +31,6 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CSS_ATTRIBUTE_HINTS, cssAttributeHint, hintedForeignName, hostGlobalHint, memberHint, nearestName, renamedClassMember } from "../runtime/dist/teach.js";
 import { BUILTIN_PROVIDED } from "../runtime/dist/schema.js";
-import { readBriefs, findBrief, briefIndex } from "./internal/doc/briefs.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,7 +39,7 @@ const BUDGET_LINES = 40;
 /** Shared functions a { } VALUE may not call — they act later, and a value computes. */
 const HANDLER_ONLY = new Set(["afterDelay"]);
 // …and those that answer for the view whose body calls them: no script block has one
-const VIEW_BOUND = new Set(["provided", "hostProvided", "providedTextStyle"]);
+const VIEW_BOUND = new Set(["hostProvided", "providedTextStyle"]);
 
 // ── arguments ────────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -49,10 +48,22 @@ const ALL = args.includes("--all");
 const EXAMPLE = args.includes("--example");
 let query = args.filter((a) => !a.startsWith("--")).join(" ").trim();
 
-// several names in one call (`PinchEvent WheelEvent`, `Sheet Popover`): each is answered
-// in turn, as if asked alone — a question in words is still one query
+// several names in one call (`PinchEvent WheelEvent`, `Dialog afterDelay View.scale`): each is
+// answered in turn, as if asked alone — a question in words is still one query. A name shows by its
+// shape: a capital in it, a dot, a diagnostic's code. A plain word (`clip`) counts as one only in a
+// list of three or more, and only when something in the reference has that name: `Dialog buttons`
+// and `fontWeight tokens` stay questions.
 const names = args.filter((a) => !a.startsWith("--"));
-if (names.length > 1 && names.every((n) => /^([A-Z]\w*(\.\w+)*|\w+\.\w+(\.\w+)*|DECLARE\d{4})$/.test(n))) {
+const shaped = (n) => /^(\w*[A-Z]\w*(\.\w+)*|\w+(\.\w+)+)$/.test(n);
+const isList = () => {
+  if (names.length < 2 || !names.every((n) => /^[\w.]+$/.test(n))) return false;
+  const plain = names.filter((n) => !shaped(n));
+  if (plain.length === 0) return true;
+  if (names.length < 3 || plain.length === names.length) return false;
+  const known = new Set(Object.keys(JSON.parse(readFileSync(join(ROOT, "docs/declare-model.json"), "utf8")).reference).flatMap((id) => id.split(".").slice(-1)));
+  return plain.every((n) => known.has(n));
+};
+if (isList()) {
   const { spawnSync } = await import("node:child_process");
   const flags = args.filter((a) => a.startsWith("--"));
   let missed = false;
@@ -92,29 +103,6 @@ if (query === "" || args.includes("--help")) {
     1  a true miss: nothing anywhere answers; the output names what was searched
 
   More: docs/operational/help.md. The store is docs/declare-model.json.`);
-  process.exit(0);
-}
-
-// ── briefs: the task-shaped entry points (docs/briefs) ───────────────────────
-// `briefs` lists them, one line each; `brief <name>` prints one whole. A name
-// may be abbreviated (`brief lists`), as long as it picks out one brief.
-if (query === "briefs" || query.startsWith("brief ") || query === "brief") {
-  const briefs = readBriefs(ROOT);
-  if (query === "briefs" || query === "brief") {
-    if (JSON_OUT) console.log(JSON.stringify({ kind: "briefs", briefs: briefs.map((b) => ({ name: b.name, title: b.title, index: b.index })) }));
-    else console.log(`Take the brief for your task — declare-help brief <name>:\n${briefIndex(briefs)}`);
-    process.exit(0);
-  }
-  const asked = query.slice("brief ".length);
-  const b = findBrief(briefs, asked);
-  if (b === null) {
-    if (JSON_OUT) console.log(JSON.stringify({ kind: "miss", query, searched: "docs/briefs" }));
-    else console.log(`no brief matches '${asked}' — the briefs are:\n${briefIndex(briefs)}`);
-    process.exit(1);
-  }
-  const text = b.text.replace(/^<!-- index: .+ -->\n/m, "");
-  if (JSON_OUT) console.log(JSON.stringify({ kind: "brief", name: b.name, file: b.file, text }));
-  else console.log(text.trimEnd());
   process.exit(0);
 }
 
@@ -214,11 +202,11 @@ const classOf = (id) => {
 };
 const CONCEPTS = SPINE.concepts ?? { synonyms: {}, forms: [], negative: [] };
 /** The theme's vocabulary as the library reads it (the *Theme tokens* page). */
-const TOKENS = SPINE.themeTokens ?? { required: [], optional: [], presets: [] };
+const TOKENS = SPINE.themeTokens ?? { tokens: [], families: [], presets: [] };
 
 /** Is this word a name the language actually has — a class, any class's member,
  *  or one of the shared types and functions every `{ }` body may name? What the
- *  CSS-instinct table must never contradict: a hint that says "X is not a
+ *  hint table must never contradict: a hint that says "X is not a
  *  Declare name" while X is declared is the worst answer the tool can give,
  *  because it is confident and wrong. */
 const REAL_NAMES = new Set([
@@ -412,7 +400,7 @@ function sayClass(cls) {
   if (inherited.length > 0) say(`  inherits the rest from ${inherited.join(" → ")} — ask for any member: declare-help ${cls}.<name>`);
   // the theme tokens this class's file reads, from the library's own sources
   const stem = typeof lib === "string" ? lib.replace(/^.*\//, "").replace(/\.declare$/, "") : null;
-  const reads = stem === null ? [] : [...TOKENS.required, ...TOKENS.optional].filter((tk) => tk.read.includes(stem)).map((tk) => tk.name);
+  const reads = stem === null ? [] : TOKENS.tokens.filter((tk) => tk.read.includes(stem)).map((tk) => tk.name);
   if (reads.length > 0) say(`  theme tokens it reads: ${reads.slice(0, ALL ? Infinity : 16).join(", ")}${reads.length > 16 && !ALL ? `, …and ${reads.length - 16} more (--all)` : ""} — every token: declare-help "theme tokens"`);
   const subs = t?.subclasses ?? [];
   if (subs.length > 0) say(`  extended by: ${subs.join(", ")}`);
@@ -454,6 +442,10 @@ function answerDotted(cls, member) {
   if (schema === null && classOf(cls)?.service !== true) return false;
   const hit = findMember(cls, member);
   if (hit) { sayEntry(hit); json = { kind: "entry", entry: hit }; return true; }
+  // a member the concept table answers for this class by name (`Text.fit`), where the bare name is
+  // another class's (`Image.fit`)
+  const told = CONCEPTS.negative.find((n) => n.terms.includes(`${cls}.${member}`));
+  if (told) { say(told.answer); json = { kind: "negative", terms: told.terms, answer: told.answer }; return true; }
   // a BUILT-IN provided value (schema.ts BUILTIN_PROVIDED): any container sets it
   // bare, and what inside reads it takes it — `Button [ fontSize = 13 ]` sizes
   // the label. Not the class's member, and not a miss either.
@@ -511,17 +503,18 @@ function sayIcons() {
   for (const n of icons) say(`    ${n} — ${firstSentence(REF[n]?.doc ?? classOf(n)?.doc ?? "")}`);
 }
 
-/** The theme's vocabulary — the reference page *Theme tokens*, from the same
- *  measurement: every token the library reads, required or with a default. */
+/** The theme's vocabulary — the reference page *Theme tokens*: every token of the base Theme
+ *  class, by family, with its type, default and what it is for. */
 function sayTokens() {
-  const row = (tk) => `  ${tk.name}${tk.default !== undefined ? ` = ${tk.default}` : ""} — read by ${tk.read.slice(0, 5).join(", ")}${tk.read.length > 5 ? ", …" : ""}`;
-  say(`Theme tokens — the names the library reads from provided("theme"). Start from a preset (${TOKENS.presets.join(", ")}, each with a …Dark companion) and spread to change one: theme = { { ...SanFrancisco, accent: #CC3333 } }`);
-  say(`  required (${TOKENS.required.length}, no default — every theme states them; a preset's values: declare-help SanFrancisco):`);
-  for (const tk of TOKENS.required) say(row(tk));
-  const cap = ALL ? Infinity : Math.max(8, BUDGET_LINES - out.length - 3);
-  say(`  optional (${TOKENS.optional.length}, each with a default a theme may change):`);
-  for (const tk of TOKENS.optional.slice(0, cap)) say(row(tk));
-  if (TOKENS.optional.length > cap) say(`    …and ${TOKENS.optional.length - cap} more — declare-help "theme tokens" --all`);
+  const row = (tk) => `    ${tk.name}: ${tk.type} = ${tk.default}${tk.note !== "" ? ` — ${tk.note}` : ""}`;
+  say(`Theme tokens — the attributes of Theme, read anywhere with @theme (fill = @theme.colorSurface). A theme is a class extending a preset (${TOKENS.presets.join(", ")}); set what differs: class Acme extends SanFrancisco [ colorAccent = #C2410C ]. Part of the app: theme = { @theme.adjusted({ controlSize: "small" }) }.`);
+  let budget = ALL ? Infinity : Math.max(12, BUDGET_LINES - out.length - 3);
+  for (const fam of TOKENS.families) {
+    if (budget <= 0) break;
+    say(`  ${fam}:`); budget--;
+    for (const tk of TOKENS.tokens.filter((x) => x.family === fam)) { if (budget-- <= 0) break; say(row(tk)); }
+  }
+  if (budget <= 0) say(`    … — declare-help "theme tokens" --all`);
   say(`  which tokens one class reads: declare-help <Class> · guide: docs/guide/11-paint-and-themes.md (Themes)`);
 }
 
@@ -687,7 +680,7 @@ function answer() {
   // `padding`, `position` are attributes on particular classes), and because
   // this table was consulted first and returned, the tool answered "'scaleX' is
   // not a Declare name — per-axis scale is 'scaleX'": a denial and the answer in
-  // one sentence. A real name now answers as itself, and the instinct rides
+  // one sentence. A real name now answers as itself, and the hint rides
   // ALONG as orientation rather than replacing it — the CSS reader still learns
   // that there is no general padding, and the Declare reader still gets
   // `TextInput.padding`. The gate in surfaces.mjs keeps the two halves honest.
@@ -1056,7 +1049,7 @@ function answerSchema() {
 
 const answered = answer() || answerSchema();
 
-// A word that is BOTH a real name and a CSS instinct gets the real answer above
+// A word that is BOTH a real name and in the hint table gets the real answer above
 // and the orientation here — the reader arriving from CSS still learns that there
 // is no general padding, and is not told the name does not exist.
 // It sits outside the answer's line budget: a long entry must not elide it.

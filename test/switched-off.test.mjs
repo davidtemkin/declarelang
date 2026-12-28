@@ -1,6 +1,6 @@
 // Switching a part of the interface off reaches everything inside it.
 //
-// `pointerEvents = "none"` switches a view and its whole subtree off for the
+// `pointerEvents = none` switches a view and its whole subtree off for the
 // pointer, a control's insides included, and a view below it that says "auto"
 // switches its own part back on. `disabled` on a container (or on a control)
 // disables every control inside it, unless one says otherwise itself.
@@ -29,9 +29,9 @@ async function boot(src) {
 }
 
 const SRC = `App [ width = 500, height = 300, busy: boolean = true,
-    glass: View [ x = 0, y = 0, width = 400, height = 200, pointerEvents = "none",
+    glass: View [ x = 0, y = 0, width = 400, height = 200, pointerEvents = none,
         d: View [ x = 0, y = 0, width = 100, height = 40, onClick() { } ],
-        e: View [ x = 0, y = 50, width = 100, height = 40, pointerEvents = "auto",
+        e: View [ x = 0, y = 50, width = 100, height = 40, pointerEvents = auto,
             inner: View [ x = 10, y = 10, width = 20, height = 20, onClick() { } ] ],
         f: TextInput [ x = 0, y = 100, width = 160, accessibilityLabel = "Field" ] ],
     off: View [ x = 0, y = 210, width = 400, height = 80, disabled = { app.busy },

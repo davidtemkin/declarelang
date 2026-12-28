@@ -22,9 +22,9 @@ class Lit [
     traced: Trace[] = { [] },
 
     draw(d: DrawContext) {
-        const palette = provided("palette") as Record<string, number>
-        const px = provided("px") as number
-        const beam = provided("beam") as BeamLook
+        const palette = @palette as Record<string, number>
+        const px = @px as number
+        const beam = @beam as BeamLook
         const groups = new Map<string, Trace[]>()
         for (const t of traced) {
             const key = `${t.ink}:${t.i}:${t.p.length == 2 ? 1 : 0}`
@@ -91,7 +91,7 @@ class Lit [
     // the picture against the arcade's
 
     lines() -> object[] {
-        const palette = provided("palette") as Record<string, number>
+        const palette = @palette as Record<string, number>
         const out: object[] = []
         for (const t of traced) {
             const rgb = palette[t.ink] ?? 0xffffff
@@ -178,7 +178,7 @@ schema MessageText [ text: string, x: number, y: number, color: string, large?: 
 class Message extends ArcadeText [
     says: string = "",
     then: string = "",
-    m: MessageText = { (provided("messages") as Record<string, MessageText>)[says] ?? { text: "", x: 0, y: 0, color: "text" } },
+    m: MessageText = { (@messages as Record<string, MessageText>)[says] ?? { text: "", x: 0, y: 0, color: "text" } },
     row: number = { m.y },
     text = { m.text + then },
     cx = { 290 + m.x * 4 * SMALL },

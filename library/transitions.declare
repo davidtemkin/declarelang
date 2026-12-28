@@ -1,0 +1,294 @@
+// Transitions: animations for showing and hiding views, written as AnimatorGroups that a view
+// uses as its enterAnimation and exitAnimation. Members can move other views (`target`), springs
+// run in turn, and the attributes they animate are held until the run ends (animator-group.ts).
+// Everything here is ordinary Declare; a program can write its own the same way.
+
+/*
+# MatchedFlight
+
+When its view is shown, a view flies from its counterpart (the other visible view with the
+same `matchKey`, from `counterpart()`) to its own position. When its view is hidden, it flies
+back. For example, a photo flies from its tile to its page and back. `MatchedFlight` is an
+`AnimatorGroup` written in Declare: two `Keep`s draw the flying view above every clip and hide
+its counterpart, and four springs animate its frame. Set `fit = cover` on both images so the
+crop changes smoothly. Use it as the `enterAnimation` and `exitAnimation` of the view being
+shown. Set `target` when the view that flies is not that view (for example, a page whose photo
+flies).
+
+```declare
+App [ width = 360, height = 260, fill = white,
+    open: boolean = false,
+    tile: View [ x = 20, y = 180, width = 60, height = 60, cornerRadius = 8, fill = #2E6FE0, matchKey = "blue",
+        onClick() { app.open = true } ],
+    big: View [ x = 80, y = 20, width = 200, height = 140, cornerRadius = 8, fill = #2E6FE0, matchKey = "blue",
+        visible = { app.open }, onClick() { app.open = false },
+        fly: MatchedFlight [ ], enterAnimation = fly, exitAnimation = fly ]
+    ]
+```
+
+## duration
+The duration of the flight, in ms (400 by default). It can differ by direction using
+`leaving`: Photos opens in 243 ms and closes in 196 ms, `duration = { leaving ? 196 : 243 }`.
+
+## bounce
+The spring's bounce: 0 (the default) for no overshoot, up to 1 for more. It can differ by
+direction using `leaving`: `bounce = { leaving ? 0 : 0.12 }`.
+
+## leaving
+True while its view is being hidden, when the flight moves the view back to its counterpart.
+
+## key
+The `matchKey` of the view that flies. MatchedFlight flies the view inside its own view that has this
+key, from the view outside that has it too. Views in a list do not need names: in a pager of
+photos, the view that flies is the one whose key matches the current photo.
+`MatchedFlight [ key = { "photo:" + app.open } ]`. Without a key, it flies its `target`, or its view.
+
+## source
+The view it flies from and back to: its counterpart when the run started, or null if there is
+none on screen (the view then appears and disappears in place).
+
+## _fx
+**Internal.** The start of the frame for this run, in app coordinates: `_fx`, `_fy`, `_fw`,
+`_fh` are the counterpart's frame when showing, or its own frame when hiding, read when the run
+starts.
+
+## _fy
+**Internal.** See `_fx`.
+
+## _fw
+**Internal.** See `_fx`.
+
+## _fh
+**Internal.** See `_fx`.
+
+## _hx
+**Internal.** The view's own frame, in app coordinates: `_hx`, `_hy`, `_hw`, `_hh`, read when a
+showing run starts, while the view is where its own rules place it.
+
+## _hy
+**Internal.** See `_hx`.
+
+## _hw
+**Internal.** See `_hx`.
+
+## _hh
+**Internal.** See `_hx`.
+
+## _toX
+**Internal.** The end of the frame: its own frame when showing, or the counterpart's current
+frame when hiding. `_toX`, `_toY`, `_toW`, `_toH`, one per spring.
+
+## _toY
+**Internal.** See `_toX`.
+
+## _toW
+**Internal.** See `_toX`.
+
+## _toH
+**Internal.** See `_toX`.
+
+## _traveler()
+**Internal.** The view that flies: its `target`, or the view that uses it.
+*/
+
+class MatchedFlight extends AnimatorGroup [ process = simultaneous, duration = 400,
+    bounce: number = 0,
+
+    // true while the view that uses it is being hidden (that view, not the one that flies:
+    // a page is hidden while its photo flies)
+
+    leaving: boolean = { (this.parent as View?)?.exiting ?? false },
+    source: View? = null,
+    key: string = "",
+
+    // the start frame for this run and the view's own frame, both read when the run starts,
+    // while the view is where its own rules place it (a group used as an enter animation
+    // starts after the update that showed its view)
+
+    _fx: number = 0,
+    _fy: number = 0,
+    _fw: number = 0,
+    _fh: number = 0,
+    _hx: number = 0,
+    _hy: number = 0,
+    _hw: number = 0,
+    _hh: number = 0,
+
+    _traveler() -> View? { return (this.target ?? this.parent) as View? },
+
+    onStart() {
+        // with a key, the view inside its own view that has that matchKey is the one that flies
+        if (key != "") target = (this.parent as View).matched(key)
+        const t = this._traveler()
+        if (t == null) return
+        source = t.counterpart()
+        const going = (this.parent as View?)?.exiting ?? false
+        const home = t.rootRect
+        if (!going) { _hx = home.x; _hy = home.y; _hw = home.width; _hh = home.height }
+        const r = going || source == null ? home : source.rootRect
+        _fx = r.x
+        _fy = r.y
+        _fw = r.width
+        _fh = r.height
+        },
+
+    // the end frame: its own frame when showing, or the counterpart's current frame when hiding
+
+    _toX: number = { this.leaving && this.source != null ? this.source.rootRect.x : this._hx },
+    _toY: number = { this.leaving && this.source != null ? this.source.rootRect.y : this._hy },
+    _toW: number = { this.leaving && this.source != null ? this.source.rootRect.width : this._hw },
+    _toH: number = { this.leaving && this.source != null ? this.source.rootRect.height : this._hh },
+
+    // draw the flying view above every clip, and hide its counterpart
+
+    Keep [ attribute = paintsIn, value = { app } ],
+    Keep [ target = { classroot.source }, attribute = opacity, value = 0 ],
+
+    Spring [ attribute = x, from = { classroot._fx }, to = { classroot._toX }, duration = { classroot.duration }, bounce = { classroot.bounce } ],
+    Spring [ attribute = y, from = { classroot._fy }, to = { classroot._toY }, duration = { classroot.duration }, bounce = { classroot.bounce } ],
+    Spring [ attribute = width, from = { classroot._fw }, to = { classroot._toW }, duration = { classroot.duration }, bounce = { classroot.bounce } ],
+    Spring [ attribute = height, from = { classroot._fh }, to = { classroot._toH }, duration = { classroot.duration }, bounce = { classroot.bounce } ]
+    ]
+
+
+/*
+# ZoomedDetail
+
+Opens a detail out of the item it details and closes it back into that item, the way iOS
+opens an album from its tile. The detail is laid out once at full size and scaled, inside a
+clipping rectangle that animates from the item's frame to its own. The corner radius decreases
+as it opens, and the content behind it darkens and blurs. Dragging from the left edge shrinks
+the detail into a card that follows the finger. On release it closes into the view it opened from, or returns
+to full size if the drag was short. `MatchedFlight` animates a view's size, so its contents are laid
+out again at every frame; `ZoomedDetail` scales instead, so the detail keeps its layout throughout.
+
+It fills its parent, and its children are the detail, at its size. Open it with `openFor(v)` and
+close it with `close()`.
+
+```declare
+App [ width = 360, height = 300, fill = white,
+    tile: View [ x = 20, y = 200, width = 80, height = 80, cornerRadius = 10, fill = coral,
+        onClick() { app.detail.openFor(this) } ],
+    detail: ZoomedDetail [
+        View [ width = 100%, height = 100%, fill = coral, onClick() { app.detail.close() },
+            Text [ x = 20, y = 24, fontSize = 24, textColor = white, text = "The detail" ] ]
+        ]
+    ]
+```
+
+## visible
+Whether the detail is open. `openFor(v)` opens it from `v`; `close()`, or the edge drag, closes
+it into the view it opened from. Closed, it stays on screen (`exiting`) until its motion ends.
+
+## duration
+The duration of opening and closing, in ms (400 by default, as on iOS).
+
+## enterAnimation
+Its motion in: the spring that carries `nz`.
+
+## exitAnimation
+Its motion out: the same spring.
+
+## openFor()
+Opens the page for `v`: it starts at `v`'s frame and animates to its own.
+
+## close()
+Closes the page into the view it opened from.
+
+## _motion
+**Internal.** The spring that carries `nz`, in and out.
+
+## nz
+How far open it is: 0 closed, 1 fully open. Other views can read it, for example to hide the
+view it opened from while it is open.
+
+## _tx
+**Internal.** The frame it opens from, in its own coordinates: `_tx`, `_ty`, `_tw`, `_th`, read
+when `openFor` is called.
+
+## _ty
+**Internal.** See `_tx`.
+
+## _tw
+**Internal.** See `_tx`.
+
+## _th
+**Internal.** See `_tx`.
+
+## _bx
+**Internal.** The frame it opens to: its own, or during and after an edge drag, the card's
+frame. `_bx`, `_by`, `_bw`, `_bh`.
+
+## _by
+**Internal.** See `_bx`.
+
+## _bw
+**Internal.** See `_bx`.
+
+## _bh
+**Internal.** See `_bx`.
+*/
+
+class ZoomedDetail extends View [ width = 100%, height = 100%,
+    duration: number = 400,
+    visible = false,
+    defaultPlacement = _stage,
+
+    nz: number = 0,
+    _motion: Spring [ attribute = nz, to = { classroot.exiting ? 0 : 1 }, duration = { classroot.duration }, bounce = 0 ],
+    enterAnimation = _motion, exitAnimation = _motion,
+    _tx: number = 0,
+    _ty: number = 0,
+    _tw: number = 0,
+    _th: number = 0,
+    _bx: number = 0,
+    _by: number = 0,
+    _bw: number = 0,
+    _bh: number = 0,
+
+    openFor(v: View) {
+        const r = v.rootRect
+        const o = this.rootRect
+        _tx = r.x - o.x; _ty = r.y - o.y; _tw = r.width; _th = r.height
+        _bx = 0; _by = 0; _bw = this.width; _bh = this.height
+        visible = true
+        },
+    close() { visible = false },
+
+    // darkens and blurs the content behind the page as it opens
+
+    _veil: View [ width = 100%, height = 100%, fill = { Color.withAlpha("#000000", 0.25 * classroot.nz) },
+        backdrop = { classroot.nz > 0.01 && classroot.nz < 0.999 ? VisualFilter.blur(8 * classroot.nz) : null } ],
+
+    // the animated clip, and the page inside it at full size, scaled to the clip's width and
+    // centered vertically; it fades out in the last quarter of closing
+
+    _clip: View [ clip = true,
+        x = { classroot._tx + (classroot._bx - classroot._tx) * classroot.nz },
+        y = { classroot._ty + (classroot._by - classroot._ty) * classroot.nz },
+        width = { classroot._tw + (classroot._bw - classroot._tw) * classroot.nz },
+        height = { classroot._th + (classroot._bh - classroot._th) * classroot.nz },
+        cornerRadius = { classroot.nz > 0.999 && classroot._bw >= classroot.width ? 0 : 18 + 30 * classroot.nz },
+        opacity = { Math.min(1, classroot.nz * 4) },
+        _stage: View [ width = { classroot.width }, height = { classroot.height }, pivotX = 0, pivotY = 0,
+            scale = { classroot.width > 0 ? parent.width / classroot.width : 1 },
+            y = { (parent.height - classroot.height * parent.width / Math.max(1, classroot.width)) / 2 } ]
+        ],
+
+    // dragging from the left edge shrinks the page into a card that follows the finger
+
+    _edge: View [ width = 24, height = 100%, claim = x,
+        onDrag(e: PointerEvent) {
+            const z = classroot
+            const p = Math.max(0, Math.min(1, e.deltaX / z.width))
+            const k = 1 - 0.55 * p
+            z._bw = z.width * k; z._bh = z.height * k
+            z._bx = (z.width - z._bw) / 2 + e.deltaX * 0.6; z._by = (z.height - z._bh) / 2 + e.deltaY * 0.6
+            },
+        onDragEnd(e: DragEndEvent) {
+            const z = classroot
+            if (e.deltaX + e.predictedDeltaX * 0.3 > 120) z.close()
+            else { z._bx = 0; z._by = 0; z._bw = z.width; z._bh = z.height }
+            }
+        ]
+    ]

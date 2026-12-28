@@ -104,13 +104,13 @@ export function programName(urlPath) {
  *                             //   (pageBackground); null paints the browser's own page color
  * }}
  */
-export function runWrapper({ name, bootUrl, staticBlock = "", iconBase = null, main = null, title = "", preloads = [], pageColor = null }) {
+export function runWrapper({ name, bootUrl, staticBlock = "", iconBase = null, main = null, title = "", language = "", preloads = [], pageColor = null, cover = false }) {
   const script = `<script type="module">
   import boot from ${JSON.stringify(bootUrl)};
   const q = new URLSearchParams(location.search);
   boot({ main: ${JSON.stringify(main)} ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend", gpu: "GpuBackend" }[q.get("render")] });
 </script>`;
-  return shell({ name, staticBlock, iconBase, title, script, preloads, pageColor });
+  return shell({ name, staticBlock, iconBase, title, language, script, preloads, pageColor, cover });
 }
 
 /**
@@ -135,7 +135,7 @@ export function runWrapper({ name, bootUrl, staticBlock = "", iconBase = null, m
  *              pageColor?: string|null,  // as runWrapper's
  *              card?: object|null }}     // the link card (cardTags), when the producer knows the page's address
  */
-export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preloads = [], pageColor = null, card = null }) {
+export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preloads = [], pageColor = null, card = null, cover = false }) {
   const script = `<script type="module">
   import boot from ${JSON.stringify(bootUrl)};
   import { requestType, REQ, directoryProgram } from ${JSON.stringify(serveCoreUrl)};
@@ -144,7 +144,7 @@ export function stubPage({ name, bootUrl, serveCoreUrl, iconBase = null, preload
     navigator.serviceWorker.ready.then(() => location.reload());
   boot({ main: directoryProgram(location.pathname) ?? location.pathname, backend: { dom: "DomBackend", canvas: "CanvasBackend", gpu: "GpuBackend" }[q.get("render")] });
 </script>`;
-  return shell({ name, staticBlock: "", iconBase, title: "", script, preloads, pageColor, card });
+  return shell({ name, staticBlock: "", iconBase, title: "", script, preloads, pageColor, card, cover });
 }
 
 /** The link card a page carries for previews (Slack, iMessage, LinkedIn, X): the
@@ -193,11 +193,23 @@ function pageBackground(pageColor) {
   return typeof pageColor === "string" && PAGE_COLOR_RE.test(pageColor) ? pageColor : "Canvas";
 }
 
+/** The head an App that declares `edges = cover` needs from the first byte: the viewport
+ *  reaching under the device's chrome, and the Home Screen metas (page-environment.ts
+ *  wireSafeArea adds the same at mount, for pages that do not carry them). */
+export function coverTags(cover) {
+  return cover
+    ? `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n` +
+      `<meta name="mobile-web-app-capable" content="yes">\n` +
+      `<meta name="apple-mobile-web-app-capable" content="yes">\n` +
+      `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n`
+    : `<meta name="viewport" content="width=device-width, initial-scale=1">\n`;
+}
+
 /** THE PAGE: the one HTML shell every page kind has — the run page, the cold stub, and a production
  *  build's index.html — parameterized ONLY by what its producer knows (its icons, what to fetch
  *  early, the App's color) and the script block, so none of them can drift in shape. What a page is
  *  before the program runs — its color scheme, its margins, its color — is said here and nowhere else. */
-export function shell({ name, staticBlock = "", iconBase = null, title = "", script, preloads = [], fonts = [], pageColor = null, card = null }) {
+export function shell({ name, staticBlock = "", iconBase = null, title = "", language = "", script, preloads = [], fonts = [], pageColor = null, card = null, cover = false }) {
   const icons = iconBase
     ? `<link rel="icon" type="image/svg+xml" href="${escapeHtml(iconBase + "favicon.svg")}">\n` +
       `<link rel="icon" type="image/png" sizes="256x256" href="${escapeHtml(iconBase + "favicon.png")}">\n`
@@ -220,10 +232,11 @@ export function shell({ name, staticBlock = "", iconBase = null, title = "", scr
   // crawler-baked page, where the <title> is what SEO reads); used VERBATIM, no
   // "· Declare" suffix — the app named itself. "" = the filename template; the
   // host swaps in the live appName at first settle either way (host-client.js).
-  return `<!doctype html><meta charset="utf-8">
+  // `language` — the program's, said by a page that carries its content (the running program says it
+  // itself, on any page).
+  return `<!doctype html>${language === "" ? "" : `<html lang="${escapeHtml(language)}">`}<meta charset="utf-8">
 <title>${escapeHtml(title || name + " · Declare")}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+${coverTags(cover)}<meta name="color-scheme" content="dark light">
 ${icons}${cardTags(card)}${preload}<style>html,body{margin:0;padding:0;background:${pageBackground(pageColor)}}</style>
 <div id="host">${staticBlock}</div>${clearStatic}
 ${script}`;

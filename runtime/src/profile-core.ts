@@ -32,6 +32,7 @@
 // It is a READING: nothing it does alters a settle, and nothing runs until
 // start() — one null check on each hot path (reactive.ts profileHook) is the
 // whole cost of its existence.
+import { hiddenView } from "./view-facts.js";
 import { setProfileHook, type ProfileActivity, type ProfileHook } from "./reactive.js";
 import { sharedClock } from "./animate.js";
 import { replay, type DisplayList } from "./draw.js";
@@ -547,7 +548,7 @@ const pct = (a: number[], p: number): number => { if (a.length === 0) return 0; 
 
 /** Hidden now: it, or a view it sits in, is `visible = false`. */
 const hiddenNow = (n: object): boolean => {
-  for (let c = n as Node | null; c != null; c = c.parent) if ((c as unknown as { visible?: unknown }).visible === false) return true;
+  for (let c = n as Node | null; c != null; c = c.parent) if (hiddenView(c as object)) return true;
   return false;
 };
 const n0 = (n: number): string => n.toLocaleString("en-US");
@@ -614,7 +615,7 @@ function hiddenBy(t: Turn, name: (n: object) => string): string {
   const holder = new Map<object, number>();
   for (const n of t.nodes) {
     let top: object | null = null;
-    for (let c = n as Node | null; c != null; c = c.parent) if ((c as unknown as { visible?: unknown }).visible === false) top = c;
+    for (let c = n as Node | null; c != null; c = c.parent) if (hiddenView(c as object)) top = c;
     if (top !== null) holder.set(top, (holder.get(top) ?? 0) + 1);
   }
   const byClass = new Map<string, { holders: object[]; n: number }>();
@@ -757,7 +758,7 @@ export function profileReport(nameOf: (node: object) => string = className, root
     const count = (n: Node): number => { let k = typeof (n as unknown as { width?: unknown }).width === "number" ? 1 : 0; for (const c of n.children) k += count(c); return k; };
     const walk = (n: Node): void => {
       const v = n as unknown as { visible?: unknown; width?: unknown };
-      if (typeof v.width === "number" && v.visible === false) {
+      if (typeof v.width === "number" && hiddenView(n)) {
         const k = count(n);
         hiddenViews += k;
         hiddenParts.push({ view: (() => { try { return `${nameOf(n)} (${className(n)})`; } catch { return className(n); } })(), n: k });

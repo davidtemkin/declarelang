@@ -1,0 +1,30 @@
+// A pane scrolled 150 down, and what each way of not going with the page looks like there.
+// `bar` ignores the scroll and is declared FIRST: it stands over the rows all the same. `heading`
+// stays under it, held back from where it lies (60 down, inside `one`). `box` has changed half way.
+// The second pane hides its bars. A renderer that paints in declaration order shows green through
+// the bar; one that holds nothing shows the heading gone; one that ignores `hideScrollbars` can
+// show a thumb at the second pane's edge.
+
+App [ width = 500, height = 300, fill = #FFFFFF,
+    heard: string = "",
+    pane: View [ width = 240, height = 300, scrolls = y, scrollStartY = 150, fill = #F0F0F0,
+        bar: View [ scrollBehavior = ignores, width = 240, height = 40, fill = #0000FF,
+            onClick() { app.heard = app.heard + "bar " }
+            ],
+        one: View [ y = 60, width = 240, height = 400, fill = #DDEEFF,
+            heading: View [ scrollBehavior = { Scroll.stays("top", { within: app.pane.one, inset: 40 }) }, width = 240, height = 30, fill = #FF8000,
+                onClick() { app.heard = app.heard + "heading " }
+                ],
+            row: View [ y = 150, width = 240, height = 60, fill = #00C000,
+                onClick() { app.heard = app.heard + "row " }
+                ],
+            box: View [ x = 80, y = 220, width = 60, height = 60, fill = #800080,
+                scrollBehavior = { Scroll.changes([{ scrollY: 0, opacity: 1, scale: 1 }, { scrollY: 300, opacity: 0.5, scale: 2 }]) } ]
+            ],
+        tall: View [ y = 900, width = 10, height = 10 ]
+        ],
+    quiet: View [ x = 260, width = 240, height = 300, scrolls = y, scrollStartY = 100, hideScrollbars = true,
+        View [ width = 240, height = 300, fill = #FFEEDD ],
+        View [ y = 300, width = 240, height = 600, fill = #DDFFEE ]
+        ]
+    ]

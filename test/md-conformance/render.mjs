@@ -81,7 +81,7 @@ async function shot(page, file) {
 
 /** Render both, screenshot both, return the two word→style arrays. */
 export async function renderBoth() {
-  const b = await buildProduction(`App [ width=660, theme = SanFrancisco, fill = #ffffff,
+  const b = await buildProduction(`App [ width=660, theme: SanFrancisco [ ], fill = #ffffff,
     Markdown [ x=20, y=20, width=620, text = ${JSON.stringify(DOC)} ] ]`, { render: "dom" });
   if (!b.ok) throw new Error("declare build failed: " + (b.errors || []).map((e) => e.message).join("; "));
   const appJs = b.files.find((f) => f.name.startsWith("app.")).contents;
@@ -109,7 +109,7 @@ export async function renderBoth() {
     // are real bitmaps here too (a persistent Image view per occurrence), so we
     // confirm the corpus's two coloured images (a blue square, a red dot) both
     // paint — the parity that would regress if the manual flow dropped to alt text.
-    const cb = await buildProduction(`App [ width=660, theme = SanFrancisco, fill = #ffffff,
+    const cb = await buildProduction(`App [ width=660, theme: SanFrancisco [ ], fill = #ffffff,
       Markdown [ x=20, y=20, width=620, text = ${JSON.stringify(DOC)} ] ]`, { render: "canvas" });
     const canvasJs = cb.files.find((f) => f.name.startsWith("app.")).contents;
     const cp = await browser.newPage();

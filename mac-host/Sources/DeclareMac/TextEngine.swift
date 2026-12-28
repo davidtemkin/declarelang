@@ -83,8 +83,11 @@ enum TextEngine {
     /// Drop every memo. A face that lands after something was measured makes
     /// both caches lie: the entry says "13px Title" and holds the fallback's
     /// numbers. FontRegistry calls this whenever the face table changes.
+    /// Counts the changes to the faces there are: what was measured under another count may be stale.
+    nonisolated(unsafe) static var fontGeneration = 0
     static func flushFontCaches() {
         cacheLock.lock()
+        fontGeneration &+= 1
         fontCache.removeAll()
         measureCache.removeAll()
         cacheLock.unlock()
@@ -384,6 +387,7 @@ enum TextEngine {
         if style.letterSpacing != 0 { attrs[.kern] = style.letterSpacing }
         let p = NSMutableParagraphStyle()
         p.alignment = style.align
+        p.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight
         p.lineBreakMode = style.wrap ? .byWordWrapping : .byClipping
         // The DOM backend pins line-height to ascent+descent (no half-leading);
         // mirror it so a single line sits at the same baseline in both.
@@ -547,6 +551,8 @@ struct TextStyleSpec {
     var fontCSS: String = "13px system-ui"
     var color: NSColor? = nil
     var align: NSTextAlignment = .left
+    /// The paragraph's own direction (`align` is worked out from it already).
+    var rtl: Bool = false
     var wrap: Bool = false
     /// LINE CLAMP (measure.ts clampLines): at most this many lines, the last
     /// truncated with an ellipsis; a non-wrapping clamped run is one line.

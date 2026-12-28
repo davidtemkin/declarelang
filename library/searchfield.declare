@@ -3,9 +3,9 @@
 
 A text field for searching, that a screen reader announces as a search field, with "Search"
 as its placeholder until you give it your own. Its look is the theme's: a stadium — round at
-both ends, `searchFieldCornerRadius = "round"` — unless the theme gives that token a radius (a
-square-cornered house style gives it its `fieldCornerRadius`), with `searchFieldHeight`, `searchFieldPadding`, and
-`searchFieldFill` and `searchFieldStroke` (the theme's `surface` and `line` when unset).
+both ends — unless the theme gives pills a radius of their own (`radiusPill`), with `searchFieldHeight`, `searchFieldPadding`, and
+`searchFieldFill`, `searchFieldStroke` and `searchFieldFocusedStroke` (an outline of none when null), and a
+magnifying glass at the start or end when the theme's `searchFieldIconPlacement` asks for one.
 Everything else is `TextInput`'s: `value`, `admit`, `commit`, `onEnter`.
 
 ```declare
@@ -24,29 +24,49 @@ a screen reader when no `accessibilityLabel` is set.
 The theme's `searchFieldHeight`.
 
 ## cornerRadius
-The theme's `searchFieldCornerRadius`: `"round"` (the default) for round ends at any height, or
-a radius, capped at half the height.
+The theme's `radiusPill`, capped at half the height: round ends at any height when the theme
+gives none.
 
 ## padding
 The theme's `searchFieldPadding` at each end, so the text sits clear of round ends.
 
 ## fill
-The theme's `searchFieldFill`, else its `surface`.
+The theme's `searchFieldFill`.
 
 ## stroke
-The theme's `searchFieldStroke`, else its `line`, turning to its `accent` while the field has
-the focus.
+The theme's `searchFieldStroke`, and `searchFieldFocusedStroke` while the field has the focus;
+none where the theme gives null.
+
+## _glassSize()
+**Internal.** The magnifying glass's size: a little larger than the body text.
+
+## _glassRoom()
+**Internal.** What the glass takes from the padding at its end: the theme's magnifying glass
+(`searchFieldIconPlacement`), drawn in `searchFieldIconColor`.
+
 */
 
 include [ "textinput.declare" ]
 
-class SearchField extends TextInput [ height = { provided("theme").searchFieldHeight },
+class SearchField extends TextInput [ height = { @theme.searchFieldHeight },
     // round at both ends (the theme's "round", the default), or the radius the theme gives
 
-    cornerRadius = { typeof provided("theme").searchFieldCornerRadius == "number" ? Math.min(provided("theme").searchFieldCornerRadius, height / 2) : height / 2 },
+    cornerRadius = { Math.min(@theme.radiusPill ?? height / 2, height / 2) },
     accessibilityRole = searchBox,
     placeholder = "Search",
-    padding = { [0, provided("theme").searchFieldPadding, 0, provided("theme").searchFieldPadding] },
-    fill = { provided("theme").searchFieldFill ?? provided("theme").surface },
-    stroke = { Stroke(1, this.focused ? provided("theme").accent : (provided("theme").searchFieldStroke ?? provided("theme").line)) }
+    padding = { [0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == "end" ? _glassRoom() : 0), 0, @theme.searchFieldPadding + (@theme.searchFieldIconPlacement == "start" ? _glassRoom() : 0)] },
+    fill = { @theme.searchFieldFill },
+    stroke = { this.focused ? @theme.searchFieldFocusedStroke : @theme.searchFieldStroke },
+
+    // the theme's magnifying glass at one end, sized to the text
+
+    _glassSize() -> number { return Math.round(@theme.typeBodySize * 1.2) },
+    _glassRoom() -> number { return _glassSize() + 6 },
+    _glass: MagnifierIcon [ exists = { @theme.searchFieldIconPlacement != "none" }, y = center,
+        iconSize = { classroot._glassSize() }, ink = { @theme.searchFieldIconColor },
+
+        // (from inside the padding, which already holds the glass's room at its end)
+
+        x = { @theme.searchFieldIconPlacement == "start" ? 2 - classroot._glassRoom() : classroot.width - 2 * @theme.searchFieldPadding - classroot._glassRoom() + 4 },
+        ignoreLayout = true, accessibilityRole = none ]
     ]

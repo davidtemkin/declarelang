@@ -6,6 +6,7 @@
 // an intent: held, tried once a frame until the content can hold each offset (for at most two
 // seconds), dropped by the user's first scroll.
 
+import { drawn } from "../view-facts.js";
 import { kids, tmplOf, type Handle } from "./store.js";
 import { objectOf } from "./objects.js";
 import { pathOf, findPath } from "../node-path.js";
@@ -25,7 +26,7 @@ export function scrollPlaces(root: Handle): ScrollPlaces {
     for (const k of kids[h] ?? []) {
       if (tmplOf[k]?.cls.family !== "view") continue;
       const v = objectOf(k) as unknown as V;
-      if (v.visible === false) continue;
+      if (!drawn(v)) continue;
       if (v.scrolls !== "none" && v.scrolls != null && (v.scrollY !== 0 || v.scrollX !== 0))
         out[pathOf(app as never, v as never)] = v.scrollX !== 0 ? [v.scrollX, v.scrollY] : v.scrollY;
       walk(k);

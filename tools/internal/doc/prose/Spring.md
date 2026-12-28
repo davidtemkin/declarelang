@@ -3,14 +3,14 @@ reactive `to`** with spring physics — re-settling whenever `to` changes, and *
 rest** (zero cost while idle). Use it wherever the target keeps moving: a cursor trail, a
 header that springs in on scroll, a value that chases wherever data puts it. Contrast
 `Animator`, which runs a fixed `from`→`to` and stops. It descends from `Animator`, so it
-inherits `attribute` and `to`; its own knobs are the spring constants.
+inherits `attribute` and `to`; how it moves is its `duration` and `bounce`.
 
 ```declare
 App [ fill = #F6F8FA, textColor = #6A7883, fontSize = 13,
     track: View [ x = 20, y = 30, width = { app.width - 40 }, height = 4, cornerRadius = 2, fill = #DCE3E9 ],
     dot: View [ y = 18, width = 28, height = 28, cornerRadius = 14, fill = #12A594,
         followX: Spring [ attribute = x, to = { Math.max(20, Math.min(app.width - 48, app.pointerX - 14)) },
-            stiffness = 120, damping = 14, mass = 0.6 ]
+            duration = 444, bounce = 0.18 ]
         ],
     Text [ x = 20, y = 60, text = "move the pointer across — the dot springs after it" ]
     ]
@@ -45,7 +45,7 @@ change after it travels as usual:
 ```declare-fragment
 count: number = { app.feed.value?.total ?? 0 },
 shown: number = 0,
-tally: Spring [ attribute = shown, to = { app.count }, stiffness = 140, damping = 22 ],
+tally: Spring [ attribute = shown, to = { app.count }, duration = 531, bounce = 0.07 ],
 feed: DataSource [ url = "/api/totals", autoFetch = true, onLoad() { app.tally.arrive() } ]
 ```
 
@@ -53,17 +53,32 @@ It arms for one frame — long enough for the arriving value to reach `to`, shor
 genuine change a moment later still animates. Replicated rows use it too: a recycled row
 takes its new record's geometry at once.
 
-## stiffness
-Spring stiffness — higher pulls to the target faster (and can overshoot). The "how eager"
-knob.
+## bounce
+How much it overshoots, from −1 to 1. 0 arrives without passing its target; toward 1 it
+swings past and back, more each step; below 0 it is slower into rest than it needs to be. A
+press that dips and springs back wants a little (0.3); a sheet settling at its height wants
+none. The default is 0.16. Together, `duration` and `bounce` describe the same physics a
+stiffness, a damping and a mass do: `duration = 2π·√(mass / stiffness)` seconds,
+`bounce = 1 − damping / (2·√(stiffness·mass))`.
 
-## damping
-Damping — higher settles with less bounce. Low damping + high stiffness gives a springy
-overshoot; high damping gives a smooth glide with none.
+## velocity
+Its speed now, in the attribute's units per second: 0 at rest. Write it to start the next step
+from that speed, a kick: `bump.velocity = 1200`. A spring the hand let go (`hold()`) starts
+at the hand's speed with nothing written.
 
-## mass
-The moving mass — heavier trails more slowly, for a looser, longer follow (a lagging cursor
-dot).
+## hold()
+`hold(v)` puts the hand on the spring: its attribute takes `v` and the spring rests, its `to`
+waiting. Call it from a drag with where the finger has the value; when the drag ends (after
+`onDragEnd`), the spring carries on toward `to` at the speed the finger was moving, so a throw
+continues instead of stopping dead. A hold made outside a gesture ends with its settle. `to`
+stays whatever it is written as, so a target derived from the layout keeps following it.
+
+```declare-fragment
+knob: View [ x = { 160 + this.offset }, width = 44, height = 44, cornerRadius = 22,
+    offset: number = 0,
+    home: Spring [ attribute = offset, to = 0, duration = 350, bounce = 0.3 ],
+    onDrag(e: PointerEvent) { home.hold(e.deltaX) } ]
+```
 
 ## epsilon
 The rest threshold: how close to `to` counts as at rest, at which point the spring **sleeps**

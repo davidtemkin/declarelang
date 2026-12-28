@@ -2,7 +2,8 @@ class Counter extends ValueControl [ width = 96, height = 28, accessibilityLabel
     value: number = 0,
     fieldValue = { value },
     commit(v: number) { value = v },
-    press() { edit(value + 1) }
+    press() { edit(value + 1) },
+    Text [ x = center, y = center, text = { "" + classroot.value } ]
     ]
 
 
@@ -11,6 +12,6 @@ class BoundedCounter extends Counter [ max: number = 5,
     ]
 
 
-App [ width = 320, height = 60, theme = { SanFrancisco },
-    BoundedCounter [ x = 20, y = 16, fill = { provided("theme").control } ]
+App [ width = 320, height = 60,
+    BoundedCounter [ x = 20, y = 16, fill = { @theme.colorControl } ]
     ]

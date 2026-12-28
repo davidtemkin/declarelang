@@ -1,0 +1,18 @@
+class Day extends SanFrancisco [ accent = #2E6FE0,
+    greeting: string = "Good morning"
+    ]
+
+
+class Night extends Day [ appearance = "dark", accent = #F2A900, greeting = "Good evening" ]
+
+App [ width = 320, height = 110,
+    day: Day [ ],
+    night: Night [ ],
+    evening: boolean = false,
+    theme = { app.evening ? app.night : app.day },
+    fill = @theme.colorBackground,
+    Text [ x = 20, y = 20, text = { @theme.greeting } ],
+    Button [ x = 20, y = 56, label = "Switch",
+        onClick() { app.evening = !app.evening }
+        ]
+    ]

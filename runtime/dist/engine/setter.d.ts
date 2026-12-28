@@ -10,7 +10,19 @@ export declare function mayTakeFromParent(t: Template, size: string): boolean;
 /** `h`'s natural `attr` arrived (a picture's size): written, or — a State standing over it — kept for
  *  when the State lifts. */
 export declare function writeNatural(h: Handle, attr: string, v: unknown): void;
+/** What `h`'s `attr` will be when the State that sets it lifts. */
+export declare function keepUnder(h: Handle, attr: string, v: unknown): void;
+/** What `h`'s `attr` is when nothing sets it: its natural size, where it has one, else its class's default. */
+export declare const unset: (h: Handle, attr: string) => unknown;
 export declare function provideUnder(f: (h: Handle, attr: string, v: unknown) => void): void;
+export declare function provideSeated(f: (h: Handle, attr: string, v: unknown) => boolean): void;
+/** What an instance names for good, over the States of its own that would set it (engine/adjust.ts). */
+export declare const PINNED: Map<number, ReadonlySet<string>>;
+export declare const pinned: (h: Handle, attr: string) => boolean;
+export declare const seatUnder: (h: Handle, attr: string, v: unknown) => boolean;
+export declare function provideHanded(f: (h: Handle, attr: string) => void): void;
+export declare function provideRestate(f: (h: Handle, attr: string) => void): void;
+export declare function restate(h: Handle, attr: string): void;
 export declare const setterRule: (h: Handle, attr: string) => number;
 export declare function setterSpec(h: Handle, attr: string): RuleSpec | null;
 export declare function fromParent(h: Handle, attr: string): boolean;

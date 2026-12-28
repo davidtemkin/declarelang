@@ -1,0 +1,334 @@
+/*
+# ScrollBarHost
+
+**Internal.** **Built by the runtime, not written.** In a program that keeps this class (a theme package whose
+`scrollBarPiece` names a piece does, with `use [ ScrollBarHost ]`), every view that can scroll gets
+one as it is first shown. While the theme in force names a `scrollBarPiece` piece, the host hides the
+pane's own bar, builds the piece along the pane's end edge and answers presses on it: the arrows
+step, the track pages, the thumb drags. Scrolling itself stays the pane's own (the wheel, a
+finger, the keyboard); the bar only reflects it and asks with `scrollTo`. Under a theme with no
+`scrollBarPiece`, it shows nothing and the pane keeps the platform's bar. It is no part of the pane's
+content or its layout, and a screen reader does not see it: the pane is what scrolls.
+
+## ratio
+How much of the content shows: the pane's height over its content's, at most 1.
+
+## frac
+Where the pane is scrolled, from 0 (the top) to 1 (the end).
+
+## endRoom
+The room the piece keeps at each end for its arrows; the piece sets it.
+
+## thumbLength
+The thumb's length when the piece draws one of a fixed length (a classic square box); 0 for a
+thumb as long as the share of the content that shows.
+
+## thumbY
+Where the thumb starts along the bar.
+
+## thumbH
+The thumb's length along the bar.
+
+## _total
+**Internal.** The height of the pane's content.
+
+## _track
+**Internal.** The bar's length between its end rooms, which the thumb moves along.
+
+## _downRoot
+**Internal.** Where in the window the pointer went down on the bar.
+
+## _from
+**Internal.** Where the pane was scrolled when the thumb was picked up.
+
+## _step()
+**Internal.** Asks the pane to scroll by an amount.
+
+## _drop()
+**Internal.** The thumb let go: where its outline was dropped is scrolled to, unless the drag was
+canceled; the pointer's release or the drag's end, whichever comes first.
+
+## _own()
+**Internal.** Hides the pane's own bar while a piece draws one.
+
+## down
+The thumb is being dragged.
+
+## hot
+Under the pointer.
+
+## pressing
+What is held: an arrow (`"start"`, `"end"`), the track either side of the thumb (`"pageUp"`,
+`"pageDown"`), the thumb (`"thumb"`), or nothing (`""`).
+
+## kind
+The theme's `scrollBarPiece`: none when the theme keeps the platform's bar.
+
+## visible
+Shown while the content scrolls, and always inside a `Window`, as a classic window's bars are: a
+bar whose content fits, or whose window is not the one being worked in, draws its quiet state
+there rather than going away.
+
+## _rightEdge()
+**Internal.** The right side's width of an outline, one for all sides or one per side: the bar
+sits inside the pane's right outline.
+
+## width
+The theme's `scrollBarWidth`.
+
+## x
+Along the pane's end edge.
+
+## height
+The pane's height.
+*/
+
+include [ "piece.declare" ]
+
+class ScrollBarHost extends PieceHost [
+    // (no ignoreClip: a scroller holding a child exempt from its clip stops scrolling. Its height,
+    // taken from the pane's, keeps it out of the pane's content height)
+
+    ignoreLayout = true, ignoreScroll = true,
+    accessibilityHidden = true,
+    pointerEvents = auto,
+    kind = { @theme.scrollBarPiece ?? "" },
+
+    _total: number = { Math.max(1, parent.contentHeight) },
+    ratio: number = { Math.min(1, parent.height / this._total) },
+    frac: number = { this._total <= parent.height ? 0 : Math.max(0, Math.min(1, parent.scrollY / (this._total - parent.height))) },
+
+    // shown while the content scrolls; in a window, shown always, as a classic window's bars are:
+    // a bar whose content fits, or whose window is not in front, draws its quiet state
+
+    visible = { kind != "" && (this.scrollable || @overlays != null) },
+    scrollable: boolean = { ratio < 1 },
+    active: boolean = { app.windowActive },
+
+    // inside the pane's own edge, so its outline still shows beside the bar
+
+    width = { @theme.scrollBarWidth },
+    x = { parent.width - this.width - this._rightEdge((parent as View).stroke) },
+    _rightEdge(s: any) -> number { return s == null ? 0 : Array.isArray(s) ? (s[1]?.width ?? 0) : (s.width ?? 0) },
+    height = { parent.height },
+
+    endRoom: number = 0,
+    thumbLength: number = 0,
+    liveThumb: boolean = true,
+    arrows: string = "ends",
+    _track: number = { Math.max(0, this.height - 2 * this.endRoom) },
+    _trackTop: number = { this.arrows == "together" ? 0 : this.endRoom },
+    _wantH() -> number { return this.thumbLength > 0 ? this.thumbLength : Math.max(20, this.ratio * this._track) },
+    hasThumb: boolean = { this.scrollable && this._track >= this._wantH() },
+    thumbH: number = { Math.min(this._track, this._wantH()) },
+    thumbY: number = { Math.round(this._trackTop + this.frac * (this._track - this.thumbH)) },
+    down: boolean = false,
+    ghostY: number = 0,
+    hot: boolean = { hovered },
+
+    // which part the pointer is over: "start", "end", "thumb", "pageUp", "pageDown", or ""
+
+    _hoverY: number = -1,
+    hotPart: string = { this.hovered && this._hoverY >= 0 ? this._partAt(this._hoverY) : "" },
+    _partAt(y: number) -> string {
+        if (this.arrows == "together" ? y >= this.height - 2 * this.endRoom && y < this.height - this.endRoom : y < this.endRoom) return "start"
+        if (y >= this.height - this.endRoom) return "end"
+        if (this.hasThumb && y >= this.thumbY && y <= this.thumbY + this.thumbH) return "thumb"
+        return y < this.thumbY ? "pageUp" : "pageDown"
+        },
+    onPointerMove(e: PointerEvent) { this._hoverY = e.y },
+    onPointerOut(e: PointerEvent) { this._hoverY = -1 },
+
+    // where the pointer is while the track is held: the track darkens from the thumb to it
+
+    atY: number = { this._atY },
+    pressing: string = "",
+
+    // hide the pane's own bar while a piece draws one
+
+    trackChanges = ["kind"],
+    onInit() { this._own() },
+    onChange(e: ChangeEvent) { this._own() },
+    _own() { (parent as View).hideScrollbars = this.kind != "" },
+
+    // a press: an arrow steps, the track pages toward the pointer, the thumb drags. An arrow or the
+    // track held keeps going (after a pause, then steadily) until it is let go, and the track stops
+    // when the thumb reaches the pointer
+
+    _from: number = 0,
+    _atY: number = 0,
+    _step(by: number) { (parent as View).scrollTo((parent as View).scrollY + by) },
+    _page() -> number { return Math.max(16, parent.height - 16) },
+    _once() {
+        if (this.pressing == "start") this._step(-16)
+        else if (this.pressing == "end") this._step(16)
+        else if (this.pressing == "pageUp") { if (this._atY < this.thumbY) this._step(-this._page()); else this.pressing = "" }
+        else if (this.pressing == "pageDown") { if (this._atY > this.thumbY + this.thumbH) this._step(this._page()); else this.pressing = "" }
+        },
+    _held: number = 0,
+    _repeat(ticket: number, wait: number) {
+        afterDelay(wait, () => { if (this._held == ticket && this.pressing != "") { this._once(); this._repeat(ticket, 60) } })
+        },
+    _downY: number = 0,
+    _downRoot: number = 0,
+    _thumbAt: number = 0,
+    onPointerDown(e: PointerEvent) {
+        if (!this.active || !this.scrollable) return
+        this._downY = e.y
+        this._downRoot = e.rootY
+        this._atY = e.y
+        if (this.arrows == "together" ? e.y >= this.height - 2 * this.endRoom && e.y < this.height - this.endRoom : e.y < this.endRoom) this.pressing = "start"
+        else if (e.y >= this.height - this.endRoom) this.pressing = "end"
+        else if (this.hasThumb && e.y >= this.thumbY && e.y <= this.thumbY + this.thumbH) {
+            this.down = true; this.pressing = "thumb"
+            this._from = (parent as View).scrollY; this._thumbAt = this.thumbY; this.ghostY = this.thumbY
+            return
+            }
+        else this.pressing = e.y < this.thumbY ? "pageUp" : "pageDown"
+        this._once()
+        this._held = this._held + 1
+        this._repeat(this._held, 300)
+        },
+    onPointerUp(e: PointerUpEvent) { this._drop(false) },
+
+    // the scroll position for the thumb moved by dy along the track
+
+    _toScroll(dy: number) -> number {
+        const room = Math.max(1, this._track - this.thumbH)
+        return this._from + dy * (this._total - parent.height) / room
+        },
+
+    // (by the pointer's travel in the window: the bar is a child of the pane, and `deltaY` counts the
+    // pane's own scrolling as travel, which would feed the thumb its own movement)
+
+    onDrag(e: PointerEvent) {
+        const by = e.rootY - this._downRoot
+        this._atY = this._downY + by
+        if (!this.down) return
+        // live, or (liveThumb false) a dotted outline of the thumb that follows the pointer, and
+        // the content moving on release, as a classic Mac's does
+        const to = Math.round(Math.max(this._trackTop, Math.min(this._trackTop + this._track - this.thumbH, this._thumbAt + by)))
+        if (this.liveThumb) (parent as View).scrollTo(this._toScroll(by))
+        else this.ghostY = to
+        },
+    onDragEnd(e: DragEndEvent) { this._drop(e.canceled) },
+
+    // the thumb let go: its outline's place applied (the pointer's release or the drag's end, which
+    // ever comes first; the other finds nothing held)
+
+    _drop(canceled: boolean) {
+        if (this.down && !this.liveThumb && !canceled && this.ghostY != this._thumbAt) (parent as View).scrollTo(this._toScroll(this.ghostY - this._thumbAt))
+        this._end()
+        },
+    _end() { this.down = false; this.pressing = ""; this._held = this._held + 1 }
+    ]
+
+
+/*
+# ScrollBar
+
+The contract of a scroll bar's piece: it draws the bar the size of its host (the track, the
+thumb at `thumbY` and `thumbH`, and any arrows in `endRoom` at each end). It sets `endRoom` and
+`thumbLength` for the host, which answers the presses.
+
+```declare
+class Thin extends ScrollBar [
+    draw(d: DrawContext) {
+        d.fillStyle = hot || down ? @theme.colorTextMuted : @theme.colorLine
+        d.beginPath(); d.roundRect(d.w - 6, thumbY, 4, thumbH, 2); d.fill()
+        }
+    ]
+class Thins extends SanFrancisco [ scrollBarPiece = "Thin", scrollBarWidth = 8 ]
+use [ Thin, ScrollBarHost ]
+App [ width = 300, height = 160, theme: Thins [ ],
+    list: View [ x = 20, y = 20, width = 200, height = 120, scrolls = y, layout: SimpleLayout [ axis = y, spacing = 4 ],
+        Text [ text = "One" ], Text [ text = "Two" ], Text [ text = "Three" ], Text [ text = "Four" ], Text [ text = "Five" ],
+        Text [ text = "Six" ], Text [ text = "Seven" ], Text [ text = "Eight" ], Text [ text = "Nine" ], Text [ text = "Ten" ] ] ]
+```
+
+## endRoom
+The room to keep at each end, for arrows. 0 by default.
+
+## thumbLength
+A thumb of fixed length; 0 (the default) for one as long as the share that shows.
+
+## ratio
+Its host's `ratio`: how much of the content shows, at most 1.
+
+## frac
+Its host's `frac`: where the pane is scrolled, from 0 to 1.
+
+## thumbY
+Its host's `thumbY`: where the thumb starts along the bar.
+
+## thumbH
+Its host's `thumbH`: the thumb's length.
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## pressing
+What is held: `"start"` or `"end"` (an arrow), `"pageUp"` or `"pageDown"` (the track), `"thumb"`,
+or `""`. An arrow or the track held keeps scrolling until it is let go.
+
+## active
+The window is the one being worked in (`app.windowActive`). A classic bar draws only its outline
+when not, and takes no presses.
+
+## scrollable
+The content is taller than the pane. When it is not, a classic bar draws its arrows over an empty
+track, with no thumb, and takes no presses.
+
+## hasThumb
+There is a thumb to draw: the content scrolls, and the track is long enough to hold one.
+
+## hotPart
+Which part the pointer is over: `"start"`, `"end"` (an arrow), `"thumb"`, `"pageUp"`,
+`"pageDown"` (the track above or below the thumb), or `""`. Redmond2001 lights a part under the
+pointer.
+
+## atY
+Where the pointer is along the bar while the track is held: Redmond2001 darkens the track from the thumb
+to it.
+
+## ghostY
+Where the outline of a dragged thumb is, when the piece's `liveThumb` is false.
+
+## arrows
+Where the arrows are: one at each end (`"ends"`, as System 1 and Windows place them), or both at
+the bottom (`"together"`, as Cupertino2000 does). `endRoom` is each arrow's length either way.
+
+## liveThumb
+Whether dragging the thumb scrolls the content as it moves (true, the default), or moves an
+outline of the thumb and scrolls when it is let go (false, as the classic Mac does).
+*/
+
+class ScrollBar extends ThemePiece [
+    endRoom: number = 0,
+    thumbLength: number = 0,
+    ratio: number = { (host as ScrollBarHost).ratio },
+    frac: number = { (host as ScrollBarHost).frac },
+    thumbY: number = { (host as ScrollBarHost).thumbY },
+    thumbH: number = { (host as ScrollBarHost).thumbH },
+    down: boolean = { (host as ScrollBarHost).down },
+    hot: boolean = { (host as ScrollBarHost).hot },
+    pressing: string = { (host as ScrollBarHost).pressing },
+    active: boolean = { (host as ScrollBarHost).active },
+    scrollable: boolean = { (host as ScrollBarHost).scrollable },
+    hasThumb: boolean = { (host as ScrollBarHost).hasThumb },
+    ghostY: number = { (host as ScrollBarHost).ghostY },
+    hotPart: string = { (host as ScrollBarHost).hotPart },
+    atY: number = { (host as ScrollBarHost).atY },
+    liveThumb: boolean = true,
+    arrows: "ends" | "together" = "ends",
+    onInit() {
+        const h = parent as ScrollBarHost
+        h.endRoom = this.endRoom
+        h.thumbLength = this.thumbLength
+        h.liveThumb = this.liveThumb
+        h.arrows = this.arrows
+        }
+    ]

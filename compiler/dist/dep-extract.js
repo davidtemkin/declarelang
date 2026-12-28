@@ -45,7 +45,7 @@ function baseOfChain(n) {
 }
 const GLOBALS = new Set(["Inspect", "RuntimeMetrics", "Math", "Object", "JSON", "Array", "Number", "String", "Boolean", "Date", "console", "parseInt", "parseFloat", "isNaN", "isFinite", "Infinity", "NaN", "undefined", "null", "RegExp", "Symbol", "Map", "Set", "Promise", "Intl", "Error"]);
 // The builders and the Color operations: pure, their arguments carry any deps.
-const CONSTRUCTORS = new Set(["Stroke", "Shadow", "Gradient", "VisualFilter", "Easing", "Color"]);
+const CONSTRUCTORS = new Set(["Stroke", "Shadow", "Gradient", "VisualFilter", "Easing", "Color", "Scroll"]);
 const ITER = new Set(["map", "filter", "find", "findIndex", "some", "every", "reduce", "reduceRight", "forEach", "sort", "flatMap", "slice", "concat", "indexOf", "includes", "join", "keys", "values", "entries", "flat", "at", "reverse", "fill", "findLast"]);
 const PURE_METHODS = new Set(["toFixed", "toString", "toPrecision", "valueOf", "toExponential", "toUpperCase", "toLowerCase", "trim", "trimStart", "trimEnd", "padStart", "padEnd", "charAt", "charCodeAt", "codePointAt", "substring", "substr", "repeat", "startsWith", "endsWith", "split", "replace", "replaceAll", "match", "matchAll", "search", "normalize", "localeCompare", "slice", "at", "indexOf", "lastIndexOf", "includes", "getFullYear", "getMonth", "getDate", "getDay", "getHours", "getMinutes", "getSeconds", "getTime", "getMilliseconds", "getTimezoneOffset", "toISOString", "toLocaleDateString", "toLocaleTimeString", "toLocaleString", "toDateString", "getUTCFullYear", "getUTCMonth", "getUTCDate"]);
 const NODE_COLLECTIONS = new Set(["children", "childViews", "subviews", "views", "members", "instances"]);
@@ -754,8 +754,8 @@ function extractBody(sf, locals, inlinable, extraRoots, bodyPos) {
                         else
                             errors.push(new DepError(`dynamic datapath — $data(<expr>) resolves the region at runtime; use a literal path`, s.getStart()));
                     }
-                    else if (m === "$provided" && recv.kind === ts.SyntaxKind.ThisKeyword) {
-                        // `provided("name")` compiled (compile.ts) to `this.$provided("name")`:
+                    else if ((m === "$at" || m === "$above") && recv.kind === ts.SyntaxKind.ThisKeyword) {
+                        // `@name` compiled (compile.ts) to `this.$at("name")` (or `$above` in its own definition):
                         // a read that resolves the nearest PROVIDING ANCESTOR at runtime.
                         // Which ancestor provides depends on the tree, so the edge is dynamic
                         // — wired by re-executing the call under tracking. Record the call
@@ -765,9 +765,9 @@ function extractBody(sf, locals, inlinable, extraRoots, bodyPos) {
                         // already walked for its own reads during the chain descent above.
                         const a0 = s.arguments[0];
                         if (a0 !== undefined && ts.isStringLiteral(a0))
-                            reads.add(`this.$provided(${JSON.stringify(a0.text)})`);
+                            reads.add(`this.${m}(${JSON.stringify(a0.text)})`);
                         else
-                            errors.push(new DepError(`provided(<expr>) — the provided value's name must be a literal string so its dependency can be wired; write provided("name")`, s.getStart()));
+                            errors.push(new DepError(`a provided value's name must be a literal so its dependency can be wired: write @name`, s.getStart()));
                     }
                     else if (m === "hostProvided") {
                         // `app.hostProvided("name", …)`: a read of a value the program's HOST
@@ -791,6 +791,11 @@ function extractBody(sf, locals, inlinable, extraRoots, bodyPos) {
                         else
                             errors.push(new DepError(`exposed(<expr>) — the name must be a literal string (it is what the hosted side exposes); write exposed("name", default)`, s.getStart()));
                     }
+                    else if (m === "$adjusted" && recv.kind === ts.SyntaxKind.ThisKeyword) {
+                        // `this.$adjusted(theme, changes)` (Theme.adjusted): the copy reads what it carries over
+                        // as it is made, under the asking provision's tracking; its arguments carry their reads
+                        intoTree(s.arguments);
+                    }
                     else if (m === "providedTextStyle" && recv.kind === ts.SyntaxKind.ThisKeyword) {
                         // `providedTextStyle(…)`, the node's own (a bare call is `this.`'s):
                         // it reads the FIVE provided face names, so it wires to exactly the
@@ -798,7 +803,7 @@ function extractBody(sf, locals, inlinable, extraRoots, bodyPos) {
                         // each is the same dynamic provided read as above, so a face change
                         // anywhere up the chain re-derives a measurement taken with it.
                         for (const name of PROVIDED_FACE_NAMES)
-                            reads.add(`this.$provided(${JSON.stringify(name)})`);
+                            reads.add(`this.$at(${JSON.stringify(name)})`);
                     }
                     else if (ts.isIdentifier(recv) && CONSTRUCTORS.has(recv.text)) {
                         // a builder on its type (`Gradient.linear(…)`, `VisualFilter.blur(3)`):
@@ -2049,7 +2054,38 @@ export function extractProgram(program, oracle = null) {
     const SCHEMA_NAMES = new Set((program.shapes ?? []).map((s) => s.name));
     ({ fns: SCRIPT_FUNCTIONS, mutable: SCRIPT_MUTABLE, classes: SCRIPT_CLASSES } = scriptFunctions(program.scripts.map((s) => s.src)));
     const constraints = [];
+    // A State placed in a tree is transparent for its overrides: an override's value is the view's,
+    // computed with the view as `this` (instantiate.ts; compile.ts resolves its names the same way),
+    // so its constraint's owner is the view. The State's own members (`applied`, what it or its
+    // class declares) stay the State's.
+    const isStateTag = (tag) => {
+        for (let t = tag, n = 0; t !== undefined && n < 64; n++) {
+            if (t === "State")
+                return true;
+            t = CLASS_BASE.get(t) ?? (Object.hasOwn(SCHEMAS, t) ? (SCHEMAS[t].base?.name ?? undefined) : undefined);
+        }
+        return false;
+    };
+    const stateOwnNames = (el) => {
+        const own = new Set(["applied"]);
+        for (const d of el.decls)
+            own.add(d.name);
+        for (let t = el.tag, n = 0; t !== undefined && n < 64; n++) {
+            const body = CLASS_EL.get(t);
+            if (body)
+                for (const d of body.decls)
+                    own.add(d.name);
+            t = CLASS_BASE.get(t);
+        }
+        return own;
+    };
+    for (const c of program.classes) {
+        CLASS_EL.set(c.name, c.body);
+        CLASS_BASE.set(c.name, c.base);
+    }
     const collect = (el, classRoot) => {
+        const host = PARENT_OF.get(el) !== undefined && isStateTag(el.tag) ? PARENT_OF.get(el) : undefined;
+        const own = host !== undefined ? stateOwnNames(el) : null;
         for (const d of el.decls) {
             const t = (d.type ?? "").replace(/\?$/, "");
             if (t !== "" && (COMPONENT_TAGS.has(t) || DECLARED_CLASSES.has(t)))
@@ -2069,7 +2105,8 @@ export function extractProgram(program, oracle = null) {
         for (const a of el.attrs) {
             const v = asCode(a.value);
             if (v)
-                constraints.push({ tag: el.tag, name: el.name ?? null, attr: a.name, src: v.src, offset: v.pos?.offset ?? 0, node: v, owner: el, classRoot });
+                constraints.push({ tag: el.tag, name: el.name ?? null, attr: a.name, src: v.src, offset: v.pos?.offset ?? 0, node: v,
+                    owner: own !== null && !own.has(a.name) ? host : el, classRoot });
         }
         for (const d of el.decls) {
             const v = asCode(d.def);
@@ -2145,6 +2182,8 @@ export function extractProgram(program, oracle = null) {
         // targeting descendants) are skipped — their `this.` frame is the override's
         // owner, not the target slot. (The rare explicit `classroot.<attr>` spelling
         // on a class root's own slot is not caught in v1.)
+        // (a provided value that holds an object is no property of the view: `this.theme` in
+        // `theme = { this.theme }` reads the member of that name, the theme written in place)
         if (!c.attr.includes(".")) {
             const selfPaths = [`this.${c.attr}`, ...(c.tag === "App" ? [`this.$root.${c.attr}`] : [])];
             // A computed DECL DEFAULT that (transitively) reads its own slot is the

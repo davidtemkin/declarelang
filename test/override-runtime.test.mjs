@@ -239,18 +239,17 @@ await (async () => {
   // a child or a declared attribute of that name would collide with
   await test("RUNTIME_FIELDS: exactly the names an engine object answers beyond its attributes and methods", async () => {
     for (const k of Object.keys(RUNTIME_FIELDS)) assert.ok(schemas[k] !== undefined, `RUNTIME_FIELDS.${k} names no schema`);
-    const app = await build(`class TL extends TweenLayout [ place() { return laid().map((c: View) => ({ x: 0 })) } ]
-App [ width = 100, height = 100,
+    const app = await build(`App [ width = 100, height = 100,
   v: View [ ], img: Image [ ], vid: Video [ ], aud: Audio [ ], d: Dataset { [] }, src: DataSource [ ],
   an: Animator [ attribute = x, to = 1, started = false ], sp: Spring [ attribute = y, to = 1 ], grp: AnimatorGroup [ ],
   st: View [ s: State [ applied = false, x = 1 ] ], md: Markdown [ text = "x" ], ht: HTMLText [ html = "x" ],
   es: EventStream [ ], so: Socket [ ], kl: KeyListener [ ], isl: DOMIsland [ ], tm: Time [ ], nt: NativeText [ ],
-  lv: View [ layout: SimpleLayout [ ] ], tw: View [ layout: TL [ ] ] ]`);
+  lv: View [ layout: SimpleLayout [ ] ] ]`);
     const objs = { App: app, View: app.v, Image: app.img, Video: app.vid, Audio: app.aud, Dataset: app.d, DataSource: app.src,
       Animator: app.an, Spring: app.sp, AnimatorGroup: app.grp, State: app.st.s, Markdown: app.md, HTMLText: app.ht,
       EventStream: app.es, Socket: app.so, KeyListener: app.kl, DOMIsland: app.isl, Time: app.tm, NativeText: app.nt,
-      SimpleLayout: app.lv.layout, TweenLayout: app.tw.layout };
-    const named = new Set(["v", "img", "vid", "aud", "d", "src", "an", "sp", "grp", "st", "md", "ht", "es", "so", "kl", "isl", "tm", "nt", "lv", "tw"]);
+      SimpleLayout: app.lv.layout };
+    const named = new Set(["v", "img", "vid", "aud", "d", "src", "an", "sp", "grp", "st", "md", "ht", "es", "so", "kl", "isl", "tm", "nt", "lv"]);
     const attrsOf = (s) => { const out = new Set(); for (let x = s; x; x = x.base) for (const k of Object.keys(x.attrs ?? {})) out.add(k); return out; };
     const missing = [], unlisted = [];
     for (const [cls, o] of Object.entries(objs)) {

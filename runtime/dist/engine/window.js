@@ -51,7 +51,7 @@
 // inside the physical range. Rows keep their real size; only the range is scaled.
 //
 //   WINDOW[h]   a windowed list's window (one replicated slot per list windows)
-import { tmplOf, parentOf, kids, alive, onForget, provideWindowRows } from "./store.js";
+import { tmplOf, parentOf, kids, alive, onForget, forgetIn, provideWindowRows } from "./store.js";
 import { read, write, value } from "./values.js";
 import { programSet } from "./setter.js";
 import { addInternalRule, nameRule, noteLateRow, runningRule } from "./rules.js";
@@ -68,11 +68,12 @@ import { dropAxis, bindAxis } from "./extent.js";
 import { provideWindowFacts } from "./list-facts.js";
 import { slotTaken } from "./place-pass.js";
 import { sizedByRun } from "./stack-pass.js";
-import { provideWindowedTest, heldAtEnd, readsAtEnd, correctScroll } from "./scroll-anchor.js";
+import { provideWindowedTest, heldAtEnd, readsAtEnd, correctScroll, requestsOf } from "./scroll-anchor.js";
 import { suspendLayout, resumeLayout } from "./layout.js";
 import { platformTimeout, clearPlatformTimeout } from "../platform-time.js";
 import { insetSides } from "../value.js";
 import { DEFAULT_UNIT, POOL_SCREENS, POOL_QUIET, LOOKAHEAD_PER_PASS, JUMP_QUIET, HAS_FRAMES, EXTENT_CAP, extentScale, ExtentLedger } from "../window-ledger.js";
+import { quietArrival } from "./exit.js";
 /** New rows a pass of the first fill builds at least (at most as many as are mounted): see apply. */
 const FIRST_FILL = 4;
 const num = (h, a) => Number(read(h, a)) || 0;
@@ -259,7 +260,7 @@ function isSimpleLayout(m) {
 /** Lists whose layout is bound (a literal `virtualize = true` binds none at build: a fallback, or
  *  the window disengaging, binds it). */
 const LAYOUT_BOUND = new Set();
-onForget((h) => { LAYOUT_BOUND.delete(h); });
+forgetIn(LAYOUT_BOUND);
 const UNPREDICTABLE = "the block's parent runs a layout windowing cannot predict (a vertical SimpleLayout composes; others fall back) — set virtualize = false or drop the layout";
 /** THE LIST'S RULE: window it, or give it every row. */
 function decide(w) {
@@ -837,7 +838,7 @@ function reconcile(w, arr, sc, want, dataChanged, before) {
         }
         else {
             const quiet = w.inited.has(id);
-            v = build(t, h, parts.scope, (x) => { showRecord(x, rec); setRowIndex(x, i); if (w.lastP !== null && w.booted)
+            v = build(t, h, parts.scope, (x) => { quietArrival(x); showRecord(x, rec); setRowIndex(x, i); if (w.lastP !== null && w.booted)
                 noteLateRow(x); }, quiet);
             made.push(v);
         }
@@ -855,9 +856,10 @@ function reconcile(w, arr, sc, want, dataChanged, before) {
     // a reader at the end stays exactly at the end as the rows there measure (a few corrections a frame)
     if (w.atEnd && !w.endBooked && w.endRuns < 4) {
         w.endBooked = true;
+        const asked = requestsOf(sc);
         afterSettle(() => {
             w.endBooked = false;
-            if (!alive(sc) || !w.atEnd || value(sc, "userScrolling") === true || heldAtEnd(sc))
+            if (!alive(sc) || requestsOf(sc) !== asked || !w.atEnd || value(sc, "userScrolling") === true || heldAtEnd(sc))
                 return;
             const end = Math.max(0, val(sc, "contentHeight") - val(sc, "height"));
             if (Math.abs(end - val(sc, "scrollY")) < 0.5)

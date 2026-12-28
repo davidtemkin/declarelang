@@ -15,8 +15,8 @@ class Chip [ height = 30, cornerRadius = 7,
     label: string = "",
     k: number = 0,
     stagger: number = { unit((this.k - rowIndex * 0.035) / 0.72) },
-    fill = { this.stagger > 0.5 ? provided("theme").runSoft : provided("theme").hostSoft },
-    stroke = { Stroke(1, this.stagger > 0.5 ? provided("theme").run : provided("theme").hostLine) },
+    fill = { this.stagger > 0.5 ? @theme.runSoft : @theme.hostSoft },
+    stroke = { Stroke(1, this.stagger > 0.5 ? @theme.run : @theme.hostLine) },
     t: FigLabel [ x = 10, y = center, fontSize = 13.5, fontWeight = medium, text = { classroot.label } ]
     ]
 
@@ -48,7 +48,7 @@ class Band [ cornerRadius = 9,
 class HostBox [ cornerRadius = 6,
     label: string = "",
     sub: string = "",
-    fill = { provided("theme").panel }, stroke = { Stroke(1, provided("theme").hostLine) },
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.hostLine) },
     col: View [ x = center, y = center,
         layout: SimpleLayout [ axis = y, spacing = 3, align = center ],
         FigLabel [ fontSize = 14, text = { classroot.label } ],
@@ -82,25 +82,25 @@ class HeroStage [ height = { this.H },
 
     appB: Band [ x = { classroot.inset }, width = { classroot.bw },
         y = 20, height = { mix(52, 40, classroot.k) }, kk = { classroot.k },
-        hue = { provided("theme").app }, soft = { provided("theme").appSoft },
+        hue = { @theme.appHue }, soft = { @theme.appSoft },
         nameA = "Your .declare file", nameB = "App program",
         noteA = "the part you write", noteB = "compiled: resolved, typed, dependencies extracted" ],
     lib: Band [ x = { classroot.inset }, width = { classroot.bw },
         y = { mix(84, 68, classroot.k) }, height = { mix(52, 40, classroot.k) }, kk = { classroot.k },
-        hue = { classroot.k > 0.5 ? provided("theme").lib : provided("theme").hostLine },
-        soft = { classroot.k > 0.5 ? provided("theme").libSoft : provided("theme").hostSoft },
+        hue = { classroot.k > 0.5 ? @theme.lib : @theme.hostLine },
+        soft = { classroot.k > 0.5 ? @theme.libSoft : @theme.hostSoft },
         nameA = "A framework", nameB = "Library — written in Declare",
         noteA = "components, a store, re-rendering", noteB = "Button, Slider, SimpleLayout: the same kind of code as yours" ],
     run: Band [ x = { classroot.inset }, width = { classroot.bw },
         y = { mix(148, 116, classroot.k) }, height = { mix(0, classroot.runH1, classroot.k) },
         opacity = { unit(classroot.k * 3) }, kk = 1,
-        hue = { provided("theme").run }, soft = { provided("theme").runSoft0 },
+        hue = { @theme.run }, soft = { @theme.runSoft0 },
         nameA = "", nameB = "Runtime",
         noteA = "", noteB = { "decides everything below: ~" + Math.round(FIGURES.runtimeKB) + " KB gz" } ],
     ker: Band [ x = { classroot.inset }, width = { classroot.bw },
         y = { classroot.run.y + classroot.run.height + 8 }, height = { mix(0, 38, classroot.k) },
         opacity = { unit(classroot.k * 2 - 0.6) }, kk = 1,
-        hue = { provided("theme").ker }, soft = { provided("theme").kerSoft },
+        hue = { @theme.ker }, soft = { @theme.kerSoft },
         nameA = "", nameB = "Kernel — C, as WebAssembly or linked natively",
         noteA = "", noteB = { "the settle and the geometry rules: " + FIGURES.kernelKB + " KB gzipped, as shipped" } ],
 
@@ -110,7 +110,7 @@ class HeroStage [ height = { this.H },
         y = { classroot.ker.y + classroot.ker.height + 6 },
         opacity = { unit(classroot.k * 2 - 1) },
         draw(d: DrawContext) {
-            d.strokeStyle = provided("theme").muted
+            d.strokeStyle = @theme.colorTextMuted
             d.lineWidth = 1
             d.setLineDash([4, 4])
             d.beginPath()
@@ -123,8 +123,8 @@ class HeroStage [ height = { this.H },
         // view has an inside, and its automatic extent counts the inset back in
 
         tagBg: View [ x = { parent.width - this.width - 24 }, y = -2, height = 16,
-            padding = [1, 8, 1, 8], fill = { provided("theme").panel },
-            t: Mono [ fontSize = 11, textColor = { provided("theme").muted },
+            padding = [1, 8, 1, 8], fill = { @theme.colorSurface },
+            t: Mono [ fontSize = 11, textColor = { @theme.colorTextMuted },
                 text = { "render seam · one interface, " + FIGURES.surfaceMethods + " methods" } ]
             ]
         ],
@@ -132,7 +132,7 @@ class HeroStage [ height = { this.H },
     host: Band [ x = { classroot.inset }, width = { classroot.bw },
         y = { mix(148, classroot.seam.y + 18, classroot.k) },
         height = { classroot.H - 20 - this.y }, kk = { classroot.k },
-        hue = { provided("theme").hostLine }, soft = { provided("theme").hostSoft },
+        hue = { @theme.hostLine }, soft = { @theme.hostSoft },
         nameA = "The browser", nameB = "Host",
         noteA = "does the real work", noteB = "",
 
@@ -144,7 +144,7 @@ class HeroStage [ height = { this.H },
             layout: SimpleLayout [ axis = x, spacing = 8 ],
             b1: HostBox [ flexes = true, height = 100%, label = "DOM", sub = "a <div> per view, geometry as inline style" ],
             b2: HostBox [ flexes = true, height = 100%, label = "Canvas", sub = "one <canvas>, its own compositor" ],
-            b3: HostBox [ flexes = true, height = 100%, label = "Mac", sub = "a CALayer tree in a 7.8 MB app" ]
+            b3: HostBox [ flexes = true, height = 100%, label = "Mac", sub = "a CALayer tree in an 11 MB app" ]
             ]
         ],
 

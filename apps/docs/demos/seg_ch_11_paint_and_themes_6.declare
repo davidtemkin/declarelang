@@ -1,0 +1,7 @@
+App [ width = 640, height = 140, fill = @theme.colorBackground,
+    bar: View [ x = 20, y = 20, width = 320,
+        layout: SimpleLayout [ axis = { @theme.touch ? "y" : "x" }, spacing = 8 ],
+        Button [ label = "Archive" ],
+        Button [ label = "Delete" ]
+        ]
+    ]

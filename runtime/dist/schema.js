@@ -3,7 +3,6 @@
 /** The built-in color attributes, by name: a name means one thing on every
  *  class (a program cannot redeclare `fill` as a string). Pinned against the
  *  schemas' color and fill attributes by test/color-strings.test.mjs. */
-export { BUILTIN_COLOR_ATTRS } from "./color-attrs.js";
 export const ABSTRACT_CONCRETE = {
     Media: "Video, Audio",
     Stream: "EventStream, Socket",
@@ -28,7 +27,7 @@ export const ABSTRACT_SCHEMAS = new Set(["Media", "Stream", "Island", "RichText"
 // Deliberately independent of the runtime classes (view.ts): the compiler
 // front-end (APPROACH §5) reuses check — and therefore these schemas — with
 // no runtime import. instantiate.ts keeps the twin tag → class table.
-import { enumType, numericEnumType, RESOURCE_PATH } from "./value.js";
+import { enumType, numericEnumType, FONT_WEIGHT_TYPE, RESOURCE_PATH } from "./value.js";
 import { ROLES, LIVE, SORTS, CURRENT } from "./a11y-vocab.js";
 import { PURPOSE_NAMES } from "./purpose.js";
 // The weight vocabulary: the nine CSS keywords (aliases for the hundreds) plus
@@ -36,7 +35,7 @@ import { PURPOSE_NAMES } from "./purpose.js";
 // variable font's `wght` axis covers continuously (`fontWeight = 350`). Shared by
 // View's `fontWeight`/`headingWeight`; a `FontFace` weight follows the same rule
 // (font.ts) and adds `range(lo, hi)` for a variable file.
-const FONT_WEIGHT = numericEnumType("FontWeight", [1, 1000], "thin", "extralight", "light", "regular", "normal", "medium", "semibold", "bold", "extrabold", "black");
+const FONT_WEIGHT = FONT_WEIGHT_TYPE;
 // View's literal attributes (the language reference's View header, §6):
 // Length for the geometry — px, or a percent awaiting R4's resolution —
 // plain number/boolean for the rest. `clip` (R3) is the first Shape-typed
@@ -86,6 +85,7 @@ const ViewSchema = {
     name: "View",
     base: NodeSchema,
     attrs: {
+        theme: { kind: "class", of: "Theme" },
         x: { kind: "length" },
         y: { kind: "length" },
         width: { kind: "length" },
@@ -123,6 +123,13 @@ const ViewSchema = {
         // wants the flight's end. Margins are the author's arithmetic on the
         // truth, not a platform knob. Read-only.
         visibleRect: { kind: "object" },
+        // where it is, live, in the app's coordinates ({ x, y, width, height }): a
+        // flight or an effect of the program's own reads it (view.ts $armRootRect)
+        rootRect: { kind: "object" },
+        // views with the same key show one thing: one coming or going through its
+        // enter or exit animation flies from where the other is (match.ts)
+        matchKey: { kind: "string" },
+        matchCopy: { kind: "boolean" },
         // The composed scale from my units to DEVICE pixels (ancestor scales ×
         // devicePixelRatio) — the raster-rung fact: pyramids pick tiers from it,
         // drawn views their backing density. Exact under Declare's own transforms
@@ -164,6 +171,9 @@ const ViewSchema = {
         // furniture (a sheet waiting beyond the frame's edge) are all this one
         // attribute.
         ignoreScroll: { kind: "boolean" },
+        // What the view does while its pane scrolls (scroll-behavior.ts): follows
+        // (the default), ignores, Scroll.stays(edge), or Scroll.changes([...]).
+        scrollBehavior: { kind: "scroll" },
         // What the view holds — its children and members, at any depth, and its own rules but `visible`
         // — is built the first time it is shown (it and every view above it visible), in that frame,
         // and kept from then on. Until then nothing in it runs and it measures empty (0 × 0). Nothing
@@ -270,6 +280,12 @@ const ViewSchema = {
         // scroller — or a child that declares `ignoreScroll`. Both backends
         // realize scrolling natively (DOM `overflow`; canvas clip+translate+wheel).
         scrolls: enumType("Scrolls", "none", "y", "x", "both"),
+        // where a scroll comes to rest: anywhere, at whole pages, or at a child's start
+        // edge — the browser's own snapping on the web, the coast's on the canvas
+        scrollSnap: enumType("ScrollSnap", "none", "page", "children", "centers"),
+        // which devices' pinch onPinch takes: two fingers on a touch screen, a
+        // trackpad's pinch, or both; one not taken is the browser's page zoom
+        pinchDevices: enumType("PinchDevices", "all", "touch", "trackpad"),
         // A scrolling view that draws no scrollbars, on either axis (default false): it still
         // scrolls by finger, wheel and trackpad — a sideways row of chips or
         // cards, as phone apps show them. An opt-out, like ignoreScroll.
@@ -298,6 +314,15 @@ const ViewSchema = {
         // phases). A glide the program asked for is not the user's scroll.
         // Read-only, like the offsets: the arbitration fact.
         userScrolling: { kind: "boolean" },
+        pullY: { kind: "number" },
+        // The view is leaving, held by its exit animation (exit.ts): its animations'
+        // targets read it ({ exiting ? 0 : 1 }).
+        exiting: { kind: "boolean" },
+        // Its own animations (members, by name) that it enters and exits with: the
+        // first play from their start when it arrives; it stays, inert, until the
+        // second are at rest when the program removes it (exit.ts)
+        enterAnimation: { kind: "memberrefs" },
+        exitAnimation: { kind: "memberrefs" },
         // How this scroller keeps the reader's place as content changes size
         // (scroll-anchor.ts): `content` keeps the view at the top edge still,
         // `end` stays at the end while there, `none` does nothing.
@@ -309,20 +334,22 @@ const ViewSchema = {
         // live with the text leaves (Text, RichText, TextInput, Icon) as
         // `= provided("name", default)` reads. Setting one on a container cascades —
         // the container PROVIDES it, resolved by the reader's provided().
-        // The pointer cursor while over this view (a CSS cursor keyword; "" =
-        // inherit) — resize affordances, drag handles. Meaningful on views that
-        // take input (the sink is the hit target on both backends).
-        cursor: { kind: "string" },
-        // Whether this view (and its subtree, CSS-inheriting) takes pointer
-        // events at all: "auto" (the default) or "none". A view that is pure
-        // decoration over live content — a highlight rectangle, a full-viewport
-        // chrome overlay — declares "none" so presses reach what is beneath it.
-        pointerEvents: { kind: "string" },
-        // The direction its text runs: "ltr", "rtl", or "auto" (from its first
-        // strong letter); "inherit" (the default) takes the nearest ancestor's.
+        // The pointer cursor while over this view — resize affordances, drag
+        // handles. CSS's set of cursors, every platform maps from, in camelCase
+        // (ewResize, colResize, grab); inherit (the default), the view above's. Meaningful on views
+        // that take input (the sink is the hit target on both backends).
+        cursor: enumType("Cursor", "inherit", "auto", "default", "none", "pointer", "text", "verticalText", "move", "grab", "grabbing", "notAllowed", "noDrop", "help", "wait", "progress", "crosshair", "cell", "copy", "alias", "contextMenu", "zoomIn", "zoomOut", "allScroll", "colResize", "rowResize", "nResize", "eResize", "sResize", "wResize", "neResize", "nwResize", "seResize", "swResize", "ewResize", "nsResize", "neswResize", "nwseResize"),
+        // Whether this view (and its subtree) takes pointer events at all: auto, or
+        // none. A view that is pure decoration over live content — a highlight
+        // rectangle, a full-viewport chrome overlay — says none so presses reach what
+        // is beneath it. Unset, the view above's.
+        pointerEvents: enumType("PointerEvents", "auto", "none"),
+        // The direction its text runs: leftToRight, rightToLeft, or auto (from its first
+        // strong letter). Provided: unset, a view takes the nearest one set above it, and
+        // with none set, the direction of the App's language. Read it with @direction.
         // A right-to-left paragraph is laid out from the right — its line starts
         // there unless textAlign says otherwise — and a field types from the right.
-        direction: enumType("TextDirection", "inherit", "ltr", "rtl", "auto"),
+        direction: enumType("TextDirection", "leftToRight", "rightToLeft", "auto"),
         // R7: how the view arranges its children — a class-typed slot
         // (language §5: "a reactive Layout attribute you set on the view",
         // Appendix A: "Layout is an attribute, not a child"), written as the
@@ -443,9 +470,10 @@ const ViewSchema = {
         // like its siblings, documented by the reference.
         identityKey: { kind: "string" },
         virtualize: { kind: "boolean" },
-        // `classFor = { … }` picks each record's class: the written class is the
-        // base, and the body names it or a subclass (check.ts gates it to a
-        // replication template; compile.ts lowers the class names it reads).
+        // `classFor = { … }` picks the class an element is built as: each record's on
+        // a replicated child, or one child's from a value. The written class is the
+        // base, and the body names it or a subclass (compile.ts lowers and checks the
+        // class names it reads; replicate.ts builds it).
         classFor: { kind: "string" },
         contentHeight: { kind: "length" },
     },
@@ -460,7 +488,7 @@ const ViewSchema = {
     // verb). This is what makes "who scrolls" invisible to a program.
     // the overlay router's side of Floating's pressPolicy / scrollPolicy
     internal: ["outsidePress", "scrollBelow"],
-    readOnly: ["contentWidth", "contentHeight", "childViews", "virtualized", "rowIndex", "firstVisibleRow", "lastVisibleRow", "hovered", "pressed", "focused", "containsFocus", "onScreen", "visibleRect", "apparentScale", "scrollX", "scrollY", "userScrolling"],
+    readOnly: ["contentWidth", "contentHeight", "childViews", "virtualized", "rowIndex", "firstVisibleRow", "lastVisibleRow", "hovered", "pressed", "focused", "containsFocus", "onScreen", "visibleRect", "apparentScale", "scrollX", "scrollY", "userScrolling", "pullY", "exiting", "rootRect"],
     // R5: the pointer trio (click = press and release on the same view — the
     // shared router's rule, input.ts) plus the construction-complete lifecycle
     // event `init` (Appendix A's onInit). Hover (pointerOver/Out) waits for its
@@ -499,6 +527,8 @@ const ViewSchema = {
 const AppSchema = {
     name: "App",
     base: ViewSchema,
+    // an App's theme by default: Declare's own look
+    defaultInstances: { theme: "SanFrancisco" },
     attrs: {
         hostWidth: { kind: "number" },
         hostHeight: { kind: "number" },
@@ -517,6 +547,13 @@ const AppSchema = {
         // the OS color-scheme, `prefers-color-scheme: dark` — the runtime feeds it and
         // keeps it live as the system theme flips, so an app themes off `app.systemDark`.
         systemDark: { kind: "boolean" },
+        // the person's preferred languages, most preferred first — from the browser or the OS, live.
+        // Only the app knows which translations it has, so it chooses its `language` from these, as
+        // it chooses its theme's appearance from `systemDark`.
+        systemLanguages: { kind: "array", of: "string" },
+        // whether the window has the person's attention (frontmost and focused): a look that dims its
+        // window controls or its title bar in the background draws from it
+        windowActive: { kind: "boolean" },
         // the person's accessibility preferences, fed live by the host — reduceMotion
         // (prefers-reduced-motion), increaseContrast (prefers-contrast: more),
         // reduceTransparency (prefers-reduced-transparency), textScale; read below
@@ -589,33 +626,16 @@ const AppSchema = {
         // attributes, read UP by a host island's `exposed("name", default)` or a
         // page's `app.exposed("name")`. The down direction is `app.hostProvided(…)`.
         exposes: { kind: "array", of: "string" },
-        // `location` — the app's slice of the URL, the FRAGMENT (docs/system-design/location.md).
-        // A two-way built-in the host wires with `TextInput.text`'s echo discipline:
-        // seeded from the URL fragment BEFORE first settle (a deep link is just an
-        // initial state), mirrored outward per-settle (push history), and written back
-        // by the host on back/forward. The app OWNS the grammar — an opaque string it
-        // parses (`location.split("/")`) and produces (`app.location = "why"`). The
-        // declared initial is the DEFAULT: the fragment is omitted whenever the app is
-        // at it (§3), so a plain app that never writes it keeps a clean URL. Writable
-        // by user code (navigation IS a write) and by the host (the seed / back-forward)
-        // — a SCHEMA attr on purpose: §3's `App [ location = "home" ]` needs a checkable
-        // [ ] slot (unlike the host-fed read-only channels, which live in LANGUAGE_API).
-        location: { kind: "string" },
-        // `waypoint` — the STEP: the half of the history coordinate the URL does
-        // not show. The second half of the history entry (the pair is location +
-        // waypoint): the host carries it in the History entry's state object —
-        // invisible to the address bar, autocomplete, sharing, and the crawl — and
-        // writes it back on back/forward exactly as it writes `location`. The
-        // dividing test: would you hand the value to a stranger? Yes → location
-        // (it's an address); no, but Back should undo it → waypoint; neither →
-        // an ordinary attribute. The app owns the grammar, same as location.
-        // A coordinate is restored by TRAVERSAL, not by arrival: Back and Forward
-        // bring the step back, while a reload — like a pasted URL — rebuilds the
-        // app from the URL alone, at the declared initial step. Neither half is
-        // storage, which is why the discipline is coordinates, never data: derive
-        // the data from the waypoint, and put data that must outlive the document
-        // where data goes.
-        waypoint: { kind: "string" },
+        // `location` — where the user is (location.ts): `address`, the app's slice of
+        // the URL, the FRAGMENT (docs/system-design/location.md), `waypoint`, the step
+        // Back retraces but the URL never shows, and `reachedBy`, how the user reached
+        // the entry they are on. A member, never replaced by assignment: the program
+        // moves by writing `app.location.address` / `.waypoint`, and starts somewhere
+        // other than "" by declaring its own, `location: Location [ address = "home" ]`.
+        location: { kind: "class", of: "Location", required: true },
+        // `history` — where the user has been: `back()`, `forward()`, `canGoBack`,
+        // `canGoForward` (location.ts). The runtime's own member.
+        history: { kind: "class", of: "History", required: true },
         // NOTE: live demo editing is NOT a base-App concern (capabilities.md §7 —
         // RULED shape 3, a class). The app-authored state (editing / liveCard /
         // liveSource) is instance-declared on the demo-hosting apps; the host-fed
@@ -656,7 +676,7 @@ const AppSchema = {
     // them). `scrollY` here is App's OWN spec (view.ts) — a dead write before
     // this listing: App's spec shadows View's pusher, so assigning it never
     // moved the page anyway.
-    readOnly: ["hostWidth", "hostHeight", "systemDark", "pageVisible", "touchFirst", "hasTouch", "hasMouse", "lastPointerType", "safeTop", "safeBottom", "safeLeft", "safeRight", "underlapBottom", "keyboardHeight", "scrollY", "pointerX", "pointerY", "pointerDown", "pointerHovering", "pointerOverText", "focusedView", "focusGeometry", "tooltipRequest"],
+    readOnly: ["location", "history", "hostWidth", "hostHeight", "systemDark", "systemLanguages", "windowActive", "pageVisible", "touchFirst", "hasTouch", "hasMouse", "lastPointerType", "safeTop", "safeBottom", "safeLeft", "safeRight", "underlapBottom", "keyboardHeight", "scrollY", "pointerX", "pointerY", "pointerDown", "pointerHovering", "pointerOverText", "focusedView", "focusGeometry", "tooltipRequest"],
     // `onFollowLink(ref) -> ref'` — the app-scoped arrival hook (location.md §0.6):
     // follow() applies it ONCE to every arrival — a linked view, a prose href, a
     // cold URL, back/forward — before routing. Return the reference to proceed
@@ -740,7 +760,9 @@ const RICH_ATTRS = {
  *  so it is never a bare unknown name. */
 export const BUILTIN_PROVIDED = new Set([
     ...Object.keys(FACE_ATTRS), ...Object.keys(RICH_ATTRS),
-    "selectable", "iconSize", "theme", "lineHeight", "bodyColor", "fontScale",
+    "selectable", "iconSize", "lineHeight", "bodyColor", "fontScale",
+    // text the system draws (a control's, a menu's): where nothing gives it a font, the theme's system face
+    "systemText",
     // a container switched off: every control inside it is disabled
     "disabled",
 ]);
@@ -754,6 +776,9 @@ export const TextSchema = {
     attrs: {
         ...FACE_ATTRS,
         ...SELECTABLE_ATTR,
+        // Which kind of text this is (style.md Part V.1): its size and weight come from the theme's
+        // type role where its region provides no face — body, title, heading, label, caption.
+        textRole: enumType("TextRole", "body", "title", "heading", "label", "caption"),
         text: { kind: "string" },
         // The glyphs' drop shadow — the same shadow(…) value as the box slot.
         textShadow: { kind: "shadow" },
@@ -780,7 +805,7 @@ export const TextSchema = {
         // `textStroke` a glyph-contour stroke, `stroke(width, color)` (hollow text with textFill = transparent),
         // `textTransform` upper/lower/capitalize, `smallCaps`, `underline`, `strike`.
         textStroke: { kind: "glyphStroke" },
-        textTransform: enumType("TextTransform", "none", "uppercase", "lowercase", "capitalize"),
+        textTransform: enumType("TextTransform", "none", "uppercase", "lowercase", "capitalizeWords"),
         smallCaps: { kind: "boolean" },
         // OpenType FIGURES. Two independent axes plus one toggle, named the way the
         // rest of the face is named — plainly, one idea per attribute:
@@ -825,6 +850,8 @@ const ImageSchema = {
     base: ViewSchema,
     attrs: {
         source: RESOURCE_PATH,
+        // load only when about to be seen, on screen first (image-priority.ts)
+        lazy: { kind: "boolean" },
         // `cover`/`contain` (2026-08-06, assessment 1.1): the aspect-PRESERVING
         // fits — contain letterboxes inside the box, cover fills and crops it —
         // beside the axis stretches, which distort by design.
@@ -838,8 +865,12 @@ const ImageSchema = {
         // A color multiplied over the bitmap's ALPHA (compositing.md §3.4): the
         // one-mask-asset, many-colors idiom — result color = tint, shape = the
         // bitmap's alpha, exactly template-image rendering. null (the default) =
-        // the untouched bitmap. `tint = { provided("theme").accent }` is the canonical read.
+        // the untouched bitmap. `tint = { @theme.colorAccent }` is the canonical read.
         tint: { kind: "color" },
+        // NINE-SLICE (nine-slice.ts): where to cut the bitmap so it stretches to any size with its corners
+        // kept — one number for all four sides, four for [top, right, bottom, left], in the image's own
+        // pixels. null (the default) = the plain fit.
+        slice: { kind: "inset", nullable: true },
         // READ-ONLY (below): the load lifecycle as two facts, surfaced 2026-07-30
         // (David's ruling) when the network-transport tests found them unreadable
         // from constraints. `loaded` = a bitmap has landed (the placeholder
@@ -943,7 +974,7 @@ const DOMIslandSchema = {
     },
 };
 // AppIsland (a Declare program in a box): `program` names it, and its host mounts it as
-// a child app (island.ts AppIsland). `location`, `place` and `departedPlace` carry where
+// a child app (island.ts AppIsland). `address`, `place` and `departedPlace` carry where
 // the program is, both ways; `containOverlays` keeps its overlays inside the box.
 const AppIslandSchema = {
     name: "AppIsland",
@@ -951,7 +982,7 @@ const AppIslandSchema = {
     attrs: {
         program: RESOURCE_PATH,
         containOverlays: { kind: "boolean" },
-        location: { kind: "string" },
+        address: { kind: "string" },
         place: { kind: "string" },
         departedPlace: { kind: "string" },
         // the mounted program's `appName`, reflected UP by the host so a hosting
@@ -1034,9 +1065,10 @@ export const RichTextSchema = {
         // text's direction. A table's columns keep their own alignment.
         textAlign: enumType("TextAlign", "start", "center", "end", "left", "right"),
         bodyColor: { kind: "color" },
-        // `fontScale` multiplies every type size in the flow (body, headings, code) —
-        // a font-size zoom a reader control can drive; 1 = the natural sizes. Not
-        // `scale`, which on every view is a transform.
+        // `fontScale` multiplies every type size in the flow (body, headings, code), on
+        // top of the theme's text size (the person's, times the app's `textSize`), which
+        // the flow follows by itself; 1 = no more than that. Not `scale`, which on every
+        // view is a transform.
         fontScale: { kind: "number" },
         // The y of the FIRST line's baseline in this box — the fact a baseline-
         // aligning layout reads (`align = baseline` on SimpleLayout/WrappingLayout).
@@ -1083,7 +1115,12 @@ const HTMLTextSchema = {
 const LayoutSchema = {
     name: "Layout",
     base: NodeSchema,
-    attrs: {},
+    attrs: {
+        // glide the children to their new places when the arrangement changes
+        // discretely (layout.ts $installGlide), over `duration` ms
+        glides: { kind: "boolean" },
+        duration: { kind: "number" },
+    },
 };
 // SimpleLayout — the stacking layout, built in (classes/simple-layout.ts): its settings typed by
 // Declare's own value types, so `axis = x` and `align = center` are the same bare tokens they were
@@ -1097,26 +1134,9 @@ const SimpleLayoutSchema = {
         align: enumType("CrossAlign", "none", "start", "center", "end", "baseline", "stretch"),
         // The run from its far end: the first child at the end edge and the rest back toward the
         // start, on either axis — within the view's own room, or the run's length where the view is
-        // sized by its children. Nothing reverses by default; a row that reads right to left asks for it.
+        // sized by its children. Nothing reverses by default; a row that reads right to left asks for it:
+        // reversed = { @direction == "rightToLeft" }.
         reversed: { kind: "boolean" },
-    },
-};
-// TweenLayout (R7) — the animated-reflow base a custom layout extends to glide
-// its children between two whole layouts through one scalar `t` (layout.ts). A
-// subclass supplies place() and its own state attributes; `from`/`to` are
-// MACHINERY, not surface: `retarget()` overwrites both from the children's live
-// geometry on every transition, and no program reads them — they live in cells so
-// the layout can react, which is not the same as being an attribute. (Not for want
-// of a kind: `array` would express them. The test is whether an author reads it —
-// which is where DataSource's lifecycle differed, being taught in the guide and
-// read across the corpus while declared nowhere.) `t` and `duration` are the knobs. The primary
-// forcing case for user-written layouts (§5 "…and ones you write").
-const TweenLayoutSchema = {
-    name: "TweenLayout",
-    base: LayoutSchema,
-    attrs: {
-        t: { kind: "number" },
-        duration: { kind: "number" },
     },
 };
 // Data nodes (R8, language §9). A Dataset holds embedded JSON — its body is
@@ -1249,6 +1269,9 @@ const AnimatorSchema = {
     name: "Animator",
     base: NodeSchema,
     attrs: {
+        // the node it moves: its view (the default), or one it names, as LZX's could
+        // (a choreography's members move views across a program: animator-group.ts)
+        target: { kind: "class", of: "Node" },
         attribute: { kind: "slotref" },
         to: { kind: "number" },
         from: { kind: "number" },
@@ -1283,6 +1306,7 @@ const AnimatorGroupSchema = {
     name: "AnimatorGroup",
     base: NodeSchema,
     attrs: {
+        target: { kind: "class", of: "Node" }, // cascaded to members that name none
         running: { kind: "boolean" }, // the two facts of motion, as on Animator
         arrived: { kind: "boolean" },
         attribute: { kind: "slotref" },
@@ -1304,14 +1328,78 @@ const AnimatorGroupSchema = {
 // `attribute` slotref against the target through the same animator path and it
 // inherits `attribute`/`to`. Unlike Animator it drives its slot toward a LIVE,
 // reactive `to` via spring physics; its own controls are the spring constants.
+// Its feel is `duration` (inherited from Animator: here the main swing, in ms,
+// as felt) and `bounce` (−1 to 1, 0 no overshoot), SwiftUI's two numbers; its
+// speed is `velocity`; `hold(v)` is the hand on it (spring.ts). Animator's timed
+// members are withheld: a spring follows `to`, it does not run from → to.
+const SPRING_IS_NOT_TIMED = "a Spring follows its 'to' live; it has no timed run";
 const SpringSchema = {
     name: "Spring",
     base: AnimatorSchema,
     attrs: {
-        stiffness: { kind: "number" },
-        damping: { kind: "number" },
-        mass: { kind: "number" },
+        bounce: { kind: "number" },
+        velocity: { kind: "number" },
         epsilon: { kind: "number" },
+    },
+    withheld: {
+        // in an AnimatorGroup it is where the spring starts when its group starts it (check.ts)
+        from: `${SPRING_IS_NOT_TIMED}: it starts from where its attribute is (write the attribute, or hold(v), to start it elsewhere; in an AnimatorGroup, 'from' is where it starts when its group starts it)`,
+        easing: `${SPRING_IS_NOT_TIMED}: its curve is its physics, set by 'duration' and 'bounce'`,
+        repeat: `${SPRING_IS_NOT_TIMED}: for a loop, use an Animator with repeat`,
+        relative: `${SPRING_IS_NOT_TIMED}: its 'to' is where it goes`,
+        started: `${SPRING_IS_NOT_TIMED}: it moves whenever 'to' does — gate it in 'to' ({ ready ? 1 : 0 })`,
+        paused: `${SPRING_IS_NOT_TIMED}: to hold it still, hold(v) it`,
+        stiffness: "a Spring is described by 'duration' (ms) and 'bounce' (−1 to 1)",
+        damping: "a Spring is described by 'duration' (ms) and 'bounce' (−1 to 1)",
+        mass: "a Spring is described by 'duration' (ms) and 'bounce' (−1 to 1)",
+    },
+};
+// Keep (keep.ts) — a member of an AnimatorGroup that holds an attribute of any type
+// at a value for the group's run and gives it back at its end. An Animator by
+// descent (a group member, with `target` and `attribute`); its timed surface is
+// withheld, and its attribute need not be a number (check.ts).
+const KEEP_IS_NOT_A_MOTION = "a Keep holds its attribute at 'value' for its group's run; it does not move it";
+const KeepSchema = {
+    name: "Keep",
+    base: AnimatorSchema,
+    attrs: {
+        value: { kind: "object", written: "any" }, // any value: a number, a view, a color …
+    },
+    withheld: {
+        to: `${KEEP_IS_NOT_A_MOTION}: the value is 'value'`,
+        from: KEEP_IS_NOT_A_MOTION, easing: KEEP_IS_NOT_A_MOTION, duration: KEEP_IS_NOT_A_MOTION,
+        repeat: KEEP_IS_NOT_A_MOTION, relative: KEEP_IS_NOT_A_MOTION,
+        started: `${KEEP_IS_NOT_A_MOTION}: its group starts it`, paused: KEEP_IS_NOT_A_MOTION,
+    },
+};
+// Momentum (momentum.ts) — a throw with no target: it coasts from `velocity`,
+// slowing by `friction`, and rests where the speed runs out; `min`/`max` hand it to
+// an edge spring (`duration`, `bounce`); `snap` lands it exactly on a resting point;
+// `rest` says where. It descends from Animator for the slot check and the two facts
+// of motion; the timed members, and `to`, are withheld.
+const MOMENTUM_HAS_NO_TARGET = "a Momentum coasts from its speed; it has no target";
+const MomentumSchema = {
+    name: "Momentum",
+    base: AnimatorSchema,
+    attrs: {
+        velocity: { kind: "number" },
+        friction: numericEnumType("MomentumFriction", [0.01, 1000], "normal", "fast"),
+        min: { kind: "number" },
+        max: { kind: "number" },
+        snap: { kind: "array", of: "number" },
+        rest: { kind: "number" },
+        bounce: { kind: "number" },
+        epsilon: { kind: "number" },
+    },
+    readOnly: ["rest"],
+    withheld: {
+        to: `${MOMENTUM_HAS_NO_TARGET}: it rests where its speed runs out ('rest'); 'snap' chooses resting points, 'min'/'max' bound it; a target is a Spring's`,
+        from: `${MOMENTUM_HAS_NO_TARGET}: it starts from where its attribute is`,
+        easing: `${MOMENTUM_HAS_NO_TARGET}: it slows as a scroll does; 'friction' sets how fast`,
+        repeat: MOMENTUM_HAS_NO_TARGET,
+        relative: MOMENTUM_HAS_NO_TARGET,
+        started: `${MOMENTUM_HAS_NO_TARGET}: hold(v) it while the hand moves it, and it coasts when the hold ends; start() coasts from its 'velocity'`,
+        paused: `${MOMENTUM_HAS_NO_TARGET}: to hold it still, hold(v) it`,
     },
 };
 // Time (time.ts) — the clock as a class: a non-visual member whose FACTS
@@ -1324,6 +1412,32 @@ const SpringSchema = {
 // TAGS, like Node), so it is subclassable — `class DesktopClock extends Time
 // [ tick = minute, text: string = { … this.now … } ]`. Heartbeat folded in
 // here 2026-08-29: it was exactly `Time [ tick = frame ]`.
+// Location (location.ts): where the user is. `address` is the shareable part (the
+// URL's fragment), `waypoint` the step Back retraces but the URL never shows, and
+// `reachedBy` how the user reached the entry they are on, and `animatedByBrowser` whether the browser
+// showed that move itself — both written by the runtime.
+const LocationSchema = {
+    name: "Location",
+    base: NodeSchema,
+    attrs: {
+        address: { kind: "string" },
+        waypoint: { kind: "string" },
+        reachedBy: enumType("ReachedBy", "follow", "address", "back", "forward"),
+        animatedByBrowser: { kind: "boolean" },
+    },
+    readOnly: ["reachedBy", "animatedByBrowser"],
+};
+// History (location.ts): where the user has been. `back()` and `forward()` move
+// through this app's own entries; the host says whether there is one either way.
+const HistorySchema = {
+    name: "History",
+    base: NodeSchema,
+    attrs: {
+        canGoBack: { kind: "boolean" },
+        canGoForward: { kind: "boolean" },
+    },
+    readOnly: ["canGoBack", "canGoForward"],
+};
 const TimeSchema = {
     name: "Time",
     base: NodeSchema,
@@ -1441,6 +1555,32 @@ const SocketSchema = {
 // ENCLOSING view's schema, and `id: Type [ … ]` entries are a conditional
 // child subtree destined for that view — so the checker routes a State node to
 // checkStateNode (increment 1b), with the enclosing view's schema in context.
+// Style — the look of a run of text with no view (classes/style.ts, style.md Part V.1): a class
+// extending it sets the fields it changes; an instance in the tree is worn by a <span class> below
+// it and passed to measureText and fillText. Its fields are Text's; each unset is null, the run's own.
+const StyleSchema = {
+    name: "Style",
+    base: NodeSchema,
+    attrs: {
+        fontFamily: { kind: "font", nullable: true },
+        fontSize: { kind: "number", nullable: true },
+        fontWeight: { ...FONT_WEIGHT, nullable: true },
+        italic: { kind: "boolean", nullable: true },
+        letterSpacing: { kind: "number", nullable: true },
+        lineHeight: { kind: "number", nullable: true },
+        textColor: { kind: "color" },
+        textFill: { kind: "fill" },
+        textStroke: { kind: "glyphStroke" },
+        textShadow: { kind: "shadow" },
+        textTransform: { ...enumType("TextTransform", "none", "uppercase", "lowercase", "capitalizeWords"), nullable: true },
+        smallCaps: { kind: "boolean", nullable: true },
+        numeralStyle: { ...enumType("NumeralStyle", "normal", "lining", "oldstyle"), nullable: true },
+        numeralWidth: { ...enumType("NumeralWidth", "normal", "tabular", "proportional"), nullable: true },
+        slashedZero: { kind: "boolean", nullable: true },
+        underline: { kind: "boolean", nullable: true },
+        strike: { kind: "boolean", nullable: true },
+    },
+};
 const StateSchema = {
     name: "State",
     base: NodeSchema,
@@ -1499,13 +1639,16 @@ export const SCHEMAS = {
     HTMLText: HTMLTextSchema,
     Layout: LayoutSchema,
     SimpleLayout: SimpleLayoutSchema,
-    TweenLayout: TweenLayoutSchema,
     Dataset: DatasetSchema,
     DataSource: DataSourceSchema,
     Animator: AnimatorSchema,
     AnimatorGroup: AnimatorGroupSchema,
     Spring: SpringSchema,
+    Momentum: MomentumSchema,
+    Keep: KeepSchema,
     Time: TimeSchema,
+    Location: LocationSchema,
+    History: HistorySchema,
     RuntimeMetrics: RuntimeMetricsSchema,
     Font: FontSchema,
     FontFace: FaceSchema,
@@ -1518,6 +1661,7 @@ export const SCHEMAS = {
     EventStream: EventStreamSchema,
     Socket: SocketSchema,
     State: StateSchema,
+    Style: StyleSchema,
     Node: NodeSchema,
 };
 /** Does `schema`'s inheritance chain pass through a class named

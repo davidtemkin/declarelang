@@ -18,6 +18,6 @@ App [ width = 340, height = 150, fill = white, textColor = #172530,
             Tile [ label = "South" ],
             Tile [ label = "East" ]
             ],
-        Text [ text = { app.choice == "" ? "pick a tile — or Tab to one and press Space" : "picked " + app.choice } ]
+        Text [ width = 300, wrap = true, text = { app.choice == "" ? "pick a tile — or Tab to one and press Space" : "picked " + app.choice } ]
         ]
     ]

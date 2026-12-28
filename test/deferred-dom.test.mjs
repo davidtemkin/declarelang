@@ -386,8 +386,8 @@ await test("a dialog painting in the overlay layer stays in it when a menu opene
     m: Menu [ items = { [ ({ id: "a", label: "Alpha" }) ] } ],
     d: Dialog [ title = "T", message = "M", buttons = { [ ({ id: "ok", label: "OK", default: true }) ] },
         b: Button [ label = "More", menu = { app.m } ] ] ]`, `
-    app.d.show(); settle(); await frame(); await frame();
-    app.m.showFor(app.d._col.content.b); settle(); await frame(); await frame();
+    app.d.open(); settle(); await frame(); await frame();
+    app.m.openFor(app.d._col.content.b); settle(); await frame(); await frame();
     const menu = host.querySelector("[role=menu]"), dialog = host.querySelector("[role=dialog]");
     return { sameParent: menu.parentElement.parentElement === dialog.parentElement || menu.parentElement === dialog.parentElement,
              menuAfter: !!(dialog.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING) };`);
@@ -407,6 +407,32 @@ class Cell [ width = 100, height = 40, y = 20, x = { 20 + 110 * (:i ?? 0) },
     await frame(); await frame();
     return [...host.querySelectorAll(".dk")].map((e) => getComputedStyle(e).borderRadius).filter((r) => r !== "0px");`);
   assert.deepEqual(out, ["20px 4px 4px 20px", "20px", "4px"]);
+});
+
+await test("a document not shown has no height at no width, is measured at the first width it has, and not again until it is shown", async () => {
+  const seen = await inPage(`App [ width = 600, height = 400, w: number = 0, on: boolean = false,
+      p: View [ width = { app.w }, visible = { app.on }, d: Markdown [ width = { parent.width }, text = "${"some words that go on ".repeat(12)}" ] ],
+      by: View [ width = 10, height = { app.p.d.height } ] ]`, `
+    const at = () => [app.p.d.height, app.by.height], out = [at()];
+    for (const w of [350, 200]) { app.w = w; settle(); await frame(); out.push(at()); }
+    app.on = true; settle(); await frame(); out.push(at());
+    return out;`);
+  assert.deepEqual(seen[0], [0, 0]);
+  assert.ok(seen[1][0] > 40, JSON.stringify(seen));
+  assert.deepEqual(seen[2], seen[1], "a resize lays out nothing that is not seen");
+  assert.ok(seen[3][0] > seen[2][0], "shown, it is as tall as it is at its width now: " + JSON.stringify(seen));
+  for (const [d, by] of seen) assert.equal(by, d, "what is sized from it follows");
+});
+
+await test("a text that had a shadow follows its style after it, as one that never had: size, weight, color, no shadow", async () => {
+  const seen = await inPage(`App [ width = 300, height = 200, n: number = 0,
+      a: Text [ text = "File", fontSize = { app.n == 1 ? 14 : app.n == 2 ? 11 : 12 }, fontWeight = { app.n == 3 ? "bold" : "regular" },
+          textColor = { app.n == 3 ? 0xFF0000 : 0x000000 }, textShadow = { app.n == 1 ? Shadow(0, 1, 3, 0x00000073) : null } ] ]`, `
+    const el = [...host.querySelectorAll("*")].find((e) => e.childElementCount === 0 && e.textContent === "File"), out = [];
+    for (const n of [0, 1, 2, 3]) { app.n = n; settle(); await frame(); const c = getComputedStyle(el); out.push([c.fontSize, c.fontWeight, c.color, c.textShadow === "none"]); }
+    return out;`);
+  assert.deepEqual(seen, [["12px", "400", "rgb(0, 0, 0)", true], ["14px", "400", "rgb(0, 0, 0)", false],
+    ["11px", "400", "rgb(0, 0, 0)", true], ["12px", "700", "rgb(255, 0, 0)", true]]);
 });
 
 await browser.close();

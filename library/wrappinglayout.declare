@@ -97,11 +97,11 @@ from this flow keeps the row as the band. A bare literal.
 The flow from the right edge (default `false`): the first child at the right, the rest
 leftward, each row starting at the right. `indent`, `hangingIndent` and `justify` mirror
 with it, so `start` is the right edge; rows still run downward. Nothing reverses by default:
-a flow of words or tags in a right-to-left language asks for it.
+a flow of words or tags in a right-to-left language asks for it from the direction in force.
 
 ```declare
 tags: View [ width = 100%,
-    layout: WrappingLayout [ spacing = 6, rowSpacing = 6, reversed = true ],
+    layout: WrappingLayout [ spacing = 6, rowSpacing = 6, reversed = { @direction == "rightToLeft" } ],
     Text [ text = "جري" ], Text [ text = "سباحة" ], Text [ text = "دراجة" ]
     ]
 ```

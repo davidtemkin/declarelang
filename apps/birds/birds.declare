@@ -20,8 +20,9 @@ to a stranger?*):
             Back, though, and the old round is still on the entry behind you.
   ordinary  everything else — hovers, the loaded flag, and the flights (the
             plate's zoom from shelf tile to page, and its return home).
-            Nobody shares a zoom, so their rects are plain attributes and
-            history never hears of them.
+            Nobody shares a zoom: how the user arrived
+            (app.location.reachedBy) decides whether a page flies in, and
+            history never hears of it.
 
 Around those three: every tile and cross-reference is a `link` (a real <a> —
 hover preview, ⌘-click, the crawler's edge), so the crawl walks the shelf to
@@ -44,16 +45,21 @@ schema Group [ name: string, count: number, birds[]: Bird ]
 // with the washes behind them. `glass` is the paper, nearly opaque, for the
 // masthead and the close box that float over the page.
 
-theme Birds [
-    paper = #F7F3E8, glass = #F7F3E8F2, mat = #FFFDF6, ink = #2B2825, muted = #746D60,
-    hair = #E2DACA, oxblood = #7A3B2E, right = #4A6B4D, wrong = #9A4632,
-    rightWash = #DCE8DC, wrongWash = #EFDCD6, hoverWash = #F2EDE0
+class Birds extends SanFrancisco [
+    colorBackground = #F7F3E8, colorSurface = #FFFDF6,          // the page, and the mat a plate sits on
+    colorText = #2B2825, colorTextMuted = #746D60, colorLine = #E2DACA,
+    accent = #7A3B2E,                                            // oxblood
+    colorSuccess = #4A6B4D, colorError = #9A4632,               // the quiz: right and wrong
+    glass: Color = #F7F3E8F2,                                    // the page, nearly opaque, under a floating bar
+    rightWash: Color = #DCE8DC,
+    wrongWash: Color = #EFDCD6,
+    hoverWash: Color = #F2EDE0
     ]
 
 
 // ── one plate in a frame: cream mat, hairline, the engraving contained ───────
 
-class Plate [ fill = { provided("theme").mat }, stroke = { Stroke(1, provided("theme").hair) }, clip = true,
+class Plate [ fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) }, clip = true,
     slug: string = "",
     lift: number = 0,                            // 0 = at rest, 1 = raised (hover) — the shadow deepens
     shadow = { Shadow(0, 2 + 5 * this.lift, 9 + 13 * this.lift, 0x00000024) },
@@ -74,25 +80,16 @@ class Tile [ width = { app.tileW }, height = { app.tileW + 60 },
     x = { (rowIndex % app.cols) * (app.tileW + 18) },
     y = { (Math.floor(rowIndex / app.cols)) * (app.tileW + 62) },
     hoverT: number = 0,
-    Spring [ attribute = hoverT, to = { classroot.hovered ? 1 : 0 }, stiffness = 220, damping = 20, epsilon = 0.001 ],
-
-    // the click captures this plate's place on the shelf before the link
-    // navigates (onClick beside a link runs first) — the flight's origin
-
-    onClick() { app.beginFlight(this.frame) },
-
-    // while this bird is flying home its plate is simply not here — bare paper
-    // and a caption waiting for it (app.inFlight). The flyer wears the same mat
-    // and lands on this exact rect, so the swap at touchdown is invisible.
+    Spring [ attribute = hoverT, to = { classroot.hovered ? 1 : 0 }, duration = 424, bounce = 0.33, epsilon = 0.001 ],
 
     frame: Plate [ width = 100%, height = { parent.width }, slug = { :slug },
-        visible = { !app.inFlight("" + :slug) },
+        matchKey = { "plate:" + :slug },
         lift = { classroot.hoverT },
         scale = { 1 + 0.03 * classroot.hoverT }, pivotX = { this.width / 2 }, pivotY = { this.height / 2 } ],
     cap: Text [ y = { parent.width + 8 }, width = 100%, textAlign = center, maxLines = 2,
-        fontSize = 13, textColor = { classroot.hovered ? provided("theme").oxblood : provided("theme").ink }, text = { :name } ],
+        fontSize = 13, textColor = { classroot.hovered ? @theme.colorAccent : @theme.colorText }, text = { :name } ],
     lost: Text [ y = { parent.cap.y + parent.cap.height + 2 }, width = 100%, textAlign = center, wrap = false,
-        fontSize = 11, textColor = { provided("theme").wrong }, visible = { :status == "extinct" }, text = "extinct" ]
+        fontSize = 11, textColor = { @theme.colorError }, visible = { :status == "extinct" }, text = "extinct" ]
     ]
 
 
@@ -101,13 +98,13 @@ class Tile [ width = { app.tileW }, height = { app.tileW + 60 },
 class Choice extends Control [ width = 100%, height = 44, cornerRadius = 8,
     state: string = { :state },                  // "" | "right" | "wrong"
     accessibilityHint = { this.state == "right" ? "correct" : this.state == "wrong" ? "wrong" : "" },
-    fill = { this.hovered ? provided("theme").hoverWash : provided("theme").mat },
-    State [ applied = { classroot.state == "right" }, fill = { provided("theme").rightWash } ],
-    State [ applied = { classroot.state == "wrong" }, fill = { provided("theme").wrongWash } ],
-    stroke = { Stroke(1, this.state == "right" ? provided("theme").right : this.state == "wrong" ? provided("theme").wrong : provided("theme").hair) },
+    fill = { this.hovered ? @theme.hoverWash : @theme.colorSurface },
+    State [ applied = { classroot.state == "right" }, fill = { @theme.rightWash } ],
+    State [ applied = { classroot.state == "wrong" }, fill = { @theme.wrongWash } ],
+    stroke = { Stroke(1, this.state == "right" ? @theme.colorSuccess : this.state == "wrong" ? @theme.colorError : @theme.colorLine) },
     press() { app.pick(:n) },
     t: TextLabel [ x = 16, fontSize = 15,
-        textColor = { classroot.state == "wrong" ? provided("theme").wrong : provided("theme").ink }, text = :label ]
+        textColor = { classroot.state == "wrong" ? @theme.colorError : @theme.colorText }, text = :label ]
     ]
 
 
@@ -115,7 +112,7 @@ class Choice extends Control [ width = 100%, height = 44, cornerRadius = 8,
 
 class Section [ width = 100%,
     height = { 34 + Math.ceil(:count / app.cols) * (app.tileW + 62) },
-    head: Text [ fontSize = 17, letterSpacing = 1, textColor = { provided("theme").muted },
+    head: Text [ fontSize = 17, letterSpacing = 1, textColor = { @theme.colorTextMuted },
         text = { (:name ?? "").toUpperCase() } ],
     grid: View [ y = 34, width = 100%,
         Tile [ datapath = :birds[], identityKey = :slug ]
@@ -126,33 +123,34 @@ class Section [ width = 100%,
 // ── one line of the quiz recap: the mark, the bird (a link), your call ───────
 
 class Recap [ width = 100%, height = 26,
-    mark: Text [ x = 0, y = center, fontSize = 14, textColor = { :ok ? provided("theme").right : provided("theme").wrong },
+    mark: Text [ x = 0, y = center, fontSize = 14, textColor = { :ok ? @theme.colorSuccess : @theme.colorError },
         text = { :ok ? "✓" : "✗" } ],
 
     // the name stops before what you said, which keeps its column at 300 where
     // there is room and comes in from the edge where there is not
 
-    who: Text [ x = 26, y = center, fontSize = 14, textColor = { provided("theme").oxblood }, maxLines = 1,
+    who: Text [ x = 26, y = center, fontSize = 14, textColor = { @theme.colorAccent }, maxLines = 1,
         width = { Math.max(0, Math.min(this.contentWidth, (parent.call.visible ? parent.call.x - 8 : parent.width) - 26)) },
         link = { "#b/" + :slug }, text = :name ],
     call: Text [ x = { Math.max(26, Math.min(300, parent.width - this.width)) }, y = center, fontSize = 13,
-        textColor = { provided("theme").muted }, wrap = false,
+        textColor = { @theme.colorTextMuted }, wrap = false,
         visible = { !:ok }, text = { "you said " + :said } ]
     ]
 
 
 // ── the book's one button: oxblood, its label centred ───────────────────────
 
-class BookButton extends Control [ height = 44, cornerRadius = 8, fill = { provided("theme").oxblood }, fontSize = 16,
+class BookButton extends Control [ height = 44, cornerRadius = 8, fill = { @theme.colorAccent }, fontSize = 16,
     label: string = "",
     t: Text [ y = center, width = 100%, textAlign = center,
-        textColor = { provided("theme").paper }, text = { classroot.label } ]
+        textColor = { @theme.colorBackground }, text = { classroot.label } ]
     ]
 
 
 // ═════════════════════════════════════════════════════════════════════════════
 
-App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFrancisco, ...Birds } }, fill = { provided("theme").paper }, textColor = { provided("theme").ink },
+App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { look }, fill = { @theme.colorBackground }, textColor = { @theme.colorText },
+    look: Birds [ ],
 
     // One face for the whole book, declared once and provided: every Text below
     // reads it, so no run names a family and changing the book's typeface is a
@@ -160,9 +158,6 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
 
     serif: Font [ family = "Georgia, 'Times New Roman', serif" ],
     fontFamily = { app.serif },
-
-    location = "",
-    waypoint = "",
     appName = { app.bird != null ? app.bird.name + " · 50 Birds" : app.dest == "quiz" ? "The Quiz · 50 Birds" : "50 Birds" },
 
     /* The fixture is in the app's folder: the same path alone and hosted. */
@@ -172,8 +167,8 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
 
     // ── location → the address, parsed (grammar: "" · "b/<slug>" · "quiz") ──
 
-    dest:    string = { app.location.split("/")[0] },
-    slug:    string = { app.location.slice(0, 2) == "b/" ? app.location.slice(2) : "" },
+    dest:    string = { app.location.address.split("/")[0] },
+    slug:    string = { app.location.address.slice(0, 2) == "b/" ? app.location.address.slice(2) : "" },
     birdIndex: number = { app.birds.findIndex((b) => b.slug == app.slug) },
     bird:    Bird? = { app.birdIndex < 0 ? null : app.birds[app.birdIndex] },
     atShelf: boolean = { app.dest != "quiz" && app.bird == null },
@@ -185,11 +180,6 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
         const old = ({ "carolina-parrot": "carolina-parakeet", "great-footed-hawk": "peregrine-falcon",
             "mocking-bird": "northern-mockingbird", "white-headed-eagle": "bald-eagle" }) as any
         const renamed = ref.slice(0, 3) == "#b/" ? old[ref.slice(3)] : undefined
-        // The return flight is armed here, not in a click handler: every
-        // arrival passes through onFollowLink, Back included, and Back runs no
-        // handler. The shelf links and a traversal home all arrive as "#", so
-        // leaving a bird on "#" sends its plate back to its tile.
-        if (ref == "#" && app.bird != null) app.armReturn()
         return renamed != undefined ? "#b/" + renamed : ref
         },
 
@@ -200,9 +190,9 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
     // rotation the answer picks — so a restored waypoint rebuilds the exact
     // card, choices and all. Nothing about the round is stored anywhere else.
 
-    seeds:    number[] = { app.waypoint.split("|")[0] == "" ? [] : app.waypoint.split("|")[0].split(",").map(Number) },
-    answers:  number[] = { (app.waypoint.split("|")[1] ?? "") == "" ? [] : app.waypoint.split("|")[1].split(",").map(Number) },
-    shown:    number   = { Number(app.waypoint.split("|")[2] ?? 0) },
+    seeds:    number[] = { app.location.waypoint.split("|")[0] == "" ? [] : app.location.waypoint.split("|")[0].split(",").map(Number) },
+    answers:  number[] = { (app.location.waypoint.split("|")[1] ?? "") == "" ? [] : app.location.waypoint.split("|")[1].split(",").map(Number) },
+    shown:    number   = { Number(app.location.waypoint.split("|")[2] ?? 0) },
     started:  boolean  = { app.seeds.length > 0 },
     finished: boolean  = { app.started && app.shown >= app.seeds.length },
     answer:   number   = { app.started && !app.finished ? app.seeds[app.shown] : -1 },
@@ -220,15 +210,15 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
             const n = Math.floor(Math.random() * 50)
             if (drawn.indexOf(n) < 0) drawn.push(n)
         }
-        app.waypoint = drawn.join(",") + "||0"
+        app.location.waypoint = drawn.join(",") + "||0"
         },
     pick(n: number) {
         if (app.revealed || app.answer < 0) return
-        app.waypoint = app.seeds.join(",") + "|" + app.answers.concat([n]).join(",") + "|" + app.shown
+        app.location.waypoint = app.seeds.join(",") + "|" + app.answers.concat([n]).join(",") + "|" + app.shown
         },
     advance() {
         if (!app.revealed) return
-        app.waypoint = app.seeds.join(",") + "|" + app.answers.join(",") + "|" + (app.shown + 1)
+        app.location.waypoint = app.seeds.join(",") + "|" + app.answers.join(",") + "|" + (app.shown + 1)
         },
 
     nameOf(n: number) -> string { return app.birds.length > n && n >= 0 ? app.birds[n].name : "" },
@@ -246,56 +236,19 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
 
     // ── the flight — one plate traveling from its shelf tile to the page ─────
     // The same object leaves its grid slot and lands as the page's plate, so
-    // the transition reads as continuity, not replacement. Note what the
-    // flight is not: it is neither an address nor a step. A pasted `#b/…` URL
-    // and a Back press both land with no entrance — a URL should simply be
-    // the page, and Back restores where you were rather than re-performing
-    // the click that took you there. So the captured rect lives in ordinary
-    // attributes (flyW < 0 = none), and only a real click ever starts the
-    // animator.
+    // the transition reads as continuity, not replacement: the tile's plate and
+    // the page's share a `matchKey`, and the plate flies on the page's coming
+    // and going. Note what the flight is not: it is neither an address nor a
+    // step. A pasted `#b/…` URL and a Back press both land with no flight — a
+    // URL should simply be the page, and Back restores where you were rather
+    // than re-performing the move that took you there. So the page comes in
+    // only when the user followed a link to it (app.location.reachedBy), and
+    // always goes home on its way out.
 
-    flyX: number = -1,                           // the tile plate's rect, in content coordinates
-    flyY: number = -1,
-    flyW: number = -1,
-    lerp(a: number, b: number, t: number) -> number { return a + (b - a) * t },
-    beginFlight(v: View) {
-        const o = v.rootOrigin()                 // content coordinates, scroll-aware
-        app.flyX = o.x
-        app.flyY = o.y
-        app.flyW = v.width
-        app.page.fly.start()
-        },
     turnPage() {
-        // a within-page turn (prev/next, a cross-reference): no shelf rect to
-        // fly from, so the entrance is a plain dissolve on the same animator
-        app.flyW = -1
-        app.page.fly.start()
-        },
-    armReturn() {
-        // the inverse journey (see onFollowLink): remember who is going home, and
-        // fly. The flyer below derives both endpoints — the page's resting
-        // plate and the bird's own tile — so nothing else needs capturing.
-        app.retSlug = app.bird?.slug ?? ""
-        app.ret.start()
-        },
-    retSlug: string = "",
-    retT:    number = 1,
-    ret:     Animator [ attribute = retT, from = 0, to = 1, duration = 340, easing = cubicOut ],
-
-    inFlight(slug: string) -> boolean { return app.retT < 1 && app.retSlug == slug },
-    tileRectOf(slug: string) -> object {
-        // a tile's resting rect on the shelf, re-derived from the same
-        // arithmetic the shelf lays out with — content coordinates, so the
-        // flyer lands true at any scroll position
-        const b = app.birds.find((x) => x.slug == slug)
-        if (b == null || !app.data.loaded) return ({ x: 0, y: 0, w: 0 })
-        let y = 84, gi = 0
-        for (const g of app.data.value?.groups ?? []) {
-            if (g.name == b.group) { gi = g.birds.findIndex((x) => x.slug == slug); break }
-            y += 34 + Math.ceil(Number(g.count) / app.cols) * (app.tileW + 62) + 34
-        }
-        y += 34 + Math.floor(gi / app.cols) * (app.tileW + 62)
-        return ({ x: app.colX + (gi % app.cols) * (app.tileW + 18), y: y, w: app.tileW })
+        // a within-page turn (prev/next, a cross-reference): no shelf to fly
+        // from, so the plate and the details dissolve in on a turn of their own
+        app.page.turn.start()
         },
 
     // ── responsive column ────────────────────────────────────────────────────
@@ -312,14 +265,20 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
 
     // ═══ the shelf — every plate, grouped; each tile a link (an address) ═════
 
+    // opened from a tile, it fades as it goes, still there for the plate to fly
+    // from; any other way, it is simply gone
+
     shelf: View [ x = { app.colX }, y = 84, width = { app.colW }, visible = { app.atShelf },
+        exitAnimation = { app.location.reachedBy == "follow" ? presence : null }, opacity = { this.t },
+        t: number = 1,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 340, bounce = 0 ],
         datapath = { app.data.loaded ? app.data.value : null },
         padding = [0, 0, 90, 0],
         layout: SimpleLayout [ axis = y, spacing = 34 ],
-        loadNote: Text [ fontSize = 14, textColor = { provided("theme").muted }, visible = { !app.data.loaded },
+        loadNote: Text [ fontSize = 14, textColor = { @theme.colorTextMuted }, visible = { !app.data.loaded },
             text = { app.data.failed ? "The field guide failed to load — " + (app.data.failure == "offline" ? "you’re offline." : "try again in a moment.") : "Fetching the plates…" } ],
         Section [ datapath = :groups[], identityKey = :name ],
-        credit: Text [ width = 100%, fontSize = 12, textColor = { provided("theme").muted }, lineHeight = 1.5,
+        credit: Text [ width = 100%, fontSize = 12, textColor = { @theme.colorTextMuted }, lineHeight = 1.5,
             text = "Plates: John James Audubon, The Birds of America (1827–1838), public domain — high-resolution scans courtesy of the National Audubon Society. Prose written for this field guide." ]
         ],
 
@@ -334,13 +293,17 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
         datapath = { app.bird },
         padding = [0, 0, 72, 0],                    // room under the plate, or under the details when they run longer
 
-        // the arrival scalar: 0 = just left the shelf, 1 = at rest. A clicked
-        // tile flies the plate here (geometry below); a page turn dissolves;
-        // a deep link or a traversal never starts it, so the page is simply
-        // present.
+        // the arrival scalar: 0 = away, 1 = at rest. The page comes on it when the
+        // user followed a link to it (the plate flies from its tile) and goes on
+        // it always (the plate flies home); come back to by Back, it is simply
+        // there. The details read it; the plate is what flies. A page turn
+        // dissolves both on `turn`.
 
-        flyT: number = 1,
-        fly: Animator [ attribute = flyT, from = 0, to = 1, duration = 340, easing = cubicOut ],
+        enterAnimation = { app.location.reachedBy == "follow" ? arrive : null }, exitAnimation = arrive,
+        t: number = 1,
+        arrive: Animator [ attribute = t, from = { exiting ? 1 : 0 }, to = { exiting ? 0 : 1 }, duration = 340, easing = cubicOut ],
+        turnT: number = 1,
+        turn: Animator [ attribute = turnT, from = 0, to = 1, duration = 340, easing = cubicOut ],
 
         // the close box is declared last so it paints on top, but it sits top
         // right, so Tab reaches it before the details
@@ -349,47 +312,44 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
         wide: boolean = { app.colW >= 760 },
         plateW: number = { this.wide ? Math.min(560, app.colW - 380) : app.colW },
 
-        // the traveling object: from the captured tile rect (in page-local
-        // terms) to the resting frame — or already at rest when no flight
+        // the traveling object: it flies from its tile and home to it, and
+        // dissolves in on a page turn
 
-        frame: Plate [
-            x = { app.flyW < 0 ? 0 : app.lerp(app.flyX - app.colX, 0, parent.flyT) },
-            y = { app.flyW < 0 ? 0 : app.lerp(app.flyY - 84, 0, parent.flyT) },
-            width = { app.flyW < 0 ? parent.plateW : app.lerp(app.flyW, parent.plateW, parent.flyT) },
-            height = { this.width * 1.05 },
-            opacity = { app.flyW < 0 ? parent.flyT : 1 },
+        frame: Plate [ width = { parent.plateW }, height = { this.width * 1.05 },
+            matchKey = { "plate:" + (:slug ?? "") },
+            opacity = { parent.turnT },
             slug = { :slug ?? "" } ],
         info: View [ x = { parent.wide ? parent.plateW + 36 : 0 }, y = { parent.wide ? 8 : parent.plateW * 1.05 + 24 },
             width = { parent.wide ? parent.width - parent.plateW - 36 : parent.width },
-            opacity = { parent.flyT },               // the details fade up as the plate lands
+            opacity = { Math.min(parent.t, parent.turnT) },   // the details fade up as the plate lands
             layout: SimpleLayout [ axis = y, spacing = 14 ],
             name: Text [ fontSize = 30, width = 100%, text = { :name ?? "" } ],
-            latin: Text [ fontSize = 15, textColor = { provided("theme").muted }, italic = true, text = { :latin ?? "" } ],
-            plateNo: Text [ fontSize = 13, textColor = { provided("theme").muted },
+            latin: Text [ fontSize = 15, textColor = { @theme.colorTextMuted }, italic = true, text = { :latin ?? "" } ],
+            plateNo: Text [ fontSize = 13, textColor = { @theme.colorTextMuted },
                 text = { :plate == null ? "" : "Plate " + :plate + (:audubonName != :name ? "  ·  Audubon called it the " + :audubonName : "") } ],
-            gone: Text [ fontSize = 13, textColor = { provided("theme").wrong }, visible = { :status == "extinct" }, text = "EXTINCT" ],
+            gone: Text [ fontSize = 13, textColor = { @theme.colorError }, visible = { :status == "extinct" }, text = "EXTINCT" ],
             prose: Text [ width = 100%, fontSize = 16, lineHeight = 1.55, text = { :prose ?? "" } ],
-            kinHead: Text [ fontSize = 13, textColor = { provided("theme").muted }, text = "SEE ALSO" ],
+            kinHead: Text [ fontSize = 13, textColor = { @theme.colorTextMuted }, text = "SEE ALSO" ],
             kinRow: View [ width = 100%, height = 24,
                 layout: SimpleLayout [ axis = x, spacing = 18 ],
-                Text [ datapath = :kin[], fontSize = 14, textColor = { provided("theme").oxblood }, wrap = false,
+                Text [ datapath = :kin[], fontSize = 14, textColor = { @theme.colorAccent }, wrap = false,
                     onClick() { app.turnPage() },
                     link = { "#b/" + :@ }, text = { app.nameOfSlug(:@) }
                     ]
                 ],
             walk: View [ width = 100%, height = 30,
                 layout: SimpleLayout [ axis = x, spacing = 12 ],
-                prev: Text [ y = center, shrinks = true, maxLines = 1, fontSize = 14, textColor = { provided("theme").muted },
+                prev: Text [ y = center, shrinks = true, maxLines = 1, fontSize = 14, textColor = { @theme.colorTextMuted },
                     onClick() { app.turnPage() },
                     visible = { app.birdIndex > 0 }, link = { "#b/" + app.slugOf(app.birdIndex - 1) }, text = { "← " + app.nameOf(app.birdIndex - 1) }
                     ],
                 Spacer [ ],
-                next: Text [ y = center, shrinks = true, maxLines = 1, fontSize = 14, textColor = { provided("theme").muted },
+                next: Text [ y = center, shrinks = true, maxLines = 1, fontSize = 14, textColor = { @theme.colorTextMuted },
                     onClick() { app.turnPage() },
                     visible = { app.birdIndex < app.birds.length - 1 }, link = { "#b/" + app.slugOf(app.birdIndex + 1) }, text = { app.nameOf(app.birdIndex + 1) + " →" }
                     ]
                 ],
-            home: Text [ fontSize = 14, textColor = { provided("theme").muted }, link = "#", text = "← the whole shelf" ]
+            home: Text [ fontSize = 14, textColor = { @theme.colorTextMuted }, link = "#", text = "← the whole shelf" ]
             ],
 
         // close the page: the same address as the masthead and "the whole
@@ -398,8 +358,8 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
         // follow, so it makes an entry like any other move.
 
         closeBox: View [ x = { parent.width - 34 }, y = 6, width = 28, height = 28, cornerRadius = 14,
-            fill = { provided("theme").glass }, stroke = { Stroke(1, provided("theme").hair) }, link = "#", opacity = { parent.flyT },
-            mark: CloseIcon [ x = center, y = center, iconSize = 15, ink = { provided("theme").muted } ]
+            fill = { @theme.glass }, stroke = { Stroke(1, @theme.colorLine) }, link = "#", opacity = { Math.min(parent.t, parent.turnT) },
+            mark: CloseIcon [ x = center, y = center, iconSize = 15, ink = { @theme.colorTextMuted } ]
             ]
         ],
 
@@ -415,22 +375,22 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
             invite: View [ width = 100%, visible = { !app.started },
                 layout: SimpleLayout [ axis = y, spacing = 14 ],
                 h: Text [ fontSize = 26, text = "Name the bird." ],
-                p: Text [ width = 100%, fontSize = 15, lineHeight = 1.5, textColor = { provided("theme").muted },
+                p: Text [ width = 100%, fontSize = 15, lineHeight = 1.5, textColor = { @theme.colorTextMuted },
                     text = "Ten plates, four names each. The Back button un-asks a question — try it mid-round and watch the URL not care." ],
                 go: BookButton [ width = 180, label = "Begin",
                     press() { app.startQuiz() }
                     ]
                 ],
 
-            // the live card — everything on it derives from app.waypoint
+            // the live card — everything on it derives from app.location.waypoint
 
             live: View [ width = 100%, visible = { app.started && !app.finished },
                 shownT: number = 0,
-                Spring [ attribute = shownT, to = { app.shown }, stiffness = 190, damping = 24, epsilon = 0.002 ],
+                Spring [ attribute = shownT, to = { app.shown }, duration = 456, bounce = 0.13, epsilon = 0.002 ],
                 x = { (app.shown - this.shownT) * -42 },
                 opacity = { 1 - Math.min(1, Math.abs(app.shown - this.shownT)) * 0.55 },
                 layout: SimpleLayout [ axis = y, spacing = 14 ],
-                tally: Text [ fontSize = 13, textColor = { provided("theme").muted },
+                tally: Text [ fontSize = 13, textColor = { @theme.colorTextMuted },
                     text = { "Question " + (app.shown + 1) + " of " + app.seeds.length + "   ·   " + app.score + " right so far" } ],
                 frame: Plate [ width = { Math.min(440, parent.width) }, height = { Math.min(440, parent.width) * 0.9 },
                     slug = { app.slugOf(app.answer) } ],
@@ -441,7 +401,7 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
                     ],
                 verdict: View [ width = 100%, height = 44, visible = { app.revealed },
                     v: Text [ x = 0, y = center, fontSize = 16,
-                        textColor = { app.picked == app.answer ? provided("theme").right : provided("theme").wrong },
+                        textColor = { app.picked == app.answer ? @theme.colorSuccess : @theme.colorError },
                         text = { app.picked == app.answer ? "Yes — the " + app.nameOf(app.answer) + "." : "No — that's the " + app.nameOf(app.answer) + "." } ],
                     onward: BookButton [ x = end, width = 130, height = 40, fontSize = 14,
                         label = { app.shown + 1 >= app.seeds.length ? "The tally →" : "Next plate →" },
@@ -455,7 +415,7 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
             done: View [ width = 100%, visible = { app.finished },
                 layout: SimpleLayout [ axis = y, spacing = 14 ],
                 h: Text [ fontSize = 26, text = { app.score + " of " + app.seeds.length } ],
-                p: Text [ width = 100%, fontSize = 15, lineHeight = 1.5, textColor = { provided("theme").muted },
+                p: Text [ width = 100%, fontSize = 15, lineHeight = 1.5, textColor = { @theme.colorTextMuted },
                     text = "Hold Back and the whole round unwinds, answer by answer — ten entries, one URL. Each bird below is an address; the round never was." ],
                 recap: View [ width = 100%, datapath = { app.round.value },
                     layout: SimpleLayout [ axis = y, spacing = 14 ],
@@ -468,28 +428,16 @@ App [ width = { app.hostWidth > 0 ? app.hostWidth : 1200 }, theme = { { ...SanFr
             ]
         ],
 
-    // the return flyer — the same plate, traveling home (declared last, so it
-    // paints above the shelf it lands on). It is its own view rather than the
-    // page's frame, because the page is already hidden by the time the return
-    // runs; at rest (retT = 1) it is hidden.
-
-    flyer: Plate [ visible = { app.retT < 1 },
-        slug = { app.retSlug },
-        x = { app.lerp(app.colX, app.tileRectOf(app.retSlug).x, app.retT) },
-        y = { app.lerp(84, app.tileRectOf(app.retSlug).y, app.retT) },
-        width = { app.lerp(app.page.plateW, app.tileRectOf(app.retSlug).w, app.retT) },
-        height = { this.width * app.lerp(1.05, 1, app.retT) } ],
-
     // ── fixed chrome: the masthead rides the window over the page scroll,
     //    declared last so that the page, and a plate in flight, pass under it
 
-    bar: View [ ignoreScroll = true, x = 0, y = 0, width = { app.width }, height = 58, fill = { provided("theme").glass },
-        stroke = { [null, null, Stroke(1, provided("theme").hair), null] },   // the rule under the masthead, not a child view
+    bar: View [ scrollBehavior = ignores, x = 0, y = 0, width = { app.width }, height = 58, fill = { @theme.glass },
+        stroke = { [null, null, Stroke(1, @theme.colorLine), null] },   // the rule under the masthead, not a child view
         mark: Text [ x = { app.colX }, y = center, fontSize = 19, letterSpacing = 2,
-            text = "50 BIRDS", link = "#", textColor = { provided("theme").ink } ],
-        sub: Text [ x = { app.colX + 118 }, y = 22, fontSize = 12, textColor = { provided("theme").muted }, wrap = false,
+            text = "50 BIRDS", link = "#", textColor = { @theme.colorText } ],
+        sub: Text [ x = { app.colX + 118 }, y = 22, fontSize = 12, textColor = { @theme.colorTextMuted }, wrap = false,
             visible = { app.colW >= 700 }, text = "the plates of John James Audubon, 1827–1838" ],
         quizLink: Text [ x = { app.colX + app.colW - 64 }, y = center, fontSize = 14,
-            link = "#quiz", text = "The Quiz", textColor = { app.dest == "quiz" ? provided("theme").oxblood : provided("theme").ink } ]
+            link = "#quiz", text = "The Quiz", textColor = { app.dest == "quiz" ? @theme.colorAccent : @theme.colorText } ]
         ]
     ]

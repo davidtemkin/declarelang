@@ -1,0 +1,358 @@
+/*
+# Cadence: what every brand is
+
+`Brand` is the theme class every one of the twelve brands extends. It adds to the
+library's theme only what no theme role means:
+
+- **who it is**: an id, a name, a line about its people, its language;
+- **its voice**: every word the app says, and every number and date it writes,
+  as attributes and methods a brand in another language overrides;
+- **its drawing**: the marks the shared views ask for — a sport's icon, a day
+  of the week's shape, the year, a session on the year, a material behind a
+  panel, an effort, a session's standing. A shared view calls
+  `@theme.drawDay(d, …)` and the brand in force paints it, so the views are
+  written once and each brand's look lives in its own file.
+
+The defaults here are plain and English; no brand uses all of them.
+*/
+
+// A brand's own arrangement of the screen, and what it pins to the window: the App builds the
+// classes its brand names (stageClass, chromeClass).
+
+class BrandStage [ width = 100%,
+
+    // Tab's way through the stage and the brands key, which stands in the stage's header: the key
+    // first, unless the header has a control to the left of it
+
+    tabWith(key: View) -> View[] { return [key, this] }
+    ]
+
+
+class BrandChrome [ ]
+
+class Brand extends SanFrancisco [
+
+    // ── who it is
+
+    brandId: string = "",
+    brandName: string = "Cadence",
+    brandLine: string = "",          // for whom, in the switcher
+    hasDark: boolean = false,        // whether it has a dark look beside its light one
+    brandLocale: string = "en-GB",
+    hasNight: boolean = false,       // a dark rendition of its own
+    kmPerUnit: number = 1,           // the distance it shows, in km: 1 for kilometres, 1.609344 for miles
+
+    // ── its screens: the class of its stage and of what it pins to the window (each extends
+    //    BrandStage and BrandChrome)
+
+    stageClass: string = "BrandStage",
+    chromeClass: string = "BrandChrome",
+
+    // ── type: a display face for figures and headings; body text is typeFamily
+
+    faceDisplay: FontFamily = { typeFamily },
+    faceFigure: FontFamily = { faceDisplay },
+
+    // ── colours no role covers: what hard looks like, and the four sports
+
+    colorHot: Color = #D2381F,
+    colorCool: Color = #6E8FA8,
+    sportInks: Color[] = [#D2381F, #2E6FE0, #5B6270, #1F9AA8],
+
+    // a band of chrome (a header, a foot): its ground, its words, its marks
+
+    colorChrome: Color = { colorText },
+    colorChromeText: Color = { colorBackground },
+    colorChromeAccent: Color = { colorAccent },
+
+    // how the brand shows itself in the switcher
+
+    brandSwitchFill: Color = { colorBackground },
+    brandSwitchTextColor: Color = { colorAccent },
+
+    // ── the voice: words
+
+    wThisWeek: string = "This week",
+    wStreak: string = "Streak",
+    wShape: string = "The week",
+    wLast: string = "Last session",
+    wLive: string = "In progress",
+    wToday: string = "Today",
+    wYear: string = "The year",
+    wAdd: string = "Log a session",
+    wAddShort: string = "Log",
+    wSave: string = "Save",
+    wSaveEdit: string = "Save changes",
+    wEditTitle: string = "Correct this session",
+    wEdit: string = "Correct",
+    wDelete: string = "Delete",
+    wDeleted: string = "Session deleted",
+    wLoading: string = "Getting your sessions…",           // before the history arrives
+    wLoadFailed: string = "Your sessions could not be loaded.",   // if it does not
+    wUndo: string = "Undo",
+    wCancel: string = "Cancel",
+    wSport: string = "Sport",
+    wDate: string = "When",
+    wDuration: string = "How long",
+    wDistance: string = "How far",
+    wEffort: string = "How it felt",
+    wHeart: string = "Average heart rate",
+    wNote: string = "Note",
+    wNotePrompt: string = "Add a note (optional)",
+    wNoDistance: string = "no distance",
+    wReady: string = "Ready to save — the rest is optional",
+    wSaving: string = "Saving…",
+    wAgainst: string = "Against your history",
+    wPeriodEmpty: string = "Nothing in this stretch.",
+    wFortnight: string = "Fortnight",
+    wSeason: string = "Season",
+    wAll: string = "All",
+    wCloser: string = "Closer",
+    wWider: string = "Wider",
+    wEarlier: string = "Earlier",
+    wLater: string = "Later",
+    wOther: string = "Other day…",
+    wPullCloser: string = "Pull the year open to pick out single sessions.",
+    wHardest: string = "Hardest",
+    wBusiest: string = "Busiest week",
+
+    // ── the voice: the fixed lines. These two read exactly as the brief has them.
+
+    weekLine(n: number, minutes: number) -> string { return plural(n, "session", "sessions") + " · " + this.dur(minutes) },
+    streakLine(n: number) -> string { return n == 0 ? "no streak" : plural(n, "day", "days") },
+
+    // ── the voice: figures
+
+    dur(m: number) -> string { return fmtDur(m) },
+    km(k: number) -> string { return fmtKm(k) },
+    bpm(h: number) -> string { return Math.round(h) + " bpm" },
+    count(n: number) -> string { return plural(n, "session", "sessions") },
+    sportName(s: string) -> string { return ({ run: "Run", ride: "Ride", lift: "Lift", swim: "Swim" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string {
+        return e <= 2 ? "easy" : e <= 4 ? "steady" : e <= 6 ? "moderate" : e <= 8 ? "hard" : "all out"
+        },
+    effortLine(e: number) -> string { return "Effort " + e + " · " + this.effortWord(e) },
+    pace(s: Session) -> string {
+        const k = s.distanceKm ?? 0
+        if (k <= 0) return ""
+        if (s.sport == "ride") return (k / s.minutes * 60).toFixed(1) + " km/h"
+        if (s.sport == "swim") { const p = s.minutes / (k * 10); return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /100 m" }
+        const p = s.minutes / k
+        return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /km"
+        },
+
+    // ── the voice: dates (a day is a day number; see model.declare)
+
+    fmtDate(n: number, opts: object) -> string {
+        return new Intl.DateTimeFormat(brandLocale, ({ timeZone: "UTC", ...opts }) as Intl.DateTimeFormatOptions).format(dateOf(n))
+        },
+    dayLetter(n: number) -> string { return this.fmtDate(n, ({ weekday: "narrow" })) },
+    dayShort(n: number) -> string { return this.fmtDate(n, ({ weekday: "short" })) },
+    dateShort(n: number) -> string { return this.fmtDate(n, ({ day: "numeric", month: "short" })) },
+    dateLong(n: number) -> string { return this.fmtDate(n, ({ weekday: "long", day: "numeric", month: "long", year: "numeric" })) },
+    monthShort(n: number) -> string { return this.fmtDate(n, ({ month: "short" })) },
+    monthYear(n: number) -> string { return this.fmtDate(n, ({ month: "long", year: "numeric" })) },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return wToday
+        if (n == today - 1) return "Yesterday"
+        return this.dayShort(n) + " " + this.dateShort(n)
+        },
+
+    // a day as a chip says it: Today, Yesterday, Mon 3
+
+    relShort(n: number, today: number) -> string {
+        if (n >= today - 1) return this.relDay(n, today)
+        return this.dayShort(n) + " " + dateOf(n).getUTCDate()
+        },
+    periodLabel(from: number, to: number) -> string {
+        const sameYear = dateOf(from).getUTCFullYear() == dateOf(to - 1).getUTCFullYear()
+        return this.dateShort(from) + (sameYear ? "" : " " + dateOf(from).getUTCFullYear()) + " – " + this.dateShort(to - 1) + " " + dateOf(to - 1).getUTCFullYear()
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return this.count(p.count) + " · " + this.dur(p.minutes) + " · average effort " + p.effort.toFixed(1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100)
+        const what = this.sportName(sport).toLowerCase() + (sport == "lift" ? " sessions" : "s")
+        if (kind == "longer") return "Longer than " + pct + "% of your " + what
+        if (kind == "harder") return "Harder than " + pct + "% of everything you do"
+        if (kind == "faster") return "Faster than " + pct + "% of your " + what
+        return "Heart rate above " + pct + "% of your " + what
+        },
+    liveLine(secs: number) -> string {
+        const m = Math.floor(secs / 60), s = Math.floor(secs % 60)
+        return m + ":" + String(s).padStart(2, "0")
+        },
+    moreLine(n: number) -> string { return n + " more in view — pull closer to see them" },
+
+    // ── colour for an effort, from cool to hot
+
+    effortColor(e: number) -> Color { return Color.mix(colorCool, colorHot, clamp((e - 1) / 9, 0, 1)) },
+    sportInk(s: string) -> Color {
+        const i = ["run", "ride", "lift", "swim"].indexOf(s)
+        return i < 0 ? colorTextMuted : sportInks[i]
+        },
+
+    // ── drawing. Each receives the view's DrawContext (d.w, d.h are its size).
+
+    // A sport's icon on the 16-unit grid; `u` scales it (Icon's unit).
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.strokeStyle = ink
+        d.fillStyle = ink
+        d.lineWidth = 1.6
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        if (sport == "run") {
+            d.arc(10.5, 2.8, 1.6, 0, 6.3); d.fill(); d.beginPath()
+            d.moveTo(9.6, 5.2); d.lineTo(7.4, 9.4); d.lineTo(9.6, 11.6); d.lineTo(8.6, 15)
+            d.moveTo(7.4, 9.4); d.lineTo(5, 11.4); d.lineTo(2.4, 11)
+            d.moveTo(9.4, 6); d.lineTo(12.4, 8); d.moveTo(9.2, 6); d.lineTo(6, 6.6)
+            d.stroke()
+        } else if (sport == "ride") {
+            d.arc(4, 11, 3.2, 0, 6.3); d.moveTo(15.2, 11); d.arc(12, 11, 3.2, 0, 6.3)
+            d.moveTo(4, 11); d.lineTo(7, 5.5); d.lineTo(11, 5.5); d.lineTo(12, 11)
+            d.moveTo(7, 5.5); d.lineTo(8.5, 11); d.lineTo(4, 11); d.moveTo(6, 4); d.lineTo(8.4, 4)
+            d.stroke()
+        } else if (sport == "lift") {
+            d.moveTo(1, 8); d.lineTo(15, 8); d.stroke()
+            d.fillRect(2.4, 4, 2.2, 8); d.fillRect(11.4, 4, 2.2, 8)
+        } else {
+            d.arc(11.5, 4.5, 1.6, 0, 6.3); d.fill(); d.beginPath()
+            d.moveTo(2, 7.5); d.quadraticCurveTo(6, 4, 9.5, 8)
+            d.moveTo(1, 11.5); d.quadraticCurveTo(3, 10, 5, 11.5); d.quadraticCurveTo(7, 13, 9, 11.5)
+            d.quadraticCurveTo(11, 10, 13, 11.5); d.quadraticCurveTo(14, 12.2, 15, 11.5)
+            d.moveTo(1, 14.5); d.quadraticCurveTo(3, 13, 5, 14.5); d.quadraticCurveTo(7, 16, 9, 14.5)
+            d.quadraticCurveTo(11, 13, 13, 14.5); d.quadraticCurveTo(14, 15.2, 15, 14.5)
+            d.stroke()
+        }
+        },
+
+    // One day of the week's shape. `lv` is the day's minutes against a heavy
+    // day (0 to 1, sprung); `c` is the day.
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const h = Math.max(c.minutes > 0 ? 3 : 0, (d.h - 2) * Math.min(1, lv))
+        d.fillStyle = c.future ? colorLine : this.effortColor(c.effort)
+        d.fillRect(d.w * 0.2, d.h - h, d.w * 0.6, h)
+        d.fillStyle = colorLine
+        d.fillRect(0, d.h - 1, d.w, 1)
+        },
+
+    // The year, as one surface. `y` carries the window and the series.
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const base = d.h - 22
+        d.fillStyle = colorLine
+        d.fillRect(0, base, d.w, 1)
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillRect(x, base, 1, 6)
+            d.fillText(this.monthShort(n), x + 4, d.h - 6, ({ fontSize: 11, textColor: colorTextMuted }))
+            })
+        for (let i = 0; i < y.minutes.length; i++) {
+            const x = (y.first + i - y.start) * pxDay
+            if (x < -pxDay || x > d.w) continue
+            const m = y.minutes[i]
+            if (m <= 0) continue
+            const h = Math.min(1, m / y.scale) * (base - 8)
+            d.fillStyle = this.effortColor(y.effort[i])
+            d.fillRect(x + pxDay * 0.15, base - h, Math.max(1, pxDay * 0.7), h)
+            }
+        },
+
+    // calls f(dayNumber, x) at each month's first day inside the window
+
+    // The weeks the year's window shows, Monday to Sunday, up to today: what a brand that draws
+    // the year by the week (a train, a flag, a tally) draws from.
+
+    weeksOf(y: YearView) -> Week[] {
+        const out: Week[] = []
+        let n = Math.floor(y.start) - (dateOf(Math.floor(y.start)).getUTCDay() + 6) % 7
+        while (n <= Math.min(y.today, y.start + y.span)) {
+            const w: Week = { n, minutes: 0, days: [], effort: [] }
+            for (let k = 0; k < 7; k++) {
+                const i = n + k - y.first
+                if (i < 0 || i >= y.minutes.length || n + k > y.today || y.minutes[i] <= 0) continue
+                w.minutes += y.minutes[i]
+                w.days.push(y.minutes[i])
+                w.effort.push(y.effort[i])
+                }
+            out.push(w)
+            n += 7
+            }
+        return out
+        },
+
+    eachMonth(y: YearView, f: (n: number, x: number) => void) {
+        const pxDay = y.w / y.span
+        let dt = dateOf(Math.floor(y.start))
+        let n = Math.round(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 1) / 86400000)
+        while (n < y.start + y.span) {
+            if (n >= y.start) f(n, (n - y.start) * pxDay)
+            dt = dateOf(n)
+            n = Math.round(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 1) / 86400000)
+            }
+        },
+
+    // A session on the year, once it is pulled open far enough to pick one.
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const r = Math.min(d.w, d.h) / 2 - 1
+        d.beginPath()
+        d.arc(d.w / 2, d.h / 2, r * (0.55 + 0.45 * s.effort / 10), 0, 6.3)
+        d.fillStyle = this.effortColor(s.effort)
+        d.fill()
+        if (on) { d.lineWidth = 2; d.strokeStyle = colorText; d.stroke() }
+        },
+
+    // A material behind a panel: paper, tape, glass. `kind` lets a brand
+    // draw its panels differently from its page.
+
+    drawPanel(d: DrawContext, kind: string) { },
+
+    // An effort, 1 to 10, drawn large: a hard session should look hard.
+
+    drawEffort(d: DrawContext, e: number) {
+        const gap = 3, w = (d.w - gap * 9) / 10
+        for (let i = 0; i < 10; i++) {
+            d.fillStyle = i < e ? this.effortColor(i + 1) : colorLine
+            const h = d.h * (0.35 + 0.65 * (i + 1) / 10)
+            d.fillRect(i * (w + gap), d.h - h, w, h)
+            }
+        },
+
+    // Where a value sits among the person's own: a track and a marker.
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorLine
+        d.fillRect(0, y - 2, d.w, 4)
+        d.fillStyle = ink
+        d.fillRect(0, y - 2, d.w * f, 4)
+        d.beginPath(); d.arc(d.w * f, y, 6, 0, 6.3); d.fill()
+        },
+
+    // The mark of a session in progress; `t` runs 0 to 1 each second.
+
+    drawLive(d: DrawContext, t: number) {
+        d.fillStyle = Color.withAlpha(colorHot, 0.25 * (1 - t))
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 2 * (0.5 + 0.5 * t), 0, 6.3); d.fill()
+        d.fillStyle = colorHot
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 4, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// What the year surface hands a brand to draw: the window and the series.
+
+schema YearView [ first: number, today: number, start: number, span: number, w: number,
+    scale: number, minutes[]: number, effort[]: number, series[]: any ]
+
+// One week of the year (weeksOf): the day it starts (a Monday), its total minutes, and each day
+// trained in it, in order, with that day's minutes and its hardest effort.
+
+schema Week [ n: number, minutes: number, days[]: number, effort[]: number ]

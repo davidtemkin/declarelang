@@ -1,7 +1,7 @@
 /*
 # pointertransparent — the chrome-overlay routing probe
 
-`View.pointerEvents = "none"` is documented for "a full-viewport chrome overlay
+`View.pointerEvents = none` is documented for "a full-viewport chrome overlay
 — so presses reach what is beneath it". An overlay that can hold nothing
 interactive is a highlight, not chrome, so the rule has to say what happens to
 what is INSIDE the transparent view as well as what is under it.
@@ -15,13 +15,13 @@ Every layer here is stacked at the same depth on purpose, so a backend that
 gets either half wrong gives a different answer, not a less precise one.
 */
 
-App [ appName = "Pointer Transparent", pointerEvents = "none",
+App [ appName = "Pointer Transparent", pointerEvents = none,
     width = 600, height = 300, fill = #FFFFFF,
 
     // states its own "auto": the overlay's interactive panel (the Inspector's
     // own window is exactly this view)
 
-    panel: View [ pointerEvents = "auto", x = 60, y = 60, width = 200, height = 120,
+    panel: View [ pointerEvents = auto, x = 60, y = 60, width = 200, height = 120,
         fill = 0x2E9E4F,
         onClick() { }
         ],

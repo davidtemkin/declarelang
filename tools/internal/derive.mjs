@@ -126,6 +126,12 @@ const RULES = [
     run: () => run("node", ["tools/internal/viewer-reference.mjs"]),
   },
   {
+    name: "theme-settings",          // the sampler's Theme page: the list of settings, from Theme and the presets
+    inputs: ["tools/internal/theme-settings.mjs", "library/themes"],
+    outputs: ["apps/sampler/theme-settings.declare"],
+    run: () => run("node", ["tools/internal/theme-settings.mjs"]),
+  },
+  {
     name: "bundles",                 // the committed platform bundles — pure functions of tree inputs
     inputs: ["tools/internal/bundle-freshness.mjs", "tools/internal/build-boot.mjs", "tools/internal/build-compiler.mjs",
              "runtime/dist", "compiler/dist", "browser"],
@@ -139,6 +145,12 @@ const RULES = [
     // hashes say run, everything rebuilds.
     run: () => run("node", ["--input-type=module", "-e",
       `import { rebuildStale } from "${join(ROOT, "tools/internal/bundle-freshness.mjs")}"; rebuildStale("${ROOT}", { log: console.log, force: true });`]),
+  },
+  {
+    name: "theme-appendix",          // the themes chapter's appendix: every Theme setting, from theme.declare (BEFORE extract, which reads the chapter)
+    inputs: ["tools/internal/doc/theme-appendix.mjs", "library/themes/theme.declare"],
+    outputs: ["docs/guide/32-theme-settings.md"],
+    run: () => run("node", ["tools/internal/doc/theme-appendix.mjs"]),
   },
   {
     name: "extract",                 // the doc tree: intermediate model + the docs app's chapters and demo islands

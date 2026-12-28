@@ -1,0 +1,20 @@
+class PlusMinus extends DisclosureMark [
+    draw(d: DrawContext) {
+        const x = Math.round(d.w / 2 - 4), y = Math.round(d.h / 2 - 4)
+        d.strokeStyle = 0x888888; d.lineWidth = 1; d.strokeRect(x + 0.5, y + 0.5, 8, 8)
+        d.fillStyle = 0x000000; d.fillRect(x + 2, y + 4, 5, 1)
+        if (!open) d.fillRect(x + 4, y + 2, 1, 5)
+        }
+    ]
+
+
+class BoxedTheme extends SanFrancisco [ disclosureMarkPiece = "PlusMinus" ]
+
+use [ PlusMinus ]
+
+App [ width = 320, height = 140,
+    theme: BoxedTheme [ ],
+    Disclosure [ x = 20, y = 20, width = 280, label = "Details",
+        Text [ text = "Inside" ]
+        ]
+    ]

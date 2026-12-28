@@ -19,7 +19,7 @@ script {
         }
     }
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     text: string = { seed(300) },
     layout: SimpleLayout [ axis = y, spacing = 8 ],
     count: Text [ x = 8, text = { "" + app.text.length + " characters" } ],

@@ -28,46 +28,53 @@
   button, the orbit dots, and this page's own headings all follow).
 -->
 <style>
-  :root { --hue: 210; color-scheme: dark; }
-  body { margin: 0; background: #0B0E12; color: #C6CFD9;
-         font: 15px/1.55 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  /* the Declare site's chalkboard, as the homepage sets it: the board, a panel on it, chalk text in
+     three strengths, Alegreya for headings, Helvetica for the rest. The programs in the boxes read the
+     same colors from their theme (board.declare). */
+  @font-face { font-family: Alegreya; src: url(../homepage/fonts/alegreya-400-normal.woff2); font-weight: 400; }
+  @font-face { font-family: Alegreya; src: url(../homepage/fonts/alegreya-400-italic.woff2); font-weight: 400; font-style: italic; }
+  @font-face { font-family: Alegreya; src: url(../homepage/fonts/alegreya-700-normal.woff2); font-weight: 700; }
+  @font-face { font-family: "IBM Plex Mono"; src: url(../homepage/fonts/ibm-plex-mono-400-normal.woff2); }
+  :root { --hue: 46; color-scheme: dark; }
+  body { margin: 0; background: #263832; color: #C6C9C2;
+         font: 15px/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif; }
   header { padding: 40px 24px 8px; max-width: 1060px; margin: 0 auto; }
-  h1 { margin: 0 0 4px; font-size: 30px; color: #F0F4F8; letter-spacing: 0.3px; }
+  h1 { margin: 0 0 4px; font: italic 400 40px/1.15 Alegreya, Georgia, serif; color: #EEEDE6; }
   h1 .accent { color: hsl(var(--hue) 70% 60%); }         /* ← follows the shared fact */
-  .sub { color: #77828F; margin: 0; }
+  .sub { color: #AAAFA9; margin: 0; }
   main { max-width: 1060px; margin: 0 auto; padding: 8px 24px 80px; }
 
-  section { margin-top: 36px; border: 1px solid #1D2530; border-radius: 16px;
-            padding: 22px 26px 26px; background: #0E1319;
-            border-top: 3px solid hsl(var(--hue) 55% 45%); }  /* ← and so does this */
-  h2 { margin: 0 0 2px; font-size: 19px; color: #E7EEF2; }
-  h2 .dir { color: hsl(var(--hue) 70% 65%); font-weight: 600; }
-  .how { color: #77828F; font-size: 13.5px; margin: 2px 0 18px; max-width: 72em; }
-  code { font: 12.5px/1.4 ui-monospace, Menlo, monospace; color: hsl(var(--hue) 45% 70%);
-         background: #151C25; border-radius: 4px; padding: 1px 5px; }
+  section { margin-top: 36px; border: 1px solid #3F534C; border-radius: 16px;
+            padding: 22px 26px 26px; background: #2C403A;
+            border-top: 3px solid hsl(var(--hue) 55% 50%); }  /* ← and so does this */
+  h2 { margin: 0 0 2px; font: italic 400 26px/1.25 Alegreya, Georgia, serif; color: #EEEDE6; }
+  h2 .dir { color: hsl(var(--hue) 70% 65%); }
+  .how { color: #AAAFA9; font-size: 13.5px; margin: 2px 0 18px; max-width: 72em; }
+  code { font: 12.5px/1.4 "IBM Plex Mono", ui-monospace, Menlo, monospace; color: #D9DBD3;
+         background: #34453F; border-radius: 4px; padding: 1px 5px; }
 
   .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: stretch; }
   .cell { display: flex; flex-direction: column; gap: 8px; }
-  .box { border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
-  .caption { font-size: 12px; color: #77828F; max-width: 340px; }
-  .caption b { color: #A9B4C0; font-weight: 600; }
+  .box { border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,0.35); }
+  .caption { font-size: 12px; color: #AAAFA9; max-width: 340px; }
+  .caption b { color: #EEEDE6; font-weight: 600; }
 
   /* the page's OWN readout card for scenario I — plain HTML, fed by observe() */
-  .card { flex: 1 1 220px; min-width: 220px; background: #131A22; border: 1px solid #1D2530;
+  .card { flex: 1 1 220px; min-width: 220px; background: #263832; border: 1px solid #3F534C;
           border-radius: 12px; padding: 18px 20px; align-self: flex-start; }
-  .card h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: 1px; color: #6C7683; }
+  .card h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: 1px; color: #7E8881; }
   .stat { display: flex; justify-content: space-between; padding: 7px 0;
-          border-top: 1px solid #1D2530; font-size: 14px; }
-  .stat output { color: #F0F4F8; font-weight: 600; font-variant-numeric: tabular-nums; }
+          border-top: 1px solid #3F534C; font-size: 14px; }
+  .stat output { color: #EEEDE6; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat.flash output { animation: pop 0.35s ease-out; }
   @keyframes pop { from { color: hsl(var(--hue) 80% 70%); transform: scale(1.25); } }
   .pagectl { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font-size: 13px;
-             color: #A9B4C0; }
+             color: #C6C9C2; }
   .pagectl input { flex: 0 1 320px; accent-color: hsl(var(--hue) 62% 55%); }
   .pagectl .chip { width: 22px; height: 22px; border-radius: 50%;
                    background: hsl(var(--hue) 62% 55%); }
-  footer { text-align: center; color: #4A5560; font-size: 12.5px; padding: 26px;
-           border-top: 1px solid #161D26; }
+  footer { text-align: center; color: #7E8881; font-size: 12.5px; padding: 26px;
+           border-top: 1px solid #3F534C; }
 </style>
 
 <header>
@@ -99,8 +106,8 @@
     <div class="pagectl">
       <span class="chip"></span>
       <label for="page-hue">page hue control (plain <code>&lt;input&gt;</code>)</label>
-      <input id="page-hue" type="range" min="0" max="360" step="1" value="210">
-      <output id="page-hue-out">210°</output>
+      <input id="page-hue" type="range" min="0" max="360" step="1" value="46">
+      <output id="page-hue-out">46°</output>
     </div>
 
     <div class="row">
@@ -119,7 +126,7 @@
       </div>
       <div class="card">
         <h3>PAGE READOUT (PLAIN HTML)</h3>
-        <div class="stat" id="stat-hue"><span>shared hue</span><output id="out-hue">210°</output></div>
+        <div class="stat" id="stat-hue"><span>shared hue</span><output id="out-hue">46°</output></div>
         <div class="stat" id="stat-beats"><span>beats in pulse</span><output id="out-beats">0</output></div>
         <div class="stat" id="stat-src"><span>last writer</span><output id="out-src">—</output></div>
       </div>
@@ -163,7 +170,7 @@ the traffic is the same in both: facts one way or the other, verbs for the rest.
   // marked elements; `observe` is the notification half of the embedder API —
   // it MUST come from this same bundle (a second runtime instance would track
   // its constraints in a graph these apps never notify).
-  import boot, { observe } from "../../bundles/declare-boot.js?v=6400d3535cb6";
+  import boot, { observe } from "../../bundles/declare-boot.js?v=9d45dd7002f0";
   import { mountTally } from "./tally.js";
   import { mountOrbit } from "./orbit.js";
 
@@ -192,7 +199,7 @@ the traffic is the same in both: facts one way or the other, verbs for the rest.
   const outHue   = document.getElementById("out-hue");
   const outSrc   = document.getElementById("out-src");
 
-  let hue = 210;
+  let hue = 46;
   function setHue(v, from) {
     v = Math.round(v);
     if (v === hue) return;                       // the bus's echo guard

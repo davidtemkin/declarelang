@@ -29,6 +29,10 @@ export interface SemNode {
     /** a row of one: its place, 1-based */
     rowIndex?: number;
     level?: number;
+    /** A node of a rich document (id -1): where a link of it goes. */
+    href?: string;
+    /** The same: the document's own id, said only where a host asks for the views (semanticTreeOf). */
+    of?: number;
     children: SemNode[];
 }
 export declare function semanticId(v: View): number;
@@ -38,10 +42,17 @@ export declare function semanticId(v: View): number;
  *  subtree is reported then, with what paints above it (a toast over a sheet).
  *  Read untracked — building it wakes nothing. */
 export declare function semanticTree(root: View): SemNode;
+/** The tree, with the view behind each id: for a host that presents it as elements of its own and
+ *  takes requests back (the Mac's: engine/mac-semantics.ts). */
+export declare function semanticTreeOf(root: View): {
+    tree: SemNode;
+    views: ReadonlyMap<number, View>;
+};
 /** The view's role as the tree reads it: what it declares, or what a runtime
  *  leaf is (a field, a picture). A scroller with a name and no role is a
  *  `group` of that name: a scroller is a stop of its own (focus.ts), and a
- *  name needs a role to be read by (ARIA names no generic element). */
+ *  name needs a role to be read by (ARIA names no generic element). A button with
+ *  a link goes somewhere: it is a link. */
 export declare function roleOf(v: View): string;
 /** The roles a person reaches on their own — a container's name from content leaves them out. */
 export declare const REACHED_APART: Set<string>;

@@ -16,7 +16,7 @@ edit, run, read the error, apply the fix.
 Clone the repository and start the dev server:
 
 ```bash
-git clone https://github.com/davidtemkin/declarelang.git && cd declarelang
+git clone --depth 1 https://github.com/davidtemkin/declarelang.git && cd declarelang
 npm install
 npm start
 ```
@@ -41,18 +41,17 @@ The same address answers a few requests, each a query on the URL:
 | `?viewer=reader` | the source as a highlighted, readable document |
 | `?viewer=sizes` | what the program's production build weighs: every file and how it came in; the runtime's core, what the program brought in and why, and what it left out |
 | `?render=canvas` | the program drawn to a single canvas instead of DOM elements ([Renderers and hosts](declare-docs:guide:renderers)); `?render=gpu`, experimental, with WebGPU from workers |
-| `?inspector` | the Inspector, open over the running program (also **⌥⌘D**) |
+| `?inspector` | the Inspector, open over the running program (also **⌃⌘I**, or Ctrl+Alt+I on Windows and Linux, unless the program uses those keys itself) |
 | `?extract` | the HTML a crawler reads ([Packaging for production](declare-docs:guide:packaging)) |
 
 ## Reading an error
 
 Every compiler message has the same parts: what is wrong, where, and — for the
-mistakes the compiler anticipates — what to write instead. Here is one a CSS habit
-produces:
+mistakes the compiler anticipates — what to write instead. For example:
 
 ```
-Text has no attribute 'color' — the CSS instinct: text color is 'textColor'
-(a provided value — set it on a container to cascade) [DECLARE2000] (line 2, col 28)
+Text has no attribute 'color' — use 'textColor'.
+Set on a container, it applies to all the text inside [DECLARE2000] (line 2, col 28)
 ```
 
 Trust the message and apply the fix it names; that habit is worth more than any
@@ -98,8 +97,12 @@ cascade of consequences:
 5. **behavior** — does it do what a drive-and-assert script says?
 6. **visual** — does it match its named screenshots?
 
-The first four need no flags. The last two are worth adding once a program does
-something. A behavior script drives the real app and asserts by **view
+The first four need no flags. In a program of several files that more than one person (or
+agent) edits at once, `--only rooms/pulse.declare` checks that one file: it reports that file's
+diagnostics, and takes every other file as it last compiled cleanly, so a sibling someone is
+halfway through editing does not fail your check.
+
+The last two rungs are worth adding once a program does something. A behavior script drives the real app and asserts by **view
 path** rather than by DOM selector, so it keeps working whatever renderer draws the
 view:
 
@@ -160,7 +163,12 @@ __declare.explain("app.card.list", "height")
 // → the expression, every value it read, and their current values
 ```
 
-The Inspector (**⌥⌘D**, or `?inspector`) is the same answer with a face: click a value
+Where a State sets the value (a theme's `dark` mode, say), the answer names the State, any
+States beneath it, and what the value is without them. From the command line,
+`declare-look app.declare --why app.theme.colorAccent` prints that answer as a chain: what
+sets the value and where, then the same for each value it reads, `@theme` reads included.
+
+The Inspector (**⌃⌘I**, or `?inspector`) is the same answer with a face: click a value
 to see what produced it, pick a view to see which one a click actually reaches, and
 type an expression to see what it evaluates to right now.
 [Introspection](declare-docs:operational:introspection) documents the whole surface.
@@ -193,7 +201,7 @@ program comes back to the same place. Name those places with `checkpoint`, and t
 report compares each return with the last:
 
 ```declare-fragment
-onChange() { RuntimeMetrics.checkpoint(app.location) },
+onChange() { RuntimeMetrics.checkpoint(app.location.address) },
 metrics: RuntimeMetrics [ onAlert(a: RuntimeAlert) { console.log(a.kind, a.message) } ],
 ```
 
@@ -235,6 +243,30 @@ in the console; `__declare.metrics()` answers it in the page's console or to an 
 and a page that hosts a Declare app reads it with `runtimeMetrics()` from
 `declare-boot.js` ([Embedding](declare-docs:guide:embedding)).
 
+## Keeping a program fast
+
+Most programs need nothing here. When one is slow, [profile it](declare-docs:operational:profile)
+first; these are the usual causes.
+
+**Build fewer views.** Views are the main cost: each one is built, laid out and drawn. So:
+
+- **Don't add one for looks.** A border, a background and rounded corners are attributes of the view
+  you have, and a hundred marks on a chart are one [`draw`](declare-docs:guide:your-own-views@custom-drawing).
+- **Build only what is seen.** A view with `visible = false` is hidden, but it is still built. A screen
+  with `buildWhenShown = true` is built on the first visit to it, a part with `exists` only while it is
+  there ([Structure](declare-docs:guide:structure)), and a long list with `virtualize = true` only near
+  what is on screen ([Virtualization](declare-docs:guide:collections@virtualization)).
+
+**Do less on each frame.** A constraint that reads the pointer, a scroll position or a frame clock
+runs each time it changes. Let most views read something that changes less often: `clock.minute`, or a
+true-or-false value worked out in one place.
+
+**Work a thing out once.** Filter or total a list in a dataset, and let the rows read the result, rather
+than each row doing it again.
+
+There is nothing to memoize: a constraint runs only when something it read has changed. Judge speed on
+a [production build](declare-docs:guide:packaging), since a development page also compiles the program.
+
 ## Formatting
 
 There is one canonical layout for Declare source, and `npx declare-format --write
@@ -245,7 +277,7 @@ fixes indentation, commas and spacing. `--check` makes it a CI gate.
 ---
 
 **What you can now do:** run any program from its URL, read an error and apply its
-fix, check a program up the six rungs, and question a running program when reading its
-source is not enough.
+fix, check a program up the six rungs, question a running program when reading its
+source is not enough, and keep it fast.
 
 [Next: **Size, position and layout** →](declare-docs:guide:layout)

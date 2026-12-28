@@ -51,7 +51,7 @@ await (async () => {
 // ── the record IS the provided face, with the caller's fields on top ─────────
 
 await (async () => {
-  const app = await build(`App [ width = 400, height = 200,
+  const app = await build(`App [ width = 800, height = 200,
       fontFamily = "Georgia, serif", fontWeight = bold, letterSpacing = 1.5, textColor = #112233,
       face:  object = { providedTextStyle() },
       sized: object = { providedTextStyle(({ fontSize: 20 })) }
@@ -67,7 +67,8 @@ await (async () => {
     assert.equal(app.face.textColor, 0x112233);
   });
   test("an unprovided name falls to the same default a Text would", () => {
-    assert.equal(app.face.fontSize, 16, "Text's own fontSize default");
+    // a Text's default is the theme's body role: 13 with a pointer (the App is desktop-wide)
+    assert.equal(app.face.fontSize, 13, "Text's own fontSize default: the theme's body size");
   });
   test("the caller's fields replace, and nothing else moves", () => {
     assert.equal(app.sized.fontSize, 20);

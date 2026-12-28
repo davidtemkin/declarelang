@@ -30,7 +30,7 @@
 // user's scroll, because the content under the reader really moved. Works on the program's own
 // geometry, so every renderer keeps the same place.
 
-import { kids, parentOf, tmplOf, alive, onForget, type Handle } from "./store.js";
+import { kids, parentOf, tmplOf, alive, forgetIn, type Handle } from "./store.js";
 import { read, value, write, settledValue } from "./values.js";
 import { addInternalRule } from "./rules.js";
 import { objectOf } from "./objects.js";
@@ -53,7 +53,7 @@ interface AnchorState {
 }
 
 const STATE = new Map<Handle, AnchorState>();
-onForget((h) => { STATE.delete(h); });
+forgetIn(STATE);
 const END_SLOP = 4;           // "at the end" within this many pixels
 
 const num = (h: Handle, a: string): number => Number(read(h, a)) || 0;
@@ -139,6 +139,11 @@ export function correctScroll(s: Handle, y: number): void {
   write(s, "scrollY", y);
   putScrollY(s, y);
 }
+/** How many times the program has asked `s` for a place: a correction booked before one, to keep the
+ *  place it had, is not made after it. */
+export const requestsOf = (s: Handle): number => REQUESTS.get(s) ?? 0;
+const REQUESTS = new Map<Handle, number>();
+forgetIn(REQUESTS);
 /** How a correction reaches the surface (classes/view.ts: a pane not shown yet holds it). */
 export function provideScrollPut(f: (h: Handle, y: number) => void): void { putScrollY = f; }
 
@@ -260,6 +265,7 @@ export function readsAtEnd(s: Handle): boolean {
  *  there (and a pane already there has arrived); past the end of the content as it is now, it waits
  *  for the content to reach it; anything later supersedes either (classes/view.ts scrollTo). */
 export function noteScrollRequest(s: Handle, y: number): void {
+  REQUESTS.set(s, requestsOf(s) + 1);
   const st = STATE.get(s);
   if (st === undefined) return;
   const toEnd = y === Infinity;

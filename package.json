@@ -1,6 +1,6 @@
 {
   "name": "declarelang",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Declare — a clean-slate successor to OpenLaszlo. A single self-contained distro: the compiler (.declare → JS), the browser runtime, a class library, examples, and docs. Runs a dev server with dynamic compilation, or host the whole tree statically for in-browser compilation.",
@@ -30,10 +30,11 @@
     "test:ladder": "npm run build && node test/ladder.test.mjs && node test/eval-references.test.mjs --ladder",
     "test:all": "npm run build && node tools/internal/run-tests.mjs --full && npm run test:ladder",
     "test:conform": "npm run build && node test/conform/conform.test.mjs",
-    "test:mac": "npm run build:mac && node test/mac-shell.test.mjs && node test/mac-clipboard.test.mjs && node test/conform/conform.test.mjs --mac && node mac-host/gate.mjs"
+    "test:mac": "npm run build:mac && node test/mac-shell.test.mjs && node test/mac-history.test.mjs && node test/mac-clipboard.test.mjs && node test/mac-accessibility.test.mjs && node test/mac-files.test.mjs && node test/mac-app.test.mjs && node test/mac-escape-wait.test.mjs && node test/conform/conform.test.mjs --mac && node mac-host/gate.mjs"
   },
   "dependencies": {
     "esbuild": "^0.28.1",
+    "terser": "^5.51.4",
     "typescript": "^5.9.3"
   },
   "optionalDependencies": {

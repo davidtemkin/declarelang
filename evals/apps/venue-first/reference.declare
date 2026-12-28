@@ -35,17 +35,17 @@ script {
 // ── a performance in the season list ─────────────────────────────────────────
 
 class PerfRow extends View [ height = 52, width = { parent.width },
-    fill = { hovered ? provided("theme").hover : provided("theme").surface },
+    fill = { hovered ? @theme.hover : @theme.colorSurface },
     onClick() { app.choose(pid) },
 
     pid: string = { :id },
 
     title: Text [ x = 14, y = 10, fontSize = 15, fontWeight = medium, text = :title ],
-    when:  Text [ x = 14, y = 30, fontSize = 12, textColor = { provided("theme").muted },
+    when:  Text [ x = 14, y = 30, fontSize = 12, textColor = { @theme.muted },
         text = { whenText(:startsAt) } ],
-    hall:  Text [ x = { parent.width - 210 }, y = 30, fontSize = 12, textColor = { provided("theme").muted },
+    hall:  Text [ x = { parent.width - 210 }, y = 30, fontSize = 12, textColor = { @theme.muted },
         text = :hall ],
-    from:  Text [ x = { parent.width - 70 }, y = 18, fontSize = 13, textColor = { provided("theme").muted },
+    from:  Text [ x = { parent.width - 70 }, y = 18, fontSize = 13, textColor = { @theme.muted },
         text = { `from $${:priceFrom}` } ]
     ]
 
@@ -60,7 +60,7 @@ class Seat extends View [ width = 16, height = 16, cornerRadius = 3,
     sold: boolean = { :status === "sold" },
     mine: boolean = { app.holds(sid) },
 
-    fill = { sold ? provided("theme").sold : mine ? provided("theme").accent : hovered ? provided("theme").seatHot : provided("theme").seat },
+    fill = { sold ? @theme.sold : mine ? @theme.colorAccent : hovered ? @theme.seatHot : @theme.seat },
     onClick() { if (!sold) app.toggle(sid) }
     ]
 
@@ -69,27 +69,38 @@ class Seat extends View [ width = 16, height = 16, cornerRadius = 3,
 
 class SeatRow extends View [ height = 18,
     layout: SimpleLayout [ axis = x, spacing = 3 ],
-    letter: Text [ width = 16, fontSize = 10, y = center, textColor = { provided("theme").muted }, text = :name ],
+    letter: Text [ width = 16, fontSize = 10, y = center, textColor = { @theme.muted }, text = :name ],
     Seat [ datapath = :seats[] ]
     ]
 
 
 class Section extends View [ width = { parent.width },
     layout: SimpleLayout [ axis = y, spacing = 3 ],
-    head: Text [ fontSize = 12, fontWeight = medium, textColor = { provided("theme").muted },
+    head: Text [ fontSize = 12, fontWeight = medium, textColor = { @theme.muted },
         text = { `${:name} · $${:price}` } ],
     SeatRow [ datapath = :rows[] ]
     ]
 
 
-App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fontFamily = ["system-ui"],
+class Venue extends SanFrancisco [ appearance = "dark",
+    bg: Color = #14161A,
+    colorSurface = #1B1E24,
+    hover: Color = #232830,
+    ink: Color = #F2F4F7,
+    muted: Color = #9AA3B2,
+    colorLine = #2A2F38, colorAccent = #4C8DFF,
+    seat: Color = #3A4150,
+    seatHot: Color = #596478,
+    sold: Color = #22262D
+    ]
+
+
+App [ fill = { @theme.bg }, textColor = { @theme.ink }, fontFamily = ["system-ui"],
 
     // ── the theme ────────────────────────────────────────────────────────────
 
-    theme = { { ...SanFranciscoDark,
-        bg: 0x14161A, surface: 0x1B1E24, hover: 0x232830, ink: 0xF2F4F7,
-        muted: 0x9AA3B2, line: 0x2A2F38, accent: 0x4C8DFF,
-        seat: 0x3A4150, seatHot: 0x596478, sold: 0x22262D } },
+    theme = { look },
+    look: Venue [ ],
 
     // ── data ─────────────────────────────────────────────────────────────────
 
@@ -200,9 +211,9 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
     seasonPane: View [ width = { parent.width }, height = { parent.height },
         visible = { app.mode === "season" },
 
-        head: View [ width = { parent.width }, height = 96, fill = { provided("theme").surface },
+        head: View [ width = { parent.width }, height = 96, fill = { @theme.colorSurface },
             Text [ x = 20, y = 18, fontSize = 20, fontWeight = bold, text = "The Venue" ],
-            tally: Text [ x = 20, y = 46, fontSize = 13, textColor = { provided("theme").muted },
+            tally: Text [ x = 20, y = 46, fontSize = 13, textColor = { @theme.muted },
                 text = { `${app.count.toLocaleString()} performance${app.count === 1 ? "" : "s"}` } ],
 
             search: TextInput [ x = { parent.width - 420 }, y = 40, width = 240, height = 30,
@@ -210,11 +221,11 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
 
             halls: Segmented [ x = { parent.width - 168 }, y = 40, width = 160,
                 value = { app.hall },
-                choices = { [ ({ id: "", label: "All" }),
+                items = { [ ({ id: "", label: "All" }),
                              ({ id: "grand", label: "Grand" }),
                              ({ id: "playhouse", label: "Play" }),
                              ({ id: "studio", label: "Studio" }) ] },
-                input(v: object) { app.hall = "" + v }
+                commit(v: object) { app.hall = "" + v }
                 ]
             ],
 
@@ -224,7 +235,7 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
             PerfRow [ datapath = :rows[], virtualize = true ]
             ],
 
-        empty: Text [ x = 20, y = 130, fontSize = 14, textColor = { provided("theme").muted },
+        empty: Text [ x = 20, y = 130, fontSize = 14, textColor = { @theme.muted },
             visible = { app.count === 0 },
             text = { `Nothing matches “${app.query}”.` } ]
         ],
@@ -234,8 +245,8 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
     seatsPane: View [ width = { parent.width }, height = { parent.height },
         visible = { app.mode === "seats" },
 
-        head: View [ width = { parent.width }, height = 72, fill = { provided("theme").surface },
-            back: Text [ x = 20, y = 26, fontSize = 14, textColor = { provided("theme").accent },
+        head: View [ width = { parent.width }, height = 72, fill = { @theme.colorSurface },
+            back: Text [ x = 20, y = 26, fontSize = 14, textColor = { @theme.colorAccent },
                 text = "‹ the season",
                 onClick() { app.mode = "season" }
                 ],
@@ -250,7 +261,7 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
             ],
 
         bar: View [ y = { parent.height - 64 }, width = { parent.width }, height = 64,
-            fill = { provided("theme").surface }, visible = { app.picked.length > 0 },
+            fill = { @theme.colorSurface }, visible = { app.picked.length > 0 },
             summary: Text [ x = 20, y = center, fontSize = 16,
                 text = { `${app.picked.length} seat${app.picked.length === 1 ? "" : "s"} · $${app.total}` } ],
             go: Button [ x = { parent.width - 160 }, y = 16, label = "Book seats", primary = true,
@@ -264,7 +275,7 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
 
     rise: number = 0,
     lift: Spring [ attribute = rise, to = { app.mode === "seats" && app.seats.loaded ? 0 : 24 },
-        stiffness = 210, damping = 26 ],
+        duration = 434, bounce = 0.1 ],
 
     // ── booking ──────────────────────────────────────────────────────────────
 
@@ -272,7 +283,7 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
         visible = { app.mode === "checkout" },
 
         Text [ x = 20, y = 28, fontSize = 20, fontWeight = bold, text = "Who is coming?" ],
-        recap: Text [ x = 20, y = 60, fontSize = 14, textColor = { provided("theme").muted },
+        recap: Text [ x = 20, y = 60, fontSize = 14, textColor = { @theme.muted },
             text = { `${app.picked.length} seat${app.picked.length === 1 ? "" : "s"} · $${app.total}` } ],
 
         nameField: TextInput [ x = 20, y = 100, width = 320, height = 34, fontSize = 16, padding = 8,
@@ -281,12 +292,12 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
             placeholder = "Email", value <-> app.email ],
 
         hint: Text [ x = 20, y = 194, width = 420, fontSize = 13, wrap = true,
-            textColor = { provided("theme").muted }, text = { app.note } ],
+            textColor = { @theme.muted }, text = { app.note } ],
 
         confirm: Button [ x = 20, y = 232, label = "Confirm booking", primary = true,
             onClick() { app.confirm() }
             ],
-        cancel: Text [ x = 190, y = 240, fontSize = 14, textColor = { provided("theme").muted },
+        cancel: Text [ x = 190, y = 240, fontSize = 14, textColor = { @theme.muted },
             text = "Back to the seats",
             onClick() { app.mode = "seats" }
             ]
@@ -298,7 +309,7 @@ App [ fill = { provided("theme").bg }, textColor = { provided("theme").ink }, fo
         visible = { app.mode === "done" },
         Text [ x = 20, y = 28, fontSize = 20, fontWeight = bold, text = "You're going." ],
         codeText: Text [ x = 20, y = 66, fontSize = 16, text = { `Confirmation ${app.code}` } ],
-        what: Text [ x = 20, y = 94, fontSize = 14, textColor = { provided("theme").muted },
+        what: Text [ x = 20, y = 94, fontSize = 14, textColor = { @theme.muted },
             text = { `${app.picked.length} seat${app.picked.length === 1 ? "" : "s"} · $${app.total}` } ],
         again: Button [ x = 20, y = 134, label = "Book something else",
             onClick() { app.againAll() }

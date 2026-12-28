@@ -28,8 +28,8 @@ export function mountTally(box) {
   const root = document.createElement("div");
   root.style.cssText =
     "height:100%;display:flex;flex-direction:column;align-items:center;" +
-    "justify-content:center;gap:14px;font:14px/1.4 -apple-system,'Segoe UI',sans-serif;" +
-    "color:#E7EEF2;user-select:none";
+    "justify-content:center;gap:14px;font:14px/1.4 'Helvetica Neue',Helvetica,Arial,sans-serif;" +
+    "color:#EEEDE6;user-select:none";
 
   const num = document.createElement("div");
   num.style.cssText = "font-size:56px;font-weight:700;letter-spacing:1px";
@@ -37,11 +37,11 @@ export function mountTally(box) {
   const btn = document.createElement("button");
   btn.textContent = "TAP";
   btn.style.cssText =
-    "font:inherit;font-weight:600;letter-spacing:2px;color:#fff;border:none;" +
+    "font:inherit;font-weight:600;letter-spacing:2px;color:#000;border:none;" +
     "border-radius:999px;padding:14px 44px;cursor:pointer";
 
   const note = document.createElement("div");
-  note.style.cssText = "font-size:11px;color:#6C7683;text-align:center;max-width:26em";
+  note.style.cssText = "font-size:11px;color:#7E8881;text-align:center;max-width:26em";
   note.textContent = "every 10th tap also POSTS a milestone verb up to the host";
 
   root.append(num, btn, note);
@@ -52,7 +52,7 @@ export function mountTally(box) {
   // the whole "follow a value" idiom in one call.
 
   const paint = (hue) => {
-    btn.style.background = `hsl(${hue} 62% 45%)`;
+    btn.style.background = `hsl(${hue} 62% 60%)`;
     num.style.color = `hsl(${hue} 70% 70%)`;
   };
   h.watchProvided("hue", paint);

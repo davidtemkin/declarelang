@@ -88,11 +88,12 @@ export declare function crawlLocations(program: Program, opts?: CrawlOptions): P
  *  into a click-through addresses the live app identically. This is what `?extract`
  *  returns and `crawler=true` bakes when the caller asks for the crawl. */
 export declare function crawlDocument(program: Program, opts?: CrawlOptions): Promise<string>;
-/** crawlDocument plus the settled `appName` as `title` — for callers baking a
+/** crawlDocument plus the settled `appName` as `title` and `language` — for callers baking a
  *  full page around the extraction (`crawlerDocument`, the run-page `<title>`),
  *  so the crawled page is named by the app, not the filename. "" = no declared
  *  name; the caller falls back to whatever it titled the page before. */
 export declare function crawlExtract(program: Program, opts?: CrawlOptions): Promise<{
     html: string;
     title: string;
+    language: string;
 }>;

@@ -12,6 +12,7 @@
 // The renderer serves an Image with a full surface (build.ts fullSurface): the DOM's image code.
 //
 //   IMAGE[h]   an Image's load state: the latest request, the bitmap, the turn-back watch
+import { waitNear } from "../engine/image-priority.js";
 import { defineClass, descends } from "../engine/describe.js";
 import { tmplOf, rootOf, alive, onForget } from "../engine/store.js";
 import { value, write } from "../engine/values.js";
@@ -23,9 +24,10 @@ import { labelOf } from "../engine/facts.js";
 import { resolvePath } from "../asset-base.js";
 import { profileAnswered, profileRequest, originWanted, noteOrigin } from "../reactive.js";
 import { View } from "./view.js";
+import { slicesOf } from "../nine-slice.js";
 const IMAGE = [];
-onForget((h) => { IMAGE[h] = undefined; });
-const stateOf = (h) => (IMAGE[h] ??= { seq: 0, bitmap: null, lastFailed: "", failedAt: 0, wentTo: "", returns: 0, held: false, asked: "" });
+onForget((h) => { IMAGE[h]?.unwait?.(); IMAGE[h] = undefined; });
+const stateOf = (h) => (IMAGE[h] ??= { seq: 0, bitmap: null, lastFailed: "", failedAt: 0, wentTo: "", returns: 0, held: false, asked: "", unwait: null });
 /** A turn back to the failed address counts this soon after the failure; this many turns hold it. */
 const RETURN_MS = 2000, RETURN_LIMIT = 3;
 /** (Re)load `source`: as the view is made, and when it changes. */
@@ -52,10 +54,24 @@ function load(h) {
     }
     if (typeof document === "undefined")
         return;
+    s.asked = addr;
+    // a lazy picture waits to be seen: on screen it asks first, near the screen after
+    s.unwait?.();
+    s.unwait = null;
+    if (value(h, "lazy") === true) {
+        s.unwait = waitNear(h, (on) => { s.unwait = null; if (seq === s.seq && alive(h))
+            fetchBitmap(h, s, seq, addr, on ? "high" : "low"); });
+        return;
+    }
+    fetchBitmap(h, s, seq, addr, "auto");
+}
+/** Ask the network for `addr`, at a priority: what is on screen first. */
+function fetchBitmap(h, s, seq, addr, priority) {
     const img = document.createElement("img");
+    img.fetchPriority = priority;
+    img.decoding = "async";
     const resolved = resolvePath(addr, objectOf(rootOf(h)));
     const asked = profileRequest("image", objectOf(h), resolved);
-    s.asked = addr;
     img.onload = () => {
         profileAnswered(asked, true);
         if (seq !== s.seq || !alive(h))
@@ -133,6 +149,9 @@ whenShown((h) => {
     const s = IMAGE[h];
     if (s?.bitmap != null)
         RD.setImage?.(h, s.bitmap);
+    const cut = slicesOf(value(h, "slice"));
+    if (cut !== null)
+        RD.setImageSlice?.(h, cut);
 });
 const align = (h) => { if (shown(h))
     RD.setImageAlign?.(h, String(value(h, "alignX")), String(value(h, "alignY"))); };
@@ -141,12 +160,17 @@ export const Image = defineClass("Image", View, {
     fullSurface: true,
     attrs: {
         source: { def: "", kind: "value", put: load },
+        // ask for the bitmap only when it is about to be seen: on screen, or within a screen of it
+        lazy: { def: false, kind: "boolean", put: (h) => { if (value(h, "loaded") !== true)
+                load(h); } },
         fit: { def: "none", kind: "value", put: (h) => { if (shown(h))
                 RD.setImageStretch?.(h, value(h, "fit")); } },
         alignX: { def: "center", kind: "value", put: align },
         alignY: { def: "center", kind: "value", put: align },
-        tint: { def: null, kind: "value", put: (h) => { if (shown(h))
+        tint: { def: null, kind: "value", color: true, put: (h) => { if (shown(h))
                 RD.setImageTint?.(h, value(h, "tint")); } },
+        slice: { def: null, kind: "value", put: (h) => { if (shown(h))
+                RD.setImageSlice?.(h, slicesOf(value(h, "slice"))); } },
         loaded: { def: false, kind: "boolean", readOnly: true },
         failed: { def: false, kind: "boolean", readOnly: true },
         naturalWidth: { def: 0, kind: "number", readOnly: true },

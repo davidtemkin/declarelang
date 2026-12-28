@@ -67,6 +67,18 @@ How far above the bottom of its layer the toast sits: 24 by default. A program w
 of its own along the foot (a phone's tab bar, a player) raises it clear of the bar:
 `clearance = { app.wide ? 24 : 100 + app.safeBottom }`.
 
+## openT
+How far open it is, 0 to 1, sprung: what its motion is drawn from.
+
+## _motion
+**Internal.** The spring that carries `openT`, in and out.
+
+## enterAnimation
+Its motion in: `_motion`. Set `null` for none.
+
+## exitAnimation
+Its motion out: `_motion`. Set `null` for none.
+
 ## opacity
 Its open blend.
 
@@ -80,7 +92,11 @@ A soft shadow that lifts it off whatever is beneath.
 From the theme's `toastCornerRadius` (12 by default); its shadow is `toastShadow` and its text size `toastFontSize` (13).
 
 ## stroke
-The tooltip's edge, `tooltipStrokeColor`, where the theme gives one: the toast wears the tooltip's colours.
+The tooltip's edge, `tooltipStrokeColor`, where the theme gives one: the toast wears the tooltip's colors.
+
+## _place
+**Internal.** Where it appears: the theme's `toastPlacement`, or centered at the bottom in an app
+narrower than the theme's `compactWidth`.
 */
 
 include [ "floating.declare" ]
@@ -104,20 +120,31 @@ class Toast extends Floating [
     clearance: number = 24,
     _round: number = 0,
 
-    x = { (this._hostW - this.width) / 2 },
+    // where the theme puts it: centered, or at the bottom's start or end (a phone's, always centered)
+
+    _place: string = { app.width < @theme.compactWidth ? "bottom" : @theme.toastPlacement },
+    x = { this._place == "bottomStart" ? 24 : this._place == "bottomEnd" ? this._hostW - this.width - 24 : Math.round((this._hostW - this.width) / 2) },   // (on a whole point, so its text is sharp)
+    openT: number = 0,
+    _motion: Spring [ attribute = openT, to = { classroot.exiting ? 0 : 1 }, duration = { @theme.reduceMotion ? 0 : 276 }, bounce = 0.12 ],
+    enterAnimation = _motion, exitAnimation = _motion,
     y = { this._hostH - this.height - this.clearance + 16 * (1 - this.openT) },
     opacity = { this.openT },
-    cornerRadius = { provided("theme").toastCornerRadius },
-    fill = { provided("theme").tooltipFill },
-    stroke = { provided("theme").tooltipStrokeColor != null ? Stroke(1, provided("theme").tooltipStrokeColor) : null },
-    shadow = { provided("theme").toastShadow },
+    cornerRadius = { @theme.toastCornerRadius },
+    fill = { @theme.toastFramePiece == null ? @theme.toastFill : null },
+    stroke = { @theme.tooltipStrokeColor != null && @theme.toastFramePiece == null ? Stroke(1, @theme.tooltipStrokeColor) : null },
+    shadow = { @theme.toastShadow },
+
+    // a theme's own ground (`toastFramePiece`, a DialogFrame piece), under the message
+
+    _frame: DialogFrameHost [ exists = { @theme.toastFramePiece != null }, kind = { @theme.toastFramePiece ?? "" }, ignoreLayout = true,
+        cornerRadius = { classroot.cornerRadius }, clip = true ],
 
     say(m: string, a?: object) {
         message = m
         action = a ?? null
         _round = _round + 1
         const mine = _round
-        this.show()
+        this.open()
         // a status line that appears with its words in it is not reliably
         // heard as it arrives, so the notice is also said, without the focus moving
         Accessibility.announce(m)
@@ -127,7 +154,7 @@ class Toast extends Floating [
 
     // held open while the pointer is over it or its action has the focus
 
-    _held: boolean = { hovered || this._row.act.focused },
+    _held: boolean = { hovered || this._row._act.focused },
     _expired: boolean = false,
 
     // a toast let go after its time ran out goes a moment later — heard by this
@@ -153,15 +180,15 @@ class Toast extends Floating [
         // screen — at most 480 wide, and within the screen's margins beside
         // its action
 
-        Text [ fontSize = { provided("theme").toastFontSize },
-            wrapWidth = { Math.max(120, Math.min(480, classroot._hostW - 48 - 28 - (classroot._row.act.visible ? classroot._row.act.width + 14 : 0))) },
-            textColor = { provided("theme").tooltipTextColor },
+        Text [ fontSize = { @theme.toastFontSize },
+            wrapWidth = { Math.max(120, Math.min(480, classroot._hostW - 48 - 28 - (classroot._row._act.visible ? classroot._row._act.width + 14 : 0))) },
+            textColor = { @theme.toastTextColor },
             text = { classroot.message } ],
 
         // a toast never takes the focus on its own; its action is reachable
         // from the keyboard, as any control is
 
-        act: Button [ visible = { classroot.action != null },
+        _act: Button [ visible = { classroot.action != null },
             label = { classroot.action != null ? "" + classroot.action.label : "" },
 
             // the action is told while its toast is still open, as a menu's pick

@@ -22,7 +22,7 @@ class Line [ width = 100%, height = 22,
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     data: Dataset [ schema = [ items[]: Folder ] ] { { "items": [] } },
     onInit() { app.data.set(["items"], load()) },
     setAll(open: boolean) {

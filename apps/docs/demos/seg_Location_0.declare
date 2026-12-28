@@ -1,0 +1,8 @@
+App [ width = 400, height = 160, fill = whitesmoke,
+    location: Location [ address = "home" ],
+    page: string = { app.location.address },
+    title: Text [ x = 20, y = 20, fontSize = 20, text = { app.page == "home" ? "Home" : "About" } ],
+    Button [ x = 20, y = 70, label = { app.page == "home" ? "About" : "Home" },
+        press() { app.location.address = app.page == "home" ? "about" : "home" }
+        ]
+    ]

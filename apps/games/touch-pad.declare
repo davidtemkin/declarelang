@@ -189,6 +189,7 @@ class PadButton [ x = :x, y = :y, width = :w, height = :h,
     // pill's follows its height.
 
     longest: number = { Math.max(...lines.map((w) => w.length)) },
+    fontFamily = "sans-serif",          // the pad's own face, whatever the theme's
     fontSize = { Math.round(width > height ? height * 0.4 : longest <= 1 ? width * 0.36
         : Math.min(width * 0.19, width * 0.78 / (0.72 * longest))) },
 

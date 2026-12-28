@@ -13,7 +13,7 @@
 // Protocol (server/toolchain.mjs is the one caller; every request carries an
 // id, every reply is { id, result } or { id, error }):
 //   { type:"compileProgram", id, source, opts } → { program, diagnostics, report, closure }
-//   { type:"extract",    id, source, originDir, document } → { ok, html, title, doc?, report? }
+//   { type:"extract",    id, source, originDir, document } → { ok, html, title, language, doc?, report? }
 //   { type:"flags",      id, source, originDir } → the program's own flags, or undefined
 //   { type:"pageColor",  id, source }         → the App's literal fill as CSS, or null
 //   { type:"production", id, args }           → writeProduction's result, errors projected
@@ -24,7 +24,7 @@
 
 import { parentPort } from "node:worker_threads";
 import path from "node:path";
-import { isUpToDate, diskProbe, crawlExtract, diskDataResolver, crawlerDocument, programFlags, programPageColor } from "../compiler/dist/compile-node.js";
+import { isUpToDate, diskProbe, crawlExtract, diskDataResolver, crawlerDocument, programFlags, programPageColor, programCovers } from "../compiler/dist/compile-node.js";
 // the PROGRAM-shaped compile (compiler/src/declarec.ts: the Node front over the
 // shared program tail) — what /compile answers with, so a page never parses
 import { compileProgram } from "../compiler/dist/declarec.js";
@@ -49,12 +49,14 @@ async function handle(m) {
         registry: built.compiled.linkRegistry, warm: true, data: diskDataResolver(m.originDir),
       });
       const title = ex.title || "";
-      return { ok: true, html: ex.html, title, doc: m.document ? crawlerDocument(ex.html, title || m.fallbackTitle || path.basename(m.originDir)) : undefined };
+      return { ok: true, html: ex.html, title, language: ex.language, doc: m.document ? crawlerDocument(ex.html, title || m.fallbackTitle || path.basename(m.originDir), ex.language) : undefined };
     }
     case "flags":
       return programFlags(m.source, m.originDir);
     case "pageColor":
       return programPageColor(m.source);
+    case "covers":
+      return programCovers(m.source);
     case "production": {
       const built = await writeProduction(m.args);
       // plain projection: the server reads .ok/.report/.errors[].message and the manifest fields

@@ -149,5 +149,30 @@
     "differing": 0.12,
     "structural": 0.01,
     "theme": "light"
+  },
+  "scroll-behavior": {
+    "differing": 0.12,
+    "structural": 0.01,
+    "theme": "light"
+  },
+  "slices": {
+    "differing": 0.13,
+    "structural": 0.01,
+    "theme": "light"
+  },
+  "rich-document": {
+    "differing": 2.16,
+    "structural": 1.38,
+    "theme": "light"
+  },
+  "right-to-left": {
+    "differing": 0.67,
+    "structural": 0.35,
+    "theme": "light"
+  },
+  "cut": {
+    "differing": 0.49,
+    "structural": 0.24,
+    "theme": "light"
   }
 }

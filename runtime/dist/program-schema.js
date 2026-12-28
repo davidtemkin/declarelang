@@ -15,13 +15,14 @@
 // Everything here leans only on the schemas (schema.ts), the value vocabulary
 // (value.ts), and the expression validator (expr.ts).
 import { DeclareError, diag, insetOrRadiusMessage } from "./errors.js";
-import { BUILTIN_COLOR_ATTRS, SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema } from "./schema.js";
+import { SCHEMAS, ABSTRACT_SCHEMAS, ABSTRACT_CONCRETE, attrType, isReadOnly, TextSchema, RichTextSchema } from "./schema.js";
 import { fontObjectHint } from "./font-value.js";
 import { coerce, coerceToken, declaredType, describeLiteral, noteLiteral, nullablePrimitive, parseLiteralUnion, DECLARED_TYPE_NAMES } from "./value.js";
 export { coerceToken };
 /** The default (no schemas declared) — one shared frozen set. */
 const EMPTY_SHAPES = new Set();
 import { validateExpr } from "./expr.js";
+import { libraryFileOf, notIncluded } from "./library-files.js";
 /** The text face a container provides by declaring it (schema.ts FACE_ATTRS). */
 const PROVIDED_FACE = ["textColor", "fontSize", "fontFamily", "fontWeight", "letterSpacing"];
 /** The reserved words of language §3 — never legal as member or parameter names.
@@ -116,7 +117,9 @@ export function programSchemas(classes, shapes = EMPTY_SHAPES) {
             // cycle, an unknown base of its own) — an "unknown base" echo here
             // would bury the real message under position-sorted noise.
             if (!byName.has(decl.base)) {
-                errors.push(new DeclareError(`unknown base '${decl.base}' — a class extends a library class or one declared in this program`, decl.basePos));
+                const file = libraryFileOf(decl.base);
+                errors.push(new DeclareError(file !== undefined ? notIncluded(decl.base, file) :
+                    `unknown base '${decl.base}' — a class extends a library class or one declared in this program`, decl.basePos));
             }
             state.set(decl.name, "done");
             return; // no schema to chain to; uses of this class report as unknown
@@ -274,6 +277,13 @@ export function resolveWrittenType(written, isClassName, isShape) {
         const nullable = reference(written.slice(0, -1), isClassName, isShape);
         if (nullable !== null)
             return nullable;
+        // a value that may be none — `Color?`, `string?`, `Shadow?` — takes the literals its type
+        // takes (a theme's optional token set in a subclass: `buttonStrokeColor = #C6C6C8`)
+        const v = declaredType(written.slice(0, -1));
+        if (v !== null && (v.kind === "fill" || v.kind === "stroke" || v.kind === "shadow" || v.kind === "filter"))
+            return v;
+        if (v !== null && (v.kind === "string" || v.kind === "color" || v.kind === "length" || v.kind === "radius" || v.kind === "inset" || v.kind === "enum"))
+            return { ...v, nullable: true };
     }
     const ref = reference(written, isClassName, isShape);
     if (ref !== null)
@@ -377,16 +387,6 @@ isShape = () => false) {
         return err(diag `'${d.name}' declared here provides it to every text inside, which reads it as a ${face.kind} — declared ${d.type}, it would give them that instead. To provide it, declare it as the text reads it; for a value of your own, choose another name`, d.pos);
     }
     const errT = (message, pos) => ({ ok: false, error: new DeclareError(message, pos), type });
-    // A BUILT-IN COLOR NAME means a color on every class (attributes.ts
-    // BUILTIN_COLOR_ATTRS): a value set on it is taken as a color, whatever the
-    // class declares, so a declaration of another type would silently hold a
-    // number. `fill` is View's own and the text faces are answered above, so what
-    // reaches here is a name another library class declares: `tint`. Declared a
-    // Color, or a number (what a color is), it is the same thing.
-    if (BUILTIN_COLOR_ATTRS.has(d.name) && type.kind !== "color" && type.kind !== "number") {
-        const own = (owner.match(/[A-Z][a-z0-9]*$/)?.[0] ?? owner).toLowerCase() + d.name[0].toUpperCase() + d.name.slice(1);
-        return errT(diag `'${d.name}' is a color wherever it is declared (as on Image and Gauge), so it can't be a ${d.type.trim()}: declare it 'Color' (or 'number') to hold a color, or, for a value of your own, name it otherwise, e.g. '${own}'`, d.pos);
-    }
     if (d.def === null)
         return { ok: true, type, value: undefined };
     if (d.def.kind === "code") {

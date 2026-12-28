@@ -16,7 +16,7 @@ import { rootFrameBox, paintedAbove } from "./interaction.js";
 import { untracked } from "./reactive.js";
 import { providedRead } from "./view-facts.js";
 const documentOf = (v) => v.$parseSource({});
-const isFlowView = (v, c) => v.built.includes(c);
+const isFlowView = (v, c) => v.$showsText(c);
 const isText = (v) => v.$leafRole?.() === "text";
 const isDocument = (v) => v.$leafRole?.() === "document";
 const textOfRun = (v) => String(v.text ?? "");
@@ -53,6 +53,28 @@ export function semanticTree(root) {
         return top;
     });
 }
+/** The tree, with the view behind each id: for a host that presents it as elements of its own and
+ *  takes requests back (the Mac's: engine/mac-semantics.ts). */
+export function semanticTreeOf(root) {
+    const seen = (SEEN = new Map());
+    try {
+        return { tree: semanticTree(root), views: seen };
+    }
+    finally {
+        SEEN = null;
+    }
+}
+let SEEN = null;
+/** `v`'s id, noted where the views are asked for. */
+function idOf(v) {
+    const id = semanticId(v);
+    SEEN?.set(id, v);
+    return id;
+}
+function stamp(ns, of) { for (const n of ns) {
+    n.of = of;
+    stamp(n.children, of);
+} }
 /** The ids of the items a composite names in `accessibilityActiveItem`, this build. */
 const ACTIVE = new Set();
 function markActive(n) {
@@ -66,7 +88,7 @@ function topModal(root) {
     let found = null;
     const visit = (v) => {
         if (!v.visible)
-            return;
+            return; // (one leaving is no longer in front of anything)
         if (v !== root && v.focusScope === "modal")
             found = v;
         for (const c of v.children)
@@ -79,9 +101,12 @@ function topModal(root) {
 /** The view's role as the tree reads it: what it declares, or what a runtime
  *  leaf is (a field, a picture). A scroller with a name and no role is a
  *  `group` of that name: a scroller is a stop of its own (focus.ts), and a
- *  name needs a role to be read by (ARIA names no generic element). */
+ *  name needs a role to be read by (ARIA names no generic element). A button with
+ *  a link goes somewhere: it is a link. */
 export function roleOf(v) {
     const r = v.accessibilityRole;
+    if (r === "button" && v.link !== "")
+        return "link";
     if (r !== "none")
         return r;
     const leaf = v.$leafRole?.();
@@ -130,18 +155,21 @@ export function readingOrder(v) {
 function walk(v, out) {
     // what cannot be seen is not read: hidden, or faded to nothing; nor is what
     // is seen and marked hidden from a screen reader
-    if (!v.visible || v.opacity === 0 || v.accessibilityHidden)
+    if (!v.visible || v.opacity === 0 || v.accessibilityHidden || v.exiting)
         return;
     // a run of text that declares a role (a heading) reads as that role, below
     if (isText(v) && v.accessibilityRole === "none") {
         const t = textOfRun(v);
         if (t.trim() !== "")
-            out.push({ id: semanticId(v), role: "text", name: t, states: [], actions: [], frame: frameOf(v), children: [] });
+            out.push({ id: idOf(v), role: "text", name: t, states: [], actions: [], frame: frameOf(v), children: [] });
         return;
     }
     if (isDocument(v) && v.accessibilityRole === "none") {
+        const from = out.length;
         for (const b of documentOf(v))
             blockNodes(b, out);
+        if (SEEN !== null)
+            stamp(out.slice(from), idOf(v));
         // inline views the document placed in its lines read after it (a known
         // defect of reading order: text-selection.md)
         for (const c of v.children)
@@ -162,6 +190,9 @@ function walk(v, out) {
     const fromContent = NAMED_BY_CONTENT.has(role) && v.accessibilityLabel === "";
     if (fromContent)
         node.name = nameOfContent(v);
+    // (a run of text given a role that is not named by its content — a status line — is still its words)
+    else if (node.name === "" && isText(v))
+        node.name = textOfRun(v).trim();
     // nameless, inside a Field: the field's caption names it
     if (node.name === "")
         node.name = fieldCaption(v, role);
@@ -185,7 +216,7 @@ function walk(v, out) {
 }
 function nodeFor(v, role) {
     const a = v;
-    const node = { id: semanticId(v), role, name: v.accessibilityLabel, states: [], actions: [], frame: frameOf(v), children: [] };
+    const node = { id: idOf(v), role, name: v.accessibilityLabel, states: [], actions: [], frame: frameOf(v), children: [] };
     if (role === "textField" || role === "searchBox") {
         if (node.name === "")
             node.name = String(a.placeholder ?? "");
@@ -310,7 +341,7 @@ export function contentOf(v) {
     const marks = [];
     const visit = (x) => {
         // what cannot be seen names nothing, as it is not read; nor does what is hidden from a screen reader
-        if (!x.visible || x.opacity === 0 || x.accessibilityHidden)
+        if (!x.visible || x.opacity === 0 || x.accessibilityHidden || x.exiting)
             return;
         if (isText(x)) {
             const t = textOfRun(x).trim();
@@ -387,7 +418,7 @@ const leaf = (role, name, extra = {}) => ({ id: -1, role, name, states: [], acti
 function inlineNodes(xs, out) {
     for (const x of xs) {
         if (x.t === "link")
-            out.push(leaf("link", inlineText(x.inline), { actions: ["press"] }));
+            out.push(leaf("link", inlineText(x.inline), { actions: ["press"], href: x.href }));
         else if (x.t === "image") {
             if (x.alt !== "")
                 out.push(leaf("image", x.alt));

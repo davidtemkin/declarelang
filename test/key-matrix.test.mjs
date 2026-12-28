@@ -37,7 +37,7 @@ const KINDS = {
   multiline: { src: `f: TextInput [ width = 100, height = 60, multiline = true, accessibilityLabel = "Note" ]`, focus: (b) => b.f },
   stepper: { src: `f: Stepper [ accessibilityLabel = "Copies" ]`, focus: (b) => b.f },
   slider: { src: `f: Slider [ accessibilityLabel = "Volume" ]`, focus: (b) => b.f },
-  combobox: { src: `f: Combobox [ width = 150, accessibilityLabel = "City", items = ["Bern", "Berlin"] ]`, focus: (b) => b.f.entry },
+  combobox: { src: `f: Combobox [ width = 150, accessibilityLabel = "City", items = ["Bern", "Berlin"] ]`, focus: (b) => b.f._entry },
 };
 
 // What the docs promise: true — the container's binding hears the key; false —
@@ -131,7 +131,7 @@ const CONTEXTS = {
     src: `ctx: Dialog [ title = "Rename", buttons = { [ { id: "cancel", label: "Cancel", cancel: true }, { id: "ok", label: "Rename", default: true } ] },
         picked(id: string) { app.log = app.log + "picked:" + id + ";" },
         f: TextInput [ width = 100, accessibilityLabel = "Name" ] ]`,
-    open: (a) => a.ctx.show(), field: (a) => a.ctx.f,
+    open: (a) => a.ctx.open(), field: (a) => a.ctx.f,
     expect: { Enter: "picked:ok;", Escape: "picked:cancel;", Tab: "focus:inside" },
   },
   // a Form inside a Dialog: Return submits the form, once; the dialog's default
@@ -140,21 +140,21 @@ const CONTEXTS = {
     src: `ctx: Dialog [ title = "New", buttons = { [ { id: "cancel", label: "Cancel", cancel: true }, { id: "ok", label: "Add", default: true } ] },
         picked(id: string) { app.log = app.log + "picked:" + id + ";" },
         form: Form [ send() { app.log = app.log + "sent;" }, f: TextInput [ width = 100, accessibilityLabel = "Name", name = "name" ] ] ]`,
-    open: (a) => a.ctx.show(), field: (a) => a.ctx.form.f,
+    open: (a) => a.ctx.open(), field: (a) => a.ctx.form.f,
     expect: { Enter: "sent;", Escape: "picked:cancel;", Tab: "focus:inside" },
   },
   // a Sheet: Escape closes it; Return goes on (nothing in a sheet answers it)
   sheet: {
-    src: `ctx: Sheet [ accessibilityLabel = "Edit", commit(v: boolean) { if (!v) app.log = app.log + "closed;"; this.shown = v },
+    src: `ctx: Sheet [ accessibilityLabel = "Edit", commit(v: boolean) { if (!v) app.log = app.log + "closed;"; this.visible = v },
         f: TextInput [ width = 100, accessibilityLabel = "Name" ] ]`,
-    open: (a) => a.ctx.show(), field: (a) => a.ctx.f,
+    open: (a) => a.ctx.open(), field: (a) => a.ctx.f,
     expect: { Enter: "", Escape: "closed;", Tab: "focus:self" },
   },
   // a Popover: Escape closes it; Tab past its only control closes it and goes on past the opener
   popover: {
-    src: `opener: Button [ label = "Open", onClick() { app.ctx.showFor(this) } ],
+    src: `opener: Button [ label = "Open", onClick() { app.ctx.openFor(this) } ],
       ctx: Popover [ closed() { app.log = app.log + "closed;" }, f: TextInput [ width = 100, accessibilityLabel = "Name" ] ]`,
-    open: (a) => { Focus.focus(a.opener); settle(); a.ctx.showFor(a.opener); }, field: (a) => a.ctx.f,
+    open: (a) => { Focus.focus(a.opener); settle(); a.ctx.openFor(a.opener); }, field: (a) => a.ctx.f,
     expect: { Enter: "", Escape: "closed;focus:opener", Tab: "closed;focus:after" },
   },
   // a row of a list that is one Tab stop: Escape leaves the row for the list
@@ -278,7 +278,7 @@ await test("a button's menu offers the commands of what the button runs for", as
     m: Menu [ items = { [ ({ label: "Bold", command: "bold" }), ({ label: "Italic", command: "italic" }) ] } ],
     b: Button [ label = "Format", menu = { app.m } ] ]`);
   Focus.focus(app.b); settle();
-  app.m.showFor(app.b); settle(); await tick();
+  app.m.openFor(app.b); settle(); await tick();
   assert.equal(app.m._commandOn("bold"), true, "Bold is bound above, so its row is live");
   assert.equal(app.m._commandOn("italic"), false, "nothing binds Italic");
   app.m._pickItem("", "bold"); await tick();

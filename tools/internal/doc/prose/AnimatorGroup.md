@@ -3,6 +3,16 @@ the default) or `simultaneous` (all at once). Its own `to` / `from` / `duration`
 / `attribute` / `relative` / `repeat` are a **default cascade** — a member that omits one
 inherits the group's — so shared timing is written once, on the group.
 
+A group can also animate several views. Its members can move views other than the group's
+own (`target`). Springs run in turn like other members, and the run lasts until they stop.
+While the group runs, the rules that set the attributes its members animate are paused, and
+they resume together when the run ends, not partway through. Used as a view's
+`enterAnimation` or `exitAnimation`, a group runs when the view is shown or hidden, starting
+after the update that showed it. The library's `MatchedFlight` is a group of this kind, and a program
+can write its own the same way. A `Keep` member sets an attribute of any type to a fixed value
+for the run, for example to draw a view above every clip or to hide the view a flight
+replaces.
+
 ```declare
 App [ fill = #F6F8FA, textColor = #6A7883, fontSize = 13,
     card: View [ x = 20, y = 30, width = 220, height = 70, cornerRadius = 10, fill = #2E6FE0, opacity = 0,
@@ -17,6 +27,11 @@ App [ fill = #F6F8FA, textColor = #6A7883, fontSize = 13,
     onClick() { card.opacity = 0; card.y = 30; card.enter.start() }
     ]
 ```
+
+## target
+The node its members move, for members that do not set their own. Without it, they move the
+group's view. If it is empty (`target = { app.tile }` when there is no tile), the members
+move nothing.
 
 ## process
 How the members run — `sequential` (each starts when the previous finishes) or

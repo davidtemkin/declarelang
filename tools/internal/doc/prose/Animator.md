@@ -20,12 +20,26 @@ The target attribute this animator drives — a **bare attribute name** of the e
 ## to
 The value to animate **to**.
 
+## target
+The node it moves. The default is its own view, or in a group, the group's `target`. Set it to
+move another node: `Spring [ target = { app.card }, attribute = x, to = 40 ]`. If it is empty,
+nothing moves. In a group, the rule for the animated attribute is paused until the run ends.
+
 ## from
 The value to start **from** — **omit it to sample the target's current value** at start, so
 an animation begins wherever the view already is (the usual case).
 
+On a `Spring` it is allowed only in an `AnimatorGroup`: where the spring starts when the group starts
+from rest. If the group reverses partway, the spring carries on from its current value. Outside a group
+a spring starts at its attribute's current value.
+
 ## duration
 The run time, in ms.
+
+On a `Spring` it is how long the main swing seems to take, not when the spring stops: it comes to
+rest a little later, in its tail. The default there is 480, a gentle follow, and a value shorter than
+a frame (0 included) takes the target at once. On a `Momentum` it is the same for the spring at its
+edges.
 
 ## repeat
 How many times to repeat; `0`/absent runs once. `repeat = { Infinity }` loops for good:
@@ -68,6 +82,8 @@ Fires at each loop of a repeating run (answered by `onRepeat`).
 Runs the animation from the current attribute value toward `to`, and sets `started = true`
 (unless a constraint owns it). A no-op while already running. Prefer constraining `started` to a condition when the run
 is state-driven; call `start()` for a one-shot fired from a handler (`onClick() { fx.start() }`).
+
+On a `Momentum`, it coasts from its `velocity`.
 
 ## stop()
 Halts the run where it is and leaves the attribute at its current value — it does **not**

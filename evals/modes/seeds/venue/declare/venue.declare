@@ -42,18 +42,23 @@ include [ "venue-tickets.declare" ]
 // the dearest are the darkest — so where the good seats are reads without a
 // word; a taken seat is a faint ring.
 
-theme Venue [
-    background = #F7F2EA, surface = #FFFCF7, card = #FFFCF7, ticket = #FFFDF9,
-    text = #1E1915, textMuted = #6A6058, textFaint = #8C8177,
-    line = #E4DACC, lineStrong = #CDBFAD,
-    accent = #A3122A, accentHovered = #8E0F24, accentPressed = #780C1E, accentTextColor = #FFFFFF,
-    linkColor = #A3122A,
-    error = #A3122A,
-    control = #EFE7DB, controlHovered = #E8DECF, controlPressed = #DFD3C2, controlSelected = #E8DECF,
-    controlCornerRadius = 10, buttonCornerRadius = 12,
-    stage = #2A231E, floor = #EEE6D9,
-    seatBest = #2A231E, seatGone = #C5B9A9,
-    tones = [#2A231E, #4C4239, #706459, #978A7D]
+class Venue extends SanFrancisco [
+    colorBackground = #F7F2EA, colorSurface = #FFFCF7,
+    card: Color = #FFFCF7,
+    ticket: Color = #FFFDF9,
+    colorText = #1E1915, colorTextMuted = #6A6058, colorTextFaint = #8C8177,
+    colorLine = #E4DACC,
+    lineStrong: Color = #CDBFAD,
+    colorAccent = #A3122A, colorAccentHovered = #8E0F24, colorAccentPressed = #780C1E, colorAccentText = #FFFFFF,
+    colorLink = #A3122A,
+    colorError = #A3122A,
+    colorControl = #EFE7DB, colorControlHovered = #E8DECF, colorControlPressed = #DFD3C2, colorControlSelected = #E8DECF,
+    radiusControl = 10, buttonCornerRadius = 12,
+    stage: Color = #2A231E,
+    floor: Color = #EEE6D9,
+    seatBest: Color = #2A231E,
+    seatGone: Color = #C5B9A9,
+    tones: Color[] = [#2A231E, #4C4239, #706459, #978A7D]
     ]
 
 
@@ -79,17 +84,17 @@ class PerfRow extends Control [ width = 100%, height = { app.wide ? 84 : 92 },
     press() { app.openPerformance(classroot.perfId) },
 
     padding = { [0, app.wide ? 18 : 12, 0, app.wide ? 18 : 12] },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").surface : null },
-    stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorSurface : null },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
     layout: SimpleLayout [ axis = x, spacing = { app.wide ? 22 : 14 }, align = center ],
 
     date: View [ width = 54, accessibilityHidden = true,
         layout: SimpleLayout [ axis = y, spacing = -2, align = center ],
         Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.4, textTransform = uppercase,
-            textColor = { provided("theme").textMuted }, text = { weekday(classroot.starts) } ],
+            textColor = { @theme.colorTextMuted }, text = { weekday(classroot.starts) } ],
         Text [ fontFamily = { app.titleFace }, fontSize = 30, fontWeight = semibold, numeralWidth = tabular,
             text = { dayOfMonth(classroot.starts) } ],
-        Text [ fontSize = 12, textColor = { provided("theme").textMuted }, text = { monthOf(classroot.starts) } ]
+        Text [ fontSize = 12, textColor = { @theme.colorTextMuted }, text = { monthOf(classroot.starts) } ]
         ],
 
     body: View [ flexes = true, accessibilityHidden = true,
@@ -97,10 +102,10 @@ class PerfRow extends Control [ width = 100%, height = { app.wide ? 84 : 92 },
         top: View [ width = 100%,
             layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
             Text [ fontSize = 19, fontWeight = semibold, numeralWidth = tabular, text = { timeLabel(classroot.starts) } ],
-            Text [ fontSize = 14, textColor = { provided("theme").textMuted },
+            Text [ fontSize = 14, textColor = { @theme.colorTextMuted },
                 text = { isMatinee(classroot.starts) ? "Matinee" : "Evening" } ],
             Spacer [ ],
-            Text [ fontSize = 14, numeralWidth = tabular, textColor = { provided("theme").textMuted },
+            Text [ fontSize = 14, numeralWidth = tabular, textColor = { @theme.colorTextMuted },
                 text = { classroot.soldOut ? "" : "from " + money(:priceFromCents ?? 0) } ]
             ],
         meter: View [ width = 100%,
@@ -108,7 +113,7 @@ class PerfRow extends Control [ width = 100%, height = { app.wide ? 84 : 92 },
             FullnessBar [ flexes = true, sold = { classroot.soldShare }, nearlyFull = { classroot.nearlyFull } ],
             Text [ fontSize = 13, numeralWidth = tabular,
                 fontWeight = { classroot.nearlyFull || classroot.soldOut ? "semibold" : "regular" },
-                textColor = { classroot.nearlyFull || classroot.soldOut ? provided("theme").text : provided("theme").textMuted },
+                textColor = { classroot.nearlyFull || classroot.soldOut ? @theme.colorText : @theme.colorTextMuted },
                 text = { classroot.availability } ]
             ]
         ],
@@ -119,7 +124,7 @@ class PerfRow extends Control [ width = 100%, height = { app.wide ? 84 : 92 },
 
 class Chevron [ width = 10, height = 16, accessibilityHidden = true,
     draw(d: DrawContext) {
-        d.strokeStyle = provided("theme").textFaint
+        d.strokeStyle = @theme.colorTextFaint
         d.lineWidth = 1.8
         d.lineCap = "round"; d.lineJoin = "round"
         d.beginPath(); d.moveTo(2, 2); d.lineTo(8, 8); d.lineTo(2, 14); d.stroke()
@@ -132,7 +137,7 @@ class Chevron [ width = 10, height = 16, accessibilityHidden = true,
 class TextButton extends Control [ height = 44, padding = [0, 10, 0, 10], cornerRadius = 10,
     label: string = "",
     back: boolean = false,
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").control : null },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControl : null },
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     BackMark [ visible = { classroot.back } ],
     TextLabel [ fontSize = 15, fontWeight = medium, wrap = false, text = { classroot.label } ]
@@ -141,7 +146,7 @@ class TextButton extends Control [ height = 44, padding = [0, 10, 0, 10], corner
 
 class BackMark [ width = 8, height = 14, accessibilityHidden = true,
     draw(d: DrawContext) {
-        d.strokeStyle = provided("theme").text
+        d.strokeStyle = @theme.colorText
         d.lineWidth = 1.8
         d.lineCap = "round"; d.lineJoin = "round"
         d.beginPath(); d.moveTo(7, 1.5); d.lineTo(1.5, 7); d.lineTo(7, 12.5); d.stroke()
@@ -169,16 +174,17 @@ class PriceRow [ width = 100%, height = 26,
     layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
     View [ width = 12, height = 12, cornerRadius = 6, fill = { app.toneOf(classroot.rowIndex) } ],
     Text [ flexes = true, fontSize = 14, text = { :name ?? "" } ],
-    Text [ fontSize = 14, numeralWidth = tabular, textColor = { provided("theme").textMuted }, text = { money(:priceCents ?? 0) } ]
+    Text [ fontSize = 14, numeralWidth = tabular, textColor = { @theme.colorTextMuted }, text = { money(:priceCents ?? 0) } ]
     ]
 
 
 // ── The app ─────────────────────────────────────────────────────────────────
 
 App [ appName = "The Venue", minWidth = 320,
-    theme = { { ...SanFrancisco, ...Venue } },
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    theme = { look },
+    look: Venue [ ],
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
 
     fraunces: Font [ FontFace [ weight = semibold,
             source = "https://fonts.gstatic.com/s/fraunces/v38/6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7hzFUPJH58nhr1K03gg7S2nfgRYIcaRyTCf7Tp05GNyXk.woff2" ]
@@ -202,7 +208,7 @@ App [ appName = "The Venue", minWidth = 320,
 
     close: boolean = { app.touchFirst || app.fitPitch < 15 },
     pitch: number = { app.close ? 44 : Math.min(24, app.fitPitch) },
-    toneOf(i: number) -> Color { return provided("theme").tones[Math.min(3, Math.max(0, i))] },
+    toneOf(i: number) -> Color { return @theme.tones[Math.min(3, Math.max(0, i))] },
 
     clock: Time [ tick = day ],
 
@@ -284,7 +290,7 @@ App [ appName = "The Venue", minWidth = 320,
     summaryLine: string = { plural(app.chosen.length, "seat", "seats") + " · " + money(app.seatsCents) },
 
     bump: number = 0,             // the summary's small lift when a seat is chosen
-    Spring [ attribute = bump, to = 0, stiffness = 260, damping = 16 ],
+    Spring [ attribute = bump, to = 0, duration = 390, bounce = 0.5 ],
 
     seatName(c: Chosen) -> string { return c.section + ", row " + c.row + ", seat " + c.number },
 
@@ -444,19 +450,19 @@ App [ appName = "The Venue", minWidth = 320,
         col: View [ x = center, width = { Math.min(760, parent.contentBox("width")) },
             layout: SimpleLayout [ axis = y, spacing = 6 ],
             Text [ fontSize = 13, fontWeight = semibold, letterSpacing = 1.6, textTransform = uppercase,
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = { (app.production.value?.hall ?? "Grand Hall") + " · this season" } ],
             Text [ width = 100%, wrap = true, fontFamily = { app.titleFace }, fontWeight = semibold,
                 fontSize = { app.wide ? 52 : 38 }, letterSpacing = -0.8,
                 accessibilityRole = heading, accessibilityLevel = 1,
                 text = { app.production.value?.title ?? "" } ],
-            Text [ padding = [2, 0, 26, 0], width = 100%, wrap = true, fontSize = 16, textColor = { provided("theme").textMuted },
+            Text [ padding = [2, 0, 26, 0], width = 100%, wrap = true, fontSize = 16, textColor = { @theme.colorTextMuted },
                 text = { app.production.loaded ? (app.production.value?.performances.length ?? 0) + " performances · running time "
                     + (app.production.value?.runningTime ?? "") + ". Choose one to see the hall." : "" } ],
             Text [ visible = { app.production.failed }, width = 100%, wrap = true, fontSize = 16,
                 text = "The box office isn't answering just now. Reload the page to try again." ],
             Text [ visible = { app.production.loading && !app.production.loaded }, fontSize = 16,
-                textColor = { provided("theme").textMuted }, text = "Fetching the season…" ],
+                textColor = { @theme.colorTextMuted }, text = "Fetching the season…" ],
             list: View [ width = 100%, datapath = { app.production.value },
                 accessibilityRole = list, accessibilityLabel = "Performances",
                 layout: SimpleLayout [ axis = y ],
@@ -473,18 +479,18 @@ App [ appName = "The Venue", minWidth = 320,
         layout: SimpleLayout [ axis = { app.wide ? "x" : "y" } ],
 
         strip: View [ exists = { !app.wide }, width = 100%, padding = [12, 16, 10, 16],
-            stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+            stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
             layout: SimpleLayout [ axis = x, spacing = 14 ],
             HallOverview [ visible = { app.close }, width = 132, lens = { app.lens } ],
             facts: View [ flexes = true,
                 layout: SimpleLayout [ axis = y, spacing = 7 ],
                 Text [ fontSize = 17, fontWeight = semibold, text = { app.perf == null ? "" : dayLabel(app.perf.startsAt) + " · " + timeLabel(app.perf.startsAt) } ],
-                Text [ fontSize = 13, numeralWidth = tabular, textColor = { provided("theme").textMuted },
+                Text [ fontSize = 13, numeralWidth = tabular, textColor = { @theme.colorTextMuted },
                     text = { app.hall.loaded ? app.availabilityText(app.hall.freeCount, app.hall.seatCount) : "" } ],
                 FullnessBar [ width = 100%, sold = { 1 - app.hall.freeCount / Math.max(1, app.hall.seatCount) },
                     nearlyFull = { app.hall.freeCount <= app.hall.seatCount * 0.1 } ],
                 Legend [ ],
-                Text [ visible = { app.close }, width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textFaint },
+                Text [ visible = { app.close }, width = 100%, wrap = true, fontSize = 12, textColor = { @theme.colorTextFaint },
                     text = "Drag the plan, or tap the small map to jump." ]
                 ]
             ],
@@ -492,7 +498,7 @@ App [ appName = "The Venue", minWidth = 320,
         lens: View [ width = { app.wide ? app.width - app.panelW : app.width },
             height = { app.wide ? app.height - app.barTotal : app.height - app.barTotal - (parent.strip?.height ?? 0) - (parent.tally?.height ?? 0) },
             scrolls = both, hideScrollbars = { app.close },
-            status: Text [ visible = { !app.hall.loaded }, x = center, y = 80, fontSize = 16, textColor = { provided("theme").textMuted },
+            status: Text [ visible = { !app.hall.loaded }, x = center, y = 80, fontSize = 16, textColor = { @theme.colorTextMuted },
                 text = { app.hall.failed ? "The hall's plan didn't arrive. Go back and try again." : "Opening the hall…" } ],
             canvas: View [ visible = { app.hall.loaded },
                 width = { app.hall.unitsW * app.pitch }, height = { app.hall.unitsH * app.pitch },
@@ -504,7 +510,7 @@ App [ appName = "The Venue", minWidth = 320,
                 HallFloor [ width = 100%, height = 100% ],
                 Text [ accessibilityHidden = true, x = { app.hall.unitsW / 2 * app.pitch - this.width / 2 },
                     y = { 0.75 * app.pitch }, fontSize = { Math.max(10, Math.min(13, app.pitch * 0.55)) }, fontWeight = semibold,
-                    letterSpacing = 3, textColor = { provided("theme").background }, text = "STAGE" ],
+                    letterSpacing = 3, textColor = { @theme.colorBackground }, text = "STAGE" ],
                 sections: View [ width = 100%, height = 100%, datapath = { app.hall.value },
                     SectionBlock [ datapath = :sections[], width = 100%, height = 100% ]
                     ]
@@ -515,15 +521,15 @@ App [ appName = "The Venue", minWidth = 320,
 
         panel: View [ exists = { app.wide }, width = { app.panelW }, height = { app.height - app.barTotal },
             scrolls = y, padding = [28, 26, 28, 26],
-            fill = { provided("theme").surface },
-            stroke = { [null, null, null, Stroke(1, provided("theme").line)] },
+            fill = { @theme.colorSurface },
+            stroke = { [null, null, null, Stroke(1, @theme.colorLine)] },
             layout: SimpleLayout [ axis = y, spacing = 16 ],
             View [ width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 4 ],
                 Text [ width = 100%, wrap = true, fontFamily = { app.titleFace }, fontSize = 24, fontWeight = semibold,
                     accessibilityRole = heading, accessibilityLevel = 1,
                     text = { app.perf == null ? "" : dayLabel(app.perf.startsAt) + ", " + timeLabel(app.perf.startsAt) } ],
-                Text [ fontSize = 14, textColor = { provided("theme").textMuted },
+                Text [ fontSize = 14, textColor = { @theme.colorTextMuted },
                     text = { app.perf == null ? "" : "Doors open " + timeLabel(app.perf.doorsAt) } ]
                 ],
             View [ width = 100%,
@@ -538,22 +544,22 @@ App [ appName = "The Venue", minWidth = 320,
                 layout: SimpleLayout [ axis = y ],
                 PriceRow [ datapath = :sections[] ]
                 ],
-            View [ width = 100%, height = 1, fill = { provided("theme").line } ],
+            View [ width = 100%, height = 1, fill = { @theme.colorLine } ],
             Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2, textTransform = uppercase,
-                textColor = { provided("theme").textMuted }, text = "Your seats",
+                textColor = { @theme.colorTextMuted }, text = "Your seats",
                 accessibilityRole = heading, accessibilityLevel = 2 ],
             Text [ visible = { app.chosen.length == 0 }, width = 100%, wrap = true, fontSize = 14,
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = "Click a seat on the plan to choose it, and again to let it go. With the keyboard, Tab to the plan, move with the arrow keys and press Space." ],
             mine: View [ width = 100%, datapath = { app.chosenSet.value },
                 layout: SimpleLayout [ axis = y ],
                 ChosenRow [ datapath = :seats[] ]
                 ],
             Text [ visible = { app.notice != "" }, width = 100%, wrap = true, fontSize = 14, fontWeight = medium,
-                textColor = { provided("theme").error }, text = { app.notice } ],
+                textColor = { @theme.colorError }, text = { app.notice } ],
             sum: View [ visible = { app.chosen.length > 0 }, width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 12 ],
-                Text [ fontSize = 22, fontWeight = semibold, numeralWidth = tabular, textColor = { provided("theme").accent },
+                Text [ fontSize = 22, fontWeight = semibold, numeralWidth = tabular, textColor = { @theme.colorAccent },
                     scale = { 1 + 0.06 * app.bump }, pivotY = 14,
                     accessibilityLive = polite, text = { app.summaryLine } ],
                 Button [ width = 100%, height = 48, primary = true, label = "Continue to checkout",
@@ -566,16 +572,16 @@ App [ appName = "The Venue", minWidth = 320,
 
         tally: View [ exists = { !app.wide }, width = 100%,
             padding = { [10, 16, 10 + app.safeBottom, 16] },
-            fill = { provided("theme").surface },
-            stroke = { [Stroke(1, provided("theme").line), null, null, null] },
+            fill = { @theme.colorSurface },
+            stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
             layout: SimpleLayout [ axis = y, spacing = 6 ],
             Text [ visible = { app.notice != "" }, width = 100%, wrap = true, fontSize = 14, fontWeight = medium,
-                textColor = { provided("theme").error }, text = { app.notice } ],
+                textColor = { @theme.colorError }, text = { app.notice } ],
             row: View [ width = 100%, height = 48,
                 layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
                 Text [ flexes = true, fontSize = { app.chosen.length > 0 ? 20 : 15 }, numeralWidth = tabular,
                     fontWeight = { app.chosen.length > 0 ? "semibold" : "regular" },
-                    textColor = { app.chosen.length > 0 ? provided("theme").accent : provided("theme").textMuted },
+                    textColor = { app.chosen.length > 0 ? @theme.colorAccent : @theme.colorTextMuted },
                     scale = { 1 + 0.06 * app.bump }, pivotY = 14,
                     accessibilityLive = polite,
                     text = { app.chosen.length > 0 ? app.summaryLine : "Tap a seat to choose it." } ],
@@ -598,10 +604,10 @@ App [ appName = "The Venue", minWidth = 320,
                 title: Text [ focusable = true, fontFamily = { app.titleFace }, fontSize = { app.wide ? 40 : 32 }, fontWeight = semibold,
                     accessibilityRole = heading, accessibilityLevel = 1, text = "Checkout" ],
                 account: View [ width = 100%, padding = [12, 14, 12, 14], cornerRadius = 12,
-                    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+                    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
                     layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
                     Text [ flexes = true, wrap = true, fontSize = 14,
-                        textColor = { provided("theme").textMuted },
+                        textColor = { @theme.colorTextMuted },
                         text = { app.signedIn ? "Signed in as " + (app.me.value?.name ?? "") + " · " + (app.me.value?.email ?? "")
                             : "Have an account? Sign in to use your saved cards. You don't need one to buy." } ],
                     TextButton [ visible = { !app.signedIn }, label = "Sign in",
@@ -609,11 +615,11 @@ App [ appName = "The Venue", minWidth = 320,
                         ]
                     ],
                 orderCard: View [ exists = { !app.wide }, width = 100%, padding = 16, cornerRadius = 14,
-                    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+                    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
                     OrderSummary [ ]
                     ],
                 form: PaymentForm [ ],
-                Text [ visible = { !app.wide }, width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textFaint },
+                Text [ visible = { !app.wide }, width = 100%, wrap = true, fontSize = 12, textColor = { @theme.colorTextFaint },
                     text = "All fields are needed unless marked optional." ]
                 ],
 
@@ -633,7 +639,7 @@ App [ appName = "The Venue", minWidth = 320,
         layout: SimpleLayout [ axis = y, spacing = 20 ],
         OrderSummary [ ],
         PayBox [ ],
-        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textFaint },
+        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { @theme.colorTextFaint },
             text = "All fields are needed unless marked optional." ]
         ],
 
@@ -650,7 +656,7 @@ App [ appName = "The Venue", minWidth = 320,
                 text = { "You're going to the opera." } ],
             Text [ fontSize = 17, fontWeight = medium, text = { "Sent to " + (:email ?? "") } ],
             Text [ padding = [0, 0, 14, 0], width = 100%, wrap = true, fontSize = 14, numeralWidth = tabular,
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = { "Confirmation " + (:code ?? "") + " · " + brandName(:brand ?? "") + " ending " + (:last4 ?? "")
                     + " · " + money(:totalCents ?? 0) } ],
 
@@ -659,7 +665,7 @@ App [ appName = "The Venue", minWidth = 320,
                 drag: number = 0,
                 offset: number = { -app.ticketAt * (this.pageW + 24) },
                 shift: number = 0,
-                Spring [ attribute = shift, to = { parent.offset + parent.drag }, stiffness = 260, damping = 30 ],
+                Spring [ attribute = shift, to = { parent.offset + parent.drag }, duration = 390, bounce = 0.07 ],
                 claim = x,
                 onDrag(e: PointerEvent) { drag = e.deltaX; shift = offset + e.deltaX },
                 onDragEnd(e: DragEndEvent) {
@@ -689,7 +695,7 @@ App [ appName = "The Venue", minWidth = 320,
                     press() { app.ticketAt = Math.min(app.ticketsScreen.count - 1, app.ticketAt + 1) }
                     ]
                 ],
-            Text [ padding = [6, 0, 18, 0], width = 100%, wrap = true, fontSize = 14, textColor = { provided("theme").textMuted },
+            Text [ padding = [6, 0, 18, 0], width = 100%, wrap = true, fontSize = 14, textColor = { @theme.colorTextMuted },
                 text = "Show each ticket at the door — one scan per person. Turn your screen's brightness up for the scanner." ],
             Button [ width = 100%, height = 48, label = "Book another performance",
                 onClick() { app.startAgain() }
@@ -701,8 +707,8 @@ App [ appName = "The Venue", minWidth = 320,
 
     bar: View [ ignoreScroll = true, ignoreLayout = true, width = { app.width }, height = { app.barTotal },
         padding = { [app.safeTop, app.wide ? 20 : 6, 0, app.wide ? 20 : 8] },
-        fill = { provided("theme").background },
-        stroke = { app.screen == "list" && app.scrollY < 4 ? null : [null, null, Stroke(1, provided("theme").line), null] },
+        fill = { @theme.colorBackground },
+        stroke = { app.screen == "list" && app.scrollY < 4 ? null : [null, null, Stroke(1, @theme.colorLine), null] },
         accessibilityRole = banner,
         layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
         TextButton [ visible = { app.screen == "hall" }, back = true, label = { app.wide ? "All performances" : "Dates" },
@@ -717,7 +723,7 @@ App [ appName = "The Venue", minWidth = 320,
             fontFamily = { app.titleFace }, fontSize = 19, fontWeight = semibold, wrap = false,
             text = { app.screen == "list" ? "The Venue" : app.production.value?.title ?? "" } ],
         Spacer [ ],
-        Text [ visible = { app.signedIn && app.wide }, fontSize = 14, textColor = { provided("theme").textMuted },
+        Text [ visible = { app.signedIn && app.wide }, fontSize = 14, textColor = { @theme.colorTextMuted },
             text = { app.me.value?.name ?? "" } ],
         signInButton: TextButton [ visible = { !app.signedIn && app.screen != "tickets" }, label = "Sign in",
             press() { app.signingIn = true }
@@ -732,12 +738,12 @@ App [ appName = "The Venue", minWidth = 320,
     payDock: View [ exists = { app.screen == "checkout" && !app.wide }, ignoreScroll = true, ignoreLayout = true,
         y = end, width = { app.width },
         padding = { [12, 16, 12 + Math.max(app.safeBottom, app.keyboardHeight), 16] },
-        fill = { provided("theme").surface },
-        stroke = { [Stroke(1, provided("theme").line), null, null, null] },
+        fill = { @theme.colorSurface },
+        stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
         layout: SimpleLayout [ axis = y, spacing = 8 ],
         View [ width = 100%,
             layout: SimpleLayout [ axis = x, align = baseline ],
-            Text [ flexes = true, fontSize = 14, textColor = { provided("theme").textMuted }, text = { plural(app.chosen.length, "seat", "seats") + " with fees" } ],
+            Text [ flexes = true, fontSize = 14, textColor = { @theme.colorTextMuted }, text = { plural(app.chosen.length, "seat", "seats") + " with fees" } ],
             Text [ fontSize = 20, fontWeight = semibold, numeralWidth = tabular, text = { money(app.totalCents) } ]
             ],
         PayBox [ ]
@@ -746,7 +752,7 @@ App [ appName = "The Venue", minWidth = 320,
     // ── layers
 
     signInSheet: Sheet [ shown = { app.signingIn },
-        input(open: boolean) { app.signingIn = open },
+        commit(open: boolean) { app.signingIn = open },
         accessibilityLabel = "Sign in",
         View [ width = { app.wide ? 380 : parent.contentBox("width") }, padding = [8, 4, 12, 4],
             SignInForm [ exists = { app.signInSheet.present } ]

@@ -9,6 +9,14 @@ export declare function suspendLayout(h: Handle): void;
 /** …and arranges the list again once it no longer does (bound now, if it never was). */
 export declare function resumeLayout(h: Handle): void;
 export declare function mayFlex(t: Template): boolean;
+/** Does the SimpleLayout `m` line its children up on `axis`, at the center or the end of its view? */
+export declare function alignsAcross(m: Handle, axis: "x" | "y"): boolean;
+/** …and is `c` one it places there (not one placed by its own use, held, or left out)? */
+export declare const placesAcross: (c: Handle, axis: "x" | "y") => boolean;
+/** The room `m` centers or ends its children in: `h`'s own size, though a formula of its own takes it from
+ *  their sizes (`Math.max(104, this.contentWidth)`) — only their places are found in it. Not one whose
+ *  formula reads such a place: that would go round. */
+export declare function roomAcross(h: Handle, size: "width" | "height"): boolean;
 /** `h`'s children changed: its stack is laid again over the new ones. */
 export declare function layoutKidsChanged(h: Handle): void;
 /** The axis `h`'s parent's SimpleLayout runs along (a child its run may size: stack-pass.ts), or

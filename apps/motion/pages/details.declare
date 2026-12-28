@@ -1,0 +1,209 @@
+// ── Details ─────────────────────────────────────────────────────────────────
+//
+// The small motions: a lift on hover, a line that draws itself, a shape that
+// becomes another, letters in sequence, a card that turns over, and what
+// changes when the person asks for less motion.
+
+
+// Cards lift under the pointer and dip when pressed: `hovered` and `pressed`
+// are facts, and a spring follows each.
+
+class HoverCard extends Specimen [ title = "Lift on hover, dip on press",
+    line = "Move the pointer over the cards, and press one: each lifts, and dips while it is held.",
+    uses = "hovered · pressed · Spring",
+    stageH = 190,
+    row: View [ x = center, y = 40,
+        layout: SimpleLayout [ axis = x, spacing = 18 ],
+        Control [ width = 110, height = 110, accessibilityLabel = "First",
+            press() { },
+            lift: number = 0,
+            Spring [ attribute = lift, to = { parent.pressed ? -0.4 : parent.hovered ? 1 : 0 }, duration = 300, bounce = 0.3 ],
+            View [ width = 110, height = 110, cornerRadius = 16, fill = { @theme.hues[0] },
+                y = { -8 * parent.lift }, scale = { 1 + 0.03 * parent.lift }, pivotX = 55, pivotY = 55,
+                shadow = { Shadow(0, 2 + 10 * Math.max(0, parent.lift), 4 + 18 * Math.max(0, parent.lift), 0x00000033) } ]
+            ],
+        Control [ width = 110, height = 110, accessibilityLabel = "Second",
+            press() { },
+            lift: number = 0,
+            Spring [ attribute = lift, to = { parent.pressed ? -0.4 : parent.hovered ? 1 : 0 }, duration = 300, bounce = 0.3 ],
+            View [ width = 110, height = 110, cornerRadius = 16, fill = { @theme.hues[3] },
+                y = { -8 * parent.lift }, scale = { 1 + 0.03 * parent.lift }, pivotX = 55, pivotY = 55,
+                shadow = { Shadow(0, 2 + 10 * Math.max(0, parent.lift), 4 + 18 * Math.max(0, parent.lift), 0x00000033) } ]
+            ],
+        Control [ width = 110, height = 110, accessibilityLabel = "Third",
+            press() { },
+            lift: number = 0,
+            Spring [ attribute = lift, to = { parent.pressed ? -0.4 : parent.hovered ? 1 : 0 }, duration = 300, bounce = 0.3 ],
+            View [ width = 110, height = 110, cornerRadius = 16, fill = { @theme.hues[4] },
+                y = { -8 * parent.lift }, scale = { 1 + 0.03 * parent.lift }, pivotX = 55, pivotY = 55,
+                shadow = { Shadow(0, 2 + 10 * Math.max(0, parent.lift), 4 + 18 * Math.max(0, parent.lift), 0x00000033) } ]
+            ]
+        ]
+    ]
+
+
+// A check that draws itself: the drawing reads how much of the path to stroke.
+
+class DrawLineCard extends Specimen [ title = "A line that draws itself",
+    line = "Tick it: the ring draws round, then the check draws in. Untick it and they undraw.",
+    uses = "draw() reading a sprung value",
+    stageH = 190,
+    done: boolean = false,
+    t: number = 0,
+    Spring [ attribute = t, to = { classroot.done ? 1 : 0 }, duration = 700, bounce = 0 ],
+    mark: Control [ x = center, y = center, width = 96, height = 96, accessibilityRole = checkbox, accessibilityLabel = "Done",
+        accessibilityChecked = { classroot.done },
+        press() { classroot.done = !classroot.done },
+        draw(d: DrawContext) {
+            const ring = Easing.at(classroot.t / 0.6, Easing.quadBoth)
+            const tick = Easing.at((classroot.t - 0.5) / 0.5, Easing.quadOut)
+            d.lineCap = "round"
+            d.lineJoin = "round"
+            d.lineWidth = 6
+            d.strokeStyle = @theme.stageLine
+            d.beginPath(); d.arc(48, 48, 40, 0, Math.PI * 2); d.stroke()
+            d.strokeStyle = @theme.hues[3]
+            if (ring > 0) { d.beginPath(); d.arc(48, 48, 40, -Math.PI / 2, -Math.PI / 2 + ring * Math.PI * 2); d.stroke() }
+            if (tick > 0) {
+                // two strokes, the short one then the long one, drawn up to `tick` of their length
+                const pts = [[30, 50], [43, 63], [68, 36]]
+                const l1 = Math.hypot(13, 13), l2 = Math.hypot(25, 27), want = tick * (l1 + l2)
+                d.beginPath(); d.moveTo(pts[0][0], pts[0][1])
+                if (want <= l1) d.lineTo(30 + 13 * want / l1, 50 + 13 * want / l1)
+                else { d.lineTo(43, 63); const f = (want - l1) / l2; d.lineTo(43 + 25 * f, 63 - 27 * f) }
+                d.stroke()
+                }
+            }
+        ]
+    ]
+
+
+// Play becomes pause: the triangle's two halves become the two bars, point
+// by point, as one value moves.
+
+class MorphCard extends Specimen [ title = "A shape that becomes another",
+    line = "Press it: the play triangle splits into the two pause bars, and back.",
+    uses = "draw() · points mixed by a sprung value",
+    stageH = 190,
+    playing: boolean = false,
+    t: number = 0,
+    Spring [ attribute = t, to = { classroot.playing ? 1 : 0 }, duration = 380, bounce = 0.15 ],
+    button: Control [ x = center, y = center, width = 96, height = 96, cornerRadius = 48,
+        accessibilityRole = toggle, accessibilityLabel = "Play", accessibilityPressed = { classroot.playing },
+        fill = { @theme.hues[0] },
+        press() { classroot.playing = !classroot.playing },
+        draw(d: DrawContext) {
+            const t = classroot.t
+            const mix = (a: number[], b: number[]): number[] => a.map((v, i) => v + (b[i] - v) * t)
+            // each half of the triangle, as four points; each pause bar, as four points
+            const left = mix([34, 26, 50, 34, 50, 62, 34, 70], [30, 28, 44, 28, 44, 68, 30, 68])
+            const right = mix([50, 34, 66, 48, 66, 48, 50, 62], [52, 28, 66, 28, 66, 68, 52, 68])
+            d.fillStyle = "#FFFFFF"
+            for (const p of [left, right]) {
+                d.beginPath()
+                d.moveTo(p[0], p[1]); d.lineTo(p[2], p[3]); d.lineTo(p[4], p[5]); d.lineTo(p[6], p[7])
+                d.closePath()
+                d.fill()
+                }
+            }
+        ]
+    ]
+
+
+// The letters of a headline rise one after another: each letter's progress is
+// its window of one value.
+
+class LettersCard extends Specimen [ title = "Letters in sequence",
+    line = "Replay: the headline's letters rise into place one after another.",
+    uses = "Easing.stagger · a dataset of letters",
+    stageH = 170,
+    t: number = 1,
+    run: Animator [ attribute = t, from = 0, to = 1, duration = 1100, easing = linear ],
+    headline: string = "Slow down",
+    letters: Dataset [ contents = { { items: classroot.headline.split("").map((c: string, i: number) => ({ id: i, c: c })) } } ],
+    count: number = { this.headline.length },
+    StageButton [ x = 12, y = 12, label = "Replay",
+        onClick() { classroot.run.start() }
+        ],
+    words: View [ x = 24, y = 80, datapath = { classroot.letters.value },
+        accessibilityRole = heading, accessibilityLabel = { classroot.headline },
+        layout: SimpleLayout [ axis = x ],
+        View [ datapath = :items[], accessibilityHidden = true,
+            k: number = { Easing.stagger(classroot.t, rowIndex, classroot.count, 0.75, Easing.backOut) },
+            width = { this.glyph.width }, height = 50,
+            glyph: Text [ fontSize = 40, fontWeight = bold, text = { :c == " " ? " " : :c },
+                y = { 34 * (1 - parent.k) }, opacity = { Math.min(1, parent.k * 1.5) } ]
+            ]
+        ]
+    ]
+
+
+// A card turns over: its rotation about the vertical axis is sprung, and the
+// face showing is whichever side is toward you.
+
+class FlipCard extends Specimen [ title = "A card that turns over",
+    line = "Press the card: it turns over in depth, and back.",
+    uses = "rotateY · perspective · Spring",
+    stageH = 240,
+    back: boolean = false,
+    angle: number = 0,
+    Spring [ attribute = angle, to = { classroot.back ? 180 : 0 }, duration = 620, bounce = 0.12 ],
+    perspective = 800,
+    card: Control [ x = center, y = 30, width = 150, height = 180, accessibilityLabel = { classroot.back ? "Back of the card" : "Front of the card" },
+        press() { classroot.back = !classroot.back },
+        rotateY = { classroot.angle }, pivotX = 75, pivotY = 90,
+        View [ width = 100%, height = 100%, cornerRadius = 16, fill = { @theme.hues[4] },
+            visible = { classroot.angle < 90 },
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, textColor = white, text = "Front" ]
+            ],
+        View [ width = 100%, height = 100%, cornerRadius = 16, fill = { @theme.hues[2] },
+            visible = { classroot.angle >= 90 },
+
+            // seen from behind, so turned once more to read the right way round
+
+            rotateY = 180, pivotX = 75, pivotY = 90,
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, textColor = white, text = "Back" ]
+            ]
+        ]
+    ]
+
+
+// With reduced motion, spatial motion becomes a fade: the panel still comes and
+// goes, but does not travel. The setting is the person's; here a switch stands
+// in for it so the two can be compared.
+
+class ReducedCard extends Specimen [ title = "Reduced motion",
+    line = "Show and hide the panel, then turn on Reduce motion: it fades in place instead of sliding.",
+    uses = "accessibilitySettings.reduceMotion · enterAnimation · exitAnimation",
+    stageH = 230,
+    pretend: boolean = false,
+    still: boolean = { classroot.pretend || @accessibilitySettings?.reduceMotion === true },
+    on: boolean = true,
+    bar: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 14, align = center ],
+        StageButton [ label = { classroot.on ? "Hide" : "Show" },
+            onClick() { classroot.on = !classroot.on }
+            ],
+        Switch [ label = "Reduce motion", checked = { classroot.pretend },
+            commit(v: boolean) { classroot.pretend = v }
+            ]
+        ],
+    panel: View [ enterAnimation = presence, exitAnimation = presence, y = 70, width = 220, height = 120, cornerRadius = 14, fill = { @theme.hues[5] },
+        visible = { classroot.on },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 420, bounce = { classroot.still ? 0 : 0.2 } ],
+        x = { (parent.width - 220) / 2 + (classroot.still ? 0 : 160 * (1 - this.t)) },
+        opacity = { this.t },
+        Text [ x = center, y = center, textColor = white, fontWeight = semibold, text = { classroot.still ? "Fades" : "Slides" } ]
+        ]
+    ]
+
+
+class DetailsPage extends Page [
+    HoverCard [ ],
+    DrawLineCard [ ],
+    MorphCard [ ],
+    LettersCard [ ],
+    FlipCard [ ],
+    ReducedCard [ ]
+    ]

@@ -37,39 +37,29 @@ schema Tip [ id: number, x: number, y: number, size: number, spark: number ]
 // guns (low is on): two bits for red, one each for green and blue. Its full red is #FF, its
 // full green and blue #F3; white is all on (#FFF3F3), and its blue is #0000F3.
 
-theme Waves1to16 [ white = #FFF3F3, claw = #FFF300, tanker = #FF00F3, flipper = #FF0000, pulsar = #00F3F3,
-    text = #00F300, well = #0000F3, level = #0000F3, shots = #FFF3F3,
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000
-    ]
+// A set is a `WaveColors`, one color per role (white until a set says otherwise); the scene
+// holds the six sets.
 
+class WaveColors extends Node [
+    white: Color = #FFF3F3,
+    claw: Color = #FFF3F3,
+    tanker: Color = #FFF3F3,
+    flipper: Color = #FFF3F3,
+    pulsar: Color = #FFF3F3,
+    text: Color = #FFF3F3,
+    well: Color = #FFF3F3,
+    level: Color = #FFF3F3,
+    shots: Color = #FFF3F3,
+    splatA: Color = #FFF3F3,
+    splatB: Color = #FFF3F3,
+    splatC: Color = #FFF3F3,
+    nymph: Color = #FFF3F3,
 
-theme Waves17to32 [ white = #FFF3F3, claw = #00F300, tanker = #0000F3, flipper = #FF00F3, pulsar = #FFF300,
-    text = #00F3F3, well = #FF0000, level = #FF0000, shots = #FFF3F3,
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FFF300
-    ]
+    // each role's color, by the role's name
 
-
-theme Waves33to48 [ white = #FFF3F3, claw = #0000F3, tanker = #00F3F3, flipper = #00F300, pulsar = #FF00F3,
-    text = #FF0000, well = #FFF300, level = #FFF300, shots = #FFF3F3,
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000
-    ]
-
-
-theme Waves49to64 [ white = #FFF3F3, claw = #0000F3, tanker = #FF00F3, flipper = #00F300, pulsar = #FFF300,
-    text = #FF0000, well = #00F3F3, level = #00F3F3, shots = #FFF3F3,
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000
-    ]
-
-
-theme Waves65to80 [ white = #FFF3F3, claw = #FFF300, tanker = #FF00F3, flipper = #FF0000, pulsar = #00F3F3,
-    text = #00F300, well = #000000, level = #0000F3, shots = #FFF3F3,           // the well is drawn black: invisible
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000
-    ]
-
-
-theme Waves81to99 [ white = #FFF3F3, claw = #FF0000, tanker = #FF00F3, flipper = #FFF300, pulsar = #00F3F3,
-    text = #0000F3, well = #00F300, level = #00F300, shots = #FFF3F3,
-    splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000
+    roles() -> Record<string, number> {
+        return { white, claw, tanker, flipper, pulsar, text, well, level, shots, splatA, splatB, splatC, nymph }
+        }
     ]
 
 
@@ -230,9 +220,27 @@ class Scene extends Node [
 
     // ── colors ──
 
-    // the wave's set of colors (the themes above)
+    // the wave's set of colors, one for each sixteen waves (WaveColors above)
 
-    waveColors: Theme[] = { [Waves1to16, Waves17to32, Waves33to48, Waves49to64, Waves65to80, Waves81to99] },
+    waves1to16: WaveColors [ white = #FFF3F3, claw = #FFF300, tanker = #FF00F3, flipper = #FF0000, pulsar = #00F3F3,
+        text = #00F300, well = #0000F3, level = #0000F3, shots = #FFF3F3,
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000 ],
+    waves17to32: WaveColors [ white = #FFF3F3, claw = #00F300, tanker = #0000F3, flipper = #FF00F3, pulsar = #FFF300,
+        text = #00F3F3, well = #FF0000, level = #FF0000, shots = #FFF3F3,
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FFF300 ],
+    waves33to48: WaveColors [ white = #FFF3F3, claw = #0000F3, tanker = #00F3F3, flipper = #00F300, pulsar = #FF00F3,
+        text = #FF0000, well = #FFF300, level = #FFF300, shots = #FFF3F3,
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000 ],
+    waves49to64: WaveColors [ white = #FFF3F3, claw = #0000F3, tanker = #FF00F3, flipper = #00F300, pulsar = #FFF300,
+        text = #FF0000, well = #00F3F3, level = #00F3F3, shots = #FFF3F3,
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000 ],
+    waves65to80: WaveColors [ white = #FFF3F3, claw = #FFF300, tanker = #FF00F3, flipper = #FF0000, pulsar = #00F3F3,
+        text = #00F300, well = #000000, level = #0000F3, shots = #FFF3F3,           // the well is drawn black: invisible
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000 ],
+    waves81to99: WaveColors [ white = #FFF3F3, claw = #FF0000, tanker = #FF00F3, flipper = #FFF300, pulsar = #00F3F3,
+        text = #0000F3, well = #00F300, level = #00F300, shots = #FFF3F3,
+        splatA = #FFF3F3, splatB = #FFF3F3, splatC = #FFF3F3, nymph = #FF0000 ],
+    waveColors: WaveColors[] = { [waves1to16, waves17to32, waves33to48, waves49to64, waves65to80, waves81to99] },
 
     // each role's color now, as 0xRRGGBB: the wave's, but the player's shots change color as
     // they run out (yellow, blue from six in flight, red at all eight), and the death's splats
@@ -240,7 +248,7 @@ class Scene extends Node [
 
     palette: Record<string, number> = { this.paletteNow(game.waveIndex, game.shotsFlying, colorsReloaded, colorSwaps) },
     paletteNow(wave: number, shots: number, reloaded: boolean, swaps: number[]) -> Record<string, number> {
-        const now: Record<string, number> = { ...waveColors[Math.min(wave >> 4, 5)] }
+        const now = { ...waveColors[Math.min(wave >> 4, 5)].roles() }   // (a fresh record: this formula fills it in)
         if (!reloaded) now.shots = shots >= 8 ? 0xff0000 : shots >= 6 ? 0x0000f3 : 0xfff300     // (a death step reloads them after the shots are colored)
         if (swaps.length == 3) [now.splatA, now.splatB, now.splatC] = swaps
         return now

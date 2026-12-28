@@ -1,0 +1,21 @@
+class Square extends RadioMark [
+    draw(d: DrawContext) {
+        d.strokeStyle = @theme.colorText
+        d.lineWidth = 1
+        d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        if (on) { d.fillStyle = @theme.colorAccent; d.fillRect(3, 3, d.w - 6, d.h - 6) }
+        }
+    ]
+
+
+class Squared extends SanFrancisco [ radioMarkPiece = "Square" ]
+
+use [ Square ]
+
+App [ width = 300, height = 100,
+    theme: Squared [ ],
+    RadioGroup [ x = 20, y = 20, value = "m", accessibilityLabel = "Size",
+        Radio [ choice = "s", label = "Small" ],
+        Radio [ choice = "m", label = "Medium" ]
+        ]
+    ]

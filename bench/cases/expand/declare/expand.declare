@@ -44,7 +44,7 @@ class Item extends Control [ padding = [8, 16, 8, 16], clip = true,
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco }, fontSize = 14, scrolls = none,
+App [ fill = white, textColor = black, fontSize = 14, scrolls = none,
     items: Dataset [ schema = Details ] { { "items": [] } },
     onInit() { app.items.set(["items"], load()) },
     open: number = -1,

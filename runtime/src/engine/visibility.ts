@@ -15,7 +15,7 @@
 //   VIS[h]   a view's kernel visibility rule (armed)
 
 import { kernel } from "../reactive.js";
-import { tmplOf, rootOf, parentOf, onForget, EXT_MOVED, viewIdOf, ownCell, type Handle } from "./store.js";
+import { tmplOf, rootOf, parentOf, kids, onForget, forgetIn, EXT_MOVED, viewIdOf, ownCell, type Handle } from "./store.js";
 import { RD } from "./host.js";
 import { read, ownExtensionNow } from "./values.js";
 import { trackCell, touchCell, originWanted } from "../reactive.js";
@@ -43,7 +43,7 @@ const NOWHERE = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 /** What of a root's box its page shows (its own units), or null — all of it (a top-level page). */
 type Seen = { x: number; y: number; width: number; height: number } | null;
 const BOX_SEEN = new Map<Handle, { seen: Seen; cell: number }>();
-onForget((h) => { BOX_SEEN.delete(h); });
+forgetIn(BOX_SEEN);
 export function boxSeen(root: Handle, seen: Seen): void {
   let b = BOX_SEEN.get(root);
   if (b === undefined) BOX_SEEN.set(root, (b = { seen, cell: kernel().addCell(0, false) }));
@@ -66,8 +66,14 @@ const boxShown = (h: Handle): boolean => { const s = seenOf(h); return s === nul
 
 const VIS = new Map<Handle, number>();
 onForget((h) => { const r = VIS.get(h); if (r !== undefined) { VIS.delete(h); kernel().dispose(r); } });
-// an ancestor took its own extension: every armed walk reads it where it is now
-EXT_MOVED.push(() => { const K = kernel(); for (const r of VIS.values()) K.visRewire(r); });
+// a view took its own extension: the armed walks that pass through it, its own and those of what it
+// holds, read it where it is now
+EXT_MOVED.push((h) => { if (VIS.size > 0) rewire(h); });
+function rewire(h: Handle): void {
+  const r = VIS.get(h);
+  if (r !== undefined) kernel().visRewire(r);
+  for (const k of kids[h] ?? []) if (k >= 0) rewire(k);
+}
 
 /** Each armed view's FACT cell: never changes, and is the view's own (store.ts ownCell: the tools
  *  name what a rule read by it). The facts' values live in the view's extension. */

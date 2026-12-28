@@ -1,8 +1,10 @@
-style Keyword  [ textColor = #C678DD, fontWeight = bold ]
+class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]
 
-style TypeName [ textColor = #2E6FE0 ]
+class TypeName extends Style [ textColor = #2E6FE0 ]
 
-App [ width = 400, height = 90, textStyles = { { Keyword, TypeName } },   // the whole app's palette, once
+App [ width = 400, height = 90,
+    keyword: Keyword [ ],
+    typeName: TypeName [ ],          // the whole app's palette, once
     doc: HTMLText [ width = { parent.width },
         html = "A <span class='Keyword'>class</span> declares a <span class='TypeName'>View</span>." ]
     ]

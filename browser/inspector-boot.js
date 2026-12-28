@@ -37,7 +37,7 @@ export function originOfElement(el) {
   return () => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; };
 }
 
-/** Wire the toggle: ⌥⌘D anywhere, and auto-open when the page URL carries `?inspector`. Called by
+/** Wire the toggle: ⌃⌘I anywhere, and auto-open when the page URL carries `?inspector`. Called by
  *  host-client once the subject app is mounted. */
 export function wireInspector(subject) {
   load().then((m) => m.wireEngineInspector(subject)).catch((err) => console.error("[Declare] Inspector:", err));

@@ -236,9 +236,9 @@ await test("blank-line CLAMP: max 1 blank inside a body, author's choice below t
 
 await test("top-level separator (ruled 2026-07-13): exactly 2 after multiline, exactly 1 after one-line", () => {
   // widen 1 → 2 after a multiline class; narrow 4 → 2; exactly 1 after a one-liner (narrow 3 → 1)
-  const src = "class A extends View [ x = 1\n    ]\nclass B extends View [ y = 2\n    ]\n\n\n\n\nfont Sans [ family = \"ui\" ]\n\n\n\nApp [ w = 3 ]\n";
+  const src = "class A extends View [ x = 1\n    ]\nclass B extends View [ y = 2\n    ]\n\n\n\n\nclass S extends View [ x = 1 ]\n\n\n\nApp [ w = 3 ]\n";
   const out = fmt(src);
-  const want = "class A extends View [ x = 1\n    ]\n\n\nclass B extends View [ y = 2\n    ]\n\n\nfont Sans [ family = \"ui\" ]\n\nApp [ w = 3 ]\n";
+  const want = "class A extends View [ x = 1\n    ]\n\n\nclass B extends View [ y = 2\n    ]\n\n\nclass S extends View [ x = 1 ]\n\nApp [ w = 3 ]\n";
   if (out !== want) throw new Error(`top-level separator wrong:\n${out}`);
 });
 
@@ -290,8 +290,8 @@ await test("spacing: single-space machine default — 0-gaps normalize, glue sta
 await test("the aligned ledger (ruled 2026-07-13): an author's 2+-space interior runs survive verbatim", () => {
   // slider.declare's declaration ledger and focusring.declare's Spring block
   const ledger = "    value: number = 0,\n    min:   number = 0,\n    max:   number = 100,\n    step:  number = 1,";
-  const springs = "    Spring [ attribute = x,      to = { tx }, stiffness = 220, damping = 16 ],\n" +
-                  "    Spring [ attribute = width,  to = { tw }, stiffness = 220, damping = 18 ]";
+  const springs = "    Spring [ attribute = x,      to = { tx }, duration = 424, bounce = 0.46 ],\n" +
+                  "    Spring [ attribute = width,  to = { tw }, duration = 424, bounce = 0.39 ]";
   const src = `App [\n${ledger}\n${springs}\n    ]\n`;
   const out = fmt(src);
   if (!out.includes(ledger)) throw new Error(`declaration ledger flattened:\n${out}`);
@@ -350,14 +350,8 @@ await test("a datapath's fields and brackets in any order — :stories[0].image 
   }
 });
 
-await test("the removed `<-` operator fails the formatter with the rewrite named", () => {
-  let msg = "";
-  try { fmt("App [\n    onKeyUp(e) <- Keys { go(e) }\n    ]\n"); } catch (e) { msg = e.message; }
-  if (!/'<-' is not a Declare operator/.test(msg)) throw new Error("expected the migration message, got: " + msg);
-});
-
 await test("a one-line top-level declaration stays one line", () => {
-  const src = 'font Sans [ family = "system-ui" ]\n\nApp [ w = 1 ]\n';
+  const src = 'class S extends View [ x = 1 ]\n\nApp [ w = 1 ]\n';
   if (fmt(src) !== src) throw new Error("one-line top-level rewritten:\n" + fmt(src));
 });
 

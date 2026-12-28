@@ -124,6 +124,8 @@ Presentify should be good enough that people choose it over the tool they alread
 as an exemplar of design and interaction: consumer-grade, polished, with no rough edges.
 - **Its own identity.** A wordmark, palette, type and icons that are recognisably Presentify, used consistently from
   the list of presentations down to the smallest handle.
+- **Light and dark.** It follows the computer's light or dark setting, and its dark appearance is designed as
+  carefully as its light one, the same identity in both. A slide keeps its own colours in either.
 - **Attractive, even fun, and unmistakably Presentify.** It should rival or exceed the best native apps, with a look
   people want to open: branded typography as part of a clear visual identity, and illustrations or images where they
   help. The brand shows throughout the app, while the slide stays the brightest thing on the screen and the controls

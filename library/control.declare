@@ -29,7 +29,7 @@ and styled off the same state pair as everything the library ships:
 ```declare
 class Counter extends Control [ width = 90, height = 26, cornerRadius = 6,
     n: number = 0,
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : provided("theme").control },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
     press() { n = n + 1 },
     t: TextLabel [ x = center, fontSize = 13, text = { "" + classroot.n } ]
     ]
@@ -44,7 +44,7 @@ Inert: not focusable, no activation, and `hovered`/`pressed` read false, so a
 disabled control never lights up. It still covers what is beneath it: a press on it reaches
 nothing. **Constrain it rather than assigning it**
 (`disabled = { app.muted }`) — it is ordinary derived state. Concrete controls also
-dim themselves against `provided("theme").disabledOpacity`.
+dim themselves against `@theme.opacityDisabled`.
 
 **It reaches every control inside.** Set on any view — a section, a form's pane, a toolbar —
 `disabled` switches off every control below it, and a disabled control switches off the
@@ -60,7 +60,9 @@ details: View [ disabled = { !app.signedIn }, layout: SimpleLayout [ axis = y, s
 ## focusVisible
 Focused **and** the focus arrived by keyboard — the web's `:focus-visible` channel.
 Cleared by blur and by a pointer press on this control, so a clicked control shows no
-keyboard edge while a tabbed one does. What a `AccordionPane` header's focus edge reads.
+keyboard edge while a tabbed one does. A text field sets it however its focus came, as the web
+does for a field that takes typing. The focus ring follows it, and so does an `AccordionPane`
+header's focus edge.
 
 ## iconLeft
 A decorative icon for the leading slot, **named by class** (`iconLeft = "TrashIcon"`),
@@ -201,7 +203,11 @@ class Control [
     // off when a container around it is — a view with `disabled = true`, or a
     // disabled control it is part of — unless it says otherwise itself
 
-    disabled: boolean = { provided("disabled", false) },
+    disabled: boolean = { @disabled ?? false },
+
+    // the theme's face for what the system draws (`typeSystemFamily`), unless a container sets a face of its own
+
+    systemText = true,
 
     // A control is chrome, not prose: its label never selects, even inside a
     // `selectable` region (a provision here vetoes the inherited value — the
@@ -251,14 +257,14 @@ class Control [
     // control is what opened it (one menu serves many openers).
 
     menuOpen: boolean = { this.menu != null
-                       && (this.menu as any).shown === true
+                       && (this.menu as any).visible === true
                        && (this.menu as any).opener === this },
 
     // What a control shows on the right: an explicit icon wins, else the
     // disclosure chevron a `menu` implies. One place decides, so every
     // menu-dropping control wears the same mark.
 
-    _rightIcon: string = { this.iconRight != "" ? this.iconRight : this.menu != null ? "ChevronIcon" : "" },
+    _rightIcon: string = { this.iconRight != "" ? this.iconRight : this.menu != null && @theme.buttonMenuStyle != "popUp" ? "ChevronIcon" : "" },
 
     // a control that drops a menu says whether its menu is open; one that drops
     // none says nothing of the kind
@@ -267,7 +273,7 @@ class Control [
 
     openMenu() {
         if (this.menu == null || this.disabled) return
-        ;(this.menu as any).showFor(this)
+        ;(this.menu as any).openFor(this)
         },
 
     // the activation seam — concrete controls override; pointer and keyboard both land here

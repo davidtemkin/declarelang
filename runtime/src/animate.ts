@@ -64,6 +64,10 @@ export interface Ticker {
    *  reads as "the animation never ran" (GitHub #17's readout). The clock
    *  calls it in `setScheduler`; a ticker with no stored times omits it. */
   $rebase?(delta: number): void;
+  /** Called once every ticker of the frame has ticked, still in that frame: a
+   *  ticker that judges the others' state (a hold waiting on its motions) sees
+   *  them all where this frame leaves them, whatever order they tick in. */
+  $afterTicks?(now: number): void;
 }
 
 /** The frame source the clock drives itself from — the one seam that makes it
@@ -95,6 +99,17 @@ export const browserScheduler: FrameScheduler = {
  *  zoom. Motion drawn at half the rate it is computed is visible judder. */
 let framePhase = false;
 export function inAnimationFrame(): boolean { return framePhase; }
+
+// the cells a motion drives now (animator.ts provides it once one exists)
+const drivenSources: (() => Iterable<number>)[] = [];
+/** A kind of motion says which cells its running or hand-held instances drive now. */
+export function provideDrivenCells(f: () => Iterable<number>): void { if (!drivenSources.includes(f)) drivenSources.push(f); }
+/** The cells a running or hand-held motion is driving now. */
+export function drivenCells(): Set<number> {
+  const out = new Set<number>();
+  for (const f of drivenSources) for (const c of f()) out.add(c);
+  return out;
+}
 
 /** The one shared animation clock (animation.md §2 "The clock", §4.1 "one
  *  shared clock"). Pay-per-use and idle-zero: no live frame loop until a
@@ -219,6 +234,7 @@ export class Clock {
           console.error(`[Declare] a ${((t as object).constructor?.name ?? "ticker")} threw during its frame and was removed from the clock: ${(e as Error)?.message ?? e}`, e);
         }
       }
+      for (const t of running) if (t.$afterTicks !== undefined && this.tickers.has(t)) t.$afterTicks(now);
     } finally {
       this.ticking = false;
       // Close the window only AFTER the settle this frame's writes queued: the

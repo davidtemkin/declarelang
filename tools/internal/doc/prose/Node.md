@@ -59,8 +59,7 @@ handler's assignments are settled in the next round, and every change that cause
 delivered too; a handler doesn't assign a value it tracks (refused at compile time), and a
 settle whose handlers keep it going for 100 rounds is stopped, naming them.
 
-Not to be confused with an input's edits, which is the instinct the name carries in from
-HTML and React: a field, like every control with a value, hands the person's change to
+This is not how an input reports its edits: a field, like every control with a value, hands the person's change to
 `commit(v)`, or straight back to its place with `value <-> …`. This event is about a value
 the *program* holds.
 

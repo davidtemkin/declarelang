@@ -1,4 +1,4 @@
-import type { AttrType } from "./value.js";
+import { type AttrType } from "./value.js";
 import { type ShapeField } from "./data-schema.js";
 import { type DataShape } from "./shape-resolve.js";
 /** A place in a dataset: the `datapath` attribute's value. Interned per
@@ -147,6 +147,7 @@ export { setAppBase as setAppDataBase, provideBuildingBase as provideBuildingDat
  *  `networkError`, `timedOut`, `serverError`; yes for `unreadable` (the server
  *  said yes; its reply could not be read). */
 export type RequestFailureKind = "none" | "unsent" | "offline" | "networkError" | "timedOut" | "rejected" | "serverError" | "unreadable";
+export declare function dataLanding(): boolean;
 export declare class DataSource extends Dataset {
     url: string;
     /** What the bytes ARE: "json" (the default — parsed, `:path` navigable),
@@ -315,7 +316,8 @@ export declare function rowPlace(owner: object, cursor: Cursor): {
  *  falls back to `def` — the slot's declared default, per the doc ("an
  *  unresolved path yields null, and the bound attribute falls back to its
  *  default"). Numbers and booleans render into string slots (the doc binds
- *  `text = :item.condition.temp`, an int); anything else must match the
+ *  `text = :item.condition.temp`, an int), and text that names a color into a
+ *  color; anything else must match the
  *  slot's type or it reads as unresolved. Recorded as an open question —
  *  these rules are language surface. */
 export declare function coerceData(type: AttrType, v: unknown, def: unknown): unknown;

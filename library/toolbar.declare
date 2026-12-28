@@ -40,23 +40,37 @@ The theme's `segmentedHeight`, as a `Segmented` is.
 The theme's `segmentedCornerRadius`.
 
 ## fill
-The track: the theme's `trackFill`, else `control`.
+The track: the theme's `segmentedTrackFill`, its track color. None under a theme that draws its own segments
+(`segmentFacePiece`), where the commands are a row of segments.
 
 ## padding
-2 all round, so a command's hover sits inside the track as a segment's does.
+2 all round, so a command's hover sits inside the track as a segment's does; none under a theme
+that draws its own segments.
+
+## clip
+Under a theme that draws its own segments, true: the row's ends take the toolbar's corners.
+
+## _plain
+**Internal.** No theme piece draws segments: a well holding quiet buttons.
 */
 
-include [ "control.declare", "icons/icon.declare", "icons/core.declare" ]
+include [ "control.declare", "icons/icon.declare", "icons/core.declare", "piece.declare" ]
 
 class Toolbar [
     accessibilityRole = toolbar,
     accessibilityLabel = "",
     focusScope = stop,
-    height = { provided("theme").segmentedHeight },
-    cornerRadius = { provided("theme").segmentedCornerRadius },
-    fill = { provided("theme").trackFill ?? provided("theme").control },
-    padding = 2,
-    layout: SimpleLayout [ axis = x, spacing = 2, align = center ]
+    height = { @theme.segmentedHeight },
+    cornerRadius = { @theme.segmentedCornerRadius },
+
+    // a well holding quiet buttons; or, under a theme that draws its own segments (`segmentFacePiece`),
+    // a row of segments, its ends rounded
+
+    _plain: boolean = { @theme.segmentFacePiece == null },
+    fill = { this._plain ? @theme.segmentedTrackFill : null },
+    clip = { !this._plain && @theme.segmentedCornerRadius > 0 },   // (the ends rounded by it; square ones may draw past them)
+    padding = { this._plain ? 2 : 0 },
+    layout: SimpleLayout [ axis = x, spacing = { classroot._plain ? 2 : 0 }, align = center ]
     ]
 
 
@@ -128,13 +142,22 @@ control states when hovered or pressed; else none.
 A hairline in the theme's `line` around a toggle that is on, as around a segment's pill.
 
 ## opacity
-Disabled dims the button, to the theme's `disabledOpacity`.
+Disabled dims the button, to the theme's `opacityDisabled`.
 
-## _onPill
-**Internal.** The colour of a toggle's label and icon on its pill: the theme's
+## _ends()
+**Internal.** Whether this button starts (`-1`) or ends (`1`) a run of buttons side by side.
+
+## _isTool
+**Internal.** That this is a toolbar's button: what a neighbor asks to know whether it ends its run.
+
+## _onPill()
+**Internal.** The color of a toggle's label and icon on its pill: the theme's
 `segmentedSelectedTextColor`, else `text`.
 
-## _stateFill
+## _plain
+**Internal.** No theme piece draws segments: the command's own fill and outline.
+
+## _stateFill()
 **Internal.** The ground for the pressed or hovered state, or none at rest, that `fill` uses when not `on`.
 */
 
@@ -152,25 +175,41 @@ class ToolButton extends Control [
     accessibilityLabel = { icon != "" ? label : "" },
     tooltipLabel = { icon != "" ? label : "" },
 
-    height = { (parent as View).height - 4 },
+    _plain: boolean = { @theme.segmentFacePiece == null },
+    height = { (parent as View).height - (this._plain ? 4 : 0) },
     width = { Math.max(this.height, (icon != "" ? this._ico.width : this._t.width) + 20) },
-    cornerRadius = { Math.max(0, provided("theme").segmentedCornerRadius - 2) },
-    _stateFill: Color? = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-    fill = { toggle && on ? (provided("theme").segmentedSelectedFill ?? provided("theme").surface) : this._stateFill },
+    cornerRadius = { this._plain ? Math.max(0, @theme.segmentedCornerRadius - 2) : 0 },
+    fill = { !this._plain ? null : toggle && on ? (@theme.segmentedSelectedFill) : this._stateFill() },
+    _stateFill() -> Color? { return pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
 
-    // the pill's own label colour, as Segmented's: a dark pill takes a light one
+    // a theme's own segment (`segmentFacePiece`), drawn the size of the button
 
-    _onPill: Color = { provided("theme").segmentedSelectedTextColor ?? provided("theme").text },
-    stroke = { toggle && on ? Stroke(1, provided("theme").line) : null },
-    opacity = { disabled ? provided("theme").disabledOpacity : 1 },
+    _seg: SegmentFaceHost [ exists = { @theme.segmentFacePiece != null }, kind = { @theme.segmentFacePiece ?? "" }, on = { classroot.toggle && classroot.on },
+        first = { classroot._ends(-1) }, last = { classroot._ends(1) },
+        down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ],
+
+    // the first or last button of its group: the start or end of the bar, or a divider, beside it
+
+    _ends(step: number) -> boolean {
+        const row = parent.childViews, next = row[row.indexOf(this) + step] as any
+        return next == null || next._isTool != true
+        },
+    _isTool: boolean = true,
+
+    // the pill's own label color, as Segmented's: a dark pill takes a light one
+
+    _onPill() -> Color { return @theme.segmentedSelectedTextColor ?? @theme.colorText },
+    stroke = { toggle && on && this._plain ? Stroke(1, @theme.colorControlStroke) : null },
+    opacity = { disabled ? @theme.opacityDisabled : 1 },
 
     _t: TextLabel [ x = center, wrap = false, visible = { classroot.icon == "" },
-        fontSize = { provided("theme").segmentedFontSize }, fontWeight = medium,
-        textColor = { classroot.toggle && classroot.on ? classroot._onPill
-            : classroot.hovered || !classroot.toggle ? provided("theme").text : provided("theme").textMuted },
+        fontSize = { @theme.segmentedFontSize }, fontWeight = @theme.typeLabelWeight,
+        textColor = { classroot.toggle && classroot.on ? classroot._onPill()
+            : classroot.hovered || !classroot.toggle || !classroot._plain ? @theme.colorText : @theme.colorTextMuted },
         text = { classroot.label } ],
     _ico: IconHost [ x = center, y = center, kind = { classroot.icon },
-        ink = { classroot.toggle && classroot.on ? classroot._onPill : provided("theme").text } ]
+        ink = { classroot.toggle && classroot.on ? classroot._onPill() : @theme.colorText } ],
+    _veil: PieceHost [ exists = { classroot.disabled && @theme.disabledVeilPiece != null }, kind = { @theme.disabledVeilPiece ?? "" }, x = 2, y = 3, width = { classroot.width - 4 }, height = { classroot.height - 6 } ]
     ]
 
 
@@ -190,18 +229,26 @@ App [ width = 300, height = 80,
 ```
 
 ## width
-1, with the toolbar's spacing either side.
+1, with the toolbar's spacing either side; 6 under a theme that draws its own segments, a gap
+between groups.
+
+## _plain
+**Internal.** No theme piece draws segments: a hairline.
 
 ## height
 Half the toolbar's height.
 
 ## fill
-The theme's `line`.
+The theme's `line`; none under a theme that draws its own segments.
 */
 
 class ToolbarDivider [
     accessibilityRole = separator,
-    width = 1,
+
+    // a hairline; or, between a theme's own segments, a gap that parts the groups
+
+    _plain: boolean = { @theme.segmentFacePiece == null },
+    width = { this._plain ? 1 : 6 },
     height = { (parent as View).height / 2 },
-    fill = { provided("theme").line }
+    fill = { this._plain ? @theme.colorLine : null }
     ]

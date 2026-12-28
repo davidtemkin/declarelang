@@ -1,0 +1,25 @@
+class Dotted extends SplitterGrip [
+    draw(d: DrawContext) {
+        d.fillStyle = 0xE0E0E0; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = active ? 0x2F6FE0 : 0x888888
+        for (let i = -1; i <= 1; i++) { d.beginPath(); d.arc(d.w / 2, d.h / 2 + i * 6, 1.5, 0, Math.PI * 2); d.fill() }
+        }
+    ]
+
+
+class DottedTheme extends SanFrancisco [ splitterGripPiece = "Dotted", splitterWidth = 10 ]
+
+use [ Dotted ]
+
+App [ width = 320, height = 120,
+    theme: DottedTheme [ ],
+    side: number = 120,
+    row: View [ width = 100%, height = 100%,
+        layout: SimpleLayout [ axis = x ],
+        View [ width = { app.side }, height = 100% ],
+        Splitter [ value = { app.side },
+            commit(v: number) { app.side = v },
+            accessibilityLabel = "Sidebar"
+            ]
+        ]
+    ]

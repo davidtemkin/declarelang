@@ -1,0 +1,60 @@
+/*
+# ComboboxDropButtonHost
+
+**Internal.** The host a `Combobox` or `DatePicker` builds its theme's `comboboxDropButtonPiece` in: the
+button at the field's right end that opens its list or calendar, `comboboxDropButtonWidth` wide.
+
+## down
+Whether it is pressed, or what it opens is open.
+
+## hot
+Whether the pointer is over the field.
+
+## enabled
+Whether the field can be used.
+*/
+
+include [ "../piece.declare" ]
+
+class ComboboxDropButtonHost extends PieceHost [
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# ComboboxDropButton
+
+The contract of a field's drop-down button: it draws the button at the right end of a combo box or
+a date picker, arrow and all, in place of the library's chevron. The field keeps the pressing.
+
+```declare
+class Boxed extends ComboboxDropButton [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? 0xB0C4F0 : 0xD8E2FA; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = enabled ? 0x203050 : 0xA0A0A0
+        d.beginPath(); d.moveTo(d.w / 2 - 4, d.h / 2 - 2); d.lineTo(d.w / 2 + 4, d.h / 2 - 2); d.lineTo(d.w / 2, d.h / 2 + 2); d.fill()
+        }
+    ]
+class BoxedTheme extends SanFrancisco [ comboboxDropButtonPiece = "Boxed", comboboxDropButtonWidth = 18 ]
+use [ Boxed ]
+App [ width = 320, height = 120, theme: BoxedTheme [ ], due: string = "2026-10-18",
+    DatePicker [ x = 20, y = 20, value = { app.due }, commit(v: string) { app.due = v }, accessibilityLabel = "Due" ] ]
+```
+
+## down
+Its host's `down`.
+
+## hot
+Its host's `hot`.
+
+## enabled
+Its host's `enabled`.
+*/
+
+class ComboboxDropButton extends ThemePiece [
+    down: boolean = { (host as ComboboxDropButtonHost).down },
+    hot: boolean = { (host as ComboboxDropButtonHost).hot },
+    enabled: boolean = { (host as ComboboxDropButtonHost).enabled }
+    ]

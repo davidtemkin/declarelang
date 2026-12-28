@@ -32,7 +32,7 @@ class BetaLine extends Line [ title = "Beta", fill = 0xEEF2FF ]
 
 class GammaLine extends Line [ title = "Gamma", fill = 0xEEFFF2 ]
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     items: Dataset [ schema = [ list[]: Item ] ] { { "list": [] } },
 
     all() -> Item[] { return app.items.read(["list"]) ?? [] },

@@ -17,7 +17,6 @@ const CHECKS = [
   { page: "reference/MenuBar", slot: "run:seg_MenuBar_0", action: { click: "File" }, expect: { text: "Open…" } },
   { page: "reference/Menu", slot: "run:seg_Menu_0", action: { click: "Edit" }, expect: { text: "Paste" } },
   { page: "reference/Dialog", slot: "run:seg_Dialog_0", action: { click: "Delete…" }, expect: { text: "Delete this file?" } },
-  { page: "reference/TweenLayout", slot: "run:TweenLayout", action: { clickAt: [300, 100] }, expect: { pixels: true } },
   { page: "reference/Segmented", slot: "run:seg_Segmented_0", action: { click: "Three" }, expect: { text: "showing: three" } },
   { page: "reference/SegmentedItem", slot: "run:SegmentedItem", action: { click: "Month" }, expect: { text: "showing the month" } },
   { page: "reference/Node", slot: "run:Node", action: { click: "+" }, expect: { text: "15" } },

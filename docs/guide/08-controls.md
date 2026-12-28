@@ -40,7 +40,7 @@ what the library ships, and what `extends Control` makes yours.
 | [`Toolbar`](declare-docs:Toolbar) with [`ToolButton [ label, icon, toggle ]`](declare-docs:ToolButton) children | a toggle's `on` | one Tab stop for a row of commands; [`ToolbarDivider`](declare-docs:ToolbarDivider) between groups |
 | [`Breadcrumb [ items ]`](declare-docs:Breadcrumb) | — | the path to where you are |
 | [`Splitter [ value, min, max ]`](declare-docs:Splitter) | `value: number` | the divider between two panes you arrange, by pointer or keys |
-| [`Window [ title, open ]`](declare-docs:Window) | `open: boolean` | a window with a title bar, dragging and a close button; `frame = false` for one of your own design |
+| [`Window [ title, visible ]`](declare-docs:Window) | `visible: boolean` | a window with a title bar, dragging and a close button; `frame = false` for one of your own design |
 
 Two tiers hand a change back. The **value controls** — `Checkbox`, `Switch`, `RadioGroup`,
 `ChoiceControl`, `Slider`, `RangeSlider`, `Segmented` (with `TabBar` and `TextSizeSwitch`),
@@ -60,7 +60,8 @@ demos and dashboards), [`Field`](declare-docs:Field) (a labeled form row),
 [`Card`](declare-docs:Card) and [`Divider`](declare-docs:Divider) ([Size, position and layout](declare-docs:guide:layout@a-view-and-its-size)),
 [`Accordion`](declare-docs:Accordion) with [`AccordionPane`](declare-docs:AccordionPane) children, [`Table`](declare-docs:Table) and [`DataGrid`](declare-docs:DataGrid)
 ([Large collections](declare-docs:guide:collections)), the overlay family — [`Menu`](declare-docs:Menu),
-[`MenuBar`](declare-docs:MenuBar), [`ContextMenu`](declare-docs:ContextMenu), [`Dialog`](declare-docs:Dialog), [`Tooltip`](declare-docs:Tooltip)
+[`MenuBar`](declare-docs:MenuBar), [`ContextMenu`](declare-docs:ContextMenu), [`Popover`](declare-docs:Popover), [`Dialog`](declare-docs:Dialog),
+[`Sheet`](declare-docs:Sheet), [`Toast`](declare-docs:Toast), [`Tooltip`](declare-docs:Tooltip)
 ([Menus, dialogs and overlays](declare-docs:guide:overlays)) — and [`Icon`](declare-docs:Icon) with its set
 of drawn marks ([Your own views](declare-docs:guide:your-own-views@icons)). All of it is
 written in Declare, in `library/`, and none of it uses anything you cannot.
@@ -82,7 +83,7 @@ elsewhere `visible = { mute.checked }`.
 changes back through `commit`:
 
 ```declare
-App [ width = 360, height = 210, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 360, height = 210, fill = { @theme.colorBackground },
     volume: number = 50,
     muted: boolean = false,
     col: View [ x = 20, y = 20, width = 320,
@@ -110,7 +111,7 @@ When the change goes straight to the place the value comes from, say it once:
 `checked <-> app.muted` is exactly `checked = { app.muted }` with
 `commit(v) { app.muted = v }`. Write the two members when `commit` does more — rounds,
 clamps, saves. The same pair serves every library class that hands a change back: a
-`Segmented`'s `value`, a `Disclosure`'s `open`, a `Table`'s `selection`, an overlay's `shown`.
+`Segmented`'s `value`, a `Disclosure`'s `open`, a `Table`'s `selection`, an overlay's `visible`.
 A class has one such value, the one `commit` delivers and `<->` binds; its other values a
 person changes each have their own hook, written as the pair by hand (a `Tree`'s `expanded`
 with `applyExpanded`, a `DataGrid`'s sort, order, widths and cells with `applySort`,
@@ -139,7 +140,7 @@ To refuse a change before it appears, or tidy it, override **`admit(v)`**: retur
 to show — usually `v` itself — or `null` to refuse. A size field that takes only digits:
 
 ```declare
-App [ width = 340, height = 100, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 340, height = 100, fill = { @theme.colorBackground },
     size: number = 32,
     TextInput [ x = 20, y = 20, width = 120, accessibilityLabel = "Font size",
         value = { String(app.size) },
@@ -165,8 +166,8 @@ type). A field whose text your state owns — so that a Clear button or a preset
 change it — looks like this:
 
 ```declare
-App [ width = 340, height = 120, theme = { SanFrancisco }, fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+App [ width = 340, height = 120, fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
     who: string = "",
     col: View [ x = 20, y = 20,
         layout: SimpleLayout [ axis = y, spacing = 10 ],
@@ -214,8 +215,8 @@ A `Segmented` control's items, a `Menu`'s items, a `Dialog`'s buttons, a `DataGr
 columns: all plain lists of records, with the choice handed back through a method.
 
 ```declare
-App [ width = 340, height = 120, theme = { SanFrancisco }, fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+App [ width = 340, height = 120, fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
     page: string = "list",
     col: View [ x = 20, y = 20,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
@@ -251,7 +252,7 @@ inside its segment, while a screen reader still says the whole of it; verify rep
 cut short, since a shipped app shouldn't have one. `TabBar` and `TextSizeSwitch` are `Segmented`s, and size the same way.
 
 ```declare
-App [ width = 340, height = 160, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 340, height = 160, fill = { @theme.colorBackground },
     sort: string = "name",
     sorts: Menu [
         items = { [ ({ id: "name", label: "Name", group: "sort", checked: app.sort == "name" }),
@@ -312,8 +313,8 @@ When you need more:
   [`restoresFocusTo`](declare-docs:View.restoresFocusTo) says; inside a list or a grid, to
   the list. Otherwise it is cleared, and the next Tab starts from where it was.
 - A container reorders or gates what Tab reaches by overriding [`tabOrder()`](declare-docs:View.method.tabOrder) — the
-  order it gives is also the order a screen reader reads its children in — a closed
-  pane returns nothing, so Tab never reaches content the user cannot see.
+  order it gives is also the order a screen reader reads its children in. What is hidden
+  with `visible = false`, and a view on its way out, are never reached, with nothing to write.
 - [`focusScope`](declare-docs:View.focusScope) says what Tab does at a container's edge:
   `stop` makes it one stop whose arrows move among its members, `capture` lets Tab walk into
   it and through its stops (an entry form), `region` gives it a cycle of its own that
@@ -335,7 +336,7 @@ When you need more:
   the rows binds ArrowDown and returns `false` to let the focus move on too. Where a
   key goes, and in what order, is in [Keyboard events](declare-docs:guide:pointer-and-keyboard@keyboard-events).
 - Every view carries [`focused`](declare-docs:View.focused), true while it holds focus — a
-  fact a constraint reads (`stroke = { focused ? Stroke(2, provided("theme").accent) : null }`).
+  fact a constraint reads (`stroke = { focused ? Stroke(2, @theme.colorAccent) : null }`).
 - [`onFocus`](declare-docs:View.event.focus) and [`onBlur`](declare-docs:View.event.blur)
   run when a view gains and loses focus. `onBlur` is one place to tidy a field once the
   person leaves it, rather than on every keystroke (`commitOn = "end"` is another):
@@ -348,8 +349,8 @@ When you need more:
 
 - [`Focus.focus(view)`](declare-docs:Focus.method.focus) moves focus from code;
   [`Focus.getFocus()`](declare-docs:Focus.method.getFocus) answers which view has it — a
-  constraint reading it follows focus — and is what you save before a modal opens and restore
-  after. Restore on a later turn — `afterDelay(0, () => Focus.focus(saved))`, once the
+  constraint reading it follows focus. The library's overlays give the focus back when they close;
+  a mode of your own that takes it saves it first and restores it on a later turn — `afterDelay(0, () => Focus.focus(saved))`, once the
   current event has finished — not immediately: a keystroke still in flight should finish
   against the old focus.
 
@@ -365,7 +366,7 @@ not it has a value: a tab, a chip, a row's delete mark, a card that opens.
 the same `press()` a click does, `hovered` and `pressed` that respect `disabled`, and a label that
 never selects as text; a plain `View` with an `onClick` has none of them, so a keyboard
 user cannot reach it. A `View` with pointer handlers is for what is not a button: a
-surface you drag or draw on, or a scrim a click dismisses. The two contracts above make
+surface you drag or draw on. The two contracts above make
 a control behave like the ones you were given. [Your own views](declare-docs:guide:your-own-views@what-extends-control-gives-you) shows how.
 
 ---

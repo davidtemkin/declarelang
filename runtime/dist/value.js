@@ -275,6 +275,10 @@ export function enumType(name, ...tokens) {
 export function numericEnumType(name, range, ...tokens) {
     return { kind: "enum", name, tokens, numeric: range };
 }
+/** The weight vocabulary: the named weights (aliases for the hundreds), OR any number 1–1000 —
+ *  OpenType's usWeightClass line, which a variable font's `wght` axis covers continuously
+ *  (`fontWeight = 350`). Shared by View's `fontWeight` and a theme's weight tokens. */
+export const FONT_WEIGHT_TYPE = numericEnumType("FontWeight", [1, 1000], "thin", "extralight", "light", "regular", "medium", "semibold", "bold", "extrabold", "black");
 /** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
  *  a string, marked so the compiler resolves a `./` path in its value against
  *  the folder of the source file the value is written in. */
@@ -328,9 +332,18 @@ const DECLARED_TYPES = {
     array: { kind: "array" },
     object: { kind: "object" },
     View: { kind: "view" },
-    // The design-token record views style off, read with `provided("theme")`.
-    // A named record type, declarable for an attribute that holds a theme.
-    Theme: { kind: "record", name: "Theme" },
+    // A weight, declarable so a theme's type roles hold one (`typeTitleWeight: FontWeight = bold`).
+    FontWeight: FONT_WEIGHT_TYPE,
+    // The decoration values, declarable with the literals a view's own slots take
+    // (`menuShadow: Shadow = Shadow(0, 10, 40, #00000038)`, `menuHighlightFill: Fill = Gradient.linear(…)`):
+    // a theme's tokens, and a class's own look.
+    Fill: { kind: "fill" },
+    Stroke: { kind: "stroke" },
+    Shadow: { kind: "shadow" },
+    VisualFilter: { kind: "filter" },
+    // A face to set text in, as `fontFamily` takes one: a family string, a Font, or a list of them
+    // to fall back through (a theme's `typeFamily`).
+    FontFamily: { kind: "font" },
     // What `afterDelay` hands back: a node can keep the pending call and
     // `cancel()` it from a later handler (a notice that a newer one replaces).
     DelayHandle: { kind: "record", name: "DelayHandle", data: true },
@@ -351,6 +364,8 @@ const DECLARED_TYPES = {
     // A run's digit advance and its place across its box — `Text`'s words, declarable
     // so the library's TextInput takes them as Text does (`numeralWidth = tabular`).
     NumeralWidth: enumType("NumeralWidth", "normal", "tabular", "proportional"),
+    NumeralStyle: enumType("NumeralStyle", "normal", "lining", "oldstyle"),
+    TextTransform: enumType("TextTransform", "none", "uppercase", "lowercase", "capitalizeWords"),
     TextAlign: enumType("TextAlign", "start", "center", "end", "left", "right"),
 };
 /** Resolve a written declaration type name (`count: number`), or null when

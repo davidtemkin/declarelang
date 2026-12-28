@@ -30,7 +30,7 @@ size: RadioGroup [ x = 20, y = 20, value = "m",
 A column, the radios 10 apart. Give the group a layout of its own to set them in a row.
 */
 
-include [ "choicecontrol.declare" ]
+include [ "choicecontrol.declare", "pieces/radioMark.declare" ]
 
 // a ChoiceControl of one, said as radios
 
@@ -73,18 +73,18 @@ Rings the round dot rather than the dot-plus-label row.
 Content-sized: the dot, then a gap and the label when there is one. A label-less radio is exactly its dot.
 
 ## opacity
-Disabled dims the whole choice, dot and label alike — to the theme's `disabledOpacity`,
+Disabled dims the whole choice, dot and label alike — to the theme's `opacityDisabled`,
 or 0.45 when the theme states none.
 
 ## height
-Tall enough for the dot and a 2px margin either side: the theme's `radioSize` (18 by default) plus 4 —
-and on a touch-first device at least 44, a finger's target, the dot unchanged.
+The theme's `sizeControlHeight`, the height every control in a row shares (or the dot and a
+2px margin either side, if that is taller): a radio lines up with a checkbox or a button.
 
 ## accessibilityChecked
 Follows `on`: whether this choice is the group's `value`.
 */
 
-class Radio extends ChoiceItem [ height = { Math.max(this._dot.width + 4, app.touchFirst ? 44 : 0) },
+class Radio extends ChoiceItem [ height = { Math.max(this._dot.width + 4, @theme.sizeControlHeight) },
     baseline: number = { this._cap.y + this._cap.baseline },   // a row aligns the control by its label
 
     // keyboard focus rings the round dot itself, not the dot-plus-label row
@@ -94,12 +94,23 @@ class Radio extends ChoiceItem [ height = { Math.max(this._dot.width + 4, app.to
     accessibilityRole = radio,
     accessibilityChecked = { on },
 
-    width   = { this._dot.width + (label == "" ? 0 : 8 + this._cap.width) },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    width   = { this._dot.width + (label == "" ? 0 : @theme.checkboxLabelGap + this._cap.width) },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
-    _dot: View [ width = { provided("theme").radioSize }, height = { this.width }, cornerRadius = { this.width / 2 }, y = { (parent.height - this.width) / 2 },
-        fill   = { provided("theme").surface },
-        stroke = { Stroke(on ? 5 : 1, on ? provided("theme").accent : hovered || pressed ? provided("theme").textMuted : provided("theme").line) } ],
-    _cap: TextLabel [ x = 26, wrap = false, textColor = { provided("theme").text },
-        visible = { label != "" }, text = { label } ]
+    _dot: View [ width = { @theme.radioSize }, height = { this.width }, cornerRadius = { this.width / 2 }, y = { (parent.height - this.width) / 2 },
+        fill   = { @theme.radioMarkPiece == null ? @theme.colorSurface : null },
+        stroke = { this._ring() },
+        _ring() -> any {
+            if (@theme.radioMarkPiece != null) return null
+            return Stroke(on ? 5 : 1, on ? @theme.colorAccent : hovered || pressed ? @theme.colorTextMuted : @theme.colorControlStroke)
+            },
+
+        // a theme's own circle and dot (`radioMarkPiece`), drawn in place of the library's
+
+        _mark: RadioMarkHost [ exists = { @theme.radioMarkPiece != null }, kind = { @theme.radioMarkPiece ?? "" },
+            on = { classroot.on }, down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ]
+        ],
+    _cap: TextLabel [ x = { parent._dot.width + @theme.checkboxLabelGap }, wrap = false, textColor = { @theme.colorText },
+        visible = { label != "" }, text = { label } ],
+    _veil: PieceHost [ exists = { classroot.disabled && @theme.disabledVeilPiece != null }, kind = { @theme.disabledVeilPiece ?? "" }, x = { classroot._cap.x }, width = { classroot._cap.width } ]
     ]

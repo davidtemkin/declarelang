@@ -40,8 +40,8 @@ const PAGE = `App [ width = 400, height = 300,
   slow: View [ width = 120, height = 40, fill = gray,
     onClick() { const t = Date.now(); while (Date.now() - t < 300) {} ; app.go = true } ],
   mover: View [ x = 0, y = 60, width = 40, height = 40, fill = teal,
-    Spring [ attribute = x, to = { app.go ? 300 : 0 }, stiffness = 40, damping = 12 ] ],
-  tip: Popover [ shown = true, Text [ text = "open" ] ] ]`;
+    Spring [ attribute = x, to = { app.go ? 300 : 0 }, duration = 993, bounce = 0.05 ] ],
+  tip: Popover [ visible = true, Text [ text = "open" ] ] ]`;
 
 await test("a slow click is measured by the browser, counted, alerted and named; motion runs frames; an overlay is counted", async () => {
   const page$ = await compile(PAGE);

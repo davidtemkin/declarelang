@@ -31,9 +31,9 @@ text updates, resize and it stays centered — you wrote no update logic for eit
 no re-render, no diffing, no dependency array, no hook.
 
 It's reactive by construction and statically typed, with all real logic in ordinary
-TypeScript. One tree renders to the DOM or directly to pixels on a canvas, and,
-experimentally, with WebGPU from a worker or as a native Mac application — and targets
-beyond them, dedicated mobile runtimes among the options, are within
+TypeScript. One tree renders to the DOM, directly to pixels on a canvas, or in a native Mac
+application with no browser drawing any of it; an experimental renderer draws with WebGPU from
+a worker. Targets beyond them, dedicated mobile runtimes among the options, are within
 reach given the nature of the language and runtime. And the compiler runs in the browser as readily as in a Node server,
 which is what removes the build step: a page can edit and re-run itself, every live
 example on the homepage is genuinely compiling, and the same program deploys to a static
@@ -104,9 +104,9 @@ you can reach for casually, and trust, because the compiler checks it like every
 The reference app is a calendar whose four views are one surface seen through a moving,
 zooming rectangle — normally a bespoke project on its own:
 
-| <!--stat:calendar.code-->570<!--/stat--> | lines of Declare — four views, continuous zoom, drag, and edit |
+| <!--stat:calendar.code-->593<!--/stat--> | lines of Declare — four views, continuous zoom, drag, and edit |
 |----:|:---|
-| **<!--stat:calendar.wireKB-->202<!--/stat--> KB** | over the wire, gzipped — the whole app and its runtime |
+| **<!--stat:calendar.wireKB-->226<!--/stat--> KB** | over the wire, gzipped — the whole app and its runtime |
 | **0** | lines written by hand — an LLM wrote it; the compiler kept it honest |
 
 → How to think in it: [the guide](docs/guide/01-what-declare-is.md). The language in
@@ -120,20 +120,22 @@ full: [`docs/declare.md`](docs/declare.md).
 - **`declare-verify`** — a six-rung ladder that stops at the first real problem: structure →
   resolution → typecheck → boot → behavior under real input → visual baselines.
   The first four run in a couple of seconds.
-- **An Inspector** — press <kbd>⌥⌘D</kbd> on any page, or add `?inspector` to a program
+- **An Inspector** — press <kbd>⌃⌘I</kbd> (<kbd>Ctrl+Alt+I</kbd> on Windows and Linux) on any page, or add `?inspector` to a program
   URL. Click any value and it shows the expression that produced it, every input that
   expression read, and their live values; type Declare at it and watch the program change.
   It is itself a Declare app.
 - **Crawlable output with no server** — the compiler boots the program at build time and
   serializes what it renders as semantic HTML, so what a visitor sees and what a crawler
   sees can never drift. No SSR, no hydration. That's why this site runs on GitHub Pages.
-- **A small standard library** — controls, menus, and theme records, authored in `.declare`.
+- **A small standard library** — controls, menus, overlays and themes, authored in `.declare`.
+- **Web or Mac** — the same program builds as a folder for any web host, or as a Mac app with its own
+  name and icon ([Packaging](docs/guide/26-packaging.md)).
 
 ## Quick start
 
 <!-- generated:setup-commands -->
 ```bash
-git clone https://github.com/davidtemkin/declarelang.git && cd declarelang
+git clone --depth 1 https://github.com/davidtemkin/declarelang.git && cd declarelang
 ```
 Get the repository.
 
@@ -171,9 +173,9 @@ the hooks refuse is one page:
 |-----|------|
 | `runtime/` | the framework — parser, reactive core, layout, animation, the DOM, canvas and GPU renderers (zero external deps; `runtime/engine/` holds the GPU renderer's prebuilt engine and faces) |
 | `gpu/` | the GPU renderer's engine, in Rust (only to change the engine; the distro carries it built) |
-| `mac-host/` | the native Mac host, in Swift (`npm run build:mac`) |
+| `mac-host/` | the native Mac app, in Swift (`npm run build:mac`) |
 | `compiler/` | the thin `.declare` → JS compiler; depends one-way on `runtime/` |
-| `library/` | classes and theme records authored in `.declare` |
+| `library/` | the standard library, controls and themes, authored in `.declare` |
 | `apps/` | the complete applications — `calendar`, `tracker`, `desktop`, `birds`, `weather` and more |
 | `tools/` | the command-line tools (`declare-dev`, `declare-verify`, `declare-format`, `declare-help`, and `declarec` for production builds) and the internal doc/build pipeline |
 | `docs/` | [`declare.md`](docs/declare.md) — the whole language in one file — the [guide](docs/guide/01-what-declare-is.md), [operational pages](docs/operational/), the machine model [`declare-model.json`](docs/declare-model.json), and the [design record](docs/system-design/) (non-authoritative; the docs win) |

@@ -41,6 +41,16 @@ struct ScrollGlide {
     /// A mouse wheel's own glide (LayerTree.wheelGlide), not a program's request: the next
     /// tick adds to where this one was going.
     var byWheel = false
+    /// A person's scroll carried to a resting point (`scrollSnap`): the scroll is theirs until it lands.
+    var bySnap = false
+}
+
+/// A view that stays at an edge of a pane (`Scroll.stays`): how far it is held from where it lies,
+/// from `shift0` to `shift1` as the pane scrolls `from` → `to`.
+struct Stay {
+    let pane: Int
+    let vertical: Bool
+    let from: CGFloat, to: CGFloat, shift0: CGFloat, shift1: CGFloat
 }
 
 final class Node {
@@ -49,6 +59,9 @@ final class Node {
     /// Children live here — the same layer, unless this surface scrolls, in
     /// which case a content layer carries them so scrolling is a translation.
     var content: CALayer
+    /// Where a child that ignores the scroll paints between children that scroll: a content layer more
+    /// for each run of scrolling children after it, moved as `content` is (restack).
+    var overs: [CALayer] = []
     var gradient: CAGradientLayer?
     var draw: CALayer?
     /// Where the drawing sits in the model's coordinates (its x, its top, its height). Its
@@ -62,6 +75,38 @@ final class Node {
     var web: WebIsland?
     var children: [Node] = []
     weak var parent: Node?
+    /// Painted above the siblings that are not (case 53).
+    var onTop = false
+    /// The children in the order they PAINT: as declared, those on top after the rest. Whatever asks
+    /// what is above what — the layers' order, the frost's sampling, a wheel's walk — asks this.
+    var painted: [Node] {
+        children.contains { $0.onTop } ? children.filter { !$0.onTop } + children.filter { $0.onTop } : children
+    }
+    /// The layer a scrolling child of a pane hangs on: its run's (restack makes them by the same count).
+    func runLayer(of c: Node) -> CALayer {
+        var run = 0, flowed = false, pinnedSince = false
+        for k in painted {
+            if k.ignoresScroll { pinnedSince = flowed } else {
+                if pinnedSince { run += 1; pinnedSince = false }
+                flowed = true
+            }
+            if k === c { break }
+        }
+        return run == 0 || run > overs.count ? content : overs[run - 1]
+    }
+    var stay: Stay?
+    /// A nine-slice image's cuts, in from its top, right, bottom and left (case 56).
+    var slices: [CGFloat]?
+    /// Where a scroll may rest, content offsets, in order (case 55); nil = anywhere.
+    var snapX: [CGFloat]?
+    var snapY: [CGFloat]?
+    /// `hideScrollbars` (case 52).
+    var barsHidden = false
+    /// The stream's speed, content points a second, for where a throw would land.
+    var speed = CGPoint.zero
+    var speedAt: CFTimeInterval = 0
+    /// A coast the host has taken to a resting point: the platform's own momentum is spent.
+    var snapping = false
     /// `scaling = pixelated` set on THIS node (case 50); the subtree follows
     /// it — see LayerTree.isPixelated.
     var pixelatedHere = false
@@ -243,18 +288,18 @@ final class LayerTree {
     }
     /// The model's own absolute position (sum of boxes up the tree).
     private func absX(_ n: Node) -> CGFloat {
-        var x = n.box.origin.x; var c = n.parent
-        while let p = c { x += p.box.origin.x; c = p.parent }
+        var x = n.box.origin.x + heldShift(n).x; var c = n.parent
+        while let p = c { x += p.box.origin.x + heldShift(p).x; c = p.parent }
         return x
     }
     private func absY(_ n: Node) -> CGFloat {
-        var y = n.box.origin.y; var c = n.parent
-        while let p = c { y += p.box.origin.y - (p.scrolls ? p.scrollOffset : 0); c = p.parent }
+        var y = n.box.origin.y + heldShift(n).y; var c = n.parent; var from = n
+        while let p = c { y += p.box.origin.y + heldShift(p).y - (p.scrolls && !from.ignoresScroll ? p.scrollOffset : 0); from = p; c = p.parent }
         return y
     }
 
     func dump(_ n: Node, _ depth: Int) {
-        if depth > (Int(ProcessInfo.processInfo.environment["DECLARE_DEBUG_TREE"] ?? "2") ?? 2) { return }
+        if depth > (Int(Env.vars["DECLARE_DEBUG_TREE"] ?? "2") ?? 2) { return }
         let pad = String(repeating: "  ", count: depth)
         NSLog("[tree] %@id=%d box=%@ kids=%d hid=%@ scr=%@ txt=%@ pos=%@", pad, n.id,
               NSStringFromRect(n.box), n.children.count, n.layer.isHidden ? "y" : "n", n.scrolls ? "y" : "n",
@@ -725,6 +770,7 @@ final class LayerTree {
             if clampedY != n.scrollOffset { n.scrollOffset = clampedY; markFact(n) }
             place(n)
             for c in n.children { place(c) }
+            placeStays(n)
             updateBars(n, flash: request != nil)
             view?.repositionOverlays()
         case 30: // SCROLLX — a horizontally scrolling surface
@@ -749,6 +795,7 @@ final class LayerTree {
             if clampedX != n.scrollXOffset { n.scrollXOffset = clampedX; markFact(n) }
             place(n)
             for c in n.children { place(c) }
+            placeStays(n)
             updateBars(n, flash: requestX != nil)
             view?.repositionOverlays()
         case 42: // WHEELCLAIM — an `onWheel` view: the walk hands it the stream
@@ -769,6 +816,33 @@ final class LayerTree {
             // a glide is the PROGRAM's motion: `userScrolling` is the user's scroll
             // alone, so it stays as it was (a request waits on the user's, not this)
             bridge.needsFrame()
+        case 52: // SCROLLBAR — whether this scroller shows its bars
+            guard let n = nodes[id] else { return }
+            n.barsHidden = num(a(0)) == 0
+            updateBars(n, flash: false)
+        case 53: // ONTOP — paint above the siblings that are not
+            guard let n = nodes[id] else { return }
+            let up = num(a(0)) != 0
+            guard up != n.onTop else { return }
+            n.onTop = up
+            if let p = n.parent { restack(p) }
+        case 54: // STAY pane, vertical, from, to, shift0, shift1 — or null
+            guard let n = nodes[id] else { return }
+            if let old = n.stay { stays[old.pane]?.remove(id) }
+            if a(0) is NSNull || a(0) == nil { n.stay = nil } else {
+                let s = Stay(pane: Int(num(a(0))), vertical: num(a(1)) != 0, from: num(a(2)), to: num(a(3)), shift0: num(a(4)), shift1: num(a(5)))
+                n.stay = s
+                stays[s.pane, default: []].insert(id)
+            }
+            place(n)
+        case 55: // SNAP xs | null, ys | null
+            guard let n = nodes[id] else { return }
+            func points(_ v: Any?) -> [CGFloat]? { (v as? [NSNumber]).map { $0.map { CGFloat($0.doubleValue) }.sorted() } }
+            n.snapX = points(a(0)); n.snapY = points(a(1))
+        case 56: // SLICE [top, right, bottom, left] | null, in the image's pixels
+            guard let n = nodes[id] else { return }
+            n.slices = (a(0) as? [NSNumber]).flatMap { $0.count == 4 ? $0.map { CGFloat($0.doubleValue) } : nil }
+            applyImage(n)
         case 23: // CURSOR
             if id == 0 { view?.setCursor(str(a(0)) ?? "") }
         case 24: // EDIT
@@ -1167,10 +1241,11 @@ final class LayerTree {
         for l in top { if l.superlayer !== n.layer { n.layer.addSublayer(l) } }
 
         if let ch = n.clipHost {
-            let clipped = n.children.filter { !$0.ignoresClip }.flatMap { paint($0) }
+            dropOvers(n, past: 0)
+            let clipped = n.painted.filter { !$0.ignoresClip }.flatMap { paint($0) }
             var outer: [CALayer] = []
             var placedHost = false
-            for c in n.children {
+            for c in n.painted {
                 if c.ignoresClip { outer.append(contentsOf: paint(c)) }
                 else if !placedHost { outer.append(ch); placedHost = true }
             }
@@ -1196,24 +1271,45 @@ final class LayerTree {
         // walking to the nearest scrolling ancestor, and matching it needs
         // re-homing across nodes, not just a different host layer here.)
         let scrolling = n.content !== n.layer
-        // Pinned children paint where they are declared: one declared before the
-        // first child that scrolls sits under the content layer, one declared
-        // after it over the layer. (The content is one layer that moves as a
-        // whole, so a pinned child declared BETWEEN two scrolling ones sits over
-        // all of them — a placement nothing in the corpus asks for.)
-        let firstFlowing = n.children.firstIndex { !$0.ignoresScroll } ?? n.children.count
-        let pinnedUnder = scrolling ? n.children.prefix(firstFlowing).filter { $0.ignoresScroll }.flatMap { paint($0) } : []
-        let pinnedOver = scrolling ? n.children.dropFirst(firstFlowing).filter { $0.ignoresScroll }.flatMap { paint($0) } : []
-        let flowing = scrolling ? n.children.filter { !$0.ignoresScroll }.flatMap { paint($0) }
-                                : n.children.flatMap { paint($0) }
-        for c in flowing { if c.superlayer !== host { host.addSublayer(c) } }
-        for c in pinnedUnder + pinnedOver { if c.superlayer !== n.layer { n.layer.addSublayer(c) } }
-        // Enforce order explicitly (CALayer keeps insertion order): the view's own
-        // paint, the pinned children declared before the content, the content
-        // layer, then the pinned children declared after it.
-        let own = scrolling ? order.filter { $0 !== n.content } : order
-        n.layer.sublayers = own + pinnedUnder + (scrolling ? [n.content] : flowing) + pinnedOver + top
-        if scrolling { n.content.sublayers = flowing }
+        guard scrolling else {
+            dropOvers(n, past: 0)
+            let kids = n.painted.flatMap { paint($0) }
+            for c in kids { if c.superlayer !== host { host.addSublayer(c) } }
+            n.layer.sublayers = order + kids + top
+            return
+        }
+        // Pinned children paint where they come among the rest: the scrolling
+        // children between two of them are one RUN, on a layer of its own — the
+        // first run on the content layer, each later one on one of `overs`,
+        // which moves as the content does.
+        var line: [CALayer] = [], runs: [[CALayer]] = [], pinnedSince = false
+        for c in n.painted {
+            if c.ignoresScroll { line.append(contentsOf: paint(c)); pinnedSince = true; continue }
+            if runs.isEmpty || pinnedSince {
+                if n.overs.count < runs.count { n.overs.append(overLayer(n)) }
+                line.append(runs.isEmpty ? n.content : n.overs[runs.count - 1])
+                runs.append([])
+                pinnedSince = false
+            }
+            runs[runs.count - 1].append(contentsOf: paint(c))
+        }
+        if runs.isEmpty { line.append(n.content); runs.append([]) }
+        dropOvers(n, past: runs.count - 1)
+        for l in line { if l.superlayer !== n.layer { n.layer.addSublayer(l) } }
+        // Enforce order explicitly (CALayer keeps insertion order)
+        n.layer.sublayers = order.filter { $0 !== n.content } + line + top
+        for (i, run) in runs.enumerated() { (i == 0 ? n.content : n.overs[i - 1]).sublayers = run }
+    }
+    private func overLayer(_ n: Node) -> CALayer {
+        let l = CALayer()
+        l.anchorPoint = .zero
+        l.actions = n.content.actions
+        l.bounds = n.content.bounds
+        l.position = n.content.position
+        return l
+    }
+    private func dropOvers(_ n: Node, past count: Int) {
+        while n.overs.count > count { n.overs.removeLast().removeFromSuperlayer() }
     }
 
     /// A surface that scrolls on EITHER axis carries its children on a content
@@ -1244,6 +1340,7 @@ final class LayerTree {
             NSLog("[bar] id=%d box=%@ vExtent=%.0f off=%.0f scrolls=%d flash=%d",
                   n.id, NSStringFromSize(n.box.size), n.scrollExtent, n.scrollOffset, n.scrolls ? 1 : 0, flash ? 1 : 0)
         }
+        if n.barsHidden { n.vbar?.drop(); n.hbar?.drop(); return }
         if n.scrolls {
             if n.vbar == nil {
                 let b = Scrollbar(vertical: true)
@@ -1285,13 +1382,29 @@ final class LayerTree {
         ch.cornerRadius = fittedRadius(n)
     }
 
+    /// Pane id → the views that stay at one of its edges.
+    private var stays: [Int: Set<Int>] = [:]
+    /// How far a view that stays is held from where it lies, model space, at its pane's offset now.
+    func heldShift(_ n: Node) -> CGPoint {
+        guard let s = n.stay, let p = nodes[s.pane] else { return .zero }
+        let at = s.vertical ? p.scrollOffset : p.scrollXOffset
+        let t = min(1, Swift.max(0, (at - s.from) / Swift.max(s.to - s.from, 0.001)))
+        let d = s.shift0 + (s.shift1 - s.shift0) * t
+        return s.vertical ? CGPoint(x: 0, y: d) : CGPoint(x: d, y: 0)
+    }
+    /// The views that stay in `pane`, held where its offset now says: in the frame that scrolled it.
+    private func placeStays(_ pane: Node) {
+        for id in stays[pane.id] ?? [] { if let n = nodes[id] { place(n) } }
+    }
+
     /// THE placement rule. The model is top-left; Core Animation is bottom-left.
     /// Every layer is positioned explicitly against its parent's CURRENT height,
     /// so insertion order cannot matter — the failure a geometry flag caused.
     private func place(_ n: Node) {
         let parentH: CGFloat = n.parent.map { $0.box.height } ?? (view?.bounds.height ?? n.box.height)
         n.layer.bounds = CGRect(origin: .zero, size: n.box.size)
-        n.layer.position = CGPoint(x: n.box.origin.x, y: parentH - n.box.origin.y - n.box.height)
+        let held = heldShift(n)
+        n.layer.position = CGPoint(x: n.box.origin.x + held.x, y: parentH - n.box.origin.y - held.y - n.box.height)
         if n.maskGradient != nil || n.maskStencil != nil { syncMask(n) }
         if n.perspective > 0 { applyPerspective(n) }
         if n.content !== n.layer {
@@ -1300,6 +1413,7 @@ final class LayerTree {
             // it LEFT, which is -x.
             n.content.bounds = CGRect(origin: .zero, size: n.box.size)
             n.content.position = CGPoint(x: -n.scrollXOffset, y: n.scrollOffset)
+            for l in n.overs { l.bounds = n.content.bounds; l.position = n.content.position }
         }
         placeClipHost(n)
         syncFrost(n)
@@ -1379,6 +1493,7 @@ final class LayerTree {
         case "right": st.align = .right
         default: st.align = .left
         }
+        st.rtl = (s["rtl"] as? NSNumber)?.boolValue ?? false
         st.wrap = (s["wrap"] as? NSNumber)?.boolValue ?? false
         st.lineHeight = (s["lineHeight"] as? NSNumber)?.doubleValue ?? 0
         st.maxLines = (s["maxLines"] as? NSNumber)?.intValue ?? 0
@@ -1553,6 +1668,14 @@ final class LayerTree {
         l.contents = n.tint.flatMap { LayerTree.tinted(shown, $0) } ?? shown
         l.masksToBounds = true
         l.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        if let cuts = n.slices, let whole = l.contents, img.width > 0, img.height > 0 {
+            l.contents = nil
+            l.bounds = CGRect(origin: .zero, size: n.box.size)
+            l.position = .zero
+            placeSlices(l, whole as! CGImage, natural: CGSize(width: img.width, height: img.height), cuts, box: n.box.size, pixelated: isPixelated(n))
+            return
+        }
+        if l.sublayers != nil { l.sublayers = nil }
         let aligned = n.alignX != 0.5 || n.alignY != 0.5
         if aligned, n.stretch == "contain" || n.stretch == "cover", img.width > 0, img.height > 0, n.box.width > 0, n.box.height > 0 {
             // an ALIGNED fit (case 47): CA's aspect gravities always centre, so
@@ -1592,6 +1715,41 @@ final class LayerTree {
             l.contentsGravity = .resize
             l.bounds = CGRect(origin: .zero, size: CGSize(width: dw, height: dh))
             l.position = CGPoint(x: 0, y: n.box.height - dh)          // y-UP: the box's top
+        }
+    }
+
+    /// A nine-slice image: nine layers, each showing its own cut of the picture, by the arithmetic of
+    /// nine-slice.ts — the corners at the picture's own size, unless the box is too small for two, when
+    /// all shrink alike. Cut out rather than stretched by `contentsCenter`, which blends each part into
+    /// the next across the cut. A resize only moves the parts; the picture is cut again when it changes.
+    private func placeSlices(_ l: CALayer, _ img: CGImage, natural: CGSize, _ cuts: [CGFloat], box: CGSize, pixelated: Bool) {
+        func fit(_ a: CGFloat, _ b: CGFloat, _ room: CGFloat) -> (CGFloat, CGFloat) { a + b <= room ? (a, b) : (room * a / (a + b), room * b / (a + b)) }
+        let (t, b) = fit(cuts[0], cuts[2], natural.height), (lf, r) = fit(cuts[3], cuts[1], natural.width)
+        let k = min(1, lf + r > 0 ? box.width / (lf + r) : 1, t + b > 0 ? box.height / (t + b) : 1)
+        let sx = [0, lf, natural.width - r, natural.width], sy = [0, t, natural.height - b, natural.height]
+        let tx = [0, lf * k, box.width - r * k, box.width], ty = [0, t * k, box.height - b * k, box.height]
+        let px = CGFloat(img.width) / natural.width, py = CGFloat(img.height) / natural.height   // (a picture held smaller than it is)
+        let key = "\(Unmanaged.passUnretained(img).toOpaque()) \(sx) \(sy)"
+        if l.sublayers?.count != 9 || l.value(forKey: "slicesFor") as? String != key {
+            l.setValue(key, forKey: "slicesFor")
+            l.setValue(img, forKey: "slicesImage")               // held, so its address stays its own
+            l.sublayers = (0..<9).map { i in
+                let c = CALayer(), col = i % 3, row = i / 3
+                c.anchorPoint = .zero
+                c.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+                c.contentsGravity = .resize
+                let part = CGRect(x: (sx[col] * px).rounded(), y: (sy[row] * py).rounded(), width: 0, height: 0)
+                let w = (sx[col + 1] * px).rounded() - part.minX, h = (sy[row + 1] * py).rounded() - part.minY
+                if w > 0, h > 0 { c.contents = img.cropping(to: CGRect(x: part.minX, y: part.minY, width: w, height: h)) }
+                return c
+            }
+        }
+        for (i, c) in (l.sublayers ?? []).enumerated() {
+            let col = i % 3, row = i / 3, w = Swift.max(0, tx[col + 1] - tx[col]), h = Swift.max(0, ty[row + 1] - ty[row])
+            setFilters(c, pixelated: pixelated, drawing: false)
+            c.isHidden = c.contents == nil || w == 0 || h == 0
+            c.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+            c.position = CGPoint(x: tx[col], y: box.height - ty[row] - h)      // the layer is y-up
         }
     }
 
@@ -1983,7 +2141,7 @@ final class LayerTree {
     /// this only ever changes what it can express — 82% of the corpus at load —
     /// and `describedN`/`rasterizedN` say how much that is for any given run.
     /// `DECLARE_NO_LAYERS` forces the old path, which is how the two are diffed.
-    static let layersOn = ProcessInfo.processInfo.environment["DECLARE_NO_LAYERS"] == nil
+    static let layersOn = Env.vars["DECLARE_NO_LAYERS"] == nil
     var describedN = 0, rasterizedN = 0
 
     /// Hand the compositor a DESCRIPTION rather than pixels, when we can.
@@ -2105,10 +2263,10 @@ final class LayerTree {
         var child: Node = n
         var cur: Node? = n.parent
         while let p = cur {
-            let idx = p.children.firstIndex(where: { $0 === child })
-            out.append("  level id=\(p.id) kids=\(p.children.count) childIdx=\(idx.map(String.init) ?? "?")")
-            if let i = idx, i + 1 < p.children.count {
-                for later in p.children[(i + 1)...] {
+            let idx = p.painted.firstIndex(where: { $0 === child })
+            out.append("  level id=\(p.id) kids=\(p.painted.count) childIdx=\(idx.map(String.init) ?? "?")")
+            if let i = idx, i + 1 < p.painted.count {
+                for later in p.painted[(i + 1)...] {
                     let bg = later.layer.backgroundColor
                     let r = later.layer.convert(CGRect(origin: .zero, size: later.box.size), to: host)
                     out.append("     later id=\(later.id) box=\(NSStringFromRect(later.box)) hidden=\(later.layer.isHidden)"
@@ -2139,8 +2297,8 @@ final class LayerTree {
         var child: Node = n
         var cur: Node? = n.parent
         while let par = cur {
-            if let i = par.children.firstIndex(where: { $0 === child }), i + 1 < par.children.count,
-               par.children[(i + 1)...].contains(where: paints) { return true }
+            if let i = par.painted.firstIndex(where: { $0 === child }), i + 1 < par.painted.count,
+               par.painted[(i + 1)...].contains(where: paints) { return true }
             child = par
             cur = par.parent
         }
@@ -2153,8 +2311,8 @@ final class LayerTree {
         var child: Node = n
         var cur: Node? = n.parent
         while let p = cur {
-            if let idx = p.children.firstIndex(where: { $0 === child }), idx + 1 < p.children.count {
-                for later in p.children[(idx + 1)...] {
+            if let idx = p.painted.firstIndex(where: { $0 === child }), idx + 1 < p.painted.count {
+                for later in p.painted[(idx + 1)...] {
                     guard !later.layer.isHidden, later.layer.opacity > 0.95 else { continue }
                     guard let bg = later.layer.backgroundColor, (bg.alpha) > 0.9 else { continue }
                     guard later.box.width > 1, later.box.height > 1 else { continue }
@@ -2232,7 +2390,7 @@ final class LayerTree {
         }
         n.web?.remove(); n.web = nil
         let held = webHeld.removeValue(forKey: id) ?? []
-        if let c = WebIsland.Content(json: json) {
+        if let c = WebIsland.Content(json: json), bridge.files.mayRead(c.address) {
             let w = WebIsland(id: id, content: c, in: v, bridge: bridge)
             n.web = w
             overlayIds.insert(id)
@@ -2376,12 +2534,12 @@ final class LayerTree {
     /// The topmost SELECTABLE flow under a model point, with the point mapped
     /// into that flow's own top-left space — what the layout manager wants in
     /// order to answer "which character is this?".
-    func richFlow(atModel p: CGPoint) -> (RichOverlay, CGPoint)? {
+    func richFlow(atModel p: CGPoint, any: Bool = false) -> (RichOverlay, CGPoint)? {
         guard let v = view else { return nil }
         let py = v.bounds.height - p.y                   // model (y-down) → layer space
         var best: (RichOverlay, CGPoint, CGFloat)? = nil
         for (_, n) in nodes {
-            guard let flow = n.rich, flow.acceptsHits, !hiddenAnywhere(n) else { continue }
+            guard let flow = n.rich, any || flow.acceptsHits, !hiddenAnywhere(n) else { continue }
             let r = windowRect(n)
             guard r.contains(CGPoint(x: p.x, y: py)) else { continue }
             // Respect the clips: a flow scrolled out of its window is not hit.
@@ -2395,6 +2553,14 @@ final class LayerTree {
         }
         guard let b = best else { return nil }
         return (b.0, b.1)
+    }
+
+    /// A model point in `flow`'s own space, wherever it is: a selection dragged past the flow's edge goes
+    /// on to the nearest text.
+    func point(_ p: CGPoint, in flow: RichOverlay) -> CGPoint? {
+        guard let v = view, let n = nodes[flow.flowId] else { return nil }
+        let r = windowRect(n)
+        return CGPoint(x: min(r.width, max(0, p.x - r.minX)), y: min(r.height, max(0, r.maxY - (v.bounds.height - p.y))))
     }
 
     /// Every flow, so a fresh press can clear the others' selections.
@@ -2579,6 +2745,8 @@ final class LayerTree {
     }
 
     enum WheelTarget { case claim(Node), scroller(Node) }
+    /// The scrollers the trackpad gesture under way is moving.
+    private var streaming: [Int] = []
 
     /// The runtime's wheel descent (mac-backend wheelTo + scrollBy, verbatim
     /// in Swift): reverse paint order, the innermost `onWheel` claimant or
@@ -2602,7 +2770,7 @@ final class LayerTree {
         if n.boxClip && !inBox { return nil }
         if let cp = n.clipPath, !cp.contains(ml) { return nil }
         if (n.scrolls || n.scrollsX) && !inBox { return nil }
-        for c in n.children.reversed() { if let hit = wheelWalk(c, hp, host) { return hit } }
+        for c in n.painted.reversed() { if let hit = wheelWalk(c, hp, host) { return hit } }
         if n.wantsWheel && inBox { return n }
         return (n.scrolls || n.scrollsX) && inBox ? n : nil
     }
@@ -2628,6 +2796,16 @@ final class LayerTree {
     /// mouse wheel (no gesture, ends when quiet).
     func wheel(atModel p: CGPoint, dx: CGFloat, dy: CGFloat, pinch: Bool,
                phase: NSEvent.Phase, momentum: NSEvent.Phase) {
+        // the lift of the fingers, and a momentum's end, move nothing: they are the scroller's
+        // that has had the gesture so far, wherever the pointer is
+        if dx == 0, dy == 0, !pinch, !(phase.isEmpty && momentum.isEmpty) {
+            let had = streaming.compactMap { nodes[$0] }
+            for n in had { streamEvent(n, phase: phase, momentum: momentum, gesture: true, legacy: false) }
+            if !had.isEmpty { bridge.needsFrame() }
+            return
+        }
+        // sideways over code wider than its box: the code's, inside its flow
+        if abs(dx) > abs(dy), !pinch, let (flow, at) = richFlow(atModel: p, any: true), flow.scrollCode(at: at, by: dx) { return }
         let target = wheelTarget(atModel: p)
         if LayerTree.scrollDebug {
             NSLog("[scroll] wheel at (%.0f,%.0f) d=(%.0f,%.0f) phase=%d momentum=%d -> %@", p.x, p.y, dx, dy,
@@ -2644,7 +2822,9 @@ final class LayerTree {
             let legacy = phase.isEmpty && momentum.isEmpty
             var owners: [Node] = []
             if dy != 0, let ny = axisScroller(from: n, vertical: true) {
-                if legacy { wheelGlide(ny, vertical: true, by: dy) } else {
+                if legacy { wheelGlide(ny, vertical: true, by: dy) }
+                else if ny.snapping, phase.isEmpty { /* the coast is the host's: its momentum is spent */ } else {
+                    noteSpeed(ny, dx: 0, dy: dy)
                     cancelGlide(ny, vertical: true)
                     let lim = Swift.max(0, pageExtentY(ny) - viewport(ny).height)
                     let next = min(lim, Swift.max(0, ny.scrollOffset + dy))
@@ -2653,7 +2833,9 @@ final class LayerTree {
                 owners.append(ny)                        // CONTAIN: owned even at its limit
             }
             if dx != 0, let nx = axisScroller(from: n, vertical: false) {
-                if legacy { wheelGlide(nx, vertical: false, by: dx) } else {
+                if legacy { wheelGlide(nx, vertical: false, by: dx) }
+                else if nx.snapping, phase.isEmpty { /* the coast is the host's: its momentum is spent */ } else {
+                    noteSpeed(nx, dx: dx, dy: 0)
                     cancelGlide(nx, vertical: false)
                     let lim = Swift.max(0, pageExtentX(nx) - viewport(nx).width)
                     let next = min(lim, Swift.max(0, nx.scrollXOffset + dx))
@@ -2661,6 +2843,7 @@ final class LayerTree {
                 }
                 if !owners.contains(where: { $0 === nx }) { owners.append(nx) }
             }
+            if !legacy { streaming = owners.map { $0.id } }
             for m in owners { streamEvent(m, phase: phase, momentum: momentum, gesture: !legacy, legacy: legacy) }
             if !owners.isEmpty { bridge.needsFrame() }
         }
@@ -2678,13 +2861,57 @@ final class LayerTree {
         let prior = vertical ? n.glideY : n.glideX
         let base = prior?.byWheel == true ? prior!.to : current
         let lim = vertical ? Swift.max(0, pageExtentY(n) - viewport(n).height) : Swift.max(0, pageExtentX(n) - viewport(n).width)
-        let to = min(lim, Swift.max(0, base + d))
+        var to = min(lim, Swift.max(0, base + d))
+        if let pts = vertical ? n.snapY : n.snapX, !pts.isEmpty { to = min(lim, Swift.max(0, Self.wheelRest(pts, from: base, by: d))) }
         guard to != current || prior != nil else { return }
         var g = ScrollGlide(from: current, to: to, start: CACurrentMediaTime(), duration: Self.wheelGlideSeconds,
                             bezier: (0, 0, 0.58, 1))          // ease-out
         g.byWheel = true
         if vertical { n.glideY = g } else { n.glideX = g }
         gliding.insert(n.id)
+    }
+
+    // ── resting points (`scrollSnap`) ──
+
+    /// The speed of the hand on a trackpad, from its deltas (a light average: one delta is noisy).
+    private func noteSpeed(_ n: Node, dx: CGFloat, dy: CGFloat) {
+        guard n.snapX != nil || n.snapY != nil else { return }
+        let now = CACurrentMediaTime(), dt = now - n.speedAt
+        n.speedAt = now
+        guard dt > 0.001, dt < 0.1 else { n.speed = .zero; return }
+        n.speed.x = n.speed.x * 0.5 + dx / CGFloat(dt) * 0.5
+        n.speed.y = n.speed.y * 0.5 + dy / CGFloat(dt) * 0.5
+    }
+    /// A mouse wheel's tick: at least to the next resting point the way it turns.
+    static func wheelRest(_ pts: [CGFloat], from: CGFloat, by d: CGFloat) -> CGFloat {
+        let near = pts.min { abs($0 - from - d) < abs($1 - from - d) } ?? from
+        if d > 0 { return near > from + 0.5 ? near : pts.first { $0 > from + 0.5 } ?? pts.last! }
+        return near < from - 0.5 ? near : pts.last { $0 < from - 0.5 } ?? pts.first!
+    }
+    /// Carry a scroll that has been let go to the resting point nearest where it would have ended
+    /// (its offset + speed / 2, a coast's own reach: runtime velocity.ts COAST_K).
+    private func landOnSnap(_ n: Node) {
+        let still = CACurrentMediaTime() - n.speedAt > 0.1
+        func land(_ pts: [CGFloat]?, _ at: CGFloat, _ v: CGFloat, _ lim: CGFloat) -> ScrollGlide? {
+            guard let pts, !pts.isEmpty, lim > 0 else { return nil }
+            let end = at + v / 2
+            let to = min(lim, Swift.max(0, pts.min { abs($0 - end) < abs($1 - end) }!))
+            guard abs(to - at) > 0.5 else { return nil }
+            // the curve leaves at three times its mean speed: long enough to leave at the hand's
+            let same = (to - at) * v > 0 ? 3 * abs(to - at) / abs(v) : 0.35
+            var g = ScrollGlide(from: at, to: to, start: CACurrentMediaTime(), duration: Double(min(0.8, Swift.max(0.25, same))),
+                                bezier: (0.33, 1, 0.68, 1))
+            g.bySnap = true
+            return g
+        }
+        let v = still ? CGPoint.zero : n.speed
+        if n.scrolls, n.glideY == nil, let g = land(n.snapY, n.scrollOffset, v.y, pageExtentY(n) - viewport(n).height) { n.glideY = g }
+        if n.scrollsX || n.isRoot, n.glideX == nil, let g = land(n.snapX, n.scrollXOffset, v.x, pageExtentX(n) - viewport(n).width) { n.glideX = g }
+        guard n.glideY?.bySnap == true || n.glideX?.bySnap == true else { return }
+        n.snapping = true
+        n.speed = .zero
+        gliding.insert(n.id)
+        bridge.needsFrame()
     }
 
     /// Stream bookkeeping for one scroller: `userScrolling` rises with the first
@@ -2698,8 +2925,12 @@ final class LayerTree {
         // The fingers: down from .began/.changed until .ended/.cancelled, and
         // certainly up once momentum is arriving. (A plain wheel has no phase.)
         if !legacy {
-            if phase.contains(.began) || phase.contains(.changed) || phase.contains(.mayBegin) { n.handHeld = true }
+            if phase.contains(.began) || phase.contains(.changed) || phase.contains(.mayBegin) { n.handHeld = true; n.snapping = false }
             if phase.contains(.ended) || phase.contains(.cancelled) || !momentum.isEmpty { n.handHeld = false }
+            // let go with resting points: it goes to the one nearest where the throw would end, and
+            // the momentum the platform sends after it is not followed
+            if phase.contains(.ended) || (!momentum.isEmpty && !n.snapping) { landOnSnap(n) }
+            if n.snapping { return }
         }
         if momentum.contains(.ended) || momentum.contains(.cancelled) { endStream(n); return }
         if n.handHeld { return }                       // resting fingers or a held thumb: the lift ends it
@@ -2715,7 +2946,9 @@ final class LayerTree {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
     }
     private func endStream(_ n: Node) {
-        if n.handHeld { return }
+        if n.handHeld || n.snapping { return }
+        landOnSnap(n)                                  // a bar let go between two resting points
+        if n.snapping { bridge.needsFrame(); return }
         if n.gestureLive { n.gestureLive = false; markFact(n) }
         if n.scrollingLive, n.glideY == nil, n.glideX == nil { n.scrollingLive = false; markFact(n) }
     }
@@ -2723,7 +2956,7 @@ final class LayerTree {
     /// The scroll process's frame step — FIRST in the frame (Bridge.onFrame):
     /// glides advance, every offset that moved since the last frame commits
     /// as one transaction. Returns whether another frame is wanted.
-    static let scrollDebug = ProcessInfo.processInfo.environment["DECLARE_DEBUG_SCROLL"] != nil
+    static let scrollDebug = Env.vars["DECLARE_DEBUG_SCROLL"] != nil
     func tickScroll(now: CFTimeInterval) -> Bool {
         var live = false
         if LayerTree.scrollDebug, !gliding.isEmpty || !pendingMoves.isEmpty {
@@ -2745,6 +2978,11 @@ final class LayerTree {
             }
             if n.glideY == nil && n.glideX == nil {
                 gliding.remove(id)
+                if n.snapping {                        // landed: the person's scroll is over
+                    n.snapping = false
+                    if n.gestureLive { n.gestureLive = false; markFact(n) }
+                    if n.scrollingLive { n.scrollingLive = false; markFact(n) }
+                }
                 if LayerTree.scrollDebug { NSLog("[scroll] glide #%d done at y=%.0f", n.id, n.scrollOffset) }
                 if n.quietWork == nil, !n.gestureLive, n.scrollingLive { n.scrollingLive = false; markFact(n) }
             }
@@ -2778,6 +3016,7 @@ final class LayerTree {
             guard let n = nodes[id] else { continue }
             place(n)
             for c in n.children { place(c) }
+            placeStays(n)
             updateBars(n, flash: true)
             markFact(n)
         }
@@ -2904,6 +3143,7 @@ final class LayerTree {
         n.hbar?.layer.removeFromSuperlayer()
         n.clipHost?.removeFromSuperlayer()
         if n.content !== n.layer { n.content.removeFromSuperlayer() }
+        dropOvers(n, past: 0)
         n.frostLayer?.removeFromSuperlayer()
         n.frostLayer = nil
         n.blendLayer?.removeFromSuperlayer()
@@ -2911,6 +3151,8 @@ final class LayerTree {
         n.layer.removeFromSuperlayer()
         pendingBand.remove(n.id)
         pendingDraw.remove(n.id)
+        if let s = n.stay { stays[s.pane]?.remove(n.id) }
+        stays.removeValue(forKey: n.id)
         nodes.removeValue(forKey: n.id)
     }
 
@@ -2981,7 +3223,7 @@ final class LayerTree {
         var n = 0
         for (_, node) in nodes {
             n += 1
-            if node.content !== node.layer { n += 1 }
+            if node.content !== node.layer { n += 1 + node.overs.count }
             if node.text != nil { n += 1 }
             if node.draw != nil { n += 1 }
             if node.image != nil { n += 1 }
@@ -3002,6 +3244,27 @@ final class LayerTree {
         if let n = nodes[id] { rich.place(inBox: n.box.size, scale: scale) }
         return h
     }
+
+    /// What a flow says of itself (RichOverlay.facts).
+    func richFacts(id: Int) -> [Any] { nodes[id]?.rich?.facts() ?? [0, -1, 0, ""] }
+    /// The flow at a new width: re-wrapped in place, and its facts.
+    func richWidth(id: Int, width: CGFloat) -> [Any] {
+        guard let n = nodes[id], let r = n.rich else { return [0, -1, 0, ""] }
+        r.adoptWidth(width)
+        r.place(inBox: n.box.size, scale: scale)
+        refreshBand(n)
+        return r.facts()
+    }
+    /// A document's words, for a screen reader: found in its flow, and their box in the window's model space.
+    func richFind(id: Int, _ words: String, from: inout Int) -> NSRange? { nodes[id]?.rich?.find(words, from: &from) }
+    func richRect(id: Int, _ r: NSRange) -> CGRect? {
+        guard let v = view, let n = nodes[id], let b = n.rich?.rect(of: r) else { return nil }
+        let w = windowRect(n)                                      // y-up; the flow's top is its box's
+        return CGRect(x: w.minX + b.minX, y: v.bounds.height - w.maxY + b.minY, width: b.width, height: b.height)
+    }
+
+    /// How far down the flow a heading is; -1 when it has none by that slug.
+    func richAnchor(id: Int, slug: String) -> Double { nodes[id]?.rich?.anchorTop(slug).map { Double($0) } ?? -1 }
 
     func richLayout(id: Int, blocksJson: String, selectable: Bool, width: CGFloat) -> Double {
         let __t0 = statsOn ? CFAbsoluteTimeGetCurrent() : 0

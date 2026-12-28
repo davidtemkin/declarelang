@@ -71,8 +71,6 @@ import { MOTION_TOKENS } from "../../runtime/dist/easing.js";
 import { isAuthoredUnion } from "../../runtime/dist/value.js";
 import { declaredType } from "../../runtime/dist/value.js";
 import { EVENT_PAYLOAD, handlerName } from "../../runtime/dist/schema.js";
-import { THEME_PRESET_NAMES } from "../../runtime/dist/themes.js";
-import { THEME_RECORDS, ThemeDefaults } from "../../runtime/dist/themes-data.js";
 import { runtimeMethodsOf } from "../../runtime/dist/runtime-methods.js";
 import { CSS_COLORS } from "../../runtime/dist/css-colors.js";
 /** The fixed value-type prelude — the closed vocabulary of value.ts as TS
@@ -111,6 +109,8 @@ type ResourcePath = string;
  *  unfilled view, an unstroked box — which is why it is part of the type rather than a
  *  sentinel. However it is written, a color read back is its number. */
 type Color = number | \`#\${string}\` | ColorName | null;
+/** What Theme.adjusted() is given: any of the theme's settings, a color written as any color is. */
+type ThemeChanges<T> = { [K in keyof T]?: number extends T[K] ? T[K] | Color : T[K] };
 /** The CSS color names. */
 type ColorName = ${Object.keys(CSS_COLORS).map((n) => JSON.stringify(n)).join(" | ")};
 /** A clip path, as the \`clip\` slot takes it: an SVG path string in the view's own
@@ -145,13 +145,6 @@ interface Shadow { fn: "shadow"; dx: number; dy: number; blur: number; color: Co
  *  what lies beneath. There is no CSS \`filter\` string: the tokens are functions, so a
  *  misspelling is a compile error rather than a silent no-op. */
 type VisualFilter = { fn: "blur"; radius: number } | { fn: "brightness" | "contrast" | "saturate" | "grayscale" | "invert" | "sepia"; amount: number } | { fn: "hueRotate"; degrees: number } | { fn: "colorize"; color: Color } | Shadow;
-/** A token record — every color and metric an app names once. Provided down the
- *  tree (\`provided("theme")\`), spread to override a token, and declared at the top
- *  level with \`theme Name [ … ]\`. Its keys are open by design: a record whose keys
- *  the program chooses cannot be closed without firing on correct code. A read of
- *  \`provided("theme")\` is closed all the same, over every token some theme
- *  declares, so a misspelled token is a compile error. */
-type Theme = Readonly<Record<string, any>>;
 /** The data a \`:path\` reads against — a view's place in the bound data, its
  *  \`datapath\` plus its position under replication. You rarely name the type: a
  *  \`:path\` reads through it for you. */
@@ -163,7 +156,7 @@ interface IslandMessage { readonly topic: string; readonly payload: unknown }
  *  receives: \`to\`, the address made absolute; \`program\`, the Declare program it
  *  names ("" when none); \`location\`, the place after its \`#\`; \`newWindow\`, whether
  *  it asked for a window of its own (\`openWindow\`). */
-interface IslandNavigation { readonly to: string; readonly program: string; readonly location: string; readonly newWindow: boolean }
+interface IslandNavigation { readonly to: string; readonly program: string; readonly address: string; readonly newWindow: boolean }
 /** Build a border: \`stroke = Stroke(1, #B0B0B0)\`. Drawn inside the box, so it costs
  *  no layout. On a Text, \`textStroke = Stroke(1, #C0392B)\` strokes the glyphs. */
 declare function Stroke(width: number, color: Color): Stroke;
@@ -222,10 +215,15 @@ declare const VisualFilter: {
 declare const Color: {
   /** The color at an alpha from 0 (clear) to 1 (opaque), whatever alpha it had. */
   withAlpha(c: Color, alpha: number): Color;
-  /** \`a\` mixed toward \`b\` by \`t\` (0 is a, 1 is b), channel by channel, alpha too. A
-   *  theme's \`controlSelected\` is its accent laid over its surface:
-   *  \`Color.mix(surface, accent, 0.22)\`. */
-  mix(a: Color, b: Color, t: number): Color;
+  /** \`a\` mixed toward \`b\` by \`t\` (0 is a, 1 is b), channel by channel, alpha too; or,
+   *  with \`"perceptual"\`, in OKLab, so the steps look even and blue to yellow passes no grey.
+   *  A theme's \`colorControlSelected\` is its accent laid over its surface:
+   *  \`Color.mix(colorSurface, colorAccent, 0.22)\`. */
+  mix(a: Color, b: Color, t: number, space?: "channels" | "perceptual"): Color;
+  /** \`c\`'s hue at a perceived lightness \`tone\` from 0 (black) to 100 (white), as a tonal
+   *  palette steps a seed color; \`chroma\` (0 to about 0.37) sets how colorful, low for a
+   *  neutral. MountainView derives its palette from its seed this way. */
+  tone(c: Color, tone: number, chroma?: number): Color;
   /** Lighter by \`k\` (0 to 1) of perceived lightness (OKLCH), so steps look even. */
   lighter(c: Color, k: number): Color;
   /** Darker by \`k\` (0 to 1) of perceived lightness (OKLCH). */
@@ -249,11 +247,11 @@ declare const Color: {
  *  record with the same fields. Each field is the \`Text\` attribute of that name;
  *  a field left out takes its plain default, never an inherited value. */
 interface TextStyle {
-  fontFamily?: string | Font | readonly (string | Font)[] | null; fontSize?: number; fontWeight?: FontWeight; italic?: boolean;
-  letterSpacing?: number; lineHeight?: number; textColor?: Color | null; textShadow?: Shadow | null;
-  textTransform?: "none" | "uppercase" | "lowercase" | "capitalize"; smallCaps?: boolean;
-  numeralStyle?: "normal" | "lining" | "oldstyle"; numeralWidth?: "normal" | "tabular" | "proportional"; slashedZero?: boolean;
-  textFill?: Fill | null; textStroke?: Stroke | null; underline?: boolean; strike?: boolean;
+  fontFamily?: string | Font | readonly (string | Font)[] | null; fontSize?: number | null; fontWeight?: FontWeight | null; italic?: boolean | null;
+  letterSpacing?: number | null; lineHeight?: number | null; textColor?: Color | null; textShadow?: Shadow | null;
+  textTransform?: "none" | "uppercase" | "lowercase" | "capitalizeWords" | null; smallCaps?: boolean | null;
+  numeralStyle?: "normal" | "lining" | "oldstyle" | null; numeralWidth?: "normal" | "tabular" | "proportional" | null; slashedZero?: boolean | null;
+  textFill?: Fill | null; textStroke?: Stroke | null; underline?: boolean | null; strike?: boolean | null;
 }
 /** The palette a \`<span class>\` names: style name → that style's fields. The KEYS
  *  are open — content chooses them — and the VALUES are closed, so a misspelled
@@ -393,8 +391,8 @@ interface DrawContext {
   // go NaN, and silently erase the drawing.
   w: number;
   h: number;
-  fillStyle: string | Color | DrawGradient;
-  strokeStyle: string | Color | DrawGradient;
+  fillStyle: string | Color | DrawGradient | Gradient;   // a Gradient lays its ramp over the drawing's box
+  strokeStyle: string | Color | DrawGradient | Gradient;
   lineWidth: number;
   lineCap: string;
   lineJoin: string;
@@ -429,6 +427,7 @@ interface DrawContext {
   drawImage(image: DrawImageSource, dx: number, dy: number): void;
   drawImage(image: DrawImageSource, dx: number, dy: number, dw: number, dh: number): void;
   drawImage(image: DrawImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
+  drawSlices(image: DrawImageSource, slice: number | readonly [number, number, number, number], dx: number, dy: number, dw: number, dh: number): void;
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean): void;
   fill(rule?: string): void;
   fillRect(x: number, y: number, w: number, h: number): void;
@@ -490,6 +489,18 @@ interface PointerEvent {
   deltaX: number;
   /** How far the pointer has moved since the press, as \`deltaX\` says, down the page. */
   deltaY: number;
+  /** How fast the pointer is moving, on a drag (\`onDrag\`, \`onDragEnd\`): in the frame
+   *  \`deltaX\` is in, per second, from the last tenth of a second of the hand's travel. A
+   *  hand that stopped before letting go reads 0. 0 outside a drag. */
+  velocityX: number;
+  /** How fast the pointer is moving down the page, as \`velocityX\` says. */
+  velocityY: number;
+  /** Where a throw would come to rest, as a travel since the press: \`deltaX\` plus the
+   *  distance a scroll at \`velocityX\` would coast (\`velocityX / 2\`). The page, detent or
+   *  slot nearest it is where a throw lands. 0 outside a drag. */
+  predictedDeltaX: number;
+  /** Where a throw would come to rest down the page, as \`predictedDeltaX\` says. */
+  predictedDeltaY: number;
   /** Shift is held. */
   shift: boolean;
   /** The Control key is held: ⌃ on a Mac, Ctrl elsewhere. */
@@ -499,7 +510,11 @@ interface PointerEvent {
   /** The meta key is held: ⌘ on a Mac, the Windows key elsewhere. */
   meta: boolean;
   /** A button or finger is down. */
-  down: boolean
+  down: boolean;
+  /** What sent it: \`"mouse"\` (a trackpad too), \`"touch"\`, or \`"pen"\` — so a handler can tell a finger's
+   *  drag from a mouse's. A different presentation on touch belongs to the theme
+   *  (\`@theme.touch\`), not to the event. */
+  pointerType: "mouse" | "touch" | "pen"
 }
 /** A release, plus the one fact a drag handler must not miss: \`canceled\` is true
  *  when the browser reclaimed the gesture — a touch that became a scroll. Commit on
@@ -522,7 +537,14 @@ interface WheelEvent extends PointerEvent { pinch: boolean }
  *  point between the fingers it pivots about. \`center\` is that point in ROOT space (the
  *  same as \`rootX\`/\`rootY\`); \`x\`/\`y\` are the same point in this view's own coordinates —
  *  what zooming "about the fingers" on this view wants. */
-interface PinchEvent extends PointerEvent { scale: number; center: { readonly x: number; readonly y: number } }
+interface PinchEvent extends PointerEvent { scale: number; center: { readonly x: number; readonly y: number };
+  /** How fast \`scale\` is changing, per second: positive spreading, negative closing. A pinch
+   *  that closes fast (\`scaleVelocity < -2\`) reads as a pinch to close. */
+  scaleVelocity: number;
+  /** How far the pinch has turned since it began, in degrees, clockwise: two fingers on a
+   *  touch screen, or Safari's trackpad pinch. 0 where the device does not say (a trackpad
+   *  pinch in Chrome or Firefox). */
+  rotation: number }
 /** A key, both ways: \`code\` is the physical key regardless of layout (what a
  *  shortcut wants), \`key\` is the character it produced (what typing wants). Plus the
  *  four modifiers, whether the key is repeating, and \`isComposing\`: the key belongs to
@@ -588,6 +610,26 @@ declare const Accessibility: {
   announce(text: string, politeness?: "polite" | "assertive"): void;
   announced(): readonly { text: string; politeness: "polite" | "assertive" }[];
 };
+/** What a view does while its pane scrolls: a view's \`scrollBehavior\`. */
+type Scroll = { readonly kind: "follows" | "ignores" | "stays" | "changes" };
+/** A view's trip through its pane, for a change's \`over\`. */
+type ScrollPassage = { readonly kind: "passage" };
+/** One entry of \`Scroll.changes\`: a scroll position (\`scrollY\`, \`scrollX\`, or \`progress\` with \`over\`) and the values some attributes take there. */
+type ScrollEntry = ({ scrollY: number | "end" } | { scrollX: number | "end" } | { progress: number })
+  & { x?: number; y?: number; scale?: number; scaleX?: number; scaleY?: number; rotation?: number; opacity?: number; easing?: Easing };
+/** The scroll behaviors (\`scrollBehavior = { Scroll.stays("top") }\`); outside braces, \`follows\` and \`ignores\` are written bare. */
+declare const Scroll: {
+  /** The scroll carries it: the default. */
+  readonly follows: Scroll;
+  /** It stands still in its pane while the content scrolls under it. \`onTop: false\` paints it in declared order, for a backdrop. */
+  ignores(options?: { onTop?: boolean }): Scroll;
+  /** It moves with the content until it reaches \`edge\`, stays there while its section passes, and leaves with the section's end. */
+  stays(edge: "top" | "bottom" | "left" | "right", options?: { within?: View | null; inset?: number; onTop?: boolean }): Scroll;
+  /** The scroll changes it: each entry pairs a scroll position with values; between entries they blend. */
+  changes(entries: readonly ScrollEntry[], options?: { of?: View | null; over?: ScrollPassage | readonly [number, number] }): Scroll;
+  /** \`v\`'s trip through its pane, for \`over\`: progress 0 as it appears, 1 as it is gone. */
+  passage(v: View, axis?: "x" | "y"): ScrollPassage;
+};
 /** The easing curves built from numbers, beside the named tokens (\`easing = quadOut\`):
  *  each is an \`Easing\`, what an \`Animator\`'s \`easing\` takes. */
 declare const Easing: {
@@ -601,7 +643,15 @@ declare const Easing: {
   steps(n: number, jump?: "jumpStart" | "jumpEnd"): Easing;
   /** OpenLaszlo's pole form: a begin and end pole rather than two control points. */
   laszlo(beginPole: number, endPole: number): Easing;
-};
+  /** The curve's value at \`t\`, with \`t\` clamped to 0–1: \`Easing.at(t, Easing.quadOut)\`. A
+   *  window of a progress is \`Easing.at((t - start) / width, Easing.linear)\`. */
+  at(t: number, curve?: Easing): number;
+  /** Item \`index\` of \`count\`'s progress as \`t\` runs 0 to 1: the windows spread so the
+   *  last item finishes with \`t\`, each overlapping the next by \`overlap\` (0 to 1). */
+  stagger(t: number, index: number, count: number, overlap?: number, curve?: Easing): number;
+  /** The value at \`t\` along \`[at, value, curve?]\` keys: one progress drives a track. */
+  keyframes(t: number, keys: readonly (readonly [number, number] | readonly [number, number, Easing])[]): number;
+} & { readonly [K in $EasingToken]: Easing };
 /** The running program, readable — what the Inspector is built on: the node rows
  *  with their kinds and constraint state, and whether the service is up. Dev tooling;
  *  a production build ships a stub unless you ask for it. */
@@ -712,7 +762,7 @@ export const HOST_VALUE_GLOBALS = new Set([...HOST_GLOBALS].filter((n) => new Re
  *  whose name is here is NOT given the generated open alias below — it has a
  *  real declaration, and a second one is a duplicate identifier. Add a name here
  *  when you write its shape into the prelude, and only then. */
-const PRELUDE_RECORDS = new Set(["Theme", "TextStyles", "TagStyles", "TagViews", "RichTextLayout", "DelayHandle", "AccessibilitySettings", "FocusGeometry", "TooltipEvent", "RuntimeReport", "RuntimeAlert"]);
+const PRELUDE_RECORDS = new Set(["TextStyles", "TagStyles", "TagViews", "RichTextLayout", "DelayHandle", "AccessibilitySettings", "FocusGeometry", "TooltipEvent", "RuntimeReport", "RuntimeAlert"]);
 /** One AttrType (value.ts) → its TypeScript type, mirroring the value model.
  *  Enum and record arms reference a NAMED type (`type Stretch = …`, `Theme`)
  *  emitted in the prelude / near-use; class references the peer
@@ -720,13 +770,13 @@ const PRELUDE_RECORDS = new Set(["Theme", "TextStyles", "TagStyles", "TagViews",
  *  styling channels carry their `| null` here, matching what coercion admits. */
 export function tsType(t) {
     switch (t.kind) {
-        case "length": return "Length";
-        case "radius": return "Radius";
-        case "inset": return "Inset";
+        case "length": return t.nullable === true ? "Length | null" : "Length";
+        case "radius": return t.nullable === true ? "Radius | null" : "Radius";
+        case "inset": return t.nullable === true ? "Inset | null" : "Inset";
         case "number": return t.nullable === true ? "number | null" : "number";
         case "boolean": return t.nullable === true ? "boolean | null" : "boolean";
         case "flex": return "boolean | number";
-        case "string": return t.path === true ? "ResourcePath" : "string";
+        case "string": return t.path === true ? "ResourcePath" : t.nullable === true ? "string | null" : "string";
         case "color": return "Color";
         case "shape": return "ClipPath | boolean | null"; // `clip`: a shape, or true for the view's own box
         case "dataschema": return "any"; // the parsed shape declarations — data, not a body-facing type
@@ -735,11 +785,13 @@ export function tsType(t) {
         // alias; a built-in vocabulary (LayoutAxis, Easing) references the emitted
         // `type <Name> = …` alias. Both are `t.name` — the difference is whether
         // an alias is generated for it (see generateScaffold's `enums`).
-        case "enum": return t.name;
+        case "enum": return t.nullable === true ? `${t.name} | null` : t.name;
         case "class": return t.required === true ? t.of : `${t.of} | null`; // a schema slot's only literal is `null` for "none"; a declared `Menu` is never empty
         case "fn": return `(${t.written.replace(/->/g, "=>")}) | null`; // a callback slot; `null` = none
         case "cursor": return "DataCursor"; // reads see the place; writes are widened in memberSig
         case "slotref": return "string"; // a bare slot name, a string at runtime
+        case "memberrefs": return "readonly string[] | Animator | AnimatorGroup | readonly (Animator | AnimatorGroup)[] | null"; // bare: member names, a list at runtime; in { }: the members themselves, or null
+        case "scroll": return "Scroll"; // a view's scroll behavior (Scroll.… in a body)
         case "record": return t.data === true && t.required !== true ? `${t.name} | null` : t.name; // data record (nullable unless declared without `?`) / Theme-class token record
         case "fill": return "Fill";
         case "stroke": return "BoxStroke"; // one Stroke, four clockwise from the top, or null
@@ -860,7 +912,7 @@ function methodSig(m, isClassName) {
  *  layout.ts, backend.ts); data-shaped values are `any`, not `unknown` —
  *  datapaths are checked against declared schemas by schema-check.ts, and
  *  `unknown` would flag every correct read (the same deliberate under-report
- *  as Theme). Members the runtime marks `protected` (TweenLayout.laid) are
+ *  as Theme). Members the runtime marks `protected` (Layout.laid) are
  *  declared public here: a check-block is a free function, not a subclass
  *  body, so TS's protected rule would reject the legal subclass call. */
 /** The CALLABLE surface of a service that is also a class. `Focus` names one
@@ -901,6 +953,7 @@ export const LANGUAGE_STATICS = {
         `  static getFocus(): any;`,
         // focus scopes (planes.md §13): into a scope, and between regions
         `  static focusIn(v: unknown): boolean;`,
+        `  static _focusBack(v: unknown): boolean;`,
         `  static nextRegion(dir: number): void;`,
         `  static holds(v: unknown): boolean;`,
         // an overlay closing gives focus back (Floating's _closing) — internal
@@ -978,6 +1031,9 @@ export const LANGUAGE_API = {
         // the declared schemas by schema-check.ts, not here.
         `  $setData(path: string | readonly string[], v: any): void;`,
         `  scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
+        // the other view showing the same thing, by matchKey (match.ts)
+        `  counterpart(): View | null;`,
+        `  matched(key: string): View | null;`,
         // A list's records, asked of the view that presents them (engine/list-facts.ts): by index and by
         // record, never through a row's view — a windowed list's record may have no row
         `  scrollRowIntoView(index: number, align?: "start" | "nearest", smooth?: boolean, inset?: number): void;`,
@@ -1067,11 +1123,20 @@ export const LANGUAGE_API = {
     ],
     // Play from the start (media.ts): a sound held in memory starts another voice over any still sounding.
     Media: [`  play(): void;`],
+    // Back and Forward within this app's own entries (location.ts History)
+    History: [`  back(): void;`, `  forward(): void;`],
     Animator: [`  start(): void;`, `  stop(): void;`],
     AnimatorGroup: [`  start(): void;`, `  stop(): void;`],
     // Take the NEXT target outright instead of travelling to it — for a value
     // that arrives with its data (spring.ts arrive): called from the onLoad.
-    Spring: [`  arrive(): void;`],
+    Spring: [`  arrive(): void;`,
+        // The hand on it: the attribute takes v and the spring rests; when the gesture
+        // ends it carries on toward 'to' at the hand's speed (spring.ts hold).
+        `  hold(v: number): void;`],
+    // The hand on it, as on a Spring: when the hold ends it coasts at the hand's speed.
+    Momentum: [`  hold(v: number): void;`,
+        // carried to a chosen point on its spring, from the speed it has (momentum.ts glideTo)
+        `  glideTo(v: number): void;`],
     // The socket's one verb (streams.ts): a call you make; onMessage is it
     // calling you. The shared stream surface (url/active/retry + the read-only
     // intrinsics) flows from the Stream schema's attrs, not from here.
@@ -1102,7 +1167,6 @@ export const LANGUAGE_API = {
     // viewExtent: the alignment BAND — the arranged view's own extent on an
     // axis, or 0 when that extent is measured from the laid children (layout.ts).
     Layout: [`  view: View;`, `  laid(): View[];`, `  refuseBaseline(child: View): void;`, `  refuseStackBaseline(): void;`, `  contentExtent(size: "width" | "height"): number;`, `  viewExtent(size: "width" | "height"): number;`, `  sizedByContent(child: View, size: "width" | "height"): boolean;`, `  sizedByChildren(size: "width" | "height"): boolean;`], // view: runtime `View | null`, non-null by the time any body runs
-    TweenLayout: [`  laid(): View[];`, `  retarget(animate: boolean): void;`],
     // SimpleLayout's arrangement (classes/simple-layout.ts): one box per laid child, or { boxes,
     // contentWidth|contentHeight } — what a subclass's `super.place()` reads, typed as the library's
     // Declare declaration of it was
@@ -1165,6 +1229,12 @@ function emitClass(s, decl, rootType, extras, isClassName) {
     }
     const readOnlyHere = new Set(s.readOnly ?? []);
     for (const [name, t] of Object.entries(s.attrs)) {
+        // a built-in attribute typed by a library class this program does not include
+        // (a program built without the library): any object, as the class is not here to name
+        if (t.kind === "class" && !isClassName(t.of)) {
+            lines.push(`  ${name}: object | null;`);
+            continue;
+        }
         lines.push(...memberSig(name, t, t.kind === "color" && nonNullColors.has(name), readOnlyHere.has(name)));
     }
     if (s.base === null) {
@@ -1196,8 +1266,17 @@ function emitClass(s, decl, rootType, extras, isClassName) {
         // somewhere the compile sees (a preset, the library defaults, or one of the
         // program's `theme` declarations), so its read is closed over those keys
         // (`$ThemeTokens`, beside the theme names) and a misspelled token is an error.
-        lines.push(`  $provided(name: "theme", dflt?: any): $ThemeTokens;`);
-        lines.push(`  $provided(name: string, dflt?: any): any;`);
+        // `@name` (style.md Part V.3): the value in force here, or, in the definition of the same
+        // name, from above. The theme always has a value; other names are typed where the program's
+        // App declares them (the App always provides those) and `any` elsewhere.
+        // a theme adjusted for the view whose provision asks (style.md Part V.1): Theme.adjusted's own
+        lines.push(`  $adjusted<T>(theme: T, changes: any): T;`);
+        // (typecheck.ts's case file fills $AtTypes: every name some body reads with `@`, typed by
+        // what the program puts there; a name it can't type stays any)
+        for (const m of ["$at", "$above"]) {
+            lines.push(`  ${m}<K extends keyof $AtTypes>(name: K): $AtTypes[K];`);
+            lines.push(`  ${m}(name: string): any;`);
+        }
     }
     // One optional handler member per event this schema DECLARES. Emitting them
     // is what makes a user's handler an OVERRIDE: writing `onPointerUp(e: string)`
@@ -1244,17 +1323,6 @@ extraSignatureTypes = [],
  *  projects as an ambient `interface Name`, which is what makes the name
  *  real in every { } body, method signature, and script function. */
 shapes = [], 
-/** The program's `theme Name [ … ]` declarations — each projects as an
- *  ambient `declare const Name: Theme`, so a body can name it, and its tokens
- *  join the keys `provided("theme")` can be read for (themeTokenTypes). */
-themes = [], 
-/** The keys the program's theme provisions add by writing a record
- *  (typecheck.ts providedThemeKeys) — readable from `provided("theme")` too. */
-themeKeys = [], 
-/** The program's `style Name [ … ]` bundles — each a value in body scope, like a
- *  theme, typed EXACTLY by the fields it sets (so `Caption.fontSize` is a number,
- *  not `number | undefined`), which is still a `TextStyle`. */
-styles = [], 
 /** The standard library's global names (typecheck.ts libGlobals). The
  *  program's classes and schemas live in `namespace $P`, so inside it — where
  *  the check-blocks are — one named like a library type (`Pick`) shadows it;
@@ -1363,55 +1431,27 @@ libNames = new Set()) {
         `declare const $classes: { ${[...all.keys()].map((n) => `readonly ${n}: typeof ${q(n)}`).join("; ")} };`];
     // The Easing union — named tokens (generated from animate.ts, single source
     // of truth), or a curve the Easing builders in the prelude return.
-    const motionLine = `type Easing = ${MOTION_TOKENS.map((t) => JSON.stringify(t)).join(" | ")} | { readonly __easing: true };`;
-    // The theme names in scope as `Theme` values: the built-in presets plus any
-    // the program declares — a body names one (`theme = { app.systemDark ? … : … }`).
-    const tokens = [...themeTokenTypes(themes, themeKeys)].map(([k, t]) => `readonly ${k}: ${t}`);
-    const themeLine = [...new Set([...THEME_PRESET_NAMES, ...themes.map((t) => t.name)])].map((n) => `declare const ${n}: Theme;`).join("\n")
-        + `\ntype $ThemeTokens = { ${tokens.join("; ")} };`
-        + styles.map((s) => {
-            const textAttr = (name) => {
-                for (let sc = schemas["Text"]; sc; sc = sc.base)
-                    if (Object.hasOwn(sc.attrs, name))
-                        return sc.attrs[name];
-                return null;
-            };
-            // A bundle's literal family is a string (a Font is an object in the tree).
-            const fields = s.fields.map((f) => { const t = textAttr(f); return `readonly ${f}: ${t === null ? "any" : t.kind === "font" ? "string" : tsType(t)}`; });
-            return `\ndeclare const ${s.name}: { ${fields.join("; ")} };`;
-        }).join("");
+    const motionLine = `type $EasingToken = ${MOTION_TOKENS.map((t) => JSON.stringify(t)).join(" | ")};\ntype Easing = $EasingToken | { readonly __easing: true };`;
+    // What `@theme` reads: an instance of the program's theme classes (style.md Part V.2). Any of
+    // them may be the one in force, so a read is typed over them all: `Theme` and every class the
+    // program derives from it (a design system's own tokens are readable where it is used).
+    const byName = new Map(classDecls.map((c) => [c.name, c]));
+    const isTheme = (n) => {
+        const seen = new Set();
+        for (let c = byName.get(n); c !== undefined && !seen.has(c.name); c = c.base == null ? undefined : byName.get(c.base)) {
+            if (c.name === "Theme")
+                return true;
+            seen.add(c.name);
+        }
+        return false;
+    };
+    const themeClasses = classDecls.filter((c) => isTheme(c.name)).map((c) => q(c.name));
+    const themeLine = `declare namespace $P { export interface $AtTypesP {} }\ninterface $AtTypes extends $P.$AtTypesP {}\ntype $ThemeTokens = ${themeClasses.length > 0 ? themeClasses.join(" & ") : "any"};`;
     // the services a body asks (Focus, Keyboard): a value with its members, not a
     // class — a statics table on a name no class takes
     const serviceLines = Object.entries(LANGUAGE_STATICS).filter(([n]) => schemas[n] === undefined)
         .map(([n, members]) => `declare const ${n}: {\n${members.map((m) => m.replace(/^  static /, "  ")).join("\n")}\n};`).join("\n");
     return [PRELUDE, enumLines.join("\n"), recordLines.join("\n"), motionLine, themeLine, serviceLines, tagLines.join("\n"), classes.join("\n\n"), ownBlock, aliases.join("\n")].filter((x) => x.length > 0).join("\n\n") + "\n";
-}
-/** Every key a provided theme can carry, with the type a read of it yields:
- *  the presets' tokens, the library defaults every provided theme is laid
- *  over, the tokens of each `theme` the program declares, and the keys its
- *  provisions write as records (`provided`; `any` unless declared). A key is a
- *  `number` when every declaration of it is one (a color or a metric) and
- *  `any` otherwise — a word, a list, a constructor, or a name whose meaning
- *  depends on its slot — so a read never fails on a value it would accept. */
-export function themeTokenTypes(themes, provided = []) {
-    const out = new Map();
-    const note = (k, numeric) => {
-        out.set(k, numeric && out.get(k) !== "any" ? "number" : "any");
-    };
-    for (const rec of [ThemeDefaults, ...Object.values(THEME_RECORDS)]) {
-        for (const [k, v] of Object.entries(rec))
-            note(k, typeof v === "number");
-    }
-    for (const t of themes) {
-        for (const a of t.body.attrs) {
-            const v = a.value;
-            note(a.name, v.kind === "number" || v.kind === "hexColor" || (v.kind === "value" && typeof v.value === "number"));
-        }
-    }
-    for (const k of provided)
-        if (!out.has(k))
-            out.set(k, "any");
-    return out;
 }
 /** A shape's TS object-type text — `{ id: string; n?: number; owner: Person;
  *  status: "open" | "closed"; steps: { a: string }[] }`. A named ref prints

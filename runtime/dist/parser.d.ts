@@ -35,6 +35,7 @@ export type Literal = {
     deps?: readonly string[];
     expr?: string;
     uses?: number;
+    bare?: boolean;
 } | {
     kind: "path";
     path: string;
@@ -92,7 +93,7 @@ export interface Attr {
  *  slot given its four-number list; `class` — a class-typed slot set by literal
  *  (`layout = null`); `override` — on a State, an attribute of the enclosing
  *  view rather than of the state. */
-export type Route = "provision" | "cursor" | "theme" | "font" | "list" | "corners" | "class" | "override";
+export type Route = "provision" | "cursor" | "font" | "list" | "corners" | "class" | "override";
 /** One parameter of a method signature. `type` is the WRITTEN type name —
  *  resolving it against the value vocabulary (a primitive, or a class
  *  class) is the checker's job, exactly as for an attribute declaration's
@@ -210,6 +211,10 @@ export interface Element {
      *  of its parent (`layout: SimpleLayout [ … ]`), and this is the class the
      *  slot holds — not a child of the tree. */
     classSlot?: string;
+    /** The compiler wrote this instance in place as its parent's DEFAULT for the class-typed attribute
+     *  of its name (a built-in class's `defaultInstance`), beside the parent's own setting: not a
+     *  member the program wrote, so it takes no name in the parent's namespace. */
+    defaultOf?: true;
     pos: Pos;
 }
 /** `class Name extends Base [ … ]` (language §5). The body is an ordinary
@@ -220,15 +225,6 @@ export interface ClassDecl {
     name: string;
     base: string;
     basePos: Pos;
-    body: Element;
-    pos: Pos;
-}
-/** A top-level `theme Name [ … ]` (a named record value of type Theme) or
- *  `style name [ … ]` (a run-style bundle) declaration.
- *  The body is an Element tagged with the declaration's own name, so the member
- *  machinery is reused unchanged; the checker owns what each body may carry. */
-export interface TopDecl {
-    name: string;
     body: Element;
     pos: Pos;
 }
@@ -316,11 +312,6 @@ export interface Program {
     /** Top-level `schema Name [ … ]` declarations (typed data). Optional so
      *  hand-built Program literals stay valid. */
     shapes?: SchemaDecl[];
-    /** Top-level `theme Name [ … ]` declarations — named record values of type
-     *  Theme (design-token presets and app brand themes). */
-    themes: TopDecl[];
-    styles: TopDecl[];
-    fonts: TopDecl[];
     includes: IncludeRef[];
     /** The source spans of the `include [ … ]` directives (one per directive) —
      *  what the source-merge excises to emit a self-contained program. */
@@ -408,15 +399,12 @@ export declare const FLAG_WORDS: {
     readonly [K in keyof Flags]-?: readonly string[];
 };
 /** An included file (composition.md §1): a library of top-level declarations
- *  — classes, themes, styles, and its own `include`s — with NO root. It is
+ *  — classes, schemas, scripts, and its own `include`s — with NO root. It is
  *  not a Program: it never declares an App, so it has no `root`. */
 export interface Library {
     classes: ClassDecl[];
     /** A library's own `schema Name [ … ]` declarations, merged like classes. */
     shapes?: SchemaDecl[];
-    themes: TopDecl[];
-    styles: TopDecl[];
-    fonts: TopDecl[];
     includes: IncludeRef[];
     /** This library's own `include [ … ]` directive spans — excised when the
      *  library's source is spliced into the merged program. */

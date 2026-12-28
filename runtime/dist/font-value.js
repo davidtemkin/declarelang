@@ -37,6 +37,8 @@ export function provideFontDemand(h) { demandHook = h; }
  *  The Font class answers it when it is in the build; with none, nothing waits. */
 let SETTLED = null;
 export function provideFontsSettled(f) { SETTLED = f; }
+/** Fetches of faces under way, those past their wait included: text set in one is measured again as it lands. */
+export const FACES = { coming: 0 };
 export function fontsSettled() { return SETTLED === null ? Promise.resolve() : SETTLED(); }
 /** Is font loading in this build (a program that declares a Font)? */
 export const fontsInBuild = () => SETTLED !== null;

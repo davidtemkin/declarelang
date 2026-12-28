@@ -1,0 +1,57 @@
+/*
+# RadioMarkHost
+
+**Internal.** The host a `Radio` builds its theme's `radioMarkPiece` in, over its circle.
+*/
+
+include [ "../piece.declare" ]
+
+class RadioMarkHost extends PieceHost [
+    on: boolean = false,
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# RadioMark
+
+The contract of a radio button's piece: it draws the circle and its dot, the size of the theme's
+`radioSize`.
+
+```declare
+class Square extends RadioMark [
+    draw(d: DrawContext) {
+        d.strokeStyle = @theme.colorText
+        d.lineWidth = 1
+        d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        if (on) { d.fillStyle = @theme.colorAccent; d.fillRect(3, 3, d.w - 6, d.h - 6) }
+        }
+    ]
+class Squared extends SanFrancisco [ radioMarkPiece = "Square" ]
+use [ Square ]
+App [ width = 300, height = 100, theme: Squared [ ],
+    RadioGroup [ x = 20, y = 20, value = "m", accessibilityLabel = "Size",
+        Radio [ choice = "s", label = "Small" ], Radio [ choice = "m", label = "Medium" ] ] ]
+```
+
+## on
+Its host's `on`: selected.
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## enabled
+Its host's `enabled`: not disabled.
+*/
+
+class RadioMark extends ThemePiece [
+    on: boolean = { (host as RadioMarkHost).on },
+    down: boolean = { (host as RadioMarkHost).down },
+    hot: boolean = { (host as RadioMarkHost).hot },
+    enabled: boolean = { (host as RadioMarkHost).enabled }
+    ]

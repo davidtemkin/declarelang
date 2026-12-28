@@ -18,7 +18,7 @@ class Crumb [ layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
         ]
     ]
 
-App [ width = 500, height = 200, theme = SanFrancisco,
+App [ width = 500, height = 200, theme: SanFrancisco [ ],
     count: number = 3,
     said: string = "",
     take(n: number) -> Row[] {
@@ -61,7 +61,7 @@ class Crumb [ layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
         commit(v: string) { app.said = v } ]
     ]
 
-App [ width = 600, height = 200, theme = SanFrancisco,
+App [ width = 600, height = 200, theme: SanFrancisco [ ],
     said: string = "",
     keep: string[] = { ["a", "b", "c"] },
     take(keep: string[]) -> Row[] {

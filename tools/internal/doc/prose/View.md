@@ -21,11 +21,10 @@ See `docs/operational/introspection.md`.
 
 **Text styling is not here.** The font, color, weight, and `theme` a region of text
 renders with are **provided values**, not `View` attributes — they live on the text leaves
-(`Text`, `RichText`, `TextInput`) and `Control`, each declared `= provided("name", default)`.
+(`Text`, `RichText`, `TextInput`), each the region's value or else the theme's.
 A `View` draws no glyphs, so it carries none of them; writing `fontFamily`, `textColor`, or
 `theme` on a container **provides** the value, and the nearest descendant leaf **reads** it
-(nearest-wins, live). See `Text`/`RichText` for the attributes and `provided(…)` for the
-mechanism. The geometry and paint attributes below are the ones a `View` actually owns.
+(nearest-wins, live). See `Text`/`RichText` for the attributes and `@` for the mechanism. The geometry and paint attributes below are the ones a `View` actually owns.
 
 ## width
 The box's width, in **pixels** (`Length`). Left unset, a view is as wide as its content —
@@ -76,7 +75,7 @@ layout places into, so a press finds a child exactly where it is drawn.
 **Both insets count toward size.** A view with an unset width or height grows by the pair on
 that axis, so a padded panel sizing to `contentHeight` reserves the room under its last
 child as well as above its first. A *scrolling* view's extent includes them on all four
-sides too: a padded scroller stops a full inset past its last child rather than flush
+sides too: a padded pane stops a full inset past its last child rather than flush
 against it.
 
 ```declare
@@ -123,7 +122,7 @@ A border drawn **inside** the box (`Stroke(width, color)`), so it never enlarges
 layout rectangle — the box stays the one geometry fact. `null` by default. Unlike
 CSS's `border`, a bordered view and an unbordered one occupy the same space. It is the
 view's own paint, so its children paint over it: a child that covers the edge covers the
-stroke, and a frame meant to sit over content is a child declared after it.
+stroke, and a border meant to sit over content is a child declared after it.
 
 One `Stroke(…)` borders all four sides; **four border them one at a time** — `[top,
 right, bottom, left]`, clockwise from the top, the same one-or-four shape as
@@ -133,7 +132,7 @@ and bottom entries filled and the sides `null`. Widths may differ per side. Wher
 box is rounded a side's band **follows the corner arc and tapers into it** rather than
 mitring against its neighbour, so adjacent sides overlap along the curve instead of
 meeting on a diagonal seam — the reason the form is written for rules and rails rather
-than for a decorative frame.
+than for a decorative border.
 ```declare
 App [ fill = white,
     row: View [ x = 0, y = 20, width = 200, height = 44, fill = whitesmoke,
@@ -153,7 +152,7 @@ The view's own painted subtree, filtered as a **group** — children included �
 `visualFilter = VisualFilter.blur(3)`, `visualFilter = [VisualFilter.blur(2), VisualFilter.brightness(0.8)]`, `visualFilter = { [VisualFilter.blur(k), VisualFilter.saturate(1.4)] }`.
 The functions are `VisualFilter.blur(radius)`, `VisualFilter.brightness(k)`, `VisualFilter.contrast(k)`, `VisualFilter.saturate(k)`,
 `VisualFilter.grayscale(k)`, `VisualFilter.invert(k)`, `VisualFilter.sepia(k)`, `VisualFilter.hueRotate(deg)`, `VisualFilter.colorize(color)` — the group's
-alpha in one colour, what `Image.tint` is sugar for — and `Shadow(dx, dy, blur, color)`, which
+alpha in one color, what `Image.tint` is sugar for — and `Shadow(dx, dy, blur, color)`, which
 here shadows the painted **alpha** (a badge with a transparent background casts its own
 outline) where the box `shadow` attribute casts the rectangle. Lengths are **view units** and
 scale with the view's transform; the output may bleed past the box (a blur's 3σ, a shadow's
@@ -181,7 +180,7 @@ Where the view **paints** when that is not where it is declared: a view referenc
 (the default) for its parent. The view stays in its declared place for everything it reads,
 owns and is discarded with; it draws, and is hit, inside the view named here — above that
 view's own children, later arrivals above earlier ones — with its `x`/`y` in that view's
-frame. Its declared parent's layout and auto-size leave it out. Because it is an ordinary
+coordinates. Its declared parent's layout and auto-size leave it out. Because it is an ordinary
 attribute, moving between layers is a constraint:
 `paintsIn = { minimized ? app.dock.parked : null }`. The expert move, for programs built of
 layers — a desktop's windows and dock, a palette above documents.
@@ -210,13 +209,13 @@ a laid list). Its size still counts toward the parent's auto-extent.
 Take a share of the room the parent's layout leaves along its flow. In a column the
 layout sets this child's height to that share, in a row its width; the children that
 do not flex keep their own sizes, and the flexing ones divide what is left. It is how a
-page frame is written: a header, a toolbar, a body with `flexes = true` that takes the
+page outline is written: a header, a toolbar, a body with `flexes = true` that takes the
 rest, a footer. `true` is a weight of 1; a number weights the share, so `flexes = 2`
 beside `flexes = 1` takes two thirds. A share stays within the child's range
 (`minWidth`, `maxWidth`, and the heights), and what one cannot take the others share.
 Across the flow it is aligned like any other child — a search field that takes a
 toolbar's spare width still centres on the row. A `Spacer` is an empty view that
-flexes. `SimpleLayout` and `ResponsiveLayout` honour it, and in a `WrappingLayout` a
+flexes. `SimpleLayout` and `ResponsiveLayout` honor it, and in a `WrappingLayout` a
 flexing child takes the rest of the row it lands on; a layout that does not divide a
 run ignores it.
 
@@ -230,7 +229,7 @@ shrinks and holds a name that shrinks is the name's whole width (and the title's
 until the run is short, and then both give way.
 The layout sizes this child along the flow, so it does not state that size; bound it
 with `maxWidth` instead. `SimpleLayout`, `WrappingLayout` and `ResponsiveLayout`
-honour it.
+honor it.
 
 ## minWidth
 The smallest width a layout gives this child: a flexing share, a stretch, a shrink.
@@ -309,32 +308,69 @@ default) = no tip.
 ## ignoreScroll
 The third member of the opt-out family (`ignoreLayout` — the parent arranges everyone
 but me; `ignoreClip` — the parent clips everyone but me): **the scroll carries everyone
-but me — I ride the frame.** The child stands still against its parent's scroll frame —
-the window when the parent is the App, the pane's frame when the parent `scrolls` — and
+but me.** The child stands still while its parent scrolls — still in the window when the
+parent is the App, still in the pane when the parent `scrolls` — and
 contributes nothing to the scroll range. It opts out of its **own parent's** scroll: a
 view nested deeper, under a parent that does not scroll, moves with that parent (the boot
 check names it — make it a child of the App, shown with its screen's condition). The
-fixed header, the pinned toolbar, and the overlay layer that stages parked furniture are
-all this one attribute. A child pinned against an edge of the frame is chrome the platform
-reads: a view brought into view by focus (Tab) lands clear of it, as CSS's scroll-padding would
+fixed header and the pinned toolbar are this one attribute. A child pinned against an edge
+of the pane is chrome the platform reads: a view brought into view by focus (Tab) lands clear of it, as CSS's scroll-padding would
 have it, with nothing declared (a link's arrival clears chrome by `App.revealInset`).
 
 Pinned or not, a child paints and takes presses in the order it is declared, in a pane as
 under the App: a pinned backdrop declared before the rows is under them, a pinned bar
 declared after them is over them.
 
+`scrollBehavior = ignores` stands a view still in the same way and, standing still while
+content scrolls past, paints it above its siblings; `ignoreScroll = true` paints it in the
+order it is declared, as `Scroll.ignores({ onTop: false })` does.
+
+## scrollBehavior
+What the view does while its pane scrolls. The platform runs it as it scrolls, so the view
+never trails the scroll, as a view placed from `scrollY` does. A value of type `Scroll`:
+
+- **`follows`** (the default): the scroll carries it with the content.
+- **`ignores`**: it stands still in its pane while the content scrolls under it, a bar or a
+  toolbar. It stands against its own parent's scroll, so it is a child of the App (for the
+  page) or of a pane.
+- **`{ Scroll.stays(edge, { within, inset }) }`**: it moves with the content until it reaches
+  `edge` of the pane (`"top"`, `"bottom"`, `"left"`, `"right"`), stays there while its section
+  passes, and leaves with the section's end. The section is `within`, else the nearest
+  ancestor that lays out its children. Its `x` and `y` stay where its layout put it; only
+  where it is drawn follows the scroll. `inset` keeps it that far from the edge.
+- **`{ Scroll.changes(entries, { of, over }) }`**: the scroll changes it. Each entry pairs a
+  position, `scrollY` or `scrollX` (or `"end"`), or `progress` with `over`, with values for
+  `x`, `y`, `scale`, `scaleX`, `scaleY`, `rotation` and `opacity`. Between entries each blends
+  in a straight line, or along an `easing` named on the entry it moves toward; past the ends,
+  values hold. While it is the view's behavior the change sets the attributes it names,
+  overriding the view's own values as a State override does; `title.y` reads where the
+  title is, from the last reported scroll. `over: Scroll.passage(v)` keys the entries to `v`'s
+  trip through its pane, `progress` 0 as it appears to 1 as it is gone; `over` also takes two
+  scroll positions. `of` names another pane. A change can't move, scale or turn a view a
+  layout places, nor one whose parent takes its size from its content; each is refused with
+  the fix: move a view inside it.
+
+A view that ignores the scroll or stays paints above its siblings: it stands still while
+they scroll past. `onTop: false` (`Scroll.ignores({ onTop: false })`) paints it in the order
+it is declared instead, for a backdrop the content scrolls over.
+
+```declare-fragment
+heading: View [ width = 100%, height = 36, scrollBehavior = { Scroll.stays("top") }, Text [ text = :name ] ]
+```
+
 ## scrolls
 Which **axes** of interior overflow this view scrolls — `none` (the default), `y`, `x`,
 or `both`. One class overrides that default: an **`App` scrolls `y` by default**, and its
-scroller is the page itself (see `App`). A scrolling view clips to its box; overflow along a declared axis becomes its
-scroll range (live `scrollY`/`scrollX`), and overflow along any other axis is simply out
-of frame. The value is a token **string** in a `{ }` body — compare explicitly
-(`scrolls == "y"`), never truthily: `"none"` is a truthy string. Fixed chrome comes free — make it a **sibling** of the scroller, or a child that declares `ignoreScroll`.
-**A scroller takes the pointer.** Declaring an axis says this view answers drags and wheels
+pane is the page itself (see `App`). A scrolling view clips to its box; overflow along a declared axis becomes its
+scroll range (live `scrollY`/`scrollX`), and overflow along any other axis is simply outside
+its box. The value is a token **string** in a `{ }` body — compare explicitly
+(`scrolls == "y"`), never truthily: `"none"` is a truthy string. Chrome that stays put is a **sibling** of the pane, or a child with `scrollBehavior = ignores`.
+
+**A pane takes the pointer.** Declaring an axis says this view answers drags and wheels
 over its box, so it is an input participant whether or not it declares a handler, and content
 declared *behind* it is not reachable through it — a press on its empty area does not fall
 through to whatever sits underneath. Something that must stay clickable belongs in front of
-the scroller (later in the body), or outside it.
+the pane (later in the body), or outside it.
 
 Both backends present the same model; only the overscroll *feel* differs, where the
 platform can do better. On DOM the OS owns the scroll — overlay scrollbar, momentum, and
@@ -344,8 +380,10 @@ manages the offset (clip+translate+wheel), as a single element must.
 
 ## scrollY
 **A fact, not a settable attribute.** The current vertical scroll offset in pixels of a `scrolls` view —
-the **platform writes it** as the user scrolls (and as a glide moves); **read it** for
-scroll-driven effects (a fading header, reveals, parallax): `opacity = { 1 - app.scrollY / 200 }`.
+the **platform writes it** as the user scrolls (and as a glide moves), reported from time to
+time; **read it** to decide things or for how a view looks: `opacity = { 1 - app.scrollY / 200 }`.
+A view that moves with the scroll is a `scrollBehavior`, which the platform runs as it scrolls;
+one placed from `scrollY` trails it.
 Nothing may set it: an assignment and an `Animator [ attribute = scrollY ]` are both
 compile errors, each naming the verb. To move the pane, **call `scrollTo(y)`** — a
 request the platform clamps to the real range and holds for a pane that cannot take it
@@ -362,7 +400,7 @@ declared twin of a `scrollTo(y)` on arrival (`scrollStartX` for the other axis).
 be shot mid-scroll declares this rather than gesturing.
 
 ## userScrolling
-**A fact, not a settable attribute.** True while the **user** is scrolling this scroller: from
+**A fact, not a settable attribute.** True while the **user** is scrolling this pane: from
 its first movement until the finger has lifted or the scrollbar thumb has been let go, and any
 momentum afterwards has come to rest. A finger resting on the pane partway through is still
 scrolling. A glide your program asked for is not the user's scroll and leaves it false.
@@ -370,6 +408,22 @@ While it is true, your `scrollTo`, `scrollBy` and `scrollIntoView` requests wait
 when it turns false (only the latest counts). Read it in a constraint to keep a heavy effect
 cheap mid-gesture, rather than acting on its edges. Written by the platform's scroll process;
 never assigned.
+
+## pullY
+**A fact, not a settable attribute.** How far a finger is pulling this pane past its top, in
+pixels, while it is: 0 otherwise, and back to 0 the moment the finger lifts. It is the same on
+every browser. Where the browser bounces a pane past its edge (Safari on a phone), it is how far
+the bounce has carried the content; where it doesn't (Chrome, Android, the canvas renderer's
+own scrolling aside), it is the finger's travel past the top, with the same resistance a bounce
+has. Pulling down to refresh, or to put a page away, reads it: how far reads the value, and the
+release is its drop to 0, whose `previousValue` says how far the pull went.
+
+```declare-fragment
+list: View [ scrolls = y,
+    trackChanges = ["pullY"],
+    onChange(e: ChangeEvent) { if (pullY == 0 && (e.changed[0].previousValue as number) > 70) app.refresh() },
+    spinner: View [ height = { Math.min(60, parent.pullY) }, … ] ]
+```
 
 ## hideScrollbars
 A scrolling view that draws no scrollbars, across or down (default `false`). It scrolls as before, by
@@ -385,7 +439,7 @@ Leave the bars on a pane people read down through: it tells them how long it is 
 are. (The page itself keeps the browser's own bar; a Mac host keeps its own bars too.)
 
 ## scrollAnchor
-How this scroller keeps the reader's place as content changes size. **`content`** (the
+How this pane keeps the reader's place as content changes size. **`content`** (the
 default) keeps the view at the top edge of the visible area where it is: when something above
 it grows or shrinks — an image loading, earlier rows arriving — the offset moves by the
 same amount, before anything is drawn, so nothing on screen moves. A pane at its very start
@@ -408,9 +462,16 @@ the layout the class gives them.
 ## layout
 How this view arranges its children — a reactive `Layout` attribute, not a child and
 not the container's type. Defaults to none (absolute `x`/`y`). Assigning a different
-layout swaps the arrangement; a `TweenLayout` subclass glides children between arrangements
-instead of snapping: `layout: SimpleLayout [ axis = y, spacing = 10 ]`.
+layout swaps the arrangement; a layout with `glides = true` glides children to their new
+places instead of snapping: `layout: SimpleLayout [ axis = y, spacing = 10 ]`.
 Set `layout = null` for explicit none.
+
+## theme
+The theme in force here: an instance of a `Theme` class, provided to everything below.
+Unset, a view takes the nearest one set above it; the App's is the program's theme
+(`SanFrancisco` unless the program gives another). Write one in place to theme a region,
+`theme: Paper [ appearance = "dark" ]`, or give one held elsewhere, `theme = { app.night }`.
+Read it in a `{ }` body as `@theme`.
 
 ## childViews
 This view's child views, as a live collection — reading it re-runs when the child **set**
@@ -436,19 +497,29 @@ If you want the window with its logical indices — an accessibility traversal, 
 — that is kernel API (`blocksOf`, `realized()`, `materializationInfo`).
 
 ## identityKey
-The record field a replicated instance follows, when it is not `id`. **Replication
-metadata**, like `virtualize`: it belongs on the node whose `datapath` matches many, beside
-that path, and the checker refuses it anywhere else.
+The value that says which thing a view stands for.
 
-Replication matches instances to records so a sort, a filter or an edit moves the instances
-it already has rather than rebuilding them, and whatever an instance holds travels with its
-record. By convention a record's `id` field is its identity, with nothing declared. When the
-records carry it under another name, `identityKey` names that field — a single `:path`, read
-per record. Records with neither are matched as the same object, or by content where a
-recompute made fresh ones.
+**On a replicated view**, each record's identity, when that is not its `id` field: a field
+(`identityKey = :sku`) or an expression of the record's fields
+(`identityKey = { :last + "," + :first }`), read from the record alone, since it matches
+records to instances before an instance exists. Replication matches instances to records so
+a sort, a filter or an edit moves the instances it already has rather than rebuilding them,
+and whatever an instance holds travels with its record. By convention a record's `id` field
+is its identity, with nothing declared; records with neither are matched as the same object,
+or by content where a recompute made fresh ones.
+
+**On a single view**, any value: `identityKey = { app.status }`. A new value is a new view:
+the old one goes (through its `exitAnimation`, if it names one, still showing
+what it showed) and a fresh one is built and comes in. It is a view replicated over one
+record, the place it stands in, whose identity is the value. Use it where a change means a
+different thing rather than the same thing changed: the next message in place of the last,
+a page about another record, a picture that should not linger while the next one loads.
 
 ```declare-fragment
 Row [ datapath = :items[], identityKey = :sku ]
+status: Text [ text = { app.status }, identityKey = { app.status }, opacity = 0,
+    enterAnimation = presence, exitAnimation = presence,
+    presence: Spring [ attribute = opacity, to = { exiting ? 0 : 1 } ] ]
 ```
 
 ## virtualize
@@ -479,9 +550,10 @@ Row [ datapath = :rows[], virtualize = true ]
 ```
 
 ## classFor
-The class each record is built as, when the records of one collection are different
-things — a paragraph, an image, a heading. **Replication metadata**, like `virtualize`:
-it belongs on the node whose `datapath` matches many, beside that path.
+The class this element is built as, chosen by a value. Two uses: on a list's rows, each
+record's class (the records of one collection are different things — a paragraph, an image, a
+heading); on one child, the class a value names — a setting, the app's state, or a class an
+app using yours supplies — built again as the new class when the value changes.
 
 The class written at the use site is the **base**: the default, and the type the rest of
 the line is checked against. The body reads the record and names that class or one of its
@@ -499,6 +571,18 @@ the fields it needs, and answers the class's name: `classFor = { blockClass(:kin
 `function blockClass(kind: string): string { switch (kind) { … } }`. A member of the program
 cannot choose — the choice stays the record's.
 
+**On one child**, the body reads what is around it, as any body does — `parent`, `app` —
+and answers the class written on the line or a subclass of it, or the name of one as a string:
+
+```declare-fragment
+body: PanelBody [ y = 32, classFor = { parent.bodyClass } ]
+```
+
+Everything else on the line applies to whichever class is built, and the child's name reaches
+the one built now. When the answer changes the child is built again: its own state (text typed
+into it, its scroll position) goes with the old one; what it reads from the app stays. An
+answer that names nothing builds the class on the line.
+
 A class per kind is for rows that *are* different things. A row that varies by what state it
 is *in* — selected or not, saved or draft — keeps one class and a
 [`State`](declare-docs:State) for each variation; a state's children exist only while it
@@ -506,7 +590,7 @@ applies. The two nest: a class per kind, with states inside.
 
 ## firstVisibleRow
 **Read-only** fact, on a view whose children are replicated: the logical index of the first
-record any part of which is in view in the nearest scroller — the message a chat's date chip
+record any part of which is in view in the nearest pane — the message a chat's date chip
 names, the start of "rows 40–58". `-1` when none is. It is the list's, not a row's: a virtualized
 list hands a recycled row another record without the row changing anything of its own, so a
 row cannot tell you it moved; this can. Read it as `:rows[list.firstVisibleRow]`, never by
@@ -563,7 +647,8 @@ children are not the class's own, so nothing else knows their extent.
 ## contentHeight
 **Read-only** intrinsic mirroring `contentWidth` on the vertical axis — the measured
 extent of the subtree, for sizing a container to its content, including content the use
-site supplied (`height = { contentHeight }` on a class that takes children).
+site supplied (`height = { contentHeight }` on a class that takes children). It includes the
+view's own padding, so `height = { contentHeight }` is the whole height, not the room inside it.
 
 
 ## draw()
@@ -580,7 +665,9 @@ Reach for it for graphs, iconography, and treatments the tree cannot style; meas
 rate as drawn surfaces grow large or change every frame. Bitmaps come in through an
 `Image` view: `d.drawImage(pic, …)` takes the view (Canvas2D's three argument shapes),
 paints nothing until `pic.loaded`, and that read is what re-records the drawing when the
-bitmap arrives — a hidden `Image [ visible = false, source = … ]` is the holder idiom.
+bitmap arrives — a hidden `Image [ visible = false, source = … ]` is the holder idiom. `d.drawSlices(pic, slice, x, y, w, h)`
+draws it nine-slice into a box, as `Image.slice` does: corners at their own size, the rest
+stretched, which is how a theme piece skins a control from a bitmap.
 **A drawing is not clipped to its box** (`clip = true` on the view clips it), and its text
 is Canvas2D's: `fillText(s, x, y)` puts `y` on the baseline and never wraps.
 
@@ -593,8 +680,8 @@ gauge: View [ width = 80, height = 80,
 ```
 
 ## bounds()
-This view's **transformed box in the parent's coordinates** — the bounding box of the
-frame under scale-then-rotate about the pivot. The footprint: what a layout packs and
+This view's **transformed box in the parent's coordinates** — the bounding box of its
+own box, scaled then rotated about the pivot. The footprint: what a layout packs and
 what the parent's auto-size measures, and the exterior twin of the local
 `width`/`height` (which never change under transform — they are the view's interior
 coordinate space). Identity when `scale = 1` and `rotation = 0`. Every read is live, so
@@ -620,16 +707,16 @@ ancestor, and a live attribute would re-derive on each scrolled pixel. For the r
 question — "am I visible?" — read `onScreen` or `visibleRect` instead.
 
 ## rootTransform()
-The composed similarity from this view's frame to root space — `{x, y, scale,
+The composed similarity from this view's box to root space — `{x, y, scale,
 rotation}`: a point `(px, py)` in the view lands at `x + scale·(px·cos r − py·sin r)`,
 `y + scale·(px·sin r + py·cos r)`, with `rotation` in radians. The method tier's exact transform; the visibility facts are its coarse, at-rest
 companions.
 
 ## transformTo()
-The composed similarity from this view's frame to the **visible box** of another view —
-`{x, y, scale, rotation}`, in the same form as `rootTransform()`. The frame is what `other`
-shows, so its own scroll is subtracted: for a scrolling pane it is the pane's frame, not its
-content, and for the App it is the window. On a scrolled page, `transformTo(app)` differs
+The composed similarity from this view's box to the **visible box** of another view —
+`{x, y, scale, rotation}`, in the same form as `rootTransform()`. The visible box is what
+`other` shows, so its own scroll is subtracted: for a scrolling pane it is the pane's box, not
+its content, and for the App it is the window. On a scrolled page, `transformTo(app)` differs
 from `rootTransform()` by the page's scroll: its `y` is less by `app.scrollY` (and its `x`
 by `app.scrollX`). The two may be in different programs: the walk
 goes on from a hosted program's root through the island that hosts it, so a program in a
@@ -641,9 +728,139 @@ Is this view **on screen** — inside the viewport, not scrolled away, not in a 
 subtree? A coarse reactive fact that flips at threshold crossings, so a constraint
 re-derives only when the answer changes: the gate for ambient work
 (`running = { classroot.onScreen && app.pageVisible }`) and for load culling. Fed
-lazily at the first read — a program that never reads it pays nothing. On the DOM the
+lazily at the first read — a program that never reads it pays nothing — and measured at
+that read, so it is right from the start: a view off screen at boot reads `false` at once,
+and a latch on it (reveal on first sight) fires for a view already in view. On the DOM the
 feed sees the whole page, so an embedded app's box scrolled off its **host** page
 reads `false` too. Read-only.
+
+## rootRect
+Where the view is, in the app's coordinates: `{ x, y, width, height }`, live. They are the
+App's content coordinates, where a child of the App would stand to cover the view, so the
+page's own scroll is part of them; a pane that scrolls inside the App moves them. It follows
+layouts, that scrolling, motion and the scales of everything above it, so a constraint that
+reads it moves with the view: a flight on a path of the program's own. For where the view is
+in the window, take the page's scroll off: `rootRect.y - app.scrollY`. The reactive form of
+`rootOrigin()`. Measured from the first read; a program that never reads it pays nothing.
+Read-only.
+
+```declare-fragment
+flyer: View [ x = { app.tile.rootRect.x + (app.page.rootRect.x - app.tile.rootRect.x) * app.t } ]
+```
+
+## enterAnimation
+The view's own animation that plays when it appears: built by `exists`, shown by `visible`,
+brought in by a State, a record arriving or a new `identityKey`. It plays from its start (the
+value its attribute is declared with: declare it where the view comes from, `t: number = 0`;
+one that starts where it ends is refused, since the view would come in without moving), so
+the view visibly comes in. The view is usable at once, while it plays; an entrance only
+changes how it looks. Name one of the view's own springs or animators, written bare
+(`enterAnimation = presence`), or a list of them (`[fade, rise]`); or choose in a `{ }` each
+time, `null` for none (`{ app.opened ? presence : null }`), and with none the view is simply
+there. Nothing enters at launch, nor as the data a source loads first fills a list (first
+records the program writes itself do enter), nor as a long list builds rows while scrolling.
+
+```declare-fragment
+note: View [ visible = { app.showNote }, enterAnimation = presence, exitAnimation = presence,
+    t: number = 0,
+    presence: Spring [ attribute = t, to = { exiting ? 0 : 1 } ],
+    opacity = { this.t } ]
+```
+
+## exitAnimation
+The view's own animation it leaves with. When the program removes the view (by `visible`,
+`exists`, a State lifting, its record leaving its list, a new `identityKey`), the view doesn't
+go at once: it is **leaving**, still drawn but no longer part of the interface. Presses pass
+through it, focus moves off it, a screen reader no longer finds it, and it keeps showing what
+it showed. `exiting` is true, so the animation's target reads it to know which way to run.
+When the animation is at rest the view goes; two seconds at most. Wanted back first, it
+returns as the same view and the animation turns round. Name one of the view's own springs,
+animators or animator groups, written bare, or a list of them: the view waits for all; or
+choose in a `{ }` as it goes, `null` for none (`{ docked ? null : shrink }`), and with none it
+simply goes. Most views name the same animation as their `enterAnimation`.
+
+While a view is leaving, its `visible` reads false, as the program asked, and `exiting` says it is
+still on screen: `v.visible = !v.visible` pressed again brings it back, and `visible || exiting` is
+true until it has gone. An `exists` that becomes true again brings back the same view, not a fresh one.
+
+What is inside a leaving view goes with it, whatever exit it names of its own. Inside means
+painted inside: a view with a `paintsIn` layer of its own, as an open popover has, carries itself
+out, unless that layer is leaving too.
+
+It makes no difference how `visible` is given: by a formula, a State, or `note.visible = false` in
+a handler. A view given its `exitAnimation` only at run time (in `createView`'s props) is hidden at
+once.
+
+A view keeps showing the record it showed, a computed `datapath` included, though what it was
+computed from is gone in the same step (a page whose `datapath = { app.bird }` goes as `bird`
+becomes null). Its `matchKey` keeps running: a view coming in may fly from it while it goes.
+A row keeps showing its own record. What it reads from elsewhere is held from the moment its
+record has left; a value that changes in the same step as the record leaves (a search term
+that also filters the row out) it shows as changed.
+
+## exiting
+True while the view is leaving: the program removed it, and its `exitAnimation` is running.
+An animation reads it to know which way to go, `to = { exiting ? 0 : 1 }`, and the way out
+may be a different place from the way in. `visible` already reads false by then; a value that
+should last until the view has gone reads `visible || exiting`. Read-only.
+
+## matchKey
+Views whose `matchKey`s are equal, and not empty, show the same thing: a tile and the page it
+opens, a thumbnail and its picture full size. When one of them comes or goes through an
+enter or exit animation (its own, or one of a view it is inside), it **flies** from where the
+other is: its own place holds still, empty, while it travels in the app's own layer above
+every clip, its box moved between the other's live rectangle and its own place by the
+animation's progress; the other is hidden until it lands. No flight when the other is not on
+screen, when more than one is, or when the person asks for reduced motion: it simply comes
+or goes. Keys are compared across the program, so a part prefixes its own:
+`matchKey = { "coin:" + :id }`. A key is not an `id`: an id names one view, a key one thing
+shown in several.
+
+```declare-fragment
+pic: Image [ source = :thumb, matchKey = { "photo:" + :id } ]          // the tile
+big: Image [ source = :image, matchKey = { "photo:" + :id } ]          // the page, which enters with an animation
+```
+
+
+## matchCopy
+On a view with a `matchKey`: it comes and goes as a **copy** of the view it flies from or to,
+which stays shown through the flight instead of being hidden until it lands. A photo added
+to an album flies to the Albums tab while it stays in its grid: `Flyer [ matchKey = { "photo:" +
+:id }, matchCopy = true, enterAnimation = fly, … ]`. `false` (the default): the one thing moves
+from one place to the other.
+
+## counterpart()
+The one other visible view with this view's `matchKey`, for example the tile a page was opened
+from. `null` if there is none, or more than one. Transitions use it to find where a view
+animates from and back to; the library's `MatchedFlight` reads it when its run starts.
+
+## matched()
+This view or the view inside it whose `matchKey` is `key`, or `null` if there is none. It finds
+one view in a list by key without searching the list. The library's `MatchedFlight` uses it: given a
+`key`, it flies the view inside its own view with that key, from the view outside with the same
+key (its `counterpart()`).
+
+## pinchDevices
+Which devices' pinch the view's `onPinch` takes: `all` (the default), `touch` or `trackpad`.
+One handler serves both: a trackpad's pinch arrives as the same `onPinchStart`, `onPinch`
+(a cumulative `scale`, a `center` at the pointer) and `onPinchEnd` that two fingers make, so a
+zoom is written once. A mouse's ctrl+wheel counts as `trackpad`, as the browser reports it
+alike, and it is how many mouse users zoom the page: a view that takes it takes that zoom
+while the pointer is over it. Narrow it when the product wants the pinch on one kind of
+device only: `pinchDevices = touch` zooms a photo under fingers and leaves a desktop reader's
+page zoom alone. What a trackpad says differs: no rotation outside Safari, and its pinch ends
+a moment after the fingers stop rather than as they lift.
+
+## scrollSnap
+Where a scroll comes to rest: `none` (the default), `page` (whole pages, the pane's own
+size apart), `children` (a child's start edge at the pane's start), or `centers` (a child's
+center at the pane's center, as a picker's wheel or a carousel rests). On the web the
+browser's own snapping does it; on the canvas and the Mac the coast is scaled to land on the
+nearest point, so a throw keeps its shape and ends exactly there.
+
+```declare-fragment
+shelf: View [ scrolls = x, scrollSnap = children, layout: SimpleLayout [ axis = x, spacing = 12 ], … ]
+```
 
 ## visibleRect
 What of this view is visible, **in its own coordinates** — `{x, y, width, height}`,
@@ -965,9 +1182,11 @@ A press held in place for half a second — the tap-hold, equally available to a
 It goes to the **nearest view that declares it**, the pressed view or an ancestor, so a
 hold anywhere on a card reaches the card even over a child that takes a tap of its own;
 the release then does not also tap that child.
-It does **not** consume the gesture: the raw stream continues and the eventual click
-still fires unless the pointer wanders, so a hold can open a menu, start a pick-up, or
-be ignored. Declared **alongside the drag handlers** it changes who owns a touch
+**A hold takes the press**, as a long press does on a phone: its release does not also
+click the view held, nor the child the press began on. A hold that decides not to act
+hands the press on by returning `false`, and the release clicks as it would have:
+`onHold(e: PointerEvent) { if (selecting) return false; app.preview(this) }`. The raw
+stream goes on either way, so a hold can open a menu, start a pick-up, or be handed on. Declared **alongside the drag handlers** it changes who owns a touch
 finger: the drag's claim engages *at the hold* instead of at touchdown, so a quick
 swipe still scrolls the surface underneath and a held finger picks the thing up — the
 hold-to-drag idiom for draggables on scrolling surfaces.
@@ -985,7 +1204,7 @@ file list does.
 ## onTouchStart
 The **raw** multi-finger stream, and the layer below the recognized gestures: a finger
 landed. `e.touches` is every live finger, `e.changed` the ones this event is about, all in
-root coordinates — a gesture engine wants one fixed frame. Reach for it when no recognized gesture fits — two-finger gestures
+root coordinates — a gesture engine wants one fixed coordinate space. Reach for it when no recognized gesture fits — two-finger gestures
 are `onPinch*`, a tap is `onClick`, a drag is the claim family — because the raw stream
 means doing the finger arithmetic yourself.
 
@@ -1117,7 +1336,7 @@ Scrolls this view into the visible region of its nearest `scrolls` ancestor (or 
 aligning its top to the viewport top — the imperative partner of the declarative jump-index
 pattern. `"nearest"` scrolls the least distance that shows it, and not at all when it is
 already in sight; `smooth` glides there. `inset` is room left above it for fixed chrome at the
-top of the scroller (the `scroll-margin-top` of the web): the view lands that far below the
+top of the pane (the `scroll-margin-top` of the web): the view lands that far below the
 top, and `"nearest"` counts a view under that band as hidden. It leaves no room below — to bring
 what sits under the view into sight with it, reveal the view that holds both. A no-op if
 nothing above it scrolls.
@@ -1155,7 +1374,7 @@ one, asked of the list, so a list inside a row of another is never mistaken for 
 record as `:items[list.rowOfView(v)]`.
 
 ## scrollTo()
-Ask **this scroller** to go to offset `y` — a **request, not an assignment**: the platform
+Ask **this pane** to go to offset `y` — a **request, not an assignment**: the platform
 clamps it to the real scroll range, and a pane that cannot take it yet (hidden, or not yet
 laid out) holds the request and applies it the moment it can — so `scrollTo(0)` before
 showing a pane simply works. A request past the end of content still to arrive waits
@@ -1164,7 +1383,7 @@ reaches `y` — unless the reader scrolls, or another request comes first. **`sc
 bottom" with no magic number; the clamp resolves it against the range the pane has when it
 can finally take it. The `scrollY` fact follows the platform's answer. Call it on the
 `scrolls` view itself; to reveal a particular *view*, `scrollIntoView()` on the target
-finds the scroller for you. A no-op before the view is attached.
+finds the pane for you. A no-op before the view is attached.
 
 **Both axes, or the other one.** `scrollTo({ x, y })` makes one request for both axes of a
 `scrolls = both` view, with the same optional glide: `scrollTo({ x: 0, y: 0 })` returns a
@@ -1185,7 +1404,7 @@ whole gesture losing.
 `duration` milliseconds on the platform's own motion: the browser's smooth scroll, the
 native host's tween, the canvas runtime's loop. `easing` names a Declare curve
 (`"cubicOut"`, the default; any family token) where the provider can honor one. This is
-not an Animator: no Animator semantics, no driven attribute — the scroller glides, `scrollY` reports
+not an Animator: no Animator semantics, no driven attribute — the pane glides, `scrollY` reports
 as it goes, and a **gesture cancels it** (the user always wins). A request that arrives
 while a gesture or its momentum owns the pane is dropped.
 
@@ -1203,7 +1422,7 @@ clamp, hold and glide contract as `scrollTo()`/`scrollToX()`, on both axes at on
 ## rootOrigin()
 This view's origin in **root space** (the root's content coordinates — the same space
 `viewAt` takes and drag events carry), computed by the one scroll-aware walk the pointer
-itself is routed by: translate per level, minus every intermediate scroller's offset, the
+itself is routed by: translate per level, minus every intermediate pane's offset, the
 root's own scroll back at the boundary. The anchor primitive for overlays — a menu opening
 at a pointer, a popover dropping under a control — so they land where the view is *seen*,
 at any scroll. Hand-accumulating ancestor `x`/`y` is scroll-blind; call this instead.
@@ -1225,8 +1444,8 @@ says only how far it may go. `null`, the default, is no bound. See `maxScale`.
 
 ## maxScale
 The largest `scale` this view takes: a scale written or computed above it is held here. It
-also tells the checking tools how large what is inside can become — a control is judged a
-finger's target if it reaches 44 points at `maxScale` ([Touch](declare-docs:guide:touch)).
+also tells the checking tools how large what is inside can become — a control is judged at
+the size it reaches at `maxScale`, against the 24-point minimum for a finger's target ([Touch](declare-docs:guide:touch)).
 `null`, the default, is no bound.
 
 ## scaleX
@@ -1263,7 +1482,7 @@ view grows as it comes closer. `0` is in the plane.
 ## perspective
 Sets this view as the **eye** for its children's `rotateX`/`rotateY`/`translateZ`: the
 distance, in px, from the viewer to the plane, with the vanishing point at this box's
-centre — CSS's model (`perspective: 700px`). `0` (the default) projects orthographically,
+center — CSS's model (`perspective: 700px`). `0` (the default) projects orthographically,
 so a rotated child simply foreshortens.
 
 ## backface
@@ -1378,7 +1597,7 @@ The axis a declared drag claims (`claim = x | y | both`, default `both`): `x` ke
 vertical pan with the enclosing scroll regime while the drag owns horizontal — a grid
 column's header drag or edge-resize on touch. Scopes an existing drag declaration
 (a drag event) or a declared `onWheel` — a wheel mostly along the other axis goes on to
-the scroller outside; a pinch stays the view's. It never creates either. The guide's
+the pane outside; a pinch stays the view's. It never creates either. The guide's
 Gestures chapter has the arbitration.
 
 ## onRetire
@@ -1390,14 +1609,14 @@ dematerialization is **not** a departure and never fires it.
 ## hovered
 True while the pointer is over this view — read-only, maintained by the same hit walk that
 routes presses, so it agrees with what a click would reach. Read it in a constraint rather
-than tracking enter/leave by hand: `fill = { hovered ? provided("theme").control : null }`. A finger
+than tracking enter/leave by hand: `fill = { hovered ? @theme.colorControl : null }`. A finger
 does not hover, so something revealed on hover needs another way in on touch: `visible = {
 hovered || app.lastPointerType == "touch" }` shows it to the finger that cannot hover.
 
 ## focused
 True while this view holds keyboard focus — read-only, kept by the focus service, so a
 constraint reading it re-derives when focus arrives or leaves:
-`stroke = { focused ? Stroke(2, provided("theme").accent) : null }`. It is the same on a
+`stroke = { focused ? Stroke(2, @theme.colorAccent) : null }`. It is the same on a
 control, a text field and any `focusable` view. Move focus with `Focus.focus(v)`; ask which
 view has it with `Focus.getFocus()`, also a tracked read. For the keyboard ring you need
 neither — the app's `FocusRing` shows focus for you.
@@ -1405,55 +1624,58 @@ neither — the app's `FocusRing` shows focus for you.
 ## containsFocus
 **Read-only.** True while focus is on this view or on anything inside it, a hosted program's
 included — a panel that lights while you work in it, a grid that shows its active cell while
-the keyboard is anywhere in it: `stroke = { containsFocus ? Stroke(1, provided("theme").accent) : null }`.
+the keyboard is anywhere in it: `stroke = { containsFocus ? Stroke(1, @theme.colorAccent) : null }`.
 Re-derives when focus arrives inside or leaves.
 
 ## pressed
 True while the pointer is down *and* this view was on the chain captured at pointer-down —
 read-only. It stays true if the finger slides off and comes back, which is what makes a
 button feel like a button; `hovered` alone flickers. The pair is the whole of press
-styling: `fill = { pressed ? provided("theme").line : hovered ? provided("theme").control : null }`.
+styling: `fill = { pressed ? @theme.colorLine : hovered ? @theme.colorControl : null }`.
 
 ## cursor
-The pointer cursor shown over this view, as a CSS cursor keyword (`"col-resize"`,
-`"grab"`); `""` inherits. This is how a resize edge or a drag handle announces itself
+The pointer cursor shown over this view: one of CSS's cursors, which every platform maps
+from, in camelCase (`colResize`, `ewResize`, `grab`, `pointer`, `text`, `notAllowed`); `inherit`,
+the default, is the view above's. This is how a resize edge or a drag handle announces itself
 before anything is pressed. A view with no handler of its own shows its cursor too, and its
 presses pass to the view beneath (a resize edge laid over a window frame); a view with
-`pointerEvents = "none"` never shows its own.
+`pointerEvents = none` never shows its own.
 
 ## direction
-The direction this view's text runs, inherited by everything it holds: `ltr`, `rtl`, or
-`auto` (from the first strong letter of the text); unset (`inherit`), the nearest
-ancestor's, else left to right. Set it once on the App, or on the part of the page in
+The direction this view's text runs, a provided value given to everything it holds:
+`leftToRight`, `rightToLeft`, or `auto` (from the first strong letter of the text). Unset, it is
+the nearest one set above, and with none set, the direction of the program's `language`: an App
+whose `language` is Arabic, Hebrew or Persian reads right to left. `@direction` reads it. Set it once on the App, or on the part of the page in
 another script, and its Text and fields follow: a right-to-left paragraph is laid out from
 the right — its lines start there unless its `textAlign` says otherwise — its punctuation
 falls where a reader of that language expects it, and a `TextInput` types from the right.
 Letters shape and mixed runs order themselves whatever the direction; this sets the
-paragraph's own. Layouts are not mirrored: a row still runs left to right.
+paragraph's own. Layouts are not mirrored on their own, since most rows are geometry, not
+reading; a row that reads asks for it on its layout, `reversed = { @direction == "rightToLeft" }`.
 
 ```declare-fragment
-App [ direction = rtl,
+App [ direction = rightToLeft,
     Text [ width = 100%, text = "مرحبا بالعالم، هذا نص عربي." ] ]
 ```
 
 ## pointerEvents
-Whether this view **and everything inside it** take pointer events: `"none"` or `"auto"`.
+Whether this view **and everything inside it** take pointer events: `none` or `auto`.
 Unset, a view follows the nearest view above it that sets one, and takes pointer events
 when none does.
-`"none"` is for decoration over live content — a highlight rectangle, a full-viewport chrome
+`none` is for decoration over live content — a highlight rectangle, a full-viewport chrome
 overlay — so presses reach what is beneath it, and for a part of the interface switched off
 for the pointer: a pane faded out, a section dimmed while something else is under way. Every
 view inside it passes presses through too, a control's own insides included (a field in a
 `Combobox`, the segments of a `Segmented`), and hover, press and the cursor go with them.
 
-`"auto"` switches a part back on inside a `"none"`: that view and what it holds take
+`auto` switches a part back on inside a `none`: that view and what it holds take
 presses again, as they would anywhere else. That is what lets a chrome overlay hold a real
 panel (the Inspector's own window is exactly that), or a strip that lets presses through
 hold one button that takes them.
 
 ```declare-fragment
-dock: View [ width = { app.width }, height = 76, pointerEvents = "none",
-    add: Control [ x = end, width = 56, height = 56, pointerEvents = "auto", press() { app.adding = true } ] ]
+dock: View [ width = { app.width }, height = 76, pointerEvents = none,
+    add: Control [ x = end, width = 56, height = 56, pointerEvents = auto, press() { app.adding = true } ] ]
 ```
 
 The pointer is one of three ways into a view. The keyboard reaches a control until it is
@@ -1472,8 +1694,8 @@ out, every target derives:
 // on the dragger
 onDrag(e: PointerEvent) { app.dropTarget = app.viewAt(e.rootX, e.rootY) },
 onDragEnd(e: DragEndEvent) { if (!e.canceled && app.dropTarget != null) app.dropTarget.accept(this) },
-// on each target — no handlers, just a standing relationship
-hovered = { app.dropTarget == this }
+// on each target — no handlers, just a fact of its own
+under: boolean = { app.dropTarget == this }
 ```
 
 The answer is the *deepest* view; when the dragger needs "the card, not its
@@ -1482,7 +1704,7 @@ label," walk `.parent` up until it is one — a class name is a value in a body,
 `Tile`. Coordinates are root-space — exactly what `onDrag`/`onDragEnd` carry as `rootX`/`rootY`.
 Because the walk is the honest one, the **drag ghost counts**: pass it as the third
 argument — `app.viewAt(e.rootX, e.rootY, app.ghost)` — and the walk goes past it and
-everything in it, its labels included. (`pointerEvents = "none"` takes one view out,
+everything in it, its labels included. (`pointerEvents = none` takes one view out,
 not its children.) A sizeless container around a pointer-following ghost
 auto-extends *with* the pointer, so it becomes an invisible box over the very targets
 being dragged onto — pass the container; `explainHit(x, y)` names what really takes
@@ -1579,7 +1801,7 @@ override calls** when it wants the ordinary answer under a condition of its own.
 The base body of every view's key handler: the walk — this view's `keyBindings`, then each
 container's, then the standard table. Built into every view's table: a `focusScope = stop`
 moves among its members with the arrows (Home and End to the ends), after its own
-bindings and its members'; a scroller scrolls by its keys until it reaches its edge. **The thing an `onKeyDown`
+bindings and its members'; a pane scrolls by its keys until it reaches its edge. **The thing an `onKeyDown`
 override hands keys to** when it does not take them:
 
 ```declare-fragment

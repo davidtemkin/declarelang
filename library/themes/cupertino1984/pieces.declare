@@ -1,0 +1,731 @@
+/*
+# Cupertino1984's pieces
+
+The parts of controls that `Cupertino1984` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+include [ "../../scrollbarpiece.declare" ]
+
+// The button face, measured from System 1.0 and System 6.0.5 running in an emulator (Infinite Mac):
+// a 1-pixel outline whose corners step in by 3, 1 and 1 pixels, white inside, black while held. The
+// default button wears System 6's ring: a 3-pixel band, 1 pixel clear of the outline, its corners
+// the captured ones; it is drawn past the button's box, where the face's child places it.
+
+class Cupertino1984ButtonFace extends ButtonFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        if (popUp) {
+            // System 6's pop-up (Save As, the folder's name): a box, a pixel's shadow down and to the right
+            d.fillStyle = 0x000000; d.fillRect(1, 1, w - 1, h - 1); d.fillRect(0, 0, w - 1, h - 1)
+            d.fillStyle = down ? 0x000000 : 0xFFFFFF; d.fillRect(1, 1, w - 3, h - 3)
+            d.fillStyle = down ? 0xFFFFFF : 0x000000
+            chicagoBits(d, TRIANGLES.down, w - 17, Math.round((h - 1 - 6) / 2), false)
+            return
+            }
+        if (h < 20) {
+            // the 18-pixel button of a crowded box (Page Setup, Save As): corners of 2, 1, 0
+            macShape(d, 0, 0, w, h, SMALL_BUTTON, down ? 0x000000 : 0xFFFFFF)
+            d.fillStyle = 0x000000; d.fillRect(2, 1, 1, 1); d.fillRect(w - 3, 1, 1, 1); d.fillRect(2, h - 2, 1, 1); d.fillRect(w - 3, h - 2, 1, 1)
+            d.fillRect(1, 2, 1, 1); d.fillRect(w - 2, 2, 1, 1); d.fillRect(1, h - 3, 1, 1); d.fillRect(w - 2, h - 3, 1, 1)
+            return
+            }
+        // the inside first: white, or black while held, within the stepped corners
+        d.fillStyle = down ? 0x000000 : 0xFFFFFF
+        d.fillRect(3, 1, w - 6, 1); d.fillRect(2, 2, w - 4, 1); d.fillRect(1, 3, w - 2, h - 6)
+        d.fillRect(2, h - 3, w - 4, 1); d.fillRect(3, h - 2, w - 6, 1)
+        // the outline
+        d.fillStyle = 0x000000
+        d.fillRect(3, 0, w - 6, 1); d.fillRect(3, h - 1, w - 6, 1)
+        d.fillRect(1, 1, 2, 1); d.fillRect(w - 3, 1, 2, 1); d.fillRect(1, h - 2, 2, 1); d.fillRect(w - 3, h - 2, 2, 1)
+        d.fillRect(1, 2, 1, 1); d.fillRect(w - 2, 2, 1, 1); d.fillRect(1, h - 3, 1, 1); d.fillRect(w - 2, h - 3, 1, 1)
+        d.fillRect(0, 3, 1, h - 6); d.fillRect(w - 1, 3, 1, h - 6)
+        },
+    _ring: View [ x = -4, y = -4, width = { Math.round(parent.width) + 8 }, height = { Math.round(parent.height) + 8 },
+        ignoreClip = true, visible = { parent.isDefault && !parent.popUp },
+        draw(d: DrawContext) {
+            const w = Math.round(d.w), h = Math.round(d.h)
+            d.fillStyle = 0x000000
+            chicagoBits(d, RING_CORNER, 0, 0, false, false)
+            chicagoBits(d, RING_CORNER, w - 8, 0, false, true)
+            chicagoBits(d, RING_CORNER, 0, h - 8, true, false)
+            chicagoBits(d, RING_CORNER, w - 8, h - 8, true, true)
+            d.fillRect(8, 0, w - 16, 3); d.fillRect(8, h - 3, w - 16, 3)
+            d.fillRect(0, 8, 3, h - 16); d.fillRect(w - 3, 8, 3, h - 16)
+            }
+        ]
+    ]
+
+
+// The radio button, from System 6: a 12-pixel circle, and a 6-pixel dot when selected; held, on or
+// off, the circle's line doubles inward and the dot is not drawn
+
+class Cupertino1984RadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        d.fillStyle = 0x000000
+        chicagoBits(d, down ? RADIO_HELD : on ? RADIO_ON : RADIO_OFF, 0, 0, false, false)
+        }
+    ]
+
+
+// The check box, measured from System 1.0 (Infinite Mac, Get Info's Locked box): a 12-pixel square
+// with a 1-pixel frame, crossed by single-pixel diagonals corner to corner when checked; held, the
+// frame doubles. Whole pixels only.
+
+class Cupertino1984CheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const n = Math.round(Math.min(d.w, d.h)), t = down ? 2 : 1
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, n, n)
+        d.fillStyle = 0x000000
+        d.fillRect(0, 0, n, t); d.fillRect(0, n - t, n, t); d.fillRect(0, 0, t, n); d.fillRect(n - t, 0, t, n)
+        // the X runs corner to corner inside the outline, so held it starts a pixel further in
+        if (on) for (let k = t; k < n - t; k++) { d.fillRect(k, k, 1, 1); d.fillRect(n - 1 - k, k, 1, 1) }
+        }
+    ]
+
+
+// The slider's thumb: the Control Panel's speaker volume (System 6.0.8), turned on its side: a white
+// capsule 11 by 23 with a line near each long edge, black between them while dragged
+
+class Cupertino1984SliderThumb extends SliderThumb [
+    draw(d: DrawContext) {
+        const w = 11, h = 23, x = Math.round((d.w - w) / 2), y = Math.round((d.h - h) / 2)
+        macShape(d, x, y, w, h, CAPSULE, 0xFFFFFF)
+        d.fillStyle = 0x000000
+        d.fillRect(x + 2, y + 1, 1, h - 2); d.fillRect(x + 8, y + 1, 1, h - 2)
+        if (down) d.fillRect(x + 3, y + 1, 5, h - 2)
+        if (!enabled) macGray(d, x + 1, y + 1, w - 2, h - 2, 0xFFFFFF)
+        }
+    ]
+
+
+// The volume slider's trough (System 1.0's Control Panel, and 6.0.8's): 13 pixels across with
+// stepped round ends, a line inside the line, and gray between. A slider's track; a gauge, black up
+// to its reading; a switch's track, black while on.
+
+class Cupertino1984Trough extends TrackPiece [
+    reads: boolean = true,            // black up to its value
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = 13, y = Math.round((d.h - h) / 2)
+        macShape(d, 0, y, w, h, TROUGH, 0xFFFFFF)
+        macShape(d, 2, y + 2, w - 4, h - 4, TROUGH_IN, 0xFFFFFF)
+        const from = 3, to = w - 3, black = from + Math.round((to - from) * (reads ? value : 0))
+        for (let r = 0; r < h - 6; r++) {
+            const inset = r == 0 || r == h - 7 ? 1 : 0
+            for (let c = from + inset; c < to - inset; c++) if (c < black || (c + r) % 2 == 0) { d.fillStyle = 0x000000; d.fillRect(c, y + 3 + r, 1, 1) }
+            }
+        }
+    ]
+
+
+// A switch's: two pixels short at either end, where the knob rests, so no trough shows past it
+
+class Cupertino1984SwitchTrough extends TrackPiece [
+    _t: Cupertino1984Trough [ x = 2, width = { parent.width - 4 }, host = { parent.host } ]
+    ]
+
+
+// A slider's: gray all along, its thumb the only reading
+
+class Cupertino1984SliderTrough extends Cupertino1984Trough [ reads = false ]
+
+// A switch's knob: a white box with a button's stepped corners and a line either side of its middle;
+// black between the lines while held
+
+class Cupertino1984Knob extends SliderThumb [
+    draw(d: DrawContext) {
+        const s = 15, x = Math.round((d.w - s) / 2), y = Math.round((d.h - s) / 2)
+        macShape(d, x, y, s, s, BUTTON, 0xFFFFFF)
+        d.fillStyle = 0x000000
+        d.fillRect(x + 5, y + 4, 1, 7); d.fillRect(x + 9, y + 4, 1, 7)
+        if (down) d.fillRect(x + 6, y + 4, 3, 7)
+        if (!enabled) macGray(d, x + 2, y + 2, s - 4, s - 4, 0xFFFFFF)
+        }
+    ]
+
+
+// A progress bar, as the Finder's copy bar: a black edge round white, black up to how far along; one
+// that can't say how far, barber's stripes
+
+class Cupertino1984CopyBar extends TrackPiece [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.min(Math.round(d.h), 12), y = Math.round((d.h - h) / 2)
+        d.fillStyle = 0x000000; d.fillRect(0, y, w, h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(1, y + 1, w - 2, h - 2)
+        d.fillStyle = 0x000000
+        if (indeterminate) { for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) if ((c + r) % 16 < 8) d.fillRect(c, y + r, 1, 1) }
+        else d.fillRect(1, y + 1, Math.round((w - 2) * value), h - 2)
+        }
+    ]
+
+
+// A segment, as System 1.0's Control Panel draws its picker (Menu Blinking): one frame inside
+// another, the outer one's corners cut, a line between choices, the chosen one black. The row's
+// frames are drawn by its segments, each its own part, two pixels past the first and the last.
+
+class Cupertino1984SegmentFace extends SegmentFace [
+    _d: View [ x = -2, width = { parent.width + 4 }, height = 100%, ignoreClip = true,
+        draw(d: DrawContext) {
+            const f = parent as SegmentFace, w = Math.round(d.w), h = Math.round(d.h), a = f.first ? 0 : 2, b = f.last ? w : w - 2
+            d.fillStyle = 0xFFFFFF; d.fillRect(a + (f.first ? 1 : 0), 1, b - a - (f.first ? 1 : 0) - (f.last ? 1 : 0), h - 2)
+            d.fillStyle = 0x000000
+            const l = f.first ? 1 : 2, r = f.last ? w - 1 : w - 2
+            d.fillRect(l, 0, r - l, 1); d.fillRect(l, h - 1, r - l, 1)
+            if (f.first) d.fillRect(0, 1, 1, h - 2)
+            if (f.last) d.fillRect(w - 1, 1, 1, h - 2)
+            // the inner frame, its left line the divider from the segment before
+            d.fillRect(2, 2, w - 4, 1); d.fillRect(2, h - 3, w - 4, 1); d.fillRect(2, 2, 1, h - 4)
+            if (f.last) d.fillRect(w - 3, 2, 1, h - 4)
+            if (f.on || f.down) d.fillRect(2, 2, w - 4 + (f.last ? 0 : 1), h - 4)
+            }
+        ]
+    ]
+
+
+// A tab, as a folder's: a button's stepped corners at the top, standing on a line that runs the
+// width of the bar; the chosen one black and a pixel taller
+
+class Cupertino1984TabFace extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0x000000
+        if (base) { d.fillRect(0, h - 1, w, 1); return }
+        const y = on ? 0 : 2
+        // (its foot runs under the line: only its top corners are cut)
+        d.save(); d.beginPath(); d.rect(0, 0, w, h); d.clip()
+        macShape(d, 1, y, w - 2, h - y + 4, BUTTON, on || down ? 0x000000 : 0xFFFFFF)
+        d.restore()
+        d.fillStyle = 0x000000; d.fillRect(0, h - 1, w, 1)
+        }
+    ]
+
+
+// The button that opens a combo box or a date: a line, and the pop-up's triangle; black while held
+
+class Cupertino1984DropButton extends ComboboxDropButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0x000000; d.fillRect(0, -1, 1, h + 2)
+        if (down) d.fillRect(1, -1, w, h + 2)
+        d.fillStyle = down ? 0xFFFFFF : 0x000000
+        chicagoBits(d, TRIANGLES.down, Math.round((w - 10) / 2) , Math.round((h - 6) / 2), false)
+        if (!enabled) macGray(d, 1, 0, w - 1, h, 0xFFFFFF)
+        }
+    ]
+
+
+// The mark that opens a row: a solid triangle, pointing along while closed and down while open
+
+class Cupertino1984DisclosureMark extends DisclosureMark [
+    draw(d: DrawContext) {
+        const bits = open ? TRIANGLES.down : TRIANGLES.right
+        d.fillStyle = 0x000000
+        chicagoBits(d, bits, Math.round((d.w - bits[0].length) / 2), Math.round((d.h - bits.length) / 2), false)
+        }
+    ]
+
+
+// A section's header, as the head of a Finder window: a box, ruled twice below while open, the
+// triangle at its end
+
+class Cupertino1984AccordionHeader extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0x000000; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(1, 1, w - 2, h - 2)
+        d.fillStyle = 0x000000
+        if (on) d.fillRect(0, h - 3, w, 1)
+        const bits = on ? TRIANGLES.down : TRIANGLES.right
+        chicagoBits(d, bits, w - 12 - Math.round(bits[0].length / 2), Math.round((h - (on ? 2 : 0) - bits.length) / 2), false)
+        if (down) { d.fillRect(1, 1, 2, h - 2); d.fillRect(w - 3, 1, 2, h - 2) }
+        }
+    ]
+
+
+// A list's column headers, as the Finder's list windows: black text on white, the head ruled off by
+// a double line
+
+class Cupertino1984ListHeader extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0x000000; d.fillRect(0, h - 1, w, 1); d.fillRect(0, h - 3, w, 1)
+        if (down) { d.fillRect(0, 0, w, 1); d.fillRect(0, 0, 1, h); d.fillRect(w - 1, 0, 1, h) }
+        }
+    ]
+
+
+// A small panel (a popover, a toast): a menu's box, a black line round white; its hard shadow is the
+// theme's
+
+class Cupertino1984Panel extends DialogFrame [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0x000000; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(1, 1, w - 2, h - 2)
+        }
+    ]
+
+
+// the active title bar: six black lines across, broken round the title; an inactive one is plain
+
+class Cupertino1984TitleBar extends WindowTitleBar [
+    draw(d: DrawContext) {
+        if (!active) return
+        d.fillStyle = 0x000000
+        // six lines on alternate rows, from 2 pixels inside the frame to 2 short of the far side,
+        // stopping 8 pixels from the title (System 6.0.8, a Finder window)
+        const w = Math.round(d.w), gapA = titleStart - 8, gapB = titleEnd + 8
+        for (let i = 0; i < 6; i++) {
+            const y = 4 + i * 2
+            d.fillRect(2, y, Math.max(0, gapA - 2), 1)
+            d.fillRect(gapB, y, Math.max(0, w - 2 - gapB), 1)
+            }
+        }
+    ]
+
+
+// The modal dialog's frame (dBoxProc), measured from System 1.0 running in an emulator (Infinite
+// Mac, its Erase Disk alert): a 1-pixel black line, a 2-pixel white gap, a 2-pixel black band, then
+// the white inside; no shadow
+
+class Cupertino1984DialogFrame extends DialogFrame [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0x000000; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(1, 1, w - 2, h - 2)
+        d.fillStyle = 0x000000; d.fillRect(3, 3, w - 6, h - 6)
+        d.fillStyle = 0xFFFFFF; d.fillRect(5, 5, w - 10, h - 10)
+        }
+    ]
+
+
+// the alert icons, the System's own: stop for an error, caution for a question, note for the rest
+
+class Cupertino1984DialogIcon extends DialogIcon [
+    draw(d: DrawContext) {
+        d.fillStyle = 0x000000
+        chicagoBits(d, says == "error" ? STOP_ICON : says == "question" || says == "warning" ? CAUTION_ICON : NOTE_ICON, 0, 0, false)
+        }
+    ]
+
+
+// the close box: a small square in a white gap on the title bar, which shows a cross while pressed;
+// an inactive window's title bar shows none
+
+class Cupertino1984WindowControls extends WindowControls [
+    draw(d: DrawContext) {
+        if (!active) return
+        const s = 11, x = Math.round((d.w - s) / 2), y = Math.round((d.h - s) / 2)
+        // a pixel of white cleared at either side, through the title bar's lines
+        d.fillStyle = 0xFFFFFF; d.fillRect(x - 1, y, s + 2, s)
+        d.strokeStyle = 0x000000; d.lineWidth = 1
+        d.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1)
+        // held: System 6's starburst inside the box (MacWrite's Find window, its top half captured
+        // and the shape symmetric)
+        if (down) { d.fillStyle = 0x000000; chicagoBits(d, CLOSE_HELD, x, y, false, false) }
+        }
+    ]
+
+
+// The scroll bar, as System 1 draws it, measured from the system running in an emulator
+// (Infinite Mac, System 1.0): 16 pixels wide; an arrow cell of 16 at each end, lines shared with
+// the track; the track light gray (QuickDraw's ltGray, one dot in four); the thumb a white 16-pixel
+// square. A held arrow fills black. Content that fits: arrows over a white track, no thumb. A
+// window not in front: the outline alone. Dragging the thumb moves a gray outline of it, and the
+// content moves when it is let go. Every part is drawn a whole pixel at a time.
+
+class Cupertino1984ScrollBar extends ScrollBar [
+    endRoom = 16, thumbLength = 16, liveThumb = false,
+    draw(d: DrawContext) {
+        const w = 16, h = Math.round(d.h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0x000000
+        d.fillRect(0, 0, 1, h); d.fillRect(w - 1, 0, 1, h); d.fillRect(0, 0, w, 1); d.fillRect(0, h - 1, w, 1)
+        if (!active) return
+        chicagoBits(d, pressing == "start" ? ARROW_HELD : ARROW, 0, 0, false)
+        chicagoBits(d, pressing == "end" ? ARROW_HELD : ARROW, 0, h - 16, true)
+        if (scrollable) {
+            // ltGray, aligned to the bar: a dot every fourth pixel, offset by two on alternate rows
+            for (let y = 16; y < h - 16; y++) for (let x = 1 + ((y % 2 == 0) ? 2 : 0); x < w - 1; x += 4) d.fillRect(x, y, 1, 1)
+            }
+        if (hasThumb) {
+            const t = thumbY
+            d.fillStyle = 0x000000; d.fillRect(1, t, 14, 16)
+            d.fillStyle = 0xFFFFFF; d.fillRect(2, t + 1, 12, 14)
+            }
+        if (pressing == "thumb") {
+            // the gray outline that follows the pointer: a 50% pattern on the thumb's edge
+            d.fillStyle = 0x000000
+            const g = ghostY
+            for (let x = 1; x < 15; x++) { if ((x + g) % 2 == 0) d.fillRect(x, g, 1, 1); if ((x + g + 15) % 2 == 0) d.fillRect(x, g + 15, 1, 1) }
+            for (let y = g; y < g + 16; y++) { if ((1 + y) % 2 == 0) d.fillRect(1, y, 1, 1); if ((14 + y) % 2 == 0) d.fillRect(14, y, 1, 1) }
+            }
+        }
+    ]
+
+
+// A stepper as System 6's little arrows (the Control Panel's RAM Cache, pixel for pixel): a box
+// 11 by 18 with its corners cut, an arrow up in its top half and down in its bottom, beside the
+// field; the upper button draws the box's top nine rows at its foot, the lower the rest at its
+// head, so the two meet as one box. Held, the half inverts; disabled, the arrows are gray.
+
+class Cupertino1984SpinButton extends SpinButton [
+    draw(d: DrawContext) {
+        const h = Math.round(d.h), x0 = Math.round((d.w - 11) / 2), from = up ? 0 : 9
+        const y0 = up ? h - 9 : 0
+        for (let r = 0; r < 9; r++) {
+            const row = LITTLE_ARROWS[from + r]
+            for (let x = 0; x < 11; x++) {
+                const edge = x == 0 || x == 10 || (from + r == 0) || (from + r == 17) || ((from + r == 1 || from + r == 16) && (x == 1 || x == 9))
+                const inside = row[x] != "." || edge ? row[x] == "#" : false
+                const lit = down && !edge && x > 0 && x < 10 && from + r > 0 && from + r < 17
+                if (row[x] == "#" ? !lit : lit) {
+                    d.fillStyle = !enabled && !edge ? 0x888888 : 0x000000; d.fillRect(x0 + x, y0 + r, 1, 1)
+                    } else if (!inside) { d.fillStyle = 0xFFFFFF; if (row[x] != "." || (x > 0 && x < 10)) d.fillRect(x0 + x, y0 + r, 1, 1) }
+                }
+            }
+        }
+    ]
+
+
+script {
+    // how far each row of a shape is cut in from its side, from its top (its bottom the same, turned):
+    // a 20-pixel button, an 18-pixel one, the volume slider's trough and the line inside it, its thumb
+    const BUTTON = [3, 1, 1], SMALL_BUTTON = [2, 1], TROUGH = [3, 2, 1], TROUGH_IN = [2], CAPSULE = [3, 1]
+
+    // A shape with stepped corners: its outline one black pixel, filled with `inside`
+    function macShape(d: DrawContext, x: number, y: number, w: number, h: number, cut: number[], inside: any) {
+        const at = (r: number) => (r < 0 || r >= h ? w : cut[Math.min(r, h - 1 - r)] ?? 0)
+        for (let r = 0; r < h; r++) {
+            const o = at(r), i = Math.max(o + 1, at(r - 1), at(r + 1))
+            if (o * 2 >= w) continue
+            d.fillStyle = 0x000000
+            if (i * 2 >= w) { d.fillRect(x + o, y + r, w - 2 * o, 1); continue }
+            d.fillRect(x + o, y + r, i - o, 1); d.fillRect(x + w - i, y + r, i - o, 1)
+            d.fillStyle = inside; d.fillRect(x + i, y + r, w - 2 * i, 1)
+            }
+        }
+
+    // Every other pixel of a box in one ink: QuickDraw's gray
+    function macGray(d: DrawContext, x: number, y: number, w: number, h: number, ink: any) {
+        d.fillStyle = ink
+        for (let r = 0; r < h; r++) for (let c = r % 2; c < w; c += 2) d.fillRect(x + c, y + r, 1, 1)
+        }
+
+    // The pop-up's triangle (System 7) and the submenu's (System 6), and the two their mirrors give
+    const TRIANGLES: Record<string, string[]> = {
+        down: ["11111111111", "01111111110", "00111111100", "00011111000", "00001110000", "00000100000"],
+        up: ["00000100000", "00001110000", "00011111000", "00111111100", "01111111110", "11111111111"],
+        right: ["100000", "110000", "111000", "111100", "111110", "111111", "111110", "111100", "111000", "110000", "100000"],
+        left: ["000001", "000011", "000111", "001111", "011111", "111111", "011111", "001111", "000111", "000011", "000001"]
+        }
+
+    // The library's icons in black and white, the check Chicago's own
+    const ICONS: Record<string, string[]> = {
+        check: ["000000001", "000000011", "000000110", "000001100", "100011000", "110110000", "011100000", "001000000"],
+        close: ["1000001", "0100010", "0010100", "0001000", "0010100", "0100010", "1000001"],
+        plus: ["000010000", "000010000", "000010000", "000010000", "111111111", "000010000", "000010000", "000010000", "000010000"],
+        minus: ["111111111"],
+        magnifier: ["00111100000", "01000010000", "10000001000", "10000001000", "10000001000", "10000001000", "01000010000", "00111111000", "00000011100", "00000001110", "00000000110"],
+        sun: ["0000001000000", "0100001000010", "0010000000100", "0000111110000", "0001000001000", "0001000001000", "1101000001011", "0001000001000", "0001000001000", "0000111110000", "0010000000100", "0100001000010", "0000001000000"],
+        moon: ["00001111000", "00111100000", "01111000000", "01111000000", "11110000000", "11110000000", "11110000000", "11111000000", "01111100001", "01111111111", "00111111110", "00001111000"],
+        auto: ["00001110000", "00110111100", "01000111110", "01000111110", "10000111111", "10000111111", "10000111111", "01000111110", "01000111110", "00110111100", "00001110000"]
+        }
+    const A_SMALL = ["00100", "01010", "01010", "10001", "11111", "10001"]
+    const A_MEDIUM = ["0011000", "0011000", "0100100", "0100100", "0111100", "1000010", "1000010", "1000010", "1000010"].map((r) => r.slice(0, 6))
+    const A_LARGE = ["00001100000", "00001100000", "00010110000", "00010110000", "00100011000", "00100011000", "00111111000", "01000001100", "01000001100", "10000000110", "11000001111", "00000000000"].slice(0, 11)
+
+    // System 6's little arrows (the Control Panel's RAM Cache), 11 by 18: "#" black
+    const LITTLE_ARROWS = [
+        "..#######..",
+        ".#.......#.",
+        "#....#....#",
+        "#...###...#",
+        "#..#####..#",
+        "#.#######.#",
+        "#...###...#",
+        "#...###...#",
+        "#.........#",
+        "#.........#",
+        "#...###...#",
+        "#...###...#",
+        "#.#######.#",
+        "#..#####..#",
+        "#...###...#",
+        "#....#....#",
+        ".#.......#.",
+        "..#######.."]
+
+    // System 1's scroll arrow, from the emulator's pixels: a 16-pixel cell, its lines shared with
+    // the track; held, the arrow fills black
+    const ARROW = [
+        "1111111111111111",
+        "1000000000000001",
+        "1000000100000001",
+        "1000001010000001",
+        "1000010001000001",
+        "1000100000100001",
+        "1001000000010001",
+        "1010000000001001",
+        "1111100000111101",
+        "1000100000100001",
+        "1000100000100001",
+        "1000100000100001",
+        "1000111111100001",
+        "1000000000000001",
+        "1000000000000001",
+        "1111111111111111"
+    ]
+    // the default button's ring, its top-left corner, from System 6.0.5 (Infinite Mac, the Erase Disk
+    // alert): a 3-pixel band 4 pixels outside the button, its corners stepping in 5, 3, 2, 1, 1, 0
+    const RING_CORNER = [
+        "00000111",
+        "00011111",
+        "00111111",
+        "01111100",
+        "01110000",
+        "11110000",
+        "11100000",
+        "11100000"
+    ]
+    // the radio button, off and on, from System 6.0.5 (Infinite Mac, the Chooser's AppleTalk buttons)
+    const RADIO_OFF = [
+        "000011110000",
+        "001100001100",
+        "010000000010",
+        "010000000010",
+        "100000000001",
+        "100000000001",
+        "100000000001",
+        "100000000001",
+        "010000000010",
+        "010000000010",
+        "001100001100",
+        "000011110000"
+    ]
+    const RADIO_ON = [
+        "000011110000",
+        "001100001100",
+        "010000000010",
+        "010011110010",
+        "100111111001",
+        "100111111001",
+        "100111111001",
+        "100111111001",
+        "010011110010",
+        "010000000010",
+        "001100001100",
+        "000011110000"
+    ]
+    // held, on or off: the circle's line doubled inward and no dot (System 6.0.8, Save As and Chooser)
+    const RADIO_HELD = [
+        "000011110000",
+        "001111111100",
+        "011100001110",
+        "011000000110",
+        "110000000011",
+        "110000000011",
+        "110000000011",
+        "110000000011",
+        "011000000110",
+        "011100001110",
+        "001111111100",
+        "000011110000"
+    ]
+    // the close box held: eight rays about a dot (System 6.0.8)
+    const CLOSE_HELD = [
+        "11111111111",
+        "10000100001",
+        "10100100101",
+        "10010101001",
+        "10000000001",
+        "11110101111",
+        "10000000001",
+        "10010101001",
+        "10100100101",
+        "10000100001",
+        "11111111111"
+    ]
+    const ARROW_HELD = [
+        "1111111111111111",
+        "1000000000000001",
+        "1000000100000001",
+        "1000001110000001",
+        "1000011111000001",
+        "1000111111100001",
+        "1001111111110001",
+        "1011111111111001",
+        "1111111111111101",
+        "1000111111100001",
+        "1000111111100001",
+        "1000111111100001",
+        "1000111111100001",
+        "1000000000000001",
+        "1000000000000001",
+        "1111111111111111"
+    ]
+
+    // the alert icons, from the System file's ICON resources 0, 1 and 2 (System 6.0.8): stop, note and
+    // caution
+    const STOP_ICON = [
+        "00000000111111111111111100000000",
+        "00000001111111111111111110000000",
+        "00000011111111111111111111000000",
+        "00000111111111101111111111100000",
+        "00001111111111000111111111110000",
+        "00011111111011000110011111111000",
+        "00111111110001000100011111111100",
+        "01111111110001000100011111111110",
+        "11111111010001000100011111111111",
+        "11111110010001000100011111111111",
+        "11111110010001000100011111111111",
+        "11111110010001000100011111111111",
+        "11111110010001000100011111111111",
+        "11111110010001000100011111111111",
+        "11111110010000000000011100011111",
+        "11111110000000000000011000011111",
+        "11111110000000000000011000011111",
+        "11111110000000000000010000111111",
+        "11111110000000000000000000111111",
+        "11111110000000000000000001111111",
+        "11111110000000000000000001111111",
+        "11111110000000000000000011111111",
+        "11111110000000000000000011111111",
+        "11111110000000000000000111111111",
+        "11111110000000000000000111111111",
+        "01111110000001000000001111111110",
+        "00111111000000100000011111111100",
+        "00011111111111111111111111111000",
+        "00001111111111111111111111110000",
+        "00000111111111111111111111100000",
+        "00000011111111111111111111000000",
+        "00000001111111111111111110000000"
+    ]
+    const NOTE_ICON = [
+        "11111111111111111111111111111111",
+        "10000000011111111111111111111111",
+        "10000000011111111111111111111111",
+        "10000000011111111111111111111111",
+        "10000000011111111111111111111111",
+        "10000000011111111100000011111111",
+        "10001000011111110000000000111111",
+        "10001000011111100000000000011111",
+        "10001000011111000000000000001111",
+        "10000000011110000000000000000111",
+        "10000000011110000000000000000111",
+        "10000000011100000000000000000011",
+        "10000000011100011101110111000011",
+        "10000000011100000000000000000011",
+        "10000000011100000000000000000011",
+        "10000000011100011101110101000011",
+        "10000000011100000000000000000011",
+        "10000000011100000000000000000011",
+        "10000000011100011101011100000011",
+        "10000000011100000000000000000011",
+        "10000111111100000000000000000011",
+        "10000001111100011110111011000011",
+        "10000001111100000000000000000111",
+        "10000001111100000000000000000111",
+        "10000001111100000000000000001111",
+        "10000001111000000000000000011111",
+        "10001111100000000000000001111111",
+        "10000001111111111111111111111111",
+        "10000001111111111111111111111111",
+        "10000001111111111111111111111111",
+        "10000001111111111111111111111111",
+        "11111111111111111111111111111111"
+    ]
+    const CAUTION_ICON = [
+        "00000000000000011000000000000000",
+        "00000000000000111100000000000000",
+        "00000000000000111100000000000000",
+        "00000000000001100110000000000000",
+        "00000000000001100110000000000000",
+        "00000000000011000011000000000000",
+        "00000000000011000011000000000000",
+        "00000000000110000001100000000000",
+        "00000000000110011001100000000000",
+        "00000000001100111100110000000000",
+        "00000000001100111100110000000000",
+        "00000000011000111100011000000000",
+        "00000000011000111100011000000000",
+        "00000000110000111100001100000000",
+        "00000000110000111100001100000000",
+        "00000001100000111100000110000000",
+        "00000001100000111100000110000000",
+        "00000011000000111100000011000000",
+        "00000011000000111100000011000000",
+        "00000110000000111100000001100000",
+        "00000110000000011000000001100000",
+        "00001100000000011000000000110000",
+        "00001100000000000000000000110000",
+        "00011000000000000000000000011000",
+        "00011000000000011000000000011000",
+        "00110000000000111100000000001100",
+        "00110000000000111100000000001100",
+        "01100000000000011000000000000110",
+        "01100000000000000000000000000110",
+        "11000000000000000000000000000011",
+        "11111111111111111111111111111111",
+        "01111111111111111111111111111110"
+    ]
+
+    // draws a bitmap of "0" and "1" rows a whole pixel at a time, a run of black as one rectangle,
+    // turned over when flip is true
+    function chicagoBits(d: DrawContext, rows: string[], x: number, y: number, flip: boolean, flipX: boolean = false) {
+        for (let r = 0; r < rows.length; r++) {
+            const raw = rows[flip ? rows.length - 1 - r : r]
+            const row = flipX ? raw.split("").reverse().join("") : raw
+            let run = -1
+            for (let c = 0; c <= row.length; c++) {
+                const on = c < row.length && row[c] == "1"
+                if (on && run < 0) run = c
+                if (!on && run >= 0) { d.fillRect(x + run, y + r, c - run, 1); run = -1 }
+                }
+            }
+        }
+    }
+
+// What a disabled label wears: every other pixel of what it covers cleared to white, as the Macintosh
+// grayed text; a control lays it over its label and leaves its frame solid.
+
+class Cupertino1984Veil extends ThemePiece [
+    draw(d: DrawContext) { macGray(d, 0, 0, d.w, d.h, 0xFFFFFF) }
+    ]
+
+
+// A menu's divider: a dotted line from edge to edge, halfway down its row, from the first pixel inside
+// the frame.
+
+class Cupertino1984MenuDivider extends ThemePiece [
+    draw(d: DrawContext) {
+        const y = Math.floor(d.h / 2)
+        d.fillStyle = 0x000000
+        for (let x = 1; x < d.w; x += 2) d.fillRect(x, y, 1, 1)
+        }
+    ]
+
+
+// A window's size box: a large square over a small one, ruled off from the content.
+
+class Cupertino1984SizeBox extends ThemePiece [
+    draw(d: DrawContext) {
+        const box = (x: number, y: number, s: number) => {
+            d.fillStyle = 0x000000; d.fillRect(x, y, s, s)
+            d.fillStyle = 0xFFFFFF; d.fillRect(x + 1, y + 1, s - 2, s - 2)
+            }
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, 15, 15)
+        d.fillStyle = 0x000000; d.fillRect(0, 0, 15, 1); d.fillRect(0, 0, 1, 15)
+        box(5, 5, 9); box(3, 3, 7)
+        }
+    ]
+
+
+use [ Cupertino1984Veil, Cupertino1984MenuDivider, Cupertino1984SizeBox, Cupertino1984Trough,
+    Cupertino1984SwitchTrough, Cupertino1984SliderTrough, Cupertino1984Knob, Cupertino1984CopyBar,
+    Cupertino1984SegmentFace, Cupertino1984TabFace, Cupertino1984DropButton, Cupertino1984DisclosureMark,
+    Cupertino1984AccordionHeader, Cupertino1984ListHeader, Cupertino1984Panel, Cupertino1984SpinButton,
+    Cupertino1984RadioMark, Cupertino1984DialogFrame, Cupertino1984DialogIcon, Cupertino1984TitleBar,
+    Cupertino1984ButtonFace, Cupertino1984CheckMark, Cupertino1984SliderThumb, Cupertino1984WindowControls,
+    Cupertino1984ScrollBar, ScrollBarHost
+    ]

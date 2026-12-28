@@ -1,0 +1,246 @@
+/*
+# ReorderableList
+
+A list whose rows a person puts in order by hand. Each row is a `ReorderRow` the use site
+replicates over its records, as any list's rows are; the list stacks them and hands every
+move back through `moved(from, to)`, where the use site moves the record. The other rows
+glide out of the way, and the lifted row lands where it goes at the speed it was let go.
+
+```declare
+App [ width = 320, height = 280, fill = #F4F5F7, theme: SanFrancisco [ ],
+    d: Dataset { { "items": [ { "id": 1, "title": "Milk" }, { "id": 2, "title": "Bread" },
+        { "id": 3, "title": "Lemons" }, { "id": 4, "title": "Coffee" } ] } },
+    ReorderableList [ x = 20, y = 20, width = 280, spacing = 6, datapath = { app.d.value },
+        moved(from: number, to: number) { app.d.move("/items", from, to) },
+        ReorderRow [ datapath = :items[],
+            View [ width = 100%, cornerRadius = 8, fill = white, padding = 12, Text [ text = :title ] ] ]
+        ]
+    ]
+```
+
+Drag a row (on a touch screen, press and hold it first, so a quick swipe still scrolls the
+page): it lifts out of the list and follows the finger, its place held open; as it passes
+a neighbor the list moves its record and the rows between glide to their new places. With a
+row focused, Alt with the up or down arrow moves it one place, and a screen reader hears
+where it went.
+
+## spacing
+The gap between rows.
+
+## moved()
+`moved(from, to)`: a row asked to move from one place in the list to another, both counted
+from 0 in the order the rows stand. Move the record there (`d.move(path, from, to)`); the rows
+follow the data. The default does nothing, so the list stays as it is.
+
+## dragging
+True while a row is lifted.
+
+## layout
+A column that glides its rows to their new places.
+
+## accessibilityRole
+A list, to a screen reader; its rows are its items.
+
+## _slotAt()
+**Internal.** Where in the list a row whose middle is at `y` belongs: how many of the other
+rows stand above it, each taken where it rests.
+
+## _rows()
+**Internal.** The rows, in the order they stand.
+
+# ReorderRow
+
+One row of a `ReorderableList`: a frame that holds its place in the list, and a face, which is
+what shows and what is lifted. What the use site writes inside it goes in the face: dress
+that (a card, a fill), and leave the row itself unpainted, since the row is the place the
+face leaves empty while it is lifted.
+
+## liftShadow
+The shadow the face casts while it is lifted.
+
+## liftRadius
+The corners of that shadow: the content's own corner radius.
+
+## lifted
+True while this row is in the finger's hand.
+
+## height
+Its face's height: the frame holds as much room as the face takes, lifted or not.
+
+## lift
+How far the face stands from its frame, along the list: what carries it home when it is let
+go, sprung, at the finger's speed.
+
+## moveUp()
+Moves the row one place up the list (Alt+Up).
+
+## moveDown()
+Moves the row one place down the list (Alt+Down).
+
+## focusable
+A Tab stop, so Alt with the arrows can move it.
+
+## accessibilityRole
+A list item: name it with `accessibilityLabel`, what the row says.
+
+## keyBindings
+Alt+Up and Alt+Down move the row.
+
+## face
+**Internal.** What shows: the use site's content, dressed with the row's paint. Lifted, it
+paints in the list's own layer, above the other rows.
+
+## _fingerY
+**Internal.** Where the face's top is under the finger, in the list's frame.
+
+## _grab
+**Internal.** How far below the face's top the finger took hold.
+
+## _home
+**Internal.** The spring that carries `lift` home, and that the finger holds.
+
+## _pickUp()
+**Internal.** Lifts the row, the finger `grab` points below its top.
+
+## _carry()
+**Internal.** Moves the lifted row to follow the finger, at `rootY` in the root's coordinates.
+
+## _putDown()
+**Internal.** Lets the row go home.
+
+## _list()
+**Internal.** The list it is a row of.
+
+## _moveTo()
+**Internal.** Asks the list to move it, and says where it went.
+*/
+
+class ReorderableList [
+    accessibilityRole = list,
+    spacing: number = 0,
+    dragging: boolean = false,
+    moved(from: number, to: number) { },
+    layout: SimpleLayout [ axis = y, spacing = { classroot.spacing }, glides = true, duration = 240 ],
+
+    _rows() -> ReorderRow[] {
+        return this.children.filter((c) => c instanceof ReorderRow && c.visible) as ReorderRow[]
+        },
+    _slotAt(y: number, row: ReorderRow) -> number {
+        let top = 0
+        let n = 0
+        for (const r of this._rows()) {
+            if (r != row && top + r.height / 2 < y) n = n + 1
+            top = top + r.height + spacing
+            }
+        return n
+        }
+    ]
+
+
+class ReorderRow [ width = 100%,
+    accessibilityRole = listItem,
+    defaultPlacement = face,
+    focusable = true,
+    lifted: boolean = false,
+    lift: number = 0,
+    liftShadow: Shadow? = { Shadow(0, 8, 24, 0x00000033) },
+    liftRadius: number = 8,
+    _fingerY: number = 0,
+    _grab: number = 0,
+    height = { this.face.height },
+
+    _list() -> ReorderableList { return parent as ReorderableList },
+    _moveTo(to: number) {
+        const list = this._list()
+        const n = list._rows().length
+        const at = Math.max(0, Math.min(n - 1, to))
+        if (at == rowIndex) return
+        list.moved(rowIndex, at)
+        Accessibility.announce("Moved to position " + (at + 1) + " of " + n)
+        },
+    moveUp() { this._moveTo(rowIndex - 1) },
+    moveDown() { this._moveTo(rowIndex + 1) },
+    keyBindings = { [ ({ key: "Alt+ArrowUp", command: "moveUp" }), ({ key: "Alt+ArrowDown", command: "moveDown" }) ] },
+
+    // the face goes home on a spring the finger holds while it is lifted
+
+    _home: Spring [ attribute = lift, to = 0, duration = 320, bounce = 0.12 ],
+
+    // a hold picks the row up on a touch screen, so a quick swipe still scrolls the page
+
+    onHold(e: PointerEvent) { },
+    onDragStart(e: PointerEvent) { _pickUp(e.rootY - this.rootRect.y) },
+    onDrag(e: PointerEvent) { _carry(e.rootY) },
+    onDragEnd(e: DragEndEvent) { _putDown() },
+
+    // the drag itself, shared with a ReorderHandle inside the row: grab is where the finger
+    // took the row, from its top
+
+    _pickUp(grab: number) {
+        _grab = grab
+        _fingerY = this.y
+        lifted = true
+        _list().dragging = true
+        },
+    _carry(rootY: number) {
+        if (!lifted) return
+        const list = _list()
+        _fingerY = rootY - list.rootRect.y - _grab
+        _home.hold(_fingerY - this.y)
+        _moveTo(list._slotAt(_fingerY + this.height / 2, this))
+        },
+    _putDown() {
+        if (!lifted) return
+        _home.hold(_fingerY - this.y)
+        lifted = false
+        _list().dragging = false
+        },
+
+    // the face: in its frame at rest; lifted, or on its way home, in the list's own
+    // layer, above the other rows, where the finger or the spring puts it
+
+    face: View [ width = { classroot.width },
+        traveling: boolean = { classroot.lifted || classroot.lift != 0 },
+        paintsIn = { this.traveling ? classroot.parent : null },
+        x = { this.traveling ? classroot.x : 0 },
+        y = { classroot.lifted ? classroot._fingerY : this.traveling ? classroot.y + classroot.lift : 0 },
+        cornerRadius = { classroot.liftRadius },
+        shadow = { classroot.lifted ? classroot.liftShadow : null },
+        scale = { classroot.lifted ? 1.02 : 1 },
+        pivotX = { this.width / 2 }, pivotY = { this.height / 2 }
+        ]
+    ]
+
+
+/*
+# ReorderHandle
+
+A grip inside a `ReorderRow` that lifts the row as soon as a finger drags it, with no hold
+first: the handle at the end of a row in a list being edited, as on iOS. The rest of the row
+still needs a hold on a touch screen, so a swipe elsewhere on it scrolls the page.
+
+```declare-fragment
+ReorderRow [ datapath = :items[],
+    View [ width = 100%, height = 44, Text [ x = 16, y = center, text = :title ],
+        ReorderHandle [ x = { parent.width - 44 }, width = 44, height = 44 ] ] ]
+```
+
+## _row
+**Internal.** The row the handle is in.
+*/
+
+class ReorderHandle extends View [ claim = y,
+    // the row moves by Alt and the arrow keys and says where it went, so the grip is for the
+    // pointer only
+
+    accessibilityHidden = true,
+    _row: ReorderRow? = null,
+    onInit() {
+        let p = this.parent
+        while (p != null && !(p instanceof ReorderRow)) p = p.parent
+        this._row = p as ReorderRow
+        },
+    onDragStart(e: PointerEvent) { if (_row != null) _row._pickUp(e.rootY - _row.rootRect.y) },
+    onDrag(e: PointerEvent) { if (_row != null) _row._carry(e.rootY) },
+    onDragEnd(e: DragEndEvent) { if (_row != null) _row._putDown() }
+    ]

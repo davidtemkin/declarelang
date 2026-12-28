@@ -1,0 +1,239 @@
+// Horizontal paging, in an editorial app of photo stories. At the top, the library's Carousel as
+// a page view of featured stories with dots under it; below, rows that scroll sideways and rest
+// with a card's leading edge at the margin (scrollSnap = children): portrait cards, square
+// collections. A card gives a little under the finger, and opens its story on a page pushed over
+// the list. The stories are records; each shelf is the records that name it.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare", "../../components/nav.declare" ]
+
+schema Story [ id: string, shelf: string, kicker: string, title: string, sub: string, text: string ]
+
+class PagesScreen extends PhoneScreen [
+    theme: SanFrancisco [ ],
+    demo: PagesScreen = { this },
+
+    // drawn by the gallery instead: the way back. It calls goBack()
+
+    hostBack: boolean = false,
+
+    // the featured page in view; the story open ("" for none) and the one last shown, so the page
+    // keeps its story while it goes back; the stories saved
+
+    page: number = 0,
+    open: string = "",
+    shown: string = "",
+    saved: string[] = [],
+    read(id: string) { shown = id; open = id },
+    goBack(): boolean { if (open == "") return false; open = ""; return true },
+    save(id: string) { saved = saved.includes(id) ? saved.filter((s) => s != id) : [...saved, id] },
+
+    stories: Dataset [ schema = [ items[]: Story ] ] { { "items": [
+        { "id": "p18", "shelf": "featured", "kicker": "Editor's Pick", "title": "Northern Lights", "sub": "Where to see the aurora this winter",
+          "text": "The aurora is strongest in the weeks around the equinoxes, but a clear, moonless night in deep winter is the surest bet. Go north of the Arctic Circle, get away from town lights, and give your eyes twenty minutes to adjust before you decide there is nothing there." },
+        { "id": "p13", "shelf": "featured", "kicker": "Travel", "title": "A Quiet Lake", "sub": "Three days in the Alps by boat and on foot",
+          "text": "Most visitors see the lake from the road. Rent a small boat at the north shore in the morning, when the water is still, and you will have the far side to yourself until lunch. The trail along the eastern ridge brings you back by evening." },
+        { "id": "p15", "shelf": "featured", "kicker": "Field Guide", "title": "Slot Canyons", "sub": "Light, sandstone and the best hour to go",
+          "text": "Around midday in summer, light falls straight down the narrow walls and turns the sandstone orange, red and violet. Book a guided entry, carry water, and keep an eye on the forecast upstream: rain miles away can reach the canyon in minutes." },
+        { "id": "p17", "shelf": "featured", "kicker": "Cities", "title": "Paris, Looking Up", "sub": "Architecture you only see from below",
+          "text": "Stand under the Arc de Triomphe and look straight up: the coffered vault is carved with rosettes most people walk past. The same is true all over the city. Ceilings, undersides of bridges and stairwells reward anyone who stops and tips their head back." },
+        { "id": "p12", "shelf": "trending", "kicker": "Hiking", "title": "Above the Treeline", "sub": "An easy climb with a big view",
+          "text": "The path climbs gently through larch forest for an hour, then opens onto meadows with the lake below and the peaks ahead. Start early: the light is best before nine, and the hut at the top serves breakfast until ten." },
+        { "id": "p02", "shelf": "trending", "kicker": "Flying", "title": "Above the Clouds", "sub": "Why the window seat is worth it",
+          "text": "On a morning flight the cloud deck below is lit from the side and every ridge of it casts a shadow. Pick a seat on the side away from the sun, ahead of the wing, and keep the window shade up through the climb." },
+        { "id": "p10", "shelf": "trending", "kicker": "Photography", "title": "Forest in Fog", "sub": "Shooting on the grey days",
+          "text": "Fog does the work of a studio: it separates the near trees from the far ones and softens everything behind. Expose for the brightest part of the fog, keep the trees dark, and walk until the rows line up." },
+        { "id": "p07", "shelf": "trending", "kicker": "Skies", "title": "Pink Hour", "sub": "The ten minutes after sunset",
+          "text": "When the sun has just gone, the high clouds catch light the ground no longer gets. The colour lasts about ten minutes, longer in winter. Look east as well as west: the shadow of the earth rises as a blue band under a pink one." },
+        { "id": "p14", "shelf": "trending", "kicker": "Farms", "title": "The Hay Harvest", "sub": "A summer of work in a week",
+          "text": "Hay has to be cut, dried and baled while the weather holds, so the work comes all at once. On the farms we visited, the whole family turns out, and the baler runs from mid-morning, once the dew is off, until the light goes." },
+        { "id": "p03", "shelf": "collection", "kicker": "Collection", "title": "Architecture", "sub": "Curves, grids and repetition",
+          "text": "Buildings photographed close enough that they stop being buildings: a facade becomes a pattern, a stair becomes a line. Twelve photographs from eight cities." },
+        { "id": "p08", "shelf": "collection", "kicker": "Collection", "title": "Baking", "sub": "Spring in the kitchen",
+          "text": "Almond cookies, citrus cakes and the flowers that came in from the garden the same week. Recipes and photographs from a season of baking." },
+        { "id": "p05", "shelf": "collection", "kicker": "Collection", "title": "Autumn", "sub": "Leaves, acorns and first frost",
+          "text": "Small things found on the ground in October, photographed where they fell. A collection about looking down." },
+        { "id": "p16", "shelf": "collection", "kicker": "Collection", "title": "Still Life", "sub": "Objects in low light",
+          "text": "Antler, velvet, bone and brass, lit by one window. Still life photographs that take their time." },
+        { "id": "p06", "shelf": "popular", "kicker": "Skies", "title": "Chasing Contrails", "sub": "Planes against a pink sky",
+          "text": "A long lens, a clear evening and a flight path overhead are all it takes. Wait for a plane to cross the brightest part of the sky, and shoot a burst." },
+        { "id": "p01", "shelf": "popular", "kicker": "Places", "title": "Rust and Leather", "sub": "Inside an abandoned truck",
+          "text": "Fifty years in a field have turned the cab into a study of textures: cracked leather, rust, and a steering wheel worn smooth by hands long gone." },
+        { "id": "p11", "shelf": "popular", "kicker": "Photography", "title": "Into the Mist", "sub": "A forest walk before sunrise",
+          "text": "The mist lies in the valley until the sun is up, so the walk starts in the dark. By the time it lifts, the best of it is over." }
+        ] } },
+
+    // each shelf: the stories that name it
+
+    featured: Dataset [ schema = [ items[]: Story ], contents = { { items: classroot.stories.value.items.filter((s) => s.shelf == "featured") } } ],
+    trending: Dataset [ schema = [ items[]: Story ], contents = { { items: classroot.stories.value.items.filter((s) => s.shelf == "trending") } } ],
+    collections: Dataset [ schema = [ items[]: Story ], contents = { { items: classroot.stories.value.items.filter((s) => s.shelf == "collection") } } ],
+    popular: Dataset [ schema = [ items[]: Story ], contents = { { items: classroot.stories.value.items.filter((s) => s.shelf == "popular") } } ],
+    storyAt(id: string) -> number { return stories.value.items.findIndex((s) => s.id == id) },
+
+    nav: NavStack [ depth = { classroot.open != "" ? 1 : 0 },
+        popped() { classroot.goBack() },
+        home: DiscoverHome [ index = 0 ],
+        story: StoryPage [ index = 1 ]
+        ],
+
+    // the way back, when the gallery does not draw it
+
+    back: GlassBack [ visible = { !classroot.hostBack && classroot.open != "" },
+        press() { classroot.goBack() }
+        ]
+    ]
+
+
+// the list: the date and the title, the featured stories a page at a time, then the shelves
+
+class DiscoverHome extends NavPage [ fill = #F2F2F7,
+    demo: PagesScreen = { @demo },
+
+    // how far the large title has gone under the bar, 0 to 1
+
+    small: number = { Math.max(0, Math.min(1, (this.pane.scrollY - 40) / 30)) },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 100 ],
+        Text [ x = 16, fontSize = 13, fontWeight = 600, textColor = #8A8A8E, text = "THURSDAY, DECEMBER 18" ],
+        LargeTitle [ text = "Discover" ],
+        View [ width = 100%, height = 14 ],
+
+        // the featured stories: a page at a time, with the library's dots under them
+
+        pager: Carousel [ width = 390, height = 470, padding = [0, 16, 0, 16], spacing = 32, accessibilityLabel = "Featured stories",
+            pageDots = true, page <-> demo.page, datapath = { demo.featured.value },
+            FeatureCard [ datapath = :items[] ]
+            ],
+        Shelf [ title = "Trending Now" ],
+        View [ width = 390, height = 312, scrolls = x, scrollSnap = children, hideScrollbars = true,
+            padding = [0, 16, 0, 16], datapath = { demo.trending.value },
+            layout: SimpleLayout [ axis = x, spacing = 14 ],
+            StoryCard [ datapath = :items[] ]
+            ],
+        Shelf [ title = "Collections" ],
+        View [ width = 390, height = 160, scrolls = x, scrollSnap = children, hideScrollbars = true,
+            padding = [0, 16, 0, 16], datapath = { demo.collections.value },
+            layout: SimpleLayout [ axis = x, spacing = 12 ],
+            CollectionTile [ datapath = :items[] ]
+            ],
+        Shelf [ title = "Popular This Week" ],
+        GroupCard [ datapath = { demo.popular.value },
+            layout: SimpleLayout [ axis = y ],
+            StoryRow [ datapath = :items[] ]
+            ],
+        View [ width = 100%, height = { 60 + app.safeBottom } ]
+        ],
+
+    // the bar: frosted, with the small title, once the large one has gone under it
+
+    bar: View [ width = 100%, height = 100, pointerEvents = none, opacity = { classroot.small },
+        fill = #F2F2F7C7, backdrop = { VisualFilter.blur(20) },
+        stroke = { [null, null, Stroke(0.5, "#0000001F"), null] },
+        Text [ x = center, y = 59, fontSize = 17, fontWeight = 600, textColor = black, text = "Discover" ]
+        ]
+    ]
+
+
+// a shelf's heading
+
+class Shelf extends View [ width = 100%, padding = [30, 16, 12, 16],
+    title: string = "",
+    Text [ fontSize = 22, fontWeight = 700, textColor = black, text = { classroot.title }, accessibilityRole = heading ]
+    ]
+
+
+// a card that gives a little under the finger, as iOS's do, and opens its story
+
+class Pressable extends Control [
+    demo: PagesScreen = { @demo },
+    p: number = 0,
+    pS: Spring [ attribute = p, to = { classroot.pressed ? 1 : 0 }, duration = 240, bounce = 0.25 ],
+    scale = { 1 - 0.035 * this.p },
+    press() { demo.read(:id) }
+    ]
+
+
+// a featured story, a page wide: the photo, its kind, title and line over a dark foot
+
+class FeatureCard extends Pressable [ cornerRadius = 26, clip = true, fill = #1C1C1E, accessibilityLabel = { :title },
+    Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + ".jpg", true) } ],
+    View [ y = { parent.height - 190 }, width = 100%, height = 190, fill = { Gradient.linear("180deg", "#00000000", "#000000B3") } ],
+    View [ x = 20, y = end, width = { parent.width - 40 }, padding = [0, 0, 22, 0],
+        layout: SimpleLayout [ axis = y, spacing = 4 ],
+        Text [ fontSize = 13, fontWeight = 600, textColor = #FFFFFFB3, text = { (:kicker as string).toUpperCase() } ],
+        Text [ fontSize = 28, fontWeight = 700, textColor = white, text = :title ],
+        Text [ width = 100%, fontSize = 15, textColor = #FFFFFFD9, text = :sub ]
+        ]
+    ]
+
+
+// a trending story: a portrait photo, its title and line under it
+
+class StoryCard extends Pressable [ width = 230, accessibilityLabel = { :title },
+    layout: SimpleLayout [ axis = y, spacing = 3 ],
+    View [ width = 230, height = 260, cornerRadius = 20, clip = true, fill = #D9D9D9,
+        Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ]
+        ],
+    View [ width = 100%, height = 6 ],
+    Text [ fontSize = 13, fontWeight = 600, textColor = #8A8A8E, text = { (:kicker as string).toUpperCase() } ],
+    Text [ width = 100%, fontSize = 17, fontWeight = 600, textColor = black, wrap = false, text = :title ]
+    ]
+
+
+// a collection: a square photo with its name over its foot
+
+class CollectionTile extends Pressable [ width = 150, height = 150, cornerRadius = 18, clip = true, fill = #D9D9D9,
+    accessibilityLabel = { :title },
+    Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ],
+    View [ y = 80, width = 100%, height = 70, fill = { Gradient.linear("180deg", "#00000000", "#00000099") } ],
+    Text [ x = 12, y = 120, fontSize = 17, fontWeight = 700, textColor = white, text = :title ]
+    ]
+
+
+// a popular story: a thumbnail, its title and line, a chevron
+
+class StoryRow extends Control [ width = 100%, height = 76,
+    demo: PagesScreen = { @demo },
+    accessibilityLabel = { :title },
+    fill = { this.pressed ? "#E5E5EA" : "#FFFFFF" },
+    press() { demo.read(:id) },
+    View [ x = 14, y = center, width = 52, height = 52, cornerRadius = 12, clip = true, fill = #D9D9D9,
+        Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ]
+        ],
+    Text [ x = 80, y = 17, fontSize = 17, fontWeight = 600, textColor = black, text = :title ],
+    Text [ x = 80, y = 40, width = { parent.width - 120 }, wrap = false, fontSize = 15, textColor = #8A8A8E, text = :sub ],
+    RowChevron [ x = { parent.width - 26 }, y = center ],
+    View [ x = 80, width = { parent.width - 80 }, height = 0.5, fill = #C6C6C8, visible = { classroot.rowIndex > 0 } ]
+    ]
+
+
+// a story, pushed over the list: the photo to the top of the screen, then its words and a way to
+// keep it; whichever story was last opened
+
+class StoryPage extends NavPage [ fill = white,
+    demo: PagesScreen = { @demo },
+    at: number = { demo.storyAt(demo.shown) },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        datapath = { classroot.at >= 0 ? demo.stories.value.items[classroot.at] : null },
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 470, clip = true, fill = #1C1C1E,
+            Image [ width = 100%, height = 100%, fit = cover, source = { :id ? ResourcePath("../../media/" + :id + ".jpg", true) : "" } ]
+            ],
+        View [ x = 20, width = 350, padding = [22, 0, 0, 0],
+            layout: SimpleLayout [ axis = y, spacing = 6 ],
+            Text [ fontSize = 13, fontWeight = 600, textColor = #8A8A8E, text = { ((:kicker ?? "") as string).toUpperCase() } ],
+            Text [ width = 100%, fontSize = 30, fontWeight = 700, textColor = black, text = :title ],
+            Text [ width = 100%, fontSize = 17, textColor = #6D6D72, text = :sub ],
+            View [ width = 100%, height = 10 ],
+            Text [ width = 100%, fontSize = 17, lineHeight = 1.45, textColor = black, text = :text ],
+            View [ width = 100%, height = 22 ],
+            PressButton [ width = 100%, label = { demo.saved.includes(demo.shown) ? "Saved" : "Save Story" },
+                tone = { demo.saved.includes(demo.shown) ? "#E5E5EA" : "#007AFF" },
+                textTone = { demo.saved.includes(demo.shown) ? "#000000" : "#FFFFFF" },
+                press() { demo.save(demo.shown) }
+                ]
+            ],
+        View [ width = 100%, height = { 50 + app.safeBottom } ]
+        ]
+    ]

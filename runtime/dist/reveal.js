@@ -16,14 +16,15 @@
 // THE LANDING. A declared `onArrive` replaces it: the platform resolves the name and waits out data
 // and measurement, and hands the handler the view. Else the default — the App's `reveal(target)` —
 // scrolls the target to the top, clearing the App's `revealInset`.
-import { isView, fireEvent, handles, onDiscard } from "./view-facts.js";
+import { isView, drawn, fireEvent, handles, onDiscard } from "./view-facts.js";
 import { afterSettle } from "./reactive.js";
 import { sharedClock } from "./animate.js";
+import { FACES } from "./font-value.js";
 const INTENT = new WeakMap();
 function intentOf(app) {
     let i = INTENT.get(app);
     if (i === undefined) {
-        const made = { pending: null, lastLocation: null, pumpOn: false, retireHooked: false, pump: { perpetual: true, $tick: () => {
+        const made = { still: 0, pending: null, lastLocation: null, pumpOn: false, retireHooked: false, pump: { perpetual: true, $tick: () => {
                     resolveReveal(app);
                     if (made.pending !== null)
                         return true;
@@ -42,7 +43,7 @@ function anyRichPending(root) {
     const walk = (n) => {
         if (pending)
             return;
-        if (isView(n) && !n.visible)
+        if (isView(n) && !drawn(n))
             return;
         if (n.measurePending === true) {
             pending = true;
@@ -54,9 +55,11 @@ function anyRichPending(root) {
     walk(root);
     return pending;
 }
-/** Is a data source of the program still loading? What it brings may stand above the target, or be what
- *  makes the page long enough to scroll to it. */
-function anyLoading(root) {
+/** Is what the page is made of still arriving: a data source's answer, or a face
+ *  its text is set in? Either can move the target, or make the page long enough to scroll to it. */
+function stillArriving(root) {
+    if (FACES.coming > 0)
+        return true;
     const walk = (n) => (n.loading === true && !isView(n)) || kidsOf(n).some(walk);
     return walk(root);
 }
@@ -66,7 +69,7 @@ function findAnchor(root, name) {
     const slugs = [];
     const shown = (v) => {
         for (let n = v; isView(n); n = n.parent)
-            if (!n.visible)
+            if (!drawn(n))
                 return false;
         return true;
     };
@@ -99,10 +102,12 @@ function findAnchor(root, name) {
  *  held; a host or a test may call it too). Returns the name revealed this call, else null. */
 export function resolveReveal(app) {
     const it = intentOf(app);
-    if (app.location !== it.lastLocation) {
-        it.lastLocation = app.location;
-        const at = app.location.indexOf("@");
-        it.pending = at >= 0 ? app.location.slice(at + 1) : null;
+    const address = app.location?.address ?? "";
+    if (address !== it.lastLocation) {
+        it.lastLocation = address;
+        const at = address.indexOf("@");
+        it.pending = at >= 0 ? address.slice(at + 1) : null;
+        it.still = 0;
     }
     const name = it.pending;
     if (name === null || name === "")
@@ -119,9 +124,11 @@ export function resolveReveal(app) {
         fireEvent(app, "arrive", hit.view);
         return name;
     }
-    // (landed: kept, and landed again each frame, while data still loads — until the person scrolls)
+    // (landed: kept, and landed again each frame, while the page still arrives — until the person scrolls.
+    // Two frames with nothing on its way end it: words that come one frame ask for their face the next)
     if (hit.fire()) {
-        if (!anyLoading(app))
+        it.still = stillArriving(app) ? 0 : it.still + 1;
+        if (it.still >= 2)
             it.pending = null;
         return name;
     }
@@ -132,7 +139,7 @@ export function resolveReveal(app) {
 export function scheduleReveal(app) {
     afterSettle(() => {
         const it = intentOf(app);
-        if (app.location.indexOf("@") < 0 || it.pumpOn)
+        if ((app.location?.address ?? "").indexOf("@") < 0 || it.pumpOn)
             return;
         it.pumpOn = true;
         if (!it.retireHooked) {
@@ -148,7 +155,11 @@ export function scheduleReveal(app) {
 /** Re-follow the current reference (`#why@story` while there): the reveal runs again. */
 export function rearmReveal(app) { intentOf(app).lastLocation = null; scheduleReveal(app); }
 /** The person scrolled or touched: a held intent is theirs to drop. */
-export function cancelReveal(app) { intentOf(app).pending = null; }
+export function cancelReveal(app) {
+    const it = intentOf(app);
+    it.pending = null;
+    it.lastLocation = app.location?.address ?? ""; // (dropped before its first frame, too: that frame would arm it anew)
+}
 /** The default landing: the target scrolled to the top, clear of `revealInset` (the App itself
  *  starts at its top). */
 export function revealTarget(app, target) {

@@ -17,8 +17,9 @@ cold in a fresh clone. Same question, same bytes, every time.
 | `Slider.value` | the reference entry, scoped: type, default, read-only, the prose, see-also |
 | `Text.lineheight` | the compiler's own near-miss: `did you mean 'lineHeight'…?` |
 | `Segmented` | the class: member table, library file, inheritance chain (`--all` adds the full prose) |
+| `Sheet LineItem View.scale` | several names, each answered in turn: whether a name you want is already taken |
 | `lineHeight` | every class carrying the attribute — then ask the scoped form |
-| `borderWidth`, `zIndex` | the foreign name's hint, verbatim — the Declare door the CSS instinct was looking for |
+| `borderWidth`, `zIndex` | what to use in Declare for a name from CSS or another framework |
 | `rotation`, `bold inside a label` | the entry that answers the concept |
 | `scrolls`, `fontWeight tokens` | the enum's tokens, and who carries them |
 | `DECLARE7001` | the diagnostic's family and where its register lives |

@@ -7,9 +7,10 @@
 // supplies its geometry and its exact clip. The DOM backend has no retained
 // scene: the browser's own hit-testing is its walk.
 
+import { pageCanPan } from "./pointer-dispatch.js";
+import { pinchFromWheel } from "./trackpad-pinch.js";
 import type { InputSink, InputWants } from "./backend.js";
 import { passesWheel, type HitTarget } from "./input.js";
-import { pageCanPan } from "./pointer-dispatch.js";
 import { walkHit, hitPoint, type HitAdapter, type HitAccept, type HitNote } from "./hit-walk.js";
 
 /** What a backend's surface exposes to the walks. */
@@ -32,6 +33,10 @@ export interface SceneSurface {
   readonly scrollXOffset: number;
   readonly ignoresClip: boolean;
   readonly ignoresScroll: boolean;
+  /** Stands above its siblings (a view that ignores the scroll or stays): painted, and hit, after them. */
+  readonly onTop?: boolean;
+  /** Where it is drawn, less where it is: a view that stays at an edge (scroll-behavior.ts). */
+  drawnShift?(): readonly [number, number];
   /** The page's own scroller, whose wheel belongs to the browser. */
   readonly pageRoot?: boolean;
   /** A point in the parent's frame, translated already, into this surface's
@@ -56,7 +61,7 @@ const scroller = (s: SceneSurface): boolean => s.scrolls || s.scrollsX;
  *  scrolled frame, except its frame chrome, which rides the frame. */
 const SURFACES: HitAdapter<SceneSurface> = {
   isNode: (_c): _c is SceneSurface => true,
-  children: (s) => s.children,
+  children: (s) => s.children.some((k) => k.onTop === true) ? [...s.children.filter((k) => k.onTop !== true), ...s.children.filter((k) => k.onTop === true)] : s.children,
   visible: (s) => s.visible,
   width: (s) => s.width,
   height: (s) => s.height,
@@ -69,7 +74,8 @@ const SURFACES: HitAdapter<SceneSurface> = {
     const shifted = !c.ignoresScroll;
     const px = shifted && s.scrollsX ? lx + s.scrollXOffset : lx;
     const py = shifted && s.scrolls ? ly + s.scrollOffset : ly;
-    return c.invertTransform(px - c.x, py - c.y);
+    const d = c.drawnShift?.();
+    return c.invertTransform(px - c.x - (d?.[0] ?? 0), py - c.y - (d?.[1] ?? 0));
   },
 };
 
@@ -100,7 +106,7 @@ const POINTABLE: HitAccept<SceneSurface> = (s) =>
  *  that scrolls only up and down lets a sideways wheel go on to a claimant above it
  *  (the DOM backend's rule, dom-backend.ts wheelListener). A pinch is any scroller's. */
 const wheelAccept = (deltaX: number, deltaY: number, pinch: boolean): HitAccept<SceneSurface> => (s) =>
-  (s.wants?.wantsWheel === true && s.sink !== null)
+  ((s.wants?.wantsWheel === true || (pinch && s.wants?.wantsTrackpadPinch === true)) && s.sink !== null)
     || (scroller(s) && s.pageRoot !== true && (pinch || !passesWheel(s.scrolls && s.scrollsX ? "both" : s.scrollsX ? "x" : "y", deltaX, deltaY)))
     ? null : "neither claims the wheel nor scrolls along it";
 
@@ -140,6 +146,16 @@ export function hitWalk(s: SceneSurface, px: number, py: number): HitTarget | nu
   const pans = { x: false, y: false };
   let openX = true, openY = true;
   for (let p: SceneSurface | null = t; p !== null; p = p.parent) {
+    if (p.pageRoot === true) {
+      if (openY && (pageCanPan("y") ?? p.scrolls)) pans.y = true;
+      if (openX && (pageCanPan("x") ?? p.scrollsX)) pans.x = true;
+    }
+    else { if (openY && p.scrolls) pans.y = true; if (openX && p.scrollsX) pans.x = true; }
+    if (p.sink !== null && p.wants?.wantsDrag === true) {
+      const ax = p.wants.claimAxis ?? "both";
+      if (ax !== "y") openX = false;
+      if (ax !== "x") openY = false;
+    }
     if (drag === undefined && p.pageRoot !== true) { if (p.scrolls) kept.y = true; if (p.scrollsX) kept.x = true; }
     if (p.pageRoot === true) {
       if (openY && (pageCanPan("y") ?? p.scrolls)) pans.y = true;
@@ -181,6 +197,11 @@ export function wheelWalk(s: SceneSurface, px: number, py: number, deltaX: numbe
   const [lx, ly] = local(s, px, py);
   const t = walkHit(s, lx, ly, SURFACES, wheelAccept(deltaX, deltaY, pinch));
   if (t === null) return null;
+  // a trackpad's pinch, to a view that takes it as a pinch (trackpad-pinch.ts)
+  if (pinch && t.wants?.wantsTrackpadPinch === true && t.sink !== null) {
+    pinchFromWheel(t, t.sink, root.x, root.y, deltaY);
+    return "claimed";
+  }
   if (t.wants?.wantsWheel === true && t.sink !== null) {
     // the axis its `claim` leaves goes on, to the scroller beneath (dom-backend)
     if (!pinch && passesWheel(t.wants.claimAxis, deltaX, deltaY)) return null;

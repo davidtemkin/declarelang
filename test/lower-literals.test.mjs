@@ -102,17 +102,6 @@ if (!isMainThread) {
       const v = ok.program.root.attrs[0].value;
       assert.deepEqual([v.kind, v.value], ["value", want], src);
     }
-    // a built-in preset ships as its record (lowerThemeNames) — the build then
-    // needs no preset table; a theme the program declares stays a name, resolved
-    // from its own declaration
-    const themed = await compileProgram(`App [ theme = Cupertino, Text [ text = "a" ] ]`, {});
-    assert.ok(themed.program !== null, "a theme name is a provision");
-    const tv = themed.program.root.attrs[0].value;
-    assert.equal(tv.kind, "value", "a built-in preset ships as its record");
-    assert.equal(typeof tv.value?.accent, "number", "…with the preset's tokens");
-    const own = await compileProgram(`theme Mine [ accent = #112233 ]\nApp [ theme = Mine, Text [ text = "a" ] ]`, {});
-    assert.ok(own.program !== null, own.errors.map((e) => e.message).join("; "));
-    assert.equal(own.program.root.attrs[0].value.kind, "ident", "a declared theme stays a name");
   });
 
   summarize("lower-literals");

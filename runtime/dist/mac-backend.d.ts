@@ -1,5 +1,5 @@
 import { type Affine } from "./affine.js";
-import type { MaskSpec, Surface, RenderBackend, InputSink, EditableSpec, RichBlock, Stretch, InputWants } from "./backend.js";
+import type { MaskSpec, Surface, RenderBackend, InputSink, EditableSpec, RichNode, SlotBox, Stretch, InputWants } from "./backend.js";
 import type { DisplayList } from "./draw.js";
 import { type TextStyle } from "./measure.js";
 import { type BoxStroke, type Fill, type Filter, type Inset, type Radius, type Shadow } from "./value.js";
@@ -69,6 +69,17 @@ export declare const OP: {
     /** A change judged after it landed, corrected: (from, text) — applied as one
      *  undoable edit while the field still holds `from` (case 51). */
     readonly EDITAPPLY: 51;
+    /** Whether a scroller shows its bars: 1 or 0 (case 52). */
+    readonly SCROLLBAR: 52;
+    /** Paint above the siblings that are not: 1 or 0 (case 53). */
+    readonly ONTOP: 53;
+    /** Hold at an edge as a pane scrolls (`Scroll.stays`): (pane id, 1 = y / 0 = x, from, to, shift0,
+     *  shift1), or null (case 54). */
+    readonly STAY: 54;
+    /** Where a scroll may rest: (xs | null, ys | null), content offsets (case 55). */
+    readonly SNAP: 55;
+    /** The cuts of a nine-slice image, in from its top, right, bottom and left, or null (case 56). */
+    readonly SLICE: 56;
 };
 type Glide = {
     duration?: number;
@@ -95,10 +106,16 @@ export interface MacHost {
     /** Read back a native editable's current value (focus/blur sync). */
     editValue?(id: number): string;
     /** Lay a rich-text flow out natively and answer its height (cold path). */
-    richLayout(id: number, blocksJson: string, selectable: boolean, width: number): number;
+    /** Each answers what the flow says of itself: [its height, its first line's baseline (-1: none), its
+     *  widest line's right edge, its inline views' boxes as JSON ("": none)]. */
+    richLayout(id: number, blocksJson: string, selectable: boolean, width: number): RichFacts;
+    richWidth(id: number, width: number): RichFacts;
+    richFacts(id: number): RichFacts;
+    /** How far down its flow a heading is, by slug (-1: none). */
+    richAnchor(id: number, slug: string): number;
     /** Clamp a laid-out flow to `lines` (0 lifts it); answers the new height, or
      *  -1 when that node has no flow. */
-    richClamp(id: number, lines: number): number;
+    richClamp(id: number, lines: number): RichFacts;
 }
 /** The host's frame is done — its callbacks run and settled (`__declareFrameEnd`, called by the
  *  Mac host once a frame's callbacks and their microtasks have run): what changed is sent now,
@@ -108,6 +125,7 @@ export declare function macFrameEnd(): void;
 export declare function countOps(): number;
 /** The serialized size of the pending buffer, for measuring the crossing. */
 export declare function peekOps(): number;
+export declare function onMacFlush(f: (() => void) | null): void;
 export declare function flushOps(): void;
 /** A recording in the form the host reads. */
 export declare function encodeRecording(list: DisplayList): {
@@ -294,6 +312,20 @@ declare class MacSurface implements Surface, SceneSurface {
      *  visual realization; this is the model's copy of the same fact. */
     ignoresScroll: boolean;
     setIgnoreScroll(on: boolean): void;
+    /** Above its siblings (a view that ignores the scroll or stays, or was raised over one): painted,
+     *  and hit, after them. */
+    onTop: boolean;
+    setOnTop(on: boolean): void;
+    /** `scrollBehavior` (scroll-behavior.ts). A view that STAYS at an edge is held there by the host, in
+     *  the frame that scrolls its pane; its shift is worked out here too, for the hit walk. A change
+     *  needs nothing: its attributes follow the scroll as the program's values do. */
+    private stay;
+    setScrollPlan(plan: import("./scroll-behavior.js").ScrollPlan | null): boolean;
+    drawnShift(): readonly [number, number];
+    /** `scrollSnap`: the host lands a scroll on one of these (LayerTree.snapTarget). */
+    setScrollSnap(x: readonly number[] | null, y: readonly number[] | null): void;
+    /** `hideScrollbars`: the pane scrolls as ever, with no bar drawn or grabbed. */
+    setScrollbar(on: boolean): void;
     /** An app ROOT (top-level or an island tenant) — roots keep to their frame
      *  and never self-scroll (the DOM's applyScrollStyle root branch). Stamped by
      *  attachRoot / mountEmbed, which run AFTER attach's scrolls push — so the
@@ -363,21 +395,31 @@ declare class MacSurface implements Surface, SceneSurface {
     finishDrawing(): void;
     setImage(image: unknown | null): void;
     setImageStretch(stretch: Stretch): void;
+    /** Nine-slice (nine-slice.ts): the host lays out the nine parts (LayerTree.placeSlices). */
+    setImageSlice(slices: readonly [number, number, number, number] | null): void;
     setImageAlign(ax: string, ay: string): void;
     /** Tint (compositing.md §3.4): the color rides as CSS text; the Swift side
      *  re-derives the bitmap as an alpha-mask fill (LayerTree case 37). */
     setImageTint(color: number | null): void;
-    /** Native rich text: the host lays the blocks out (Core Text) and answers
-     *  the flowed height, which the runtime treats exactly as the DOM
-     *  backend's measured height. `selectable` mounts a real NSTextView so
-     *  selection is the platform's own. */
-    setRichContent(blocks: RichBlock[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void): number;
-    /** Width-only: an all-`pre` flow cannot re-wrap, so its lines and height are
-     *  unchanged — but the host box must still adopt the width, because it bounds
-     *  the pre's native horizontal scroller and a box left at its boot-time width
-     *  clips the flow to nothing. No blocks cross the bridge: the host holds the
-     *  laid-out state and only re-sizes its container. */
-    setRichWidth(width: number): void;
+    /** Rich text: TextKit lays the WHOLE document out — its lists, quotes, code and tables too — as one
+     *  flow (Overlays.swift), as the browser does on the web. Synchronous, like the DOM's: the flow's
+     *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
+     *  on top of it. An image or a face landing later sends the new height through onResize. */
+    readonly richBlocks = true;
+    readonly richInlineSlots = true;
+    private richFacts;
+    setRichContent(blocks: RichNode[], selectable: boolean, width: number, onResize: (height: number) => void, onLink: (href: string) => void, onSlots?: (boxes: Record<string, SlotBox>) => void): number;
+    /** The flow re-wrapped at a new width: its new height. */
+    setRichWidth(width: number): number;
+    /** `direction` as set on this view ("" : inherited). A Text and a field are given theirs worked out. */
+    private direction;
+    setDirection(d: string): void;
+    private readsRight;
+    private tookFacts;
+    richMetrics(): {
+        firstBaseline: number | null;
+        widest: number;
+    };
     /** The flow's LINE CLAMP (`RichText.maxLines`). Synchronous like `richLayout`
      *  and for the same reason: the clamped height is a fact this settle needs,
      *  since everything stacked below the flow is placed from it. The model says
@@ -396,7 +438,9 @@ declare class MacSurface implements Surface, SceneSurface {
     scrollToY(v: number, glide?: Glide): void;
     scrollToX(v: number, glide?: Glide): void;
     scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;
-    revealRichAnchor(_slug: string, _within: number): boolean;
+    /** A heading of the flow brought to the top of its scroller (location.md §0.5); false until the flow
+     *  has it. */
+    revealRichAnchor(slug: string, _within: number, inset?: number): boolean;
     /** An embed marker (DOMIsland's `slot`, and so AppIsland's `run:…` key).
      *  Natively nothing mounts into an element — the host reads the pending
      *  markers and inserts a child app's ROOT SURFACE here, so the tenant
@@ -458,6 +502,8 @@ declare class MacSurface implements Surface, SceneSurface {
      *  claimant hears the stream unless a nearer scroller owns it. */
     wheelTo(px: number, py: number, deltaX: number, deltaY: number, pinch: boolean): "claimed" | "scroller" | null;
 }
+/** A flow's own numbers (MacHost.richLayout). */
+type RichFacts = readonly [height: number, baseline: number, widest: number, slots: string];
 /** A surface's absolute origin in the ROOT app's coordinate space.
  *
  *  An embedded child needs this to convert the host's pointer into its own

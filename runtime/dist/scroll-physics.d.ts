@@ -127,6 +127,12 @@ export declare class ScrollPhysics {
     private velocityX;
     private velocityY;
     private decelCoeff;
+    /** Resting points per axis (`scrollSnap`): a coast is scaled to land on the one
+     *  nearest where it would have stopped; null = rest anywhere. */
+    snapX: readonly number[] | null;
+    snapY: readonly number[] | null;
+    private snapToX;
+    private snapToY;
     private springVelocityX;
     private springVelocityY;
     private dragStartX;
@@ -173,6 +179,9 @@ export declare class ScrollPhysics {
      */
     private finishDrag;
     private handleFingerCancel;
+    /** With resting points: the coast keeps its shape but is scaled to land on the
+     *  point nearest its natural rest (offset + v/k); a slow release is carried there. */
+    private applySnap;
     private stepMomentum;
     private stepMomentumAxis;
     private stepSpring;

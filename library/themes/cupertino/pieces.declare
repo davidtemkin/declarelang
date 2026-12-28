@@ -1,0 +1,112 @@
+/*
+# Cupertino's pieces
+
+The parts of controls that `Cupertino` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+// A check box, as macOS draws it (measured from AppKit's NSButton): 16 with corners of 4.5, the
+// system fill when off, the accent when on with a white check; held, a shade deeper.
+
+class CupertinoCheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const s = Math.round(Math.min(d.w, d.h)), dark = @theme.appearance == "dark"
+        if (on || mixed) {
+            d.fillStyle = !enabled ? @theme.colorTextFaint : down ? @theme.colorAccentPressed : @theme.colorAccent
+            d.beginPath(); d.roundRect(0, 0, s, s, 4.5); d.fill()
+            d.strokeStyle = 0xFFFFFF; d.lineWidth = 1.8; d.lineCap = "round"; d.lineJoin = "round"
+            const k = s / 16
+            d.beginPath()
+            if (mixed) { d.moveTo(4.5 * k, 8 * k); d.lineTo(11.5 * k, 8 * k) }
+            else { d.moveTo(4.2 * k, 8.3 * k); d.lineTo(6.9 * k, 11 * k); d.lineTo(11.8 * k, 5 * k) }
+            d.stroke()
+            return
+            }
+        d.fillStyle = down ? @theme.colorControlPressed : @theme.colorTrack          // the theme's system fill (AppKit's 9.8%), deeper while held
+        d.beginPath(); d.roundRect(0, 0, s, s, 4.5); d.fill()
+        }
+    ]
+
+
+// A radio button, as macOS draws it: a circle of 16, the system fill when off, the accent when on
+// round a white dot 6 across.
+
+class CupertinoRadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        const s = Math.min(d.w, d.h), c = s / 2, dark = @theme.appearance == "dark"
+        if (on) {
+            d.fillStyle = !enabled ? @theme.colorTextFaint : down ? @theme.colorAccentPressed : @theme.colorAccent
+            d.beginPath(); d.arc(c, c, c, 0, Math.PI * 2); d.fill()
+            d.fillStyle = 0xFFFFFF; d.beginPath(); d.arc(c, c, 3 * s / 16, 0, Math.PI * 2); d.fill()
+            return
+            }
+        d.fillStyle = down ? @theme.colorControlPressed : @theme.colorTrack          // the theme's system fill (AppKit's 9.8%), deeper while held
+        d.beginPath(); d.arc(c, c, c, 0, Math.PI * 2); d.fill()
+        }
+    ]
+
+
+// A combo box's button, as macOS draws it (NSComboBox): a small square of the button fill with
+// corners of 4, two in from the field's edge, a down chevron in the label color.
+
+class CupertinoDropButton extends ComboboxDropButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), dark = @theme.appearance == "dark"
+        d.fillStyle = down ? @theme.colorControlPressed : @theme.colorControl        // the theme's control fill, deeper while held
+        d.beginPath(); d.roundRect(0, 0, w, h, 4); d.fill()
+        d.strokeStyle = enabled ? @theme.colorText : @theme.colorTextFaint; d.lineWidth = 1.5; d.lineCap = "round"; d.lineJoin = "round"
+        const cx = w / 2, cy = h / 2
+        d.beginPath(); d.moveTo(cx - 3.5, cy - 1.5); d.lineTo(cx, cy + 2); d.lineTo(cx + 3.5, cy - 1.5); d.stroke()
+        }
+    ]
+
+
+// The stepper's two halves, as macOS draws NSStepper: one rounded box of the button fill 20 wide,
+// a hairline between the halves, a chevron up above and down below; the half held darkens.
+
+class CupertinoSpinButton extends SpinButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), dark = @theme.appearance == "dark", r = 6
+        d.fillStyle = down ? @theme.colorControlPressed : @theme.colorControl        // the theme's control fill, deeper while held
+        d.beginPath(); d.roundRect(0, 0, w, h, up ? [r, r, 0, 0] : [0, 0, r, r]); d.fill()
+        if (!up) { d.fillStyle = dark ? 0xFFFFFF1F : 0x0000001A; d.fillRect(3, 0, w - 6, 1) }
+        d.strokeStyle = enabled ? @theme.colorText : @theme.colorTextFaint; d.lineWidth = 1.4; d.lineCap = "round"; d.lineJoin = "round"
+        const cx = w / 2, cy = up ? h / 2 + 1 : h / 2 - 1
+        d.beginPath()
+        if (up) { d.moveTo(cx - 4, cy + 1.5); d.lineTo(cx, cy - 2); d.lineTo(cx + 4, cy + 1.5) }
+        else { d.moveTo(cx - 4, cy - 1.5); d.lineTo(cx, cy + 2); d.lineTo(cx + 4, cy - 1.5) }
+        d.stroke()
+        }
+    ]
+
+
+// A window's controls, as macOS draws them: three lights 12 across, 20 apart, red, yellow and green
+// with a darker rim, the close one carrying an × under the pointer; in a window not in front, all
+// three gray. Only the first is the window's to answer: the others stand as the platform's do.
+
+class CupertinoWindowControls extends WindowControls [
+    draw(d: DrawContext) {
+        const r = 6, cx = d.w / 2, cy = d.h / 2, dark = @theme.appearance == "dark"
+        const light = (x: number, fill: number, rim: number) => {
+            d.fillStyle = active ? fill : (dark ? 0x4A4A4A : 0xDDDDDD); d.beginPath(); d.arc(x, cy, r, 0, Math.PI * 2); d.fill()
+            d.strokeStyle = active ? rim : (dark ? 0x3E3E3E : 0xD1D1D1); d.lineWidth = 1; d.beginPath(); d.arc(x, cy, r - 0.5, 0, Math.PI * 2); d.stroke()
+            }
+        light(cx, down ? 0xBF4942 : 0xFF5F57, 0xE0443E)
+        light(cx + 20, 0xFEBC2E, 0xDEA123)
+        light(cx + 40, 0x28C840, 0x1AAB29)
+        // the pointer over the group: each working control shows its symbol
+        if (active && (hot || down || groupHot)) {
+            d.strokeStyle = 0x4D0000; d.lineWidth = 1.2
+            d.beginPath(); d.moveTo(cx - 2.5, cy - 2.5); d.lineTo(cx + 2.5, cy + 2.5); d.moveTo(cx + 2.5, cy - 2.5); d.lineTo(cx - 2.5, cy + 2.5); d.stroke()
+            if (minimizable) { d.strokeStyle = 0x985712; d.lineWidth = 1.2; d.beginPath(); d.moveTo(cx + 16.5, cy); d.lineTo(cx + 23.5, cy); d.stroke() }
+            if (zoomable) {
+                d.fillStyle = 0x0A650A
+                // two triangles, apart along the diagonal
+                d.beginPath(); d.moveTo(cx + 37, cy - 3); d.lineTo(cx + 41, cy - 3); d.lineTo(cx + 37, cy + 1); d.fill()
+                d.beginPath(); d.moveTo(cx + 43, cy + 3); d.lineTo(cx + 39, cy + 3); d.lineTo(cx + 43, cy - 1); d.fill()
+                }
+            }
+        }
+    ]
+
+
+use [ CupertinoWindowControls, CupertinoCheckMark, CupertinoRadioMark, CupertinoDropButton, CupertinoSpinButton ]

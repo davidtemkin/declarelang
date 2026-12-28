@@ -1,0 +1,18 @@
+class Striped extends TrackPiece [
+    draw(d: DrawContext) {
+        d.fillStyle = 0xDDDDDD; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = 0x2F6FE0; d.fillRect(0, 0, d.w * value, d.h)
+        d.fillStyle = "rgba(255,255,255,0.35)"
+        for (let x = -d.h; x < d.w * value; x += 8) { d.beginPath(); d.moveTo(x, d.h); d.lineTo(x + d.h, 0); d.lineTo(x + d.h + 3, 0); d.lineTo(x + 3, d.h); d.fill() }
+        }
+    ]
+
+
+class StripedTheme extends SanFrancisco [ progressBarPiece = "Striped" ]
+
+use [ Striped ]
+
+App [ width = 320, height = 60,
+    theme: StripedTheme [ ],
+    ProgressBar [ x = 20, y = 24, width = 280, value = 60, accessibilityLabel = "Copying" ]
+    ]

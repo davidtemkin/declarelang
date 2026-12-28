@@ -4,6 +4,6 @@ App [ width = 320, height = 130, fill = white,
         layout: SimpleLayout [ axis = y, spacing = 6 ],
         Text [ fontWeight = bold, text = "Rain or Shine?" ],
         Text [ text = "94110" ],
-        Text [ textColor = royalblue, text = "overrides only the color" ]
+        Text [ textColor = royalblue, text = "this one sets its own color" ]
         ]
     ]

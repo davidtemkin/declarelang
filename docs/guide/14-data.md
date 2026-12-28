@@ -347,7 +347,10 @@ Four facts make this work without choreography:
   headers are in [`responseHeaders`](declare-docs:DataSource.responseHeaders), refusals' included — a paging link, a rate limit's
   `retry-after`. `fetch()` does return a promise, but the flags and `onLoad` are the
   idiom; a later `fetch()` on the same source supersedes an earlier one, and `clear()`
-  stops one in flight.
+  stops one in flight. Superseding stops a read, whose reply no longer matters. A write that
+  was already sent is not stopped: the server may still carry it out, but its reply never
+  arrives. So writes that must go one after another, each edit saved as it is made, send the
+  next from `onLoad`, or wait while `loading`; no queue of your own is needed.
 - **A failure says why, and whether a write went through.** [`failure`](declare-docs:DataSource.failure) is one of a closed
   set: `rejected` (the server said no), `networkError`, `offline`, `timedOut`, `serverError`,
   `unreadable` (the server said yes, but its reply couldn't be read), `unsent`. After
@@ -610,8 +613,8 @@ to take the focus there.
 ### A form in a sheet
 
 A form that opens for each new thing (a sheet that creates a page, a dialog that adds an
-entry) is its own view class, and it **exists only while it is open** — built when the sheet
-opens and discarded once it has closed, keyed on the sheet's `present`
+entry) is its own view class, in a sheet that **exists only while it is open**: `exists = { app.adding }`
+builds the sheet with its form, and discards both once the sheet has left the screen
 ([Open as state](declare-docs:guide:overlays@open-as-state)). Its fields are its own
 attributes, so every opening starts from its defaults, with nothing to reset. A sheet is a
 boundary for forms: the `Form` goes inside it. While the form sends through its source, the
@@ -650,15 +653,47 @@ App [ width = 400, height = 300, fill = white, textColor = black,
     col: View [ x = 20, y = 20, layout: SimpleLayout [ axis = y, spacing = 10 ],
         Button [ label = "New page", onClick() { app.adding = true } ],
         Text [ text = { (app.pages.value?.rows ?? []).map((r) => "/" + r.slug).join("  ") } ] ],
-    sheet: Sheet [ accessibilityLabel = "New page", shown = { app.adding },
+    sheet: Sheet [ accessibilityLabel = "New page", exists = { app.adding }, visible = true,
         commit(open: boolean) { app.adding = open },
-        NewPage [ exists = { app.sheet.present } ]
+        NewPage [ ]
         ]
     ]
 ```
 
 The refusal lands where the person is looking — under the address — and the sheet stays
 open; a form that saves to a service does the same with its `source`.
+
+## Words in more than one language
+
+The words an app shows are data too. Keep them in a Dataset, one record of strings per language,
+and look each one up by key through the App's `language`:
+
+```declare
+App [ width = 340, height = 110,
+    language = "en",
+    strings: Dataset { {
+        "en": { "greeting": "Good morning", "switch": "Français" },
+        "fr": { "greeting": "Bonjour", "switch": "English" }
+    } },
+    say(key: string) -> string { return app.strings.value[app.language]?.[key] ?? key },
+    hello: Text [ x = 20, y = 20, text = { app.say("greeting") } ],
+    Button [ x = 20, y = 56, label = { app.say("switch") },
+        onClick() { app.language = app.language == "en" ? "fr" : "en" } ]
+]
+```
+
+Switching `language` changes every word in one update, because each `text` reads the Dataset
+through `say`. The App's `language` is the one to use: it also sets the direction text runs, so in a
+right-to-left language each line starts from the right and `textAlign`'s `start` and `end` follow
+it. Layouts are not mirrored on their own: a row that reads asks for it with
+`reversed = { @direction == "rightToLeft" }` on its `SimpleLayout` or `WrappingLayout`, and a row
+of geometry, such as a chart's time axis, says nothing and stays as it is.
+
+A key with no entry in the current language shows the key itself, which makes a missing
+translation easy to spot. With more than a few words, load the strings from a file the app
+ships with ([Files](declare-docs:guide:data@files)) rather than writing them inline. Keep the
+words apart from the theme: a theme changes how the app looks, and a language what it says, and
+an app may want any look in any language.
 
 ## Data in a whole app
 
@@ -750,13 +785,13 @@ rather than a dataset count as made: the derived dataset holds copies of them, a
 writes the objects the attribute holds. So what a row needs beyond its
 record comes one of four ways:
 
-- **Computed in the row**, when it follows from the record alone: a label, a colour —
+- **Computed in the row**, when it follows from the record alone: a label, a color —
   a constraint on the row.
 - **`rowIndex`**, when it is the row's position: stripes, ranks, "3 of 12"
   ([Large collections](declare-docs:guide:collections@row-position-rowindex)).
 - **Provided from above**, when it is the list's own geometry or setting — a column
   width every row shares. Declare it on the list (`colW: number = { this.width / 7 }`) and
-  read `provided("colW")` in the row ([Paint and themes](declare-docs:guide:paint-and-themes@provided-values)),
+  read `@colW` in the row ([Paint and themes](declare-docs:guide:paint-and-themes@provided-values)),
   rather than reaching up with a long `app.…` path.
 - **A wrapper**, when it depends on the other records, like a lane that avoids
   overlapping events. Wrap the record, don't copy it:

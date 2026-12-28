@@ -1,0 +1,585 @@
+/*
+# Cadence GX-1 — for Flemish club racers
+
+The idea: the log is the bike computer on the stem. A graphite rubber case,
+a monochrome LCD with seven-segment figures and pixel icons, and four rubber
+keys that do the work: MODE turns the page, ◀ ▶ step through past sessions
+(or push the year along), LOG records one, LIGHT throws the backlight — the
+LCD's night face, amber on black. On a phone the device fills the hand, keys
+under the thumb; on a desk it lies in landscape, both pages side by side.
+
+Its own feature: **FORM** — the racer's freshness, as a bike computer works it
+out: the load of the last week (minutes × effort) against the load of the
+last six weeks. Positive is fresh, negative is tired; a kermesse on Sunday
+wants it above zero.
+
+Beyond its theme it needs: a stage that is the device (case, screen, keys,
+status bar), seven-segment figures and pixel icons drawn as type, and a
+fixed device frame whose screen scrolls inside, rather than the page.
+*/
+
+script {
+    // which of the seven segments each character lights
+    const SEG7: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc",
+        "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcfgd", "-": "g", "+": "g", " ": "" }
+
+    // one segment as a bevelled bar, in a digit box w × h
+    function gxSegment(d: DrawContext, s: string, x: number, y: number, w: number, h: number, t: number) {
+        const g = t * 0.25, hh = h / 2
+        const horiz = (yy: number) => {
+            d.beginPath()
+            d.moveTo(x + g, yy); d.lineTo(x + g + t / 2, yy - t / 2); d.lineTo(x + w - g - t / 2, yy - t / 2)
+            d.lineTo(x + w - g, yy); d.lineTo(x + w - g - t / 2, yy + t / 2); d.lineTo(x + g + t / 2, yy + t / 2)
+            d.closePath(); d.fill()
+            }
+        const vert = (xx: number, y0: number, y1: number) => {
+            d.beginPath()
+            d.moveTo(xx, y0 + g); d.lineTo(xx + t / 2, y0 + g + t / 2); d.lineTo(xx + t / 2, y1 - g - t / 2)
+            d.lineTo(xx, y1 - g); d.lineTo(xx - t / 2, y1 - g - t / 2); d.lineTo(xx - t / 2, y0 + g + t / 2)
+            d.closePath(); d.fill()
+            }
+        if (s == "a") horiz(y + t / 2)
+        if (s == "g") horiz(y + hh)
+        if (s == "d") horiz(y + h - t / 2)
+        if (s == "f") vert(x + t / 2, y + t / 2, y + hh)
+        if (s == "b") vert(x + w - t / 2, y + t / 2, y + hh)
+        if (s == "e") vert(x + t / 2, y + hh, y + h - t / 2)
+        if (s == "c") vert(x + w - t / 2, y + hh, y + h - t / 2)
+    }
+
+    // a run of seven-segment characters; returns the width it took
+    function gxDigits(d: DrawContext, text: string, x: number, y: number, h: number, on: Color, off: Color, draw: boolean): number {
+        const w = h * 0.52, t = h * 0.13, gap = h * 0.16
+        let cx = x
+        for (const ch of text) {
+            if (ch == ":" || ch == ".") {
+                if (draw) {
+                    d.fillStyle = on
+                    if (ch == ":") { d.fillRect(cx, y + h * 0.28, t, t); d.fillRect(cx, y + h * 0.64, t, t) }
+                    else d.fillRect(cx, y + h - t, t, t)
+                }
+                cx = cx + t + gap
+                continue
+            }
+            if (draw) {
+                const lit = SEG7[ch] ?? ""
+                for (const s of "abcdefg") {
+                    d.fillStyle = lit.includes(s) ? on : off
+                    gxSegment(d, s, cx, y, w, h, t)
+                }
+                if (ch == "+") { d.fillStyle = on; d.fillRect(cx + w / 2 - t / 2, y + h * 0.3, t, h * 0.4) }
+            }
+            cx = cx + w + gap
+        }
+        return cx - x - gap
+    }
+
+    // pixel icons, 12 × 12
+    const GX_PIX: Record<string, string[]> = {
+        run: ["......##....", "......##....", "...####.....", "..#..##.##..", ".....##.....", ".....###....",
+              "....#...#...", "...#....#...", "..#......#..", ".##......##.", "............", "............"],
+        ride: ["......##....", ".....#......", "....####....", ".....#.#....", ".###.#..###.", "#...##.#...#",
+               "#...#..#...#", "#...#...#..#", ".###.....###", "............", "............", "............"],
+        lift: ["............", "............", "##........##", "##........##", "############", "##........##",
+               "##........##", "............", "............", "............", "............", "............"],
+        swim: [".........##.", ".........##.", "....#####...", "..##........", "............", ".##..##..##.",
+               "#..##..##..#", "............", ".##..##..##.", "#..##..##..#", "............", "............"]
+    }
+    function gxPixels(d: DrawContext, sport: string, ink: Color, size: number) {
+        const rows = GX_PIX[sport] ?? GX_PIX["run"]
+        const p = size / 12
+        d.fillStyle = ink
+        for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++)
+            if (rows[r][c] == "#") d.fillRect(c * p, r * p, p * 0.9, p * 0.9)
+    }
+    }
+
+
+class GxBrand extends Brand [
+    wLoading = "LOADING SESSIONS", wLoadFailed = "NO DATA — CHECK CONNECTION",
+    stageClass = "GxStage", chromeClass = "GxChrome",
+    brandId = "gx",
+    brandName = "Cadence GX-1",
+    brandLine = "Flemish road racers · English · a bike computer",
+    hasDark = true,
+    hasNight = true,
+
+    tech: Font [ FontFace [ source = "https://fonts.gstatic.com/s/sharetechmono/v16/J7aHnp1uDWRBEqV98dVQztYldFcLowEFA87Heg.woff2" ]
+        ],
+    silk: Font [ FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2slqZ6GfQ.woff2" ]
+        ],
+    typeFamily = { [this.tech, "Menlo", "monospace"] },
+    faceDisplay = { [this.tech, "Menlo", "monospace"] },
+    faceFigure = { [this.tech, "Menlo", "monospace"] },
+    typeBodyWeight = regular, typeLabelWeight = regular, typeHeadingWeight = regular, typeTitleWeight = regular,
+
+    // the LCD by day: grey-green glass, near-black segments; the case and desk around it
+
+    accent = #1D2418, accentDark = #FFB000,
+    colorBackground = #141516, colorSurface = #AEB8A1, colorSurfaceRaised = #AEB8A1,
+    colorText = #1D2418, colorTextMuted = #4C5743, colorTextFaint = #7D8873,
+    colorLine = #1D2418, colorControlStroke = #1D2418,
+    colorControl = #A3AE96, colorControlHovered = #98A38B, colorControlPressed = #8A957D,
+    colorAccentText = #AEB8A1,
+    colorHot = #0C0F0A, colorCool = #7D8873,
+    sportInks = [#1D2418, #1D2418, #1D2418, #1D2418],
+    colorChrome = #26282B, colorChromeText = #C9CDD2, colorChromeAccent = #E8412C,
+    brandSwitchFill = #26282B, brandSwitchTextColor = #AEB8A1,
+    colorScrim = #000000, opacityScrim = 0.55,
+    radiusS = 2, radiusM = 3, radiusL = 6,
+    buttonCornerRadius = 3, textInputCornerRadius = 2, sheetCornerRadius = 18, toastCornerRadius = 4,
+    shadowLow = Shadow(0, 2, 6, #00000066), sheetShadow = Shadow(0, 0, 0, #00000000),
+    toastFill = #1D2418, toastTextColor = #AEB8A1,
+    gxLcdGhost: Color = #1D241812,
+    gxLcdGrid: Color = #1D24180A,
+
+    // the backlight: amber segments on black glass
+
+    gxNight: State [ applied = { appearance == "dark" },
+        colorBackground = #0B0B0C, colorSurface = #0D100C, colorSurfaceRaised = #0D100C,
+        colorText = #FFB000, colorTextMuted = #C78A00, colorTextFaint = #7A5600,
+        colorLine = #FFB000, colorControlStroke = #C78A00,
+        colorControl = #1A1A10, colorControlHovered = #262414, colorControlPressed = #33301A,
+        colorAccentText = #0D100C,
+        colorHot = #FF5A1F, colorCool = #7A5600,
+        sportInks = [#FFB000, #FFB000, #FFB000, #FFB000],
+        toastFill = #FFB000, toastTextColor = #0D100C,
+        shadowLow = Shadow(0, 2, 6, #000000AA),
+        gxLcdGhost = #FFB00014, gxLcdGrid = #FFB0000A, colorScrim = #000000, opacityScrim = 0.6 ],
+
+    // ── the voice: a head unit's
+
+    wThisWeek = "WEEK",
+    wStreak = "STREAK",
+    wShape = "7 DAYS",
+    wLast = "LAST",
+    wLive = "REC",
+    wToday = "TODAY",
+    wYear = "HISTORY",
+    wAdd = "LOG SESSION",
+    wAddShort = "LOG",
+    wSave = "SAVE",
+    wSaveEdit = "SAVE",
+    wEditTitle = "EDIT SESSION",
+    wEdit = "EDIT",
+    wDelete = "DELETE",
+    wDeleted = "SESSION DELETED",
+    wUndo = "UNDO",
+    wSport = "SPORT", wDate = "DATE", wDuration = "TIME", wDistance = "DIST", wEffort = "EFFORT",
+    wHeart = "AVG HR", wNote = "NOTE", wNotePrompt = "note (optional)",
+    wReady = "READY — PRESS SAVE",
+    wAgainst = "VS. YOUR HISTORY",
+    wPeriodEmpty = "NO DATA IN RANGE",
+    wFortnight = "2 WK", wSeason = "3 MO", wAll = "ALL",
+    wCloser = "ZOOM", wWider = "WIDE", wEarlier = "BACK", wLater = "FWD",
+    wHardest = "HARDEST",
+    sportName(s: string) -> string { return ({ run: "RUN", ride: "RIDE", lift: "LIFT", swim: "SWIM" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string { return e <= 2 ? "EASY" : e <= 4 ? "TEMPO-" : e <= 6 ? "TEMPO" : e <= 8 ? "THRESHOLD" : "MAX" },
+    effortLine(e: number) -> string { return "EFFORT " + e + "/10 " + this.effortWord(e) },
+    liveLine(secs: number) -> string {
+        const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = Math.floor(secs % 60)
+        return (h > 0 ? h + ":" + String(m).padStart(2, "0") : "" + m) + ":" + String(s).padStart(2, "0")
+        },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return "TODAY"
+        if (n == today - 1) return "YDAY"
+        return this.dayShort(n).toUpperCase() + " " + this.dateShort(n).toUpperCase()
+        },
+    relShort(n: number, today: number) -> string {
+        if (n >= today - 1) return this.relDay(n, today)
+        return this.dayShort(n).toUpperCase() + " " + dateOf(n).getUTCDate()
+        },
+    moreLine(n: number) -> string { return "+" + n + " MORE · ZOOM IN" },
+
+    // ── drawing: an LCD's
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) { gxPixels(d, sport, ink, 16 * u) },
+
+    // a day: a column of LCD blocks, lit up to the day's load
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const n = 10, gap = 2, bh = (d.h - gap * (n - 1)) / n
+        const lit = c.minutes > 0 ? Math.max(1, Math.round(Math.min(1, lv) * n)) : 0
+        for (let i = 0; i < n; i++) {
+            d.fillStyle = i < lit ? (c.effort >= 8 ? colorHot : colorText) : gxLcdGhost
+            d.fillRect(d.w * 0.15, d.h - (i + 1) * bh - i * gap, d.w * 0.7, bh)
+            }
+        if (c.today) { d.fillStyle = colorText; d.fillRect(0, d.h - 1, d.w, 1) }
+        },
+
+    // the history: a stepped LCD graph on a dotted grid
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const base = d.h - 18
+        d.fillStyle = gxLcdGrid
+        for (let gy = base; gy > 4; gy -= 12) for (let gx = 0; gx < d.w; gx += 4) d.fillRect(gx, gy, 1.5, 1.5)
+        d.fillStyle = colorText
+        d.fillRect(0, base, d.w, 2)
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillRect(x, base, 2, 5)
+            d.fillText(this.monthShort(n).toUpperCase(), x + 4, d.h - 3, ({ fontFamily: "Share Tech Mono, monospace", fontSize: 11, textColor: colorText }))
+            })
+        const cols = Math.max(1, Math.floor(d.w / 3))
+        for (let cIdx = 0; cIdx < cols; cIdx++) {
+            const a = y.start + cIdx * 3 / pxDay, b = y.start + (cIdx + 1) * 3 / pxDay
+            let m = 0, e = 0
+            for (let n = Math.floor(a); n < Math.ceil(b); n++) {
+                const i = n - y.first
+                if (i >= 0 && i < y.minutes.length) { m = Math.max(m, y.minutes[i]); e = Math.max(e, y.effort[i]) }
+                }
+            if (m <= 0) continue
+            const h = Math.max(3, Math.round(Math.min(1, m / y.scale) * (base - 10) / 3) * 3)
+            for (let by = 0; by < h; by += 3) {
+                d.fillStyle = e >= 8 ? colorHot : colorText
+                d.fillRect(cIdx * 3, base - 3 - by, 2, 2)
+                }
+            }
+        },
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const sz = 14, x = d.w / 2 - sz / 2
+        d.fillStyle = on ? colorText : colorSurface
+        d.fillRect(x, 4, sz, sz)
+        d.lineWidth = 2; d.strokeStyle = colorText; d.strokeRect(x, 4, sz, sz)
+        gxDigits(d, "" + Math.min(9, s.effort), x + 3.5, 6.5, 9, on ? colorSurface : colorText, Color.withAlpha(colorText, 0), true)
+        },
+
+    // the materials: the rubber case, the LCD glass, a rubber key
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "case") {
+            const g = d.createLinearGradient(0, 0, 0, d.h)
+            g.addColorStop(0, 0x3A3D41); g.addColorStop(1, 0x232527)
+            d.fillStyle = g
+            d.beginPath(); d.roundRect(0, 0, d.w, d.h, 34); d.fill()
+            d.strokeStyle = 0x55595E; d.lineWidth = 1.5
+            d.beginPath(); d.roundRect(1.5, 1.5, d.w - 3, d.h - 3, 33); d.stroke()
+            d.fillStyle = "#FFFFFF08"
+            for (let i = 0; i < 260; i++) d.fillRect((i * 73.7) % d.w, (i * 41.3) % d.h, 1.2, 1.2)
+        } else if (kind == "bezel") {
+            d.fillStyle = 0x0E0F10
+            d.beginPath(); d.roundRect(0, 0, d.w, d.h, 12); d.fill()
+        } else if (kind == "lcd") {
+            d.fillStyle = gxLcdGrid
+            for (let x = 0; x < d.w; x += 3) d.fillRect(x, 0, 1, d.h)
+            const g = d.createLinearGradient(0, 0, 0, 10)
+            g.addColorStop(0, "#00000022"); g.addColorStop(1, "#00000000")
+            d.fillStyle = g
+            d.fillRect(0, 0, d.w, 10)
+        } else if (kind == "key") {
+            const g = d.createLinearGradient(0, 0, 0, d.h)
+            g.addColorStop(0, 0x4A4E53); g.addColorStop(1, 0x2E3134)
+            d.fillStyle = g
+            d.beginPath(); d.roundRect(0, 0, d.w, d.h, d.h / 2.6); d.fill()
+            d.strokeStyle = "#16171866"; d.lineWidth = 2
+            d.beginPath(); d.roundRect(1, 1, d.w - 2, d.h - 2, d.h / 2.6); d.stroke()
+            d.fillStyle = "#FFFFFF14"
+            d.beginPath(); d.roundRect(4, 3, d.w - 8, d.h * 0.35, d.h / 4); d.fill()
+        }
+        },
+
+    // effort as a signal meter: ten bars, rising
+
+    drawEffort(d: DrawContext, e: number) {
+        const gap = 3, w = (d.w - gap * 9) / 10
+        for (let i = 0; i < 10; i++) {
+            d.fillStyle = i < e ? (i >= 7 ? colorHot : colorText) : gxLcdGhost
+            const h = d.h * (0.25 + 0.75 * (i + 1) / 10)
+            d.fillRect(i * (w + gap), d.h - h, w, h)
+            }
+        },
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        for (let x = 0; x < d.w; x += 4) { d.fillStyle = x < f * d.w ? colorText : gxLcdGhost; d.fillRect(x, y - 3, 3, 6) }
+        d.fillStyle = colorText
+        d.beginPath(); d.moveTo(f * d.w - 5, 0); d.lineTo(f * d.w + 5, 0); d.lineTo(f * d.w, y - 3); d.closePath(); d.fill()
+        },
+
+    // REC: a dot that blinks with the second
+
+    drawLive(d: DrawContext, t: number) {
+        if (t > 0.5) return
+        d.fillStyle = colorHot
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w * 0.32, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The device's parts ───────────────────────────────────────────────────────
+
+// Figures in seven segments: the screen's own type, drawn. The words a person
+// reads are in a Text beside them; these are said through their label.
+
+class GxSeg [
+    value: string = "",
+    segH: number = 40,
+    height = { classroot.segH },
+    width = { gxDigits(null as unknown as DrawContext, classroot.value, 0, 0, classroot.segH, 0, 0, false) + 2 },
+    accessibilityRole = image,
+    accessibilityLabel = { classroot.value },
+    draw(d: DrawContext) { gxDigits(d, value, 0, 0, segH, @theme.colorText, Color.withAlpha(@theme.colorText, 0.08), true) }
+    ]
+
+
+// A data field on the screen: a small inverted label, then whatever it shows.
+
+class GxField [ width = 100%, padding = [0, 0, 8, 0], defaultPlacement = body,
+    label: string = "",
+    stroke = { [null, null, Stroke(2, @theme.colorLine), null] },
+    layout: SimpleLayout [ axis = y, spacing = 4 ],
+    tag: View [ padding = [1, 5, 1, 5], fill = @theme.colorText,
+        Text [ fontSize = 11, letterSpacing = 1, textColor = @theme.colorSurface, text = { classroot.label } ]
+        ],
+    body: View [ width = 100%,
+        layout: SimpleLayout [ axis = y, spacing = 4 ]
+        ]
+    ]
+
+
+// A rubber key on the case. It works: each says what pressing it does.
+
+class GxKey extends Control [ height = { app.wide ? 52 : 60 },
+    label: string = "",
+    glyph: string = "",
+    icon: string = "",
+    padding = [0, 8, 0, 8],
+    accessibilityLabel = { classroot.label },
+    scale = { pressed ? 0.94 : 1 },
+    pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+    key: Panel [ kind = "key", width = 100%, height = 100%, ignoreLayout = true ],
+    face: View [ x = center, y = center,
+        layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
+        GxKeyIcon [ visible = { classroot.icon != "" }, icon = { classroot.icon } ],
+        TextLabel [ visible = { classroot.glyph != "" }, fontFamily = { @theme.faceDisplay }, fontSize = 14, letterSpacing = 1.5,
+            textColor = @theme.colorChromeText, text = { classroot.glyph } ]
+        ]
+    ]
+
+
+// The marks moulded into the keys: a page turning, a step back or on, the record dot, the lamp.
+
+class GxKeyIcon [ width = 18, height = 18,
+    icon: string = "",
+    draw(d: DrawContext) {
+        const c = @theme.colorChromeText
+        d.fillStyle = c; d.strokeStyle = c; d.lineWidth = 2; d.lineCap = "round"
+        d.beginPath()
+        if (icon == "back" || icon == "fwd") {
+            const dir = icon == "back" ? -1 : 1, cx = 9
+            d.moveTo(cx - 5 * dir, 3); d.lineTo(cx + 5 * dir, 9); d.lineTo(cx - 5 * dir, 15); d.closePath(); d.fill()
+        } else if (icon == "rec") {
+            d.fillStyle = @theme.colorChromeAccent
+            d.arc(9, 9, 5.5, 0, 6.3); d.fill()
+        } else if (icon == "light") {
+            d.arc(9, 9, 3.5, 0, 6.3); d.fill(); d.beginPath()
+            for (let i = 0; i < 8; i++) {
+                const a = i * Math.PI / 4
+                d.moveTo(9 + Math.cos(a) * 6, 9 + Math.sin(a) * 6); d.lineTo(9 + Math.cos(a) * 8.5, 9 + Math.sin(a) * 8.5)
+                }
+            d.stroke()
+        } else if (icon == "mode") {
+            d.strokeRect(2, 3, 9, 12); d.strokeRect(7, 1, 9, 12)
+        }
+        }
+    ]
+
+
+// The status bar across the top of the screen: the clock, recording, GPS, battery.
+
+class GxStatus [ width = 100%, height = 26, padding = [0, 8, 0, 8],
+    fill = { app.liveRec != null ? @theme.colorText : null },
+    textColor = { app.liveRec != null ? @theme.colorSurface : @theme.colorText },
+    stroke = { [null, null, Stroke(2, @theme.colorLine), null] },
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    Text [ fontSize = 13, text = { String(app.tick.hour).padStart(2, "0") + ":" + String(app.tick.minute).padStart(2, "0") } ],
+    rec: View [ visible = { app.liveRec != null }, accessibilityRole = group,
+        accessibilityLabel = { "Recording " + @theme.sportName(app.liveRec?.sport ?? "run") + " " + @theme.liveLine(app.liveSecs) },
+        layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
+        LivePulse [ width = 12, height = 12 ],
+        Text [ fontSize = 13, text = { "REC " + @theme.liveLine(app.liveSecs) } ]
+        ],
+    Spacer [ ],
+    Text [ fontSize = 12, text = "GPS" ],
+    View [ width = 16, height = 12, accessibilityHidden = true,
+        draw(d: DrawContext) { d.fillStyle = @theme.colorText; for (let i = 0; i < 4; i++) d.fillRect(i * 4, 12 - (i + 1) * 3, 3, (i + 1) * 3) }
+        ],
+    View [ width = 24, height = 12, accessibilityHidden = true,
+        draw(d: DrawContext) {
+            d.strokeStyle = @theme.colorText; d.lineWidth = 1.5; d.strokeRect(1, 1, 19, 10)
+            d.fillStyle = @theme.colorText; d.fillRect(21, 4, 2, 4); d.fillRect(3, 3, 13, 6)
+            }
+        ],
+    Text [ fontSize = 12, text = "82%" ]
+    ]
+
+
+// ── The pages ────────────────────────────────────────────────────────────────
+
+class GxToday [ width = 100%, padding = [10, 12, 12, 12],
+    // the session the LAST field shows: 0 is the newest; ◀ ▶ step through them
+
+    back: number = 0,
+    formText: string = "",
+    formWord: string = "",
+    shownRec: Session? = { app.sessions.all()[classroot.back] ?? null },
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+
+    // a session in progress takes the top of the screen
+
+    live: GxField [ visible = { app.liveRec != null }, label = { "● " + @theme.wLive + " · " + @theme.sportName(app.liveRec?.sport ?? "run") + " IN PROGRESS" },
+        row: View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 14, align = end ],
+            GxSeg [ value = { @theme.liveLine(app.liveSecs) }, segH = 44 ],
+            Text [ fontSize = 15, text = { @theme.bpm(app.liveRec?.heartNow ?? 0) + "\n" + @theme.km(app.liveRec?.distanceKm ?? 0) } ]
+            ]
+        ],
+
+    week: GxField [ label = { @theme.wThisWeek },
+        row: View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 10, align = end ],
+            GxSeg [ value = { "" + Math.round(app.weekCountShown) }, segH = 46 ],
+            Text [ fontSize = 12, text = "SESS" ],
+            Spacer [ ],
+            GxSeg [ value = { Math.floor(app.weekMinShown / 60) + ":" + String(Math.round(app.weekMinShown) % 60).padStart(2, "0") }, segH = 46 ],
+            Text [ fontSize = 12, text = "H:MM" ]
+            ],
+        line: Text [ width = 100%, fontSize = 16, text = { app.weekLine } ]
+        ],
+
+    pair: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, spacing = 12 ],
+        streak: GxField [ flexes = true, label = { @theme.wStreak },
+            row: View [ layout: SimpleLayout [ axis = x, spacing = 8, align = end ],
+                GxSeg [ value = { "" + Math.round(app.streakShown) }, segH = 34 ],
+                Text [ fontSize = 12, text = "DAYS" ]
+                ],
+            Text [ fontSize = 15, text = { app.streakLine } ]
+            ],
+        form: GxField [ flexes = true, label = "FORM",
+            accessibilityRole = group, accessibilityLabel = { "Form " + classroot.formText },
+            row: View [ layout: SimpleLayout [ axis = x, spacing = 8, align = end ],
+                GxSeg [ value = { classroot.formText }, segH = 34 ]
+                ],
+            Text [ fontSize = 15, text = { classroot.formWord } ]
+            ]
+        ],
+
+    shape: GxField [ label = { @theme.wShape },
+        bars: View [ width = 100%, height = 92, datapath = { app.sessions.weekDays.value },
+            layout: SimpleLayout [ axis = x, spacing = 4 ],
+            GxDay [ datapath = :days[], flexes = true ]
+            ]
+        ],
+
+    last: GxField [ label = { classroot.back == 0 ? @theme.wLast : @theme.wLast + " −" + classroot.back },
+        SessionRow [ datapath = { classroot.shownRec }, exists = { classroot.shownRec != null } ],
+        Text [ fontSize = 12, textColor = @theme.colorTextMuted, text = "BACK / FWD KEYS STEP THROUGH · PRESS TO OPEN" ]
+        ]
+    ]
+
+
+class GxDay [ height = 92,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 3, align = center ],
+    DayMark [ width = 100%, height = 72 ],
+    Text [ fontSize = 12, fontWeight = { classroot.cell.today ? "bold" : "regular" },
+        text = { (classroot.cell.today ? "▸" : "") + @theme.dayLetter(classroot.cell.n) } ]
+    ]
+
+
+class GxYear [ width = 100%, padding = [10, 12, 12, 12],
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    head: GxField [ label = { @theme.wYear },
+        Text [ width = 100%, fontSize = 17, text = { app.periodTitle.toUpperCase() } ],
+        Text [ width = 100%, fontSize = 13, text = { app.periodLine.toUpperCase() } ]
+        ],
+    surface: YearSurface [ height = { app.wide ? 230 : 200 } ],
+    YearControls [ width = 100% ],
+    rows: View [ width = 100%, datapath = { app.periodRows.value },
+        stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
+        layout: SimpleLayout [ axis = y ],
+        SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+        ],
+    Text [ visible = { app.periodMore > 0 }, width = 100%, fontSize = 12, text = { @theme.moreLine(app.periodMore) } ]
+    ]
+
+
+// ── The device ───────────────────────────────────────────────────────────────
+
+class GxStage extends BrandStage [ width = 100%, height = { app.height },
+
+    // ◀ ▶ on the today page step back through past sessions
+
+    back: number = 0,
+    step(by: number) { back = clamp(back + by, 0, Math.max(0, app.sessions.all().length - 1)) },
+
+    // FORM: last week's load against the last six weeks' (load: minutes × effort / 10 a day)
+
+    loadOver(days: number) -> number {
+        const t = app.sessions.todayN
+        return app.sessions.between(t - days + 1, t + 1).reduce((a, s) => a + s.minutes * s.effort / 10, 0) / days
+        },
+    form: number = { Math.round(classroot.loadOver(42) - classroot.loadOver(7)) },
+    formText: string = { (classroot.form > 0 ? "+" : "") + classroot.form },
+    formWord: string = { classroot.form > 5 ? "FRESH · RACE READY" : classroot.form < -10 ? "TIRED · EASE OFF" : "NEUTRAL · KEEP BUILDING" },
+
+    page: Panel [ kind = "desk", width = 100%, height = 100% ],
+    device: Panel [ kind = "case", x = center, y = { app.wide ? 64 + Math.max(0, (app.height - 88 - this.height) / 2) : app.safeTop + 62 },
+        width = { app.wide ? Math.min(1180, app.width - 64) : app.width - 10 },
+        height = { app.wide ? Math.min(780, app.height - 88) : app.height - 67 - app.safeTop - app.safeBottom },
+        padding = { app.wide ? [16, 26, 18, 26] : [12, 14, 14, 14] },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+
+        // the case's top edge: the silk-screened name, and the brands key
+
+        top: View [ width = 100%, height = 34,
+            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+            Text [ fontFamily = { @theme.faceDisplay }, fontSize = 16, letterSpacing = 3, textColor = @theme.colorChromeText, text = "CADENCE" ],
+            Text [ fontSize = 13, letterSpacing = 1, textColor = @theme.colorChromeAccent, text = "GX-1" ],
+            Spacer [ ]
+            ],
+
+        bezel: Panel [ kind = "bezel", width = 100%, flexes = true, padding = 7,
+            screen: Panel [ kind = "lcd", width = 100%, height = 100%, cornerRadius = 6, clip = true,
+                fill = @theme.colorSurface, textColor = @theme.colorText,
+                layout: SimpleLayout [ axis = y ],
+                GxStatus [ ],
+                pages: View [ width = 100%, flexes = true, scrolls = y, hideScrollbars = true,
+                    layout: ResponsiveLayout [ align = start, plan = { [
+                        ({ from: 820, flow: "row", share: ({ today: 42, year: 58 }) }),
+                        ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
+                        ] } ],
+                    today: GxToday [ back = { classroot.back }, formText = { classroot.formText }, formWord = { classroot.formWord } ],
+                    year: GxYear [ ]
+                    ]
+                ]
+            ],
+
+        // the keys: under the thumb on a phone, along the bottom edge on a desk
+
+        keys: View [ width = 100%, height = { app.wide ? 56 : 64 },
+            layout: SimpleLayout [ axis = x, spacing = { app.wide ? 14 : 6 }, align = center ],
+            GxKey [ flexes = true, label = "MODE", glyph = "MODE", accessibilityLabel = { app.screen == "today" ? "Mode: show history" : "Mode: show today" },
+                press() { app.screen = app.screen == "today" ? "year" : "today" }
+                ],
+            GxKey [ flexes = true, label = "Back", icon = "back",
+                press() { if (app.wide || app.screen == "year") app.glideBy(-0.5); else classroot.step(1) }
+                ],
+            GxKey [ flexes = 1.6, label = { @theme.wAdd }, icon = "rec", glyph = "LOG",
+                press() { app.startAdd() }
+                ],
+            GxKey [ flexes = true, label = "Forward", icon = "fwd",
+                press() { if (app.wide || app.screen == "year") app.glideBy(0.5); else classroot.step(-1) }
+                ],
+            GxKey [ flexes = true, label = { app.night ? "Light off" : "Light on" }, icon = "light",
+                accessibilityRole = toggle, accessibilityPressed = { app.night },
+                press() { app.night = !app.night }
+                ]
+            ]
+        ]
+    ]
+
+
+class GxChrome extends BrandChrome [ visible = false ]

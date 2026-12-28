@@ -30,6 +30,8 @@ final class WebIsland: NSObject, WKScriptMessageHandler {
         case url(URL)
         case module(URL, export: String)
 
+        var address: URL { switch self { case .url(let u): u; case .module(let u, _): u } }
+
         init?(json: String) {
             guard let d = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
                   let s = d["url"] as? String, let u = URL(string: s) else { return nil }
@@ -78,7 +80,7 @@ final class WebIsland: NSObject, WKScriptMessageHandler {
         web = WKWebView(frame: .zero, configuration: cfg)
         super.init()
         if talks { ucc.add(WeakHandler(self), name: "declareIsland") }
-        if ProcessInfo.processInfo.environment["DECLARE_CONTROL"] != nil { setOcclusionAside() }
+        if Env.vars["DECLARE_CONTROL"] != nil { setOcclusionAside() }
         container.addSubview(web)
         container.isHidden = true
         view.addSubview(container)
@@ -301,20 +303,20 @@ final class WebIsland: NSObject, WKScriptMessageHandler {
     private final class IslandFiles: NSObject, WKURLSchemeHandler {
         static let scheme = "declare-island"
         private let root: URL
-        init(root: URL) { self.root = root.standardizedFileURL }
+        init(root: URL) { self.root = root.standardizedFileURL.resolvingSymlinksInPath() }
 
         /// The address a file under the root is served at.
         func url(for file: URL) -> URL {
             var c = URLComponents()
             c.scheme = Self.scheme
             c.host = "local"
-            c.path = file.standardizedFileURL.path
+            c.path = file.standardizedFileURL.resolvingSymlinksInPath().path
             return c.url ?? file
         }
 
         func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
             guard let u = task.request.url else { return }
-            let file = URL(fileURLWithPath: u.path).standardizedFileURL
+            let file = URL(fileURLWithPath: u.path).standardizedFileURL.resolvingSymlinksInPath()
             guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
                 task.didReceive(HTTPURLResponse(url: u, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
                 task.didFinish()

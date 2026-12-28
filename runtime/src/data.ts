@@ -43,7 +43,7 @@ import { noteFailure, noteRequest, now as metricNow } from "./metric-sources.js"
 import { resolvePath } from "./asset-base.js";
 import { Cell, afterSettle, isSettling, isTracking, noteOrigin, noteWrite, profileAnswered, profileRequest, retireCell, setRetireValue, settle, untracked } from "./reactive.js";
 import { DeclareError, diag } from "./errors.js";
-import type { AttrType } from "./value.js";
+import { toColor, type AttrType } from "./value.js";
 import { validateDoc, fieldValueError, type ShapeField } from "./data-schema.js";
 import { isArrayDoc, type DataShape } from "./shape-resolve.js";
 
@@ -360,7 +360,7 @@ function toSegs(path: string | readonly (string | number)[]): string[] {
   if (path.startsWith("/")) return parsePointer(path);
   if (path === "") return []; // the whole dataset — each verb refuses it with its own message
   throw new DeclareError(
-    `'${path}' — paths are segments (["${path.split(".").join('", "')}"]) or an RFC 6901 pointer ("/${path.split(".").join("/")}"); the dot-string form retired with Pointer writes (data-paths.md §11)`
+    `'${path}' — paths are segments (["${path.split(".").join('", "')}"]) or an RFC 6901 pointer ("/${path.split(".").join("/")}")`
   );
 }
 
@@ -964,6 +964,17 @@ class RequestFailure extends Error {
   constructor(readonly kind: RequestFailureKind, message: string) { super(message); }
 }
 
+/** Data a source loaded is landing: from the response's write until the settle
+ *  it opens closes. A list's first rows built then arrive without entering
+ *  (replicate.ts); rows the program writes itself are arrivals like any other. */
+let loadsLanding = 0;
+export function dataLanding(): boolean { return loadsLanding > 0; }
+function landData(write: () => void): void {
+  loadsLanding++;
+  afterSettle(() => { loadsLanding--; });
+  write();
+}
+
 export class DataSource extends Dataset {
   declare url: string;
   /** What the bytes ARE: "json" (the default — parsed, `:path` navigable),
@@ -1298,7 +1309,7 @@ export class DataSource extends Dataset {
       profileAnswered(asked, true, Number(res.headers?.get?.("content-length")) || 0);
       // with how long it waited: a screen slow because it waits shows here, not in any turn
       noteOrigin(`${sourceLabel(this)} arrived (waited ${waitedText(metricNow() - t0)})`, this);
-      setBound(this, "value", value);
+      landData(() => setBound(this, "value", value));
       setBound(this, "loading", false);
       // the arrival EVENT (`onLoad`), after value+flags settle: the hook for
       // work a constraint must not do — publish, chain a dependent fetch. The
@@ -1661,7 +1672,8 @@ function locateByIdentity(cur: unknown, target: object, path: string[]): string[
  *  falls back to `def` — the slot's declared default, per the doc ("an
  *  unresolved path yields null, and the bound attribute falls back to its
  *  default"). Numbers and booleans render into string slots (the doc binds
- *  `text = :item.condition.temp`, an int); anything else must match the
+ *  `text = :item.condition.temp`, an int), and text that names a color into a
+ *  color; anything else must match the
  *  slot's type or it reads as unresolved. Recorded as an open question —
  *  these rules are language surface. */
 export function coerceData(type: AttrType, v: unknown, def: unknown): unknown {
@@ -1685,8 +1697,9 @@ export function coerceData(type: AttrType, v: unknown, def: unknown): unknown {
     case "flex":
       return typeof v === "boolean" || typeof v === "number" ? v : def;
     case "color":
-      return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : def;
     case "fill":
+      // text that names a color is one ("#C33", "crimson"), as it is from a { }; text that names none is said
+      if (typeof v === "string") return toColor(v) ?? def;
       // Dynamic-mode data can carry a solid color (an opaque number); the
       // structured decoration forms are source-side values, not data.
       return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : def;
@@ -1720,6 +1733,8 @@ export function coerceData(type: AttrType, v: unknown, def: unknown): unknown {
     case "faceSource":
     case "faceWeight":
     case "slotref":
+    case "memberrefs":
+    case "scroll":
       return def; // never data-bound in a useful form; total for safety
   }
 }

@@ -169,7 +169,7 @@ http.createServer(server.handler)
     console.log("\n  every served app is inspectable while it runs:");
     console.log("    window.__declare in its console — __declare.help() lists the calls;");
     console.log("    __declare.build says when, from which files, and by which server the page was built;");
-    console.log("    '?inspector' on the URL (or ⌥⌘D) opens the visual Inspector.");
+    console.log("    '?inspector' on the URL (or ⌃⌘I) opens the visual Inspector.");
     console.log("");
   });
 

@@ -28,9 +28,9 @@ class Barcode [ height = 84, fill = #FFFFFF, cornerRadius = 6,
 // the App, which knows which one was booked.
 
 class TicketCard [ cornerRadius = 18, clip = true,
-    fill = { provided("theme").ticket },
+    fill = { @theme.ticket },
     shadow = { Shadow(0, 4, 10, 0x2A1A101A) },
-    stroke = { Stroke(1, provided("theme").line) },
+    stroke = { Stroke(1, @theme.colorLine) },
     total: number = 1,
     accessibilityRole = group,
     accessibilityLabel = { "Ticket " + (rowIndex + 1) + " of " + classroot.total },
@@ -38,7 +38,7 @@ class TicketCard [ cornerRadius = 18, clip = true,
 
     // the top: the production, in the accent — these are theirs
 
-    band: View [ width = 100%, padding = [18, 22, 16, 22], fill = { provided("theme").accent },
+    band: View [ width = 100%, padding = [18, 22, 16, 22], fill = { @theme.colorAccent },
         layout: SimpleLayout [ axis = y, spacing = 2 ],
         Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.6, textTransform = uppercase,
             textColor = #FFFFFFCC, text = { app.production.value?.hall ?? "Grand Hall" } ],
@@ -52,13 +52,13 @@ class TicketCard [ cornerRadius = 18, clip = true,
         Spacer [ ],
         Text [ fontSize = 26, fontWeight = semibold, numeralWidth = tabular, text = { timeLabel(app.bookedPerf?.startsAt ?? "") } ]
         ],
-    Text [ padding = [0, 22, 14, 22], fontSize = 15, textColor = { provided("theme").textMuted },
+    Text [ padding = [0, 22, 14, 22], fontSize = 15, textColor = { @theme.colorTextMuted },
         text = { "Doors open " + timeLabel(app.bookedPerf?.doorsAt ?? "") + " — arrive by then" } ],
 
     // the seat, as large as the card allows
 
     seat: View [ width = 100%, padding = [14, 22, 18, 22],
-        stroke = { [Stroke(1, provided("theme").line), null, null, null] },
+        stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
         layout: SimpleLayout [ axis = x, spacing = 18 ],
         TicketFact [ flexes = true, caption = "Section", value = { :section ?? "" }, big = false ],
         TicketFact [ caption = "Row", value = { :row ?? "" } ],
@@ -84,7 +84,7 @@ class TicketFact [
     big: boolean = true,
     layout: SimpleLayout [ axis = y, spacing = 0 ],
     Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2, textTransform = uppercase,
-        textColor = { provided("theme").textMuted }, text = { classroot.caption } ],
+        textColor = { @theme.colorTextMuted }, text = { classroot.caption } ],
     Text [ width = 100%, wrap = true, fontFamily = { app.titleFace }, fontWeight = semibold,
         fontSize = { classroot.big ? 44 : 26 }, numeralWidth = tabular, text = { classroot.value } ]
     ]
@@ -94,8 +94,8 @@ class TicketFact [
 
 class TearLine [ accessibilityHidden = true,
     draw(d: DrawContext) {
-        const t = provided("theme")
-        d.fillStyle = t.background
+        const t = @theme
+        d.fillStyle = t.colorBackground
         d.beginPath(); d.arc(0, height / 2, 9, 0, Math.PI * 2); d.fill()
         d.beginPath(); d.arc(width, height / 2, 9, 0, Math.PI * 2); d.fill()
         d.fillStyle = t.lineStrong

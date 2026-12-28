@@ -3,7 +3,6 @@
 /** The built-in color attributes, by name: a name means one thing on every
  *  class (a program cannot redeclare `fill` as a string). Pinned against the
  *  schemas' color and fill attributes by test/color-strings.test.mjs. */
-export { BUILTIN_COLOR_ATTRS } from "./color-attrs.js";
 export declare const ABSTRACT_CONCRETE: Readonly<Record<string, string>>;
 /** The schemas NO runtime class implements — the abstract family bases. They
  *  are in SCHEMAS so the reference documents each once and its concrete
@@ -18,6 +17,10 @@ export interface ClassSchema {
     readonly name: string;
     readonly base: ClassSchema | null;
     readonly attrs: Readonly<Record<string, AttrType>>;
+    /** Its class-typed attributes whose default is an instance: the class each is an instance of, by
+     *  name (the runtime imports no library class). The compiler writes it in place where the default
+     *  can be read (compile.ts). */
+    readonly defaultInstances?: Readonly<Record<string, string>>;
     /** Which of this schema's OWN attrs are `readonly` — a computed/intrinsic
      *  value a constraint may READ but nothing may set (checkAttr refuses an
      *  assignment; the runtime accessor's setter throws). Part of the slot's
@@ -33,6 +36,10 @@ export interface ClassSchema {
      *  compile error, not a silent no-op). Inherited events come from the
      *  `base` chain; absent = declares none of its own. */
     readonly events?: readonly string[];
+    /** Attributes this class does not take though its base does, each with what to
+     *  write instead: the checker refuses them by name (a Spring inherits Animator's
+     *  timed members, which a spring has no use for). Also names retired spellings. */
+    readonly withheld?: Readonly<Record<string, string>>;
 }
 /** The BUILT-IN provided values — the names a container may set BARE (no type)
  *  to provide to its subtree, because the language already knows them: the text

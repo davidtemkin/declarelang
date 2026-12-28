@@ -22,15 +22,15 @@ class StepNode [ width = 30, height = 30, cornerRadius = 15,
     ph: number = 9,
     hue: Color = gray,
     lit: boolean = { this.ph >= rowIndex + 0.5 },
-    fill = { this.lit ? this.hue : provided("theme").panel },
+    fill = { this.lit ? this.hue : @theme.colorSurface },
     stroke = { Stroke(1.5, this.hue) },
     scale = { this.ph == rowIndex + 1 && this.ph < 9 ? 1.18 : 1 },
     pivotX = 15, pivotY = 15,
     n: Mono [ x = center, y = center, fontSize = 12, fontWeight = semibold,
-        textColor = { classroot.lit ? provided("theme").panel : classroot.hue }, text = { "" + (classroot.rowIndex + 1) } ],
+        textColor = { classroot.lit ? @theme.colorSurface : classroot.hue }, text = { "" + (classroot.rowIndex + 1) } ],
     heads: boolean = true,
     h: FigLabel [ y = 36, x = center, visible = { classroot.heads }, fontSize = 12.5, fontWeight = medium,
-        textColor = { classroot.lit ? provided("theme").text : provided("theme").faint }, text = { classroot.head } ]
+        textColor = { classroot.lit ? @theme.colorText : @theme.colorTextFaint }, text = { classroot.head } ]
     ]
 
 
@@ -41,17 +41,17 @@ class Lanes [ height = 330,
 
     colX(i: number) -> number { return this.gutter + 22 + i * (this.width - this.gutter - 60) / 8 },
     laneY(l: number) -> number { return l * this.laneH + this.laneH / 2 - 12 },
-    hueOf(l: number) -> Color { return l == 0 ? provided("theme").hostLine : l == 1 ? provided("theme").run : l == 2 ? provided("theme").app : provided("theme").ker },
+    hueOf(l: number) -> Color { return l == 0 ? @theme.hostLine : l == 1 ? @theme.run : l == 2 ? @theme.appHue : @theme.ker },
 
     // lane grounds, names and the path through the steps
 
     draw(d: DrawContext) {
-        const soft = [provided("theme").hostSoft, provided("theme").runSoft0, provided("theme").appSoft, provided("theme").kerSoft]
+        const soft = [@theme.hostSoft, @theme.runSoft0, @theme.appSoft, @theme.kerSoft]
         for (let l = 0; l < 4; l++) {
             d.fillStyle = soft[l]
             d.fillRect(0, l * this.laneH + 2, d.w, this.laneH - 4)
             }
-        d.strokeStyle = provided("theme").faint
+        d.strokeStyle = @theme.colorTextFaint
         d.lineWidth = 1.5
         d.setLineDash([3, 4])
         d.beginPath()
@@ -80,17 +80,17 @@ class Lanes [ height = 330,
 
 // the live control: the reader's click is the one being traced
 
-class Meter extends Plate [ pad = 18, gap = 14, cornerRadius = 12, fill = { provided("theme").sunk }, stroke = null,
+class Meter extends Plate [ pad = 18, gap = 14, cornerRadius = 12, fill = { @theme.sunk }, stroke = null,
     level: number = 3,
     t: number = 3,
-    Spring [ attribute = t, to = { classroot.level }, stiffness = 170, damping = 20 ],
+    Spring [ attribute = t, to = { classroot.level }, duration = 482, bounce = 0.23 ],
     raise() { level = level >= 5 ? 1 : level + 1 },
 
     Eyebrow [ text = "Live: click it" ],
-    Text [ fontSize = 30, fontWeight = semibold, textColor = { provided("theme").text },
+    Text [ fontSize = 30, fontWeight = semibold, textColor = { @theme.colorText },
         text = { "level " + classroot.level } ],
-    track: View [ height = 12, cornerRadius = 6, fill = { provided("theme").line },
-        bar: View [ height = 12, cornerRadius = 6, fill = { provided("theme").app },
+    track: View [ height = 12, cornerRadius = 6, fill = { @theme.colorLine },
+        bar: View [ height = 12, cornerRadius = 6, fill = { @theme.appHue },
             width = { parent.width * classroot.t / 5 } ]
         ],
 
@@ -116,7 +116,7 @@ class ClickFig [
         { "lane": 1, "head": "It was a click" },
         { "lane": 2, "head": "onClick()" },
         { "lane": 3, "head": "Settle opens" },
-        { "lane": 3, "head": "bar.width" },
+        { "lane": 2, "head": "bar.width" },
         { "lane": 2, "head": "label.text" },
         { "lane": 1, "head": "Surface calls" },
         { "lane": 0, "head": "Pixels" } ] } },

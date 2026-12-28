@@ -37,7 +37,7 @@ final class Bridge {
     private var caLink: CADisplayLink?
     /// DECLARE_MAINTRACE (dev): main's ticks and commit applies since `statsreset`, for telling
     /// whether a refresh main missed was spent applying the runtime's commits (`maintrace`).
-    static let mainTrace = ProcessInfo.processInfo.environment["DECLARE_MAINTRACE"] != nil
+    static let mainTrace = Env.vars["DECLARE_MAINTRACE"] != nil
     /// A main tick: its vsync, its period, when the callback ran, when its scroll step ended,
     /// and whether a scroll is live or moved (s, CACurrentMediaTime's clock).
     struct MainTick { var vsync, period, entry, stepEnd: Double; var live, moved: Bool }
@@ -116,6 +116,8 @@ final class Bridge {
         return t
     }()
     var onRuntimeThread: Bool { Thread.current === runtimeThread }
+    /// Which files this window's program may read.
+    let files = FileAccess()
     /// Run on the runtime thread — now if already there, else posted in order.
     ///
     /// Posted through `perform(_:on:with:)`, a mach-port run-loop source:
@@ -153,10 +155,10 @@ final class Bridge {
     /// (mach thread_info), the process's (getrusage), and the runtime thread's calls into
     /// the host that are not JavaScript — text measuring and decoding commits. Those two are
     /// timed per call, so only in a host launched with DECLARE_METER (tools/internal/gpu/costs.mjs).
-    static let meter = ProcessInfo.processInfo.environment["DECLARE_METER"] != nil
+    static let meter = Env.vars["DECLARE_METER"] != nil
     /// DECLARE_STATS_AFTER: seconds after boot before commits are recorded (`stats`). Read
     /// once: an environment read per commit, on main, is measurable.
-    static let statsAfter = Double(ProcessInfo.processInfo.environment["DECLARE_STATS_AFTER"] ?? "0") ?? 0
+    static let statsAfter = Double(Env.vars["DECLARE_STATS_AFTER"] ?? "0") ?? 0
     static func threadCPU(_ port: thread_act_t) -> Double {
         var info = thread_basic_info()
         var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info_data_t>.size / MemoryLayout<integer_t>.size)
@@ -222,6 +224,18 @@ final class Bridge {
     /// Make the CURRENT trail entry agree with the app — after a boot or a
     /// traversal (the web's square-by-replace): (loc, step, id).
     var onHistorySquare: ((String, String, String) -> Void)?
+    /// The program's own Back or Forward (`app.history.back()` / `forward()`):
+    /// -1 or 1. The window moves its trail as its arrows do.
+    var onHistoryMove: ((Int) -> Void)?
+
+    /// Tell the program whether its own Back and Forward would move: whether the
+    /// trail's neighbour that way is a stop of this same program
+    /// (`app.history.canGoBack` / `canGoForward`).
+    func historyCan(back: Bool, forward: Bool) {
+        onRuntime { [weak self] in
+            self?.ctx.evaluateScript("globalThis.__declareHistoryCan && __declareHistoryCan(\(back), \(forward))")
+        }
+    }
 
     /// Drive the live program to a history entry — the popstate direction. The
     /// runtime restores the step directly, the address through `follow` (so
@@ -250,7 +264,7 @@ final class Bridge {
     /// library, compile, instantiate, commit — and a single "2.4s" says nothing
     /// about which rung costs what. Every mark is elapsed-since-process-start,
     /// so the log reads as a timeline rather than a set of durations to add up.
-    static let bootLog = ProcessInfo.processInfo.environment["DECLARE_BOOTLOG"] != nil
+    static let bootLog = Env.vars["DECLARE_BOOTLOG"] != nil
     func mark(_ label: String, _ detail: String = "") {
         guard Bridge.bootLog else { return }
         NSLog("[boot] %7.0fms  %@ %@", (CFAbsoluteTimeGetCurrent() - startedAt) * 1000, label, detail)
@@ -327,7 +341,7 @@ final class Bridge {
 
         // declare-profile --mac records from the first settle, as in a browser: the
         // runtime reads this before it loads (mac-env.js → __declareProfileAtBoot)
-        host.setObject(ProcessInfo.processInfo.environment["DECLARE_PROFILE_AT_BOOT"] != nil, forKeyedSubscript: "profileAtBoot")
+        host.setObject(Env.vars["DECLARE_PROFILE_AT_BOOT"] != nil, forKeyedSubscript: "profileAtBoot")
 
         // A commit: the ops as JSON, and the GEOM ops as records of six numbers (mac-backend.ts
         // emitGeom) when the runtime sends them that way — the bulk of a moving frame, kept
@@ -438,7 +452,7 @@ final class Bridge {
             if pixelated != 0 || !(LayerTree.layersOn && LayerDescribe.describable(list, scale: self.cachedScale)) {
                 guard let made = DrawReplay.bitmap(list, density: CGFloat(density), bridge: self) else { return 0 }
                 bitmap = made
-                if let dumpId = ProcessInfo.processInfo.environment["DECLARE_DUMP_DRAW"], Int(dumpId) == id {
+                if let dumpId = Env.vars["DECLARE_DUMP_DRAW"], Int(dumpId) == id {
                     let url = URL(fileURLWithPath: ControlChannel.scratchDir + "/draw-\(id).png")
                     if let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
                         CGImageDestinationAddImage(dest, made.image, nil); CGImageDestinationFinalize(dest)
@@ -491,6 +505,10 @@ final class Bridge {
             self?.cachedAppearance ?? "light"
         } as @convention(block) () -> String, forKeyedSubscript: "appearance")
 
+        // The person: their languages, their display settings (Person.swift).
+        host.setObject({ Person.languages } as @convention(block) () -> [String], forKeyedSubscript: "languages")
+        host.setObject({ Person.prefers } as @convention(block) () -> String, forKeyedSubscript: "prefers")
+
         // NAVIGATION, from the program to the window (mac-boot navTick). The
         // program says WHERE; the host decides what a window is — which is the
         // whole point of the channel, and why `newWindow` is the host's word and
@@ -519,6 +537,10 @@ final class Bridge {
         host.setObject({ [weak self] (loc: String, step: String, id: String) in
             DispatchQueue.main.async { self?.onHistorySquare?(loc, step, id) }
         } as @convention(block) (String, String, String) -> Void, forKeyedSubscript: "historySquare")
+
+        host.setObject({ [weak self] (dir: Int) in
+            DispatchQueue.main.async { self?.onHistoryMove?(dir) }
+        } as @convention(block) (Int) -> Void, forKeyedSubscript: "historyMove")
 
         // PAGE ISLANDS (WebIsland): the runtime's link to each DOMIsland's web view —
         // what a view shows ("" takes it down), and the link's messages to the page
@@ -570,7 +592,7 @@ final class Bridge {
         } as @convention(block) (String) -> Void, forKeyedSubscript: "bootFailed")
 
         host.setObject({ (u: String) in
-            if let url = URL(string: u) { DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
+            External.open(u)
         } as @convention(block) (String) -> Void, forKeyedSubscript: "openExternal")
 
         // Networking: URLSession is the whole stack (TLS, cookies, cache). The
@@ -590,6 +612,7 @@ final class Bridge {
                 FileRecords.pick(optionsJSON: optionsJSON, in: self?.view?.window) { urls in
                     DispatchQueue.global(qos: .userInitiated).async {
                         let records = FileRecords.of(urls)
+                        self?.files.choose(records)
                         self?.call("__declareFilesPicked", [id, FileRecords.json(records)])
                         self?.needsFrame()
                     }
@@ -674,7 +697,7 @@ final class Bridge {
         // (AVFoundation + its KVO belong to main; the verbs hop, in order.)
         host.setObject({ [weak self] (id: Int, _: String) in DispatchQueue.main.async { self?.media.create(id) } }
             as @convention(block) (Int, String) -> Void, forKeyedSubscript: "mediaCreate")
-        host.setObject({ [weak self] (id: Int, url: String) in DispatchQueue.main.async { self?.media.load(id, url) } }
+        host.setObject({ [weak self] (id: Int, url: String) in DispatchQueue.main.async { self?.media.load(id, self?.files.mayRead(url) == true ? url : "") } }
             as @convention(block) (Int, String) -> Void, forKeyedSubscript: "mediaLoad")
         host.setObject({ [weak self] (id: Int) in DispatchQueue.main.async { self?.media.play(id) } }
             as @convention(block) (Int) -> Void, forKeyedSubscript: "mediaPlay")
@@ -687,7 +710,7 @@ final class Bridge {
 
         // In-memory sounds (Clips.swift): the env's __declareClipHost by handle — clips decoded
         // once, a mixer per Audio, a player per voice. On main, in order, like the media verbs.
-        host.setObject({ [weak self] (id: Int, url: String) in DispatchQueue.main.async { self?.clips.decode(id, url) } }
+        host.setObject({ [weak self] (id: Int, url: String) in DispatchQueue.main.async { self?.clips.decode(id, self?.files.mayRead(url) == true ? url : "") } }
             as @convention(block) (Int, String) -> Void, forKeyedSubscript: "clipDecode")
         host.setObject({ [weak self] (id: Int) in DispatchQueue.main.async { self?.clips.sink(id) } }
             as @convention(block) (Int) -> Void, forKeyedSubscript: "clipSink")
@@ -716,25 +739,48 @@ final class Bridge {
         // TextKit is main-only, and the settle needs the height NOW: the one
         // synchronous hop to main — safe because main never waits on the
         // runtime (see THE RUNTIME THREAD above).
-        host.setObject({ [weak self] (id: Int, blocksJson: String, selectable: Bool, width: Double) -> Double in
-            guard let self else { return 0 }
-            let work = { self.tree.richLayout(id: id, blocksJson: blocksJson, selectable: selectable, width: CGFloat(width)) }
+        host.setObject({ [weak self] (id: Int, blocksJson: String, selectable: Bool, width: Double) -> [Any] in
+            guard let self else { return [0, -1, 0, ""] }
+            let work = { () -> [Any] in _ = self.tree.richLayout(id: id, blocksJson: blocksJson, selectable: selectable, width: CGFloat(width)); return self.tree.richFacts(id: id) }
             return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
-        } as @convention(block) (Int, String, Bool, Double) -> Double, forKeyedSubscript: "richLayout")
+        } as @convention(block) (Int, String, Bool, Double) -> [Any], forKeyedSubscript: "richLayout")
+        // The same flow at another width, and what a flow says of itself now (RichOverlay.facts).
+        host.setObject({ [weak self] (id: Int, width: Double) -> [Any] in
+            guard let self else { return [0, -1, 0, ""] }
+            let work = { self.tree.richWidth(id: id, width: CGFloat(width)) }
+            return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
+        } as @convention(block) (Int, Double) -> [Any], forKeyedSubscript: "richWidth")
+        host.setObject({ [weak self] (id: Int) -> [Any] in
+            guard let self else { return [0, -1, 0, ""] }
+            let work = { self.tree.richFacts(id: id) }
+            return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
+        } as @convention(block) (Int) -> [Any], forKeyedSubscript: "richFacts")
+        host.setObject({ [weak self] (id: Int, slug: String) -> Double in
+            guard let self else { return -1 }
+            let work = { self.tree.richAnchor(id: id, slug: slug) }
+            return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
+        } as @convention(block) (Int, String) -> Double, forKeyedSubscript: "richAnchor")
 
         // The flow's LINE CLAMP (RichText.maxLines). Same synchronous hop as the
         // layout above and for the same reason: the clamped height is a fact this
         // settle needs, since the stack below the flow is placed from it.
-        host.setObject({ [weak self] (id: Int, lines: Int) -> Double in
-            guard let self else { return -1 }
-            let work = { self.tree.richClamp(id: id, lines: lines) }
+        host.setObject({ [weak self] (id: Int, lines: Int) -> [Any] in
+            guard let self else { return [-1, -1, 0, ""] }
+            let work = { () -> [Any] in self.tree.richClamp(id: id, lines: lines) < 0 ? [-1, -1, 0, ""] : self.tree.richFacts(id: id) }
             return Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
-        } as @convention(block) (Int, Int) -> Double, forKeyedSubscript: "richClamp")
+        } as @convention(block) (Int, Int) -> [Any], forKeyedSubscript: "richClamp")
+
+        // What a screen reader is given (Accessibility.swift): the program's tree, and what it says.
+        host.setObject({ [weak self] (json: String) in DispatchQueue.main.async { self?.view?.ax.took(json) } }
+            as @convention(block) (String) -> Void, forKeyedSubscript: "semantics")
+        host.setObject({ [weak self] (text: String, now: Bool) in DispatchQueue.main.async { self?.view?.ax.announce(text, now: now) } }
+            as @convention(block) (String, Bool) -> Void, forKeyedSubscript: "announce")
 
         // SIZES, off this thread too: the Viewer's Sizes tab, for a program as the compile
         // cache holds it (CompileService.sizesReport) — "" when it does not compile.
         host.setObject({ [weak self] (id: Int, url: String, source: String, originDir: String, distro: String) in
-            CompileService.shared.sizesReport(url: url, source: source, originDir: originDir, distro: distro) { json in
+            guard let self else { return }
+            CompileService.shared.sizesReport(url: url, source: source, originDir: originDir, distro: distro, files: self.files) { [weak self] json in
                 self?.onRuntime { self?.call("__declareSizesDone", [id, json]) }
             }
         } as @convention(block) (Int, String, String, String, String) -> Void, forKeyedSubscript: "sizes")
@@ -745,7 +791,7 @@ final class Bridge {
         // another thread, so the window stays live throughout.
         host.setObject({ [weak self] (id: Int, url: String, source: String, originDir: String, distro: String) in
             guard let self else { return }
-            CompileService.shared.compile(url: url, source: source, originDir: originDir, distro: distro) { [weak self] r in
+            CompileService.shared.compile(url: url, source: source, originDir: originDir, distro: distro, files: self.files) { [weak self] r in
                 self?.onRuntime {
                     guard let self else { return }
                     self.mark("compile \(r.origin)", String(format: "%.0fms  %@", r.ms, (url as NSString).lastPathComponent))
@@ -790,7 +836,7 @@ final class Bridge {
     /// (`publishGeometry`) and the web side matches it, rather than both sides
     /// assuming they agree.
     static func appearance() -> String {
-        if let forced = ProcessInfo.processInfo.environment["DECLARE_APPEARANCE"] {
+        if let forced = Env.vars["DECLARE_APPEARANCE"] {
             return forced == "dark" ? "dark" : "light"
         }
         return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
@@ -805,7 +851,7 @@ final class Bridge {
     // ── scripts ─────────────────────────────────────────────────────────────
 
     private func loadScripts() {
-        if ProcessInfo.processInfo.environment["DECLARE_RINGTEST"] != nil {
+        if Env.vars["DECLARE_RINGTEST"] != nil {
             // The halo's ring: outer rect one way, inner rounded rect the other,
             // kept by the nonzero rule. Probe a band point and a hole point.
             let g = 6.0, n = 3.0, r = 2.0, w = 100.0, h = 100.0
@@ -827,7 +873,7 @@ final class Bridge {
                 NSLog("[ring] bbox=%@", NSStringFromRect(path.boundingBox))
             } else { NSLog("[ring] PATH FAILED TO PARSE") }
         }
-        if let spec = ProcessInfo.processInfo.environment["DECLARE_MEASURE"] {
+        if let spec = Env.vars["DECLARE_MEASURE"] {
             for font in spec.split(separator: ";") {
                 let m = TextEngine.measure(text: "[  ]", font: String(font), letterSpacing: 0, scale: 2)
                 NSLog("[measure] %@ -> width=%.2f ascent=%.2f descent=%.2f actualAsc=%.2f actualDesc=%.2f",
@@ -839,13 +885,13 @@ final class Bridge {
                 NSLog("[Declare] missing script: %@", name); continue
             }
             ctx.evaluateScript(src, withSourceURL: url)
-            if name == "mac-env.js", ProcessInfo.processInfo.environment["DECLARE_DEBUG_HIT"] != nil {
+            if name == "mac-env.js", Env.vars["DECLARE_DEBUG_HIT"] != nil {
                 ctx.evaluateScript("globalThis.__declareHitDebug = true")
             }
             // DECLARE_KERNEL=js — the JavaScript kernel in place of the native one,
             // to debug the kernel itself (breakpoints in its settle); asked before
             // the runtime loads, since it chooses its kernel as it boots
-            if name == "mac-env.js", ProcessInfo.processInfo.environment["DECLARE_KERNEL"] == "js" {
+            if name == "mac-env.js", Env.vars["DECLARE_KERNEL"] == "js" {
                 ctx.evaluateScript("globalThis.__declareKernelJS = true")
             }
         }
@@ -892,6 +938,7 @@ final class Bridge {
     /// "unknown class 'Button'" or "no distro: cannot load the compiler" —
     /// symptoms that name the program, never the broken app.
     static func assertPlatform() {
+        if Packaged.isPackaged { return }        // (its program is inside it; it has no compiler or library to miss)
         guard let res = Bundle.main.resourceURL else { return }
         let need = ["declare-mac.js", "mac-env.js", "bundles/declare-compiler-mac.js",
                     "library/autoincludes.json", "library/platform-apps/inspector/inspector.declare",
@@ -922,7 +969,7 @@ final class Bridge {
         guard let v = view else { return }
         // DECLARE_NO_DISPLAY=1: no display link at all, as under a locked screen — every frame
         // comes from the stand-in clock (a test of it)
-        if ProcessInfo.processInfo.environment["DECLARE_NO_DISPLAY"] == "1" { return }
+        if Env.vars["DECLARE_NO_DISPLAY"] == "1" { return }
         let link = v.displayLink(target: self, selector: #selector(onFrame))
         link.add(to: .main, forMode: .common)
         caLink = link
@@ -1370,7 +1417,7 @@ final class Bridge {
         }
     }
 
-    func boot(url: String) { bootPending = true; call("__declareBoot", [url]); pump() }
+    func boot(url: String) { files.opened(url); bootPending = true; call("__declareBoot", [url]); pump() }
 
     /// Run the shared engine bench plus our own pipeline measurements and write
     /// a JSON report. Nothing here touches the renderer's hot path in normal use.
@@ -1547,7 +1594,7 @@ final class Bridge {
     /// Run the assertion and say so. Loud on failure, one quiet line on success
     /// (so the log can be used to prove the check ran at all).
     static func assertJIT() {
-        if ProcessInfo.processInfo.environment["DECLARE_JITPROBE"] != nil { jitProbeCalibration() }
+        if Env.vars["DECLARE_JITPROBE"] != nil { jitProbeCalibration() }
         let s = jit
         if s.compiling { NSLog("[Declare] %@", s.line); return }
         NSLog("""
@@ -1584,7 +1631,7 @@ final class Bridge {
         }
         if url.isFileURL {
             let r0 = CFAbsoluteTimeGetCurrent()
-            let data = try? Data(contentsOf: url)
+            let data = files.mayRead(url) ? try? Data(contentsOf: url) : nil
             let readMs = (CFAbsoluteTimeGetCurrent() - r0) * 1000
             onRuntime { [weak self] in
                 guard let self else { return }
@@ -1633,7 +1680,7 @@ final class Bridge {
             guard let data else { finish(false); return }
             finish(FontRegistry.register(family: family, weight: weight, italic: italic, data: data))
         }
-        if url.isFileURL { land(try? Data(contentsOf: url)); return }
+        if url.isFileURL { land(files.mayRead(url) ? try? Data(contentsOf: url) : nil); return }
         Self.net.dataTask(with: url) { data, _, _ in land(data) }.resume()
     }
 
@@ -1652,6 +1699,8 @@ final class Bridge {
         // and without this the host re-fetched AND re-decoded it every time: 26
         // loads of 7 files in one short session of the All Access mirror,
         // measured 2026-09-13. A browser answers the second ask from its cache.
+        // (asked before the pictures every window shares: another window's program may have been let read it)
+        guard files.mayRead(urlStr) else { finish(nil); return }
         Self.decodedLock.lock()
         let hit = Self.decoded[urlStr]
         Self.decodedLock.unlock()
@@ -1804,6 +1853,13 @@ final class NetStream: NSObject, URLSessionDataDelegate {
     private func entry(_ task: URLSessionTask) -> (id: Int, bridge: Bridge, t0: CFAbsoluteTime, bytes: Int)? {
         lock.lock(); defer { lock.unlock() }
         return byTask[task.taskIdentifier]
+    }
+
+    /// A web address may send the request on to another, never to anything that is not the web's.
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        let web = ["http", "https"].contains(request.url?.scheme?.lowercased() ?? "")
+        completionHandler(web ? request : nil)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

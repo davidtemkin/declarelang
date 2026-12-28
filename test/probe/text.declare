@@ -41,7 +41,7 @@ App [ width = 1280, height = 800, fill = white, textColor = #1A1A1A,
 
     // ── Markdown.maxLines ─────────────────────────────────────────────────────
 
-    fcKey: Text [ x = 24, y = 222, fontSize = 12, textColor = #6A6A6A, text = "Markdown maxLines — 5 ends on a block boundary (no ellipsis) · 3 cuts mid-paragraph (ellipsis)" ],
+    fcKey: Text [ x = 24, y = 222, fontSize = 12, textColor = #6A6A6A, text = "Markdown maxLines — 5 ends on a block boundary · 3 cuts mid-paragraph (ellipsis)" ],
     fc5: Markdown [ x = 24, y = 244, width = 340, fontSize = 15, maxLines = 5, text = { app.doc } ],
     fc5Note: Text [ x = 24, y = { app.fc5.y + app.fc5.height + 8 }, fontSize = 12, textColor = #B0341F,
         text = { app.fc5.truncated ? "truncated = true" : "truncated = false" } ],

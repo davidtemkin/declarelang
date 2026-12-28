@@ -104,10 +104,18 @@ if [ -z "$STACK" ] && [ -n "$LOCAL" ]; then
   TREE="$(cd "$EVALS/.." && pwd)"
   mkdir declarelang
   DEST="$PWD/declarelang"
-  # (a tracked file deleted on disk is not copied: the tree as it stands)
-  ( cd "$TREE" && git ls-files -z --cached --others --exclude-standard | perl -0 -ne 'print if -e substr($_, 0, -1)' ) | ( cd "$TREE" && rsync -a --from0 --files-from=- ./ "$DEST/" )
-  CHANGED="$(cd "$TREE" && git status --porcelain | grep -vc '^??' || true)"; ADDED="$(cd "$TREE" && git status --porcelain | grep -c '^??' || true)"
-  SUBJECT="local tree at $(git -C "$TREE" log -1 --format='%h %s') + $CHANGED changed, $ADDED new uncommitted (evals/, docs/system-design/ and test/ removed)"
+  if git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1; then
+    # (a tracked file deleted on disk is not copied: the tree as it stands)
+    ( cd "$TREE" && git ls-files -z --cached --others --exclude-standard | perl -0 -ne 'print if -e substr($_, 0, -1)' ) | ( cd "$TREE" && rsync -a --from0 --files-from=- ./ "$DEST/" )
+    CHANGED="$(cd "$TREE" && git status --porcelain | grep -vc '^??' || true)"; ADDED="$(cd "$TREE" && git status --porcelain | grep -c '^??' || true)"
+    SUBJECT="local tree at $(git -C "$TREE" log -1 --format='%h %s') + $CHANGED changed, $ADDED new uncommitted (evals/, docs/system-design/ and test/ removed)"
+  else
+    # a side tree without git (a no-git copy of main with work on top): what a clone would hold,
+    # by the tree's .gitignore files, less what builds and benchmarks leave in it
+    ( cd "$TREE" && rsync -a --filter=':- .gitignore' --exclude='.git/' --exclude='declare-cache/' --exclude='workshop/' \
+        --exclude='node_modules/' --exclude='bench/dist/' --exclude='bench/results/' --exclude='apps/*/dist/' --exclude='.reader-probe*.mjs' ./ "$DEST/" )
+    SUBJECT="local side tree $TREE (no git) as it stands on disk (evals/, docs/system-design/ and test/ removed)"
+  fi
   rm -rf declarelang/evals declarelang/docs/system-design declarelang/test
   for p in ${STRIP:-}; do rm -rf "declarelang/$p"; SUBJECT="$SUBJECT; $p removed"; done
   point_docs_at_dev_port
@@ -141,11 +149,18 @@ cp "$SRC/brief.md" task/
 [ -d "$SRC/spec" ] && cp -R "$SRC/spec" task/
 # an app judged against pictures of an original carries the ones the agent sees, as
 # reference/visible.txt lists them; the rest stay outside, for scoring at other widths
+# (each at its own path under reference/; a folder named there goes whole)
 if [ -f "$SRC/reference/visible.txt" ]; then
   mkdir -p task/reference
-  while read -r f; do [ -n "$f" ] && cp "$SRC/reference/$f" task/reference/; done < "$SRC/reference/visible.txt"
+  while read -r f; do
+    [ -n "$f" ] || continue
+    if [ -d "$SRC/reference/$f" ]; then mkdir -p "task/reference/$f" && cp -R "$SRC/reference/$f/." "task/reference/$f/"
+    else mkdir -p "task/reference/$(dirname "$f")" && cp "$SRC/reference/$f" "task/reference/$f"; fi
+  done < "$SRC/reference/visible.txt"
   [ -f "$SRC/reference/README.solver.md" ] && cp "$SRC/reference/README.solver.md" task/reference/README.md
 fi
+# an app given data files of its own (an airline's airports) has them in task/data/
+[ -d "$SRC/data" ] && cp -R "$SRC/data" task/
 # an app built on files from this repository (pictures, data, documents) is given them in
 # task/assets/, each at its repository path, as its assets.txt lists them
 if [ -f "$SRC/assets.txt" ]; then

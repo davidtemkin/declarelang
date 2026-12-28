@@ -186,8 +186,9 @@ it runs, and nothing changes for you. What it cannot follow at all is a compile 
 - **Passing a node into a `script` function** — script is outside the reactive
   system, so a constraint depends only on the values it passes. Pass the values
   (`fmt(this.width)`), or make it a method.
-- **A value reading itself**, `theme = { { ...theme, accent: red } }` — a cycle by
-  construction. Derive from a different source, such as `app.theme`.
+- **A value reading itself**, `total = { total + tax }` — a cycle by construction. Derive
+  from a different source. (A provided value read in its own definition is the one exception:
+  `@fontSize` there reads the value from above, so `fontSize = { @fontSize * 1.25 }` is fine.)
 
 Across every program in the repository, all constraints are analyzable; in practice
 the rule rarely bites. Handler and method bodies are unrestricted TypeScript.
@@ -198,7 +199,7 @@ the rule rarely bites. Handler and method bodies are unrestricted TypeScript.
 you know why assignment is safe and which values it must never touch, and you know when
 a handler's writes take effect. That is the whole runtime model.
 
-You can watch it happen instead of taking it on faith. Press **⌥⌘D** on any running page
+You can watch it happen instead of taking it on faith. Press **⌃⌘I** (Ctrl+Alt+I on Windows and Linux) on any running page
 to open the [Inspector](declare-docs:operational:inspector), click a value that a
 constraint owns, and it shows the expression that produced it and every value that
 expression read, updating as you interact.

@@ -196,6 +196,19 @@ await test("a node its handler has already discarded asks for no step: a fetch s
   assert.equal(app.n, 0, "the step did not run on the node that was gone");
 });
 
+await test("in a Field, what has no room beside the control goes under it, and the message under both", async () => {
+  const app = await boot(`App [ width = 400, height = 300,
+    under: Field [ width = 300, label = "Born", stacked = true, t: TextInput [ width = 100%, required = "When?" ], hint: Text [ width = 100%, text = "Day, month and year" ] ],
+    beside: Field [ width = 300, label = "Code", stacked = true, t: TextInput [ width = 150 ], b: Button [ label = "Find", width = 80 ] ] ]`);
+  const { under, beside } = app;
+  assert.equal(under.hint.x, 0, "the hint starts where the control does");
+  assert.ok(under.hint.y >= under.t.y + under.t.height, "and is below it");
+  under.t.judge(); settle();
+  assert.ok(under._msg.y >= under.hint.y + under.hint.height, "the message is below the hint");
+  assert.equal(beside.b.x, 162, "what has room stays beside");
+  assert.equal(beside.b.y, beside.t.y);
+});
+
 await test("every value control in a Field is named by its caption, unless it says its own", async () => {
   const src = `App [ width = 300, height = 300,
     Field [ label = "Seats", n: Stepper [ value = 2, min = 1, max = 9 ] ],
@@ -338,24 +351,24 @@ await test("ledger-3: a sheet whose form is sending waits on its own dismissals;
     const app = await boot(`App [ width = 600, height = 500,
       save: DataSource [ url = "/api/save", method = "POST", body = { { a: 1 } } ],
       sh: Sheet [ f: Form [ source = { app.save } ] ] ]`);
-    app.sh.show(); settle();
+    app.sh.open(); settle();
     app.sh.f.submit(); settle();
     for (let i = 0; i < 20 && release === undefined; i++) { await new Promise((r) => setTimeout(r, 5)); settle(); }
     assert.equal(app.sh._sendHold.held, true, "held while sending");
     app.sh._keyEscape({ key: "Escape", repeat: false }); settle();
     app.sh.onOutsidePress(); settle();
-    assert.equal(app.sh.shown, true, "Escape and a press outside wait");
+    assert.equal(app.sh.visible, true, "Escape and a press outside wait");
     release();
     for (let i = 0; i < 20 && app.sh._sendHold.held; i++) { await new Promise((r) => setTimeout(r, 5)); settle(); }
     app.sh._keyEscape({ key: "Escape", repeat: false }); settle();
-    assert.equal(app.sh.shown, false, "answered: Escape closes");
+    assert.equal(app.sh.visible, false, "answered: Escape closes");
     // the program's own close never waits
     release = undefined;
-    app.sh.show(); settle();
+    app.sh.open(); settle();
     app.sh.f.submit(); settle();
     for (let i = 0; i < 20 && release === undefined; i++) { await new Promise((r) => setTimeout(r, 5)); settle(); }
     app.sh.close(); settle();
-    assert.equal(app.sh.shown, false, "close() from the program closes");
+    assert.equal(app.sh.visible, false, "close() from the program closes");
     assert.equal(app.sh._sendHold.held, false, "and lets go of the hold");
     release();
   } finally { provideTransport(prev); }

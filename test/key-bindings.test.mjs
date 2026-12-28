@@ -199,7 +199,7 @@ await test("past a modal's edge only the App's everywhere bindings are read", as
     keyBindings = { [ ({ key: "Ctrl+S", command: "save" }), ({ key: "Ctrl+Q", command: "quit", everywhere: true }) ] },
     save() { app.got = app.got + "save;" },
     quit() { app.got = app.got + "quit;" },
-    sheet: Sheet [ shown = { app.open }, commit(v: boolean) { app.open = v },
+    sheet: Sheet [ visible = { app.open }, commit(v: boolean) { app.open = v },
         b: View [ width = 50, height = 20, focusable = true ] ],
     f: View [ y = 200, width = 40, height = 20, focusable = true ] ]`);
   app.open = true; settle();
@@ -298,27 +298,27 @@ await test("ledger-4: a Combobox's Return that picks goes no further; with a cho
         c: Combobox [ width = 200, accessibilityLabel = "Category", items = ["Other", "Shipping"],
             value = { app.cat == "" ? null : app.cat }, commit(v: object) { app.cat = "" + v } ] ] ]`);
   const c = app.row.c;
-  Focus.focus(c.entry); settle();
+  Focus.focus(c._entry); settle();
   c.open(); c.query = "Ship"; c.filtering = true; c.syncList(); settle();
-  c.entry.onEnter(); press("Enter", { code: "Enter" });
+  c._entry.onEnter(); press("Enter", { code: "Enter" });
   assert.equal(app.cat, "Shipping", "Return picked");
   assert.equal(app.saved, 0, "and went no further");
-  c.entry.onEnter(); press("Enter", { code: "Enter" });
+  c._entry.onEnter(); press("Enter", { code: "Enter" });
   assert.equal(app.saved, 1, "chosen, list down: Return goes on to the row");
 });
 
 await test("ledger-4: a Popover is not modal — Tab past its last control closes it and goes on past its opener", async () => {
   const app = await boot(`App [ width = 900, height = 500,
-    opener: Button [ x = 120, y = 20, label = "Category", onClick() { app.pop.showFor(this) } ],
+    opener: Button [ x = 120, y = 20, label = "Category", onClick() { app.pop.openFor(this) } ],
     after: Button [ x = 260, y = 20, label = "After" ],
     pop: Popover [ col: View [ layout: SimpleLayout [ axis = y ], a: Button [ label = "One" ] ] ] ]`);
   assert.notEqual(app.pop.focusScope, "modal", "never a modal scope");
   Focus.focus(app.opener); settle();
-  app.pop.showFor(app.opener); settle();
+  app.pop.openFor(app.opener); settle();
   Focus.focus(app.pop.col.a); settle();
   press("Tab", { code: "Tab" });
   await new Promise((r) => setTimeout(r, 20)); settle();
-  assert.equal(app.pop.shown, false, "Tab out closed it");
+  assert.equal(app.pop.visible, false, "Tab out closed it");
   assert.ok(Focus.getFocus() === app.after, "and went on past the opener");
 });
 
@@ -328,7 +328,7 @@ await test("a one-line field's Enter in a Dialog presses the default; a focused 
     dlg: Dialog [ title = "Rename", buttons = { [ ({ id: "cancel", label: "Cancel", cancel: true }), ({ id: "ok", label: "OK", default: true }) ] },
         picked(id: string) { app.got = app.got + id + ";" },
         name: TextInput [ width = 200, accessibilityLabel = "Name" ] ] ]`);
-  app.dlg.show(); settle();
+  app.dlg.open(); settle();
   Focus.focus(app.dlg.name); settle();
   app.dlg.name.onEnter();   // the platform's field calls it on Return, before the walk
   press("Enter", { code: "Enter" });
@@ -398,15 +398,15 @@ await test("a menu row's command walks from where the person was working, not fr
         keyBindings = { [ ({ key: "Ctrl+B", command: "bold" }) ] },
         bold() { app.got = app.got + "bold;" } ] ]`);
   Focus.focus(app.doc); settle();
-  app.menu.showFor(app.opener); settle();
-  const rows = app.menu._panel.body.childViews;
+  app.menu.openFor(app.opener); settle();
+  const rows = app.menu._panel._body.childViews;
   assert.equal(rows[0].enabled, true, "Bold: the document answers it");
   assert.equal(rows[1].enabled, false, "a command no view answers is greyed");
   rows[0].pickSelf(); settle();
   assert.equal(app.got, "bold;", "the document's bold ran");
-  assert.equal(app.menu.shown, false, "the menu closed");
-  app.menu.showFor(app.opener); settle();
-  app.menu._panel.body.childViews[2].pickSelf();
+  assert.equal(app.menu.visible, false, "the menu closed");
+  app.menu.openFor(app.opener); settle();
+  app.menu._panel._body.childViews[2].pickSelf();
   await new Promise((r) => setTimeout(r, 20)); settle();
   assert.equal(app.got, "bold;picked:p;", "a row with no command is picked(id), as ever");
 });
@@ -445,8 +445,8 @@ await test("a context menu's command acts on the view it was opened on", async (
     a: View [ width = 100, height = 30, focusable = true, keyBindings = { [ ({ command: "remove" }) ] }, remove() { app.got = app.got + "a;" } ],
     b: View [ y = 50, width = 100, height = 30, focusable = true, keyBindings = { [ ({ command: "remove" }) ] }, remove() { app.got = app.got + "b;" } ] ]`);
   Focus.focus(app.a); settle();
-  app.rowMenu.showAt(app.b, { x: 5, y: 5 }); settle();
-  app.rowMenu._panel.body.childViews[0].pickSelf(); settle();
+  app.rowMenu.openAt(app.b, { x: 5, y: 5 }); settle();
+  app.rowMenu._panel._body.childViews[0].pickSelf(); settle();
   assert.equal(app.got, "b;", "the row it was opened on, not the focus");
 });
 
@@ -458,9 +458,9 @@ await test("a menu's Copy reaches onClipboardCopy from the view the person was i
     canvas: View [ y = 100, width = 200, height = 100, focusable = true,
         onClipboardCopy(e: ClipboardEvent) { e.put("shape"); app.got = app.got + "copied;" } ] ]`);
   Focus.focus(app.canvas); settle();
-  app.menu.showFor(app.opener); settle();
-  assert.equal(app.menu._panel.body.childViews[0].enabled, true, "Copy is there");
-  app.menu._panel.body.childViews[0].pickSelf(); settle();
+  app.menu.openFor(app.opener); settle();
+  assert.equal(app.menu._panel._body.childViews[0].enabled, true, "Copy is there");
+  app.menu._panel._body.childViews[0].pickSelf(); settle();
   assert.equal(app.got, "copied;");
 });
 

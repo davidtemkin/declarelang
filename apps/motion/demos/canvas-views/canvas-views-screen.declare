@@ -1,0 +1,198 @@
+// PanZoom, case 3 with views: the endless canvas of canvas-screen.declare, with every box a view a
+// person can press. The world is a square of boxes, each divided into three by three smaller
+// boxes, for as deep as anyone zooms. A tap on a box zooms to it; a double tap puts a note at
+// that point of the world.
+//
+// One surface under the fingers. PanZoom is the camera, and keeps the point under the fingers
+// under them. The boxes are views in one world view, placed at a base zoom; between steps of
+// the base, a pinch moves and scales the world view alone, so a gesture writes a few values,
+// however many boxes there are. The base is the camera read coarsely: its zoom to the nearest
+// power of two, and its middle to a quarter of a screen. When the camera passes into another
+// step, the base moves: the boxes are made again for the new base (a box in both keeps its view)
+// and placed at it, and the world view's scale goes back near 1, in the same settle, so nothing
+// on screen moves. Keeping the scale near 1 is what lets the zoom go on without limit: the
+// world view is never scaled by more than √2, and the boxes are placed near its origin.
+//
+// Fades without per-box work: every box at one depth has the same size, so the boxes are held
+// in one view per depth, and a depth fades in and out as a whole with the zoom.
+
+schema ViewsWorldBoxRecord [ id: string, x: number, y: number, s: number, depth: number ]
+schema WorldDepth [ id: string, depth: number, s: number, items[]: ViewsWorldBoxRecord ]
+
+class CanvasViewsScreen extends View [ width = 100%, height = 100%, clip = true, fill = #101418,
+    // this demo, as its other classes reach it: `demo`
+
+    demo: CanvasViewsScreen = { this },
+
+    // notes the person has placed: where in the world, and how large there
+
+    notes: Dataset { { "items": [] } },
+
+    // the world is a square this many points wide at zoom 1
+
+    side: number = { Math.min(classroot.width, classroot.height) },
+
+    // the base: the camera read coarsely, "level:tx:ty", which changes only when the zoom passes
+    // a step of √2 either side of a power of two or the middle of the screen moves a quarter of
+    // a screen
+
+    base: string = { classroot.baseOf(classroot.canvas.zoom, classroot.canvas.panX, classroot.canvas.panY) },
+    baseOf(zoom: number, px: number, py: number) -> string {
+        const level = Math.round(Math.log2(zoom))
+        const tile = classroot.tileAt(level)
+        const cx = (classroot.canvas.width / 2 - px) / zoom, cy = (classroot.canvas.height / 2 - py) / zoom
+        return level + ":" + Math.floor(cx / tile) + ":" + Math.floor(cy / tile)
+        },
+    tileAt(level: number) -> number { return Math.min(classroot.canvas.width, classroot.canvas.height) / Math.pow(2, level) / 4 },
+
+    // the base's zoom, and its origin: the world point the boxes are placed from
+
+    baseZ: number = { Math.pow(2, Number(classroot.base.split(":")[0])) },
+    ox: number = { (Number(classroot.base.split(":")[1]) + 0.5) * classroot.tileAt(Number(classroot.base.split(":")[0])) },
+    oy: number = { (Number(classroot.base.split(":")[2]) + 0.5) * classroot.tileAt(Number(classroot.base.split(":")[0])) },
+
+    // the boxes for the base, by depth: those within a screen and a quarter of its middle at the
+    // step's lowest zoom, and large enough to see somewhere in the step
+
+    near: Dataset [ schema = [ depths[]: WorldDepth ], contents = { { depths: classroot.boxesFor(classroot.base) } } ],
+    boxesFor(base: string) -> WorldDepth[] {
+        const z = classroot.baseZ, top = z * Math.SQRT2
+        const hw = 0.85 * classroot.canvas.width / z, hh = 0.85 * classroot.canvas.height / z
+        const depths: WorldDepth[] = []
+        const visit = (id: string, x: number, y: number, s: number, depth: number) => {
+            if (x > classroot.ox + hw || y > classroot.oy + hh || x + s < classroot.ox - hw || y + s < classroot.oy - hh || s * top < 16) return
+            if (depths.length <= depth) depths.push({ id: "d" + depth, depth: depth, s: s, items: [] })
+            depths[depth].items.push({ id: id, x: x, y: y, s: s, depth: depth })
+            // the children sit inset in their cells, so the parent shows around and between them
+            const cell = s / 3, inset = cell * 0.06
+            if (s * top > 140) for (let k = 0; k < 9; k++) visit(id + k, x + (k % 3) * cell + inset, y + Math.floor(k / 3) * cell + inset, cell - 2 * inset, depth + 1)
+            }
+        visit("r", 0, 0, classroot.side, 0)
+        return depths
+        },
+
+    // how much of a depth shows, from the size of its boxes on screen: it fades in as its parents
+    // grow past the size at which children are made, and out as it shrinks toward nothing
+
+    fadeOf(depth: number, s: number) -> number { return depth == 0 ? 1 : Math.max(0, Math.min(1, (s * 3 - 140) / 100, (s - 12) / 12)) },
+
+    nameOf(id: string) -> string { return id.slice(1).split("").map((c) => "ABCDEFGHI"[Number(c)]).join(" › ") },
+    colorOf(id: string) -> Color {
+        const hues: Color[] = ["#3A7BD5", "#00A6A6", "#5CB85C", "#E0A030", "#D9534F", "#B05CC6", "#4E5AD8", "#2E9E6E", "#C76A3A"]
+        let c: Color = "#2C4A6E"
+        for (const ch of id.slice(1)) c = Color.mix(c, hues[Number(ch)], 0.22)
+        return c
+        },
+
+    // the box you are in, read at the base: the deepest one that covers the base's middle and
+    // is about as wide as the screen there
+
+    here: string = { classroot.hereIn(classroot.near.value.depths) },
+    hereIn(depths: WorldDepth[]) -> string {
+        let best = ""
+        for (const d of depths) for (const b of d.items) {
+            if (classroot.ox >= b.x && classroot.ox <= b.x + b.s && classroot.oy >= b.y && classroot.oy <= b.y + b.s && b.s * classroot.baseZ >= Math.min(classroot.canvas.width, classroot.canvas.height) * 0.7) best = b.id
+            }
+        return best
+        },
+
+    canvas: ViewsWorldCanvas [ width = 100%, height = 100%, contentW = { classroot.side }, contentH = { classroot.side },
+        minZoom = 0.5, maxZoom = { Infinity },
+
+        // the world: placed at the base, moved and scaled from it to the camera. A world point
+        // p sits at (p - origin) × baseZ inside it, and on screen at p × zoom + pan.
+
+        world: View [ width = 1, height = 1, pivotX = 0, pivotY = 0, datapath = { classroot.near.value },
+            x = { classroot.canvas.panX + classroot.ox * classroot.canvas.zoom },
+            y = { classroot.canvas.panY + classroot.oy * classroot.canvas.zoom },
+            scale = { classroot.canvas.zoom / classroot.baseZ },
+            WorldDepthView [ datapath = :depths[] ],
+            notes: View [ datapath = { classroot.notes.value }, pointerEvents = none,
+                WorldNote [ datapath = :items[] ]
+                ]
+            ],
+
+        // where you are: the path to the box you are in, and the zoom as a power of ten
+
+        View [ x = 72, y = { Math.max(52, app.safeTop + 8) }, width = { parent.width - 88 }, pointerEvents = none,
+            layout: SimpleLayout [ axis = y, spacing = 2 ],
+            Text [ width = 100%, fontSize = 15, fontWeight = 600, textColor = white, wrap = false,
+                text = { classroot.here == "" || classroot.here == "r" ? "The world" : classroot.nameOf(classroot.here) } ],
+            Text [ fontSize = 12, textColor = #FFFFFF88, text = { "zoom 10^" + Math.log10(classroot.canvas.zoom).toFixed(1) } ]
+            ]
+        ]
+    ]
+
+
+// the canvas: a PanZoom whose pan may go past the world's edges a little, so a box at an edge
+// can be brought to the middle, and whose double tap places a note
+
+class ViewsWorldCanvas extends PanZoom [ accessibilityRole = region, accessibilityLabel = "World",
+    demo: CanvasViewsScreen = { @demo },
+    panBounds(zoom: number) -> PanZoomBounds {
+        const s = demo.side * zoom
+        return { minX: this.width / 2 - s, maxX: this.width / 2, minY: this.height / 2 - s, maxY: this.height / 2 }
+        },
+    doubleTapZoom(p: PanZoomPoint) -> number {
+        const at = this.unplace({ x: p.x - this.panX, y: p.y - this.panY }, this.zoom)
+        demo.notes.insert("/items", (demo.notes.value.items as any[]).length, { x: at.x, y: at.y, s: 90 / this.zoom, n: (demo.notes.value.items as any[]).length + 1 })
+        return 0
+        }
+    ]
+
+
+// the boxes of one depth, which fade together: their size on screen is one number
+
+class WorldDepthView extends View [
+    demo: CanvasViewsScreen = { @demo },
+    shown: number = { (:s as number) * demo.canvas.zoom },
+    opacity = { demo.fadeOf(:depth as number, this.shown) },
+    visible = { this.opacity > 0 },
+
+    // the letters of this depth fade in with its size
+
+    letters: number = { Math.max(0, Math.min(0.85, (this.shown - 60) / 80)) },
+    WorldBox [ datapath = :items[], identityKey = { :id } ]
+    ]
+
+
+// a box of the world, placed at the base: it moves only when the base does
+
+class WorldBox extends Control [
+    demo: CanvasViewsScreen = { @demo },
+    x = { ((:x as number) - demo.ox) * demo.baseZ },
+    y = { ((:y as number) - demo.oy) * demo.baseZ },
+    width = { (:s as number) * demo.baseZ }, height = { (:s as number) * demo.baseZ },
+    cornerRadius = { Math.min(12, this.width / 12) },
+    fill = { demo.colorOf(:id as string) },
+    stroke = { Stroke(1, 0xFFFFFF22) },
+    accessibilityLabel = { "Box " + demo.nameOf(:id as string) },
+
+    // a tap zooms to the box
+
+    press() { demo.canvas.zoomToFit(:x as number, :y as number, :s as number, :s as number) },
+
+    // its letter, sized at the base and scaled with the world between bases; it is made only on
+    // a box that may be large enough to show it in this step
+
+    Text [ x = { classroot.width * 0.06 }, y = { classroot.width * 0.04 },
+        fontSize = { Math.min(64, classroot.width * Math.SQRT2 * 0.16) }, fontWeight = 700, textColor = #FFFFFF, pointerEvents = none,
+        opacity = { (classroot.parent as WorldDepthView).letters },
+        exists = { (:depth as number) > 0 && classroot.width * Math.SQRT2 > 60 },
+        text = { "ABCDEFGHI"[Number((:id as string).slice(-1))] } ]
+    ]
+
+
+// a note: a point of the world, with the size it had where it was made, placed at the base
+
+class WorldNote extends View [
+    demo: CanvasViewsScreen = { @demo },
+    ss: number = { (:s as number) * demo.baseZ },
+    x = { ((:x as number) - demo.ox) * demo.baseZ - this.ss / 2 },
+    y = { ((:y as number) - demo.oy) * demo.baseZ - this.ss / 2 },
+    width = { this.ss }, height = { this.ss * 0.7 },
+    visible = { this.ss > 4 && this.ss < 6000 },
+    cornerRadius = { this.ss / 12 }, fill = #FFD60A,
+    Text [ x = center, y = center, fontSize = { Math.max(1, classroot.ss / 6) }, textColor = #1C1C1E, text = { "Note " + :n },
+        exists = { classroot.ss > 30 } ]
+    ]

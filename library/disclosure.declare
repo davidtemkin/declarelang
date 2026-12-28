@@ -40,8 +40,9 @@ own the destination.
 Opens a closed section and closes an open one, routing through `commit`. What the line's
 press calls.
 
-## _twist
-**Internal.** The chevron's angle in radians, sprung between −π/2 (closed) and 0 (open) in step with the slide.
+## height
+The line, and as much of the content as the slide has let out. While it slides shut the content
+is drawn but takes no press or focus.
 
 ## clip
 The section is carried by this clip while it slides: present the whole way, revealed and
@@ -74,32 +75,37 @@ class Disclosure [ clip = true, width = 100%,
 
     layout: SimpleLayout [ axis = y, spacing = 0 ],
 
-    // the slide: height springs between the bare line and the whole content,
-    // and the clip carries the content the whole way
+    // the slide: the body comes and goes by its own animation (`_body.t`, 0 to 1), and the
+    // section is as tall as its line and that much of the body; the clip conceals the rest
 
-    _slide: Spring [ attribute = height, to = { classroot.open ? classroot.contentHeight : classroot._line.height },
-        stiffness = 220, damping = 26, epsilon = 0.4 ],
-    _twist: number = { -Math.PI / 2 },
-    Spring [ attribute = _twist, to = { classroot.open ? 0 : -Math.PI / 2 }, stiffness = 220, damping = 26, epsilon = 0.004 ],
+    height = { _line.height + _body.t * _body.height },
 
-    _line: Control [ width = 100%, height = { provided("theme").accordionHeaderHeight },
+    _line: Control [ width = 100%, height = { @theme.accordionHeaderHeight },
         accessibilityRole = button,
         accessibilityExpanded = { classroot.open },
         press() { classroot.toggle() },
-        cornerRadius = { provided("theme").controlCornerRadius },
-        fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
+        cornerRadius = { @theme.radiusM },
+        fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
         padding = [0, 10, 0, 8],
         layout: SimpleLayout [ axis = x, spacing = 8 ],
-        chev: ChevronIcon [ y = center, iconSize = 14, angle = { classroot._twist }, ink = { provided("theme").textMuted } ],
-        t: TextLabel [ shrinks = true, maxLines = 1, fontSize = { provided("theme").accordionFontSize }, fontWeight = medium,
-            textColor = { provided("theme").text }, text = { classroot.label } ],
+        _chev: ChevronIcon [ y = center, iconSize = 14, angle = { (classroot._body.t - 1) * Math.PI / 2 }, ink = { @theme.colorTextMuted },
+            visible = { @theme.disclosureMarkPiece == null } ],
+
+        // or the theme's own mark (`disclosureMarkPiece`), for open or closed
+
+        _mk: DisclosureMarkHost [ exists = { @theme.disclosureMarkPiece != null }, kind = { @theme.disclosureMarkPiece ?? "" }, y = center,
+            width = 14, height = 14, open = { classroot.open }, hot = { parent.hovered }, enabled = { !(parent as Control).disabled } ],
+        _t: TextLabel [ shrinks = true, maxLines = 1, fontSize = { @theme.accordionFontSize }, fontWeight = @theme.typeLabelWeight,
+            textColor = { @theme.colorText }, text = { classroot.label } ],
         Spacer [ ],
-        more: TextLabel [ visible = { classroot.detail != "" }, wrap = false,
-            fontSize = { provided("theme").accordionFontSize }, textColor = { provided("theme").textMuted }, text = { classroot.detail } ]
+        _more: TextLabel [ visible = { classroot.detail != "" }, wrap = false,
+            fontSize = { @theme.accordionFontSize }, textColor = { @theme.colorTextMuted }, text = { classroot.detail } ]
         ],
 
     _body: View [ width = 100%, padding = [6, 0, 8, 30],
         layout: SimpleLayout [ axis = y, spacing = 8 ],
-        visible = { classroot.open || classroot.height > classroot._line.height + 0.5 }
+        visible = { classroot.open }, enterAnimation = slide, exitAnimation = slide,
+        t: number = 0,
+        slide: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = { @theme.motionGentleDuration }, bounce = { @theme.motionGentleBounce }, epsilon = 0.002 ]
         ]
     ]

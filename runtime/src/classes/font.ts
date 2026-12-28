@@ -30,7 +30,7 @@ import { read, value, write } from "../engine/values.js";
 import { addInternalRule } from "../engine/rules.js";
 import { membersOf } from "../engine/build.js";
 import { objectOf } from "../engine/objects.js";
-import { FONT_CSS, FONT_DEMAND, FONT_PENDING } from "../font-value.js";
+import { FACES, FONT_CSS, FONT_DEMAND, FONT_PENDING } from "../font-value.js";
 import { hostNow, provideFontsSettled } from "../font-loading.js";
 import { noteLoadedFaces, noteUnloadedFamily, type LoadedFace } from "../face-table.js";
 import { resolvePath } from "../asset-base.js";
@@ -112,8 +112,9 @@ function load(h: Handle, s: State, gen: Generation, specs: Spec[]): void {
   write(h, "loaded", false); write(h, "failed", false); write(h, "$pending", true);
   if (s.current === null) write(h, "$css", gen.name);
   gen.timer = fh.setTimeout(() => expire(h, s, gen), Math.max(0, Number(value(h, "wait")) || 0));
+  FACES.coming++;
   void Promise.allSettled(specs.map((x) => fh.load(gen.name, x.src, { weight: x.weight, style: x.style })))
-    .then((results) => arrived(h, s, gen, specs, results));
+    .then((results) => { FACES.coming--; arrived(h, s, gen, specs, results); });
 }
 /** The wait ran out before the faces arrived: text changes to the name now (the fallback shows). */
 function expire(h: Handle, s: State, gen: Generation): void {

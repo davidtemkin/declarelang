@@ -93,17 +93,20 @@ App [ appName = "Stargate", fill = black,
         },
 
     // Return or Space starts a game when none is being played. Escape pauses a game, and any
-    // key goes on with it. A key that starts or resumes does only that: its own part in the
+    // key goes on with it. (In full screen a paused game leaves Escape to the window, which it
+    // takes out of full screen.) A key that starts or resumes does only that: its own part in the
     // game waits until it is let go and pressed again.
 
     paused: boolean = false,
+    keyBindings = { [ ({ key: "Escape", command: "togglePause", when: "takesEscape", repeat: false }) ] },
+    takesEscape() -> boolean { return !app.game.gameOver && !(paused && fullScreen) },
+    togglePause() { paused = !paused },
     heldBack: string = "",
     keys: KeyListener [
         onKeyDown(e: KeyEvent) {
             app.restCursor()
-            if (e.repeat || e.meta || e.ctrl || e.alt) return
+            if (e.repeat || e.meta || e.ctrl || e.alt || e.key == "Escape") return
             if (app.paused && !app.game.gameOver) { app.paused = false; app.heldBack = e.code; return }
-            if (e.code == "Escape" && !app.game.gameOver) { app.paused = true; return }
             if ((e.code == "Enter" || e.code == "Space") && app.game.gameOver) { app.heldBack = e.code; app.game.start() }
             if (e.code == "F2") app.timing = !app.timing
             },
@@ -113,7 +116,7 @@ App [ appName = "Stargate", fill = black,
     // In a game the cursor is hidden over the screen, and comes back when the game ends, when
     // it is paused, or when the mouse moves more than 10 pixels. A key hides it again.
 
-    cursor = { !app.game.gameOver && !app.paused && !app.mouseMoved ? "none" : "" },
+    cursor = { !app.game.gameOver && !app.paused && !app.mouseMoved ? "none" : "inherit" },
     mouseMoved: boolean = false,
     restX: number = 0,                  // where the pointer was at the last key
     restY: number = 0,

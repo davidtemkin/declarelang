@@ -9,36 +9,44 @@
 // BLOCK LAYOUT. Geometry, the transform, scrolling and visibility are block cells (numbers and
 // booleans), at offsets every subclass keeps (describe.ts): the kernel reads them for its native
 // layouts, extents and visibility (`kernelViewLayout` below hands it those offsets).
+/** A cursor as CSS names it: `ewResize` is "ew-resize" (the renderers and the Mac host speak CSS's). */
+const cssCursor = (c) => (typeof c === "string" && c !== "inherit" ? c.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()) : "");
+import { cssDirection, languageDirection } from "../text-direction.js";
 import { formulaRefuses } from "../engine/values.js";
+import { themeSetter } from "../engine/adjust.js";
 import { maySet } from "../engine/template.js";
-import { noteOverlay } from "../outside.js";
+import { noteOverlay, overlayGone } from "../outside.js";
 import { onScreenOf, apparentScaleOf, visibleRectOf } from "../engine/visibility.js";
+import { visibleTurned, wantVisible, watchGoing, shouldHold } from "../engine/exit.js";
+import { bindIdentity } from "../engine/identity.js";
+import { noteMatchKey, counterpart, matched } from "../engine/match.js";
+import { applyScrollBehavior } from "../scroll-behavior.js";
 import { focusedOf, containsFocusOf } from "../engine/facts.js";
 import { rowIndexOf, addChild, raiseChild } from "../engine/replicate.js";
 import { objectOf, handleOf, creatingProps, providePaintGuests } from "../engine/objects.js";
-import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard } from "../engine/build.js";
+import { build, realize, realizeWaiting, realizeUnder, DEFERRAL, discard, waitingToBuild } from "../engine/build.js";
 import { hitAt, boxContains, rootFrameBox, rootTransform, transformBetween, rootFrameOrigin, noteUserScroll } from "../interaction.js";
 import { markReach, provideReachGuests } from "../engine/reach.js";
 import { keyDefaulted } from "../view-facts.js";
 import { afterSettle, untracked, settlePending, isSettling } from "../reactive.js";
 import { defineClass, setViewFixed } from "../engine/describe.js";
 import { RD, shown, whenShown } from "../engine/host.js";
-import { kids, parentOf, alive, tmplOf, rootOf, onForget, PAINTS_IN, paintsElsewhere, side as SIDE_VALUES } from "../engine/store.js";
+import { kids, parentOf, alive, tmplOf, rootOf, forgetIn, forgetAt, onForget, PAINTS_IN, paintsElsewhere, inFront, liftsIn, WISHED, side as SIDE_VALUES } from "../engine/store.js";
 import { kidsChanged } from "../engine/extent.js";
 import { layoutKidsChanged } from "../engine/layout.js";
 import { reportedLength } from "../engine/stack-pass.js";
 import { readKids, homeOf } from "../engine/extent.js";
-import { value, num, read, write } from "../engine/values.js";
+import { value, num, read, write, LANDING } from "../engine/values.js";
 import { fromParts } from "../affine.js";
 import { filterList, insetSides } from "../value.js";
 import { Node } from "./node.js";
 import { hoveredOf, pressedOf, rewireInput } from "../engine/input.js";
 import { bindAutoExtent } from "../engine/extent.js";
 import { fromParentHeard } from "../engine/setter.js";
-import { bindLayout, layoutMember, cancelLayout } from "../engine/layout.js";
+import { bindLayout, layoutMember, cancelLayout, alignsAcross, placesAcross } from "../engine/layout.js";
 import { bindDraw } from "../engine/drawing.js";
-import { ruleComputing, noteContentRead, addInternalRule, retireRule } from "../engine/rules.js";
-import { kernel, isTracking, trackCell, touchCell } from "../reactive.js";
+import { addClassRule, ruleComputing, noteContentRead, addInternalRule, retireRule } from "../engine/rules.js";
+import { kernel, isTracking } from "../reactive.js";
 import { slotTaken, refuseNoContentLength } from "../engine/place-pass.js";
 import { noteNegative } from "../engine/negative-size.js";
 import { strokeEqual, fillEqual, shadowEqual, backdropEqual, filtersEqual } from "../value.js";
@@ -100,6 +108,8 @@ export function contentOf(h, size) {
     }
     readKids(h);
     const axis = size === "width" ? "x" : "y";
+    // (its layout centers or ends them on this axis, within the size this may be read to make)
+    const m = layoutMember(h), across = m >= 0 && alignsAcross(m, axis);
     let max = 0;
     for (const c of kids[h]) {
         const t = tmplOf[c];
@@ -109,8 +119,9 @@ export function contentOf(h, size) {
         // a size taken from this view's is its own output, never counted (the kernel's percent_owned)
         if (!slotTaken(c, size) && fromParentHeard(c, size))
             continue;
-        // (a place taken from this view's counts the child at its size; one its layout took is a place)
-        const placed = !slotTaken(c, axis) && fromParentHeard(c, axis);
+        // (a place taken from this view's counts the child at its size, and so does one its layout aligns in
+        // it; one its layout took is a place)
+        const placed = (across && placesAcross(c, axis)) || (!slotTaken(c, axis) && fromParentHeard(c, axis));
         // (a child being dragged counts where it was picked up: extent.ts holdHome)
         const home = homeOf(c);
         const f = footprintOf(c);
@@ -152,6 +163,74 @@ function lead(h, side) {
     }
     return side === "left" ? s[3] : s[0];
 }
+/** A view with a `matchKey` is known by it from its build, shown or not (a flight asks for the view
+ *  with a key inside a page in the same step that shows it: engine/match.ts). */
+function bindMatchKey(h) {
+    const t = tmplOf[h];
+    if (!t.written.has("matchKey") && !t.rules.some((r) => r.attr === "matchKey"))
+        return;
+    addInternalRule(h, () => { read(h, "matchKey"); untracked(() => noteMatchKey(h)); });
+}
+/** A view the program gives a scroll behavior has it from its build (what it changes in the model,
+ *  `ignoreScroll`, holds before any renderer shows it); its put installs it again as it is shown. */
+function bindScrollBehavior(h) {
+    const t = tmplOf[h];
+    // (one a `{ }` computes is installed by its put as the value lands)
+    if (t.written.has("scrollBehavior") && !t.rules.some((r) => r.attr === "scrollBehavior"))
+        applyScrollBehavior(h);
+}
+// ── scrollSnap ───────────────────────────────────────────────────────────────────────────────
+/** The resting points of a snapping scroller, in its scroll offsets. */
+function snapPoints(h) {
+    const sc = read(h, "scrolls"), mode = read(h, "scrollSnap");
+    const axis = (horizontal) => {
+        if (!(sc === "both" || sc === (horizontal ? "x" : "y")))
+            return null;
+        const room = Number(read(h, horizontal ? "width" : "height")) || 0;
+        const extent = Number(read(h, horizontal ? "contentWidth" : "contentHeight")) || 0;
+        const max = Math.max(0, extent - room);
+        const out = [];
+        if (mode === "page") {
+            if (room > 0)
+                for (let p = 0; p < max; p += room)
+                    out.push(p);
+            out.push(max);
+        }
+        else
+            for (const c of kids[h]) {
+                if (c < 0 || tmplOf[c]?.cls.family !== "view" || read(c, "visible") === false || read(c, "ignoreLayout") === true)
+                    continue;
+                const start = Number(read(c, horizontal ? "x" : "y")) || 0;
+                // a center is in the pane's scroll coordinates, which begin outside the leading padding
+                const p = mode === "centers" ? lead(c, horizontal ? "left" : "top") + start + (Number(read(c, horizontal ? "width" : "height")) || 0) / 2 - room / 2 : start;
+                out.push(Math.max(0, Math.min(p, max)));
+            }
+        return [...new Set(out)].sort((a, b) => a - b);
+    };
+    return { x: axis(true), y: axis(false) };
+}
+/** `scrollSnap` set: its resting points kept live and handed to the surface. */
+const SNAP_RULE = new Map();
+forgetIn(SNAP_RULE);
+function armSnap(h) {
+    if (value(h, "scrollSnap") === "none") {
+        const id = SNAP_RULE.get(h);
+        if (id !== undefined) {
+            retireRule(id);
+            SNAP_RULE.delete(h);
+        }
+        if (shown(h))
+            RD.setScrollSnap?.(h, null, null);
+        return;
+    }
+    if (SNAP_RULE.has(h))
+        return;
+    SNAP_RULE.set(h, addInternalRule(h, () => {
+        const p = snapPoints(h);
+        untracked(() => { if (shown(h))
+            RD.setScrollSnap?.(h, p.x, p.y); });
+    }));
+}
 function putX(h) { if (shown(h))
     RD.setX(h, num(h, "x") + lead(h, "left")); }
 function putY(h) { if (shown(h))
@@ -187,43 +266,6 @@ function filters(h, name) {
     return l.length === 0 ? null : l;
 }
 const xform = { kind: "number", put: putTransform };
-/** WHICH VIEWS CAN SET A DIRECTION. A run's direction is its own `direction`, else its nearest
- *  ancestor's that is not `inherit` (main's runDirection). Most views can never hold another: their
- *  template neither sets, computes nor has a State override it — a walk passes them over unread
- *  (a run's style costs no subscription per ancestor). One a script writes is read from then on:
- *  the write wakes every run's walk, through one shared cell. */
-const DIRECTS = new WeakMap();
-const SCRIPT_DIRECTED = new Set();
-onForget((h) => { SCRIPT_DIRECTED.delete(h); });
-let DIRECTION_CELL = -1;
-function templateDirects(t) {
-    let d = DIRECTS.get(t);
-    if (d === undefined) {
-        d = maySet(t, "direction");
-        DIRECTS.set(t, d);
-    }
-    return d;
-}
-/** Can `h` hold a direction other than `inherit`? */
-export function directsItself(h) { return SCRIPT_DIRECTED.has(h) || templateDirects(tmplOf[h]); }
-/** A run's walk subscribes once to the script's direction writes. */
-export function trackDirections() {
-    if (!isTracking())
-        return;
-    if (DIRECTION_CELL < 0)
-        DIRECTION_CELL = kernel().addCell(0, false);
-    trackCell(DIRECTION_CELL);
-}
-function noteDirected(h) {
-    if (SCRIPT_DIRECTED.has(h) || templateDirects(tmplOf[h]))
-        return;
-    // (a view first shown pushes its direction too: `inherit` sets none, and wakes no run's walk)
-    if (String(value(h, "direction") ?? "inherit") === "inherit")
-        return;
-    SCRIPT_DIRECTED.add(h);
-    if (DIRECTION_CELL >= 0)
-        touchCell(DIRECTION_CELL);
-}
 /** `minScale`/`maxScale` hold a view's scale however it is written — directly, by a rule, or as a
  *  bound moves (main's write-path hold): the scale outside them is written back at the bound. */
 function heldScale(h) {
@@ -246,6 +288,47 @@ const reholdScale = (h) => {
     if (held !== null)
         write(h, "scale", held);
 };
+/** `$wantVisible` was given: by an assignment, a formula or a State. */
+function wished(h) {
+    if (tmplOf[h].goes === true) {
+        // (a view waiting to be built — buildWhenShown — has no rule below yet, and being shown is what
+        // builds it: its wish is its `visible`, and it has nothing to go with)
+        if (waitingToBuild(h)) {
+            const on = value(h, "$wantVisible") !== false;
+            if (on !== (value(h, "visible", false) !== false))
+                write(h, "visible", on);
+            return;
+        }
+        // (assigned as a settle closes too, in onReady or an afterSettle: what a formula landed is the settle's)
+        if (LANDING.depth === 0) {
+            if (WISHED.size === 0)
+                afterSettle(() => WISHED.clear());
+            WISHED.add(h);
+        }
+        // (a layout that has the slot holds the rule below: the wish is written, as an assignment to a
+        // view of no exit is, and stands until the layout runs again)
+        if (slotTaken(h, "visible")) {
+            const on = value(h, "$wantVisible") !== false;
+            if (on)
+                write(h, "visible", true);
+            else if (!shouldHold(h) && value(h, "exiting", false) !== true)
+                write(h, "visible", false);
+        }
+    }
+    wantVisible(h);
+}
+/** A view that names an exit animation has what its `visible` is given moved to `$wantVisible`
+ *  (engine/lower.ts): `visible` follows it, or `exiting` while the view goes. Here and not in
+ *  engine/exit.ts, which a program with no animations is built without: it may still name an exit
+ *  (`exitAnimation = null`), and must still hide. */
+function bindGoing(h) {
+    if (tmplOf[h].goes !== true)
+        return;
+    wantVisible(h); // (what it starts as: the first turn is one from this)
+    watchGoing(h, "$wantVisible", () => [h]);
+    // (it yields to a layout that hides its child: place()'s `vis`)
+    addClassRule(h, "visible", (v) => read(v, "$wantVisible") !== false || read(v, "exiting") === true);
+}
 export const View = defineClass("View", Node, {
     family: "view",
     attrs: {
@@ -293,7 +376,7 @@ export const View = defineClass("View", Node, {
         centerY: { def: null, kind: "value", derive: (h) => read(h, "height") / 2 },
         // ── box paint ─────────────────────────────────────────────────────────────────────────────
         // (an equal value a `{ }` builds afresh is no change: main's structural equalities, value.ts)
-        fill: { def: null, kind: "value", equal: (a, b) => fillEqual(a, b), put: (h) => { if (shown(h))
+        fill: { def: null, kind: "value", color: true, equal: (a, b) => fillEqual(a, b), put: (h) => { if (shown(h))
                 RD.setFill(h, (value(h, "fill") ?? null)); } },
         cornerRadius: { def: 0, kind: "value", put: (h) => { if (shown(h))
                 RD.setCornerRadius(h, (value(h, "cornerRadius") ?? 0)); } },
@@ -342,8 +425,11 @@ export const View = defineClass("View", Node, {
         // ── visibility and clipping ───────────────────────────────────────────────────────────────
         // (shown, a hidden view's subtree that waited for its surfaces gets them: build.ts realize)
         // (shown again, the scroll offsets its scrollers were asked for while hidden are put back)
-        visible: { def: true, kind: "boolean", put: (h) => {
+        visible: { def: true, kind: "boolean", wish: "$wantVisible", put: (h) => {
                 const on = value(h, "visible") !== false;
+                // shown again, a view that enters plays its entrance (engine/exit.ts)
+                if (value(h, "enterAnimation", false) != null || value(h, "exitAnimation", false) != null)
+                    visibleTurned(h, on);
                 if (value(h, "outsidePress") !== "none" || value(h, "scrollBelow") !== "none")
                     overlayMoved(h);
                 if (shown(h)) {
@@ -356,6 +442,40 @@ export const View = defineClass("View", Node, {
                 else if (on)
                     realizeWaiting(h);
             } },
+        // ── coming and going (engine/exit.ts) ────────────────────────────────────────────────────
+        // the view's own animations it enters and exits with, and whether it is going now
+        enterAnimation: { def: null, kind: "value" },
+        exitAnimation: { def: null, kind: "value" },
+        // (gone, it leaves the open overlays, which list what is still drawn: outside.ts)
+        exiting: { def: false, kind: "boolean", readOnly: true, put: (h) => {
+                if (value(h, "outsidePress") !== "none" || value(h, "scrollBelow") !== "none")
+                    overlayMoved(h);
+            } },
+        // views that show one thing, and the flight between them (engine/match.ts); a copy flies,
+        // leaving the view it flies from shown
+        matchKey: { def: "", kind: "value" },
+        matchCopy: { def: false, kind: "boolean" },
+        // which devices' pinch a pinch handler takes: all, touch (two fingers), trackpad (its pinch)
+        pinchDevices: { def: "all", kind: "value" },
+        // how far a finger is pulling this pane past its top, while it is (0 otherwise)
+        pullY: { def: 0, kind: "number", readOnly: true },
+        // what it does while the pane around it scrolls: follows, ignores, stays at an edge, or changes
+        // with the scroll (scroll-behavior.ts)
+        scrollBehavior: { def: null, kind: "value", put: applyScrollBehavior },
+        // a scroller's resting points: whole pages, its children's start edges, or the offsets that
+        // put each child's center at the pane's center; a coast lands exactly on one
+        scrollSnap: { def: "none", kind: "value", put: armSnap },
+        // a single view's identity: a new value is a new view in its place (engine/identity.ts)
+        identityKey: { def: null, kind: "value" },
+        // where it is in the app, live: its box through the transforms and scrolls above it (a read
+        // inside a rule follows each of them)
+        rootRect: { def: Object.freeze({ x: 0, y: 0, width: 0, height: 0 }), kind: "value", readOnly: true, get: (h) => {
+                const o = rootFrameOrigin(geo(h)), r = rootGeo(h), t = rootTransform(geo(h));
+                return { x: o.x + r.scrollX, y: o.y + r.scrollY, width: (Number(read(h, "width")) || 0) * t.scale, height: (Number(read(h, "height")) || 0) * t.scale };
+            } },
+        // the condition a view that names an exit animation is shown by: lower.ts moves its `visible`
+        // here, and `visible` stays true while it goes
+        $wantVisible: { def: true, kind: "boolean", put: wished },
         // (made alone, what it holds built the first time it is shown: engine/build.ts — read at its make)
         buildWhenShown: { def: false, kind: "boolean" },
         clip: { def: null, kind: "value", put: (h) => {
@@ -384,7 +504,7 @@ export const View = defineClass("View", Node, {
         // ── scrolling ─────────────────────────────────────────────────────────────────────────────
         // the axes its overflow scrolls: the host's own scroller, whose offset and the user's scroll it
         // mirrors back (`scrollX`, `scrollY`, `userScrolling`); the kernel reads `$scrollsOn`
-        scrolls: { def: "none", kind: "value", alsoSets: scrollsOn, put: putScrolls },
+        scrolls: { def: "none", kind: "value", alsoSets: scrollsOn, put: (h) => { putScrolls(h); rewireInput(h); } },
         scrollX: { def: 0, kind: "number", readOnly: true },
         scrollY: { def: 0, kind: "number", readOnly: true },
         // where it starts, applied once, as a request (a pane not laid out yet holds it)
@@ -416,7 +536,7 @@ export const View = defineClass("View", Node, {
             } },
         $scrollsOn: { def: 0, kind: "number" },
         // ── taking part in a layout ───────────────────────────────────────────────────────────────
-        // (its layout member, as a program reaches it: `this.layout.retarget(false)`)
+        // (its layout member, as a program reaches it: `this.layout`)
         // (a script may stop the arrangement — `layout = null` — as a use site may; a layout object is
         // the view's own `layout:` member, one strategy per view)
         layout: { def: null, kind: "value", get: (h) => { const m = layoutMember(h); return m < 0 ? null : objectOf(m); },
@@ -441,13 +561,17 @@ export const View = defineClass("View", Node, {
         // there; its parent arranges and measures without it
         paintsIn: { def: null, kind: "value", put: putPaintsIn },
         defaultPlacement: { def: "", kind: "value" },
-        direction: { def: "inherit", kind: "value", put: (h) => { noteDirected(h); if (shown(h))
-                RD.setDirection?.(h, String(value(h, "direction"))); } },
+        theme: { def: undefined, kind: "value", provided: true, set: themeSetter("theme") },
+        // provided: a view that sets it gives it to everything below; with nothing above setting it,
+        // the direction of the App's language
+        direction: { def: "leftToRight", kind: "value", provided: true, derive: (h) => languageDirection(read(rootOf(h), "language")),
+            put: (h) => { if (shown(h))
+                RD.setDirection?.(h, cssDirection(value(h, "direction"))); } },
         // ── the pointer and focus ─────────────────────────────────────────────────────────────────
         cursor: { def: "", kind: "value", put: (h) => {
                 if (!shown(h))
                     return;
-                const c = String(value(h, "cursor") ?? "");
+                const c = cssCursor(value(h, "cursor"));
                 RD.setCursor(h, c === "" && String(value(h, "link") ?? "") !== "" ? "pointer" : c);
             } },
         pointerEvents: { def: "", kind: "value", put: (h) => { if (shown(h))
@@ -545,6 +669,11 @@ export const View = defineClass("View", Node, {
         rootBounds: ((h) => { const b = rootFrameBox(geo(h)), r = rootGeo(h); return { x: b.x + r.scrollX, y: b.y + r.scrollY, width: b.width, height: b.height }; }),
         rootTransform: ((h) => { const t = rootTransform(geo(h)), r = rootGeo(h); return { x: t.tx + r.scrollX, y: t.ty + r.scrollY, scale: t.scale, rotation: t.rotation }; }),
         transformTo: ((h, other) => transformBetween(geo(h), other)),
+        // the resting points its scrollSnap gives, per axis (null: it does not scroll that way)
+        $snapPoints: ((h) => snapPoints(h)),
+        // the one other view on screen with its matchKey, and the view inside it with a key
+        counterpart: ((h) => counterpart(h)),
+        matched: ((h, key) => matched(h, key)),
         rootOrigin: ((h) => { const o = rootFrameOrigin(geo(h)), r = rootGeo(h); return { x: o.x + r.scrollX, y: o.y + r.scrollY }; }),
         // scrolling, asked: the person's own scroll first (a request made while they scroll waits for its end)
         scrollTo: ((h, y, glide) => scrollTo(h, y, glide)),
@@ -582,7 +711,7 @@ export const View = defineClass("View", Node, {
         $leafRole: ((h) => LEAF_ROLE?.(h)),
     },
     // a view with children, sized by them on each axis the program leaves alone (the kernel's)
-    rules: [bindAutoExtent, bindLayout, bindDraw, bindAnchor],
+    rules: [bindAutoExtent, bindLayout, bindDraw, bindAnchor, bindGoing, bindIdentity, bindScrollBehavior, bindMatchKey],
 });
 // What moves, sizes, shows, transforms or clips a view: each host write of it tells the hit walk its
 // reach is stale (engine/reach.ts markReach) — so `hovered` follows a view moving, scrolling or
@@ -689,11 +818,13 @@ whenShown((h) => {
     if (held.x !== undefined)
         RD.scrollToX?.(h, held.x);
 });
-onForget((h) => { AFTER_SCROLL.delete(h); HELD_SCROLL.delete(h); });
+forgetIn(AFTER_SCROLL, HELD_SCROLL);
 /** The template a class name builds in a running program (engine/boot.ts provides it: View is
  *  loaded before the boot that runs programs, and imports none of it). */
 let templateFor = null;
 export function provideTemplateFor(f) { templateFor = f; }
+/** The template a built-in or program class is made from, by its name (as createView makes one). */
+export const templateNamed = (tag, root) => templateFor(tag, root, false);
 /** `tag` made in `h` now, with `props` written: shown at once if `h` is. */
 /** What a rich text's inline views are built through (engine/boot.ts: a tag's element lowered in
  *  the running program, and the program's classes as a tag reads them). */
@@ -756,8 +887,8 @@ export function createView(h, tag, props, named = false) {
 const MASK_USERS = [];
 const MASK_RETRY = new Set();
 const MASK_OF = new Map();
-onForget((h) => { MASK_RETRY.delete(h); MASK_OF.delete(h); });
-onForget((h) => { MASK_USERS[h] = undefined; });
+forgetIn(MASK_RETRY, MASK_OF);
+forgetAt(MASK_USERS);
 function putMask(h) {
     if (!shown(h))
         return;
@@ -823,7 +954,8 @@ function putPaintsIn(h) {
         GUESTS.add(h);
     else
         GUESTS.delete(h);
-    if (PAINTS_IN[h] !== away) {
+    const moved = PAINTS_IN[h] !== away;
+    if (moved) {
         PAINTS_IN[h] = away;
         const p = parentOf[h];
         if (p >= 0) {
@@ -831,8 +963,15 @@ function putPaintsIn(h) {
             layoutKidsChanged(p);
         }
     }
+    // (in front of its siblings, where it is raised or ignores the scroll, only while it is among them:
+    // said before it leaves, and again once it is home)
+    const lift = moved && shown(h) && liftsIn(parentOf[h]);
+    if (lift && away !== undefined)
+        RD.setOnTop?.(h, false);
     if (shown(h) && (away === undefined || shown(away)))
         RD.travelWith?.(h, away ?? -1);
+    if (lift && inFront(h))
+        RD.setOnTop?.(h, true);
     // its place is in its new frame's coordinates, under that frame's inset
     putX(h);
     putY(h);
@@ -857,7 +996,7 @@ whenShown((h) => {
     if (host !== undefined && GUESTS.has(h) && shown(host))
         RD.travelWith?.(h, host);
 });
-onForget((h) => { GUESTS.delete(h); });
+forgetIn(GUESTS);
 /** A scroller's host side: each axis it scrolls mirrors the host's offset into the view, and the
  *  user's scroll, start to finish, into `userScrolling` (a write from outside a settle starts one). */
 /** What `scrolls` sets beside itself: the flag the kernel reads. */
@@ -885,7 +1024,7 @@ export function userScrolled(h, a) {
  *  and has padding. One rule per such view, none for any other. (A windowed list hands its own:
  *  window.ts.) */
 const PADDED_RANGE = new Map();
-onForget((h) => { PADDED_RANGE.delete(h); });
+forgetIn(PADDED_RANGE);
 function syncPaddedRange(h) {
     if (!shown(h) || RD.setContentExtent === undefined || isVirtualized(h))
         return;
@@ -906,6 +1045,55 @@ function syncPaddedRange(h) {
         RD.setContentExtent?.(h, null, null);
     }
 }
+/** What a scrolling pane's browser-drawn bar stands on, kept as it changes: the nearest solid
+ *  color painted at or behind it, so a bar on a dark panel is light though the pane has no fill of its
+ *  own. One rule a pane that scrolls. */
+const GROUND = new Map();
+forgetIn(GROUND);
+/** The solid color `h` paints itself in, its alpha dropped, or null (tracked). */
+function solidOf(h) {
+    const f = tmplOf[h].cls.family === "view" ? read(h, "fill") : null;
+    // (a color with alpha is held above the opaque ones, its alpha last: value.ts colorWithAlpha)
+    if (typeof f !== "number" || (f >= 0x100000000 && f % 0x100 < 0x80))
+        return null;
+    return f < 0x100000000 ? f : Math.floor((f - 0x100000000) / 0x100);
+}
+/** The solid color a view written before `c` in `p` paints all of it on: a sheet's panel is behind its
+ *  body so. (Under a layout nothing is: it sets its views side by side.) */
+function behind(c, p) {
+    if (layoutMember(p) >= 0)
+        return null;
+    const n = (h, a) => Number(read(h, a)) || 0;
+    let ground = null;
+    for (const k of kids[p]) {
+        if (k === c)
+            break;
+        if (tmplOf[k]?.cls.family !== "view" || paintsElsewhere(k))
+            continue;
+        const f = solidOf(k);
+        if (f !== null && read(k, "visible") !== false && n(k, "opacity") >= 0.5
+            && n(k, "x") <= n(c, "x") && n(k, "y") <= n(c, "y")
+            && n(k, "x") + n(k, "width") >= n(c, "x") + n(c, "width") && n(k, "y") + n(k, "height") >= n(c, "y") + n(c, "height"))
+            ground = f;
+    }
+    return ground;
+}
+function syncScrollGround(h, on) {
+    const id = GROUND.get(h);
+    if (on && id === undefined) {
+        GROUND.set(h, addInternalRule(h, () => {
+            let ground = solidOf(h);
+            for (let c = h, p = parentOf[h]; ground === null && p >= 0; c = p, p = parentOf[p])
+                ground = behind(c, p) ?? solidOf(p);
+            untracked(() => { if (shown(h))
+                RD.setScrollGround?.(h, ground); });
+        }, true, "scroll bar's ground"));
+    }
+    else if (!on && id !== undefined) {
+        retireRule(id);
+        GROUND.delete(h);
+    }
+}
 export function putScrolls(h) {
     if (!shown(h))
         return;
@@ -916,6 +1104,9 @@ export function putScrolls(h) {
         installScrollAnchor(h);
     RD.setScrollX?.(h, ax === "x" || ax === "both", (x) => write(h, "scrollX", x), scrolling);
     syncPaddedRange(h);
+    syncScrollGround(h, ax !== "none");
+    // how far a finger pulls it past its top, while it does (`pullY`): a scroll that reveals a refresh
+    RD.setPull?.(h, ax === "y" || ax === "both" ? (d) => write(h, "pullY", d) : null);
 }
 /** A view that PROVIDES `selectable = true` is a selection SURFACE as well as its text leaves: a
  *  press in the gap between them anchors on it (main's setSelectableRegion, at its show). */
@@ -929,6 +1120,35 @@ whenShown((h) => {
         REGION.set(t, (on = t.provisions.some((p) => p.name === "selectable" && p.fn === undefined && p.value === true)));
     if (on)
         RD.setSelectableRegion?.(h, true);
+});
+/** A theme's scroll bar piece (style.md V.5): in a program that keeps `ScrollBarHost` (a theme
+ *  package with a `scrollBarPiece` keeps it), each view that can scroll gets one as it is first
+ *  shown, built before the view's children are shown so it is shown with them. A program without
+ *  the class pays one lookup per program. */
+const BAR_TEMPLATE = new Map();
+const HAS_BAR = [];
+forgetIn(BAR_TEMPLATE);
+forgetAt(HAS_BAR);
+whenShown((h) => {
+    const t = tmplOf[h];
+    if (t === undefined || t.cls.family !== "view" || HAS_BAR[h] === true || t.cls.name === "ScrollBarHost" || !mayScroll(t))
+        return;
+    const root = rootOf(h);
+    let bar = BAR_TEMPLATE.get(root);
+    if (bar === undefined) {
+        bar = null;
+        try {
+            bar = templateFor("ScrollBarHost", root, false);
+        }
+        catch {
+            bar = null;
+        }
+        BAR_TEMPLATE.set(root, bar);
+    }
+    if (bar === null)
+        return;
+    HAS_BAR[h] = true;
+    addChild(h, build(bar, h, root));
 });
 /** A view built scrolling keeps its reader's place from the start — before it is shown, so a pane
  *  read from its end opens there (its offset held for the surface it gets). */
@@ -961,7 +1181,13 @@ export function kernelViewLayout() {
 /** Every transform attribute, for a host that writes a view whole (build.ts realize). */
 export const TRANSFORM_ATTRS = TRANSFORM;
 /** An overlay's policy or visibility changed: listed as open, or not (outside.ts). */
-function overlayMoved(h) { noteOverlay(objectOf(h)); }
+function overlayMoved(h) { const v = objectOf(h); NOTED.set(h, v); noteOverlay(v); }
+/** The overlays noted: one discarded while open (its `exists` turned false) is open no longer. */
+const NOTED = new Map();
+onForget((h) => { const v = NOTED.get(h); if (v !== undefined) {
+    NOTED.delete(h);
+    overlayGone(v);
+} });
 /** A mark assistive technology reads, set after the view was shown (engine/semantics.ts takes it). */
 let MARKED = null;
 export function provideSemanticsMarked(f) { MARKED = f; }

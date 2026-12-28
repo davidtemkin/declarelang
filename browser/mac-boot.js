@@ -15,12 +15,12 @@
 // native.
 
 // (the runtime, on the engine: engine/mac-runtime.ts — what this boot asks of it, by the app)
-import { buildProgram, mountApp, attach, surfaceOf, settle, observe, provideTransport, provideMeasurer, fontsReady, bridgeFor, kernelReadySync,
-         Keys, Focus, deliverKeys, setInspectionTarget, linkIslandTenant, islandProvisions,
+import { buildProgram, mountApp, useBackend, attach, surfaceOf, settle, observe, provideTransport, provideMeasurer, fontsReady, bridgeFor, kernelReadySync,
+         Keys, Focus, deliverKeys, fieldBinds, setInspectionTarget, provideEvalParser, linkIslandTenant, islandProvisions,
          scrollPlaces, holdScrollPlaces, dropScrollPlaces, onDepart, historyVerb, islandNavigation, provideHostServices,
          provideFilesHost, deliverFiles, feedPointer,
-         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard,
-         provideLibraryBase, tenantBase } from "../runtime/dist/engine/mac-runtime.js";
+         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard, arriveAs, setHistoryHost,
+         provideLibraryBase, tenantBase, startSemantics, semanticRequest, wireTenant, explainKey } from "../runtime/dist/engine/mac-runtime.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { MacBackend, flushOps, macFrameEnd, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
          macEditInput, macEditAdmit, macEditFocus, macEditEnter, macEditSelect, embedsPending, mountEmbed, clearEmbed, surfaceById,
@@ -101,6 +101,11 @@ globalThis.__declareFullScreen = (on) => {
   currentApp.fullScreen = on;
   settle();
 };
+// Undo, the clipboard's keys and Select All in a native field are its own, unless the field's program
+// binds one on that field: asked before the chord goes to either.
+globalThis.__declareFieldBinds = (key, mods) => fieldBinds({ key, code: "Key" + key.toUpperCase(), shift: !!(mods & 1), meta: !!(mods & 2), ctrl: !!(mods & 4), alt: !!(mods & 8), repeat: false }) ? "1" : null;
+// Edit > Undo and Redo with no field focused: is there a program's own to run?
+globalThis.__declareCanUndo = (redo) => explainKey(redo ? "⇧⌘Z" : "⌘Z").steps?.some((s) => s.takes === "maybe") ? "1" : null;
 globalThis.__declareClipboard = (kind, json) => {
   if (currentApp === null) return null;
   if (kind.startsWith("can-")) return takesClipboard(currentApp, kind.slice(4)) ? "1" : null;
@@ -281,6 +286,7 @@ globalThis.__declareCompileDone = (id, ok, programJson, report, origin, ms) => {
  *  where its own includes resolve from. Answers `{program, report}` — `program`
  *  null when the compile failed, and the report says why. */
 function compileSource(url, src, dir, distro) {
+  if (packaged() !== null) return Promise.resolve({ program: null, report: "this app was built from one program, and carries no compiler" });
   if (typeof H.compile === "function") {
     return new Promise((resolve) => {
       const id = compileSeq++;
@@ -327,12 +333,24 @@ async function fromClient(programUrl) {
 
 /** A program URL → its compiled program and the base its assets resolve from. */
 async function resolveProgram(url) {
-  return fromClient(url);
+  const pkg = packaged();
+  if (pkg === null) return fromClient(url);
+  // an app built from one program: that one, or an island's compiled with it (package-mac.mjs)
+  const program = await pkg.program(url.split(/[?#]/)[0]);
+  if (program === null) throw new Error("this app does not carry the program at " + url + ": name it in the program's ship [ islands = … ]");
+  return { program, base: url };
 }
+/** What an app built from one program carries (declarec --platform=mac), or null: the development app. */
+function packaged() { return globalThis.__declarePackage ?? null; }
 
 // ── mounting ────────────────────────────────────────────────────────────────
 
 let currentApp = null;
+/** What takes the window's program off all it was wired to — its environment, the window's history —
+ *  run as another replaces it: what is left on holds the closed program for the window's life. */
+const offs = [];
+/** Does it carry its accessibility layer (`defaultFlags [ accessibility = false ]`)? */
+let currentAccessible = true;
 let backend = null;
 
 export async function macBoot(url) {
@@ -366,7 +384,7 @@ export async function macBoot(url) {
     const prev = currentApp;
     note(entryId, placeOf(prev));          // the window is leaving this entry: where the user was
     currentApp = null; liveApps.delete(prev);
-    try { prev.discard(); settle(); flushOps(); }
+    try { for (const off of offs.splice(0)) off(); prev.discard(); settle(); flushOps(); }
     catch (e) { H.log("error", "discarding the previous program: " + ((e && e.message) || e)); }
   }
   // the window's size from the first evaluation (the host keeps innerWidth/Height current)
@@ -375,10 +393,15 @@ export async function macBoot(url) {
   // rule) and what `islandPath` hands a tenant. The class library is the one this app
   // carries, so a library class's own files (`./` in a library file) are read from inside
   // the application, whatever folder the program is in.
-  provideLibraryBase(platformBase() ? new URL("library/", platformBase()).href : null);
+  // (an app built from one program carries the library's files it uses beside the program)
+  const files = packaged()?.base ?? platformBase();
+  provideLibraryBase(files ? new URL("library/", files).href : null);
+  backend = new MacBackend();
+  useBackend(backend);
   const app = buildProgram(program, { provides: launchParams(base), size: { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 },
     assetBase: base.replace(/[?#].*$/, "") });
   currentApp = app;
+  currentAccessible = program.flags?.accessibility !== false;
   // what the program asks of the window: an address opened here or in a window of its own (resolved
   // against the program), the Inspector over it
   {
@@ -397,17 +420,19 @@ export async function macBoot(url) {
   globalThis.__app = app;
   liveApps.set(app, null);       // the root app can publish live edits too
 
-  // A deep link is an initial state: seed location BEFORE the first paint.
-  const hash = new URL(base).hash.replace(/^#/, "");
-  if (hash) { app.location = hash; settle(); }
+  // A deep link is an initial state: seed the address BEFORE the first paint.
+  // Followed as a link is, as on the web (gpu/address.ts): a bare anchor finds the page it is in.
+  let hash = new URL(base).hash.slice(1);
+  try { hash = decodeURIComponent(hash); } catch { /* as it is written */ }
+  if (hash) { arriveAs("address", () => { app.followLink("#" + hash); }); settle(); }
 
   // Faces are PROCESS-wide here (one host, many programs in turn), so the
   // previous program's families must not shadow this one's.
   try { globalThis.__declareMacHost?.clearFonts?.(); } catch {}
   try { await fontsReady(app); } catch {}
+  if (currentApp !== app) return app;      // another program took the window meanwhile: this one is discarded
 
-  backend = new MacBackend();
-  mountApp(app, hostStub(), backend);
+  offs.push(mountApp(app, hostStub()));
   // wireInput (inside mountApp) treats the host stub as a TOP-LEVEL app and
   // wires everything a browser page gets: Focus root, Keys.listen, deliverKeys,
   // and `window.__declare`. Two native realities on top of that:
@@ -440,7 +465,7 @@ export async function macBoot(url) {
   return app;
 }
 
-/** (app.location, app.waypoint) ⟷ the WINDOW's trail — the same pair mirror
+/** (app.location.address, .waypoint) ⟷ the WINDOW's trail — the same pair mirror
  *  the web host keeps against the browser's history (host-client.js
  *  wirePageLocation), aimed at the titlebar arrows instead of a URL bar.
  *
@@ -470,6 +495,7 @@ export async function macBoot(url) {
  *  Inert when unused: an app that writes neither pair half holds both
  *  initials, and nothing pushes — the arrows keep walking programs only. */
 const places = new Map();                  // entry id → { s, v }
+const reached = new Map();                 // entry id → how the user reached it, for a return to it from another program
 let entryId = "";
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const placeOf = (app) => { const r = surfaceOf(app); return { s: r ? r.scrollOffset : 0, v: scrollPlaces(app) }; };
@@ -482,52 +508,76 @@ const note = (id, place) => {
 
 function wireMacHistory(app) {
   if (!H.historyEntry) return;             // an older host binary keeps no pair trail
-  let mirrored = app.location;
-  let mirroredW = app.waypoint;
+  const here = app.location;
+  let mirrored = here.address;
+  let mirroredW = here.waypoint;
+  // the entries this program minted, in order: a travel to an earlier one went
+  // Back, to a later one Forward, and to one it did not mint (the window walked
+  // here from another program) arrived as an address does
+  const trail = [];
+  // the program's own Back and Forward: the window moves its trail as its arrows
+  // do, and says whether a stop of this program lies either way
+  if (H.historyMove) setHistoryHost(app.history, { back: () => H.historyMove(-1), forward: () => H.historyMove(1) });
+  globalThis.__declareHistoryCan = (back, forward) => { if (currentApp === app) app.history.$feed(back, forward); };
   // the boot entry learns its (deep-linked) pair and an id — the window keeps
   // the id it already has when this boot is a traversal, and says so on travel
   entryId = newId();
+  trail.push(entryId);
+  reached.set(entryId, here.reachedBy);
   H.historySquare(mirrored, mirroredW, entryId);
   // the app's first location or waypoint write of a settle is the moment it
   // leaves this entry: noted then, before anything later in that handler moves
   // the page (App.$departing)
   let departing = null;
-  onDepart(app, () => { departing = placeOf(app); });
+  offs.push(onDepart(app, () => { departing = placeOf(app); }));
   const rootTo = (y) => {
     const r = surfaceOf(app);
     if (!r) return y;
     macScrollTo(r.id, y);
     return r.scrollOffset;
   };
-  observe(() => [app.location, app.waypoint], () => {
+  offs.push(observe(() => [here.address, here.waypoint], () => {
     if (currentApp !== app) return;        // a later boot owns the window now
-    if (app.location === mirrored && app.waypoint === mirroredW) return;
+    if (here.address === mirrored && here.waypoint === mirroredW) return;
     const verb = historyVerb();
     dropScrollPlaces(app);                 // the app moved on: no late landing
     if (verb === "push") {
       note(entryId, departing ?? placeOf(app));
+      const at = trail.indexOf(entryId);
       entryId = newId();
+      trail.splice(at + 1, trail.length, entryId);   // a new entry ends what Forward could reach
     }
     departing = null;
-    H.historyEntry(app.location, app.waypoint, verb, entryId);
-    mirrored = app.location;
-    mirroredW = app.waypoint;
-  }, "host:history", true);   // once the whole settle has ended: one entry per settle
+    reached.set(entryId, here.reachedBy);
+    H.historyEntry(here.address, here.waypoint, verb, entryId);
+    mirrored = here.address;
+    mirroredW = here.waypoint;
+  }, "host:history", true));   // once the whole settle has ended: one entry per settle
   globalThis.__declareTravel = (loc, step, id) => {
     if (currentApp !== app) return;
     // the entry just left, noted before anything changes on screen
     note(entryId, placeOf(app));
     dropScrollPlaces(app);
+    const from = trail.indexOf(entryId), to = id ? trail.indexOf(id) : -1;
+    // within this boot's entries, Back or Forward; to one the window walked here
+    // from another program, a return: the entry comes back as the user left it
+    const within = to >= 0 && from >= 0;
+    const how = !within ? "address" : to > from ? "forward" : "back";
     entryId = id || newId();
-    if (app.waypoint !== step) app.waypoint = step;
-    if (typeof app.followLink === "function") app.followLink("#" + loc);
-    else app.location = loc;
+    arriveAs(how, () => {
+      if (here.waypoint !== step) here.waypoint = step;
+      if (typeof app.followLink === "function") app.followLink("#" + loc);
+      else here.address = loc;
+    });
+    const leftAs = within ? undefined : reached.get(entryId);
+    if (leftAs !== undefined) here.$restore(leftAs);
+    reached.set(entryId, here.reachedBy);
     // Square BEFORE the settle: follow decided synchronously (pass, redirect,
     // veto), and the mirror's observer runs at the settle's close — with the
     // mirror already agreeing, a traversal never pushes (the web does this
     // same dance: onPop's syncByReplace runs before the settle's observers).
-    mirrored = app.location;
-    mirroredW = app.waypoint;
+    mirrored = here.address;
+    mirroredW = here.waypoint;
     departing = null;
     // held before the settle, so it lands at that settle's close — after
     // anything the app does on arrival
@@ -717,6 +767,9 @@ async function toggleInspector(subject, slot = "") {
     settle(); flushOps(); H.needFrame();
     H.inspectorState && H.inspectorState(true);
     log("inspector: open over " + (slot || "the app"));
+    // a view typed into its evaluate line needs the parser, which is the compiler's: fetched once the
+    // Inspector is up, as on the web
+    loadCompiler(platformBase()).then((ok) => { if (ok) provideEvalParser(globalThis.__declareCompiler.parseProgram); }).catch((e) => log("inspector: " + e.message));
   } finally { inspectorBusy = false; }
 }
 
@@ -781,6 +834,8 @@ const liveApps = new Map();
 const liveSigs = new Map();
 /** Each mounted child app → the island surface it sits in. */
 const childIslands = new Map();
+/** Each mounted child app → what takes the environment's wiring off it (wireTenant). */
+const tenantOffs = new Map();
 /** Each mounted child app → what stops its pointer feed (feedPointer). */
 const pointerStops = new Map();
 const stopPointer = (child) => { pointerStops.get(child)?.(); pointerStops.delete(child); };
@@ -1003,7 +1058,8 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
     // every relative path it writes — a picture, a face, its data — resolves in its own
     // program's folder, from its first fetch (which can start while it is built): a calendar
     // in a desktop window fetches its events.json, not the desktop's
-    size: { width: islView.width, height: islView.height }, assetBase: assetUrl || null });
+    // (no island: the Inspector, over the whole window)
+    size: islView ? { width: islView.width, height: islView.height } : { width: globalThis.innerWidth, height: globalThis.innerHeight }, assetBase: assetUrl || null });
   // THE ISLAND BOUNDARY (islands.md) — the native runner is a full peer of the
   // web hosts: what the island `provides` goes down, what the tenant
   // `exposes` comes up, and the post/onPost verbs. Built WITH what the island
@@ -1054,7 +1110,7 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   // child is ATTACHED, not mounted, so nothing wires it — and the live-edit
   // pane's nested desktop came up LIGHT against the DOM's dark. (Distinct from
   // a host's own appearance, which it PROVIDES to the child as a value.)
-  child.systemDark = H.appearance() === "dark";
+  tenantOffs.set(child, wireTenant(child));
   liveApps.set(child, box);          // a child can itself publish live edits
   childIslands.set(child, surfaceId);
   // The sanctioned handle (guide 18): with no element anywhere, `__childApp`
@@ -1069,11 +1125,13 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
     if (embedGen.get(surfaceId) !== gen) {
       liveApps.delete(child); childIslands.delete(child); stopPointer(child);
       if (islView && islView.__childApp === child) islView.__childApp = null;
+      letGo(child);
       return false;                                  // a newer tenant owns this island
     }
     if (surfaceById(surfaceId) !== box) {
       liveApps.delete(child); childIslands.delete(child); stopPointer(child);
       if (islView && islView.__childApp === child) islView.__childApp = null;
+      letGo(child);
       const un = embedUnlinks.get(surfaceId);
       if (un) { embedUnlinks.delete(surfaceId); try { un(); } catch {} }   // the island surface is gone — the bridge with it
       return false;
@@ -1092,6 +1150,22 @@ function mountCompiled(surfaceId, compiled, assetUrl) {
   flushOps();
   return child;
 }
+
+/** A tenant whose island has closed, or shows another program now: discarded, with all it holds — after
+ *  the frame that found it so. */
+function letGo(child) {
+  tenantOffs.get(child)?.(); tenantOffs.delete(child);
+  queueMicrotask(() => { try { child.discard(); settle(); flushOps(); } catch (e) { H.log("error", "discarding an island's program: " + ((e && e.message) || e)); } });
+}
+
+// ── assistive technology ────────────────────────────────────────────────────
+// The host asks at its first accessibility query, and passes on what is asked of an element
+// (Accessibility.swift ↔ engine/mac-semantics.ts).
+globalThis.__declareSemantics = () => startSemantics(
+  { semantics: (json) => H.semantics(json), announce: (text, now) => H.announce(text, now) },
+  () => currentApp === null || currentAccessible === false ? null
+    : { app: currentApp, tenants: [...childIslands].filter(([a]) => liveApps.has(a)).map(([a, surface]) => ({ app: a, surface })) });
+globalThis.__declareSemanticRequest = (id, action, arg) => { const did = semanticRequest(id, action, arg ?? ""); flushOps(); return did; };
 
 // ── host → JS entry points ──────────────────────────────────────────────────
 

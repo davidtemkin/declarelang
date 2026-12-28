@@ -1,0 +1,28 @@
+class Thin extends ScrollBar [
+    draw(d: DrawContext) {
+        d.fillStyle = hot || down ? @theme.colorTextMuted : @theme.colorLine
+        d.beginPath(); d.roundRect(d.w - 6, thumbY, 4, thumbH, 2); d.fill()
+        }
+    ]
+
+
+class Thins extends SanFrancisco [ scrollBarPiece = "Thin", scrollBarWidth = 8 ]
+
+use [ Thin, ScrollBarHost ]
+
+App [ width = 300, height = 160,
+    theme: Thins [ ],
+    list: View [ x = 20, y = 20, width = 200, height = 120, scrolls = y,
+        layout: SimpleLayout [ axis = y, spacing = 4 ],
+        Text [ text = "One" ],
+        Text [ text = "Two" ],
+        Text [ text = "Three" ],
+        Text [ text = "Four" ],
+        Text [ text = "Five" ],
+        Text [ text = "Six" ],
+        Text [ text = "Seven" ],
+        Text [ text = "Eight" ],
+        Text [ text = "Nine" ],
+        Text [ text = "Ten" ]
+        ]
+    ]

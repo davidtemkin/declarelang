@@ -8,22 +8,20 @@
 
 import { programCarriesFacts } from "./lower.js";
 import { provideTemplateFor, provideInlineSupport } from "../classes/view.js";
+import { provideAdjustTemplates } from "./adjust.js";
 import { kernel, kernelReady, kernelReadySync, settleContaining, setPushHook, afterSettle } from "../reactive.js";
 import { DeclareError } from "../errors.js";
 import type { Element, Program } from "../parser.js";
 import type { Template } from "./template.js";
 import type { TagClasses } from "../inline-tags.js";
-import { THEME_PRESETS } from "../themes.js";
-import { coerceToken } from "../value.js";
 import { evalScript, withScriptScope } from "../expr.js";
-import { bundleRecord, setStyleBundles } from "../style-bundles.js";
 import { makeRouter, routeProgram } from "../route.js";
 import { resolveShapes, shapeNames } from "../shape-resolve.js";
 import { describeProgram, lowerTemplate, mayMake, noClassNamed, type LowerCtx } from "./lower.js";
 import { build } from "./build.js";
 import { landed, write, value } from "./values.js";
 import { kernelViewLayout } from "../classes/view.js";
-import { onForget, tmplOf, type Handle } from "./store.js";
+import { forgetIn, tmplOf, BOOTED, type Handle } from "./store.js";
 import { fireHandler, classValue } from "./objects.js";
 // the runtime services and theme presets every body has in scope (expr.ts setBodyServices)
 import "../services.js";
@@ -57,7 +55,7 @@ function wireKernel(): void {
  *  built at run time. (One page runs several programs: its own, and each island's tenant.) */
 interface ProgramCtx { ctx: LowerCtx; scope: Record<string, unknown>; byTag: Map<string, Template>; islands: ReadonlySet<string> | null }
 const PROGRAMS = new Map<Handle, ProgramCtx>();
-onForget((h) => { PROGRAMS.delete(h); });
+forgetIn(PROGRAMS);
 /** The roots of the programs running now (tooling: RuntimeMetrics walks them). */
 export function programRoots(): Handle[] { return [...PROGRAMS.keys()]; }
 /** May the program `root` runs mount the program `name` in an island (Program.permittedIslands)? One it names
@@ -82,6 +80,7 @@ export function templateFor(tag: string, root: Handle, named = false): Template 
   return t;
 }
 provideTemplateFor(templateFor);
+provideAdjustTemplates(templateFor);
 provideInlineSupport((el, root) => templateOfElement(el, root), (root) => tagClassesOf(root));
 
 /** The template an element parsed at run time builds (the evaluator's `Tag [ … ]`), in `root`'s
@@ -108,7 +107,7 @@ export function tagClassesOf(root: Handle): TagClasses | null {
 }
 /** The program's own view classes (declared in it, deriving from View), by root. */
 const VIEW_CLASSES = new Map<Handle, Set<string>>();
-onForget((h) => { VIEW_CLASSES.delete(h); });
+forgetIn(VIEW_CLASSES);
 function programViewClasses(root: Handle): Set<string> {
   let s = VIEW_CLASSES.get(root);
   if (s !== undefined) return s;
@@ -123,19 +122,8 @@ function programViewClasses(root: Handle): Set<string> {
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). */
 const CLASS_VALUES = new Proxy({}, { get: (_t, name) => (typeof name === "string" ? classValue(name) : undefined) });
 
-/** The themes a program can name: the presets, then its own (each a frozen record). */
-function themesOf(program: Program): Map<string, unknown> {
-  const themes = new Map<string, unknown>(Object.entries(THEME_PRESETS));
-  for (const t of program.themes) {
-    const rec: Record<string, unknown> = {};
-    for (const a of t.body.attrs) rec[a.name] = coerceToken(a.value);
-    themes.set(t.name, Object.freeze(rec));
-  }
-  return themes;
-}
-
-/** What lowering reads of a program: its classes, its themes, its routing. */
-function lowerCtxOf(program: Program, themes: Map<string, unknown>): LowerCtx {
+/** What lowering reads of a program: its classes and its routing. */
+function lowerCtxOf(program: Program): LowerCtx {
   // the program's schema declarations resolved (a named `schema =` to its shape), then its routing
   resolveShapes(program);
   let router = program.routed !== true ? routeProgram(program).router : null;
@@ -149,11 +137,6 @@ function lowerCtxOf(program: Program, themes: Map<string, unknown>): LowerCtx {
     provisionValue: (a) => (router ??= makeRouter(program)).provisionValue(a),
     typeOf: (cls, name) => (router ??= makeRouter(program)).attrTypeOf(cls, name),
     readOnlyOf: (cls, name) => (router ??= makeRouter(program)).readOnlyOf(cls, name),
-    theme(name, at) {
-      const t = themes.get(name);
-      if (t === undefined) throw new DeclareError(`no theme named '${name}' — declared themes: ${[...themes.keys()].join(", ")}`, at);
-      return t;
-    },
   };
 }
 
@@ -172,14 +155,8 @@ export function bootProgramNow(program: Program, host?: { width: number; height:
   kernelReadySync();
   programCarriesFacts(program.bodyFacts === true);
   wireKernel();
-  const themes = themesOf(program);
-  // the scope every body compiles against: the program's script, its style bundles, its themes
+  // the scope every body compiles against: the program's script
   const scope: Record<string, unknown> = {};
-  for (const t of program.themes) scope[t.name] = themes.get(t.name);
-  for (const s of program.styles) scope[s.name] = bundleRecord(s.body);
-  // (and the program's `style` bundles as rich text finds them by name: a `<span class>`, a
-  // `tagStyles` entry — after the rich text's own `textStyles`, as main's instantiate registers them)
-  setStyleBundles(new Map(program.styles.map((s) => [s.name, s.body])));
   // a class named as a value in a body (`v instanceof Card`, `tagViews = { { Chip: Chip } }`): the
   // compiler writes `$classes.Card`
   scope.$classes = CLASS_VALUES;
@@ -194,7 +171,7 @@ export function bootProgramNow(program: Program, host?: { width: number; height:
   }
   if (program.scripts.some((s) => s.compiled === true)) { for (const s of program.scripts) Object.assign(scope, evalScript(s.src)); }
   else if (program.scripts.length > 0) Object.assign(scope, evalScript(program.scripts.map((s) => s.src).join("\n;\n")));
-  const ctx = lowerCtxOf(program, themes);
+  const ctx = lowerCtxOf(program);
   const rootT: Template = withScriptScope(scope, () => lowerTemplate(program.root, ctx, true));
   const entry: ProgramCtx = { ctx, scope, byTag: new Map(), islands: program.permittedIslands == null ? null : new Set(program.permittedIslands) };
   // a program's root is an App; a percent on it has no parent to resolve against
@@ -218,7 +195,8 @@ export function bootProgramNow(program: Program, host?: { width: number; height:
   }));
   // onReady: the close of the first settle — tree standing, geometry computed, nothing painted, so
   // what it writes is in the first frame
-  afterSettle(() => { fireHandler(root, "onReady"); });
+  // (from here the app is running: a view's coming and going can move — engine/exit.ts)
+  afterSettle(() => { BOOTED.add(root); fireHandler(root, "onReady"); });
   settleContaining();
   return root;
 }

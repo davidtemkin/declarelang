@@ -74,12 +74,17 @@ const SUITE = [
   "test/request-failures.test.mjs",   // why a request failed (failure), and its silence timeout
   "test/table.test.mjs",
   "test/library.test.mjs",
+  "test/library-includes.test.mjs",
   "test/overlays.test.mjs",        // overlays by kind, windows, hosted programs (planes.md §3, §8, §11, §12)
   "test/shortcuts.test.mjs",       // shortcuts as declared data, across islands (planes.md §9)
   "test/key-bindings.test.mjs",    // the walk: keyBindings layered by class, nearest first (key-bindings.md)
   "test/datagrid-editing.test.mjs", // a cell entered by Enter or F2 starts with its text selected, in Chrome
   "test/key-matrix.test.mjs",      // every focused view × key × container, and a field in each context: what the docs promise
   "test/draw-quiet.test.mjs",      // a drawing no one can see is not re-recorded
+  "test/control-datapath.test.mjs", // a control that lists its own rows takes a datapath, or is a list's row, and keeps them
+  "test/overlay-press.test.mjs",    // a press inside an open Popover or Menu reaches nothing beneath
+  "test/panzoom.test.mjs",          // a coasting PanZoom stops under a touch on whatever in it
+  "test/combobox-no-match.test.mjs", // a Combobox with nothing matching shows no list (the airline eval)
   "test/drag-edge-scroll.test.mjs", // a drag in an edge band scrolls, under a finger as under a mouse
   "test/focus-place.test.mjs",     // where focus goes when the program changes (focus-place.md)
   "test/focus-ring.test.mjs",      // reveal clear of pinned chrome, the ring under it, turned rings, flight (planes.md §14)
@@ -95,7 +100,6 @@ const SUITE = [
   "test/script-module.test.mjs",
   "test/static-constraint.test.mjs",
   "test/highlight.test.mjs",
-  "test/briefs.test.mjs",          // the task briefs: snippets compile, every name and pointer resolves
   "test/inspect.test.mjs",
   "test/format.test.mjs",
   "test/md.test.mjs",
@@ -107,6 +111,7 @@ const SUITE = [
   "test/md-conformance.test.mjs",  // Declare's Markdown reader vs markdown-it (VS Code's) over the CommonMark+GFM surface
   "test/slim.test.mjs",
   "test/slim-signals.test.mjs",   // a build leaves a module out only on a signal with no exceptions
+  "test/slim-bypass.test.mjs",    // …and the ways around three of them: a build does as its development page does
   "test/crawl.test.mjs",
   "test/serve-parity.test.mjs",
   "test/serve.test.mjs",
@@ -150,6 +155,7 @@ const SUITE = [
   "test/engine-hostile.test.mjs",            // a hostile battery's engine regressions: rows, stand-ins, discards, throws
   "test/engine-hostile-browser.test.mjs",    // …and those only a page shows: recipes, a virtualized list's start, a waiting view's State
   "test/anchor-arrival.test.mjs",           // a link to an anchor lands, its page unbuilt or its words late
+  "test/inspector-open.test.mjs",           // the Inspector: its keys, a program that uses them itself, the page behind it
   "test/files-save.test.mjs",      // FilePicker.save: what a native host is handed, and what it answers
   "test/unsaved-changes.test.mjs",  // app.unsavedChanges: leaving the page asks while it is true
   "test/clipboard-browser.test.mjs", // copy, cut and paste at the focused view, by the page's own events
@@ -185,6 +191,8 @@ const SUITE = [
   "test/dev-build.test.mjs",        // a development page and a production build differ only as tools/internal/dev-build.mjs lists
   "test/dev-build-names.test.mjs",  // a class or a program named only as the program runs: the same on a development page and in its build
   "test/hidden-media.test.mjs",     // a picture, clip or sound loads shown or not; each game comes to its opening screen
+  "test/island-memory.test.mjs",    // a program opened in an island and closed, over and over, leaves the page as it was
+  "test/numeral-width.test.mjs",    // digits of one width in the system face, by either of its names
   "test/build-embed.test.mjs",      // a host page is given the same by a program's build as by its development page; a render=gpu build comes up
   "test/boot-bundle.test.mjs",      // the boot bundle carries no compiler; no web host imports the runtime barrel
   "test/gpu-engine.test.mjs",       // the committed render=gpu engine is the one gpu/engine builds
@@ -198,6 +206,7 @@ const SUITE = [
   "test/wake-trace.test.mjs",       // the wake trace: what a settle changed, and what opened it
   "test/mac-recording.test.mjs",    // a drawing's recording, as the Mac host reads it
   "test/kernel-growth.test.mjs",    // the kernel's capacities are an opening size, not a ceiling
+  "test/motion.test.mjs",           // exits, entrances, flights, scroll behaviors, gliding layouts, springs, sheets and swipes
   "test/layer-promotion.test.mjs",  // a moving view gets a layer of its own while it moves, and gives it back
   "test/layout-facts.test.mjs",     // a child states facts about itself; its layout decides its size
 ];
@@ -220,6 +229,7 @@ const RELEASE = [
   "test/reader-flow.test.mjs",
   "test/desktop-input.test.mjs",
   "test/swatchbook.test.mjs",      // every combination of what a view can look like, DOM vs canvas: layout exactly, pixels per swatch against a baseline
+  "test/motion-sampler-flows.test.mjs", // every card of the motion sampler, driven through real input by its page's script
 ];
 
 // Run by hand, when a change to the engine calls for it, and in no tier: whole-corpus checks of the

@@ -4,7 +4,7 @@
 The article's type, its figure frame, and the layer code its figures share.
 Titles are the homepage's `Heading`; reading text is the homepage's serif;
 diagram labels are Avenir Next Condensed; code, opcodes and byte counts are
-the mono. The five layer hues (`app`, `lib`, `run`, `ker`, `host`, in the
+the mono. The five layer hues (`appHue`, `lib`, `run`, `ker`, `host`, in the
 homepage's theme) are the one color system the figures use, so a reader
 learns the code once.
 */
@@ -27,13 +27,13 @@ class Dek extends Lead [ size = 20, lineHeight = 1.45, wrap = true, width = 100%
 
 // a reading paragraph: HTML flow, so <b>, <i> and <code> ride inline
 
-class Para extends HTMLText [ width = 100%, fontSize = { Math.round(17 * app.textScale) }, lineHeight = { app.leading + 0.2 },
-    bodyColor = { provided("theme").lead }, codeColor = { provided("theme").text },
-    codeBackground = { provided("theme").codeBg }, linkColor = { provided("theme").accent }
+class Para extends HTMLText [ width = 100%, fontSize = { Math.round(17 * app.serifScale) }, lineHeight = { app.leading + 0.2 },
+    bodyColor = { @theme.lead }, codeColor = { @theme.colorText },
+    codeBackground = { @theme.codeBg }, linkColor = { @theme.colorAccent }
     ]
 
 
-class Small extends Text [ fontSize = 13, lineHeight = 1.45, textColor = { provided("theme").muted },
+class Small extends Text [ fontSize = 13, lineHeight = 1.45, textColor = { @theme.colorTextMuted },
     wrap = true
     ]
 
@@ -41,17 +41,17 @@ class Small extends Text [ fontSize = 13, lineHeight = 1.45, textColor = { provi
 // the diagrams' label faces
 
 class FigLabel extends Text [ fontFamily = ["Avenir Next Condensed", "Avenir Next", "Arial Narrow", "sans-serif"],
-    fontSize = 14, fontWeight = semibold, textColor = { provided("theme").text }, wrap = false
+    fontSize = 14, fontWeight = semibold, textColor = { @theme.colorText }, wrap = false
     ]
 
 
 class Note extends Text [ fontFamily = ["Avenir Next Condensed", "Avenir Next", "Arial Narrow", "sans-serif"],
-    fontSize = 13, fontWeight = medium, lineHeight = 1.3, textColor = { provided("theme").muted }
+    fontSize = 13, fontWeight = medium, lineHeight = 1.3, textColor = { @theme.colorTextMuted }
     ]
 
 
 class Mono extends Text [ fontFamily = { app.monoFace }, fontSize = 12.5,
-    textColor = { provided("theme").text }, wrap = false
+    textColor = { @theme.colorText }, wrap = false
     ]
 
 
@@ -91,13 +91,13 @@ class Plate [ cornerRadius = 12,
     gap: number = 16,
     padding = { this.pad },
     layout: SimpleLayout [ axis = y, spacing = { classroot.gap }, align = stretch ],
-    fill = { provided("theme").panel }, stroke = { Stroke(1, provided("theme").line) }
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) }
     ]
 
 
 // a well: a sunken plate for code and specimens
 
-class Well extends Plate [ cornerRadius = 8, pad = 12, gap = 8, fill = { provided("theme").sunk }, stroke = null ]
+class Well extends Plate [ cornerRadius = 8, pad = 12, gap = 8, fill = { @theme.sunk }, stroke = null ]
 
 // the legend's atom: a square in a layer's hue, and the layer's name
 
@@ -106,5 +106,5 @@ class LayerKey [ height = 18,
     label: string = "",
     layout: SimpleLayout [ axis = x, spacing = 7, align = center ],
     View [ width = 12, height = 12, cornerRadius = 3, fill = { classroot.hue } ],
-    Note [ fontSize = 13, textColor = { provided("theme").lead }, text = { classroot.label } ]
+    Note [ fontSize = 13, textColor = { @theme.lead }, text = { classroot.label } ]
     ]

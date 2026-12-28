@@ -1,1 +1,1 @@
-export declare const DECLARE_VERSION = "0.8.2";
+export declare const DECLARE_VERSION = "0.9.0";

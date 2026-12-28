@@ -3,8 +3,8 @@
 
 Filter-as-you-type over a collection: a text field owning a **query** plus a
 dismissable option list owning a **choice** — a derived selection over data.
-Composition, not invention: a `TextInput` for the entry (its `entry`, the one Tab stop, which a
-script clicks and types into: `app.c.entry`), the `Menu` machinery for
+Composition, not invention: a `TextInput` for the entry (its `_entry`, the one Tab stop, which a
+script clicks and types into: `app.c._entry`), the `Menu` machinery for
 the list (overlay, raise, light-dismiss, Escape closes — the whole dismissal
 discipline rides along), and the matches are a derived collection — a
 constraint over the items array, so the live match count is free and no
@@ -72,13 +72,13 @@ Asked for a new item, named by what was typed. The default does nothing: say how
 ## createLabel()
 The new row's label for what was typed. `Add “…”` by default.
 
-## _offersNew
+## _offersNew()
 **Internal.** The typed text names no item, and `creates` offers it.
 
-## _typedName
+## _typedName()
 **Internal.** What is typed, trimmed, while a query is being typed.
 
-## _namesAnItem
+## _namesAnItem()
 **Internal.** What is typed is exactly an item's label.
 
 ## _creating
@@ -95,7 +95,7 @@ The entry's placeholder text while empty.
 
 ## purpose
 What the choice is — `country`, `region`, `name` — given to the entry, so autofill and a
-password manager recognise the field, and a phone brings up the keyboard that suits it. Text
+password manager recognize the field, and a phone brings up the keyboard that suits it. Text
 that arrives whole and names exactly one item, as autofill's does, picks that item.
 
 ## query
@@ -141,7 +141,7 @@ delivers the member through `edit`, to `commit`. The index is into `matches`, ne
 ## list
 The option list — **a `Menu` created at the app layer on first open**, not a child of
 the combobox, so it paints over everything rather than only over later siblings. All the
-overlay behaviour arrives with it: light dismiss, Escape, the arrow rover, the viewport
+overlay behavior arrives with it: light dismiss, Escape, the arrow rover, the viewport
 flip, the long-list scroll.
 
 ## ensureList()
@@ -159,8 +159,8 @@ things**: pick the roved row when there is one, else take the first match of wha
 typed — the type-then-Enter path. With nothing typed, Enter keeps the choice already made.
 
 ## height
-From the theme's `comboboxHeight` (30 by default), and at least 44 on a touch-first
-device, a finger's target.
+The theme's `comboboxHeight`: its `sizeControlHeight` unless the theme says otherwise, the
+height every control in a row shares (30 with a pointer, 34 on touch, at the regular size).
 
 ## accessibilityExpanded
 Whether the list is open — what a screen reader hears as the combobox expanded or collapsed.
@@ -172,6 +172,9 @@ answers to the name, with the list's state on it, and the view around it says no
 
 ## fieldValue
 Follows `value`, the chosen member: what `required` and `validate` judge (see `ValueControl`).
+
+## entersText
+True: the person types a query, so a form's Return moves on from it.
 */
 
 include [ "valuecontrol.declare", "menu.declare", "textinput.declare" ]
@@ -179,23 +182,25 @@ include [ "valuecontrol.declare", "menu.declare", "textinput.declare" ]
 use [ Menu ]
 
 class Combobox extends ValueControl [
+    entersText = true,      // its query is typed: a form's Return walks it
+
     // a field and the list it drops: a combobox, expanded while its list is open;
     // the field inside is the text field a screen reader edits
 
     accessibilityRole = combobox,
-    accessibilityLabel = { provided("fieldLabel", "") || placeholder },
+    accessibilityLabel = { (@fieldLabel ?? "") || placeholder },
     accessibilityExpanded = { this.listShown() },
     width = 220,
 
     // one Tab stop: the entry is the stop, the combobox around it is not
 
     focusable = false,
-    height = { app.touchFirst ? Math.max(44, provided("theme").comboboxHeight) : provided("theme").comboboxHeight },
+    height = @theme.comboboxHeight,
 
     // ── the surface ───────────────────────────────────────────────────────
 
     items: array = null,        // the option members: records or strings
-    value: object = null,       // the choice — the chosen member, or null
+    value: any = null,          // the choice — the chosen member (a record or a string), or null
     fieldValue = { value },
     placeholder: string = "",
 
@@ -236,9 +241,9 @@ class Combobox extends ValueControl [
     creates: boolean = false,
     createLabel(text: string) -> string { return "Add \u201c" + text + "\u201d" },
     createRequested(text: string) { },
-    _typedName: string = { this.filtering ? this.query.trim() : "" },
-    _namesAnItem: boolean = { (this.items ?? []).some((m) => this.labelOf(m).toLowerCase() == this._typedName.toLowerCase()) },
-    _offersNew: boolean = { this.creates && this._typedName != "" && !this._namesAnItem },
+    _typedName() -> string { return this.filtering ? this.query.trim() : "" },
+    _namesAnItem() -> boolean { return (this.items ?? []).some((m) => this.labelOf(m).toLowerCase() == this._typedName().toLowerCase()) },
+    _offersNew() -> boolean { return this.creates && this._typedName() != "" && !this._namesAnItem() },
     _creating: string = "",
     _pickNew() {
         const t = query.trim()
@@ -247,7 +252,7 @@ class Combobox extends ValueControl [
         filtering = false
         this.closeList()
         createRequested(t)
-        if (Focus.getFocus() == null) Focus.focus(entry)
+        if (Focus.getFocus() == null) Focus.focus(_entry)
         },
 
     // the new choice has arrived (or another was made): the text it was made from goes
@@ -266,14 +271,14 @@ class Combobox extends ValueControl [
         // focus gone on to another view, not into the list (a field focused from
         // code): the list closes with it, and the query is settled
         const f = Focus.getFocus() as View | null
-        if (this.listShown() && f != null && f !== entry && !Focus.holds(this.list as View)) this.closeList()
-        if (!filtering || entry.focused || this.listShown() || _creating != "") return
+        if (this.listShown() && f != null && f !== _entry && !Focus.holds(this.list as View)) this.closeList()
+        if (!filtering || _entry.focused || this.listShown() || _creating != "") return
         const t = query.trim().toLowerCase()
         const exact = t == "" ? [] : (items ?? []).filter((m) => this.labelOf(m).toLowerCase() == t)
         if (exact.length == 1) { filtering = false; edit(exact[0]); return }
         if (value != null) edit(null)
         },
-    focusField() { Focus.focus(entry) },
+    focusField() { Focus.focus(_entry) },
 
     pickIndex(i: number) {
         const m = (this.matches ?? [])[i]
@@ -283,7 +288,7 @@ class Combobox extends ValueControl [
         edit(m)
         // the focus stays in the entry: a row pressed (it takes no focus) left it
         // on nothing, and the next Tab would start from the top
-        if (Focus.getFocus() == null) Focus.focus(entry)
+        if (Focus.getFocus() == null) Focus.focus(_entry)
         },
 
     // ── the list is a Menu made beside the combobox, lazily at first open —
@@ -311,25 +316,25 @@ class Combobox extends ValueControl [
         const m = this.list as any
         m.minWidth = this.width        // at least the field's width; a long label may widen it
         const rows = (this.matches ?? []).map((o, i) => ({ id: "" + i, label: this.labelOf(o), selected: o === value }))
-        m.items = _offersNew ? [...rows, ({ id: "new", label: this.createLabel(query.trim()) })] : rows
+        m.items = _offersNew() ? [...rows, ({ id: "new", label: this.createLabel(query.trim()) })] : rows
         },
 
     closeList() { if (list != null) (this.list as any).close() },
-    listShown() -> boolean { return this.list != null && (this.list as any).shown === true },
+    listShown() -> boolean { return this.list != null && (this.list as any).visible === true },
     listRoved() -> boolean { return this.list != null && (this.list as any).activeRow != null },
 
     open() {
         filtering = false
         this.syncList()
         const m = this.list as any
-        m.showFor(this)
+        m.openFor(this)
         },
     toggle() { if (this.listShown()) this.closeList(); else this.open() },
 
     // ── the entry: a TextInput owning the draft; each edit re-derives the
     //    matches and shows the list ─────────────────────────────────────────
 
-    entry: TextInput [ x = 0, y = 0,
+    _entry: TextInput [ x = 0, y = 0,
         width = { classroot.width },
 
         // what it shows derives from the choice — the query while one is typed,
@@ -349,9 +354,15 @@ class Combobox extends ValueControl [
         // the list) is leaving the combobox
 
         accessibilityError = { classroot.error },
-        stroke = { Stroke(1, classroot.error != "" ? provided("theme").error : this.focused ? provided("theme").accent : provided("theme").line) },
+
+        // the field's edge, the theme's (a bevel, where the theme's fields are bevelled), in the
+        // combobox's own error
+
+        stroke = { @theme.textInputStroke != null && classroot.error == "" ? this._edge() : this._line() },
+        _line() -> Stroke { return Stroke(1, classroot.error != "" ? @theme.colorError : this.focused ? @theme.colorAccent : @theme.textInputStrokeColor) },
         accessibilityRequired = { classroot.accessibilityRequired },
         onBlur() {
+            super.onBlur()
             if (!classroot.listShown()) classroot.judged = true
             afterSettle(() => classroot._left())
             },
@@ -382,8 +393,13 @@ class Combobox extends ValueControl [
             // field's form) is settled as leaving settles it; the list is the
             // person's, opened only for one in the field
             if (!this.focused) { classroot._left(); return }
+            // nothing to show — no match and no new choice to offer — closes the list rather than
+            // leaving an empty one open
+            if (classroot.matchCount == 0 && !classroot._offersNew()) { classroot.closeList(); return }
             classroot.syncList()
-            if (!classroot.listShown()) (classroot.list as any).showFor(classroot)
+            const m = classroot.list as any
+            if (!classroot.listShown()) m.openFor(classroot)
+            else afterSettle(() => { if (classroot.listShown()) m._beside() })   // (beside the field still, at its new length)
             },
 
         // Return answered here (a pick, opening the list, the form's) goes no
@@ -407,7 +423,7 @@ class Combobox extends ValueControl [
             if (classroot.listRoved()) return
             if (classroot.filtering) {
                 // nothing named but the new row: Return makes it
-                if ((classroot.matches ?? []).length == 0 && classroot._offersNew) classroot._pickNew()
+                if ((classroot.matches ?? []).length == 0 && classroot._offersNew()) classroot._pickNew()
                 else classroot.pickIndex(0)
                 return
                 }
@@ -420,7 +436,7 @@ class Combobox extends ValueControl [
     // the disclosure — a drawn chevron over the entry's right edge; tap
     // opens (the touch path: tap opens, tap picks)
 
-    _disc: View [ width = 22,
+    _disc: View [ width = { @theme.comboboxDropButtonWidth },
         x = { classroot.width - this.width - 2 },
         y = center,
         height = { classroot.height - 4 },
@@ -430,7 +446,11 @@ class Combobox extends ValueControl [
         // 22px tap area (the touch path: tap opens, tap picks) — an icon is a
         // mark, not a hit target, so the two stay separate objects.
 
-        mark: ChevronIcon [ iconSize = 13, ink = { provided("theme").textMuted }, x = center, y = center ]
+        // or the theme's own button (`comboboxDropButtonPiece`), arrow and all
+
+        _drop: ComboboxDropButtonHost [ exists = { @theme.comboboxDropButtonPiece != null }, kind = { @theme.comboboxDropButtonPiece ?? "" }, down = { classroot.listShown() }, hot = { classroot.hovered },
+            enabled = { !classroot.disabled } ],
+        _mark: ChevronIcon [ iconSize = 13, ink = { @theme.colorTextMuted }, x = center, y = center, visible = { @theme.comboboxDropButtonPiece == null } ]
         ]
 
     // (the Menu machinery arrives whole with the app-level instance above:

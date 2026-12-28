@@ -631,6 +631,14 @@ export async function bootGpu(cfg) {
                     history.replaceState(m.state, "", url);
                 return;
             }
+            // app.history.back() / forward(): the page's history moves, and its popstate comes back as a traversal
+            case "move": {
+                if (m.dir === -1)
+                    history.back();
+                else
+                    history.forward();
+                return;
+            }
             case "edit": {
                 const id = m.id;
                 const spec = m.spec;

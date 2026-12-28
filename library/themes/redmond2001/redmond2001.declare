@@ -1,0 +1,147 @@
+/*
+# Redmond2001
+
+Redmond 2001, Windows XP's look, Luna in blue: Tahoma at 11 pixels, rounded buttons with a soft gradient that
+show an orange edge under the pointer and a blue edge on the default, white check boxes with a
+green check, a pale green slider thumb, a blue title bar with the close control a red square at
+its end, and scroll bars with pale blue thumbs and arrows. Dialogs put the default button first
+and set the buttons on a band. Controls are 23 pixels tall with a pointer, and keep the theme's
+touch sizes on touch. It has no dark mode.
+
+Tahoma is the system's own where Windows or macOS has it installed; elsewhere (an iPad) the
+package's copy is loaded, subset to Latin.
+
+```declare-fragment
+include [ "themes/redmond2001/redmond2001.declare" ]
+App [ theme: Redmond2001 [ ] ]
+```
+*/
+
+include [ "../theme.declare", "pieces.declare" ]
+
+class Redmond2001 extends Theme [
+    // ── type ──
+
+    // Tahoma: the system's own where it is installed, else the package's (an iPad has none)
+
+    tahoma: Font [ FontFace [ source = ResourcePath("fonts/tahoma-regular.woff2", true) ],
+        FontFace [ source = ResourcePath("fonts/tahoma-bold.woff2", true), weight = bold ]
+        ],
+    typeFamily = { [ "Tahoma", tahoma, "system-ui", "sans-serif" ] },
+    typeHeadingWeight = bold, typeTitleWeight = bold, typeLabelWeight = regular,
+    typeLineHeight = 1.3,
+
+    // ── size: 23-pixel controls, 18-pixel rows ──
+
+    radiusS = 0, radiusM = 3, radiusL = 0,
+    shadowLow = Shadow(2, 2, 4, #00000066), shadowMid = Shadow(2, 2, 4, #00000066),
+
+    // ── focus: a dotted rectangle two pixels inside the control, as Windows drew it (Display Properties) ──
+
+    focusRingWidth = 1, focusRingGap = -3, focusRingStrokeStyle = "dotted", focusRingColor = #000000, focusRingStyle = "rest",
+
+    // ── components ──
+
+    buttonDestructiveTextColor = { colorText },   // the platform drew every button's label alike
+
+    buttonFacePiece = "Redmond2001ButtonFace", buttonFaceTextColor = #000000, buttonFacePressedTextColor = #000000,
+    checkboxMarkPiece = "Redmond2001CheckMark", checkboxSize = 13,
+    radioMarkPiece = "Redmond2001RadioMark", radioSize = 13,
+
+    // the slider's channel (Display Properties): four rows, sunken, #9D9C99 over #F2F1E9, #F0EDE0 and white
+
+    sliderTrackFill = Gradient.linear(Gradient.stop(0, #9D9C99), Gradient.stop(0.25, #9D9C99), Gradient.stop(0.25, #F2F1E9), Gradient.stop(0.5, #F2F1E9),
+    Gradient.stop(0.5, #F0EDE0), Gradient.stop(0.75, #F0EDE0), Gradient.stop(0.75, #FFFFFF), Gradient.stop(1, #FFFFFF)),
+    sliderThumbPiece = "Redmond2001SliderThumb", sliderThumbSize = 11, sliderThumbHeight = 21, sliderTrackHeight = 4, sliderValueFill = null,
+    windowControlsPiece = "Redmond2001WindowControls", windowControlsPlacement = "end",
+    dialogIconPiece = "Redmond2001DialogIcon", dialogIconSize = 32,
+    windowTitleBarPiece = "Redmond2001TitleBar", windowTitleBarHeight = 30, windowTitleAlign = "start", windowTitleTextColor = #FFFFFF,
+    scrollBarPiece = "Redmond2001ScrollBar", scrollBarWidth = 17,
+    textInputCornerRadius = 0, textInputPadding = 4,
+    textInputHeight = { touch ? sizeControlHeight : 21 }, comboboxHeight = { touch ? sizeControlHeight : 21 },   // a field and a combo box: 21 (Date and Time Properties)
+    cardStrokeColor = #D0D0BF,
+    comboboxDropButtonPiece = "Redmond2001FieldDropButton", comboboxDropButtonWidth = 17,
+    progressBarPiece = "Redmond2001ProgressBar", progressBarHeight = { touch ? 15 : 11 },
+
+    // the tree (Explorer's folders): 17-pixel rows 19 apart in level, a box to open each, the chosen
+    // row's label in the accent
+
+    disclosureMarkPiece = "Redmond2001DisclosureMark", treeRowHeight = { touch ? sizeRowHeight : 17 }, treeIndent = 19, treeSelectionStyle = "label",
+
+    // a section header as a task pane's (Control Panel), its body the pane's blue inside a white edge
+
+    accordionHeaderPiece = "Redmond2001AccordionHeader", accordionHeaderHeight = { touch ? sizeControlHeight + 4 : 25 },
+    accordionHeaderTextColor = #215DC6, accordionHeaderWeight = bold, accordionFontSize = { typeBodySize },
+    accordionBodyFill = #D6DFF7, accordionBodyStrokeColor = #FFFFFF,
+
+    // the switch and the gauge (XP had neither): the progress bar's groove and green blocks
+
+    switchTrackPiece = "Redmond2001ProgressBar", switchThumbPiece = "Redmond2001SwitchThumb", switchHeight = { touch ? sizeControlHeight - 6 : 17 },
+    gaugePiece = "Redmond2001ProgressBar", gaugeHeight = { touch ? 15 : 11 },
+
+    // square tracks and fields, and solid triangles for menus' marks, as Windows drew them
+
+    radiusPill = 0, disclosureMarkStyle = "triangle",
+
+    // a grid's header as a list's (Control Panel in Details): 20 rows, black text, a pale sort arrow
+
+    tableHeaderPiece = "Redmond2001GridHeader", tableHeaderHeight = { touch ? sizeControlHeight : 20 },
+    tableHeaderTextColor = #000000, tableHeaderWeight = regular, tableSortMarkColor = #ACA899,
+    stepperStyle = "spin", spinButtonPiece = "Redmond2001SpinButton", spinButtonWidth = 17, spinButtonGap = 0,
+
+    // the month calendar (Date and Time Properties): square days, the chosen one #0054E3, the initials on a blue band
+
+    monthCalendarDaySize = { touch ? sizeControlHeight + 2 : 20 }, monthCalendarDayCornerRadius = 0, monthCalendarSelectedFill = #0054E3,
+    monthCalendarWeekdayFill = #7A96DF, monthCalendarWeekdayTextColor = #D8E4F8,                    // a group box's edge (Date and Time Properties)
+    menuOpenStyle = "none",
+    menuGap = 0, menuBarMenuGap = 0,
+    menuRowHeight = { touch ? sizeRowHeight : 17 }, menuCornerRadius = 0, menuArrowEndInset = null,
+
+    // a pick as XP's "Fade out menu items after clicking" (on by default: the 0x400 bit of the default
+    // UserPreferencesMask): the menu gone at once, the chosen item left to fade. Its length is an
+    // estimate: no source gives it, and the emulator's XP showed no fade for a keyboard pick
+
+    menuPickFadeTime = 350, menuPickFadeStyle = "item",
+    menuShadow = Shadow(3, 3, 3, #00000059),
+
+    // (Windows let the press that closes a menu go on to what is under it, where the Mac kept it)
+
+    menuPressStyle = "dismissAndDeliver",
+    menuFill = #FFFFFF, menuHighlightFill = #316AC5, menuHighlightTextColor = #FFFFFF,
+    menuHighlightInsetX = 3, menuHighlightInsetY = 0,   // two pixels in from the frame
+    menuBarHeight = 20, menuBarFontSize = { typeBodySize }, menuBarTitleWeight = regular, menuBarTitleInsetY = 0,
+    menuBarFill = #ECE9D8, menuBarStrokeColor = #FFFFFF,
+    menuBarTitleHighlightFill = #316AC5, menuBarTitleHighlightTextColor = #FFFFFF,
+
+    // a message box: its buttons centered at the bottom, the affirmative first, all on the dialog's beige
+
+    dialogWidth = 380, dialogButtonOrder = "affirmativeFirst", dialogButtonLayout = "center",
+    dialogFill = #ECE9D8, dialogButtonMinWidth = 75,
+    dialogIconPlacement = "start", dialogTitleFontSize = 12,
+    toastPlacement = "bottomEnd", toastFill = #FFFFE1, toastTextColor = #000000,
+    toastFramePiece = "Redmond2001Balloon", toastCornerRadius = 7, toastShadow = Shadow(0, 0, 0, #00000000),
+
+    // a popover (XP had none) as a drop-down list: white, a black edge, square, the menu's shadow
+    // a sheet (XP had none) on a dialog's beige, as the dialogs that did its work
+
+    sheetFill = #ECE9D8,
+    popoverStrokeColor = #000000, popoverShadow = Shadow(3, 3, 3, #00000059),
+    tooltipFill = #FFFFE1, tooltipTextColor = #000000, tooltipStrokeColor = #000000,
+
+    // a segmented control, a toolbar and a stepper's track (XP had no segmented control): the
+    // dialog's beige, the chosen segment as a toolbar's pressed button (Explorer's Folders), white
+    // with a #7A98AF edge and corners of 3
+
+    segmentedTrackFill = #ECE9D8, segmentedCornerRadius = 3,
+    tabBarFacePiece = "Redmond2001TabFace", tabBarHeight = { touch ? sizeControlHeight : 21 }, tabBarWidthStyle = "proportional", tabBarLabelInset = 8, tabBarLabelOffsetY = 2,
+
+    // ── color: the light look, in every appearance ──
+
+    luna: State [ applied = true,
+        typeBodySize = { scaledFont(11) }, typeLabelSize = { scaledFont(11) }, typeCaptionSize = { scaledFont(11) }, typeHeadingSize = { scaledFont(12) }, sizeControlPadding = { controlSize == "small" ? 3 : controlSize == "large" ? 11 : 9 }, sizeRowHeight = 18, shadowHigh = Shadow(2, 2, 4, #00000066),
+        colorBackground = #ECE9D8, colorSurface = #FFFFFF, colorLine = #7F9DB9,
+        colorText = #000000, colorTextMuted = #444444, colorTextFaint = #ACA899,
+        colorAccent = #316AC5, colorAccentHovered = #316AC5, colorAccentPressed = #24539E, colorAccentText = #FFFFFF, colorLink = #0000FF,
+        colorControl = #F4F3EE, colorControlHovered = #FDFDFB, colorControlPressed = #E3E2DA, colorControlSelected = #316AC5,
+        colorTrack = #E0DFE3, colorError = #CC0000, colorSuccess = #2B8A2B, colorWarning = #C07800, colorScrim = #000000, opacityScrim = 0, opacityDisabled = 0.5 ]
+    ]

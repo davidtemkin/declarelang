@@ -1,0 +1,8 @@
+// The program island-open-close.declare shows in its island: one button that counts.
+
+App [ appName = "Tenant", language = "fr", fill = #DDEEFF,
+    count: number = 0,
+    more: Button [ x = 10, y = 10, label = "Count",
+        onClick() { app.count = app.count + 1 }
+        ]
+    ]

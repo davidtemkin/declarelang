@@ -1,0 +1,7 @@
+// The "Photos" demo on its own. The demo is PhotosScreen (photos-screen.declare), which the
+// motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "photos-screen.declare" ]
+
+App [ PhotosScreen [ ]
+    ]

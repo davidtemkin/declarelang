@@ -32,6 +32,7 @@
 // It is a READING: nothing it does alters a settle, and nothing runs until
 // start() — one null check on each hot path (reactive.ts profileHook) is the
 // whole cost of its existence.
+import { hiddenView } from "./view-facts.js";
 import { setProfileHook } from "./reactive.js";
 import { sharedClock } from "./animate.js";
 import { replay } from "./draw.js";
@@ -473,7 +474,7 @@ const pct = (a, p) => { if (a.length === 0)
 /** Hidden now: it, or a view it sits in, is `visible = false`. */
 const hiddenNow = (n) => {
     for (let c = n; c != null; c = c.parent)
-        if (c.visible === false)
+        if (hiddenView(c))
             return true;
     return false;
 };
@@ -560,7 +561,7 @@ function hiddenBy(t, name) {
     for (const n of t.nodes) {
         let top = null;
         for (let c = n; c != null; c = c.parent)
-            if (c.visible === false)
+            if (hiddenView(c))
                 top = c;
         if (top !== null)
             holder.set(top, (holder.get(top) ?? 0) + 1);
@@ -768,7 +769,7 @@ export function profileReport(nameOf = className, root = null, browserByTurn = {
             k += count(c); return k; };
         const walk = (n) => {
             const v = n;
-            if (typeof v.width === "number" && v.visible === false) {
+            if (typeof v.width === "number" && hiddenView(n)) {
                 const k = count(n);
                 hiddenViews += k;
                 hiddenParts.push({ view: (() => { try {

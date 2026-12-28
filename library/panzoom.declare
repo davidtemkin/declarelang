@@ -1,0 +1,603 @@
+/*
+# PanZoom
+
+A surface a person pans and zooms with a finger, two fingers, a trackpad or the wheel, with the
+physics of an iPhone: content follows the finger, coasts when thrown, resists past its edges and
+its zoom limits, and springs back. The physics are Mesa's, measured against an iPhone: a coast
+that slows at Apple's rate, a rubber band past an edge, a critically damped spring back.
+
+`PanZoom` is the camera: it keeps `zoom`, `panX` and `panY` and moves nothing itself. Content
+reads them and places or draws itself, so what zooming means is the program's: a grid can reflow,
+a canvas can draw more detail. `ZoomPane` is the common case, which scales its children.
+
+A content point lands on screen at `place(p, zoom)` plus the pan. By default content scales
+evenly (`place` multiplies by the zoom); a subclass whose content does not, a grid that reflows,
+overrides `place` and `unplace`, and the point under the fingers still stays under them.
+
+```declare
+// a dot that keeps its size on a square that grows: the content places itself from the camera
+App [ width = 360, height = 240,
+    cam: PanZoom [ width = 100%, height = 100%, contentW = 360, contentH = 240, maxZoom = 6, fill = #101820,
+        View [ x = { cam.panX + 120 * cam.zoom }, y = { cam.panY + 60 * cam.zoom },
+            width = { 120 * cam.zoom }, height = { 120 * cam.zoom }, fill = #2E6FE0 ],
+        View [ x = { cam.panX + 180 * cam.zoom - 8 }, y = { cam.panY + 120 * cam.zoom - 8 },
+            width = 16, height = 16, cornerRadius = 8, fill = white ]
+        ]
+    ]
+```
+
+## zoom
+How much the content is enlarged now. Read it; move it with `zoomTo` or `zoomToFit`.
+
+## panX
+Where the content's origin is on screen, across: what `place` gives, plus this.
+
+## panY
+The same, down.
+
+## minZoom
+The smallest zoom. A pinch below it resists, and springs back on release.
+
+## maxZoom
+The largest zoom. A pinch above it resists, and springs back on release. `Infinity` for none.
+
+## zoomRests
+Zooms a released pinch settles on, nearest the one it was heading for: a grid's column counts.
+Empty (the default): it rests wherever it is let go, within the limits.
+
+## contentW
+How wide the content is at zoom 1, in points: what the default `place` and `panBounds` read.
+
+## contentH
+How tall the content is at zoom 1.
+
+## gesturing
+True while fingers are on it, or the trackpad is moving it.
+
+## moving
+True while it moves on its own: a coast, a spring back, a glide.
+
+## place()
+`place(p, zoom)`: where content point `p` lands at `zoom`, before the pan. The default
+multiplies by the zoom. Override it, with `unplace`, for content that does not simply scale.
+
+## unplace()
+`unplace(s, zoom)`: the content point that lands at `s` (before the pan) at `zoom`: `place`'s
+inverse.
+
+## panBounds()
+`panBounds(zoom)`: how far the pan may go at `zoom`, as `{ minX, maxX, minY, maxY }`. The default
+keeps the content covering the view, and centers it where it is smaller than the view.
+
+## doubleTapZoom()
+`doubleTapZoom(p)`: the zoom a double tap at `p` goes to, or 0 for none. The default zooms in
+two and a half times about the point, or back to the smallest zoom when zoomed in.
+
+## settled()
+Called when every motion has stopped: a gesture's, a coast's, a spring's, a glide's.
+
+## zoomSettling()
+`zoomSettling(from, to)`: the zoom is about to move on its own from `from` to `to`: a released
+pinch going to its rest or back within its limits, a double tap, `zoomTo`. Content that changes
+its arrangement at a rest (a grid that takes a new column count) starts its change here, and
+finishes it in `settled`.
+
+## zoomTo()
+`zoomTo(z, x, y)`: glides to zoom `z` about the screen point `x`, `y`, which stays where it is.
+
+## panTo()
+`panTo(x, y)`: glides the pan to `x`, `y`.
+
+## zoomToFit()
+`zoomToFit(x, y, w, h)`: glides to show the content rectangle, centered and as large as fits
+within the zoom limits.
+
+## glideTo()
+`glideTo(z, px, py)`: glides to zoom `z` and pan `px`, `py` together, about the point that stays
+put between the two views, so the motion reads as zooming toward a place.
+
+## fit()
+Shows the content at the smallest zoom, at once, within its bounds: what a viewer does before it
+shows the next picture.
+
+## stopMotion()
+Stops any coast, spring or glide where it is, as a touch does.
+
+## _ax
+**Internal.** The horizontal pan's motion (a `PanZoomAxis`).
+
+## _ay
+**Internal.** The vertical pan's motion.
+
+## _zPhase
+**Internal.** The zoom's own motion: `idle`, or `spring` toward `_zTo`.
+
+## _zV
+**Internal.** The zoom's speed, in its logarithm per second.
+
+## _zTo
+**Internal.** The logarithm of the zoom it springs to.
+
+## _anchorX
+**Internal.** While the zoom moves on its own: the content point kept at the screen point
+(`_atX`, `_atY`).
+
+## _anchorY
+**Internal.** The same, down.
+
+## _atX
+**Internal.** The screen point the anchor is kept at, across.
+
+## _atY
+**Internal.** The same, down.
+
+## _clock
+**Internal.** Steps the motion once a frame while anything moves.
+
+## _fit
+**Internal.** Watches the view's and the content's sizes, to put the pan within its bounds when
+they change.
+
+## _snapIn()
+**Internal.** Puts the pan within its bounds at once, when nothing is moving.
+
+## _touch
+**Internal.** Stops the motion when a finger or the mouse goes down anywhere in the view.
+
+## _drag0X
+**Internal.** The pan when a drag began, less the travel before it was recognized.
+
+## _drag0Y
+**Internal.** The same, down.
+
+## _pinchZ
+**Internal.** The zoom when a pinch began.
+
+## _rawX
+**Internal.** Where a trackpad's stream has taken the pan, before resistance.
+
+## _rawY
+**Internal.** The same, down.
+
+## _wheelRest
+**Internal.** A trackpad's stream has no end: this waits for it to go quiet, then springs back
+what is past an edge or a limit and settles the zoom on a rest.
+
+## _zFrom
+**Internal.** The logarithm of the zoom a zoom motion started from.
+
+## _fixX
+**Internal.** How far the anchored pan is from within bounds at the end of a zoom motion,
+across: blended in over the motion.
+
+## _fixY
+**Internal.** The same, down.
+
+## _beginZoom()
+**Internal.** Starts a zoom moving on its own to `to` at speed `rate`, keeping content point
+`ax`, `ay` at screen point `cx`, `cy`, and landing within bounds.
+
+## _step()
+**Internal.** Advances every motion by `dt` seconds.
+
+## _resistZoom()
+**Internal.** A zoom with the rubber band applied past the limits, on its logarithm.
+
+## _springBack()
+**Internal.** Starts the axes' springs back to within the bounds, where they are past them.
+
+## _anchorPan()
+**Internal.** Sets the pan so content point `ax`, `ay` lands at screen point `cx`, `cy`.
+
+## _zoomRest()
+**Internal.** Where a zoom released at `z`, heading at `rate` (per second, in its logarithm),
+settles: the nearest rest, or the nearer limit.
+
+## _endIfStill()
+**Internal.** Calls `settled` once everything has stopped.
+*/
+
+// a point in the content's or the screen's coordinates, and how far the pan may go
+
+schema PanZoomPoint [ x: number, y: number ]
+schema PanZoomBounds [ minX: number, maxX: number, minY: number, maxY: number ]
+
+class PanZoom extends View [ clip = true,
+    zoom: number = 1,
+    panX: number = 0,
+    panY: number = 0,
+    minZoom: number = 1,
+    maxZoom: number = 4,
+    zoomRests: number[] = [],
+    contentW: number = { this.width },
+    contentH: number = { this.height },
+    gesturing: boolean = false,
+    moving: boolean = false,
+
+    // ── the hooks a subclass overrides ────────────────────────────────────
+
+    place(p: PanZoomPoint, zoom: number) -> PanZoomPoint { return { x: p.x * zoom, y: p.y * zoom } },
+    unplace(s: PanZoomPoint, zoom: number) -> PanZoomPoint { return { x: s.x / zoom, y: s.y / zoom } },
+    panBounds(zoom: number) -> PanZoomBounds {
+        const w = this.contentW * zoom, h = this.contentH * zoom
+        const cx = (this.width - w) / 2, cy = (this.height - h) / 2
+        return { minX: w <= this.width ? cx : this.width - w, maxX: w <= this.width ? cx : 0,
+            minY: h <= this.height ? cy : this.height - h, maxY: h <= this.height ? cy : 0 }
+        },
+    doubleTapZoom(p: PanZoomPoint) -> number {
+        return this.zoom > this.minZoom * 1.01 ? this.minZoom : Math.min(this.maxZoom, this.minZoom * 2.5)
+        },
+    settled() { },
+    zoomSettling(from: number, to: number) { },
+
+    // ── what a program calls ──────────────────────────────────────────────
+
+    zoomTo(z: number, x: number, y: number) {
+        const a = this.unplace({ x: x - this.panX, y: y - this.panY }, this.zoom)
+        this._beginZoom(Math.max(this.minZoom, Math.min(this.maxZoom, z)), 0, a.x, a.y, x, y)
+        },
+    panTo(x: number, y: number) {
+        this._ax.springTo(x, 0)
+        this._ay.springTo(y, 0)
+        this.moving = true
+        },
+    glideTo(z: number, px: number, py: number) {
+        const z0 = this.zoom
+        if (Math.abs(Math.log(z / z0)) < 0.001) { this.panTo(px, py); return }
+        // the screen point that stays put between the two views, by the content's even scaling
+        this.zoomTo(z, (px * z0 - this.panX * z) / (z0 - z), (py * z0 - this.panY * z) / (z0 - z))
+        },
+    zoomToFit(x: number, y: number, w: number, h: number) {
+        const z = Math.max(this.minZoom, Math.min(this.maxZoom, Math.min(this.width / w, this.height / h)))
+        const c = this.place({ x: x + w / 2, y: y + h / 2 }, z)
+        this.glideTo(z, this.width / 2 - c.x, this.height / 2 - c.y)
+        },
+    fit() {
+        this.stopMotion()
+        this.zoom = this.minZoom
+        const b = this.panBounds(this.zoom)
+        this.panX = (b.minX + b.maxX) / 2
+        this.panY = (b.minY + b.maxY) / 2
+        },
+    stopMotion() {
+        this._ax.stop()
+        this._ay.stop()
+        this._zPhase = "idle"
+        this.moving = false
+        },
+
+    // ── the physics ───────────────────────────────────────────────────────
+    // Mesa's measured constants (Mesa docs/touch-physics.md), in PanZoomAxis below for the pan;
+    // for the zoom, the same critically damped spring (ω = 15) on the zoom's logarithm, and a
+    // rubber band past each limit of over / (1 + 2·over), also on the logarithm.
+
+    _ax: PanZoomAxis [ ],
+    _ay: PanZoomAxis [ ],
+    _zPhase: string = "idle",
+    _zV: number = 0,
+    _zTo: number = 0,
+    _anchorX: number = 0,
+    _anchorY: number = 0,
+    _atX: number = 0,
+    _atY: number = 0,
+    _zFrom: number = 0,
+    _fixX: number = 0,
+    _fixY: number = 0,
+
+    // A zoom moving on its own keeps content point (ax, ay) at screen point (cx, cy), blended
+    // over the motion toward the nearest pan within bounds at the zoom it ends at, so it lands
+    // there in one motion rather than springing back afterwards
+
+    _beginZoom(to: number, rate: number, ax: number, ay: number, cx: number, cy: number) {
+        this._ax.stop()
+        this._ay.stop()
+        this.zoomSettling(this.zoom, to)
+        const end = this.place({ x: ax, y: ay }, to)
+        const b = this.panBounds(to)
+        const ex = cx - end.x, ey = cy - end.y
+        this._fixX = Math.max(b.minX, Math.min(b.maxX, ex)) - ex
+        this._fixY = Math.max(b.minY, Math.min(b.maxY, ey)) - ey
+        this._zFrom = Math.log(this.zoom)
+        this._zPhase = "spring"
+        this._zV = rate
+        this._zTo = Math.log(to)
+        this._anchorX = ax
+        this._anchorY = ay
+        this._atX = cx
+        this._atY = cy
+        this.moving = true
+        },
+    _resistZoom(z: number) -> number {
+        const over = (o: number) => o / (1 + 2 * o)
+        if (z > this.maxZoom) return this.maxZoom * Math.exp(over(Math.log(z / this.maxZoom)))
+        if (z < this.minZoom) return this.minZoom * Math.exp(-over(Math.log(this.minZoom / z)))
+        return z
+        },
+    _anchorPan(ax: number, ay: number, cx: number, cy: number) {
+        const s = this.place({ x: ax, y: ay }, this.zoom)
+        this.panX = cx - s.x
+        this.panY = cy - s.y
+        },
+    _springBack() {
+        const b = this.panBounds(this.zoom)
+        if (this._ax.past(this.panX, b.minX, b.maxX)) { this._ax.springTo(this.panX < b.minX ? b.minX : b.maxX, this._ax.v); this.moving = true }
+        if (this._ay.past(this.panY, b.minY, b.maxY)) { this._ay.springTo(this.panY < b.minY ? b.minY : b.maxY, this._ay.v); this.moving = true }
+        },
+    _zoomRest(z: number, rate: number) -> number {
+        if (this.zoomRests.length == 0) return Math.max(this.minZoom, Math.min(this.maxZoom, z))
+        // where the pinch was heading: a short projection of its speed, on the logarithm
+        const aim = Math.log(z) + rate * 0.15
+        let best = this.zoomRests[0]
+        for (const r of this.zoomRests) if (Math.abs(Math.log(r) - aim) < Math.abs(Math.log(best) - aim)) best = r
+        return best
+        },
+    _endIfStill() {
+        if (this._ax.phase != "idle" || this._ay.phase != "idle" || this._zPhase != "idle" || this.gesturing) return
+        if (this.moving) this.moving = false
+        this.settled()
+        },
+
+    _step(dt: number) {
+        // the zoom first, since the pan's bounds depend on it
+        if (this._zPhase == "spring") {
+            let lz = Math.log(this.zoom), v = this._zV
+            for (let t = 0; t < dt; t += 0.001) {
+                const h = Math.min(0.001, dt - t)
+                v += (-225 * (lz - this._zTo) - 30 * v) * h
+                lz += v * h
+                }
+            const done = Math.abs(lz - this._zTo) < 0.0005 && Math.abs(v) < 0.01
+            this.zoom = Math.exp(done ? this._zTo : lz)
+            this._zV = v
+            this._anchorPan(this._anchorX, this._anchorY, this._atX, this._atY)
+            // the share of the way to the end zoom, for the blend toward the in-bounds pan
+            const span = this._zTo - this._zFrom
+            const f = Math.abs(span) < 0.0001 ? 1 : Math.max(0, Math.min(1, (Math.log(this.zoom) - this._zFrom) / span))
+            this.panX = this.panX + this._fixX * f
+            this.panY = this.panY + this._fixY * f
+            if (done) { this._zPhase = "idle"; this._springBack() }
+            }
+        const b = this.panBounds(this.zoom)
+        this.panX = this._ax.step(this.panX, b.minX, b.maxX, dt)
+        this.panY = this._ay.step(this.panY, b.minY, b.maxY, dt)
+        this._endIfStill()
+        },
+
+    _clock: Time [ tick = frame, running = { classroot.moving },
+        onTick(dt: number) { classroot._step(dt) }
+        ],
+
+    // At the start, and whenever the view or the content changes size while nothing moves, the
+    // pan is put within its bounds at once: content smaller than the view is centered
+
+    _fit: Node [ w: number = { classroot.width },
+        h: number = { classroot.height },
+        cw: number = { classroot.contentW },
+        ch: number = { classroot.contentH },
+        trackChanges = ["w", "h", "cw", "ch"],
+        onChange() { classroot._snapIn() },
+        onInit() { classroot._snapIn() }
+        ],
+    _snapIn() {
+        if (this.gesturing || this.moving || this.width <= 0) return
+        const b = this.panBounds(this.zoom)
+        this.panX = Math.max(b.minX, Math.min(b.maxX, this.panX))
+        this.panY = Math.max(b.minY, Math.min(b.maxY, this.panY))
+        },
+
+    // ── the gestures ──────────────────────────────────────────────────────
+
+    // a touch on a moving surface stops it where it is, on whatever in it the touch lands: `pressed`
+    // is true of every view around the one pressed
+
+    _touch: Node [ down: boolean = { classroot.pressed },
+        trackChanges = ["down"],
+        onChange() { if (down && classroot.moving) { classroot.stopMotion(); classroot._springBack() } }
+        ],
+
+    _drag0X: number = 0,
+    _drag0Y: number = 0,
+    onDragStart(e: PointerEvent) {
+        this.gesturing = true
+        this._ax.stop()
+        this._ay.stop()
+        // it follows from where the drag was recognized: no jump by the travel before it
+        this._drag0X = this.panX - e.deltaX
+        this._drag0Y = this.panY - e.deltaY
+        },
+    onDrag(e: PointerEvent) {
+        const b = this.panBounds(this.zoom)
+        this.panX = this._ax.resist(this._drag0X + e.deltaX, b.minX, b.maxX)
+        this.panY = this._ay.resist(this._drag0Y + e.deltaY, b.minY, b.maxY)
+        },
+    onDragEnd(e: DragEndEvent) {
+        this.gesturing = false
+        const b = this.panBounds(this.zoom)
+        if (!e.canceled) {
+            this._ax.release(this.panX, b.minX, b.maxX, e.velocityX)
+            this._ay.release(this.panY, b.minY, b.maxY, e.velocityY)
+            if (this._ax.phase != "idle" || this._ay.phase != "idle") this.moving = true
+            }
+        else this._springBack()
+        this._endIfStill()
+        },
+
+    _pinchZ: number = 1,
+    onPinchStart(e: PinchEvent) {
+        const r = this.rootRect
+        this.stopMotion()
+        this.gesturing = true
+        const x = e.center.x - r.x, y = e.center.y - r.y
+        const a = this.unplace({ x: x - this.panX, y: y - this.panY }, this.zoom)
+        this._pinchZ = this.zoom
+        this._anchorX = a.x
+        this._anchorY = a.y
+        },
+    onPinch(e: PinchEvent) {
+        // the content point that was under the fingers stays under them, as they move apart and
+        // as they move across together
+        // (where the view is, read before anything is written: a read after a write would settle
+        // the zoom on its own, and every reader would see it a moment with the pan before it)
+        const r = this.rootRect
+        this.zoom = this._resistZoom(this._pinchZ * e.scale)
+        this._anchorPan(this._anchorX, this._anchorY, e.center.x - r.x, e.center.y - r.y)
+        },
+    onPinchEnd(e: PinchEvent) {
+        const r = this.rootRect
+        this.gesturing = false
+        const rate = e.scale > 0 ? e.scaleVelocity / e.scale : 0
+        const to = this._zoomRest(this.zoom, rate)
+        if (Math.abs(Math.log(to / this.zoom)) > 0.0005)
+            this._beginZoom(to, rate, this._anchorX, this._anchorY, e.center.x - r.x, e.center.y - r.y)
+        else this._springBack()
+        this._endIfStill()
+        },
+
+    onDoubleClick(e: PointerEvent) {
+        const z = this.doubleTapZoom({ x: e.x, y: e.y })
+        if (z > 0) this.zoomTo(z, e.x, e.y)
+        },
+
+    // A trackpad, as on a Mac: a two-finger scroll pans (its pinch is onPinch's, as two fingers'
+    // are). The system gives the scroll its momentum, so the content follows the stream as
+    // delivered, and resists past an edge as a finger's does. The stream has no end: once it has
+    // been quiet a moment, whatever is past an edge springs back, and a zoom past a limit settles.
+
+    _rawX: number = 0,
+    _rawY: number = 0,
+    _wheelRest: any = null,
+    onWheel(e: WheelEvent) {
+        if (!this.gesturing) {
+            this.stopMotion()
+            this.gesturing = true
+            this._rawX = this.panX
+            this._rawY = this.panY
+            }
+        this._rawX = this._rawX - e.deltaX
+        this._rawY = this._rawY - e.deltaY
+        const b = this.panBounds(this.zoom)
+        this.panX = this._ax.resist(this._rawX, b.minX, b.maxX)
+        this.panY = this._ay.resist(this._rawY, b.minY, b.maxY)
+        this._wheelRest?.cancel()
+        this._wheelRest = afterDelay(120, () => {
+            this.gesturing = false
+            const to = this._zoomRest(this.zoom, 0)
+            if (Math.abs(Math.log(to / this.zoom)) > 0.0005) this.zoomTo(to, e.x, e.y)
+            else this._springBack()
+            this._endIfStill()
+            })
+        }
+    ]
+
+
+/*
+# PanZoomAxis
+
+**Internal.** One axis of a `PanZoom`'s pan: Mesa's per-axis engine. Dragged, the value follows
+the finger and resists past the bounds; released, it coasts, slowing at k = 2 per second (ten
+times faster past an edge), launched at 1.2 times the finger's speed (at most 6000 points a
+second, stopping below 50); past an edge it springs back, critically damped at ω = 15, settling
+within half a point. An axis with no range is pinned.
+
+## phase
+`idle`, `coast` or `spring`.
+
+## v
+Its speed, in points a second.
+
+## to
+Where a spring is taking it.
+
+## rubber()
+How far the content shows past an edge for how far it is pulled: pull / (1 + pull / 400), at
+most 300.
+
+## resist()
+A dragged value, with the rubber band past the bounds; pinned where there is no range.
+
+## past()
+Whether a value is past the bounds.
+
+## release()
+Starts the coast or the spring back from a release at `speed`.
+
+## springTo()
+Starts a spring to `target` at speed `v`.
+
+## stop()
+Stops it where it is.
+
+## step()
+Advances it by `dt` seconds from `pos`, within the bounds, and answers the new position.
+*/
+
+class PanZoomAxis extends Node [
+    phase: string = "idle",
+    v: number = 0,
+    to: number = 0,
+    rubber(pull: number) -> number { return Math.min(300, pull / (1 + pull / 400)) },
+    resist(raw: number, lo: number, hi: number) -> number {
+        if (lo >= hi) return lo
+        return raw > hi ? hi + this.rubber(raw - hi) : raw < lo ? lo - this.rubber(lo - raw) : raw
+        },
+    past(pos: number, lo: number, hi: number) -> boolean { return pos < lo - 0.5 || pos > hi + 0.5 },
+    release(pos: number, lo: number, hi: number, speed: number) {
+        const v = Math.max(-6000, Math.min(6000, speed * 1.2))
+        if (this.past(pos, lo, hi)) this.springTo(pos < lo ? lo : hi, v)
+        else if (Math.abs(v) > 50 && lo < hi) { this.phase = "coast"; this.v = v }
+        else this.stop()
+        },
+    springTo(target: number, v: number) { this.phase = "spring"; this.to = target; this.v = v },
+    stop() { this.phase = "idle"; this.v = 0 },
+    step(pos: number, lo: number, hi: number, dt: number) -> number {
+        if (this.phase == "coast") {
+            const k = pos < lo || pos > hi ? 20 : 2
+            const decay = Math.exp(-k * dt)
+            const next = pos + this.v / k * (1 - decay)
+            this.v = this.v * decay
+            if (Math.abs(this.v) < 50) {
+                if (this.past(next, lo, hi)) this.springTo(next < lo ? lo : hi, this.v)
+                else this.stop()
+                }
+            return next
+            }
+        if (this.phase == "spring") {
+            let x = pos, v = this.v
+            for (let t = 0; t < dt; t += 0.001) {
+                const h = Math.min(0.001, dt - t)
+                v += (-225 * (x - this.to) - 30 * v) * h
+                x += v * h
+                }
+            if (Math.abs(x - this.to) < 0.5 && Math.abs(v) < 10) { this.stop(); return this.to }
+            this.v = v
+            return x
+            }
+        return pos
+        }
+    ]
+
+
+/*
+# ZoomPane
+
+A `PanZoom` that scales and moves its children: an image, a map, a drawing laid out at zoom 1,
+enlarged as a picture is. Set `contentW` and `contentH` to the content's size at zoom 1.
+
+```declare
+App [ width = 360, height = 240,
+    ZoomPane [ width = 100%, height = 100%, contentW = 360, contentH = 240, maxZoom = 4,
+        View [ width = 360, height = 240, fill = #EAF1FB ],
+        View [ x = 60, y = 60, width = 100, height = 100, cornerRadius = 50, fill = #2E6FE0 ],
+        Text [ x = 190, y = 100, fontSize = 18, text = "Pinch, or scroll" ]
+        ]
+    ]
+```
+
+## _stage
+**Internal.** Holds the children, scaled by the zoom and moved by the pan.
+*/
+
+class ZoomPane extends PanZoom [ defaultPlacement = _stage,
+    _stage: View [ x = { classroot.panX }, y = { classroot.panY }, width = { classroot.contentW }, height = { classroot.contentH },
+        scale = { classroot.zoom }, pivotX = 0, pivotY = 0 ]
+    ]

@@ -1,14 +1,23 @@
-App [ width = 420, height = 200, fill = white, textColor = black,
-    bolded: boolean = false,
-    bar: View [ x = 20, y = 20, width = 380, height = 36,
+class Swatch extends Control [ width = 44, height = 44, cornerRadius = 8,
+    accessibilityLabel = { "Color " + (rowIndex + 1) },
+    fill = :color,
+    stroke = { app.chosen == rowIndex ? Stroke(3, "black") : null },
+    press() { app.chosen = rowIndex },
+    onKeyDown(e: KeyEvent) { if (!app.pickBy(e.key)) super.onKeyDown(e) }
+    ]
+
+
+App [ width = 300, height = 90, fill = white,
+    chosen: number = 0,
+    pickBy(key: string) -> boolean {          // a number picks that color; true when it did
+        const n = Number(key)
+        if (!(n >= 1 && n <= colors.value.rows.length)) return false
+        chosen = n - 1
+        return true
+        },
+    colors: Dataset { { "rows": [ { "color": "#C2410C" }, { "color": "#15803D" }, { "color": "#1D4ED8" } ] } },
+    row: View [ x = 20, y = 22, datapath = { app.colors.value }, focusScope = stop,
         layout: SimpleLayout [ axis = x, spacing = 8 ],
-        Button [ label = "Bold", command = "bold" ],
-        Button [ label = "Clear", command = "clear" ]
-        ],
-    editor: View [ x = 20, y = 70, width = 380, height = 100, focusable = true, fill = 0xF4F4F4,
-        keyBindings = { [ ({ key: "Ctrl+B", command: "bold" }), ({ command: "clear" }) ] },
-        bold() { app.bolded = !app.bolded },
-        clear() { app.bolded = false },
-        Text [ x = 10, y = 10, text = { app.bolded ? "Bold is on — click here, then a button" : "Bold is off — click here, then a button" } ]
+        Swatch [ datapath = :rows[] ]
         ]
     ]

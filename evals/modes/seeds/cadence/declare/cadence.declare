@@ -132,9 +132,11 @@ class Sessions extends DataSource [ url = { API + "/api/sessions" }, autoFetch =
 
 App [ appName = "Cadence", minWidth = 320,
     scrolls = y,
-    theme = { { ...SanFrancisco, ...CadenceLight } },
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    theme = { look },
+    look: CadenceLight [ ],
+    word: Word [ ],
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
     fontFamily = { ["-apple-system", "system-ui", "Helvetica Neue", "Helvetica", "Arial", "sans-serif"] },
 
     // ── the room it is in
@@ -234,8 +236,8 @@ App [ appName = "Cadence", minWidth = 320,
     vEndTo: number = 0,
     vSpan: number = 91,
     vSpanTo: number = 91,
-    endSpring: Spring [ attribute = vEnd, to = { app.vEndTo }, stiffness = 170, damping = 26 ],
-    spanSpring: Spring [ attribute = vSpan, to = { app.vSpanTo }, stiffness = 170, damping = 26 ],
+    endSpring: Spring [ attribute = vEnd, to = { app.vEndTo }, duration = 482, bounce = 0 ],
+    spanSpring: Spring [ attribute = vSpan, to = { app.vSpanTo }, duration = 482, bounce = 0 ],
     totalDays: number = { app.todayN - app.firstN + 1 },
     clampSpan(span: number) -> number { return clamp(span, 7, totalDays + 14) },
     clampEnd(end: number, span: number) -> number {
@@ -462,14 +464,14 @@ App [ appName = "Cadence", minWidth = 320,
                     ]
                 ],
             hard: Text [ width = 100%, visible = { app.hardest != null }, fontSize = 15, fontWeight = semibold,
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = { "Hardest in view: " + app.describe(app.hardest) } ],
             list: View [ width = 100%, datapath = { app.periodList.value },
                 layout: SimpleLayout [ axis = y ],
                 SessionRow [ datapath = :rows[], virtualize = true ]
                 ],
             Text [ visible = { app.ready && app.period.length == 0 }, fontSize = 17, fontWeight = semibold,
-                textColor = { provided("theme").textMuted }, text = "Nothing in these days. Rest, or a gap in the log." ]
+                textColor = { @theme.colorTextMuted }, text = "Nothing in these days. Rest, or a gap in the log." ]
             ]
         ],
 
@@ -492,14 +494,14 @@ App [ appName = "Cadence", minWidth = 320,
     // ── a phone's way in: one wide button under the thumb
 
     dock: View [ visible = { !app.wide && !app.formOpen }, ignoreScroll = true, ignoreLayout = true,
-        y = end, width = { app.width }, height = { 92 + app.safeBottom }, pointerEvents = "none",
+        y = end, width = { app.width }, height = { 92 + app.safeBottom }, pointerEvents = none,
         padding = { [0, 20, 20 + app.safeBottom, 20] },
         logFab: Control [ y = end, width = 100%, height = 64, cornerRadius = 32, accessibilityLabel = "Log a session",
-            fill = { provided("theme").ink },
+            fill = { @theme.ink },
             shadow = { Shadow(0, 8, 24, 0x00000040) },
             scale = { pressed ? 0.97 : 1 }, pivotX = { this.width / 2 }, pivotY = 32,
             press() { app.newSession() },
-            TextLabel [ x = center, fontSize = 18, fontWeight = black, textColor = { provided("theme").paper },
+            TextLabel [ x = center, fontSize = 18, fontWeight = black, textColor = { @theme.paper },
                 text = "+  Log a session" ]
             ]
         ],
@@ -508,12 +510,12 @@ App [ appName = "Cadence", minWidth = 320,
 
     detail: Sheet [ edge = "end", accessibilityLabel = "Session",
         shown = { app.detailOpen },
-        input(open: boolean) { app.detailOpen = open },
+        commit(open: boolean) { app.detailOpen = open },
         SessionCard [ exists = { app.picked != null }, s = { app.picked } ]
         ],
     logSheet: Sheet [ edge = "end", accessibilityLabel = "Log a session",
         shown = { app.formOpen },
-        input(open: boolean) { app.formOpen = open },
+        commit(open: boolean) { app.formOpen = open },
         LogForm [ exists = { app.formOpen }, source = { app.editing } ]
         ],
     confirmDelete: Dialog [ title = "Delete this session?",

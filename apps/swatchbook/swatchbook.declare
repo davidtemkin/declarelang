@@ -18,24 +18,31 @@ include [ "swatches.declare", "sections/type.declare", "sections/lines.declare",
     ]
 
 
-style Warm [ textColor = #E4572E, fontWeight = bold ]
+// named runs the sections' rich text wears (`<span class='Warm'>`), and a
+// drawing's text style (`d.fillText(s, x, y, app.warm)`); the App holds one of each
 
-style Big  [ fontSize = 38, fontWeight = bold ]
+class Warm extends Style [ textColor = #E4572E, fontWeight = bold ]
 
-style Unit [ fontSize = 18, fontWeight = medium ]
+class Big extends Style [ fontSize = 38, fontWeight = bold ]
+
+class Unit extends Style [ fontSize = 18, fontWeight = medium ]
 
 App [ appName = "Swatchbook", minWidth = 340,
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
 
     page: string = "type",
     themeMode: string = "auto",
     darkUI: boolean = { themeMode == "dark" || (themeMode == "auto" && app.systemDark) },
     compact: boolean = { app.width < 700 },
     barH: number = 52,
-    theme = { app.darkUI ? SanFranciscoDark : SanFrancisco },
+    theme = { look },
+    look: SanFrancisco [ appearance = { app.darkUI ? "dark" : "light" } ],
+    darkTheme: SanFrancisco [ appearance = "dark" ],      // the rich section's dark swatch, in either appearance
     fontFamily = { ["-apple-system", "BlinkMacSystemFont", "Helvetica Neue", "Helvetica", "sans-serif"] },
-    textStyles = { { Warm, Big, Unit } },
+    warm: Warm [ ],
+    big: Big [ ],
+    unit: Unit [ ],
 
     roboto: Font [ FontFace [ source = "../../assets/fonts/roboto/roboto-400.woff2" ],
         FontFace [ source = "../../assets/fonts/roboto/roboto-500.woff2", weight = medium ]
@@ -44,7 +51,7 @@ App [ appName = "Swatchbook", minWidth = 340,
     // `#matrix` in the address shows every section on one page; `on(p)` is
     // true for the chosen page, and for every page in the matrix.
 
-    matrix: boolean = { app.location == "matrix" },
+    matrix: boolean = { app.location.address == "matrix" },
     on(p: string) -> boolean { return this.matrix || this.page == p },
 
     // A filter by the name a row gives it.
@@ -85,9 +92,9 @@ App [ appName = "Swatchbook", minWidth = 340,
         picked(id: string) { app.page = id }
         ],
 
-    bar: View [ x = 0, y = 0, width = { app.width }, height = { app.barH }, ignoreScroll = true,
-        fill = { provided("theme").surface },
-        stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+    bar: View [ x = 0, y = 0, width = { app.width }, height = { app.barH }, scrollBehavior = ignores,
+        fill = { @theme.colorSurface },
+        stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
         brand: Text [ x = 20, y = center, fontSize = 18, fontWeight = semibold, wrap = false, text = "Swatchbook" ],
         pages: Segmented [ y = 11, visible = { !app.matrix && app.pagesFit },
             x = { Math.max(170, (app.width - this.width) / 2) },
@@ -102,7 +109,7 @@ App [ appName = "Swatchbook", minWidth = 340,
         pagePicker: Button [ y = center, x = 150, height = 30, visible = { !app.matrix && !app.pagesFit },
             label = { app.pageList.find((p) => p.id == app.page)?.label ?? "" }, menu = { app.pageMenu } ],
         matrixNote: Text [ y = center, x = { (app.width - this.width) / 2 }, visible = { app.matrix }, fontSize = 13, wrap = false,
-            textColor = { provided("theme").textMuted }, text = "The matrix — every case of every section" ],
+            textColor = { @theme.colorTextMuted }, text = "The matrix — every case of every section" ],
         themeSwitch: AppearanceSwitch [ y = center, x = { app.width - this.width - 14 },
             dark = { app.darkUI },
             commit(v: boolean) { app.themeMode = v ? "dark" : "light" }

@@ -4,7 +4,7 @@
 // settled tree, cold-boots each new location, and serializes it too, to closure.
 //
 // Enumeration is a CRAWL, not source analysis: staticHtml already wraps every
-// location link — an `app.location = <expr>` write (compiler/src/links.ts) and a
+// location link — an `app.location.address = <expr>` write (compiler/src/links.ts) and a
 // `[x](#frag)` in rendered content alike — in a real `<a href="#…">`. So the reachable
 // set is exactly the `href="#…"` values in the emitted HTML, per settled instance,
 // data-driven links included (the docs rail's `"guide/" + cid` over replicated tabs).
@@ -15,7 +15,7 @@
 // reachable location's content to the one extracted document as a `<section
 // id="<location>">`. The fragment links then resolve INTRA-document (the docs rail
 // is a working table of contents in the static form), and because a section's `id`
-// IS the live `app.location` string, any fragment that survives into a click-through
+// IS the live `app.location.address`, any fragment that survives into a click-through
 // opens the live app at exactly that location. No rewriting, no synonym addresses,
 // no second URL space. The known trade: search engines rank one URL for all the
 // content — a click lands on the program URL; at worst, at the default location.
@@ -30,7 +30,7 @@
 // extending the oracle discipline to the whole document.
 import * as Runtime from "../../runtime/dist/engine/instantiate.js";
 // (a program's objects, as the engine answers them; `x instanceof View` asks its class chain)
-const { buildProgram, settle, App, HeadlessBackend, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime;
+const { buildProgram, settle, App, HeadlessBackend, arriveAs, linkIslandTenant, islandProvisions, provideMeasurer, provideTransport, provideStreams } = Runtime;
 import { approximateMeasurer, DEFAULT_ENV } from "./headless.js";
 import { staticHtml } from "./static-html.js";
 /** How deep tenants-within-tenants are followed. */
@@ -120,10 +120,12 @@ async function bootAt(program, opts, location, refusals, beforeSettle) {
         // the crawl sees the same redirects users do — the hook runs at t=0
         // initials, exactly the cold-arrival contract (§0.6).
         if (location !== "") {
-            if (typeof app.onFollowLink === "function")
-                app.followLink("#" + location);
-            else
-                app.location = location;
+            arriveAs("address", () => {
+                if (typeof app.onFollowLink === "function")
+                    app.followLink("#" + location);
+                else
+                    app.location.address = location;
+            });
         }
         settle();
         await drainAsync();
@@ -278,11 +280,13 @@ async function warmSession(program, opts, refusals) {
     return {
         app,
         flip: async (location) => {
-            if (location !== "" && location !== app.location) {
-                if (typeof app.onFollowLink === "function")
-                    app.followLink("#" + location);
-                else
-                    app.location = location;
+            if (location !== "" && location !== app.location.address) {
+                arriveAs("address", () => {
+                    if (typeof app.onFollowLink === "function")
+                        app.followLink("#" + location);
+                    else
+                        app.location.address = location;
+                });
             }
             await quiesce();
         },
@@ -329,8 +333,8 @@ async function crawlAll(program, opts = {}) {
     const refusals = new Map();
     // The declared default = a fresh boot's location, so `""`/default canonicalize.
     const probe = await bootAt(program, opts, "", refusals);
-    const defaultLoc = probe.location;
-    const title = probe.appName;
+    const defaultLoc = probe.location.address;
+    const title = probe.appName, language = probe.language;
     probe.discard();
     const byKey = new Map();
     const byHash = new Map(); // output hash → the key that owns it
@@ -473,7 +477,7 @@ async function crawlAll(program, opts = {}) {
             seen.add(doc);
             out.push(doc);
         }
-    return { docs: out, title };
+    return { docs: out, title, language };
 }
 /** A small, stable content hash (FNV-1a) — deterministic across Node and the
  *  browser, so the crawl's output-hash dedup is identical on both. */
@@ -494,15 +498,15 @@ const escId = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 export async function crawlDocument(program, opts = {}) {
     return (await crawlExtract(program, opts)).html;
 }
-/** crawlDocument plus the settled `appName` as `title` — for callers baking a
+/** crawlDocument plus the settled `appName` as `title` and `language` — for callers baking a
  *  full page around the extraction (`crawlerDocument`, the run-page `<title>`),
  *  so the crawled page is named by the app, not the filename. "" = no declared
  *  name; the caller falls back to whatever it titled the page before. */
 export async function crawlExtract(program, opts = {}) {
-    const { docs, title } = await crawlAll(program, opts);
+    const { docs, title, language } = await crawlAll(program, opts);
     const parts = [docs[0].html];
     for (const d of docs.slice(1))
         parts.push(`<section id="${escId(d.key)}">\n${d.html}\n</section>`);
-    return { html: parts.join("\n"), title };
+    return { html: parts.join("\n"), title, language };
 }
 //# sourceMappingURL=crawl.js.map

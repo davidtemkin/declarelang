@@ -29,31 +29,30 @@ redrawn every frame, does, and a request that names no renderer gets the canvas;
 `AppIsland` runs on the outer program's renderer, whatever its own flags say. A value the
 flag does not take (`?render=cavas`) is an error, not the default.
 
-The third, the **GPU renderer**, is experimental: `render = gpu` runs the program in a
+The third needs no browser. The **Mac app** is a native macOS application, with its own
+process, its own windows and real menus, that runs the same program file on a tree of Core
+Animation layers. No web view draws the program; one appears only to show a `DOMIsland`'s web
+content, between the program's own layers. The runtime speaks to the application over a bridge
+of drawing and input operations; everything above that seam (the reactive graph, layout,
+hit-testing, every constraint you wrote) is the identical code the browser runs, with the
+reactive kernel linked in as native code.
+
+Text, fields, scrolling, file panels, the clipboard and VoiceOver are the Mac's own.
+
+A trackpad pinch arrives on the same wheel stream with the same `pinch` flag; a scroll consults
+the same `onWheel` claims; [`rotation`](declare-docs:View.rotation) and
+`backdrop = VisualFilter.frost(…)` land on the layer tree as they land on CSS. There
+are two ways to use it: `declarec --platform=mac` builds one program as an application of its own, with
+its own name and icon ([A Mac app](declare-docs:guide:packaging@a-mac-app)), and the development app,
+Declare Mac, opens any program while you work on it
+([Getting the Mac app](declare-docs:guide:renderers@getting-the-mac-app), below).
+
+The fourth, the **GPU renderer**, is experimental: `render = gpu` runs the program in a
 worker and draws it with WebGPU from a second worker, so the page's own thread only relays
-input. It is switched the same way (`?render=gpu`, `--render=gpu`) and needs a browser that
+input. It is switched like the canvas (`?render=gpu`, `--render=gpu`) and needs a browser that
 offers WebGPU. Because the program runs in a worker, a script written for the browser
 (`script [ host = browser ]`) cannot reach the page there, and such a program is refused
 before it runs.
-
-And then there is the claim that sounds impossible until you watch it: **Look
-ma, no browser!** The **Mac host**, also experimental, is a native macOS application — its
-own process, its own window, real menus — that runs the same program file on a
-fourth renderer, a Core Animation layer tree. No web view draws the program; one
-appears only to show a `DOMIsland`'s web content, between the program's own
-layers. The runtime speaks to
-it over a thin bridge of drawing and input operations; everything above that
-seam — the reactive graph, layout, hit-testing, every constraint you wrote — is
-the identical code the browser runs. A trackpad pinch arrives on the same wheel
-stream with the same `pinch` flag; a scroll consults the same `onWheel` claims;
-[`rotation`](declare-docs:View.rotation) and `backdrop = VisualFilter.frost(…)` land on the layer tree like they land on
-CSS. The app corpus runs on it, held to per-program pictures and to the browser
-renderers' behavior (below). What it does not attempt is
-the other half of desktop software: integration and distribution — installers,
-signing, updates, file dialogs, the dock — the problem Electron actually
-solves. Today it is a proof about the language; the
-interesting potential is what it points at: an Electron-shaped shell with no
-Chromium in it.
 
 ## What every renderer shares
 
@@ -69,7 +68,7 @@ worker, or by Core Animation — with input walked by the same rules on the runt
 [`draw()`](declare-docs:View.method.draw) is the same story on each: your drawing records once into a
 display list, and each renderer realizes it its own way — the DOM renderer
 rasterizes it into that view's own crisp, dpr-aware raster; the canvas renderer
-replays it straight into the shared surface; the GPU renderer and the Mac host replay it
+replays it straight into the shared surface; the GPU renderer and the Mac app replay it
 into a layer. One recording, realized four ways.
 
 None of this is a slogan; it is *tested*. The **perceptual suite**
@@ -79,9 +78,9 @@ baselines across a corpus of real apps — blends, frost, rotation, rich text.
 And the **conformance oracle** asks every renderer the same behavioral questions —
 where does this press land, what does this scroll move, what does the wheel-claim walk
 decide, where does keyboard focus go — and requires byte-identical answers. DOM and canvas
-answer it on every run; the GPU renderer and the Mac host answer it when asked
-(`--gpu`, `--mac`), before a release rather than per commit, as do the behavioral suites
-for islands, the desktop and the viewer. The experimental two are not yet held to every
+answer it on every run; the Mac app and the GPU renderer answer it when asked
+(`--mac`, `--gpu`), before a release rather than per commit, as do the behavioral suites
+for islands, the desktop and the viewer. The experimental GPU renderer is not yet held to every
 check the others pass.
 
 ## Where renderers differ
@@ -93,30 +92,30 @@ advantage after that: the page stays a dozen elements however large the interfac
 The GPU renderer moves the program's work off the page's thread altogether; it pays at
 startup for its engine and the faces it draws with, a few megabytes before first paint.
 
-**Accessibility and text.** The DOM renderer is the accessible one:
+**Accessibility and text.** In a browser, the DOM renderer is the accessible one:
 text is real text (`selectable = true` opts a region into native
 selection), fields are native fields, and every view that means something
 carries its role, name and state for assistive technology to read
-([Accessibility](declare-docs:guide:accessibility)). The canvas and the GPU renderer are one
-opaque element each — a screen reader sees nothing inside — and the Mac host does not yet
-give VoiceOver the views either. Static extraction narrows part of that gap for crawlers and
+([Accessibility](declare-docs:guide:accessibility)). The Mac app gives VoiceOver the same tree through
+the Mac's own accessibility interface. The canvas and the GPU renderer are one
+opaque element each: a screen reader sees nothing inside. Static extraction narrows part of that gap for crawlers and
 agents (`?extract` serves the settled content as semantic HTML, whichever
-renderer), but for interactive assistive use, ship DOM.
+renderer), but for interactive assistive use in a browser, ship DOM.
 
 **Input fields are native everywhere.** [`TextInput`](declare-docs:TextInput) in the canvas renderer
 is not a simulation: a transparent **native** `<input>`/`<textarea>`
 overlays the canvas, glued to its view's box every frame, so the caret,
 IME, autofill, and selection inside a field are the platform's own. The GPU renderer puts
 the same native field over its canvas while the field has focus. The Mac
-host holds the same discipline with the platform's own field machinery.
-Text selection *outside* editables (a Markdown page) is native in DOM only.
+app uses AppKit's own fields.
+Text selection *outside* editables (a Markdown page) is native in the DOM and in the Mac app.
 
 **Overlay effects are at parity.** Frosted surfaces — a menu's panel, a
 dock shelf, translucent chrome — are the [`backdrop`](declare-docs:View.backdrop) attribute
 (`backdrop = VisualFilter.frost(radius, saturation)`), and every renderer realizes it
 natively: the DOM as compositor `backdrop-filter`, the canvas compositor by
 sampling what has already painted beneath the view at composite time (the
-painter's model makes that natural), the GPU renderer and the Mac host by sampling what
+painter's model makes that natural), the GPU renderer and the Mac app by sampling what
 lies beneath through the same blur, in the same color space. The perceptual suite
 holds DOM and canvas to the same tolerance as everything else, and the measured
 cost of a frosted header over a scrolling canvas list is about a tenth of a
@@ -137,34 +136,34 @@ The desktop demo shows the first half on every renderer. Its dock, windows, menu
 and wallpaper are fully canvas-capable (the magnification sweep holds the same
 ~120 fps), and opening Calendar from the dock renders the whole app inside its
 window — a child program with its own reactive graph — whether the host is the
-DOM, the canvas, the GPU renderer, or the Mac host, where it runs natively with no DOM
+DOM, the canvas, the GPU renderer, or the Mac app, where it runs natively with no DOM
 anywhere.
 
 
-### Getting the Mac host
+### Getting the Mac app
 
-It is not shipped with this repo — the Swift sources are tracked, the built application
-is a per-machine artifact. You build it:
+Declare Mac is a tool for developers: it compiles and runs any program you give it. The repository
+holds its Swift sources, not the built application, so you build it. That needs
+Apple's command line tools, and macOS 14 or later to run it:
 
 ```bash
 npm run build:mac
 ```
 
 It installs to `/Applications` when that is writable, else `~/Applications`, else
-beside its sources in `mac-host/`. An Applications directory is what lets macOS
-offer it as a document handler, so that is where a double-click starts working.
-The built app carries the whole platform — compiler, library, chrome programs — so
+beside its sources in `mac-host/`.
+The built app carries the whole platform — compiler, library, the Inspector and the Viewer — so
 only the *program* comes from elsewhere.
 
-Once installed it opens a program three ways: a URL served by the dev server (the
-server compiles, nothing is downloaded), a directory holding a built artifact, or
-a `.declare` file **anywhere on disk** — double-clicked, dropped on the app, or
-`open`ed from a shell. A file outside the tree still resolves its own `include`s
-beside itself, so you can copy a program's folder to the Desktop and run it.
+Once installed it opens a program by its URL, or a `.declare` file **anywhere on disk**: from its
+File menu, from the Finder's Open With, dropped on the panel it starts with, or with
+`open -a "Declare Mac" notes.declare`. Either way the app compiles it itself and keeps the result for
+the next time. A file outside the tree still resolves its own
+`include`s beside itself, so you can copy a program's folder to the Desktop and run it. It can
+read your files, as a script run with `node` can; a program opened from a URL reads none.
 
-What it is not is a way to *ship* an application. It is a runtime environment, not
-a packaging story: no standalone signed app with its own identity, no system
-integration, no per-program installer, and `declarec` has no Mac target. The full
+To give a program to other people, build it as its own app instead
+([A Mac app](declare-docs:guide:packaging@a-mac-app)). The
 operational detail — the build chain, the stamp, the gates — is in
 [The Mac host](declare-docs:operational:mac-host).
 
@@ -187,12 +186,10 @@ you can capture, composite, or ship somewhere a DOM cannot go — or when an
 interface is so element-heavy that a constant-size page matters more than
 first-paint speed. The DOM is the vehicle; the canvas keeps it honest —
 pixel-parity against a second realization is what stops substrate assumptions
-from leaking into the language. The GPU renderer is for trying: a program's whole
+from leaking into the language. On a Mac, the Mac app runs a program as native software, with
+nothing to choose in the program. The GPU renderer is for trying: a program's whole
 interface drawn off the page's thread, with the cost at startup and the gaps that being
-experimental means. The Mac host is the experiment with the most
-interesting potential: it runs the corpus natively; what it awaits is accessibility and
-the integration story that would make it a way to ship desktop software rather
-than a way to prove the language. And hold every choice loosely: the flag is
+experimental means. And hold every choice loosely: the flag is
 one word, and the program neither knows nor cares.
 
 ---

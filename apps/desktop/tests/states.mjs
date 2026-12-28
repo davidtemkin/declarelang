@@ -29,7 +29,7 @@ export default [
     clock: CLOCK,
     route: async ({ drive }) => {
       await rest(drive);
-      await drive.click("app.bar.mb.row.0");
+      await drive.click("app.bar.mb.1.0");
       await drive.settleMotion();
     },
   },

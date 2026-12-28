@@ -1,0 +1,589 @@
+/*
+# Cadence Heart — for a cardiac rehabilitation programme in Toronto
+
+The idea: the calm of a good clinic. Patients in their sixties to eighties log
+their walks, the bike, light weights and the pool; many don't see well, so
+everything is large, plain and high in contrast, set in Atkinson Hyperlegible.
+Two materials carry it: a patient's notes sheet (ruled, with the red margin
+line) for what this week holds, and ECG graph paper for the charts, where
+the training is a heartbeat on the trace: a beat a week across months, as tall as the week was
+full, so the year reads as a calm, steady trace; a beat a day closer in. At night the paper becomes a
+bedside monitor: deep slate with a green trace. The words are kind and never
+alarming.
+
+Its own feature: **Safe zone** — this week's sessions plotted by their average
+heart rate against the programme's prescribed zone (100–135 bpm), anything
+above it noted gently, and one plain sentence a patient could read out to
+their nurse.
+
+Beyond its theme it needs a stage of its own (notes beside the chart on a
+desk), a heartbeat wordmark, a moving monitor trace for a session in
+progress, and the zone chart.
+*/
+
+class RehabBrand extends Brand [
+    wLoading = "Loading your exercises…", wLoadFailed = "Your exercises could not be loaded. Please try again.",
+    stageClass = "RehabStage", chromeClass = "RehabChrome",
+    brandId = "rehab",
+    brandName = "Cadence Heart",
+    brandLine = "Toronto cardiac rehab · English · the clinic chart",
+    hasDark = true,
+    hasNight = true,
+
+    atkinson: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/atkinsonhyperlegible/v12/9Bt23C1KxNDXMspQ1lPyU89-1h6ONRlW45G04pIoWQeCbA.woff2" ],
+        FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/atkinsonhyperlegible/v12/9Bt73C1KxNDXMspQ1lPyU89-1h6ONRlW45G8Wbc9dCWPRl-uFQ.woff2" ]
+        ],
+    typeFamily = { [this.atkinson, "Verdana", "sans-serif"] },
+    faceDisplay = { [this.atkinson, "Verdana", "sans-serif"] },
+    faceFigure = { [this.atkinson, "Verdana", "sans-serif"] },
+    typeTitleWeight = bold,
+    typeHeadingWeight = bold,
+    typeLabelWeight = bold,
+
+    // day: chart paper, deep ink, a hospital blue
+
+    accent = #1D5FA8, accentDark = #7CC8FF,
+    colorBackground = #FFF6F5, colorSurface = #FFFFFF, colorSurfaceRaised = #FFFFFF,
+    colorText = #17202B, colorTextMuted = #3E4754, colorTextFaint = #5E6672,
+    colorLine = #E3A9B3, colorControlStroke = #8C95A1,
+    colorControl = #F4EEF0, colorControlHovered = #ECE3E6, colorControlPressed = #E0D4D8,
+    colorSuccess = #24704F, colorWarning = #9A5A00, colorError = #B23B2A,
+    colorHot = #B23B2A, colorCool = #24704F,
+    sportInks = [#1D5FA8, #24704F, #7A4E2D, #136F84],
+    colorChrome = #1D3557, colorChromeText = #FFFFFF, colorChromeAccent = #FFC9D1,
+    radiusS = 8, radiusM = 12, radiusL = 16,
+    buttonCornerRadius = 14, sheetCornerRadius = 22, textInputCornerRadius = 12,
+    toastCornerRadius = 14, popoverCornerRadius = 16, segmentedCornerRadius = 14,
+    shadowLow = Shadow(0, 2, 8, #17202B1F), shadowMid = Shadow(0, 4, 14, #17202B26),
+
+    // what the charts use that no role means
+
+    rehabGridMinor: Color = #F7DADF,
+    rehabGridMajor: Color = #EBAAB5,
+    rehabTrace: Color = { colorText },
+    rehabRule: Color = #C9DAEC,
+    rehabZone: Color = #DCEFE4,
+
+    // large, for every eye: text and targets stay big in every mode
+
+    rehabLarge: State [ applied = { textSize > 0 },
+        typeBodySize = { scaledFont(18) }, typeLabelSize = { scaledFont(16) }, typeCaptionSize = { scaledFont(15) },
+        typeHeadingSize = { scaledFont(20) },
+        sizeControlHeight = 56, sizeRowHeight = 60, buttonHeight = 56, textInputHeight = 54,
+        menuRowHeight = 56, checkboxSize = 28 ],
+
+    // night: a bedside monitor
+
+    rehabNight: State [ applied = { appearance == "dark" },
+        colorBackground = #0D161B, colorSurface = #132128, colorSurfaceRaised = #182A33,
+        colorText = #EAF4EE, colorTextMuted = #B4C7BE, colorTextFaint = #8EA39A,
+        colorLine = #2D4C42, colorControlStroke = #6B8A7F,
+        colorControl = #182A33, colorControlHovered = #20363F, colorControlPressed = #0A1216,
+        colorSuccess = #4BE08A, colorWarning = #FFC266, colorError = #FF8A73,
+        colorHot = #FF8A73, colorCool = #4BE08A,
+        sportInks = [#7CC8FF, #4BE08A, #E8B07A, #6FD3E6],
+        colorChrome = #071014, colorChromeText = #EAF4EE, colorChromeAccent = #4BE08A, colorAccentText = #0D161B,
+        colorScrim = #000000,
+        shadowLow = Shadow(0, 2, 8, #00000066), shadowMid = Shadow(0, 4, 14, #00000080),
+        rehabGridMinor = #12241E, rehabGridMajor = #1D3A30, rehabTrace = #4BE08A, rehabRule = #1D3138, rehabZone = #173A2B ],
+    rehabContrast: State [ applied = { contrast == "more" }, colorTextMuted = { colorText }, colorLine = { colorControlStroke } ],
+
+    // ── the voice: kind and plain
+
+    wThisWeek = "Your week",
+    wStreak = "Days in a row",
+    wShape = "Your week, day by day",
+    wLast = "Your last exercise",
+    wLive = "Exercising now",
+    wYear = "Your months",
+    wAdd = "Add today's exercise",
+    wAddShort = "Add exercise",
+    wSave = "Save exercise",
+    wSaveEdit = "Save the change",
+    wEditTitle = "Change this exercise",
+    wEdit = "Change",
+    wDelete = "Remove",
+    wDeleted = "Exercise removed",
+    wUndo = "Put it back",
+    wSport = "What did you do?",
+    wDate = "Which day?",
+    wDuration = "How long?",
+    wDistance = "How far?",
+    wEffort = "How hard did it feel?",
+    wHeart = "Average heart rate",
+    wNote = "Note",
+    wNotePrompt = "Anything for your nurse? (optional)",
+    wNoDistance = "not counted",
+    wReady = "Ready — you can save now",
+    wSaving = "Saving…",
+    wAgainst = "Compared with your other sessions",
+    wPeriodEmpty = "No exercise in this stretch — that's alright.",
+    wFortnight = "Two weeks",
+    wSeason = "Three months",
+    wAll = "Everything",
+    wCloser = "Zoom in",
+    wWider = "Zoom out",
+    wEarlier = "Earlier",
+    wLater = "Later",
+    wOther = "Another day…",
+    wHardest = "Your hardest session",
+    sportName(s: string) -> string { return ({ run: "Walk", ride: "Bike", lift: "Weights", swim: "Pool" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string {
+        return e <= 2 ? "very light" : e <= 4 ? "light" : e <= 6 ? "somewhat hard" : e <= 8 ? "hard" : "very hard"
+        },
+    effortLine(e: number) -> string { return "It felt " + this.effortWord(e) + " (" + e + " out of 10)" },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100)
+        if (kind == "longer") return "Longer than " + pct + " in 100 of your " + this.sportName(sport).toLowerCase() + " sessions"
+        if (kind == "harder") return "Felt harder than " + pct + " in 100 of all your sessions"
+        if (kind == "faster") return "Quicker than " + pct + " in 100 of these"
+        return "Heart rate higher than " + pct + " in 100 of these"
+        },
+    moreLine(n: number) -> string { return n + " more in this stretch. Zoom in to see each one." },
+
+    // ── drawing
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.strokeStyle = ink
+        d.fillStyle = ink
+        d.lineWidth = 2
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        if (sport == "run") {
+            // a person walking, upright
+            d.arc(8.5, 2.6, 1.9, 0, 6.3); d.fill(); d.beginPath()
+            d.moveTo(8.3, 5.4); d.lineTo(7.8, 10)
+            d.moveTo(7.8, 10); d.lineTo(5.6, 14.6); d.moveTo(7.8, 10); d.lineTo(10.2, 14.6)
+            d.moveTo(8.2, 6.4); d.lineTo(5.4, 9); d.moveTo(8.2, 6.4); d.lineTo(11, 8.6)
+            d.stroke()
+        } else if (sport == "ride") {
+            // an exercise bike
+            d.arc(5, 11.5, 3, 0, 6.3); d.stroke(); d.beginPath()
+            d.moveTo(1.5, 15); d.lineTo(14.5, 15)
+            d.moveTo(5, 11.5); d.lineTo(8.5, 5); d.lineTo(12.5, 3.5)
+            d.moveTo(8.5, 5); d.lineTo(11, 15); d.moveTo(6, 5); d.lineTo(10, 5)
+            d.stroke()
+        } else if (sport == "lift") {
+            // a dumbbell
+            d.moveTo(4, 8); d.lineTo(12, 8); d.stroke()
+            d.roundRect(1, 4.5, 3.2, 7, 1); d.roundRect(11.8, 4.5, 3.2, 7, 1); d.fill()
+        } else {
+            d.arc(11.8, 5, 1.8, 0, 6.3); d.fill(); d.beginPath()
+            d.moveTo(2.5, 9); d.lineTo(6.5, 6.8); d.lineTo(10, 8.8)
+            d.moveTo(1, 13); d.quadraticCurveTo(3, 11.4, 5, 13); d.quadraticCurveTo(7, 14.6, 9, 13)
+            d.quadraticCurveTo(11, 11.4, 13, 13); d.quadraticCurveTo(14, 13.8, 15, 13)
+            d.stroke()
+        }
+        },
+
+    // a heartbeat across a span, from x0 to x1 on a baseline, with its
+    // spike `amp` high: the signature of the brand
+
+    beat(d: DrawContext, x0: number, x1: number, y: number, amp: number) {
+        const w = x1 - x0
+        d.lineTo(x0 + w * 0.22, y)
+        d.quadraticCurveTo(x0 + w * 0.28, y - amp * 0.12, x0 + w * 0.34, y)
+        d.lineTo(x0 + w * 0.42, y)
+        d.lineTo(x0 + w * 0.46, y + amp * 0.14)
+        d.lineTo(x0 + w * 0.52, y - amp)
+        d.lineTo(x0 + w * 0.58, y + amp * 0.22)
+        d.lineTo(x0 + w * 0.62, y)
+        d.quadraticCurveTo(x0 + w * 0.72, y - amp * 0.22, x0 + w * 0.82, y)
+        d.lineTo(x1, y)
+        },
+
+    // a day is a beat: as tall as the day was long, flat when nothing was done
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const y = d.h * 0.72
+        if (c.today) { d.fillStyle = Color.withAlpha(colorAccent, 0.1); d.fillRect(0, 0, d.w, d.h) }
+        d.strokeStyle = c.future ? colorTextFaint : c.effort >= 8 ? colorHot : rehabTrace
+        d.lineWidth = 2.5
+        d.lineJoin = "round"
+        d.beginPath()
+        d.moveTo(0, y)
+        if (c.future) {
+            for (let x = 0; x < d.w; x += 8) { d.moveTo(x, y); d.lineTo(x + 3, y) }
+        } else if (c.count > 0) this.beat(d, 0, d.w, y, Math.max(10, (y - 6) * Math.min(1, lv)))
+        else d.lineTo(d.w, y)
+        d.stroke()
+        },
+
+    // the year as one long rhythm strip: a beat for each day out, on chart paper
+
+    drawYear(d: DrawContext, y: YearView) {
+        this.ecg(d, d.w, d.h)
+        const pxDay = d.w / y.span
+        // the trace's line: high enough that a full beat's dip below it (about a fifth of its height)
+        // ends above the month labels
+        const base = Math.round((d.h - 26 + 0.22 * 22) / 1.22)
+        let lastX = -999
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = rehabGridMajor
+            d.fillRect(x, 0, 2, d.h - 26)
+            if (x - lastX < 44) return
+            lastX = x
+            d.fillText(this.monthShort(n), x + 4, d.h - 8, ({ fontSize: 15, fontWeight: "bold", textColor: colorTextMuted }))
+            })
+        d.strokeStyle = rehabTrace
+        d.lineWidth = pxDay > 6 ? 2.5 : 1.6
+        d.lineJoin = "round"
+        d.beginPath()
+        // across months, a beat a week, as tall as the week was full: the year reads as a calm,
+        // steady trace; closer in, a beat a day
+        if (pxDay * 7 < 60) {
+            const weekW = pxDay * 7
+            const ws = this.weeksOf(y)
+            d.moveTo(ws.length > 0 ? (ws[0].n - y.start) * pxDay : 0, base)
+            for (const w of ws) {
+                const x0 = (w.n - y.start) * pxDay
+                if (w.days.length == 0) { d.lineTo(x0 + weekW, base); continue }
+                this.beat(d, x0, x0 + weekW, base, 8 + Math.min(1, w.minutes / (y.scale * 3.6)) * (base - 22))
+                }
+        } else {
+            const i0 = Math.max(0, Math.floor(y.start - y.first) - 1), i1 = Math.min(y.minutes.length - 1, Math.ceil(y.start + y.span - y.first) + 1)
+            d.moveTo((y.first + i0 - y.start) * pxDay, base)
+            for (let i = i0; i <= i1; i++) {
+                const x = (y.first + i - y.start) * pxDay
+                const m = y.minutes[i]
+                if (m > 0 && pxDay >= 2.5) this.beat(d, x, x + pxDay, base, Math.min(1, m / y.scale) * (base - 14))
+                else if (m > 0) { d.lineTo(x, base); d.lineTo(x + pxDay * 0.5, base - Math.min(1, m / y.scale) * (base - 14)); d.lineTo(x + pxDay, base) }
+                else d.lineTo(x + pxDay, base)
+                }
+            }
+        d.stroke()
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 6) {
+            d.fillStyle = colorAccent
+            d.beginPath(); d.arc(Math.min(tx, d.w - 6), base, 6, 0, 6.3); d.fill()
+            }
+        },
+
+    // the grid of chart paper: small squares, and every fifth line darker
+
+    ecg(d: DrawContext, w: number, h: number) {
+        d.fillStyle = colorSurface
+        d.fillRect(0, 0, w, h)
+        d.fillStyle = rehabGridMinor
+        for (let x = 0; x < w; x += 8) d.fillRect(x, 0, 1, h)
+        for (let y = 0; y < h; y += 8) d.fillRect(0, y, w, 1)
+        d.fillStyle = rehabGridMajor
+        for (let x = 0; x < w; x += 40) d.fillRect(x, 0, 1.5, h)
+        for (let y = 0; y < h; y += 40) d.fillRect(0, y, w, 1.5)
+        },
+
+    // a session on the strip: a heart
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 14, r = 7
+        d.fillStyle = on ? colorHot : s.effort >= 8 ? colorHot : colorAccent
+        d.beginPath()
+        d.moveTo(cx, cy + r)
+        d.bezierCurveTo(cx - r * 1.6, cy - r * 0.2, cx - r * 0.7, cy - r * 1.4, cx, cy - r * 0.45)
+        d.bezierCurveTo(cx + r * 0.7, cy - r * 1.4, cx + r * 1.6, cy - r * 0.2, cx, cy + r)
+        d.fill()
+        if (on) { d.strokeStyle = colorText; d.lineWidth = 2; d.stroke() }
+        },
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "ecg") { this.ecg(d, d.w, d.h); return }
+        if (kind == "notes") {
+            d.fillStyle = colorSurface
+            d.fillRect(0, 0, d.w, d.h)
+            d.fillStyle = rehabRule
+            for (let y = 44; y < d.h; y += 34) d.fillRect(0, y, d.w, 1)
+            d.fillStyle = Color.withAlpha(colorHot, 0.55)
+            d.fillRect(14, 0, 1.5, d.h)
+            d.fillRect(18, 0, 1.5, d.h)
+            }
+        },
+
+    // how hard it felt: a capsule filled as far as the effort went
+
+    drawEffort(d: DrawContext, e: number) {
+        const h = Math.min(d.h, 26), y = (d.h - h) / 2, r = h / 2
+        d.fillStyle = colorControl
+        d.beginPath(); d.roundRect(0, y, d.w, h, r); d.fill()
+        d.fillStyle = this.effortColor(e)
+        d.beginPath(); d.roundRect(0, y, Math.max(h, d.w * e / 10), h, r); d.fill()
+        d.fillStyle = Color.withAlpha(colorSurface, 0.7)
+        for (let i = 1; i < 10; i++) d.fillRect(d.w * i / 10 - 0.75, y + h * 0.3, 1.5, h * 0.4)
+        d.strokeStyle = colorControlStroke; d.lineWidth = 1
+        d.beginPath(); d.roundRect(0.5, y + 0.5, d.w - 1, h - 1, r); d.stroke()
+        },
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorControl
+        d.beginPath(); d.roundRect(0, y - 4, d.w, 8, 4); d.fill()
+        d.fillStyle = ink
+        d.beginPath(); d.roundRect(0, y - 4, Math.max(8, d.w * f), 8, 4); d.fill()
+        d.fillStyle = colorSurface
+        d.beginPath(); d.arc(clamp(d.w * f, 7, d.w - 7), y, 7, 0, 6.3); d.fill()
+        d.strokeStyle = ink; d.lineWidth = 3; d.stroke()
+        },
+
+    // a session in progress: a monitor trace running, its bright head moving on
+
+    drawLive(d: DrawContext, t: number) {
+        const y = d.h * 0.62
+        d.strokeStyle = Color.withAlpha(colorChromeText, 0.3)
+        d.lineWidth = 2
+        d.beginPath(); d.moveTo(0, y)
+        this.beat(d, 0, d.w / 2, y, d.h * 0.5); this.beat(d, d.w / 2, d.w, y, d.h * 0.5)
+        d.stroke()
+        const hx = t * d.w
+        d.save()
+        d.beginPath(); d.rect(Math.max(0, hx - d.w * 0.35), 0, Math.min(hx, d.w * 0.35), d.h); d.clip()
+        d.strokeStyle = colorChromeAccent; d.lineWidth = 3
+        d.beginPath(); d.moveTo(0, y)
+        this.beat(d, 0, d.w / 2, y, d.h * 0.5); this.beat(d, d.w / 2, d.w, y, d.h * 0.5)
+        d.stroke()
+        d.restore()
+        d.fillStyle = colorChromeAccent
+        d.beginPath(); d.arc(hx, y, 4.5, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// The wordmark: a heartbeat running into the name.
+
+class RehabMark [ width = 64, height = 36,
+    accessibilityRole = image, accessibilityLabel = "Heartbeat",
+    draw(d: DrawContext) {
+        d.strokeStyle = @theme.colorChromeAccent
+        d.lineWidth = 3; d.lineJoin = "round"; d.lineCap = "round"
+        d.beginPath(); d.moveTo(0, 22)
+        d.lineTo(14, 22); d.lineTo(19, 28); d.lineTo(26, 4); d.lineTo(33, 32); d.lineTo(38, 22); d.lineTo(64, 22)
+        d.stroke()
+        }
+    ]
+
+
+// A heading on the notes: plain, bold, large.
+
+class RehabHead extends Text [ width = 100%, fontSize = 17, fontWeight = bold, textColor = @theme.colorTextMuted ]
+
+// A day on the week's strip: its beat, its name and how long.
+
+class RehabDay [ flexes = true,
+    cell: DayCell = { :@ },
+    idle: string = { classroot.cell.future ? " " : classroot.cell.today ? "today" : "rest" },
+    layout: SimpleLayout [ axis = y, spacing = 2, align = center ],
+    DayMark [ width = 100%, height = 64 ],
+    Text [ fontSize = 16, fontWeight = { classroot.cell.today ? "bold" : "regular" },
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorText },
+        text = { @theme.dayShort(classroot.cell.n) } ],
+    Text [ fontSize = 13, textColor = @theme.colorTextMuted, wrap = false,
+        text = { classroot.cell.count == 0 ? classroot.idle : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+// Safe zone: this week's sessions by their average heart rate, against the
+// programme's zone, said plainly.
+
+class RehabZone [ width = 100%,
+    lo: number = 100,
+    hi: number = 135,
+    week: Session[] = { app.sessions.week().filter((s) => (s.heartAvg ?? 0) > 0) },
+    above: Session[] = { classroot.week.filter((s) => (s.heartAvg ?? 0) > classroot.hi) },
+    avg: number = { classroot.week.length == 0 ? 0 : Math.round(classroot.week.reduce((t, s) => t + (s.heartAvg ?? 0), 0) / classroot.week.length) },
+    summary: string = { classroot.week.length == 0
+        ? "No heart rates recorded this week yet."
+        : "This week: " + app.weekLine + ". Average heart rate " + classroot.avg + " bpm. "
+            + (classroot.above.length == 0 ? "All within your zone." : classroot.aboveWords) },
+    aboveWords: string = { classroot.above.length == 1 ? "One session was a little above your zone."
+        : classroot.above.length + " sessions were a little above your zone." },
+    flag: string = { classroot.above.map((s) => @theme.dayShort(dayNum(s.date)) + "'s " + @theme.sportName(s.sport).toLowerCase()
+        + " was a little above your zone (" + s.heartAvg + " bpm) — mention it at your next visit.").join(" ") },
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+    RehabHead [ text = "Your safe zone · 100 to 135 bpm" ],
+    band: View [ width = 100%, height = 92,
+        accessibilityRole = image, accessibilityLabel = { classroot.summary },
+        draw(d: DrawContext) {
+            const lo = 80, hi = 170
+            const xOf = (v: number) => (v - lo) / (hi - lo) * d.w
+            d.fillStyle = @theme.colorControl
+            d.beginPath(); d.roundRect(0, 30, d.w, 30, 15); d.fill()
+            d.fillStyle = @theme.colorCool
+            d.beginPath(); d.roundRect(xOf(classroot.lo), 30, xOf(classroot.hi) - xOf(classroot.lo), 30, 6); d.fill()
+            const ticks = [100, 135]
+            ticks.forEach((v) => d.fillText("" + v, xOf(v) - 12, 84, ({ fontSize: 14, fontWeight: "bold", textColor: @theme.colorTextMuted })))
+            classroot.week.forEach((s) => {
+                const hr = s.heartAvg ?? 0
+                const x = clamp(xOf(hr), 12, d.w - 12)
+                const out = hr > classroot.hi
+                d.fillStyle = @theme.colorSurface
+                d.beginPath(); d.arc(x, 45, 11, 0, 6.3); d.fill()
+                d.strokeStyle = out ? @theme.colorWarning : @theme.colorText; d.lineWidth = 3; d.stroke()
+                d.fillText(@theme.dayLetter(dayNum(s.date)), x - 5, 50, ({ fontSize: 13, fontWeight: "bold", textColor: @theme.colorText }))
+                d.fillText(hr + "", x - 12, 20, ({ fontSize: 14, fontWeight: "bold", textColor: out ? @theme.colorWarning : @theme.colorText }))
+                })
+            }
+        ],
+    Text [ width = 100%, fontSize = 18, text = { classroot.summary } ],
+    Text [ width = 100%, visible = { classroot.above.length > 0 }, fontSize = 18, textColor = @theme.colorWarning,
+        text = { classroot.flag } ]
+    ]
+
+
+class RehabStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 112 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // ── the header: the heartbeat, the name, day or night, the look
+
+    header: View [ width = 100%, padding = { [app.safeTop + 12, 16, 12, 16] },
+        fill = @theme.colorChrome, textColor = @theme.colorChromeText,
+        layout: SimpleLayout [ axis = { app.wide ? "x" : "y" }, spacing = 10 ],
+        name: View [ width = { app.wide ? 460 : app.width - 38 - app.keys.width },
+            layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+            RehabMark [ ],
+            View [ flexes = true,
+                layout: SimpleLayout [ axis = y ],
+                Text [ fontSize = { app.wide ? 28 : 24 }, fontWeight = bold, text = "Cadence Heart" ],
+                Text [ width = 100%, fontSize = 15, textColor = @theme.colorChromeAccent, text = "Cardiac rehab · your exercise log" ]
+                ]
+            ],
+        Spacer [ visible = { app.wide } ],
+        controls: View [ visible = { app.wide },
+            layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+            BrandSlot [ ]
+            ]
+        ],
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = stretch, plan = { [
+            ({ from: 900, flow: "row", share: ({ notes: 42, chart: 58 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ notes: 100, chart: 0 }) : ({ notes: 0, chart: 100 }) })
+            ] } ],
+
+        // ── the notes: this week, on a ruled sheet
+
+        notes: View [ padding = { app.wide ? [24, 12, 0, 24] : [16, 12, 0, 12] },
+            sheet: View [ width = 100%, cornerRadius = @theme.radiusM, clip = true, shadow = @theme.shadowLow,
+                Panel [ kind = "notes", ignoreLayout = true, width = 100%, height = 100% ],
+                col: View [ width = 100%, padding = [22, 18, 26, 34],
+                    layout: SimpleLayout [ axis = y, spacing = 10 ],
+
+                    RehabHead [ text = { @theme.wThisWeek } ],
+                    week: Text [ width = 100%, fontSize = { app.wide ? 40 : 32 }, fontWeight = bold, lineHeight = 1.1,
+                        text = { app.weekLine } ],
+                    RehabHead [ text = { @theme.wStreak } ],
+                    streak: Text [ fontSize = { app.wide ? 40 : 36 }, fontWeight = bold, lineHeight = 1.1,
+                        textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorSuccess },
+                        text = { app.streakLine } ],
+
+                    // in progress: the monitor runs
+
+                    live: View [ width = 100%, visible = { app.liveRec != null }, padding = 14,
+                        cornerRadius = @theme.radiusM, fill = @theme.colorChrome, textColor = @theme.colorChromeText,
+                        accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                        layout: SimpleLayout [ axis = y, spacing = 6 ],
+                        View [ width = 100%,
+                            layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+                            Text [ flexes = true, fontSize = 20, fontWeight = bold, text = { @theme.wLive } ],
+                            Text [ fontSize = 30, fontWeight = bold, text = { @theme.liveLine(app.liveSecs) } ]
+                            ],
+                        LivePulse [ width = 100%, height = 44 ],
+                        Text [ width = 100%, fontSize = 18,
+                            text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · heart " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                        ],
+
+                    View [ height = 4 ],
+                    RehabHead [ text = { @theme.wShape } ],
+                    strip: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                        layout: SimpleLayout [ axis = x, spacing = 0 ],
+                        RehabDay [ datapath = :days[] ]
+                        ],
+
+                    View [ height = 4 ],
+                    RehabHead [ text = { @theme.wLast } ],
+                    last: View [ width = 100%, visible = { app.lastRec != null }, cornerRadius = @theme.radiusS,
+                        stroke = { Stroke(1.5, @theme.colorControlStroke) }, fill = @theme.colorSurface,
+                        SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                        ],
+
+                    View [ height = 4 ],
+                    zone: View [ width = 100%, padding = 14, cornerRadius = @theme.radiusM,
+                        fill = @theme.colorSurface, stroke = { Stroke(2, @theme.colorCool) },
+                        RehabZone [ ]
+                        ],
+
+                    addWide: Button [ visible = { app.wide }, width = 100%, height = 64, primary = true,
+                        label = { "+ " + @theme.wAdd },
+                        onClick() { app.startAdd() }
+                        ]
+                    ]
+                ]
+            ],
+
+        // ── the chart: the months, on graph paper
+
+        chart: View [ padding = { app.wide ? [24, 24, 0, 12] : [16, 12, 0, 12] },
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            RehabHead [ text = { @theme.wYear } ],
+            Text [ width = 100%, fontSize = { app.wide ? 32 : 28 }, fontWeight = bold, text = { app.periodTitle } ],
+            Text [ width = 100%, fontSize = 18, text = { app.periodLine } ],
+            surface: YearSurface [ height = { app.wide ? 300 : 260 }, cornerRadius = @theme.radiusM,
+                stroke = { Stroke(1.5, @theme.colorControlStroke) } ],
+            Text [ width = 100%, fontSize = 16, textColor = @theme.colorTextMuted,
+                text = { app.ySpan > 60 ? "Each beat is a week you exercised, taller for a fuller week. Slide it sideways, or pinch to see more or less." : "Each beat is a day you exercised. Slide it sideways, or pinch to see more or less." } ],
+            YearControls [ width = 100% ],
+            View [ height = 4 ],
+            hardest: View [ width = 100%, visible = { app.hardestRec != null },
+                layout: SimpleLayout [ axis = y, spacing = 4 ],
+                RehabHead [ text = { @theme.wHardest } ],
+                SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                ],
+            RehabHead [ text = "Sessions in this stretch" ],
+            rows: View [ width = 100%, datapath = { app.periodRows.value }, cornerRadius = @theme.radiusM,
+                fill = @theme.colorSurface, stroke = { Stroke(1.5, @theme.colorLine) }, clip = true,
+                layout: SimpleLayout [ axis = y ],
+                SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                ],
+            Text [ visible = { app.periodMore > 0 }, width = 100%, fontSize = 16, textColor = @theme.colorTextMuted,
+                text = { @theme.moreLine(app.periodMore) } ]
+            ]
+        ]
+    ]
+
+
+// Pinned to a phone's foot: the two pages and the one big button.
+
+class RehabChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 96 + app.safeBottom }, padding = { [12, 12, 12 + app.safeBottom, 12] },
+    fill = @theme.colorChrome, shadow = @theme.shadowMid,
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    RehabTab [ which = "today", label = "Today" ],
+    RehabTab [ which = "year", label = "Months" ],
+    add: Control [ flexes = true, height = 72, cornerRadius = @theme.radiusM, accessibilityLabel = { @theme.wAdd },
+        fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
+        press() { app.startAdd() },
+        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+        padding = [0, 12, 0, 12],
+        TextLabel [ fontSize = 30, fontWeight = bold, textColor = @theme.colorAccentText, text = "+" ],
+        Text [ flexes = true, fontSize = 18, fontWeight = bold, textColor = @theme.colorAccentText, lineHeight = 1.1,
+            text = { @theme.wAddShort } ]
+        ]
+    ]
+
+
+class RehabTab extends Control [ width = 84, height = 72,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    cornerRadius = @theme.radiusM,
+    fill = { classroot.on ? @theme.colorChromeText : null },
+    stroke = { Stroke(2, @theme.colorChromeText) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 17, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
+        text = { classroot.label } ]
+    ]

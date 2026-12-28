@@ -175,9 +175,10 @@ export function checkReferences(program: Program, reg: LinkRegistry): { errors: 
     }
     return false;
   };
-  // `location` is the App's: `app.location`, or a bare `location` in the App
-  // tree that no nearer element declares a member of that name for. Another
-  // element's `location` (`app.spot.location`) is that element's.
+  // `location` is the App's — where the user is, whose address a link computes
+  // from: `app.location`, or a bare `location` in the App tree that no nearer
+  // element declares a member of that name for. Another element's `location`
+  // (`app.spot.location`) is that element's.
   const readsLocation = (src: string, chain: readonly Element[], inClass: boolean): boolean => {
     if (/\bapp\s*\.\s*location\b/.test(src)) return true;
     if (inClass || !/(?<![.\w$])location\b/.test(src)) return false;
@@ -201,14 +202,14 @@ export function checkReferences(program: Program, reg: LinkRegistry): { errors: 
         `this view's shows already gates by location — a visible constraint reading location again is the double gate the lowering composes wrongly with; drop the location test from visible`,
         vis.pos));
     }
-    // migration lint (§0.10): a handler that writes location on a view with no
+    // migration lint (§0.10): a handler that writes the address on a view with no
     // link is the pre-registry idiom — invisible to the crawler. A comparison
-    // (`app.location == …`) reads it and is not this case.
+    // (`app.location.address == …`) reads it and is not this case.
     if (link === undefined && el.attrs.every((a) => a.name !== "link")) {
       for (const m of el.methods) {
-        if (m.name === "onClick" && /\bapp\.location\s*=(?!=)/.test(m.body)) {
+        if (m.name === "onClick" && /\bapp\.location\.address\s*=(?!=)/.test(m.body)) {
           warnings.push(new DeclareError(
-            `onClick writes app.location on a view with no 'link' — the crawler cannot see this edge. Declare the link: 'link = "#name"' for a place a view declares with 'shows', or 'link = { "#" + id }' for one the program reads itself (the handler may stay for side effects; it runs before the follow)`,
+            `onClick writes app.location.address on a view with no 'link' — the crawler cannot see this edge. Declare the link: 'link = "#name"' for a place a view declares with 'shows', or 'link = { "#" + id }' for one the program reads itself (the handler may stay for side effects; it runs before the follow)`,
             m.pos));
           break;
         }

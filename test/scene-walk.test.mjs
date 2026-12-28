@@ -60,7 +60,7 @@ await test("the cursor follows the hit target; a zone with no sink shows its cur
   const target = surf({ sink: sink(), cursorStyle: "pointer" }, [zone]);
   const inert = surf({ x: 200, cursorStyle: "crosshair", pe: "none", sink: sink() });
   const root = surf({ width: 400, sink: sink() }, [target, inert]);
-  assert.equal(hitWalk(root, 10, 10).cursor, "ew-resize");
+  assert.equal(hitWalk(root, 10, 10).cursor, "ew-resize", "a surface carries the cursor as CSS names it");
   assert.equal(hitWalk(root, 60, 60).cursor, "pointer");
   assert.equal(hitWalk(root, 250, 50).cursor, "", "pointerEvents none never shows its own cursor");
 });

@@ -8,7 +8,7 @@ host's `iconSize` inside its recording (see `icon.declare`).
 Geometry is a property of the **set**, not of the site: one stroke weight, round
 caps and joins throughout, one path per shape, so a checkmark in a `Checkbox` and
 one in a `Menu` row are the same mark. Ink stays local — a menu row inverts its
-check on the hot row, a checkbox always uses `accentTextColor`.
+check on the hot row, a checkbox always uses `colorAccentText`.
 */
 
 include [ "icon.declare" ]
@@ -33,7 +33,8 @@ states. The turn lives in the recording deliberately: the mark rotates inside it
 box — the wrong tool for a glyph whose frame should not move.)
 
 ## draw()
-Renders the chevron. Override to replace the mark while keeping the class's role.
+Renders the chevron: a stroke, or a solid triangle where the theme's `disclosureMarkStyle` is
+`"triangle"`. Override to replace the mark while keeping the class's role.
 */
 
 class ChevronIcon extends Icon [
@@ -41,6 +42,9 @@ class ChevronIcon extends Icon [
     angle: number = { ({ up: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 })[classroot.dir] ?? 0 },
 
     draw(d: DrawContext) {
+        // (the way it points, a turn on its way counted as the nearest)
+        const way = ["down", "left", "up", "right"][((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4]
+        if (@theme.drawIcon(d, "chevron", way, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit
@@ -50,10 +54,16 @@ class ChevronIcon extends Icon [
         d.translate(8, 8)
         d.rotate(angle)
         d.beginPath()
-        d.moveTo(-3.5, -1.75)
-        d.lineTo(0, 1.75)
-        d.lineTo(3.5, -1.75)
-        d.stroke()
+        if (@theme.disclosureMarkStyle == "triangle") {
+            // the theme's solid triangle (Cupertino2000's disclosure triangle), in the same ink and turn
+            d.fillStyle = ink
+            d.moveTo(-4, -2.5); d.lineTo(4, -2.5); d.lineTo(0, 3); d.closePath(); d.fill()
+        } else {
+            d.moveTo(-3.5, -1.75)
+            d.lineTo(0, 1.75)
+            d.lineTo(3.5, -1.75)
+            d.stroke()
+            }
         d.restore()
         }
     ]
@@ -114,6 +124,7 @@ row's check cannot drift apart.
 
 class CheckIcon extends Icon [
     draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "check", null, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit
@@ -144,6 +155,7 @@ control with words of its own is named by them.
 class CloseIcon extends Icon [
     accessibilityLabel = "Close",
     draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "close", null, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit
@@ -169,9 +181,44 @@ Renders the plus.
 named by them.
 */
 
+class MagnifierIcon extends Icon [
+    accessibilityLabel = "Search",
+    draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "magnifier", null, this.width, ink)) return
+        d.scale(unit, unit)
+        d.strokeStyle = ink
+        d.lineWidth = weight / unit
+        d.lineCap = "round"
+        d.beginPath()
+        d.arc(7, 7, 4.5, 0, Math.PI * 2)
+        d.moveTo(10.4, 10.4); d.lineTo(13.5, 13.5)
+        d.stroke()
+        }
+    ]
+
+
+/*
+# MagnifierIcon
+
+A magnifying glass: search, the mark a search field shows at one end (`searchFieldIconPlacement`).
+
+```declare
+use [ MagnifierIcon ]   // named only in a string: kept in the build by name
+App [ width = 220, height = 60, fill = white, textColor = black,
+    find: Button [ x = 20, y = 14, label = "Find", iconLeft = "MagnifierIcon" ] ]
+```
+
+## draw()
+Renders the glass.
+
+## accessibilityLabel
+"Search".
+*/
+
 class PlusIcon extends Icon [
     accessibilityLabel = "Add",
     draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "plus", null, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit
@@ -195,6 +242,7 @@ Renders the bar.
 
 class MinusIcon extends Icon [
     draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "minus", null, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit

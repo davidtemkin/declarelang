@@ -85,7 +85,7 @@ necessarily surface — that does not make it API.
 The segments, as **records**: `{ id, label }` or `{ id, icon, label }` — the same vocabulary
 `Menu`'s items use. A choice shows a label **or** an icon, never both: with an icon, its
 `label` is the segment's name to a screen reader. A choice may also
-carry a `location`, which makes that segment a real link (see `SegmentedItem.location`).
+carry an `address`, which makes that segment a real link (see `SegmentedItem.address`).
 
 ## commit()
 **Where the choice goes**, receiving the picked `id`. The default writes `value`;
@@ -96,7 +96,7 @@ Selects a choice by id, routing through `commit`. The seam a segment calls.
 
 ## opacity
 Disabled dims the whole control — track, pill and every segment alike, never a
-recolour — to the theme's `disabledOpacity`, or 0.45 when the theme states none.
+recolor — to the theme's `opacityDisabled`, or 0.45 when the theme states none.
 **A segment is not separately disable-able**: a disabled group leaves the tab order
 entirely rather than offering unreachable stops.
 
@@ -115,6 +115,10 @@ a one-letter choice is still easy to hit.
 ## _inset
 **Internal.** A label's margin at each side of its segment, from the theme's
 `segmentedLabelInset`.
+
+## _offDrop
+**Internal.** How much lower a label sits on a segment not chosen: 0 here; a tab bar takes the
+theme's `tabBarLabelOffsetY`.
 
 ## _needs
 **Internal.** What each segment needs: its label measured in the face the segments draw it in
@@ -162,13 +166,32 @@ followed on Enter, as a link is, not on the arrow.
 ## focusEntry()
 The segment Tab lands on: the selected one, else the first.
 
+## _face
+**Internal.** The theme's segment piece (`segmentFacePiece`; a `TabBar`'s, `tabBarFacePiece`), or `""`.
+
+## _plain
+**Internal.** Whether the control draws its own well, pill and dividers: no theme piece draws its segments.
+
+## _tabs
+**Internal.** True in a `TabBar`: its segments are tabs to a screen reader.
+
+## _keepWidths
+**Internal.** Whether each segment keeps its own width, centered in the control, rather than
+sharing out the width the control has: a `TabBar`'s under a theme's own tabs.
+
+## _scale
+**Internal.** How much the segments' widths are scaled to the control's.
+
+## _start()
+**Internal.** Where the first segment begins.
+
 ## _rad
 **Internal.** The corner radius from the theme's `segmentedCornerRadius`, which the pill and each hover sit 2 inside.
 
 ## fill
-The track: the theme's `trackFill`, else `control`. The pill is `segmentedSelectedFill`, else
+The track: the theme's `segmentedTrackFill`, its track color unless it says otherwise. The pill is `segmentedSelectedFill`, else
 `surface`, and the label on it `segmentedSelectedTextColor`, else `text` — a theme that makes the
-pill dark gives it a light label beside it. Where the theme gives `segmentDividerColor` (none by default), a divider stands
+pill dark gives it a light label beside it. Where the theme gives `segmentedDividerColor` (none by default), a divider stands
 between segments; one beside the pill fades as the pill reaches it, so they part around the
 selection as it slides.
 
@@ -177,14 +200,33 @@ What the segments ask for (`_total`, and the track's inset), unless you give one
 shared out among them by `segmentWidths`, and a label with too little room ends in an
 ellipsis inside its segment.
 
-## datapath
-Roots the control on its own data, so the segments replicate from `items` without the author writing a datapath.
-
 ## height
 From the theme's `segmentedHeight` (30 by default); the labels' size is `segmentedFontSize` (13).
 
 ## cornerRadius
 The control's `_rad`.
+
+## look
+Its rendition: `"track"`, a well with the selected segment raised on a sliding pill;
+`"outlined"`, an outlined row with the selected segment tinted; `"underline"`, labels over a line
+that slides to the selected one. The theme's `segmentedStyle` by default (a `TabBar`'s follows
+`tabBarStyle`).
+
+## stroke
+An outline round the row in the `outlined` rendition; none otherwise.
+
+## _underline
+**Internal.** The rendition is `underline`.
+
+## _outlined
+**Internal.** The rendition is `outlined`.
+
+## _well
+**Internal.** The track's edge round the segments: 2, or none when `connected`, which has no track.
+
+## _connected
+**Internal.** The rendition is `connected`: each segment draws its own button, and the sliding
+pill and the dividers stand aside.
 */
 
 /*
@@ -203,18 +245,18 @@ segments instead of popping.
 Whether this segment is the group's current choice, derived from the parent by identity.
 
 ## ink
-This segment's text and icon colour, brightening when it is on or hovered. One attribute, so a
+This segment's text and icon color, brightening when it is on or hovered. One attribute, so a
 label and an icon can never disagree.
 
-## location
-Makes this segment a **real link**: give a choice a `location` and the segment declares
+## address
+Makes this segment a **real link**: give a choice an `address` and the segment declares
 `link = "#…"` to it, so it renders as a real anchor the crawler follows, ⌘-click opens,
 and a click or Enter navigates. A view-switching control is often the only edge into
 half of an app, so the switch has to say where it goes. Empty for an ordinary segmented
-control, and an empty location is no link at all.
+control, and an empty address is no link at all.
 
 ## link
-`"#"` + this segment's `location`, or empty — the segment is a link exactly when its
+`"#"` + this segment's `address`, or empty — the segment is a link exactly when its
 choice names a place, and never while the group is disabled.
 
 ## replace
@@ -225,13 +267,16 @@ entry instead of pushing one.
 Delivers this segment's id to the group.
 
 ## onClick
-Presses. A segment whose choice carries a `location` also follows its `link`.
+Presses. A segment whose choice carries an `address` also follows its `link`.
 
 ## onKeyDown
 Space and Enter pick; the arrows move among the segments (the stop's).
 
 ## focusShape()
 Rings the segment's pill inset, not its whole box.
+
+## _bar
+**Internal.** The control it is a segment of.
 
 ## _isSegment
 **Internal.** The marker a `Segmented` reads to find its own segments — not API.
@@ -253,9 +298,43 @@ Follows `on`: a segment is one radio of its group.
 
 ## accessibilityLabel
 The record's whole `label`, whether the segment shows it, shows an icon, or shows it cut short.
+
+
+## _joined
+**Internal.** The control's rendition is `connected`.
+
+## _well
+**Internal.** The control's `_well`: the track's edge above and below the segment.
+
+## _bgLeft
+**Internal.** The segment's fill, in from its left: half the theme's `segmentedGap` where a connected
+segment meets another, none at the row's end; else 2.
+
+## _bgRight
+**Internal.** The same at its right.
+
+## _first
+**Internal.** The segment is the row's first.
+
+## _last
+**Internal.** The segment is the row's last.
+
+## _round
+**Internal.** Half the fill's height: the corner of a fully round end.
+
+## _inner
+**Internal.** A connected segment's corner where it meets another: the theme's
+`segmentedInnerCornerRadius`, or round all over when chosen.
+
+## _corners
+**Internal.** A connected segment's four corners: round at the row's ends, `_inner` elsewhere.
+
+## _onInk
+**Internal.** The label's color when chosen: the accent under an underline, the accent's text
+color on a connected segment, else the theme's selected text color.
 */
 
-include [ "valuecontrol.declare", "icons/icon.declare" ]
+include [ "valuecontrol.declare", "icons/icon.declare", "piece.declare" ]
 
 class Segmented extends ValueControl [
     // one choice among a few: a group of radios to a screen reader, whatever it
@@ -268,7 +347,7 @@ class Segmented extends ValueControl [
     _isSegmented: boolean = true,
 
     items: array = [],             // a bare literal: it owns a cell, so a use-site value wires
-    value: object = null,
+    value: any = null,             // a choice's id, of any type
 
     // a form's member: its value is the chosen segment's id, under its `name`
 
@@ -291,11 +370,30 @@ class Segmented extends ValueControl [
     // switch that is itself navigation (the docs' Guide/Reference) keeps
     // pushing.
 
-    height = { provided("theme").segmentedHeight },
-    _rad: number = { provided("theme").segmentedCornerRadius },
+    height = { @theme.segmentedHeight },
+
+    // Its rendition, which the theme chooses (a TabBar's from `tabBarStyle`): `track`, a well with
+    // the selected segment raised on a sliding pill (Apple's); `outlined`, an outlined row with
+    // the selected segment tinted (Material's segmented buttons); `underline`, labels over a line
+    // that slides to the selected one (tabs, in Fluent and Material); `connected`, a row of
+    // buttons a small gap apart, round at the row's ends, the selected one round all over and
+    // filled with the accent (Material 3 Expressive's connected button group).
+
+    look: string = { @theme.segmentedStyle },
+    _underline: boolean = { look == "underline" },
+    _outlined: boolean = { look == "outlined" },
+    _connected: boolean = { look == "connected" },
+    _rad: number = { _underline ? 0 : @theme.segmentedCornerRadius },
+
+    // a theme's own segments (`segmentFacePiece`; a TabBar's, `tabBarFacePiece`): each draws itself, and the
+    // well, the pill and the dividers stand aside
+
+    _face: string = { @theme.segmentFacePiece ?? "" },
+    _plain: boolean = { _face == "" },
     cornerRadius = { this._rad },
-    fill = { provided("theme").trackFill ?? provided("theme").control },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    fill = { _underline || _outlined || _connected || !_plain ? null : @theme.segmentedTrackFill },
+    stroke = { _outlined && _plain ? Stroke(1, @theme.colorControlStroke) : null },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     // ── the widths
     //
@@ -311,18 +409,33 @@ class Segmented extends ValueControl [
     segmentWidths: "equal" | "proportional" = "equal",
     segmentMinWidth: number = 44,  // a segment is never narrower: a finger's width
     _count: number = { Math.max(1, ((this.items ?? []) as any).length) },
-    _inset: number = { provided("theme").segmentedLabelInset },
+    _inset: number = { @theme.segmentedLabelInset },
+    _offDrop: number = 0,
     _needs: array = { ((this.items ?? []) as any).map((r) => Math.max(this.segmentMinWidth, 2 * this._inset + Math.ceil(r.icon != null
-        ? provided("iconSize", 16)
-        : measureText("" + (r.label ?? ""), providedTextStyle(({ fontSize: provided("theme").segmentedFontSize, fontWeight: "medium" }))).width))) },
+        ? (@iconSize ?? 16)
+        : measureText("" + (r.label ?? ""), providedTextStyle(({ fontSize: @theme.segmentedFontSize, fontWeight: @theme.typeLabelWeight }))).width))) },
     _wants: array = { this.segmentWidths == "equal" ? this._needs.map(() => Math.max(...this._needs)) : this._needs },
     _total: number = { this._wants.reduce((a, b) => a + b, 0) },
-    width  = { Math.max(this._total, this.segmentMinWidth) + 4 },
+    width  = { Math.max(this._total, this.segmentMinWidth) + 2 * this._well },
+
+    // the track's edge round the segments; connected buttons sit in no track
+
+    _well: number = { _connected ? 0 : 2 },
 
     // each segment's width and left edge (one more, the end), from the width the control has
 
-    _widths: array = { this._wants.map((w) => w * (this.width - 4) / Math.max(1, this._total)) },
-    _lefts: array = { this._widths.reduce((a, w) => [...a, a[a.length - 1] + w], [2]) },
+    // shared out to the width the control has; or (`_keepWidths`: a tab bar under a theme's own
+    // tabs) each at its own width, centered, the room beside them left to the base the theme draws
+
+    _keepWidths: boolean = false,
+    _tabs: boolean = false,                     // a tab bar: each segment a tab to a screen reader
+    _scale: number = { this._keepWidths ? Math.min(1, (this.width - 2 * this._well) / Math.max(1, this._total)) : (this.width - 2 * this._well) / Math.max(1, this._total) },
+
+    // (the edges on whole pixels, so a divider or a theme's own drawn segment is never smeared over two)
+
+    _start() -> number { return this._keepWidths ? Math.max(2, Math.round((this.width - this._total * this._scale) / 2)) : this._well },
+    _lefts: array = { this._wants.reduce((a, w) => [...a, a[a.length - 1] + w * this._scale], [this._start()]).map((x) => Math.round(x)) },
+    _widths: array = { this._wants.map((w, i) => this._lefts[i + 1] - this._lefts[i]) },
 
     // a value along the row at a fractional index: the pill's edge and width as it slides
 
@@ -346,7 +459,7 @@ class Segmented extends ValueControl [
 
     segs() -> array {
         const out = []
-        for (const c of this.children) { if ((c as SegmentedItem)._isSegment === true) out.push(c) }
+        for (const c of this._row.children) { if ((c as SegmentedItem)._isSegment === true) out.push(c) }
         return out
         },
 
@@ -357,24 +470,33 @@ class Segmented extends ValueControl [
 
     _lane: number = 0,
     Spring [ attribute = _lane, to = { classroot._idx < 0 ? 0 : classroot._idx },
-        stiffness = 260, damping = 30, mass = 0.9, epsilon = 0.002 ],
+        duration = { @theme.motionSnappyDuration }, bounce = { @theme.motionSnappyBounce }, epsilon = 0.002 ],
 
-    _pill: View [ y = 2, height = { parent.height - 4 }, cornerRadius = { Math.max(0, (parent as Segmented)._rad - 2) },
-        x = { (parent as Segmented)._at((parent as Segmented)._lefts, (parent as Segmented)._lane) },
-        width = { (parent as Segmented)._at((parent as Segmented)._widths, (parent as Segmented)._lane) },
-        visible = { (parent as Segmented)._idx >= 0 },
-        fill = { provided("theme").segmentedSelectedFill ?? provided("theme").surface },
-        stroke = { Stroke(1, provided("theme").line) } ],
+    _pill: View [ y = { (parent as Segmented)._underline ? parent.height - 3 : @theme.segmentedPillInset },
+        height = { (parent as Segmented)._underline ? 3 : parent.height - 2 * @theme.segmentedPillInset },
+        cornerRadius = { (parent as Segmented)._underline ? 1.5 : Math.max(0, (parent as Segmented)._rad - @theme.segmentedPillInset) },
+        x = { (parent as Segmented)._at((parent as Segmented)._lefts, (parent as Segmented)._lane) + this._lineInset() },
+        width = { (parent as Segmented)._at((parent as Segmented)._widths, (parent as Segmented)._lane) - 2 * this._lineInset() },
 
-    // Dividers between segments, where the theme gives them a colour
-    // (`segmentDividerColor`; none by default). One beside the pill fades as
+        // under the label; or a short line centered under it, where the theme says how wide (`tabBarUnderlineWidth`)
+
+        _lineInset() -> number { return !(parent as Segmented)._underline ? 0 : @theme.tabBarUnderlineWidth != null
+            ? Math.max(0, ((parent as Segmented)._at((parent as Segmented)._widths, (parent as Segmented)._lane) - (@theme.tabBarUnderlineWidth ?? 0)) / 2)
+            : (parent as Segmented)._inset },
+        visible = { (parent as Segmented)._idx >= 0 && (parent as Segmented)._plain && !(parent as Segmented)._connected },
+        fill = { (parent as Segmented)._underline ? @theme.colorAccent : (parent as Segmented)._outlined ? @theme.colorControlSelected : @theme.segmentedSelectedFill },
+        stroke = { (parent as Segmented)._underline || (parent as Segmented)._outlined ? null : Stroke(1, @theme.colorControlStroke) }
+        ],
+
+    // Dividers between segments, where the theme gives them a color
+    // (`segmentedDividerColor`; none by default). One beside the pill fades as
     // the pill reaches it, so they part around the selection as it slides.
 
-    _rules: View [ width = 100%, height = 100%, pointerEvents = "none",
-        visible = { provided("theme").segmentDividerColor != null },
+    _rules: View [ width = 100%, height = 100%, pointerEvents = none,
+        visible = { (parent as Segmented)._plain && !(parent as Segmented)._connected && (@theme.segmentedDividerColor != null || (parent as Segmented)._outlined) },
         draw(d: DrawContext) {
             const s = parent as Segmented
-            d.fillStyle = (provided("theme").segmentDividerColor ?? provided("theme").line)
+            d.fillStyle = (@theme.segmentedDividerColor ?? @theme.colorControlStroke)
             for (let i = 1; i < s._count; i++) {
                 const near = s._idx < 0 ? 1 : Math.abs(s._lane + 0.5 - i)
                 const a = Math.max(0, Math.min(1, (near - 0.5) * 2))
@@ -388,13 +510,19 @@ class Segmented extends ValueControl [
     // The index rides in the data — replication has no ordinal of its own, and
     // the pill needs one to place each segment.
 
-    _segmentRows: Dataset [ contents = { { rows: ((classroot.items ?? []) as any).map((c, i) => ({ ...c, i: i })) } } ],
+    _segmentRows: Dataset [ contents = { { rows: ((classroot.items ?? []) as any).map((c, i) => ({ ...c, i: i, _tab: classroot._tabs })) } } ],
 
-    // Replicated as direct children, so a segment's `parent` is the control
-    // itself — the pill and the segments are siblings over one cursor.
+    // a tab bar under a theme's own tabs: the theme's base (`tabBarFacePiece`) runs the bar's whole
+    // width, under the tabs and beside them where the bar is wider than they need
 
-    datapath = { this._segmentRows.value },
-    SegmentedItem [ datapath = :rows[] ]
+    _base: SegmentFaceHost [ exists = { classroot._keepWidths }, kind = { classroot._face }, base = true ],
+
+    // The segments, over the pill. Their list has a view of its own: the control's `datapath` is
+    // its user's to set.
+
+    _row: View [ width = 100%, height = 100%, datapath = { classroot._segmentRows.value },
+        SegmentedItem [ datapath = :rows[], classFor = { :_tab == true ? TabBarTab : SegmentedItem } ]
+        ]
     ]
 
 
@@ -405,12 +533,13 @@ class Segmented extends ValueControl [
 
 class SegmentedItem extends Control [
     _isSegment: boolean = true,
+    _bar: Segmented = { (parent!.parent ?? parent) as Segmented },     // the control it is a segment of, past the view its list stands in
 
     height = 100%,
-    width  = { ((parent as Segmented)._widths ?? [])[:i ?? 0] ?? 0 },
-    x      = { ((parent as Segmented)._lefts ?? [])[:i ?? 0] ?? 2 },
+    width  = { (this._bar._widths ?? [])[:i ?? 0] ?? 0 },
+    x      = { (this._bar._lefts ?? [])[:i ?? 0] ?? 2 },
 
-    on: boolean = { (parent as Segmented).value === :id },
+    on: boolean = { this._bar.value === :id },
     accessibilityRole = radio,
     accessibilityChecked = { on },
 
@@ -421,40 +550,77 @@ class SegmentedItem extends Control [
 
     // Rest, hover and press only — the chosen state is the sliding pill behind
     // these, not a fill of their own. That is what lets it travel between them.
+    // Connected, each segment is a button of its own: its fill at rest, the accent when chosen.
 
-    _bg: View [ x = 2, y = 2, width = { parent.width - 4 }, height = { parent.height - 4 },
-        cornerRadius = { Math.max(0, (parent.parent as Segmented)._rad - 2) },
-        stateFill: Color? = { parent.pressed ? provided("theme").controlPressed : parent.hovered ? provided("theme").controlHovered : null },
-        fill = { parent.on ? null : this.stateFill }
+    _joined: boolean = { this._bar._connected },
+    _well: number = { this._bar._well },
+    _bgLeft: number = { !this._joined ? 2 : this._first ? 0 : @theme.segmentedGap / 2 },
+    _bgRight: number = { !this._joined ? 2 : this._last ? 0 : @theme.segmentedGap / 2 },
+    _bg: View [ x = { parent._bgLeft }, y = { parent._well }, width = { parent.width - parent._bgLeft - parent._bgRight }, height = { parent.height - 2 * parent._well },
+        cornerRadius = { parent._joined ? parent._corners : Math.max(0, classroot._bar._rad - 2) },
+        stateFill: Color? = { parent.pressed ? @theme.colorControlPressed : parent.hovered ? @theme.colorControlHovered : null },
+        restFill: Color? = { parent._joined ? (parent.on ? @theme.colorAccent : @theme.colorControl) : null },
+        shownFill: Color? = { parent.on ? (parent._joined ? this.restFill : null) : this.stateFill ?? this.restFill },
+        fill = { classroot._bar._plain ? this.shownFill : null }
         ],
+
+    // a connected segment's corners: round at the row's ends, the inner ones small, all round when chosen
+
+    _first: boolean = { (:i ?? 0) == 0 },
+    _last: boolean = { (:i ?? 0) == this._bar._count - 1 },
+    _round: number = { this.height / 2 - this._well },
+    _inner: number = { this.on ? this._round : @theme.segmentedInnerCornerRadius },
+    _corners: Radius = { [this._first ? this._round : this._inner, this._last ? this._round : this._inner,
+        this._last ? this._round : this._inner, this._first ? this._round : this._inner] },
+
+    // a theme's own segment, drawn the size of this one
+
+    _faceHost: SegmentFaceHost [ exists = { (classroot._bar._face ?? "") != "" }, kind = { classroot._bar._face ?? "" },
+        on = { classroot.on }, down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.disabled },
+        first = { (:i ?? 0) == 0 }, last = { (:i ?? 0) == classroot._bar._count - 1 } ],
 
     // A choice shows a label or an icon, whichever the record carries — page
     // switches are labelled, appearance switches are the sun/half-disc/moon —
     // never both. The record shape is `Menu`'s.
 
-    // on the pill, the pill's own text colour (a dark pill takes a light label), as
+    // on the pill, the pill's own text color (a dark pill takes a light label), as
     // accent / accentTextColor pair; else the theme's text
 
-    ink: Color = { this.on ? provided("theme").segmentedSelectedTextColor ?? provided("theme").text
-        : this.hovered ? provided("theme").text : provided("theme").textMuted },
+    _onInk: Color = { this._bar._underline ? @theme.colorAccent : this._joined ? @theme.colorAccentText : @theme.segmentedSelectedTextColor ?? @theme.colorText },
+    ink: Color = { this.on ? this._onInk
+        : this.hovered || !this._bar._plain ? @theme.colorText : @theme.segmentedTextColor },
 
     // the label keeps its margin at each side, and ends in an ellipsis when that
     // leaves too little room — it never runs past its segment
 
-    _t: TextLabel [ wrap = false, maxLines = 1, fontSize = { provided("theme").segmentedFontSize }, fontWeight = medium,
-        x = { (parent.parent as Segmented)._inset ?? 0 }, width = { Math.max(0, parent.width - 2 * ((parent.parent as Segmented)._inset ?? 0)) },
+    _t: TextLabel [ wrap = false, maxLines = 1, fontSize = { @theme.segmentedFontSize }, fontWeight = @theme.typeLabelWeight,
+        x = { (classroot._bar._inset ?? 0) + (this._own ? Math.max(0, Math.ceil((this._room - this._needs()) / 2)) : 0) },
+        width = { this._own ? Math.min(this._room, this._needs()) : this._room },
+        _room: number = { Math.max(0, parent.width - 2 * (classroot._bar._inset ?? 0)) },
+
+        // where the theme draws the segments itself, the label is placed on a whole pixel, not centered
+        // by the browser on a half one
+
+        _own: boolean = { !classroot._bar._plain },
+        _needs() -> number { return Math.ceil(measureText("" + (:label ?? ""), providedTextStyle(({ fontSize: this.fontSize, fontWeight: this.fontWeight }))).width) },
+
+        // centered on its capitals, as `center` places a label; lower by the drop where it is not chosen
+
+        y = { Math.round(parent.height / 2 - this.centerY) + (parent.on ? 0 : classroot._bar._offDrop) },
         textAlign = center,
         visible = { :label != null && :icon == null },
         textColor = { parent.ink },
-        text = { "" + (:label ?? "") } ],
+        text = { "" + (:label ?? "") }
+        ],
 
-    _ico: IconHost [ kind = { "" + (:icon ?? "") }, ink = { parent.ink }, x = center, y = center ],
+    _ico: IconHost [ exists = { (:icon ?? "") != "" }, kind = { "" + (:icon ?? "") }, ink = { parent.ink }, x = center, y = center ],
+    _veil: PieceHost [ exists = { classroot.disabled && !classroot.on && @theme.disabledVeilPiece != null }, kind = { @theme.disabledVeilPiece ?? "" }, x = 2, y = 3, width = { classroot.width - 4 }, height = { classroot.height - 6 } ],
 
     // The control's own disabled flag follows the group's — a segment is not
     // separately disable-able, and a disabled group takes itself out of the tab
     // order rather than offering unreachable stops.
 
-    disabled = { (parent as Segmented).disabled },
+    disabled = { this._bar.disabled },
 
     // A segment may be a location. Give a choice a `location` and this segment
     // is a link to it — a real anchor the crawler follows, not a handler that
@@ -463,11 +629,11 @@ class SegmentedItem extends Control [
     // says where it goes. The group's `replace` picks the history verb. Empty
     // for an ordinary segmented control: an empty link is no link.
 
-    location: string = { "" + (:location ?? "") },
-    link = { !disabled && classroot.location != "" ? "#" + classroot.location : "" },
-    replace = { (parent as Segmented).replace },
+    address: string = { "" + (:address ?? "") },
+    link = { !disabled && classroot.address != "" ? "#" + classroot.address : "" },
+    replace = { this._bar.replace },
 
-    press()   { if (!disabled) (this.parent as Segmented).pick(:id) },
+    press()   { if (!disabled) this._bar.pick(:id) },
     onClick() { press() },
 
     onKeyDown(e: KeyEvent) {
@@ -477,5 +643,21 @@ class SegmentedItem extends Control [
 
     // the ring hugs the segment's pill, not its whole box
 
-    focusShape() { return { x: 2, y: 2, w: this.width - 4, h: this.height - 4, rad: Math.max(0, (this.parent as Segmented)._rad - 2) } }
+    focusShape() { return { x: this._bgLeft, y: this._well, w: this.width - this._bgLeft - this._bgRight, h: this.height - 2 * this._well, rad: this._joined ? this._round : Math.max(0, this._bar._rad - 2) } }
+    ]
+
+
+/*
+# TabBarTab
+
+**Internal.** One tab of a `TabBar`, built from its `items`: a `SegmentedItem` that is a tab to a screen reader.
+
+## accessibilitySelected
+Follows `on`.
+*/
+
+class TabBarTab extends SegmentedItem [
+    accessibilityRole = tab,
+    accessibilityChecked = null,
+    accessibilitySelected = { on }
     ]

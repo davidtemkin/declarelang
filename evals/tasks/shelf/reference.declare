@@ -15,7 +15,7 @@ class Block extends View [ cornerRadius = 8, clip = true,
     // attribute and the Spring chases the derived target — interruptible free
 
     bid: string = { "" + :id },
-    Spring [ attribute = growT, to = { app.sel == parent.bid ? 1 : 0 }, stiffness = 210, damping = 22, epsilon = 0.001 ],
+    Spring [ attribute = growT, to = { app.sel == parent.bid ? 1 : 0 }, duration = 434, bounce = 0.24, epsilon = 0.001 ],
     onClick() { app.sel = "" + :id },
     onPointerDown() { app.beginDrag("" + :id) },
     onPointerMove(e: PointerEvent) { app.dragOver(e.rootX, e.rootY) },
@@ -99,14 +99,14 @@ App [ width = 760, height = 260, fill = #141A21, textColor = whitesmoke,
         datapath = { rightRows.value } ],
 
     // the carried block: a stand-in bound to the LIVE pointer attributes — the
-    // bindings are the following, no per-move math. pointerEvents = "none" so
+    // bindings are the following, no per-move math. pointerEvents = none so
     // the viewAt walk underneath still answers with the shelf, not the ghost.
 
-    ghost: View [ pointerEvents = "none", cornerRadius = 8,
+    ghost: View [ pointerEvents = none, cornerRadius = 8,
         visible = { app.dragId != "" },
         x = { app.pointerX - this.width / 2 }, y = { app.pointerY - 22 },
         width = { app.dragW }, height = 44, fill = 0x5B7FA8, opacity = 0.85,
-        gt: Text [ pointerEvents = "none", x = 8, y = 8, fontSize = 12, textColor = whitesmoke, wrap = false,
+        gt: Text [ pointerEvents = none, x = 8, y = 8, fontSize = 12, textColor = whitesmoke, wrap = false,
             text = { app.dragLabel } ]
         ]
     ]

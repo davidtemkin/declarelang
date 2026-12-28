@@ -1,11 +1,11 @@
-class RowOrStack extends TweenLayout [
+class RowOrStack extends Layout [
     stacked: boolean = false,
     place() {
         const W = this.contentExtent("width"), kids = this.laid(), n = kids.length
         const cw = Math.floor((W - 8 * (n - 1)) / n)
         return kids.map((c, i) => this.stacked
-            ? ({ x: 0, y: i * 48, w: W, h: 40, vis: true })
-            : ({ x: i * (cw + 8), y: 0, w: cw, h: 40, vis: true }))
+            ? ({ x: 0, y: i * 48, w: W, h: 40 })
+            : ({ x: i * (cw + 8), y: 0, w: cw, h: 40 }))
         }
     ]
 
@@ -16,7 +16,7 @@ App [ width = 440, height = 200, fill = white, textColor = white, fontSize = 14,
         onClick() { app.flip() }
         ],
     box: View [ x = 20, y = 60, width = 400, height = 140,
-        layout: RowOrStack [ duration = 450 ],
+        layout: RowOrStack [ glides = true, duration = 450 ],
         View [ fill = 0x2E6FE0, cornerRadius = 8,
             TextLabel [ x = 10, text = "one" ]
             ],

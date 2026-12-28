@@ -1,0 +1,127 @@
+/*
+# Motion: the parts
+
+The look of the motion sampler and the pieces every card is made of. `motion.declare`
+includes this file and the seven pages.
+*/
+
+// ── Colors ──────────────────────────────────────────────────────────────────
+//
+// The library's preset, with a stage for each card's live example and six hues
+// the examples paint with, light and dark.
+
+class Stage extends SanFrancisco [
+    stage: Color = #EEF1F5,
+    stageLine: Color = #DDE2E9,
+    ink: Color = #182230,
+    inkMuted: Color = #5B6575,
+    hues: Color[] = [#2F6FE4, #E5484D, #F29B05, #2E9A6A, #7C5CD6, #1F9AA8],
+    soft: Color[] = [#DCE7FB, #FBDEDF, #FDEDD0, #D7EEE2, #E6DEF7, #D3EEF1],
+
+    night: State [ applied = { appearance == "dark" },
+        stage = #1B1E24, stageLine = #2C313A, ink = #EDF0F5, inkMuted = #9AA3B2,
+        hues = [#5B8DEF, #FF6B66, #FFB340, #4CC38A, #9B84F0, #4FC9D6],
+        soft = [#1E2C46, #3D2224, #3D3019, #1A3328, #2B2442, #173339] ]
+    ]
+
+
+// ── A card ──────────────────────────────────────────────────────────────────
+//
+// Every example is a card: its name, a line on what to try, the live example
+// on a stage, and the names it is written with. What a card's class writes
+// inside it goes on the stage (`defaultPlacement`), so an example is written
+// as if the stage were its whole world.
+//
+// A card turns over to show its code. The card is a frame the page lays out,
+// and stays still; its face turns inside it (a view turned in depth takes a
+// different footprint, so the face turns, not the frame), about its middle; the
+// back is turned once more about its own middle, so it reads the right way round
+// in the same place. The back reads the
+// card's own class from its page's file, so it is the code that is running.
+
+class Specimen [ width = { app.cardW }, height = { this.face.front.height },
+    title: string = "",
+    line: string = "",
+    uses: string = "",
+    stageH: number = 220,
+    defaultPlacement = _stage,
+    stage: View = { this.face.front._stage },
+    flipped: boolean = false,
+    _turn: number = 0,
+    Spring [ attribute = _turn, to = { classroot.flipped ? 180 : 0 }, duration = 640, bounce = 0.12 ],
+    perspective = 1600,
+    face: View [ width = 100%, height = 100%, rotateY = { classroot._turn }, pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+        front: Card [ width = 100%, cornerRadius = 14, visible = { classroot._turn < 90 }, padding = 16,
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+            head: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+                Text [ flexes = true, accessibilityRole = heading, fontSize = 15, fontWeight = semibold, text = { classroot.title } ],
+                CodeToggle [ label = "Code", accessibilityLabel = { "Show the code of " + classroot.title },
+                    press() { classroot.flipped = true }
+                    ]
+                ],
+            Text [ width = 100%, fontSize = 13, textColor = { @theme.inkMuted }, text = { classroot.line } ],
+            _stage: View [ width = 100%, height = { classroot.stageH }, cornerRadius = 10, clip = true,
+                fill = { @theme.stage } ],
+            Text [ width = 100%, fontSize = 11.5, fontFamily = { app.mono }, textColor = { @theme.inkMuted },
+                text = { classroot.uses } ]
+            ],
+
+        // the back, turned once more so it reads the right way round when the face
+        // has turned over; built only while it shows
+
+        back: Card [ width = 100%, height = 100%, cornerRadius = 14, padding = 16, rotateY = 180,
+            pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+            visible = { classroot._turn >= 90 },
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+            head: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+                Text [ flexes = true, accessibilityRole = heading, fontSize = 15, fontWeight = semibold, text = { classroot.title } ],
+                CodeToggle [ label = "Example", accessibilityLabel = { "Back to the example of " + classroot.title },
+                    press() { classroot.flipped = false }
+                    ]
+                ],
+            code: View [ width = 100%, flexes = true, scrolls = both, cornerRadius = 10,
+                fill = { @theme.stage }, exists = { classroot._turn >= 90 },
+                Text [ x = 12, y = 10, wrap = false, fontSize = 11.5, fontFamily = { app.mono },
+                    padding = [0, 12, 12, 0],
+                    text = { app.sourceOf(classroot.title) } ]
+                ]
+            ]
+        ]
+    ]
+
+
+// The switch between a card's example and its code: a small pill.
+
+class CodeToggle extends Control [ height = { app.touchFirst ? 44 : 26 }, padding = [0, 10, 0, 10],
+    cornerRadius = { this.height / 2 },
+    label: string = "",
+    fill = { hovered || pressed ? @theme.colorControlHovered : @theme.stage },
+    TextLabel [ y = center, fontSize = 12, fontWeight = medium, fontFamily = { app.mono },
+        textColor = { @theme.inkMuted }, text = { classroot.label } ]
+    ]
+
+
+// A small button for a card's stage: the library's, compact.
+
+class StageButton extends Button [ height = { app.ctrlH } ]
+
+// A page: one group's cards, flowing in columns.
+
+class Page [ width = 100%,
+    layout: WrappingLayout [ spacing = 16, rowSpacing = 16 ]
+    ]
+
+
+// A group in the side list, or in the phone's strip: a link to its page.
+
+class GroupLink extends Control [ height = { app.touchFirst ? 44 : 34 }, cornerRadius = 8, padding = [0, 10, 0, 10],
+    id: string = "",
+    name: string = "",
+    here: boolean = { app.group == classroot.id },
+    link = { "#" + classroot.id },
+    fill = { here ? @theme.colorControlSelected : hovered ? @theme.colorControlHovered : null },
+    accessibilityLabel = { classroot.name },
+    TextLabel [ y = center, fontSize = 14, fontWeight = { classroot.here ? "semibold" : "regular" }, text = { classroot.name } ]
+    ]

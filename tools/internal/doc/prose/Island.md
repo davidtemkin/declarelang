@@ -5,7 +5,7 @@ any view (it obeys constraints and layout), and the tenant fills it, with no coo
 maintain. What lives here is the boundary between the two.
 
 **What crosses, and which way.** Each name says its direction. DOWN: the island lists
-names in `provides = ["volume"]`, and each resolves *at the island* the way `provided()`
+names in `provides = ["volume"]`, and each resolves *at the island* the way an `@` read
 does — the island's own attribute of that name first (`volume: number = { app.masterVolume }`),
 then its ancestors' provisions. UP: the tenant exposes values, and the program reads them
 with `island.exposed("pos", 0)`. Each value has one owner — the tenant cannot write what the
@@ -16,7 +16,7 @@ graph and cannot cross. Verbs cross both ways: `post(topic, payload)` down, `onP
 ## provides
 The names this island offers DOWN to its tenant — `provides = ["dark", "subject"]`. Each
 resolves at the island: its own attribute of that name if it has one, else the nearest
-ancestor provision (the same walk as `provided()`). A name not on the list is never
+ancestor provision (the same walk as an `@` read). A name not on the list is never
 offered, however the island is declared. `[]` (the default) offers nothing.
 
 ## exposed()

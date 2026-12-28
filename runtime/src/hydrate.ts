@@ -27,13 +27,10 @@ function hydrateElement(el: Element): void {
  *  Idempotent; a never-compacted program passes through untouched. */
 export function hydrateProgram(program: Program): Program {
   const p = program as unknown as Record<string, unknown>;
-  for (const k of ["classes", "themes", "styles", "fonts", "includes", "includeSpans", "uses"]) {
+  for (const k of ["classes", "includes", "includeSpans", "uses"]) {
     p[k] ??= [];
   }
   hydrateElement(program.root);
   for (const c of program.classes) hydrateElement(c.body);
-  for (const s of program.themes) hydrateElement(s.body);
-  for (const s of program.styles) hydrateElement(s.body);
-  for (const f of program.fonts) hydrateElement(f.body);
   return program;
 }

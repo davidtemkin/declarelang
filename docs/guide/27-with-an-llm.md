@@ -41,8 +41,8 @@ agent at it before it writes one.
 Every compile type-checks every `{ }` body, with no opt-out, and the checker is held to
 zero false positives across the repository's own programs — so an error always means
 something is actually wrong, never noise to talk past. Every diagnostic names the rule and
-the position, and for the mistakes the compiler anticipates — a CSS property name, a React
-habit, a percentage inside braces — it names the fix
+the position, and for the mistakes the compiler anticipates — a CSS property name, a
+percentage inside braces — it names the fix
 ([Reading an error](declare-docs:guide:run-and-check@reading-an-error)).
 
 Feedback quality bounds how fast a write-check-revise loop converges; a compiler that
@@ -63,7 +63,7 @@ An agent driving a browser can call these directly.
 
 `npx declare-verify app.declare` climbs six rungs — parse, resolve, typecheck, boot, then
 behavior against a drive-and-assert script, then pixels against named screenshots — and
-reports the first real problem. The first four need no browser, so an agent can prove its
+reports the first real problem. The first four need no script, so an agent can prove its
 output boots before handing it back; the last two prove it does what was asked. Every rung
 reports what it proved and what it cannot see
 ([Checking a program](declare-docs:guide:run-and-check@checking-a-program-declare-verify)).
@@ -92,8 +92,7 @@ Some things to look for, because an LLM arriving from other stacks drifts toward
   constraint on the thing itself ([Time and change events](declare-docs:guide:time)).
 
 Each one works, and each one quietly costs what the language was for.
-[Coming from other frameworks](declare-docs:guide:coming-from) lists the reflexes and the
-Declare answers.
+[Coming from other frameworks](declare-docs:guide:coming-from) lists what to write instead.
 
 ## How LLM results are measured
 

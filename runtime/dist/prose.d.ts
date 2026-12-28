@@ -177,7 +177,7 @@ export interface InlineViews {
 export interface ProseSettings {
     palette: Palette;
     scale: number;
-    styles: Record<string, RunStyle>;
+    styles: (name: string) => RunStyle | undefined;
     tags: Partial<Record<TagKind, string>>;
     align: "left" | "center" | "right";
     body: {

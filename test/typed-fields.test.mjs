@@ -27,12 +27,12 @@ await test("a Combobox picks what was typed letter by letter on leaving, and tak
         next: TextInput [ width = 240, accessibilityLabel = "Postal code", value = "" ]
         ]
     ]`, `export default async ({ drive, expect, page }) => {
-    await drive.click("app.col.c.entry");
+    await drive.click("app.col.c._entry");
     await page.keyboard.type("canada", { delay: 30 });
     await page.keyboard.press("Tab");
     await drive.wait(300);
     await expect.attr("app.col.c", "value", "Canada");
-    await drive.click("app.col.c.entry");
+    await drive.click("app.col.c._entry");
     await page.keyboard.press("End");
     await page.keyboard.type("xx", { delay: 30 });
     await page.keyboard.press("Tab");

@@ -8,11 +8,12 @@ nearest `Window` provides, else in the App's own layers — overlays in the orde
 toasts above them.
 It carries, once, what every overlay needs:
 
-- **Opening and closing** — `show()`, `showFor(v)` (for a view: a `Menu` also drops below
-  it; `showAt(v, e)` opens one at the pointer) and `close()`; `shown` says whether it is open
-  now. A closed overlay builds no view of its own until it is first shown.
-- **Motion** — it animates in and out on `openT` (0 closed, 1 open), and stays built until
-  its closing motion lands: closing stops it taking input at once.
+- **Opening and closing** — `open()`, `openFor(v)` (for a view: a `Menu` also drops below
+  it; `openAt(v, e)` opens one at the pointer) and `close()`; `visible` says whether it is open
+  now. Closing it closes what was opened from inside it. A closed overlay builds no view of its
+  own until it first opens.
+- **Motion** — it comes and goes at once, or by its `enterAnimation` and `exitAnimation`, as any
+  view does. Closed, it takes no input, even while it is still on its way out.
 - **Input** — `pressPolicy` and `scrollPolicy` say what a press and a scroll aimed past it do
   while it is open. An outside press that dismisses closes it.
 - **Keys and focus** — while open it holds the keyboard (a key it uses does not also reach
@@ -22,17 +23,17 @@ It carries, once, what every overlay needs:
 - **Anchoring** — `anchorBox(v)` is a view's box in the overlay's frame, for an overlay that
   opens next to something; `toLayer(v, x, y)` maps a point the same way, through a window
   turned or scaled; `keepOnApp(x, y, w, h)` moves a box back onto the App.
-- **Its colours are theme tokens** — the panel of a `Dialog`, `Sheet` or `Popover` paints the
-  theme's `surface` (a `Menu`'s, `menuFill` else `surface`; a `Toast`'s, `tooltipFill`), and the
-  backdrop `scrimFill` at `scrimOpacity`. One overlay of its own colour sets its `fill` (a
-  `Dialog`, `Sheet` or `Popover` paints its panel with it), or is given a theme with the token
-  changed, which its contents read too: `theme = { ({ ...provided("theme"), surface: #111111 }) }`.
+- **Its colors are theme tokens** — the panel of a `Dialog`, `Sheet` or `Popover` paints the
+  theme's raised surface (`colorSurfaceRaised`; a `Menu`'s, `menuFill`; a `Toast`'s, `toastFill`),
+  and the backdrop `colorScrim` at `opacityScrim`. One overlay of its own color sets its `fill` (a
+  `Dialog`, `Sheet` or `Popover` paints its panel with it), which holds in every mode; its contents
+  then read the theme as before.
 - **Forms** — it is a boundary: a field inside belongs to a `Form` inside it, not to one
   around the place it is declared.
 
 ```declare
 App [ width = 420, height = 220,
-    Button [ x = 20, y = 20, label = "Show", onClick() { app.note.show() } ],
+    Button [ x = 20, y = 20, label = "Show", onClick() { app.note.open() } ],
     note: Popover [ anchorTo = { app.children[0] as View },
         Text [ text = "A popover is a Floating." ]
         ]
@@ -44,29 +45,12 @@ App [ width = 420, height = 220,
 overlays share one layer and stack in the order they open, so a menu opened from a dialog
 paints above it.
 
-## shown
-Whether it is open now. Open it with `show()` and close it with `close()` — or make it
-state: `shown <-> app.editing`, and it opens and closes as the state does, and its own
-closings (Esc, a press past it) write the state back (SwiftUI's `isPresented`).
-
-## present
-Whether it is built and drawn: open, or closing until its motion lands. Content built
-fresh for each opening reads it, so it stays through the closing motion instead of
-emptying the panel as it goes: `entry: Form [ exists = { app.formSheet.present } ]`.
-
 ## _live
 **Internal.** Whether the open work has run (its layer, its keyboard hold, focus) — what
-`_sync()` compares with `shown`, so the work runs once per change, whoever made it.
-
-## openT
-The open blend, 0 closed and 1 open, sprung — what a subclass draws its motion from.
+`_sync()` compares with `visible`, so the work runs once per change, whoever made it.
 
 ## host
 The view it paints in, chosen when it opens.
-
-## _built
-**Internal.** Whether its build has settled. Its opening motion aims for closed until then, so an
-overlay built as it is first shown slides in as it does every later time.
 
 ## _hostW
 **Internal.** The width of the layer it paints in: its window's, or the browser window's — not the
@@ -122,35 +106,38 @@ else 0.
 
 ## commit()
 **Where opening and closing go** — the value pattern: as a control's `value` goes through
-its `commit`, so does an overlay's `shown`. The default writes `shown`. To make whether it
-is open your own state, bind it both ways — `shown <-> app.editing` — or constrain `shown`
+its `commit`, so does an overlay's `visible`. The default writes `visible`. To make whether it
+is open your own state, bind it both ways — `visible <-> app.editing` — or constrain `visible`
 and override this to write that state, so its own closings (Esc, a press past it) reach it:
-`shown = { app.editing }, commit(open: boolean) { app.editing = open }`.
-Constraining `shown` with neither is a compile error.
-An override must deliver: write the state `shown` follows, or — with `shown` not
-constrained — call `super.commit(open)`; otherwise `show()`, `close()`, Esc and a press past
+`visible = { app.editing }, commit(v: boolean) { app.editing = v }`.
+Constraining `visible` with neither is a compile error.
+An override must deliver: write the state `visible` follows, or — with `visible` not
+constrained — call `super.commit(open)`; otherwise `open()`, `close()`, Esc and a press past
 it do nothing. To act on closing, override `closed()` instead.
 
 ## _sync()
-**Internal.** Runs the open or close work when `shown` has changed — after `show()`,
-`close()`, or a change of the state `shown` follows.
+**Internal.** Runs the open or close work when `visible` has changed — after `open()`,
+`close()`, or a change of the state `visible` follows.
 
 ## _opening()
 **Internal.** The open work: picks its layer, builds it, holds the keyboard, and takes
 focus if it takes focus.
 
+## _within()
+**Internal.** Whether an open overlay was opened from inside this one.
+
 ## _closing()
-**Internal.** The close work: lets the keyboard go, gives focus back, calls `closed()`.
+**Internal.** The close work: closes what was opened from inside it, lets the keyboard go, gives focus back, calls `closed()`.
 
 ## onRetire
 An overlay that goes while it is open leaves the overlays' stack and lets the keyboard
 go, as a close would. An override calls `super.onRetire()`.
 
-## show()
+## open()
 Opens it, through `commit(true)`: picks its layer, builds it, holds the keyboard, and takes
 focus if it takes focus.
 
-## showFor()
+## openFor()
 Opens it for `v` — `opener` becomes `v`. A `Menu` also places itself below `v`.
 
 ## _holdFocusItself()
@@ -164,10 +151,10 @@ Esc still closes it. An override that may find nothing to focus calls `super.foc
 for that case.
 
 ## close()
-Closes it at once, through `commit(false)` (it stops taking input); it is torn down when its
-closing motion lands.
+Closes it at once, through `commit(false)` (it stops taking input); with an `exitAnimation` it stays on
+screen until that ends.
 An override calls `super.close()`. Work for every closing belongs in `closed()`: the state
-`shown` follows can close it without coming through here.
+`visible` follows can close it without coming through here.
 
 ## closed()
 Called once it is closed — override to act on closing. It runs before focus is given back,
@@ -248,11 +235,13 @@ the close.
 shows it again only then — a dismissal is not navigation.
 
 ## visible
-Follows `present`: it is drawn while open, and while its closing motion runs.
+Whether it is open. Open it with `open()` and close it with `close()` — or make it state:
+`visible <-> app.editing`, and it opens and closes as the state does, and its own closings
+(Esc, a press past it) write the state back. Closed, it may still be on its way out: then
+`exiting` is true.
 
 ## pointerEvents
-Follows `shown`: through its closing motion it takes no presses, and a press there reaches
-what is beneath.
+`auto`: the layer it paints in lets presses through, and it takes its own.
 
 ## paintsIn
 Follows `host`: it paints in the layer it opened into.
@@ -283,10 +272,9 @@ class Floating [
 
     buildWhenShown = true,
 
-    // the layer it opens in is transparent to the pointer; an overlay is not,
-    // until it closes: through its closing motion a press goes to what is beneath
+    // the layer it opens in is transparent to the pointer; an overlay is not
 
-    pointerEvents = { shown ? "auto" : "none" },
+    pointerEvents = auto,
 
     // an overlay is a boundary for forms: what it holds belongs to a Form
     // inside it, never to one around the place it is declared
@@ -298,14 +286,11 @@ class Floating [
     // closing — Escape, a press outside, a swipe — wait for the answer, which
     // would otherwise land nowhere (key-bindings.md; data: DataSource.failure)
 
-    _sendHolder: SendHold [ open = { classroot.shown } ],
+    _sendHolder: SendHold [ open = { classroot.visible } ],
     _sendHold: any = { this._sendHolder },
     _waitsOnSend() -> boolean { return this._sendHolder.waits() },
 
     _notice: boolean = false,
-    shown: boolean = false,
-    present: boolean = false,
-    openT: number = 0,
     host: View? = null,
     _hostW: number = { this.host != null ? this.host.width : app.hostWidth > 0 ? app.hostWidth : app.width },     // a window's, else the browser window's
     _hostH: number = { this.host != null ? this.host.height : app.hostHeight > 0 ? app.hostHeight : app.height },
@@ -322,32 +307,19 @@ class Floating [
     _baseScale: number = 1,
     _baseRotation: number = 0,
 
-    // shown, or still on its way out: `shown` also makes it visible the first time, which builds it
-    // (buildWhenShown), and its `_watch` then opens it
-
-    visible = { present || shown },
+    visible = false,
     paintsIn = { host },
     scale = { _baseScale },
     rotation = { _baseRotation },
-    outsidePress = { shown ? pressPolicy : "none" },
-    scrollBelow = { shown ? scrollPolicy : "none" },
-
-    // it animates in and out, and is torn down when the closing motion lands
-
-    // (its target is closed until its build has settled: a spring starts where it is first going, and
-    // built as it opens — buildWhenShown — it would start open; held closed, it carries it in)
-
-    _built: boolean = false,
-    _motion: Spring [ attribute = openT, to = { classroot.shown && classroot._built ? 1 : 0 }, stiffness = 520, damping = 40, epsilon = 0.01,
-        onStop() { if (!classroot.shown) classroot.present = false }
-        ],
+    outsidePress = { visible ? pressPolicy : "none" },
+    scrollBelow = { visible ? scrollPolicy : "none" },
 
     // the App's layers, made once and kept above everything the App holds
 
     _strata() -> OverlayStrata {
-        let s: OverlayStrata | null = null
-        for (const c of app.children) { if ((c as any)._isOverlayStrata === true) s = c as any }
-        if (s == null) return app.createView("OverlayStrata", ({ })) as any
+        let found: OverlayStrata | null = null
+        for (const c of app.children) { if ((c as any)._isOverlayStrata === true) found = c as any }
+        const s = found ?? (app.createView("OverlayStrata", ({ })) as any as OverlayStrata)
         s.raise()
         return s
         },
@@ -356,12 +328,12 @@ class Floating [
     // always the App's
 
     _layerFor(s: OverlayStrata) -> View {
-        if (_notice) return s.notice
-        const own = provided("overlays", null) as View | null
+        if (_notice) return s._notice
+        const own = (@overlays ?? null) as View | null
         _hostedLayer = false
         if (own != null) return own
         const hosts = app.hostProvided("overlays", null) as View | null   // the nearest layer up the chain, in a host
-        if (hosts == null) return s.overlays
+        if (hosts == null) return s._overlays
         _hostedLayer = true
         return hosts
         },
@@ -376,13 +348,13 @@ class Floating [
         _baseRotation = t.rotation * 180 / Math.PI
         },
 
-    // `shown` is state: the verbs below deliver through `commit` (the value
+    // `visible` is state: the verbs below deliver through `commit` (the value
     // pattern), and a use site may instead constrain it to state of its own —
-    // `shown = { app.editing }` with `commit(open: boolean) { app.editing = open }`
+    // `visible = { app.editing }` with `commit(v: boolean) { app.editing = v }`
     // — so Esc and a press past it still close it. Either way the open and
-    // close work runs when `shown` changes (sync), whoever changed it.
+    // close work runs when `visible` changes (sync), whoever changed it.
 
-    commit(open: boolean) { shown = open },
+    commit(v: boolean) { visible = v },
 
     _live: boolean = false,
 
@@ -391,19 +363,21 @@ class Floating [
     // `onInit` — written for anything of its own — cannot drop it.
 
     _watch: Node [
-        open: boolean = { classroot.shown },
-        trackChanges = ["open"],
-        onInit() { afterSettle(() => { classroot._built = true; if (open) classroot._sync() }) },
+        isOpen: boolean = { classroot.visible },
+        trackChanges = ["isOpen"],
+        onInit() { if (isOpen) afterSettle(() => classroot._sync()) },
         onChange() { classroot._sync() }
         ],
 
     _sync() {
-        if (shown && !_live) { _live = true; this._opening() }
-        else if (!shown && _live) { _live = false; this._closing() }
+        if (visible && !_live) { _live = true; this._opening() }
+        else if (!visible && _live) { _live = false; this._closing() }
         },
 
-    show() {
-        if (!shown) this.commit(true)
+    // (opened plainly, it is for no view: one it was opened for before is forgotten)
+
+    open() {
+        if (!visible) { opener = null; this.commit(true) }
         this._sync()
         },
 
@@ -411,7 +385,6 @@ class Floating [
         const s = this._strata()
         host = this._layerFor(s)
         this._takeProgramTransform()
-        present = true
         s.opened(this)
         if (pressPolicy != "ignore") Keyboard.navClaim(this, true)
         if (takesFocus) {
@@ -423,9 +396,9 @@ class Floating [
             }
         },
 
-    showFor(v: View) {
+    openFor(v: View) {
+        this.open()
         opener = v
-        this.show()
         },
 
     // nothing inside to focus (a full-screen picture): the overlay holds focus
@@ -439,12 +412,22 @@ class Floating [
         },
 
     close() {
-        if (shown) this.commit(false)
+        if (visible) this.commit(false)
         this._sync()
         },
 
+    // what was opened from inside it goes with it, the latest first: an overlay declared in it, or
+    // opened for a view in it; never a notice
+
+    _within(o: any) -> boolean {
+        const under = (v: any) => { for (; v != null; v = v.parent) if (v == this) return true; return false }
+        return o !== this && o._notice !== true && (under(o) || under(o.opener))
+        },
+
     _closing() {
-        this._strata().closedIt(this)
+        const s = this._strata()
+        for (const o of [...s.stack].reverse()) if (this._within(o)) (o as any).close()
+        s.closedIt(this)
         Keyboard.navClaim(this, false)
         // back to where it was, or where restoresFocusTo says — unless the focus has
         // gone on somewhere since; to the next Tab stop when what had it is gone.
@@ -471,6 +454,9 @@ class Floating [
         _live = false
         for (const c of app.children) { if ((c as any)._isOverlayStrata === true) (c as any).closedIt(this) }
         Keyboard.navClaim(this, false)
+        // the focus it holds goes back as at any closing (`exists = { app.open }` closes it so), and
+        // now: a turn later this overlay is no longer here to say where
+        if (Focus.holds(this)) Focus._giveBack(this)
         },
 
     // (a question: it looks for the layers and makes none — a formula may ask it, and a formula
@@ -547,7 +533,7 @@ class Floating [
     keyBindings = { [ ({ key: "Escape", command: "_keyEscape" }) ] },
 
     _keyEscape(e: KeyEvent) -> boolean {
-        if (!shown) return false
+        if (!visible) return false
         if (this._waitsOnSend()) return true
         escape()
         return true

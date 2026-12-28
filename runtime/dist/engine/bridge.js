@@ -17,7 +17,7 @@
 // NOT YET (engine.md, the tooling tier): expand, dependents, stale — each answers so when asked, naming itself, rather than
 // being absent.
 import { pathOf, indexStep } from "../node-path.js";
-import { authoredNameOf, isView as isViewFact, isNode as isNodeFact } from "../view-facts.js";
+import { authoredNameOf, drawn, isView as isViewFact, isNode as isNodeFact } from "../view-facts.js";
 import { hitAt, pressAt, rootTransform, rootFrameOrigin, rootFrameBox } from "../interaction.js";
 import { apply as applyAffine } from "../affine.js";
 import { freshClick } from "../input.js";
@@ -88,7 +88,7 @@ function inspectNode(node, path) {
     }
     let shown = true;
     for (let n = node; n !== null; n = n.parent)
-        if (isViewFact(n) && n.visible === false) {
+        if (isViewFact(n) && !drawn(n)) {
             shown = false;
             break;
         }
@@ -259,7 +259,7 @@ export function explain(node, attr) {
     return {
         attr, value: safeAttr(value), set: t.written.has(attr) || id >= 0 || programSet(h, attr),
         ...(id >= 0 && ruleInfo(id).spec?.kind === "default" ? { declaration: true } : {}),
-        constraint, spring: motion === undefined ? null : { target: motion.to, stiffness: motion.stiffness, damping: motion.damping },
+        constraint, spring: motion === undefined ? null : { target: motion.to, duration: motion.duration, bounce: motion.bounce },
     };
 }
 /** A node's views and its members (a Spring, a Dataset, a layout): every node under it, as main's
@@ -372,9 +372,9 @@ const ENGINE_CHECK = {
     judgeEmpty: (app, fresh) => {
         const out = [], said = new Set();
         const walk = (v) => {
-            if (!v.visible)
+            if (!drawn(v))
                 return;
-            const kidsOf = v.children.filter((c) => isViewFact(c) && c.visible && !c.ignoreLayout);
+            const kidsOf = v.children.filter((c) => isViewFact(c) && drawn(c) && !c.ignoreLayout);
             for (const axis of ["width", "height"]) {
                 if (kidsOf.length === 0 || contentBox(handleOf(v), axis) > 0.5)
                     continue;
@@ -406,9 +406,7 @@ const ENGINE_CHECK = {
         walk(app);
         return out;
     },
-    constructedClassNames: function* () { for (const c of MADE_CLASSES)
-        for (let k = c; k !== null; k = k.base)
-            yield k.name; },
+    constructedClassNames: () => MADE_CLASSES.values(),
     isDataSource: (n) => { const h = handleOf(n); return h >= 0 && descends(tmplOf[h]?.cls ?? null, "DataSource"); },
     pinsToFrame: (v) => {
         const p = v.parent;
@@ -531,6 +529,24 @@ export function engineBridge(app) {
     const at = (path) => (path === undefined ? root : typeof path === "string" ? find(root, path) : path);
     return {
         find: (path) => find(root, path),
+        // every node below `path` whose class is `className` or extends it, in tree order
+        findAll: (className, path) => {
+            const start = path === undefined ? root : find(root, path);
+            const h0 = start === null ? -1 : handleOf(start);
+            const out = [];
+            const walk = (h) => {
+                for (const k of kids[h] ?? []) {
+                    if (k < 0 || !alive(k))
+                        continue;
+                    if (descends(tmplOf[k].cls, className))
+                        out.push(objectOf(k));
+                    walk(k);
+                }
+            };
+            if (h0 >= 0)
+                walk(h0);
+            return out;
+        },
         inspect: (path) => {
             const n = at(path);
             return n === null || handleOf(n) < 0 ? null : inspectNode(n, path ?? "app");

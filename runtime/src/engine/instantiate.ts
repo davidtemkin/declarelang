@@ -36,6 +36,7 @@ export { hydrateProgram } from "../hydrate.js";
 export { forEachCodeValue, serializeDeps, applyDeps } from "../deps.js";
 export { forEachElement, serializeLinks, applyLinks, type SerializedLink } from "../links.js";
 export type { IslandNavigation } from "../navigation.js";
+export { arriveAs, asReachedBy, type ReachedBy, type HistoryHost } from "../location.js";
 export { toCursor, provideTransport, setAppDataBase } from "../data.js";
 export type { Cursor } from "../data.js";
 export { provideAssetBase, setAppAssetBase, setAppBase, provideLibraryBase } from "../asset-base.js";
@@ -61,7 +62,7 @@ export { SCHEMAS, attrType, descendsFrom } from "../schema.js";
 export type { ClassSchema } from "../schema.js";
 export type { ClassInfo } from "../program-schema.js";
 export { coerce, enumType, isPercent, colorToCss, colorWithAlpha, isGradient, gradient, stroke, shadow, colorStop } from "../value.js";
-export type { Color, Length, Percent, AttrType, AttrValue, Coerced, Fill, Gradient, GradientStop, Stroke, Shadow, Theme } from "../value.js";
+export type { Color, Length, Percent, AttrType, AttrValue, Coerced, Fill, Gradient, GradientStop, Stroke, Shadow } from "../value.js";
 export { CSS_COLORS } from "../css-colors.js";
 export { DeclareError, DeclareErrors } from "../errors.js";
 export type { Pos } from "../errors.js";
@@ -73,7 +74,6 @@ export { Focus, FocusService, deliverKeys } from "../focus.js";
 export { Commands } from "../commands.js";
 export { Clipboard, ClipboardEvent, provideClipboardHost, deliverCopy, deliverPaste, takesClipboard, type ClipboardHost } from "../clipboard.js";
 export { FilePicker, provideFilesHost, deliverFiles, type FileRecord, type PickOptions, type SaveOptions, type FilesHost } from "../files.js";
-export { THEME_PRESETS, THEME_PRESET_NAMES, activeTone } from "../themes.js";
 import "../services.js";
 export { deferralProblems, deferralStats } from "./deferral.js";
 export { linkIslandTenant, islandProvisionsOf as islandProvisions } from "./islands.js";
@@ -118,7 +118,8 @@ export function renderProgram(program: Program, host: HTMLElement, backend: Rend
 const cv = (n: string): ClassValue => classValue(n) as ClassValue;
 export const Node = cv("Node"), View = cv("View"), App = cv("App"), Text = cv("Text"), Image = cv("Image"),
   Dataset = cv("Dataset"), DataSource = cv("DataSource"), Island = cv("Island"), DOMIsland = cv("DOMIsland"),
-  Animator = cv("Animator"), AnimatorGroup = cv("AnimatorGroup"), Layout = cv("Layout");
+  Animator = cv("Animator"), AnimatorGroup = cv("AnimatorGroup"), Layout = cv("Layout"),
+  Location = cv("Location"), History = cv("History");
 
 // `app.$attach(backend, host)`: the program shown on a backend — the page's DOM renderer for a DOM
 // backend (one DOM path, engine/dom-renderer.ts), the object renderer for any other (a canvas's, a
@@ -134,7 +135,7 @@ provideAttach((h, backend, host) => {
 
 export function instantiate(input: Element | Program): unknown {
   const program: Program = "root" in input ? input
-    : ({ classes: [], themes: [], styles: [], fonts: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input } as unknown as Program);
+    : ({ classes: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input } as unknown as Program);
   // (a headless run as a page runs — DECLARE_HEADLESS=page, a test's: a renderer that draws nothing is
   // in place as the program is built, as the page's is, so a view that waits to be shown waits;
   // `$attach` then shows the program on its own)

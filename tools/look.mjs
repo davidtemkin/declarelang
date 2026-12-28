@@ -62,6 +62,9 @@ actions, run in the order written (each may repeat)
                                first data in), so --wait-real is for real-time events only
   --read PATH.ATTR             print PATH's attribute: app.list.scrollY = 240 (or any
                                property past it: app.col.childViews.length)
+  --why PATH.ATTR              print where PATH's attribute comes from: the State that sets it
+                               (and those beneath it), the { } or value it was given, where,
+                               and the same for each value that reads, three levels down
   --call PATH.METHOD(ARGS)     call a method, its arguments as JSON: --call 'app.preset(14)'
   --set PATH.ATTR=VALUE        write an attribute, the value as JSON or else a string:
                                --set app.formOpen=true
@@ -174,6 +177,10 @@ for (let i = 0; i < argv.length; i++) {
     const pa = arg(), k = pa.lastIndexOf(".");
     if (k <= 0) fail(`--read ${pa}: write PATH.ATTR, e.g. app.list.scrollY`);
     actions.push({ kind: "read", label: pa, path: pa.slice(0, k), attr: pa.slice(k + 1) });
+  } else if (a === "--why") {
+    const pa = arg(), k = pa.lastIndexOf(".");
+    if (k <= 0) fail(`--why ${pa}: write PATH.ATTR, e.g. app.theme.colorAccent`);
+    actions.push({ kind: "why", label: pa, path: pa.slice(0, k), attr: pa.slice(k + 1) });
   } else if (a === "--call") {
     const c = arg(), m = /^(.*)\.([A-Za-z_$][\w$]*)\((.*)\)$/s.exec(c);
     if (m === null) fail(`--call ${c}: write PATH.METHOD(ARGS), e.g. 'app.preset(14)'`);
@@ -224,6 +231,7 @@ const step = (x) => {
     case "wait": return `await drive.wait(${x.ms});`;
     case "waitReal": return `await drive.waitReal(${x.ms});`;
     // the longest leading part that names a view, then any properties past it
+    case "why": return `console.log(await page.evaluate(${whyInPage.toString()}, ${JSON.stringify(x.path)}, ${JSON.stringify(x.attr)}));`;
     case "read": return `console.log(${JSON.stringify(x.label + " = ")} + JSON.stringify(await page.evaluate((full) => {
       const d = window.__declare, segs = full.match(/"[^"]*"|[^.]+/g) ?? [];
       for (let k = segs.length - 1; k > 0; k--) {
@@ -282,7 +290,7 @@ function fromStart(ms) {
       const d = window.__declare, out = {};
       const walk = (v) => {
         if (v == null || typeof v !== "object" || !("children" in v)) return;
-        if (v.visible === false) return;
+        if (v.visible === false && v.exiting !== true) return;
         let at; try { at = d.pathOf(v); } catch { return; }
         for (const k of ["x", "y", "width", "height", "opacity"]) if (typeof v[k] === "number") out[at + "." + k] = Math.round(v[k] * 100) / 100;
         if (typeof v.text === "string" && v.text !== "") out[at + ".text"] = v.text;
@@ -313,6 +321,53 @@ function fromStart(ms) {
     const lines = [...moved].map(([k, m]) => k + ": " + say(m.from) + " → " + say(m.to) + ", " + m.first + "–" + m.last + " ms");
     console.log(lines.length === 0 ? "from the start: nothing moved (" + t + " ms looked at)" : "from the start, " + lines.length + " change" + (lines.length === 1 ? "" : "s") + " over " + t + " ms:\\n  " + lines.join("\\n  "));
     if (dir !== null) console.log("filmstrip: " + dir); }`;
+}
+
+// --why: where a value comes from, run in the page — the State that sets it and those beneath it,
+// the { } or value it was given and where, then the same for each value it reads, three levels down
+function whyInPage(path, attr) {
+  const d = window.__declare, out = [], seen = new Set();
+  const src = (s) => s == null ? "" : s.trim().replace(/\s+/g, " ").replace(/this\.\$at\("(\w+)"\)/g, "@$1").replace(/\bthis\./g, "");
+  const at = (p) => p == null ? "" : " (" + (p.file ? p.file.replace(/^.*\/(library|apps)\//, "$1/") + ":" : "line ") + p.line + ")";
+  const val = (a, v) => typeof v === "number" && /color|fill|accent|ink|tint/i.test(a) && Number.isInteger(v) && v >= 0
+    ? "#" + v.toString(16).toUpperCase().padStart(v > 0xFFFFFF ? 8 : 6, "0") : JSON.stringify(v);
+  const go = (p, a, depth, pad) => {
+    const key = p + "." + a;
+    if (seen.has(key)) { out.push(pad + key + " (above)"); return; }
+    seen.add(key);
+    const e = d.explain(p, a);
+    if (e == null) { out.push(pad + key + ": no view at '" + p + "'"); return; }
+    if (e.error) { out.push(pad + key + ": " + e.error); return; }
+    const c = e.constraint;
+    out.push(pad + key + " = " + val(a, e.value));
+    if (c == null) { out.push(pad + "  " + (e.set ? "as written, or set by a script" : "its default")); return; }
+    if (c.states) {
+      for (const s of c.states) out.push(pad + "  " + (s.inForce ? "set by the State " : "beneath it, the State ") + s.state + at(s.pos) + ": " + src(s.source));
+      const u = c.underneath;
+      out.push(pad + "  without the States: " + (u.source != null ? src(u.source) : u.writer ?? "its default") + at(u.pos));
+    } else if (c.why) out.push(pad + "  " + c.why);
+    else out.push(pad + "  " + (c.writer ? c.writer + ": " : "") + (c.source != null ? src(c.source) : "") + at(c.pos));
+    if (depth >= 3) return;
+    const next = [];
+    for (const r of c.deps ?? []) {
+      const m = /^this\.(\w+)$/.exec(r), full = m ? p + "." + m[1] : /^app(\.[\w$]+)+$/.test(r) ? r : null;
+      if (full !== null) next.push(full);
+    }
+    // what it reads from a provider (@theme.colorAccent): the provider's own attribute
+    const said = c.states ? c.states[0].source : c.source;
+    for (const m of (said ?? "").matchAll(/this\.\$at\("(\w+)"\)\.(\w+)/g)) {
+      const n = d.find(p), v = n?.$at?.(m[1]);
+      let vp = null;
+      try { vp = v != null ? d.pathOf(v) : null; } catch { vp = null; }
+      if (vp != null) next.push(vp + "." + m[2]);
+    }
+    for (const full of new Set(next)) {
+      const k = full.lastIndexOf(".");
+      go(full.slice(0, k), full.slice(k + 1), depth + 1, pad + "    ");
+    }
+  };
+  go(path, attr, 1, "");
+  return out.join("\n");
 }
 
 // the device is the page's from its first load: one load, not a load and a reload

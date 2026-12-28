@@ -25,8 +25,9 @@ const files = process.env.ALL === "1" ? [...programDirs(ROOT).map(programFile), 
 
 const dump = (f, slow) => new Promise((done) => {
   const p = spawn(process.execPath, [RUN, f], { env: { ...process.env, ACT: "1", DECLARE_SLOW: slow ? "all" : "", DECLARE_HEADLESS: "page" }, stdio: ["ignore", "pipe", "ignore"] });
+  p.stdout.setEncoding("utf8");   // a letter can fall across two chunks
   let out = ""; p.stdout.on("data", (d) => { out += d; });
-  const timer = setTimeout(() => p.kill("SIGKILL"), 120000);
+  const timer = setTimeout(() => p.kill("SIGKILL"), 300000);
   p.on("close", () => { clearTimeout(timer); done(out); });
 });
 const parse = (s) => { const m = new Map(); for (const l of s.split("\n")) { const i = l.indexOf("="); if (i > 0 && !l.slice(0, i).includes(".$")) m.set(l.slice(0, i), l.slice(i + 1)); } return m; };
@@ -37,7 +38,8 @@ await test(`every ${process.env.ALL === "1" ? "program" : "app"} ends in the sam
   for (const f of files) {
     const rel = relative(ROOT, f);
     const [a, a2, s] = await Promise.all([dump(f, false), dump(f, false), dump(f, true)]);
-    if (a.startsWith("NOPROGRAM") || a.trim() === "") continue;
+    if (a.startsWith("NOPROGRAM")) continue;
+    if (a.trim() === "" || s.trim() === "") { found.push(`${rel}: gave no answer in five minutes, ${a.trim() === "" ? "fast" : "slow"}`); continue; }
     if (a.startsWith("BOOTFAIL") !== s.startsWith("BOOTFAIL")) { found.push(`${rel}: starts one way only — fast: ${a.slice(0, 100)} | slow: ${s.slice(0, 100)}`); continue; }
     if (a.startsWith("BOOTFAIL")) continue;
     compared++;

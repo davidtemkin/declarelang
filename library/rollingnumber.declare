@@ -1,0 +1,95 @@
+/*
+# RollingNumber
+
+A figure whose digits roll to a new value, each on its own wheel: the ones turn, and the
+tens turn only when they change. A digit the number gains rises in; one it loses falls
+away. Set `fontSize`, `fontWeight` or `textColor` on it, or around it, as for a Text; its figures
+are all one width.
+
+```declare
+App [ width = 320, height = 120, fill = white, textColor = #172530,
+    n: number = 1280,
+    RollingNumber [ x = 20, y = 20, fontSize = 40, fontWeight = bold, value = { app.n } ],
+    Button [ x = 20, y = 76, label = "Add 47", onClick() { app.n = app.n + 47 } ]
+    ]
+```
+
+## value
+The number shown, rounded to a whole number.
+
+## grouping
+Whether thousands are grouped (`12,480`), by the person's locale. On by default.
+
+## accessibilityLabel
+The number as written: what a screen reader says, whatever the wheels show mid-roll.
+
+## _written
+**Internal.** The value as written: rounded, and grouped when `grouping` is on.
+
+## _chars
+**Internal.** The characters of the value as written, each with its place counted from the
+right, so the ones keep their wheel as the number grows.
+
+# RollingDigit
+
+**Internal.** One place of a `RollingNumber`: a wheel of the ten figures turned to its digit,
+or a separator (a comma, a minus) standing still.
+
+## glyph
+The character at this place.
+
+## turn
+How far the wheel is turned, 0 to 9, sprung.
+
+## strip
+The ten figures, one above the other; the place shows one of them.
+
+## opacity
+How far in it has come: a place the number gains rises in, one it loses falls away.
+
+## width
+A figure's width (all figures are one width), or a separator's own.
+
+## height
+One figure's height: a tenth of the strip.
+*/
+
+class RollingNumber [
+    value: number = 0,
+    grouping: boolean = true,
+    accessibilityRole = group,
+    accessibilityLabel = { this._written },
+    _written: string = { this.grouping ? Math.round(this.value).toLocaleString() : String(Math.round(this.value)) },
+    _chars: Dataset [ contents = { { places: classroot._written.split("").map((c: string, i: number, a: string[]) => ({ id: a.length - i, c: c })) } } ],
+
+    // the list has a view of its own: the number's `datapath` is its user's to set
+
+    _places: View [ datapath = { classroot._chars.value },
+        layout: SimpleLayout [ axis = x, glides = true, duration = 260 ],
+        RollingDigit [ datapath = :places[] ]
+        ]
+    ]
+
+
+class RollingDigit [ enterAnimation = _come, exitAnimation = _come, clip = true, accessibilityHidden = true,
+    glyph: string = { :c ?? "0" },
+    isDigit: boolean = { this.glyph >= "0" && this.glyph <= "9" },
+
+    turn: number = { this.isDigit ? Number(this.glyph) : 0 },
+    _turn: Spring [ attribute = turn, to = { classroot.isDigit ? Number(classroot.glyph) : 0 }, duration = { @theme.reduceMotion ? 0 : 420 }, bounce = 0.1 ],
+
+    // a place the number gains rises in; one it loses falls away
+
+    shown: number = 0,
+    _come: Spring [ attribute = shown, to = { exiting ? 0 : 1 }, duration = 300, bounce = 0 ],
+    opacity = { this.shown },
+
+    width = { this.isDigit ? this.strip.width : this.sep.width },
+    height = { this.strip.height / 10 },
+    strip: Text [ numeralWidth = tabular,
+        visible = { classroot.isDigit },
+        y = { -classroot.turn * classroot.height + (1 - classroot.shown) * classroot.height * 0.6 },
+        text = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9" ],
+    sep: Text [ visible = { !classroot.isDigit }, numeralWidth = tabular,
+        text = { classroot.glyph } ]
+    ]

@@ -92,7 +92,7 @@ schema Choices [ dx: number, dy: number, words: string, swapped: boolean, panelW
 
 schema Item [ id: number, label: string, status: "doing" | "done" ]
 schema SourceLine [ id: string, text: string ]
-schema CodeRow [ id: string, text: string, gone: boolean, fresh: boolean ]
+schema CodeRow [ id: string, text: string, fresh: boolean ]
 
 
 // ── Colors ──────────────────────────────────────────────────────────────────
@@ -101,54 +101,81 @@ schema CodeRow [ id: string, text: string, gone: boolean, fresh: boolean ]
 // Annotations are drawn in the yellow, as chalk on the board. The stage's
 // pieces take the colors the lessons' code names (`tones`, in piece order), so
 // what the code says is what is drawn.
+//
+// The board is dark, so the theme is the house theme in its dark appearance.
+// The board's own colors for the tokens the dark mode also sets are in the
+// `board` State, which, declared after the mode, wins over it.
 
-theme Tour [
-    background = #263832, railFill = #2C403A, railStrokeColor = #3F534C,
-    railCurrentFill = #47503A, railCurrentTextColor = #F3D25B,
-    text = #EEEDE6, lead = #C6C9C2, textMuted = #AAAFA9, textFaint = #7E8881,
-    grid = #34493F,
-    stageFill = #2E3F39, stageStrokeColor = #3F534C, gridDotFill = #4C625A,
-    containerStrokeColor = #8A9C93,
-    tones = [steelblue, teal, orange, tomato, mediumpurple, darkseagreen],
-    chipFill = #364640, chipFillHovered = #3E4E48, chipFillPressed = #485751, chipStrokeColor = #4C625A, chipTextColor = #EEEDE6,
-    noteInk = #F3D25B, noteTextColor = #F2DA82, noteTagFill = #47503A, noteWarnTextColor = #EF8D92, noteWarnFill = #3E3D39,
-    glassFill = #FFFFFF26, glassStrokeColor = #FFFFFF40,
-    cardFill = #2C403A, cardStrokeColor = #3F534C, hintTextColor = #F2DA82,
-    tickFill = #3F534C, tickVisitedFill = #C0AC51,
-    quietFillHovered = #34493F, quietFillPressed = #3C4E48,
-    accent = #F3D25B, accentHovered = #F2D774, accentPressed = #CAB353, accentTextColor = #000000,
-    controlSelected = #586041,
-    control = #364640, controlHovered = #3E4E48, controlPressed = #485751, buttonStrokeColor = #4C625A,
-    trackFill = #364640, sliderThumbFill = #EEEDE6, segmentedSelectedFill = #4B5C56, segmentDividerColor = #00000000,
+class Chalkboard extends SanFrancisco [ appearance = "dark",
+    railCurrentFill: Color = #47503A,
+    railCurrentTextColor: Color = #F3D25B,
+    lead: Color = #C6C9C2,
+    grid: Color = #34493F,
+    stageFill: Color = #2E3F39,
+    gridDotFill: Color = #4C625A,
+    containerStrokeColor: Color = #8A9C93,
+    tones: Color[] = [steelblue, teal, orange, tomato, mediumpurple, darkseagreen],
+    noteInk: Color = #F3D25B,
+    noteTextColor: Color = #F2DA82,
+    noteTagFill: Color = #47503A,
+    noteWarnTextColor: Color = #EF8D92,
+    noteWarnFill: Color = #3E3D39,
+    glassFill: Color = #FFFFFF26,
+    glassStrokeColor: Color = #FFFFFF40,
+    hintTextColor: Color = #F2DA82,
+    tickFill: Color = #3F534C,
+    tickVisitedFill: Color = #C0AC51,
+    quietFillHovered: Color = #34493F,
+    quietFillPressed: Color = #3C4E48,
+    colorAccentHovered = #F2D774, colorAccentPressed = #CAB353, colorAccentText = #000000,
+    colorTrack = #364640, sliderThumbFill = #EEEDE6, segmentedDividerColor = #00000000,
     switchWidth = 36, switchHeight = 20, switchThumbOffSize = 16, switchThumbFill = #EEEDE6,
     segmentedHeight = 32, segmentedCornerRadius = 16, segmentedFontSize = 13,
     segmentedSelectedTextColor = #EEEDE6,
     buttonHeight = 32, buttonCornerRadius = 16,
-    codeFill = #30413B, codeTextColor = #D9DBD3, codeFreshFill = #3F4A36
+    codeFill: Color = #30413B,
+    codeTextColor: Color = #D9DBD3,
+    codeFreshFill: Color = #3F4A36,
+
+    board: State [ applied = { appearance == "dark" },
+        colorBackground = #263832, colorSurface = #2C403A, colorLine = #3F534C, colorControlStroke = #4C625A,
+        colorText = #EEEDE6, colorTextMuted = #AAAFA9, colorTextFaint = #7E8881,
+        colorAccent = #F3D25B, colorControlSelected = #586041,
+        colorControl = #364640, colorControlHovered = #3E4E48, colorControlPressed = #485751,
+        segmentedSelectedFill = #4B5C56 ],
+
+    // on a device built for touch, the stage's controls are a finger's size
+
+    fingers: State [ applied = { app.touchFirst },
+        segmentedHeight = 44, segmentedCornerRadius = 22, buttonHeight = 44, buttonCornerRadius = 22,
+        switchWidth = 51, switchHeight = 31, switchThumbOffSize = 27 ]
     ]
 
 
 // A quiet control: smaller, its "on" and its edge greys rather than the tour's
 // yellow (the "Show boxes" switch, which is an aid, not part of the lesson).
 
-theme Quiet [ accent = #8A9C93, line = #3F534C, trackFill = #34453F, switchThumbFill = #AAAFA9,
-    switchWidth = 32, switchHeight = 18, switchThumbOffSize = 14
+class Quiet extends Chalkboard [ colorTrack = #34453F, switchThumbFill = #AAAFA9,
+    switchWidth = 32, switchHeight = 18, switchThumbOffSize = 14,
+    quietBoard: State [ applied = { appearance == "dark" }, colorAccent = #8A9C93, colorLine = #3F534C ],
+    quietFingers: State [ applied = { app.touchFirst }, switchWidth = 51, switchHeight = 31, switchThumbOffSize = 27 ]   // a finger's switch, as the board's
     ]
 
 
-// the code's colors, one per kind of token (`colored`, above, names them)
+// the code's colors, one per kind of token (`colored`, above, names them);
+// the App holds one of each, which the code panel's spans wear
 
-style Keyword [ textColor = #E57F94 ]
+class Keyword extends Style [ textColor = #E57F94 ]
 
-style TypeName [ textColor = #8FB2F2 ]
+class TypeName extends Style [ textColor = #8FB2F2 ]
 
-style StringText [ textColor = #A9D18E ]
+class StringText extends Style [ textColor = #A9D18E ]
 
-style NumberText [ textColor = #E7AB65 ]
+class NumberText extends Style [ textColor = #E7AB65 ]
 
-style Comment [ textColor = #7E8881, italic = true ]
+class Comment extends Style [ textColor = #7E8881, italic = true ]
 
-style Punctuation [ textColor = #929A93 ]
+class Punctuation extends Style [ textColor = #929A93 ]
 
 // ── The records ─────────────────────────────────────────────────────────────
 
@@ -283,46 +310,37 @@ class Listing extends Node [
             }
         },
 
-    // What the panel shows: the current lines in order, and the lines leaving,
-    // each where it stood. A line is lit when this screen adds it to the code of
-    // the screen before — so only where the two share code: a screen whose code
-    // is all new has nothing added, and lights nothing.
+    // What the panel shows: the current lines in order (a line that leaves goes
+    // where it stood). A line is lit when this screen adds it to the code of the
+    // screen before — so only where the two share code: a screen whose code is
+    // all new has nothing added, and lights nothing.
 
-    merged(prev: SourceLine[], cur: SourceLine[], before: SourceLine[]) -> CodeRow[] {
-        const has = new Set(cur.map((r) => r.id))
+    shown(cur: SourceLine[], before: SourceLine[]) -> CodeRow[] {
         const had = new Set(before.map((r) => r.id))
         // (a line of brackets alone is shared by every screen, and says nothing)
         const builds = cur.some((r) => had.has(r.id) && /\w/.test(r.text))
-        const out: CodeRow[] = cur.map((r) => ({ id: r.id, text: r.text, gone: false, fresh: builds && !had.has(r.id) }))
-        let anchor = -1
-        prev.forEach((r) => {
-            if (has.has(r.id)) { anchor = out.findIndex((o) => o.id == r.id); return }
-            anchor = anchor + 1
-            out.splice(anchor, 0, ({ id: r.id, text: r.text, gone: true, fresh: false }))
-            })
-        return out
+        return cur.map((r) => ({ id: r.id, text: r.text, fresh: builds && !had.has(r.id) }))
         }
     ]
 
 
 // A line of code. A new line opens from nothing and a leaving one folds to
-// nothing, each on a spring on its own height; the panel stacks them, so the
-// lines between slide as they do.
+// nothing where it stood, on one spring; the panel stacks them, so the lines
+// between slide as they do.
 
 class CodeLine [ width = 100%, clip = true,
-    gone: boolean = { :gone ?? false },
+    enterAnimation = open, exitAnimation = open,
     fresh: boolean = { :fresh ?? false },
-    height = 0,
-    opacity = 0,
-    visible = { this.height > 0.5 || !classroot.gone },
-    Glide [ attribute = height, to = { classroot.gone ? 0 : 22 } ],
-    Glide [ attribute = opacity, to = { classroot.gone ? 0 : 1 } ],
+    t: number = 0,
+    open: Glide [ attribute = t, to = { exiting ? 0 : 1 } ],
+    height = { 22 * this.t },
+    opacity = { this.t },
     litT: number = 0,
-    Glide [ attribute = litT, to = { classroot.fresh && !classroot.gone ? 1 : 0 } ],
-    lit: View [ width = 100%, height = 100%, fill = { provided("theme").codeFreshFill }, opacity = { classroot.litT } ],
-    bar: View [ width = 3, height = 100%, fill = { provided("theme").noteInk }, opacity = { classroot.litT } ],
+    Glide [ attribute = litT, to = { classroot.fresh && !exiting ? 1 : 0 } ],
+    lit: View [ width = 100%, height = 100%, fill = { @theme.codeFreshFill }, opacity = { classroot.litT } ],
+    bar: View [ width = 3, height = 100%, fill = { @theme.noteInk }, opacity = { classroot.litT } ],
     HTMLText [ x = 16, y = 4, fontSize = 12, fontFamily = { app.monoFace },
-        bodyColor = { provided("theme").codeTextColor }, html = { colored(:text ?? "") } ]
+        bodyColor = { @theme.codeTextColor }, html = { colored(:text ?? "") } ]
     ]
 
 
@@ -404,9 +422,9 @@ class ListIcon extends Icon [
 // and shown on hover.
 
 class IconButton extends Control [ width = { app.target }, height = { app.target }, cornerRadius = 8,
-    ink: Color = { provided("theme").textMuted },
+    ink: Color = { @theme.colorTextMuted },
     accessibilityLabel = { this.tooltipLabel },
-    fill = { pressed ? provided("theme").quietFillPressed : hovered ? provided("theme").quietFillHovered : null }
+    fill = { pressed ? @theme.quietFillPressed : hovered ? @theme.quietFillHovered : null }
     ]
 
 
@@ -421,11 +439,11 @@ class ContentsButton extends IconButton [ tooltipLabel = "Contents",
 class BackLink extends Control [ height = { app.touchFirst ? 44 : 40 }, cornerRadius = { this.height / 2 }, padding = [0, 18, 0, 14],
     accessibilityLabel = { "Back: " + (app.steps[app.index - 1]?.title ?? "") },
     tooltipLabel = { app.steps[app.index - 1]?.title ?? "" },
-    fill = { pressed ? provided("theme").quietFillPressed : hovered ? provided("theme").quietFillHovered : null },
+    fill = { pressed ? @theme.quietFillPressed : hovered ? @theme.quietFillHovered : null },
     State [ applied = { classroot.disabled }, opacity = 0 ],
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
-    ChevronIcon [ dir = "left", iconSize = 16, ink = { provided("theme").accent } ],
-    Text [ fontSize = 14, fontWeight = semibold, textColor = { provided("theme").accent }, text = "Back" ]
+    ChevronIcon [ dir = "left", iconSize = 16, ink = { @theme.colorAccent } ],
+    Text [ fontSize = 14, fontWeight = semibold, textColor = { @theme.colorAccent }, text = "Back" ]
     ]
 
 
@@ -435,12 +453,12 @@ class BackLink extends Control [ height = { app.touchFirst ? 44 : 40 }, cornerRa
 class NextPill extends Control [ height = { app.touchFirst ? 44 : 40 }, cornerRadius = { this.height / 2 }, padding = [0, 14, 0, 18],
     title: string = "",
     accessibilityLabel = { "Next: " + classroot.title },
-    fill = { pressed ? provided("theme").accentPressed : hovered ? provided("theme").accentHovered : provided("theme").accent },
-    State [ applied = { classroot.disabled }, opacity = { provided("theme").disabledOpacity } ],
+    fill = { pressed ? @theme.colorAccentPressed : hovered ? @theme.colorAccentHovered : @theme.colorAccent },
+    State [ applied = { classroot.disabled }, opacity = { @theme.opacityDisabled } ],
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
-    Text [ fontSize = 14, fontWeight = semibold, wrap = false, textColor = { provided("theme").accentTextColor },
+    Text [ fontSize = 14, fontWeight = semibold, wrap = false, textColor = { @theme.colorAccentText },
         text = { app.compact ? "Next" : "Next: " + classroot.title } ],
-    ChevronIcon [ dir = "right", iconSize = 16, ink = { provided("theme").accentTextColor } ]
+    ChevronIcon [ dir = "right", iconSize = 16, ink = { @theme.colorAccentText } ]
     ]
 
 
@@ -465,7 +483,7 @@ class Tick extends Control [ flexes = true, height = 24, focusable = false, disa
     tooltipLabel = { :title ?? "" },
     bar: View [ width = 100%, y = center, cornerRadius = 2,
         height = { classroot.here ? 6 : classroot.hovered ? 5 : 3 },
-        fill = { classroot.here ? provided("theme").accent : classroot.read ? provided("theme").tickVisitedFill : provided("theme").tickFill } ]
+        fill = { classroot.here ? @theme.colorAccent : classroot.read ? @theme.tickVisitedFill : @theme.tickFill } ]
     ]
 
 
@@ -478,7 +496,7 @@ class Progress [ datapath = { app.route.value },
 
     // (where the contents are hidden, the bar above the title says this)
 
-    Text [ visible = { app.wide }, fontSize = 12, textColor = { provided("theme").textFaint },
+    Text [ visible = { app.wide }, fontSize = 12, textColor = { @theme.colorTextFaint },
         text = { app.whereIs(app.index) } ]
     ]
 
@@ -490,7 +508,7 @@ class Progress [ datapath = { app.route.value },
 
 class GraphPaper [ width = 100%, height = 100%,
     draw(d: DrawContext) {
-        d.fillStyle = provided("theme").grid
+        d.fillStyle = @theme.grid
         d.globalAlpha = 0.45
         for (let gx = 0; gx <= width;  gx += 8) d.fillRect(gx, 0, 1, height)
         for (let gy = 0; gy <= height; gy += 8) d.fillRect(0, gy, width, 1)
@@ -513,22 +531,27 @@ class RailStep [ width = 100%,
     startsRoute: boolean = { rowIndex == 0 || (!classroot.inCore && app.steps[rowIndex - 1]?.core != null) },
     startsPart: boolean = { !classroot.inCore && (classroot.startsRoute || app.steps[rowIndex - 1]?.part != :part) },
     layout: SimpleLayout [ axis = y ],
+
+    // the contents keep the screen shown in view
+
+    trackChanges = ["here"],
+    onChange(e: ChangeEvent) { if (here) afterSettle(() => this.row.scrollIntoView("nearest")) },
     Text [ exists = { classroot.startsRoute }, padding = [18, 12, 4, 12], fontSize = 13, fontWeight = semibold,
         text = { classroot.inCore ? "Declare in 10 minutes" : "Going further" } ],
     Text [ exists = { classroot.startsPart }, padding = [10, 12, 6, 12], fontSize = 11, fontWeight = semibold,
-        letterSpacing = 0.8, textTransform = uppercase, textColor = { provided("theme").textFaint },
+        letterSpacing = 0.8, textTransform = uppercase, textColor = { @theme.colorTextFaint },
         text = { app.partName(:part ?? "") } ],
     row: View [ width = 100%, height = 32, cornerRadius = 8, padding = [0, 12, 0, 12],
         link = { "#" + classroot.id },
         onClick() { app.contentsOpen = false },
-        fill = { hovered ? provided("theme").background : null },
-        State [ applied = { classroot.here }, fill = { provided("theme").railCurrentFill } ],
+        fill = { hovered ? @theme.colorBackground : null },
+        State [ applied = { classroot.here }, fill = { @theme.railCurrentFill } ],
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
         Text [ width = 18, fontSize = 12, fontFamily = { app.monoFace }, textAlign = end,
-            textColor = { classroot.here ? provided("theme").railCurrentTextColor : provided("theme").textFaint }, text = { "" + (classroot.rowIndex + 1) } ],
+            textColor = { classroot.here ? @theme.railCurrentTextColor : @theme.colorTextFaint }, text = { "" + (classroot.rowIndex + 1) } ],
         Text [ flexes = true, fontSize = 14, wrap = false, maxLines = 1,
             fontWeight = { classroot.here ? "semibold" : "regular" },
-            textColor = { classroot.here ? provided("theme").railCurrentTextColor : provided("theme").text }, text = { :title ?? "" } ]
+            textColor = { classroot.here ? @theme.railCurrentTextColor : @theme.colorText }, text = { :title ?? "" } ]
         ]
     ]
 
@@ -543,31 +566,36 @@ class Contents [ width = 100%, datapath = { app.route.value },
 
 App [ appName = "The Declare model", minWidth = 360,
 
-    // the site's one appearance, the chalkboard: its record spread over the
-    // library's dark preset, so the tour's tokens win and the controls it
-    // borrows find the rest
+    // the site's one appearance, the chalkboard: a theme extending the house
+    // theme in its dark appearance, so the tour's tokens win and the controls
+    // it borrows find the rest
 
-    theme = { { ...SanFranciscoDark, ...Tour, ...app.fingerSizes } },
+    theme = { look },
+    look: Chalkboard [ ],
+    quiet: Quiet [ ],
 
     // on a device built for touch, the stage's controls are a finger's size
 
     target: number = { app.touchFirst ? 44 : 32 },
-    fingerSizes: object = { app.touchFirst
-        ? ({ segmentedHeight: 44, segmentedCornerRadius: 22, buttonHeight: 44, buttonCornerRadius: 22,
-            switchWidth: 51, switchHeight: 31, switchThumbOffSize: 27 }) : ({}) },
     fill = #263832,                 // the board, so the page paints it before the program runs
-    textColor = { provided("theme").text },
+    textColor = { @theme.colorText },
 
     // the site's faces (the homepage's fonts.declare): Helvetica for the
     // interface, Alegreya for a screen's title and point, IBM Plex Mono for code
 
     serif: SiteSerif [ ],
     mono: SiteMono [ ],
-    serifFace: array = { [app.serif, ...Faces.serifFallback] },
-    monoFace: array = { [app.mono, ...Faces.monoFallback] },
-    uiFace: string[] = { Faces.helvetica },
+    faces: Faces [ ],
+    serifFace: array = { [app.serif, ...app.faces.serifFallback] },
+    monoFace: array = { [app.mono, ...app.faces.monoFallback] },
+    uiFace: string[] = { app.faces.helvetica },
     fontFamily = { app.uiFace },
-    textStyles = { { Keyword, TypeName, StringText, NumberText, Comment, Punctuation } },
+    keyword: Keyword [ ],
+    typeName: TypeName [ ],
+    stringText: StringText [ ],
+    numberText: NumberText [ ],
+    comment: Comment [ ],
+    punctuation: Punctuation [ ],
 
     // ── the screens
 
@@ -595,11 +623,11 @@ App [ appName = "The Declare model", minWidth = 360,
 
     // ── where the reader is: one screen, named in the URL
 
-    location = "view",
-    index: number = { Math.max(0, app.order.indexOf(app.location)) },
+    location: Location [ address = "view" ],
+    index: number = { Math.max(0, app.order.indexOf(app.location.address)) },
     step: Step? = { app.steps[app.index] ?? null },
     stepId: string = { app.step?.id ?? "view" },
-    go(i: number) { if (i >= 0 && i < order.length) location = order[i] },
+    go(i: number) { if (i >= 0 && i < order.length) location.address = order[i] },
     next() { go(index + 1) },
     back() { go(index - 1) },
     keyBindings = { [ ({ key: "ArrowRight", command: "next", label: "Next screen" }),
@@ -653,7 +681,7 @@ App [ appName = "The Declare model", minWidth = 360,
     // the spring screen's spring: `t`, carried toward 1 while open
 
     openT: number = 0,
-    Spring [ attribute = openT, to = { app.choices.value.open ? 1 : 0 }, stiffness = 120, damping = 14 ],
+    Spring [ attribute = openT, to = { app.choices.value.open ? 1 : 0 }, duration = 574, bounce = 0.36 ],
 
     // the data screens' records, and the six labels the cast's pieces carry
 
@@ -679,12 +707,7 @@ App [ appName = "The Declare model", minWidth = 360,
     director: Director [ ],
     scene: Scene = { app.director.scene(app.stepId) },
     cast: Dataset [ schema = Cast, contents = { { k: app.scene.k } } ],
-    notesShown: Dataset [ contents = { { notes: app.leavingNotes() } } ],
-    leavingNotes() -> Note[] {
-        const cur = scene.notes, has = new Set(cur.map((n) => n.id))
-        const before = prevStep != stepId ? director.raw(prevStep).notes : []
-        return [...cur, ...before.filter((n) => !has.has(n.id)).map((n) => ({ ...n, gone: true }))]
-        },
+    notesShown: Dataset [ contents = { { notes: app.scene.notes } } ],
     wordsW: number = { app.stage.words.width },
     wordsH: number = { app.stage.words.height },
 
@@ -692,8 +715,7 @@ App [ appName = "The Declare model", minWidth = 360,
 
     listing: Listing [ ],
     codeShown: Dataset [ schema = [ lines[]: CodeRow ],
-        contents = { { lines: app.listing.merged(app.listing.lines(app.prevStep), app.listing.lines(app.stepId),
-            app.listing.lines(app.order[app.index - 1] ?? "")) } } ],
+        contents = { { lines: app.listing.shown(app.listing.lines(app.stepId), app.listing.lines(app.order[app.index - 1] ?? "")) } } ],
 
     // ── the screen: the contents beside the page on a wide window; the lesson
     // — stage and code — as one card, the stage above the code where it is narrow
@@ -713,12 +735,12 @@ App [ appName = "The Declare model", minWidth = 360,
 
     side: View [ visible = { app.wide }, width = 280, scrolls = y,
         padding = [24, 12, 24, 12], accessibilityRole = navigation, accessibilityLabel = "Contents",
-        fill = { provided("theme").railFill }, stroke = { [null, Stroke(1, provided("theme").railStrokeColor), null, null] },
+        fill = { @theme.colorSurface }, stroke = { [null, Stroke(1, @theme.colorLine), null, null] },
         layout: SimpleLayout [ axis = y, spacing = 4 ],
         Text [ width = 100%, padding = [4, 12, 6, 12], fontSize = 17, fontWeight = semibold, text = "The Declare model" ],
-        Text [ width = 100%, padding = [0, 12, 4, 12], fontSize = 13, textColor = { provided("theme").textMuted },
+        Text [ width = 100%, padding = [0, 12, 4, 12], fontSize = 13, textColor = { @theme.colorTextMuted },
             text = "How Declare puts things on the screen, one point at a time." ],
-        Text [ width = 100%, padding = [0, 12, 8, 12], fontSize = 12, textColor = { provided("theme").textFaint },
+        Text [ width = 100%, padding = [0, 12, 8, 12], fontSize = 12, textColor = { @theme.colorTextFaint },
             text = "The stage animates each change so you can follow it; a program changes at once unless it moves its views." ],
         Contents [ ]
         ],
@@ -737,7 +759,7 @@ App [ appName = "The Declare model", minWidth = 360,
                 layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
                 ContentsButton [ press() { app.contentsOpen = true }
                     ],
-                Text [ flexes = true, fontSize = 13, fontWeight = medium, textColor = { provided("theme").textMuted },
+                Text [ flexes = true, fontSize = 13, fontWeight = medium, textColor = { @theme.colorTextMuted },
                     text = { app.whereIs(app.index) } ]
                 ],
             Text [ width = 100%, accessibilityRole = heading, fontFamily = { app.serifFace }, italic = true,
@@ -747,7 +769,7 @@ App [ appName = "The Declare model", minWidth = 360,
             // below starts in the same place on every screen
 
             Text [ width = { Math.min(720, parent.width) }, height = { Math.max(50, this.contentHeight) },
-                fontFamily = { app.serifFace }, fontSize = 20, textColor = { provided("theme").lead },
+                fontFamily = { app.serifFace }, fontSize = 20, textColor = { @theme.lead },
                 text = { app.step?.point ?? "" } ]
             ],
 
@@ -758,7 +780,7 @@ App [ appName = "The Declare model", minWidth = 360,
         // (Its edge is drawn over its contents, last, where they cannot cover it.)
 
         card: View [ width = 100%, flexes = { !app.stacked }, cornerRadius = 18, clip = true,
-            fill = { provided("theme").cardFill },
+            fill = { @theme.colorSurface },
             layout: ResponsiveLayout [ align = stretch, gap = 0, plan = { [
                 ({ from: 820, flow: "row", share: ({ stageSide: 100 }) }),
                 ({ from: 0, flow: "stack", share: ({ stageSide: 100, codeBox: 100 }) }) ] } ],
@@ -768,7 +790,7 @@ App [ appName = "The Declare model", minWidth = 360,
             // how the stage is drawn. Each row is held on every screen, so the
             // stage is the same size on all of them.
 
-            stageSide: View [ accessibilityRole = region, accessibilityLabel = "The stage", fill = { provided("theme").stageFill },
+            stageSide: View [ accessibilityRole = region, accessibilityLabel = "The stage", fill = { @theme.stageFill },
                 State [ applied = { app.stacked }, height = { this.width * 0.7 + 48 + app.target + 64 } ],
                 layout: SimpleLayout [ axis = y ],
 
@@ -778,7 +800,7 @@ App [ appName = "The Declare model", minWidth = 360,
                 top: View [ width = 100%, height = { app.target + 64 }, padding = [18, 12, 10, 12], datapath = { app.step },
                     layout: SimpleLayout [ axis = y, spacing = 10, align = center ],
                     Text [ maxLines = 1, fontSize = 16, fontWeight = medium,
-                        textColor = { provided("theme").hintTextColor }, text = { :hint ?? "" } ],
+                        textColor = { @theme.hintTextColor }, text = { :hint ?? "" } ],
 
                     // (centered by a spacer each side, which give their room up first)
 
@@ -798,17 +820,17 @@ App [ appName = "The Declare model", minWidth = 360,
                 // a quiet aid, not part of the lesson: small, and grey even when on
 
                 foot: View [ width = 100%, height = 44,
-                    theme = { { ...SanFranciscoDark, ...Tour, ...Quiet, ...app.fingerSizes } },
+                    theme = { app.quiet },
                     boxesSwitch: Switch [ x = center, y = center, label = "Show boxes", fontSize = 12,
-                        textColor = { provided("theme").textFaint }, checked = { app.outlines },
+                        textColor = { @theme.colorTextFaint }, checked = { app.outlines },
                         commit(v: boolean) { app.outlines = v }
                         ]
                     ]
                 ],
 
             codeBox: View [ padding = [20, 8, 20, 0], scrolls = { app.stacked ? "both" : "y" },
-                fill = { provided("theme").codeFill }, stroke = { [null, null, null, Stroke(1, provided("theme").cardStrokeColor)] },
-                State [ applied = { app.stacked }, height = 260, stroke = { [Stroke(1, provided("theme").cardStrokeColor), null, null, null] } ],
+                fill = { @theme.codeFill }, stroke = { [null, null, null, Stroke(1, @theme.colorLine)] },
+                State [ applied = { app.stacked }, height = 260, stroke = { [Stroke(1, @theme.colorLine), null, null, null] } ],
 
                 // as wide as the code beside the stage; as wide as the card below it
 
@@ -818,8 +840,8 @@ App [ appName = "The Declare model", minWidth = 360,
                     CodeLine [ datapath = :lines[] ]
                     ]
                 ],
-            edge: View [ ignoreLayout = true, width = 100%, height = 100%, cornerRadius = 18, pointerEvents = "none",
-                stroke = { Stroke(1, provided("theme").cardStrokeColor) } ]
+            edge: View [ ignoreLayout = true, width = 100%, height = 100%, cornerRadius = 18, pointerEvents = none,
+                stroke = { Stroke(1, @theme.colorLine) } ]
             ],
 
         // back, where the reader is, next
@@ -830,14 +852,14 @@ App [ appName = "The Declare model", minWidth = 360,
                 press() { app.back() }
                 ],
             Progress [ flexes = true ],
-            nextButton: NextPill [ disabled = { app.index >= app.order.length - 1 },
-                title = { app.steps[app.index + 1]?.title ?? "" },
-                press() { app.next() }
+            nextButton: NextPill [ last: boolean = { app.index >= app.order.length - 1 },
+                title = { this.last ? "The docs" : app.steps[app.index + 1]?.title ?? "" },
+                press() { if (this.last) app.openURL("../docs/docs.declare"); else app.next() }
                 ]
             ]
         ],
 
-    contentsSheet: Sheet [ edge = "start", accessibilityLabel = "Contents", shown = { app.contentsOpen && !app.wide },
+    contentsSheet: Sheet [ edge = "start", accessibilityLabel = "Contents", visible = { app.contentsOpen && !app.wide },
         commit(open: boolean) { app.contentsOpen = open },
         Contents [ ]
         ]

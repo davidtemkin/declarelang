@@ -318,9 +318,9 @@ const R9_SOURCE = r9Compiled.source;
 //   the text face (fontFamily/fontSize/fontWeight/textColor) PROVIDED at the App
 //     root, so label/sub follow it (a local fontSize/fontWeight on `sub` wins);
 //   a `theme` provided value (a token record) switched by a `mode` slot — Chip
-//     reads its fill/stroke/radius through `provided("theme")`, so a Chip is
+//     reads its fill/stroke/radius through `@theme`, so a Chip is
 //     styled entirely from the ambient theme;
-//   a { provided("theme").accent } instance binding (panel);
+//   a { @theme.colorAccent } instance binding (panel);
 //   a translucent drop shadow (#00000044, dx=dy=4, blur 0 — deterministic hard
 //     edge) cast by a ROUNDED white box;
 //   an #RRGGBBAA translucent fill literal (veil), and a textShadow.
@@ -328,26 +328,28 @@ const R9_SOURCE = r9Compiled.source;
 // every chip and the panel re-read the swapped tokens and the provided textColor
 // recolors both runs — while the shadow box and veil (fixed literals) must not
 // move a pixel — all in ONE settle, one frame.
-const R10_RAW = `class Chip extends View [ width = 84, height = 32,
-    fill = { provided("theme").chip }, stroke = { Stroke(2, provided("theme").chipStroke) },
-    cornerRadius = { provided("theme").radius } ]
+const R10_RAW = `class Swatch extends SanFrancisco [ chip: Color = #C8C8C8, chipStroke: Color = #B0B0B0,
+    chipRadius: number = 6, colorAccent = #E9C46A ]
+class Chip extends View [ width = 84, height = 32,
+    fill = { @theme.chip }, stroke = { Stroke(2, @theme.chipStroke) },
+    cornerRadius = { @theme.chipRadius } ]
 App [ width=240, height=160, fill=#20242C,
     mode: string = "base",
-    theme = { app.mode == "dark"
-        ? ({ chip: 0x333333, chipStroke: 0x777777, accent: 0x4FC3F7, radius: 6 })
-        : ({ chip: 0xC8C8C8, chipStroke: 0xB0B0B0, accent: 0xE9C46A, radius: 6 }) },
+    base: Swatch [ ],
+    night: Swatch [ chip = #333333, chipStroke = #777777, colorAccent = #4FC3F7 ],
+    theme = { app.mode == "dark" ? night : base },
     fontFamily = "Arial", fontSize = 14, fontWeight = bold,
     textColor = { app.mode == "dark" ? 0xCAD0EC : 0xFFE28A },
     chip1: Chip [ x=16, y=16 ],
     chip2: Chip [ x=16, y=58,
         tag: View [ x = -6, y = 10, width = 10, height = 8, fill = #FF00FF ] ],
-    panel: View [ x=120, y=16, width=90, height=44, fill = { provided("theme").accent } ],
+    panel: View [ x=120, y=16, width=90, height=44, fill = { @theme.colorAccent } ],
     shadowBox: View [ x=132, y=76, width=56, height=32, fill=#FFFFFF, cornerRadius=8,
                       shadow = Shadow(4, 4, 0, #00000044) ],
     veil: View [ x=200, y=124, width=32, height=24, fill=#FF000080 ],
     corner: View [ x=200, y=76, width=32, height=32, fill=#FF00FF, cornerRadius=[0, 14, 0, 14] ],
     label: Text [ x=16, y=104, text="Styled", textShadow = Shadow(1, 1, 0, #000000) ],
-    sub: Text [ x=16, y=130, text="follows the app", fontSize=11, fontWeight=normal ],
+    sub: Text [ x=16, y=130, text="follows the app", fontSize=11, fontWeight=regular ],
   ]`;
 const r10Compiled = await compile(R10_RAW);
 if (r10Compiled.errors.length > 0 || r10Compiled.warnings.length > 0) {
@@ -480,14 +482,15 @@ const ROT_SOURCE = `App [ width=240, height=160, fill=#20242C,
 // through HTMLText spans (the flowRichCanvas run path) and a standalone Text.
 // The canvas backend synthesizes each to match the DOM's native CSS (the glyph
 // bands are soft — rasterizer AA and the manual decoration rules — everything
-// between the lines is strict background). The `style` bundles ride the source,
-// so the checker also proves top-level named styles cascade into spans.
-const TREAT_SOURCE = `style ring  [ textStroke = Stroke(1, #C0392B), textColor = #FFFFFF, fontWeight = bold ]
-style mark  [ underline = true, textColor = #2FA35C ]
-style gone  [ strike = true, textColor = #9AA4AE ]
-style caps  [ smallCaps = true ]
-style upper [ textTransform = uppercase, letterSpacing = 2, textColor = #8A9BA6 ]
+// between the lines is strict background). The Style instances ride the App,
+// so the checker also proves styles named by their instance cascade into spans.
+const TREAT_SOURCE = `class Ring  extends Style [ textStroke = Stroke(1, #C0392B), textColor = #FFFFFF, fontWeight = bold ]
+class Mark  extends Style [ underline = true, textColor = #2FA35C ]
+class Gone  extends Style [ strike = true, textColor = #9AA4AE ]
+class Caps  extends Style [ smallCaps = true ]
+class Upper extends Style [ textTransform = uppercase, letterSpacing = 2, textColor = #8A9BA6 ]
 App [ width=240, height=160, fill=#0B141B,
+  ring: Ring [ ], mark: Mark [ ], gone: Gone [ ], caps: Caps [ ], upper: Upper [ ],
   a: HTMLText [ x=8, y=4,   width=224, fontSize=18, bodyColor=#E7EEF2, html="a <span class='ring'>ring</span> here" ],
   b: HTMLText [ x=8, y=30,  width=224, fontSize=18, bodyColor=#E7EEF2, html="a <span class='mark'>mark</span> here" ],
   c: HTMLText [ x=8, y=56,  width=224, fontSize=18, bodyColor=#E7EEF2, html="a <span class='gone'>gone</span> here" ],
@@ -897,9 +900,10 @@ function serveDist() {
     // compiler client (which prefers the module worker) and exposes a compile
     // runner — no app, no backend; the compiler itself is the subject.
     "/worker-identity": `<!doctype html><meta charset="utf-8"><body><script type="module">
-      import { loadCompiler } from "/browser/compiler-client.js";
+      import { loadCompiler, ensureLibrary } from "/browser/compiler-client.js";
       window.__run = async (src) => {
-        const client = await loadCompiler();
+        // the library, as the Node compiler has it: every App carries its default theme from it
+        const client = await ensureLibrary(await loadCompiler());
         const result = await client.compileProgram(src, {});
         return { transport: client.transport, json: JSON.stringify(result) };
       };
@@ -2275,7 +2279,7 @@ try {
     { at: [16, 16], color: R10_BG, label: "chip1 rounded corner — paint only, bg outside" },
     { at: [58, 74], color: [0xc8, 0xc8, 0xc8], label: "chip2 fill (same ambient theme)" },
     { at: [13, 71], color: [0xff, 0x00, 0xff], label: "a child OVERFLOWS the rounded box — cornerRadius paints, never clips (the lean)" },
-    { at: [160, 30], color: [0xe9, 0xc4, 0x6a], label: "panel = { provided(\"theme\").accent } (base token)" },
+    { at: [160, 30], color: [0xe9, 0xc4, 0x6a], label: "panel = { @theme.colorAccent } (base token)" },
     // per-corner radius [0, 14, 0, 14]: two corners square, two rounded away — the
     // same four pixels on both backends (each probe sits ~3.7px outside the arc)
     { at: [201, 77], color: [0xff, 0x00, 0xff], label: "corner box: top-left is SQUARE (radius 0)" },

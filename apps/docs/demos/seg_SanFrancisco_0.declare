@@ -1,0 +1,12 @@
+class Acme extends SanFrancisco [ accent = royalblue ]
+
+App [ width = 360, height = 80,
+    theme: Acme [ ],
+    fill = @theme.colorBackground,
+    row: View [ x = 20, y = 20,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ],
+        Button [ label = "Save", primary = true ],
+        Checkbox [ label = "Remember" ]
+        ]
+    ]

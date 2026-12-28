@@ -118,6 +118,9 @@ final class Scrollbar {
         DispatchQueue.main.asyncAfter(deadline: .now() + Scrollbar.fadeDelay, execute: work)
     }
 
+    /// Not shown and not there to grab (`hideScrollbars`).
+    func drop() { hide(); live = false }
+
     func hide() {
         fadeWork?.cancel()
         layer.opacity = 0

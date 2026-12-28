@@ -83,6 +83,12 @@ export const Layout = defineClass("Layout", Node, {
         view: { def: null, kind: "value", readOnly: true, get: (m) => (viewOf(m) >= 0 ? objectOf(viewOf(m)) : null) },
         // (for the tools: whether the kernel's stack places its view's children, or the pass)
         $native: { def: false, kind: "value", readOnly: true, get: (m) => STACKS[m] !== undefined },
+        // its children glide to new places when the arrangement changes discretely, over `duration` ms
+        // (engine/glide-pass.ts); the glide's progress and the version of its endpoints
+        glides: { def: false, kind: "boolean" },
+        duration: { def: 300, kind: "number" },
+        $glideT: { def: 1, kind: "number" },
+        $glideV: { def: 0, kind: "number" },
     },
     methods: {
         laid: ((m) => (viewOf(m) < 0 ? [] : laidOf(viewOf(m)).map(objectOf))),

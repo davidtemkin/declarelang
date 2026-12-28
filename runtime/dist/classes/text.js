@@ -14,34 +14,33 @@
 // yield to anything that sets the size.
 import { defineClass, descends } from "../engine/describe.js";
 import { RD, shown, rendererPresent } from "../engine/host.js";
-import { tmplOf, parentOf, onForget } from "../engine/store.js";
+import { tmplOf, forgetAt } from "../engine/store.js";
 import { value, read } from "../engine/values.js";
 import { addClassRule, rulesOf } from "../engine/rules.js";
 import { sizedByRunForGood, sizedByRun } from "../engine/stack-pass.js";
 import { slotTaken } from "../engine/place-pass.js";
 import { programSet, onSetterMoved } from "../engine/setter.js";
 import { kernel } from "../reactive.js";
-import { fontString, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight } from "../measure.js";
+import { fontString, effectiveFamily, fontMetrics, textWidth, wrapLines, transformText, capHeight, xHeight } from "../measure.js";
 import { insetSides, shadowEqual } from "../value.js";
 import { familyCss, heldFamily, firstLookWaits } from "../font-value.js";
 import { familiesGeneration } from "../face-table.js";
-import { View, directsItself, trackDirections } from "./view.js";
-import { physicalAlign, runDirection } from "../text-direction.js";
+import { View } from "./view.js";
+import { physicalAlign, runDirection, cssDirection } from "../text-direction.js";
 import { maySet } from "../engine/template.js";
+import { themeFace, oneTheme } from "../engine/theme-face.js";
 // ── reading a run ────────────────────────────────────────────────────────────────────────────
 /** The family `h` measures and paints in (tracked): a Font still inside its wait leaves the run in
  *  the family it had, so the text does not flash a fallback (font-value.ts heldFamily); a family
  *  written as a name, or a list of them, is itself. */
 const HOLD_KEY = [];
-onForget((h) => { HOLD_KEY[h] = undefined; });
+forgetAt(HOLD_KEY);
 /** Is the run's font still inside its wait, the run not yet shown in any family? Then it is not
  *  measured until the font settles (font-value.ts firstLookWaits): its size is 0 meanwhile. */
-function waitsForFace(h) {
-    const v = read(h, "fontFamily");
+function waitsForFace(h, v) {
     return v !== null && typeof v === "object" && firstLookWaits(HOLD_KEY[h] ??= {}, "fontFamily", v);
 }
-function familyOfRun(h) {
-    const v = read(h, "fontFamily");
+function familyOfRun(h, v = read(h, "fontFamily")) {
     if (v === null || typeof v !== "object" || Array.isArray(v))
         return familyCss(v) || "sans-serif";
     return heldFamily(HOLD_KEY[h] ??= {}, "fontFamily", v) || "sans-serif";
@@ -63,16 +62,45 @@ export function fontOf(h) {
     // measure.ts effectiveFamily)
     return fontString({ fontFamily: familyOfRun(h), fontSize: Number(read(h, "fontSize")) || 16,
         fontWeight: (read(h, "fontWeight") ?? "normal"), italic, smallCaps: caps,
-        ...(setsFigures(tmplOf[h]) ? { numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero") } : {}) });
+        ...figuresOf(h) });
 }
 function padOf(h) {
     const p = read(h, "padding");
     const [top, right, bottom, left] = p == null ? [0, 0, 0, 0] : insetSides(p);
     return { top, right, bottom, left };
 }
+function typeNow(h) {
+    const given = read(h, "fontFamily"), waits = waitsForFace(h, given), family = familyOfRun(h, given), size = Number(read(h, "fontSize")) || 16, weight = read(h, "fontWeight");
+    const italic = read(h, "italic") === true, caps = read(h, "smallCaps") === true, pd = padOf(h);
+    // (its figures too: the features ride the family it measures in, as the one it paints in — and that
+    // family's faces are the ones whose landing measures it again)
+    const face = { fontFamily: family, fontSize: size, fontWeight: (weight ?? "normal"), italic, smallCaps: caps, ...figuresOf(h) };
+    return { waits, family, size, weight, italic, caps,
+        font: fontString(face),
+        ls: Number(read(h, "letterSpacing")) || 0, top: pd.top, right: pd.right, bottom: pd.bottom, left: pd.left,
+        tf: read(h, "textTransform"), lh: Number(read(h, "lineHeight")) || 0, max: Number(read(h, "maxLines")) || 0,
+        ww: Number(read(h, "wrapWidth")) || 0, wrap: read(h, "wrap") !== false, faces: familiesGeneration([effectiveFamily(face)]) };
+}
+const figuresOf = (h) => setsFigures(tmplOf[h]) ? { numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero") } : null;
+/** The attribute holds the type's number, in the run's block, and TYPES the type: a run keeps no cell of its
+ *  own for it. */
+const TYPES = [];
+forgetAt(TYPES);
+const LAST_TYPE = new WeakMap();
+let NUMBERED = 0;
+function typeOf(h) {
+    const y = oneTheme(h, typeNow), t = tmplOf[h];
+    let last = LAST_TYPE.get(t);
+    if (last === undefined || !sameStyle(last.y, y))
+        LAST_TYPE.set(t, (last = { y, n: ++NUMBERED }));
+    TYPES[h] = last.y;
+    return last.n;
+}
+/** `$type`, for the class's own rules. (A program's read — `contentWidth` in a handler, after it wrote
+ *  `fontSize` — works it out from the values as they are: `typeNow`.) */
+const typed = (h) => { read(h, "$type"); return TYPES[h] ?? typeNow(h); };
 /** The text as shown: in its case transform. */
-function shownText(h) {
-    const tf = read(h, "textTransform");
+function shownText(h, tf = read(h, "textTransform")) {
     return transformText(String(read(h, "text") ?? ""), tf === "none" ? undefined : tf);
 }
 /** Its face's measurements — none until there is a renderer to measure with (rendererPresent). */
@@ -86,15 +114,21 @@ export function lineAdvance(h, font) {
     const m = metricsOf(h, font);
     return m.ascent + m.descent;
 }
+/** …of a run already worked out. */
+function advanceOf(y) {
+    if (y.lh > 0)
+        return Math.round(y.size * y.lh);
+    const m = rendererPresent() ? fontMetrics(y.font) : NO_METRICS;
+    return m.ascent + m.descent;
+}
 // ── its size, where nothing sets it ──────────────────────────────────────────────────────────
 /** Its width from its text: its widest line (wrapped at `wrapWidth` when it has one), plus padding. */
-function measuredWidth(h) {
-    if (!rendererPresent() || waitsForFace(h))
+function measuredWidth(h, y) {
+    if (!rendererPresent() || y.waits)
         return 0;
-    const font = fontOf(h), text = shownText(h), ls = Number(read(h, "letterSpacing")) || 0, pd = padOf(h);
-    const ww = Number(read(h, "wrapWidth")) || 0;
-    const lines = ww > 0 ? wrapLines(text, font, Math.max(1, ww - pd.left - pd.right), ls) : text.split("\n");
-    return Math.ceil(lines.reduce((w, line) => Math.max(w, textWidth(line, font, ls)), 0)) + pd.left + pd.right;
+    const text = shownText(h, y.tf);
+    const lines = y.ww > 0 ? wrapLines(text, y.font, Math.max(1, y.ww - y.left - y.right), y.ls) : text.split("\n");
+    return Math.ceil(lines.reduce((w, line) => Math.max(w, textWidth(line, y.font, y.ls)), 0)) + y.left + y.right;
 }
 /** Does the run size its own width — nothing written, computed, given by its parent's run or a
  *  layout, or set by script? */
@@ -121,16 +155,16 @@ onSetterMoved((h, attr) => {
  *  $bounded)? A run sizing its own width, with no `wrapWidth`, is not — and reads no width (most
  *  labels: a rule that read it would run again as the width landed). One given its width reads it:
  *  a layout taking the width over (a flexing run built after boot) brings the question back. */
-function bounded(h) {
-    const ww = Number(read(h, "wrapWidth")) || 0;
+function bounded(h, ww) {
     if (ww <= 0 && ownWidth(h) && !sizedByRun(h, "width"))
         return false;
     return (Number(read(h, "width")) || 0) > 0;
 }
 /** Its lines: wrapped at its content box when it is bounded and wraps; else its hard lines. */
-function linesOf(h, font, text, pd = padOf(h)) {
-    if (bounded(h) && read(h, "wrap") !== false) {
-        return wrapLines(text, font, Math.max(1, (Number(read(h, "width")) || 0) - pd.left - pd.right), Number(read(h, "letterSpacing")) || 0);
+function linesOf(h, y) {
+    const text = shownText(h, y.tf);
+    if (bounded(h, y.ww) && y.wrap) {
+        return wrapLines(text, y.font, Math.max(1, (Number(read(h, "width")) || 0) - y.left - y.right), y.ls);
     }
     return text.split("\n");
 }
@@ -138,40 +172,31 @@ function linesOf(h, font, text, pd = padOf(h)) {
  *  short, by the clamp's own rule — lines dropped past it, or the last kept line wider than the box,
  *  which ends in an ellipsis (one line that does not wrap, or a word too long to). */
 function truncatedOf(h) {
-    const max = Number(read(h, "maxLines")) || 0;
-    if (max <= 0 || !rendererPresent() || waitsForFace(h))
+    const y = typed(h);
+    if (y.max <= 0 || !rendererPresent() || y.waits)
         return false;
-    const font = fontOf(h);
-    const lines = linesOf(h, font, shownText(h));
-    if (lines.length > max)
+    const lines = linesOf(h, y);
+    if (lines.length > y.max)
         return true;
-    if (!bounded(h) || lines.length === 0)
+    if (!bounded(h, y.ww) || lines.length === 0)
         return false;
-    const pd = padOf(h);
-    return textWidth(lines[lines.length - 1], font, Number(read(h, "letterSpacing")) || 0) > (Number(read(h, "width")) || 0) - pd.left - pd.right + 0.5;
+    return textWidth(lines[lines.length - 1], y.font, y.ls) > (Number(read(h, "width")) || 0) - y.left - y.right + 0.5;
 }
 /** Its height from its text: its lines (wrapped at its box when it is bounded and wraps), at most
  *  `maxLines`, at their advance, plus padding. */
-function measuredHeight(h) {
-    if (!rendererPresent() || waitsForFace(h))
+function measuredHeight(h, y) {
+    if (!rendererPresent() || y.waits)
         return 0;
-    const font = fontOf(h), text = shownText(h), pd = padOf(h);
-    let lines = linesOf(h, font, text, pd).length;
-    const max = Number(read(h, "maxLines")) || 0;
-    if (max > 0 && lines > max)
-        lines = max;
-    return Math.ceil(lineAdvance(h, font) * Math.max(1, lines)) + pd.top + pd.bottom;
+    let lines = linesOf(h, y).length;
+    if (y.max > 0 && lines > y.max)
+        lines = y.max;
+    return Math.ceil(advanceOf(y) * Math.max(1, lines)) + y.top + y.bottom;
 }
 // ── its style, for the host ──────────────────────────────────────────────────────────────────
 /** The direction `h`'s run reads in (tracked: an ancestor's `direction` changing restyles it). */
 function dirOf(h) {
-    // (only views that can hold a direction are read: classes/view.ts directsItself)
-    trackDirections();
-    let d = "inherit";
-    for (let x = h; x >= 0 && d === "inherit"; x = parentOf[x])
-        if (directsItself(x))
-            d = String(read(x, "direction") ?? "inherit");
-    return runDirection({ direction: d, text: d === "auto" ? shownText(h) : "" });
+    const d = cssDirection(read(h, "direction"));
+    return d === "auto" ? runDirection({ direction: d, text: shownText(h) }) : d === "rtl" ? "rtl" : "ltr";
 }
 /** What the host draws the run with: one value, rewritten whole when any part changes. Runs of one
  *  template mostly come to the same style, field for field: each is then given the one object (the
@@ -185,23 +210,20 @@ function styleOf(h) {
     return s;
 }
 function styleNow(h) {
-    const pd = padOf(h), dir = dirOf(h);
+    const y = typed(h), dir = dirOf(h);
     const align = String(read(h, "textAlign") ?? "start");
-    const family = familyOfRun(h);
     return {
-        fontFamily: family, fontSize: Number(read(h, "fontSize")) || 16,
-        // (the faces of its family landed so far: a face landing is a new style, and pushing it is what
-        // makes a renderer that measures and paints its own text — the canvas — use the real face)
-        faces: familiesGeneration([family]),
-        fontWeight: read(h, "fontWeight"), letterSpacing: Number(read(h, "letterSpacing")) || 0, color: read(h, "textColor"),
-        shadow: read(h, "textShadow"), wrap: read(h, "wrap") !== false && bounded(h), maxLines: read(h, "maxLines"),
+        fontFamily: y.family, fontSize: y.size,
+        faces: y.faces,
+        fontWeight: y.weight, letterSpacing: y.ls, color: read(h, "textColor"),
+        shadow: read(h, "textShadow"), wrap: y.wrap && bounded(h, y.ww), maxLines: y.max,
         // start and end follow the run's direction (its own, else the nearest ancestor's; `auto`: its first
         // strong letter); left and right are the page's own sides
         align: physicalAlign(align, dir), direction: dir,
-        italic: read(h, "italic"), textFill: read(h, "textFill"), textStroke: read(h, "textStroke"), textTransform: read(h, "textTransform"),
-        smallCaps: read(h, "smallCaps"), numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero"),
-        underline: read(h, "underline"), strike: read(h, "strike"), selectable: read(h, "selectable"), lineHeight: read(h, "lineHeight"),
-        padTop: pd.top, padRight: pd.right, padBottom: pd.bottom, padLeft: pd.left,
+        italic: y.italic, textFill: read(h, "textFill"), textStroke: read(h, "textStroke"), textTransform: y.tf,
+        smallCaps: y.caps, numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero"),
+        underline: read(h, "underline"), strike: read(h, "strike"), selectable: read(h, "selectable"), lineHeight: y.lh,
+        padTop: y.top, padRight: y.right, padBottom: y.bottom, padLeft: y.left,
     };
 }
 /** Two styles with the same fields, each the same value. */
@@ -215,15 +237,20 @@ function sameStyle(a, b) {
             return false;
     return true;
 }
-const face = (def) => ({ def, kind: "value", provided: true });
+// a face attribute: the region's, or else the theme's for the run's text role
+const face = (def, name) => ({ def, kind: "value", provided: true,
+    derive: (h) => themeFace(h, name, true) });
 export const Text = defineClass("Text", View, {
     attrs: {
         // ── the face, provided by the region unless the run says its own ──────────────────────────
-        textColor: face(0x000000),
-        fontSize: face(16),
-        fontFamily: face("sans-serif"),
-        fontWeight: face("normal"),
-        letterSpacing: face(0),
+        textColor: { ...face(0x000000, "textColor"), color: true },
+        fontSize: face(16, "fontSize"),
+        fontFamily: face("sans-serif", "fontFamily"),
+        fontWeight: face("regular", "fontWeight"),
+        letterSpacing: face(0, "letterSpacing"),
+        // which kind of text this is, for the theme's type: its size and weight where the region
+        // provides none (body, title, heading, label, caption)
+        textRole: { def: "body", kind: "value" },
         // ── what it says, and how ─────────────────────────────────────────────────────────────────
         text: { def: "", kind: "value", put: (h) => { if (shown(h))
                 RD.setText(h, String(value(h, "text") ?? "")); } },
@@ -236,7 +263,7 @@ export const Text = defineClass("Text", View, {
         smallCaps: { def: false, kind: "boolean" },
         textTransform: { def: "none", kind: "value" },
         textShadow: { def: null, kind: "value", equal: (a, b) => shadowEqual(a, b) },
-        textFill: { def: null, kind: "value" },
+        textFill: { def: null, kind: "value", color: true },
         textStroke: { def: null, kind: "value" },
         numeralStyle: { def: "normal", kind: "value" },
         numeralWidth: { def: "normal", kind: "value" },
@@ -246,8 +273,8 @@ export const Text = defineClass("Text", View, {
         selectable: { def: false, kind: "value" },
         truncated: { def: false, kind: "boolean", readOnly: true },
         // what it holds: its text, measured (a run that sizes it reads this, not its box)
-        contentWidth: { def: 0, kind: "value", readOnly: true, get: measuredWidth },
-        contentHeight: { def: 0, kind: "value", readOnly: true, get: measuredHeight },
+        contentWidth: { def: 0, kind: "value", readOnly: true, get: (h) => measuredWidth(h, typeNow(h)) },
+        contentHeight: { def: 0, kind: "value", readOnly: true, get: (h) => measuredHeight(h, typeNow(h)) },
         // the face's measurements, for a program aligning to them
         ascent: { def: 0, kind: "value", readOnly: true, get: (h) => metricsOf(h).ascent },
         descent: { def: 0, kind: "value", readOnly: true, get: (h) => metricsOf(h).descent },
@@ -259,21 +286,24 @@ export const Text = defineClass("Text", View, {
                 const f = rendererPresent() ? fontOf(h) : undefined, m = metricsOf(h, f);
                 return padOf(h).top + m.ascent + Math.floor((lineAdvance(h, f) - (m.ascent + m.descent)) / 2);
             } },
+        // how it is set, for its measures and its style (typeOf)
+        $type: { def: 0, kind: "number" },
         // what the host draws the run with (the class's own rule computes it)
         $style: { def: null, kind: "value", equal: sameStyle, put: (h) => { if (shown(h))
                 RD.setTextStyle(h, value(h, "$style")); } },
     },
-    ruleAttrs: ["$style", "width", "height", "truncated"],
+    ruleAttrs: ["$type", "$style", "width", "height", "truncated"],
     rules: [
+        (h) => addClassRule(h, "$type", typeOf, false),
         // (a size its parent's run gives it — it flexes or shrinks there — is the run's, not its text's)
         // (its measure, unless the run sizes it for good: one that may stop flexing is its words' width
         // again — the run suspends the measure while it flexes)
         // (its width first: its height and the style the host draws it with read it — whether the run
         // wraps at its box — and would otherwise run again once it lands)
         (h) => { if (!tmplOf[h].written.has("width") && !sizedByRunForGood(h, "width"))
-            addClassRule(h, "width", measuredWidth); },
+            addClassRule(h, "width", (h) => measuredWidth(h, typed(h))); },
         (h) => { if (!tmplOf[h].written.has("height") && !sizedByRunForGood(h, "height"))
-            addClassRule(h, "height", measuredHeight); },
+            addClassRule(h, "height", (h) => measuredHeight(h, typed(h))); },
         (h) => addClassRule(h, "$style", styleOf, false),
         (h) => { const t = tmplOf[h]; if (t.written.has("maxLines") || t.rules.some((r) => r.attr === "maxLines"))
             addClassRule(h, "truncated", truncatedOf, false); },

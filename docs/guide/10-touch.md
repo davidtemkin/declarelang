@@ -41,8 +41,9 @@ layout from the live pointer type: targets that resize as the user alternates tr
 and finger are worse than either size. And a hit region need not match a visual one, so
 a hybrid can keep compact chrome and generous touch targets at the same time.
 
-**Many small targets close together belong in a scroller, at a finger's size** — each at
-least 44 points, in a pane that `scrolls`, rather than fitted to the screen and zoomed into.
+**Many small targets close together belong in a pane, at a finger's size** — each at
+least 24 points with room around it, in a pane that `scrolls`, rather than fitted to the screen
+and zoomed into.
 A finger near two targets is taken by the nearer, and a person, a screen reader and a test all
 reach a target by scrolling to it.
 
@@ -83,8 +84,10 @@ answer. A pinch nearly always drives [`scale`](declare-docs:View.scale) or
 `anchor` at `onPinchEnd`. A pinch takes the press it starts in: each finger's
 `onPointerDown` comes first, then `onPinchStart`, and no `onPointerMove` follows
 until every finger has lifted — so a view that pans under one finger and zooms
-under two needs nothing more to keep the two apart. On the desktop the same intent
-arrives on the wheel stream as `e.pinch` (trackpad); handle both and every device zooms.
+under two needs nothing more to keep the two apart. On the desktop, `onPinch` hears a
+trackpad's pinch too, as one gesture: a view that declares it gets the pinch there and not
+on `onWheel`. A view without `onPinch`, or with `pinchDevices = touch`, hears it on the
+wheel stream as `onWheel` with `e.pinch`.
 
 **[`claim`](declare-docs:View.claim) is the knob for "drag horizontally on a page that scrolls vertically."** It
 scopes a claim you already have rather than making one: declare the drag handler, then
@@ -104,7 +107,7 @@ photo. A hold on the view that was pressed leaves that view's own click alone
 it is a child's tap that a hold answered above it ends.
 
 ```declare-fragment
-Bubble [ onHold(e: PointerEvent) { app.rowMenu.showAt(this, e) },
+Bubble [ onHold(e: PointerEvent) { app.rowMenu.openAt(this, e) },
     photo: Image [ onClick() { app.viewPhoto(:photo) } ],    // a tap opens the photo; a hold is the bubble's
     time: Text [ text = :time ]
     ]
@@ -117,8 +120,10 @@ be a scrolling page's: the button's press ends with `canceled` set and clicks no
 and the claimant's drag begins at the point the finger landed, so its `deltaX` counts from
 there. A mouse goes the same way: once it has wandered past the click threshold, the press
 is the claimant's drag and no click. A control that claims a drag of its own, such as a
-`Slider` on that map, keeps it, being the nearest; a claim on one axis takes only travel
-along that axis; and a view that pairs its drag with `onHold` takes the press at the hold.
+`Slider` on that map, keeps it, being the nearest; and a view that pairs its drag with `onHold`
+takes the press at the hold. A claim on one axis leaves travel along the other to the page's
+scrolling. It does not pass it to another drag further out: a row that is swiped aside needs a
+handle beside it to be dragged into another order.
 The drag is `onDragStart`, `onDrag` and `onDragEnd`; `onPointerMove` is not one of them, so a
 hold beside `onPointerMove` picks a thing up that the finger then cannot carry, because the
 page scrolls instead (the compiler says so, DECLARE4044).
@@ -176,19 +181,35 @@ line: View [ claim = x,            // sideways is the line's; up and down still 
     onDrag(e: PointerEvent) { app.start = grabStart - e.deltaX * app.span / this.width },
     onPinchStart(e: PinchEvent) { grabStart = app.start; grabSpan = app.span },
     onPinch(e: PinchEvent) { app.zoomAbout(e.x, this.width, grabStart, grabSpan, grabSpan / e.scale) },
-    // a trackpad pinch zooms; a sideways scroll pans
-    onWheel(e: WheelEvent) {
-        if (e.pinch) app.zoomAbout(e.x, this.width, app.start, app.span, app.span * Math.exp(e.deltaY * 0.01))
-        else app.start = app.start + e.deltaX * app.span / this.width
-        }
+    // a sideways scroll pans (a trackpad's pinch is onPinch's)
+    onWheel(e: WheelEvent) { app.start = app.start + e.deltaX * app.span / this.width }
     ]
 ```
 
-A trackpad pinch is the same zoom arriving on `onWheel` with `e.pinch` true. A button that
+A trackpad's pinch reaches the same `onPinch`, so the zoom is written once. A button that
 jumps the window somewhere ("show all") would rather glide than jump: give `start` and
 `span` each a [`Spring`](declare-docs:Spring) whose target the button writes, and have the
 hand write the value and its target together, so nothing trails the fingers
 ([Motion](declare-docs:guide:motion@springs)).
+
+### A surface with a finger's physics
+
+The pattern above moves the window exactly with the hand and stops when the hand does. A surface
+a person throws, pulls past its edges and pinches past its limits wants more: the coast after
+a throw, resistance past an edge or a zoom limit, and the spring back, as an iPhone gives them.
+[`PanZoom`](declare-docs:PanZoom) is that camera: it keeps `zoom`, `panX` and `panY` with those
+physics, from a finger, two fingers, a trackpad or the wheel, and moves nothing itself, so what
+zooming means is the program's. A grid can take a new column count, a canvas can draw more
+detail. [`ZoomPane`](declare-docs:ZoomPane) is the common case, which scales its children:
+
+```declare-fragment
+ZoomPane [ width = 100%, height = 100%, contentW = 1600, contentH = 900, maxZoom = 4,
+    Image [ width = 1600, height = 900, source = "photo.jpg" ] ]
+```
+
+A subclass whose content does not simply scale overrides `place` and `unplace` (where a content
+point lands at a zoom, and back) and `panBounds`, and the point under the fingers still stays
+under them; `zoomSettling` and `settled` bracket a zoom moving to its rest.
 
 ### Bounding a scale
 
@@ -208,8 +229,8 @@ photo: Image [ source = :url,
 
 A scale written or computed outside the bounds is held at the nearer one, so the pinch needs
 no clamp of its own. The bounds also tell the checking tools how large what is inside can
-become: a control is judged a finger's target if it reaches 44 points at `maxScale`, since a
-person enlarges a view before tapping something small inside it.
+become: a control is judged at the size it reaches at `maxScale`, since a person enlarges a view
+before tapping something small inside it.
 
 ## Dragging on a scrolling surface
 
@@ -264,7 +285,7 @@ App [
 Every finger now arrives with a stable `id` for the life of its contact;
 `e.touches` is every finger currently down, `e.changed` the one this event is
 about, and **the touch family's coordinates are root-space throughout** — a gesture
-engine wants one fixed frame. (`onWheel` is the exception to keep straight: its
+engine wants one fixed coordinate space. (`onWheel` is the exception to keep straight: its
 coordinates are **view-local**, like `onPointerDown`'s. Only the multi-finger stream is
 root-space.) `onWheel` is the desktop half of the same ownership: a trackpad
 pinch arrives on the wheel stream (with `e.pinch` true), so the app that
@@ -299,14 +320,14 @@ makes the window a touch device, and from then on every press is a finger:
 ```sh
 npx declare-look app.declare --touch --size 390x844 \
   --drag app.list 0,-400 --read app.list.scrollY \
-  --hold app.list.3 --read app.rowMenu.shown \
+  --hold app.list.3 --read app.rowMenu.visible \
   --pinch app.map 2 --read app.zoom
 ```
 
 `--drag` is a finger's drag (in a scrolling pane, the scroll, unless the view claims
 it), `--hold` a press-and-hold, `--pinch` two fingers. Without `--touch`, `--pinch` is a
-trackpad's pinch, which reaches the program as `onWheel` with `e.pinch` — handle both if
-both should zoom. A whole flow is an assert script for `declare-verify --assert`, which
+trackpad's pinch, which reaches `onPinch` where the view declares it, else `onWheel` with
+`e.pinch`. A whole flow is an assert script for `declare-verify --assert`, which
 starts with `drive.device({ width: 390, height: 844, touch: true })`
 ([Verify](declare-docs:operational:verify)).
 

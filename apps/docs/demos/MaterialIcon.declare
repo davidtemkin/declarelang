@@ -1,0 +1,15 @@
+// Icons as Material Symbols draws them
+// `glyph` names the icon. They look the same under every theme.
+
+include [ "themes/mountainview/icons.declare" ]
+
+App [ textColor = #172530,
+    row: View [ x = 20, y = 20, height = 40, width = { this.contentWidth },
+        layout: SimpleLayout [ axis = x, spacing = 24, align = center ],
+        MaterialIcon [ glyph = "share", iconSize = 28 ],
+        MaterialIcon [ glyph = "copy", iconSize = 28 ],
+        MaterialIcon [ glyph = "calendar", iconSize = 28 ],
+        MaterialIcon [ glyph = "settings", iconSize = 28 ],
+        MaterialIcon [ glyph = "heart", iconSize = 28, ink = #C93B47 ]
+        ]
+    ]

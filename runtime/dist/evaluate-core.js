@@ -255,7 +255,7 @@ export function evaluateWith(rt, app, path, src) {
         if (!R.isView(node))
             return fail("only a View can take a child");
         if (evalParser === null)
-            return fail("adding a view needs the parser, which rides the compiler — open the Inspector (⌥⌘D, or ?inspector) and try again; a package has one only when its program declares ship [ compiler = true ]");
+            return fail("adding a view needs the parser, which rides the compiler — open the Inspector (⌃⌘I, or ?inspector) and try again; a package has one only when its program declares ship [ compiler = true ]");
         try {
             const prog = evalParser(`App [\n${trimmed}\n]`);
             const el = prog.root.children[0];

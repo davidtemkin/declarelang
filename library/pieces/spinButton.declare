@@ -1,0 +1,73 @@
+/*
+# SpinButtonHost
+
+**Internal.** The host a `Stepper` builds its theme's `spinButtonPiece` in, where the theme makes
+steppers spin buttons (`stepperStyle = "spin"`): one half of the pair at the field's right end.
+
+## up
+Whether it is the upper half, the one that steps up.
+
+## down
+Whether it is pressed.
+
+## hot
+Whether the pointer is over it.
+
+## enabled
+Whether it can step: the stepper is enabled and not at that end of its range.
+*/
+
+include [ "../piece.declare" ]
+
+class SpinButtonHost extends PieceHost [
+    up: boolean = true,
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# SpinButton
+
+The contract of one half of a spin button pair, the up half or the down half: it draws the half,
+arrow and all, where a theme makes steppers spin buttons (`stepperStyle = "spin"`). The stepper
+keeps the stepping.
+
+```declare
+class Spin extends SpinButton [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? 0xC8D4F0 : 0xE4EAF8; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = enabled ? 0x203050 : 0xA0A0A0
+        const m = d.h / 2
+        d.beginPath()
+        if (up) { d.moveTo(d.w / 2 - 3, m + 2); d.lineTo(d.w / 2 + 3, m + 2); d.lineTo(d.w / 2, m - 2) }
+        else { d.moveTo(d.w / 2 - 3, m - 2); d.lineTo(d.w / 2 + 3, m - 2); d.lineTo(d.w / 2, m + 2) }
+        d.fill()
+        }
+    ]
+class SpinTheme extends SanFrancisco [ stepperStyle = "spin", spinButtonPiece = "Spin", spinButtonWidth = 16 ]
+use [ Spin ]
+App [ width = 320, height = 100, theme: SpinTheme [ ], n: number = 2,
+    Stepper [ x = 20, y = 20, width = 80, value = { app.n }, commit(v: number) { app.n = v }, accessibilityLabel = "Copies" ] ]
+```
+
+## up
+Its host's `up`.
+
+## down
+Its host's `down`.
+
+## hot
+Its host's `hot`.
+
+## enabled
+Its host's `enabled`.
+*/
+
+class SpinButton extends ThemePiece [
+    up: boolean = { (host as SpinButtonHost).up },
+    down: boolean = { (host as SpinButtonHost).down },
+    hot: boolean = { (host as SpinButtonHost).hot },
+    enabled: boolean = { (host as SpinButtonHost).enabled }
+    ]

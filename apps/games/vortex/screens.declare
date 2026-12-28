@@ -1,35 +1,52 @@
 /*
 # Colors, the score panel and the text screens
 
-Each set of colors is a theme record. As on the arcade, the colors change
-every sixteen levels — blue, red, yellow, cyan, then a set with no tube at all
-(only the claw's lane shows), then green — and the App lays the level's set
-over the dark preset. Every drawing and every text reads its tokens through
-`provided("theme")`, so a new set re-colors the whole screen with no code.
+Each set of colors is a theme: `LevelColors`, the dark San Francisco theme with
+the game's own color tokens, or a class extending it. As on the arcade, the colors
+change every sixteen levels — blue, red, yellow, cyan, then a set with no tube
+at all (only the claw's lane shows), then green — and the App holds one
+instance of each and provides the level's as its theme. Every drawing and every
+text reads its tokens through `@theme`, so a new set re-colors the whole screen
+with no code.
 */
 
-theme Blue [
-    web = #2D5BFF, claw = #FFE433, flipper = #FF2A3C, tanker = #B44CFF, spiker = #2EEA62,
-    pulsar = #3CE6FF, shot = #FFFFFF, foeShot = #FF8A8A, spike = #2EEA62, blast = #FFFFFF,
-    nymph = #B44CFF, icon = #2D5BFF, ink = #3CE6FF, score = #3CE6FF, title = #FF2A3C, faint = #6A7BB0
+// The first set, blue, declares the tokens; each set after it restates them all.
+
+class LevelColors extends SanFrancisco [ appearance = "dark",
+    web: Color = #2D5BFF,
+    claw: Color = #FFE433,
+    flipper: Color = #FF2A3C,
+    tanker: Color = #B44CFF,
+    spiker: Color = #2EEA62,
+    pulsar: Color = #3CE6FF,
+    shot: Color = #FFFFFF,
+    foeShot: Color = #FF8A8A,
+    spike: Color = #2EEA62,
+    blast: Color = #FFFFFF,
+    nymph: Color = #B44CFF,
+    icon: Color = #2D5BFF,
+    ink: Color = #3CE6FF,
+    score: Color = #3CE6FF,
+    title: Color = #FF2A3C,
+    faint: Color = #6A7BB0
     ]
 
 
-theme Red [
+class Red extends LevelColors [
     web = #FF2A3C, claw = #2EEA62, flipper = #B44CFF, tanker = #3CE6FF, spiker = #FFE433,
     pulsar = #FFFFFF, shot = #FFFFFF, foeShot = #FFE433, spike = #FFE433, blast = #FFE433,
     nymph = #3CE6FF, icon = #FF2A3C, ink = #FFE433, score = #FFE433, title = #2EEA62, faint = #B07070
     ]
 
 
-theme Yellow [
+class Yellow extends LevelColors [
     web = #FFE433, claw = #3CE6FF, flipper = #2EEA62, tanker = #FF2A3C, spiker = #2D5BFF,
     pulsar = #FF2A3C, shot = #FFFFFF, foeShot = #FF8A8A, spike = #3CE6FF, blast = #FFFFFF,
     nymph = #2EEA62, icon = #FFE433, ink = #2EEA62, score = #2EEA62, title = #3CE6FF, faint = #A89A50
     ]
 
 
-theme Cyan [
+class Cyan extends LevelColors [
     web = #3CE6FF, claw = #FFE433, flipper = #FF2A3C, tanker = #2EEA62, spiker = #B44CFF,
     pulsar = #FFE433, shot = #FFFFFF, foeShot = #FF8A8A, spike = #B44CFF, blast = #FFFFFF,
     nymph = #FF2A3C, icon = #3CE6FF, ink = #FFFFFF, score = #FFE433, title = #FF2A3C, faint = #5A9CA8
@@ -38,14 +55,14 @@ theme Cyan [
 
 // The invisible tube: its web is drawn in black. The claw's lane still lights.
 
-theme Unseen [
+class Unseen extends LevelColors [
     web = #000000, claw = #FFE433, flipper = #FF2A3C, tanker = #B44CFF, spiker = #2EEA62,
     pulsar = #3CE6FF, shot = #FFFFFF, foeShot = #FF8A8A, spike = #2EEA62, blast = #FFFFFF,
     nymph = #B44CFF, icon = #5A5A6A, ink = #3CE6FF, score = #3CE6FF, title = #FF2A3C, faint = #6A7BB0
     ]
 
 
-theme Green [
+class Green extends LevelColors [
     web = #2EEA62, claw = #FF2A3C, flipper = #FFE433, tanker = #3CE6FF, spiker = #B44CFF,
     pulsar = #FFFFFF, shot = #FFFFFF, foeShot = #FFE433, spike = #B44CFF, blast = #FFE433,
     nymph = #FFE433, icon = #2EEA62, ink = #FFE433, score = #FFE433, title = #3CE6FF, faint = #5AA870
@@ -65,23 +82,23 @@ class Hud [ width = 100%, padding = [18, 28, 0, 28],
 
     left: View [ flexes = true,
         layout: SimpleLayout [ axis = y, spacing = 4 ],
-        score: Text [ fontSize = 30, fontWeight = bold, textColor = { provided("theme").score }, text = { "" + app.score } ],
+        score: Text [ fontSize = 30, fontWeight = bold, textColor = { @theme.score }, text = { "" + app.score } ],
         spares: View [ datapath = { app.spares.value },
             layout: SimpleLayout [ axis = x, spacing = -6 ],
             ClawMark [ datapath = :lives[], scale = 0.6 ]
             ],
-        zap: Text [ width = 100%, fontSize = 11, letterSpacing = 2, textColor = { provided("theme").faint },
+        zap: Text [ width = 100%, fontSize = 11, letterSpacing = 2, textColor = { @theme.faint },
             text = { app.zaps == 2 ? "SUPERZAPPER READY" : app.zaps == 1 ? "SUPERZAPPER ×1" : "SUPERZAPPER USED" } ]
         ],
     middle: View [
         layout: SimpleLayout [ axis = y, spacing = 2, align = center ],
-        Text [ fontSize = 11, letterSpacing = 3, textColor = { provided("theme").faint }, text = "LEVEL" ],
-        Text [ fontSize = 24, fontWeight = bold, textColor = { provided("theme").ink }, text = { "" + app.level } ]
+        Text [ fontSize = 11, letterSpacing = 3, textColor = { @theme.faint }, text = "LEVEL" ],
+        Text [ fontSize = 24, fontWeight = bold, textColor = { @theme.ink }, text = { "" + app.level } ]
         ],
     right: View [ flexes = true,
         layout: SimpleLayout [ axis = y, spacing = 2, align = end ],
-        Text [ fontSize = 11, letterSpacing = 3, textColor = { provided("theme").faint }, text = "HIGH SCORE" ],
-        Text [ fontSize = 24, fontWeight = bold, textColor = { provided("theme").ink }, text = { "" + Math.max(app.hiScore, app.score) } ]
+        Text [ fontSize = 11, letterSpacing = 3, textColor = { @theme.faint }, text = "HIGH SCORE" ],
+        Text [ fontSize = 24, fontWeight = bold, textColor = { @theme.ink }, text = { "" + Math.max(app.hiScore, app.score) } ]
         ]
     ]
 
@@ -96,8 +113,8 @@ cycle behind it, and every so often the demo plays a game.
 
 class KeyRow [
     layout: SimpleLayout [ axis = x, spacing = 22 ],
-    Text [ width = 210, textAlign = right, fontWeight = bold, textColor = { provided("theme").claw }, text = :keys ],
-    Text [ width = 210, textColor = { provided("theme").ink }, text = :does ]
+    Text [ width = 210, textAlign = right, fontWeight = bold, textColor = { @theme.claw }, text = :keys ],
+    Text [ width = 210, textColor = { @theme.ink }, text = :does ]
     ]
 
 
@@ -106,13 +123,13 @@ class TitleScreen [ x = center, y = center,
     blink: Time [ tick = 500 ],
 
     title: Text [ fontSize = 72, fontWeight = bold, letterSpacing = 18,
-        textColor = { provided("theme").title },
-        textShadow = { Shadow(0, 0, 18, provided("theme").title) }, text = "VORTEX" ],
+        textColor = { @theme.title },
+        textShadow = { Shadow(0, 0, 18, @theme.title) }, text = "VORTEX" ],
     keys: View [ padding = [18, 0, 18, 0], datapath = { app.help.value }, visible = { !app.touchFirst },
         layout: SimpleLayout [ axis = y, spacing = 8 ],
         KeyRow [ datapath = :keys[] ]
         ],
-    start: Text [ fontSize = 20, letterSpacing = 6, textColor = { provided("theme").claw },
+    start: Text [ fontSize = 20, letterSpacing = 6, textColor = { @theme.claw },
         opacity = { Math.floor(classroot.blink.now / 500) % 2 == 0 ? 1 : 0.25 },
         text = { app.touchFirst ? "PRESS START" : "PRESS RETURN TO START" } ]
     ]
@@ -143,11 +160,11 @@ class TubeIcon [ width = 56, height = 56,
 
 class ChoiceColumn [ width = 120, padding = [14, 0, 14, 0],
     layout: SimpleLayout [ axis = y, spacing = 8, align = center ],
-    Text [ fontSize = 10, letterSpacing = 3, textColor = { provided("theme").faint }, text = "LEVEL" ],
-    Text [ fontSize = 26, fontWeight = bold, textColor = { provided("theme").ink }, text = { "" + :level } ],
+    Text [ fontSize = 10, letterSpacing = 3, textColor = { @theme.faint }, text = "LEVEL" ],
+    Text [ fontSize = 26, fontWeight = bold, textColor = { @theme.ink }, text = { "" + :level } ],
     TubeIcon [ level = :level ],
-    Text [ fontSize = 10, letterSpacing = 3, textColor = { provided("theme").faint }, text = "BONUS" ],
-    Text [ fontSize = 14, fontWeight = bold, textColor = { provided("theme").flipper }, text = { "" + :bonus } ]
+    Text [ fontSize = 10, letterSpacing = 3, textColor = { @theme.faint }, text = "BONUS" ],
+    Text [ fontSize = 14, fontWeight = bold, textColor = { @theme.flipper }, text = { "" + :bonus } ]
     ]
 
 
@@ -157,9 +174,9 @@ class ChooseScreen [ x = center, y = center,
     Subline [ text = "← → TO CHANGE   ·   FIRE TO SELECT" ],
     ends: View [ width = 600,
         layout: SimpleLayout [ axis = x ],
-        Text [ fontSize = 12, letterSpacing = 3, textColor = { provided("theme").flipper }, text = "NOVICE" ],
+        Text [ fontSize = 12, letterSpacing = 3, textColor = { @theme.flipper }, text = "NOVICE" ],
         Spacer [ ],
-        Text [ fontSize = 12, letterSpacing = 3, textColor = { provided("theme").flipper }, text = "EXPERT" ]
+        Text [ fontSize = 12, letterSpacing = 3, textColor = { @theme.flipper }, text = "EXPERT" ]
         ],
     window: View [ width = 600, height = 200, clip = true,
         strip: View [ x = { (2 - app.choiceShown) * 120 }, datapath = { app.choices.value },
@@ -167,9 +184,9 @@ class ChooseScreen [ x = center, y = center,
             ChoiceColumn [ datapath = :list[] ]
             ],
         box: View [ x = 240, width = 120, height = 200, cornerRadius = 10,
-            stroke = { Stroke(2, provided("theme").claw) } ]
+            stroke = { Stroke(2, @theme.claw) } ]
         ],
-    time: Text [ fontSize = 16, letterSpacing = 4, textColor = { provided("theme").claw }, text = { "TIME  " + app.secondsLeft } ]
+    time: Text [ fontSize = 16, letterSpacing = 4, textColor = { @theme.claw }, text = { "TIME  " + app.secondsLeft } ]
     ]
 
 
@@ -186,11 +203,11 @@ class Notice [ x = center, y = center, padding = [14, 28, 14, 28], cornerRadius 
 
 
 class Headline extends Text [ fontSize = 40, fontWeight = bold, letterSpacing = 10,
-    textColor = { provided("theme").ink },
-    textShadow = { Shadow(0, 0, 12, provided("theme").ink) }
+    textColor = { @theme.ink },
+    textShadow = { Shadow(0, 0, 12, @theme.ink) }
     ]
 
 
 class Subline extends Text [ fontSize = 14, letterSpacing = 4,
-    textColor = { provided("theme").faint }
+    textColor = { @theme.faint }
     ]

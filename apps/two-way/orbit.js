@@ -28,7 +28,7 @@ export function mountOrbit(box) {
   const root = document.createElement("div");
   root.style.cssText =
     "height:100%;display:flex;flex-direction:column;" +
-    "font:12px/1.4 -apple-system,'Segoe UI',sans-serif;color:#6C7683";
+    "font:12px/1.4 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#7E8881";
 
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "flex:1;width:100%;min-height:0";
@@ -42,6 +42,7 @@ export function mountOrbit(box) {
   range.step = "0.1";
   range.value = "1";
   range.style.flex = "1";
+  range.style.accentColor = "hsl(46 62% 55%)";   // follows the hue below
   const out = document.createElement("span");
   bar.append("speed", range, out);
 
@@ -52,7 +53,7 @@ export function mountOrbit(box) {
   // Both hue and dots are provided by the host; we follow them. Note that a change to
   // dots is REALLY a tap in tally.js next door — two app boundaries away.
 
-  h.watchProvided("hue", (v) => { hue = v; });
+  h.watchProvided("hue", (v) => { hue = v; range.style.accentColor = `hsl(${v} 62% 55%)`; });
   h.watchProvided("dots", (v) => { dots = v; });
 
   // ---- a fact OUT -------------------------------------------------------
@@ -106,8 +107,8 @@ export function mountOrbit(box) {
       ctx.fill();
     }
     if (dots === 0) {
-      ctx.fillStyle = "#46505C";
-      ctx.font = "12px -apple-system, 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#7E8881";
+      ctx.font = "12px 'Helvetica Neue', Helvetica, Arial, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("tap in TALLY to add dots here", cx, cy);
     }

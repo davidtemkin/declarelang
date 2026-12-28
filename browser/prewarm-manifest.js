@@ -23,9 +23,10 @@
 // could when only the writer knew. (prewarm-cache.js remains the oracle for HOW a
 // key is computed; this is the oracle for WHICH keys exist.)
 
-/** The curated set. Small on purpose — the flagship, high-traffic pages, the ones
- *  whose compiler-free first paint is worth committing an artifact for. Everything
- *  else is ordinary browser-compile; this tier is additive, never required.
+/** The set: every program in apps/ and every platform app (library/platform-apps), so that none of
+ *  them compiles in a visitor's browser. test/prewarm.test.mjs holds the list to the folders, and
+ *  names what is left out: Motion's demos as pages of their own (within Motion they are part of its
+ *  build). Anything else is ordinary browser-compile; this tier is additive, never required.
  *
  *  `main` is the DEPLOY-RELATIVE path (the same identity prewarmKey takes);
  *  `props` are the compiler properties the artifact was built with. */
@@ -41,12 +42,16 @@ export const PREWARMED = [
   // every View Source / ?viewer= page boots the viewer — high-traffic on the
   // static deploy, so its first paint deserves the compiler-free path too
   { main: "library/platform-apps/viewer/viewer.declare", props: { render: "dom" } },
+  // the page a program that cannot start shows
+  { main: "library/platform-apps/error/error.declare", props: { render: "dom" } },
   // Every app on the homepage's Apps menu is a front-door destination, so each
   // gets the compiler-free first paint (test/prewarm.test.mjs reads the menu and
   // holds this list to it). Prewarm only; the crawler bake stays homepage-only:
   // it is for the INDEXED surfaces.
   { main: "apps/weather/weather.declare", props: { render: "dom" } },
+  { main: "apps/motion/motion.declare", props: { render: "dom" } },
   { main: "apps/marketmap/marketmap.declare", props: { render: "dom" } },
+  { main: "apps/cadence/cadence.declare", props: { render: "dom" } },
   { main: "apps/games/asteroids/asteroids.declare", props: { render: "canvas" } },
   { main: "apps/games/stargate/stargate.declare", props: { render: "canvas" } },
   // the other two games: off the menu, linked to directly
@@ -61,9 +66,22 @@ export const PREWARMED = [
   // every visitor who opened it paid a full fetch-source + client compile
   // with nothing to fall back to (2026-09-21).
   { main: "apps/model-tour/model-tour.declare", props: { render: "dom" } },
+  // the to-do app is the program a reader is sent to first; the Sampler and the Swatchbook show
+  // everything, and are among the slowest to compile
+  { main: "apps/todo/todo.declare", props: { render: "dom" } },
+  { main: "apps/sampler/sampler.declare", props: { render: "dom" } },
+  { main: "apps/swatchbook/swatchbook.declare", props: { render: "dom" } },
+  { main: "apps/lzx-calendar/lzx-calendar.declare", props: { render: "dom" } },
+  { main: "apps/lzx-dashboard/lzx-dashboard.declare", props: { render: "dom" } },
+  { main: "apps/lzx-weather/lzx-weather.declare", props: { render: "dom" } },
+  // one page of plain HTML that boots three programs
+  { main: "apps/two-way/crossings.declare", props: { render: "dom" } },
+  { main: "apps/two-way/dial.declare", props: { render: "dom" } },
+  { main: "apps/two-way/pulse.declare", props: { render: "dom" } },
   // the homepage's live demo panels (its islands, in apps/homepage/demos/): prewarmed, the
   // previews mount the moment the page paints — no compiler download on the path
   // at all. Islands always render on the DOM backend, so render:dom is the one key.
+  { main: "apps/homepage/demos/theme.declare", props: { render: "dom" } },
   { main: "apps/homepage/demos/from-data.declare", props: { render: "dom" } },
   { main: "apps/homepage/demos/reactivity.declare", props: { render: "dom" } },
   { main: "apps/homepage/demos/spring.declare", props: { render: "dom" } },

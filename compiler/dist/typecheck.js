@@ -57,16 +57,13 @@ import { resolveShapes } from "../../runtime/dist/shape-resolve.js";
 import { pathReadTypes } from "./schema-check.js";
 let PATH_TYPES = new Map();
 import { programSchemas, resolveWrittenType } from "../../runtime/dist/program-schema.js";
-import { THEME_PRESET_NAMES } from "../../runtime/dist/themes.js";
 import { autoIncludableNames } from "../../runtime/dist/include.js";
-import { generateScaffold, PRELUDE_NAMES, LANGUAGE_STATICS, memberSig, tsType, signatureTsType, shapeObjectText, themeTokenTypes } from "./scaffold.js";
+import { generateScaffold, PRELUDE_NAMES, LANGUAGE_STATICS, memberSig, tsType, signatureTsType, shapeObjectText } from "./scaffold.js";
 /** What one of Declare's names is, for the message that refuses a program's
  *  declaration under it: a service, a theme preset, a builder's type, or a type. */
 function declareKindOf(name) {
     if (RUNTIME_SERVICE_NAMES.has(name))
         return `Declare's ${name} service`;
-    if (THEME_PRESET_NAMES.includes(name))
-        return `Declare's ${name} theme preset`;
     const reached = TYPE_VALUES[name];
     if (reached !== undefined)
         return `Declare's ${name} type, ${reached}`;
@@ -104,9 +101,8 @@ let CHECKING = null;
  *  `this.mailBox.mail` (Venue run 6). Two levels down, nearest first. */
 /** A member a class's chain once had under another name, answered for that
  *  class only: `input` where the class hands its changes back through
- *  `commit(v)` (an ordinary name anywhere else), `open` on a menu, which
- *  opens with showAt/showFor (a Dialog's `open(…)` and a Window's `open`
- *  stay), and the renamed members teach.ts keeps (RENAMED_CLASS_MEMBERS —
+ *  `commit(v)` (an ordinary name anywhere else), `show` and its kin on an
+ *  overlay or a window, which open, and the renamed members teach.ts keeps (RENAMED_CLASS_MEMBERS —
  *  `selected` on a Table, `filter` on a view), each on its own class's chain. */
 /** Whether a built-in enum type, by its name, has a `none` token. */
 const NONE_ENUMS = new Map();
@@ -146,14 +142,15 @@ function renamedMember(name, type) {
     const renamed = renamedClassMember(names, name);
     if (renamed !== "")
         return renamed;
-    if (name === "input" && chain.some((c) => c.body.methods.some((m) => m.name === "commit")))
-        return "the change it hands back goes through 'commit(v)' — call commit(…), or override it where your state should change";
-    if (name === "open" && chain.some((c) => c.name === "Menu"))
-        return "a menu opens with showAt(v, e) at the pointer (a context menu), showFor(v) below a view, or show()";
+    if (chain.some((c) => c.name === "Floating" || c.name === "Window")) {
+        if (/^(show|showFor|showAt|showOver|hide)$/.test(name))
+            return "it opens with open(), openFor(v) for a view or openAt(v, e) at the pointer, and closes with close()";
+        if (name === "shown" || name === "isOpen")
+            return "whether it is open is its 'visible'";
+    }
     return "";
 }
 /** Type names an earlier Declare used, each answered with the name it has now. */
-const RENAMED_TYPES = { Blend: "BlendMode", Motion: "Easing", MotionCurve: "Easing" };
 function childPath(cls, name, own) {
     // the App is no class: its tree is the program's root; an element's own
     // instance type (a named child read through its path) is that element
@@ -195,8 +192,7 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
                 WORD_TOKENS.set(t.name, t.tokens);
             }
     const rprog = program;
-    const providedKeys = providedThemeKeys(rprog);
-    THEME_TOKENS = [...themeTokenTypes(rprog.themes ?? [], providedKeys).keys()];
+    THEME_TOKENS = themeTokensOf(rprog);
     // Resolve the program's schemas (typed data): the named `schema =` forms
     // become resolved shape literals, which is what the Dataset `.value`
     // narrowing below projects from. Idempotent; errors were already reported by
@@ -215,7 +211,7 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
         emitter.assignTypes(cls.body, true);
     const rootType = emitter.assignTypes(rprog.root, false);
     const globals = libGlobals();
-    let scaffold = generateScaffold(schemas, program.classes, rootType, emitter.classExtras, emitter.signatureTypeNames, rprog.shapes ?? [], rprog.themes ?? [], providedKeys, (rprog.styles ?? []).map((s) => ({ name: s.name, fields: s.body.attrs.map((a) => a.name) })), new Set(globals.keys()));
+    let scaffold = generateScaffold(schemas, program.classes, rootType, emitter.classExtras, emitter.signatureTypeNames, rprog.shapes ?? [], new Set(globals.keys()));
     // A program's `script { … }` blocks are ambient TypeScript for every body:
     // their declarations are real signatures, so appending the source to the
     // scaffold is what makes `dbl(app.v)` typecheck against the actual function
@@ -236,6 +232,15 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
     // naming both. (`mainStart` is where the program's file begins in `text`.)
     const scoped = [];
     const ownClasses = new Set(program.classes.filter((c) => c.pos.offset >= mainStart).map((c) => c.name));
+    {
+        const byName = new Map(program.classes.map((c) => [c.name, c]));
+        const isTheme = (n) => { const seen = new Set(); for (let c = byName.get(n); c !== undefined && !seen.has(c.name); c = c.base == null ? undefined : byName.get(c.base)) {
+            if (c.name === "Theme")
+                return true;
+            seen.add(c.name);
+        } return false; };
+        LIBRARY_THEMES = new Set(["Theme", ...program.classes.filter((c) => !ownClasses.has(c.name) && isTheme(c.name)).map((c) => c.name)]);
+    }
     const starts = lineStarts(text);
     for (const b of program.scripts) {
         const ambient = scopeScriptTypes(ambientScript(b.src), schemas, ownClasses, (name) => {
@@ -248,6 +253,28 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
         if (b.hosts === undefined && b.compiled !== true)
             regions.push({ start, end: start + ambient.length, block: b, ambient });
     }
+    // `@name`'s type is what the program puts in `name` (CaseEmitter.atTypesSrc): the names read
+    // with `@`, and those the root sets (a declaration's default never reaches a read then)
+    const atNames = new Set();
+    const scanAt = (el) => {
+        const see = (src) => { for (const m of src.matchAll(/this\.\$(?:at|above|provided)\("(\w+)"/g))
+            atNames.add(m[1]); };
+        for (const a of el.attrs)
+            if (a.value.kind === "code")
+                see(a.value.src);
+        for (const d of el.decls)
+            if (d.def?.kind === "code")
+                see(d.def.src);
+        for (const m of el.methods)
+            see(m.body);
+        for (const c of el.children)
+            scanAt(c);
+    };
+    for (const cls of rprog.classes)
+        scanAt(cls.body);
+    scanAt(rprog.root);
+    emitter.atNames = atNames;
+    emitter.prepare(rprog.classes, rprog.root);
     // Pass 2 — the check-blocks, typed by the instance types pass 1 assigned.
     for (const cls of rprog.classes)
         emitter.walkElement(cls.body, [], true);
@@ -256,14 +283,14 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
     // program has a body to check (a program of no { } bodies still declares
     // names, and the structure check keeps such a class out of resolution).
     const declared = [
-        ["class", rprog.classes], ["schema", rprog.shapes ?? []], ["theme", rprog.themes ?? []], ["style", rprog.styles ?? []],
+        ["class", rprog.classes], ["schema", rprog.shapes ?? []],
     ];
     // Every name Declare puts in a program's scope — a type, a builder's type, a
     // service, a theme preset — is refused as a program's own declaration: the
     // library's classes are typed in the program's namespace, so a program type
     // under the name would capture the library's own references.
-    const takesDeclareType = (kind, name) => PRELUDE_NAMES.has(name) || WORD_TYPES.has(name) || RUNTIME_SERVICE_NAMES.has(name)
-        || (kind !== "theme" && THEME_PRESET_NAMES.includes(name)) || (/^[A-Z]/.test(name) && DECLARED_TYPE_NAMES.includes(name));
+    const takesDeclareType = (_kind, name) => PRELUDE_NAMES.has(name) || WORD_TYPES.has(name) || RUNTIME_SERVICE_NAMES.has(name)
+        || (/^[A-Z]/.test(name) && DECLARED_TYPE_NAMES.includes(name));
     const declareTypeErrs = [];
     for (const [kind, list] of declared)
         for (const d of list)
@@ -293,15 +320,15 @@ export function typecheckBodies(text, program, mainStart = 0, prefix = "My") {
     for (const pos of emitter.literalPaths)
         out.push(Diag.literalDatapath(pos));
     for (const d of diags) {
+        if (emitter.inferRanges.some(([a, b]) => d.line >= a && d.line <= b))
+            continue;
         const u = emitter.unitAt(d.line);
         const dt = emitter.declTypePos.get(d.line);
         if (dt !== undefined) {
             const m = /Cannot find name '([^']+)'/.exec(d.message);
-            out.push(Diag.typeError(m !== null && Object.hasOwn(RENAMED_TYPES, m[1])
-                ? `unknown type '${m[1]}' in '${dt.written}' — the type is named '${RENAMED_TYPES[m[1]]}'`
-                : m !== null
-                    ? `unknown type '${m[1]}' in '${dt.written}' — a declared type is TypeScript's: a built-in (string, Map, Record, Date, …), one of Declare's (Color, Length, …), a class, a schema, or a type a script block declares`
-                    : dt.isDefault === true ? `this default is not a ${dt.written} — ${d.message}` : `the type '${dt.written}' — ${d.message}`, dt.pos, d.code));
+            out.push(Diag.typeError(m !== null
+                ? `unknown type '${m[1]}' in '${dt.written}' — a declared type is TypeScript's: a built-in (string, Map, Record, Date, …), one of Declare's (Color, Length, …), a class, a schema, or a type a script block declares`
+                : dt.isDefault === true ? `this default is not a ${dt.written} — ${d.message}` : `the type '${dt.written}' — ${d.message}`, dt.pos, d.code));
             continue;
         }
         if (u === null) {
@@ -577,6 +604,11 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
     const msg = d.message.replace(/_E\d+/g, (n) => say(n)).replace(/\$ThemeTokens\b/g, "Theme");
     const home = u.slot !== null ? `the { } body of '${u.slot}'` : "this method body";
     let m;
+    // app.location as a string: it is where the user is, whose shareable part is
+    // its address (written, compared and shown as app.location.address)
+    if (/'Location'/.test(msg) && /'string'/.test(msg)) {
+        return `app.location is where the user is, not a string — its address is app.location.address: compare it, show it, or write it to move (app.location.address = "why")`;
+    }
     // A WORD THAT WIDENED. `const tag = { fontWeight: "semibold" }` types its
     // field `string` — a string held in a local before it is passed loses its
     // literal type. TypeScript's remedies are the language's: give the local its
@@ -587,10 +619,17 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
         const want = m[1].replace(/ \| (undefined|null)/g, "");
         if (WORD_TYPES.has(want) || declaredType(want)?.kind === "enum" || /^"[^"]*"( \| "[^"]*")+$/.test(want)) {
             const fix = TEXT_STYLE_WORDS.has(want)
-                ? `Give the local its type (const tag: TextStyle = { fontWeight: "semibold" }), write the record where it is passed (d.fillText(s, x, y, { fontWeight: "semibold" })), or name the style once — style Tag [ fontWeight = semibold ] — and pass Tag`
+                ? `Give the local its type (const tag: TextStyle = { fontWeight: "semibold" }), write the record where it is passed (d.fillText(s, x, y, { fontWeight: "semibold" })), or name the style once — class Tag extends Style [ fontWeight = semibold ], an instance tag: Tag [ ] — and pass it`
                 : `Give the local its type, or write the value where it is passed, where the expected type applies`;
             return `${article(want)} is one of a fixed set of words, and this one reached here as a plain string: a word kept in a local object or variable before it is passed loses its exactness. ${fix}`;
         }
+    }
+    // a class written where an instance of one goes (any class-typed attribute: `theme`, `layout`, a
+    // program's own): say so, and how to write the instance
+    const cls = /Type 'typeof (\w+)' is missing the following properties from type '(\w+)'/.exec(msg);
+    if (cls !== null && u.slot !== null) {
+        const inst = cls[1][0].toLowerCase() + cls[1].slice(1);
+        return `'${cls[1]}' is a class, and ${u.slot} takes an instance of one: write it in place ('${u.slot}: ${cls[1]} [ ]'), or make one where it can be reached ('${inst}: ${cls[1]} [ ]' on the App) and give that: ${u.slot} = { app.${inst} }`;
     }
     switch (d.code) {
         // A member named by a written string the view does not have (writtenMemberMissing).
@@ -646,7 +685,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
                             : (m[1] === "null" || m[1] === "undefined") && enumHasNone(m[2])
                                 ? ` — "no value" is the token "none" here: { ${u.slot === "accessibilityCurrent" ? 'on ? "page" : "none"' : 'cond ? … : "none"'} }`
                                 : (m[1] === "null" || m[1] === "undefined") && u.slot === "fontFamily"
-                                    ? ` — a family is never null. For the face provided from above in this case, read it: { big ? app.display : provided("fontFamily") }`
+                                    ? ` — a family is never null. For the face provided from above in this case, read it: { big ? app.display : @fontFamily }`
                                     : u.slot === "fontFamily" || u.slot === "codeFamily"
                                         ? ` — a Font (fontFamily = { app.brand }), a family string like "Helvetica, sans-serif", or a list of them`
                                         // The one-or-four stroke: `BoxStroke` is a scaffold type NAME, not
@@ -671,7 +710,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
             }
             return msg;
         // An object literal's unknown field — a style record (`textStyles`, a
-        // drawing's text style) that names a member-instinct field, `outline`.
+        // drawing's text style) that names a field the hint table answers, `outline`.
         case 2353:
             m = msg.match(/'(.+?)' does not exist in type '(.+?)'/s);
             if (m !== null && memberHint(m[1]) !== "")
@@ -705,7 +744,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
         // the real instance type since the scaffold models it).
         case 2551:
             m = msg.match(/Property '(.+?)' does not exist on type '(.+?)'\. Did you mean '(.+?)'\?/s);
-            if (m !== null && m[2] === "Theme")
+            if (m !== null && LIBRARY_THEMES.has(m[2]))
                 return themeTokenMiss(m[1], m[3]);
             if (m !== null && renamedMember(m[1], m[2]) !== "")
                 return `'${m[1]}' is not a member of ${quoteType(m[2])} — ${renamedMember(m[1], m[2])}`;
@@ -731,7 +770,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
             return msg;
         case 2339:
             m = msg.match(/Property '(.+?)' does not exist on type '(.+?)'/s);
-            if (m !== null && m[2] === "Theme")
+            if (m !== null && LIBRARY_THEMES.has(m[2]))
                 return themeTokenMiss(m[1], null);
             if (m !== null && renamedMember(m[1], m[2]) !== "")
                 return `'${m[1]}' is not a member of ${quoteType(m[2])} — ${renamedMember(m[1], m[2])}`;
@@ -782,7 +821,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
                 // and the frame's state is read from above
                 const above = u.declaresAbove?.(m[1]) ?? null;
                 if (above !== null && new RegExp(`\\bclassroot\\s*\\??\\.\\s*${m[1]}\\b`).test(u.src))
-                    return `'${m[1]}' is not a member of ${quoteType(m[2])} — classroot is the class this is written in, and '${m[1]}' belongs to the ${above} this is placed inside: read it from there with provided("${m[1]}")`;
+                    return `'${m[1]}' is not a member of ${quoteType(m[2])} — classroot is the class this is written in, and '${m[1]}' belongs to the ${above} this is placed inside: read the value in force there with @${m[1]}`;
                 // On an object type — a record, or a lookup written as an object — there is nothing to
                 // declare either: the name is wrong, or the lookup lacks the entry its key can take
                 // (a schema's literal union, read as the key, names every value it may hold)
@@ -823,7 +862,7 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
         case 2591:
             m = msg.match(/Cannot find name '(.+?)'/s);
             if (m !== null)
-                return `'${m[1]}' is the host's, not Declare's — a program runs on every renderer and names none of their globals; see Vocabulary → Types and functions for what a body may name`;
+                return `'${m[1]}' is the host's, and a program can't use it. What a body may name is listed in the reference, under Types and functions`;
             return msg;
         // A bare name that resolved to nothing (scope resolution already rewrote
         // members, so what is left must be a parameter, a local, or a global).
@@ -835,8 +874,6 @@ function explainTs(d, u, synthTags, builtWhile, instElements = new Map()) {
                 // "fetch is a global, so why not?" — and reached for (globalThis as any).
                 // a library class the program names only in code (a cast, an instanceof)
                 // joins the build by tag, so it is not here yet: say so, and how to bring it
-                if (Object.hasOwn(RENAMED_TYPES, m[1]))
-                    return `nothing in scope is named '${m[1]}' — the type is named '${RENAMED_TYPES[m[1]]}'`;
                 if (autoIncludableNames().includes(m[1]))
                     return `'${m[1]}' is a library class this program never writes as a tag, so it is not part of the build and a body cannot name it — add \`use [ ${m[1]} ]\` at the top level`;
                 return `nothing in scope is named '${m[1]}' — a bare name in a { } body is a member (written this.${m[1]}, or via parent/classroot/app), a method parameter, or one of the globals a body may use (Math, JSON, Date, URL, console, …); '${m[1]}' is none of these`;
@@ -920,15 +957,38 @@ let WORD_TYPES = new Set();
 /** Each word set's words, by its name. */
 let WORD_TOKENS = new Map();
 const TEXT_STYLE_WORDS = new Set(["FontWeight"]);
-/** Every key `provided("theme")` can be read for (set per typecheck, as the
- *  scaffold's `$ThemeTokens` is emitted). */
+/** Every token `@theme` can be read for: the attributes of `Theme` and the program's classes
+ *  derived from it (set per typecheck, as the scaffold's `$ThemeTokens` is emitted). */
 let THEME_TOKENS = [];
+/** `Theme` and the library's presets: a token missing on one is answered as a theme token
+ *  (the near miss, or a theme class of your own), not as a member of the program's own class. */
+let LIBRARY_THEMES = new Set(["Theme"]);
+function themeTokensOf(program) {
+    const byName = new Map(program.classes.map((c) => [c.name, c]));
+    const out = new Set();
+    for (const c of program.classes) {
+        let isTheme = false;
+        const seen = new Set();
+        for (let k = c; k !== undefined && !seen.has(k.name); k = k.base == null ? undefined : byName.get(k.base)) {
+            if (k.name === "Theme") {
+                isTheme = true;
+                break;
+            }
+            seen.add(k.name);
+        }
+        if (isTheme)
+            for (const d of c.body.decls)
+                out.add(d.name);
+    }
+    return [...out];
+}
 /** The names other systems give a palette role, each with the token that
  *  plays it here — what a near-miss by spelling cannot find (`bg` is eight
  *  edits from `background`). */
 const THEME_TOKEN_ALIASES = {
-    bg: "background", backgroundColor: "background", fg: "text", foreground: "text", textColor: "text",
-    border: "line", borderColor: "line", divider: "line", primary: "accent", danger: "error",
+    bg: "colorBackground", background: "colorBackground", backgroundColor: "colorBackground", fg: "colorText", foreground: "colorText",
+    text: "colorText", textColor: "colorText", border: "colorLine", borderColor: "colorLine", divider: "colorLine", line: "colorLine",
+    primary: "colorAccent", accent: "colorAccent", danger: "colorError", error: "colorError", surface: "colorSurface",
 };
 /** A read of a theme token that no theme declares. The suggestion is the
  *  calibrated near-miss, then the role the name means elsewhere, then the
@@ -943,59 +1003,8 @@ function themeTokenMiss(name, tsGuess) {
     const list = near === null && longer.length > 1 && longer.length <= 4 ? longer : null;
     const fix = near !== null ? ` — did you mean '${near}'?`
         : list !== null ? ` — did you mean ${list.map((n) => `'${n}'`).join(", ")}?`
-            : ` — fix the name, or declare the token in a theme of your own (theme Brand [ ${name} = … ]) and provide it over the preset: theme = { { ...SanFrancisco, ...Brand } }`;
+            : ` — fix the name, or declare the token in a theme class of your own (class Brand extends SanFrancisco [ ${name}: Color = … ]) and provide an instance of it: theme = { brand }`;
     return `'${name}' is not a token any theme declares${fix}`;
-}
-/** The keys a theme PROVISION adds by writing a record: the object literals in
- *  a `theme = { … }` body or a Theme-typed declaration's default, and in the
- *  bodies of the methods such a body calls (`{ ...SanFrancisco, ...app.tokens() }`),
- *  followed call to call. Generous by design — a key written in any of them
- *  is one some theme in force can carry. */
-function providedThemeKeys(program) {
-    const methods = new Map();
-    const sources = [];
-    const walk = (el) => {
-        for (const a of el.attrs)
-            if (a.name === "theme" && a.value.kind === "code")
-                sources.push(`(${a.value.src}\n)`);
-        for (const d of el.decls)
-            if (d.type === "Theme" && d.def?.kind === "code")
-                sources.push(`(${d.def.src}\n)`);
-        for (const m of el.methods) {
-            let list = methods.get(m.name);
-            if (list === undefined)
-                methods.set(m.name, (list = []));
-            list.push(`function f() {${m.body}\n}`);
-        }
-        for (const c of el.children)
-            walk(c);
-    };
-    for (const c of program.classes)
-        walk(c.body);
-    walk(program.root);
-    const keys = new Set();
-    const followed = new Set();
-    while (sources.length > 0) {
-        const sf = ts.createSourceFile("theme.ts", sources.pop(), ts.ScriptTarget.ES2022, false);
-        const visit = (n) => {
-            if (ts.isObjectLiteralExpression(n)) {
-                for (const p of n.properties) {
-                    if ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
-                        keys.add(p.name.text);
-                }
-            }
-            if (ts.isCallExpression(n)) {
-                const callee = ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : ts.isIdentifier(n.expression) ? n.expression.text : null;
-                if (callee !== null && !followed.has(callee)) {
-                    followed.add(callee);
-                    sources.push(...(methods.get(callee) ?? []));
-                }
-            }
-            n.forEachChild(visit);
-        };
-        visit(sf);
-    }
-    return [...keys];
 }
 /** "boolean" → "a boolean", "unknown"/"any" pass bare — tiny readability. A
  *  view's own instance type ("this View", say's rendering of its synthesized
@@ -1035,7 +1044,249 @@ class CaseEmitter {
     }
     shapeNames;
     get caseSrc() {
-        return this.lines.join("\n");
+        return this.lines.join("\n") + "\n" + this.atTypesSrc();
+    }
+    // ── `@name`'s type: what the read can find above it ──────────────────────
+    // (language §9) At run time `@name` goes up from its view to the nearest one that sets `name`
+    // and takes that value. The check does the same ahead of time: from where the read is written,
+    // up through its ancestors; in a class's body, on from each place the class is used. The type
+    // is that of the value set where the search stops (a body is checked a second time with nothing
+    // to steer it, so TypeScript says what it gives), or of everything it can stop at, when a class
+    // is used in several places. A setting that derives from the value above it
+    // (`theme = { @theme.adjusted(…) }`, whose result is the class it was called on) passes the
+    // search on up. Where nothing sets it, the declaration's type.
+    /** The names some body reads with `@` (set before prepare). */
+    atNames = new Set();
+    /** Case-file lines of the untyped copies: their diagnostics are the typed copy's, said once. */
+    inferRanges = [];
+    declTypes = new Map();
+    siteId = new Map();
+    classDecl = new Map();
+    bodyClass = new Map();
+    uses = new Map();
+    found = new Map();
+    addDecl(name, ts) {
+        if (ts === null || ts === "unknown")
+            return;
+        let s = this.declTypes.get(name);
+        if (s === undefined)
+            this.declTypes.set(name, (s = new Set()));
+        s.add(ts);
+    }
+    /** Before the walk: each setting of a name read with `@` checked untyped, and where each class is used. */
+    prepare(classes, root) {
+        for (const c of classes) {
+            this.classDecl.set(c.name, { body: c.body, base: c.base ?? null });
+            this.bodyClass.set(c.body, c.name);
+        }
+        for (const name of this.atNames)
+            for (const sc of Object.values(this.schemas)) {
+                // (a platform attribute's null is "not set here": a read finds the value in force above)
+                if (Object.hasOwn(sc.attrs, name))
+                    this.addDecl(name, tsSlotType(this.schemas, sc.name, name).replace(/ \| null$/, ""));
+            }
+        const walk = (el, ancestors, classBody, cls) => {
+            const levels = [el, ...ancestors];
+            const used = (tag) => {
+                let u = this.uses.get(tag);
+                if (u === undefined)
+                    this.uses.set(tag, (u = []));
+                u.push({ levels, cls });
+            };
+            if (ancestors.length > 0 && this.classDecl.has(el.tag))
+                used(el.tag);
+            // a row whose class its record chooses (`classFor`) is a use of each class it names (the
+            // compile writes those names as strings)
+            const cf = el.attrs.find((a) => a.name === "classFor");
+            if (cf !== undefined && cf.value.kind === "code") {
+                let named = 0;
+                for (const m of cf.value.src.matchAll(/["']([A-Z]\w*)["']|\b([A-Z]\w*)\b/g)) {
+                    const n = m[1] ?? m[2];
+                    if (n === el.tag)
+                        continue;
+                    named++;
+                    if (this.classDecl.has(n))
+                        used(n);
+                }
+                // a value that names no class (a setting holding one, `{ @theme.stageClass }`) on a line of a
+                // class of the program's own may build any class extending it: each is a use here (on a
+                // built-in class's line — a View built from a name in data — that would be every class)
+                if (named === 0 && this.classDecl.has(el.tag))
+                    for (const [n, d] of this.classDecl) {
+                        for (let b = d.base, i = 0; b !== null && i < 64; b = this.classDecl.get(b)?.base ?? null, i++)
+                            if (b === el.tag) {
+                                used(n);
+                                break;
+                            }
+                    }
+            }
+            for (const a of el.attrs)
+                if (this.atNames.has(a.name) && a.value.kind === "code" && !this.derivesFromAbove(a.value.src, a.name)) {
+                    const id = this.emitInfer(a.value.src, a.value.pos, levels, classBody, a.value);
+                    if (id !== null)
+                        this.siteId.set(a.value, id);
+                }
+            for (const d of el.decls)
+                if (this.atNames.has(d.name)) {
+                    const dt = resolveWrittenType(d.type, (n) => this.schemas[n] !== undefined || this.classHasChildren.has(n), (n) => this.shapeNames.has(n));
+                    this.addDecl(d.name, dt === null ? null : tsType(dt));
+                    if (d.def?.kind === "code" && !this.derivesFromAbove(d.def.src, d.name)) {
+                        const id = this.emitInfer(d.def.src, d.def.pos, levels, classBody, d.def);
+                        if (id !== null)
+                            this.siteId.set(d.def, id);
+                    }
+                }
+            const ss = this.schemas[el.tag];
+            const state = ancestors.length > 0 && (el.tag === "State" || (ss !== undefined && descendsFrom(ss, "State")));
+            for (const c of el.children)
+                walk(c, state ? ancestors : levels, classBody, cls);
+        };
+        for (const c of classes)
+            walk(c.body, [], true, c.name);
+        walk(root, [], false, null);
+    }
+    /** What `e` itself sets `name` to — its own attribute or declaration, else its class's body, then
+     *  its base's: the types of the value, `derived` when it is computed from the value above, or null. */
+    setterAt(e, name) {
+        const own = (x) => {
+            const a = x.attrs.find((y) => y.name === name);
+            if (a !== undefined) {
+                if (a.value.kind !== "code") {
+                    const ts = tsSlotType(this.schemas, x.tag, name);
+                    return { derived: false, types: ts === "unknown" ? [] : [ts] };
+                }
+                if (this.derivesFromAbove(a.value.src, name))
+                    return { derived: true, types: [] };
+                const id = this.siteId.get(a.value);
+                return { derived: false, types: id === undefined ? [] : [`typeof ${id}`] };
+            }
+            const d = x.decls.find((y) => y.name === name && y.def != null);
+            if (d !== undefined) {
+                if (d.def.kind === "code") {
+                    if (this.derivesFromAbove(d.def.src, name))
+                        return { derived: true, types: [] };
+                    const id = this.siteId.get(d.def);
+                    return { derived: false, types: id === undefined ? [] : [`typeof ${id}`] };
+                }
+                const dt = resolveWrittenType(d.type, (n) => this.schemas[n] !== undefined || this.classHasChildren.has(n), (n) => this.shapeNames.has(n));
+                return { derived: false, types: dt === null ? [] : [tsType(dt)] };
+            }
+            // an instance written in place for a class-typed attribute (`theme: Paper [ … ]`) is its value
+            const slotType = this.schemas[x.tag] !== undefined ? attrType(this.schemas[x.tag], name) : null;
+            const c = slotType?.kind === "class" ? x.children.find((k) => k.name === name) : undefined;
+            if (c !== undefined)
+                return { derived: false, types: this.schemas[c.tag] !== undefined ? [c.tag] : [] };
+            return null;
+        };
+        const r = own(e);
+        if (r !== null)
+            return r;
+        const seen = new Set();
+        for (let c = this.classDecl.get(e.tag); c !== undefined; c = c.base === null ? undefined : this.classDecl.get(c.base)) {
+            if (seen.has(c.body.tag + "|" + c.base))
+                break;
+            seen.add(c.body.tag + "|" + c.base);
+            const rc = own(c.body);
+            if (rc !== null)
+                return rc;
+        }
+        return null;
+    }
+    /** The types `@name` can find going up `levels` from `start`; null where nothing sets it. */
+    findAbove(levels, start, name) {
+        for (let i = start; i < levels.length; i++) {
+            const r = this.setterAt(levels[i], name);
+            if (r === null || r.derived)
+                continue;
+            return r.types.length === 0 ? null : new Set(r.types);
+        }
+        // the top of a class's body: on from each place the class (or one extending it) is used
+        const cls = this.bodyClass.get(levels[levels.length - 1]);
+        if (cls === undefined)
+            return null;
+        const fromUse = start >= levels.length ? 1 : 0;
+        const key = `${cls}|${name}|${fromUse}`;
+        if (this.found.has(key))
+            return this.found.get(key);
+        this.found.set(key, null); // (a class used inside itself: what is found so far)
+        const out = new Set();
+        let none = false, any = false;
+        for (const [tag, list] of this.uses) {
+            if (!this.extendsClass(tag, cls))
+                continue;
+            for (const u of list) {
+                any = true;
+                const f = this.findAbove(u.levels, fromUse, name);
+                if (f === null)
+                    none = true;
+                else
+                    for (const x of f)
+                        out.add(x);
+            }
+        }
+        const res = !any || none ? (out.size === 0 ? null : this.withDeclared(out, name)) : out;
+        this.found.set(key, res);
+        return res;
+    }
+    withDeclared(s, name) {
+        for (const x of this.declTypes.get(name) ?? [])
+            s.add(x);
+        return s;
+    }
+    extendsClass(tag, cls) {
+        const seen = new Set();
+        for (let c = tag; c !== null && !seen.has(c); c = this.classDecl.get(c)?.base ?? null) {
+            if (c === cls)
+                return true;
+            seen.add(c);
+        }
+        return false;
+    }
+    /** A body's own `$at`/`$above` signatures: each name it reads, typed by what it can find. */
+    atSignatures(src, levels) {
+        const sigs = [];
+        const done = new Set();
+        // (`provided("name")`, the explicit form, finds what `@name` does)
+        for (const m of src.matchAll(/this\.\$(at|above)\("(\w+)"/g)) {
+            const k = m[1] + "|" + m[2];
+            if (done.has(k))
+                continue;
+            done.add(k);
+            const f = this.findAbove(levels, m[1] === "above" ? 1 : 0, m[2]);
+            const types = f === null ? this.declTypes.get(m[2]) : f;
+            if (types === undefined || types.size === 0)
+                continue;
+            sigs.push(`$${m[1]}(name: ${JSON.stringify(m[2])}): ${[...types].map((x) => `(${x})`).join(" | ")};`);
+        }
+        return sigs.length === 0 ? "" : `{ ${sigs.join(" ")} }`;
+    }
+    atTypesSrc() {
+        const rows = [];
+        for (const [name, types] of this.declTypes)
+            if (this.atNames.has(name) && types.size > 0)
+                rows.push(`  ${JSON.stringify(name)}: ${[...types].map((x) => `(${x})`).join(" | ")};`);
+        // (inside the case file's `namespace $P`: the scaffold's global $AtTypes extends it)
+        return `export interface $AtTypesP {\n${rows.join("\n")}\n}`;
+    }
+    inferring = null;
+    /** Emit `src` once more with nothing to steer it, as `const _iN = …`: its type is what the value gives. */
+    emitInfer(src, pos, levels, classBody, owner) {
+        const id = `_i${this.counter++}`;
+        const start = this.lines.length + 1;
+        this.inferring = id;
+        try {
+            this.emit(src, pos, null, null, levels, true, [], classBody, owner);
+        }
+        finally {
+            this.inferring = null;
+        }
+        if (this.lines.length < start)
+            return null;
+        this.inferRanges.push([start, this.lines.length]);
+        return id;
+    }
+    derivesFromAbove(src, name) {
+        return src.includes(`this.$above(${JSON.stringify(name)})`) || src.includes(`this.$at(${JSON.stringify(name)})`);
     }
     /** Class name → instance members computed from its BODY (named children,
      *  children override) — handed to generateScaffold so they live ON the
@@ -1266,7 +1517,9 @@ class CaseEmitter {
             const t = resolveWrittenType(written.replace(/\?$/, ""), isC, isShape);
             if (t === null || !((t.kind === "object" && t.written !== undefined) || t.kind === "fn"))
                 return;
-            this.lines.push(`type _D${this.typeCounter++} = ${tsType(t)};`);
+            // (`this`, the object's own class, is named here: a probe stands outside any class)
+            const cls = this.instType.get(el) ?? el.tag;
+            this.lines.push(`type _D${this.typeCounter++} = ${tsType(t).replace(/(?<![\w$.])this(?![\w$])/g, cls)};`);
             this.declTypePos.set(this.lines.length, { pos, written });
         };
         for (const d of el.decls) {
@@ -1391,7 +1644,8 @@ class CaseEmitter {
         // gives `v.toUpperCase()` a TS2339 here. A bare parameter stays `any` —
         // the under-report constraints.md §2 names, and the reason a bare
         // parameter also blinds dep-extraction to every read through it.
-        const paramTs = (p) => (p.type === undefined ? null : signatureTsType(p.type, (n) => this.schemas[n] !== undefined || this.shapeNames.has(n), p.nullable === true)) ?? "any";
+        const paramTs = (p) => ((p.type === undefined ? null : signatureTsType(p.type, (n) => this.schemas[n] !== undefined || this.shapeNames.has(n), p.nullable === true)) ?? "any")
+            .replace(/(?<![\w$.])this(?![\w$])/g, self);
         // A method body's `super.name(…)` arrives here as `$base.name(…)` (the
         // super rule, compile.ts): `$base` is typed as what super reaches — a
         // class body's BASE class, any other element's own class — so the call
@@ -1411,8 +1665,11 @@ class CaseEmitter {
         // `$data` signature per path the body reads, ahead of the scaffold's own (`any`), so the
         // read is typed where it stands — in the header line, and the body's text is untouched
         const reads = PATH_TYPES.get(owner) ?? [];
-        const thisTs = reads.length === 0 ? selfTs
+        const thisTs0 = reads.length === 0 ? selfTs
             : `{ ${reads.map((r) => `$data(path: readonly ${r.text.slice("this.$data(".length, -1)}): ${r.type};`).join(" ")} } & ${selfTs}`;
+        // `@name` here: what it can find above this body (the untyped copies keep the declared types)
+        const atSigs = this.inferring !== null ? "" : this.atSignatures(src, levels);
+        const thisTs = atSigs === "" ? thisTs0 : `${atSigs} & ${thisTs0}`;
         const header = `(function (this: ${thisTs}, parent: ${parent}, classroot: ${root}${baseSig}${paramSig}) {`;
         const footer = `}).call(${inst(thisTs)}, ${inst(parent)}, ${inst(root)}${baseArg}${paramArgs});`;
         // Emit the body verbatim across its own lines, so a diagnostic line maps
@@ -1433,7 +1690,7 @@ class CaseEmitter {
             if (takesTs !== slotTs)
                 owner.$nullsUndefined = true;
             const typedHeader = takesTs === null ? header : header.replace(/\) \{$/, `): ${takesTs} {`);
-            this.lines.push(`const ${id}: ${takesTs ?? "unknown"} = ${typedHeader} return (`);
+            this.lines.push(this.inferring !== null ? `const ${this.inferring} = ${header} return (` : `const ${id}: ${takesTs ?? "unknown"} = ${typedHeader} return (`);
             bodyStart = this.lines.length + 1;
             this.lines.push(...bodyLines);
             this.lines.push(`); ${footer}`);
@@ -1443,12 +1700,16 @@ class CaseEmitter {
             // checks against its slot: the declared `-> Ret`, or — where the method
             // omits it or declares only `any`/`array`/`object` — what the method it
             // overrides declares (an override cannot loosen the base's contract).
-            const ret = slot === null ? this.methodReturnTs(owner, baseTs) : null;
+            // (`-> this`, the object's own class: in a standalone check function the class is named)
+            const ret0 = slot === null ? this.methodReturnTs(owner, baseTs) : null;
+            const ret = ret0 === null ? null : ret0.replace(/(?<![\w$.])this(?![\w$])/g, self);
             this.lines.push(ret === null ? header : header.replace(/\) \{$/, `): ${ret} {`));
             bodyStart = this.lines.length + 1;
             this.lines.push(...bodyLines);
             this.lines.push(footer);
         }
+        if (this.inferring !== null)
+            return;
         this.units.push({
             owner,
             src,

@@ -146,9 +146,9 @@ if (!CHROME) {
 
   // TAG STYLES: each element rich text styles wears the named style `tagStyles`
   // gives it, over its own effect, nesting outside in — in HTML and Markdown alike,
-  // a `style` declaration as good as a palette entry, and a link's underline its style's.
-  const tagDoc = `style Aside [ textColor = #C0392B ]
-App [ width = 520, height = 420,
+  // a Style instance as good as a palette entry, and a link's underline its style's.
+  const tagDoc = `class Aside extends Style [ textColor = #C0392B ]
+App [ width = 520, height = 420, aside: Aside [ ],
     textStyles = { { Figure: ({ fontSize: 40, fontWeight: "black" }), Ref: ({ textColor: 0x1A7F37, underline: false }), Mono: ({ fontFamily: "Georgia" }), Big: ({ fontSize: 30 }), Quiet: ({ textColor: 0x888888 }) } },
     tagStyles = { { strong: "Figure", em: "Aside", link: "Ref", code: "Mono", h2: "Big", quote: "Quiet" } },
     HTMLText [ x = 10, y = 10, width = 500,
@@ -268,8 +268,8 @@ Body with \`inline code\` here.
   // The palette comes from the theme and textColor: with nothing said the ink is
   // the theme's `text`, links its `linkColor` (its `accent` where it names none); a
   // textColor (set or provided) is the ink, and links keep the theme's colour.
-  const palDoc = `App [ width = 480,
-    box: View [ x = 0, y = 0, width = 480, height = 400, theme = SanFranciscoDark,
+  const palDoc = `App [ width = 480, night: SanFrancisco [ appearance = "dark" ],
+    box: View [ x = 0, y = 0, width = 480, height = 400, theme = { app.night },
       a: HTMLText [ x = 20, y = 20, width = 440, html = "<h2>Themed</h2><p>see <a href='#x'>alink</a></p>" ],
       b: View [ x = 0, y = 200, width = 480, height = 200, textColor = #AA2233,
         HTMLText [ x = 20, y = 0, width = 440, html = "<p>inked <a href='#y'>blink</a></p>" ],

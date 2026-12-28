@@ -51,7 +51,7 @@ view's size (as `ResponsiveLayout` does) participates in the same reactive pass.
 **Padding is not a layout's business.** The content box belongs to the view
 (`View.padding`): `x = 0` in a box you return means the view's *content*
 origin, exactly as it does for a child that places itself, so an arrangement
-written before padding existed honours it by doing nothing at all. Divide
+written before padding existed honors it by doing nothing at all. Divide
 `contentExtent(size)`, never `this.view.width`, and the inset costs you
 nothing to respect.
 
@@ -69,8 +69,20 @@ siblings — the count may change with every reconcile, and the next pass
 simply arranges the new set. A `Dataset` shapes the records; the layout owns
 the geometry; neither needs to know the other exists.
 
-For animated reflow, extend `TweenLayout` instead — the same `place()`
-contract, interpolated through its scalar `t`.
+For animated reflow, set `glides = true` on any layout, your own included.
+
+## glides
+Glide the children to their new places when the arrangement changes discretely: a child
+arriving, leaving or moving in the order, or the layout's own state changing. A change that is
+itself moving (a sprung size, the room as a window resizes) is followed directly, frame by
+frame, so the layout never trails it. Geometry only: a child's `visible` stays its own, and a
+child that arrives is placed where it belongs and comes in through its `enterAnimation`, if
+it names one. Every layout takes it, the library's and your own:
+`layout: WrappingLayout [ spacing = 12, glides = true ]`. Under reduced motion it places at
+once.
+
+## duration
+How long a glide takes, in milliseconds (300 by default).
 
 ## place()
 **The method a strategy is.** Declare it in your subclass and the runtime calls it
@@ -91,7 +103,7 @@ inside an arrangement. What you omit stays the author's.
 its range (`minWidth`, `maxWidth`, `minHeight`, `maxHeight`), whether it `flexes` (and by
 what weight) and whether it `shrinks` are ordinary attributes of the child, there for your
 `place()` as they are for the library's. A size you give in `w` or `h` is kept within the
-child's range by the runtime, so a strategy of your own honours ranges without code.
+child's range by the runtime, so a strategy of your own honors ranges without code.
 
 **`stretch` fills only what the content decides.** `stretch: { h: 80 }` in a box makes
 that child 80 tall **only if its content would otherwise decide its height**; a child that
@@ -183,7 +195,7 @@ so an *alignment band* wants `viewExtent` (which is the content box too). A `pla
 The **band an alignment places children in**: the arranged view's own content extent on
 `size` (`"width"` or `"height"`) — or **0 when that extent is measured from the very children this
 strategy lays**, where reading it would close the one-pass discipline's forbidden cycle.
-Fold it in with `Math.max(line, this.viewExtent(size))` to centre or end-align: on a view
+Fold it in with `Math.max(line, this.viewExtent(size))` to center or end-align: on a view
 that sizes itself from its children the answer is 0 and the line stands (and the two agree
 anyway — an aligned run's extent *is* its widest child); on a view that was told its size
 the band is the box the author drew, which is what `align = center` has always meant. To

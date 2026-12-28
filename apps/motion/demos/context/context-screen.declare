@@ -1,0 +1,151 @@
+// A context menu over a lifted preview. Held, a note shrinks a little under the finger, then
+// lifts: it grows, the screen behind it blurs and dims, and a menu unfolds from under it. A press
+// past it lets it down again; a choice in the menu does what it says and lets it down.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare" ]
+
+schema StickyNote [ id: string, title: string, body: string, tone: string ]
+
+class ContextScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: ContextScreen = { this },
+
+    // the note lifted ("" for none), and the last one that was
+
+    lifted: string = "",
+    held: string = "",
+
+    // where the lifted note stood, in the screen's points
+
+    lx: number = 0,
+    ly: number = 0,
+    lw: number = 0,
+    lh: number = 0,
+    t: number = { this.over.t },
+
+    // how far the note rises so that its menu fits under it
+
+    rise: number = { Math.max(0, this.ly + this.lh * 1.05 + 14 + 4 * 46 - (this.screen.height - 40)) },
+    notes: Dataset [ schema = [ items[]: StickyNote ] ] { { "items": [
+        { "id": "n1", "title": "Groceries", "body": "Oat milk, sourdough, lemons, basil", "tone": "#FFCC00" },
+        { "id": "n2", "title": "Trip", "body": "Lisbon, three nights; the tram up to the castle", "tone": "#34C759" },
+        { "id": "n3", "title": "Ideas", "body": "A garden on the balcony; herbs first", "tone": "#5AC8FA" },
+        { "id": "n4", "title": "Books", "body": "The Rings of Saturn; Pale Fire", "tone": "#FF9500" },
+        { "id": "n5", "title": "Call", "body": "The dentist, before Friday", "tone": "#FF3B30" },
+        { "id": "n6", "title": "Recipe", "body": "Lentil soup with cumin and lemon", "tone": "#AF52DE" } ] } },
+    lift(id: string, card: View) {
+        // where the note stood, in this screen's points
+        const o = this.screen.rootRect
+        const k = this.screen.scale
+        lx = (card.rootRect.x - o.x) / k
+        ly = (card.rootRect.y - o.y) / k
+        lw = card.rootRect.width / k
+        lh = card.rootRect.height / k
+        lifted = id
+        held = id
+        },
+    drop() { lifted = "" },
+    shownNote: StickyNote = { this.notes.value.items.find((n) => n.id == this.lifted) ?? this.notes.value.items[0] },
+    pick(what: string) { this.drop(); this.toast.say(what) },
+
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 104 ],
+        LargeTitle [ text = "Notes" ],
+        Text [ x = 16, fontSize = 15, textColor = #8A8A8E, text = "Touch and hold a note" ],
+        View [ width = 100%, height = 16 ],
+        grid: View [ x = 16, width = 358, datapath = { classroot.notes.value },
+            layout: WrappingLayout [ spacing = 12, rowSpacing = 12 ],
+            NoteCard [ datapath = :items[] ]
+            ],
+        View [ width = 100%, height = 60 ]
+        ],
+
+    // the lifted note, its menu and the dim behind them, over the screen: they come and go on one
+    // spring. Let down, they show what they showed until the note is back in its place
+
+    over: View [ width = 100%, height = 100%, visible = { classroot.lifted != "" },
+        enterAnimation = lifting, exitAnimation = lifting,
+        t: number = 0,
+        lifting: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 420, bounce = 0.16 ],
+
+        // behind the lifted note: the screen blurs and dims; a press here lets the note down
+
+        dim: View [ width = 100%, height = 100%, fill = #00000026, opacity = { classroot.t },
+            backdrop = { VisualFilter.blur(14 * Math.max(0, Math.min(1, classroot.t))) },
+            onClick() { classroot.drop() }
+            ],
+
+        // the note, lifted: grown a little, with a shadow, over the dim
+
+        raised: NoteFace [ note = { classroot.shownNote },
+            x = { classroot.lx - classroot.lw * 0.025 * classroot.t }, y = { classroot.ly - classroot.rise * classroot.t },
+            width = { classroot.lw }, height = { classroot.lh },
+            scale = { 1 + 0.05 * classroot.t }, pivotX = { classroot.lw / 2 }, pivotY = 0,
+            shadow = { Shadow(0, 12, 30, 0x00000040) } ],
+
+        // its menu, unfolding from its top corner under the note
+
+        menu: View [ x = { Math.min(classroot.lx, 390 - 250 - 16) }, y = { classroot.ly - classroot.rise * classroot.t + classroot.lh * 1.05 + 12 },
+            width = 250, height = 184, cornerRadius = 16, clip = true, fill = "#F7F7F7F0", backdrop = { VisualFilter.blur(20) },
+            shadow = { Shadow(0, 8, 24, 0x00000030) },
+            opacity = { Math.min(1, classroot.t * 1.4) },
+            scale = { 0.6 + 0.4 * classroot.t }, pivotX = 20, pivotY = 0,
+            layout: SimpleLayout [ axis = y ],
+            MenuLine [ label = "Copy",
+                press() { classroot.pick("Copied") }
+                ],
+            MenuLine [ label = "Share",
+                press() { classroot.pick("Shared") }
+                ],
+            MenuLine [ label = "Pin",
+                press() { classroot.pick("Pinned") }
+                ],
+            MenuLine [ label = "Delete", destructive = true, last = true,
+                press() { classroot.pick("Deleted") }
+                ]
+            ]
+        ],
+    toast: Toast [ ]
+    ]
+
+
+// a note in the grid: held, it shrinks, then lifts out (ContextScreen.lift)
+
+class NoteCard extends Control [ width = 173, height = 128,
+    demo: ContextScreen = { @demo },
+    accessibilityLabel = { :title },
+    p: number = 0,
+    pS: Spring [ attribute = p, to = { classroot.pressed ? 1 : 0 }, duration = 300, bounce = 0 ],
+    scale = { 1 - 0.04 * this.p },
+
+    // (its place stands empty until the lifted one is back in it)
+
+    opacity = { demo.held == :id && (demo.over.visible || demo.over.exiting) ? 0 : 1 },
+    onHold(e: PointerEvent) { demo.lift(:id, this) },
+    face: NoteFace [ width = 100%, height = 100%, note = { { id: :id, title: :title, body: :body, tone: :tone } } ]
+    ]
+
+
+// what a note shows: a band of its color, its title and a line of it
+
+class NoteFace extends View [ cornerRadius = 16, fill = white, clip = true, pointerEvents = none,
+    note: StickyNote = { { id: "", title: "", body: "", tone: "#FFCC00" } },
+    View [ width = 100%, height = 8, fill = { Color.from(classroot.note.tone) } ],
+    Text [ x = 14, y = 22, fontSize = 17, fontWeight = 600, textColor = black, text = { classroot.note.title } ],
+    Text [ x = 14, y = 48, width = { parent.width - 28 }, fontSize = 14, textColor = #6C6C70, text = { classroot.note.body } ]
+    ]
+
+
+// a line of the context menu
+
+class MenuLine extends Control [ width = 100%, height = 46,
+    label: string = "",
+    destructive: boolean = false,
+    last: boolean = false,
+    fill = { this.pressed ? "#00000014" : "#00000000" },
+    accessibilityLabel = { this.label },
+    Text [ x = 16, y = center, fontSize = 17, textColor = { classroot.destructive ? "#FF3B30" : "#000000" }, text = { classroot.label } ],
+    View [ x = 0, y = 45.5, width = 100%, height = 0.5, fill = #3C3C4336, visible = { !classroot.last } ]
+    ]

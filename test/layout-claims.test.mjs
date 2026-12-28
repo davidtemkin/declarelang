@@ -225,35 +225,14 @@ await test("a Layout the program writes refuses a child's own position and size 
   assert.ok(of(/View\.width/).some((e) => /@5$/.test(e)), "at the child's own line");
 });
 
-await test("a TweenLayout the program writes refuses a size it gives, binding and literal alike, naming the strategy", async () => {
-  const errs = await refusals(`class Pair extends TweenLayout [ place() -> any { return this.laid().map((c: any, i: number) => ({ x: i * 50, y: 0, w: 40, h: 20, vis: true })) } ]
-    App [ width = 200, height = 100, layout: Pair [ ],
+await test("a gliding layout the program writes refuses a size it gives, binding and literal alike, naming the strategy", async () => {
+  const errs = await refusals(`class Pair extends Layout [ place() -> any { return this.laid().map((c: any, i: number) => ({ x: i * 50, y: 0, w: 40, h: 20 })) } ]
+    App [ width = 200, height = 100, layout: Pair [ glides = true ],
       a: View [ width = { 33 }, height = 10 ],
       b: View [ width = 33, height = 10 ] ]`);
   const widths = errs.filter((e) => /View\.width/.test(e));
   assert.equal(widths.length, 2, JSON.stringify(errs));
   assert.ok(widths.every((e) => /App's Pair sizes its children, so this child does not declare its width/.test(e)), "every line names the strategy");
-});
-
-await test("a TweenLayout glides when its children reorder, and an arrival waits hidden at its place", async () => {
-  const app = await boot(`class Stack extends TweenLayout [ duration = 400,
-      place() { return this.laid().map((c, i) => ({ x: 0, y: i * 40, w: 100, h: 40, vis: true })) } ]
-    App [ width = 200, height = 300,
-      d: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
-      list: View [ width = 100, datapath = { app.d.value }, layout: Stack [ ], View [ datapath = :rows[], rid: number = { :id } ] ]
-    ]`);
-  const byId = () => Object.fromEntries(app.list.childViews.map((c) => [c.rid, { y: c.y, vis: c.visible }]));
-  assert.deepEqual(Object.values(byId()).map((b) => b.y), [0, 40, 80], "the first population is placed outright");
-  app.d.move(["rows"], 2, 0);
-  settle();
-  // no frame has run: t is 0, so every row still stands where it was, about to glide
-  assert.equal(byId()[3].y, 80, "the moved row starts from its old place (before 2026-10-25 a reorder snapped it to 0)");
-  assert.equal(byId()[1].y, 0);
-  assert.equal(app.list.layout.$to.map((b) => b.y).join(), "0,40,80", "…and is headed for the new order");
-  app.d.insert(["rows"], 1, { id: 9 });
-  settle();
-  assert.equal(byId()[9].vis, false, "an arrival is held hidden until the glide lands");
-  assert.equal(app.list.layout.$to[1].y, 40, "…at its own destination");
 });
 
 // ── 5 · Size and the content size (§4) ───────────────────────────────────

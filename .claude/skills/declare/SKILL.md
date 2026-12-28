@@ -28,7 +28,7 @@ write, then check it to the level the request asks for (§ Checking).
    comments written for a first reader. It is a familiar program written in the grain
    Declare is designed for, one program for phone and desktop. Read it for how the work
    divides — the tasks as a dataset class that makes every write, the user's place on the
-   App (`location`, what is open, what is being added), the list derived from both as lines
+   App (`location.address`, what is open, what is being added), the list derived from both as lines
    of more than one class, a row that opens in place and travels when its group changes —
    and for what comes with the language rather than being built: layout that follows
    content, swipes, a drawer, a sheet and a popover, search, menus, shortcuts and undo,
@@ -73,9 +73,24 @@ For a new program, write the plan down before its first line:
 
 **For a phone.** One Declare program serves phones and desktops. When it is for use on a
 phone — the person says so, or the app plainly is — make it a phone app rather than a
-desktop page that fits: targets a finger can hit (44 points), controls within a thumb's
-reach, and the swipes, sheets and drawers the library has (the to-do app uses each).
+desktop page that fits: controls within a thumb's reach, and the swipes, sheets and drawers
+the library has (the to-do app uses each). The theme sizes the library's controls and rows
+for a finger by itself, below 600 points wide or on a touch-first device; a control of your
+own reads its height from `@theme.sizeControlHeight` and its rows from
+`@theme.sizeRowHeight` so it does too.
 Check it with `--phone`.
+
+**Styling goes through the theme.** Start from `SanFrancisco`, or another preset, and change
+the theme, not the views. A brand color is the theme's `accent`. Your other colors, corners,
+type and shadows go in a class that extends the preset, set on the theme's own roles
+(`colorBackground`, `colorSurface`, `colorText`, `colorTextMuted`, `colorLine`, the
+`colorControl…` states, `colorError`, `colorSuccess`, `colorWarning`, `radiusM`, `typeFamily`,
+`shadowMid`…), and every view reads them with `@theme`. Before adding a setting of your own,
+check the roles (`npx declare-help Theme --all`, or the appendix of `11-paint-and-themes.md`):
+add one only for a value no role covers. Give your design's dark and touch values in States
+of the theme class, not by pinning one appearance unless the design really has one. The steps,
+from a brand color to controls of your own: `11-paint-and-themes.md` § How far to go;
+tracker's `Tracker` theme is the usual case, todo's `Paper` a look of its own.
 
 Then check every need in the plan against
 [What Declare handles for you](#what-declare-handles-for-you), below.
@@ -83,7 +98,7 @@ Then check every need in the plan against
 ## What's where
 
 - **The language** — `docs/declare.md`.
-- **The guide** — `docs/guide/`, thirty-one chapters in numbered files. Below, a guide
+- **The guide** — `docs/guide/`, thirty-two chapters in numbered files. Below, a guide
   reference is the file and a section heading inside it: `16-collections.md` §
   Virtualization.
 - **Links inside the docs** are written as symbolic `declare-docs:` addresses, not file
@@ -111,7 +126,7 @@ Then check every need in the plan against
     thousand records and a million on demand: one dataset class holds them and makes every
     write; the list is a dataset derived from it, virtualized, with headings as a second
     row class; editing through a draft; menus, shortcuts, undo. It is
-    <!--stat:tracker.code-->1,002<!--/stat--> lines of code, and worth reading whole.
+    <!--stat:tracker.code-->1,020<!--/stat--> lines of code, and worth reading whole.
   - **A form people fill in and send** — a sign-up, a checkout, settings that are judged
     before they are saved. → the `SignUp` class in `apps/sampler/sampler.declare` (its
     Forms page), with `docs/guide/14-data.md` § A form beside it.
@@ -125,7 +140,7 @@ Then check every need in the plan against
     springs that every cell reads, records edited in place. Its month surface is a scene
     whose geometry is mapped through those springs, which is where hand-written `x` and
     `y` belong; an ordinary page's cards and rows are a layout's job (see the drift
-    check). It is <!--stat:calendar.code-->570<!--/stat--> lines of code.
+    check). It is <!--stat:calendar.code-->593<!--/stat--> lines of code.
   - **Status to take in at a glance, on phone and desktop alike** — conditions, a dashboard
     of instruments, a list whose rows open into pages. → `apps/weather/weather.declare` and
     its drawn instruments in `weather-art.declare`: one program in two designs, a row that
@@ -136,9 +151,9 @@ Then check every need in the plan against
     springs, drawn sparklines.
   - **Pages with addresses, or steps in a sequence** — a guide or gallery whose pages can
     be linked, a quiz or lesson where Back undoes a step. →
-    `apps/birds/birds.declare`: `location` for the page you could hand a stranger,
-    `waypoint` for each step, links throughout, a picture that flies from its tile to its
-    page and back.
+    `apps/birds/birds.declare`: `location.address` for the page you could hand a stranger,
+    `location.waypoint` for each step, `location.reachedBy` so the page flies in only when
+    followed to, links throughout, a picture that flies from its tile to its page and back.
   - **A content site** — a landing page, documents, a long article. →
     `apps/homepage/homepage.declare`: sections in one column, documents fetched as Markdown
     at their own addresses, a header and nav built from records, a narrow-screen sheet,
@@ -157,10 +172,11 @@ Then check every need in the plan against
     back with `exposed(…)`, and commands cross with `post`. (`dial.declare` and
     `pulse.declare` are the other direction: Declare programs inside an HTML page.)
 
-  Two programs are references rather than models (the sampler's `SignUp` aside, above):
-  `apps/sampler` shows every library control under four themes, and `apps/swatchbook` shows everything a view can look like,
-  one case per card: look a control or an appearance up there to see it rendered and how
-  it is spelled.
+  Three programs are references rather than models (the sampler's `SignUp` aside, above):
+  `apps/sampler` shows every library control under every theme, `apps/swatchbook` shows everything a view can look like,
+  and `apps/motion` shows every kind of motion, its code on the back of each card,
+  one case per card: look a control, an appearance or a motion up there to see it rendered
+  and how it is spelled.
 
   `apps/games/` holds games, which are not typical Declare programs. Three of them,
   `asteroids`, `stargate` and `tempest`, are written to mimic the classic arcade games
@@ -186,26 +202,27 @@ build it: the guide section that teaches it, a program that does it, and names t
 | Need | Guide (`docs/guide/`) | See it in | Ask about |
 |---|---|---|---|
 | Arranging views; sizes that follow content; one program for phone and desktop; a view that changes with where the user is | `06-layout.md`; `04-structure.md` § A view in each of the user's places | tracker: `SimpleLayout` and `padding` throughout; sampler: `Specimen extends Card`; weather: the App's `desk: State [ applied = { !app.phone } ]` | `SimpleLayout`, `ResponsiveLayout`, `Card`, `padding`, `State` |
-| Scrolling panes; views that stay put while the page scrolls; what is on screen staying still when content above it changes; a log that follows its newest line | `07-scrolling.md` | weather: `HourStrip`'s `scroller` (`scrolls = x`), the App's `pill` and `back` (`ignoreScroll = true`); keeping the reader's place is the default, so the tracker's list has no code for it | `scrolls`, `ignoreScroll`, `scrollTo`, `scrollAnchor` |
+| Scrolling panes; views that stay put while the page scrolls, stay at the top of their section, or move with the scroll (a collapsing header, parallax); what is on screen staying still when content above it changes; a log that follows its newest line | `07-scrolling.md` | weather: `HourStrip`'s `scroller` (`scrolls = x`), the App's `pill` and `back` (`scrollBehavior = ignores`); motion: the Scrolling page (`scrollBehavior`); keeping the reader's place is the default, so the tracker's list has no code for it | `scrolls`, `scrollBehavior`, `scrollTo`, `scrollAnchor` |
 | Buttons, fields, toggles; your own control, with keyboard, focus, hover and pressed built in | `08-controls.md`; `17-your-own-views.md` § View or Control | sampler: every library control; tracker: `Chip`, `Facet`, `RailStat`; calendar: `NavArrow` (each `extends Control`, with `press()`) | `Control`, `Button`, `TextInput`, `Segmented` |
 | Dragging and dropping; keys, key bindings, commands from menus and buttons; keyboard shortcuts | `09-pointer-and-keyboard.md` § Dragging, § Keyboard events (§ Key bindings, § Commands: menus and buttons, § Keyboard shortcuts) | calendar: `Ev` (`onPointerDown`, `onPointerUp`) and its `Drag` class; desktop: `DeskWindow`'s `beginDrag`, and its menu bar's records, whose `key:` fields are the program's shortcuts | `onPointerDown`, `viewAt`, `keyBindings`, `Commands`, `Shortcuts`, `Keyboard` |
 | Touch: a drag inside a scrolling page, press and hold; a surface panned and zoomed about the fingers (pinch, drag, wheel) | `10-touch.md` § Gesture claims, § Pan and zoom about the fingers | calendar: `Ev`'s `onHold`; tracker: `IssueRow`'s `onHold` (opens the context menu) | `claim`, `onHold` |
-| Themes, dark mode, a value every descendant reads | `11-paint-and-themes.md` | tracker: `theme Tracker`, the App's `theme = { … }` and `appear: AppearanceSwitch`; calendar: `theme CalendarLight` and `CalendarDark`; sampler: four themes | `theme`, `provided`, `AppearanceSwitch` |
-| Text, fonts, styled runs, views inside a line, Markdown | `12-text.md` | swatchbook: the Type and Rich text sections; desktop: `ViewerWindow` (a Markdown document in a window) | `Text`, `Font`, `style`, `HTMLText`, `Markdown` |
+| Themes, dark mode, a value every descendant reads; sizes for touch | `11-paint-and-themes.md` | tracker: `class Tracker extends SanFrancisco`, the App's `look: Tracker [ appearance = … ]` and `appear: AppearanceSwitch`; sampler: the presets as instances; any view: `fill = @theme.colorSurface` | `Theme`, `@` (a provided value), `adjusted`, `SanFrancisco`, `AppearanceSwitch` |
+| Text, fonts, styled runs, views inside a line, Markdown | `12-text.md` | swatchbook: the Type and Rich text sections; desktop: `ViewerWindow` (a Markdown document in a window) | `Text`, `Text.textRole`, `Font`, `Style`, `HTMLText`, `Markdown` |
 | Images, video, audio | `13-media.md` | birds: `Plate`'s `pic: Image`; weather: `RowSky`'s `photo` | `Image`, `Video`, `Audio` |
 | Where records live; a dataset with its own logic; a list derived from it that edits still write through; a job with no view | `14-data.md` § A Node class on a record, § Data in a whole app | tracker: the App's derived `shown: Dataset`; calendar: the App's `cal: Dataset`; desktop: `WinManager extends Node` and its `list` of window records | `Dataset`, `Dataset.contents`, `Node` |
 | Data from a service: loading, failure, typed records | `14-data.md` § Where data comes from; `15-schemas.md` | tracker: `schema Issue` and `class Issues extends DataSource`; marketmap: `class Market extends DataSource` | `DataSource`, `schema` |
 | Records edited in place; forms; a draft saved or cancelled; refusing or tidying what is typed | `08-controls.md` § While the person is editing; `14-data.md` § Writing a record, § Editing text, and forms | tracker: `EditorCard` (`value <-> :it.title`); calendar: `DetailSection` | `<->`, `TextInput`, `ValueControl.commit`, `ValueControl.admit`, `ValueControl.commitOn` |
 | A form that checks itself and sends: required fields and rules, every problem shown on submit, the first focused, a service's refusal shown on the field it names, sending once while pending; fields that start from the signed-in account; one of many chosen; money and dates written out | `14-data.md` § Editing text, and forms (§ A form, § A form with no service, § Errors shown your own way, § A form in a sheet); `08-controls.md` § Choosing one of many, § Keyboard focus; `12-text.md` (numbers, money and dates) | sampler: `SignUp`; tracker: `EditorCard` | `Form`, `Field`, `TextInput.required`, `validate`, `Form.source`, `Form.method.refusedWith`, `ValueControl`, `RadioGroup`, `Combobox`, `globals` (for `Intl`) |
+| An app of several screens: each built on the first visit to it | `04-structure.md`; `05-run-and-check.md` § Keeping a program fast | sampler: `grid`, `formsPage` and the other pages (`visible = { app.page == "forms" }`, `buildWhenShown = true`) | `buildWhenShown`, `exists` |
 | A long list: only the rows near the screen built, rows of different heights and kinds, a heading between records | `16-collections.md` | tracker: the App's `ListRow [ … virtualize = true, classFor = { … } ]` over `GroupRow` and `IssueRow`; desktop: the App's `wins` (a class per kind of window) | `virtualize`, `classFor`, `rowIndex`, `exists` |
 | Drawing what attributes can't express: a gauge, a chart, an icon | `17-your-own-views.md` § Custom drawing, § Icons | weather (`weather-art.declare`): `WindDial`, `PressureGauge`; marketmap: `StageTile`'s sparkline | `draw`, `DrawContext`, `Icon` |
 | A layout of your own | `17-your-own-views.md` § Writing a layout | weather (`weather-art.declare`): `MasonryLayout`; marketmap: `MarketLayout` | `Layout`, `place` |
 | Anything that opens over the interface — a menu, a context menu, a popover, a dialog, a sheet, a toast — closing when it should, holding focus and keys while open, staying with its window | `18-overlays.md` | tracker: the App's `sortMenu`, `facetMenu`, `ctx: ContextMenu` and its undo `Toast`; sampler: the Overlays page, every kind opened from a card; desktop: a Files window's row menu, which opens in the window's layer | `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Sheet`, `Toast`, `Window` |
 | A screen reader and the keyboard alone: names for what shows none, your own drawn control's role, a sheet, board or grid of your own, announcements; what a field holds, for autofill and a phone's keyboard | `19-accessibility.md` (§ Your own controls, for a sheet, board or grid); `08-controls.md` § Text fields | tracker: its icon buttons' `accessibilityLabel`; library: `Toast` (`Accessibility.announce`), `Slider`'s role contract | `accessibilityLabel`, `accessibilityRole`, `Accessibility`, `TextInput.purpose` |
-| Addresses, back and forward, deep links | `20-urls.md` | birds: the App's `location` and `waypoint` and what derives from them | `location`, `waypoint` |
-| Motion that can be interrupted and redirected | `21-motion.md` | tracker: `ListRow`'s height spring; calendar: `DetailSection`'s spring; desktop: `DockIcon`'s `magSpring` | `Spring` |
-| Clocks, a later call, one action when something changes | `22-time.md` | calendar: the App's `clock: Time [ tick = day ]`; tracker: `Toast` (`afterDelay`), the App's `trackChanges` and `onChange` | `Time`, `afterDelay`, `onChange` |
-| A whole arrangement moving from one view to another; one view becoming the next | `23-animated-arrangements.md` | calendar: the App's four springs (`c0`, `r0`, `nc`, `nr`) that every cell reads; weather: `CityView`, carried by one spring (`openT`); marketmap: the App's `flight` and `zoomer` | `Spring`, `TweenLayout` |
+| Addresses, back and forward, deep links | `20-urls.md` | birds: the App's `location` (its `address`, `waypoint`, `reachedBy`) and what derives from them | `Location`, `History` |
+| Motion that can be interrupted and redirected; a view carried in and out as it appears and goes | `22-motion.md` | tracker: `ListRow`'s height spring; calendar: `DetailSection`'s spring; desktop: `DockIcon`'s `magSpring`; motion: every card, with its recipe in `23-animated-arrangements.md` | `Spring`, `exitAnimation`, `Momentum` |
+| Clocks, a later call, one action when something changes | `21-time.md` | calendar: the App's `clock: Time [ tick = day ]`; tracker: `Toast` (`afterDelay`), the App's `trackChanges` and `onChange` | `Time`, `afterDelay`, `onChange` |
+| A whole arrangement moving from one view to another; one view becoming the next | `23-animated-arrangements.md` | calendar: the App's four springs (`c0`, `r0`, `nc`, `nr`) that every cell reads; weather: `CityView`, carried by one spring (`openT`); marketmap: the App's `flight` and `zoomer`; motion: the Layouts and Flying pages | `Spring`, `glides`, `matchKey` |
 | Another program inside yours; web content inside yours; yours inside a page | `25-embedding.md` | desktop: `AppWindow`'s `island: AppIsland`; two-way: `crossings` — values go down with `provides`, come back up with the method `exposed(…)` (what the tenant `exposes`), and commands cross with `post` | `AppIsland`, `DOMIsland`, `DOMIsland.source`, `Island`, `provides`, `exposes`, `Island.exposed` |
 
 The rows follow the guide's order. For anything else, each chapter opens with a `# ` title
@@ -223,7 +240,12 @@ shows the Declare form.
   datasets, attributes, constraints and methods — on the App, or in a `Dataset` or `Node`
   subclass (`declare.md` §4). Two tells: color or font constants (a theme's job), and script
   that places views or times motion (constraints and springs). (`04-structure.md` § What
-  script is for; `11-paint-and-themes.md` § Themes; `21-motion.md`)
+  script is for; `11-paint-and-themes.md` § Themes; `22-motion.md`)
+- **Styling beside the theme.** Colors, shadows or sizes written into views, or a theme
+  class with settings of its own (`hover`, `danger`, `cardColor`) beside the roles that already
+  mean them (`colorControlHovered`, `colorError`, `colorSurface`): the library's controls and the
+  modes read the roles, so the two drift apart. (`11-paint-and-themes.md` § A theme of your own,
+  and its appendix)
 - **Rebuilding what Declare does** — row heights measured by hand, a scroll position
   saved and restored, a window of rows computed from the scroll offset, a list's records
   copied into a second list only to put a heading over each section (the heading belongs
@@ -237,10 +259,15 @@ shows the Declare form.
 - **Polling** — a `Time` firing every second to act every five, or a value recomputed on a
   timer that a constraint would recompute when its inputs change. Give the `Time` its
   period (`tick = 5000`) and let a constraint read what it depends on; per-frame work is for
-  animation and physics. (`22-time.md`; `03-constraints.md`)
+  animation and physics. (`21-time.md`; `03-constraints.md`)
 - **A list built by a loop** where a `datapath` ending in `[]` would replicate it. (One view
   created when the user asks for it, with `createView`, is fine.) (`14-data.md` § Datasets,
   cursors and paths)
+- **Design written as records**: a fixed set of unlike parts kept in a `Dataset`, with a `kind`
+  that a lookup turns into colors or behavior. Write them out, a class for each kind.
+  (`16-collections.md`)
+- **Many controls together, each a Tab stop.** `focusScope = stop` on what holds them makes one Tab
+  stop, and the arrows move within it. (`08-controls.md` § Keyboard focus)
 - **Every kind of record in one row, the others hidden** (`visible = { :kind == … }`) — each
   kind is its own class, picked by `classFor`. (`16-collections.md` § Records of different
   kinds)
@@ -259,7 +286,7 @@ shows the Declare form.
   positioned from a snapshot of its anchor, with its own flip and clamp; an empty `onClick`
   to stop presses falling through; Esc handled as a chain of checks in a `KeyListener` member. A
   full-window view with a scrim is a `Dialog` or a `Sheet`; a panel at a control is a
-  `Popover` or a `Menu`, opened with `showFor`. Each closes itself on Esc and on a press past
+  `Popover` or a `Menu`, opened with `openFor`. Each closes itself on Esc and on a press past
   it, holds back what is behind it as its kind should, keeps Tab inside while open, and
   animates out before it goes. (`18-overlays.md`)
 - **Keys as a chain of tests** in a `KeyListener` member — `if (e.meta && e.key == "s")`. A key a
@@ -267,7 +294,8 @@ shows the Declare form.
   a command a menu or button also runs is a `command:` on it. A key walks from the focused
   view outward to the App and the nearest binding takes it, so a binding gets a label a panel
   can list, stays out of a text field's typing, comes after a focused control's own keys, and
-  stands down while an overlay is open. (`09-pointer-and-keyboard.md` § Keyboard events)
+  stands down while an overlay is open. Bindings are for commands: where many characters
+  mean much the same thing, one `onKeyDown` on the focused views' class does it. (`09-pointer-and-keyboard.md` § Keyboard events)
 - **Placing everything by hand.** A page's cards, rows and insets are a layout's job; `x` and
   `y` are for a diagram's scene or an overlay. Four tells: a container whose height is
   arithmetic over its children (it sizes from its content);

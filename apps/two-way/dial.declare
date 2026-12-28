@@ -18,13 +18,16 @@
 // CONSTRAINTS do the wiring. Here the host is plain JS, so the wiring lives in
 // the page script instead.
 
-App [ width = 340, height = 220, fill = #14181D,
+include [ "board.declare" ]
+
+App [ width = 340, height = 220, fill = @theme.colorBackground, theme = { look },
+    look: Board [ ],
 
     // The one fact this app trades in. The slider writes it, the page writes
     // it, and everything colored below derives from it — a single place, so
     // the two writers can never disagree for longer than one settle.
 
-    hue: number = 210,
+    hue: number = 46,
 
     // hue → packed 0xRRGGBB. A Declare color is a plain number, so computing
     // one is ordinary arithmetic (standard HSL → RGB, s/l as 0…1 fractions).
@@ -38,7 +41,7 @@ App [ width = 340, height = 220, fill = #14181D,
         return (f(0) << 16) | (f(8) << 8) | f(4)
         },
 
-    tag: Text [ x = 12, y = 10, textColor = #6C7683, fontSize = 11,
+    tag: Text [ x = 12, y = 10, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "DECLARE APP · THE DIAL" ],
 
     // The swatch IS the fact, made visible: its fill re-derives from `hue`
@@ -51,7 +54,7 @@ App [ width = 340, height = 220, fill = #14181D,
         fill = { app.hueColor(app.hue, 0.62, 0.55) } ],
 
     readout: Text [ y = 142, x = center,
-        textColor = #E7EEF2, fontSize = 15, fontWeight = medium,
+        textColor = @theme.colorText, fontSize = 15, fontWeight = medium,
         text = { "hue " + Math.round(app.hue) + "°" } ],
 
     // The value pattern (the guide's *Controls* chapter): the slider FOLLOWS

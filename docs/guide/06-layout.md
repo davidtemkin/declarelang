@@ -46,7 +46,8 @@ What a view's content wants is available as two read-only facts,
 [`contentWidth`](declare-docs:View.contentWidth) and
 [`contentHeight`](declare-docs:View.contentHeight), so a limit is ordinary arithmetic rather
 than a special attribute: `height = { Math.min(contentHeight, 90) }` grows with the content
-up to 90.
+up to 90. Both include the view's own padding, so `height = { contentHeight }` is the whole
+height, not the room inside it.
 
 An inset is an attribute of the **view**: [`padding`](declare-docs:View.padding), one number
 for all four sides or `[top, right, bottom, left]`. A padded view has an inside, and every
@@ -108,10 +109,10 @@ what to write instead:
 `ignoreLayout = true` is for a child that genuinely stands apart, a badge pinned to a corner
 of a stacked card: it keeps its own position while its siblings are arranged around it.
 
-## The frame
+## The outline
 
 Now the notes reader. From here on, each example is the one before it with one thing
-added, its lines marked `// new` or `// changed`. It starts as a frame: a header and a body,
+added, its lines marked `// new` or `// changed`. It starts as an outline: a header and a body,
 filling the window.
 
 ```declare
@@ -199,12 +200,13 @@ Each value here comes from somewhere, and something decides it:
 | a row's and a preview's height | what each holds: its lines, its title and preview | what it holds |
 
 The list's rows add up to more than its height, and because it `scrolls = y`, the rest
-scrolls. The list is a **pane**: a region that scrolls on its own inside a frame that does
+scrolls. The list is a **pane**: a region that scrolls on its own inside an outline that does
 not. **A pane needs room it is given** — here, the stretch — since one whose height came from
-its rows would be as tall as they are and have nothing to scroll. The frame is this reader's
+its rows would be as tall as they are and have nothing to scroll. This outline is the reader's
 choice, not the template for every app: an app whose content is one column lets the App
-itself scroll, the browser's page, and what must stay on screen opts out with
-`ignoreScroll = true` ([Scrolling](declare-docs:guide:scrolling)).
+itself scroll, the browser's page, and what must stay on screen says so with
+`scrollBehavior = ignores`, as a child of the scroller itself: the App for the page
+([Scrolling](declare-docs:guide:scrolling)).
 
 A child whose size comes from its parent is not counted when the parent's size comes from
 what it holds, however the child writes it: `100%`, a `{ }` that reads `parent.width`, or a
@@ -371,7 +373,7 @@ row, a column, a flow or a grid of parts, use a layout — a ladder of hand-set 
 layout written out by hand. Siblings that overlap paint in the order they are written,
 **later members on top**.
 
-The tempting mistake there is the CSS habit, `width = 100%, maxWidth = 420`. A range like
+Writing the page's width as `width = 100%, maxWidth = 420` does not cap it. A range like
 `maxWidth` bounds what a **layout** gives a view: a share, a shrink, a stretch. The page
 states its own width, so the range has nothing to bound, and the compiler says so:
 

@@ -25,14 +25,3 @@ export declare function lowerLiterals(program: object, values: LiteralValues): {
         why: string;
     }>;
 };
-/** `theme = SanFranciscoDark` — a built-in preset named as a literal — ships as
- *  the preset's record. The runtime resolves such a name against the preset
- *  table, which a production build carries only for a program whose bodies name
- *  a preset; resolving it here means the build carries the one record it uses
- *  and no table. A name the program declares itself (`theme Name [ … ]`) is left
- *  as written: the runtime resolves it from the declaration, which ships anyway. */
-export declare function lowerThemeNames(program: {
-    themes?: ReadonlyArray<{
-        name: string;
-    }>;
-} & object): number;

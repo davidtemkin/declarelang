@@ -29,7 +29,7 @@
 // A correction is not a request: it is written straight to the surface, never queued behind the
 // user's scroll, because the content under the reader really moved. Works on the program's own
 // geometry, so every renderer keeps the same place.
-import { kids, parentOf, tmplOf, alive, onForget } from "./store.js";
+import { kids, parentOf, tmplOf, alive, forgetIn } from "./store.js";
 import { read, value, write, settledValue } from "./values.js";
 import { addInternalRule } from "./rules.js";
 import { objectOf } from "./objects.js";
@@ -38,7 +38,7 @@ import { afterSettle, untracked } from "../reactive.js";
 import { draggingView } from "../drag-autoscroll.js";
 import { insetSides } from "../value.js";
 const STATE = new Map();
-onForget((h) => { STATE.delete(h); });
+forgetIn(STATE);
 const END_SLOP = 4; // "at the end" within this many pixels
 const num = (h, a) => Number(read(h, a)) || 0;
 const isView = (h) => h >= 0 && alive(h) && tmplOf[h]?.cls.family === "view";
@@ -130,6 +130,11 @@ export function correctScroll(s, y) {
     write(s, "scrollY", y);
     putScrollY(s, y);
 }
+/** How many times the program has asked `s` for a place: a correction booked before one, to keep the
+ *  place it had, is not made after it. */
+export const requestsOf = (s) => REQUESTS.get(s) ?? 0;
+const REQUESTS = new Map();
+forgetIn(REQUESTS);
 /** How a correction reaches the surface (classes/view.ts: a pane not shown yet holds it). */
 export function provideScrollPut(f) { putScrollY = f; }
 /** Install the anchor on a scroller (idempotent). */
@@ -286,6 +291,7 @@ export function readsAtEnd(s) {
  *  there (and a pane already there has arrived); past the end of the content as it is now, it waits
  *  for the content to reach it; anything later supersedes either (classes/view.ts scrollTo). */
 export function noteScrollRequest(s, y) {
+    REQUESTS.set(s, requestsOf(s) + 1);
     const st = STATE.get(s);
     if (st === undefined)
         return;

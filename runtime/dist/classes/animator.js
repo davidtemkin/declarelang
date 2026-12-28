@@ -21,16 +21,18 @@
 // One ticker on the shared clock per running animator or group not driven by a group.
 //
 //   RUN[h]     an animator's journey; GROUP[h] a group's
+import { arriving, isEnterMotion, entered } from "../engine/exit.js";
 import { defineClass, descends } from "../engine/describe.js";
-import { tmplOf, parentOf, alive, onForget } from "../engine/store.js";
-import { value, write, num } from "../engine/values.js";
+import { tmplOf, parentOf, alive, onForget, forgetIn, forgetAt } from "../engine/store.js";
+import { value, write, num, cellOf } from "../engine/values.js";
 import { ruleComputing } from "../engine/rules.js";
 import { extentRule } from "../engine/extent.js";
+import { provideHanded, setByState, keepUnder, restate, setterRule } from "../engine/setter.js";
 import { membersOf } from "../engine/build.js";
-import { fireHandler, objectOf } from "../engine/objects.js";
-import { afterSettle, settleIfIdle } from "../reactive.js";
-import { holdRule, releaseRule } from "../engine/holds.js";
-import { sharedClock, DEFAULT_MOTION } from "../animate.js";
+import { fireHandler, objectOf, handleOf } from "../engine/objects.js";
+import { afterSettle, settleIfIdle, kernel } from "../reactive.js";
+import { holdRule, releaseRule, ruleHeld } from "../engine/holds.js";
+import { sharedClock, DEFAULT_MOTION, provideDrivenCells } from "../animate.js";
 import { motionToken, sample } from "../easing.js";
 import { Node } from "./node.js";
 import { holdPlace } from "../engine/layout.js";
@@ -38,17 +40,49 @@ const isGroup = (h) => descends(tmplOf[h]?.cls ?? null, "AnimatorGroup");
 const isAnimating = (h) => tmplOf[h]?.cls.family === "animator";
 /** Driven by a group (it never joins the clock itself). */
 const grouped = (h) => parentOf[h] >= 0 && isGroup(parentOf[h]);
-/** The view it moves: the nearest ancestor that is not an animator. */
-function targetOf(h) {
+/** The view it moves: the `target` it names, or the one its nearest group names (a group's target
+ *  is its members' unless one names its own), else the nearest ancestor that is not an animator. */
+export function targetOf(h) {
+    for (let x = h; x >= 0 && isAnimating(x); x = parentOf[x]) {
+        const t = value(x, "target");
+        if (t != null) {
+            const k = handleOf(t);
+            if (k >= 0)
+                return k;
+        }
+        // a target given and empty (no tile to fly from) moves nothing
+        const tt = tmplOf[x];
+        if (tt !== undefined && (tt.written.has("target") || tt.rules.some((r) => r.attr === "target")))
+            return -1;
+    }
     let t = parentOf[h];
     while (t >= 0 && isAnimating(t))
         t = parentOf[t];
     return t;
 }
+/** What a member of a group does as its turn comes and as the run ends, by kind (a Spring takes
+ *  its turn by moving to its `to`, from its `from` when the run started from rest; a Keep holds a
+ *  value and gives it back): classes/spring.ts, classes/keep.ts. */
+const TURNS = new Map();
+export function provideTurn(cls, f) { TURNS.set(cls, f); }
+const turnsOf = (m) => {
+    for (let c = tmplOf[m]?.cls ?? null; c !== null; c = c.base) {
+        const f = TURNS.get(c.name);
+        if (f !== undefined)
+            return f;
+    }
+    return undefined;
+};
+/** Has `m`'s turn come in a run of its group now going? (A grouped Spring moves only then.) */
+export function hasTurned(m) { const g = GROUP[parentOf[m]]; return g !== undefined && g.live && g.turned.includes(m); }
+/** Is `m` a member of a group (it moves only when its group runs it)? */
+export const inGroup = (m) => grouped(m);
 const fire = (h, name) => { fireHandler(h, name); };
 const settleOutside = settleIfIdle;
 const LEDGER = new Map();
-onForget((h) => { LEDGER.delete(h); });
+provideHanded((h, attr) => { const e = LEDGER.get(h)?.get(attr); if (e !== undefined)
+    e.moved = true; });
+forgetIn(LEDGER);
 const RUN = [];
 onForget((h) => { const r = RUN[h]; if (r !== undefined) {
     if (r.live) {
@@ -57,6 +91,15 @@ onForget((h) => { const r = RUN[h]; if (r !== undefined) {
     }
     RUN[h] = undefined;
 } });
+// the cells its runs drive now (a layout follows them rather than gliding)
+provideDrivenCells(function* () {
+    for (const r of RUN)
+        if (r !== undefined && r.live && r.target >= 0 && r.attr !== "") {
+            const c = cellOf(r.target, r.attr);
+            if (c >= 0)
+                yield c;
+        }
+});
 function runOf(h) {
     let r = RUN[h];
     if (r === undefined) {
@@ -83,7 +126,12 @@ function request(h, on) {
         requesting = false;
     }
 }
-function start(h) {
+/** Its curve. (Written bare, a curve's name was resolved as it was compiled; chosen in a { }, it is a name.) */
+function motionOf(h) {
+    const easing = value(h, "easing");
+    return (typeof easing === "string" ? motionToken(easing) : easing) ?? DEFAULT_MOTION;
+}
+function start(h, here = false) {
     const r = runOf(h);
     request(h, true);
     if (r.live)
@@ -99,7 +147,7 @@ function start(h) {
     let e = ledger.get(attr);
     const fresh = e === undefined;
     if (e === undefined)
-        ledger.set(attr, (e = { expected: 0, count: 0, displaced: -1 }));
+        ledger.set(attr, (e = { expected: 0, count: 0, displaced: -1, moved: false }));
     if (e.count === 0) {
         // the rule that otherwise computes it waits while it moves
         const own = ruleComputing(target, attr);
@@ -111,7 +159,7 @@ function start(h) {
             holdPlace(target, attr, true);
     }
     const pre = num(target, attr);
-    const from = value(h, "from");
+    const from = here ? null : value(h, "from");
     // (a `from` moves the attribute there at once: on one another animator is moving, where that one
     // will leave it moves as far)
     r.fromJump = typeof from === "number" ? from - pre : 0;
@@ -125,9 +173,7 @@ function start(h) {
     e.count += 1;
     r.traveled = 0;
     r.duration = num(h, "duration");
-    // (written bare, a curve's name was resolved as it was compiled; chosen in a { }, it is a name)
-    const easing = value(h, "easing");
-    r.motion = (typeof easing === "string" ? motionToken(easing) : easing) ?? DEFAULT_MOTION;
+    r.motion = motionOf(h);
     const rep = value(h, "repeat");
     r.cyclesLeft = typeof rep === "number" ? rep : 1;
     r.ticker.perpetual = r.cyclesLeft === Infinity;
@@ -139,6 +185,27 @@ function start(h) {
     if (!grouped(h) && value(h, "paused") !== true)
         sharedClock.add(r.ticker);
     fire(h, "onStart");
+}
+/** A run turned round (engine/exit.ts: a view wanted again while it goes, or hidden while it comes):
+ *  it carries on from where it is toward its `to` as that is now, over a whole `duration`. The
+ *  attribute stays its own throughout, given back only at the end, and neither onStop nor onStart
+ *  fires: it has not stopped. */
+function turn(h) {
+    const r = runOf(h), e = LEDGER.get(r.target)?.get(r.attr);
+    if (!r.live || e === undefined)
+        return;
+    // what it had left to go is no longer coming; a relative one's new `to` is from where that would have
+    // ended (out by 60, back by 60: where it began)
+    const left = r.fromJump + r.delta - r.traveled, to = num(h, "to");
+    e.expected -= left;
+    r.delta = value(h, "relative") === true ? left + to : to - e.expected;
+    e.expected += r.delta;
+    r.fromJump = 0;
+    r.traveled = 0;
+    r.duration = num(h, "duration");
+    r.motion = motionOf(h);
+    r.elapsed = 0;
+    r.lastNow = sharedClock.now();
 }
 function stop(h) {
     const r = runOf(h);
@@ -197,6 +264,20 @@ function release(r, finalize) {
             write(r.target, r.attr, e.expected); // the exact end
         if (e.displaced >= 0)
             releaseRule(e.displaced, false, true); // what computes it, back (when nothing else holds it)
+        // (what sets it changed hands meanwhile: it is the new one's now. A State's, with where the motion
+        // ended kept for when the State lifts; else the rule that computes it, if one does)
+        if (e.moved) {
+            if (setByState(r.target, r.attr)) {
+                if (finalize)
+                    keepUnder(r.target, r.attr, e.expected);
+                restate(r.target, r.attr);
+            }
+            else {
+                const now = setterRule(r.target, r.attr);
+                if (now >= 0 && !ruleHeld(now))
+                    kernel().run(now);
+            }
+        }
         if (r.attr === "x" || r.attr === "y")
             holdPlace(r.target, r.attr, false);
     }
@@ -218,14 +299,90 @@ onForget((h) => { const g = GROUP[h]; if (g !== undefined) {
 function groupOf(h) {
     let g = GROUP[h];
     if (g === undefined)
-        GROUP[h] = g = { live: false, active: [], cyclesLeft: 1, ticker: { perpetual: false, $moving: () => [h], $tick: (now) => { const go = tickGroup(h, now, false); settleOutside(); return go; } } };
+        GROUP[h] = g = { live: false, active: [], turned: [], held: [], holding: false, fromRest: true, cyclesLeft: 1, ticker: { perpetual: false, $moving: () => [h], $tick: (now) => { const go = tickGroup(h, now, false); settleOutside(); return go; } } };
     return g;
 }
 const membersIn = (h) => membersOf(h).filter(isAnimating);
 const live = (m) => (isGroup(m) ? GROUP[m]?.live : RUN[m]?.live) === true;
-const startOne = (m) => (isGroup(m) ? startGroup(m) : start(m));
+/** Is a member moving: its run, a group's, or a motion that moves itself (a Spring) running? */
+const moving = (m) => live(m) || value(m, "running") === true;
 const tickOne = (m, now, frozen) => (isGroup(m) ? tickGroup(m, now, frozen) : tick(m, now, frozen));
-function startGroup(h) {
+/** A member's turn: it starts (a Spring or a Keep by its own kind's turn). */
+function begin(g, m) {
+    if (!g.turned.includes(m))
+        g.turned.push(m);
+    const f = turnsOf(m);
+    if (f !== undefined)
+        f.turn(m, g.fromRest);
+    else if (g.fromRest) {
+        if (isGroup(m))
+            startGroup(m);
+        else if (!live(m))
+            start(m);
+    }
+    // (its group turned round: from where it is)
+    else if (isGroup(m)) {
+        if (live(m))
+            turnGroup(m);
+        else
+            startGroup(m, true);
+    }
+    else if (live(m))
+        turn(m);
+    else
+        start(m, true);
+}
+/** Begin the members whose turn has come: all at once, or the next in sequence once every member
+ *  before it has finished. */
+function advance(h, g) {
+    if (value(h, "process") === "sequential") {
+        if (g.active.length > 0 && !g.turned.some(moving))
+            begin(g, g.active.shift());
+    }
+    else
+        while (g.active.length > 0)
+            begin(g, g.active.shift());
+}
+/** Take what every member moves: the rule that sets it now waits for the run (a place its view's
+ *  layout gives is the layout's). */
+function holdFor(h, g) {
+    g.holding = true;
+    const visit = (x) => {
+        for (const m of membersIn(x)) {
+            if (isGroup(m)) {
+                visit(m);
+                continue;
+            }
+            const t = targetOf(m), a = String(value(m, "attribute") ?? "");
+            if (t < 0 || a === "")
+                continue;
+            // (a size nothing writes is its content's to measure: that waits too)
+            const own = ruleComputing(t, a), id = own >= 0 ? own : a === "width" || a === "height" ? extentRule(t, a) : -1;
+            if (id >= 0 && !g.held.includes(id)) {
+                holdRule(id);
+                g.held.push(id);
+            }
+        }
+    };
+    visit(h);
+}
+/** A group's run turned round: its members take their turns again, each from where it is. One still
+ *  on its way waits there until its turn comes; a Keep already holding goes on holding. */
+function turnGroup(h) {
+    const g = groupOf(h);
+    if (!g.live || !g.holding)
+        return; // (started in this settle: nothing has begun)
+    g.fromRest = false;
+    const holding = g.turned.filter((m) => turnsOf(m)?.ended !== undefined);
+    g.active = membersIn(h).filter((m) => !holding.includes(m));
+    g.turned = holding;
+    advance(h, g);
+}
+const turnRound = (h) => { if (isGroup(h))
+    turnGroup(h);
+else
+    turn(h); };
+function startGroup(h, here = false) {
     const g = groupOf(h);
     request(h, true);
     if (g.live)
@@ -236,9 +393,19 @@ function startGroup(h) {
     const rep = value(h, "repeat");
     g.cyclesLeft = typeof rep === "number" ? rep : 1;
     g.active = membersIn(h);
+    g.turned = [];
+    g.fromRest = !here;
+    g.holding = false;
     if (!grouped(h) && value(h, "paused") !== true)
         sharedClock.add(g.ticker);
     fire(h, "onStart");
+    // it takes hold and its first members begin in the settle that started it (a frame drawn before
+    // its first tick would show its views where they were), once what onStart wrote has reached what
+    // its members read (a spring's `from`)
+    afterSettle(() => { if (g.live && !g.holding && value(h, "paused") !== true) {
+        holdFor(h, g);
+        advance(h, g);
+    } });
 }
 function stopGroup(h) {
     const g = groupOf(h);
@@ -247,9 +414,9 @@ function stopGroup(h) {
         return;
     if (!grouped(h))
         sharedClock.remove(g.ticker);
-    for (const m of g.active)
-        if (live(m))
-            (isGroup(m) ? stopGroup(m) : stop(m));
+    for (const m of new Set([...g.turned, ...g.active]))
+        if (moving(m))
+            objectOf(m).stop();
     endGroup(h, g);
 }
 function tickGroup(h, now, frozen) {
@@ -257,38 +424,26 @@ function tickGroup(h, now, frozen) {
     if (g === undefined || !g.live || !alive(h))
         return false;
     if (frozen || value(h, "paused") === true) {
-        for (const m of g.active)
+        for (const m of g.turned)
             if (live(m))
                 tickOne(m, now, true);
         return true;
     }
-    if (value(h, "process") === "sequential") {
-        const head = g.active[0];
-        if (head !== undefined) {
-            if (!live(head))
-                startOne(head); // started as it is reached: its `from` sampled now
-            if (!tickOne(head, now, false))
-                g.active.shift();
-        }
-    }
-    else {
-        let i = 0;
-        while (i < g.active.length) {
-            const m = g.active[i];
-            if (!live(m))
-                startOne(m);
-            if (tickOne(m, now, false))
-                i++;
-            else
-                g.active.splice(i, 1);
-        }
-    }
-    if (g.active.length > 0)
+    if (!g.holding)
+        holdFor(h, g);
+    advance(h, g);
+    // (its timed members and groups step on its frame; a Spring steps on its own)
+    for (const m of g.turned)
+        if (live(m))
+            tickOne(m, now, false);
+    if (g.active.length > 0 || g.turned.some(moving))
         return true;
     if (g.cyclesLeft > 1) {
         g.cyclesLeft -= 1;
         fire(h, "onRepeat");
         g.active = membersIn(h);
+        g.turned = [];
+        g.fromRest = true;
         return true;
     }
     write(h, "arrived", true);
@@ -299,16 +454,41 @@ function endGroup(h, g) {
     g.live = false;
     write(h, "running", false);
     g.active = [];
+    // what it took, given back together: each member's own end, then the rules
+    for (const m of g.turned)
+        turnsOf(m)?.ended?.(m);
+    g.turned = [];
+    const held = g.held;
+    g.held = [];
+    g.holding = false;
+    for (let i = held.length - 1; i >= 0; i--)
+        releaseRule(held[i], true);
     fire(h, "onStop");
 }
 // ── the classes ──────────────────────────────────────────────────────────────────────────────
 /** One not driven by a group answers its `started` once built: from the close of the settle that
  *  built it (so it samples its `from` from the tree as built), starting then if `started` says so. */
 const ANSWERS = [];
-onForget((h) => { ANSWERS[h] = undefined; });
+forgetAt(ANSWERS);
 function autoStart(h) {
     if (grouped(h))
         return;
+    // a timed motion that carries its view in runs its entrance as the view arrives in a running app
+    // (engine/exit.ts); what it carries in may fly from a view showing the same thing (match)
+    const view = parentOf[h];
+    if (view >= 0 && isEnterMotion(h)) {
+        if (arriving(view))
+            afterSettle(() => { if (alive(h)) {
+                startAsOwn(h);
+                entered(view);
+            } });
+        // (there from the start, or come with its page: where its entrance would leave it, as a spring is)
+        else if (!isGroup(h) && value(view, "visible") !== false) {
+            const target = targetOf(h), attr = String(value(h, "attribute") ?? ""), to = num(h, "to");
+            if (target >= 0 && attr !== "" && Number.isFinite(to) && value(h, "relative") !== true && ruleComputing(target, attr) < 0)
+                write(target, attr, to);
+        }
+    }
     afterSettle(() => {
         if (!alive(h) || ANSWERS[h] === true)
             return;
@@ -351,7 +531,7 @@ function pausedChanged(h) {
         if (!isGroup(h))
             RUN[h].lastNow = now;
         else
-            for (const m of GROUP[h].active) {
+            for (const m of GROUP[h].turned) {
                 const r = RUN[m];
                 if (r !== undefined && r.live)
                     r.lastNow = now;
@@ -360,6 +540,8 @@ function pausedChanged(h) {
     }
 }
 const motionAttrs = {
+    // the view it moves, where that is not the one it belongs to (a group's is its members')
+    target: { def: null, kind: "value" },
     attribute: { def: "", kind: "value" },
     to: { def: 0, kind: "number" },
     from: { def: null, kind: "number", nullable: true },
@@ -375,13 +557,13 @@ const motionAttrs = {
 export const Animator = defineClass("Animator", Node, {
     family: "animator",
     attrs: motionAttrs,
-    methods: { start: start, stop: stop },
+    methods: { start: ((h) => start(h)), stop: stop, $turn: turnRound },
     rules: [autoStart],
 });
 export const AnimatorGroup = defineClass("AnimatorGroup", Node, {
     family: "animator",
     attrs: { ...motionAttrs, process: { def: "sequential", kind: "value" } },
-    methods: { start: startGroup, stop: stopGroup },
+    methods: { start: ((h) => startGroup(h)), stop: stopGroup, $turn: turnRound },
     rules: [autoStart],
 });
 //# sourceMappingURL=animator.js.map

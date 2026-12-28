@@ -193,6 +193,10 @@ export declare class FocusService {
      *  how an overlay that takes focus takes it on opening. False when it holds
      *  nothing to focus. */
     focusIn(view: View): boolean;
+    /** **Internal.** Focus back to what last had focus inside `view`, when something did and
+     *  still can: a window pressed returns the keyboard there, and gives none to a control the
+     *  person never chose. False when nothing inside it had focus. */
+    _focusBack(view: View): boolean;
     /** **Internal.** Is focus inside a member scope entered within a `stop` (an
      *  editor in a grid's cell)? A field's Escape that cancels an edit there hands
      *  the key on, so one press cancels and leaves. */
@@ -251,6 +255,9 @@ export declare function reveal(v: View): void;
  *  Home and End scroll it. A scroller that holds anything focusable is not: Tab
  *  reaches into it, and what it focuses is revealed. */
 export declare function bareScroller(v: View): boolean;
+/** Does the focused text field bind this chord itself, ahead of its editor's own use of it (undo, the
+ *  clipboard)? Read, never run: the Mac asks before it gives the chord to the native field. */
+export declare function fieldBinds(e: KeyEvent): boolean;
 /** The walk: from `from` (else the focused view, else the keyboard program's
  *  root) outward. `sequence` matches only Escape-sequence bindings. */
 export declare function walkKeys(e: KeyEvent, from?: View | null, sequence?: boolean): {

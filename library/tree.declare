@@ -112,10 +112,10 @@ Disables the whole tree: it dims, its rows take no pointer or key, and it leaves
 order.
 
 ## opacity
-Disabled dims the whole tree to the theme's `disabledOpacity`.
+Disabled dims the whole tree to the theme's `opacityDisabled`.
 
 ## indent
-How far each level sits inside its parent, 16 by default.
+How far each level sits inside its parent: the theme's `treeIndent`, 16 by default.
 
 ## _hasIcons
 **Internal.** Whether any record, at any depth, carries an `icon`, which decides whether there is an icon column.
@@ -158,8 +158,6 @@ knows what the tree holds.
 240 by default. The rows are as wide as the tree, so the tree does not size itself to
 its labels; a label too long for its row ends in an ellipsis.
 
-## datapath
-Roots the tree on its own data, so the rows replicate without the author writing a datapath.
 */
 
 include [ "control.declare", "icons/core.declare", "icons/icon.declare" ]
@@ -172,10 +170,10 @@ class Tree [
     accessibilityLabel = "",
 
     items: array = [],
-    disabled: boolean = { provided("disabled", false) },     // a container switched off switches this off
+    disabled: boolean = { @disabled ?? false },     // a container switched off switches this off
     width = 240,
-    indent: number = 16,
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    indent: number = { @theme.treeIndent },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     // ── the two values, each the value pattern ────────────────────────────
 
@@ -224,10 +222,10 @@ class Tree [
     // the row walks — handlers only; a constraint may not aggregate the tree
 
     _rowAt(i: number) -> View? {
-        return (this.children.find((c) => (c as TreeRow)._isTreeRow === true && c.rowIndex == i) ?? null) as View | null
+        return (this._list.children.find((c) => (c as TreeRow)._isTreeRow === true && !c.exiting && c.rowIndex == i) ?? null) as View | null
         },
     _rowFor(id: string) -> View? {
-        return (this.children.find((c) => (c as TreeRow)._isTreeRow === true && (c as TreeRow).rowId == id) ?? null) as View | null
+        return (this._list.children.find((c) => (c as TreeRow)._isTreeRow === true && !c.exiting && (c as TreeRow).rowId == id) ?? null) as View | null
         },
     _focusRow(v: View?) {
         if (v == null) return
@@ -247,9 +245,12 @@ class Tree [
     focusScope = stop,
     focusEntry() -> View? { return this._rowFor(this.value) ?? this._rowAt(0) },
 
-    layout: SimpleLayout [ axis = y, spacing = 0 ],
-    datapath = { this._shown.value },
-    TreeRow [ datapath = :rows[] ]
+    // the list has a view of its own: the tree's `datapath` is its user's to set
+
+    _list: View [ width = 100%, datapath = { classroot._shown.value },
+        layout: SimpleLayout [ axis = y, spacing = 0 ],
+        TreeRow [ datapath = :rows[] ]
+        ]
     ]
 
 
@@ -286,8 +287,21 @@ starts where it belongs, so a row that appears does not turn into place.
 Where the row's content begins: its level's indent, plus a small margin.
 
 ## ink
-The label's colour: the theme's `text`, which stays readable on the selected tint in
-every theme.
+The label's color: the theme's `text`, or on the chosen row, whichever of the dark and light text
+reads on the selected tint (`readableOn`); on the accent where the theme marks the chosen row by
+its label.
+
+## _byLabel
+**Internal.** Whether the theme marks the chosen row by a box round its label
+(`treeSelectionStyle = "label"`) rather than tinting the row.
+
+## _barStyle()
+**Internal.** Whether the theme marks a chosen row with a short bar at its start
+(`rowSelectionStyle = "indicator"`), as Windows does.
+
+## _mark
+**Internal.** The chosen row's mark, in the accent: the box round its label (the row's height, the
+label's width and two at each side), or the bar at its start (3 wide, up to 16 high).
 
 ## press()
 Selects this row. What Enter and Space call.
@@ -301,7 +315,8 @@ The tree's keys — Up, Down, Home, End, Right, Left, Enter and Space — as `Tr
 describes them. Other keys go to `Control`.
 
 ## focusShape()
-Rings the row's rounded highlight, not its whole box.
+Rings the row's rounded highlight, not its whole box; where the chosen row is marked by its label,
+the label's box.
 
 ## disabled
 Disabled with the tree; a row never disables alone.
@@ -310,7 +325,7 @@ Disabled with the tree; a row never disables alone.
 As wide as the tree.
 
 ## height
-The theme's `menuRowHeight`.
+The theme's `treeRowHeight`, a menu row's height unless the theme says otherwise.
 
 ## accessibilityRole
 `treeItem`.
@@ -329,20 +344,44 @@ How many siblings the row is among.
 
 ## accessibilitySelected
 Follows `selected`.
+
+## t
+**Internal.** How far in the row is, 0 to 1, as the branch it is in opens and closes.
+
+## _come
+**Internal.** The spring that carries `t`.
+
+## enterAnimation
+It slides in as its branch opens; at once for a person who asks for less motion.
+
+## exitAnimation
+It slides out as its branch closes.
+
+## clip
+On while it slides, so its text is let out with it.
 */
 
 class TreeRow extends Control [
     _isTreeRow: boolean = true,
+    _tree: Tree = { (parent!.parent ?? parent) as Tree },     // the tree it is a row of, past the view its list stands in
 
     width = 100%,
-    height = { provided("theme").menuRowHeight },
-    disabled = { (parent as Tree).disabled },
+
+    // it comes and goes with the row it is under: its height grows from nothing and back, so what
+    // is below it slides
+
+    height = { @theme.treeRowHeight * this.t },
+    clip = { this.t < 1 },
+    t: number = 0,
+    _come: Spring [ attribute = t, to = { classroot.exiting ? 0 : 1 }, duration = { @theme.motionGentleDuration }, bounce = 0, epsilon = 0.002 ],
+    enterAnimation = _come, exitAnimation = _come,
+    disabled = { this._tree.disabled },
 
     rowId: string = { "" + (:id ?? "") },
     level: number = { Number(:level ?? 1) },
     hasChildren: boolean = { :hasChildren == true },
     open: boolean = { :open == true },
-    selected: boolean = { (parent as Tree).value === this.rowId && this.rowId != "" },
+    selected: boolean = { this._tree.value === this.rowId && this.rowId != "" },
 
     accessibilityRole = treeItem,
     accessibilityLevel = { level },
@@ -351,13 +390,13 @@ class TreeRow extends Control [
     accessibilityExpanded = { hasChildren ? open : null },
     accessibilitySelected = { selected },
 
-    inset: number = { 6 + (this.level - 1) * (parent as Tree).indent },
+    inset: number = { 6 + (this.level - 1) * this._tree.indent },
 
-    press() { if (!disabled) (parent as Tree).select(rowId) },
+    press() { if (!disabled) this._tree.select(rowId) },
 
     onClick() {
         if (disabled) return
-        const t = parent as Tree
+        const t = this._tree
         const now = Date.now()
         const second = t._clickId == rowId && now - t._clickAt < 400
         t._clickId = second ? "" : rowId
@@ -368,7 +407,7 @@ class TreeRow extends Control [
 
     onKeyDown(e: KeyEvent) {
         if (disabled) return
-        const t = parent as Tree
+        const t = this._tree
         if (e.ctrl || e.alt || e.meta) { super.onKeyDown(e); return }
         const n = (t._shown.value?.rows ?? []).length
         if (e.key == "ArrowDown") t._focusRow(t._rowAt(Math.min(n - 1, rowIndex + 1)))
@@ -393,16 +432,38 @@ class TreeRow extends Control [
 
     // the ring hugs the rounded highlight
 
-    focusShape() { return { x: 0, y: 1, w: this.width, h: this.height - 2, rad: provided("theme").controlCornerRadius } },
+    focusShape() {
+        // the label's box, grown by the theme's inset so a ring drawn inside a control lands on its edge
+        const g = Math.max(0, -(@theme.focusRingGap + @theme.focusRingWidth / 2))
+        if (this._byLabel) return { x: this._mark.x - g, y: -g, w: this._mark.width + 2 * g, h: this.height + 2 * g, rad: 0 }
+        return { x: 0, y: 1, w: this.width, h: this.height - 2, rad: @theme.radiusM }
+        },
+
+    // where the theme marks the chosen row by its label alone (`treeSelectionStyle = "label"`), a
+    // box the row's height round the label, in the accent
+
+    _byLabel: boolean = { @theme.treeSelectionStyle == "label" },
 
     // the highlight, inset a point top and bottom so a hovered row beside the
     // selected one reads as two
 
     _hl: View [ y = 1, width = 100%, height = { parent.height - 2 },
-        cornerRadius = { provided("theme").controlCornerRadius },
-        stateFill: Color? = { classroot.pressed ? provided("theme").controlPressed : classroot.hovered ? provided("theme").controlHovered : null },
-        fill = { classroot.selected ? provided("theme").controlSelected : this.stateFill }
+        cornerRadius = { @theme.radiusM },
+        stateFill: Color? = { classroot.pressed ? @theme.colorControlPressed : classroot.hovered ? @theme.colorControlHovered : null },
+        fill = { classroot.selected && !classroot._byLabel ? @theme.colorControlSelected : classroot._byLabel ? null : this.stateFill }
         ],
+
+    // the chosen row's mark, in the accent: a box the row's height round the label, where the theme
+    // marks it by its label alone; or a short bar at the row's start (`rowSelectionStyle`), as
+    // Windows marks it
+
+    _barStyle() -> boolean { return @theme.rowSelectionStyle == "indicator" && !this._byLabel },
+    _mark: View [ visible = { classroot.selected && (classroot._byLabel || classroot._barStyle()) }, fill = { @theme.colorAccent },
+        x = { classroot._byLabel ? classroot._lbl.x - 2 : 2 },
+        y = { classroot._byLabel ? 0 : (parent.height - this.height) / 2 },
+        width = { classroot._byLabel ? Math.min(Math.ceil(measureText("" + (:label ?? ""), providedTextStyle(({ fontSize: @theme.menuFontSize }))).width), classroot._lbl.width) + 4 : 3 },
+        height = { classroot._byLabel ? parent.height : Math.min(16, parent.height - 8) },
+        cornerRadius = { classroot._byLabel ? 0 : 1.5 } ],
 
     // The chevron turns rather than swapping between two marks, on a spring,
     // as an Accordion pane's does. It is its own hit target: a click on it opens
@@ -410,23 +471,28 @@ class TreeRow extends Control [
 
     twist: number = { :open == true ? 0 : -Math.PI / 2 },
     Spring [ attribute = twist, to = { classroot.open ? 0 : -Math.PI / 2 },
-        stiffness = 220, damping = 26, epsilon = 0.004 ],
+        duration = { @theme.motionGentleDuration }, bounce = { @theme.motionGentleBounce }, epsilon = 0.004 ],
 
     _disc: View [ x = { classroot.inset - 3 }, width = 20, height = 100%,
         visible = { classroot.hasChildren },
-        onClick() { if (!classroot.disabled) (classroot.parent as Tree).toggle(classroot.rowId) },
-        chev: ChevronIcon [ x = 3, y = center, iconSize = 14,
-            angle = { classroot.twist }, ink = { provided("theme").textMuted } ]
+        onClick() { if (!classroot.disabled) classroot._tree.toggle(classroot.rowId) },
+        _chev: ChevronIcon [ x = 3, y = center, iconSize = 14, visible = { @theme.disclosureMarkPiece == null },
+            angle = { classroot.twist }, ink = { classroot.selected && !classroot._byLabel ? classroot.ink : @theme.colorTextMuted } ],
+
+        // or the theme's own mark (`disclosureMarkPiece`), for open or closed
+
+        _mk: DisclosureMarkHost [ exists = { @theme.disclosureMarkPiece != null }, kind = { @theme.disclosureMarkPiece ?? "" }, open = { classroot.open },
+            hot = { parent.hovered }, enabled = { !classroot.disabled } ]
         ],
 
-    ink: Color = { provided("theme").text },
+    ink: Color = { !classroot.selected ? @theme.colorText : classroot._byLabel ? @theme.colorAccentText : @theme.readableOn(@theme.colorControlSelected) },
 
     _ico: IconHost [ y = center, x = { classroot.inset + 18 }, iconSize = 16, kind = { "" + (:icon ?? "") }, ink = { classroot.ink } ],
 
     _lbl: TextLabel [ wrap = false, maxLines = 1,
-        x = { classroot.inset + 18 + ((classroot.parent as Tree)._hasIcons ? 22 : 0) },
+        x = { classroot.inset + 18 + (classroot._tree._hasIcons ? 22 : 0) },
         width = { Math.max(0, parent.width - this.x - 8) },
-        fontSize = { provided("theme").menuFontSize },
+        fontSize = { @theme.menuFontSize },
         textColor = { classroot.ink },
         text = { "" + (:label ?? "") } ]
     ]

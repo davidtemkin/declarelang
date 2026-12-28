@@ -17,9 +17,10 @@
 // and measurement, and hands the handler the view. Else the default — the App's `reveal(target)` —
 // scrolls the target to the top, clearing the App's `revealInset`.
 
-import { isView, fireEvent, handles, onDiscard } from "./view-facts.js";
+import { isView, drawn, fireEvent, handles, onDiscard } from "./view-facts.js";
 import { afterSettle } from "./reactive.js";
 import { sharedClock } from "./animate.js";
+import { FACES } from "./font-value.js";
 
 /** What the walk reads of a view (either runtime's object answers it). */
 interface RevealView {
@@ -37,14 +38,14 @@ interface RevealView {
   measurePending?: boolean;
 }
 /** What it reads of the App. */
-interface RevealApp extends RevealView { readonly location: string; readonly revealInset: number }
+interface RevealApp extends RevealView { readonly location: { readonly address: string } | null; readonly revealInset: number }
 
-interface Intent { pending: string | null; lastLocation: string | null; pumpOn: boolean; retireHooked: boolean; pump: { perpetual: true; $tick(): boolean } }
+interface Intent { still: number; pending: string | null; lastLocation: string | null; pumpOn: boolean; retireHooked: boolean; pump: { perpetual: true; $tick(): boolean } }
 const INTENT = new WeakMap<object, Intent>();
 function intentOf(app: RevealApp): Intent {
   let i = INTENT.get(app);
   if (i === undefined) {
-    const made: Intent = { pending: null, lastLocation: null, pumpOn: false, retireHooked: false, pump: { perpetual: true, $tick: () => {
+    const made: Intent = { still: 0, pending: null, lastLocation: null, pumpOn: false, retireHooked: false, pump: { perpetual: true, $tick: () => {
       resolveReveal(app);
       if (made.pending !== null) return true;
       made.pumpOn = false;
@@ -63,7 +64,7 @@ function anyRichPending(root: RevealView): boolean {
   let pending = false;
   const walk = (n: unknown): void => {
     if (pending) return;
-    if (isView(n) && !(n as unknown as RevealView).visible) return;
+    if (isView(n) && !drawn(n as unknown as RevealView)) return;
     if ((n as { measurePending?: boolean }).measurePending === true) { pending = true; return; }
     for (const c of kidsOf(n)) walk(c);
   };
@@ -71,9 +72,10 @@ function anyRichPending(root: RevealView): boolean {
   return pending;
 }
 
-/** Is a data source of the program still loading? What it brings may stand above the target, or be what
- *  makes the page long enough to scroll to it. */
-function anyLoading(root: RevealView): boolean {
+/** Is what the page is made of still arriving: a data source's answer, or a face
+ *  its text is set in? Either can move the target, or make the page long enough to scroll to it. */
+function stillArriving(root: RevealView): boolean {
+  if (FACES.coming > 0) return true;
   const walk = (n: unknown): boolean => ((n as { loading?: unknown }).loading === true && !isView(n)) || kidsOf(n).some(walk);
   return walk(root);
 }
@@ -86,7 +88,7 @@ function findAnchor(root: RevealApp, name: string): AnchorHit | null {
   const views: { base: string; view: RevealView; fire: () => boolean }[] = [];
   const slugs: { base: string; view: RevealView; fire: () => boolean }[] = [];
   const shown = (v: RevealView): boolean => {
-    for (let n: unknown = v; isView(n); n = (n as unknown as RevealView).parent) if (!(n as unknown as RevealView).visible) return false;
+    for (let n: unknown = v; isView(n); n = (n as unknown as RevealView).parent) if (!drawn(n as unknown as RevealView)) return false;
     return true;
   };
   const walk = (n: unknown): void => {
@@ -114,10 +116,12 @@ function findAnchor(root: RevealApp, name: string): AnchorHit | null {
  *  held; a host or a test may call it too). Returns the name revealed this call, else null. */
 export function resolveReveal(app: RevealApp): string | null {
   const it = intentOf(app);
-  if (app.location !== it.lastLocation) {
-    it.lastLocation = app.location;
-    const at = app.location.indexOf("@");
-    it.pending = at >= 0 ? app.location.slice(at + 1) : null;
+  const address = app.location?.address ?? "";
+  if (address !== it.lastLocation) {
+    it.lastLocation = address;
+    const at = address.indexOf("@");
+    it.pending = at >= 0 ? address.slice(at + 1) : null;
+    it.still = 0;
   }
   const name = it.pending;
   if (name === null || name === "") return null;
@@ -130,8 +134,9 @@ export function resolveReveal(app: RevealApp): string | null {
     fireEvent(app as never, "arrive", hit.view);
     return name;
   }
-  // (landed: kept, and landed again each frame, while data still loads — until the person scrolls)
-  if (hit.fire()) { if (!anyLoading(app)) it.pending = null; return name; }
+  // (landed: kept, and landed again each frame, while the page still arrives — until the person scrolls.
+  // Two frames with nothing on its way end it: words that come one frame ask for their face the next)
+  if (hit.fire()) { it.still = stillArriving(app) ? 0 : it.still + 1; if (it.still >= 2) it.pending = null; return name; }
   return null;
 }
 
@@ -140,7 +145,7 @@ export function resolveReveal(app: RevealApp): string | null {
 export function scheduleReveal(app: RevealApp): void {
   afterSettle(() => {
     const it = intentOf(app);
-    if (app.location.indexOf("@") < 0 || it.pumpOn) return;
+    if ((app.location?.address ?? "").indexOf("@") < 0 || it.pumpOn) return;
     it.pumpOn = true;
     if (!it.retireHooked) {
       it.retireHooked = true;
@@ -154,7 +159,11 @@ export function scheduleReveal(app: RevealApp): void {
 export function rearmReveal(app: RevealApp): void { intentOf(app).lastLocation = null; scheduleReveal(app); }
 
 /** The person scrolled or touched: a held intent is theirs to drop. */
-export function cancelReveal(app: RevealApp): void { intentOf(app).pending = null; }
+export function cancelReveal(app: RevealApp): void {
+  const it = intentOf(app);
+  it.pending = null;
+  it.lastLocation = app.location?.address ?? "";      // (dropped before its first frame, too: that frame would arm it anew)
+}
 
 /** The default landing: the target scrolled to the top, clear of `revealInset` (the App itself
  *  starts at its top). */

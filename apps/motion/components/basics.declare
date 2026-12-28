@@ -1,0 +1,101 @@
+// Parts the motion demos share: a large title, the grouped cards of iOS's lists and their rows,
+// a switch, a search field, and a button that gives under the finger.
+
+// a large title, as a navigation bar's is before the page scrolls
+
+class LargeTitle extends Text [ x = 16, fontSize = 34, fontWeight = 700, textColor = black ]
+
+// a grouped card, white with round corners
+
+class GroupCard extends View [ x = 16, width = 358, cornerRadius = 26, fill = white, clip = true ]
+
+// a row of a grouped card: a label, a value or a chevron at the end, and a line under it but
+// the last
+
+class CardRow extends Control [ width = 100%, height = 52,
+    label: string = "",
+    value: string = "",
+    chevron: boolean = true,
+    last: boolean = false,
+    tone: Color = black,
+    fill = { this.pressed ? "#E5E5EA" : "#FFFFFF" },
+    accessibilityLabel = { this.label },
+    Text [ x = 16, y = center, fontSize = 17, textColor = { classroot.tone }, text = { classroot.label } ],
+    Text [ x = { parent.width - this.width - (classroot.chevron ? 34 : 16) }, y = center, fontSize = 17, textColor = #8A8A8E, text = { classroot.value } ],
+    RowChevron [ x = { parent.width - 26 }, y = center, visible = { classroot.chevron } ],
+    View [ x = 16, y = { parent.height - 0.5 }, width = { parent.width - 16 }, height = 0.5, fill = #C6C6C8, visible = { !classroot.last } ]
+    ]
+
+
+// a row's chevron
+
+class RowChevron extends Icon [ iconSize = 13, weight = 2.2, ink = "#C4C4C7", pointerEvents = none,
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s)
+        d.strokeStyle = ink; d.lineWidth = weight * 1.6; d.lineCap = "round"; d.lineJoin = "round"
+        d.beginPath(); d.moveTo(9, 4); d.lineTo(17, 12); d.lineTo(9, 20); d.stroke()
+        }
+    ]
+
+
+// a pill of a button that shrinks a little under the finger, as iOS's do
+
+class PressButton extends Control [ height = 50, cornerRadius = 25,
+    label: string = "",
+    tone: Color = #007AFF,
+    textTone: Color = white,
+    p: number = 0,
+    pS: Spring [ attribute = p, to = { classroot.pressed ? 1 : 0 }, duration = 220, bounce = 0.3 ],
+    scale = { 1 - 0.05 * this.p },
+    fill = { Color.mix(this.tone, "#000000", 0.12 * this.p) },
+    accessibilityLabel = { this.label },
+    Text [ x = center, y = center, fontSize = 17, fontWeight = 600, textColor = { classroot.textTone }, text = { classroot.label } ]
+    ]
+
+
+// iOS's switch: a green capsule when on, grey when off, its knob sliding between
+// (a 63 by 28 capsule in a 44-point-tall target, as iOS's is)
+
+class IOSSwitch extends Control [ width = 63, height = 44,
+    on: boolean = false,
+    accessibilityRole = switch, accessibilityChecked = { this.on },
+    k: number = 0,
+    kS: Spring [ attribute = k, to = { classroot.on ? 1 : 0 }, duration = 300, bounce = 0.15 ],
+    View [ y = 8, width = 63, height = 28, cornerRadius = 14, fill = { Color.mix("#E9E9EA", "#34C759", parent.k) },
+        View [ x = { 2 + 21 * parent.parent.k }, y = 2, width = 38, height = 24, cornerRadius = 12, fill = white,
+            shadow = { Shadow(0, 2, 4, 0x00000026) } ]
+        ]
+    ]
+
+
+// iOS's search field: a grey capsule with a magnifying glass, the library's SearchField inside it
+// with no fill or edge of its own
+
+class IOSSearchField extends View [ height = 36, cornerRadius = 18, fill = #7676801F,
+    value: string = "",
+    placeholder: string = "Search",
+
+    // what a screen reader calls the field: its placeholder, unless given
+
+    label: string = "",
+    commit(v: string) { value = v },
+    Magnifier [ x = 10, y = center ],
+    field: SearchField [ x = 30, y = center, width = { parent.width - 38 }, height = 36, padding = 0,
+        fill = #00000000, stroke = null, placeholder = { classroot.placeholder },
+        accessibilityLabel = { classroot.label != "" ? classroot.label : classroot.placeholder },
+        value = { classroot.value },
+        commit(v: string) { classroot.commit(v) }
+        ]
+    ]
+
+
+// the search field's magnifying glass
+
+class Magnifier extends Icon [ iconSize = 16, weight = 2, ink = "#8A8A8E", pointerEvents = none,
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s)
+        d.strokeStyle = ink; d.lineWidth = weight * 1.5; d.lineCap = "round"
+        d.beginPath(); d.arc(10, 10, 6.5, 0, Math.PI * 2); d.stroke()
+        d.beginPath(); d.moveTo(15, 15); d.lineTo(21, 21); d.stroke()
+        }
+    ]

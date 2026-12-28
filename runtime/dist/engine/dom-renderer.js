@@ -10,7 +10,7 @@
 // element (dom-backend.ts), which holds that feature's state; everything else about the view stays
 // as this renderer writes it.
 import { SLOW } from "./slow.js";
-import { allowedRef } from "../backend.js";
+import { refusedRef } from "../backend.js";
 import { EditBox } from "../editable-dom.js";
 import { replay, rasterPad, rasterTotalCap, RASTER_MAX_DIM } from "../draw.js";
 import { colorToCss, gradientCss, strokeUniform } from "../value.js";
@@ -290,12 +290,12 @@ function styleClass(x) {
     if (memo !== undefined)
         return memo;
     const tf = x.textFill;
-    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || x.textTransform === "capitalize"
+    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
         || (x.maxLines ?? 0) > 0 || x.selectable === true) {
         STYLE_OF.set(x, null);
         return null;
     }
-    const k = `${x.fontFamily}|${x.fontSize}|${x.fontWeight}|${x.italic}|${x.letterSpacing}|${x.color}|${tf}|${x.align}|${x.wrap}|${x.textTransform}|${x.smallCaps}|${x.underline}|${x.strike}|${x.padTop},${x.padRight},${x.padBottom},${x.padLeft}|${x.lineHeight}|${x.face}|${x.numeralStyle}|${x.numeralWidth}|${x.slashedZero}`;
+    const k = `${x.fontFamily}|${x.fontSize}|${x.fontWeight}|${x.italic}|${x.letterSpacing}|${x.color}|${tf}|${x.align}|${x.direction}|${x.wrap}|${x.textTransform}|${x.smallCaps}|${x.underline}|${x.strike}|${x.padTop},${x.padRight},${x.padBottom},${x.padLeft}|${x.lineHeight}|${x.face}|${x.numeralStyle}|${x.numeralWidth}|${x.slashedZero}`;
     const known = BY_FIELDS.get(k);
     if (known !== undefined) {
         STYLE_OF.set(x, known);
@@ -307,7 +307,7 @@ function styleClass(x) {
 }
 function styleClassOf(x) {
     const tf = x.textFill;
-    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || x.textTransform === "capitalize"
+    if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
         || (x.maxLines ?? 0) > 0 || x.selectable === true) {
         STYLE_OF.set(x, null);
         return null;
@@ -363,6 +363,8 @@ function declOf(x) {
         + (x.letterSpacing !== 0 ? `letter-spacing:${x.letterSpacing}px;` : "")
         // (left said too: an element's own default is its start, which in a right-to-left run is right)
         + (x.align === "right" || x.align === "center" || x.align === "left" ? `text-align:${x.align};` : "")
+        // (its own direction, worked out: under `auto` it is this text's first letter that says, not its box's)
+        + (x.direction !== undefined ? `direction:${x.direction};` : "")
         + (x.wrap === true ? "white-space:pre-wrap;" : "")
         + (x.textTransform === "uppercase" || x.textTransform === "lowercase" ? `text-transform:${x.textTransform};` : "")
         + (x.smallCaps ? "font-variant:small-caps;" : "") + (deco !== "" ? `text-decoration:${deco};` : "")
@@ -421,12 +423,13 @@ function inlineStyle(e, st, run) {
     s.webkitTextStroke = ol != null ? `${ol.width}px ${colorToCss(ol.color)}` : "";
     s.paintOrder = ol != null ? "stroke fill" : "";
     // capitalize is applied to the text (Chrome decides a word's start across elements); upper and lower are CSS
-    run.cap = st.textTransform === "capitalize";
+    run.cap = st.textTransform === "capitalize" || st.textTransform === "capitalizeWords";
     s.textTransform = run.cap ? "none" : st.textTransform ?? "none";
     s.fontVariant = st.smallCaps ? "small-caps" : "normal";
     s.textDecoration = ((st.underline ? "underline " : "") + (st.strike ? "line-through" : "")).trim() || "none";
     s.whiteSpace = st.wrap ? "pre-wrap" : "pre";
     s.textAlign = st.align ?? "left";
+    s.direction = st.direction ?? "";
     const m = fontMetrics(fontString(st));
     s.lineHeight = (st.lineHeight != null && st.lineHeight > 0 ? Math.round(st.fontSize * st.lineHeight) : m.ascent + m.descent) + "px";
     const sel = st.selectable === true;
@@ -563,7 +566,9 @@ function makeDomRenderer() {
     const put2D = (h, e, moved) => {
         // (a place that is no number, on a view being shown: 0 — a clone holds its recipe's until written)
         const at = (v) => v === undefined || Number.isFinite(v) || !FRESH.has(h) ? v : 0;
-        const x = at(AT_X[h]), y = at(AT_Y[h]);
+        // (an axis a scroll plan moves is the plan's: its place is written as 0)
+        const own = OBJ[h]?.planOwned() ?? null;
+        const x = own?.has("x") === true ? 0 : at(AT_X[h]), y = own?.has("y") === true ? 0 : at(AT_Y[h]);
         if ((x === undefined || LEFT[h] === x) && (y === undefined || TOP[h] === y) && OBJ[h] === undefined)
             return;
         // (a move: a box that moves every frame gets a layer while it moves; what a view is given before
@@ -588,7 +593,10 @@ function makeDomRenderer() {
             return;
         }
         const atX = AT_X[h] ?? 0, atY = AT_Y[h] ?? 0;
-        const flat = p.m !== null && !isIdentity(p.m);
+        // (a scroll plan's animation owns what it changes, DomSurface.setScrollPlan: the writes for those
+        // stand aside — its place on an axis it moves (put2D), its transform if it scales or turns it)
+        const own = OBJ[h]?.planOwned() ?? null;
+        const flat = p.m !== null && !isIdentity(p.m) && !(own !== null && (own.has("scale") || own.has("scaleX") || own.has("scaleY") || own.has("rotation")));
         if (p.d3 === null) {
             if (flat) {
                 if (!TRANSFORMS.has(e))
@@ -617,6 +625,15 @@ function makeDomRenderer() {
         e.style.transformOrigin = "0 0";
         e.style.transform = "translate(" + atX + "px," + atY + "px) " + (t3?.css ?? "") + cssMatrix(m);
     };
+    /** A surface's scroll plan is placed through this renderer: the view's pivot, and its place and
+     *  opacity written again when what the plan owns changes (DomSurface.setScrollPlan). */
+    const hostPlans = (h, s) => {
+        s.planHost = {
+            pivot: () => { const p = PLACE.get(h); return { x: p?.px ?? 0, y: p?.py ?? 0 }; },
+            replace: () => { const v = el[h]; if (v === undefined)
+                return; place(h, v, undefined, undefined); R.setOpacity(h, OPAC.get(h) ?? 1); },
+        };
+    };
     /** A view as the DOM backend's full surface, over its own element — the root's, for the page's
      *  wiring, and a view whose feature the host keeps state for (a scroller, an image, an island,
      *  rich text). Everything else the view is stays as this renderer wrote it: the surface adds the
@@ -630,6 +647,7 @@ function makeDomRenderer() {
         CLONED[h] = undefined;
         const s = B.adoptSurface(e);
         OBJ[h] = s;
+        hostPlans(h, s);
         if (got !== null)
             bare.claim(e, got.sink, got.wants);
         R.rewrite?.(h);
@@ -682,6 +700,7 @@ function makeDomRenderer() {
             e.$dk = h;
             el[h] = e;
             OBJ[h] = B.adoptSurface(e);
+            hostPlans(h, OBJ[h]);
         },
         has: (h) => get(h) !== undefined,
         keepRecipe(h, key) {
@@ -715,6 +734,7 @@ function makeDomRenderer() {
                 e.$dk = h;
                 el[h] = e;
                 OBJ[h] = B.adoptSurface(e);
+                hostPlans(h, OBJ[h]);
                 return false;
             }
             const rc = RECIPES.get(key);
@@ -761,11 +781,17 @@ function makeDomRenderer() {
                 orderPartition(pe, ks.map((k) => get(k)).filter((e) => e !== undefined));
                 return;
             }
+            // (a pinned child — ignoreScroll — stands in its frame, which is what sits among its siblings:
+            // ordered by the frame, a child that arrives later still goes before it, as declared)
+            const placed = (e) => e.parentElement?.dataset.declareScrollframe !== undefined ? e.parentElement : e;
             const at = new Map();
             let box = null;
             for (let i = 0; i < ks.length; i++) {
-                const e = get(ks[i]);
-                if (e === undefined || e.parentElement === null || !pe.contains(e))
+                const v = get(ks[i]);
+                if (v === undefined || v.parentElement === null || !pe.contains(v))
+                    continue;
+                const e = placed(v);
+                if (e.parentElement === null)
                     continue;
                 box ??= e.parentElement;
                 if (e.parentElement === box)
@@ -783,7 +809,7 @@ function makeDomRenderer() {
             let anchor = null;
             for (let i = ks.length - 1; i >= 0; i--) {
                 const e = get(ks[i]);
-                if (e === undefined || !at.has(e))
+                if (e === undefined || !at.has(placed(e)))
                     continue;
                 if (!keep.has(i))
                     placeChild(pe, e, anchor === null ? null : get(anchor) ?? null);
@@ -1099,7 +1125,8 @@ function makeDomRenderer() {
                 LAYERED.add(h);
             }
             OPAC.set(h, v);
-            setStyle(h, e, "opacity", String(v));
+            // (a scroll plan that owns it sets it by its animation)
+            setStyle(h, e, "opacity", OBJ[h]?.planOwned()?.has("opacity") === true ? "" : String(v));
             // unseen is unread: a screen reader passes over what has faded out
             if (v === 0) {
                 FADED.add(h);
@@ -1129,7 +1156,7 @@ function makeDomRenderer() {
             // its own root's mark is not that)
             const root = e.closest("[data-declare-app]");
             const embedded = href.startsWith("#") && (root !== null ? root.parentElement?.closest("[data-declare-app], [data-declare-embed]") != null : e.closest("[data-declare-embed]") !== null);
-            if (href === "" || !allowedRef(href) || embedded) {
+            if (href === "" || refusedRef(href) || embedded) {
                 if (a !== undefined) {
                     a.remove();
                     LINK_EL.delete(h);
@@ -1210,7 +1237,8 @@ function makeDomRenderer() {
             const e = el[h];
             if (e === undefined)
                 return;
-            const cls = styleClass(st);
+            // (a run once styled on its own element stays so: what is written there would outlast a class)
+            const cls = INLINE.has(h) ? null : styleClass(st);
             if (cls === null) {
                 // its look on its own element: its classes and its text node give way to it
                 const cl0 = e.classList;

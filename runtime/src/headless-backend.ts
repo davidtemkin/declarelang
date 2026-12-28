@@ -67,6 +67,7 @@ class HeadlessSurface implements Surface {
   setTextStyle(style: TextStyle): void { this.textStyle = style; }
   setImage(_image: HTMLImageElement | null): void {}
   setImageStretch(_stretch: Stretch): void {}
+  setImageSlice(_slices: readonly [number, number, number, number] | null): void {}
   setInput(_sink: InputSink | null): void {}
   setEditable(_spec: EditableSpec | null): void {}
   activateEditable(_active: boolean): void {}

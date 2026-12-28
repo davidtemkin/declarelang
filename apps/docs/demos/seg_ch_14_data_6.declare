@@ -34,8 +34,8 @@ App [ width = 400, height = 300, fill = white, textColor = black,
             ],
         Text [ text = { (app.pages.value?.rows ?? []).map((r) => "/" + r.slug).join("  ") } ]
         ],
-    sheet: Sheet [ accessibilityLabel = "New page", shown = { app.adding },
+    sheet: Sheet [ accessibilityLabel = "New page", exists = { app.adding }, visible = true,
         commit(open: boolean) { app.adding = open },
-        NewPage [ exists = { app.sheet.present } ]
+        NewPage [ ]
         ]
     ]

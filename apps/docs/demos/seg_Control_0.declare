@@ -1,6 +1,6 @@
 class Counter extends Control [ width = 90, height = 26, cornerRadius = 6,
     n: number = 0,
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : provided("theme").control },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
     press() { n = n + 1 },
     t: TextLabel [ x = center, fontSize = 13, text = { "" + classroot.n } ]
     ]

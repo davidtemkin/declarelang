@@ -162,18 +162,11 @@ try {
     const d = await openReader(render);
     let g = await readerGeo(d);
     try {
-      // ── the DOM renderer's own promise: the halo is CSS-inert, so the browser's own
-      // wheel and text selection under it keep working ──
+      // ── the DOM renderer's own promise: the window's frame leaves the browser's own wheel and
+      // text selection working inside it (the library Window resizes from edge and corner
+      // controls along its frame, not a band over its content) ──
       if (render === "dom") {
         const page = d.page;
-        await test("DOM: the halo realizes CSS-inert with no authored pointerEvents (the carved-sink rule)", async () => {
-          const r = await page.evaluate(() => {
-            const halo = globalThis.__w.halo;   // by name: Window places views in its content pane, not a direct child
-            return { attr: halo.pointerEvents, css: getComputedStyle(halo.$surface.element).pointerEvents };
-          });
-          assert.equal(r.attr, "", "the app must not need the workaround");
-          assert.equal(r.css, "none", "the runtime must apply it");
-        });
         await test("DOM: native text selection works under the halo", async () => {
           // Drag across an actual RENDERED TEXT RUN, located live, so the test does not
           // depend on what the document happens to say (it renders docs/declare.md,

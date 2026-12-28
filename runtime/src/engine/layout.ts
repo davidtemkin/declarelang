@@ -18,19 +18,19 @@
 //
 //   STACK[h]   the kernel rule arranging `h`'s children (-1: none)
 
+import { bindGlidePass } from "./glide-pass.js";
 import { kernel } from "../reactive.js";
-import { tmplOf, kids, base, parentOf, paintsElsewhere, STACKS, RESTACK, onForget, type Handle } from "./store.js";
+import { tmplOf, kids, base, parentOf, paintsElsewhere, STACKS, RESTACK, forgetIn, type Handle } from "./store.js";
 import { maySet, type Template } from "./template.js";
 import { cellOf, value, onExtensionMoved } from "./values.js";
 import { report, bindStackPass, stackLetGo } from "./stack-pass.js";
 import { bindPlacePass, placeHeld, setPlaceHeld, passGave, releaseSlot, slotTaken, LAYOUT_OFF } from "./place-pass.js";
-import { bindTweenPass } from "./tween-pass.js";
 import { nameNativeRule } from "./rules.js";
 import { descends } from "./describe.js";
 import { windowed } from "./list-facts.js";
 import { membersOf } from "./build.js";
 import { kidsChanged, kidsAsked } from "./extent.js";
-import { ownSize, setterSpec, onSetterMoved, mayTakeFromParent } from "./setter.js";
+import { ownSize, setterRule, setterSpec, onSetterMoved, mayTakeFromParent } from "./setter.js";
 import { provideArranged, objectOf } from "./objects.js";
 import { DeclareError, layoutConflictMessage } from "../errors.js";
 
@@ -44,7 +44,7 @@ const REVERSIBLE = 8;
 const REVERSAL_ASKED = new Set<Handle>(), REVERSIBLE_STACK = new Set<Handle>();
 /** The stacks that align across their run, and the size they align in. */
 const ALIGNED_STACK = new Map<Handle, string>();
-onForget((h) => { REVERSAL_ASKED.delete(h); REVERSIBLE_STACK.delete(h); ALIGNED_STACK.delete(h); });
+forgetIn(REVERSAL_ASKED, REVERSIBLE_STACK, ALIGNED_STACK);
 const ALIGN: Record<string, number | undefined> = { none: 0, start: 1, center: 2, end: 3 };
 
 /** The member that is `h`'s layout, or -1. */
@@ -63,7 +63,8 @@ export function bindLayout(h: Handle): void {
   const lt = tmplOf[m]!;
   if (descends(lt.cls, "SimpleLayout")) refuseDeclaredPlaces(h, m);
   const plain = lt.plainLayout;
-  if (descends(lt.cls, "TweenLayout")) { RUNTIME.add(h); bindTweenPass(h, m); return; }
+  // a layout that glides (any layout): the glide pass places its children (engine/glide-pass.ts)
+  if (value(m, "glides") === true) { RUNTIME.add(h); bindGlidePass(h, m); return; }
   if (!plain) { RUNTIME.add(h); bindPlacePass(h, m); return; }
   // the kernel's stack where it reaches (fixed axis and alignment, no child flexing or with its own
   // center); the runtime's pass for the rest
@@ -72,7 +73,7 @@ export function bindLayout(h: Handle): void {
 /** Views whose layout is bound, and those of them it runs as a runtime pass (the rest: the kernel's
  *  stack, STACK). */
 const BOUND = new Set<Handle>(), RUNTIME = new Set<Handle>();
-onForget((h) => { BOUND.delete(h); RUNTIME.delete(h); });
+forgetIn(BOUND, RUNTIME);
 
 /** A list that windows now (window.ts): its layout stands aside — the window places its rows. */
 export function suspendLayout(h: Handle): void {
@@ -109,6 +110,26 @@ export function mayFlex(t: Template): boolean {
   return m;
 }
 
+/** Does the SimpleLayout `m` line its children up on `axis`, at the center or the end of its view? */
+export function alignsAcross(m: Handle, axis: "x" | "y"): boolean {
+  if (!descends(tmplOf[m]!.cls, "SimpleLayout") || (value(m, "axis") === "x") === (axis === "x")) return false;
+  const al = String(value(m, "align") ?? "none");
+  return al === "center" || al === "end";
+}
+/** …and is `c` one it places there (not one placed by its own use, held, or left out)? */
+export const placesAcross = (c: Handle, axis: "x" | "y"): boolean =>
+  !tmplOf[c]!.atSite.has(axis) && !placeHeld(c, axis) && value(c, "ignoreLayout") !== true;
+/** The room `m` centers or ends its children in: `h`'s own size, though a formula of its own takes it from
+ *  their sizes (`Math.max(104, this.contentWidth)`) — only their places are found in it. Not one whose
+ *  formula reads such a place: that would go round. */
+export function roomAcross(h: Handle, size: "width" | "height"): boolean {
+  if (!ownSize(h, size)) return false;
+  const axis = size === "width" ? "x" : "y", r = setterRule(h, size);
+  if (r < 0) return true;
+  const deps = new Set(kernel().deps(r));
+  return !kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view" && deps.has(cellOf(k, axis)) && placesAcross(k, axis));
+}
+
 /** Has `h` a size of its own on this axis — written, computed by a rule of its own, or given by its
  *  parent's run — and not one its layout `m` finds in these very children (`sizedByChildren`: within
  *  that, placing them would be a cycle)? What an alignment lines up in and a reversed run mirrors in,
@@ -131,14 +152,16 @@ function install(h: Handle, m: Handle): boolean {
   if (align !== 0) {
     const crossSize = axis === "x" ? "height" : "width";
     // the room the line aligns in: the view's own size less its padding, or none when its children size it
-    // (a size it states — not one taken from these very children, `{ this.contentWidth + 32 }`:
-    // aligning within that would be a cycle, so the line is the widest child's)
+    // (stretched, not one taken from these very children, `{ this.contentWidth + 32 }`: sizing them
+    // by that would be a cycle, so the line is the widest child's)
     // (in only some branches: the pass, which asks which way the formula went)
-    const content = readsContent(h, crossSize);
+    // (centered or ended, only the children's places are found in it: roomAcross)
+    const places = align === ALIGN.center || align === ALIGN.end;
+    const content = places ? "no" : readsContent(h, crossSize);
     // (…and in every one, over a child sized from the view: the pass, which measures without it and
     // lines up with it)
     if (content === "some" || (content === "always" && kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view" && mayTakeFromParent(tmplOf[k]!, crossSize)))) return false;
-    const sized = content === "no" && ownRoom(h, m, crossSize);
+    const sized = places ? roomAcross(h, crossSize) : content === "no" && ownRoom(h, m, crossSize);
     words.push(sized ? cellOf(h, crossSize) : NONE, sized ? cellOf(h, axis === "x" ? "$insetY" : "$insetX") : NONE);
   }
   // REVERSED: a stack whose layout sets `reversed` (written, a rule, a State of its own) or a script
@@ -250,11 +273,11 @@ export function arrangedBy(c: Handle, slot: string): string | null {
   let owns: boolean;
   // a size: the layout's while its run has taken it (a child that flexes, shrinks or is stretched),
   // or its own place() gave it
-  if (slot === "width" || slot === "height") owns = !descends(lt.cls, "TweenLayout") && (slotTaken(c, slot) || passGave(p, c, slot));
+  if (slot === "width" || slot === "height") owns = slotTaken(c, slot) || passGave(p, c, slot);
   else if (lt.plainLayout) {
     const axis = value(m, "axis") === "x" ? "x" : "y";
     owns = slot === axis || (slot === (axis === "x" ? "y" : "x") && String(value(m, "align") ?? "none") !== "none");
-  } else owns = !descends(lt.cls, "TweenLayout") && passGave(p, c, slot);
+  } else owns = passGave(p, c, slot);
   return owns ? `${tmplOf[p]!.cls.name}'s ${lt.cls.name}` : null;
 }
 

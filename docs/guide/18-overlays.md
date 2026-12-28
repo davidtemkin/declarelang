@@ -22,7 +22,7 @@ Here is the shape. The menu is a member of the app; the thing that opens it says
 and *for whom*:
 
 ```declare
-App [ width = 360, height = 150, theme = { SanFrancisco }, chose: string = "",
+App [ width = 360, height = 150, chose: string = "",
     edit: Menu [ items = { [ ({ id: "cut", label: "Cut", key: "⌘X" }),
                             ({ id: "copy", label: "Copy", key: "⌘C" }),
                             ({ divider: true }),
@@ -30,7 +30,7 @@ App [ width = 360, height = 150, theme = { SanFrancisco }, chose: string = "",
         picked(id: string) { app.chose = id }
         ],
     Button [ x = 20, y = 20, label = "Edit", menu = { app.edit } ],
-    Text [ x = 20, y = 76, textColor = { provided("theme").text },
+    Text [ x = 20, y = 76, textColor = { @theme.colorText },
         text = { app.chose == "" ? "nothing picked yet" : "picked: " + app.chose } ]
     ]
 ```
@@ -59,13 +59,13 @@ other platforms ([Controls](declare-docs:guide:controls@choosing-one-of-many)).
 
 ## Opening at a view or at the pointer
 
-Every overlay opens with one family of verbs: [`show()`](declare-docs:Floating.method.show), and, for a view,
-[`showFor(v)`](declare-docs:Floating.method.showFor), which makes `v` its `opener`. A menu places itself by the verb:
+Every overlay opens with one family of verbs: [`open()`](declare-docs:Floating.method.open), and, for a view,
+[`openFor(v)`](declare-docs:Floating.method.openFor), which makes `v` its `opener`. A menu places itself by the verb:
 
 | verb | anchors | for |
 |---|---|---|
-| [`showFor(v)`](declare-docs:Menu.method.showFor) | below the view, flipping above at the screen edge | an attached menu — a button's dropdown, a select |
-| [`showAt(v, e)`](declare-docs:Menu.method.showAt) | at the pointer | a context menu |
+| [`openFor(v)`](declare-docs:Menu.method.openFor) | below the view, flipping above at the screen edge | an attached menu — a button's dropdown, a select |
+| [`openAt(v, e)`](declare-docs:Menu.method.openAt) | at the pointer | a context menu |
 
 A [`ContextMenu`](declare-docs:ContextMenu) is a menu opened the second way, and the wiring is two lines **on the view
 being served** — which is what routes the gesture, since a handler is a claim:
@@ -73,8 +73,8 @@ being served** — which is what routes the gesture, since a handler is a claim:
 ```declare-fragment
 rowMenu: ContextMenu [ items = { … }, picked(id: string) { … } ],
 …
-Row [ onContextMenu(e: PointerEvent) { app.rowMenu.showAt(this, e) },
-      onHold(e: PointerEvent)        { app.rowMenu.showAt(this, e) } ]
+Row [ onContextMenu(e: PointerEvent) { app.rowMenu.openAt(this, e) },
+      onHold(e: PointerEvent)        { app.rowMenu.openAt(this, e) } ]
 ```
 
 `onContextMenu` engages the right-click and two-finger path; `onHold` is the touch
@@ -89,7 +89,7 @@ may change like any other:
 
 | kind | a press outside | a scroll outside |
 |---|---|---|
-| `Menu`, `ContextMenu` | closes it and goes no further — the Mac rule | is held back |
+| `Menu`, `ContextMenu` | closes it and goes no further (a theme may let it through: `menuPressStyle`) | is held back |
 | `Popover` | closes it and goes on to what you pressed | goes on |
 | `Dialog` | goes nowhere; the dialog stays until its buttons or Esc | is held back |
 | `Sheet` | closes it (a press on the dimmed context) | is held back |
@@ -116,23 +116,23 @@ settings. It opens next to its anchor and follows it as it moves; on a phone it 
 sheet rising from the bottom instead.
 
 ```declare
-App [ width = 360, height = 220, theme = { SanFrancisco }, size: number = 14,
-    Button [ x = 20, y = 20, label = "Text size…", onClick() { app.sizes.showFor(this) } ],
-    Text [ x = 20, y = 80, fontSize = { app.size }, textColor = { provided("theme").text }, text = "Sample" ],
+App [ width = 360, height = 220, size: number = 14,
+    Button [ x = 20, y = 20, label = "Text size…", onClick() { app.sizes.openFor(this) } ],
+    Text [ x = 20, y = 80, fontSize = { app.size }, textColor = { @theme.colorText }, text = "Sample" ],
     sizes: Popover [
-        Text [ textColor = { provided("theme").text }, text = { "Size " + app.size } ],
+        Text [ textColor = { @theme.colorText }, text = { "Size " + app.size } ],
         Slider [ width = 180, min = 10, max = 32, value = { app.size }, commit(v: number) { app.size = Math.round(v) } ]
         ]
     ]
 ```
 
-`showFor(v)` names the anchor for this opening; it takes focus to its first control and gives
+`openFor(v)` names the anchor for this opening; it takes focus to its first control and gives
 it back when it closes, and Tab stays inside it while it is open.
 
 Its size is yours to set like any view's. A section menu that opens as a panel across the page,
 under a navigation bar, is a popover the App's width (less the 8 points it keeps from each
 edge) anchored to the bar: `menu: Popover [ width = { app.width - 16 }, cornerRadius = 0 ]`,
-opened with `app.menu.showFor(app.bar)`.
+opened with `app.menu.openFor(app.bar)`.
 
 ## Dialogs and focus
 
@@ -140,13 +140,13 @@ A [`Dialog`](declare-docs:Dialog) is the same shape — a member you open with a
 most common use is an alert, so it carries the alert verbs:
 
 ```declare
-App [ width = 360, height = 150, theme = { SanFrancisco }, said: string = "",
+App [ width = 360, height = 260, said: string = "",
     dlg: Dialog [ ],
     Button [ x = 20, y = 20, label = "Delete…",
         onClick() { app.dlg.ask("Delete this file?", "This cannot be undone.",
                                 (id) => { app.said = id }) }
         ],
-    Text [ x = 20, y = 84, textColor = { provided("theme").text },
+    Text [ x = 20, y = 84, textColor = { @theme.colorText },
         text = { app.said == "" ? "—" : "you chose: " + app.said } ]
     ]
 ```
@@ -167,9 +167,9 @@ A dialog's content can also be yours: its children go between the message and th
 and focus opens on the first of them.
 
 ```declare
-App [ width = 400, height = 220, theme = { SanFrancisco }, name: string = "untitled",
-    Button [ x = 20, y = 20, label = "Rename…", onClick() { app.rename.show() } ],
-    Text [ x = 20, y = 80, textColor = { provided("theme").text }, text = { app.name } ],
+App [ width = 400, height = 220, name: string = "untitled",
+    Button [ x = 20, y = 20, label = "Rename…", onClick() { app.rename.open() } ],
+    Text [ x = 20, y = 80, textColor = { @theme.colorText }, text = { app.name } ],
     rename: Dialog [ title = "Rename",
         buttons = { [ { id: "cancel", label: "Cancel", cancel: true }, { id: "ok", label: "Rename", default: true } ] },
         picked(id: string) { if (id == "ok") app.name = this.field.text },
@@ -187,41 +187,45 @@ reads it follows them out.
 ## Open as state
 
 The verbs are one way to open an overlay; the other is to make whether it is open **state of
-your own**. Bind [`shown`](declare-docs:Floating.shown) to it both ways — the value pattern, as a slider's
+your own**. Bind [`visible`](declare-docs:Floating.visible) to it both ways — the value pattern, as a slider's
 value is bound:
 
 ```declare
-App [ width = 520, height = 260, theme = { SanFrancisco }, editing: boolean = false,
+App [ width = 520, height = 260, editing: boolean = false,
     Button [ x = 20, y = 20, label = "Edit…", onClick() { app.editing = true } ],
-    Text [ x = 20, y = 80, textColor = { provided("theme").text }, text = { app.editing ? "editing" : "—" } ],
-    sheet: Sheet [ edge = "end", shown <-> app.editing,
-        Text [ textColor = { provided("theme").text }, text = "Editing" ],
+    Text [ x = 20, y = 80, textColor = { @theme.colorText }, text = { app.editing ? "editing" : "—" } ],
+    sheet: Sheet [ edge = "end", visible <-> app.editing,
+        Text [ textColor = { @theme.colorText }, text = "Editing" ],
         Button [ label = "Done", primary = true, onClick() { app.editing = false } ]
         ]
     ]
 ```
 
 It opens when the state turns true and closes when it turns false; Esc and a press past it
-write `false` back. Where its closings should go somewhere else, constrain `shown` and
+write `false` back. Where its closings should go somewhere else, constrain `visible` and
 override [`commit`](declare-docs:Floating.method.commit), as a control's change goes through its own:
-`shown = { app.editing }, commit(open: boolean) { app.editing = open }`. Constraining `shown`
+`visible = { app.editing }, commit(v: boolean) { app.editing = v }`. Constraining `visible`
 with neither is a compile error that names the fix: the sheet would have no way to tell your
 state it closed.
 
 **Something to do when it closes**, however it closed — Esc, a press past it, `close()` —
 goes in [`closed()`](declare-docs:Floating.method.closed), called once it has closed:
 `closed() { app.selection = null }`. To start each opening fresh — a form's fields empty
-again — reset them there, or build the contents for each opening with
-`exists = { app.editSheet.present }` (see [`present`](declare-docs:Floating.present)):
-keyed on `present`, they stay through the closing motion, where keyed on the flag that opens
-it they vanish while the panel is still sliding away. Not in `commit`: the verbs deliver
-through `commit`, so an override of it that writes nothing leaves `show()` with nothing to open.
+again — reset them there, or let the sheet exist only while it is open:
+`exists = { app.editing }, visible = true, commit(v: boolean) { app.editing = v }`. It is
+built, open, each time the state turns true, and discarded once its motion out has ended; the
+state opens it, as there is no sheet to call `open()` on until then. Not in `commit`: the verbs
+deliver through `commit`, so an override of it that writes nothing leaves `open()` with nothing
+to open.
+
+**Closing one closes what was opened from inside it**: a menu, a popover or a second dialog
+declared in it, or opened for a view in it. A toast stays.
 
 ## Sheets
 
 A [`Sheet`](declare-docs:Sheet) is a modal panel attached to an edge: a form, a detail, a set of choices. On a
 phone it rises from the bottom and a downward swipe on its handle puts it away; on a wide
-screen it slides in from the end edge (`edge = "end"`), or floats as a card when its edge is
+screen it slides in from the end edge (`edge = "end"`; `"start"` for a drawer of places to go), or floats as a card when its edge is
 the bottom. The context behind it dims, and a press there closes it.
 
 What it holds stands in a column, and the sheet is as tall as that column, up to the room
@@ -229,10 +233,10 @@ its layer has. Content taller than that scrolls inside the sheet, so a long form
 scrolling view of its own.
 
 ```declare
-App [ width = 560, height = 300, theme = { SanFrancisco },
-    Button [ x = 20, y = 20, label = "Settings…", onClick() { app.prefs.show() } ],
+App [ width = 560, height = 300,
+    Button [ x = 20, y = 20, label = "Settings…", onClick() { app.prefs.open() } ],
     prefs: Sheet [ edge = "end",
-        Text [ fontWeight = bold, textColor = { provided("theme").text }, text = "Settings" ],
+        Text [ fontWeight = bold, textColor = { @theme.colorText }, text = "Settings" ],
         Checkbox [ label = "Show line numbers" ],
         Checkbox [ label = "Wrap long lines" ],
         Button [ label = "Done", primary = true, onClick() { app.prefs.close() } ]
@@ -248,7 +252,7 @@ dialog. `say(message, action)` shows it; an action record, `{ id, label }`, adds
 and its id arrives at `picked` — the shape of an undo:
 
 ```declare
-App [ width = 360, height = 160, theme = { SanFrancisco },
+App [ width = 360, height = 160,
     removed: number = 0,
     note: Toast [ picked(id: string) { if (id == "undo") app.removed = app.removed - 1 } ],
     Button [ x = 20, y = 20, label = "Delete",
@@ -266,12 +270,12 @@ a dialog or sheet there holds back presses in that window only, as a macOS sheet
 Nothing at the use site says so; declaring the menu inside the window is the whole of it:
 
 ```declare
-App [ width = 520, height = 300, theme = { SanFrancisco }, order: string = "name",
+App [ width = 520, height = 300, order: string = "name",
     w: Window [ x = 60, y = 30, width = 260, height = 170, rotation = 4, title = "Files",
         sort: Menu [ items = { [ ({ id: "name", label: "By name" }), ({ id: "date", label: "By date" }),
                                 ({ id: "size", label: "By size" }), ({ id: "kind", label: "By kind" }) ] },
             picked(id: string) { app.order = id } ],
-        Text [ x = 16, y = 16, textColor = { provided("theme").text }, text = { "Sorted by " + app.order } ],
+        Text [ x = 16, y = 16, textColor = { @theme.colorText }, text = { "Sorted by " + app.order } ],
         Button [ x = 16, y = 84, label = "Sort", menu = { app.w.sort } ]
         ]
     ]
@@ -297,12 +301,12 @@ inside always ([A Declare app inside a Declare app](declare-docs:guide:embedding
 and a dismissable list that owns a **choice**.
 
 ```declare
-App [ width = 340, height = 160, theme = { SanFrancisco }, picked: object = null,
+App [ width = 340, height = 160, picked: string? = null,
     people: array = { ["Ada Lovelace", "Grace Hopper", "Alan Turing", "Barbara Liskov"] },
     Combobox [ x = 20, y = 20, width = 260, placeholder = "Assignee",
         items = { app.people }, value <-> app.picked ],
-    Text [ x = 20, y = 84, textColor = { provided("theme").text },
-        text = { app.picked == null ? "—" : "" + app.picked } ]
+    Text [ x = 20, y = 84, textColor = { @theme.colorText },
+        text = { app.picked ?? "—" } ]
     ]
 ```
 
@@ -333,7 +337,8 @@ name replaces it** — the customization path, not an escape hatch.
 
 Every library overlay is a `Floating`, and so is yours: extend the kind you mean, and its
 behavior comes with it — the layer it paints in, the policy for presses and scrolls past it,
-Esc, focus, and its motion in and out. A panel that is not one — a hover menu drawn in
+Esc, focus, and its motion in and out. A plain `Floating` comes and goes at once; give it an
+`enterAnimation` and an `exitAnimation` to move it, as any view. A panel that is not one — a hover menu drawn in
 place under a bar — takes Escape as any key is taken: a `keyBindings` record on a view the
 focus is in, or on the App with a `when` that says it is open. A photo viewer is a
 full-screen dialog of your own:
@@ -344,6 +349,10 @@ class Viewer extends Dialog [ presentation = "full", fill = black,
     Image [ width = 100%, height = 100%, fit = contain, source = { classroot.source } ]
     ]
 ```
+
+A page of your own that covers the rest, such as one a picture flies to, holds the keyboard with
+`focusScope = modal`. Give it `accessibilityRole = dialog` and a label as well: the role is what
+keeps a screen reader out of the page beneath while it is open.
 
 Each overlay opens into its context's layer, stacked in the order they opened, with toasts
 in a notice layer above. A view that should paint somewhere other than where it is declared,

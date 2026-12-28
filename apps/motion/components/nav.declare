@@ -1,0 +1,150 @@
+// iOS's navigation stack, for this app. Kept beside the app for now: whether a class like
+// this belongs in the library is undecided.
+//
+// The stack's pages are its children, each a NavPage with its place in the stack (0 the
+// root). The program says how deep the stack is, from its own state; the stack carries
+// every page there on one spring, as iOS does: the page coming in slides from the right
+// edge while the page below moves a third as far to the left and darkens. A drag from a
+// pushed page's left edge takes it back with the finger, and a throw or a drag past a third
+// of the width calls popped(), for the program to make its state one page shallower.
+
+/*
+# NavStack
+
+A stack of pages, pushed and popped as iOS pushes and pops them.
+
+## depth
+How many pages are pushed over the root: 0 shows the root. The program derives it from its
+own state, and the stack moves to it.
+
+## popped()
+The person dragged the top page away from its left edge. Make `depth` one less.
+
+## pos
+**Internal.** Where the stack is, on its way to `depth`: 1.5 is halfway from the first
+pushed page to the second.
+
+## motion
+**Internal.** The spring that carries `pos` to `depth`.
+
+## popSpeed
+How fast a pop the program asks for starts, in pages per second. iOS's leaves at about 9.
+
+## duration
+How long a push or a pop takes, in milliseconds.
+*/
+
+class NavStack extends View [ width = 100%, height = 100%, clip = true,
+    depth: number = 0,
+    duration: number = 280,
+    popped() { },
+    pos: number = 0,
+    motion: Spring [ attribute = pos, to = { classroot.depth }, duration = { classroot.duration }, bounce = 0 ],
+
+    // a push starts from rest; iOS's pop leaves at speed. A pop by the program (Back) gets that
+    // speed; one the finger let go of already has the finger's
+
+    popSpeed: number = 9,
+    trackChanges = ["depth"],
+    onChange(e: ChangeEvent) {
+        for (const c of e.changed)
+            if (c.name == "depth" && (c.currentValue as number) < (c.previousValue as number) && Math.abs(this.motion.velocity) < 0.5)
+                this.motion.velocity = -this.popSpeed
+        }
+    ]
+
+
+/*
+# NavPage
+
+A page of a NavStack.
+
+## index
+The page's place in the stack: 0 for the root, 1 for the first page pushed over it.
+
+## edgeBack
+Whether a drag from the page's left edge takes it back. Off for a page whose own content uses
+that edge.
+
+## stack
+**Internal.** The NavStack the page is in.
+
+## edgeShade
+**Internal.** The shadow at a pushed page's left edge.
+
+## t
+**Internal.** How far the page is covered by the next one, 0 to 1.
+
+## u
+**Internal.** How far the page is still to come in, 0 to 1.
+
+## body
+**Internal.** Where the page's own views go.
+
+## dim
+**Internal.** The darkening over the page while the next one covers it.
+
+## edge
+**Internal.** The strip at a pushed page's left edge that takes a drag back.
+*/
+
+class NavPage extends View [ width = 100%, height = 100%,
+    index: number = 0,
+
+    // whether a drag from the left edge takes the page back (off for a page whose content
+    // uses that edge itself)
+
+    edgeBack: boolean = true,
+    stack: NavStack = { this.parent as NavStack },
+    t: number = { Math.max(0, Math.min(1, this.stack.pos - this.index)) },
+    u: number = { Math.max(0, Math.min(1, this.index - this.stack.pos)) },
+    x = { parent.width * this.u - parent.width * 0.3 * this.t },
+
+    // a page not yet come in is not shown; a covered page stays shown, so that going back to
+    // it starts at once rather than after the page is laid out and painted again
+
+    visible = { this.u < 0.999 },
+
+    // the shadow at a pushed page's left edge: a gradient strip beside it. A blurred shadow on a
+    // view this size delayed a pop's first frames by about 100 ms in the iOS web view
+
+    edgeShade: View [ x = -14, width = 14, height = 100%, visible = { classroot.index > 0 }, pointerEvents = none,
+        fill = { Gradient.linear("90deg", "#00000000", "#00000012") } ],
+
+    // the page's own views go in body, under the darkening and the edge
+
+    defaultPlacement = body,
+    body: View [ width = 100%, height = 100% ],
+    dim: View [ width = 100%, height = 100%, fill = black, opacity = { 0.1 * classroot.t },
+        visible = { classroot.t > 0.001 }, pointerEvents = none ],
+    edge: View [ width = 24, height = 100%, claim = x, visible = { classroot.index > 0 && classroot.edgeBack },
+        onDrag(e: PointerEvent) {
+            const w = classroot.stack.width
+            classroot.stack.motion.hold(classroot.index - Math.max(0, Math.min(1, e.deltaX / w)))
+            },
+        onDragEnd(e: DragEndEvent) {
+            if (!e.canceled && e.deltaX + e.predictedDeltaX * 0.3 > classroot.stack.width / 3) classroot.stack.popped()
+            }
+        ]
+    ]
+
+
+// a back button's chevron, in `ink` (dark by default)
+
+class BackMark extends Icon [ iconSize = 22, weight = 2.4, pointerEvents = none, ink = "#1C1C1E",
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s)
+        d.strokeStyle = ink; d.lineWidth = weight; d.lineCap = "round"; d.lineJoin = "round"
+        d.beginPath(); d.moveTo(15, 4); d.lineTo(7, 12); d.lineTo(15, 20); d.stroke()
+        }
+    ]
+
+
+// the way back: a round glass button at the top left, where a navigation bar's back button
+// stands. It darkens under the finger
+
+class GlassBack extends Control [ x = 16, y = { Math.max(47, app.safeTop + 4) }, width = 44, height = 44, cornerRadius = 22,
+    fill = { this.pressed ? "#D1D1D6E8" : "#FFFFFFD8" }, backdrop = { VisualFilter.blur(12) }, shadow = { Shadow(0, 2, 10, 0x00000018) },
+    accessibilityLabel = "Back",
+    BackMark [ x = center, y = center ]
+    ]

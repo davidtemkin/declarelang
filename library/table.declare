@@ -43,8 +43,8 @@ App [ width = 320, height = 200,
     ]
 ```
 
-## _topInset
-**Internal.** The height of what is pinned over the rows' top (a `DataGrid`'s header), which `showRow` keeps a row clear of.
+## _rowsIn()
+**Internal.** The view the rows are children of: the table, or the pane a `DataGrid` scrolls them in.
 
 ## selectedItem
 The primary selected *item* — the record most recently selected, or `null`.
@@ -102,8 +102,8 @@ Arrow-key travel: plain moves and selects, Shift extends the range, ⌘ moves th
 position alone so Space can toggle it. Scrolls the destination into view.
 
 ## showRow()
-Scrolls the row at index `i` into view, the least distance that shows it, clear of a pinned
-header — `scrollRowIntoView(i, "nearest")` on the table, so a row not built yet (a virtualized
+Scrolls the row at index `i` into view, the least distance that shows it —
+`scrollRowIntoView(i, "nearest")` on the table, so a row not built yet (a virtualized
 table's far record) lands where it really lies.
 
 ## itemArray()
@@ -254,12 +254,13 @@ class Table extends Control [
         const arr = this.itemArray()
         return arr != null ? arr[i] : null
         },
+    _rowsIn() -> View { return this },
     itemArray() -> array {
-        // the probe must be a row (a subclass may hold other cursor-bearing
-        // children — DataGrid's header island rides a different dataset)
-        const probe = this.children.find(c => (c as TableRow)._isTableRow === true && c.datapath != null && (c.datapath as DataCursor).data != null) as any
+        // (a row, not just any child with a cursor)
+        const rows = this._rowsIn().children
+        const probe = rows.find(c => (c as TableRow)._isTableRow === true && c.datapath != null && (c.datapath as DataCursor).data != null) as any
         if (probe != null) return probe.datapath.data.read(probe.datapath.path.slice(0, -1))
-        return this.children.filter(c => (c as TableRow)._isTableRow === true)
+        return rows.filter(c => (c as TableRow)._isTableRow === true)
         },
     itemCount() -> number {
         const arr = this.itemArray()
@@ -320,11 +321,9 @@ class Table extends Control [
     // an unmaterialized target scrolls by arithmetic (rows are assumed
     // uniform in height) and materializes on arrival.
 
-    // (the list's own: built or not, windowed or not — what stands pinned over the rows' top, a
-    // grid's header, is not room to show a row in)
+    // (the list's own: built or not, windowed or not)
 
-    showRow(i: number) { this.scrollRowIntoView(i, "nearest", false, _topInset) },
-    _topInset: number = 0,
+    showRow(i: number) { this._rowsIn().scrollRowIntoView(i, "nearest") },
 
     onKeyDown(e: KeyEvent) {
         // the table's own keys; every other — Tab, Escape, a key a binding
@@ -440,6 +439,9 @@ An override calls `super.onPointerDown()`, or the arrow keys have nowhere to lan
 Delivers the click to the table's `rowClick` with the modifier state. Override
 `rowClick` on the table rather than this, unless a particular row needs to opt out.
 
+## _table
+**Internal.** The table the row belongs to: its parent, or the one its parent is the pane of (`DataGrid`); null under neither.
+
 ## _isTableRow
 **Internal.** The marker the table's walks key on — not API.
 
@@ -461,6 +463,10 @@ class TableRow extends Control [
 
     _isTableRow: boolean = true,
 
+    // the table: the parent, or, in a grid, the parent's
+
+    _table: Table? = { (parent as Table)?._isTable === true ? parent as Table : (parent?.parent as Table)?._isTable === true ? parent.parent as Table : null },
+
     // The item this row presents: its record when replicated (the whole
     // region at its cursor), the row view itself when written.
 
@@ -475,17 +481,17 @@ class TableRow extends Control [
     tableIndex() -> number {
         if (rowIndex >= 0) return rowIndex
         if (this.datapath != null) return -1   // replicated, presenting no record (a parked row)
-        if ((parent as Table)._isTable !== true) return -1
-        return (parent as Table).children.filter(c => (c as TableRow)._isTableRow === true).indexOf(this as any)
+        if (this._table == null) return -1
+        return this._table._rowsIn().children.filter(c => (c as TableRow)._isTableRow === true).indexOf(this as any)
         },
 
     // the selection facts, derived from the table's value — a row presents
     // membership, it never stores it
 
-    selected: boolean = { (parent as Table)._isTable === true && (parent as Table).isSelected(this.item()) },
+    selected: boolean = { this._table != null && this._table.isSelected(this.item()) },
     accessibilityRole = option,
     accessibilitySelected = { selected },
-    active:   boolean = { (parent as Table)._isTable === true && (parent as Table).isActive(this.item()) },
+    active:   boolean = { this._table != null && this._table.isActive(this.item()) },
 
     // a row that becomes the active one says so to its table, and one that stops
     // being it (a recycled row handed another record) takes itself back
@@ -500,8 +506,8 @@ class TableRow extends Control [
         onChange() { classroot._reportActive() }
         ],
     _reportActive() {
-        const t = parent as Table
-        if (t._isTable !== true) return
+        const t = this._table
+        if (t == null) return
         if (_reportsActive && active) t._activeView = this
         else if (t._activeView == this) t._activeView = null
         },
@@ -514,23 +520,33 @@ class TableRow extends Control [
     focusable = false,
 
     onPointerDown() {
-        if (!disabled && (parent as Table)._isTable === true) Focus.focus(parent as any)
+        if (!disabled && this._table != null) Focus.focus(this._table)
         },
 
     // a press with no pointer behind it (a screen reader's, a program's) holds no keys
 
     onClick(e?: PointerEvent) {
-        if (disabled || (parent as Table)._isTable !== true) return
-        (parent as Table).rowClick(this.tableIndex(), this.item(), e != null && (e.meta || e.ctrl), e != null && e.shift)
+        if (disabled || this._table == null) return
+        this._table.rowClick(this.tableIndex(), this.item(), e != null && (e.meta || e.ctrl), e != null && e.shift)
         },
 
     // quiet defaults, styled against the theme; use sites override freely
 
-    width = { (parent as Table).width },
+    width = { (parent as View).width },
 
     // on the shared ladder, so a selected row and a selected segment mean the
     // same tokens
 
-    fill = { selected ? provided("theme").controlSelected : hovered ? provided("theme").controlHovered : null },
-    stroke = { active && (parent as Table).focusVisible ? Stroke(1, provided("theme").accent) : null }
+    fill = { selected ? @theme.colorControlSelected : hovered ? @theme.colorControlHovered : null },
+    stroke = { active && this._table?.focusVisible == true ? Stroke(1, @theme.colorAccent) : null },
+
+    // its text in the ink that reads on the selection (a classic theme's black row takes white),
+    // else what is provided round it
+
+    textColor = { selected ? @theme.readableOn(@theme.colorControlSelected) : @textColor ?? @theme.colorText },
+
+    // a short accent bar at the row's start (`rowSelectionStyle`), as Windows marks a chosen row
+
+    _bar: View [ visible = { (@theme.rowSelectionStyle == "indicator") && selected }, x = 2, y = center, ignoreLayout = true,
+        width = 3, height = { Math.max(0, Math.min(16, parent.height - 8)) }, cornerRadius = 1.5, fill = { @theme.colorAccent } ]
     ]

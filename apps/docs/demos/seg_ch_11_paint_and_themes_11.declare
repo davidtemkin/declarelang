@@ -1,0 +1,11 @@
+App [
+    readerSize: number = 1.2,
+    reader: Theme = { @theme.adjusted({ textSize: app.readerSize }) },
+
+    notes: View [ theme = { app.reader },
+        Text [ text = "Notes" ]
+        ],
+    preview: View [ y = 30, theme = { app.reader },
+        Text [ text = "Preview" ]
+        ]
+    ]

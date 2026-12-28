@@ -12,7 +12,7 @@ import { loadCompilerInline, ensureLibrary } from "./compiler-client.js";
 
 const ROOT = new URL("../", import.meta.url);
 
-let mounted = null;
+let mounted = null, opening = null;
 
 // The Inspector's program compiled ahead (a package's programs/<hash>.json), when the build
 // carries it: otherwise it compiles itself from source, the compiler being there.
@@ -21,7 +21,13 @@ export function provideInspectorProgram(load) { provided = load; }
 
 /** Mount (or reveal, re-targeted) the Inspector over `subject`. `origin`: the subject's root on the
  *  page — {0,0} for a top-level app, an island's box for an embedded one. */
-export async function openEngineInspector(subject, origin = undefined) {
+export function openEngineInspector(subject, origin = undefined) {
+  // (asked again while the first is still loading: that one, then turned to what was asked for last)
+  if (opening !== null) return opening.then(() => openOrShow(subject, origin));
+  if (mounted !== null) return openOrShow(subject, origin);
+  return opening = openOrShow(subject, origin).finally(() => { opening = null; });
+}
+async function openOrShow(subject, origin) {
   if (mounted !== null) {
     setEngineInspectionTarget(subject, origin);
     mounted.app.shown = true;
@@ -62,12 +68,17 @@ export function closeEngineInspector() {
   if (mounted !== null) mounted.app.shown = false;
 }
 
-/** The toggle: ⌥⌘D anywhere (unless the program took the press), and open at once when the page's
- *  address carries `?inspector`. */
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/** ⌃⌘I; Ctrl+Alt+I where there is no ⌘ (not AltGr, which types there and says it is Ctrl+Alt). */
+const isInspectorKey = (e) => (e.code === "KeyI" || e.key === "i" || e.key === "I") && e.ctrlKey && !e.shiftKey && !e.getModifierState("AltGraph")
+  && (MAC ? e.metaKey && !e.altKey : e.altKey && !e.metaKey);
+
+/** The toggle: ⌃⌘I anywhere, unless the program took the press (a key binding or shortcut of its own on
+ *  those keys comes first), and open at once when the page's address carries `?inspector`. */
 export function wireEngineInspector(subject) {
   addEventListener("keydown", (e) => {
     if (e.defaultPrevented) return;
-    if (e.altKey && e.metaKey && (e.key === "d" || e.key === "D" || e.code === "KeyD")) {
+    if (isInspectorKey(e)) {
       e.preventDefault();
       if (mounted !== null && mounted.app.shown) closeEngineInspector();
       else openEngineInspector(subject).catch((err) => console.error("[Declare] Inspector:", err));

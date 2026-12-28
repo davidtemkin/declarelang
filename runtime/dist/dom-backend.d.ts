@@ -128,11 +128,11 @@ export declare class DomSurface {
      *  and a page extent that arrived before mount (an App whose size was known at
      *  build) are applied now, since nothing may change them afterwards. */
     becomeRoot(): void;
-    /** A scrolling pane's browser-drawn scrollbar follows the pane's own fill
-     *  (the editable-scheme rule, applied to scrollers). */
-    private applyScrollScheme;
+    /** The color a scrolling pane's browser-drawn scrollbar stands on — the pane's own fill, or what is
+     *  painted behind it (view.ts syncScrollGround); null: nothing solid, and the page's scheme stands. */
+    setScrollGround(f: number | null): void;
     /** The fill, as the view's features need it (the DOM renderer paints the box itself): a field's
-     *  and a scroller's color scheme follow it, and a top-level root's fill is the page's own. */
+     *  color scheme follows it, and a top-level root's fill is the page's own. */
     noteFill(f: Fill): void;
     /** The page-behind-the-app paint follows a LIVE fill: a top-level app whose fill is a constraint
      *  (the weather app's sky tone) re-tints Safari's own bands — the status area, the collapsed
@@ -203,6 +203,8 @@ export declare class DomSurface {
     /** The window a TOP-LEVEL app root scrolls through, or null for anything
      *  that owns a scroll box (a pane, an embedded root). */
     private pageScroller;
+    /** What the scroll events of that window come from: the document, or the box that pans an embedded root. */
+    private pageScrollTarget;
     scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;
     /** Rich text measures ASYNCHRONOUSLY here — the ResizeObserver in
      *  setRichContent reports the flowed height after layout (§12.1's measured
@@ -260,6 +262,8 @@ export declare class DomSurface {
     private scrollReport;
     private scrollXReport;
     setScroll(on: boolean, onScroll: (y: number) => void, onScrolling?: (active: boolean) => void): void;
+    private pullOff;
+    setPull(onPull: ((d: number) => void) | null): void;
     private scrollWatch;
     private scrollingReport;
     private syncScrollWatch;
@@ -269,6 +273,10 @@ export declare class DomSurface {
     scrollbarHeld(): boolean;
     private wheelXListener;
     private scrollXListener;
+    /** `scrollSnap`: the browser's own scroll snapping, its snap areas small
+     *  markers at the resting points (the content's own boxes may not start there). */
+    private snapMarkers;
+    setScrollSnap(x: readonly number[] | null, y: readonly number[] | null): void;
     setScrollX(on: boolean, onScroll?: (x: number) => void, onScrolling?: (active: boolean) => void): void;
     get richInlineSlots(): boolean;
     get richBlocks(): boolean;
@@ -303,6 +311,33 @@ export declare class DomSurface {
     /** The touch-action refreshTouchAction last wrote (an element starts with none);
      *  null once a pane's own value replaced it, so the next refresh writes. */
     private touchActionWritten;
+    /** The attributes the running scroll plan owns: the element's own writes
+     *  for them stand aside while the plan's animation sets them. */
+    private planOwns;
+    private plan;
+    private planName;
+    /** The renderer that places this surface's view (engine/dom-renderer.ts): the view's pivot, and
+     *  its place and opacity written again when what the plan owns changes. */
+    planHost: {
+        pivot(): {
+            x: number;
+            y: number;
+        };
+        replace(): void;
+    } | null;
+    /** What the running plan owns, for the renderer's writes to stand aside (null: nothing). */
+    planOwned(): ReadonlySet<string> | null;
+    private planOwnsTransform;
+    /** Run a scroll plan as the platform scrolls: a CSS scroll-driven animation
+     *  on the element's own `translate`, `scale`, `rotate` and `opacity`, which
+     *  compose with everything else this surface writes. False where the browser
+     *  can't (the runtime then draws from the program's values). */
+    setScrollPlan(plan: import("./scroll-behavior.js").ScrollPlan | null): boolean;
+    /** Write the plan's keyframes and timeline onto the element. */
+    private restylePlan;
+    /** Stand above its siblings (a view that ignores the scroll or stays): within
+     *  its parent, so it keeps every ancestor's clip, opacity and movement. */
+    setOnTop(on: boolean): void;
     /** `ignoreScroll` (backend.ts): this surface rides its nearest enclosing
      *  scroll FRAME. Realization by altitude, read off the element's ancestry:
      *  under the page regime (the app root), `position: fixed` — pinned to the
@@ -332,6 +367,15 @@ export declare class DomSurface {
     contentAfterImage(): ChildNode | null;
     setImage(image: Bitmap | null): void;
     setImageStretch(stretch: Stretch): void;
+    /** Nine-slice (nine-slice.ts): the bitmap drawn by a layer the size of the box wearing it as a
+     *  CSS border-image, cut at the insets, corners kept and the rest stretched — the browser's own
+     *  nine-slice, which also shrinks every part alike in a box too small for two corners. The <img>
+     *  stays, unseen, as what the layer and a tint's mask name. */
+    private slice;
+    private sliceEl;
+    setImageSlice(slices: readonly [number, number, number, number] | null): void;
+    /** `url(src) t r b l fill / tpx rpx bpx lpx`: the cut, and the parts drawn at their own size. */
+    private sliceSpec;
     /** Tint (compositing.md §3.4): the bitmap becomes a MASK — its own pixels
      *  hide, and a color layer wearing `mask-image: url(src)` takes its exact
      *  geometry, so the result is the tint color shaped by the bitmap's alpha

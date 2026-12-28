@@ -31,14 +31,14 @@ header to sort.
   `title`, a `width`, and optionally a `cell`, an `editor` or `edit`. Being data, they can be
   built, stored, or chosen by the person, like any records.
 - **A cell** shows its field as plain text — `String(value)`, from the left, in the theme's
-  `gridFontSize` — with no formatting and no alignment of its own. Money, dates, and numbers
+  `tableFontSize` — with no formatting and no alignment of its own. Money, dates, and numbers
   set to the right are a class that formats and places the text:
   `{ id: "amount", cell: "MoneyCell" }` with
-  `class MoneyCell [ width = 100%, height = 100%, TextLabel [ x = end, padding = [0, 8, 0, 8], fontSize = { provided("theme").gridFontSize }, text = { money(:amount) } ] ]`.
+  `class MoneyCell [ width = 100%, height = 100%, TextLabel [ x = end, padding = [0, 8, 0, 8], fontSize = { @theme.tableFontSize }, text = { money(:amount) } ] ]`.
 - **A cell of your own:** a column that names a class (`cell: "DoneCell"`)
   draws that class in every row of the column, each copy bound to its own row's record (so
   `:done` is that row's `done`). One class can serve several columns: it reads which it is
-  in as `provided("column")` — `{ id, title }` — and the field as `:@[(provided("column").id)]`.
+  in as `@column` — `{ id, title }` — and the field as `:@[(@column.id)]`.
   Enter or F2 on such a cell enters it: the focus goes to the first focusable view a person
   can see inside it (shown, and not at `opacity` 0), in the order they are written (Space presses that control instead), and a cell
   with none is not entered. A field of your own in a cell answers its keys first: Escape reaches what the cell holds,
@@ -68,8 +68,8 @@ header to sort.
 - **Order and widths** are the grid's state, `order` and `widths`, delivered through
   `applyColumnOrder` and `applyColumnWidth`, so an app can persist a person's layout. A
   width of `0` hides a column.
-- **Rows** are the theme's `gridRowHeight` tall (28), the header `gridHeaderHeight` (30), and
-  the text `gridFontSize`: set them in a theme to change every grid.
+- **Rows** are the theme's `tableRowHeight` tall (28), the header `tableHeaderHeight` (30), and
+  the text `tableFontSize`: set them in a theme to change every grid.
 - **Selection** is `Table`'s (a press, Shift for a range, ⌘ or Ctrl to add one, the arrows,
   ⌘-walk with Space, ⌘A or Ctrl+A for every row). A Select All button calls `selectAll()`.
 
@@ -143,15 +143,40 @@ Toggles the sort on a column: same column flips direction, a new column starts
 ascending. Routes through `applySort`.
 
 ## headerHeight
-The header row's height. The header takes the top of the grid's box and stays there; the
-rows begin below it and scroll up under it.
+The header row's height. The header takes the top of the grid's box, and the rows scroll in the
+rest of it (`body`), so a scroll bar is beside the rows alone.
 
 ## selectable()
 `Table`'s, answered here: a heading record is not selectable, every other record is.
 An override narrows it with `super.selectable(m)`, so headings stay out.
 
-## _topInset
-**Internal.** Follows `headerHeight`: the header row pinned over the rows' top.
+## height
+Given none, the header and every row. Give a long list a height, or a place in a layout that does, and its rows scroll.
+
+## body
+The pane that scrolls the rows, under the header. Where the grid is scrolled is `grid.body.scrollY`.
+The grid's own `scrollTo`, `scrollRowIntoView` and `scrollItemIntoView` move it.
+
+## _edge()
+**Internal.** The width of one side of the grid's outline, which `body` stops inside.
+
+## _rowsIn()
+**Internal.** `body`, which the rows are children of.
+
+## scrollTo()
+Scrolls the rows, as `scrollTo` on any scrolling view: `body.scrollTo`.
+
+## scrollRowIntoView()
+Scrolls the row at an index into view, built or not: `body.scrollRowIntoView`.
+
+## scrollItemIntoView()
+Scrolls an item's row into view, built or not: `body.scrollItemIntoView`.
+
+## rowOfItem()
+The row an item is in, or −1: `body.rowOfItem`.
+
+## rowOfView()
+The row a view is in, or −1: `body.rowOfView`.
 
 ## editing
 Whether the active cell is open in its column's editor. Moving the active cell ends it.
@@ -216,10 +241,37 @@ The keyboard arriving on a cell of a text column goes on to its field.
 **Internal.** The index the insertion bar marks, or −1.
 
 ## _dropIndexFor()
-**Internal.** Which slot a dragged header's centre would land in.
+**Internal.** Which slot a dragged header's center would land in.
 
 ## _dropBarX()
 **Internal.** The insertion bar's x for a drop index.
+
+## _was
+**Internal.** Where each column was, by id, as a header was let go; null while nothing slides.
+
+## _hand
+**Internal.** The header that was in hand and where it was let go: `{ id, x }`.
+
+## _drops
+**Internal.** The slide's target: one more at each drop.
+
+## _slid
+**Internal.** How far the columns have slid, toward `_drops`.
+
+## _slidAt
+**Internal.** `_slid` as the present slide began.
+
+## _colX()
+**Internal.** A column's place now: its record's `x`, or on the way there.
+
+## _headX()
+**Internal.** A header's place now: as `_colX()`, but the one let go comes from under the pointer.
+
+## _way()
+**Internal.** How much of the present slide is done, 0 to 1.
+
+## _letGo()
+**Internal.** A header is let go: the columns slide from where they are.
 
 ## _commitDrop()
 **Internal.** Commits a reorder at release — drop-commit, since swapping under the
@@ -251,13 +303,10 @@ the keyboard, so a press shows the row it selects and no cell.
 **Internal.** Enters a cell: an edit cell's field takes the focus, else its first control does, or for Space is pressed. Opened by a click or a tap (`at`, its root-space point), a field puts its caret where it landed; opened by a key, its value starts selected.
 
 ## onKeyDown
-Left and Right move the active cell; Enter or F2 enters it — into its editor, or a cell
+Left and Right move the active cell; Page Up and Page Down scroll the rows by a pane; Enter or F2 enters it — into its editor, or a cell
 of your own's first control — and Space presses that control; the rest is Table's.
 An override passes the keys it does not take to `super.onKeyDown(e)`.
 
-## datapath
-The grid's own rows: its `items`, wrapped so each record becomes a row. Set by the grid; not
-yours to point elsewhere.
 */
 
 include [ "table.declare", "textinput.declare" ]
@@ -269,7 +318,7 @@ class DataGrid extends Table [
 
     _isDataGrid: boolean = true,
 
-    headerHeight: number = { provided("theme").gridHeaderHeight },
+    headerHeight: number = { @theme.tableHeaderHeight },
 
     // ── what it shows: the records, and the columns as records ─────────────
 
@@ -352,16 +401,39 @@ class DataGrid extends Table [
     // given, so a write through a row lands in their source
 
     _rowsData: Dataset [ contents = { { rows: classroot.items ?? [] } } ],
-    datapath = { this._rowsData.value },
 
-    // the header row's place at the top of the grid: the rows stack after it,
-    // and scroll up under the header itself (`_hdr`, pinned)
+    // the grid's box: the header's place, then the pane the rows scroll in, which takes the rest.
+    // The grid itself does not scroll, so a scroll bar, the platform's or a theme's, is beside the
+    // rows alone. The header (`_hdr`) is written after the pane, to paint over it: a column being
+    // dragged casts its shadow on the rows
 
+    scrolls = none,
+
+    // given no height, as tall as its header and every row
+
+    height = { this.headerHeight + this.body.contentHeight + this._edge(this.stroke, 2) },
+
+    // the width of an outline's side (1 the right, 2 the bottom): the pane stops inside it, so a
+    // scroll bar and a selected row leave it showing
+
+    _edge(s: any, side: number) -> number { return s == null ? 0 : Array.isArray(s) ? (s[side]?.width ?? 0) : (s.width ?? 0) },
     _hdrSpace: View [ width = 0, height = { classroot.headerHeight } ],
-    _topInset = { this.headerHeight },
+    body: View [ datapath = { classroot._rowsData.value },      // here, not on the grid: the grid's is its user's to set
+        width = { classroot.width - classroot._edge(classroot.stroke, 1) },
+        height = { Math.max(0, classroot.height - classroot.headerHeight - classroot._edge(classroot.stroke, 2)) }, scrolls = y, clip = true,
+        layout: SimpleLayout [ axis = y ],
+        TableRow [ datapath = :rows[], virtualize = true,
+            classFor = { :heading != null ? DataGridHeadingRow : DataGridRow } ]
+        ],
+    _rowsIn() -> View { return this.body },
 
-    TableRow [ datapath = :rows[], virtualize = true,
-        classFor = { :heading != null ? DataGridHeadingRow : DataGridRow } ],
+    // asked of the grid, the rows' pane answers
+
+    scrollTo(y: number | { x?: number, y?: number }, glide?: { duration?: number, easing?: string }) { this.body.scrollTo(y, glide ?? undefined) },
+    scrollRowIntoView(i: number, align?: "start" | "nearest", smooth?: boolean, inset?: number) { this.body.scrollRowIntoView(i, align ?? "nearest", smooth === true, inset ?? 0) },
+    scrollItemIntoView(item: any, align?: "start" | "nearest", smooth?: boolean, inset?: number) { this.body.scrollItemIntoView(item, align ?? "nearest", smooth === true, inset ?? 0) },
+    rowOfItem(item: any) -> number { return this.body.rowOfItem(item) },
+    rowOfView(v: View) -> number { return this.body.rowOfView(v) },
 
     // reorder-by-drag commits on release, never live: swapping under the
     // pointer would re-derive the spans mid-drag and flicker. While a header
@@ -390,6 +462,36 @@ class DataGrid extends Table [
             return last != null ? last.x + last.width : 0
             }
         return cols[at].x
+        },
+
+    // Dropped, the columns slide to their places: one spring carries them all, header and cells,
+    // each from where it was as the drag ended (the header in hand, from under the pointer). While
+    // nothing slides `_was` is null, and a column's place is its record's `x`
+
+    _was: Record<string, number>? = null,
+    _hand: object = null,
+    _drops: number = 0,
+    _slid: number = 0,
+    _slidAt: number = 0,
+    _sliding: Spring [ attribute = _slid, to = { classroot._drops }, duration = { @theme.motionSnappyDuration }, bounce = 0, epsilon = 0.001,
+        onStop() { if (classroot._slid == classroot._drops) { classroot._was = null; classroot._hand = null } }
+        ],
+    _colX(id: string, x: number) -> number {
+        const from = this._was == null ? undefined : this._was[id]
+        return from === undefined ? x : from + (x - from) * this._way()
+        },
+    _headX(id: string, x: number) -> number {
+        const h = this._hand as any
+        return h != null && h.id == id ? h.x + (x - h.x) * this._way() : this._colX(id, x)
+        },
+    _way() -> number { return (this._slid - this._slidAt) / Math.max(0.001, this._drops - this._slidAt) },
+    _letGo(id: string, at: number) {
+        const was = ({}) as Record<string, number>
+        for (const c of this._colData.value.cols) was["" + c.id] = this._colX("" + c.id, c.x)
+        _was = was
+        _hand = ({ id: id, x: at })
+        _slidAt = _slid
+        _drops = Math.floor(_slid) + 1
         },
 
     _commitDrop(id: string) {
@@ -434,7 +536,7 @@ class DataGrid extends Table [
         },
 
     _activeCell() -> DataGridCell? {
-        const inst = this.children.find((c) => (c as DataGridRow)._isGridRow === true && (c as DataGridRow).tableIndex() == activeIndex)
+        const inst = this.body.children.find((c) => (c as DataGridRow)._isGridRow === true && (c as DataGridRow).tableIndex() == activeIndex)
         if (inst == null) return null
         return (inst as DataGridRow).cellAt(activeCol)
         },
@@ -569,6 +671,13 @@ class DataGrid extends Table [
             // the keys the rows would take stop at the header; the rest go on
             if (e.key == "ArrowUp" || e.key == "Home" || e.key == "End" || e.key == "Delete" || e.key == "Backspace") return
             }
+        // (the grid has the keyboard and its pane is what scrolls, so the platform's own paging has
+        // nothing to move)
+        if ((e.key == "PageDown" || e.key == "PageUp") && plain) {
+            const by = Math.max(@theme.tableRowHeight, this.body.height - @theme.tableRowHeight)
+            this.body.scrollTo(Math.max(0, Math.min(this.body.contentHeight - this.body.height, this.body.scrollY + (e.key == "PageDown" ? by : -by))))
+            return
+            }
         if (e.key == "ArrowUp" && plain && activeIndex <= this._firstRow()) { inHeader = true; return }
         const cell = this._activeCell()
         // a key an input method is composing is the method's, never a command
@@ -592,20 +701,21 @@ class DataGrid extends Table [
         return r != null ? r.width : 0
         },
 
-    // ── the header: the top of the grid's own box, pinned while the rows
-    //    scroll (ignoreScroll), drawn over them (it comes after the rows). The
-    //    rows stack after `_hdrSpace`, its place; ignoreLayout keeps the header
-    //    itself out of the stacking. A grid placed by a layout is header and
-    //    rows together, and covers nothing beside it ──────────────────────────
+    // ── the header: the top of the grid's own box, over `_hdrSpace`, which
+    //    keeps its place (ignoreLayout: it is not stacked itself). A grid placed
+    //    by a layout is header and rows together, and covers nothing beside it ──
 
     _hdr: View [ height = { classroot.headerHeight },
         x = 0, y = 0,
         width = { classroot.width },
         ignoreLayout = true,
-        ignoreScroll = true,
-        fill = { provided("theme").surface },
+        fill = { @theme.tableHeaderPiece != null ? null : @theme.colorSurface },
         datapath = { classroot._colData.value },
         accessibilityRole = row,
+
+        // a theme's own header (`tableHeaderPiece`): its ground the whole width, under the columns'
+
+        _base: SegmentFaceHost [ exists = { @theme.tableHeaderPiece != null }, kind = { @theme.tableHeaderPiece ?? "" }, base = true, width = { classroot.width } ],
 
         View [ datapath = :cols[], claim = x,
             colid: string = { "" + :id },
@@ -623,7 +733,7 @@ class DataGrid extends Table [
                 if (activeHere) g._activeView = this
                 else if (g._activeView == this) g._activeView = null
                 },
-            x = { dragging && moved ? dragX : :x },
+            x = { dragging && moved ? dragX : (classroot as DataGrid)._headX(colid, :x ?? 0) },
             width = { :width },
             height = 100%,
 
@@ -640,10 +750,10 @@ class DataGrid extends Table [
             // the lifted ghost is unmistakably in hand: an accent-edged,
             // shadowed, rounded card floating over its neighbors
 
-            fill = { dragging && moved ? provided("theme").surface : null },
-            stroke = { dragging && moved ? Stroke(1.5, provided("theme").accent) : activeHere ? Stroke(2, provided("theme").accent) : null },
-            shadow = { dragging && moved ? (provided("theme").dragShadow) : null },
-            cornerRadius = { dragging && moved ? 6 : activeHere ? provided("theme").gridCellCornerRadius : 0 },
+            fill = { dragging && moved ? @theme.colorSurface : null },
+            stroke = { dragging && moved ? Stroke(1.5, @theme.colorAccent) : activeHere ? Stroke(2, @theme.colorAccent) : null },
+            shadow = { dragging && moved ? (@theme.shadowDrag) : null },
+            cornerRadius = { dragging && moved ? 6 : activeHere ? @theme.tableCellCornerRadius : 0 },
             opacity = { dragging && moved ? 0.95 : 1 },
 
             // a press that stays put is the click — the sort; one that wanders
@@ -666,24 +776,30 @@ class DataGrid extends Table [
                 },
             onDragEnd(e: DragEndEvent) {
                 if (!dragging) return
+                ;(classroot as DataGrid)._letGo(colid, dragX)
                 dragging = false
                 moved = false
                 if (!e.canceled) (classroot as DataGrid)._commitDrop(colid)
                 else { (classroot as DataGrid)._dragCol = ""; (classroot as DataGrid)._dropAt = -1 }
                 },
 
-            lbl: TextLabel [ x = 8, fontSize = { provided("theme").gridHeaderFontSize }, fontWeight = semibold, wrap = false,
-                textColor = { provided("theme").textMuted },
+            // …and each column's
+
+            _face: SegmentFaceHost [ exists = { @theme.tableHeaderPiece != null }, kind = { @theme.tableHeaderPiece ?? "" }, on = { (classroot as DataGrid).sortOn == parent.colid },
+                first = { (:i ?? 0) == 0 }, hot = { parent.hovered }, down = { parent.dragging } ],
+
+            _lbl: TextLabel [ x = 8, fontSize = { @theme.tableHeaderFontSize }, fontWeight = { @theme.tableHeaderWeight }, wrap = false,
+                textColor = { @theme.tableHeaderTextColor },
                 text = { "" + :title } ],
 
             // The sort direction, drawn: one chevron class, turned by its
             // `dir`, so a sort header agrees with every other disclosure mark
             // in the chrome.
 
-            sortMark: ChevronIcon [ y = center, iconSize = 11,
+            _sortMark: ChevronIcon [ y = center, iconSize = 11,
                 x = { parent.width - this.width - 14 },
                 visible = { (classroot as DataGrid).sortOn == parent.colid },
-                ink = { provided("theme").textMuted },
+                ink = { @theme.tableSortMarkColor },
                 dir = { (classroot as DataGrid).sortDir == "desc" ? "down" : "up" } ],
 
             // the resize grip: the left-edge sliver, resizing the previous
@@ -692,10 +808,10 @@ class DataGrid extends Table [
             // reachable; absent on the first column. Plain widths delivered
             // through applyColumnWidth — nothing measures anything.
 
-            grip: View [ width = 10, height = 100%,
+            _grip: View [ width = 10, height = 100%,
                 x = -5,
                 visible = { (:x ?? 0) > 0 },
-                cursor = "col-resize", claim = x,
+                cursor = colResize, claim = x,
                 resizing: boolean = false,
                 pid: string = "",
                 w0: number = 0,
@@ -716,23 +832,23 @@ class DataGrid extends Table [
                     }
                 ],
 
-            hair: View [ width = 1, height = { parent.height - 10 }, y = 5,
-                x = { parent.width - 1 }, fill = { provided("theme").line } ]
+            _hair: View [ width = 1, height = { parent.height - 10 }, y = 5, visible = { @theme.tableHeaderPiece == null },
+                x = { parent.width - 1 }, fill = { @theme.colorLine } ]
             ],
 
         // the insertion bar — where the dragged column would land
 
-        drop: View [ width = 2, y = 2, height = { parent.height - 4 },
+        _drop: View [ width = 2, y = 2, height = { parent.height - 4 },
             visible = { (classroot as DataGrid)._dragCol != "" },
             x = { (classroot as DataGrid)._dropBarX((classroot as DataGrid)._dropAt) - 1 },
-            fill = { provided("theme").accent } ],
+            fill = { @theme.colorAccent } ],
 
         // the hairline under the header. It stays a child view rather than
         // the header's own bottom stroke: a per-side stroke is a bare list,
-        // and its colour here is a theme read.
+        // and its color here is a theme read.
 
-        rule: View [ x = 0, width = 100%, height = 1,
-            y = { parent.height - 1 }, fill = { provided("theme").line } ]
+        _rule: View [ x = 0, width = 100%, height = 1,
+            y = { parent.height - 1 }, fill = { @theme.colorLine } ]
         ]
     ]
 
@@ -773,7 +889,7 @@ Notes whether the press is on the active cell, then focuses the grid as any tabl
 Selects the cell under the press; a second press on the selected cell enters it.
 
 ## height
-From the theme's `gridRowHeight` (28 by default); the header row is `gridHeaderHeight` (30).
+From the theme's `tableRowHeight` (28 by default); the header row is `tableHeaderHeight` (30).
 */
 
 class DataGridRow extends TableRow [
@@ -781,10 +897,10 @@ class DataGridRow extends TableRow [
     _isGridRow: boolean = true,
     _reportsActive = false,          // in a grid the keyboard is on a cell, which reports itself
 
-    height = { provided("theme").gridRowHeight },
+    height = { @theme.tableRowHeight },
 
     rec: object = { this.datapath != null ? :@ : null },
-    _grid: DataGrid? = { (this.parent as DataGrid)._isDataGrid === true ? this.parent as DataGrid : null },
+    _grid: DataGrid? = { (this._table as DataGrid)?._isDataGrid === true ? this._table as DataGrid : null },
 
     // one cell per column: its place and what it draws, and the row's record
     // in a list of its own — the record itself, never a copy, so what a cell
@@ -793,11 +909,11 @@ class DataGridRow extends TableRow [
     // the row's cells as a dataset: for each column, its place and what it draws, with
     // the row's record — the record itself, so a cell's write lands in it. A row
     // presenting no record (parked) draws nothing: a cell class is never built
-    // over a null record
+    // over a null record (the cell's `exists`)
 
     _cellData: Dataset [ contents = { { cells: classroot._grid == null ? [] : classroot._grid._colData.value.cols.map((c) =>
         ({ id: c.id, title: c.title, x: c.x, width: c.width, cell: c.cell, editor: c.editor, commitOn: c.commitOn, i: c.i,
-            row: classroot.rec == null ? [] : [classroot.rec] })) } } ],
+            row: classroot.rec })) } } ],
 
     cellAt(col: number) -> DataGridCell? {
         return (this._cells.children.find((c) => (c as DataGridCell)._isGridCell === true && (c as DataGridCell)._ci == col) ?? null) as DataGridCell | null
@@ -863,7 +979,7 @@ The heading record.
 **Internal.** The marker identifying a heading row — not API.
 
 ## height
-The theme's `gridRowHeight`, the same as an ordinary row.
+The theme's `tableRowHeight`, the same as an ordinary row.
 
 ## _kind
 **Internal.** The class the heading row draws: the grid's `headingClass`, else
@@ -875,19 +991,15 @@ class DataGridHeadingRow extends TableRow [
     _isGridHeading: boolean = true,
     _reportsActive = false,
     focusable = false,
-    height = { provided("theme").gridRowHeight },
+    height = { @theme.tableRowHeight },
     rec: object = { this.datapath != null ? :@ : null },
-    _grid: DataGrid? = { (this.parent as DataGrid)._isDataGrid === true ? this.parent as DataGrid : null },
+    _grid: DataGrid? = { (this._table as DataGrid)?._isDataGrid === true ? this._table as DataGrid : null },
     _kind: string = { this._grid != null && this._grid.headingClass != "" ? this._grid.headingClass : "DataGridHeading" },
 
-    // the heading record in a list of its own, for the class that draws it
+    // the class that draws the heading: the grid's own, or the class the program named
 
-    _headData: Dataset [ contents = { { one: [classroot.rec] } } ],
-    View [ width = 100%, height = 100%, datapath = { classroot._headData.value },
-        kind: string = { classroot._kind },
-        View [ datapath = :one[], width = 100%, height = 100%,
-            classFor = { parent.kind == "DataGridHeading" ? DataGridHeading : parent.kind } ]
-        ]
+    View [ width = 100%, height = 100%, datapath = { parent.rec },
+        classFor = { parent._kind == "DataGridHeading" ? DataGridHeading : parent._kind } ]
     ]
 
 
@@ -899,8 +1011,8 @@ theme's muted ink.
 */
 
 class DataGridHeading [ width = 100%, height = 100%,
-    TextLabel [ x = 8, fontSize = { provided("theme").gridFontSize }, fontWeight = semibold, wrap = false,
-        textColor = { provided("theme").textMuted }, text = { "" + (:heading ?? "") } ]
+    TextLabel [ x = 8, fontSize = { @theme.tableFontSize }, fontWeight = @theme.typeHeadingWeight, wrap = false,
+        textColor = { @theme.colorTextMuted }, text = { "" + (:heading ?? "") } ]
     ]
 
 
@@ -946,7 +1058,7 @@ Whether it is the cell being edited.
 ## activeHere
 Whether it is the grid's active cell while the grid has focus.
 
-## _outlined
+## _outlined()
 **Internal.** Whether the active cell is outlined: always in a grid with an editable column,
 and in one only read and selected, while it is used from the keyboard.
 
@@ -964,7 +1076,7 @@ and in one only read and selected, while it is used from the keyboard.
 
 ## column
 The column this cell is in, as `{ id, title }` — what a cell class shared by several
-columns reads, as `provided("column")`.
+columns reads, as `@column`.
 
 ## _fld
 **Internal.** The field its column shows.
@@ -987,7 +1099,7 @@ Its column's width.
 The outline that marks the active cell.
 
 ## cornerRadius
-From the theme's `gridCellCornerRadius` (3 by default): the active cell's outline.
+From the theme's `tableCellCornerRadius` (3 by default): the active cell's outline.
 
 ## _row
 **Internal.** The `DataGridRow` this cell is drawn in, or null outside one.
@@ -997,7 +1109,7 @@ Whether the grid holds keyboard focus in its body (not its header), so a cell ca
 where the keyboard is.
 */
 
-class DataGridCell [ x = { :x }, width = { :width }, height = 100%, clip = true,
+class DataGridCell [ x = { this._dataGrid == null ? :x : this._dataGrid._colX("" + :id, :x ?? 0) }, width = { :width }, height = 100%, clip = true,
     accessibilityRole = cell,
     _isGridCell: boolean = true,
     _ci: number = { 0 + (:i ?? 0) },
@@ -1005,7 +1117,7 @@ class DataGridCell [ x = { :x }, width = { :width }, height = 100%, clip = true,
     _commitOn: string = { "" + (:commitOn ?? "") },
 
     // which column this cell is in, for a cell class shared by several:
-    // `provided("column")` from inside it
+    // `@column` from inside it
 
     column: object = { { id: "" + :id, title: "" + (:title ?? :id) } },
     _editorCls: string = { "" + (:editor ?? "") },
@@ -1065,11 +1177,11 @@ class DataGridCell [ x = { :x }, width = { :width }, height = 100%, clip = true,
     // grid only read and selected, while it is used from the keyboard, so a press
     // shows the row it selects and no cell
 
-    _outlined: boolean = { this.activeHere
+    _outlined() -> boolean { return this.activeHere
         && (this._dataGrid?._editable == true || this._dataGrid?._keyed == true || this._dataGrid?.focusVisible == true) },
     editingHere: boolean = { this._atCell && this._dataGrid?.editing == true },
-    stroke = { this._outlined ? Stroke(2, provided("theme").accent) : null },
-    cornerRadius = { provided("theme").gridCellCornerRadius },
+    stroke = { this._outlined() ? Stroke(2, @theme.colorAccent) : null },
+    cornerRadius = { @theme.tableCellCornerRadius },
 
     // the active cell says so to its grid, which names it to a screen reader —
     // heard by this member, so a cell class's own `trackChanges` and `onChange`
@@ -1103,7 +1215,7 @@ class DataGridCell [ x = { :x }, width = { :width }, height = 100%, clip = true,
     // what it draws: one view over the row's record, of the class its column
     // names
 
-    View [ datapath = :row[], width = 100%, height = 100%,
+    View [ exists = { :row != null }, datapath = :row, width = 100%, height = 100%,
         classFor = { parent._cls == "DataGridEdit" ? DataGridEdit : parent._cls == "DataGridText" ? DataGridText : parent._cls } ]
     ]
 
@@ -1119,7 +1231,7 @@ The field shown — its column's id.
 
 class DataGridText [ width = 100%, height = 100%,
     field: string = { (parent as DataGridCell)._isGridCell === true ? (parent as DataGridCell)._fld : "" },
-    _t: TextLabel [ x = 8, fontSize = { provided("theme").gridFontSize }, wrap = false,
+    _t: TextLabel [ x = 8, fontSize = { @theme.tableFontSize }, wrap = false,
         text = { "" + (:@[(classroot.field)] ?? "") } ]
     ]
 
@@ -1198,14 +1310,14 @@ class DataGridEdit [ width = 100%, height = 100%,
         onChange() { if (on && classroot._grid != null && !classroot._grid.editing) classroot._grid.editing = true }
         ],
 
-    _ed: TextInput [ x = 4, y = 3, fontSize = { provided("theme").gridFontSize },
+    _ed: TextInput [ x = 4, y = 3, fontSize = { @theme.tableFontSize },
         accessibilityLabel = { classroot._cell != null ? "" + classroot._cell.column.title : "" },
         width = { parent.width - 8 },
         height = { parent.height - 6 },
         padding = [0, 4, 0, 4],
-        fill = { classroot.open ? provided("theme").surface : null },
+        fill = { classroot.open ? @theme.colorSurface : null },
         showsCaret = { classroot.open },
-        stroke = { classroot.open ? Stroke(1, provided("theme").accent) : null },
+        stroke = { classroot.open ? Stroke(1, @theme.colorAccent) : null },
         value = { "" + (:@[(classroot.field)] ?? "") },
         commitOn = { classroot._cell != null && classroot._cell._commitOn == "end" ? "end" : "each" },
         onFocus() {

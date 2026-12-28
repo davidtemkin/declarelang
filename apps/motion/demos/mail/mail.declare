@@ -1,0 +1,7 @@
+// The "Mail" demo on its own. The demo is MailScreen (mail-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "mail-screen.declare" ]
+
+App [ MailScreen [ ]
+    ]

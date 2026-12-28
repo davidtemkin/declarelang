@@ -20,6 +20,10 @@ export interface SceneSurface {
     readonly scrollXOffset: number;
     readonly ignoresClip: boolean;
     readonly ignoresScroll: boolean;
+    /** Stands above its siblings (a view that ignores the scroll or stays): painted, and hit, after them. */
+    readonly onTop?: boolean;
+    /** Where it is drawn, less where it is: a view that stays at an edge (scroll-behavior.ts). */
+    drawnShift?(): readonly [number, number];
     /** The page's own scroller, whose wheel belongs to the browser. */
     readonly pageRoot?: boolean;
     /** A point in the parent's frame, translated already, into this surface's

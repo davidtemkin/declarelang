@@ -1,0 +1,9 @@
+// A page not built until shown, with an anchor far down it (test/mac-history.test.mjs opens the program at #near).
+
+App [ location: Location [ address = "front" ],
+    scrolls = y,
+    front: View [ shows = "front", width = 300, height = 200 ],
+    far: View [ shows = "far", buildWhenShown = true, width = 300, height = 3000,
+        View [ y = 1200, width = 100, height = 40, anchor = "near" ]
+        ]
+    ]

@@ -69,7 +69,7 @@ const apps = () => page.evaluate(() => {
   const a = document.getElementById("slot-a").__declareApp;
   const b = document.getElementById("slot-b").__declareApp;
   return {
-    a: { location: a.location, clicks: a.clicks, name: a.appName, visible: a.pageVisible },
+    a: { location: a.location.address, clicks: a.clicks, name: a.appName, visible: a.pageVisible },
     b: { clicks: b.clicks, visible: b.pageVisible },
     title: document.title, hash: location.hash, hlen: history.length,
   };
@@ -94,7 +94,7 @@ await test("an embedded location moves neither the URL nor history", async () =>
   const before = await apps();
   await clickIn("slot-a", 90, 82);            // the "move location" button
   const after = await apps();
-  assert.equal(after.a.location, "moved/1", "the app's location moved");
+  assert.equal(after.a.location, "moved/1", "the app's address moved");
   assert.equal(after.hash, "", "the page URL carries no fragment");
   assert.equal(after.hlen, before.hlen, "no history entry was minted");
 });

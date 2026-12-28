@@ -1,0 +1,20 @@
+class Boxed extends SegmentFace [
+    draw(d: DrawContext) {
+        d.fillStyle = on ? 0x2F6FE0 : 0xFFFFFF; d.fillRect(0, 0, d.w, d.h)
+        d.strokeStyle = 0x888888; d.lineWidth = 1; d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        }
+    ]
+
+
+class BoxedTabs extends SanFrancisco [ tabBarFacePiece = "Boxed", segmentedSelectedTextColor = #FFFFFF ]
+
+use [ Boxed ]
+
+App [ width = 320, height = 80,
+    theme: BoxedTabs [ ],
+    page: string = "a",
+    TabBar [ x = 20, y = 20, value = { app.page },
+        commit(v: object) { app.page = "" + v },
+        items = { [ ({ id: "a", label: "General" }), ({ id: "b", label: "Privacy" }) ] }
+        ]
+    ]

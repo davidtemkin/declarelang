@@ -5,10 +5,10 @@
 /** The record a navigation is handed to whoever carries it out — an island's
  *  onNavigate, or an embedding page's `boot({ onNavigate })`. */
 export function navigationOf(to, newWindow) {
-    let program = "", location = "";
+    let program = "", address = "";
     try {
         const u = new URL(to);
-        location = decodeURIComponent(u.hash.slice(1));
+        address = decodeURIComponent(u.hash.slice(1));
         const path = (u.origin === "null" ? u.protocol + "//" : u.origin) + u.pathname; // a file: URL's origin is "null"
         if (u.pathname.endsWith(".declare"))
             program = path.slice(0, -".declare".length);
@@ -19,6 +19,6 @@ export function navigationOf(to, newWindow) {
         }
     }
     catch { /* not a URL: it names no program */ }
-    return { to, program, location, newWindow };
+    return { to, program, address, newWindow };
 }
 //# sourceMappingURL=navigation.js.map

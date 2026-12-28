@@ -22,27 +22,27 @@ async function boot(src) {
 
 console.log("recycled views: nothing of a view that went reaches the view built in its place");
 
-await test("a TweenLayout holds a new row hidden until its glide lands, though the row was built where a removed one stood", async () => {
-  // (tween-pass.ts: the layout's record of the children it has placed kept the removed row, and the
-  // new row given its place was taken for one already placed: shown at once, from the top, not
-  // arriving. A leaving row is held until its glide lands, so the place is free only after that.)
-  const app = await boot(`class Stack extends TweenLayout [ duration = 400,
-      place() { return this.laid().map((c, i) => ({ x: 0, y: i * 40, w: 100, h: 40, vis: true })) } ]
+await test("a gliding layout places a new row at its own place, though the row was built where a removed one stood", async () => {
+  // (glide-pass.ts keeps the children it has placed and where each last stood: a row built in the
+  // place of one that went is new to it, so it is placed where it belongs, not glided in from the
+  // removed row's place)
+  const app = await boot(`class Stack extends Layout [
+      place() { return this.laid().map((c, i) => ({ x: 0, y: i * 40, w: 100, h: 40 })) } ]
     App [ width = 200, height = 300,
       d: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
-      list: View [ width = 100, datapath = { app.d.value }, layout: Stack [ ], View [ datapath = :rows[], identityKey = :id, rid: number = { :id } ] ]
+      list: View [ width = 100, datapath = { app.d.value }, layout: Stack [ glides = true, duration = 400 ], View [ datapath = :rows[], identityKey = :id, rid: number = { :id } ] ]
     ]`);
   const row = (id) => app.list.childViews.find((c) => c.rid === id);
-  // the last row leaves, its glide lands; then a new row arrives
-  app.d.set(["rows"], [{ id: 1 }, { id: 2 }]);
+  // the first row leaves, and the rest glide up; then a new row arrives at the end
+  app.d.set(["rows"], [{ id: 2 }, { id: 3 }]);
   settle();
   for (let i = 0; i < 60; i++) clock.step(16.7);
   assert.equal(app.list.childViews.length, 2, "the row that left is gone");
-  app.d.set(["rows"], [{ id: 1 }, { id: 2 }, { id: 9 }]);
+  assert.deepEqual([row(2).y, row(3).y], [0, 40], "the rest have glided to their places");
+  app.d.set(["rows"], [{ id: 2 }, { id: 3 }, { id: 9 }]);
   settle();
   assert.ok(row(9) !== undefined, "the new row is there");
-  assert.equal(row(9).visible, false, "an arrival is held hidden until the glide lands, as any arrival is");
-  assert.equal(row(9).y, 80, "…at its own destination");
+  assert.equal(row(9).y, 80, "an arrival is placed at its own place at once, not glided from where the removed row stood");
   clock.auto();
 });
 

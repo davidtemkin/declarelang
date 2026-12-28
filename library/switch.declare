@@ -87,14 +87,14 @@ An override calls `super.onDragEnd(e)`: it is what ends the drag.
 
 ## width
 Content-sized: the label, a gap and the switch, or the switch alone. The switch's own size is
-the theme's (`provided("theme").switchWidth` and `switchHeight`), 44 by 24 otherwise. Given a
+the theme's (`@theme.switchWidth` and `switchHeight`), 44 by 24 otherwise. Given a
 wider width, the switch keeps to the trailing edge.
 
 ## height
-The switch's height: a theme with a native switch size says so (`provided("theme").switchHeight`); otherwise 24.
+The switch's height: a theme with a native switch size says so (`@theme.switchHeight`); otherwise 24.
 
 ## opacity
-Disabled dims the whole control — every part alike, never a recolour — to the theme's `disabledOpacity`, or 0.45 when the theme states none: the one place the number lives.
+Disabled dims the whole control — every part alike, never a recolor — to the theme's `opacityDisabled`, or 0.45 when the theme states none: the one place the number lives.
 
 ## _track
 **Internal.** The pill the thumb slides in, a pill whatever its height: checked, it takes the
@@ -124,7 +124,7 @@ class Switch extends ValueControl [
 
     accessibilityRole = switch,
     accessibilityChecked = { checked },
-    accessibilityLabel = { provided("fieldLabel", "") },
+    accessibilityLabel = { @fieldLabel ?? "" },
     label: string = "",
     baseline: number = { this._cap.y + this._cap.baseline },   // a row aligns the control by its label
 
@@ -135,7 +135,7 @@ class Switch extends ValueControl [
     // the label, then the switch; wider than that, the switch keeps to the trailing edge
 
     width  = { (label == "" ? 0 : this._cap.width + 12) + this._track.width },
-    height = { provided("theme").switchHeight },
+    height = { @theme.switchHeight },
     checked: boolean = false,
     fieldValue = { checked },
 
@@ -165,8 +165,8 @@ class Switch extends ValueControl [
         _grab = _restX(checked)
         },
     onPointerUp() { dragging = false },
-    onDragStart(e: PointerEvent) { if (!disabled) { _dragged = true; _dx = e.deltaX } },
-    onDrag(e: PointerEvent) { _dx = e.deltaX },
+    onDragStart(e: PointerEvent) { if (!disabled) { _dragged = true; this.onDrag(e) } },
+    onDrag(e: PointerEvent) { if (_dragged) { _dx = e.deltaX; _track._thumb._slide.hold(_dragX()) } },
     onDragEnd(e: DragEndEvent) {
         if (_dragged && !e.canceled) {
             const on = _dragX() + _track._thumb.width / 2 > _track.width / 2
@@ -176,7 +176,7 @@ class Switch extends ValueControl [
         _dragged = false
         },
 
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     // No explicit textColor: the label follows the provided text style, and a use
     // site restyles it with ordinary attributes, as a Checkbox's
@@ -184,21 +184,50 @@ class Switch extends ValueControl [
     _cap: TextLabel [ y = center, wrap = false, visible = { label != "" }, text = { label } ],
 
     _track: View [ x = { classroot.width - this.width }, y = center,
-        width  = { provided("theme").switchWidth },
+        width  = { @theme.switchWidth },
         height = { classroot.height },
-        cornerRadius = { this.height / 2 },
-        fill   = { classroot.checked ? provided("theme").accent : classroot.hovered || classroot.pressed ? provided("theme").controlSelected : ((provided("theme").trackFill ?? provided("theme").control)) },
-        stroke = { Stroke(1, classroot.checked ? provided("theme").accent : provided("theme").line) },
+        cornerRadius = { @theme.radiusPill ?? this.height / 2 },
+
+        // on, the accent (or the theme's on fill); off, the theme's own track fill, else the track
+        // color, tinted under the pointer
+
+        fill   = { this._fill() },
+        _fill() -> Fill {
+            if (@theme.switchTrackPiece != null) return null
+            if (classroot.checked) return @theme.switchTrackOnFill ?? @theme.colorAccent
+            if (@theme.switchTrackFill != null) return @theme.switchTrackFill
+            return classroot.hovered || classroot.pressed ? @theme.colorControlSelected : @theme.colorTrack
+            },
+
+        // an edge: none under the theme's own track, or where it gives the track a fill and no edge
+
+        stroke = { @theme.switchTrackPiece != null || (@theme.switchTrackFill != null && @theme.switchTrackOffStrokeColor == null) ? null
+            : Stroke(classroot.checked ? 1 : @theme.switchTrackStrokeWidth, classroot.checked ? @theme.colorAccent : @theme.switchTrackOffStrokeColor ?? @theme.colorControlStroke) },
+
+        // a theme's own track (`switchTrackPiece`), drawn under the thumb
+
+        _piece: TrackPieceHost [ exists = { @theme.switchTrackPiece != null }, kind = { @theme.switchTrackPiece ?? "" }, on = { classroot.checked }, value = { classroot.checked ? 1 : 0 },
+            down = { classroot.pressed }, enabled = { !classroot.disabled } ],
 
         // the thumb derives from the track: inset 2 normally; a theme may say the
         // unchecked thumb is smaller (Mountain View's 16→24 grow-on-check)
 
-        _thumb: View [ cornerRadius = { this.width / 2 },
-            width  = { classroot.checked || provided("theme").switchThumbOffSize == null ? parent.height - 4 : provided("theme").switchThumbOffSize },
-            height = { this.width },
+        _thumb: View [ cornerRadius = { @theme.radiusPill == null ? this.height / 2 : Math.max(0, (@theme.radiusPill ?? 0) - 2) },
+            stroke = { @theme.switchThumbStrokeColor == null ? null : Stroke(1, @theme.switchThumbStrokeColor) },
+
+            // round, or a pill as wide as the theme says (`switchThumbAspect`)
+
+            _size() -> number { return classroot.checked ? @theme.switchThumbOnSize ?? parent.height - 4 : @theme.switchThumbOffSize ?? parent.height - 4 },
+            width  = { Math.round(this._size() * @theme.switchThumbAspect) },
+            height = { this._size() },
             y = center,
-            fill = { provided("theme").switchThumbFill ?? provided("theme").surface },
-            slide: Spring [ attribute = x, to = { classroot._dragged ? classroot._dragX() : classroot._restX(classroot.checked) }, stiffness = 300, damping = 26 ]
+            fill = { @theme.switchThumbPiece != null ? null : !classroot.checked && @theme.switchThumbOffFill != null ? @theme.switchThumbOffFill : @theme.switchThumbFill },
+
+            // a theme's own thumb (`switchThumbPiece`, a SliderThumb piece: the slider's, as Cupertino2000's)
+
+            _piece: SliderThumbHost [ exists = { @theme.switchThumbPiece != null }, kind = { @theme.switchThumbPiece ?? "" }, on = { classroot.checked },
+                down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.disabled } ],
+            _slide: Spring [ attribute = x, to = { classroot._restX(classroot.checked) }, duration = { @theme.reduceMotion ? 0 : 363 }, bounce = 0.25 ]
             ]
         ]
     ]

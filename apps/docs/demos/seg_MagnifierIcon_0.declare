@@ -1,0 +1,5 @@
+use [ MagnifierIcon ]   // named only in a string: kept in the build by name
+
+App [ width = 220, height = 60, fill = white, textColor = black,
+    find: Button [ x = 20, y = 14, label = "Find", iconLeft = "MagnifierIcon" ]
+    ]

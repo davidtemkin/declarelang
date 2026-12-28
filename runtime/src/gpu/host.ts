@@ -383,7 +383,7 @@ export class GpuHost {
       const disp = st.textTransform === "uppercase" ? text.toUpperCase() : st.textTransform === "lowercase" ? text.toLowerCase() : text;
       const maxLines = st.maxLines > 0 ? (st.wrap ? st.maxLines : 1) : 0;
       const wrap = st.wrap || maxLines > 0;
-      const lines = wrap && tw > 0 ? clampLines(wrapLines(disp, L.font, tw, L.ls), maxLines, L.font, tw, L.ls) : disp.split("\n");
+      const lines = wrap && tw > 0 ? clampLines(st.wrap ? wrapLines(disp, L.font, tw, L.ls) : disp.split("\n"), maxLines, L.font, tw, L.ls, !st.wrap) : disp.split("\n");
       // how far the text reaches, for culling (a line wider than its box runs past it)
       let wMax = 0;
       for (const line of lines) wMax = Math.max(wMax, textWidth(line, L.font, L.ls));

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const tree = resolve(process.argv[2]);
 process.argv.splice(2, 1);   // (the run script reads its program from argv[2])
+if (process.env.DECLARE_KERNEL === "js") await (await import(pathToFileURL(resolve(tree, "runtime/dist/reactive.js")).href)).loadJsKernel();
 if (process.env.COUNT === "1") {
   const R = await import(pathToFileURL(resolve(tree, "runtime/dist/reactive.js")).href);
   let n = 0;

@@ -1,0 +1,7 @@
+// The "Tab bar" demo on its own. The demo is TabsScreen (tabs-screen.declare), which the motion
+// gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "tabs-screen.declare" ]
+
+App [ TabsScreen [ ]
+    ]

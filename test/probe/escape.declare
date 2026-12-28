@@ -1,0 +1,18 @@
+// What may use Escape before the window does (test/mac-escape-wait.test.mjs).
+
+App [ width = 600, height = 400, fill = white,
+    heard: number = 0,
+    bound: boolean = false,
+    used: number = 0,
+    keyBindings = { app.bound ? [({ key: "Escape", command: "take" })] : [] },
+    take(e: KeyEvent) -> boolean { app.used = app.used + 1; return true },
+    keys: KeyListener [ onKeyDown(e: KeyEvent) { if (e.key == "Escape") app.heard = app.heard + 1 }
+        ],
+    name: string = "before",
+    field: TextInput [ x = 20, y = 20, width = 200, accessibilityLabel = "Name", value <-> app.name ],
+    open: Button [ x = 20, y = 80, label = "Menu",
+        onClick() { app.menu.openFor(this) }
+        ],
+    menu: Menu [ items = { [({ label: "One" }), ({ label: "Two" })] } ],
+    ask: Dialog [ title = "Sure?" ]
+    ]

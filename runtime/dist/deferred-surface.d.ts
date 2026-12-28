@@ -36,6 +36,7 @@ export declare class DeferredSurface implements Surface {
     setTextStyle(): void;
     setImage(): void;
     setImageStretch(): void;
+    setImageSlice(): void;
     setInput(): void;
     setEditable(): void;
     activateEditable(): void;

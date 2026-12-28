@@ -183,13 +183,13 @@ await test("criterion 8: undo a delete — the records return; counts and select
   app.performDelete();
   settle();
   assert.equal(app.issues.all().length, before - 3, "deleted");
-  assert.equal(app.toast.shown, true, "the toast offers the undo");
+  assert.equal(app.toast.visible, true, "the toast offers the undo");
   app.undoDelete();
   settle();
   assert.equal(app.issues.all().length, before, "the records returned");
   assert.deepEqual(counts(app), beforeCounts, "group counts recovered");
   assert.deepEqual((app.selection ?? []).map((r) => r.id).sort(), picks.map((r) => r.id).sort(), "selection recovered");
-  assert.equal(app.toast.shown, false);
+  assert.equal(app.toast.visible, false);
 });
 
 await test("criterion 9: ragged data renders — nothing throws, defaults apply", async () => {

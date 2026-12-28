@@ -74,9 +74,10 @@ Reach for `identityKey` only when the convention does not fit:
 View [ datapath = :people[], identityKey = :email ]
 ```
 
-**A small fixed set is replicated too.** Four filters across a row, five stars, a handful of
-sizes: a literal `Dataset` holds them, and one class shows each, which is shorter than writing
-the same control out with a different constant each time, and stays one change to edit. A set
+**A small fixed set is replicated too, when its members are alike.** Four filters across a row,
+five stars, a handful of sizes: they look and act the same, and only a value differs. A literal
+`Dataset` holds them, and one class shows each. When the members differ in look or in what they do,
+they are parts of the design: write them out, with a class for each kind. A set
 where one is chosen is also a one-stop group (`focusScope = stop`, [Controls](declare-docs:guide:controls)):
 one Tab stop, the arrows moving within it.
 
@@ -144,7 +145,8 @@ Each record builds exactly its own class: an item has no rule and no picture —
 hidden, nothing built and never shown. `classFor` reads only the record, so the choice is
 the record's own (with many kinds, a `script` function of the fields, `classFor = {
 rowClass(:kind) }`, chooses as well as a condition does); a record whose `kind` changes is rebuilt as its new class in place, and
-under `virtualize` each class keeps its own recycled rows.
+under `virtualize` each class keeps its own recycled rows. The same attribute gives a single
+child its class from a value; see [Your own views](declare-docs:guide:your-own-views).
 
 **What a row *is* is its class; what state it is *in* is a [`State`](declare-docs:State).**
 A heading that is merely bold is an item in a different state, not a different thing — a
@@ -180,18 +182,18 @@ on the list), the row reads the one before it by [`rowIndex`](declare-docs:View.
 and the heading is a part that exists only on the rows that start a section:
 
 ```declare-fragment
-starts: boolean = { rowIndex == 0 || provided("rows")[rowIndex - 1]?.aisle != :aisle },
+starts: boolean = { rowIndex == 0 || @rows[rowIndex - 1]?.aisle != :aisle },
 head: Text [ exists = { classroot.starts }, fontWeight = bold, text = :aisle ],
 ```
 
 The records stay the records: no derived list of headings and items to keep in step, and
 a record that moves to another aisle re-decides its own heading and its neighbour's.
 
-**Kinds that share a frame put their content into it.** When every kind has the same frame
-around it — the title above, the actions below — the base class draws the frame and names
+**Kinds that share a wrapper put their content into it.** When every kind has the same wrapper
+around it — the title above, the actions below — the base class draws the wrapper and names
 where the kind's own views go, `defaultPlacement = body`; each subclass's children then go
-into `body`, laid out in the frame's order
-([Your own views](declare-docs:guide:your-own-views@a-frame-around-content)).
+into `body`, laid out in the wrapper's order
+([Your own views](declare-docs:guide:your-own-views@a-wrapper-around-content)).
 
 ## Virtualization
 
@@ -410,7 +412,7 @@ the program's own verb that sends the change to a service:
 
 ```declare-fragment
 class CategoryCell [ width = 100%, height = 100%,
-    TextLabel [ x = 8, y = center, fontSize = { provided("theme").gridFontSize },
+    TextLabel [ x = 8, y = center, fontSize = { @theme.tableFontSize },
         text = { app.categoryName(:categoryId) } ] ]
 
 class CategoryEditor [ width = 100%, height = 100%, padding = [0, 4, 0, 4],

@@ -1,0 +1,17 @@
+class Mark extends DialogIcon [
+    draw(d: DrawContext) {
+        d.fillStyle = says == "error" ? @theme.colorError : @theme.colorAccent
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 2, 0, Math.PI * 2); d.fill()
+        }
+    ]
+
+
+class Marked extends SanFrancisco [ dialogIconPiece = "Mark", dialogIconPlacement = "start" ]
+
+use [ Mark ]
+
+App [ width = 520, height = 240,
+    theme: Marked [ ],
+    d: Dialog [ ],
+    onReady() { app.d.error("Couldn't save", "The disk is full.") }
+    ]

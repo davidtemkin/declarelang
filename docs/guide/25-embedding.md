@@ -325,7 +325,7 @@ produce is a reported error at run time, naming the fix — never a blank box.
 Here is the boundary rule in code, from both sides of an `AppIsland`.
 
 **Down, from host to tenant.** The island lists the names it offers in
-[`provides`](declare-docs:Island.provides), and each resolves *at the island* the way `provided()` does: the
+[`provides`](declare-docs:Island.provides), and each resolves *at the island* the way an `@` read does: the
 island's own attribute of that name first, then whatever its ancestors
 provide. The tenant reads one with `app.hostProvided(name, default)`.
 
@@ -403,20 +403,20 @@ the person **browses** — a documentation reader, a field guide, a site with pa
 — inside a window or a panel of its own. Such a host wants to open the program
 at a particular place, to show where it has gone, to decide what happens when one
 of its links leads out of it, and to give it back and forward. Neither program
-names anything to make this work: the island carries the tenant's **location**
+names anything to make this work: the island carries the tenant's **address**
 and its **links** on its own.
 
-**Where it is.** [`location`](declare-docs:AppIsland.location) on an `AppIsland` is
-its tenant's [`location`](declare-docs:App.location), carried both ways. Set it and
+**Where it is.** [`address`](declare-docs:AppIsland.address) on an `AppIsland` is
+its tenant's [`location.address`](declare-docs:Location.address), carried both ways. Set it and
 the tenant starts there, as a page starts at its URL's fragment; set it later and
 the tenant goes there, through its own `onFollowLink`. When the tenant moves itself, the
-island's `location` follows, so the host can show where its tenant is:
+island's `address` follows, so the host can show where its tenant is:
 
 ```declare-fragment
 docs: AppIsland [ program = "../docs/docs",
-    onInit() { this.location = "reference/Button" }    // start on that page
+    onInit() { this.address = "reference/Button" }     // start on that page
     ],
-crumb: Text [ text = { app.docs.location } ]           // and say where it is now
+crumb: Text [ text = { app.docs.address } ]            // and say where it is now
 ```
 
 Assign it from a handler or `onInit`, not with a constraint: the tenant writes it
@@ -434,25 +434,25 @@ viewer: AppIsland [ program = "../viewer/viewer",
     onNavigate(n: IslandNavigation) {
         if (n.program == "") { app.openURL(n.to); return }   // not a Declare program: the page follows it
         app.side.program = n.program                          // a program: open it beside this one,
-        app.side.location = n.location                        // at the place the link names
+        app.side.address = n.address                          // at the place the link names
         }
     ]
 ```
 
 The [`IslandNavigation`](declare-docs:type:IslandNavigation) arrives worked out:
 `n.to` is the address made absolute, `n.program` the Declare program it names (a
-directory taken as its same-named program; `""` for anything else), `n.location` the
+directory taken as its same-named program; `""` for anything else), `n.address` the
 place after its `#`, and `n.newWindow` whether the tenant asked for a window of its
 own.
 
 **Back and forward across a tenant.** The page's Back walks the page, never a
 tenant's moves. A host that wants back and forward for its tenant keeps them itself:
-the island's `location` reports every move, and setting it steps back. To return the
+the island's `address` reports every move, and setting it steps back. To return the
 person to where they were scrolled as well, the island reports
-[`departedPlace`](declare-docs:AppIsland.departedPlace) each time the tenant leaves a
-location — how far its panes, and the island's own box, were scrolled. Keep it with
-the location, and hand it back as [`place`](declare-docs:AppIsland.place) when you
-step — the place first, then the location it belongs to. The place lands once the move has settled and the content can hold it, and the
+[`departedPlace`](declare-docs:AppIsland.departedPlace) each time the tenant leaves an
+address — how far its panes, and the island's own box, were scrolled. Keep it with
+the address, and hand it back as [`place`](declare-docs:AppIsland.place) when you
+step — the place first, then the address it belongs to. The place lands once the move has settled and the content can hold it, and the
 person's first scroll cancels a landing still under way — the same landing as the
 page's own Back.
 
@@ -466,7 +466,7 @@ as the island's `source`, provide what the app knows, and let the loader act on 
 ```declare-fragment
 signin: DOMIsland [ source = "auth-loader.js#mount", width = 320, height = 420,
     provides = ["wanted"],
-    wanted: boolean = { app.destinationOf(app.location) == "signin" },
+    wanted: boolean = { app.destinationOf(app.location.address) == "signin" },
     onPost(m: IslandMessage) { app.signedIn = true }
     ]
 ```

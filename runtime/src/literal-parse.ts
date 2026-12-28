@@ -8,6 +8,7 @@
 // as it arrives (the `literal-parsing` capability, compiler/src/capabilities.ts).
 // value.ts's coerce() dispatches here.
 
+import { scrollToken } from "./scroll-token.js";
 import type { Literal } from "./parser.js";
 import { diag, strokeShapeMessage } from "./errors.js";
 import { CSS_COLORS } from "./css-colors.js";
@@ -15,7 +16,7 @@ import { validatePathData } from "./shape.js";
 import { motionToken, MOTION_TOKENS } from "./easing.js";
 import { coerceRadialConic } from "./effects.js";
 import { coerceStrokeSides } from "./stroke-sides.js";
-import { colorWithAlpha, describeLiteral, isAuthoredUnion, shadow, type AttrType, type AttrValue, type Coerced, type GradientStop } from "./value.js";
+import { colorWithAlpha, declaredType, describeLiteral, isAuthoredUnion, shadow, type AttrType, type AttrValue, type Coerced, type GradientStop } from "./value.js";
 import { faceSourceLiteral, faceWeightLiteral } from "./face-literal.js";
 import { coerceFilter } from "./effects.js";
 
@@ -24,16 +25,16 @@ const fail = (expected: string, found?: string): Coerced => ({ ok: false, expect
 
 /** A value from another platform that a vocabulary leaves out on purpose,
  *  answered with what Declare writes instead — the refusal says it where the
- *  instinct is met. */
-const VALUE_INSTINCTS: Readonly<Record<string, string>> = {
-  "AccessibilityRole.alert": "'alert' — an alert is `accessibilityRole = status` with `accessibilityLive = assertive`, said at once on every host",
+ *  value is written. */
+const VALUE_HINTS: Readonly<Record<string, string>> = {
+  "AccessibilityRole.alert": "'alert' — use 'accessibilityRole = status' with 'accessibilityLive = assertive', which is announced at once",
   // ARIA's spelling of a role Declare has under its own word
   ...Object.fromEntries(Object.entries({
     img: "image", textbox: "textField", progressbar: "progress", listitem: "listItem", gridcell: "cell",
     columnheader: "columnHeader", rowheader: "rowHeader", tablist: "tabList", tabpanel: "tabPanel",
     menubar: "menuBar", menuitem: "menuItem", menuitemradio: "menuItemRadio", alertdialog: "alertDialog", radiogroup: "radioGroup",
     searchbox: "searchBox", spinbutton: "spinButton", treeitem: "treeItem", presentation: "none",
-  }).map(([aria, own]) => [`AccessibilityRole.${aria}`, `'${aria}' — ARIA's word; Declare's is ${own}`])),
+  }).map(([aria, own]) => [`AccessibilityRole.${aria}`, `'${aria}' — use '${own}'`])),
 };
 
 // The literal forms for Color: navy / #354D5B / 0x354D5B / null (language
@@ -345,6 +346,7 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
       return fail(diag`true, false, or a weight (a number, 0 or more: 2 takes twice the share 1 does)`);
     case "string":
       if (lit.kind === "string") return ok(lit.value);
+      if (type.nullable === true && lit.kind === "ident" && lit.name === "null") return ok(null);
       return fail(diag`a string`);
     case "color":
       return coerceColor(lit);
@@ -372,6 +374,7 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
         return fail(diag`one of ${members}`);
       }
       if (lit.kind === "ident" && type.tokens.includes(lit.name)) return ok(lit.name);
+      if (type.nullable === true && lit.kind === "ident" && lit.name === "null") return ok(null);
       if (type.numeric !== undefined && lit.kind === "number") {
         const [lo, hi] = type.numeric;
         if (Number.isFinite(lit.value) && lit.value >= lo && lit.value <= hi) return ok(lit.value);
@@ -380,7 +383,7 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
       if (type.boolean === true && lit.kind === "ident" && (lit.name === "true" || lit.name === "false")) return ok(lit.name === "true");
       // Vowel-aware article: R7's LayoutAxis is the first enum that needs "an".
       return fail(diag`${/^[AEIOU]/.test(type.name) ? "an" : "a"} ${type.name} (one of ${type.tokens.join(" | ")}${type.numeric !== undefined ? `, or a number ${type.numeric[0]}–${type.numeric[1]}` : ""}${type.boolean === true ? ", or true | false" : ""})`,
-        lit.kind === "ident" ? VALUE_INSTINCTS[`${type.name}.${lit.name}`] : undefined);
+        lit.kind === "ident" ? VALUE_HINTS[`${type.name}.${lit.name}`] : undefined);
     case "fn":
       // Like a class slot: `null` is the one literal form ("no callback").
       // A real function arrives by assignment from a { } body, never as a
@@ -407,6 +410,16 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
       if (type.of === "string" && lit.kind === "list" && lit.items.every((it) => it.kind === "string")) {
         return ok(lit.items.map((it) => (it as { value: string }).value));
       }
+      // a list of a declarable element type (`hues: Color[] = [#5C6CD5, #3E7F81]`): each item as that
+      // type takes it, so a subclass, a State and a use site all write the same list
+      if (lit.kind === "list") {
+        const el = type.of === undefined ? null : declaredType(type.of);
+        if (el !== null) {
+          const out: unknown[] = [];
+          for (const it of lit.items) { const c = parseLiteral(el, it); if (!c.ok) return fail(diag`a list of ${type.of} — ${c.expected}`); out.push(c.value); }
+          return ok(Object.freeze(out) as never);
+        }
+      }
       return fail(diag`an array — a { } constraint (plain TS: items = { [ … ] }), or null`);
     case "object":
       if (lit.kind === "ident" && lit.name === "null") return ok(null);
@@ -422,6 +435,16 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
         return type.required === true ? fail(diag`a View — declared without '?', so never empty; write 'View?' to let it be null`) : ok(null);
       }
       return fail(diag`a View reference — assigned at runtime (an opener, a target), or null`);
+    case "memberrefs":
+      if (lit.kind === "ident" && lit.name !== "null") return ok([lit.name]);
+      if (lit.kind === "list" && lit.items.length > 0 && lit.items.every((it) => it.kind === "ident"))
+        return ok(lit.items.map((it) => (it as { name: string }).name));
+      return fail(diag`the name of one of this view's own animations, written bare (exitAnimation = presence), or a list of them ([fade, drop])`);
+    case "scroll": {
+      const v = lit.kind === "ident" ? scrollToken(lit.name) : null;
+      if (v !== null) return ok(v as unknown as AttrValue);
+      return fail(diag`a scroll behavior: follows, ignores, or one built in braces — { Scroll.stays("top") }, { Scroll.changes([ … ]) }`);
+    }
     case "slotref":
       // The `attribute` token names a slot on the target; it stays a bare
       // string at runtime. That the named slot exists and is numeric is
@@ -440,7 +463,7 @@ export function parseLiteral(type: AttrType, lit: Literal): Coerced {
         }
         return fail(diag`a ${type.name} record (provide one with a { } constraint), or null for none`);
       }
-      return fail(diag`a ${type.name} (a named theme, a { } constraint, or a Theme [ … ] record)`);
+      return fail(diag`a ${type.name} (an instance, from a { } constraint, or one written in place)`);
     case "fill":
       return coerceFill(lit);
     case "stroke":

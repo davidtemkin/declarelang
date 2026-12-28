@@ -1,0 +1,222 @@
+// ── Flying between places ───────────────────────────────────────────────────
+//
+// Views whose `matchKey`s are equal show the same thing. When one of them comes
+// or goes through its enter or exit animation, it flies from where the other is:
+// its own place holds still, empty, while it travels above everything, and the
+// other is hidden until it lands. The flight's progress is the motion's value.
+
+
+schema Swatch [ id: number, hue: number, name: string ]
+
+
+// A tile grows into its page and shrinks back to its place. The page's motion,
+// `t`, is the flight's progress; the scrim and the words read it too.
+
+class TileToPageCard extends Specimen [ title = "Tile to page, and back",
+    line = "Open a tile: it flies to the page, the page fills in around it. Close it, and it flies home.",
+    uses = "matchKey · enterAnimation · exitAnimation · Easing.at",
+    stageH = 280,
+    tiles: Dataset [ schema = [ items[]: Swatch ] ] { { "items": [
+        { "id": 1, "hue": 0, "name": "Harbor" }, { "id": 2, "hue": 3, "name": "Fern" },
+        { "id": 3, "hue": 2, "name": "Amber" }, { "id": 4, "hue": 4, "name": "Iris" } ] } },
+    open: boolean = false,
+    held: Swatch? = null,
+    show(s: Swatch) { held = s; open = true },
+
+    grid: View [ x = 16, y = 16, datapath = { classroot.tiles.value },
+        layout: WrappingLayout [ spacing = 12, rowSpacing = 12 ],
+        Control [ datapath = :items[], width = 76, height = 76, cornerRadius = 16,
+            accessibilityLabel = { :name },
+            fill = { @theme.hues[:hue] },
+            matchKey = { "tile:" + :id },
+            press() { classroot.show(:@) }
+            ]
+        ],
+
+    page: View [ enterAnimation = presence, exitAnimation = presence, width = 100%, height = 100%, visible = { classroot.open },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 520, bounce = { exiting ? 0 : 0.2 } ],
+        scrim: View [ width = 100%, height = 100%, fill = { @theme.stage }, opacity = { parent.t * 0.96 } ],
+        big: View [ x = 16, y = 16, width = { parent.width - 32 }, height = 160, cornerRadius = 18,
+            fill = { @theme.hues[classroot.held?.hue ?? 0] },
+            matchKey = { "tile:" + (classroot.held?.id ?? 0) } ],
+        words: View [ x = 16, y = 190, width = { parent.width - 32 },
+            opacity = { Easing.at((parent.t - 0.5) / 0.5, Easing.quadOut) },
+            layout: SimpleLayout [ axis = x, align = center ],
+            Text [ flexes = true, fontSize = 20, fontWeight = bold, text = { classroot.held?.name ?? "" } ],
+            StageButton [ label = "Close",
+                onClick() { classroot.open = false }
+                ]
+            ]
+        ]
+    ]
+
+
+// The underline is a view in each tab, built only in the chosen one. Choosing
+// another builds a new underline there and lets the old one go; with one
+// `matchKey`, the old one flies to where the new one is.
+
+class TabsCard extends Specimen [ title = "An underline that moves",
+    line = "Pick a tab: the underline travels to it, as wide as its label.",
+    uses = "matchKey · exists · enterAnimation · exitAnimation",
+    stageH = 120,
+    tabs: Dataset { { "items": [ { "id": 1, "label": "Inbox" }, { "id": 2, "label": "Flagged" },
+        { "id": 3, "label": "Drafts" }, { "id": 4, "label": "Sent mail" } ] } },
+    sel: number = 0,
+    bar: View [ x = 12, y = 20, datapath = { classroot.tabs.value },
+        layout: SimpleLayout [ axis = x, spacing = 2 ],
+        Control [ datapath = :items[], height = 40, padding = [0, 12, 0, 12],
+            accessibilityRole = tab, accessibilityLabel = { :label },
+            accessibilitySelected = { classroot.sel == rowIndex },
+            press() { classroot.sel = rowIndex },
+            TextLabel [ y = center, fontSize = 15,
+                fontWeight = { classroot.sel == parent.rowIndex ? "semibold" : "regular" }, text = { :label } ],
+            View [ enterAnimation = presence, exitAnimation = presence, exists = { classroot.sel == parent.rowIndex }, ignoreLayout = true,
+                y = { parent.height - 3 }, width = { parent.width }, height = 3, cornerRadius = 2,
+                fill = { @theme.colorAccent }, matchKey = "tabs-underline",
+                t: number = 0,
+                presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 380, bounce = 0.14 ]
+                ]
+            ]
+        ],
+    Text [ x = 24, y = 80, fontSize = 13, textColor = { @theme.inkMuted },
+        text = { "Showing " + classroot.tabs.value.items[classroot.sel].label } ]
+    ]
+
+
+// The library's segmented control slides its highlight on a spring of its own.
+
+class SegmentCard extends Specimen [ title = "A segmented control",
+    line = "The highlight slides to the segment you pick, and keeps going if you pick again mid-way.",
+    uses = "Segmented",
+    stageH = 110,
+    span: string = "week",
+    Segmented [ x = 16, y = 36, width = 300, height = 34, value = { classroot.span },
+        items = { [ ({ id: "day", label: "Day" }), ({ id: "week", label: "Week" }), ({ id: "month", label: "Month" }), ({ id: "year", label: "Year" }) ] },
+        commit(v: string) { classroot.span = v }
+        ]
+    ]
+
+
+// Opened, a row grows in place and pushes its neighbors: its height is sprung,
+// and the column's layout follows a moving size frame by frame.
+
+class ExpandCard extends Specimen [ title = "A card that opens in place",
+    line = "Open a row: it grows, the rows below make room, and its words fade in.",
+    uses = "Spring on height · a layout follows a moving size",
+    stageH = 330,
+    rows: Dataset { { "items": [
+        { "id": 1, "title": "Flight to Lisbon", "more": "Gate B32 · boards 14:20 · seat 18A. The connection in Madrid is 55 minutes." },
+        { "id": 2, "title": "Hotel Alfama", "more": "Check in from 15:00. Breakfast on the terrace, 7 to 10. The tram stop is two streets down." },
+        { "id": 3, "title": "Dinner, Thursday", "more": "Table for four at 20:30. They hold it fifteen minutes." } ] } },
+    openId: number = 0,
+    list: View [ x = 12, y = 12, width = { parent.width - 24 }, datapath = { classroot.rows.value },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        Control [ datapath = :items[], width = 100%, cornerRadius = 12, clip = true,
+            fill = { @theme.colorSurface },
+            open: boolean = { classroot.openId == :id },
+            accessibilityExpanded = { this.open },
+            accessibilityLabel = { :title },
+            press() { classroot.openId = this.open ? 0 : :id },
+            height = 52,
+            Spring [ attribute = height, to = { parent.open ? 52 + parent.more.height + 12 : 52 }, duration = 420, bounce = 0.12 ],
+            Text [ x = 14, y = 16, fontWeight = semibold, text = :title ],
+            more: Text [ x = 14, y = 48, width = { parent.width - 28 }, fontSize = 13,
+                textColor = { @theme.inkMuted }, text = :more,
+                opacity = { Math.max(0, (parent.height - 60) / Math.max(1, this.height)) } ]
+            ]
+        ]
+    ]
+
+
+// A picture opens to fill the stage, then zooms, pans and throws; pulled down,
+// it flies back to its thumbnail.
+
+class LightboxCard extends Specimen [ title = "A lightbox",
+    line = "Open a picture. Double-click or pinch (a trackpad too) to zoom; drag to pan; at its size, throw it down or press ✕ to put it back.",
+    uses = "matchKey · Momentum · Spring.hold · predictedDeltaY",
+    stageH = 300,
+    birds: Dataset { { "items": [ { "id": "robin", "src": "../birds/plates/american-robin.jpg" },
+        { "id": "puffin", "src": "../birds/plates/atlantic-puffin.jpg" },
+        { "id": "goldfinch", "src": "../birds/plates/american-goldfinch.jpg" } ] } },
+    open: boolean = false,
+    pick: string = "",
+    pickSrc: string = "",
+    thumbs: View [ x = 16, y = 16, datapath = { classroot.birds.value },
+        layout: SimpleLayout [ axis = x, spacing = 10 ],
+        Control [ datapath = :items[], width = 84, height = 84, cornerRadius = 10, clip = true,
+            accessibilityLabel = { :id },
+            press() { classroot.pick = :id; classroot.pickSrc = :src; classroot.open = true },
+            Image [ width = 100%, height = 100%, source = :src, fit = cover, matchKey = { "bird:" + :id } ]
+            ]
+        ],
+    box: View [ enterAnimation = presence, exitAnimation = presence, width = 100%, height = 100%, visible = { classroot.open }, clip = true,
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 480, bounce = 0.12 ],
+
+        // the picture's own moves: zoom, the pan while zoomed, the pull while not
+
+        zoom: number = 1,
+        zoomTo: number = 1,
+        panX: number = 0,
+        panY: number = 0,
+        pull: number = 0,
+        zoomed: boolean = { this.zoom > 1.02 },
+        side: number = { Math.min(this.width - 24, this.height - 24) },
+        reachX: number = { Math.max(0, (this.side * this.zoom - this.width) / 2 + 12) },
+        reachY: number = { Math.max(0, (this.side * this.zoom - this.height) / 2 + 12) },
+        zoomer: Spring [ attribute = zoom, to = { parent.zoomTo }, duration = 360, bounce = 0.1 ],
+        mx: Momentum [ attribute = panX, min = { -parent.reachX }, max = { parent.reachX }, bounce = 0 ],
+        my: Momentum [ attribute = panY, min = { -parent.reachY }, max = { parent.reachY }, bounce = 0 ],
+        puller: Spring [ attribute = pull, to = 0, duration = 340, bounce = 0.1 ],
+        x0: number = 0,
+        y0: number = 0,
+        z0: number = 1,
+        scrim: View [ width = 100%, height = 100%, fill = black,
+            opacity = { parent.t * 0.88 * (1 - Math.min(1, Math.abs(parent.pull) / 260)) } ],
+        big: Image [ source = { classroot.pickSrc }, fit = cover, cornerRadius = 8,
+            matchKey = { "bird:" + classroot.pick },
+            width = { parent.side }, height = { parent.side },
+            x = { (parent.width - this.width) / 2 + parent.panX },
+            y = { (parent.height - this.height) / 2 + parent.panY + parent.pull },
+            scale = { parent.zoom }, pivotX = { this.width / 2 }, pivotY = { this.height / 2 } ],
+        close: Control [ x = { parent.width - 44 }, y = 12, width = 32, height = 32, cornerRadius = 16,
+            fill = #FFFFFF33, opacity = { parent.t }, accessibilityLabel = "Close",
+            press() { box.zoomTo = 1; classroot.open = false },     // back at its size, for the next picture
+            Text [ x = center, y = center, fontSize = 15, fontWeight = semibold, textColor = white, text = "✕" ]
+            ],
+        onDoubleClick() {
+            zoomTo = zoomed ? 1 : 2.4
+            if (zoomTo == 1) { panX = 0; panY = 0 }
+            },
+
+        // onPinch hears a trackpad's pinch too; two fingers on it pan the zoomed picture
+
+        onWheel(e: WheelEvent) {
+            if (zoomed) {
+                panX = Math.max(-reachX, Math.min(reachX, panX - e.deltaX))
+                panY = Math.max(-reachY, Math.min(reachY, panY - e.deltaY))
+                }
+            },
+        onPinchStart() { z0 = zoom },
+        onPinch(e: PinchEvent) { zoomer.hold(Math.max(0.8, Math.min(4, z0 * e.scale))) },
+        onPinchEnd() { zoomTo = zoom < 1.1 ? 1 : zoom },
+        onDragStart(e: PointerEvent) { x0 = panX; y0 = panY },
+        onDrag(e: PointerEvent) {
+            if (zoomed) { mx.hold(x0 + e.deltaX); my.hold(y0 + e.deltaY) }
+            else puller.hold(e.deltaY)
+            },
+        onDragEnd(e: DragEndEvent) {
+            if (!zoomed && !e.canceled && Math.abs(e.predictedDeltaY) > 140) classroot.open = false
+            }
+        ]
+    ]
+
+
+class SharedPage extends Page [
+    TileToPageCard [ ],
+    TabsCard [ ],
+    LightboxCard [ ],
+    ExpandCard [ ],
+    SegmentCard [ ]
+    ]

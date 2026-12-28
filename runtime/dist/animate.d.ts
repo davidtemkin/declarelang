@@ -57,6 +57,10 @@ export interface Ticker {
      *  reads as "the animation never ran" (GitHub #17's readout). The clock
      *  calls it in `setScheduler`; a ticker with no stored times omits it. */
     $rebase?(delta: number): void;
+    /** Called once every ticker of the frame has ticked, still in that frame: a
+     *  ticker that judges the others' state (a hold waiting on its motions) sees
+     *  them all where this frame leaves them, whatever order they tick in. */
+    $afterTicks?(now: number): void;
 }
 /** The frame source the clock drives itself from — the one seam that makes it
  *  testable. The runtime binds it to `requestAnimationFrame` /
@@ -72,6 +76,10 @@ export interface FrameScheduler {
  *  the runtime overrides it explicitly at startup anyway. */
 export declare const browserScheduler: FrameScheduler;
 export declare function inAnimationFrame(): boolean;
+/** A kind of motion says which cells its running or hand-held instances drive now. */
+export declare function provideDrivenCells(f: () => Iterable<number>): void;
+/** The cells a running or hand-held motion is driving now. */
+export declare function drivenCells(): Set<number>;
 /** The one shared animation clock (animation.md §2 "The clock", §4.1 "one
  *  shared clock"). Pay-per-use and idle-zero: no live frame loop until a
  *  ticker is added, and the loop stops the moment the set empties. */

@@ -1,0 +1,16 @@
+// Panes that come to rest at places of their own: whole pages across, and children down.
+
+App [ width = 500, height = 300, fill = #FFFFFF,
+    pages: View [ width = 240, height = 300, scrolls = x, scrollSnap = page,
+        View [ width = 240, height = 300, fill = #C03030 ],
+        View [ x = 240, width = 240, height = 300, fill = #30A030 ],
+        View [ x = 480, width = 240, height = 300, fill = #3030C0 ]
+        ],
+    rows: View [ x = 260, width = 240, height = 300, scrolls = y, scrollSnap = children,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 240, height = 200, fill = #FFEEDD ],
+        View [ width = 240, height = 200, fill = #DDFFEE ],
+        View [ width = 240, height = 200, fill = #DDEEFF ],
+        View [ width = 240, height = 200, fill = #EEEEEE ]
+        ]
+    ]

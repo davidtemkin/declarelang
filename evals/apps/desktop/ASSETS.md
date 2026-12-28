@@ -36,8 +36,8 @@ among them (the Markdown application's launch document):
 - `docs/guide/18-overlays.md`
 - `docs/guide/19-accessibility.md`
 - `docs/guide/20-urls.md`
-- `docs/guide/21-motion.md`
-- `docs/guide/22-time.md`
+- `docs/guide/22-motion.md`
+- `docs/guide/21-time.md`
 - `docs/guide/23-animated-arrangements.md`
 - `docs/guide/24-renderers.md`
 - `docs/guide/25-embedding.md`

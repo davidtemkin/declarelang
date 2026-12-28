@@ -11,14 +11,14 @@ class Row extends View [ height = 34, width = { parent.width }, cornerRadius = 8
     id:    string  = "",
     label: string  = "",
     done:  boolean = false,
-    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
     onClick() { app.toggle(this.id) },
     t: Text [ x = 12, y = 9, text = { label },
-        textColor = { done ? provided("theme").textFaint : provided("theme").text } ]
+        textColor = { done ? @theme.colorTextFaint : @theme.colorText } ]
     ]
 
 
-App [ theme = SanFrancisco, width = 440, height = 520, fill = { provided("theme").background },
+App [ width = 440, height = 520, fill = { @theme.colorBackground },
 
     tasks: Dataset {
         { "rows": [
@@ -45,12 +45,12 @@ App [ theme = SanFrancisco, width = 440, height = 520, fill = { provided("theme"
         if (i >= 0) app.tasks.set(["rows", i, "done"], !rows[i].done);
         },
 
-    heading: Text [ x = 24, y = 20, fontSize = 20, fontWeight = semibold, textColor = { provided("theme").text },
+    heading: Text [ x = 24, y = 20, fontSize = 20, fontWeight = semibold, textColor = { @theme.colorText },
         text = { `${app.remaining} remaining` } ],
 
     entry: View [ x = 24, y = 58, width = 392, height = 34,
-        field: TextInput [ x = 0, y = 0, width = 300, height = 34, fill = { provided("theme").surface },
-            stroke = { Stroke(1, provided("theme").line) }, textColor = { provided("theme").text }, padding = 8,
+        field: TextInput [ x = 0, y = 0, width = 300, height = 34, fill = { @theme.colorSurface },
+            stroke = { Stroke(1, @theme.colorLine) }, textColor = { @theme.colorText }, padding = 8,
             placeholder = "Add a task…", value <-> app.draft ],
         Button [ x = 312, y = 0, label = "Add", primary = true,
             onClick() { app.add() }

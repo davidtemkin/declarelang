@@ -30,6 +30,7 @@
 // so EVERY compile error flows through this mechanism and carries a code today,
 // and the migration to specific codes is incremental.
 import { DeclareError, describePos } from "./errors.js";
+import { notIncluded } from "./library-files.js";
 import { memberHint } from "./teach.js";
 // ── Codes ───────────────────────────────────────────────────────────────────
 // The phase base (the "un-migrated" fallback) plus the specific codes the
@@ -196,11 +197,15 @@ export const Diag = {
     // already delimits the expression, so `{ (expr) }` and `{ ({ … }) }` add a
     // layer that does nothing. A hint naming the paren-free form (`{ expr }`,
     // `{ { … } }`), never an error: a body is TypeScript, which allows them.
-    redundantParens: (inner, pos) => err(code4(1002), `redundant parentheses — the { } already delimits the expression, so the outer ( ) do nothing here; { ${inner} } says the same`, pos),
+    // (the body as the checker holds it carries `@x` as `$x`, the same length: shown as written)
+    redundantParens: (inner, pos) => err(code4(1002), `redundant parentheses — the { } already delimits the expression, so the outer ( ) do nothing here; { ${inner.replace(/(?<![\w$.])\$(?=[A-Za-z_])/g, "@")} } says the same`, pos),
     // 2xxx structure. `unknownClass` takes the known-class names and
     // appends a calibrated near-miss ("did you mean 'Text'?") — the fix, named
     // (diagnostics.md §4); the rule rides the hint.
-    unknownClass: (tag, pos, candidates = []) => {
+    unknownClass: (tag, pos, candidates = [], file) => {
+        // a library class the program has not included: say the line that includes it
+        if (file !== undefined)
+            return err(code4(2001), notIncluded(tag, file), pos);
         // one of Declare's names that is no class: say what it is, and how it is used
         const kind = Object.hasOwn(NOT_A_CLASS, tag) ? NOT_A_CLASS[tag] : undefined;
         if (kind !== undefined)
@@ -252,7 +257,7 @@ export const Diag = {
     // and no reader could ever have seen it — state that changes lives on a node.
     // A body names a host global (document, window, process, …). Refused by name,
     // with the Declare way beside it (teach.ts HOST_GLOBAL_HINTS).
-    hostGlobal: (name, hint, pos) => err(code4(4004), `'${name}' is the host's, not Declare's — a program runs on every renderer and names none of their globals. ${hint.charAt(0).toUpperCase()}${hint.slice(1)}`, pos),
+    hostGlobal: (name, hint, pos) => err(code4(4004), `'${name}' is the host's, and a program can't use it. ${hint.charAt(0).toUpperCase()}${hint.slice(1)}`, pos),
     // A bare enum token inside a { } body (`{ active ? semibold : regular }`):
     // the slot's own word, which is a string inside an expression.
     enumTokenInExpr: (token, slot, pos, quoted = false) => quoted
@@ -270,7 +275,7 @@ export const Diag = {
     /** A `shows` name that no initial `location` can ever equal — the screen is
      *  born hidden and nothing says so (field report 2026-09-04: `location = ""`
      *  with `shows = "home"` rendered display:none, silently, forever). */
-    showsUnreachable: (name, initial, names, pos) => err(code4(4008), `shows = ${JSON.stringify(name)}, but this program's initial location is ${initial === "" ? "empty" : JSON.stringify(initial)} — a 'shows' name IS the visibility gate (it lowers to app.destinationOf(app.location) == the name), so nothing here is visible on a cold load. Set App's location to one of ${names.map((n) => JSON.stringify(n)).join(" | ")}, or give this view its own 'visible'`, pos),
+    showsUnreachable: (name, initial, names, pos) => err(code4(4008), `shows = ${JSON.stringify(name)}, but this program's starting address is ${initial === "" ? "empty" : JSON.stringify(initial)} — a 'shows' name IS the visibility gate (it lowers to app.destinationOf(app.location.address) == the name), so nothing here is visible on a cold load. Start the App at one of ${names.map((n) => JSON.stringify(n)).join(" | ")} ('location: Location [ address = ${JSON.stringify(names[0] ?? "")} ]'), or give this view its own 'visible'`, pos),
     // A WARNING: a program overrides a runtime method the reference documents
     // no contract for. A method is a method, so the override stands — but the
     // runtime calls this one on its own schedule, with its own arguments.
@@ -305,6 +310,24 @@ export const Diag = {
     // changes. Style, not a defect — the author may want the arithmetic — so it
     // rides the third severity tier and never blocks.
     centersByHand: (axis, pos) => err(code4(4011), `this is ${axis} = center — the position literal centers the box inside its parent, and re-resolves when either ${axis === "x" ? "width" : "height"} changes`, pos),
+    // A HINT: adjusted() fixes a token one of the theme's modes changes: it stays as written in that mode.
+    adjustedUnderMode: (token, mode, pos) => err(code4(4050), `adjusted() fixes '${token}', which the theme changes in its '${mode}' mode: here it stays as written, in that mode too, beside what does change. If it should follow, work it out from the theme's own value (@theme.${token})`, pos),
+    // A WARNING: a theme class of the program's own sets a token plainly that a mode it inherits
+    // (a State applied on a condition) also sets, and no State of its own sets it: while that mode
+    // applies, the inherited value shows, not the class's (style.md V.2, the same rule as 4046).
+    // A HINT: a theme class of the program's own declares a setting that means what a role already
+    // means — by its name (`danger` beside colorError) or by holding the same color the class gives a
+    // role (`chrome` = colorSurface's value). The library's controls and the modes read the role, so the
+    // two drift apart (guide 11, Settings of your own).
+    duplicatesRole: (cls, own, role, by, pos) => err(code4(4053), `${cls}'s '${own}' ${by === "name" ? `is another name for the theme's '${role}'` : `holds the same color as its '${role}'`} — if it means the same, set ${role} and read @theme.${role}, so the library's controls and every mode use it too; keep '${own}' only for a value the theme has no setting for`, pos),
+    // A HINT: a view writes a color that the program's own theme class gives a role, so the view keeps
+    // that color when the theme changes (another mode, another preset).
+    literalIsRole: (literal, cls, role, pos) => err(code4(4052), `${literal} is ${cls}'s ${role} — read @theme.${role} instead, so this view follows the theme in every mode`, pos),
+    // A WARNING: a class sets its own `datapath` and lists its children over it; a `datapath` written where
+    // the class is used replaces that one, and the list then reads another record — nothing, where the
+    // record has no such field — with no error to say so.
+    datapathReplacesOwnList: (cls, from, list, field, pos) => err(code4(4054), `the datapath written here replaces the one ${from === cls ? `${cls} sets itself` : `${cls} has from ${from}`}, which its list ':${list}[]' reads — the list now looks for '${field}' in this record, and shows nothing if there is none. To let ${cls} take a record and keep its own list, put the list in a view inside ${from} and set ${from}'s datapath on that view`, pos),
+    inheritedModeOverrides: (cls, token, mode, from, pos) => err(code4(4051), `${cls} sets '${token}', which ${from}'s '${mode}' mode also sets — while that mode applies, its '${token}' shows, not ${cls}'s. To set it in that mode too, give ${cls} a State of its own for that mode that sets it`, pos),
     // A WARNING: an Animator (or AnimatorGroup) the program never starts.
     // `started` is the request and start() is the verb; with neither, the element
     // declares a motion that never runs. A Spring is excluded — it follows a
@@ -325,14 +348,6 @@ export const Diag = {
         : near !== null
             ? `${owner} has no '${name}' event — '${near}' is the handler, so '${name}' never fires; as written it is an ordinary method`
             : `${owner} has no '${name}' event, so '${name}' is an ordinary method; a method that answers no event reads best without the 'on' prefix`, pos),
-    // A WARNING: a method named `input` on a class whose base hands the person's
-    // change back through `commit(v)` — the name an earlier Declare gave that hook
-    // on Segmented, Disclosure, Table, the overlays and the rest. Nothing calls it.
-    inputIsCommit: (owner, pos) => err(code4(4042), `${owner}.input(…) is never called — the change ${owner} hands back (what the person picked, opened, closed or dragged to) goes to 'commit(v)'. Rename it to 'commit(…)'; or, where the change goes straight back to where the value came from, bind it both ways with '<->'`, pos),
-    // …and the same for the other delivery hooks an earlier Declare named
-    // otherwise (teach.ts FORMER_HOOKS): DataGrid's sortInput and the rest, Tree's
-    // expandInput. Nothing calls the old name.
-    hookRenamed: (owner, name, now, pos) => err(code4(4042), `${owner}.${name}(…) is never called — the request it was named for lands in '${now}(…)', whose default carries it out. Rename it to '${now}(…)'`, pos),
     // Accessibility (docs/system-design/accessibility.md §3.7). A role is a
     // contract: the class that declares it must set what the role reads and have
     // the methods its actions call — an error, since a slider with no value is a
@@ -576,11 +591,14 @@ export const DIAGNOSTIC_CATALOG = [
     { code: code4(4043), phase: "name", summary: "a view written inside a Button, which places only its own icon and label (warning)" },
     { code: code4(4045), phase: "name", summary: "a bare name that both a member and a top-level script binding answer to" },
     { code: code4(4044), phase: "name", summary: "onHold beside onPointerMove with no drag event — on touch, the carry goes to the page's scroll (warning)" },
-    { code: code4(4042), phase: "name", summary: "a method under a delivery hook's former name (input for commit, sortInput for applySort, expandInput for applyExpanded, …) — never called (warning)" },
     { code: code4(4027), phase: "name", summary: "a control hidden from a screen reader that the keyboard still reaches (warning)" },
     { code: code4(4025), phase: "name", summary: "a constraint whose decisions are nested three deep, or one condition with four or more parts (warning)" },
     { code: code4(4046), phase: "name", summary: "a path in a source file outside the app's folder — it means each including app's folder; ResourcePath(path, true) names a file beside the source file (warning)" },
     { code: code4(4048), phase: "name", summary: "a ResourcePath(…, true) call that names no file (warning)" },
+    { code: code4(4050), phase: "name", summary: "adjusted() fixes a token one of the theme's modes changes: it stays as written in that mode too (hint)" },
+    { code: code4(4051), phase: "name", summary: "a theme class sets a token one of its base's modes also sets: while that mode applies, the mode's value shows (hint)" },
+    { code: code4(4052), phase: "name", summary: "a color a view writes that the program's own theme class gives a role: read the role instead (hint)" },
+    { code: code4(4053), phase: "name", summary: "a theme class's own setting that duplicates a role, by its name or by a color the class gives the role (hint)" },
     { code: code4(4014), phase: "name", summary: "afterDelay() in a { } value — a value computes and never waits" },
     { code: code4(4015), phase: "name", summary: "a class, schema, theme or style takes a name TypeScript's standard library or Declare's own types declare" },
     { code: code4(5000), phase: "module", summary: "include/module error (unclassified)" },

@@ -1,9 +1,12 @@
 import { type Handle } from "./store.js";
-import type { OverrideSpec, RuleSpec } from "./template.js";
+import { type OverrideSpec, type RuleSpec } from "./template.js";
 /** A read of `h`'s `attr` (values.ts): its rule's first run, if it is still due. */
 export declare function runDue(h: Handle, attr: string): void;
 /** A waiting view shown for the first time: its own rules nothing has read yet run now. */
 export declare function runDueOf(h: Handle): void;
+/** A program's formula, run for the first time as its view is built (not inside a settle): a throw
+ *  is contained as a settle contains it — the attribute keeps its value, the build goes on. */
+export declare function firstRun(id: number): void;
 export declare function provideWaits(f: (h: Handle) => boolean): void;
 /** `h` is built: its held formulas bound and run, now that what they read is there. */
 export declare function bindHeldRules(h: Handle): void;
@@ -26,12 +29,27 @@ export declare function ruleYields(id: number): boolean;
 export declare function rulesOf(h: Handle, attr: string): readonly number[];
 /** The first of them that nothing stands in for, or -1. */
 export declare function ruleSetting(h: Handle, attr: string): number;
+/** Does `h` say itself that it paints in another layer (an overlay does)? One a motion has put there
+ *  for its run, a photo flying above every clip, is still part of the view it belongs to. */
+export declare const ownLayer: (h: Handle) => boolean;
+/** The view `h` goes with, when that one is leaving (engine/exit.ts), and is reached with, by a press
+ *  or the focus: the one it says it paints in, else its parent. */
+export declare const goesWith: (h: Handle) => Handle;
+/** The template rule `id` runs, or null (a class's or an internal rule). */
 export declare const ruleSpecOf: (id: number) => RuleSpec | null;
 /** Bind a State's override on `h` and run it: a body as `h`'s with `scope` its classroot, or a
  *  percentage or alignment as `h`'s own would be. */
 export declare function bindOverride(h: Handle, o: OverrideSpec, scope: Handle): number;
 /** The rule of `h`'s that computes `attr` (a template's or its class's), or -1. */
 export declare function ruleComputing(h: Handle, attr: string): number;
+/** Every rule of `h`'s (a template's, its class's, its internal ones). */
+export declare function allRulesOf(h: Handle): number[];
+/** What an internal rule is for, where it says ("datapath"). */
+export declare const ruleWhat: (id: number) => string | null;
+/** Does any of `cells` follow one of `driven`: is it one, or computed by a rule that reads one,
+ *  however far back? The walk goes from a cell to the attribute it holds and the rule computing it
+ *  (the kernel does not know an engine rule's cell as its own), or to the kernel's owner. */
+export declare function followsDriven(cells: readonly number[], driven: ReadonlySet<number>): boolean;
 /** Retire one rule of its instance's: disposed, and out of the instance's list (the kernel may hand
  *  its id to another rule). */
 export declare function retireRule(id: number): void;
@@ -80,6 +98,7 @@ type Overrides = (view: Handle, attr: string, applied: (s: Handle) => boolean) =
 } | undefined;
 /** classes/state.ts: what its States will make of an attribute. */
 export declare function provideOverrides(f: Overrides): void;
+export declare function behind(id: number, depth?: number): boolean;
 /** A request about to be sent (data.ts fetch): its address and body as the handler's writes make them. */
 export declare function pullHeldNow(h: Handle): void;
 /** A provided value read in a handler after its writes: its provider's rule, when behind, now

@@ -6,11 +6,11 @@
 export const REGISTRY_NAMES: readonly string[] = [
   "App", "View", "Text", "Image", "Video", "Audio", "DOMIsland", "AppIsland", "Markdown", "HTMLText",
   "Node", "NativeText", "Time", "RuntimeMetrics", "Font", "FontFace",
-  "Layout", "TweenLayout", "SimpleLayout",
-  "Dataset", "DataSource", "Animator", "Spring", "AnimatorGroup",
-  "KeyListener", "EventStream", "Socket", "State",
+  "Layout", "SimpleLayout",
+  "Dataset", "DataSource", "Animator", "Spring", "AnimatorGroup", "Momentum", "Keep", "Location", "History",
+  "KeyListener", "EventStream", "Socket", "State", "Style",
 ];
 
 /** The bases a program extends and never constructs: these two by name, and the engine's own
  *  (Island, Media, RichText, Stream), which a program does not name at all. */
-export const ABSTRACT_NAMES: readonly string[] = ["Layout", "TweenLayout"];
+export const ABSTRACT_NAMES: readonly string[] = ["Layout"];

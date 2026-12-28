@@ -33,7 +33,7 @@ blending at all, and the value every view has until one is named.
 ## ClaimAxis
 
 The axis a declared drag takes for itself. `both` (the default) gives the drag the
-whole gesture; `x` or `y` leaves the other axis to the enclosing scroller, so a
+whole gesture; `x` or `y` leaves the other axis to the enclosing pane, so a
 horizontal column-drag and a vertical page scroll can share one finger. It
 **scopes** a drag that already exists and never creates one — a view with no
 pointer handler ignores it.
@@ -176,6 +176,14 @@ Whether the members of an `AnimatorGroup` run one after another or all at once. 
 is the group's own control — nothing else in the language reads it — and it is
 what makes a group more than a list of animators started together.
 
+## ReachedBy
+
+How the user reached the history entry they are on, as `app.location.reachedBy` says it:
+`follow`, a link pressed or the program's own move (`followLink`, or a write to
+`address` or `waypoint`); `address`, opened from a typed or pasted link, a reload or a
+bookmark; `back` and `forward`, moves among this app's own entries, by the browser's buttons
+or `app.history`'s. A return to the app from another site restores the value the user left.
+
 ## OutsidePress
 
 What a press aimed past an open overlay does: `dismiss` (the overlay closes; the press goes
@@ -198,7 +206,7 @@ scroll goes on — a tooltip). `none` is every ordinary view.
 
 ## ScrollAnchor
 
-What a scroller keeps still while its content changes size. `content` keeps the
+What a pane keeps still while its content changes size. `content` keeps the
 reader's place: the view at the top edge stays where it is, and a pane at its very
 start stays at its start. `end` is for a pane read from the bottom, such as a
 terminal or a build's output: at its end it stays at the end as content grows, and away
@@ -207,10 +215,28 @@ from the end it keeps the reader's place. `none` leaves the offset alone.
 ## Scrolls
 
 Which axes of interior overflow a view scrolls. Overflow along a declared axis
-becomes scroll range; overflow along any other axis is simply out of frame,
-because a scroller clips to its box either way. The value is a token **string** in
+becomes scroll range; overflow along any other axis is simply outside its box,
+because a pane clips to its box either way. The value is a token **string** in
 a `{ }` body, so compare it explicitly — `"none"` is truthy, and a bare truth test
 says every view scrolls.
+
+## ScrollSnap
+
+Where a scroll comes to rest. `none`: wherever it stops. `page`: at whole pages, the
+pane's own width or height apart, and at the end. `children`: with a child's start edge
+at the pane's start (the last ones the content's end allows). `centers`: with a child's
+center at the pane's center; padding at the pane's ends lets the first and last children
+reach it. On the web the browser
+snaps; on the canvas and the Mac the coast is scaled to land on the point nearest where it
+would have stopped.
+
+## PinchDevices
+
+Which devices' pinch a view's `onPinch` takes. `all` (the default): two fingers on a touch
+screen, and a trackpad's pinch. `touch`: only the touch screen's. `trackpad`: only the
+trackpad's. A mouse's ctrl+wheel counts as `trackpad`: the browser reports the two alike.
+A pinch not taken is the browser's page zoom, which is how a person who needs larger text
+zooms, so a view takes only the pinches it means to.
 
 ## StreamStatus
 
@@ -230,8 +256,9 @@ size. Both fits center the picture until `FitAlign` says otherwise.
 
 ## TextDirection
 
-The direction a view's text runs in, and what it holds: `ltr`, `rtl`, or `auto` (from the
-first strong letter of the text); `inherit`, the default, takes the nearest ancestor's.
+The direction a view's text runs in, and what it holds: `leftToRight`, `rightToLeft`, or
+`auto` (from the first strong letter of the text); `inherit`, the default, takes the nearest
+ancestor's, and at the top the program's language's.
 A right-to-left paragraph is laid out from the right — its lines start there unless its
 `textAlign` says otherwise — and a field types from the right.
 
@@ -258,6 +285,13 @@ The type of `HTMLText.unsupported`: what a tag outside HTMLText's whitelist does
 whole — so loaded markup renders what it safely can. `error` throws on the first one,
 naming it, for content where unexpected markup should be a hard failure.
 
+## MomentumFriction
+
+How quickly a `Momentum`'s coast slows. `normal` is the rate a scroll slows at (Apple's
+0.998 per millisecond): a throw travels half its speed per second in all. `fast` slows at
+0.99 per millisecond, for a short, damped coast. A number is the rate itself, per second:
+the coast travels its speed divided by it.
+
 ## ClockTick
 
 How often a `Time` fires, from the display's own rate up to a calendar boundary.
@@ -267,3 +301,23 @@ while `frame` follows the display and is the one to reach for when something is
 being animated rather than counted. A number instead of a token is a period in
 milliseconds — `tick = 30000` — counted from when the `Time` starts, for a repeating
 job that is not about the time of day.
+
+## Cursor
+
+CSS's set of pointer cursors, which every platform maps from, written in camelCase:
+`pointer` over something to press, `text` over text to select, `grab` and `grabbing` for a
+handle, `colResize`, `rowResize`, `ewResize`, `nsResize`, `nwseResize` and their kin at an
+edge, `notAllowed`, `crosshair`, `move`, `wait`, `progress`, `help`, `zoomIn`, `zoomOut`,
+`none` to hide it, `auto` for the platform's choice, and `inherit`, the default, for the view
+above's.
+
+## PointerEvents
+
+Whether a view and everything inside it take the pointer: `auto` (they do) or `none` (presses
+pass through to what is beneath). Unset, the view above's.
+
+## TextRole
+
+Which kind of text a run is, for the theme's type roles: `body` (the default), `title`,
+`heading`, `label` or `caption`. Where no container provides a face, the run takes its role's
+size and weight from the theme, and grows with the person's text size along the role's curve.

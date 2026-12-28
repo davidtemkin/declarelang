@@ -159,7 +159,8 @@ export function transformText(text, transform) {
     switch (transform) {
         case "uppercase": return text.toUpperCase();
         case "lowercase": return text.toLowerCase();
-        case "capitalize": return text.replace(/(^|\s)(\S)/g, (_m, sp, ch) => sp + ch.toUpperCase());
+        case "capitalize":
+        case "capitalizeWords": return text.replace(/(^|\s)(\S)/g, (_m, sp, ch) => sp + ch.toUpperCase());
         default: return text;
     }
 }
@@ -287,8 +288,10 @@ function xHeightLive(font) {
  *  until "…" fits the width, then characters if the last word alone is too
  *  long. Every renderer clamps through this one function (the DOM's native
  *  clamp is asked for the same count; the mac host mirrors the rule), so the
- *  measured height and the painted lines agree. `max <= 0` = no clamp. */
-export function clampLines(lines, max, font, width, letterSpacing = 0) {
+ *  measured height and the painted lines agree. `max <= 0` = no clamp. A run
+ *  that does not wrap (`letters`) is cut at a letter instead, as much of it kept
+ *  as fits: its one line has nowhere else to go on. */
+export function clampLines(lines, max, font, width, letterSpacing = 0, letters = false) {
     if (max <= 0)
         return lines;
     const kept = lines.slice(0, max);
@@ -300,8 +303,36 @@ export function clampLines(lines, max, font, width, letterSpacing = 0) {
     // that does not, and it gets the ellipsis too
     if (lines.length <= max && textWidth(kept[n - 1], font, letterSpacing) <= width)
         return lines;
-    kept[n - 1] = ellipsize(kept[n - 1], font, width, letterSpacing);
+    kept[n - 1] = (letters ? ellipsizeLetters : ellipsize)(kept[n - 1], font, width, letterSpacing);
     return kept;
+}
+/** The longest start of `text` that fits `width` with an ellipsis after it, and the ellipsis: whole
+ *  characters as a person counts them (an accent, a joined emoji stays whole), its trailing space
+ *  dropped. */
+function ellipsizeLetters(text, font, width, letterSpacing = 0) {
+    const S = Intl.Segmenter;
+    const at = [];
+    if (S !== undefined)
+        for (const g of new S(undefined, { granularity: "grapheme" }).segment(text))
+            at.push(g.index);
+    else {
+        let i = 0;
+        for (const c of text) {
+            at.push(i);
+            i += c.length;
+        }
+    }
+    at.push(text.length);
+    const head = (n) => text.slice(0, at[n]).replace(/\s+$/, "");
+    let lo = 0, hi = at.length - 1; // (at[n]: where the n-th character starts, so the first n are kept)
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (textWidth(head(mid) + "…", font, letterSpacing) <= width)
+            lo = mid;
+        else
+            hi = mid - 1;
+    }
+    return head(lo) + "…";
 }
 /** The tail half of `clampLines`, separately callable: drop words (then, if the
  *  last word alone is too long, characters) from the end until the text plus an

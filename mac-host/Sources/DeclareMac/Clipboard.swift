@@ -37,10 +37,12 @@ enum Clipboard {
     }
 
     /// What a paste offers, as the runtime takes it: `{ data: { mime: text }, files: [record] }`.
-    static func read() -> String {
+    static func read(for access: FileAccess) -> String {
         let pb = NSPasteboard.general
         var reps: [String: String] = [:]
         var files: [[String: Any]] = []
+        // (this reads files another app put there as files, never a link that is a file's address: a program
+        // can write only the link, so it chooses no file for itself. test/mac-files.test.mjs)
         let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         if !urls.isEmpty { files = FileRecords.of(urls) }
         for type in pb.types ?? [] {
@@ -57,6 +59,7 @@ enum Clipboard {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("Pasted \(UUID().uuidString.prefix(8)).png")
             if (try? png.write(to: url)) != nil, let r = FileRecords.record(url, path: "") { files.append(r) }
         }
+        access.choose(files)
         let out: [String: Any] = ["data": reps, "files": files]
         return (try? JSONSerialization.data(withJSONObject: out)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }

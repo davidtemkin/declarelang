@@ -1,7 +1,7 @@
 // 5,000 of one kind of view, built on a press: what each costs to build and to hold.
 
 schema Item [ id: number, label: string ]
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     n: number = 0,
     data: Dataset [ schema = [ items[]: Item ] ] { { "items": [] } },
     make() { const out: Item[] = []; for (let i = 0; i < 5000; i++) out.push(({ id: i + 1, label: "item " + (i + 1) })); app.data.set(["items"], out) },

@@ -1,20 +1,34 @@
 /*
 # The control sampler
 
-The library's controls under four switchable stylings — San Francisco (the
-default), Mountain View, Cupertino, and Redmond. One machinery, four token
-records: the stylings are **data**, never code paths.
+The library's controls under seven switchable themes: the four the library has — San
+Francisco (the default), Mountain View, Cupertino and Redmond — and three of the past, each a
+theme package with pieces of its own: Cupertino 1984 (the first Macintosh), Cupertino 2000
+(Aqua) and Redmond 2001 (Windows XP). The program is the same under every one: a theme is an
+instance the App provides, and the controls draw from what is in force.
 
 The chrome is a fixed-height top bar: the brand at left (compacting to just
 "Declare" when narrow), the page switch in the center (Controls · Forms ·
 Table · DataGrid · Overlays · More), and at right a Styling button whose menu holds
-the four stylings, the accent-tint dot row and the focus-animation toggle,
+the seven themes, the accent-tint dot row and the focus-animation toggle,
 beside the light/dark switch — the whole styling rig, off the page. The
 Controls, Forms and More pages read as cards, two columns wide, one below the
 breakpoint the cards actually need.
 */
 
-use [ TintRow ]   // the styling menu names its tint row in data
+include [ "themes/cupertino1984/cupertino1984.declare", "themes/cupertino2000/cupertino2000.declare",
+    "themes/redmond2001/redmond2001.declare", "theme-table.declare"
+    ]
+
+
+use [ TintRow, PlusIcon, CloseIcon, SunIcon, MoonIcon, AutoIcon, TextSizeIcon, LightbulbIcon ]   // rows name their kind and icons in data
+
+use [ CutIcon, CopyIcon, PasteIcon, EditIcon, DeleteIcon, ShareIcon, SettingsIcon, UndoIcon, RedoIcon, SaveIcon, FolderIcon,
+    FileIcon, DownloadIcon, UploadIcon, PrintIcon, LinkIcon, ImageIcon, MailIcon, PhoneIcon, CalendarIcon, ClockIcon, PersonIcon,
+    PeopleIcon, HomeIcon, StarIcon, HeartIcon, BellIcon, LockIcon, EyeIcon, EyeOffIcon, InfoIcon, WarningIcon, HelpIcon, FilterIcon,
+    SortIcon, MoreIcon, MenuIcon, RefreshIcon, PlayIcon, PauseIcon, PlaceIcon, TagIcon, SignOutIcon, ExternalIcon
+    ]
+
 
 // A custom menu row: the items data names it (`kind: "TintRow"`) and the menu
 // creates it by name (hence the `use` above). Each dot handles its own click:
@@ -32,7 +46,7 @@ class TintDot [ width = 16, height = 16,
         pivotX = 8,
         pivotY = 8,
         fill = { classroot.c },
-        stroke = { classroot.hovered ? Stroke(2, provided("theme").text) : app.accentPick == classroot.c ? Stroke(2, provided("theme").textMuted) : null } ]
+        stroke = { classroot.hovered ? Stroke(2, @theme.colorText) : app.accentPick == classroot.c ? Stroke(2, @theme.colorTextMuted) : null } ]
     ]
 
 
@@ -60,11 +74,11 @@ class TintRow [
 
 class Specimen extends Card [ width = 100%,
     label: string = "",
-    cornerRadius = 10,
+    cornerRadius = { @theme.step(@theme.radiusM, 3) },   // 10 where controls' corners are 7; square where they are
     padding = [14, 16, 16, 16],                      // the eyebrow sits a little higher than it is deep
     layout: SimpleLayout [ axis = y, spacing = 17 ],   // eyebrow, then the specimen
-    hd: Text [ fontSize = 11.5, fontWeight = semibold, letterSpacing = 1.1,
-        textColor = { provided("theme").textMuted }, text = { label.toUpperCase() } ]
+    hd: Text [ fontSize = { app.bitmap ? @theme.typeBodySize : 11.5 }, fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : 1.1 },
+        textColor = { @theme.colorTextMuted }, text = { label.toUpperCase() } ]
     ]
 
 
@@ -91,13 +105,15 @@ class PickCell [ width = 100%, height = 100%,
     value: string = { "" + (:@[(classroot.field)] ?? "") },
     choose(v: string) { :@[(field)] = v },
     button: Control [ x = 2, y = 2, width = { parent.width - 4 }, height = { parent.height - 4 },
-        cornerRadius = { provided("theme").gridCellCornerRadius + 2 },
+        cornerRadius = { @theme.tableCellCornerRadius + 2 },
         accessibilityLabel = { classroot.field },
         menu = { app.pickMenu },
-        fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-        TextLabel [ x = 6, fontSize = { provided("theme").gridFontSize }, wrap = false, text = { classroot.value } ],
+        fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
+        TextLabel [ x = 6, fontSize = { @theme.tableFontSize }, wrap = false, text = { classroot.value } ],
         ChevronIcon [ y = center, x = { parent.width - this.width - 6 }, iconSize = 11,
-            ink = { provided("theme").textMuted } ]
+            // (on a selected row, that row's text color)
+
+            ink = { @textColor == @theme.colorText ? @theme.colorTextMuted : @textColor } ]
         ]
     ]
 
@@ -108,14 +124,14 @@ class PickCell [ width = 100%, height = 100%,
 //    a row of cells that read what it shows; the next cell is ringed while it has
 //    the focus.
 
-class CodeCell [ width = { (parent.width - 5 * 8) / 6 }, height = 48, cornerRadius = 8,
+class CodeCell [ width = { (parent.width - 5 * 8) / 6 }, height = 48, cornerRadius = { @theme.step(@theme.radiusM, 1) },
     at: number = 0,
     field: TextInput? = { parent.parent as TextInput },
     next: boolean = { classroot.field != null && classroot.field.focused && Math.min(5, (classroot.field.shown as string).length) == classroot.at },
-    fill = { provided("theme").surface },
-    stroke = { Stroke(classroot.next ? 2 : 1, classroot.next ? provided("theme").accent : provided("theme").line) },
+    fill = { @theme.colorSurface },
+    stroke = { Stroke(classroot.next ? 2 : 1, classroot.next ? @theme.colorAccent : @theme.colorLine) },
     TextLabel [ x = center, y = center, fontSize = 20, fontWeight = semibold, numeralWidth = tabular,
-        textColor = { provided("theme").text },
+        textColor = { @theme.colorText },
         text = { ((classroot.field?.shown ?? "") as string).charAt(classroot.at) } ]
     ]
 
@@ -123,7 +139,7 @@ class CodeCell [ width = { (parent.width - 5 * 8) / 6 }, height = 48, cornerRadi
 class CodeField extends TextInput [ height = 48, purpose = oneTimeCode, padding = 0,
     textColor = #00000000, fill = #00000000, stroke = null,
     admit(t: string) -> string { return t.replace(/[^0-9]/g, "").slice(0, 6) },
-    cells: View [ width = 100%, height = 100%, pointerEvents = "none",
+    cells: View [ width = 100%, height = 100%, pointerEvents = none,
         layout: SimpleLayout [ axis = x, spacing = 8 ],
         CodeCell [ at = 0 ],
         CodeCell [ at = 1 ],
@@ -164,7 +180,7 @@ class SignUp extends Form [ width = 100%,
             ]
         ],
     Field [ width = 100%, label = "Phone (optional)", stacked = true,
-        TextInput [ width = 100%, name = "phone", purpose = tel,
+        TextInput [ width = 100%, name = "phone", purpose = phone,
             value <-> classroot.phone,
             admit(t: string) -> string | null { return /^[0-9 +()-]{0,20}$/.test(t) ? t : null }
             ]
@@ -200,16 +216,16 @@ class SignUp extends Form [ width = 100%,
 
     termsBox: Checkbox [ name = "terms", label = "I agree to the terms", required = "Agree to the terms to continue.",
         checked <-> classroot.terms ],
-    Text [ visible = { classroot.termsBox.error != "" }, width = 100%, fontSize = 13,
-        textColor = { provided("theme").error }, text = { classroot.termsBox.error } ],
-    Text [ visible = { classroot.error != "" }, width = 100%, wrap = true, fontSize = 13,
-        textColor = { provided("theme").error }, text = { classroot.error } ],
+    Text [ visible = { classroot.termsBox.error != "" }, width = 100%, fontSize = { app.bodyText },
+        textColor = { @theme.colorError }, text = { classroot.termsBox.error } ],
+    Text [ visible = { classroot.error != "" }, width = 100%, wrap = true, fontSize = { app.bodyText },
+        textColor = { @theme.colorError }, text = { classroot.error } ],
     Button [ label = { classroot.pending ? "Creating…" : "Create account" }, primary = true,
         disabled = { classroot.pending },
         onClick() { classroot.submit() }
         ],
-    Text [ visible = { classroot.done != "" }, width = 100%, wrap = true, fontSize = 13,
-        textColor = { provided("theme").textMuted }, text = { classroot.done } ],
+    Text [ visible = { classroot.done != "" }, width = 100%, wrap = true, fontSize = { app.bodyText },
+        textColor = { @theme.colorTextMuted }, text = { classroot.done } ],
 
     // the pretend service: a moment's wait, then one address is taken
 
@@ -219,6 +235,7 @@ class SignUp extends Form [ width = 100%,
             this.pending = false
             if (this.email.trim().toLowerCase() == "taken@example.com") {
                 this.refuse([({ name: "email", message: "That address already has an account." })])
+                afterSettle(() => this.showProblems())
                 return
                 }
             this.done = "Welcome, " + this.name + " — " + this.plan + " plan" + (this.news ? ", with product news." : ".")
@@ -231,23 +248,50 @@ class StateCell extends PickCell [ field = "state", choices = { ["open", "triage
 
 class OwnerCell extends PickCell [ field = "owner", choices = { ["ada", "alan", "grace", "edsger"] } ]
 
-App [ appName = "Sampler", fill = { provided("theme").background }, textColor = { provided("theme").text }, minWidth = 320,
-    roboto: Font [
-        FontFace [ source = "../../assets/fonts/roboto/roboto-400.woff2" ],
-        FontFace [ source = "../../assets/fonts/roboto/roboto-500.woff2", weight = medium ]
-        ],
+// Text that stands on the page itself, outside the boxes: in a box of its own over the desktop's gray.
 
+class PageCaption extends Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
+    padding = { app.bitmap ? [4, 8, 4, 8] : 0 },
+    fill = { app.bitmap ? @theme.colorSurface : null }, stroke = { app.bitmap ? Stroke(1, @theme.colorLine) : null }
+    ]
+
+
+// The Macintosh's desktop: every other pixel black. Each row is one dashed line, the odd rows' dashes
+// a pixel along.
+
+class Desktop [ pointerEvents = none,
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, w, h)
+        d.strokeStyle = 0x000000; d.lineWidth = 1; d.setLineDash([1, 1])
+        for (let odd = 0; odd < 2; odd++) {
+            d.beginPath()
+            for (let y = odd; y < h; y += 2) { d.moveTo(odd, y + 0.5); d.lineTo(w, y + 0.5) }
+            d.stroke()
+            }
+        }
+    ]
+
+
+App [ appName = "Sampler", fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWidth = 320,
     // ── the responsive facts, each scoped to what it governs ───────────────
 
     compact: boolean = { app.width < 640 },      // the bar: brand drops "Sampler", tighter segments
     narrow: boolean = { app.width < 940 },       // the page column: tighter side margins
     gridNarrow: boolean = { app.width < 760 },   // the grid: the narrow column-width set
 
-    barH: number = { app.compact ? 92 : 52 },    // fixed for a width — on a narrow one the page switch takes a second row
+    barH: number = { app.compact ? 96 : 52 },    // fixed for a width — on a narrow one the page switch takes a second row
 
-    page: "controls" | "forms" | "table" | "grid" | "overlays" | "more" = "controls",      // the center switch
+    // the sampler's own text: a little smaller than the body in most themes; in a theme whose faces are
+    // bitmaps (Cupertino 1984), at the sizes the faces exist in, or it blurs
+
+    bitmap: boolean = { app.style == "cupertino1984" },
+    smallText: number = { app.bitmap ? @theme.typeBodySize : 12 },
+    bodyText: number = { app.bitmap ? @theme.typeBodySize : 13 },
+
+    page: "controls" | "forms" | "table" | "grid" | "overlays" | "more" | "theme" = "controls",      // the center switch
     pages: array = { [ ({ id: "controls", label: "Controls" }), ({ id: "forms", label: "Forms" }), ({ id: "table", label: "Table" }),
-        ({ id: "grid", label: "DataGrid" }), ({ id: "overlays", label: "Overlays" }), ({ id: "more", label: "More" }) ] },
+        ({ id: "grid", label: "DataGrid" }), ({ id: "overlays", label: "Overlays" }), ({ id: "more", label: "More" }), ({ id: "theme", label: "Theme" }) ] },
 
     // the Forms page's specimens of editing, one fact each
 
@@ -256,8 +300,13 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
     note: string = "First draft",
     level: number = 40,
     commits: number = 0,
-    style: "sanFrancisco" | "mountainView" | "cupertino" | "redmond" = "sanFrancisco",
+    style: "sanFrancisco" | "mountainView" | "cupertino" | "redmond" | "cupertino1984" | "cupertino2000" | "redmond2001" = "sanFrancisco",
     menuLocked: boolean = true,
+    menuView: string = "week",          // the Options menu's group: one of day, week, month
+    menuLook: string = "auto",          // its Appearance submenu's group
+    sortBy: string = "name",            // the Sort menu's two groups and its check
+    sortOrder: string = "up",
+    showHidden: boolean = false,
     lastPick: string = "(none yet)",
     lastCtx: string = "(none yet)",
     span: string = "week",
@@ -269,27 +318,56 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
     animateFocus: boolean = true,
     accentPick: number = 0,                      // 0 = the mode's own accent; a pick overrides it everywhere
 
-    // the library presets, by city and mode: SanFrancisco / MountainView /
-    // Cupertino / Redmond and their …Dark companions
+    // touch sizes: the device's way (on for a touch-first device) until the switch in the bar
+    // says otherwise; a screen narrower than the theme's compactWidth (a phone) is always touch
 
-    preset: Theme = { ({ sanFrancisco: darkUI ? SanFranciscoDark : SanFrancisco, mountainView: darkUI ? MountainViewDark : MountainView, cupertino: darkUI ? CupertinoDark : Cupertino, redmond: darkUI ? RedmondDark : Redmond })[style] },
+    touchSizes: boolean? = null,
+    touchNow: boolean = { app.touchSizes ?? app.touchFirst },
+    sizedForTouch(t: Theme) -> boolean { return app.width < t.compactWidth || app.touchNow },
 
-    theme = { {
-        ...app.preset,
-        // the brand gradient's second stop — the family's teal, as docs and
-        // the calendar name it; no preset carries it
-        accentSecondary: darkUI ? 0x37E0C8 : 0x12A594,
-        focusAnimate: animateFocus,
-        // Redmond's focus ring appears in place ("rest"); with focus animation
-        // switched on, the app overrides that one token to "both" so it moves
-        // too. The preset stays as shipped.
-        ...(style == "redmond" && animateFocus ? ({ focusRingStyle: "both" }) : ({})),
-        ...(accentPick != 0 ? ({ accent: accentPick, controlSelected: Color.mix(app.preset.surface, accentPick, 0.22) }) : ({})),
-    } },
+    // the form's label column, as wide as its longest label in the theme's face, so a larger face
+    // (a touch size, Chicago) never runs a label into its field
 
-    // the type stack is part of the styling: Roboto for Mountain View, the system face for Cupertino
+    formLabels: number = { Math.ceil(measureText("Password", providedTextStyle(({ fontSize: @theme.typeBodySize }))).width) + 16 },
 
-    fontFamily = { ({ sanFrancisco: "system-ui, sans-serif", mountainView: [app.roboto, "system-ui", "sans-serif"], cupertino: "-apple-system, system-ui, sans-serif", redmond: "'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif" })[style] },
+    // the library's presets, one instance each, and the one in force: each follows the
+    // app's appearance and its focus-animation switch, and takes a picked accent in place
+    // of its own (each theme derives its accent's other colors from it, in every mode)
+
+    sanFrancisco: SanFrancisco [ appearance = { app.darkUI ? "dark" : "light" }, touch = { app.sizedForTouch(this) },
+        pick: State [ applied = { app.accentPick != 0 }, accent = { app.accentPick } ],
+        still: State [ applied = { !app.animateFocus }, focusRingStyle = "rest" ]
+        ],
+    mountainView: MountainView [ appearance = { app.darkUI ? "dark" : "light" }, touch = { app.sizedForTouch(this) },
+        pick: State [ applied = { app.accentPick != 0 }, accent = { app.accentPick } ],
+        still: State [ applied = { !app.animateFocus }, focusRingStyle = "rest" ]
+        ],
+    cupertino: Cupertino [ appearance = { app.darkUI ? "dark" : "light" }, touch = { app.sizedForTouch(this) },
+        pick: State [ applied = { app.accentPick != 0 }, accent = { app.accentPick } ],
+        still: State [ applied = { !app.animateFocus }, focusRingStyle = "rest" ]
+        ],
+
+    // Redmond's focus ring appears in place ("rest"); with focus animation switched on, the
+    // sampler moves it too
+
+    redmond: Redmond [ appearance = { app.darkUI ? "dark" : "light" }, touch = { app.sizedForTouch(this) },
+        focusRingStyle = { app.animateFocus ? "both" : "rest" },
+        pick: State [ applied = { app.accentPick != 0 }, accent = { app.accentPick } ],
+        still: State [ applied = { !app.animateFocus }, focusRingStyle = "rest" ]
+        ],
+
+    // three of the past, which have no dark mode and take no tint: their look is the point
+
+    cupertino1984: Cupertino1984 [ touch = { app.sizedForTouch(this) } ],
+    cupertino2000: Cupertino2000 [ touch = { app.sizedForTouch(this) } ],
+    redmond2001: Redmond2001 [ touch = { app.sizedForTouch(this) } ],
+
+    theme = { ({ sanFrancisco: app.sanFrancisco, mountainView: app.mountainView, cupertino: app.cupertino, redmond: app.redmond,
+        cupertino1984: app.cupertino1984, cupertino2000: app.cupertino2000, redmond2001: app.redmond2001 })[style] },
+
+    // the brand gradient's second stop: the family's teal, as the docs and the calendar name it
+
+    accentSecondary: Color = { darkUI ? 0x37E0C8 : 0x12A594 },
 
     // ── data: the Table's cities; the DataGrid's issues (app-owned — seeded
     //    once, so cell edits persist; the sort verb reorders the data) ──────
@@ -364,65 +442,149 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
     // On a narrow bar six pages don't fit side by side with room around their
     // names, so the page switch becomes a button that opens them as a list.
-    // the six tabs side by side, from x 200, need the bar less the Styling door and the switch
+    // the six tabs fit when they stand side by side from x 200 and clear the right end's group (the
+    // switch, the Styling door, the appearance switch) by 16, measured: touch sizes widen both
 
-    tabsFit: boolean = { app.width >= 980 },
+    tabsFit: boolean = { 200 + app.bar.pageSwitch.width + 16 + app.bar.right.width <= app.width },
     pageMenu: Menu [
         items = { app.pages.map((p) => ({ ...p, group: "page", checked: app.page == p.id })) },
-        picked(id: string) { app.page = id as "controls" | "forms" | "table" | "grid" | "overlays" | "more" }
+        picked(id: string) { app.page = id as "controls" | "forms" | "table" | "grid" | "overlays" | "more" | "theme" }
         ],
 
     stylingMenu: Menu [
-        width = 240,
         items = { [
+            ({ header: "Today" }),
             ({ id: "style:sanFrancisco", label: "San Francisco", group: "style", checked: app.style == "sanFrancisco" }),
             ({ id: "style:mountainView", label: "Mountain View", group: "style", checked: app.style == "mountainView" }),
             ({ id: "style:cupertino", label: "Cupertino", group: "style", checked: app.style == "cupertino" }),
             ({ id: "style:redmond", label: "Redmond", group: "style", checked: app.style == "redmond" }),
+            ({ header: "Then" }),
+            ({ id: "style:cupertino1984", label: "Cupertino 1984", group: "style", checked: app.style == "cupertino1984" }),
+            ({ id: "style:cupertino2000", label: "Cupertino 2000", group: "style", checked: app.style == "cupertino2000" }),
+            ({ id: "style:redmond2001", label: "Redmond 2001", group: "style", checked: app.style == "redmond2001" }),
             ({ divider: true }),
             ({ kind: "TintRow" }),
             ({ divider: true }),
             ({ id: "animate", label: "Animate focus transitions", checked: app.animateFocus }),
         ] },
         picked(id: string) {
-            if (id.startsWith("style:")) app.style = id.slice(6) as "sanFrancisco" | "mountainView" | "cupertino" | "redmond"
+            if (id.startsWith("style:")) app.style = id.slice(6) as "sanFrancisco" | "mountainView" | "cupertino" | "redmond" | "cupertino1984" | "cupertino2000" | "redmond2001"
             else if (id == "animate") app.animateFocus = !app.animateFocus
             }
         ],
 
     // ── the options menu demo: the record vocabulary in one declaration ────
 
+    // every feature a menu row has: a header, icons, keys, a check, a group of choices, dividers,
+    // submenus, a disabled row and a destructive one
+
     optionsMenu: Menu [
         items = { [
-            ({ id: "new", label: "New Event", key: "⌘N" }),
-            ({ id: "dup", label: "Duplicate", key: "⌘D" }),
+            ({ header: "Event" }),
+            ({ id: "new", label: "New Event", icon: "PlusIcon", key: "Ctrl+N" }),
+            ({ id: "dup", label: "Duplicate", key: "Ctrl+D" }),
             ({ id: "lock", label: "Locked", checked: app.menuLocked }),
             ({ divider: true }),
+            ({ header: "Show" }),
+            ({ id: "day", label: "Day", group: "view", checked: app.menuView == "day", key: "Ctrl+1" }),
+            ({ id: "week", label: "Week", group: "view", checked: app.menuView == "week", key: "Ctrl+2" }),
+            ({ id: "month", label: "Month", group: "view", checked: app.menuView == "month", key: "Ctrl+3" }),
+            ({ divider: true }),
+            ({ id: "look", label: "Appearance", submenu: [
+                ({ id: "light", label: "Light", icon: "SunIcon", group: "look", checked: app.menuLook == "light" }),
+                ({ id: "dark", label: "Dark", icon: "MoonIcon", group: "look", checked: app.menuLook == "dark" }),
+                ({ id: "auto", label: "Automatic", icon: "AutoIcon", group: "look", checked: app.menuLook == "auto" }),
+            ] }),
             ({ id: "share", label: "Share", submenu: [
-                ({ id: "mail", label: "Mail", key: "⌘M" }),
+                ({ id: "mail", label: "Mail", key: "Ctrl+M" }),
                 ({ id: "messages", label: "Messages" }),
                 ({ divider: true }),
                 ({ id: "airdrop", label: "AirDrop" }),
             ] }),
             ({ divider: true }),
-            ({ id: "delete", label: "Delete", key: "⌫", enabled: !app.menuLocked }),
+            ({ id: "archive", label: "Archive", enabled: false }),
+            ({ id: "delete", label: "Delete", key: "Ctrl+Backspace", destructive: true, enabled: !app.menuLocked }),
         ] },
         picked(id: string) {
             if (id == "lock") app.menuLocked = !app.menuLocked
+            if (id == "day" || id == "week" || id == "month") app.menuView = id
+            if (id == "light" || id == "dark" || id == "auto") app.menuLook = id
             app.lastPick = id
             }
         ],
+
+    // a menu of choices: two groups under headers and a check, no keys, so every label sits past
+    // the check column
+
+    sortMenu: Menu [
+        items = { [
+            ({ header: "Sort by" }),
+            ({ id: "name", label: "Name", group: "sort", checked: app.sortBy == "name" }),
+            ({ id: "date", label: "Date Modified", group: "sort", checked: app.sortBy == "date" }),
+            ({ id: "size", label: "Size", group: "sort", checked: app.sortBy == "size" }),
+            ({ divider: true }),
+            ({ header: "Order" }),
+            ({ id: "up", label: "Ascending", group: "order", checked: app.sortOrder == "up" }),
+            ({ id: "down", label: "Descending", group: "order", checked: app.sortOrder == "down" }),
+            ({ divider: true }),
+            ({ id: "hidden", label: "Show Hidden Items", checked: app.showHidden }),
+        ] },
+        picked(id: string) {
+            if (id == "name" || id == "date" || id == "size") app.sortBy = id
+            if (id == "up" || id == "down") app.sortOrder = id
+            if (id == "hidden") app.showHidden = !app.showHidden
+            app.lastPick = id
+            }
+        ],
+
+    // icons and keys with no checks; a submenu two deep; a disabled row and a destructive one
+
+    insertMenu: Menu [
+        items = { [
+            ({ id: "item", label: "New Item", icon: "PlusIcon", key: "Ctrl+N" }),
+            ({ id: "text", label: "Text Box", icon: "TextSizeIcon", key: "Ctrl+T" }),
+            ({ id: "note", label: "Idea", icon: "LightbulbIcon", key: "Ctrl+Shift+I" }),
+            ({ divider: true }),
+            ({ id: "shape", label: "Shape", submenu: [
+                ({ id: "rect", label: "Rectangle" }),
+                ({ id: "oval", label: "Oval" }),
+                ({ id: "more", label: "More Shapes", submenu: [
+                    ({ id: "star", label: "Star" }),
+                    ({ id: "arrow", label: "Arrow" }),
+                ] }),
+            ] }),
+            ({ id: "table", label: "Table", enabled: false }),
+            ({ divider: true }),
+            ({ id: "clear", label: "Remove All", icon: "CloseIcon", destructive: true }),
+        ] },
+        picked(id: string) { app.lastPick = id }
+        ],
+
+    // the library's everyday icons, for the More page
+
+    icons: Dataset { { "icons": [
+        { "icon": "CutIcon" }, { "icon": "CopyIcon" }, { "icon": "PasteIcon" }, { "icon": "EditIcon" },
+        { "icon": "DeleteIcon" }, { "icon": "ShareIcon" }, { "icon": "SettingsIcon" }, { "icon": "UndoIcon" },
+        { "icon": "RedoIcon" }, { "icon": "SaveIcon" }, { "icon": "FolderIcon" }, { "icon": "FileIcon" },
+        { "icon": "DownloadIcon" }, { "icon": "UploadIcon" }, { "icon": "PrintIcon" }, { "icon": "LinkIcon" },
+        { "icon": "ImageIcon" }, { "icon": "MailIcon" }, { "icon": "PhoneIcon" }, { "icon": "CalendarIcon" },
+        { "icon": "ClockIcon" }, { "icon": "PersonIcon" }, { "icon": "PeopleIcon" }, { "icon": "HomeIcon" },
+        { "icon": "StarIcon" }, { "icon": "HeartIcon" }, { "icon": "BellIcon" }, { "icon": "LockIcon" },
+        { "icon": "EyeIcon" }, { "icon": "EyeOffIcon" }, { "icon": "InfoIcon" }, { "icon": "WarningIcon" },
+        { "icon": "HelpIcon" }, { "icon": "FilterIcon" }, { "icon": "SortIcon" }, { "icon": "MoreIcon" },
+        { "icon": "MenuIcon" }, { "icon": "RefreshIcon" }, { "icon": "PlayIcon" }, { "icon": "PauseIcon" },
+        { "icon": "PlaceIcon" }, { "icon": "TagIcon" }, { "icon": "SignOutIcon" }, { "icon": "ExternalIcon" } ] } },
 
     // the context menu, declared once; the view that offers it opens it from
     // its own onContextMenu and onHold handlers
 
     ctxMenu: ContextMenu [
         items = { [
-            ({ id: "open", label: "Open" }),
-            ({ id: "rename", label: "Rename…" }),
-            ({ id: "duplicate", label: "Duplicate" }),
+            ({ id: "open", label: "Open", key: "Ctrl+O" }),
+            ({ id: "rename", label: "Rename…", icon: "EditIcon" }),
+            ({ id: "duplicate", label: "Duplicate", icon: "CopyIcon", key: "Ctrl+D" }),
             ({ divider: true }),
-            ({ id: "delete", label: "Delete", key: "⌫" }),
+            ({ id: "delete", label: "Delete", icon: "DeleteIcon", key: "Ctrl+Backspace", destructive: true }),
         ] },
         picked(id: string) { app.lastCtx = id }
         ],
@@ -437,7 +599,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
     lastOverlay: string = "(none yet)",
 
     sizer: Popover [
-        Text [ fontWeight = semibold, textColor = { provided("theme").text }, text = { "Text size · " + app.textSize } ],
+        Text [ fontWeight = semibold, textColor = { @theme.colorText }, text = { "Text size · " + app.textSize } ],
         Slider [ width = 200, min = 10, max = 32, value = { app.textSize }, accessibilityLabel = "Text size",
             commit(v: number) { app.textSize = Math.round(v) }
             ]
@@ -460,12 +622,12 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
     viewer: Dialog [ presentation = "full",
         View [ width = 100%, height = 100%, fill = #101418,
             Text [ x = center, y = center, fontSize = 28, fontWeight = semibold, textColor = #F4F6FA, text = "A full-screen dialog" ],
-            Text [ x = center, y = { parent.height - 60 }, fontSize = 13, textColor = #9AA4B0, text = "Esc closes it" ]
+            Text [ x = center, y = { parent.height - 60 }, fontSize = 13, textColor = #9AA4B0, text = "Esc or the close box closes it" ]
             ]
         ],
 
     prefs: Sheet [ edge = "end", accessibilityLabel = "Preferences",
-        Text [ fontSize = 17, fontWeight = bold, textColor = { provided("theme").text }, text = "Preferences" ],
+        Text [ textRole = title, fontSize = { app.bitmap ? @theme.typeTitleSize : 17 }, fontWeight = bold, textColor = { @theme.colorText }, text = "Preferences" ],
         Checkbox [ label = "Show line numbers", checked = true ],
         Checkbox [ label = "Wrap long lines" ],
         Checkbox [ label = "Autosave" ],
@@ -475,8 +637,8 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
         ],
 
     share: Sheet [ accessibilityLabel = "Share",
-        Text [ fontSize = 17, fontWeight = bold, textColor = { provided("theme").text }, text = "Share" ],
-        Text [ width = 100%, wrap = true, textColor = { provided("theme").textMuted },
+        Text [ textRole = title, fontSize = { app.bitmap ? @theme.typeTitleSize : 17 }, fontWeight = bold, textColor = { @theme.colorText }, text = "Share" ],
+        Text [ width = 100%, wrap = true, textColor = { @theme.colorTextMuted },
             text = "A sheet whose edge is the bottom floats as a card on a wide screen and rises from the bottom on a phone." ],
         Button [ label = "Copy link",
             onClick() { app.share.close(); app.toast.say("Link copied") }
@@ -500,43 +662,50 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
     // ── the top bar: fixed height — brand · pages · styling · light/dark ───
 
-    bar: View [ x = 0, y = 0, width = { app.width }, height = { app.barH }, fill = { provided("theme").surface },
+    bar: View [ x = 0, y = 0, width = { app.width }, height = { app.barH }, fill = { @theme.colorSurface },
+
+        // what is in the bar's first row stands in its middle, whatever size the theme makes it
+
+        middle(h: number) -> number { return Math.round((52 - h) / 2) },
 
         // the rule under the bar is the bar's own bottom edge — a per-side stroke,
         // not a child view
 
-        stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+        stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
 
-        brand: View [ x = 20, y = 15, height = 22,
+        brand: View [ x = 20, y = { app.bar.middle(this.height) },
             layout: SimpleLayout [ axis = x, spacing = 5 ],
 
             // "Declare" is the way home: an address is relative to this program,
             // and the homepage sits beside it
 
-            Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                textColor = { provided("theme").accent }, text = "Declare",
+            Text [ fontSize = { app.bitmap ? 24 : 18 }, fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : -0.02 * fontSize }, wrap = false,
+                textColor = { @theme.colorAccent }, text = "Declare",
                 onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
 
             // on a narrow bar the app name hides first, leaving "Declare"
 
-            Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
+            Text [ fontSize = { app.bitmap ? 24 : 18 }, fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : -0.02 * fontSize }, wrap = false,
                 visible = { !app.compact }, text = "Sampler" ]
             ],
 
         // the page switch is the library's TabBar: a Segmented that acts as tabs
 
-        pageSwitch: TabBar [ visible = { app.tabsFit }, y = 11,
-            x = { Math.max(200, (app.width - this.width) / 2) },
+        pageSwitch: TabBar [ visible = { app.tabsFit }, y = { app.bar.middle(this.height) },
+            // centered in the bar, but never under the right end's group
+
+            x = { Math.max(200, Math.min((app.width - this.width) / 2, app.width - app.bar.right.width - 16 - this.width)) },
             value = { app.page },
-            commit(v: object) { app.page = v as "controls" | "forms" | "table" | "grid" | "overlays" | "more" },
+            commit(v: object) { app.page = v as "controls" | "forms" | "table" | "grid" | "overlays" | "more" | "theme" },
             items = { app.pages }
             ],
 
         // …and where they don't fit beside the Styling door, the pages as a list behind one
         // button: in the bar's middle, or on a second row when the bar is narrow
 
-        pagePicker: Button [ visible = { !app.tabsFit }, y = { app.compact ? 52 : 11 }, height = 30,
+        pagePicker: Button [ visible = { !app.tabsFit }, height = { Math.min(40, @theme.buttonHeight) },
+            y = { app.compact ? 48 : app.bar.middle(this.height) },
             x = { app.compact ? (app.width - this.width) / 2 : Math.max(200, (app.width - this.width) / 2) },
             label = { app.pages.find((p) => p.id == app.page)?.label ?? "" }, menu = { app.pageMenu } ],
 
@@ -555,15 +724,26 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
         // dark switch, which shows the appearance in force; until a press
         // flips it, `themeMode` stays "auto" and the OS decides
 
-        right: View [ x = end, y = 10, padding = [0, 14, 0, 0],
+        right: View [ x = end, y = { app.bar.middle(this.height) }, padding = [0, 14, 0, 0],
             layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
-            styling: Button [ height = 30, label = "Styling", menu = { app.stylingMenu } ],
+
+            // touch sizes on or off, wherever the sampler runs (a phone's screen is touch-sized always)
+
+            touchSwitch: Switch [ label = "Touch sizes", visible = { app.width >= 600 },
+                checked = { app.touchNow },
+                commit(v: boolean) { app.touchSizes = v }
+                ],
+            styling: Button [ height = { Math.min(40, @theme.buttonHeight) }, label = "Styling", menu = { app.stylingMenu } ],
             appear: AppearanceSwitch [
                 dark = { app.darkUI },
                 commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
                 ]
             ]
         ],
+
+    // ── the Macintosh's desktop, under Cupertino 1984's pages ──────────────
+
+    desk: Desktop [ exists = { app.bitmap }, y = { app.barH }, width = { app.width }, height = { app.height - app.barH } ],
 
     // ── the page: everything below the bar scrolls ─────────────────────────
 
@@ -572,7 +752,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
         col: View [ y = 24,
             x = { app.narrow ? 16 : 32 },
-            width = { Math.min(960, app.width - (app.narrow ? 32 : 64)) },
+            width = { Math.min(app.page == "theme" ? 1400 : 960, app.width - (app.narrow ? 32 : 64)) },
             padding = [0, 0, 64, 0],
             layout: SimpleLayout [ axis = y, spacing = 24 ],
 
@@ -588,8 +768,8 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                     layout: SimpleLayout [ axis = y, spacing = 20 ],
 
                     Specimen [ label = "Buttons",
-                        row: View [
-                            layout: SimpleLayout [ axis = x, spacing = 12 ],
+                        row: View [ width = 100%,
+                            layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
                             Button [ label = "Primary", primary = true, tooltipLabel = "The accent action" ],
                             Button [ label = "Secondary", primary = false ],
                             Button [ label = "Disabled", disabled = true, tooltipLabel = "Disabled — but the tip still shows" ]
@@ -622,7 +802,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                             ({ id: "month", label: "Month" }) ] },
                                 commit(v: string) { app.span = v }
                                 ],
-                            Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                            Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                                 text = { "showing a " + app.span } ]
                             ],
                         size: View [ width = 100%,
@@ -630,7 +810,12 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             TextSizeSwitch [ value = { app.readScale },
                                 commit(v: object) { app.readScale = v as number }
                                 ],
-                            Text [ fontSize = { 13 * app.readScale }, textColor = { provided("theme").textMuted }, text = "Text at this size" ]
+
+                            // the chosen size is the sample's theme's text size: its text follows it
+
+                            sample: View [ theme = { @theme.adjusted({ textSize: app.readScale }) },
+                                Text [ textColor = { @theme.colorTextMuted }, text = "Text at this size" ]
+                                ]
                             ]
                         ],
 
@@ -639,7 +824,12 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             layout: SimpleLayout [ axis = y, spacing = 14 ],
                             vol: Slider [ width = { Math.min(280, parent.width) }, value = 40, tooltipLabel = "Volume — arrows nudge", accessibilityLabel = "Volume" ],
                             ProgressBar [ width = { Math.min(280, parent.width) }, value = { parent.vol.value }, accessibilityLabel = "Volume level" ],
-                            Gauge [ width = { Math.min(280, parent.width) }, label = "Storage", value = 72 ]
+                            Gauge [ width = { Math.min(280, parent.width) }, label = "Storage", value = 72 ],
+
+                            // past the warning (80) and critical (90) values: yellow and red where the theme colors them, as the Mac does
+
+                            Gauge [ width = { Math.min(280, parent.width) }, label = "Memory", value = 84 ],
+                            Gauge [ width = { Math.min(280, parent.width) }, label = "Disk", value = 95 ]
                             ]
                         ],
 
@@ -654,105 +844,15 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                     ({ id: "edsger", label: "Edsger Dijkstra" }),
                                     ({ id: "barbara", label: "Barbara Liskov" }),
                                 ] } ],
-                            cap: Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                            cap: Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                                 text = { "chosen: " + (parent.cb.value != null ? (parent.cb.value as any).label : "none") } ]
-                            ]
-                        ],
-
-                    Specimen [ label = "Context menu",
-                        pad: View [ width = 100%, height = 74,
-                            cornerRadius = 8, fill = { provided("theme").background }, stroke = { Stroke(1, provided("theme").line) },
-                            onContextMenu(e: PointerEvent) { app.ctxMenu.showAt(this, e) },
-                            onHold(e: PointerEvent) { app.ctxMenu.showAt(this, e) },
-                            Text [ x = 14, y = 14, fontSize = 13, textColor = { provided("theme").textMuted },
-                                text = "Right-click (or long-press) in this box." ],
-                            got: Text [ x = 14, y = 40, fontSize = 12, textColor = { provided("theme").textMuted },
-                                text = { "picked: " + app.lastCtx } ]
-                            ]
-                        ]
-                    ],
-
-                right: View [
-                    layout: SimpleLayout [ axis = y, spacing = 20 ],
-
-                    Specimen [ label = "Text input · Search field · Field",
-                        demo: View [ width = 100%,
-                            layout: SimpleLayout [ axis = y, spacing = 12 ],
-                            TextInput [ width = { Math.min(280, parent.width) }, height = 30, placeholder = "Your name",
-                                purpose = name ],
-                            SearchField [ width = { Math.min(280, parent.width) }, placeholder = "Search documents" ],
-                            Field [ label = "Email", labelWidth = 72,
-                                TextInput [ width = 200, height = 30, value = "d@t.com", purpose = email, accessibilityLabel = "Email" ]
-                                ],
-
-                            // `purpose = password` hides what is typed and lets a password manager fill it
-
-                            Field [ label = "Password", labelWidth = 72,
-                                TextInput [ width = 200, height = 30, value = "hunter2", purpose = password, accessibilityLabel = "Password" ]
-                                ]
-                            ]
-                        ],
-
-                    Specimen [ label = "Menu",
-                        row: View [
-                            layout: SimpleLayout [ axis = x, spacing = 14 ],
-
-                            // `menu` is the role — the chevron, the anchored open,
-                            // the held-open styling and Down-to-open come with it
-
-                            Button [ width = 130, label = "Options",
-                                menu = { app.optionsMenu } ],
-                            last: Text [ y = center, fontSize = 12, textColor = { provided("theme").textMuted },
-                                text = { "picked: " + app.lastPick } ]
-                            ]
-                        ],
-
-                    Specimen [ label = "Menu bar",
-                        demo: View [ width = 100%,
-                            layout: SimpleLayout [ axis = y, spacing = 10 ],
-                            bar: MenuBar [
-                                menus = { [ ({ id: "file", label: "File", items: [
-                                                ({ id: "new", label: "New" }),
-                                                ({ id: "open", label: "Open…" }),
-                                                ({ divider: true }),
-                                                ({ id: "close", label: "Close" }) ] }),
-                                            ({ id: "edit", label: "Edit", items: [
-                                                ({ id: "undo", label: "Undo" }),
-                                                ({ divider: true }),
-                                                ({ id: "cut", label: "Cut" }),
-                                                ({ id: "copy", label: "Copy" }) ] }),
-                                            ({ id: "view", label: "View", items: [
-                                                ({ id: "zoom-in", label: "Zoom In" }),
-                                                ({ id: "zoom-out", label: "Zoom Out" }) ] }) ] },
-                                picked(id: string) { app.lastBar = id }
-                                ],
-                            Text [ fontSize = 12, textColor = { provided("theme").textMuted },
-                                text = { "picked: " + app.lastBar } ]
-                            ]
-                        ],
-
-                    Specimen [ label = "Dialog",
-                        demo: View [ width = 100%,
-                            layout: SimpleLayout [ axis = y, spacing = 10 ],
-                            row: View [ layout: SimpleLayout [ axis = x, spacing = 12 ],
-                                Button [ width = 96, label = "Notice…",
-                                    onClick() { app.dlg.notice("Saved", "Your changes were saved.", (id) => app.lastDialog = id) }
-                                    ],
-                                Button [ width = 96, label = "Ask…",
-                                    onClick() { app.dlg.ask("Save changes?", "Your unsaved changes will be lost.", (id) => app.lastDialog = id) }
-                                    ],
-                                Button [ width = 96, label = "Error…",
-                                    onClick() { app.dlg.error("Could not connect", "The server refused the connection.", (id) => app.lastDialog = id) }
-                                    ]
-                                ],
-                            ans: Text [ fontSize = 12, textColor = { provided("theme").textMuted }, text = { "answered: " + app.lastDialog } ]
                             ]
                         ],
 
                     Specimen [ label = "TabBar",
                         demo: View [ width = 100%,
                             layout: SimpleLayout [ axis = y, spacing = 12 ],
-                            TabBar [ width = { Math.min(260, parent.width) }, value = { app.pane },
+                            TabBar [ value = { app.pane },
                                 items = { [ ({ id: "general", label: "General" }),
                                             ({ id: "privacy", label: "Privacy" }),
                                             ({ id: "sync", label: "Sync" }) ] },
@@ -771,23 +871,132 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                 Checkbox [ label = "Sync over cellular" ]
                                 ]
                             ]
+                        ]
+                    ],
+
+                right: View [
+                    layout: SimpleLayout [ axis = y, spacing = 20 ],
+
+                    Specimen [ label = "Text input · Search field · Field",
+                        demo: View [ width = 100%,
+                            layout: SimpleLayout [ axis = y, spacing = 12 ],
+                            TextInput [ width = { Math.min(280, parent.width) }, placeholder = "Your name",
+                                purpose = name ],
+                            SearchField [ width = { Math.min(280, parent.width) }, placeholder = "Search documents" ],
+                            Field [ label = "Email", labelWidth = { app.formLabels },
+                                TextInput [ width = 200, value = "d@t.com", purpose = email, iconLeft = "MailIcon", accessibilityLabel = "Email" ]
+                                ],
+
+                            // `purpose = newPassword` hides what is typed and marks a password being chosen, so a
+                            // password manager offers a new one when the field is entered, rather than filling a
+                            // saved login into the page as it loads (`password` is the one for signing in)
+
+                            Field [ label = "Password", labelWidth = { app.formLabels },
+                                TextInput [ width = 200, value = "hunter2", purpose = newPassword, accessibilityLabel = "Password" ]
+                                ]
+                            ]
+                        ],
+
+                    Specimen [ label = "Menu · Context menu",
+                        demo: View [ width = 100%,
+                            layout: SimpleLayout [ axis = y, spacing = 12 ],
+                            row: View [ width = 100%,
+                                layout: WrappingLayout [ spacing = 10, rowSpacing = 10 ],
+
+                                // `menu` is the role — the chevron, the anchored open,
+                                // the held-open styling and Down-to-open come with it
+
+                                Button [ label = "Options",
+                                    menu = { app.optionsMenu } ],
+                                Button [ label = { ({ name: "Name", date: "Date Modified", size: "Size" })[app.sortBy] ?? "" }, accessibilityLabel = { "Sort by " + this.label }, menu = { app.sortMenu } ],
+                                Button [ label = "Insert", menu = { app.insertMenu } ]
+                                ],
+                            last: Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
+                                text = { "picked: " + app.lastPick } ],
+                            pad: View [ width = 100%, height = 74,
+                                cornerRadius = { @theme.step(@theme.radiusM, 1) }, fill = { @theme.colorBackground }, stroke = { Stroke(1, @theme.colorLine) },
+                                onContextMenu(e: PointerEvent) { app.ctxMenu.openAt(this, e) },
+                                onHold(e: PointerEvent) { app.ctxMenu.openAt(this, e) },
+                                Text [ x = 14, y = 14, fontSize = { app.bodyText }, textColor = { @theme.colorTextMuted },
+                                    text = "Right-click (or long-press) in this box." ],
+                                got: Text [ x = 14, y = 40, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
+                                    text = { "picked: " + app.lastCtx } ]
+                                ]
+                            ]
+                        ],
+
+                    Specimen [ label = "Menu bar",
+                        demo: View [ width = 100%,
+                            layout: SimpleLayout [ axis = y, spacing = 10 ],
+                            bar: MenuBar [
+                                menus = { [ ({ id: "file", label: "File", items: [
+                                                ({ id: "new", label: "New", key: "Ctrl+N" }),
+                                                ({ id: "open", label: "Open…", key: "Ctrl+O" }),
+                                                ({ id: "recent", label: "Open Recent", submenu: [ ({ id: "r1", label: "Notes.txt" }), ({ id: "r2", label: "Plans.md" }) ] }),
+                                                ({ divider: true }),
+                                                ({ id: "close", label: "Close", key: "Ctrl+W" }) ] }),
+                                            ({ id: "edit", label: "Edit", items: [
+                                                ({ id: "undo", label: "Undo", icon: "UndoIcon", key: "Ctrl+Z" }),
+                                                ({ id: "redo", label: "Redo", icon: "RedoIcon", key: "Ctrl+Shift+Z", enabled: false }),
+                                                ({ divider: true }),
+                                                ({ id: "cut", label: "Cut", icon: "CutIcon", key: "Ctrl+X" }),
+                                                ({ id: "copy", label: "Copy", icon: "CopyIcon", key: "Ctrl+C" }),
+                                                ({ id: "paste", label: "Paste", icon: "PasteIcon", key: "Ctrl+V" }) ] }),
+                                            ({ id: "view", label: "View", items: [
+                                                ({ id: "sidebar", label: "Sidebar", checked: true }),
+                                                ({ divider: true }),
+                                                ({ id: "zoom-in", label: "Zoom In", key: "Ctrl+=" }),
+                                                ({ id: "zoom-out", label: "Zoom Out", key: "Ctrl+-" }) ] }) ] },
+                                picked(id: string) { app.lastBar = id }
+                                ],
+                            Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
+                                text = { "picked: " + app.lastBar } ]
+                            ]
+                        ],
+
+                    Specimen [ label = "Dialog",
+                        demo: View [ width = 100%,
+                            layout: SimpleLayout [ axis = y, spacing = 10 ],
+                            row: View [ width = 100%,
+                                layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
+                                Button [ label = "Notice…",
+                                    onClick() { app.dlg.notice("Saved", "Your changes were saved.", (id) => app.lastDialog = id) }
+                                    ],
+                                Button [ label = "Ask…",
+                                    onClick() { app.dlg.ask("Save changes?", "Your unsaved changes will be lost.", (id) => app.lastDialog = id) }
+                                    ],
+                                Button [ label = "Error…",
+                                    onClick() { app.dlg.error("Could not connect", "The server refused the connection.", (id) => app.lastDialog = id) }
+                                    ],
+                                Button [ label = "Warning…",
+                                    onClick() { app.dlg.warning("Disk almost full", "Less than 1 GB remains on this disk.", (id) => app.lastDialog = id) }
+                                    ],
+
+                                // a step that can't be undone: Cancel is the default, Delete in the error color
+
+                                Button [ label = "Delete…",
+                                    onClick() { app.dlg.confirmDestructive("Delete 3 items?", "This can't be undone.", "Delete", (id) => app.lastDialog = id) }
+                                    ]
+                                ],
+                            ans: Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted }, text = { "answered: " + app.lastDialog } ]
+                            ]
                         ],
 
                     Specimen [ label = "Accordion",
                         acc: Accordion [ width = 100%,
                             AccordionPane [ label = "First", initiallyOpen = true,
-                                View [ width = 100%, height = 64, fill = { provided("theme").background },
-                                    Button [ x = 12, y = center, width = 110, label = "In pane 1" ]
+                                View [ width = 100%, height = 64, fill = { @theme.colorBackground },
+                                    Button [ x = 12, y = center, label = "In pane 1" ]
                                     ]
                                 ],
                             AccordionPane [ label = "Second",
-                                View [ width = 100%, height = 64, fill = { provided("theme").background },
+                                View [ width = 100%, height = 64, fill = { @theme.colorBackground },
                                     Button [ x = 12, y = center, width = 110, label = "In pane 2" ]
                                     ]
                                 ],
                             AccordionPane [ label = "Third",
-                                View [ width = 100%, height = 56, fill = { provided("theme").background },
-                                    Text [ x = 12, y = 10, textColor = { provided("theme").textMuted }, text = "A taller third pane." ]
+                                View [ width = 100%, height = 56, fill = { @theme.colorBackground },
+                                    Text [ x = 12, y = 10, textColor = { @theme.colorTextMuted }, text = "A taller third pane." ]
                                     ]
                                 ]
                             ]
@@ -807,7 +1016,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                     layout: SimpleLayout [ axis = y, spacing = 20 ],
                     Specimen [ label = "Create an account",
                         SignUp [ ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "Each field says what is wrong once you leave it; Create account judges them all. taken@example.com is refused by the pretend service, under its field." ]
                         ]
                     ],
@@ -825,9 +1034,9 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                 admit(t: string) -> string | null { return /^[0-9]{0,3}$/.test(t) ? t : null },
                                 commit(t: string) { if (t != "") app.size = Math.max(8, Math.min(400, Number(t))) }
                                 ],
-                            Text [ fontSize = 13, textColor = { provided("theme").textMuted }, text = { "size " + app.size + " (8–400)" } ]
+                            Text [ fontSize = { app.bodyText }, textColor = { @theme.colorTextMuted }, text = { "size " + app.size + " (8–400)" } ]
                             ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "Letters never appear. Type 4: the size is 8, the field still says 4, so 48 can follow." ]
                         ],
 
@@ -838,7 +1047,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             placeholder = "6-digit code", value <-> app.code,
                             admit(t: string) -> string { return t.replace(/[^0-9]/g, "").slice(0, 6) }
                             ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "Paste “Your code is 12 34 56” and the field holds 123456 — one step on Undo." ]
                         ],
 
@@ -847,7 +1056,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
                     Specimen [ label = "A code, in cells",
                         CodeField [ width = 300, accessibilityLabel = "One-time code", value <-> app.code ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "One field, so a pasted or autofilled code fills every cell at once." ]
                         ],
 
@@ -855,7 +1064,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
                     Specimen [ label = "Saved when you leave",
                         TextInput [ width = 100%, accessibilityLabel = "Note", commitOn = "end", value <-> app.note ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = { "Saved: “" + app.note + "” — Tab away to save, Escape to take it back." } ]
                         ],
 
@@ -866,31 +1075,40 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             value = { app.level },
                             commit(v: number) { app.level = Math.round(v); app.commits = app.commits + 1 }
                             ],
-                        Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = { "Level " + app.level + ", committed " + app.commits + (app.commits == 1 ? " time" : " times") + " — a whole drag is one." } ]
                         ]
                     ]
                 ],
 
-            // ── Table page: the ruled selection model, at real height ──────
+            // ── Table page: rows to choose from, at real height ──────
 
             tablePage: View [ buildWhenShown = true, visible = { app.page == "table" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Table",
                 layout: SimpleLayout [ axis = y, spacing = 10 ],
-                Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
-                    textColor = { provided("theme").textMuted }, text = "TABLE — THE RULED SELECTION MODEL" ],
+                PageCaption [ fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : 1.2 }, text = "TABLE — ROWS TO CHOOSE FROM" ],
                 tbl: Table [ width = 100%, accessibilityLabel = "Cities",
                     height = { Math.max(240, app.height - app.barH - 190) },
                     datapath = { app.cities.value }, selects = "multi",
-                    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) }, cornerRadius = 8,
-                    TableRow [ datapath = :rows[], height = 30,
-                        n: Text [ x = 12, y = center, fontSize = 13, text = :name ],
-                        p: Text [ x = 260, y = center, fontSize = 13, textColor = { provided("theme").textMuted }, text = :pop ]
+                    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) }, cornerRadius = { @theme.radiusS },
+
+                    // the theme's row, face and spacing, so each theme's table is its own
+
+                    TableRow [ datapath = :rows[], height = { @theme.tableRowHeight },
+                        n: Text [ x = { @theme.spaceM }, y = center, text = :name ],
+                        p: Text [ x = { parent.width / 2 }, y = center, textColor = { (parent as TableRow).selected ? @textColor ?? @theme.colorText : @theme.colorTextMuted }, text = :pop ]
                         ]
                     ],
-                cap: Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                cap: PageCaption [
                     text = { "Click, ⇧-range, ⌘-toggle; arrows + Space from the keyboard.  Selected: "
                            + (((parent.tbl.selection ?? []).map((r) => r.name).join(", ")) || "none") } ]
+                ],
+
+            // ── Theme page: every setting of the style in force, in every mode ──
+
+            themePage: View [ buildWhenShown = true, visible = { app.page == "theme" }, width = 100%,
+                accessibilityRole = tabPanel, accessibilityLabel = "Theme",
+                ThemeTable [ boxed = { app.bitmap }, preset = { app.style[0].toUpperCase() + app.style.slice(1) } ]
                 ],
 
             // ── DataGrid page: 500 windowed rows, live cells ───────────────
@@ -898,13 +1116,12 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
             gridPage: View [ buildWhenShown = true, visible = { app.page == "grid" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "DataGrid",
                 layout: SimpleLayout [ axis = y, spacing = 10 ],
-                Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
-                    textColor = { provided("theme").textMuted },
+                PageCaption [ fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : 1.2 },
                     text = "DATAGRID — 500 ROWS, WINDOWED; EVERY CELL WRITES THE RECORD" ],
                 grid: DataGrid [ width = 100%, accessibilityLabel = "Tasks",
                     height = { Math.max(280, app.height - app.barH - 220) },
                     items = { app.gd.value.rows }, selects = "multi",
-                    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) }, cornerRadius = 8,
+                    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) }, cornerRadius = { @theme.radiusS },
                     widths = { app.gridNarrow
                         ? ({ id: 34, title: 116, state: 84, owner: 74, done: 44, ...(app.gridWidths ?? ({})) })
                         : app.gridWidths },
@@ -922,7 +1139,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                   { id: "owner", title: "Owner", width: 120, cell: "OwnerCell" },
                                   { id: "done",  title: "Done",  width: 64,  cell: "DoneCell" } ] }
                     ],
-                cap: Text [ width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textMuted },
+                cap: PageCaption [
                     text = "A press selects a cell; typing, Enter or a second press edits it. Title writes as you type; State and Owner pick from a menu; Done is a checkbox — every edit writes the record. Drag headers to reorder, edges to resize, click to sort. From the keyboard: arrows move the active cell, Tab moves along while editing, Esc puts it back." ]
                 ],
 
@@ -945,7 +1162,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                 Checkbox [ label = "Check for updates" ]
                                 ],
                             Disclosure [ width = 100%, label = "Details",
-                                Text [ width = 100%, wrap = true, fontSize = 13, textColor = { provided("theme").textMuted },
+                                Text [ width = 100%, wrap = true, fontSize = { app.bodyText }, textColor = { @theme.colorTextMuted },
                                     text = "Any number may be open at once; an Accordion keeps one." ]
                                 ]
                             ]
@@ -958,7 +1175,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             Stepper [ value = { parent.parent.copies }, min = 1, max = 99, accessibilityLabel = "Copies",
                                 commit(v: number) { (parent.parent as any).copies = v }
                                 ],
-                            Text [ fontSize = 13, textColor = { provided("theme").textMuted }, text = { parent.parent.copies + " copies" } ],
+                            Text [ fontSize = { app.bodyText }, textColor = { @theme.colorTextMuted }, text = { parent.parent.copies + " copies" } ],
                             Stepper [ value = 12, min = 6, max = 72, accessibilityLabel = "Text size",
                                 format(v: number) -> string { return v + " pt" }
                                 ]
@@ -984,7 +1201,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             ToolButton [ icon = "PlusIcon", label = "Add" ],
                             ToolButton [ icon = "MinusIcon", label = "Remove" ]
                             ],
-                        Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "One Tab stop: the arrows move along it, Space or Enter presses." ]
                         ],
 
@@ -999,7 +1216,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                 ({ id: "pics", label: "Pictures", children: [
                                     ({ id: "beach", label: "Beach.jpg" }), ({ id: "hills", label: "Hills.jpg" }) ] }),
                                 ({ id: "todo", label: "To do" }) ] } ],
-                        Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                             text = "Up and Down move, Right opens or steps in, Left closes or steps out." ]
                         ]
                     ],
@@ -1007,6 +1224,13 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                 right: View [
                     layout: SimpleLayout [ axis = y, spacing = 20 ],
 
+                    Specimen [ label = "Icons",
+                        grid: View [ width = 100%,
+                            layout: WrappingLayout [ spacing = 14, rowSpacing = 14 ],
+                            IconHost [ datapath = :icons[], iconSize = 20, kind = { "" + :icon } ],
+                            datapath = { app.icons.value }
+                            ]
+                        ],
                     Specimen [ label = "Breadcrumb",
                         at: string = "layout",
                         Breadcrumb [
@@ -1015,19 +1239,19 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                         ({ id: "layout", label: "Layout" }) ] },
                             commit(id: string) { (parent as any).at = id }
                             ],
-                        Text [ fontSize = 12, textColor = { provided("theme").textMuted }, text = { "last pressed: " + parent.at } ]
+                        Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted }, text = { "last pressed: " + parent.at } ]
                         ],
 
                     Specimen [ label = "Splitter",
-                        panes: View [ width = 100%, height = 140, clip = true, cornerRadius = 8,
-                            stroke = { Stroke(1, provided("theme").line) },
+                        panes: View [ width = 100%, height = 140, clip = true, cornerRadius = { @theme.step(@theme.radiusM, 1) },
+                            stroke = { Stroke(1, @theme.colorLine) }, padding = 1,   // the panes inside the edge, so their fills don't cover it
                             layout: SimpleLayout [ axis = x ],
-                            side: View [ width = { parent.split.value }, height = 100%, fill = { provided("theme").background },
-                                Text [ x = 12, y = 12, fontSize = 13, text = "Mailboxes" ]
+                            side: View [ width = { parent.split.value }, height = 100%, fill = { @theme.colorBackground },
+                                Text [ x = 12, y = 12, fontSize = { app.bodyText }, text = "Mailboxes" ]
                                 ],
                             split: Splitter [ value = 140, min = 90, max = 260, accessibilityLabel = "Sidebar width" ],
                             main: View [ flexes = true, height = 100%,
-                                Text [ x = 12, y = 12, fontSize = 13, text = { "Message — sidebar " + parent.parent.split.value + " px" } ]
+                                Text [ x = 12, y = 12, fontSize = { app.bodyText }, text = { "Message — sidebar " + parent.parent.split.value + " px" } ]
                                 ]
                             ]
                         ],
@@ -1049,8 +1273,8 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
 
                     Specimen [ label = "Window",
                         notesOpen: boolean = true,
-                        stage: View [ width = 100%, height = 280, clip = true, cornerRadius = 8,
-                            fill = { provided("theme").background },
+                        stage: View [ width = 100%, height = 280, clip = true, cornerRadius = { @theme.step(@theme.radiusM, 1) },
+                            fill = { @theme.colorBackground },
                             Window [ x = 14, y = 14, width = 210, height = 170, title = "Settings",
                                 View [ width = 100%, padding = 14,
                                     layout: SimpleLayout [ axis = y, spacing = 10 ],
@@ -1059,8 +1283,7 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                                     ]
                                 ],
                             Window [ x = 150, y = 80, width = 220, height = 180, title = "Notes", resizable = true,
-                                open = { parent.parent.notesOpen },
-                                commit(v: boolean) { (parent.parent as any).notesOpen = v },
+                                visible <-> parent.parent.notesOpen,
                                 View [ width = 100%, padding = 14,
                                     layout: SimpleLayout [ axis = y, spacing = 10 ],
                                     TextInput [ width = 100%, placeholder = "Title" ]
@@ -1079,51 +1302,53 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
             overlaysPage: View [ buildWhenShown = true, visible = { app.page == "overlays" }, width = 100%,
                 accessibilityRole = tabPanel, accessibilityLabel = "Overlays",
                 layout: SimpleLayout [ axis = y, spacing = 16 ],
-                Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
-                    textColor = { provided("theme").textMuted }, text = "OVERLAYS — EACH PAINTS ABOVE ITS CONTEXT, CLOSES AS ITS KIND DOES" ],
+                PageCaption [ fontWeight = semibold, letterSpacing = { app.bitmap ? 0 : 1.2 }, text = "OVERLAYS — EACH PAINTS ABOVE ITS CONTEXT, CLOSES AS ITS KIND DOES" ],
 
                 Specimen [ label = "Popover",
                     View [ layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
                         Button [ label = "Text size…",
-                            onClick() { app.sizer.showFor(this) }
+                            onClick() { app.sizer.openFor(this) }
                             ],
-                        Text [ fontSize = { app.textSize }, textColor = { provided("theme").text }, text = "The quick brown fox" ]
+                        Text [ fontSize = { app.textSize }, textColor = { @theme.colorText }, text = "The quick brown fox" ]
                         ],
-                    Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                    Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                         text = "Anchored to its button, follows it as the page scrolls; a press outside closes it and still lands." ]
                     ],
 
                 Specimen [ label = "Dialog",
-                    View [ layout: SimpleLayout [ axis = x, spacing = 12 ],
+                    View [ width = 100%,
+                        layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
                         Button [ label = "Ask…",
                             onClick() { app.dlg.ask("Save changes?", "Your unsaved changes will be lost.", (id) => app.lastOverlay = "ask: " + id) }
                             ],
                         Button [ label = "Rename…",
-                            onClick() { app.rename.show() }
+                            onClick() { app.rename.open() }
                             ],
                         Button [ label = "Full screen…",
-                            onClick() { app.viewer.show() }
+                            onClick() { app.viewer.open() }
                             ]
                         ],
-                    Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                    Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                         text = { "Document: " + app.docName + " · " + app.lastOverlay } ]
                     ],
 
                 Specimen [ label = "Sheet",
-                    View [ layout: SimpleLayout [ axis = x, spacing = 12 ],
+                    View [ width = 100%,
+                        layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
                         Button [ label = "Preferences…",
-                            onClick() { app.prefs.show() }
+                            onClick() { app.prefs.open() }
                             ],
                         Button [ label = "Share…",
-                            onClick() { app.share.show() }
+                            onClick() { app.share.open() }
                             ]
                         ],
-                    Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                    Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                         text = "Preferences slides in from the end edge; Share floats as a card — both rise from the bottom on a phone." ]
                     ],
 
                 Specimen [ label = "Toast",
-                    View [ layout: SimpleLayout [ axis = x, spacing = 12 ],
+                    View [ width = 100%,
+                        layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
                         Button [ label = "Copy",
                             onClick() { app.toast.say("Copied") }
                             ],
@@ -1131,18 +1356,19 @@ App [ appName = "Sampler", fill = { provided("theme").background }, textColor = 
                             onClick() { app.toast.say("Item deleted", ({ id: "undo", label: "Undo" })) }
                             ]
                         ],
-                    Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                    Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                         text = "Takes no focus, blocks nothing, goes by itself." ]
                     ],
 
                 Specimen [ label = "Stacking",
-                    View [ layout: SimpleLayout [ axis = x, spacing = 12 ],
+                    View [ width = 100%,
+                        layout: WrappingLayout [ spacing = 12, rowSpacing = 10 ],
                         Button [ label = "Dialog with a menu…",
-                            onClick() { app.stacked.show() }
+                            onClick() { app.stacked.open() }
                             ],
                         Button [ label = "With a tooltip", tooltipLabel = "Tooltips paint above everything too" ]
                         ],
-                    Text [ fontSize = 12, textColor = { provided("theme").textMuted },
+                    Text [ width = 100%, wrap = true, fontSize = { app.smallText }, textColor = { @theme.colorTextMuted },
                         text = "A menu over a dialog, a toast over both; Esc closes the topmost." ]
                     ]
                 ]

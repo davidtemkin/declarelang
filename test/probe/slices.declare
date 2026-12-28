@@ -1,0 +1,11 @@
+// Nine-slice images: a picture of nine flat colors stretched wide, tall, small and uneven. Its
+// corners keep their size (10 by 10) in the first three and shrink alike in the fourth; a renderer
+// that stretches the whole picture shows corners as big as thirds of the box.
+
+App [ width = 520, height = 300, fill = #FFFFFF,
+    wide: Image [ x = 20, y = 20, width = 300, height = 40, slice = 10, source = "slices.png" ],
+    tall: Image [ x = 20, y = 80, width = 60, height = 200, slice = 10, source = "slices.png" ],
+    uneven: Image [ x = 100, y = 80, width = 220, height = 120, slice = [5, 8, 10, 15], source = "slices.png" ],
+    small: Image [ x = 100, y = 220, width = 12, height = 40, slice = 10, source = "slices.png" ],
+    whole: Image [ x = 340, y = 80, width = 120, height = 120, fit = both, source = "slices.png" ]
+    ]

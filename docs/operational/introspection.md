@@ -40,9 +40,9 @@ window.__declare.explain("app.dock.row.calIcon", "width")
 | `expand(path, attr, trail?)` | one level of a record/array/`Dataset` value — lazy, for deep data |
 | `at(x, y)` | `{ path, kind }` of the topmost view at a point — the same coordinates `rootX`/`rootY` report, so `at(rootX, rootY)` names the node back |
 | `explainHit(x, y)` | what a press at that point lands on, and why — each view on the walk and what made it the target or passed it by |
-| `explainKey(key)` | who would take a key pressed now (`"Space"`, `"⌘S"`, `"ArrowDown"`), asked before the press: each stop of the walk from the focused view out to the App — its binding, shortcut, scroller (and whether it is at its edge) or stop — and `takenBy`, the first that surely takes it. A step marked `maybe` is code that decides as it runs: a command that may return `false`, an `onKeyDown` of the view's own. Nothing runs and nothing scrolls |
+| `explainKey(key)` | who would take a key pressed now (`"Space"`, `"⌘S"`, `"ArrowDown"`), asked before the press: each stop of the walk from the focused view out to the App — its binding, shortcut, pane (and whether it is at its edge) or stop — and `takenBy`, the first that surely takes it. A step marked `maybe` is code that decides as it runs: a command that may return `false`, an `onKeyDown` of the view's own. Nothing runs and nothing scrolls |
 | `dependents(attr)` | every `(path, attr)` whose constraint reads that name |
-| `evaluate(path, src)` | evaluate Declare in a node's scope — read, set, bind, or add a view; the answer's `text` is a summary (`array[14]`) and its `value` the result itself, as data (adding a view needs the parser, which rides the compiler bundle: open the Inspector first — `⌥⌘D`, or `?inspector`) |
+| `evaluate(path, src)` | evaluate Declare in a node's scope — read, set, bind, or add a view; the answer's `text` is a summary (`array[14]`) and its `value` the result itself, as data (adding a view needs the parser, which rides the compiler bundle: open the Inspector first — `⌃⌘I`, or `?inspector`) |
 | `stats()` | `{ nodes, ownedSlots, motionBusy }` — leak and perf canaries |
 | `trace` | **what changed, and why** — `start(n)`, `read()`, `text()`, `stop()`, `clear()`; see **The wake trace** |
 | `clock` | deterministic time — see **Motion** |
@@ -75,8 +75,8 @@ scrolled, which is the same answer right up until something does.)
 appears, folding in every ancestor. Read `shown` when you are asking "why can't I see
 it" — a node inside a hidden panel reports `visible: true`, truthfully and uselessly.
 `inView` goes one step further: shown, and some of its box survives every clip above
-it — a scroller's frame, a clipping view (unless `ignoreClip` lets the child out), and
-the App's own frame. A row in a pane parked off-stage is shown and not in view; pick
+it — a pane, a clipping view (unless `ignoreClip` lets the child out), and
+the window. A row in a pane parked off-stage is shown and not in view; pick
 the rows a test acts on by `inView`.
 
 ### Provenance — the `explain` answer
@@ -192,17 +192,18 @@ Choosing wrongly is the most common way to conclude a bug does not exist.
 The distinction is **not** headless vs. headful — most of this is headless either way.
 It is whether a **browser engine** runs the program at all. In a *synthetic
 environment* the runtime renders through its own backend in Node, with approximated
-text metrics and no DOM, CSS or layout engine; `verify` prints `synthetic metrics` on
-those rungs. Everything else runs in **headless Chromium**, which is fully real.
+text metrics and no DOM, CSS or layout engine; `verify` uses it only where it finds no Chrome,
+and says so. Everything else runs in **headless Chrome**, which is fully real.
 
 | tier | how it runs | sees | **blind to** |
 |---|---|---|---|
 | **Extraction** (`?extract`, the crawl) | synthetic environment, cold boot, settle at t=0, fixed env | content, structure, reachable locations | everything below — by design: it is an oracle, deliberately environment-free |
-| **`verify` rungs 1–4** | synthetic environment, **synthetic metrics** | parse, resolution, types, construction, settle, logic | real text measurement, layout, paint, input routing, CSS, the bundle |
-| **`verify` rungs 5–6** | **headless Chromium**, real input, driven clock, fixtures | behavior, geometry, motion, visual baselines | production-only artifacts (a minified or AOT bundle) |
+| **`verify` rungs 1–3** | the source is read, nothing runs | parse, resolution, types | anything that happens when it runs |
+| **`verify` rung 4** | **headless Chrome**, booted, nothing pressed | construction, settle, real text and layout on the first screen | input, and any screen reached by a press |
+| **`verify` rungs 5–6** | **headless Chrome**, real input, driven clock, fixtures | behavior, geometry, motion, visual baselines | production-only artifacts (a minified or AOT bundle) |
 | **A live page** (the Inspector, an agent over CDP) | a browser, the shipped app as a user gets it | everything above, plus accumulated state and real interaction | nothing — but it is the slowest and least repeatable |
 
-Rungs 1–4 are the cheap gate: sub-second, no browser engine at all, run them constantly. But a class
+Rungs 1–4 are the cheap gate: a second or two, run them constantly. But a class
 of bug is *structurally invisible* to them — anything that only exists once pixels, CSS,
 real fonts, or a bundler do. Real cases: a transparent overlay swallowing presses; an
 element with `pointer-events: none` starving an app's pointer environment; a class

@@ -62,15 +62,20 @@ const CORPUS = [
   "test/probe/vignette.declare",
   "test/probe/ignorescroll.declare",
   "test/probe/pinned-pane.declare",
+  "test/probe/scroll-behavior.declare",   // ignores, stays, changes, and a pane with its bars hidden (2026-12-24)
+  "test/probe/slices.declare",            // nine-slice images: corners at their own size (2026-12-24)
   "test/probe/blendview.declare",
   "test/probe/frost.declare",
   "test/probe/rotation.declare",
   "test/probe/richtext.declare",
+  "test/probe/rich-document.declare",     // a whole document in one flow: lists, quote, code, table, inline views (2026-12-24)
   "test/probe/editable.declare",
+  "test/probe/right-to-left.declare",     // direction: paragraphs, fields, a document, auto (2026-12-24)
   "test/probe/glowclip.declare",   // a glow on a clipping card: the clip host keeps the shadow (2026-09-10)
   // the graphics pass (graphics-pass.md, 2026-09-12): filter tiers, masks, the
   // gradients, aligned fits, the affine, 3D, drawImage, tight line boxes
   "test/probe/textfixes.declare",   // the seven-defect probe (rendering-gaps.md §11), fixed 2026-09-13
+  "test/probe/cut.declare",         // one line cut to its box: at a letter unwrapped, at a word wrapped (2026-12-24)
   "test/probe/gfx-filter.declare",
   "test/probe/gfx-mask.declare",
   "test/probe/gfx-gradients.declare",

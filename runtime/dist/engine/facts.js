@@ -13,9 +13,9 @@
 import { kernel, trackCell, touchCell, isTracking, untracked, originWanted, noteOrigin } from "../reactive.js";
 import { provideViewFacts, provideFocusedNote, provideGeometryNote, geometryWanted, focusLeaving, keyDefaulted } from "../view-facts.js";
 import { Tooltips } from "../tooltips.js";
-import { initInteraction, geometryMoved } from "../interaction.js";
+import { initInteraction, geometryMoved, provideFront } from "../interaction.js";
 import { trackNode, untrackNode, setChangeDispatcher } from "../change-event.js";
-import { tmplOf, parentOf, croot, named, alive, rootOf, onForget, ownCell } from "./store.js";
+import { tmplOf, parentOf, croot, named, alive, rootOf, onForget, ownCell, ON_TOP, inFront, liftsIn } from "./store.js";
 import { RD } from "./host.js";
 import { objectOf, objectOrNull, handleOf, callHandler, fireHandler } from "./objects.js";
 import { CLASS_RULE_ATTRS } from "./rules.js";
@@ -126,14 +126,28 @@ const isEngineView = (n) => { const h = handleOf(n); return h >= 0 && tmplOf[h]?
 initInteraction(isEngineView);
 // (a scroller's offset moving makes the walk's reach stale, as a box moving does: values.ts)
 provideGeometryMark(geometryMoved);
+// (where the renderer can paint a view in front: the Mac's paints the declared order)
+provideFront((kids) => {
+    if (ON_TOP.size === 0 || kids.length < 2)
+        return kids;
+    const h0 = handleOf(kids[0]);
+    if (h0 < 0 || (RD !== null && typeof RD.objectOf?.(rootOf(h0))?.setOnTop !== "function"))
+        return kids;
+    if (!liftsIn(parentOf[h0]))
+        return kids;
+    const front = (c) => { const h = handleOf(c); return h >= 0 && inFront(h); };
+    return kids.some(front) ? [...kids.filter((c) => !front(c)), ...kids.filter(front)] : kids;
+});
 // ── a node goes live: `init`, and the values it reports (`trackChanges` → `onChange`) ──────────
 /** `h` is built and live: the values it names in `trackChanges` start reporting (change-event.ts:
  *  its first values are not changes), and its `onInit` runs. */
 export function goLive(h, quietInit = false) {
     const names = value(h, "trackChanges");
     if (Array.isArray(names) && names.length > 0) {
-        trackNode(objectOf(h), names.map(String));
-        onForget1(h, () => untrackNode(objectOf(h)));
+        // (the object as it is now: once the node is discarded, its handle answers with another)
+        const o = objectOf(h);
+        trackNode(o, names.map(String));
+        onForget1(h, () => untrackNode(o));
     }
     if (!quietInit)
         fireHandler(h, "onInit");

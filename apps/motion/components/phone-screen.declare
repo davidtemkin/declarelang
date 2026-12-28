@@ -1,0 +1,13 @@
+// The screen every motion demo is drawn on: 390 points wide, as the bench's phone is.
+// Included by each demo's screen file.
+
+// a phone screen 390 points wide: it fills a phone, and in a wider window stands at its size in
+// the middle. What a screen class declares inside it goes on that screen
+
+class PhoneScreen extends View [ width = 100%, height = 100%, clip = true, fill = #F2F2F7,
+    phone: boolean = { this.width <= 500 },
+    defaultPlacement = screen,
+    screen: View [ width = 390, height = { classroot.phone ? classroot.height * 390 / Math.max(1, classroot.width) : Math.min(844, classroot.height) },
+        x = { classroot.phone ? 0 : (classroot.width - 390) / 2 }, y = { classroot.phone ? 0 : Math.max(0, (classroot.height - 844) / 2) },
+        scale = { classroot.phone ? classroot.width / 390 : 1 }, pivotX = 0, pivotY = 0, clip = true ]
+    ]

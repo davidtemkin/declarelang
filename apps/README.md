@@ -5,6 +5,9 @@ saying what it is and what to notice. The seven that show a whole program's shap
 listed in [`skill/SKILL.md`](../skill/SKILL.md): todo, tracker, weather, calendar, birds,
 marketmap and desktop.
 
+`cadence` is the theming example: one training log shipped as twelve brands (two of them right to left, in Hebrew and Arabic), each a theme class with
+its own colors, type, shapes, drawing and words, switched while the app runs.
+
 `todo` is the one the skill has an agent read first: a familiar program, with comments
 for a reader new to Declare. `todo.declare` includes `todo-parts.declare` (its themes,
 icons and small parts), and the two are read together.

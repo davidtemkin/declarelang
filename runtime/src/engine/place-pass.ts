@@ -24,7 +24,7 @@
 import { DeclareError, layoutConflictMessage, givenWidthMessage } from "../errors.js";
 import { afterSettle } from "../reactive.js";
 import { holdRule, releaseRule } from "./holds.js";
-import { tmplOf, alive, onForget, paintsElsewhere, parentOf, type Handle } from "./store.js";
+import { tmplOf, alive, onForget, forgetIn, paintsElsewhere, parentOf, type Handle, PLACING } from "./store.js";
 import { value, write } from "./values.js";
 import { addInternalRule, ruleComputing, ruleYields, runningRule, ruleInfo } from "./rules.js";
 import { objectOf } from "./objects.js";
@@ -65,7 +65,7 @@ const TAKEN = new Map<Handle, Map<string, number[]>>();
 const SAID = new Set<string>();
 /** …and the layout's rule that took each, and how (a diagnostic's words: a cycle's loop names it). */
 const TAKER = new Map<Handle, Map<string, { rule: number; how: "stretched" | "sized" }>>();
-onForget((h) => { TAKEN.delete(h); TAKER.delete(h); });
+forgetIn(TAKEN, TAKER);
 export function slotTaker(c: Handle, slot: string): { rule: number; how: "stretched" | "sized" } | undefined { return TAKER.get(c)?.get(slot); }
 
 /** What each view's pass gave each child at its last run (child → slots), and each child's own
@@ -86,7 +86,7 @@ onForget((h) => {
 /** Views whose arrangement a script stopped (`layout = null` at run time: layout.ts cancelLayout):
  *  their passes run no more. */
 export const LAYOUT_OFF = new Set<Handle>();
-onForget((h) => { LAYOUT_OFF.delete(h); });
+forgetIn(LAYOUT_OFF);
 
 function pass(h: Handle, m: Handle): void {
   if (!alive(m) || LAYOUT_OFF.has(h)) return;
@@ -125,7 +125,9 @@ export function refuseNoContentLength(h: Handle, m: Handle, size: "width" | "hei
 
 /** place()'s answer, in its one shape. */
 export function arrange(m: Handle): Arrangement {
-  const r = (objectOf(m) as unknown as { place(): unknown }).place();
+  PLACING.depth++;
+  let r: unknown;
+  try { r = (objectOf(m) as unknown as { place(): unknown }).place(); } finally { PLACING.depth--; }
   if (Array.isArray(r)) return { boxes: r as Box[] };
   if (r !== null && typeof r === "object" && Array.isArray((r as { boxes?: unknown }).boxes)) return r as Arrangement;
   throw new DeclareError(`${tmplOf[m]!.cls.name}.place() returned ${r === null ? "null" : typeof r} — it returns its boxes, one per laid child, or { boxes, contentWidth } (contentHeight along a column) to say what its view holds`);
@@ -181,7 +183,7 @@ function vacate(h: Handle, now: Map<Handle, Set<string>>): void {
 /** Places held from the layout for a while: an Animator moving a laid child's `x` or `y` holds it
  *  until it lands, and every layout path leaves it (main: the animator displaces the layout's claim). */
 const HELD = new Map<Handle, Set<string>>();
-onForget((h) => { HELD.delete(h); });
+forgetIn(HELD);
 export function placeHeld(c: Handle, slot: string): boolean { return HELD.get(c)?.has(slot) === true; }
 export function setPlaceHeld(c: Handle, slot: string, on: boolean): void {
   let s = HELD.get(c);
@@ -222,7 +224,7 @@ export function holdIfTaken(c: Handle, slot: string, rule: number): boolean {
 export function slotTaken(c: Handle, slot: string): boolean { return TAKEN.get(c)?.has(slot) === true; }
 /** The written sizes layouts have taken the place of. */
 const STOOD = new Map<Handle, Map<string, unknown>>();
-onForget((h) => { STOOD.delete(h); });
+forgetIn(STOOD);
 /** A layout takes `c`'s `slot` (a run's flexed size, a stretch, a place() box): false where the
  *  child's program computes it; where a yielding rule does — its own measure, its size from its
  *  children — that rule gives way, once, as it would to the program's own write. */

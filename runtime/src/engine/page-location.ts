@@ -16,7 +16,8 @@
 
 import { observe, settle, afterSettle } from "../reactive.js";
 import { read, write } from "./values.js";
-import { objectOf } from "./objects.js";
+import { objectOf, handleOf } from "./objects.js";
+import { arriveAs, asReachedBy, type ReachedBy } from "../location.js";
 import type { Handle } from "./store.js";
 import { scrollPlaces, holdScrollPlaces, dropScrollPlaces, type Place } from "./scroll-places.js";
 
@@ -58,26 +59,46 @@ function writeHistory(verb: "push" | "replace", state: object, title: string, ur
   try { if (verb === "push") history.pushState(state, title, url); else history.replaceState(state, title, url); } catch { /* no history here */ }
 }
 
-/** Mirror `root`'s location and waypoint into the page's address and history. Returns the undo. */
+/** The App's members that say where the user is and where they have been (classes/location.ts). */
+const memberOf = (root: Handle, name: "location" | "history"): Handle => { const v = read(root, name); return v == null ? -1 : handleOf(v); };
+
+/** Each App's history host: the page's moves (classes/location.ts reads it). */
+export const HOST_OF = new Map<Handle, { back(): void; forward(): void }>();
+
+/** Mirror `root`'s location (address and waypoint) into the page's address and history, and feed
+ *  its history what lies either way. Returns the undo. */
 export function wirePageLocation(root: Handle, initialPlace = ""): () => void {
-  const loc = (): string => String(read(root, "location") ?? "");
-  const step = (): string => String(read(root, "waypoint") ?? "");
+  const L = memberOf(root, "location"), H = memberOf(root, "history");
+  const loc = (): string => L < 0 ? "" : String(read(L, "address") ?? "");
+  const step = (): string => L < 0 ? "" : String(read(L, "waypoint") ?? "");
   const follow = (ref: string): void => {
     const app = objectOf(root) as unknown as { followLink?: (r: string) => void };
-    if (typeof app.followLink === "function") app.followLink(ref); else write(root, "location", ref.slice(1));
+    if (typeof app.followLink === "function") app.followLink(ref); else if (L >= 0) write(L, "address", ref.slice(1));
   };
   const initial = loc();
   const arrival = (performance.getEntriesByType?.("navigation")?.[0] as PerformanceNavigationTiming | undefined)?.type ?? "navigate";
-  const stepOf = (): string => { const s = (history.state as { declare?: { w?: unknown } } | null)?.declare?.w; return typeof s === "string" ? s : ""; };
-  // arrival: Back/Forward's waypoint, and the fragment
+  const declared = (): { w?: unknown; id?: unknown; i?: unknown; by?: unknown } | undefined => (history.state as { declare?: { w?: unknown; id?: unknown; i?: unknown; by?: unknown } } | null)?.declare;
+  const stepOf = (): string => { const s = declared()?.w; return typeof s === "string" ? s : ""; };
+  // arrival: a page opened here — typed, pasted, reloaded — is reached by its address. Walked back
+  // into with the browser's buttons it comes back as the user left it, how it was reached included
   const seedStep = arrival === "back_forward" ? stepOf() : "";
-  if (seedStep !== "" && step() !== seedStep) write(root, "waypoint", seedStep);
+  const leftAs: ReachedBy | null = arrival === "back_forward" ? asReachedBy(declared()?.by) : null;
+  if (seedStep !== "" && step() !== seedStep && L >= 0) arriveAs("address", () => write(L, "waypoint", seedStep));
   // (the URL's fragment wins; else the host's own initial location — a Viewer's opening tab)
   const seed = fragmentOf() || initialPlace;
-  if (seed !== "") follow("#" + seed);
-  if (seed !== "" || seedStep !== "") settle();
+  if (seed !== "") arriveAs("address", () => follow("#" + seed));
+  if (leftAs !== null && L >= 0) write(L, "reachedBy", leftAs);
+  if (seed !== "" || seedStep !== "" || leftAs !== null) settle();
 
-  const entry = (w: string, id: string): object => ({ declare: { w, id } });
+  // each entry's place among this app's entries (0 the first): which way a traversal went, and
+  // whether app.history can go either way
+  let index = typeof declared()?.i === "number" ? declared()!.i as number : 0;
+  let furthest = index;                                   // the furthest entry Forward can reach (unknown past a reload: here)
+  const feed = (): void => { if (H >= 0) write(H, "canGoBack", index > 0), write(H, "canGoForward", index < furthest); };
+  if (H >= 0) HOST_OF.set(H, { back: () => history.back(), forward: () => history.forward() });
+  feed();
+  const by = (): unknown => L < 0 ? "address" : read(L, "reachedBy");
+  const entry = (w: string, id: string): object => ({ declare: { w, id, i: index, by: by() } });
   const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const seenId = (history.state as { declare?: { id?: unknown } } | null)?.declare?.id;
   let entryId: string = typeof seenId === "string" ? seenId : newId();
@@ -85,7 +106,8 @@ export function wirePageLocation(root: Handle, initialPlace = ""): () => void {
   let mirrored = loc(), mirroredW = step();
   const syncByReplace = (): void => {
     const url = urlFor(loc());
-    if (location.pathname + location.search + location.hash !== url || stepOf() !== step() || (history.state as { declare?: { id?: unknown } } | null)?.declare?.id !== entryId)
+    const d = declared();
+    if (location.pathname + location.search + location.hash !== url || stepOf() !== step() || d?.id !== entryId || d?.i !== index || d?.by !== by())
       writeHistory("replace", entry(step(), entryId), "", url);
     mirrored = loc(); mirroredW = step();
     NEXT_VERB = "push";
@@ -130,10 +152,19 @@ export function wirePageLocation(root: Handle, initialPlace = ""): () => void {
     dropScrollPlaces(root);
     entryId = typeof st?.id === "string" ? st.id : newId();
     const w = typeof st?.w === "string" ? st.w : "";
+    const to = typeof (st as { i?: unknown } | undefined)?.i === "number" ? (st as { i: number }).i : 0;
+    const how: ReachedBy = to < index ? "back" : "forward";
+    index = to;
+    furthest = Math.max(furthest, index);
+    feed();
     popping = true;
+    // the browser may have shown the move itself (Safari's swipe back or forward slides the page)
+    const byBrowser = (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
     try {
-      if (step() !== w) write(root, "waypoint", w);
-      follow("#" + (fragmentOf() || initial));
+      arriveAs(how, () => {
+        if (step() !== w && L >= 0) write(L, "waypoint", w);
+        follow("#" + (fragmentOf() || initial));
+      }, byBrowser);
       settle();
     } finally { popping = false; }
     syncByReplace();
@@ -159,7 +190,10 @@ export function wirePageLocation(root: Handle, initialPlace = ""): () => void {
       // the entry left: where it was as the program started to leave it
       note(entryId, leaving ?? livePlace());
       entryId = newId();
+      index += 1;
+      furthest = index;                                   // a new entry ends what Forward could reach
       writeHistory("push", entry(step(), entryId), "", urlFor(loc()));
+      feed();
     }
     leaving = null;
     mirrored = loc(); mirroredW = step();
@@ -168,6 +202,6 @@ export function wirePageLocation(root: Handle, initialPlace = ""): () => void {
   return () => {
     removeEventListener("popstate", onPop); removeEventListener("pagehide", keep);
     removeEventListener("wheel", onUserScroll); removeEventListener("touchstart", onUserScroll);
-    DEPART.delete(root); undoTitle(); undoHistory();
+    DEPART.delete(root); undoTitle(); undoHistory(); if (H >= 0) HOST_OF.delete(H);
   };
 }

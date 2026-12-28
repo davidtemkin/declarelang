@@ -25,9 +25,6 @@ A program that wants none — it has its own help — declares its own with `act
 ## active
 Whether holding ⌘ shows the panel. `true` by default.
 
-## shown
-**Read-only in spirit.** The panel is up.
-
 ## list
 What it lists: `Keyboard.shortcutsInForce()` as the hold began.
 
@@ -38,13 +35,10 @@ The list as rows: a heading per group, in the order groups first appear, then it
 **Internal.** The rows, as the dataset the panel replicates over.
 
 ## visible
-Follows `shown`.
+Whether the panel is up: while the keys are held.
 
 ## fill
 The theme's `surface`.
-
-## datapath
-The rows `grouped()` makes: one line per binding, a heading per group.
 
 ## _hold
 **Internal.** Hears ⌘ held alone, and let go.
@@ -54,7 +48,7 @@ include [ "spacer.declare" ]
 
 class ShortcutsPanel [ x = center, y = center, width = 340, ignoreLayout = true,
     active: boolean = true,
-    shown: boolean = false,
+    visible = false,
     list: array = [],
     grouped(list: array) -> array {
         const groups: string[] = []
@@ -69,18 +63,18 @@ class ShortcutsPanel [ x = center, y = center, width = 340, ignoreLayout = true,
     _rows: Dataset [ contents = { { rows: classroot.grouped(classroot.list) } } ],
     _hold: KeyListener [ onCommandHeld(on: boolean) {
         const p = classroot
-        if (on && p.active) { p.list = Keyboard.shortcutsInForce(); p.shown = p.list.length > 0 }
-        else p.shown = false
+        if (on && p.active) { p.list = Keyboard.shortcutsInForce(); p.visible = p.list.length > 0 }
+        else p.visible = false
         }
         ],
 
-    visible = { this.shown },
     padding = [8, 18, 14, 18], cornerRadius = 14,
-    fill = { provided("theme").surface }, shadow = Shadow(0, 16, 50, #00000059),
+    fill = { @theme.colorSurface }, shadow = Shadow(0, 16, 50, #00000059),
     accessibilityRole = region, accessibilityLabel = "Keyboard shortcuts",
-    layout: SimpleLayout [ axis = y ],
-    datapath = { this._rows.value },
-    ShortcutsPanelRow [ datapath = :rows[], classFor = { :kind == "head" ? ShortcutsPanelHead : ShortcutsPanelLine } ]
+    _list: View [ width = 100%, datapath = { classroot._rows.value },
+        layout: SimpleLayout [ axis = y ],
+        ShortcutsPanelRow [ datapath = :rows[], classFor = { :kind == "head" ? ShortcutsPanelHead : ShortcutsPanelLine } ]
+        ]
     ]
 
 
@@ -101,9 +95,9 @@ class ShortcutsPanelRow [ width = 100% ]
 class ShortcutsPanelLine extends ShortcutsPanelRow [ height = 24,
     layout: SimpleLayout [ axis = x, spacing = 12 ],
     Text [ y = center, shrinks = true, maxLines = 1, fontSize = 13, text = { "" + :label },
-        textColor = { :enabled == false ? provided("theme").textFaint : provided("theme").text } ],
+        textColor = { :enabled == false ? @theme.colorTextFaint : @theme.colorText } ],
     Spacer [ ],
-    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { provided("theme").textMuted } ]
+    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { @theme.colorTextMuted } ]
     ]
 
 
@@ -114,6 +108,6 @@ class ShortcutsPanelLine extends ShortcutsPanelRow [ height = 24,
 */
 
 class ShortcutsPanelHead extends ShortcutsPanelRow [ height = 28,
-    Text [ y = { parent.height - this.height - 3 }, fontSize = 11, fontWeight = semibold,
-        text = { "" + :text }, textColor = { provided("theme").textMuted } ]
+    Text [ y = { parent.height - this.height - 3 }, fontSize = @theme.typeCaptionSize, fontWeight = @theme.typeHeadingWeight,
+        text = { "" + :text }, textColor = { @theme.colorTextMuted } ]
     ]

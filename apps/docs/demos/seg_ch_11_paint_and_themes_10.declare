@@ -1,0 +1,15 @@
+App [ width = 380, height = 110, fill = @theme.colorBackground,
+    col: View [ x = 20, y = 16,
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        toolbar: View [ theme = { @theme.adjusted({ controlSize: "small" }) },
+            layout: SimpleLayout [ axis = x, spacing = 6 ],
+            Button [ label = "Bold" ],
+            Button [ label = "Italic" ],
+            Button [ label = "Link" ]
+            ],
+        actions: View [ layout: SimpleLayout [ axis = x, spacing = 8 ],
+            Button [ label = "Cancel" ],
+            Button [ label = "Save", primary = true ]
+            ]
+        ]
+    ]

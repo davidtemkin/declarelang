@@ -259,12 +259,12 @@ App [ width = 200, height = 100,
 });
 
 // Presentify run 14: a deck card's click never fired over its picture's shapes — views with a
-// path clip and handlers, switched off with pointerEvents = "none" — which the router's own
+// path clip and handlers, switched off with pointerEvents = none — which the router's own
 // probe for clipped targets still hit.
 await test("a clipped view with handlers, switched off for the pointer, lets its Control's click through", () => {
   const dir = tempDir("declare-verify-carvedoff-");
   const app = join(dir, "c.declare");
-  writeFileSync(app, `class Leaf [ width = 60, height = 60, fill = red, pointerEvents = "none",
+  writeFileSync(app, `class Leaf [ width = 60, height = 60, fill = red, pointerEvents = none,
     clip = "M 0 30 A 30 30 0 1 0 60 30 A 30 30 0 1 0 0 30 Z",
     onPointerDown(e: PointerEvent) { app.stolen = app.stolen + 1 }, onDoubleClick(e: PointerEvent) { } ]
 App [ width = 400, height = 300, opened: number = 0, stolen: number = 0,
@@ -404,6 +404,16 @@ App [ width = 300, height = 200, n: number = 0,
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /note: the program opened a window; verify kept testing the program's page/);
   assert.ok(Date.now() - t0 < 25000, "no wait for a frame that never comes");
+});
+
+await test("an option declare-verify does not know is refused, not passed over: the check would answer another question", () => {
+  const run = (...args) => spawnSync(process.execPath, [join(ROOT, "tools/verify.mjs"), APP, ...args], { cwd: ROOT, encoding: "utf8" });
+  for (const [arg, says] of [["--render=canvas", /--render is not an option.*\?render=canvas/], ["--rnug=2", /--rnug is not an option/]]) {
+    const r = run(arg);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, says);
+  }
+  assert.equal(run("--rung=2", "--json").status, 0);
 });
 
 summarize("verify-requests");

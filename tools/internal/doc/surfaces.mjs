@@ -189,15 +189,14 @@ export const SURFACES = [
   {
     id: "theme-tokens",
     label: "every theme token the library reads",
-    source: "measured from library/*.declare",
+    source: "the Theme class, library/themes/theme.declare",
     docsLive: "Vocabulary → Theme tokens",
     spineKeys: ["themeTokens"],
     gated: true,
     async check(model) {
       const t = model.spine?.themeTokens;
-      if (!t?.required?.length) return ["spine.themeTokens.required is empty — the measurement broke"];
-      return t.required.filter((r) => !r.stated)
-        .map((r) => `${r.name} — read with no fallback, but the SanFrancisco preset does not state it`);
+      if (!t?.tokens?.length) return ["spine.themeTokens.tokens is empty — the Theme class's tokens were not read"];
+      return t.tokens.filter((r) => r.note === "").map((r) => `${r.name} — the Theme class says nothing about what it is for`);
     },
   },
   {
@@ -287,13 +286,13 @@ export const SURFACES = [
     why: "gated by EXECUTION instead — ops.test runs every test:true entry against its declared expectation, which is stronger than a prose check",
   },
   {
-    id: "instincts",
+    id: "hints",
     label: "declare-help's foreign-name hints",
     source: "runtime/src/teach.ts CSS_ATTRIBUTE_HINTS",
     docsLive: "operational/help.md",
     spineKeys: [],
     gated: false,
-    why: "gated by EXECUTION instead — declare-help.test asserts that no hint key which is ALSO a real Declare name is answered with 'is not a Declare name'. Six keys had quietly become real (scaleX, perspective and blur with the graphics pass; gap, padding and position are attributes on particular classes) and the tool denied all six while naming the answer in the same sentence. A collision is now SUPPORTED — the real name answers as itself and the instinct rides along — so the invariant to hold is the behaviour, not the absence of overlap",
+    why: "gated by EXECUTION instead — declare-help.test asserts that no hint key which is ALSO a real Declare name is answered with 'is not a Declare name'. Six keys had quietly become real (scaleX, perspective and blur with the graphics pass; gap, padding and position are attributes on particular classes) and the tool denied all six while naming the answer in the same sentence. A collision is now SUPPORTED — the real name answers as itself and the hint rides along — so the invariant to hold is the behaviour, not the absence of overlap",
   },
   {
     id: "concepts", label: "declare-help's concept table", source: "tools/internal/doc/concepts.json",

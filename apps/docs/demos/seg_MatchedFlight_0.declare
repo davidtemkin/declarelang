@@ -1,0 +1,12 @@
+App [ width = 360, height = 260, fill = white,
+    open: boolean = false,
+    tile: View [ x = 20, y = 180, width = 60, height = 60, cornerRadius = 8, fill = #2E6FE0, matchKey = "blue",
+        onClick() { app.open = true }
+        ],
+    big: View [ x = 80, y = 20, width = 200, height = 140, cornerRadius = 8, fill = #2E6FE0, matchKey = "blue",
+        visible = { app.open },
+        onClick() { app.open = false },
+        fly: MatchedFlight [ ],
+        enterAnimation = fly, exitAnimation = fly
+        ]
+    ]

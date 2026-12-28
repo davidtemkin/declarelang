@@ -184,14 +184,14 @@ final class Planes {
     // ── the walk ────────────────────────────────────────────────────────────
 
     private func paintChildren(_ n: Node) -> [Node] {
-        if n.clipHost != nil || n.content === n.layer { return n.children }
-        return n.children.filter { !$0.ignoresScroll } + n.children.filter { $0.ignoresScroll }
+        n.painted
     }
 
     /// The layer a child of `p` hangs on (LayerTree.restack).
     private func hostOf(_ p: Node, _ c: Node) -> CALayer {
         if let ch = p.clipHost { return c.ignoresClip ? p.content : ch }
         if p.content !== p.layer && c.ignoresScroll { return p.layer }
+        if !p.overs.isEmpty { return p.runLayer(of: c) }
         return p.content
     }
 
@@ -201,6 +201,7 @@ final class Planes {
         put(own, under: host, owner: owner)
         let p = planeOf[ObjectIdentifier(n.layer)] ?? plane
         planeOf[ObjectIdentifier(n.content)] = p
+        for l in n.overs { planeOf[ObjectIdentifier(l)] = p; parentOf[ObjectIdentifier(l)] = n.layer }
         if n.content !== n.layer { parentOf[ObjectIdentifier(n.content)] = n.layer }
         if let ch = n.clipHost { parentOf[ObjectIdentifier(ch)] = n.content; planeOf[ObjectIdentifier(ch)] = p }
         guard onPath.contains(ObjectIdentifier(n)) else { return }

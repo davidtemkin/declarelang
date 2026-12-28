@@ -33,6 +33,8 @@ import { diag } from "./errors.js";
 import { keysCaller } from "./keys.js";
 import { gradient, shadow, colorStop, stroke } from "./value.js";
 import { ColorOps } from "./color.js";
+import { sample, motionToken, MOTION_TOKENS } from "./easing.js";
+import { ScrollBuilders } from "./scroll-value.js";
 import { blur, brightness, conicGradient, contrast, frost, grayscale, hueRotate, invert, radialGradient, saturate, sepia, colorize } from "./effects.js";
 // The platform's builders, in scope inside every `{ }` body, each reached
 // through the type it builds (global-names.md): `Stroke(1, 0xB0B0B0)`,
@@ -42,14 +44,47 @@ import { blur, brightness, conicGradient, contrast, frost, grayscale, hueRotate,
 // hidden argument (never globals).
 const Gradient = Object.freeze({ linear: gradient, radial: radialGradient, conic: conicGradient, stop: colorStop });
 const VisualFilter = Object.freeze({ frost, blur, brightness, contrast, saturate, grayscale, invert, sepia, hueRotate, colorize });
+// a curve given to an operation: a built one, or a token's name
+const curveOf = (c) => (typeof c === "string" ? motionToken(c) : c) ?? { k: "poly", fam: "linear", dir: "in" };
+const clamp01 = (t) => (t <= 0 || !Number.isFinite(t) ? 0 : t >= 1 ? 1 : t);
 const Easing = Object.freeze({
+    // every token is also a member: `Easing.quadOut`, `Easing.linear`
+    ...Object.fromEntries(MOTION_TOKENS.map((n) => [n, Object.freeze(motionToken(n))])),
+    /** The curve's value at `t`, clamped to 0–1. */
+    at: (t, curve) => sample(curveOf(curve), clamp01(t)),
+    /** Item `index` of `count`'s progress as `t` runs 0 → 1: the windows spread so the
+     *  last finishes with `t`, each overlapping the next by `overlap` (0–1). */
+    stagger: (t, index, count, overlap = 0, curve) => {
+        const n = Math.max(1, Math.floor(count)), o = Math.min(Math.max(overlap, 0), 1);
+        const w = 1 / ((n - 1) * (1 - o) + 1);
+        const start = Math.min(Math.max(index, 0), n - 1) * w * (1 - o);
+        return sample(curveOf(curve), clamp01((t - start) / w));
+    },
+    /** The value at `t` along `[at, value, curve?]` keys (sorted by `at`): before the
+     *  first, its value; after the last, its value; between two, the second's curve
+     *  carries it (linear when it names none). */
+    keyframes: (t, keys) => {
+        if (!Array.isArray(keys) || keys.length === 0)
+            return 0;
+        const ks = keys.map((k) => [Number(k[0]), Number(k[1]), k[2]]).sort((a, b) => a[0] - b[0]);
+        if (t <= ks[0][0])
+            return ks[0][1];
+        for (let i = 1; i < ks.length; i++) {
+            const [a0, v0] = ks[i - 1], [a1, v1, c] = ks[i];
+            if (t <= a1) {
+                const u = a1 > a0 ? (t - a0) / (a1 - a0) : 1;
+                return v0 + (v1 - v0) * sample(curveOf(c), clamp01(u));
+            }
+        }
+        return ks[ks.length - 1][1];
+    },
     cubicBezier: (x1, y1, x2, y2) => Object.freeze({ k: "bezier", x1, y1, x2, y2 }),
     back: (overshoot) => Object.freeze({ k: "back", dir: "both", overshoot }),
     steps: (n, jump) => Object.freeze({ k: "steps", n, jump: jump === "jumpStart" ? "start" : "end" }),
     laszlo: (beginPole, endPole) => Object.freeze({ k: "laszlo", beginPole, endPole }),
 });
 // …and the operations on a Color (color.ts): `Color.withAlpha(c, 0.25)`, `Color.mix(…)`
-const DECOR = { Stroke: stroke, Shadow: shadow, Gradient, VisualFilter, Easing, Color: ColorOps };
+const DECOR = { Stroke: stroke, Shadow: shadow, Gradient, VisualFilter, Easing, Color: ColorOps, Scroll: ScrollBuilders };
 // Runtime SERVICES in body scope — `Focus.focus(this)` in a click handler is
 // the canonical use. Injected by index.ts at load through this registry (not
 // an import: expr.ts sits below focus.ts in the module graph). The scope
@@ -148,6 +183,22 @@ export function evalScript(js) {
     const fn = pre ?? new Function("$d", `${head}${js}\n })();\n//# sourceURL=declare-scripts`);
     const out = fn(SCOPE);
     return out !== null && typeof out === "object" ? out : {};
+}
+/** The lines that put in scope what `src` names of the builders and services and of the program's helpers —
+ *  those only: every one of them, unpacked for each body, is a large part of a program's memory where its
+ *  scripts declare many (a theme's drawing data: 150 names in each of a thousand functions). A body that
+ *  could name one unseen (`eval`, an escaped name) has them all. */
+function preludeFor(src, scripts) {
+    if (/\beval\b|\\u/.test(src))
+        return `${PRELUDE} ${scriptPrelude(scripts)}`;
+    let d = "", h = "";
+    for (const n of new Set(src.match(/[A-Za-z_$][A-Za-z0-9_$]*/g))) {
+        if (Object.hasOwn(SCOPE, n))
+            d += (d && ", ") + n;
+        if (Object.hasOwn(scripts, n))
+            h += (h && ", ") + n;
+    }
+    return (d && `const { ${d} } = $d; `) + (h && `const { ${h} } = $s;`);
 }
 /** The destructuring line that puts the current program's helpers in scope.
  *  Built per body at COMPILE time from the keys present then — which is why
@@ -301,7 +352,7 @@ export function compileExpr(src, label) {
             // The shape a precompiled body has (declarec precompileBodies): the scope
             // unpacked once by a factory, the body a function of its own parameters
             // only — so `arguments` is the body's, never the scope, in every mode.
-            const build = () => new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot) { return (${r.src}\n); };${sourceURL(label)}`);
+            const build = () => new Function("$d", "$s", `"use strict"; ${preludeFor(r.src, scripts)} return function(parent, classroot) { return (${r.src}\n); };${sourceURL(label)}`);
             const factory = (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && phasesOn ? phased("compile bodies", build) : build());
             const fn = factory(SCOPE, scripts);
             return { fn };
@@ -463,7 +514,7 @@ export function compileBody(params, src, label) {
             // constructor name (`const stop = …`) without a redeclaration error;
             // `var` still hoists to the function and `return` works unchanged.
             // the precompiled shape, as for an expression above
-            const factory = new Function("$d", "$s", `"use strict"; ${PRELUDE} ${scriptPrelude(scripts)} return function(parent, classroot, $base${params.map((q) => ", " + q).join("")}) { { ${r.src}\n } };${sourceURL(label)}`);
+            const factory = new Function("$d", "$s", `"use strict"; ${preludeFor(r.src, scripts)} return function(parent, classroot, $base${params.map((q) => ", " + q).join("")}) { { ${r.src}\n } };${sourceURL(label)}`);
             const fn = factory(SCOPE, scripts);
             return { fn };
         }

@@ -29,8 +29,8 @@ export default async ({ drive, expect }) => {
   await drive.settleMotion();
   await drive.settleData();
   await expect.attr("app", "navOpen", false);
-  await expect.attr("app.drawer", "shown", false);
-  await expect.attr("app", "location", "guide/06-layout");
+  await expect.attr("app.drawer", "visible", false);
+  await expect.attr("app.location", "address", "guide/06-layout");
   await expect.attr("app", "chapter", "06-layout");
   await expect.visible("app.detail.col.guideCol.5");
   await expect.hidden("app.detail.col.guideCol.0");
@@ -48,7 +48,7 @@ export default async ({ drive, expect }) => {
   await finger.end();
   await drive.settleMotion();
   await expect.attr("app", "navOpen", false);
-  await expect.attr("app", "location", "guide/06-layout");
+  await expect.attr("app.location", "address", "guide/06-layout");
 
   // a press on the page beside it
   await drive.click("app.bar.menu");
@@ -64,5 +64,5 @@ export default async ({ drive, expect }) => {
   await drive.key("Escape");
   await drive.settleMotion();
   await expect.attr("app", "navOpen", false);
-  await expect.attr("app", "location", "guide/06-layout");
+  await expect.attr("app.location", "address", "guide/06-layout");
 };

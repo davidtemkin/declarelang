@@ -61,6 +61,7 @@ export type ImageFor = (src: string) => ImageInfo;
 export declare function flowRichCanvas(blocks: RichBlock[], width: number, onLink?: (href: string) => void, imageFor?: ImageFor, opts?: {
     measure?: boolean;
     keep?: number;
+    rtl?: boolean;
 }): {
     views: FlowPiece[];
     height: number;

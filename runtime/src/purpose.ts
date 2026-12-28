@@ -6,7 +6,7 @@
 
 export type Purpose =
   | "text" | "name" | "email" | "username" | "password" | "newPassword" | "oneTimeCode"
-  | "tel" | "url" | "digits" | "decimal"
+  | "phone" | "url" | "digits" | "decimal"
   | "cardNumber" | "cardName" | "cardExpiry" | "cardCode"
   | "addressLine1" | "addressLine2" | "city" | "region" | "postalCode" | "country";
 
@@ -34,7 +34,7 @@ export const PURPOSES: Record<Purpose, PurposeHints> = {
   password: row("current-password", "", "none", false, true),
   newPassword: row("new-password", "", "none", false, true),
   oneTimeCode: row("one-time-code", "numeric", "none"),
-  tel: row("tel", "tel", "none"),
+  phone: row("tel", "tel", "none"),
   url: row("url", "url", "none"),
   digits: row("", "numeric", "none"),
   decimal: row("", "decimal", "none"),

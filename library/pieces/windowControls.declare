@@ -1,0 +1,85 @@
+/*
+# WindowControlsHost
+
+**Internal.** The host a `Window` builds its theme's `windowControlsPiece` in: the close control, the size of the
+press target.
+
+## down
+The close control is pressed now.
+
+## hot
+Under the pointer.
+
+## active
+The window is the one being worked in: the frontmost, in an app whose window has the focus
+(`app.windowActive`). Classic title bars draw an inactive window plainly.
+
+## groupHot
+The pointer is over any of the window's controls: where a theme draws all three, macOS shows
+each one's symbol then.
+
+## minimizable
+The window's `minimizable`: its minimize control works.
+
+## zoomable
+The window's `zoomable`: its zoom control works.
+*/
+
+include [ "../piece.declare" ]
+
+class WindowControlsHost extends PieceHost [
+    down: boolean = false,
+    hot: boolean = false,
+    active: boolean = true,
+    groupHot: boolean = false,
+    minimizable: boolean = false,
+    zoomable: boolean = false
+    ]
+
+
+/*
+# WindowControls
+
+The contract of a window's controls piece: it draws the close control.
+
+```declare
+class Dot extends WindowControls [
+    draw(d: DrawContext) {
+        d.fillStyle = active ? (down ? 0xB0241A : 0xE0443A) : 0xBBBBBB
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, 6, 0, Math.PI * 2); d.fill()
+        }
+    ]
+class Dots extends SanFrancisco [ windowControlsPiece = "Dot" ]
+use [ Dot ]
+App [ width = 320, height = 180, theme: Dots [ ],
+    Window [ x = 20, y = 20, width = 260, height = 130, title = "Notes" ] ]
+```
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## active
+Its host's `active`: the window is the one being worked in.
+
+## groupHot
+Its host's `groupHot`: the pointer is over any of the window's controls.
+
+## minimizable
+Its host's `minimizable`: a piece that draws all three controls (the theme's
+`windowControlsSpacing`) marks the minimize one as working.
+
+## zoomable
+Its host's `zoomable`: the same for the zoom control.
+*/
+
+class WindowControls extends ThemePiece [
+    down: boolean = { (host as WindowControlsHost).down },
+    hot: boolean = { (host as WindowControlsHost).hot },
+    active: boolean = { (host as WindowControlsHost).active },
+    groupHot: boolean = { (host as WindowControlsHost).groupHot },
+    minimizable: boolean = { (host as WindowControlsHost).minimizable },
+    zoomable: boolean = { (host as WindowControlsHost).zoomable }
+    ]

@@ -21,7 +21,9 @@ enum RichImages {
     private static var done: [String: State] = [:]
     private static var waiting: [String: [() -> Void]] = [:]
 
-    static func image(_ src: String, onLoad: @escaping () -> Void) -> State {
+    static func image(_ src: String, for access: FileAccess, onLoad: @escaping () -> Void) -> State {
+        // (asked before what every window shares)
+        guard access.mayRead(src) else { return .failed }
         if let s = done[src] { return s }
         if waiting[src] != nil { waiting[src]!.append(onLoad); return .pending }
         guard let url = URL(string: src), url.scheme != nil else { done[src] = .failed; return .failed }
@@ -111,6 +113,8 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     /// that changes neither can be answered from the cache.
     private var lastJSON: String = ""
     private var lastWidth: CGFloat = -1
+    /// The faces there were when it was laid out: one landing since means laying it out again.
+    private var laidFonts = -1
     /// WIDTH ONLY — the `setRichWidth` seam. An all-`pre` flow cannot re-wrap,
     /// so a width change alters nothing about its lines or its height; what it
     /// MUST still do is adopt the width, because the host box bounds the pre's
@@ -120,6 +124,11 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     func adoptWidth(_ width: CGFloat) {
         let w = max(1, width)
         guard w != flowWidth else { return }
+        if widthShapes || wraps {
+            if let style = lastStyle { let was = tcLines; lastWidth = -1; _ = set(blocks: nodes, selectable: selectable, width: width, style: style, json: lastJSON); if was > 0 { _ = clamp(lines: was) } }
+            redraw()
+            return
+        }
         flowWidth = w
         text.frame = CGRect(x: 0, y: 0, width: w, height: max(1, lastHeight))
         text.textContainer?.containerSize = NSSize(width: w, height: .greatestFiniteMagnitude)
@@ -130,22 +139,20 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         redraw()
     }
 
+    private var tcLines: Int { text.textContainer?.maximumNumberOfLines ?? 0 }
+
     /// LINE CLAMP (`RichText.maxLines`), applied by the engine that wrapped the
     /// text. `lines` is how many of THIS flow's lines may show; 0 lifts it, so a
-    /// re-render never inherits the last clamp. TextKit ends the last kept line
-    /// itself, which is the point of asking it rather than cutting runs: the
-    /// model apportions ONE budget across a document made of several flows and
-    /// model-side blocks, and the engine — the only thing that knows where the
-    /// line broke — decides where the ellipsis falls. Returns the new height.
+    /// re-render never inherits the last clamp. TextKit breaks the lines and
+    /// keeps that many; the last is ended here with an ellipsis, by the rule all
+    /// renderers share (settleShapes). Returns the new height.
     func clamp(lines: Int) -> CGFloat {
-        guard let lm = text.layoutManager, let tc = text.textContainer else { return lastHeight }
+        guard let tc = text.textContainer else { return lastHeight }
         let want = max(0, lines)
         if tc.maximumNumberOfLines == want { return lastHeight }
         tc.maximumNumberOfLines = want
-        tc.lineBreakMode = want > 0 ? .byTruncatingTail : .byWordWrapping
         text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: 10_000)
-        lm.ensureLayout(for: tc)
-        let h = ceil(lm.usedRect(for: tc).height)
+        let h = settleShapes()
         lastHeight = h
         text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: max(1, h))
         bandDirty = true
@@ -156,7 +163,8 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     /// Can this re-set be answered without parsing the JSON at all? The parse
     /// itself was 4.3 MB per resize drag, so the check has to come first.
     func cachedHeight(json: String, width: CGFloat, selectable: Bool) -> CGFloat? {
-        guard !json.isEmpty, json == lastJSON, selectable == self.selectable, lastHeight > 0 else { return nil }
+        guard !json.isEmpty, json == lastJSON, selectable == self.selectable, lastHeight > 0, laidFonts == TextEngine.fontGeneration else { return nil }
+        if width != lastWidth, widthShapes { return nil }        // (its shapes are placed from the width)
         if width == lastWidth { return lastHeight }
         flowWidth = max(1, width)
         text.textContainer?.containerSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
@@ -174,11 +182,9 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         // content not at all, so the rebuild was pure waste: on a real document
         // it was 878ms of the 2466ms a drag spent in richLayout, against 383ms
         // for the layout that a re-wrap genuinely needs.
-        guard let lm = text.layoutManager, let tc = text.textContainer else { return lastHeight }
         text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: 10_000)
         let __e0 = RichStats.on ? CFAbsoluteTimeGetCurrent() : 0
-        lm.ensureLayout(for: tc)
-        let h = ceil(lm.usedRect(for: tc).height)
+        let h = settleShapes()
         if RichStats.on { RichStats.ensureMs += (CFAbsoluteTimeGetCurrent() - __e0) * 1000 }
         lastHeight = h
         // ⚠ MARK the slice stale; do NOT zero it. `place()` runs during the JS
@@ -196,201 +202,153 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     /// layout or its height, and re-laying it out is pure waste.
     private var wraps = true
 
-    /// How many runs carry a `textFill` gradient — the redraw() post-pass is
-    /// skipped entirely when there are none (the common case).
-    private var gradientRuns = 0
-    /// The custom attribute marking a gradient-filled run (value: TextGradient).
-    static let gradKey = NSAttributedString.Key("declareTextGradient")
-    /// The block's `lineHeight` multiplier, carried on each run so the line's
-    /// baseline can be placed the way the DOM and canvas flows place it.
-    static let leadKey = NSAttributedString.Key("declareLineHeightMultiple")
-    /// The block's own font as a line's floor — CSS's strut, the root inline
-    /// box: [its box above the baseline, its box below], carried on each run.
-    static let strutKey = NSAttributedString.Key("declareLineStrut")
-    /// The run's own font. TextKit substitutes a fallback face into `.font` for
-    /// characters the face lacks (Thonburi for Thai, Kohinoor for Devanagari),
-    /// and those faces are taller — but with a numeric line height the browser
-    /// sizes the line from the run's own font, whatever face the glyphs come
-    /// from. The line box reads this instead.
-    static let baseFontKey = NSAttributedString.Key("declareBaseFont")
+    // ── A WHOLE DOCUMENT (backend.ts RichNode) ───────────────────────────────
+    //
+    // One flow holds all of it, so a selection crosses its lists, quotes, code and tables. The text is
+    // paragraphs, indented to where each belongs, a table's cells in an NSTextTable. What is not text —
+    // a list's markers, a quote's bar, a rule, a code box — is no character of the flow: it is drawn
+    // beside it (Box, Marker), at a Mark: a place in the document said as "this far below the text
+    // before it", read off the lines once they are laid. Space that no text fills is carried (`pend`)
+    // to the next paragraph's space above, or to the end of the document.
 
-    /// Break only where the browser may (LineBreaks): TextKit's own breaker
-    /// breaks after "/" and elsewhere the web does not, and a flow that broke
-    /// differently showed different words on each line than the layout's.
-    private var breaksFor: (text: String, set: Set<Int>)?
-    func layoutManager(_ lm: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt charIndex: Int) -> Bool {
-        guard let storage = lm.textStorage else { return true }
-        let text = storage.string
-        if breaksFor?.text != text { breaksFor = (text, Set(LineBreaks.opportunities(text))) }
-        return breaksFor!.set.contains(charIndex)
+    private static let blank = "\u{200B}"
+    static func num(_ d: [String: Any], _ k: String) -> CGFloat { CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
+
+    private struct Mark { let chars: Int; let below: CGFloat; let row: Int? }
+    private enum Deco {
+        case rect(Mark, Mark, x: CGFloat, w: CGFloat, color: CGColor, radius: CGFloat)
+        case bar(Mark, Mark, x: CGFloat, w: CGFloat, color: CGColor, boxW: CGFloat, radius: CGFloat)
+        case rule(Mark, x: CGFloat, w: CGFloat, color: CGColor)
+        case marker(Mark, NSAttributedString, x: CGFloat, w: CGFloat, up: CGFloat)
     }
+    /// A box to paint, in the flow's top-down space; `within`: clipped to that rounded box.
+    fileprivate struct Box { var rect: CGRect; let color: CGColor; let radius: CGFloat; var within: CGRect? = nil }
+    fileprivate struct Marker { let line: CTLine; let x: CGFloat; var y: CGFloat }
+    /// Code: lines that do not wrap, in a box they scroll across.
+    private final class Code {
+        let range: NSRange, x: CGFloat, w: CGFloat
+        var lines: [(line: CTLine, start: Int, length: Int, top: CGFloat, bottom: CGFloat, baseline: CGFloat, width: CGFloat)] = []
+        var offset: CGFloat = 0, showsBar = false
+        var box = CGRect.zero
+        init(range: NSRange, x: CGFloat, w: CGFloat) { self.range = range; self.x = x; self.w = w }
+        var content: CGFloat { lines.reduce(0) { max($0, $1.width) } }
+        var limit: CGFloat { max(0, content - w) }
+    }
+    private var rtl = false
+    /// The table being laid right to left: the sum of its left and right edges.
+    private var mirror: CGFloat = 0
+    private var pend: CGFloat = 0
+    private var lastRow: Int? = nil
+    private var decos: [Deco] = []
+    private var codes: [Code] = []
+    private var slotAt: [(String, Int)] = []
+    private var anchorAt: [String: Int] = [:]
+    fileprivate var boxes: [Box] = []
+    fileprivate var markers: [Marker] = []
+    private var nodes: [[String: Any]] = []
+    /// Something in it is placed from the flow's width (a rule, a box, a table, a capped column).
+    private var widthShapes = false
+    /// Cut (`maxLines`): the first character of the last line kept that is not drawn, its place the
+    /// ellipsis's; and how far right that line reaches with it. nil: nothing is cut.
+    private var cutAt: Int?
+    private var cutRight: CGFloat = 0
 
-    /// EACH LINE'S BOX, THE WAY THE DOM AND CANVAS BUILD IT. With `lineHeight`
-    /// set, every run is a box `size × multiple` tall with the difference from
-    /// its face split evenly above and below (CSS half-leading), a run's
-    /// baseline sits `(size × multiple + ascent − descent) / 2` below its top,
-    /// and a line is as tall as its runs (and the block's own font) reach above
-    /// and below the shared baseline. TextKit instead gives every line of a
-    /// paragraph one fixed height and puts the whole difference at the top: at
-    /// `lineHeight = 1` in a face taller than its size figure tops ran out of
-    /// the box and were clipped, and a paragraph whose lines differ in size
-    /// (a `<br/>` between a small line and a big one) gave every line the
-    /// biggest one's height. Here both the baseline and the height are the line's own.
-    func layoutManager(_ lm: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
-                       lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
-                       in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
-        guard let storage = lm.textStorage else { return false }
-        var above: CGFloat = -.greatestFiniteMagnitude, below: CGFloat = -.greatestFiniteMagnitude
-        var fixed: CGFloat = 0, spaceBefore: CGFloat = 0
-        let chars = lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        // The paragraph's own space above belongs to its FIRST line only; what
-        // else TextKit put above a line (the face's leading) is not the DOM's.
-        let firstLine = (storage.string as NSString).paragraphRange(for: NSRange(location: chars.location, length: 0)).location == chars.location
-        storage.enumerateAttributes(in: chars) { a, _, _ in
-            guard let mult = (a[RichOverlay.leadKey] as? NSNumber)?.doubleValue,
-                  let f = (a[RichOverlay.baseFontKey] ?? a[.font]) as? NSFont,
-                  let p = a[.paragraphStyle] as? NSParagraphStyle,
-                  p.maximumLineHeight > 0, p.maximumLineHeight == p.minimumLineHeight else { return }   // an image lifted the cap: TextKit's own line
-            fixed = p.maximumLineHeight
-            if firstLine { spaceBefore = max(spaceBefore, p.paragraphSpacingBefore) }
-            let box = (f.pointSize * CGFloat(mult)).rounded()   // round(size × multiple), the DOM's and canvas's line box
-            let m = TextEngine.webMetrics(f)
-            let up = m.ascent + ((box - m.ascent - m.descent) / 2).rounded(.down)   // the floor above, as the browser splits it
-            above = max(above, up); below = max(below, box - up)
-            if let strut = a[RichOverlay.strutKey] as? [NSNumber], strut.count == 2 {
-                above = max(above, CGFloat(strut[0].doubleValue)); below = max(below, CGFloat(strut[1].doubleValue))
+    private func mark(_ s: NSAttributedString) -> Mark { Mark(chars: s.length, below: pend, row: lastRow) }
+    private static func color(_ v: Any?) -> CGColor? { (v as? NSNumber).map { TextEngine.declColor($0).cgColor } }
+
+    /// Lay `nodes` in the column at `x`, `w` wide.
+    private func layNodes(_ nodes: [[String: Any]], x: CGFloat, w: CGFloat, into s: NSMutableAttributedString) {
+        for n in nodes {
+            pend += Self.num(n, "gapBefore")
+            var x = x, w = max(0, w)
+            if let b = n["box"] as? [String: Any] {
+                let cap = Self.num(b, "maxWidth"), room = max(0, w - Self.num(b, "ml") - Self.num(b, "mr"))
+                x += Self.num(b, "ml")
+                w = cap > 0 ? min(cap, room) : room
+                if cap > 0 { widthShapes = true }
+                if b["align"] as? String == "center" { x += (room - w) / 2 } else if b["align"] as? String == "right" { x += room - w }
+            }
+            switch n["tag"] as? String {
+            case "direction": rtl = (n["rtl"] as? NSNumber)?.boolValue ?? false
+            case "list":
+                let indent = Self.num(n, "indent"), column = Self.num(n, "markerBox")
+                for (k, it) in (n["items"] as? [[String: Any]] ?? []).enumerated() {
+                    if k > 0 { pend += Self.num(n, "itemGap") }
+                    if let m = it["marker"] as? [String: Any] {
+                        let line = NSMutableAttributedString()
+                        let keep = (pend, lastRow, anchorAt); append(rtl && m["align"] as? String == "right" ? m.merging(["align": "left"]) { $1 } : m, gap: 0, x: 0, w: column, cell: nil, code: false, into: line); (pend, lastRow, anchorAt) = keep
+                        // its baseline in a line of its own height, as the item's first line has its
+                        let f = (line.length > 0 ? line.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil) ?? NSFont.systemFont(ofSize: Self.num(m, "fontSize"))
+                        let fm = TextEngine.webMetrics(f), tall = (Self.num(m, "fontSize") * Self.num(m, "lineHeight")).rounded()
+                        decos.append(.marker(mark(s), line, x: rtl ? x + w - column : x, w: column, up: fm.ascent + ((tall - fm.ascent - fm.descent) / 2).rounded(.down)))
+                    }
+                    layNodes(it["blocks"] as? [[String: Any]] ?? [], x: rtl ? x : x + indent, w: w - indent, into: s)
+                }
+            case "quote":
+                let top = mark(s), at = decos.count
+                layNodes(n["blocks"] as? [[String: Any]] ?? [], x: rtl ? x : x + Self.num(n, "indent"), w: w - Self.num(n, "indent"), into: s)
+                if let c = Self.color(n["ruleColor"]) { decos.insert(.rect(top, mark(s), x: rtl ? x + w - Self.num(n, "ruleWidth") : x, w: Self.num(n, "ruleWidth"), color: c, radius: 0), at: at) }
+            case "rule":
+                widthShapes = true
+                if let c = Self.color(n["color"]) { decos.append(.rule(mark(s), x: x, w: w, color: c)) }
+                pend += 1
+            case "code":
+                widthShapes = true
+                let pad = Self.num(n, "pad"), left = Self.num(n, "padLeft"), top = mark(s), radius = Self.num(n, "radius")
+                pend += pad
+                let from = s.length
+                let gap = pend; pend = 0
+                append(n["block"] as? [String: Any] ?? [:], gap: gap, x: x + left, w: max(0, w - left - pad), cell: nil, code: true, into: s)
+                let start = from == 0 ? 0 : from + 1                       // (past the break that ended the text before)
+                codes.append(Code(range: NSRange(location: start, length: max(0, s.length - start)), x: x + left, w: max(0, w - left - pad)))
+                pend = pad
+                let end = mark(s)
+                if let c = Self.color(n["fill"]) { decos.append(.rect(top, end, x: x, w: w, color: c, radius: radius)) }
+                if let b = n["bar"] as? [String: Any], let c = Self.color(b["color"]) {
+                    decos.append(.bar(top, end, x: x, w: Self.num(b, "width"), color: c, boxW: w, radius: radius))
+                }
+            case "table":
+                widthShapes = true
+                let header = n["header"] as? [[String: Any]] ?? [], rows = n["rows"] as? [[[String: Any]]] ?? []
+                let cols = max(1, header.count), gap = Self.num(n, "gap"), rowGap = Self.num(n, "rowGap")
+                let cw = max(1, (w - CGFloat(cols - 1) * gap) / CGFloat(cols))
+                let t = NSTextTable()
+                t.numberOfColumns = cols
+                t.layoutAlgorithm = .fixedLayoutAlgorithm
+                t.collapsesBorders = false
+                t.setContentWidth(x + w, type: .absoluteValueType)
+                func row(_ cells: [[String: Any]], _ r: Int, above: CGFloat) {
+                    let from = s.length
+                    for c in 0..<cols {
+                        let cell = NSTextTableBlock(table: t, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
+                        cell.setContentWidth(cw, type: .absoluteValueType)
+                        if c < cols - 1 { cell.setWidth(gap, type: .absoluteValueType, for: .padding, edge: .maxX) }
+                        if c == 0 { cell.setWidth(x, type: .absoluteValueType, for: .padding, edge: .minX) }
+                        cell.setWidth(above, type: .absoluteValueType, for: .padding, edge: .minY)
+                        cell.verticalAlignment = .topAlignment
+                        append(c < cells.count ? cells[c] : [:], gap: 0, x: 0, w: cw, cell: cell, code: false, into: s)
+                    }
+                    lastRow = from == 0 ? 0 : from + 1
+                }
+                let above = pend; pend = 0
+                mirror = 2 * x + w
+                row(header, 0, above: above)
+                pend = rowGap
+                if let c = Self.color(n["ruleColor"]) { decos.append(.rule(mark(s), x: x, w: w, color: c)) }
+                for (k, cells) in rows.enumerated() { row(cells, k + 1, above: k == 0 ? 2 * rowGap + 1 : rowGap) }
+                pend = rows.isEmpty ? rowGap + 1 : 0
+                continue                                               // (its last row is what the next mark is below)
+            default:
+                let gap = pend; pend = 0
+                append(n, gap: gap, x: x, w: w, cell: nil, code: false, into: s)
             }
         }
-        guard fixed > 0, above > -.greatestFiniteMagnitude else { return false }
-        let before = spaceBefore
-        let h = above + below
-        lineFragmentRect.pointee.size.height = before + h
-        lineFragmentUsedRect.pointee.size.height = h
-        baselineOffset.pointee = before + above
-        return true
     }
 
-    // ── Off-thread band rasterization ────────────────────────────────────────
-    // A tall flow re-slices a ~13 Mpx band every ~530px of scroll; on the main
-    // thread that is a ~10ms stall per slice — the "jerky, uneven" scroll. The
-    // Declare runtime stays single-threaded: layout, selection and the settle all
-    // run on main. ONLY the pixel raster moves. The main thread takes an immutable
-    // snapshot of the laid-out band (CTLines at their NSLayoutManager positions,
-    // plus the selection/gradient geometry — Core-Text/CG value types, no model
-    // references), a background queue draws it, and main sets the layer contents
-    // behind a generation token so a slice from a stale scroll position is dropped.
-    private var rasterGen = 0
-    private static let rasterQueue = DispatchQueue(label: "declare.rich.raster", qos: .userInteractive)
-
-    /// One line to draw: its CTLine and the baseline origin in the band's own
-    /// top-down space (band-top = y 0), the coordinates redraw() already used.
-    private struct BandLine { let line: CTLine; let x: CGFloat; let y: CGFloat }
-    /// A gradient fill clipped to a run's glyphs (band top-down space).
-    /// `boxes`: each clip rect's ramp box — a run broken across lines is ONE
-    /// inline box, its ramp laid over the fragments set end to end (CSS's sliced
-    /// decoration), so each fragment's box is the whole run's length, shifted
-    /// back by the fragments before it.
-    private struct BandGradient { let ramp: CGGradient; let clip: [CGRect]; let boxes: [CGRect]; let angle: CGFloat }
-    /// Everything needed to raster a band with no reference back to the model or
-    /// the layout manager — safe to hand to a background queue.
-    private struct BandSnapshot {
-        let pw: Int; let ph: Int; let scale: CGFloat; let h: CGFloat; let bandTop: CGFloat; let bleed: CGFloat
-        let lines: [BandLine]
-        let selRects: [CGRect]
-        let selColor: CGColor
-        let gradients: [BandGradient]
-    }
-
-    /// A rich run's `fill` dict ({angle, stops:[{offset,color}]}, colors as
-    /// numbers) → the ramp the redraw() post-pass clips to its glyphs. Mirrors
-    /// LayerTree.parseTextStyle's standalone gradient, in the rich-run color shape.
-    /// A gradient run's fragments and the ramp box each takes. The run is ONE
-    /// inline box broken across lines, its ramp laid over the fragments set end
-    /// to end (CSS's sliced decoration): in reading order, each fragment's box
-    /// is the whole run's length, shifted back by the fragments before it.
-    /// Clipped to the run's TIGHT enclosing rects (the selection geometry), not
-    /// its bounding rect, which overran onto the next word.
-    static func gradientFragments(_ lm: NSLayoutManager, _ gr: NSRange, _ tc: NSTextContainer, dx: CGFloat, dy: CGFloat) -> [(clip: CGRect, box: CGRect)] {
-        var rects: [CGRect] = []
-        lm.enumerateEnclosingRects(forGlyphRange: gr, withinSelectedGlyphRange: gr, in: tc) { r, _ in rects.append(r.offsetBy(dx: dx, dy: dy)) }
-        // TextKit promises no order; the ramp runs line after line
-        rects.sort { abs($0.minY - $1.minY) > 0.5 ? $0.minY < $1.minY : $0.minX < $1.minX }
-        let total = rects.reduce(0) { $0 + $1.width }
-        var before: CGFloat = 0
-        return rects.map { r in
-            defer { before += r.width }
-            return (r, CGRect(x: r.minX - before, y: r.minY, width: total, height: r.height))
-        }
-    }
-
-    static func richGradient(_ g: [String: Any]) -> TextGradient? {
-        let stops = g["stops"] as? [[String: Any]] ?? []
-        let colors = stops.compactMap { ($0["color"] as? NSNumber).map { TextEngine.declColor($0).cgColor } }
-        guard !colors.isEmpty else { return nil }
-        let locs = stops.enumerated().map { (i, e) -> CGFloat in
-            if let n = e["offset"] as? NSNumber { return CGFloat(n.doubleValue) }
-            return stops.count <= 1 ? 0 : CGFloat(i) / CGFloat(stops.count - 1)
-        }
-        let (rc, rl) = GradientStops.resampled(colors: colors, locations: locs)
-        guard !rc.isEmpty else { return nil }
-        return TextGradient(angle: (g["angle"] as? NSNumber)?.doubleValue ?? 180, colors: rc, locations: rl)
-    }
-
-    /// Diagnostic split of a rich re-layout. A width change only genuinely needs
-    /// the LAYOUT; the parse and the attributed-string rebuild are the price of
-    /// the JS→Swift boundary, and this is what tells them apart.
-    enum RichStats {
-        static var on = false
-        static var buildMs = 0.0
-        static var ensureMs = 0.0
-        static var buildN = 0
-        static func reset() { buildMs = 0; ensureMs = 0; buildN = 0 }
-    }
-
-    @discardableResult
-    func set(blocks: [[String: Any]], selectable: Bool, width: CGFloat, style: TextStyleSpec,
-             json: String = "") -> CGFloat {
-        // SAME CONTENT, SAME WIDTH — nothing to do. A resize re-sets every flow
-        // in the document whether or not anything about it changed.
-        if !json.isEmpty, json == lastJSON, width == lastWidth, selectable == self.selectable {
-            return lastHeight
-        }
-        // The width-only entry (setRichWidth) reaches the same adoption without
-        // carrying the blocks across the bridge at all — see `adoptWidth`.
-        // SAME CONTENT, NEW WIDTH, AND NOTHING WRAPS — the lines are identical,
-        // so only the container needs the new width. This is every code block:
-        // rebuilding the attributed string for them was the bulk of a resize
-        // (92 layouts, 996ms, 4.3 MB of JSON re-parsed per drag).
-        if !json.isEmpty, json == lastJSON, !wraps, lastHeight > 0 {
-            flowWidth = max(1, width)
-            text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: max(1, lastHeight))
-            text.textContainer?.containerSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
-            lastWidth = width
-            return lastHeight
-        }
-        self.selectable = selectable
-        text.isSelectable = selectable
-        lastJSON = json
-        lastWidth = width
-        lastStyle = style
-        wraps = blocks.contains { ($0["pre"] as? NSNumber)?.boolValue != true }
-        // WIDTH FIRST, and on both the view and its container: a container that
-        // still believes it is unbounded lays every paragraph on one line, and
-        // then reports a height four lines tall for a page of prose.
-        flowWidth = max(1, width)
-        text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: 10_000)
-        text.minSize = NSSize(width: flowWidth, height: 0)
-        text.maxSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
-        text.isHorizontallyResizable = false
-        text.isVerticallyResizable = true
-        text.textContainer?.widthTracksTextView = true
-        text.textContainer?.containerSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
-        let __b0 = RichStats.on ? CFAbsoluteTimeGetCurrent() : 0
-        let s = NSMutableAttributedString()
-        gradientRuns = 0
-        inkBleed = 0
-        for b in blocks {
-            let gap = CGFloat((b["gapBefore"] as? NSNumber)?.doubleValue ?? 0)
+    /// One paragraph, heading, cell or run of code, ended off the text before it.
+    private func append(_ b: [String: Any], gap: CGFloat, x: CGFloat, w: CGFloat, cell: NSTextTableBlock?, code: Bool, into s: NSMutableAttributedString) {
+        guard let style = lastStyle else { return }
+        lastRow = nil
             // `lineHeight` is a MULTIPLIER of the block's font size (the DOM
             // backend writes round(fontSize × lineHeight) px) — treating it as
             // points clamps every line to about a pixel and a half.
@@ -411,7 +369,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                       id, (b["tag"] as? String) ?? "-", String(describing: b["pre"] ?? "-"),
                       fontSize, mult, lineHeight, gap)
             }
-            let align = b["align"] as? String
+            let align = b["align"] as? String, w0 = w
             // the block's own font — the strut every line of it starts from
             var strut: [NSNumber]? = nil
             if mult > 0, let fam = b["family"] as? String {
@@ -426,11 +384,19 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
             }
             let para = NSMutableParagraphStyle()
             para.paragraphSpacingBefore = gap
+            let rtl = self.rtl && !code                          // (code reads left to right anywhere)
+            para.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+            para.firstLineHeadIndent = x; para.headIndent = x
+            para.tailIndent = min(0, x + w - flowWidth)
+            // (TextKit counts from the side the text starts at; the column is where it is on the page)
+            if rtl { para.firstLineHeadIndent = max(0, flowWidth - x - w); para.headIndent = para.firstLineHeadIndent; para.tailIndent = -x }
+            if code { para.lineBreakMode = .byClipping; para.tailIndent = 0 }
+            if let cell { para.textBlocks = [cell]; para.firstLineHeadIndent = 0; para.headIndent = 0; para.tailIndent = 0 }
             if lineHeight > 0 { para.minimumLineHeight = lineHeight; para.maximumLineHeight = lineHeight }
             switch align {
             case "center": para.alignment = .center
             case "right": para.alignment = .right
-            default: para.alignment = .left
+            default: para.alignment = rtl && cell != nil && align == nil ? .right : .left
             }
             if s.length > 0 { s.append(NSAttributedString(string: "\n")) }
             let blockStart = s.length
@@ -443,17 +409,13 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                 // reflowForImage; a FAILED load renders the alt text, as the other
                 // backends do.
                 if let img = r["img"] as? [String: Any], let src = img["src"] as? String {
-                    switch RichImages.image(src, onLoad: { [weak self] in self?.reflowForImage() }) {
+                    switch RichImages.image(src, for: bridge.files, onLoad: { [weak self] in self?.reflowForImage() }) {
                     case .loaded(let cg):
                         let natW = CGFloat(cg.width), natH = CGFloat(cg.height)
-                        let w = min(natW, max(1, width)), h = natW > 0 ? (natH * w / natW).rounded() : 0
+                        let w = min(natW, max(1, w0)), h = natW > 0 ? (natH * w / natW).rounded() : 0
                         let att = NSTextAttachment()
                         att.image = NSImage(cgImage: cg, size: NSSize(width: w, height: h))
                         att.bounds = CGRect(x: 0, y: 0, width: w, height: h)
-                        // A fixed max line height would CLIP an image taller than the
-                        // line; lift the cap for this block so its line grows to fit
-                        // (min stays, so the block's other lines do not shrink).
-                        if para.maximumLineHeight > 0, h > para.maximumLineHeight { para.maximumLineHeight = 0 }
                         if Debug.rich {
                             NSLog("[rich-image] id=%d %.0fx%.0f (natural %dx%d) src=%@", id, w, h, cg.width, cg.height, String(src.prefix(48)))
                         }
@@ -468,6 +430,17 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                     case .pending:
                         break
                     }
+                    continue
+                }
+                // A VIEW IN THE LINE: its room, sat on the line by its own baseline (or its bottom); the
+                // view is the program's, placed at the box this reports (facts).
+                if let v = r["view"] as? [String: Any], let slot = v["slot"] as? String {
+                    let w = Self.num(v, "width"), h = Self.num(v, "height"), up = (v["baseline"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? h
+                    let att = NSTextAttachment()
+                    att.image = NSImage(size: NSSize(width: max(1, w), height: max(1, h)))
+                    att.bounds = CGRect(x: 0, y: up - h, width: w, height: h)
+                    slotAt.append((slot, s.length))
+                    s.append(NSAttributedString(attachment: att))
                     continue
                 }
                 guard let t = r["text"] as? String else { continue }
@@ -552,23 +525,481 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
                 if let href = r["href"] as? String { attrs[.link] = href }
                 s.append(NSAttributedString(string: TextEngine.transform(t, r["transform"] as? String), attributes: attrs))
             }
-            if s.length > blockStart {
-                s.addAttribute(.paragraphStyle, value: para, range: NSRange(location: blockStart, length: s.length - blockStart))
+            // (a block with nothing in it still holds its line)
+            if s.length == blockStart {
+                let css = "400 \(fontSize)px \((b["family"] as? String) ?? "system-ui")"
+                s.append(NSAttributedString(string: Self.blank, attributes: [.font: TextEngine.nsFont(TextEngine.parse(css))]))
+            }
+            let whole = NSRange(location: blockStart, length: s.length - blockStart)
+            s.addAttribute(.paragraphStyle, value: para, range: whole)
+            if rtl, cell != nil { s.addAttribute(RichOverlay.mirrorKey, value: Double(mirror), range: whole) }
+            if mult > 0 {
+                s.enumerateAttribute(.attachment, in: whole) { v, r, _ in if v != nil { s.addAttribute(RichOverlay.leadKey, value: Double(mult), range: r) } }
+                if let strut { s.addAttribute(RichOverlay.strutKey, value: strut, range: whole) }
+            }
+            // the space above is the block's, not each of its lines' (code's lines are paragraphs)
+            let first = (s.string as NSString).range(of: "\n", range: whole)
+            if first.location != NSNotFound, NSMaxRange(first) < s.length {
+                let rest = para.mutableCopy() as! NSMutableParagraphStyle
+                rest.paragraphSpacingBefore = 0
+                s.addAttribute(.paragraphStyle, value: rest, range: NSRange(location: NSMaxRange(first), length: s.length - NSMaxRange(first)))
+            }
+            if let slug = b["anchor"] as? String { anchorAt[slug] = blockStart }
+            }
+
+    // ── what the laid-out flow says ──
+
+    /// A line's box: its top under the paragraph's own space above, and its bottom.
+    private func line(at char: Int) -> (top: CGFloat, bottom: CGFloat, baseline: CGFloat, left: CGFloat)? {
+        guard let lm = text.layoutManager, let tc = text.textContainer, let ts = text.textStorage, char >= 0, char < ts.length else { return nil }
+        let g = lm.glyphIndexForCharacter(at: char)
+        guard g < NSMaxRange(lm.glyphRange(for: tc)) else { return nil }
+        let r = lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil), used = lm.lineFragmentUsedRect(forGlyphAt: g, effectiveRange: nil)
+        // (the baseline is the line's own: an attachment's glyph is put where its box is, not on it)
+        return (r.maxY - used.height, r.maxY, r.maxY - lm.typesetter.baselineOffset(in: lm, glyphIndex: g), r.minX)
+    }
+    /// Where a Mark is; nil past where the flow was cut.
+    private func y(_ m: Mark) -> CGFloat? {
+        if m.chars == 0 { return m.below }
+        guard var low = line(at: m.chars - 1)?.bottom else { return nil }
+        // (below a table's row: below its tallest cell)
+        if let from = m.row, let lm = text.layoutManager {
+            lm.enumerateLineFragments(forGlyphRange: lm.glyphRange(forCharacterRange: NSRange(location: from, length: m.chars - from), actualCharacterRange: nil)) { r, _, _, _, _ in low = max(low, r.maxY) }
+        }
+        return low + m.below
+    }
+
+    private static func ctLine(_ a: NSAttributedString) -> CTLine {
+        let m = NSMutableAttributedString(attributedString: a), full = NSRange(location: 0, length: m.length)
+        m.enumerateAttribute(.foregroundColor, in: full) { v, r, _ in
+            if let c = v as? NSColor { m.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String), value: c.cgColor, range: r) }
+        }
+        m.enumerateAttribute(.font, in: full) { v, r, _ in
+            if let f = v as? NSFont { m.addAttribute(NSAttributedString.Key(kCTFontAttributeName as String), value: f, range: r) }
+        }
+        return CTLineCreateWithAttributedString(m as CFAttributedString)
+    }
+
+    /// The flow is laid out: its height, and where all that is drawn beside the text goes.
+    private func settleShapes() -> CGFloat {
+        guard let lm = text.layoutManager, let tc = text.textContainer, let ts = text.textStorage else { return lastHeight }
+        lm.ensureLayout(for: tc)
+        let end = Mark(chars: ts.length, below: pend, row: lastRow)
+        let height = ts.length == 0 ? pend : (y(end) ?? lm.usedRect(for: tc).maxY)
+        boxes = []; markers = []
+        for d in decos {
+            switch d {
+            case let .rect(a, b, x, w, color, radius):
+                guard let top = y(a), top < height else { continue }
+                boxes.append(Box(rect: CGRect(x: x, y: top, width: w, height: max(1, (y(b) ?? height) - top)), color: color, radius: radius))
+            case let .bar(a, b, x, w, color, boxW, radius):
+                guard let top = y(a), top < height else { continue }
+                let box = CGRect(x: x, y: top, width: boxW, height: max(1, (y(b) ?? height) - top))
+                boxes.append(Box(rect: CGRect(x: x, y: top, width: w, height: box.height), color: color, radius: radius, within: box))
+            case let .rule(a, x, w, color):
+                guard let top = y(a), top < height else { continue }
+                boxes.append(Box(rect: CGRect(x: x, y: top, width: w, height: 1), color: color, radius: 0))
+            case let .marker(a, t, x, w, up):
+                guard let top = y(a), top < height else { continue }
+                let l = Self.ctLine(t), lw = CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(l))
+                let align = (t.length > 0 ? t.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle : nil)?.alignment ?? .left
+                markers.append(Marker(line: l, x: align == .right ? x + w - lw : align == .center ? x + (w - lw) / 2 : x, y: top + up))
             }
         }
+        // more follows the last line kept: it ends with an ellipsis, as measure.ts `ellipsize` ends it —
+        // whole words dropped until it fits, characters where one word alone is too long
+        let shown = lm.glyphRange(for: tc)
+        cutAt = nil; cutRight = 0
+        if tc.maximumNumberOfLines > 0, shown.length > 0, NSMaxRange(shown) < lm.numberOfGlyphs {
+            let str = ts.string as NSString, last = lm.characterRange(forGlyphRange: shown, actualGlyphRange: nil)
+            var from = NSRange()
+            let room = lm.lineFragmentRect(forGlyphAt: NSMaxRange(shown) - 1, effectiveRange: &from)
+            let start = lm.characterRange(forGlyphRange: from, actualGlyphRange: nil).location
+            func trimmed(_ e: Int) -> Int { var e = e; while e > start, [9, 10, 32, 0x2028].contains(str.character(at: e - 1)) { e -= 1 }; return e }
+            var end = trimmed(NSMaxRange(last))
+            let inCode = codes.contains { NSLocationInRange(start, $0.range) }        // (its lines are drawn whole)
+            while end > start, let l = line(at: end - 1) {
+                var at = ts.attributes(at: end - 1, effectiveRange: nil); at[.link] = nil; at[.underlineStyle] = nil; at[.attachment] = nil
+                let para = at[.paragraphStyle] as? NSParagraphStyle, rtl = para?.baseWritingDirection == .rightToLeft, inset = min(0, para?.tailIndent ?? 0)
+                let dots = Self.ctLine(NSAttributedString(string: "\u{2026}", attributes: at)), w = CGFloat(CTLineGetTypographicBounds(dots, nil, nil, nil))
+                // the far edge of what is kept: where the glyph after it starts, or the line's own end
+                let used = lm.lineFragmentUsedRect(forGlyphAt: from.location, effectiveRange: nil), next = lm.glyphIndexForCharacter(at: end)
+                let edge = rtl ? room.minX + lm.location(forGlyphAt: lm.glyphIndexForCharacter(at: end - 1)).x
+                    : next < NSMaxRange(from) ? room.minX + lm.location(forGlyphAt: next).x : used.maxX
+                let x = rtl ? edge - w : edge
+                if rtl ? x >= room.minX - inset - 0.5 : x + w <= room.maxX + inset + 0.5 {
+                    markers.append(Marker(line: dots, x: x, y: l.baseline))
+                    cutAt = end; cutRight = rtl ? used.maxX : x + w
+                    break
+                }
+                if inCode { break }
+                let space = str.range(of: " ", options: .backwards, range: NSRange(location: start, length: end - start))
+                end = trimmed(space.location != NSNotFound && space.location > start ? space.location : str.rangeOfComposedCharacterSequence(at: end - 1).location)
+            }
+        }
+        for c in codes {
+            c.lines = []
+            let str = ts.string as NSString
+            var at = c.range.location
+            while at < NSMaxRange(c.range) {
+                var next = 0, stop = 0
+                str.getLineStart(nil, end: &next, contentsEnd: &stop, for: NSRange(location: at, length: 0))
+                stop = min(stop, NSMaxRange(c.range)); next = min(max(next, at + 1), NSMaxRange(c.range))
+                guard let l = line(at: at) else { break }
+                let ct = Self.ctLine(ts.attributedSubstring(from: NSRange(location: at, length: stop - at)))
+                c.lines.append((ct, at, stop - at, l.top, l.bottom, l.baseline, CGFloat(CTLineGetTypographicBounds(ct, nil, nil, nil))))
+                at = next
+            }
+            c.offset = min(c.offset, c.limit)
+            if let a = c.lines.first, let b = c.lines.last { c.box = CGRect(x: c.x, y: a.top, width: c.w, height: b.bottom - a.top) } else { c.box = .zero }
+        }
+        return ceil(height)
+    }
+
+    /// What the runtime asks of the flow: [its height, its first line's baseline (-1: none), its widest
+    /// line's right edge, its inline views' boxes as JSON ("" where it has none)].
+    func facts() -> [Any] {
+        guard let lm = text.layoutManager, let tc = text.textContainer, let ts = text.textStorage else { return [0, -1, 0, ""] }
+        var widest: CGFloat = 0
+        lm.enumerateLineFragments(forGlyphRange: lm.glyphRange(for: tc)) { r, used, _, g, _ in
+            if let c = self.cutAt, NSLocationInRange(max(0, c - 1), lm.characterRange(forGlyphRange: g, actualGlyphRange: nil)) { return }     // (cutRight)
+            let last = lm.location(forGlyphAt: g.location).x
+            widest = max(widest, max(used.maxX, r.minX + last))
+        }
+        for c in codes { widest = max(widest, c.x + c.w) }
+        widest = max(widest, cutRight)
+        var slots: [String: [String: Double]] = [:]
+        for (key, at) in slotAt {
+            guard let l = line(at: at), let b = (ts.attribute(.attachment, at: at, effectiveRange: nil) as? NSTextAttachment)?.bounds else { continue }
+            let x = l.left + lm.location(forGlyphAt: lm.glyphIndexForCharacter(at: at)).x
+            slots[key] = ["x": Double(x), "y": Double(l.baseline - b.maxY), "width": Double(b.width), "height": Double(b.height)]
+        }
+        let json = slots.isEmpty ? "" : (try? JSONSerialization.data(withJSONObject: slots)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        return [Double(max(0, lastHeight)), line(at: 0).map { Double($0.baseline) } ?? -1, Double(widest), json]
+    }
+    /// How far down a heading is, by its slug; nil when the flow has none.
+    func anchorTop(_ slug: String) -> CGFloat? { anchorAt[slug].flatMap { line(at: min($0, max(0, (text.textStorage?.length ?? 1) - 1)))?.top } }
+
+    // ── what is drawn beside the text ──
+
+    fileprivate static func paint(_ boxes: [Box], _ cg: CGContext, dy: CGFloat) {
+        for b in boxes {
+            cg.saveGState()
+            if let w = b.within { cg.addPath(CGPath(roundedRect: w.offsetBy(dx: 0, dy: dy), cornerWidth: min(b.radius, w.width / 2, w.height / 2), cornerHeight: min(b.radius, w.width / 2, w.height / 2), transform: nil)); cg.clip() }
+            cg.setFillColor(b.color)
+            let r = b.rect.offsetBy(dx: 0, dy: dy)
+            if b.radius > 0, b.within == nil {
+                let k = min(b.radius, r.width / 2, r.height / 2)
+                cg.addPath(CGPath(roundedRect: r, cornerWidth: k, cornerHeight: k, transform: nil)); cg.fillPath()
+            } else { cg.fill(r) }
+            cg.restoreGState()
+        }
+    }
+    /// Lines of code and markers as drawn: `clip`, the box a line of code shows in.
+    fileprivate struct Beside { let line: CTLine; let x: CGFloat; let y: CGFloat; let clip: CGRect? }
+    private func beside(top: CGFloat, bottom: CGFloat) -> [Beside] {
+        var out = markers.filter { $0.y > top - 60 && $0.y < bottom + 60 }.map { Beside(line: $0.line, x: $0.x, y: $0.y, clip: nil) }
+        for c in codes { for l in c.lines where l.bottom > top && l.top < bottom {
+            out.append(Beside(line: l.line, x: c.x - c.offset, y: l.baseline, clip: c.box.insetBy(dx: 0, dy: -inkBleed)))
+        } }
+        return out
+    }
+    fileprivate static func paint(_ lines: [Beside], _ cg: CGContext, dy: CGFloat) {
+        for l in lines {
+            cg.saveGState()
+            if let c = l.clip { cg.clip(to: c.offsetBy(dx: 0, dy: dy)) }
+            cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            cg.textPosition = CGPoint(x: l.x, y: l.y + dy)
+            CTLineDraw(l.line, cg)
+            cg.restoreGState()
+        }
+    }
+    /// The bars of the code being scrolled.
+    private func bars() -> [Box] {
+        codes.filter { $0.showsBar && $0.limit > 0 }.map { c in
+            let track = c.w, len = max(24, track * c.w / c.content)
+            return Box(rect: CGRect(x: c.x + (track - len) * c.offset / c.limit, y: c.box.maxY + 3, width: len, height: 5), color: NSColor(white: 0.5, alpha: 0.6).cgColor, radius: 2.5)
+        }
+    }
+    /// The glyphs of `r` that are not code's: the layout manager's to draw.
+    private func prose(_ r: NSRange) -> [NSRange] {
+        guard let lm = text.layoutManager else { return [r] }
+        var r = r
+        if let c = cutAt { r.length = max(0, min(NSMaxRange(r), lm.glyphIndexForCharacter(at: c)) - r.location) }
+        var out: [NSRange] = [], from = r.location
+        for c in codes {
+            let g = lm.glyphRange(forCharacterRange: c.range, actualCharacterRange: nil)
+            guard NSMaxRange(g) > from, g.location < NSMaxRange(r) else { continue }
+            if g.location > from { out.append(NSRange(location: from, length: g.location - from)) }
+            from = max(from, NSMaxRange(g))
+        }
+        if from < NSMaxRange(r) { out.append(NSRange(location: from, length: NSMaxRange(r) - from)) }
+        return out
+    }
+    /// The selection's boxes: the lines the layout manager holds, and code's, where it is scrolled to.
+    private func selectionRects() -> [CGRect] {
+        guard selRange.length > 0, let lm = text.layoutManager, let tc = text.textContainer else { return [] }
+        var out: [CGRect] = []
+        for g in prose(lm.glyphRange(forCharacterRange: selRange, actualCharacterRange: nil)) {
+            lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: g, in: tc) { r, _ in out.append(r) }
+        }
+        for c in codes { for l in c.lines {
+            let a = max(selRange.location, l.start), b = min(NSMaxRange(selRange), l.start + l.length)
+            guard a <= b, NSMaxRange(selRange) > l.start, selRange.location <= l.start + l.length else { continue }
+            let x0 = CTLineGetOffsetForStringIndex(l.line, a - l.start, nil), x1 = CTLineGetOffsetForStringIndex(l.line, b - l.start, nil)
+            let r = CGRect(x: c.x - c.offset + x0, y: l.top, width: x1 - x0, height: l.bottom - l.top).intersection(c.box)
+            if !r.isNull, r.width > 0 { out.append(r) }
+        } }
+        return out
+    }
+
+    /// A sideways scroll over code wider than its box: taken, though it is at its end.
+    func scrollCode(at p: CGPoint, by dx: CGFloat) -> Bool {
+        guard let c = codes.first(where: { $0.limit > 0 && $0.box.insetBy(dx: -12, dy: -14).contains(p) }) else { return false }
+        let to = min(c.limit, max(0, c.offset + dx))
+        barTimer?.invalidate()
+        barTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { [weak self, weak c] _ in c?.showsBar = false; self?.redraw() }
+        if to != c.offset || !c.showsBar { c.offset = to; c.showsBar = true; redraw() }
+        return true
+    }
+    private var barTimer: Timer?
+
+    /// How many runs carry a `textFill` gradient — the redraw() post-pass is
+    /// skipped entirely when there are none (the common case).
+    private var gradientRuns = 0
+    /// It holds something Core Text's own lines do not draw.
+    private var managerOnly = false
+    /// The custom attribute marking a gradient-filled run (value: TextGradient).
+    static let gradKey = NSAttributedString.Key("declareTextGradient")
+    /// The block's `lineHeight` multiplier, carried on each run so the line's
+    /// baseline can be placed the way the DOM and canvas flows place it.
+    static let leadKey = NSAttributedString.Key("declareLineHeightMultiple")
+    /// The block's own font as a line's floor — CSS's strut, the root inline
+    /// box: [its box above the baseline, its box below], carried on each run.
+    static let strutKey = NSAttributedString.Key("declareLineStrut")
+    /// A right-to-left table's middle, twice over: its first column is at its right, where TextKit lays
+    /// the cells left to right in the order they are written, so each line is laid across from there.
+    static let mirrorKey = NSAttributedString.Key("declareMirrorAbout")
+    /// The run's own font. TextKit substitutes a fallback face into `.font` for
+    /// characters the face lacks (Thonburi for Thai, Kohinoor for Devanagari),
+    /// and those faces are taller — but with a numeric line height the browser
+    /// sizes the line from the run's own font, whatever face the glyphs come
+    /// from. The line box reads this instead.
+    static let baseFontKey = NSAttributedString.Key("declareBaseFont")
+
+    /// Break only where the browser may (LineBreaks): TextKit's own breaker
+    /// breaks after "/" and elsewhere the web does not, and a flow that broke
+    /// differently showed different words on each line than the layout's.
+    /// The text as laid out last, and where it may break: worked out once for a text (`takeBreaks`, as
+    /// it is set), since the layout manager asks at every word of every line.
+    private var breaksFor: (text: String, at: Set<Int>) = ("", [])
+    private func takeBreaks(_ text: String) {
+        if breaksFor.text != text { breaksFor = (text, Set(LineBreaks.opportunities(text))) }
+    }
+    func layoutManager(_ lm: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt charIndex: Int) -> Bool {
+        breaksFor.at.contains(charIndex)
+    }
+
+    /// EACH LINE'S BOX, THE WAY THE DOM AND CANVAS BUILD IT. With `lineHeight`
+    /// set, every run is a box `size × multiple` tall with the difference from
+    /// its face split evenly above and below (CSS half-leading), a run's
+    /// baseline sits `(size × multiple + ascent − descent) / 2` below its top,
+    /// and a line is as tall as its runs (and the block's own font) reach above
+    /// and below the shared baseline. TextKit instead gives every line of a
+    /// paragraph one fixed height and puts the whole difference at the top: at
+    /// `lineHeight = 1` in a face taller than its size figure tops ran out of
+    /// the box and were clipped, and a paragraph whose lines differ in size
+    /// (a `<br/>` between a small line and a big one) gave every line the
+    /// biggest one's height. Here both the baseline and the height are the line's own.
+    func layoutManager(_ lm: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                       lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+                       in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
+        guard let storage = lm.textStorage else { return false }
+        var above: CGFloat = -.greatestFiniteMagnitude, below: CGFloat = -.greatestFiniteMagnitude
+        var fixed: CGFloat = 0, spaceBefore: CGFloat = 0
+        let chars = lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        // The paragraph's own space above belongs to its FIRST line only; what
+        // else TextKit put above a line (the face's leading) is not the DOM's.
+        let firstLine = (storage.string as NSString).paragraphRange(for: NSRange(location: chars.location, length: 0)).location == chars.location
+        storage.enumerateAttributes(in: chars) { a, _, _ in
+            if let b = (a[.attachment] as? NSTextAttachment)?.bounds {        // an image or a view in the line, on its baseline
+                above = max(above, b.maxY); below = max(below, -b.minY)
+                if let strut = a[RichOverlay.strutKey] as? [NSNumber], strut.count == 2 {
+                    above = max(above, CGFloat(strut[0].doubleValue)); below = max(below, CGFloat(strut[1].doubleValue))
+                }
+                if let p = a[.paragraphStyle] as? NSParagraphStyle { fixed = max(fixed, p.maximumLineHeight); if firstLine { spaceBefore = max(spaceBefore, p.paragraphSpacingBefore) } }
+                return
+            }
+            guard let mult = (a[RichOverlay.leadKey] as? NSNumber)?.doubleValue,
+                  let f = (a[RichOverlay.baseFontKey] ?? a[.font]) as? NSFont,
+                  let p = a[.paragraphStyle] as? NSParagraphStyle,
+                  p.maximumLineHeight > 0, p.maximumLineHeight == p.minimumLineHeight else { return }   // an image lifted the cap: TextKit's own line
+            fixed = p.maximumLineHeight
+            if firstLine { spaceBefore = max(spaceBefore, p.paragraphSpacingBefore) }
+            let box = (f.pointSize * CGFloat(mult)).rounded()   // round(size × multiple), the DOM's and canvas's line box
+            let m = TextEngine.webMetrics(f)
+            let up = m.ascent + ((box - m.ascent - m.descent) / 2).rounded(.down)   // the floor above, as the browser splits it
+            above = max(above, up); below = max(below, box - up)
+            if let strut = a[RichOverlay.strutKey] as? [NSNumber], strut.count == 2 {
+                above = max(above, CGFloat(strut[0].doubleValue)); below = max(below, CGFloat(strut[1].doubleValue))
+            }
+        }
+        guard fixed > 0, above > -.greatestFiniteMagnitude else { return false }
+        let before = spaceBefore
+        let h = above + below
+        lineFragmentRect.pointee.size.height = before + h
+        lineFragmentUsedRect.pointee.size.height = h
+        baselineOffset.pointee = before + above
+        if let about = (storage.attribute(RichOverlay.mirrorKey, at: chars.location, effectiveRange: nil) as? NSNumber)?.doubleValue {
+            let r = lineFragmentRect.pointee, u = lineFragmentUsedRect.pointee, to = CGFloat(about) - r.maxX
+            lineFragmentRect.pointee.origin.x = to
+            lineFragmentUsedRect.pointee.origin.x = u.minX - r.minX + to
+        }
+        return true
+    }
+
+    // ── Off-thread band rasterization ────────────────────────────────────────
+    // A tall flow re-slices a ~13 Mpx band every ~530px of scroll; on the main
+    // thread that is a ~10ms stall per slice — the "jerky, uneven" scroll. The
+    // Declare runtime stays single-threaded: layout, selection and the settle all
+    // run on main. ONLY the pixel raster moves. The main thread takes an immutable
+    // snapshot of the laid-out band (CTLines at their NSLayoutManager positions,
+    // plus the selection/gradient geometry — Core-Text/CG value types, no model
+    // references), a background queue draws it, and main sets the layer contents
+    // behind a generation token so a slice from a stale scroll position is dropped.
+    private var rasterGen = 0
+    private static let rasterQueue = DispatchQueue(label: "declare.rich.raster", qos: .userInteractive)
+
+    /// One line to draw: its CTLine and the baseline origin in the band's own
+    /// top-down space (band-top = y 0), the coordinates redraw() already used.
+    private struct BandLine { let line: CTLine; let x: CGFloat; let y: CGFloat }
+    /// A gradient fill clipped to a run's glyphs (band top-down space).
+    /// `boxes`: each clip rect's ramp box — a run broken across lines is ONE
+    /// inline box, its ramp laid over the fragments set end to end (CSS's sliced
+    /// decoration), so each fragment's box is the whole run's length, shifted
+    /// back by the fragments before it.
+    private struct BandGradient { let ramp: CGGradient; let clip: [CGRect]; let boxes: [CGRect]; let angle: CGFloat }
+    /// Everything needed to raster a band with no reference back to the model or
+    /// the layout manager — safe to hand to a background queue.
+    private struct BandSnapshot {
+        let pw: Int; let ph: Int; let scale: CGFloat; let h: CGFloat; let bandTop: CGFloat; let bleed: CGFloat
+        let lines: [BandLine]
+        let selRects: [CGRect]
+        let selColor: CGColor
+        let gradients: [BandGradient]
+        let boxes: [Box]; let beside: [Beside]; let bars: [Box]      // in the flow's space
+    }
+
+    /// A rich run's `fill` dict ({angle, stops:[{offset,color}]}, colors as
+    /// numbers) → the ramp the redraw() post-pass clips to its glyphs. Mirrors
+    /// LayerTree.parseTextStyle's standalone gradient, in the rich-run color shape.
+    /// A gradient run's fragments and the ramp box each takes. The run is ONE
+    /// inline box broken across lines, its ramp laid over the fragments set end
+    /// to end (CSS's sliced decoration): in reading order, each fragment's box
+    /// is the whole run's length, shifted back by the fragments before it.
+    /// Clipped to the run's TIGHT enclosing rects (the selection geometry), not
+    /// its bounding rect, which overran onto the next word.
+    static func gradientFragments(_ lm: NSLayoutManager, _ gr: NSRange, _ tc: NSTextContainer, dx: CGFloat, dy: CGFloat) -> [(clip: CGRect, box: CGRect)] {
+        var rects: [CGRect] = []
+        lm.enumerateEnclosingRects(forGlyphRange: gr, withinSelectedGlyphRange: gr, in: tc) { r, _ in rects.append(r.offsetBy(dx: dx, dy: dy)) }
+        // TextKit promises no order; the ramp runs line after line
+        rects.sort { abs($0.minY - $1.minY) > 0.5 ? $0.minY < $1.minY : $0.minX < $1.minX }
+        let total = rects.reduce(0) { $0 + $1.width }
+        var before: CGFloat = 0
+        return rects.map { r in
+            defer { before += r.width }
+            return (r, CGRect(x: r.minX - before, y: r.minY, width: total, height: r.height))
+        }
+    }
+
+    static func richGradient(_ g: [String: Any]) -> TextGradient? {
+        let stops = g["stops"] as? [[String: Any]] ?? []
+        let colors = stops.compactMap { ($0["color"] as? NSNumber).map { TextEngine.declColor($0).cgColor } }
+        guard !colors.isEmpty else { return nil }
+        let locs = stops.enumerated().map { (i, e) -> CGFloat in
+            if let n = e["offset"] as? NSNumber { return CGFloat(n.doubleValue) }
+            return stops.count <= 1 ? 0 : CGFloat(i) / CGFloat(stops.count - 1)
+        }
+        let (rc, rl) = GradientStops.resampled(colors: colors, locations: locs)
+        guard !rc.isEmpty else { return nil }
+        return TextGradient(angle: (g["angle"] as? NSNumber)?.doubleValue ?? 180, colors: rc, locations: rl)
+    }
+
+    /// Diagnostic split of a rich re-layout. A width change only genuinely needs
+    /// the LAYOUT; the parse and the attributed-string rebuild are the price of
+    /// the JS→Swift boundary, and this is what tells them apart.
+    enum RichStats {
+        static var on = false
+        static var buildMs = 0.0
+        static var ensureMs = 0.0
+        static var buildN = 0
+        static func reset() { buildMs = 0; ensureMs = 0; buildN = 0 }
+    }
+
+    @discardableResult
+    func set(blocks: [[String: Any]], selectable: Bool, width: CGFloat, style: TextStyleSpec,
+             json: String = "") -> CGFloat {
+        // SAME CONTENT, SAME WIDTH — nothing to do. A resize re-sets every flow
+        // in the document whether or not anything about it changed.
+        if !json.isEmpty, json == lastJSON, width == lastWidth, selectable == self.selectable, laidFonts == TextEngine.fontGeneration {
+            return lastHeight
+        }
+        // The width-only entry (setRichWidth) reaches the same adoption without
+        // carrying the blocks across the bridge at all — see `adoptWidth`.
+        // SAME CONTENT, NEW WIDTH, AND NOTHING WRAPS — the lines are identical,
+        // so only the container needs the new width. This is every code block:
+        // rebuilding the attributed string for them was the bulk of a resize
+        // (92 layouts, 996ms, 4.3 MB of JSON re-parsed per drag).
+        if !json.isEmpty, json == lastJSON, !wraps, lastHeight > 0, laidFonts == TextEngine.fontGeneration {
+            flowWidth = max(1, width)
+            text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: max(1, lastHeight))
+            text.textContainer?.containerSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
+            lastWidth = width
+            return lastHeight
+        }
+        self.selectable = selectable
+        text.isSelectable = selectable
+        lastJSON = json
+        lastWidth = width
+        lastStyle = style
+        wraps = blocks.contains { ($0["pre"] as? NSNumber)?.boolValue != true }
+        // WIDTH FIRST, and on both the view and its container: a container that
+        // still believes it is unbounded lays every paragraph on one line, and
+        // then reports a height four lines tall for a page of prose.
+        flowWidth = max(1, width)
+        text.frame = CGRect(x: 0, y: 0, width: flowWidth, height: 10_000)
+        text.minSize = NSSize(width: flowWidth, height: 0)
+        text.maxSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
+        text.isHorizontallyResizable = false
+        text.isVerticallyResizable = true
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.containerSize = NSSize(width: flowWidth, height: .greatestFiniteMagnitude)
+        let __b0 = RichStats.on ? CFAbsoluteTimeGetCurrent() : 0
+        let s = NSMutableAttributedString()
+        gradientRuns = 0
+        inkBleed = 0
+        rtl = false; pend = 0; lastRow = nil; decos = []; codes = []; slotAt = []; anchorAt = [:]; widthShapes = false
+        nodes = blocks; laidFonts = TextEngine.fontGeneration
+        layNodes(blocks, x: 0, w: flowWidth, into: s)
+        takeBreaks(String(s.string.utf16) ?? s.string)       // (a native string: the storage's own is slow to read)
         text.textStorage?.setAttributedString(s)
+        managerOnly = false
+        s.enumerateAttributes(in: NSRange(location: 0, length: s.length)) { a, _, stop in
+            if a[.attachment] != nil && slotAt.isEmpty || a[.strikethroughStyle] != nil || a[.shadow] != nil { managerOnly = true; stop.pointee = true }
+        }
         if RichStats.on { RichStats.buildMs += (CFAbsoluteTimeGetCurrent() - __b0) * 1000; RichStats.buildN += 1 }
         // The flowed height, measured now and returned to the caller.
         guard let lm = text.layoutManager, let tc = text.textContainer else { return lastHeight }
         let __e0 = RichStats.on ? CFAbsoluteTimeGetCurrent() : 0
-        lm.ensureLayout(for: tc)
+        // (a clamp put on the last document is lifted: what is laid out is the whole of this one)
+        tc.maximumNumberOfLines = 0; tc.lineBreakMode = .byWordWrapping
+        let h = settleShapes()
         let used = lm.usedRect(for: tc)
         if RichStats.on { RichStats.ensureMs += (CFAbsoluteTimeGetCurrent() - __e0) * 1000 }
         if Debug.rich {
             NSLog("[rich-measure] chars=%d container=%@ used=%@ glyphs=%d",
                   s.length, NSStringFromSize(tc.containerSize), NSStringFromRect(used), lm.numberOfGlyphs)
         }
-        let h = ceil(used.height)
         lastHeight = h
         selRange = NSRange(location: 0, length: 0)
         bandTop = 0; bandH = 0        // new content: the old slice means nothing
@@ -734,7 +1165,8 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         // the exact synchronous path: sub-millisecond, every treatment, selection
         // feedback with no hop. The Declare runtime never moves — only these pixels
         // do (the snapshot is immutable Core-Text/CG data, see the raster fields).
-        return lastHeight > RichOverlay.bandLimit ? redrawAsync() : redrawSync()
+        // (what only the layout manager draws — a picture, a struck run, a shadow — keeps the band on main)
+        return lastHeight > RichOverlay.bandLimit && !managerOnly ? redrawAsync() : redrawSync()
     }
 
     /// Snapshot the band on main, raster it on the background queue, apply it on
@@ -775,31 +1207,14 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         let top = bandTop
         let bandRect = CGRect(x: 0, y: top - bleed, width: w, height: h + 2 * bleed)
         let glyphs = lm.glyphRange(forBoundingRect: bandRect, in: tc)
-        let fgKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
-        let ctFontKey = NSAttributedString.Key(kCTFontAttributeName as String)
         var lines: [BandLine] = []
-        lm.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, lineGR, _ in
+        for part in prose(glyphs) { lm.enumerateLineFragments(forGlyphRange: part) { rect, _, _, lineGR, _ in
             let cr = lm.characterRange(forGlyphRange: lineGR, actualGlyphRange: nil)
             guard cr.length > 0 else { return }
-            let m = NSMutableAttributedString(attributedString: ts.attributedSubstring(from: cr))
-            let full = NSRange(location: 0, length: m.length)
-            m.enumerateAttribute(.foregroundColor, in: full) { v, r, _ in
-                if let c = v as? NSColor { m.addAttribute(fgKey, value: c.cgColor, range: r) }
-            }
-            m.enumerateAttribute(.font, in: full) { v, r, _ in
-                if let f = v as? NSFont { m.addAttribute(ctFontKey, value: f, range: r) }
-            }
             let loc = lm.location(forGlyphAt: lineGR.location)
-            lines.append(BandLine(line: CTLineCreateWithAttributedString(m as CFAttributedString),
-                                  x: rect.minX + loc.x, y: rect.minY + loc.y - top))
-        }
-        var selRects: [CGRect] = []
-        if selRange.length > 0 {
-            let sel = lm.glyphRange(forCharacterRange: selRange, actualCharacterRange: nil)
-            lm.enumerateEnclosingRects(forGlyphRange: sel, withinSelectedGlyphRange: sel, in: tc) { r, _ in
-                selRects.append(r.offsetBy(dx: 0, dy: -top))
-            }
-        }
+            lines.append(BandLine(line: RichOverlay.ctLine(ts.attributedSubstring(from: cr)), x: rect.minX + loc.x, y: rect.minY + loc.y - top))
+        } }
+        let selRects = selectionRects().map { $0.offsetBy(dx: 0, dy: -top) }
         var grads: [BandGradient] = []
         if gradientRuns > 0 {
             ts.enumerateAttribute(RichOverlay.gradKey, in: NSRange(location: 0, length: ts.length)) { val, cr, _ in
@@ -813,7 +1228,8 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
             }
         }
         return BandSnapshot(pw: pw, ph: ph, scale: scale, h: h, bandTop: top, bleed: bleed, lines: lines, selRects: selRects,
-                            selColor: NSColor.selectedTextBackgroundColor.cgColor, gradients: grads)
+                            selColor: NSColor.selectedTextBackgroundColor.cgColor, gradients: grads,
+                            boxes: boxes, beside: beside(top: top, bottom: top + h), bars: bars())
     }
 
     /// Draw a snapshot into a bitmap — background-queue safe (Core Text + Core
@@ -830,12 +1246,15 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         cg.scaleBy(x: 1, y: -1)
         cg.translateBy(x: 0, y: s.bleed)          // flow-y bandTop lands `bleed` below the bitmap's top
         cg.setShouldSmoothFonts(true); cg.setShouldSubpixelPositionFonts(true); cg.setShouldSubpixelQuantizeFonts(true)
+        paint(s.boxes, cg, dy: -s.bandTop)
         if !s.selRects.isEmpty {
             cg.setFillColor(s.selColor)
             for r in s.selRects { cg.fill(r) }
         }
         cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for ln in s.lines { cg.textPosition = CGPoint(x: ln.x, y: ln.y); CTLineDraw(ln.line, cg) }
+        paint(s.beside, cg, dy: -s.bandTop)
+        paint(s.bars, cg, dy: -s.bandTop)
         for g in s.gradients {
             for (r, box) in zip(g.clip, g.boxes) {
                 cg.saveGState()
@@ -884,14 +1303,14 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         let at = CGPoint(x: 0, y: -bandTop)
         let bandRect = CGRect(x: 0, y: bandTop - bleed, width: w, height: h + 2 * bleed)
         let glyphs = lm.glyphRange(forBoundingRect: bandRect, in: tc)
+        RichOverlay.paint(boxes, cg, dy: at.y)
         if selRange.length > 0 {
             NSColor.selectedTextBackgroundColor.setFill()
-            let sel = lm.glyphRange(forCharacterRange: selRange, actualCharacterRange: nil)
-            lm.enumerateEnclosingRects(forGlyphRange: sel, withinSelectedGlyphRange: sel,
-                                       in: tc) { r, _ in r.offsetBy(dx: at.x, dy: at.y).fill() }
+            for r in selectionRects() { r.offsetBy(dx: at.x, dy: at.y).fill() }
         }
-        lm.drawBackground(forGlyphRange: glyphs, at: at)
-        lm.drawGlyphs(forGlyphRange: glyphs, at: at)
+        for part in prose(glyphs) { lm.drawBackground(forGlyphRange: part, at: at); lm.drawGlyphs(forGlyphRange: part, at: at) }
+        RichOverlay.paint(beside(top: bandTop, bottom: bandTop + h), cg, dy: at.y)
+        RichOverlay.paint(bars(), cg, dy: at.y)
         // textFill gradients: the runs above are opaque white; paint the ramp over
         // each run's fragments with `sourceAtop` so ONLY those glyph pixels take
         // it — one ramp over the run's fragments end to end (gradientFragments),
@@ -940,6 +1359,11 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     /// A point in the FLOW's own space (top-left origin) → character index.
     private func index(at p: NSPoint) -> Int {
         guard let lm = text.layoutManager, let tc = text.textContainer else { return 0 }
+        for c in codes where p.y >= c.box.minY && p.y < c.box.maxY {
+            if let l = c.lines.first(where: { p.y < $0.bottom }) {
+                return l.start + min(l.length, max(0, CTLineGetStringIndexForPosition(l.line, CGPoint(x: p.x - c.x + c.offset, y: 0))))
+            }
+        }
         let g = lm.glyphIndex(for: p, in: tc, fractionOfDistanceThroughGlyph: nil)
         return lm.characterIndexForGlyph(at: g)
     }
@@ -966,7 +1390,59 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
 
     var selectedText: String? {
         guard selRange.length > 0, let st = text.textStorage, selRange.upperBound <= st.length else { return nil }
-        return st.attributedSubstring(from: selRange).string
+        // as text elsewhere: a table's cells apart by tabs, a line break a line break, no stand-ins
+        let str = st.string as NSString
+        var out = ""
+        str.enumerateSubstrings(in: selRange, options: [.byParagraphs]) { sub, r, whole, _ in
+            out += sub ?? ""
+            guard NSMaxRange(whole) > NSMaxRange(r) else { return }
+            func cell(_ at: Int) -> NSTextTableBlock? { at < st.length ? (st.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.last as? NSTextTableBlock : nil }
+            if let a = cell(r.location), let b = cell(NSMaxRange(whole)), a.table === b.table, a.startingRow == b.startingRow { out += "\t" } else { out += "\n" }
+        }
+        return out.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: Self.blank, with: "").replacingOccurrences(of: "\u{FFFC}", with: "")
+    }
+
+    /// Is `p` on the words of the line `i` is in, not in the room beside or between them?
+    private func onText(_ p: NSPoint, _ i: Int) -> Bool {
+        if let c = codes.first(where: { p.y >= $0.box.minY && p.y < $0.box.maxY }) { return c.box.contains(p) }
+        guard let lm = text.layoutManager else { return false }
+        let used = lm.lineFragmentUsedRect(forGlyphAt: lm.glyphIndexForCharacter(at: i), effectiveRange: nil)
+        return used.insetBy(dx: -1, dy: -2).contains(p)
+    }
+    /// What the pointer is over: a link, text that can be selected, or neither.
+    enum Under { case link, text, nothing }
+    func under(_ p: NSPoint) -> Under {
+        if link(at: p) != nil { return .link }
+        guard selectable, let st = text.textStorage, st.length > 0 else { return .nothing }
+        return onText(p, index(at: p)) ? .text : .nothing
+    }
+    var flowId: Int { id }
+
+    /// `words` in the flow from character `from` on (moved to them): where a block of the document is,
+    /// for a screen reader. A line break of the text is a space of the block's.
+    func find(_ words: String, from: inout Int) -> NSRange? {
+        guard let st = text.textStorage, st.length > 0 else { return nil }
+        let str = st.string as NSString
+        let part = words.split(whereSeparator: { $0.isNewline }).first.map { String($0.prefix(60)) }?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !part.isEmpty, from < str.length else { return nil }
+        var hit = str.range(of: part, range: NSRange(location: from, length: str.length - from))
+        if hit.location == NSNotFound {
+            // (a break inside it, or a view of the program's: by its longest stretch of plain words)
+            let head = part.components(separatedBy: "  ").max { $0.count < $1.count }?.trimmingCharacters(in: .whitespaces).split(separator: " ").prefix(4).joined(separator: " ") ?? ""
+            guard !head.isEmpty else { return nil }
+            hit = str.range(of: head, range: NSRange(location: from, length: str.length - from))
+        }
+        guard hit.location != NSNotFound else { return nil }
+        from = hit.location
+        let whole = NSRange(location: hit.location, length: min((words as NSString).length, str.length - hit.location))
+        return whole
+    }
+    /// The box of a range, in the flow's own top-down space.
+    func rect(of r: NSRange) -> CGRect? {
+        guard let lm = text.layoutManager, let tc = text.textContainer, let st = text.textStorage, NSMaxRange(r) <= st.length else { return nil }
+        if let c = codes.first(where: { NSIntersectionRange($0.range, r).length > 0 }) { return c.box }
+        let b = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: tc)
+        return b.isEmpty ? nil : b
     }
 
     /// The link at a point, if any — the layout manager answers this too, so
@@ -974,7 +1450,7 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     func link(at p: NSPoint) -> String? {
         guard let st = text.textStorage else { return nil }
         let i = index(at: p)
-        guard i < st.length else { return nil }
+        guard i < st.length, onText(p, i) else { return nil }
         let v = st.attribute(.link, at: i, effectiveRange: nil)
         if let u = v as? URL { return u.absoluteString }
         return v as? String
@@ -983,7 +1459,8 @@ final class RichOverlay: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
     var height: CGFloat { lastHeight }
     var isMounted: Bool { contentLayer.superlayer != nil }
     func remove() { contentLayer.removeFromSuperlayer() }
-    var acceptsHits: Bool { selectable }
+    var acceptsHits: Bool { selectable || hasLinks }
+    private var hasLinks: Bool { guard let s = text.textStorage, s.length > 0 else { return false }; var any = false; s.enumerateAttribute(.link, in: NSRange(location: 0, length: s.length)) { v, _, stop in if v != nil { any = true; stop.pointee = true } }; return any }
 
     /// Diagnostic: where this flow actually BREAKS ITS LINES, and how wide the
     /// container it broke them in is.
@@ -1107,6 +1584,8 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
     let idleLayer = IdleFieldLayer()
     /// Is the native view showing (editing, or about to)?
     private(set) var active = false
+    /// The platform's own field while it is being edited: what a screen reader is given then.
+    var nativeElement: NSView? { active ? (multiline ? textView : field) : nil }
     /// Nothing of the box survives its ancestors' clips.
     private var clippedAway = true
     /// The control's frame inside the box, in the layer's y-up space.
@@ -1214,6 +1693,7 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             scroll?.hasHorizontalScroller = !wrapText
             textView?.font = font
             textView?.textColor = style.color ?? .labelColor
+            if let t = textView { t.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight; t.alignment = style.align }
             textView?.isContinuousSpellCheckingEnabled = (spec["spellcheck"] as? NSNumber)?.boolValue ?? false
             if textView?.string != value { textView?.string = value }
             reported = value
@@ -1254,7 +1734,11 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             field?.font = font
             if lineFont !== font, lineFont != font { lineFont = font; lineH = nil }
             field?.textColor = style.color ?? .labelColor
-            field?.placeholderString = placeholder
+            // the browser's gray for a hint, on light and dark alike: AppKit's own is half as strong
+            field?.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight
+            let hint = NSMutableParagraphStyle(); hint.alignment = style.align; hint.baseWritingDirection = style.rtl ? .rightToLeft : .leftToRight; hint.lineBreakMode = .byClipping
+            field?.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .font: font, .foregroundColor: NSColor(srgbRed: 117 / 255, green: 117 / 255, blue: 117 / 255, alpha: 1), .paragraphStyle: hint])
             field?.alignment = style.align
             if field?.stringValue != value { field?.stringValue = value }
             reported = value
@@ -1502,7 +1986,8 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         // Escape is the program's too (key-bindings.md): a field's own Escape
         // cancels its edit, and the walk takes it on to a dialog or sheet
         if sel == #selector(NSResponder.cancelOperation(_:)) {
-            bridge.call("__declareKey", ["keydown", "Escape", 0, 0])
+            let e = NSApp.currentEvent
+            bridge.program?.view.escape(mods: 0, isRepeat: e?.type == .keyDown && e?.isARepeat == true)
             bridge.call("__declareKey", ["keyup", "Escape", 0, 0])
             bridge.needsFrame()
             return true
@@ -1705,7 +2190,7 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
                 setPictureFrame(CGRect(origin: .zero, size: r.size))
             } else {
                 let (top, h) = lineFrame(r)
-                setPictureFrame(CGRect(x: pad.left, y: r.height - top - h, width: max(0, r.width - pad.left - pad.right), height: h))
+                setPictureFrame(CGRect(x: pad.left - 2, y: r.height - top - h, width: max(0, r.width - pad.left - pad.right) + 4, height: h))   // (place, below)
             }
             return
         }
@@ -1742,10 +2227,12 @@ final class EditableOverlay: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             setPictureFrame(CGRect(origin: .zero, size: r.size))
         } else {
             let (top, h) = lineFrame(r)
-            let w = max(0, r.width - pad.left - pad.right)
+            // (AppKit's cell keeps 2 points of its own either side of its text: the frame gives them back,
+            // so the text stands at the field's padding, as in a browser)
+            let own: CGFloat = 2, w = max(0, r.width - pad.left - pad.right) + 2 * own
             let y = clipBox.isFlipped ? top : r.height - top - h
-            field?.frame = CGRect(x: off.x + pad.left, y: off.y + y, width: w, height: h)
-            setPictureFrame(CGRect(x: pad.left, y: r.height - top - h, width: w, height: h))
+            field?.frame = CGRect(x: off.x + pad.left - own, y: off.y + y, width: w, height: h)
+            setPictureFrame(CGRect(x: pad.left - own, y: r.height - top - h, width: w, height: h))
         }
     }
 

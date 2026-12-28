@@ -1,0 +1,702 @@
+/*
+# ¡Cadence! — for a neighbourhood boxing-and-running gym in Mexico City
+
+The idea: the log painted like the hand-lettered signs (rótulos) on the gym's
+own wall — a turquoise wall, signboards in flat pink, yellow, black and
+cream, each with a pinstripe border and a slight tilt, letters with an
+outline and a drop shade, a papel picado band strung across the top. Loud,
+warm, proud, and in Mexican Spanish from the first word to the last.
+
+Its own feature: **el Reto del barrio** — the crew's weekly challenge (cuatro
+sesiones y cuatro horas), painted as a sign meter, with what is left said in
+words.
+
+Beyond its theme it needs a stage of its own (a wall of tilted signboards), a
+papel picado band, a sunburst behind the name, painted buttons, and the
+challenge's meter.
+
+Its own year: **papel picado** — a cut-paper flag for each week, hanging from a string, deeper the
+more the week held, in the colour of its hardest session.
+*/
+
+class RotuloBrand extends Brand [
+    wLoading = "Cargando tus sesiones…", wLoadFailed = "No se pudieron cargar tus sesiones.",
+    stageClass = "RotuloStage", chromeClass = "RotuloChrome",
+    brandId = "rotulo",
+    brandName = "¡Cadence!",
+    brandLine = "Mexico City boxers and runners · Spanish · the painted sign",
+    brandLocale = "es-MX",
+    appearance = "light",
+
+    bungee: Font [ FontFace [ source = "https://fonts.gstatic.com/s/bungee/v17/N0bU2SZBIuF2PU_0DXR1C9zfmQ.woff2" ]
+        ],
+    bungeeShade: Font [ FontFace [ source = "https://fonts.gstatic.com/s/bungeeshade/v17/DtVkJxarWL0t2KdzK3oI_jkc6SjTjQJElg.woff2" ]
+        ],
+    yellowtail: Font [ FontFace [ source = "https://fonts.gstatic.com/s/yellowtail/v25/OZpGg_pnoDtINPfRIlLohlvHwWL9f4k.woff2" ]
+        ],
+    barlow: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpvgxjLBV1hqnzfr-F8sEYMB0Yybp0mudRXeIqqKkkogw.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfp66_B2slqZ6GfQ.woff2" ],
+        FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2slqZ6GfQ.woff2" ]
+        ],
+    typeFamily = { [this.barlow, "Arial Narrow", "sans-serif"] },
+    faceDisplay = { [this.bungee, "Impact", "sans-serif"] },
+    faceFigure = { [this.bungee, "Impact", "sans-serif"] },
+    faceShade: FontFamily = { [this.bungeeShade, this.bungee, "Impact", "sans-serif"] },
+    faceScript: FontFamily = { [this.yellowtail, "Brush Script MT", "cursive"] },
+
+    // the wall and its paints
+
+    accent = #FF2D87,
+    colorBackground = #0FA3A0, colorSurface = #FFF4DC, colorSurfaceRaised = #FFF4DC,
+    colorText = #141414, colorTextMuted = #3A2A1A, colorTextFaint = #6E5A46,
+    colorLine = #141414, colorControlStroke = #141414,
+    colorControl = #FFF4DC, colorControlHovered = #FFE79A, colorControlPressed = #FFD21F, colorControlSelected = #FFD21F,
+    colorChrome = #141414, colorChromeText = #FFF4DC, colorChromeAccent = #FFD21F,
+    brandSwitchFill = #141414, brandSwitchTextColor = #FFD21F,
+    colorHot = #E3161B, colorCool = #1FC8C0,
+    colorSuccess = #0E8A4F,
+    sportInks = [#FF2D87, #0FA3A0, #141414, #2F6BFF],
+    radiusS = 3, radiusM = 4, radiusL = 6,
+    buttonCornerRadius = 4, buttonStrokeColor = #141414, buttonLabelWeight = bold,
+    sheetCornerRadius = 6, textInputCornerRadius = 4, toastCornerRadius = 4, popoverCornerRadius = 6,
+    segmentedCornerRadius = 4,
+    shadowLow = Shadow(4, 4, 0, #141414), shadowMid = Shadow(5, 5, 0, #141414), shadowHigh = Shadow(6, 6, 0, #141414),
+    sheetShadow = Shadow(0, -4, 0, #141414),
+    toastFill = #141414, toastTextColor = #FFD21F,
+    focusRingColor = #FFD21F,
+    rotuloContrast: State [ applied = { contrast == "more" }, colorTextMuted = #2A1E12, colorLine = #000000 ],
+
+    // ── la voz
+
+    wThisWeek = "Esta semana",
+    wStreak = "Racha",
+    wShape = "La semana",
+    wLast = "Última sesión",
+    wLive = "¡En vivo!",
+    wToday = "Hoy",
+    wYear = "El año",
+    wAdd = "Registrar sesión",
+    wAddShort = "¡Échale!",
+    wSave = "Guardar",
+    wSaveEdit = "Guardar cambios",
+    wEditTitle = "Corregir la sesión",
+    wEdit = "Corregir",
+    wDelete = "Borrar",
+    wDeleted = "Sesión borrada",
+    wUndo = "Deshacer",
+    wCancel = "Cancelar",
+    wSport = "Deporte",
+    wDate = "Cuándo",
+    wDuration = "Tiempo",
+    wDistance = "Distancia",
+    wEffort = "Cómo se sintió",
+    wHeart = "Pulso promedio",
+    wNote = "Nota",
+    wNotePrompt = "Agrega una nota (opcional)",
+    wNoDistance = "sin distancia",
+    wReady = "Listo para guardar — lo demás es opcional",
+    wSaving = "Guardando…",
+    wAgainst = "Contra tu historial",
+    wPeriodEmpty = "Nada en este tramo.",
+    wFortnight = "Quincena",
+    wSeason = "Temporada",
+    wAll = "Todo",
+    wCloser = "Acercar",
+    wWider = "Alejar",
+    wEarlier = "Antes",
+    wLater = "Después",
+    wOther = "Otro día…",
+    wPullCloser = "Acerca el año para escoger una sesión.",
+    wHardest = "La más dura",
+    wBusiest = "Semana más pesada",
+
+    // (the time holds together, so a narrow sign breaks at the dot)
+
+    weekLine(n: number, minutes: number) -> string { return this.count(n) + " · " + this.dur(minutes).replace(/ /g, "\u00A0") },
+    streakLine(n: number) -> string { return n == 0 ? "sin racha" : n + (n == 1 ? " día" : " días") },
+    dur(m: number) -> string {
+        const t = Math.max(0, Math.round(m))
+        const h = Math.floor(t / 60), r = t % 60
+        if (h == 0) return r + " min"
+        return r == 0 ? h + " h" : h + " h " + r + " min"
+        },
+    km(k: number) -> string { return (Math.round(k * 10) / 10).toFixed(1) + " km" },
+    bpm(h: number) -> string { return Math.round(h) + " lpm" },
+    count(n: number) -> string { return n + (n == 1 ? " sesión" : " sesiones") },
+    sportName(s: string) -> string { return ({ run: "Correr", ride: "Bici", lift: "Pesas", swim: "Nadar" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string {
+        if (e <= 2) return "suavecito"
+        if (e <= 4) return "tranqui"
+        if (e <= 6) return "con ganas"
+        return e <= 8 ? "duro" : "a todo"
+        },
+    effortLine(e: number) -> string { return "Esfuerzo " + e + " de 10 · " + this.effortWord(e) },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return "Hoy"
+        if (n == today - 1) return "Ayer"
+        return this.dayShort(n) + " " + this.dateShort(n)
+        },
+    relShort(n: number, today: number) -> string {
+        if (n >= today - 1) return this.relDay(n, today)
+        return this.dayShort(n) + " " + dateOf(n).getUTCDate()
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return this.count(p.count) + " · " + this.dur(p.minutes) + " · esfuerzo promedio " + p.effort.toFixed(1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100) + " %"
+        const what = "tus sesiones de " + this.sportName(sport).toLowerCase()
+        if (kind == "longer") return "Duró más que el " + pct + " de " + what
+        if (kind == "harder") return "Más dura que el " + pct + " de todo lo que haces"
+        if (kind == "faster") return "Más rápida que el " + pct + " de " + what
+        return "Pulso más alto que el " + pct + " de " + what
+        },
+    moreLine(n: number) -> string { return n + " más a la vista — acércate para verlas" },
+
+    // effort in flat paints, as a sign painter mixes none: turquoise, yellow, pink, red
+
+    effortColor(e: number) -> Color {
+        if (e <= 3) return colorCool
+        if (e <= 6) return colorChromeAccent
+        return e <= 8 ? colorAccent : colorHot
+        },
+
+    // the paints by name: a board says which it is painted in
+
+    paint(kind: string) -> Color {
+        if (kind == "pink") return colorAccent
+        if (kind == "yellow") return colorChromeAccent
+        if (kind == "black") return colorChrome
+        if (kind == "turq") return colorCool
+        return colorSurface
+        },
+    inkOn(kind: string) -> Color {
+        if (kind == "black") return colorChromeAccent
+        if (kind == "pink") return colorSurface
+        return colorText
+        },
+
+    // ── drawing: everything painted, outlined in black, with a shade behind
+
+    // sports as painted silhouettes: the shape in black, offset, then in colour
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        for (let pass = 0; pass < 2; pass++) {
+            const o = pass == 0 ? 0.9 : 0
+            d.strokeStyle = pass == 0 ? colorChrome : ink
+            d.fillStyle = pass == 0 ? colorChrome : ink
+            d.lineWidth = 2.4
+            d.beginPath()
+            if (sport == "run") {
+                d.arc(10.6 + o, 2.6 + o, 1.9, 0, 6.3); d.fill(); d.beginPath()
+                d.moveTo(9.6 + o, 5.4 + o); d.lineTo(7.2 + o, 9.6 + o); d.lineTo(9.8 + o, 11.8 + o); d.lineTo(8.6 + o, 15 + o)
+                d.moveTo(7.2 + o, 9.6 + o); d.lineTo(4.6 + o, 11.4 + o); d.lineTo(2 + o, 11 + o)
+                d.moveTo(9.4 + o, 6.2 + o); d.lineTo(12.6 + o, 8.2 + o); d.moveTo(9.2 + o, 6.2 + o); d.lineTo(5.6 + o, 6.8 + o)
+                d.stroke()
+            } else if (sport == "ride") {
+                d.lineWidth = 2
+                d.arc(4 + o, 11 + o, 3, 0, 6.3); d.moveTo(15 + o, 11 + o); d.arc(12 + o, 11 + o, 3, 0, 6.3)
+                d.moveTo(4 + o, 11 + o); d.lineTo(7 + o, 5.4 + o); d.lineTo(11 + o, 5.4 + o); d.lineTo(12 + o, 11 + o)
+                d.moveTo(7 + o, 5.4 + o); d.lineTo(8.5 + o, 11 + o); d.lineTo(4 + o, 11 + o)
+                d.stroke()
+            } else if (sport == "lift") {
+                // a boxing glove: this gym's lifting is its bag work too
+                d.moveTo(4 + o, 13.5 + o); d.lineTo(4 + o, 7 + o)
+                d.bezierCurveTo(4 + o, 2 + o, 13 + o, 1.5 + o, 13 + o, 7 + o)
+                d.bezierCurveTo(13 + o, 10 + o, 11.5 + o, 11.5 + o, 10.5 + o, 12 + o)
+                d.lineTo(10.5 + o, 13.5 + o); d.closePath(); d.fill()
+                d.fillRect(3.5 + o, 13.5 + o, 7.5, 2)
+            } else {
+                d.arc(11.5 + o, 4.2 + o, 1.9, 0, 6.3); d.fill(); d.beginPath()
+                d.moveTo(2 + o, 8 + o); d.quadraticCurveTo(6 + o, 4 + o, 9.5 + o, 8 + o)
+                d.moveTo(1 + o, 12 + o); d.quadraticCurveTo(3 + o, 10 + o, 5 + o, 12 + o); d.quadraticCurveTo(7 + o, 14 + o, 9 + o, 12 + o)
+                d.quadraticCurveTo(11 + o, 10 + o, 13 + o, 12 + o); d.quadraticCurveTo(14 + o, 13 + o, 15 + o, 12 + o)
+                d.stroke()
+            }
+            }
+        },
+
+    // a day: a painted column, outlined, with its shade; a star on today
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const w = d.w * 0.7, x = (d.w - w) / 2
+        const top = 14
+        const room = d.h - top - 4
+        if (c.future) {
+            d.strokeStyle = colorSurface
+            d.lineWidth = 2
+            d.setLineDash([4, 4])
+            d.strokeRect(x, d.h - 14, w, 10)
+            d.setLineDash([])
+            return
+            }
+        const h = Math.max(c.minutes > 0 ? 10 : 4, room * Math.min(1, lv))
+        d.fillStyle = colorChrome
+        d.fillRect(x + 3, d.h - h + 1, w, h - 1)
+        d.fillStyle = c.minutes == 0 ? colorSurface : this.effortColor(c.effort)
+        d.fillRect(x, d.h - h - 2, w, h)
+        d.lineWidth = 2; d.strokeStyle = colorChrome
+        d.strokeRect(x, d.h - h - 2, w, h)
+        if (c.today) this.star(d, d.w / 2, Math.max(9, d.h - h - 12), 8, colorChromeAccent)
+        },
+    star(d: DrawContext, cx: number, cy: number, r: number, fill: Color) {
+        d.beginPath()
+        for (let i = 0; i < 10; i++) {
+            const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 == 0 ? r : r * 0.45
+            d.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a))
+            }
+        d.closePath()
+        d.fillStyle = fill; d.fill()
+        d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.stroke()
+        },
+
+    // the year: a fence of painted posts on a black rail, months on tags
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const rail = d.h - 30
+        d.fillStyle = colorChrome
+        d.fillRect(0, rail, d.w, 5)
+        // the year as papel picado: a string across the top, and from it a cut-paper flag for each
+        // week, hanging deeper the more the week held, in the colour of its hardest session, its
+        // foot cut in points and, where it has the room, holes punched through
+        const weekW = pxDay * 7, top = 10, room = rail - 24
+        d.strokeStyle = colorChrome; d.lineWidth = 1.5
+        d.beginPath(); d.moveTo(0, top); d.lineTo(d.w, top); d.stroke()
+        for (const w of this.weeksOf(y)) {
+            const x0 = (w.n - y.start) * pxDay + 1, fw = weekW - 2
+            if (x0 > d.w || x0 + fw < 0 || w.days.length == 0) continue
+            const f = Math.min(1, w.minutes / (y.scale * 3.6))
+            const fh = 12 + f * (room - 12)
+            const teeth = Math.max(1, Math.round(fw / 8)), tw = fw / teeth
+            d.fillStyle = this.effortColor(Math.max(...w.effort))
+            d.beginPath(); d.moveTo(x0, top); d.lineTo(x0 + fw, top); d.lineTo(x0 + fw, top + fh)
+            for (let k = teeth; k > 0; k--) { d.lineTo(x0 + (k - 0.5) * tw, top + fh + Math.min(6, tw * 0.6)); d.lineTo(x0 + (k - 1) * tw, top + fh) }
+            d.closePath(); d.fill()
+            if (fw >= 14 && fh >= 30) {
+                d.fillStyle = colorSurface
+                for (let hy = top + 10; hy < top + fh - 8; hy += 14) {
+                    const cx = x0 + fw / 2, r = Math.min(4, fw / 5)
+                    d.beginPath(); d.moveTo(cx, hy - r); d.lineTo(cx + r, hy); d.lineTo(cx, hy + r); d.lineTo(cx - r, hy); d.closePath(); d.fill()
+                    }
+                }
+            }
+        let lastX = -99
+        this.eachMonth(y, (n: number, x: number) => {
+            if (x - lastX < 46) return
+            lastX = x
+            d.fillStyle = colorChromeAccent
+            d.fillRect(x, rail + 7, 44, 20)
+            d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.strokeRect(x, rail + 7, 44, 20)
+            d.fillText(this.monthShort(n).replace(".", "").toUpperCase(), x + 5, rail + 22, ({ fontSize: 11, fontFamily: "Bungee, Impact", textColor: colorChrome }))
+            })
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 10) this.star(d, Math.min(d.w - 10, tx), rail - 10, 9, colorChromeAccent)
+        },
+
+    // a session on the year: a painted star, bigger when it was harder
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const r = 5 + 5 * s.effort / 10
+        this.star(d, d.w / 2, 12, r, on ? colorChromeAccent : this.effortColor(s.effort))
+        },
+
+    // boards: flat paint, a pinstripe inside the edge, a dot in each corner
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "picado") { this.picado(d); return }
+        if (kind == "sun") { this.sunburst(d); return }
+        const paint = this.paint(kind)
+        d.fillStyle = colorChrome
+        d.fillRect(5, 5, d.w - 5, d.h - 5)
+        d.fillStyle = paint
+        d.fillRect(0, 0, d.w - 5, d.h - 5)
+        d.lineWidth = 3; d.strokeStyle = colorChrome
+        d.strokeRect(1.5, 1.5, d.w - 8, d.h - 8)
+        d.lineWidth = 1.2
+        const stripe = kind == "black" ? colorChromeAccent : kind == "pink" ? colorSurface : colorAccent
+        d.strokeStyle = stripe
+        d.strokeRect(7, 7, d.w - 19, d.h - 19)
+        d.fillStyle = stripe
+        for (const p of [[7, 7], [d.w - 12, 7], [7, d.h - 12], [d.w - 12, d.h - 12]]) {
+            d.beginPath(); d.arc(p[0], p[1], 3, 0, 6.3); d.fill()
+            }
+        },
+
+    // papel picado: a string across, flags cut with holes and a scalloped hem
+
+    picado(d: DrawContext) {
+        const cols = [colorAccent, colorChromeAccent, colorSurface, 0x2F6BFF, 0x0E8A4F]
+        const fw = 46
+        d.fillStyle = colorChrome
+        d.fillRect(0, 1, d.w, 2)
+        let i = 0
+        for (let x = 4; x < d.w; x += fw + 6) {
+            const h = d.h - 4
+            d.fillStyle = cols[i % cols.length]
+            d.beginPath(); d.moveTo(x, 2); d.lineTo(x + fw, 2); d.lineTo(x + fw, h - 5)
+            for (let k = 0; k < 5; k++) d.arc(x + fw - fw / 10 - k * fw / 5, h - 5, fw / 10, 0, Math.PI)
+            d.closePath(); d.fill()
+            d.fillStyle = colorBackground
+            d.beginPath(); d.arc(x + fw / 2, h / 2, 4, 0, 6.3); d.fill()
+            d.fillRect(x + 8, h / 2 - 1.5, 6, 3); d.fillRect(x + fw - 14, h / 2 - 1.5, 6, 3)
+            i = i + 1
+            }
+        },
+
+    // rays painted behind the name
+
+    sunburst(d: DrawContext) {
+        const cx = d.w / 2, cy = d.h * 0.62, r = Math.max(d.w, d.h)
+        for (let i = 0; i < 24; i++) {
+            const a = i * Math.PI / 12
+            d.fillStyle = i % 2 == 0 ? colorChromeAccent : colorAccent
+            d.beginPath(); d.moveTo(cx, cy)
+            d.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); d.lineTo(cx + r * Math.cos(a + Math.PI / 12), cy + r * Math.sin(a + Math.PI / 12))
+            d.closePath(); d.fill()
+            }
+        },
+
+    // effort as chiles: one per step, filled up to it, hotter as they go
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            const x = i * w, on = i < e
+            d.fillStyle = on ? this.effortColor(i + 1) : Color.withAlpha(colorChrome, 0.12)
+            if (d.h >= 28) {
+                const cx = x + w / 2
+                d.beginPath()
+                d.moveTo(cx - w * 0.28, d.h * 0.32)
+                d.bezierCurveTo(cx - w * 0.36, d.h * 0.8, cx, d.h, cx + w * 0.12, d.h * 0.96)
+                d.bezierCurveTo(cx + w * 0.05, d.h * 0.7, cx + w * 0.3, d.h * 0.45, cx + w * 0.28, d.h * 0.32)
+                d.closePath(); d.fill()
+                d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.stroke()
+                d.fillStyle = 0x0E8A4F
+                d.fillRect(cx - w * 0.06, d.h * 0.12, w * 0.12, d.h * 0.22)
+            } else {
+                d.fillRect(x + 1, 2, w - 2, d.h - 4)
+                d.lineWidth = 1; d.strokeStyle = colorChrome; d.strokeRect(x + 1, 2, w - 2, d.h - 4)
+            }
+            }
+        },
+
+    // a painted ribbon, with a star where the figure sits
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorChrome
+        d.fillRect(0, y - 3, d.w, 6)
+        d.fillStyle = colorAccent
+        d.fillRect(0, y - 3, d.w * f, 6)
+        this.star(d, Math.max(8, Math.min(d.w - 8, d.w * f)), y, 8, colorChromeAccent)
+        },
+
+    // a marquee bulb: lit, rays turning
+
+    drawLive(d: DrawContext, t: number) {
+        const c = d.w / 2
+        d.fillStyle = colorChromeAccent
+        for (let i = 0; i < 8; i++) {
+            const a = i * Math.PI / 4 + t * Math.PI / 4
+            d.fillRect(c + Math.cos(a) * c * 0.78 - 1.2, c + Math.sin(a) * c * 0.78 - 1.2, 2.4, 2.4)
+            }
+        d.fillStyle = t < 0.5 ? colorHot : colorAccent
+        d.beginPath(); d.arc(c, c, c * 0.48, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A signboard: a panel in one paint, tilted a little as a hand would hang it.
+
+class RotuloBoard extends Panel [
+    tilt: number = 0,
+    rotation = { classroot.tilt },
+    pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+    padding = [18, 22, 22, 18],
+    textColor = { app.rotulo.inkOn(classroot.kind) },
+    layout: SimpleLayout [ axis = y, spacing = 6 ]
+    ]
+
+
+// a brush-script caption over a board's contents
+
+class RotuloScript extends Text [ fontFamily = { app.rotulo.faceScript }, fontSize = 26 ]
+
+// a black tag with painted capitals
+
+class RotuloTag [ padding = [4, 10, 4, 10], fill = @theme.colorChrome,
+    label: string = "",
+    Text [ fontFamily = { @theme.faceDisplay }, fontSize = 13, textColor = @theme.colorChromeAccent, text = { classroot.label } ]
+    ]
+
+
+// a painted button: flat paint, black outline, a hard shade that the press takes away
+
+class RotuloButton extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) },
+    label: string = "",
+    paint: string = "yellow",
+    padding = [0, 14, 0, 14],
+    fill = { app.rotulo.paint(classroot.paint) },
+    stroke = { Stroke(2, @theme.colorChrome) },
+    shadow = { pressed ? null : Shadow(3, 3, 0, @theme.colorChrome) },
+    x = { pressed ? 2 : 0 },
+    accessibilityLabel = { classroot.label },
+    TextLabel [ x = center, fontFamily = { @theme.faceDisplay }, fontSize = 14, wrap = false,
+        textColor = { app.rotulo.inkOn(classroot.paint) }, text = { classroot.label } ]
+    ]
+
+
+// one day of the week: its column, its letter, its time
+
+class RotuloDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 4, align = center ],
+    DayMark [ width = 100%, height = { app.wide ? 110 : 60 } ],
+    Text [ fontFamily = { @theme.faceDisplay }, fontSize = 18,
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorText },
+        text = { @theme.dayLetter(classroot.cell.n).toUpperCase() } ],
+    Text [ fontSize = { app.wide ? 12 : 11 }, fontWeight = semibold, wrap = false,
+        text = { classroot.cell.count == 0 ? "·" : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+// the challenge's meter: a black frame, eight cells, painted in as the week fills
+
+class RotuloMeter [ width = 100%, height = 40,
+    f: number = 0,
+    shown: number = 0,
+    Spring [ attribute = shown, to = { classroot.f }, duration = 662, bounce = 0.16 ],
+    accessibilityRole = image,
+    accessibilityLabel = { Math.round(classroot.f * 100) + " %" },
+    draw(d: DrawContext) {
+        d.fillStyle = @theme.colorChrome
+        d.fillRect(0, 0, d.w, d.h)
+        const n = 8, gap = 4, cw = (d.w - gap * (n + 1)) / n
+        for (let i = 0; i < n; i++) {
+            const fill = clamp(shown * n - i, 0, 1)
+            d.fillStyle = Color.lighter(@theme.colorChrome, 0.15)
+            d.fillRect(gap + i * (cw + gap), gap, cw, d.h - gap * 2)
+            d.fillStyle = i < 3 ? @theme.colorCool : i < 6 ? @theme.colorChromeAccent : @theme.colorAccent
+            d.fillRect(gap + i * (cw + gap), gap, cw * fill, d.h - gap * 2)
+            }
+        }
+    ]
+
+
+// El Reto del barrio: four sessions and four hours, every week, as a crew
+
+class RotuloReto extends RotuloBoard [ kind = "cream", tilt = 1.2,
+    goalN: number = 4,
+    goalMin: number = 240,
+    n: number = { app.sessions.weekCount },
+    mins: number = { app.sessions.weekMinutes },
+    f: number = { Math.min(1, (Math.min(1, classroot.n / classroot.goalN) + Math.min(1, classroot.mins / classroot.goalMin)) / 2) },
+    leftN: number = { Math.max(0, classroot.goalN - classroot.n) },
+    leftMin: number = { Math.max(0, classroot.goalMin - classroot.mins) },
+    done: boolean = { classroot.leftN == 0 && classroot.leftMin == 0 },
+    words: string = { classroot.done ? "¡Reto cumplido! El barrio te aplaude."
+        : "Faltan " + (classroot.leftN > 0 ? @theme.count(classroot.leftN) : "")
+          + (classroot.leftN > 0 && classroot.leftMin > 0 ? " y " : "")
+          + (classroot.leftMin > 0 ? @theme.dur(classroot.leftMin) : "") + " para el domingo." },
+    RotuloScript [ textColor = @theme.colorAccent, text = "Reto del barrio" ],
+    Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = 15,
+        text = { "4 sesiones y 4 horas · " + Math.round(classroot.f * 100) + " %" } ],
+    RotuloMeter [ f = { classroot.f } ],
+    Text [ width = 100%, fontWeight = semibold, text = { classroot.words } ]
+    ]
+
+
+class RotuloStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 48 : 110 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // ── the name, painted over a sunburst, and the papel picado
+
+    header: View [ width = 100%, height = { (app.wide ? 150 : 90) + app.safeTop }, clip = true,
+        Panel [ kind = "sun", width = 100%, height = 100% ],
+        name: Text [ x = { app.wide ? (parent.width - this.width) / 2 : 14 }, y = { app.safeTop + (app.wide ? 26 : 14) }, fontFamily = { app.rotulo.faceShade },
+            fontSize = { app.wide ? 70 : 32 }, textColor = @theme.colorChrome, text = "¡CADENCE!" ],
+        sub: View [ x = { app.wide ? (parent.width - this.width) / 2 : 22 }, y = { app.safeTop + (app.wide ? 108 : 58) }, padding = [2, 12, 4, 12], fill = @theme.colorChrome,
+            rotation = -2, pivotX = { this.width / 2 }, pivotY = 12,
+            Text [ fontFamily = { app.rotulo.faceScript }, fontSize = 22, textColor = @theme.colorChromeAccent,
+                text = "Box y carrera · CDMX" ]
+            ]
+        ],
+    Panel [ kind = "picado", width = 100%, height = { app.wide ? 40 : 30 } ],
+
+    body: View [ width = 100%, padding = { app.wide ? [10, 36, 0, 36] : [6, 14, 0, 14] },
+        layout: ResponsiveLayout [ align = start, gap = 36, plan = { [
+            ({ from: 900, flow: "row", share: ({ hoy: 50, ano: 50 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ hoy: 100, ano: 0 }) : ({ hoy: 0, ano: 100 }) })
+            ] } ],
+
+        hoy: View [ layout: SimpleLayout [ axis = y, spacing = { app.wide ? 22 : 10 }, align = stretch ],
+
+            semana: RotuloBoard [ kind = "pink", tilt = -1.5,
+                RotuloScript [ textColor = @theme.colorChromeAccent, text = { @theme.wThisWeek } ],
+                week: Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 34 : 28 },
+                    lineHeight = 1.05, textShadow = { Shadow(3, 3, 0, @theme.colorChrome) }, text = { app.weekLine } ]
+                ],
+
+            pair: View [ width = 100%,
+                layout: SimpleLayout [ axis = x, spacing = 14, align = center ],
+                racha: View [ width = { app.wide ? 190 : 128 }, height = { this.width },
+                    accessibilityRole = group, accessibilityLabel = { @theme.wStreak + ": " + app.streakLine },
+                    draw(d: DrawContext) {
+                        const c = d.w / 2
+                        d.beginPath()
+                        for (let i = 0; i < 32; i++) {
+                            const a = -Math.PI / 2 + i * Math.PI / 16, r = i % 2 == 0 ? c - 2 : c * 0.82
+                            d.lineTo(c + r * Math.cos(a), c + r * Math.sin(a))
+                            }
+                        d.closePath()
+                        d.fillStyle = @theme.colorChromeAccent; d.fill()
+                        d.lineWidth = 3; d.strokeStyle = @theme.colorChrome; d.stroke()
+                        },
+                    View [ x = center, y = center,
+                        layout: SimpleLayout [ axis = y, spacing = 0, align = center ],
+                        Text [ fontFamily = { app.rotulo.faceScript }, fontSize = 22, textColor = @theme.colorAccent, text = { @theme.wStreak } ],
+                        streak: Text [ fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 26 : 21 }, wrap = false,
+                            textColor = @theme.colorChrome, text = { app.streakLine } ]
+                        ]
+                    ],
+                live: RotuloBoard [ kind = "black", flexes = true, tilt = 1, visible = { app.liveRec != null },
+                    accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                    View [ width = 100%,
+                        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+                        LivePulse [ width = 26, height = 26 ],
+                        Text [ fontFamily = { @theme.faceDisplay }, fontSize = 17, textColor = @theme.colorAccent, text = { @theme.wLive } ]
+                        ],
+                    Text [ fontFamily = { @theme.faceDisplay }, fontSize = 30, textColor = @theme.colorChromeAccent,
+                        text = { @theme.liveLine(app.liveSecs) } ],
+                    Text [ width = 100%, textColor = @theme.colorSurface,
+                        text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                    ]
+                ],
+
+            laSemana: RotuloBoard [ kind = "yellow", tilt = 0.8,
+                RotuloScript [ textColor = @theme.colorAccent, text = { @theme.wShape } ],
+                days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                    layout: SimpleLayout [ axis = x, spacing = 2, align = end ],
+                    RotuloDay [ datapath = :days[] ]
+                    ]
+                ],
+
+            // the last session: here on a phone; at a desk, at the top of the year's column, so it
+            // is on the first screen with the week
+
+            ultima: RotuloBoard [ kind = "cream", tilt = -0.8, visible = { app.lastRec != null && !app.wide },
+                RotuloTag [ label = { @theme.wLast.toUpperCase() } ],
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                ],
+
+            RotuloReto [ ],
+
+            logWide: RotuloButton [ visible = { app.wide }, width = 100%, height = 64, paint = "pink",
+                label = { @theme.wAddShort + "  +  " + @theme.wAdd },
+                press() { app.startAdd() }
+                ]
+            ],
+
+        ano: View [ layout: SimpleLayout [ axis = y, spacing = 20, align = stretch ],
+            ultimaWide: RotuloBoard [ kind = "cream", tilt = 0.8, visible = { app.lastRec != null && app.wide },
+                RotuloTag [ label = { @theme.wLast.toUpperCase() } ],
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null && app.wide } ]
+                ],
+            titulo: RotuloBoard [ kind = "black", tilt = -1,
+                RotuloScript [ textColor = @theme.colorAccent, text = { @theme.wYear } ],
+                Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 26 : 22 },
+                    textColor = @theme.colorChromeAccent, text = { app.periodTitle } ],
+                Text [ width = 100%, textColor = @theme.colorSurface, fontWeight = semibold, text = { app.periodLine } ]
+                ],
+            tablero: RotuloBoard [ kind = "cream", padding = [12, 16, 18, 12],
+                surface: YearSurface [ height = { app.wide ? 280 : 240 } ]
+                ],
+            botones: View [ width = 100%,
+                layout: WrappingLayout [ spacing = 10, rowSpacing = 10 ],
+                RotuloButton [ paint = "yellow", label = { "‹ " + @theme.wEarlier },
+                    press() { app.glideBy(-0.5) }
+                    ],
+                RotuloButton [ paint = "yellow", label = { @theme.wLater + " ›" },
+                    press() { app.glideBy(0.5) }
+                    ],
+                RotuloButton [ paint = "pink", label = { "+ " + @theme.wCloser },
+                    press() { app.glideZoom(0.5) }
+                    ],
+                RotuloButton [ paint = "pink", label = { "− " + @theme.wWider },
+                    press() { app.glideZoom(2) }
+                    ],
+                RotuloButton [ paint = "cream", label = { @theme.wFortnight },
+                    press() { app.showSpan(14) }
+                    ],
+                RotuloButton [ paint = "cream", label = { @theme.wSeason },
+                    press() { app.showSpan(91) }
+                    ],
+                RotuloButton [ paint = "black", label = { @theme.wAll },
+                    press() { app.showAll() }
+                    ]
+                ],
+            lista: RotuloBoard [ kind = "cream", tilt = 0.6,
+                hardest: View [ width = 100%, visible = { app.hardestRec != null },
+                    layout: SimpleLayout [ axis = y, spacing = 4 ],
+                    RotuloTag [ label = { @theme.wHardest.toUpperCase() } ],
+                    SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                    ],
+                RotuloTag [ label = "EN ESTE TRAMO" ],
+                rows: View [ width = 100%, datapath = { app.periodRows.value },
+                    layout: SimpleLayout [ axis = y ],
+                    SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                    ],
+                Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted,
+                    text = { @theme.moreLine(app.periodMore) } ]
+                ]
+            ]
+        ]
+    ]
+
+
+// The phone's foot, pinned: hoy or el año on two tags, and the big painted ¡Échale!
+
+class RotuloChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 96 + app.safeBottom },
+    fill = @theme.colorChrome,
+    Panel [ kind = "picado", width = 100%, height = 18, y = -10, opacity = 0.95 ],
+    row: View [ y = 14, width = 100%, padding = { [0, 12, 0, 12] },
+        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+        RotuloTab [ which = "today", label = { @theme.wToday } ],
+        RotuloTab [ which = "year", label = { @theme.wYear } ],
+        log: Control [ flexes = true, height = 64, accessibilityLabel = { @theme.wAdd },
+            fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
+            stroke = { Stroke(3, @theme.colorChromeAccent) },
+            rotation = -1.5, pivotX = { this.width / 2 }, pivotY = 32,
+            press() { app.startAdd() },
+            layout: SimpleLayout [ axis = y, spacing = 0, align = center ],
+            padding = [8, 0, 0, 0],
+            Text [ fontFamily = { @theme.faceDisplay }, fontSize = 16, wrap = false, textColor = @theme.colorChromeAccent,
+                textShadow = { Shadow(2, 2, 0, @theme.colorChrome) }, text = { @theme.wAddShort } ],
+            Text [ fontSize = 13, fontWeight = bold, textColor = @theme.colorSurface, text = { "+ " + @theme.wAdd } ]
+            ]
+        ]
+    ]
+
+
+class RotuloTab extends Control [ width = 66, height = 64,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    fill = { classroot.on ? @theme.colorChromeAccent : @theme.colorChrome },
+    stroke = { Stroke(2, @theme.colorChromeAccent) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontFamily = { @theme.faceDisplay }, fontSize = 15, wrap = false,
+        textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeAccent }, text = { classroot.label } ]
+    ]

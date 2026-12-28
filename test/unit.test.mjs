@@ -18,6 +18,7 @@ import { wrapLines, wrapEditable, provideMeasurer } from "../runtime/dist/measur
 import { stroke } from "../runtime/dist/value.js";
 import { Focus, FocusService, deliverKeys, bareScroller } from "../runtime/dist/focus.js";
 import { routeInput } from "../runtime/dist/input.js";
+import { handOnHold } from "../runtime/dist/pointer-dispatch.js";
 import {
   parse,
   parseProgram,
@@ -61,6 +62,7 @@ import { explain } from "../runtime/dist/inspect.js";
 import { Clock, setClock, sharedClock } from "../runtime/dist/animate.js";
 import { sample, motionToken, MOTION_TOKENS } from "../runtime/dist/easing.js";
 import { setTimeHost } from "../runtime/dist/wallclock.js";
+import { kernelStats } from "../runtime/dist/reactive.js";
 import { Animator, AnimatorGroup } from "../runtime/dist/index.js";
 
 const SAMPLE = `App [ width=240, height=160, fill=#1E3A49,
@@ -120,6 +122,17 @@ async function withAnimator(height, decls = "") {
 }
 
 // ── Node / View tree primitives ─────────────────────────────────────────────
+
+/** The program's own part of an emitted source: what follows the library classes the compile
+ *  brought in (every App's default theme among them), from the program's first line on. Compiling
+ *  that part again brings the library in again; compiling the whole output would meet the library's
+ *  classes as the program's own. */
+const ownPart = (out, src) => {
+  const first = src.trimStart().split("\n")[0].trim().split("{")[0].trimEnd();
+  const at = out.lastIndexOf(first);
+  assert.ok(at >= 0, "the program's first line is in its output");
+  return out.slice(at);
+};
 
 await test("a child's parent is the view it is written in, and that view's children list it", async () => {
   const app = buildProgram(await compiled(`App [ width = 10, height = 10, a: View [ b: View [ ] ] ]`));
@@ -449,6 +462,63 @@ await test("what the runtime writes as a value lands is not taken for the write 
   } finally { console.error = was; }
 });
 
+await test("a formula that names what a buildWhenShown view holds is current once it is built, however the view arrives", async () => {
+  const app = await build(`class Late extends View [ width = 20, height = 20, buildWhenShown = true, inner: View [ width = 7, height = 7 ] ]
+    App [ width = 100, height = 100, on: boolean = false, st: boolean = false,
+      a: Late [ exists = { app.on } ], box: View [ State [ applied = { app.st }, b: Late [ ] ] ],
+      byExists: number = { app.a?.inner?.width ?? -1 }, byState: number = { (app.box as any).b?.inner?.width ?? -1 } ]`);
+  settle();
+  for (let i = 0; i < 2; i++) {
+    app.on = true; app.st = true; settle();
+    assert.deepEqual([app.byExists, app.byState], [7, 7]);
+    app.on = false; app.st = false; settle();
+    assert.deepEqual([app.byExists, app.byState], [-1, -1]);
+  }
+  app.discard();
+});
+
+await test("a discarded node's trackChanges goes with it: no rule stays, however often it is made and discarded", async () => {
+  const app = await build(`App [ width = 100, height = 100, on: boolean = false,
+    v: View [ exists = { app.on }, n: Node [ open: boolean = false, trackChanges = ["open"], onChange(e: ChangeEvent) { } ], field: TextInput [ ], Button [ label = "Go" ] ] ]`);
+  const turn = (times) => { for (let i = 0; i < times; i++) { app.on = true; settle(); app.on = false; settle(); } };
+  turn(10);
+  const before = kernelStats().live;
+  turn(50);
+  assert.equal(kernelStats().live, before);
+  app.discard();
+});
+
+await test("a list's datapath where a class is used replaces the class's own: each row shows its record, and is kept as the list changes", async () => {
+  // (the class's own, left standing, had each row show another record than the list gave it: a list
+  // knows its rows by what they show, and made them all again at every change)
+  for (const own of ["datapath = { app.other.value }", "datapath = :sub"]) for (const policy of ["", ", identityKey = :k"]) {
+    const app = await build(`class Line extends View [ height = 20, width = 100%, ${own}, open: boolean = false, says: string = { "" + :k } ]
+      App [ width = 200, height = 200, other: Dataset { { "k": "other" } },
+        d: Dataset { { "rows": [ { "k": "a", "sub": { "k": "sub a" } }, { "k": "b", "sub": { "k": "sub b" } } ] } },
+        list: View [ width = 100%, datapath = { app.d.value }, layout: SimpleLayout [ axis = y ], Line [ datapath = :rows[]${policy} ] ],
+        lone: Line [ ] ]`);
+    settle();
+    const [a, b] = app.list.children;
+    assert.deepEqual([a.says, b.says], ["a", "b"], own);
+    b.open = true;
+    app.d.insert(["rows"], 0, { k: "c" }); settle();
+    app.d.set(["rows", 2, "k"], "b2"); settle();
+    assert.deepEqual(app.list.children.map((r) => r.says), ["c", "a", "b2"]);
+    assert.ok(app.list.children[1] === a && app.list.children[2] === b && b.open, `${own}${policy}: the same views, with their state`);
+    app.discard();
+  }
+  // …and one that windows a list of its own, which looped at boot
+  const app = await build(`class Pane extends View [ height = 100, width = 300, scrolls = y, datapath = { app.big.value }, layout: SimpleLayout [ axis = y ],
+      View [ datapath = :rows[], virtualize = true, height = 20, width = 100% ] ]
+    App [ width = 400, height = 400, big: Dataset { { "rows": [] } },
+      d: Dataset [ contents = { ({ panes: [0, 1].map((p) => ({ rows: [...Array(60).keys()].map((i) => ({ n: i })) })) }) } ],
+      list: View [ width = 100%, datapath = { app.d.value }, layout: SimpleLayout [ axis = y ], Pane [ datapath = :panes[] ] ] ]`);
+  settle();
+  const held = app.list.children.map((p) => p.children.length);
+  assert.ok(held.length === 2 && held.every((n) => n > 4 && n < 60), `each windows its record's rows (${held})`);
+  app.discard();
+});
+
 await test("every pointer event carries both frames — local x/y through the view's transform, rootX/rootY, and deltaX/deltaY since the press", async () => {
   const app = buildProgram(await compiled(`App [ width = 400, height = 300,
     got: object = null,
@@ -515,14 +585,14 @@ await test("a word kept in a local before it is passed is said plainly, with the
   const e = (style.errors ?? []).find((x) => x.code === "DECLARE6001");
   assert.ok(e, "refused");
   assert.match(e.message, /a FontWeight is one of a fixed set of words/);
-  assert.match(e.message, /style Tag \[ fontWeight = semibold \]/, "names a style declaration");
+  assert.match(e.message, /class Tag extends Style \[ fontWeight = semibold \]/, "names a style class");
   const word = await compile(`App [ width = 100, height = 100, turn(a: LayoutAxis) { }, onClick() { const o = { a: "x" }; turn(o.a) } ]`);
   const w = (word.errors ?? []).find((x) => x.code === "DECLARE6001");
   assert.match(w.message, /a LayoutAxis is one of a fixed set of words/);
   assert.ok(!/style Tag/.test(w.message), "the style advice only where a text style is meant");
-  const fine = await compile(`style Tag [ fontSize = 12, fontWeight = semibold ]
-    App [ width = 100, height = 100, v: View [ width = 100, height = 100,
-      draw(d: DrawContext) { d.fillText("x", 0, 10, Tag); d.fillText("y", 0, 30, { fontWeight: "semibold" }) } ] ]`);
+  const fine = await compile(`class Tag extends Style [ fontSize = 12, fontWeight = semibold ]
+    App [ width = 100, height = 100, tag: Tag [ ], v: View [ width = 100, height = 100,
+      draw(d: DrawContext) { d.fillText("x", 0, 10, app.tag); d.fillText("y", 0, 30, { fontWeight: "semibold" }) } ] ]`);
   assert.deepEqual((fine.errors ?? []).map((x) => x.message), [], "both fixes check");
 });
 
@@ -580,9 +650,8 @@ await test("a declared name one of Declare's own types already holds is said pla
     [`class VisualFilter extends View [ height = { this.$root.height }, tint: number = 1 ]\nApp [ b: VisualFilter [ ] ]`, "class", "VisualFilter"],
     [`schema BoxStroke [ wide: number ]\nApp [ onClick() { const n = 1 } ]`, "schema", "BoxStroke"],
     [`class Color extends View [ tint: number = 1 ]\nApp [ c: Color [ ], onClick() { c.tint = 2 } ]`, "class", "Color"],
-    // a word list, and a preset theme
+    // a word list
     [`class AnimatorOrder extends View [ tint: number = 1 ]\nApp [ p: AnimatorOrder [ ], onClick() { p.tint = 2 } ]`, "class", "AnimatorOrder"],
-    [`class Cupertino extends View [ tint: number = 1 ]\nApp [ p: Cupertino [ ], onClick() { p.tint = 2 } ]`, "class", "Cupertino"],
     // a value enum the library's own attributes are typed by: refused at the
     // declaration, not as "SimpleLayout.axis expects a LayoutAxis" inside library files
     [`class LayoutAxis extends View [ tint: number = 1 ]\nApp [ layout: SimpleLayout [ axis = y ], p: LayoutAxis [ ], onClick() { p.tint = 2 } ]`, "class", "LayoutAxis"],
@@ -1009,7 +1078,7 @@ await test("check() rejects bad Text/Image values with pointed messages", () => 
 });
 
 await test("buildProgram() instantiates Text/Image with coerced fields and defaults", async () => {
-  const app = buildProgram(await compiled(`App [ width=10, height=10,
+  const app = buildProgram(await compiled(`App [ width=800, height=10,
     Text [ text="hello", textColor=#FFE28A, fontSize=20, fontWeight=bold, fontFamily="Arial" ],
     Image [ source="a.png", fit=width ],
     Text [ ], Image [ ] ]`));
@@ -1023,10 +1092,11 @@ await test("buildProgram() instantiates Text/Image with coerced fields and defau
   assert.equal(i.source, "a.png");
   assert.equal(i.fit, "width");
   assert.equal(i.loaded, false);
-  // Defaults: browser-native text (16px sans-serif, black), unstretched image.
+  // Defaults: the theme's body text (the house look's: 13, its interface face, its text color,
+  // regular), and an unstretched image.
   assert.deepEqual(
     [t2.text, t2.textColor, t2.fontSize, t2.fontFamily, t2.fontWeight],
-    ["", 0x000000, 16, "sans-serif", "normal"]
+    ["", 0x1B2733, 13, "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", "regular"]
   );
   assert.deepEqual([i2.source, i2.fit], ["", "none"]);
 });
@@ -1360,7 +1430,10 @@ await test("a direct write to a constrained attribute is an error", async () => 
 });
 
 await test("a constraint cycle is detected and named, not spun forever", async () => {
-  const p = await compiled("App [ width=100, height=60, View [ x={ this.y + 1 }, y={ this.x + 1 } ] ]");
+  // (`theme = null`: a program whose build throws leaves state behind in the kernel when it holds a
+  // Color-typed rule, as every theme does, and a later program's hit test then misroutes — an engine
+  // bug of its own, reproduced in declare-cache/tmp/agent/repro/aborted-build-color-rule.test.mjs)
+  const p = await compiled("App [ width=100, height=60, theme = null, View [ x={ this.y + 1 }, y={ this.x + 1 } ] ]");
   // (found as the program is built and first settled — whichever of the two runs its rules)
   assert.throws(() => { buildProgram(p); settle(); }, /constraint cycle: View\.[xy] .*depends on its own output/);
   settle(); // the aborted queue was cleared; the scheduler is reusable
@@ -2083,7 +2156,7 @@ function inputHarness(targets) {
   const log = [];
   const mk = (name, wants = {}) => ({
     key: { name }, x: 1, y: 2, ...wants,
-    sink: (type, x, y, extra) => log.push([name, type, extra]),
+    sink: (type, x, y, extra) => { log.push([name, type, extra]); wants.onSink?.(type); },
   });
   const T = {};
   for (const [name, wants] of Object.entries(targets)) T[name] = mk(name, wants);
@@ -2092,7 +2165,7 @@ function inputHarness(targets) {
     log,
     types: () => log.map((e) => e[1]),
     fire: (type, k, { x = 10, y = 20, pointerType = "touch", pointerId = 1 } = {}) =>
-      (handlers[type] ?? []).forEach((h) => h({ k, clientX: x, clientY: y, pointerType, pointerId })),
+      (handlers[type] ?? []).forEach((h) => h({ k, clientX: x, clientY: y, pointerType, pointerId, target: null })),
     done: () => { globalThis.window = realWindow; },
   };
 }
@@ -2206,14 +2279,24 @@ await test("iOS's swipe a pane scrolls: its finger leaves the pinch recognizer, 
   } finally { h.done(); }
 });
 
-await test("onHold: a press held in place fires hold, and does not consume the gesture", async () => {
-  const h = inputHarness({ H: { wantsHold: true } });
+await test("onHold: a press held in place fires hold, and the hold takes the press unless handed on", async () => {
+  let handOn = false;
+  const h = inputHarness({ H: { wantsHold: true, onSink: (t) => { if (t === "hold" && handOn) handOnHold(); } } });
   try {
     h.fire("pointerdown", "H");
     await new Promise((r) => setTimeout(r, 560));
     assert.ok(h.types().includes("hold"), "held in place → hold");
     h.fire("pointerup", "H");
-    assert.ok(h.types().includes("click"), "the gesture continues: a still release still clicks");
+    assert.ok(!h.types().includes("click"), "the hold was the gesture: its release does not also click");
+
+    // a hold handler that returns false hands the press on: the release clicks
+    h.log.length = 0;
+    handOn = true;
+    h.fire("pointerdown", "H");
+    await new Promise((r) => setTimeout(r, 560));
+    h.fire("pointerup", "H");
+    assert.ok(h.types().includes("hold") && h.types().includes("click"), "handed on: hold, then the release's click");
+    handOn = false;
 
     // a press that WANDERS is a drag, never a hold
     h.log.length = 0;
@@ -2254,7 +2337,7 @@ await test("the hit test: app.viewAt answers with the SAME walk the pointer is r
   const app = buildProgram(await compiled(`App [ width = 200, height = 200,
     a: View [ x = 10, y = 10, width = 80, height = 80,
         inner: View [ x = 10, y = 10, width = 20, height = 20 ] ],
-    glass: View [ x = 100, y = 10, width = 60, height = 60, pointerEvents = "none" ],
+    glass: View [ x = 100, y = 10, width = 60, height = 60, pointerEvents = none ],
     ]`));
   settle();
   assert.equal(app.viewAt(25, 25), app.a.inner, "topmost (deepest) view wins");
@@ -2278,7 +2361,7 @@ App [ width = 300, height = 200,
         app.found = t != null ? t.cardId : "none"
         },
     a: Tile [ x = 20, y = 20, cardId = "a" ],
-    ghost: View [ x = 20, y = 20, width = 100, height = 40, pointerEvents = "none",
+    ghost: View [ x = 20, y = 20, width = 100, height = 40, pointerEvents = none,
         chip: View [ x = 4, y = 4, width = 60, height = 20, fill = #DDDDDD ] ] ]`));
   settle();
   const under = app.viewAt(30, 30);
@@ -2611,12 +2694,12 @@ App [ width = 1 ]`);
 await test("buildProgram() registers the runtime twin: real subclasses, named after the class", async () => {
   const app = buildProgram(await compiled(`class A extends Text [ tone: number = 3 ]
 class B extends A [ ]
-App [ width = 1, height = 1, B [ ] ]`));
+App [ width = 800, height = 1, B [ ] ]`));
   const b = app.children[0];
   assert.equal(b.constructor.name, "B");
   assert.ok(b instanceof Text, "a user class IS its base at runtime");
   assert.equal(b.tone, 3, "declared default through the prototype chain");
-  assert.equal(b.fontSize, 16, "built-in defaults still chain beneath");
+  assert.equal(b.fontSize, 13, "built-in defaults still chain beneath: the theme's body size");
 });
 
 // ── R6: check() over classes and declarations ────────────────────────────────
@@ -2747,7 +2830,7 @@ await test("Spring: a write that moves its attribute off a resting target wakes 
   try {
     const app = buildProgram(await compiled(`App [ width = 100, height = 100,
       shift: number = 0,
-      Spring [ attribute = shift, to = 0, stiffness = 300, damping = 30 ] ]`));
+      Spring [ attribute = shift, to = 0, duration = 363, bounce = 0.13 ] ]`));
     try {
       app.shift = 90; settle();
       frames(5);
@@ -2766,7 +2849,7 @@ await test("Spring.arrive(): the next target is taken outright; a later change s
     const app = buildProgram(await compiled(`App [ width = 100, height = 100,
       count: number = 0,
       shown: number = 0,
-      tally: Spring [ attribute = shown, to = { parent.count }, stiffness = 140, damping = 22 ],
+      tally: Spring [ attribute = shown, to = { parent.count }, duration = 531, bounce = 0.07 ],
       land(n: number) { this.tally.arrive(); this.count = n },
     ]`));
     try {
@@ -2929,7 +3012,7 @@ await test("align: center/end place within the VIEW's cross extent — a parent-
   } finally { app.discard(); }
 });
 
-await test("align: the LINE is the band when the view measures these very children — no cycle", async () => {
+await test("align: the band is the view's own size, though it is made from its content; a view sized by these children alone has the line", async () => {
   const r = await compile(`App [ width = 600, height = 300,
       auto: View [ x = 0, y = 0,
         layout: SimpleLayout [ axis = y, spacing = 4, align = center ],
@@ -2948,8 +3031,11 @@ await test("align: the LINE is the band when the view measures these very childr
     assert.equal(app.auto.a.x, 0, "the widest child owns the line");
     assert.equal(app.auto.b.x, 30, "…and the short one centres in it — the band is the line here");
     assert.equal(app.pad.width, 152, "`{ this.contentWidth + 32 }` measures the children too");
-    assert.equal(app.pad.a.x, 0, "so it is a cycle to align within it: the line stands");
-    assert.equal(app.pad.b.x, 30);
+    assert.equal(app.pad.contentWidth, 120, "a centered child counts at its size, not where it was put");
+    assert.equal(app.pad.a.x, 16, "so the children center in the size it makes");
+    assert.equal(app.pad.b.x, 46);
+    app.pad.a.width = 40; settle();
+    assert.deepEqual([app.pad.width, app.pad.a.x, app.pad.b.x], [92, 26, 16], "and it shrinks again with them");
     assert.equal(app.wide.a.y, 0, "a row's cross is HEIGHT — an authored WIDTH is the main axis, not the band");
     assert.equal(app.wide.b.y, 10, "…and the auto height still measures the children, so the line stands");
   } finally { app.discard(); }
@@ -2962,6 +3048,65 @@ await test("align: the LINE is the band when the view measures these very childr
 // stretched width, so the line halved itself towards 0 and never landed: a
 // constraint cycle at boot once a sibling's `{ }` visible took its 100 away
 // (Venue 30). Stretch now asks `sizedByChildren`, not the number.
+await test("align: at least this big — `Math.max(104, this.contentWidth)` centers and ends its children in the whole view, on either axis", async () => {
+  const kids = "a: View [ width = 20, height = 20 ], b: View [ width = 36, height = 36 ]";
+  const r = await compile(`App [ width = 600, height = 300,
+      c: View [ width = { Math.max(104, this.contentWidth) }, padding = 8, layout: SimpleLayout [ axis = y, align = center ], ${kids} ],
+      e: View [ width = { Math.max(104, this.contentWidth) }, padding = 8, layout: SimpleLayout [ axis = y, align = end ], ${kids} ],
+      r: View [ height = { Math.max(104, this.contentHeight) }, padding = 8, layout: SimpleLayout [ axis = x, align = center ], ${kids} ],
+      fixed: View [ width = 200, layout: SimpleLayout [ axis = y, align = center ], ${kids} ] ]`, {});
+  assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
+  const app = settleHeadless(r.program);
+  try {
+    assert.deepEqual([app.c.width, app.c.a.x, app.c.b.x], [104, 34, 26]);
+    assert.deepEqual([app.e.a.x, app.e.b.x], [68, 52]);
+    assert.deepEqual([app.r.height, app.r.a.y, app.r.b.y], [104, 34, 26]);
+    app.c.b.width = 200; settle();
+    assert.deepEqual([app.c.width, app.c.a.x, app.c.b.x], [216, 90, 0], "it grows with them");
+    app.c.b.width = 36; settle();
+    assert.deepEqual([app.c.width, app.c.a.x, app.c.b.x], [104, 34, 26], "and comes back");
+    assert.equal(app.fixed.contentWidth, 36, "what a wider view holds is as wide as its widest child");
+  } finally { app.discard(); }
+});
+
+await test("a color attribute bound to text in the data takes the color it names; text that names none is said, and the default stands", async () => {
+  const r = await compile(`class Chip extends View [ tint: Color = black ] App [ width = 100, height = 100,
+    d: Dataset { { "c": "#2E6FE0", "name": "crimson", "n": 255, "alpha": "#0000FF80", "bad": "no such" } }, datapath = { app.d.value },
+    a: View [ fill = :c ], b: Text [ textColor = :c, text = "x" ], c: View [ fill = :name ], e: View [ fill = :n ],
+    f: Chip [ tint = :c ], g: View [ fill = :alpha ], g2: View [ fill = { :alpha } ], h: View [ fill = :bad ], i: View [ fill = :missing ] ]`, {});
+  assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
+  const said = [], was = console.error;
+  console.error = (m) => said.push(String(m));
+  const app = settleHeadless(r.program);
+  try {
+    assert.deepEqual([app.a.fill, app.b.textColor, app.c.fill, app.e.fill, app.f.tint], [0x2E6FE0, 0x2E6FE0, 0xDC143C, 255, 0x2E6FE0]);
+    assert.equal(app.g.fill, app.g2.fill, "with its alpha, as a { } gives it");
+    assert.deepEqual([app.h.fill, app.i.fill], [null, null]);
+    assert.equal(said.filter((m) => m.includes("no such")).length, 1);
+    app.d.set(["c"], "gold"); settle();
+    assert.equal(app.a.fill, 0xFFD700, "and follows the data");
+  } finally { console.error = was; app.discard(); }
+});
+
+await test("a drag whose view goes away ends once, canceled, while its handler can still hear", async () => {
+  const src = (how) => `App [ width = 400, height = 300, log: string = "", d: Dataset { { "a": [ { "id": 1 }, { "id": 2 } ] } },
+    list: View [ datapath = { app.d.value }, View [ datapath = :a[], identityKey = :id, width = 100, height = 30, n: number = { :id },
+      onDragStart(e: PointerEvent) { app.log += "s" + this.n }, onDrag(e: PointerEvent) { app.log += "d"; ${how} },
+      onDragEnd(e: DragEndEvent) { app.log += (e.canceled ? "[canceled " : "[end ") + this.n + "]" } ] ] ]`;
+  for (const [how, want] of [["app.d.removeAt(['a'], 0)", "s1d[canceled 1]"], ["app.d.removeAt(['a'], 1)", "s1dd[end 1]"], ["", "s1dd[end 1]"]]) {
+    const r = await compile(src(how), {});
+    assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
+    const app = settleHeadless(r.program);
+    try {
+      const sink = app.list.children[0].$inputSink();
+      sink("dragStart", 5, 5, {}); sink("drag", 9, 9, {}); settle();
+      sink("drag", 12, 12, {}); settle();
+      sink("dragEnd", 12, 12, { canceled: false }); settle();
+      assert.equal(app.log, want, how || "no change");
+    } finally { app.discard(); }
+  }
+});
+
 await test("align = stretch: a view given a size of 0 stretches to 0 — a hidden sibling and a re-centring pane do not cycle", async () => {
   const r = await compile(`App [ width = 800, height = 600, show: boolean = true, hw: number = 0,
       hall: View [ width = { app.hw }, height = 400,
@@ -3244,7 +3389,6 @@ await test("declaration order is the author's business — decls after the App, 
     "a class after the App compiles");
   assert.deepEqual(errs("class A extends B [ g: number = 2 ]\nclass B extends View [ f: number = 1 ]\nApp [ width = 10, a: A [ ] ]"), [],
     "extends reaches a class declared below");
-  assert.deepEqual(errs("App [ width = 10 ]\ntheme S [ accent = #333333 ]"), [], "a theme after the App compiles");
   assert.match(errs("class A extends B [ ]\nclass B extends A [ ]\nApp [ width = 10 ]").join("; "),
     /extend each other \(an inheritance cycle\).*break the loop/s);
   assert.equal(errs("class A extends B [ ]\nclass B extends A [ ]\nApp [ width = 10 ]").length, 1,
@@ -3370,10 +3514,11 @@ await test("compile(): 'classroot' is valid only inside a class body — App / s
   assert.deepEqual((await compile(`App [ count: number = 0, Text [ text = { "" + count } ] ]`, {})).errors, []);
   assert.deepEqual((await compile(`App [ count: number = 0, Text [ text = { "" + app.count } ] ]`, {})).errors, []);
   // and a bare App-name rewrite stays idempotent (no classroot leaks into App output)
-  const out = await compile(`App [ zip: number = 2, Text [ text = { "" + zip } ] ]`, {});
-  assert.ok(out.source.includes("this.$root.zip") && !out.source.includes("classroot"),
+  const zipSrc = `App [ zip: number = 2, Text [ text = { "" + zip } ] ]`;
+  const own = ownPart((await compile(zipSrc, {})).source, zipSrc);
+  assert.ok(own.includes("this.$root.zip") && !own.includes("classroot"),
     "App bodies resolve to this.$root, never classroot");
-  assert.equal((await compile(out.source, {})).source, out.source, "resolve twice = resolve once");
+  assert.equal(ownPart((await compile(own, {})).source, zipSrc), own, "resolve twice = resolve once");
 });
 
 await test("compile(): bare-slot forms inside { } name their fix — colors and statements (field report A3/A4)", async () => {
@@ -3512,10 +3657,11 @@ await test("compile(): the 'app' noun rewrites to this.$root anywhere in the tre
   // hostWidth is a built-in App attribute and `editing` is one the root declares
   // — `app` reaches both from any depth without a parent chain or a classroot
   // that happens to be the App.
-  const out = await resolved(`App [ width=1, height=1, editing: boolean = false,
+  const src = `App [ width=1, height=1, editing: boolean = false,
     deep: View [ mid: View [ leaf: View [
       width = { app.hostWidth / 2 },
-      onClick() { app.editing = true } ] ] ] ]`);
+      onClick() { app.editing = true } ] ] ] ]`;
+  const out = ownPart(await resolved(src), src);
   assert.match(out, /width = \{ this\.\$root\.hostWidth \/ 2 \}/, "app.X → this.$root.X regardless of depth");
   assert.match(out, /this\.\$root\.editing = true/, "app in a handler resolves too");
   assert.doesNotMatch(out, /\bapp\./, "no bare 'app' survives the rewrite");
@@ -3584,18 +3730,15 @@ await test("compile(): full gesture control (raw touch on the App) exempts the 1
 });
 
 // `scrollsX` was removed with the rename tables: a suggestion keys on the priors
-// a newcomer ARRIVES with — CSS and React instincts — never on our own rolling
+// a newcomer ARRIVES with — CSS and React names — never on our own rolling
 // deprecations, which serve a population that does not exist and leak history
 // into a surface that should read as one current design. What remains is not
-// deprecation: an inner-cap miss is an ordinary typo, and `scrolls = true` is a
-// wrong VALUE for a live enum.
-await test("compile(): a miss names its exact rewrite (the camelCase ruling + the scrolls axis enum)", async () => {
+// deprecation: an inner-cap miss is an ordinary typo.
+await test("compile(): an inner-cap miss names its exact rewrite", async () => {
   const cases = [
     [`App [ width=100, height=100, View [ ignorelayout = true ] ]`, /ignoreLayout/],
     [`App [ width=100, height=100, View [ ignoreclip = true ] ]`, /ignoreClip/],
     [`App [ width=100, height=100, View [ focusscope = stop ] ]`, /focusScope/],
-    [`App [ width=100, height=100, View [ scrolls = true ] ]`, /scrolls = y/],
-    [`App [ width=100, height=100, View [ scrolls = false ] ]`, /scrolls = none/],
   ];
   for (const [src, rx] of cases) {
     const r = await compile(src);
@@ -3638,8 +3781,8 @@ await test("compile() output is a fixpoint: resolving resolved source changes no
     hit: View [ onClick() { count = count + 1 } ],
     cap: Text [ text = { "n" + count } ] ]
 App [ width=1, height=1, W [ ] ]`;
-  const once = await resolved(src);
-  assert.equal(await resolved(once), once, "explicit paths resolve to themselves");
+  const once = ownPart(await resolved(src), src);
+  assert.equal(ownPart(await resolved(once), src), once, "explicit paths resolve to themselves");
 });
 
 await test("the resolved counter idiom runs: a class handler mutates classroot state", async () => {
@@ -3763,12 +3906,12 @@ await test("a layout element takes no decls, methods, or children; { } constrain
   assert.match(path[0].message, /a layout attribute takes a literal or \{ \}/);
 });
 
-await test("a class may extend a layout strategy — custom layouts (class X extends TweenLayout)", () => {
+await test("a class may extend a layout strategy — custom layouts (class X extends Layout)", () => {
   const ok = check(parseProgram(
-    "class Grid extends TweenLayout [\n" +
-    "    place() { return this.view.children.map(c => ({ x: 0, y: 0, w: 10, h: 10, vis: true })) },\n" +
+    "class Grid extends Layout [\n" +
+    "    place() { return this.view.children.map(c => ({ x: 0, y: 0, w: 10, h: 10 })) },\n" +
     "]\nApp [ width=1, height=1, layout: Grid [ ] ]"));
-  assert.deepEqual(ok, [], "a custom TweenLayout subclass checks clean");
+  assert.deepEqual(ok, [], "a custom Layout subclass checks clean");
   // Every other family is a base too: a class extends any built-in component.
   const data = check(parseProgram("class D extends Dataset [ ]\nApp [ width=1, height=1 ]"));
   assert.deepEqual(data, [], "a Dataset subclass checks clean");
@@ -4186,30 +4329,30 @@ await test("check: a derived Dataset takes `contents = { }` INSTEAD of a body", 
   assert.match(path[0].message, /contents is a derived value/);
 });
 
-await test("check: `identityKey = :field` is replication metadata, refused off a template", () => {
-  // valid on a replicated child (has a many datapath)
+await test("check: identityKey — a field or an expression on a template, any value on a single view", () => {
+  // a field, or an expression of the record's fields, on a replicated child
   assert.deepEqual(
     check(parse(`App [ d: Dataset { {"rows":[]} }, list: View [ datapath = { classroot.d.value }, View [ datapath = :rows[], identityKey = :id ] ] ]`)),
     []
   );
-  // an identityKey that is not a single :path
+  assert.deepEqual(
+    check(parse(`App [ d: Dataset { {"rows":[]} }, list: View [ datapath = { classroot.d.value }, View [ datapath = :rows[], identityKey = { :last + "," + :first } ] ] ]`)),
+    []
+  );
+  // not a many-path
   const many = check(parse(`App [ d: Dataset { {"rows":[]} }, list: View [ datapath = { classroot.d.value }, View [ datapath = :rows[], identityKey = :id[] ] ] ]`));
-  assert.match(many.find((e) => /identityKey/.test(e.message)).message, /names each record's identity field/);
-  // on a NON-replicated element it is refused BY NAME: it is in View's schema
-  // (so it documents itself in the reference), which alone would make it
-  // silently legal here — hence the explicit refusal, naming where it goes.
-  const plain = check(parse(`App [ v: View [ identityKey = :id ] ]`));
-  assert.ok(plain.some((e) => /replication metadata/.test(e.message)),
-    `expected a replication-metadata refusal, got: ${plain.map((e) => e.message).join(" | ")}`);
+  assert.match(many.find((e) => /identityKey/.test(e.message)).message, /names each record's identity/);
+  // on a single view: the value it stands for (a new value is a new view)
+  assert.deepEqual(check(parse(`App [ status: string = "a", v: Text [ text = { app.status }, identityKey = { app.status } ] ]`)), []);
 });
 
 await test("check: `key = :field` on a replicated node names identityKey, with the field", () => {
   const errs = check(parse(`App [ d: Dataset { {"rows":[]} }, list: View [ datapath = { classroot.d.value }, View [ datapath = :rows[], key = :sku ] ] ]`));
   assert.equal(errs.length, 1, errs.map((e) => e.message).join(" | "));
-  assert.match(errs[0].message, /has no attribute 'key' — a replicated record's identity is identityKey: 'identityKey = :sku'/);
-  // off a template it is an unknown attribute, answered as React's instinct
+  assert.match(errs[0].message, /has no attribute 'key' — use 'identityKey = :sku'/);
+  // off a template it is an unknown attribute, answered with identityKey
   const plain = check(parse(`App [ v: View [ key = "x" ] ]`));
-  assert.match(plain[0].message, /has no attribute 'key' — the React instinct: .*identityKey = :field/);
+  assert.match(plain[0].message, /has no attribute 'key' — .*identityKey = :field/);
 });
 
 await test("`key` is an ordinary name — a class declares it, a replicated use sets it, no hint", async () => {
@@ -4446,9 +4589,9 @@ await test("B2 writes: pointer + segments intake, /- append, dot-strings refused
   // The dotted-key hole is closed: segments address it verbatim, pointers by escape-freedom.
   d.set(["a.b", "deep"], false);
   assert.equal(d.read(["a.b", "deep"]), false);
-  // The retired dot-string form refuses, naming both replacements.
-  assert.throws(() => d.set("rows.0.n", 5), /paths are segments \(\["rows", "0", "n"\]\) or an RFC 6901 pointer \("\/rows\/0\/n"\); the dot-string form retired/);
-  assert.throws(() => d.insert("rows", 0, {}), /the dot-string form retired/);
+  // A dot string refuses, naming both forms a path takes.
+  assert.throws(() => d.set("rows.0.n", 5), /paths are segments \(\["rows", "0", "n"\]\) or an RFC 6901 pointer \("\/rows\/0\/n"\)$/);
+  assert.throws(() => d.insert("rows", 0, {}), /paths are segments/);
   assert.equal(d.read(["rows", 0, "n"]), 3, "the refused write wrote nothing");
 });
 
@@ -4555,9 +4698,9 @@ await test("compiled selector plans round-trip: emitted program instantiates and
   const compiled = await compile(src);
   assert.deepEqual(compiled.errors, []);
   assert.ok(compiled.source.includes(`this.$data(["rows",{"s":[0,2,null]}])`), "the plan is emitted pre-parsed");
-  const again = await compile(compiled.source);
+  const again = await compile(ownPart(compiled.source, src));
   assert.deepEqual(again.errors, []);
-  assert.equal(again.source, compiled.source, "resolve twice = resolve once, selectors included");
+  assert.equal(ownPart(again.source, src), ownPart(compiled.source, src), "resolve twice = resolve once, selectors included");
   assert.ok(compiled.deps.some((d) => d.some((rp) => rp.startsWith(":rows["))), "the dep currency carries the selective read");
   const app = buildProgram(compiled.program);
   assert.equal(app.box.t.text, "1|2");
@@ -5040,9 +5183,9 @@ await test("compile(): :paths lower to emitted plans (data-paths.md §5); resolu
   assert.ok(compiled.source.includes(`this.$root.zip + ":" +`), "…even beside an island");
   assert.ok(compiled.source.includes(`this.$data(["n"])`), "the island lowers to its pre-parsed plan — the emitted program carries no ':' value mode");
   assert.ok(!/[+] :n \}/.test(compiled.source), "the raw island does not ship through");
-  const again = await compile(compiled.source);
+  const again = await compile(ownPart(compiled.source, src));
   assert.deepEqual(again.errors, []);
-  assert.equal(again.source, compiled.source, "resolve twice = resolve once");
+  assert.equal(ownPart(again.source, src), ownPart(compiled.source, src), "resolve twice = resolve once");
   const app = buildProgram(compiled.program);
   assert.equal(app.box.t.text, "2:4");
   // The dep currency is unchanged: the region read still serializes as `:n`
@@ -5251,25 +5394,26 @@ await test("Text renders through the effective style: the style derive follows a
   assert.equal(log.filter(([m]) => m === "setText").length, 1, "the hot path did not re-send");
 });
 
-// A view that extends the theme above it reads the value above it every time,
-// never its own previous answer (declare.md §9: provided(…) walks up, never to
-// itself) — so it follows the app from light to dark, as a class body's does.
-await test("a theme that extends provided(\"theme\") follows the theme above it when that changes", async () => {
+// A view whose theme adjusts the one above it reads the value above it every time, never its
+// own previous answer (an `@theme` in the definition of `theme` reads from above) — so it
+// follows the app from light to dark, as a class body's does.
+await test("a theme adjusted for a view follows the theme above it when that changes", async () => {
   const app = buildProgram(await compiled(`
-    class Tinted [ theme = { { ...provided("theme"), accent: 0x123456 } },
-        t: Text [ text = { "" + provided("theme").text } ] ]
-    App [ dk: boolean = false, theme = { app.dk ? SanFranciscoDark : SanFrancisco },
-        inst: View [ theme = { { ...provided("theme"), accent: 0x123456 } },
-            fill = { provided("theme").surface },
-            t: Text [ text = { "" + provided("theme").text } ],
-            under: View [ accent: number = { provided("theme").accent } ] ],
+    class Tinted [ theme = { @theme.adjusted({ colorAccent: 0x123456 }) },
+        t: Text [ text = { "" + @theme.colorText } ] ]
+    App [ dk: boolean = false, theme = { look }, look: SanFrancisco [ appearance = { app.dk ? "dark" : "light" } ],
+        inst: View [ theme = { @theme.adjusted({ colorAccent: 0x123456 }) },
+            fill = { @theme.colorSurface },
+            t: Text [ text = { "" + @theme.colorText } ],
+            under: View [ accent: number = { @theme.colorAccent } ] ],
         cls: Tinted [ ] ]`));
   settle();
   const read = () => [Number(app.inst.t.text), Number(app.cls.t.text), app.inst.fill];
   assert.deepEqual(read(), [0x1b2733, 0x1b2733, 0xffffff], "light");
+  assert.equal(app.inst.under.accent, 0x123456, "the view's own change rides along");
   app.dk = true; settle();
   assert.deepEqual(read(), [0xe7eef2, 0xe7eef2, 0x18212c], "dark, below and on the view itself");
-  assert.equal(app.inst.under.accent, 0x123456, "the view's own change rides along");
+  // (an adjusted value is a base value: the theme's dark mode sets the accent over it)
   app.dk = false; settle();
   assert.deepEqual(read(), [0x1b2733, 0x1b2733, 0xffffff], "and back");
 });
@@ -5542,40 +5686,8 @@ await test("radiusFit: overlapping corners shrink together (CSS's rule); a pill 
 
 // ── Styling: the external channel (stylesheets), bundles, binding defaults ──
 
-await test("parse: theme / style / font top-level declarations", () => {
-  const p = parseProgram(`theme Dark [ accent = #333333 ]
-style card [ cornerRadius = 6 ]
-App [ ]`);
-  assert.equal(p.themes.length, 1);
-  assert.equal(p.themes[0].name, "Dark");
-  assert.equal(p.themes[0].body.attrs[0].name, "accent");
-  assert.equal(p.styles[0].name, "card");
-});
-
-await test("check: a theme is a token record; a class-keyed entry has no home", () => {
+await test("check: a class-keyed entry has no home", () => {
   const errs = (src) => check(parseProgram(src)).map((e) => e.message);
-  // A theme's tokens are literals, value constructors, or a list of those —
-  // nothing else.
-  assert.match(errs(`theme S [ t = card(1) ] App [ ]`)[0],
-    /theme S\.t: a token is a number, string, boolean, color, a value constructor .*, or a list of them/);
-  // A LIST is a token (a font stack is the case that wanted it), one level deep:
-  // a list of lists is refused in its own words, and a bad ITEM is named at the
-  // item rather than at the list.
-  assert.equal(errs(`theme S [ faces = ["Helvetica Neue", "Arial", "sans-serif"] ] App [ ]`).length, 0);
-  assert.equal(errs(`theme S [ hues = [#FF0000, blue, true] ] App [ ]`).length, 0);
-  assert.equal(errs(`theme S [ scale = [12, 14, 17] ] App [ ]`).length, 0);
-  assert.match(errs(`theme S [ n = [ ["a"], ["b"] ] ] App [ ]`)[0],
-    /theme S\.n: a token's list holds values, not more lists — flatten it/);
-  assert.match(errs(`theme S [ f = ["Helvetica", :somepath] ] App [ ]`)[0],
-    /theme S\.f: every value in a token's list is a number, string, boolean, color, or a value constructor/);
-  // A name collides across the declaration namespaces.
-  assert.match(errs(`theme S [ ] theme S [ ] App [ ]`)[0],
-    /already a class, theme, style, or font named 'S'/);
-  // A `theme = Name` reference must name a declared theme (or a preset).
-  assert.match(errs(`App [ theme = Nope ]`)[0],
-    /no theme named 'Nope'/);
-  assert.equal(check(parseProgram(`theme Brand [ accent = #333333 ] App [ theme = Brand ]`)).length, 0,
-    "a declared theme resolves by name");
   // A class-keyed entry belongs to no declaration.
   assert.match(errs(`App [ Button: [ fill = navy ] ]`)[0],
     /'Button: \[ … \]' is a class-keyed entry — no declaration admits one/);
@@ -5587,7 +5699,7 @@ await test("font: a Font in a family slot names its family — a system font's, 
     body: Font [ family = "Helvetica, Arial" ],
     title: Font [ FontFace [ source = "https://example.com/arimo-700.woff2", weight = bold ] ],
     t: Text [ text = "hi", fontFamily = { this.parent.title } ],
-    under: View [ ff: object = { provided("fontFamily") } ] ]`, {});
+    under: View [ ff: object = { @fontFamily } ] ]`, {});
   assert.deepEqual(r.errors, []);
   const app = settleHeadless(r.program);   // (shown: its fonts start, as a page's do)
   // fontFamily on the App is a PROVISION: the provided value is the list itself;
@@ -5597,9 +5709,48 @@ await test("font: a Font in a family slot names its family — a system font's, 
   assert.match(familyCss(app.t.fontFamily), /^declare-font-\d+-1$/, "a web font names its own registered family, never an author string");
   assert.equal(app.body.loaded, true, "a system font is loaded from the start");
   // The literal forms stay: a family string, or a list of them.
-  const familyOf = async (lit) => buildProgram(await compiled(`App [ fontFamily = ${lit}, under: View [ ff: object = { provided("fontFamily") } ] ]`)).under.ff;
+  const familyOf = async (lit) => buildProgram(await compiled(`App [ fontFamily = ${lit}, under: View [ ff: object = { @fontFamily } ] ]`)).under.ff;
   assert.equal(await familyOf(`"Tahoma, sans-serif"`), "Tahoma, sans-serif");
   assert.equal(await familyOf(`["Helvetica Neue", "sans-serif"]`), "Helvetica Neue, sans-serif");
+});
+
+await test("`x: number = { @x ?? 2 }`: with nothing above, `??` answers; with a value above, that value", async () => {
+  const app = buildProgram(await compiled(`class Row [ density: number = { @density ?? 2 }, on: boolean = { @on ?? true }, tone: string = { @tone ?? "plain" } ]
+    App [ bare: Row [ ], box: View [ density: number = 5, on: boolean = false, inner: Row [ ] ] ]`));
+  assert.deepEqual([app.bare.density, app.bare.on, app.bare.tone], [2, true, "plain"], "a number's 0 and a boolean's false are not a default");
+  assert.deepEqual([app.box.inner.density, app.box.inner.on], [5, false]);
+});
+
+await test("a control's face: the theme's system face over the theme's own body face, and a face a container sets over both", async () => {
+  const app = buildProgram(await compiled(`App [ theme = { mine }, mine: SanFrancisco [ typeFamily = "Body", typeSystemFamily = "System" ],
+    a: Button [ label = "A" ], box: View [ fontFamily = "Mine", b: Button [ label = "B" ] ], t: Text [ text = "t" ] ]`));
+  const face = (v) => String(v.providedTextStyle({}).fontFamily);
+  assert.equal(face(app.a), "System");
+  assert.equal(face(app.box.b), "Mine");
+});
+
+await test("a theme's text face: one per role, shared by its texts; a region's adjusted theme has its own; a change reaches every text, and a color changes no measure", async () => {
+  const app = buildProgram(await compiled(`App [ night: boolean = false, big: number = 14, theme = { mine },
+    mine: SanFrancisco [ typeBodySize = { app.big }, typeHeadingSize = 20, colorText = { app.night ? 0xFFFFFF : 0x111111 } ],
+    a: Text [ text = "a" ], b: Text [ text = "b" ], h: Text [ textRole = heading, text = "h" ],
+    box: View [ theme = { @theme.adjusted({ typeBodySize: 30 }) }, c: Text [ text = "c" ] ],
+    own: Text [ fontSize = 9, text = "d" ] ]`));
+  const sizes = () => [app.a.fontSize, app.b.fontSize, app.h.fontSize, app.box.c.fontSize, app.own.fontSize];
+  assert.deepEqual(sizes(), [14, 14, 20, 30, 9]);
+  app.big = 18; settle();
+  assert.deepEqual(sizes(), [18, 18, 20, 30, 9], "the shared face follows its theme; the region's and the run's own stay");
+  app.night = true; settle();
+  assert.equal(app.a.textColor, 0xFFFFFF);
+  assert.deepEqual(sizes(), [18, 18, 20, 30, 9]);
+  // read in the handler that wrote it, before anything settles
+  app.big = 22;
+  assert.equal(app.b.fontSize, 22, "a read after a write sees it");
+});
+
+await test("systemText = true: text below takes the theme's system face, unless a container gives one", async () => {
+  const app = buildProgram(await compiled(`App [ theme = { mine }, mine: SanFrancisco [ typeFamily = "Body", typeSystemFamily = "System" ],
+    bar: View [ systemText = true, t: Text [ text = "t" ], f: View [ fontFamily = "Mine", u: Text [ text = "u" ] ] ], p: Text [ text = "p" ] ]`));
+  assert.deepEqual([app.bar.t.fontFamily, app.bar.f.u.fontFamily, app.p.fontFamily].map(String), ["System", "Mine", "Body"]);
 });
 
 await test("font: a FontFace's literals — a url()/local() list, weight numbers and range(lo, hi) — become the CSS a face registers with", async () => {
@@ -5634,7 +5785,7 @@ await test("numeric font weights: fontWeight = 350 beside the keywords; a FontFa
   ]) await assert.rejects(async () => build(src), re, src);
 });
 
-await test("font: a font's shape is checked — FontFace placement and children, family vs faces, sources, the retired declaration", () => {
+await test("font: a font's shape is checked — FontFace placement and children, family vs faces, sources", () => {
   const errs = (src) => check(parseProgram(src)).map((e) => e.message);
   assert.match(errs(`App [ f: Font [ FontFace [ source = "x.woff2", weight = heavy ] ] ]`)[0], /'heavy' is not a weight — a token .*, a number 1–1000, or range/);
   assert.match(errs(`App [ f: Font [ FontFace [ weight = bold ] ] ]`)[0], /a FontFace needs a source/);
@@ -5642,7 +5793,6 @@ await test("font: a font's shape is checked — FontFace placement and children,
   assert.match(errs(`App [ FontFace [ source = "x.woff2" ] ]`)[0], /a FontFace belongs inside a Font/);
   assert.match(errs(`App [ f: Font [ family = "X", FontFace [ source = "x.woff2" ] ] ]`)[0], /'family' names a system font/);
   assert.match(errs(`App [ f: Font [ FontFace [ source = 12 ] ] ]`)[0], /a face source is a URL string/);
-  assert.match(errs(`font Body [ family = "Helvetica" ] App [ ]`)[0], /'font Body \[ … \]' is not a top-level declaration — .*body: Font \[ … \]/);
 });
 
 await test("font: a font NAME in a bare family slot or list names the object form, at the item", () => {
@@ -5662,7 +5812,7 @@ await test("a node inside data is a leaf — never walked or proxied, so a recor
 });
 
 await test("letterSpacing: a provided text value (px tracking), coerced as a number", async () => {
-  const app = buildProgram(await compiled(`App [ letterSpacing = 2, t: Text [ text = "hi" ], under: View [ ls: number = { provided("letterSpacing") } ] ]`));
+  const app = buildProgram(await compiled(`App [ letterSpacing = 2, t: Text [ text = "hi" ], under: View [ ls: number = { @letterSpacing } ] ]`));
   assert.equal(app.under.ls, 2, "provided on the container");
   assert.equal(app.t.letterSpacing, 2, "the Text leaf reads the provided value");
   assert.equal((buildProgram(await compiled(`App [ t: Text [ text = "hi" ] ]`))).t.letterSpacing, 0, "default 0 = natural advances");
@@ -5670,20 +5820,21 @@ await test("letterSpacing: a provided text value (px tracking), coerced as a num
   assert.match(check(parseProgram(`App [ t: Text [ letterSpacing = "wide" ] ]`)).map((e) => e.message)[0], /letterSpacing/);
 });
 
-await test("binding defaults: a declared attribute may default to { provided(\"theme\").token } — live, per instance", async () => {
-  // The theme is a PROVIDED value: the App provides it (a { } over a slot, so a
-  // swap re-derives), a widget reads it. The default binding follows.
+await test("binding defaults: a declared attribute may default to { @theme.token } — live, per instance", async () => {
+  // The theme is a PROVIDED value: the App provides an instance, a widget reads a token of it. The
+  // default binding follows the token.
   const app = buildProgram(await compiled(`class Knob extends View [
-    labelColor: Color = { provided("theme").buttonText },
+    labelColor: Color = { @theme.knobText },
   ]
-App [ th: Theme = { { buttonText: 0xEEEEEE } }, theme = { th },
+class Brand extends SanFrancisco [ knobText: Color = #EEEEEE ]
+App [ theme = { th }, th: Brand [ ],
     a: Knob [ ],
     b: Knob [ labelColor = #123456 ] ]`));
   assert.equal(app.a.labelColor, 0xeeeeee, "the default binding reads the provided theme");
   assert.equal(app.b.labelColor, 0x123456, "an instance set displaces the default entirely");
-  app.th = { buttonText: 0x111111 };   // swap the provided record
+  app.th.knobText = 0x111111;   // change the token
   settle();
-  assert.equal(app.a.labelColor, 0x111111, "the default is live — a theme swap re-reads it");
+  assert.equal(app.a.labelColor, 0x111111, "the default is live — a token change re-reads it");
   assert.equal(app.b.labelColor, 0x123456);
   // A direct write is an ordinary author set (the default never owned the slot).
   app.a.labelColor = 0xabcdef;
@@ -6187,7 +6338,7 @@ await test("Spring: born on its target it is neither running nor arrived; travel
   const sched = fakeScheduler();
   setClock(new Clock(sched));
   const app = buildProgram(await compiled(`App [ width=100, height=100,
-    v: View [ target: number = 0, s: Spring [ attribute=x, to = { parent.target }, stiffness = 300, damping = 30 ] ] ]`));
+    v: View [ target: number = 0, s: Spring [ attribute=x, to = { parent.target }, duration = 363, bounce = 0.13 ] ] ]`));
   const v = app.v, s = v.s;
   assert.equal(s.running, false, "born on target: not running"); assert.equal(s.arrived, false, "born on target: not arrived (never travelled)");
   v.target = 100; settle();
@@ -7132,6 +7283,10 @@ await test("an included file with a root is an error (library, not App)", async 
   assert.equal(errors.length, 1);
   assert.match(errors[0].message, /an included file is a library of definitions/);
   assert.ok(errors[0].pos, "the stray-root error is positioned");
+  // a class's child left outside it by one ']' too many is told so, not called an App
+  const early = await resolveIncludes(parseProgram('include [ "early.declare" ]\nApp [ ]'),
+    memHost({ "/early.declare": 'class Card [ width = 1,\n    title: Text [ text = "a" ] ]\n    Text [ text = "b" ]\n    ]' }), "/");
+  assert.match(early.errors[0].message, /'Text \[ … \]' is outside any class — a '\]' above closed its class early/);
 });
 
 await test("a missing include is a positioned error naming the path", async () => {
@@ -8213,7 +8368,9 @@ await test("uniform: the browser compiler's result is byte-identical to Node's (
     "App [ v: Txet [ ] ]",                                                                  // error + suggestion
     "App [ v: View [ width = { app.mysteryLib() } ] ]",                                     // constraint residue (DECLARE7001)
   ]) {
-    assert.equal(pick(await browser.compile(src, {})), pick(await compile(src)), "identical for: " + src.slice(0, 40));
+    // (the same host on both sides: one with no library, as the bundle is called here — a library
+    // host would add the App's default theme on one side only)
+    assert.equal(pick(await browser.compile(src, {})), pick(await compile(src, { host: {} })), "identical for: " + src.slice(0, 40));
   }
 });
 
@@ -8383,7 +8540,7 @@ await test("the fetch host never memoizes a MISS: one blocked request does not p
   }
 });
 
-// ── subscriptions: `member(params) <- Source { body }` (language §8) ────────
+// ── sources: a runtime service is a class member (KeyListener [ onKeyUp(e) { … } ]) ──
 
 const KEY_DOWN_ARROW = { code: "ArrowDown", key: "ArrowDown", shift: false, ctrl: false, alt: false, meta: false, repeat: false };
 
@@ -8431,13 +8588,6 @@ await test("sources: nothing subscribes for a handler nobody declared", async ()
     ]`);
   Keys.keyDown(KEY_DOWN_ARROW);   // must not throw: an empty source is inert
   assert.equal(app.n, 0, "pay-per-use, like every other member");
-});
-
-await test("sources: the `<-` operator is GONE, and the error names the rewrite", async () => {
-  const bad = await compile(`App [ v: Node [ onKeyUp(e) <- Keys { } ] ]`, {});
-  assert.equal(bad.source, null);
-  assert.match(bad.errors[0].message, /'<-' is not a Declare operator/);
-  assert.match(bad.errors[0].message, /Keys \[ onKeyUp\(e\) \{ … \} \]/, "names the exact replacement");
 });
 
 await test("sources: a handler the source does not call is warned of — it never fires", async () => {
@@ -8697,7 +8847,7 @@ await test("explainHit narrates WHY a point resolved — the walk's own decision
   const app = buildProgram(await compiled(`App [ width = 200, height = 200,
     box:  View [ x = 20, y = 20, width = 100, height = 100 ],
     gone: View [ x = 40, y = 40, width = 40, height = 40, visible = false ],
-    dot:  View [ x = 40, y = 40, width = 40, height = 40, pointerEvents = "none" ],
+    dot:  View [ x = 40, y = 40, width = 40, height = 40, pointerEvents = none ],
     ]`));
   settle();
   const r = explainHit(app, 50, 50);
@@ -9106,9 +9256,9 @@ await test("E-series diagnostics name the fix: bare ident, layout-in-State, dott
     /a member sets this element's OWN attributes, never a child's/);
   // E-1 escalation 2: the CSS-interference table names the Declare slot
   assert.match(await msg(`App [ width=1, height=1, v: View [ borderWidth = 1 ] ]`),
-    /has no attribute 'borderWidth' — the CSS instinct: a border is 'stroke = \{ Stroke\(1,/);
+    /has no attribute 'borderWidth' — use 'stroke = \{ Stroke\(1,/);
   assert.match(await msg(`App [ width=1, height=1, v: View [ boxShadow = 1 ] ]`),
-    /the CSS instinct: a shadow is 'shadow = \{ Shadow\(/);
+    /use 'shadow = \{ Shadow\(/);
   // Run-2 finding: a raw :path decl-default names the { } binding form
   assert.match(await msg(`App [ width=1, height=1, r: View [ datapath = :rows[], label: string = :label ] ]`),
     /to seed from data, write a \{ \} default: label: string = \{ :label \}/);
@@ -9116,20 +9266,20 @@ await test("E-series diagnostics name the fix: bare ident, layout-in-State, dott
 
 await test("location: a schema attr — settable in [ ], writable from handlers, reactive to reads", async () => {
   // The Phase-A pinning tests (location.md §11.3): the DEFAULT RULE's literal form
-  // must check (§3 — `App [ location = "home" ]`), a handler write must flow, and
+  // must check (§3 — `App [ location: Location [ address = "home" ] ]`), a handler write must flow, and
   // a constraint reading it must re-derive. Host wiring (seed/echo/history) is
   // chromium-tested (loc-homepage.mjs / loc-viewer.mjs); this pins the
   // language surface those tests stand on.
-  const r = await compile(`App [ width = 100, height = 100, location = "home",
-    why: View [ visible = { app.location == "why" } ],
-    go: View [ onClick() { app.location = "why" } ],
+  const r = await compile(`App [ width = 100, height = 100, location: Location [ address = "home" ],
+    why: View [ visible = { app.location.address == "why" } ],
+    go: View [ onClick() { app.location.address = "why" } ],
   ]`);
   assert.equal(r.errors.length, 0, "the literal [ ] form checks — location is a schema attr");
   const app = settleHeadless(r.program);
   try {
-    assert.equal(app.location, "home", "the declared initial (§3 default rule)");
+    assert.equal(app.location.address, "home", "the declared initial (§3 default rule)");
     assert.equal(app.why.visible, false, "derived state follows the initial");
-    app.location = "why"; // the host's back/forward write and the app's navigate write are the same write
+    app.location.address = "why"; // the host's back/forward write and the app's navigate write are the same write
     settle();
     assert.equal(app.why.visible, true, "a location write re-derives every reader");
   } finally {
@@ -9153,15 +9303,15 @@ await test("@name reveal: heading slugs, named-view priority, -2 suffixes, held 
   // fires once the name is in the settled tree, and holds it otherwise.
 
   // (a) a heading slug resolves; an unknown anchor is HELD (retained intent), not lost.
-  const r = await compile(`App [ width = 400, height = 400, location = "home",
+  const r = await compile(`App [ width = 400, height = 400, location: Location [ address = "home" ],
     md: Markdown [ width = 380, text = "# Intro\\n\\nbody text\\n\\n## Fine Details\\n\\nmore" ],
   ]`);
   assert.equal(r.errors.length, 0);
   const app = settleHeadless(r.program);
   try {
-    app.location = "home@fine-details"; settle();
+    app.location.address = "home@fine-details"; settle();
     assert.equal(app.$resolveReveal(), "fine-details", "a heading's slug resolves and reveals");
-    app.location = "home@missing"; settle();
+    app.location.address = "home@missing"; settle();
     assert.equal(app.$resolveReveal(), null, "an unknown anchor is held (returns null), not fired");
   } finally { app.discard(); }
 
@@ -9169,42 +9319,42 @@ await test("@name reveal: heading slugs, named-view priority, -2 suffixes, held 
   //     registry replaces `-2` suffixing for App-tree anchors — a URL breaks
   //     at build, never silently renumbers). Suffixing survives only for
   //     UNREGISTERED names — class-internal anchors, exercised right after.
-  const r2 = await compile(`App [ width = 200, height = 200, location = "x",
+  const r2 = await compile(`App [ width = 200, height = 200, location: Location [ address = "x" ],
     a: View [ anchor = "sec", width = 10, height = 10 ],
     b: View [ anchor = "sec", width = 10, height = 10 ],
   ]`);
   assert.ok(r2.errors.length > 0, "duplicate registered anchors fail the build");
   assert.ok(r2.errors.some((e) => /declared twice/.test(e.message)), "the error names the duplication");
   const r2b = await compile(`class Spot extends View [ inner: View [ anchor = "sec", width = 5, height = 5 ] ]
-App [ width = 200, height = 200, location = "x",
+App [ width = 200, height = 200, location: Location [ address = "x" ],
     a: Spot [ width = 10, height = 10 ],
     b: Spot [ width = 10, height = 10 ],
   ]`);
   assert.equal(r2b.errors.length, 0, "class-internal anchors don't collide in the registry");
   const app2 = settleHeadless(r2b.program);
   try {
-    app2.location = "x@sec"; settle();
+    app2.location.address = "x@sec"; settle();
     assert.equal(app2.$resolveReveal(), "sec", "first instance = the base name (preorder)");
-    app2.location = "x@sec-2"; settle();
+    app2.location.address = "x@sec-2"; settle();
     assert.equal(app2.$resolveReveal(), "sec-2", "second instance = the -2 suffix");
-    app2.location = "x@sec-3"; settle();
+    app2.location.address = "x@sec-3"; settle();
     assert.equal(app2.$resolveReveal(), null, "no third target — held");
-    app2.location = "x"; settle();
+    app2.location.address = "x"; settle();
     assert.equal(app2.$resolveReveal(), null, "a location change with no @ cancels the intent");
   } finally { app2.discard(); }
 
   // (c) collision across kinds: a named view WINS the base name over a same-slug
   //     heading; the heading takes the -2 (views before slugs).
-  const r3 = await compile(`App [ width = 400, height = 400, location = "x",
+  const r3 = await compile(`App [ width = 400, height = 400, location: Location [ address = "x" ],
     named: View [ anchor = "intro", width = 10, height = 10 ],
     md: Markdown [ width = 380, text = "# Intro\\n\\nbody" ],
   ]`);
   assert.equal(r3.errors.length, 0);
   const app3 = settleHeadless(r3.program);
   try {
-    app3.location = "x@intro"; settle();
+    app3.location.address = "x@intro"; settle();
     assert.equal(app3.$resolveReveal(), "intro", "a named view wins the base name");
-    app3.location = "x@intro-2"; settle();
+    app3.location.address = "x@intro-2"; settle();
     assert.equal(app3.$resolveReveal(), "intro-2", "the same-slug heading takes -2 (views before slugs)");
   } finally { app3.discard(); }
 });
@@ -9795,7 +9945,7 @@ await test("onReady: fires once, at the close of the first settle, after geometr
 });
 
 await test("onArrive: the landing to onFollowLink's door — anchorless, per follow, replaces the scroll", async () => {
-  const r = await compile(`App [ width = 400, height = 400, location = "",
+  const r = await compile(`App [ width = 400, height = 400, location: Location [ address = "" ],
     home: View [ shows = "", width = 10, height = 10 ],
     detail: View [ shows = "detail", width = 20, height = 20 ],
     landedOn: string = "",
@@ -9816,7 +9966,7 @@ await test("onArrive: the landing to onFollowLink's door — anchorless, per fol
 });
 
 await test("onArrive: anchored — same waiting as the reveal, the measured view delivered", async () => {
-  const r = await compile(`App [ width = 400, height = 400, location = "home",
+  const r = await compile(`App [ width = 400, height = 400, location: Location [ address = "home" ],
     md: Markdown [ width = 380, text = "# Intro\\n\\nbody\\n\\n## Fine Details\\n\\nmore" ],
     got: string = "",
     onArrive(target: View) { app.got = "arrived" },
@@ -9824,12 +9974,12 @@ await test("onArrive: anchored — same waiting as the reveal, the measured view
   assert.equal(r.errors.length, 0);
   const app = settleHeadless(r.program);
   try {
-    app.location = "home@fine-details"; settle();
+    app.location.address = "home@fine-details"; settle();
     assert.equal(app.$resolveReveal(), "fine-details", "resolution still reports the landing");
     assert.equal(app.got, "arrived", "the handler replaced the scroll as the landing");
     assert.equal(app.$resolveReveal(), null, "the intent cleared — once per arrival");
     // an unknown anchor is HELD exactly as before — the waiting is the platform's
-    app.location = "home@missing"; settle();
+    app.location.address = "home@missing"; settle();
     app.got = "";
     assert.equal(app.$resolveReveal(), null);
     assert.equal(app.got, "", "no dispatch while the target does not exist");
@@ -9861,7 +10011,7 @@ App [ width=1, height=1, n: number = 0,
 });
 
 await test("app.reveal(target): the default landing stays callable from a handler", async () => {
-  const r = await compile(`App [ width = 400, height = 400, location = "",
+  const r = await compile(`App [ width = 400, height = 400, location: Location [ address = "" ],
     detail: View [ shows = "detail", width = 20, height = 20 ],
     onArrive(target: View) { app.reveal(target) },
   ]`);
@@ -9948,6 +10098,21 @@ await test("only values.ts names a view's cell (a named cell's writer is the rul
     }
   }
   assert.deepEqual(named, []);
+});
+
+// A body compiled as the program opens has in scope the script names it uses, however it uses them
+// (expr.ts preludeFor: only those a body's own text names are unpacked for it).
+await test("a script's names reach a formula and a method, however they are written", async () => {
+  const ways = [["function f() { return 1 }", "f()", 1], ["const t = 5", "`${t}`", "5"], ["const sh = 6", "({ sh }).sh", 6], ["const arr = [8]", "[...arr][0]", 8],
+    ["const n = 9", "[0].map(() => n)[0]", 9], ["const ob = { k: 3 }", "ob?.k", 3], ["const e = 4", "eval('e')", 4, "method"], ["const u = 2", "\\u0075 + 0", 2]];
+  for (const [script, use, want, only] of ways) {      // (a formula calls no eval)
+    const r = await compile(`script { ${script} }\nApp [ width = 10, height = 10, v: any = { ${only === undefined ? use : 0} }, m() { return ${use} } ]`);
+    assert.deepEqual(r.errors.map((x) => x.message), [], use);
+    const app = buildProgram(r.program);
+    settle();
+    if (only === undefined) assert.equal(app.v, want, "a formula: " + use);
+    assert.equal(app.m(), want, "a method: " + use);
+  }
 });
 
 summarize("unit");

@@ -558,9 +558,9 @@ export function flowRichCanvas(blocks, width, onLink, imageFor, opts) {
         // right-to-left pieces is then mirrored within its own span, which is the
         // Unicode bidi algorithm's reordering at the grain this flow places things
         // (a view, a run piece, an inline box) — the engine orders the characters
-        // inside each piece as it paints. The paragraph is left-to-right, as the
-        // DOM's is by default.
-        reorderBidi(blockViews);
+        // inside each piece as it paints. The paragraph is left-to-right unless the
+        // document says otherwise (`rtl`).
+        reorderBidi(blockViews, opts?.rtl === true);
         if (b.align === "center" || b.align === "right") {
             for (const bv of blockViews) {
                 const free = width - (lineRight.get(bv.line) ?? 0);
@@ -619,11 +619,9 @@ export function flowRichCanvas(blocks, width, onLink, imageFor, opts) {
         let keep = lineCount;
         if (remaining < lineCount) {
             keep = Math.max(0, Math.floor(remaining));
-            // The ellipsis marks a line that was CUT SHORT, which happens only when
-            // this block is PARTLY kept. When the budget runs out exactly at a block
-            // boundary, the last kept line is a whole line and nothing marks it —
-            // which is also what -webkit-line-clamp and CTLineCreateTruncatedLine do
-            // there, so the three renderers agree by rule and not by luck.
+            // The ellipsis here marks a block PARTLY kept. Where the budget runs out
+            // exactly at a block's end, this flow cannot tell whether more follows:
+            // the document's layout marks that line (engine/rich-views.ts endCut).
             if (keep > 0) {
                 const onLast = blockViews.filter((bv) => bv.line === keep - 1 && isText(bv.v));
                 const tail = onLast[onLast.length - 1]?.v;
@@ -677,8 +675,8 @@ function dirOf(text) {
         return "R";
     return /\d/.test(text) ? "E" : "N";
 }
-function reorderBidi(views) {
-    if (!views.some((b) => b.dir === "R"))
+function reorderBidi(views, right) {
+    if (!right && !views.some((b) => b.dir === "R"))
         return;
     const byLine = new Map();
     for (const b of views)
@@ -689,7 +687,7 @@ function reorderBidi(views) {
         }
     const xOf = (b) => b.v !== null ? b.v.x : (b.sx ?? 0);
     for (const on of byLine.values()) {
-        if (!on.some((b) => b.dir === "R"))
+        if (!right && !on.some((b) => b.dir === "R"))
             continue;
         on.sort((a, b) => xOf(a) - xOf(b));
         // resolve: figures take the strong direction before them; a neutral
@@ -707,7 +705,37 @@ function reorderBidi(views) {
                 prev = strong[k];
             for (let k = i + 1; k < on.length && next === null; k++)
                 next = strong[k];
-            res.push(d === "E" ? (prev === "R" ? "R" : "L") : (prev === "R" && next === "R" ? "R" : "L"));
+            // (in a paragraph that reads right to left: figures keep their own order, a neutral with no
+            // left-to-right text on both sides is the paragraph's)
+            res.push(right ? (d === "E" || (prev === "L" && next === "L") ? "L" : "R") : d === "E" ? (prev === "R" ? "R" : "L") : (prev === "R" && next === "R" ? "R" : "L"));
+        }
+        if (right) {
+            // the line runs from its right: every piece mirrored in it, then each stretch of left-to-right
+            // pieces put back in its own order
+            const flip = (i, j) => {
+                const x0 = Math.min(...on.slice(i, j + 1).map(xOf)), x1 = Math.max(...on.slice(i, j + 1).map((b) => xOf(b) + b.w));
+                for (let k = i; k <= j; k++) {
+                    const nx = x0 + x1 - (xOf(on[k]) + on[k].w);
+                    if (on[k].v !== null)
+                        on[k].v.x = nx;
+                    else
+                        on[k].sx = nx;
+                }
+            };
+            flip(0, on.length - 1);
+            for (let i = 0; i < on.length;) {
+                if (res[i] !== "L") {
+                    i++;
+                    continue;
+                }
+                let j = i;
+                while (j + 1 < on.length && res[j + 1] === "L")
+                    j++;
+                if (j > i)
+                    flip(i, j);
+                i = j + 1;
+            }
+            continue;
         }
         for (let i = 0; i < on.length;) {
             if (res[i] !== "R") {

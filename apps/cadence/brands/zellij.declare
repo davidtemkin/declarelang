@@ -1,0 +1,480 @@
+/*
+# Cadence Zellij — for a Marrakech palm-grove runners' club
+
+The idea: training kept the way a Moroccan wall is tiled. Zellij (زليج) is cut tile set in
+eight-pointed stars, cobalt, emerald and saffron in white grout, under arches of plaster; this
+brand sets the log in those: ivory plaster ground, panels with arched tops, a band of tiles
+under the header, cobalt for what is done, emerald for an easy day and terracotta for a hard
+one. It speaks Arabic and reads right to left, with its own plurals (one session, two, a few,
+many) and its own units.
+
+Its own drawing: **the mosaic** — seen wide, the year is a tiled panel, a column a week and a row
+a weekday, each session a star sized by its length and colored by its effort, each rest day a
+small diamond of grout; pulled close, it becomes a frieze, a single row of tiles, one a day,
+under the sessions' marks.
+*/
+
+class ZellijBrand extends Brand [
+    stageClass = "ZellijStage", chromeClass = "ZellijChrome",
+    brandId = "zellij",
+    brandName = "كادنس · زليج",
+    brandLine = "Marrakech palm-grove runners · Arabic · the mosaic",
+    hasDark = true,
+    brandLocale = "ar-MA",
+    hasNight = true,
+
+    // Reem Kufi, a geometric Kufic, for display; Noto Kufi Arabic for text; each with its Latin (the digits)
+
+    reemArabic: Font [ FontFace [ weight = range(400, 700), source = "https://fonts.gstatic.com/s/reemkufi/v28/2sDcZGJLip7W2J7v7wQzbWW5Kb8VZBHR.woff2" ]
+        ],
+    reemLatin: Font [ FontFace [ weight = range(400, 700), source = "https://fonts.gstatic.com/s/reemkufi/v28/2sDcZGJLip7W2J7v7wQzaGW5Kb8VZA.woff2" ]
+        ],
+    kufiArabic: Font [ FontFace [ weight = range(100, 900), source = "https://fonts.gstatic.com/s/notokufiarabic/v27/CSRk4ydQnPyaDxEXLFF6LZVLKrodrOYFFkCqIzAUWw.woff2" ]
+        ],
+    kufiLatin: Font [ FontFace [ weight = range(100, 900), source = "https://fonts.gstatic.com/s/notokufiarabic/v27/CSRk4ydQnPyaDxEXLFF6LZVLKrodrOMFFkCqIzA.woff2" ]
+        ],
+    typeFamily = { [this.kufiArabic, this.kufiLatin, "Geeza Pro", "sans-serif"] },
+    faceDisplay = { [this.reemArabic, this.reemLatin, "Geeza Pro", "sans-serif"] },
+    faceFigure = { [this.kufiLatin, "Arial", "sans-serif"] },
+    typeTitleWeight = bold,
+
+    // ivory plaster, cobalt, emerald, saffron; terracotta for what was hard
+
+    accent = #1D4E89, accentDark = #7FA8E0,
+    colorBackground = #F4EBDD, colorSurface = #FFFBF3, colorSurfaceRaised = #FFFBF3,
+    colorText = #22201C, colorTextMuted = #6B6255, colorTextFaint = #9A8F7E,
+    colorLine = #E2D5BF, colorControlStroke = #C9B796,
+    colorControl = #FFFBF3, colorControlHovered = #FAF2E4, colorControlPressed = #EEE1CA,
+    colorHot = #B5462E, colorCool = #1F7A5A,
+    sportInks = [#1D4E89, #1F7A5A, #B5462E, #C8922E],
+    radiusS = 4, radiusM = 8, radiusL = 22,
+    colorChrome = #163A66, colorChromeText = #FFFBF3, colorChromeAccent = #E3B04B,
+    zellijSaffron: Color = #C8922E,
+
+    // at night: the courtyard after dark, the tiles still bright
+
+    zellijNight: State [ applied = { appearance == "dark" },
+        colorBackground = #111A28, colorSurface = #18253A, colorSurfaceRaised = #1E2D45,
+        colorText = #F3EBDD, colorTextMuted = #B3A892, colorTextFaint = #7D7462,
+        colorLine = #2C3B55, colorControlStroke = #45577A,
+        colorControl = #18253A, colorControlHovered = #20304A, colorControlPressed = #0C1320,
+        colorHot = #E07A5F, colorCool = #4FB08A, colorChrome = #0C1320, zellijSaffron = #E3B04B ],
+
+    // ── the voice: Arabic, a club's plain and warm
+
+    wThisWeek = "هذا الأسبوع",
+    wStreak = "أيام متتالية",
+    wShape = "الأسبوع يومًا بيوم",
+    wLast = "آخر تمرين",
+    wLive = "تمرين جارٍ الآن",
+    wToday = "اليوم",
+    wYear = "السنة",
+    wAdd = "تسجيل تمرين",
+    wAddShort = "تسجيل",
+    wSave = "حفظ",
+    wSaveEdit = "حفظ التعديلات",
+    wEditTitle = "تصحيح التمرين",
+    wEdit = "تصحيح",
+    wDelete = "حذف",
+    wDeleted = "حُذف التمرين",
+    wLoading = "جارٍ تحميل تمارينك…",
+    wLoadFailed = "تعذّر تحميل تمارينك.",
+    wUndo = "تراجع",
+    wCancel = "إلغاء",
+    wSport = "النوع",
+    wDate = "متى",
+    wDuration = "المدة",
+    wDistance = "المسافة",
+    wEffort = "كيف كان الجهد",
+    wHeart = "متوسط النبض",
+    wNote = "ملاحظة",
+    wNotePrompt = "أضف ملاحظة (اختياري)",
+    wNoDistance = "بلا مسافة",
+    wReady = "جاهز للحفظ — الباقي اختياري",
+    wSaving = "جارٍ الحفظ…",
+    wAgainst = "مقارنةً بكل ما سبق",
+    wPeriodEmpty = "لا تمارين في هذه الفترة.",
+    wFortnight = "أسبوعان",
+    wSeason = "فصل",
+    wAll = "الكل",
+    wCloser = "أقرب",
+    wWider = "أوسع",
+    wEarlier = "قبل",
+    wLater = "بعد",
+    wOther = "يوم آخر…",
+    wPullCloser = "قرّب السنة لتختار تمرينًا بعينه.",
+    wHardest = "الأصعب",
+    wBusiest = "الأسبوع الأكثف",
+
+    // Arabic counts its nouns four ways: one, two, three to ten, eleven and more
+
+    counted(n: number, one: string, two: string, few: string, many: string) -> string {
+        return n == 1 ? one : n == 2 ? two : n <= 10 ? n + " " + few : n + " " + many
+        },
+    count(n: number) -> string { return this.counted(n, "تمرين واحد", "تمرينان", "تمارين", "تمرينًا") },
+    weekLine(n: number, minutes: number) -> string { return this.count(n) + " · " + this.dur(minutes) },
+    streakLine(n: number) -> string { return n == 0 ? "لا أيام متتالية" : this.counted(n, "يوم واحد", "يومان", "أيام", "يومًا") },
+    dur(m: number) -> string {
+        const h = Math.floor(m / 60), r = Math.round(m % 60)
+        return h == 0 ? r + " د" : r == 0 ? h + " س" : h + " س " + r + " د"
+        },
+    km(k: number) -> string { return k.toFixed(1) + " كم" },
+    bpm(h: number) -> string { return Math.round(h) + " نبضة/د" },
+    pace(s: Session) -> string {
+        const k = s.distanceKm ?? 0
+        if (k <= 0) return ""
+        if (s.sport == "ride") return (k / s.minutes * 60).toFixed(1) + " كم/س"
+        if (s.sport == "swim") { const p = s.minutes / (k * 10); return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " لكل 100 م" }
+        const p = s.minutes / k
+        return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " لكل كم"
+        },
+    sportName(s: string) -> string { return ({ run: "جري", ride: "دراجة", lift: "قوة", swim: "سباحة" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string { return e <= 2 ? "خفيف" : e <= 4 ? "هادئ" : e <= 6 ? "متوسط" : e <= 8 ? "شاق" : "أقصى جهد" },
+    effortLine(e: number) -> string { return "الجهد " + e + " · " + this.effortWord(e) },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return wToday
+        if (n == today - 1) return "أمس"
+        return this.dayShort(n) + " " + this.dateShort(n)
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return this.count(p.count) + " · " + this.dur(p.minutes) + " · متوسط الجهد " + p.effort.toFixed(1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100)
+        if (kind == "longer") return "أطول من " + pct + "٪ من تمارين " + this.sportName(sport)
+        if (kind == "harder") return "أشقّ من " + pct + "٪ من كل تمارينك"
+        if (kind == "faster") return "أسرع من " + pct + "٪ من تمارين " + this.sportName(sport)
+        return "نبض أعلى من " + pct + "٪ من تمارين " + this.sportName(sport)
+        },
+    moreLine(n: number) -> string { return "و" + n + " أخرى في هذه الفترة — قرّب لتراها" },
+
+    // ── drawing
+
+    // the eight-pointed star, the zellij's tile: two squares, one turned an eighth
+
+    star(d: DrawContext, cx: number, cy: number, r: number) {
+        const inner = r * 0.7654
+        d.beginPath()
+        for (let k = 0; k < 16; k++) {
+            const a = k * Math.PI / 8 - Math.PI / 2
+            const rr = k % 2 == 0 ? r : inner
+            if (k == 0) d.moveTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); else d.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a))
+            }
+        d.closePath()
+        },
+
+    // a rest day's grout: a small diamond
+
+    diamond(d: DrawContext, cx: number, cy: number, r: number) {
+        d.beginPath(); d.moveTo(cx, cy - r); d.lineTo(cx + r, cy); d.lineTo(cx, cy + r); d.lineTo(cx - r, cy); d.closePath()
+        },
+
+    // a session's tile color: emerald for an easy one, cobalt for a steady one, saffron for a
+    // hard one, terracotta for all out
+
+    tileInk(e: number) -> Color { return e >= 9 ? colorHot : e >= 7 ? zellijSaffron : e >= 4 ? colorAccent : colorCool },
+
+    // a sport as a star tile with a white mark at its heart
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.fillStyle = ink
+        this.star(d, 8, 8, 8); d.fill()
+        // (the figure in white, or in the accent on a light plate: a chosen button's)
+
+        const figure = Color.contrast(ink, 0xFFFFFF) < 3 ? colorAccent : 0xFFFFFF
+        d.strokeStyle = figure
+        d.fillStyle = figure
+        d.lineWidth = 1.5
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        d.beginPath()
+        if (sport == "run") {
+            d.moveTo(5.2, 10.6); d.lineTo(8, 5.4); d.lineTo(10.8, 10.6); d.stroke()
+        } else if (sport == "ride") {
+            d.arc(5.6, 9.4, 2, 0, 6.3); d.moveTo(12.4, 9.4); d.arc(10.4, 9.4, 2, 0, 6.3); d.stroke()
+        } else if (sport == "lift") {
+            d.moveTo(4.4, 8); d.lineTo(11.6, 8); d.stroke()
+            d.beginPath(); d.rect(4, 6, 1.8, 4); d.rect(10.2, 6, 1.8, 4); d.fill()
+        } else {
+            d.moveTo(4.2, 9); d.quadraticCurveTo(6.1, 7, 8, 9); d.quadraticCurveTo(9.9, 11, 11.8, 9); d.stroke()
+        }
+        },
+
+    // a day of the week as a row of tiles laid from the right: as many stars as the day's load
+    // fills, the rest grout
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const step = d.h * 0.8
+        const n = Math.max(1, Math.floor(d.w / step))
+        const filled = c.future || lv <= 0 ? 0 : Math.max(1, Math.round(n * Math.min(1, lv)))
+        const cy = d.h / 2
+        for (let i = 0; i < n; i++) {
+            const cx = d.w - step * (i + 0.5)
+            if (i < filled) { d.fillStyle = this.tileInk(c.effort); this.star(d, cx, cy, step * 0.46); d.fill() }
+            else { d.fillStyle = colorLine; this.diamond(d, cx, cy, step * 0.16); d.fill() }
+            }
+        },
+
+    // the year as the mosaic (see the head of this file)
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const ground = d.h - 26
+        if (pxDay * 7 >= 46) {
+            // close: a frieze, one tile a day, under the sessions' marks
+            const r = Math.min(pxDay * 0.42, 15)
+            const cy = ground - r - 6
+            for (let i = 0; i < y.minutes.length; i++) {
+                const x = (y.first + i - y.start) * pxDay + pxDay / 2
+                if (x < -pxDay || x > d.w + pxDay) continue
+                if (y.first + i > y.today) continue
+                if (y.minutes[i] > 0) { d.fillStyle = this.tileInk(y.effort[i]); this.star(d, x, cy, r); d.fill() }
+                else { d.fillStyle = colorLine; this.diamond(d, x, cy, r * 0.35); d.fill() }
+                }
+        } else {
+            // wide: a panel, a column a week and a row a weekday
+            const rowH = (ground - 8) / 7
+            const colW = pxDay * 7
+            const r = Math.min(rowH, colW) * 0.46
+            let top = 1
+            for (let i = 0; i < y.minutes.length; i++) top = Math.max(top, y.minutes[i])
+            for (let i = 0; i < y.minutes.length; i++) {
+                const n = y.first + i
+                if (n > y.today) continue
+                const wd = dateOf(n).getUTCDay()
+                const x = (n - wd - y.start) * pxDay + colW / 2
+                if (x < -colW || x > d.w + colW) continue
+                const cy = 4 + rowH * (wd + 0.5)
+                if (y.minutes[i] > 0) {
+                    d.fillStyle = this.tileInk(y.effort[i])
+                    this.star(d, x, cy, r * (0.55 + 0.45 * Math.min(1, y.minutes[i] / top))); d.fill()
+                } else { d.fillStyle = colorLine; this.diamond(d, x, cy, r * 0.3); d.fill() }
+                }
+        }
+        d.fillStyle = colorLine
+        d.fillRect(0, ground, d.w, 2)
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorTextMuted
+            d.fillRect(x, ground, 1.5, 8)
+            d.fillText(this.monthShort(n), x + 4, d.h - 6, ({ fontSize: 12, fontWeight: "bold", textColor: colorTextMuted }))
+            })
+        },
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 10
+        this.star(d, cx, cy, 8)
+        d.fillStyle = on ? this.tileInk(s.effort) : colorSurface
+        d.fill()
+        d.lineWidth = 2; d.strokeStyle = this.tileInk(s.effort); d.stroke()
+        },
+
+    // effort as ten star tiles from the right, colored up to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10, r = Math.min(w, d.h) * 0.46
+        for (let i = 0; i < 10; i++) {
+            const cx = d.w - (i + 0.5) * w
+            if (i < e) { d.fillStyle = this.tileInk(e); this.star(d, cx, d.h / 2, r); d.fill() }
+            else { d.fillStyle = colorLine; this.diamond(d, cx, d.h / 2, r * 0.4); d.fill() }
+            }
+        },
+
+    // where a session stands: a star on a line of grout, read from the right
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorLine
+        d.fillRect(0, y - 1.5, d.w, 3)
+        d.fillStyle = colorHot
+        this.star(d, d.w - f * d.w, y, 7); d.fill()
+        },
+
+    // a session running now: a star turning, white on the live panel's cobalt
+
+    drawLive(d: DrawContext, t: number) {
+        const r = Math.min(d.w, d.h) / 2 - 1
+        d.translate(d.w / 2, d.h / 2)
+        d.rotate(t * Math.PI / 4)
+        d.fillStyle = colorAccentText
+        this.star(d, 0, 0, r); d.fill()
+        },
+
+    // the band of tiles under the header: stars in cobalt, emerald and saffron in white grout
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind != "frieze") return
+        d.fillStyle = colorChromeText
+        d.fillRect(0, 0, d.w, d.h)
+        const step = d.h
+        const inks = [colorAccent, colorCool, zellijSaffron]
+        for (let i = 0; i * step < d.w + step; i++) {
+            d.fillStyle = inks[i % 3]
+            this.star(d, d.w - step * (i + 0.5), d.h / 2, d.h * 0.42); d.fill()
+            }
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A heading over a section: small, bold, in the chrome's cobalt.
+
+class ZellijLabel extends Text [ fontSize = 13, fontWeight = bold, textColor = @theme.colorAccent ]
+
+// A panel: plaster under an arch — rounded at the top, square at the foot.
+
+class ZellijPanel [ width = 100%, padding = [18, 16, 16, 16],
+    cornerRadius = { [@theme.radiusL, @theme.radiusL, @theme.radiusS, @theme.radiusS] },
+    fill = @theme.colorSurface, stroke = { Stroke(1, @theme.colorLine) },
+    layout: SimpleLayout [ axis = y, spacing = 8 ]
+    ]
+
+
+// A day of the week: its name, its row of tiles, what it was and how long.
+
+class ZellijDay [ width = 100%, height = 34,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+    Text [ width = 64, fontWeight = { classroot.cell.today ? 700 : 400 }, wrap = false,
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorText },
+        text = { @theme.dayShort(classroot.cell.n) } ],
+    DayMark [ flexes = true, height = 22 ],
+    SportGlyph [ iconSize = 18, visible = { classroot.cell.sport != "" }, sport = { classroot.cell.sport },
+        ink = { @theme.sportInk(classroot.cell.sport) } ],
+    Text [ width = 72, textAlign = end, fontFamily = { @theme.faceFigure }, wrap = false, textColor = @theme.colorTextMuted,
+        text = { classroot.cell.count == 0 ? (classroot.cell.future ? "" : "—") : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+class ZellijStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 96 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // ── the header: the name on cobalt, over a band of tiles
+
+    header: View [ width = 100%, height = { 76 + app.safeTop }, padding = { [app.safeTop, 18, 0, 18] },
+        fill = @theme.colorChrome, textColor = @theme.colorChromeText,
+        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+        BrandSlot [ ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y ],
+            Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = 28, fontWeight = bold, text = "كادنس · زليج" ],
+            Text [ width = 100%, fontSize = 13, textColor = @theme.colorChromeAccent, text = "عدّاؤو النخيل · مراكش" ]
+            ]
+        ],
+    frieze: Panel [ kind = "frieze", width = 100%, height = 18, accessibilityHidden = true ],
+
+    // ── the body: today beside the year on a desk; one or the other on a phone
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = start, plan = { [
+            ({ from: 900, flow: "row", share: ({ today: 42, year: 58 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
+            ] } ],
+
+        today: View [ padding = { app.wide ? [24, 20, 0, 28] : [16, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+
+            ZellijPanel [
+                ZellijLabel [ width = 100%, text = { @theme.wThisWeek } ],
+                week: Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 36 : 30 }, fontWeight = bold,
+                    lineHeight = 1.25, text = { app.weekLine } ],
+                View [ width = 100%,
+                    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+                    ZellijLabel [ text = { @theme.wStreak } ],
+                    streak: Text [ fontSize = 20, fontWeight = bold,
+                        textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorAccent },
+                        text = { app.streakLine } ]
+                    ]
+                ],
+
+            // running now
+
+            live: ZellijPanel [ visible = { app.liveRec != null }, fill = @theme.colorAccent, stroke = null,
+                textColor = @theme.colorAccentText, accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                View [ width = 100%,
+                    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+                    LivePulse [ ],
+                    Text [ flexes = true, fontWeight = bold, text = { @theme.wLive } ],
+                    Text [ fontFamily = { @theme.faceFigure }, fontWeight = bold, fontSize = 22, text = { @theme.liveLine(app.liveSecs) } ]
+                    ],
+                Text [ width = 100%, wrap = false,
+                    text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                ],
+
+            ZellijPanel [
+                ZellijLabel [ width = 100%, text = { @theme.wShape } ],
+                days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                    layout: SimpleLayout [ axis = y ],
+                    ZellijDay [ datapath = :days[] ]
+                    ]
+                ],
+
+            last: ZellijPanel [ visible = { app.lastRec != null },
+                ZellijLabel [ width = 100%, text = { @theme.wLast } ],
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                ],
+
+            logWide: Button [ visible = { app.wide }, width = 100%, height = 52, primary = true,
+                label = { "+ " + @theme.wAdd },
+                onClick() { app.startAdd() }
+                ]
+            ],
+
+        year: View [ padding = { app.wide ? [24, 28, 0, 20] : [16, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            ZellijPanel [
+                ZellijLabel [ width = 100%, text = { @theme.wYear } ],
+                Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 28 : 24 }, fontWeight = bold, text = { app.periodTitle } ],
+                Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+                surface: YearSurface [ height = { app.wide ? 280 : 240 } ],
+                YearControls [ width = 100% ]
+                ],
+            hardest: ZellijPanel [ visible = { app.hardestRec != null },
+                ZellijLabel [ width = 100%, text = { @theme.wHardest } ],
+                SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                ],
+            ZellijPanel [
+                ZellijLabel [ width = 100%, text = "تمارين هذه الفترة" ],
+                rows: View [ width = 100%, datapath = { app.periodRows.value },
+                    layout: SimpleLayout [ axis = y ],
+                    SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                    ],
+                Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted,
+                    text = { @theme.moreLine(app.periodMore) } ]
+                ]
+            ]
+        ]
+    ]
+
+
+// What stays put on a phone while the page scrolls: today or the year, and logging a session.
+
+class ZellijChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 76 + app.safeBottom }, padding = { [10, 12, 10 + app.safeBottom, 12] },
+    fill = @theme.colorChrome,
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 8, align = center ],
+    ZellijTab [ which = "today", label = { @theme.wToday } ],
+    ZellijTab [ which = "year", label = { @theme.wYear } ],
+    log: Control [ flexes = true, height = 56, cornerRadius = { [28, 28, 8, 8] }, accessibilityLabel = { @theme.wAdd },
+        fill = { pressed ? @theme.colorChromeAccent : Color.mix(@theme.colorChromeAccent, @theme.colorChromeText, 0.2) },
+        press() { app.startAdd() },
+        TextLabel [ x = center, fontSize = 18, fontWeight = bold, textColor = @theme.colorChrome, text = { "+ " + @theme.wAddShort } ]
+        ]
+    ]
+
+
+class ZellijTab extends Control [ width = 92, height = 56, cornerRadius = { [28, 28, 8, 8] },
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    fill = { classroot.on ? @theme.colorChromeText : null },
+    stroke = { Stroke(1, @theme.colorChromeText) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 15, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
+        text = { classroot.label } ]
+    ]

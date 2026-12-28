@@ -63,6 +63,7 @@ export class DeferredSurface {
     setTextStyle() { }
     setImage() { }
     setImageStretch() { }
+    setImageSlice() { }
     setInput() { }
     setEditable() { }
     activateEditable() { }

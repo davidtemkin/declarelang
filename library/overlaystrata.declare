@@ -1,7 +1,7 @@
 /*
 # OverlayStrata
 
-**Internal.** The App's overlay layers — `overlays`, then `notice` — made by the first
+**Internal.** The App's overlay layers — `_overlays`, then `_notice` — made by the first
 `Floating` that opens and kept above everything else the App holds. Menus, popovers,
 dialogs and sheets share the first, in the order they open (a menu opened from a dialog
 paints above the dialog); toasts paint in the second, above them all. It keeps the open
@@ -52,7 +52,7 @@ class OverlayStrata [ ignoreLayout = true,
 
     // the layers are transparent to the pointer: what paints in them decides
 
-    pointerEvents = "none",
+    pointerEvents = none,
     _isOverlayStrata: boolean = true,
     stack: array = [],
     handled: object = null,
@@ -67,6 +67,6 @@ class OverlayStrata [ ignoreLayout = true,
         return (stack.indexOf(c) >= 0 ? c : null) as View | null
         },
 
-    overlays: View [ width = 100%, height = 100%, pointerEvents = "none" ],
-    notice: View [ width = 100%, height = 100%, pointerEvents = "none" ]
+    _overlays: View [ width = 100%, height = 100%, pointerEvents = none ],
+    _notice: View [ width = 100%, height = 100%, pointerEvents = none ]
     ]

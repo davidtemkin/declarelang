@@ -30,6 +30,7 @@ export { checkDecl, programSchemas } from "../program-schema.js";
 export { hydrateProgram } from "../hydrate.js";
 export { forEachCodeValue, serializeDeps, applyDeps } from "../deps.js";
 export { forEachElement, serializeLinks, applyLinks } from "../links.js";
+export { arriveAs, asReachedBy } from "../location.js";
 export { toCursor, provideTransport, setAppDataBase } from "../data.js";
 export { provideAssetBase, setAppAssetBase, setAppBase, provideLibraryBase } from "../asset-base.js";
 export { withHostProvides } from "../starting-host.js";
@@ -55,7 +56,6 @@ export { Focus, FocusService, deliverKeys } from "../focus.js";
 export { Commands } from "../commands.js";
 export { Clipboard, ClipboardEvent, provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../clipboard.js";
 export { FilePicker, provideFilesHost, deliverFiles } from "../files.js";
-export { THEME_PRESETS, THEME_PRESET_NAMES, activeTone } from "../themes.js";
 import "../services.js";
 export { deferralProblems, deferralStats } from "./deferral.js";
 export { linkIslandTenant, islandProvisionsOf as islandProvisions } from "./islands.js";
@@ -96,7 +96,7 @@ export function renderProgram(program, host, backend) {
 // the built-in classes as values, as the runtime's index names them: what `x instanceof View`
 // asks of an engine object (objects.ts classValue: the engine's class chain)
 const cv = (n) => classValue(n);
-export const Node = cv("Node"), View = cv("View"), App = cv("App"), Text = cv("Text"), Image = cv("Image"), Dataset = cv("Dataset"), DataSource = cv("DataSource"), Island = cv("Island"), DOMIsland = cv("DOMIsland"), Animator = cv("Animator"), AnimatorGroup = cv("AnimatorGroup"), Layout = cv("Layout");
+export const Node = cv("Node"), View = cv("View"), App = cv("App"), Text = cv("Text"), Image = cv("Image"), Dataset = cv("Dataset"), DataSource = cv("DataSource"), Island = cv("Island"), DOMIsland = cv("DOMIsland"), Animator = cv("Animator"), AnimatorGroup = cv("AnimatorGroup"), Layout = cv("Layout"), Location = cv("Location"), History = cv("History");
 // `app.$attach(backend, host)`: the program shown on a backend — the page's DOM renderer for a DOM
 // backend (one DOM path, engine/dom-renderer.ts), the object renderer for any other (a canvas's, a
 // HeadlessBackend's in a headless run)
@@ -111,7 +111,7 @@ provideAttach((h, backend, host) => {
 });
 export function instantiate(input) {
     const program = "root" in input ? input
-        : { classes: [], themes: [], styles: [], fonts: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input };
+        : { classes: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input };
     // (a headless run as a page runs — DECLARE_HEADLESS=page, a test's: a renderer that draws nothing is
     // in place as the program is built, as the page's is, so a view that waits to be shown waits;
     // `$attach` then shows the program on its own)

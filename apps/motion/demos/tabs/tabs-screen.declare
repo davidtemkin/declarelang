@@ -1,0 +1,141 @@
+// iOS 26's tab bar, written in Declare to record beside the same screen in SwiftUI (the
+// MotionBench app's "tabs" scene). Three tabs; the first a long list. The bar is a glass
+// capsule over the content. While the list scrolls down it shrinks to a round button holding
+// the selected tab, and it comes back when the list scrolls up. Its selection, a lens behind
+// the selected tab, slides between tabs on a spring.
+
+include [ "../../components/phone-screen.declare" ]
+
+class TabsScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: TabsScreen = { this },
+    theme: SanFrancisco [ ],
+    tab: number = 0,
+
+    // whether the bar is shrunk, set by the direction the list last scrolled
+
+    small: boolean = false,
+    rows: Dataset [ contents = { { items: ["Markets close higher on tech gains", "City council approves new bike lanes",
+        "Storm expected to bring heavy rain Friday", "Local bakery wins national award", "New exhibit opens at the art museum",
+        "Transit fares unchanged for next year", "Scientists map a distant galaxy cluster", "Farmers market moves to Saturdays",
+        "Library extends weekend hours", "High school team reaches state final", "Startup unveils a quieter heat pump",
+        "Bridge repairs to close one lane", "Concert series returns to the park", "Recipe: a fast weeknight curry",
+        "Review: the year's best mystery novels", "How to keep houseplants alive in winter", "Airport adds direct flights to Lisbon",
+        "Volunteers clean up the riverbank", "Museum of science turns fifty", "Snow forecast for the mountains",
+        "Coffee prices expected to rise", "New playground opens downtown", "Marathon route announced",
+        "Electric buses join the city fleet", "Chess club draws record turnout", "A guide to the night sky this month",
+        "Theater season opens with a classic", "Zoo welcomes twin red pandas", "Tips for a quieter home office",
+        "Ferry schedule changes next week", "Community garden plots open", "Startup grants for small shops",
+        "Swimming pool reopens after repairs", "Film festival lineup released", "Power upgrades planned for the east side",
+        "Students build a solar car", "Hiking trail reopens after storm", "Food bank seeks winter volunteers",
+        "Old train station becomes a market", "Year in pictures: the best photos"].map((t, i) => ({ n: i + 1, t })) } } ],
+
+    home: View [ width = 100%, height = 100%, visible = { classroot.tab == 0 },
+        pane: View [ width = 100%, height = 100%, scrolls = y,
+            // a scroll down past the title shrinks the bar; a scroll up brings it back
+
+            trackChanges = ["scrollY"],
+            onChange(e: ChangeEvent) {
+                for (const c of e.changed) {
+                    if (c.name != "scrollY") continue
+                    const d = (c.currentValue as number) - (c.previousValue as number)
+                    if (d > 2 && (c.currentValue as number) > 40) classroot.small = true
+                    else if (d < -2) classroot.small = false
+                    }
+                },
+            layout: SimpleLayout [ axis = y ],
+            View [ width = 100%, height = 104 ],
+            Text [ x = 16, fontSize = 34, fontWeight = 700, textColor = black, text = "Home" ],
+            View [ width = 100%, height = 8 ],
+            View [ x = 16, width = 358, cornerRadius = 26, fill = white, datapath = { classroot.rows.value },
+                layout: SimpleLayout [ axis = y ],
+                View [ datapath = :items[], width = 358, height = 52,
+                    Text [ x = 16, y = center, fontSize = 16, textColor = black, width = 326, wrap = false, text = { :t } ],
+                    View [ x = 16, y = 51.5, width = 326, height = 0.5, fill = #C6C6C8 ]
+                    ]
+                ],
+            View [ width = 100%, height = 120 ]
+            ],
+
+        // the small title once the large one has gone under the top
+
+        View [ width = 100%, height = 96, fill = { Gradient.linear("180deg", "#F2F2F7FF", "#F2F2F700") },
+            opacity = { Math.min(1, Math.max(0, (parent.pane.scrollY - 30) / 20)) }, pointerEvents = none,
+            Text [ x = center, y = 59, fontSize = 17, fontWeight = 600, textColor = black, text = "Home" ]
+            ]
+        ],
+    Placeholder [ title = "Library", visible = { classroot.tab == 1 } ],
+    Placeholder [ title = "Settings", visible = { classroot.tab == 2 } ],
+    bar: PhoneTabBar [ ]
+    ]
+
+
+// another tab's page: its title, and its name in the middle
+
+class Placeholder extends View [ width = 100%, height = 100%, fill = white,
+    title: string = "",
+    Text [ x = 16, y = 104, fontSize = 34, fontWeight = 700, textColor = black, text = { parent.title } ],
+    Text [ x = center, y = center, fontSize = 17, textColor = black, text = { parent.title } ]
+    ]
+
+
+// the tab bar: a glass capsule of three tabs over the content, at the screen's foot. m is how
+// far it has shrunk, 0 to 1; at 1 it is a round button with the selected tab in it. lens is
+// where the selection stands, in tabs
+
+class PhoneTabBar extends View [ x = 30, y = 764, height = 58, width = { 330 - 272 * this.m },
+    demo: TabsScreen = { @demo },
+    cornerRadius = 29, clip = true, fill = #FFFFFFB8, backdrop = { VisualFilter.blur(12) },
+    shadow = { Shadow(0, 4, 20, 0x00000022) },
+    accessibilityRole = tabList,
+    m: number = 0,
+    mS: Spring [ attribute = m, to = { demo.small ? 1 : 0 }, duration = 450, bounce = 0.1 ],
+    lens: number = 0,
+    lensS: Spring [ attribute = lens, to = { demo.tab }, duration = 400, bounce = 0.15 ],
+
+    // the selection: a grey capsule behind the selected tab, hidden when the bar is a button
+
+    View [ x = { 4 + 108 * classroot.lens }, y = 4, width = 106, height = 50, cornerRadius = 25, fill = #0000000F,
+        opacity = { 1 - classroot.m } ],
+    TabItem [ n = 0, label = "Home", shape = "home" ],
+    TabItem [ n = 1, label = "Library", shape = "books" ],
+    TabItem [ n = 2, label = "Settings", shape = "gear" ]
+    ]
+
+
+// a tab: its mark and its name. While the bar shrinks, the selected tab moves into the round
+// button and the others fade
+
+class TabItem extends Control [ y = 0, width = 108, height = 58,
+    demo: TabsScreen = { @demo },
+    n: number = 0,
+    label: string = "",
+    shape: string = "",
+    bar: PhoneTabBar = { this.parent as PhoneTabBar },
+    accessibilityRole = tab, accessibilityLabel = { this.label }, accessibilitySelected = { demo.tab == this.n },
+    x = { (4 + 108 * this.n) * (1 - this.bar.m) - 25 * this.bar.m },
+    opacity = { demo.tab == this.n ? 1 : 1 - this.bar.m },
+    press() { demo.tab = this.n },
+    TabMark [ x = center, y = { 9 + 8 * classroot.bar.m }, shape = { classroot.shape },
+        ink = { demo.tab == classroot.n ? "#0A84FF" : "#1C1C1E" } ],
+    Text [ x = center, y = 36, fontSize = 10, fontWeight = 500, text = { classroot.label },
+        textColor = { demo.tab == classroot.n ? "#0A84FF" : "#1C1C1E" }, opacity = { 1 - classroot.bar.m } ]
+    ]
+
+
+// the tabs' marks, drawn in a 24-point box
+
+class TabMark extends Icon [ iconSize = 24, weight = 1.8,
+    shape: string = "",
+    draw(d: DrawContext) {
+        d.strokeStyle = ink; d.fillStyle = ink; d.lineWidth = weight; d.lineCap = "round"; d.lineJoin = "round"
+        if (shape == "home") { d.beginPath(); d.moveTo(3, 11); d.lineTo(12, 3); d.lineTo(21, 11); d.moveTo(5.5, 9); d.lineTo(5.5, 21); d.lineTo(18.5, 21); d.lineTo(18.5, 9); d.stroke() }
+        if (shape == "books") { d.strokeRect(3, 4, 4, 17); d.strokeRect(9, 4, 4, 17); d.beginPath(); d.moveTo(15, 5); d.lineTo(19, 4); d.lineTo(22, 20); d.lineTo(18, 21); d.closePath(); d.stroke() }
+        if (shape == "gear") {
+            d.beginPath(); d.arc(12, 12, 3.2, 0, Math.PI * 2); d.stroke()
+            d.beginPath(); d.arc(12, 12, 7.5, 0, Math.PI * 2); d.stroke()
+            for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; d.beginPath(); d.moveTo(12 + Math.cos(a) * 7.5, 12 + Math.sin(a) * 7.5); d.lineTo(12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10); d.stroke() }
+            }
+        }
+    ]

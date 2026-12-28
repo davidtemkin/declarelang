@@ -23,12 +23,15 @@ class Bar [ i: number = 0,
     ]
 
 
-App [ width = 340, height = 220, fill = #14181D,
+include [ "board.declare" ]
+
+App [ width = 340, height = 220, fill = @theme.colorBackground, theme = { look },
+    look: Board [ ],
 
     // Imported fact: the page writes it. Nothing in this app changes hue, so
     // ownership stays clear by discipline: no island enforces it here.
 
-    hue: number = 210,
+    hue: number = 46,
 
     // Exported fact: this app writes it, the page only reads (observes) it.
 
@@ -46,14 +49,14 @@ App [ width = 340, height = 220, fill = #14181D,
         return (f(0) << 16) | (f(8) << 8) | f(4)
         },
 
-    tag: Text [ x = 12, y = 10, textColor = #6C7683, fontSize = 11,
+    tag: Text [ x = 12, y = 10, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "DECLARE APP · THE PULSE" ],
 
-    hint: Text [ x = 12, y = 196, textColor = #6C7683, fontSize = 11,
+    hint: Text [ x = 12, y = 196, textColor = @theme.colorTextFaint, fontSize = 11,
         text = "click anywhere in here" ],
 
     counter: Text [ y = 10, x = { parent.width - width - 12 },
-        textColor = #E7EEF2, fontSize = 15, fontWeight = semibold,
+        textColor = @theme.colorText, fontSize = 15, fontWeight = semibold,
         text = { app.beats + (app.beats == 1 ? " beat" : " beats") } ],
 
     // A write from the page and a click in here re-derive the row the same

@@ -77,6 +77,32 @@ await test("every program the homepage's menus link to is on the prewarm list", 
   assert.deepEqual(links.filter((l) => !listed.has(l)), [], "menu destinations missing from browser/prewarm-manifest.js");
 });
 
+// …and so is every other program of the tree's own: a program in apps/ or library/platform-apps is a file with
+// an App in it that is no other's part. (A program added without its build compiled in every visitor's browser,
+// unnoticed: the to-do app, the Sampler, the error page, until 2026-12-26.)
+await test("every program in apps/ and every platform app is on the prewarm list, but for what is named here", async () => {
+  const { parseProgram } = await import("../runtime/dist/parser.js");
+  const LEFT_OUT = [
+    /^apps\/motion\/demos\//,          // each a page of its own as well; within Motion they are part of its build
+    /^apps\/docs\/demos\//,            // the docs' examples: hundreds, each compiled as its page is read
+    /^apps\/[^/]+\/(tests|scratch)\//, // what checks an app
+    /^library\/platform-apps\/viewer\/tour\.declare$/,   // a source for the Viewer to show, not a page
+    /^library\/platform-apps\/inspector\/inspector\.declare$/,   // it compiles from source where it opens: inspector-boot-engine.js does not look here yet
+  ];
+  const found = [];
+  const walk = (dir) => { for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+    const p = dir + "/" + e.name;
+    if (e.isDirectory()) { if (!["dist", "node_modules"].includes(e.name)) walk(p); continue; }
+    if (!e.name.endsWith(".declare") || LEFT_OUT.some((x) => x.test(p))) continue;
+    let root = null; try { root = parseProgram(readFileSync(join(ROOT, p), "utf8")).root; } catch { /* a part, with no App */ }
+    if (root?.tag === "App") found.push(p);
+  } };
+  walk("apps"); walk("library/platform-apps");
+  assert.ok(found.length > 25, "found the programs: " + found.length);
+  const listed = new Set(PREWARMED.map((p) => p.main));
+  assert.deepEqual(found.filter((f) => !listed.has(f)), [], "missing from browser/prewarm-manifest.js");
+});
+
 await test("prewarmKey is deterministic and separates main / kind / props", () => {
   assert.equal(prewarmKey("a", "run", { render: "dom" }), prewarmKey("a", "run", { render: "dom" }));
   assert.notEqual(prewarmKey("a", "run", { render: "dom" }), prewarmKey("a", "run", { render: "canvas" }));
@@ -171,7 +197,10 @@ await test("stats.json's over-the-wire figures are production builds of the cite
     const src = readFileSync(join(ROOT, "apps", name, name + ".declare"), "utf8");
     const out = await buildProduction(src, { name, originDir: join(ROOT, "apps", name) });
     assert.ok(out.ok, `${name} does not build: ${out.report}`);
-    assert.equal(stats[name].wireGzip, out.sizes.totalGzip, `${name}: stats.json says ${stats[name].wireGzip} bytes; the production build is ${out.sizes.totalGzip} — run \`npm run derive\``);
+    // (the homepage carries the figures this very pass goes on to write, so its own size moves by a few
+    // bytes after it is measured; it is said in whole KB)
+    const near = name === "homepage" && Math.abs(stats[name].wireGzip - out.sizes.totalGzip) <= 64;
+    if (!near) assert.equal(stats[name].wireGzip, out.sizes.totalGzip, `${name}: stats.json says ${stats[name].wireGzip} bytes; the production build is ${out.sizes.totalGzip} — run \`npm run derive\``);
   }
 });
 await test("every committed artifact is named by the manifest", async () => {

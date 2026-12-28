@@ -17,7 +17,7 @@ import { test, summarize, tempDir } from "./harness.mjs";
 import { requestType, REQ, viewerTab, runWrapper, programName, directoryProgram, stubPage, launchTarget, isEntryPage } from "../browser/serve-core.js";
 import { preloadsFor, cardFor } from "../tools/internal/bake-app-stubs.mjs";
 import { programDirs } from "../tools/internal/program-dirs.mjs";
-import { programPageColor } from "../compiler/dist/compile-node.js";
+import { programPageColor, programCovers } from "../compiler/dist/compile-node.js";
 
 const params = (q) => new URLSearchParams(q);
 
@@ -173,7 +173,7 @@ await test("stubPage preloads the prewarm artifact, in the head", () => {
   const stub = stubPage({ name: "homepage", bootUrl: "/b.js", serveCoreUrl: "/browser/serve-core.js", iconBase: "/assets/", preloads });
   for (const h of preloads) assert.ok(stub.includes(`<link rel="preload" href="${h}" as="fetch" crossorigin>`), `preload for ${h}`);
   assert.ok(stub.indexOf('rel="preload"') < stub.indexOf("<style>"), "preloads precede the style");
-  assert.deepEqual(preloadsFor("apps/sampler/sampler.declare", "../../"), [], "no build → nothing to preload");
+  assert.deepEqual(preloadsFor("apps/motion/demos/mail/mail.declare", "../../../../"), [], "no build → nothing to preload");
 });
 
 await test("stubPage computes main at runtime and hands modifiers to the worker", () => {
@@ -204,6 +204,7 @@ await test("every committed app stub matches the current stubPage template", () 
       iconBase: `${toRoot}assets/`,
       preloads: preloadsFor(`${dir}/${basename(dir)}.declare`, toRoot),
       pageColor: programPageColor(readFileSync(join(abs, `${basename(dir)}.declare`), "utf8")),
+      cover: programCovers(readFileSync(join(abs, `${basename(dir)}.declare`), "utf8")),
       card: cardFor(dir, readFileSync(join(abs, `${basename(dir)}.declare`), "utf8")),
     });
     // committed = one generator marker line + the template (with a stamped ?v=)

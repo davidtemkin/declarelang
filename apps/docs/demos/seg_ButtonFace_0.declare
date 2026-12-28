@@ -1,0 +1,22 @@
+class Slab extends ButtonFace [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? @theme.colorControlPressed : hot ? @theme.colorControlHovered : @theme.colorControl
+        d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = isDefault ? @theme.colorAccent : @theme.colorLine
+        d.fillRect(0, d.h - 3, d.w, 3)
+        }
+    ]
+
+
+class Slabs extends SanFrancisco [ buttonFacePiece = "Slab" ]
+
+use [ Slab ]
+
+App [ width = 300, height = 80,
+    theme: Slabs [ ],
+    row: View [ x = 20, y = 20,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ],
+        Button [ label = "Save", primary = true ]
+        ]
+    ]

@@ -12,7 +12,7 @@ and has no per-theme logic (overlay-language-changes.md #20). But an interface a
 a dialog, how long a tooltip waits. Today those live in three places:
 
 - **In the theme, as if they were looks.** `dialogButtonLayout` (Mac order or Windows
-  order), `tooltipDelay`, `tooltipPlacement`, and half of `sliderHandleStyle` (how the
+  order), `tooltipDelay`, `tooltipPlacement`, and half of `sliderThumbStyle` (how the
   handle behaves under the pointer, not only how it is drawn).
 - **Fixed in the runtime.**
   - the region key, F6 (`focus.ts`);
@@ -84,7 +84,7 @@ the controls where platforms differ.
 ### What moves out of `theme`
 
 `dialogButtonLayout` and `tooltipDelay` move to `conventions`. `tooltipPlacement` and
-`sliderHandleStyle` stay: they choose a rendition, which is look. For one release a theme
+`sliderThumbStyle` stay: they choose a rendition, which is look. For one release a theme
 that states a moved token is still read, with a checker hint naming the new home.
 
 ### The third record

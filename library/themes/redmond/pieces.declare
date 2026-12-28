@@ -1,0 +1,112 @@
+/*
+# Redmond's pieces
+
+The parts of controls that `Redmond` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+// A button, from WinUI's Button and its resources: corners of 4; the control fill, its secondary
+// under the pointer and its tertiary held; the accent's, at 90% and 80%, for the default; a
+// one-pixel edge of the control stroke that deepens over its bottom three pixels to the
+// secondary stroke (ControlElevationBorderBrush), lighter along the top instead in dark; held,
+// the plain stroke. The default's edge is the light on-accent stroke over the dark one below.
+
+class RedmondButtonFace extends ButtonFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), dark = @theme.appearance == "dark"
+        const fill = !enabled ? (isDefault ? (dark ? 0x434343 : 0xBFBFBF) : (dark ? 0x2A2A2A : 0xF5F5F5))
+            : isDefault ? (down ? @theme.colorAccentPressed : hot ? @theme.colorAccentHovered : @theme.colorAccent)
+            : down ? @theme.colorControlPressed : hot ? @theme.colorControlHovered : @theme.colorControl
+        d.fillStyle = fill; d.beginPath(); d.roundRect(0, 0, w, h, 4); d.fill()
+        // the edge: translucent, laid over the face as WinUI lays it
+        const plain = isDefault ? (dark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.08)") : (dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.059)")
+        const deep = isDefault ? (dark ? "rgba(0,0,0,0.14)" : "rgba(0,0,0,0.4)") : (dark ? "rgba(255,255,255,0.094)" : "rgba(0,0,0,0.16)")
+        let edge: any = plain
+        if (!down && enabled) {
+            const g = d.createLinearGradient(0, 0, 0, h)
+            const s = 3 / h
+            if (dark) { g.addColorStop(0, deep); g.addColorStop(s * 0.33, deep); g.addColorStop(s, plain); g.addColorStop(1, plain) }
+            else { g.addColorStop(0, plain); g.addColorStop(1 - s, plain); g.addColorStop(1 - s * 0.33, deep); g.addColorStop(1, deep) }
+            edge = g
+            }
+        d.strokeStyle = edge; d.lineWidth = 1; d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 3.5); d.stroke()
+        }
+    ]
+
+
+// A check box, from WinUI's CheckBox: a box of 20 with corners of 4; empty, a faint fill inside
+// the strong stroke (fainter still under the pointer, deeper held); checked or mixed, the accent
+// with the check (or a bar) in the text on the accent.
+
+class RedmondCheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const s = Math.round(Math.min(d.w, d.h)), dark = @theme.appearance == "dark"
+        const lit = on || mixed
+        if (lit) {
+            d.fillStyle = !enabled ? (dark ? 0x434343 : 0xBFBFBF) : down ? @theme.colorAccentPressed : hot ? @theme.colorAccentHovered : @theme.colorAccent
+            d.beginPath(); d.roundRect(0, 0, s, s, 4); d.fill()
+            d.strokeStyle = @theme.colorAccentText; d.lineWidth = 1.4; d.lineCap = "round"; d.lineJoin = "round"
+            const k = s / 20
+            d.beginPath()
+            if (mixed) { d.moveTo(6 * k, 10 * k); d.lineTo(14 * k, 10 * k) }
+            else { d.moveTo(5.5 * k, 10.3 * k); d.lineTo(8.6 * k, 13.3 * k); d.lineTo(14.6 * k, 7 * k) }
+            d.stroke()
+            return
+            }
+        d.fillStyle = dark ? (down ? "rgba(255,255,255,0.03)" : hot ? "rgba(255,255,255,0.043)" : "rgba(0,0,0,0.098)")
+            : (down ? "rgba(0,0,0,0.094)" : hot ? "rgba(0,0,0,0.059)" : "rgba(0,0,0,0.024)")
+        d.beginPath(); d.roundRect(0.5, 0.5, s - 1, s - 1, 3.5); d.fill()
+        d.strokeStyle = !enabled ? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.32)") : dark ? "rgba(255,255,255,0.545)" : "rgba(0,0,0,0.447)"
+        d.lineWidth = 1; d.stroke()
+        }
+    ]
+
+
+// A radio button, from WinUI's RadioButton: a circle of 20; empty, a faint fill inside the strong
+// stroke; chosen, the accent round a dot of the text on the accent, 12 across, 14 under the
+// pointer and 10 held.
+
+class RedmondRadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        const s = Math.min(d.w, d.h), c = s / 2, dark = @theme.appearance == "dark"
+        if (on) {
+            d.fillStyle = !enabled ? (dark ? 0x434343 : 0xBFBFBF) : down ? @theme.colorAccentPressed : hot ? @theme.colorAccentHovered : @theme.colorAccent
+            d.beginPath(); d.arc(c, c, c, 0, Math.PI * 2); d.fill()
+            const r = (down ? 10 : hot ? 14 : 12) / 2 * s / 20
+            d.fillStyle = @theme.colorAccentText; d.beginPath(); d.arc(c, c, r, 0, Math.PI * 2); d.fill()
+            return
+            }
+        d.fillStyle = dark ? (hot ? "rgba(255,255,255,0.043)" : "rgba(0,0,0,0.098)") : (hot ? "rgba(0,0,0,0.059)" : "rgba(0,0,0,0.024)")
+        d.beginPath(); d.arc(c, c, c - 0.5, 0, Math.PI * 2); d.fill()
+        d.strokeStyle = !enabled ? (dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.32)") : dark ? "rgba(255,255,255,0.545)" : "rgba(0,0,0,0.447)"
+        d.lineWidth = 1; d.stroke()
+        if (down) { d.fillStyle = @theme.colorTextMuted; d.beginPath(); d.arc(c, c, 5 * s / 20, 0, Math.PI * 2); d.fill() }
+        }
+    ]
+
+
+// A progress bar, from WinUI's ProgressBar: a 3-point accent bar, its ends rounded, over a
+// hairline of the strong stroke along the middle; indeterminate, a stretch of the bar crossing and
+// starting again, held still where motion is reduced.
+
+class RedmondProgressBar extends TrackPiece [
+    _phase: number = 0,
+    _still: boolean = { @theme.reduceMotion },
+    _run: Animator [ attribute = _phase, from = 0, to = 1, duration = 2000, easing = easeBoth,
+        repeat = { Infinity }, started = { !classroot._still && classroot.enabled && classroot.indeterminate } ],
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), dark = @theme.appearance == "dark"
+        d.fillStyle = dark ? "rgba(255,255,255,0.545)" : "rgba(0,0,0,0.447)"
+        d.fillRect(0, Math.floor(h / 2), w, 1)
+        d.fillStyle = enabled ? @theme.colorAccent : @theme.colorTextFaint
+        const bar = (x: number, bw: number) => { if (bw > 0) { d.beginPath(); d.roundRect(x, 0, bw, h, h / 2); d.fill() } }
+        if (indeterminate) {
+            const run = w * 0.4, x = (_still ? 0.3 : _phase) * (w + run) - run
+            bar(Math.max(0, x), Math.min(w, x + run) - Math.max(0, x))
+            return
+            }
+        bar(0, Math.round(w * value))
+        }
+    ]
+
+
+use [ RedmondButtonFace, RedmondCheckMark, RedmondRadioMark, RedmondProgressBar ]

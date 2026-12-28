@@ -15,15 +15,15 @@ virtual-DOM pass, no reconciliation.
 *Held in:* declare.md §1 ("A binding is a relationship, not a callback … standing expressions the runtime keeps true"); FAQ ("the UI is a *standing structure* … nothing re-renders because nothing was ever a render").
 
 ### ROTAS-3 — One program, any renderer
-One source tree renders to managed DOM or directly to pixels on a canvas — and
-runs headlessly, no screen at all — with the same layout and input handling. The
-language owns its semantics; no DOM assumptions leak into a program. The DOM and
-canvas renderers are held equal, verified pixel-for-pixel. Two more are experimental: a
-GPU renderer, drawing with WebGPU from a worker, and the native Mac host. Both answer the
-conformance suite, and the Mac host is held to per-program pictures; neither is yet held to
-every check the first two pass, and neither yet carries what a screen reader reads. (The
-Mac host is not yet a way to deliver an offline desktop application, which needs
-integration the host does not have.)
+One source tree renders to managed DOM, directly to pixels on a canvas, or in a native Mac
+application — and runs headlessly, no screen at all — with the same layout and input handling.
+The language owns its semantics; no DOM assumptions leak into a program. The DOM and
+canvas renderers are held equal, verified pixel-for-pixel. The Mac app answers the same
+conformance suite, is held to per-program pictures against Chrome, and gives VoiceOver what a
+browser gives a screen reader. A program can be built as a Mac
+application of its own. A fourth renderer, drawing with WebGPU from a worker, is
+experimental: it answers the conformance suite, but is not yet held to every check the others
+pass, and does not carry what a screen reader reads.
 *Held in:* FAQ ("renderer-independence"); the guide's Renderers chapter.
 
 ### ROTAS-4 — One tree, one language

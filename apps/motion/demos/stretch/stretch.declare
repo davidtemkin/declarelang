@@ -1,0 +1,7 @@
+// The "Stretchy header" demo on its own. The demo is StretchScreen (stretch-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "stretch-screen.declare" ]
+
+App [ StretchScreen [ ]
+    ]

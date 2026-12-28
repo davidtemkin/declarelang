@@ -7,13 +7,18 @@ away; on a wide screen it slides in from the end edge (`edge = "end"`) or, for a
 edge is the bottom, floats as a card in the middle. A sheet at the start edge
 (`edge = "start"`) is a navigation drawer: it slides in from the start edge at every width,
 and a swipe back toward that edge on its trailing edge puts it away. Behind it the context
-dims; a press there closes the sheet, and nothing behind it scrolls while it is open. What it holds
-stands in a column and scrolls inside the sheet when it is taller than the sheet. Tab stays inside it;
+dims; a press there closes the sheet, and nothing behind it scrolls while it is open. A swipe
+carries the sheet in the finger's hand, and a throw goes on at the finger's speed: away, or
+to the nearest of its `detents`. What it holds
+stands in a column and scrolls inside the sheet when it is taller than the sheet, once the sheet
+is at its top detent: below it, a drag on what it holds moves the sheet, and at the top a pull
+down past the start of what it holds, let go, takes the sheet down a detent, as a map's sheet of
+places does. Tab stays inside it;
 Esc closes it; focus goes to its first control when it opens and back when it closes.
 
 ```declare
 App [ width = 640, height = 420,
-    Button [ x = 20, y = 20, label = "New entry…", onClick() { app.entry.show() } ],
+    Button [ x = 20, y = 20, label = "New entry…", onClick() { app.entry.open() } ],
     entry: Sheet [ edge = "end",
         Text [ fontWeight = bold, text = "New entry" ],
         TextInput [ width = 100%, accessibilityLabel = "Title" ],
@@ -37,12 +42,74 @@ How it presents now: `"bottom"`, `"end"`, `"start"` or `"center"`.
 ## sheetWidth
 Its width as a side sheet, a drawer or a floating card.
 
-## _dragY
-**Internal.** How far its handle has been pulled down — a swipe past a quarter of its height puts it away.
+## detents
+The heights it rests at, as fractions of its full height, smallest first: `detents = [0.5, 1]`
+opens it half way, and a throw up takes it to the top. A throw lands on the detent nearest
+where it would come to rest, or puts it away if that is nearer. Empty (the default): it rests
+open, whole. Only a sheet rising from the bottom rests part way; as a card or at a side it
+opens whole.
 
-## _dragX
-**Internal.** How far a drawer has been swiped back toward the start edge by its trailing edge — a swipe
-past a quarter of its width puts it away.
+## detent
+Which of its `detents` it rests at, from 0. A throw sets it; set it to move the sheet there.
+
+## dismissible
+Whether the person can put it away (default `true`): a throw down past its lowest detent, a
+press past it, Escape. `false` makes a sheet that stays, as a map's sheet of places does: a
+throw down rests it at its lowest detent, and only the program's `close()` takes it away.
+
+## modalFrom
+The first of its `detents` at which it is modal: from there up it dims what is behind it,
+holds back presses and scrolls aimed past it, and keeps Tab inside. Below it, what is behind
+stays live, so a map under a low sheet still pans and zooms, and Tab reaches both. `0` (the
+default) is modal at every detent; `modalFrom = 2` with three detents is modal only when it
+is fully up. A sheet with no detents is always modal.
+
+## pressPolicy
+A press past it: put away, while it is modal (`_modal`); below `modalFrom`, it goes on to
+what is behind.
+
+## scrollPolicy
+A scroll past it: held back while it is modal; below `modalFrom`, what is behind scrolls.
+
+## takesFocus
+It takes the focus as it opens while it is modal; below `modalFrom`, the focus stays where it
+was.
+
+## focusScope
+`modal` while it is modal (Tab stays inside); below `modalFrom`, Tab walks on past it.
+
+## _modal
+**Internal.** Whether it is modal at the detent it rests at (`modalFrom`).
+
+## openT
+How far open it is, 0 to 1 (between, at a detent below the top), sprung: what its motion is drawn from.
+
+## _motion
+**Internal.** The spring that carries `openT`, and that a finger holds.
+
+## enterAnimation
+Its motion in: `_motion`.
+
+## exitAnimation
+Its motion out: `_motion`, at the finger's speed when it is thrown away.
+
+## _openTo
+**Internal.** Where `openT` rests while it is open: the detent's height, or 1.
+
+## motionDuration
+How long its motion takes, in ms, as a `Spring`'s `duration`; 0 for a person who asks for less motion.
+
+## motionBounce
+How far its motion overshoots, as a `Spring`'s `bounce`.
+
+## _t0
+**Internal.** Where it stood when the swipe began.
+
+## _top()
+**Internal.** The highest it rests at: its last detent, or 1.
+
+## _settle()
+**Internal.** Where a throw ends: put away, or the detent nearest where it was going.
 
 ## width
 The whole width at the bottom; `sheetWidth` at the end edge or as a card; `sheetWidth` at the
@@ -50,14 +117,15 @@ start edge too, leaving at least 56 of its context showing to press.
 
 ## height
 Its content's height, kept inside its layer; the full height at the end or start edge. Content
-taller than the sheet scrolls inside it.
+taller than the sheet scrolls inside it, at its top detent.
 
 ## x
-At the end or start edge as it slides in, a drawer less any swipe back; centered as a card.
+At the end or start edge as it slides in (a drawer in the finger's hand while it is swiped);
+centered as a card.
 
 ## y
-Risen from the bottom, less any pull on its handle; centered as a card; at the top at the
-end or start edge.
+Risen from the bottom by its open blend (in the finger's hand while its handle is pulled);
+centered as a card; at the top at the end or start edge.
 
 ## opacity
 Its open blend, as a card; a sheet at an edge slides rather than fades.
@@ -68,7 +136,7 @@ card, none at a side edge. Its panel takes it, with its `fill`.
 
 ## _widePresentation
 **Internal.** What the sheet is when the host has room to spare: an `edge = end` sheet stays at the end,
-any other is centred. `presentation` takes it unless the sheet comes from the start or the host is
+any other is centered. `presentation` takes it unless the sheet comes from the start or the host is
 `narrow`.
 
 ## _keyboardH
@@ -79,11 +147,11 @@ bottom sheet rises above it; 0 for a sheet hosted in another program's layer.
 **Internal.** Where the sheet's room ends: the host's height less the keyboard.
 
 ## _presentationMargin
-**Internal.** The room the sheet leaves beside it in its current `presentation`: more for a centred or start
+**Internal.** The room the sheet leaves beside it in its current `presentation`: more for a centered or start
 sheet, none for an end or bottom one.
 
 ## _restX
-**Internal.** Where a sheet that does not slide in from a side rests across: centred, or 0 for a bottom
+**Internal.** Where a sheet that does not slide in from a side rests across: centered, or 0 for a bottom
 sheet.
 */
 
@@ -92,19 +160,47 @@ include [ "floating.declare" ]
 class Sheet extends Floating [
     accessibilityRole = dialog,
     _sharesProgram = false,
-    pressPolicy = "dismiss",
-    scrollPolicy = "block",
-    takesFocus = true,
-    focusScope = modal,
     defaultPlacement = _body,
 
     edge: "bottom" | "end" | "start" = "bottom",
-    narrow: boolean = { this._hostW < 600 },
+    narrow: boolean = { this._hostW < @theme.compactWidth },
     _widePresentation: string = { this.edge == "end" ? "end" : "center" },       // what it is with room to spare
     presentation: string = { this.edge == "start" ? "start" : this.narrow ? "bottom" : this._widePresentation },
     sheetWidth: number = { this.presentation == "end" ? 420 : this.presentation == "start" ? 320 : 520 },
-    _dragY: number = 0,
-    _dragX: number = 0,
+    detents: number[] = [],
+    detent: number = 0,
+    dismissible: boolean = true,
+    modalFrom: number = 0,
+    _modal: boolean = { this.detents.length == 0 || this.detent >= this.modalFrom },
+
+    // below modalFrom, what is behind stays live: presses and scrolls pass, Tab
+    // walks on, nothing dims; one that stays is never put away by the person
+
+    pressPolicy = { !this._modal ? "ignore" : this.dismissible ? "dismiss" : "block" },
+    scrollPolicy = { this._modal ? "block" : "allow" },
+    takesFocus = { this._modal },
+    focusScope = { this._modal ? "modal" : "none" },
+    escape() { if (dismissible) close() },
+
+    // detents are heights a sheet rising from the bottom rests at; a card or a side
+    // sheet opens whole
+
+    _openTo: number = { this.presentation == "bottom" && this.detents.length > 0 ? this.detents[Math.max(0, Math.min(this.detent, this.detents.length - 1))] : 1 },
+    openT: number = 0,
+    motionDuration: number = { @theme.reduceMotion ? 0 : 276 },
+    motionBounce: number = 0.12,
+    _motion: Spring [ attribute = openT, to = { classroot.exiting ? 0 : classroot._openTo },
+        duration = { classroot.motionDuration }, bounce = { classroot.motionBounce } ],
+    enterAnimation = _motion, exitAnimation = _motion,
+    _t0: number = 0,
+    _top() -> number { return detents.length > 0 ? detents[detents.length - 1] : 1 },
+    _settle(t: number) {
+        const rests = detents.length > 0 ? detents : [1]
+        let best = 0
+        rests.forEach((r, i) => { if (Math.abs(r - t) < Math.abs(rests[best] - t)) best = i })
+        if (dismissible && Math.abs(t) < Math.abs(rests[best] - t) && !this._waitsOnSend()) close()
+        else detent = best
+        },
 
     _keyboardH: number = { this._hostedLayer ? 0 : app.keyboardHeight },     // a bottom sheet rises above an on-screen keyboard (its own program's)
     _footY: number = { this._hostH - this._keyboardH },
@@ -114,22 +210,17 @@ class Sheet extends Floating [
     height = { this.presentation == "end" || this.presentation == "start" ? this._hostH : Math.min(this._body.contentHeight + (this.presentation == "bottom" ? 20 : 0), this.presentation == "bottom" ? this._footY - 24 : this._hostH - 48) },
     _restX: number = { this.presentation == "bottom" ? 0 : (this._hostW - this.width) / 2 },     // a sheet that does not slide in from a side
     x = { this.presentation == "end" ? this._hostW - this.width * this.openT
-        : this.presentation == "start" ? this.width * (this.openT - 1) - this._dragX
+        : this.presentation == "start" ? this.width * (this.openT - 1)
         : this._restX },
-    y = { this.presentation == "bottom" ? this._footY - this.height * this.openT + this._dragY
+
+    // a bottom sheet that fits above an on-screen keyboard moves up above it; a taller one stays
+    // in place and the keyboard covers its bottom, as on iOS
+
+    y = { this.presentation == "bottom" ? (this._footY - this.height >= 24 ? this._footY : this._hostH) - this.height * this.openT
         : this.presentation == "center" ? (this._hostH - this.height) / 2 + 16 * (1 - this.openT) : 0 },
     opacity = { this.presentation == "center" ? this.openT : 1 },
 
-    // a sheet put away by a swipe opens next time at rest: reset here, when it
-    // closes, and not in `closed()`, which is the use site's to write
-
-    _dragReset: Node [
-        open: boolean = { classroot.shown },
-        trackChanges = ["open"],
-        onChange() { if (!open) { classroot._dragY = 0; classroot._dragX = 0 } }
-        ],
-
-    _scrim: View [ pointerEvents = "none",
+    _scrim: View [ pointerEvents = none,
         x = { -classroot.x }, y = { -classroot.y },
         width = { classroot._hostW }, height = { classroot._hostH },
 
@@ -137,56 +228,89 @@ class Sheet extends Floating [
 
         draw(d: DrawContext) {
             const c = classroot
-            d.fillStyle = provided("theme").scrimFill
+            d.fillStyle = @theme.colorScrim
             d.beginPath()
             d.rect(0, 0, d.w, d.h)
             const r = c.cornerRadius
             d.roundRect(c.x, c.y, c.width, c.height, typeof r == "number" ? r : [...r])
             d.fill("evenodd")
             },
-        opacity = { (provided("theme").scrimOpacity) * classroot.openT }
+        opacity = { classroot._modal ? (@theme.opacityScrim) * classroot.openT : 0 }
         ],
 
     // the sheet paints its own fill, as any view does; the panel gives it the
     // theme's surface when it sets none, and its shadow — and runs on below its
     // foot, so a sheet pulled up shows no gap (a fill of its own goes there too)
 
-    cornerRadius = { this.presentation == "bottom" ? [(provided("theme").sheetCornerRadius), (provided("theme").sheetCornerRadius), 0, 0] : this.presentation == "end" || this.presentation == "start" ? 0 : (provided("theme").sheetCornerRadius) - 2 },
+    cornerRadius = { this.presentation == "bottom" ? [(@theme.sheetCornerRadius), (@theme.sheetCornerRadius), 0, 0] : this.presentation == "end" || this.presentation == "start" ? 0 : Math.max(0, @theme.sheetCornerRadius - 2) },
 
     _panel: View [ width = 100%, height = { parent.height + (classroot.presentation == "bottom" ? 40 + classroot._keyboardH : 0) },
         cornerRadius = { classroot.cornerRadius },
-        fill = { classroot.fill == null ? provided("theme").surface : null },
-        shadow = { provided("theme").sheetShadow },
+        fill = { classroot.fill == null ? @theme.sheetFill : null },
+        shadow = { @theme.sheetShadow },
+        stroke = { @theme.sheetStrokeColor == null ? null : Stroke(1, @theme.sheetStrokeColor) },
         _foot: View [ y = { classroot.height }, width = 100%, height = { parent.height - classroot.height },
             visible = { classroot.fill != null }, fill = { classroot.fill } ]
         ],
 
-    // the bottom sheet's handle: pull it down past a quarter of the sheet to put it away
+    // the bottom sheet's handle: the sheet is in the finger's hand while it is pulled,
+    // and a throw goes on at its speed, away or to the detent nearest where it was going
 
     _handle: View [ visible = { classroot.presentation == "bottom" }, width = 100%, height = 20, claim = y,
-        bar: View [ x = center, y = 7, width = 36, height = 5, cornerRadius = 3, fill = { provided("theme").line } ],
-        onDrag(e: PointerEvent) { classroot._dragY = Math.max(0, e.deltaY) },
+        _bar: View [ x = center, y = 7, width = 36, height = 5, cornerRadius = { this.height / 2 }, fill = { @theme.colorLine } ],
+        onDragStart(e: PointerEvent) { classroot._t0 = classroot.openT },
+        onDrag(e: PointerEvent) {
+            classroot._motion.hold(Math.max(0, Math.min(classroot._top(), classroot._t0 - e.deltaY / classroot.height)))
+            },
         onDragEnd(e: DragEndEvent) {
-            if (!e.canceled && classroot._dragY > classroot.height / 4 && !classroot._waitsOnSend()) classroot.close()
-            else classroot._dragY = 0
+            if (!e.canceled) classroot._settle(classroot._t0 - e.predictedDeltaY / classroot.height)
             }
         ],
 
+    // a drag anywhere on a bottom sheet's body moves the sheet, as the handle does, while its
+    // content fits or the sheet rests below its top detent; at its top, a body taller than the
+    // sheet scrolls, and a pull down past the top of what it holds, let go, takes the sheet
+    // down a detent (or away), as a map's sheet of places hands its list's scroll to the sheet
+
     _body: View [ y = { classroot.presentation == "bottom" ? 20 : 0 }, width = 100%,
         height = { classroot.height - this.y },
-        scrolls = y,
+        _fits: boolean = { this.contentHeight <= this.height },
+        _atTop: boolean = { classroot.detents.length == 0 || classroot.detent >= classroot.detents.length - 1 },
+        _drags: boolean = { classroot.presentation == "bottom" && (this._fits || !this._atTop) },
+        scrolls = { this._drags ? "none" : "y" },
+        trackChanges = ["pullY"],
+        onChange(e: ChangeEvent) {
+            if (classroot.presentation != "bottom" || this._drags) return
+            for (const c of e.changed) {
+                if (c.name != "pullY" || c.currentValue != 0 || (c.previousValue as number) < 60) continue
+                if (classroot.detents.length > 1) classroot.detent = classroot.detents.length - 2
+                else if (classroot.dismissible) classroot.close()
+                }
+            },
+        claim = y,
         padding = { classroot.presentation == "bottom" ? [4, 18, 24, 18] : 24 },
-        layout: SimpleLayout [ axis = y, spacing = 12 ]
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        onDragStart(e: PointerEvent) { classroot._t0 = classroot.openT },
+        onDrag(e: PointerEvent) {
+            if (!this._drags) return
+            classroot._motion.hold(Math.max(0, Math.min(classroot._top(), classroot._t0 - e.deltaY / classroot.height)))
+            },
+        onDragEnd(e: DragEndEvent) {
+            if (!this._drags) return
+            if (!e.canceled) classroot._settle(classroot._t0 - e.predictedDeltaY / classroot.height)
+            }
         ],
 
     // the drawer's grip, its trailing edge within the body's inset: swipe it back
-    // toward the start edge past a quarter of the drawer to put it away
+    // toward the start edge, and a throw puts it away at the finger's speed
 
     _grip: View [ visible = { classroot.presentation == "start" }, x = { classroot.width - 24 }, y = 0, width = 24, height = 100%, claim = x,
-        onDrag(e: PointerEvent) { classroot._dragX = Math.max(0, -e.deltaX) },
+        onDragStart(e: PointerEvent) { classroot._t0 = classroot.openT },
+        onDrag(e: PointerEvent) {
+            classroot._motion.hold(Math.max(0, Math.min(1, classroot._t0 + e.deltaX / classroot.width)))
+            },
         onDragEnd(e: DragEndEvent) {
-            if (!e.canceled && classroot._dragX > classroot.width / 4 && !classroot._waitsOnSend()) classroot.close()
-            else classroot._dragX = 0
+            if (!e.canceled) classroot._settle(classroot._t0 + e.predictedDeltaX / classroot.width)
             }
         ]
     ]

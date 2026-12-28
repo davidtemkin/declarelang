@@ -43,7 +43,7 @@ where a row's separator begins under the text rather than under the icon beside 
 rule's far end stays put, so the inset shortens it. `0` (the default) is a full-span rule.
 
 ## color
-The rule's colour, the theme's `line` by default. Set it for a rule that must read heavier
+The rule's color, the theme's `line` by default. Set it for a rule that must read heavier
 or lighter than the theme's edges — a section break against a row separator.
 
 ## span()
@@ -57,7 +57,7 @@ class Divider [
     axis: LayoutAxis = x,
     thickness: number = 1,
     inset: number = 0,
-    color: Color = { provided("theme").line },
+    color: Color = { @theme.colorLine },
 
     // The room the rule spans: the parent's CONTENT BOX along the axis — its
     // extent less its own padding — so a divider inside a padded card is

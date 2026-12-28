@@ -112,7 +112,7 @@ await test("a family name that is not a CSS identifier is quoted, and no other n
   // `400 17px Source Serif 4` is not a font shorthand; canvas ctx.font drops it
   // silently and measures and paints in whatever font it had before.
   assert.equal(cssFamilyName("Source Serif 4"), '"Source Serif 4"');
-  assert.equal(fontString({ fontFamily: "Source Serif 4", fontSize: 17, fontWeight: "normal" }), '400 17px "Source Serif 4"');
+  assert.equal(fontString({ fontFamily: "Source Serif 4", fontSize: 17, fontWeight: "regular" }), '400 17px "Source Serif 4"');
   for (const ok of ["Hoefler Text, Georgia", "-apple-system, system-ui, sans-serif", '"Already Quoted 2"'])
     assert.equal(featureFamily(ok, []), ok);
 });
@@ -129,14 +129,17 @@ await test("a numeric font weight is measured at that weight, as it is drawn (60
 await test("a face that lands late re-measures its text — even a Text with both dimensions set", async () => {
   // Driven by ASSIGNMENT to the face table, not a load race: the race hides the bug.
   const app = await boot(`auto: Text [ fontFamily = ["Probe"], text = "abcd" ],
-    fixed: Text [ y = 40, width = 45, height = 60, fontFamily = ["Probe"], text = "ab ab" ]`);
+    fixed: Text [ y = 40, width = 45, height = 60, fontFamily = ["Probe"], text = "ab ab" ],
+    listed: Text [ y = 120, fontFamily = ["Probe", "Other"], text = "abcd" ]`);
   assert.equal(app.auto.width, 32);
+  assert.equal(app.listed.width, 32);
   const before = app.fixed.$surface.textStyle;
   FACES.probe = 16;
   familyChanged("Probe");
   settle();
   delete FACES.probe;
   assert.equal(app.auto.width, 64, "the auto-sized Text re-measured");
+  assert.equal(app.listed.width, 64, "a Text whose family list names the face re-measured");
   assert.notEqual(app.fixed.$surface.textStyle, before, "the fixed-size Text re-pushed its style, so a backend re-wraps it");
 });
 
@@ -229,7 +232,7 @@ await test("a Text whose font's wait runs out is measured in the fallback then, 
 await test("a Segmented's selected label takes the pill's own text colour, else the theme's text", async () => {
   // Cadence run 26: a theme with an ink pill (segmentedSelectedFill) left its label in
   // ink too, unreadable; the pair is segmentedSelectedTextColor, as accent / accentTextColor
-  const seg = (theme) => `theme = { { ...SanFrancisco, ${theme} } },
+  const seg = (theme) => `theme = { look }, look: SanFrancisco [ ${theme} ],
     s: Segmented [ accessibilityLabel = "Pick", value = { "a" }, commit(v: any) { }, items = { [ ({ id: "a", label: "A" }), ({ id: "b", label: "B" }) ] } ]`;
   const inks = (app) => {
     const out = [];
@@ -237,9 +240,9 @@ await test("a Segmented's selected label takes the pill's own text colour, else 
     walk(app.s);
     return out;
   };
-  const paired = await boot(seg(`segmentedSelectedFill: 0x141412, segmentedSelectedTextColor: 0xFFFFFF`));
+  const paired = await boot(seg(`segmentedSelectedFill = #141412, segmentedSelectedTextColor = #FFFFFF`));
   assert.deepEqual(inks(paired).find(([on]) => on)?.[1], 0xFFFFFF, "the selected label is the pill's text colour");
-  const plain = await boot(seg(`segmentedSelectedFill: 0xEEEEEE`));
+  const plain = await boot(seg(`segmentedSelectedFill = #EEEEEE`));
   assert.deepEqual(inks(plain).find(([on]) => on)?.[1], 0x1B2733, "with none, the theme's text (SanFrancisco's)");
 });
 
@@ -339,8 +342,6 @@ await test("late = keep: a face that arrives after the wait is never used this r
 });
 
 await test("a font NAME where a family goes names the object form", async () => {
-  const top = await compileProgram(`font Serif [ family = "Georgia" ] App [ Text [ text = "x" ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
-  assert.ok(top.errors.some((e) => /serif: Font \[/.test(e.message)), top.errors.map((e) => e.message).join("; "));
   const bare = await compileProgram(`App [ Text [ fontFamily = Serif, text = "x" ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
   assert.ok(bare.errors.some((e) => /fontFamily = \{ app\.serif \}/.test(e.message)), bare.errors.map((e) => e.message).join("; "));
 });
@@ -387,17 +388,23 @@ App [ width = 1400, height = 800, brand: Font [ FontFace [ source = "d.woff2" ] 
   assert.ok((globalThis.__draws ?? 0) > before, "the drawing recorded again");
 });
 
-await test("a style is a record of literals, named as a value in bodies; a { } field says where the value goes instead", async () => {
-  const ok = await compileProgram(`style Caption [ fontSize = 13, smallCaps = true ]
-App [ t: Text [ text = "x", fontSize = { Caption.fontSize }, smallCaps = { Caption.smallCaps } ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
+await test("a style is a class instanced in the tree, read as a value in bodies; a { } field reads the theme where it is", async () => {
+  const ok = await compileProgram(`class Caption extends Style [ fontSize = 13, smallCaps = true ]
+App [ caption: Caption [ ], t: Text [ text = "x", fontSize = { app.caption.fontSize ?? 16 }, smallCaps = { app.caption.smallCaps ?? false } ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
   assert.equal(ok.errors.length, 0, ok.errors.map((e) => e.message).join("; "));
   const app = instantiate(ok.program);
   app.$attach(new HeadlessBackend(), null);
   settle();
   assert.equal(app.t.fontSize, 13);
   assert.equal(app.t.smallCaps, true);
-  const bad = await compileProgram(`style Kw [ textColor = { provided("theme").accent } ] App [ ]`, { originDir: process.cwd() + "/library", stripPos: false });
-  assert.ok(bad.errors.some((e) => /a style holds literal values only/.test(e.message)), bad.errors.map((e) => e.message).join("; "));
+  // a style was once literals only; as a class its fields may read the theme where its instance is
+  const themed = await compileProgram(`class Kw extends Style [ textColor = { @theme.colorAccent } ]
+App [ kw: Kw [ ] ]`, { originDir: process.cwd() + "/library", stripPos: false });
+  assert.equal(themed.errors.length, 0, themed.errors.map((e) => e.message).join("; "));
+  const app2 = instantiate(themed.program);
+  app2.$attach(new HeadlessBackend(), null);
+  settle();
+  assert.equal(app2.kw.textColor, 0x2E6FE0, "the theme's accent where the style is");
 });
 
 // `truncated` is clampLines' own rule: lines dropped past maxLines, or the last kept
@@ -422,6 +429,19 @@ await test("truncated: a single line cut short reports it, as dropped lines do; 
 
 const DOC = ["## Note", "", "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn", "",
   "- first item", "- second item", "", "Final paragraph."].join("\n");
+
+await test("a line that does not wrap is cut at a letter, whole characters kept; one that wraps, at a word", async () => {
+  const { clampLines, wrapLines, textWidth } = await import("../runtime/dist/measure.js");
+  const font = "13px system-ui", name = "Dana Whitcombe-Harrington";
+  const w = textWidth("Dana Whitcombe-Har…", font), one = (t, width) => clampLines(t.split("\n"), 1, font, width, 0, true)[0];
+  assert.equal(one(name, w), "Dana Whitcombe-Har…");
+  assert.equal(one("Dana Whitcombe", textWidth("Dana W", font)), "Dana…", "no space left before the ellipsis");
+  assert.equal(one(name, 1000), name, "nothing cut where it fits");
+  assert.equal(one("one\ntwo", 1000), "one…", "its first line, and more follows");
+  const accent = "e\u0301", cut = one(accent.repeat(20), textWidth(accent.repeat(3) + "…", font));
+  assert.ok(cut.length > 1 && cut.slice(0, -1) === accent.repeat((cut.length - 1) / 2), JSON.stringify(cut));
+  assert.ok(clampLines(wrapLines("Dana Whitcombe Harrington", font, w), 1, font, w)[0].endsWith(" Whitcombe…"), "wrapped: at a word");
+});
 
 await test("maxLines: a list bullet spends no lines, and a width change re-spends the budget", async () => {
   // heading 1 + paragraph 2 (at 400px, 50 chars a line) + first item 1 = 4
@@ -466,6 +486,18 @@ await test("a flexing run built after boot wraps at the width its layout gives i
   assert.ok(t.width < 300, `the layout gave it the room left (${t.width})`);
   assert.ok(t.height > 20, `it wraps to more than one line (height ${t.height})`);
   assert.equal(app.col.row.height, t.height, "the row grows with it");
+});
+
+await test("a document not shown is measured at the first width it has, and not again until it is shown (the view path)", async () => {
+  const app = await boot(`w: number = 0,
+    on: boolean = false, p: View [ width = { app.w }, visible = { app.on }, d: Markdown [ width = { parent.width }, text = "${"some words that go on ".repeat(12)}" ] ]`);
+  const tall = (w) => { app.w = w; settle(); return app.p.d.height; };
+  assert.equal(tall(0), 0);
+  const wide = tall(350);
+  assert.ok(wide > 40, String(wide));
+  assert.equal(tall(200), wide);
+  app.on = true; settle();
+  assert.ok(app.p.d.height > wide, "shown, it is as tall as it is at its width now");
 });
 
 summarize("text");

@@ -1,0 +1,185 @@
+// ── Coming and going ────────────────────────────────────────────────────────
+//
+// A view names its own animations for coming and going. Its `enterAnimation`
+// plays from its start when the view is built or shown; its `exitAnimation`
+// holds the view, inert, until it is at rest when the program removes it.
+// `exiting` is true while it leaves, so one target serves both ways:
+// `to = { exiting ? 0 : 1 }`.
+
+
+// A note fades in and out. Hide it mid-fade and it turns round from where it is.
+
+class FadeCard extends Specimen [ title = "Fade in and out",
+    line = "Show and hide the note, and change your mind halfway: it turns round where it is.",
+    uses = "enterAnimation · exitAnimation · exiting · Spring",
+    on: boolean = true,
+    StageButton [ x = 12, y = 12, label = { classroot.on ? "Hide" : "Show" },
+        onClick() { classroot.on = !classroot.on }
+        ],
+    note: View [ enterAnimation = presence, exitAnimation = presence, x = center, y = 70, width = 220, height = 100, cornerRadius = 14,
+        fill = { @theme.hues[0] }, visible = { classroot.on }, opacity = 0,
+        presence: Spring [ attribute = opacity, to = { exiting ? 0 : 1 }, duration = 280, bounce = 0 ],
+        Text [ x = center, y = center, textColor = white, fontWeight = semibold, text = "Here I am" ]
+        ]
+    ]
+
+
+// One value, `t`, carries the view in; how it comes in is what reads it. The
+// three ways here are three readings of the same number.
+
+class KindsCard extends Specimen [ title = "Slide, grow, blur",
+    line = "Pick a way in, then show and hide. Every way is a reading of one value, t.",
+    uses = "enterAnimation · exitAnimation · visualFilter · one value, many followers",
+    stageH = 240,
+    kind: string = "slide",
+    on: boolean = true,
+    bar: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Segmented [ width = 230, height = { app.ctrlH }, value = { classroot.kind },
+            items = { [ ({ id: "slide", label: "Slide" }), ({ id: "grow", label: "Grow" }), ({ id: "blur", label: "Blur" }) ] },
+            commit(v: string) { classroot.kind = v }
+            ],
+        StageButton [ label = { classroot.on ? "Hide" : "Show" },
+            onClick() { classroot.on = !classroot.on }
+            ]
+        ],
+    panel: View [ enterAnimation = presence, exitAnimation = presence, y = 80, width = 200, height = 120, cornerRadius = 14, fill = { @theme.hues[4] },
+        visible = { classroot.on },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 460, bounce = 0.18 ],
+        x = { (parent.width - 200) / 2 - (classroot.kind == "slide" ? 180 * (1 - this.t) : 0) },
+        scale = { classroot.kind == "grow" ? 0.5 + 0.5 * this.t : 1 },
+        pivotX = 100, pivotY = 60,
+        opacity = { Math.min(1, this.t * 1.4) },
+        visualFilter = { classroot.kind == "blur" ? [VisualFilter.blur(14 * (1 - Math.min(1, this.t)))] : null },
+        Text [ x = center, y = center, textColor = white, fontWeight = semibold, text = { classroot.kind } ]
+        ]
+    ]
+
+
+// In from the left, out to the right: the target reads `exiting`, so the way
+// out is a different place from the way in.
+
+class AsymmetricCard extends Specimen [ title = "In one way, out another",
+    line = "Each new card comes in from the left; the old one leaves to the right.",
+    uses = "identityKey · enterAnimation · exitAnimation · exiting",
+    n: number = 1,
+    StageButton [ x = 12, y = 12, label = "Next",
+        onClick() { classroot.n = classroot.n + 1 }
+        ],
+    card: View [ enterAnimation = presence, exitAnimation = presence, identityKey = { "card " + classroot.n }, y = 70, width = 180, height = 110, cornerRadius = 14,
+        fill = { @theme.hues[classroot.n % 6] },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 2 : 1 }, duration = 520, bounce = 0.1 ],
+        x = { (parent.width - 180) / 2 + 220 * (this.t - 1) },
+        opacity = { 1 - Math.abs(this.t - 1) },
+        Text [ x = center, y = center, textColor = white, fontSize = 28, fontWeight = bold, text = { "" + classroot.n } ]
+        ]
+    ]
+
+
+// The library's overlays come and go on the same motion: a dialog scales up
+// over a dimmed backdrop, a sheet rises.
+
+class ModalCard extends Specimen [ title = "Dialogs and sheets",
+    line = "Open each, and close it with Esc, a press outside, or (the sheet) a throw down its handle.",
+    uses = "Dialog · Sheet · Floating, on its enter and exit animations",
+    stageH = 120,
+    row: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        StageButton [ label = "Dialog",
+            onClick() { classroot.dialog.open() }
+            ],
+        StageButton [ label = "Sheet",
+            onClick() { classroot.sheet.open() }
+            ]
+        ],
+    dialog: Dialog [ title = "Discard the draft?", message = "Its changes will be lost.",
+        buttons = { [ ({ id: "cancel", label: "Cancel" }), ({ id: "discard", label: "Discard", default: true }) ] } ],
+    sheet: Sheet [ accessibilityLabel = "A sheet",
+        Text [ fontSize = 17, fontWeight = semibold, text = "A sheet" ],
+        Text [ width = 100%, textColor = { @theme.inkMuted },
+            text = "It rises on the same motion a dialog scales on. Throw its handle down to put it away." ],
+        Button [ label = "Done", primary = true,
+            onClick() { classroot.sheet.close() }
+            ]
+        ]
+    ]
+
+
+// A notice slides up, waits, and slides away.
+
+class ToastCard extends Specimen [ title = "A toast",
+    line = "Save, and a notice rises at the foot of the window; Undo takes it back.",
+    uses = "Toast",
+    stageH = 120,
+    saves: number = 0,
+    StageButton [ x = 12, y = 12, label = "Save", primary = true,
+        onClick() { classroot.saves = classroot.saves + 1; classroot.toast.say("Saved, " + classroot.saves + " times", ({ id: "undo", label: "Undo" })) }
+        ],
+    Text [ x = 12, y = 60, fontSize = 13, textColor = { @theme.inkMuted }, text = { "Saves kept: " + classroot.saves } ],
+    toast: Toast [ duration = 3000,
+        picked(id: string) { if (id == "undo") classroot.saves = Math.max(0, classroot.saves - 1) }
+        ]
+    ]
+
+
+// The status is a different message each time, not the same one changed:
+// `identityKey` makes each a view of its own, so the old one fades out as the
+// new one fades in, crossing.
+
+class CrossfadeCard extends Specimen [ title = "Crossfade",
+    line = "Each status replaces the last: the old one fades as the new one arrives.",
+    uses = "identityKey on a single view · enterAnimation · exitAnimation",
+    stageH = 160,
+    states: array = { ["Saving…", "Saved", "Sending…", "Sent", "Delivered"] },
+    at: number = 0,
+    status: string = { classroot.states[classroot.at % classroot.states.length] },
+    StageButton [ x = 12, y = 12, label = "Next",
+        onClick() { classroot.at = classroot.at + 1 }
+        ],
+    msg: Text [ enterAnimation = presence, exitAnimation = presence, identityKey = { classroot.status }, x = center, y = 80, fontSize = 26, fontWeight = semibold,
+        text = { classroot.status },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 360, bounce = 0 ],
+        opacity = { this.t },
+        visualFilter = { this.t < 1 ? [VisualFilter.blur(6 * (1 - this.t))] : null }
+        ]
+    ]
+
+
+// The digits roll to the new value; a digit the number gains rises in.
+
+class RollCard extends Specimen [ title = "A number that rolls",
+    line = "Each digit turns on its own wheel; a new digit rises in, one lost falls away.",
+    uses = "RollingNumber",
+    stageH = 170,
+    n: number = 1280,
+    row: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        StageButton [ label = "+1",
+            onClick() { classroot.n = classroot.n + 1 }
+            ],
+        StageButton [ label = "+47",
+            onClick() { classroot.n = classroot.n + 47 }
+            ],
+        StageButton [ label = "×10",
+            onClick() { classroot.n = classroot.n * 10 }
+            ],
+        StageButton [ label = "Reset",
+            onClick() { classroot.n = 1280 }
+            ]
+        ],
+    RollingNumber [ x = 20, y = 76, fontSize = 48, fontWeight = bold, value = { classroot.n } ]
+    ]
+
+
+class PresencePage extends Page [
+    FadeCard [ ],
+    KindsCard [ ],
+    AsymmetricCard [ ],
+    CrossfadeCard [ ],
+    RollCard [ ],
+    ModalCard [ ],
+    ToastCard [ ]
+    ]

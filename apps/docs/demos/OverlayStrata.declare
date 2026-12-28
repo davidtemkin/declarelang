@@ -7,10 +7,10 @@ App [ width = 420, height = 260,
     dlg: Dialog [ title = "Item",
         buttons = { [ { id: "done", label: "Done", default: true } ] },
         Button [ label = "More…",
-            onClick() { app.more.showFor(this) }
+            onClick() { app.more.openFor(this) }
             ]
         ],
     Button [ x = 20, y = 20, label = "Open…",
-        onClick() { app.dlg.show() }
+        onClick() { app.dlg.open() }
         ]
     ]

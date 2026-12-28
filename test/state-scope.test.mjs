@@ -64,6 +64,18 @@ App [ width = 400, height = 300, box: C [ ] ]`);
   assert.equal(app.box.height, 18);
 });
 
+await test("a method called in an override is the view's, as a name read there is: bare, this. and in a class", async () => {
+  const half = "half(n: number) -> number { return n / mark },";
+  assert.equal((await boot(A(`${half} State [ applied = { app.on }, height = { half(50) } ]`))).box.height, 10);
+  assert.equal((await boot(A(`${half} State [ applied = { app.on }, height = { this.half(100) } ]`))).box.height, 20);
+  const c = await boot(`class C extends View [ width = 100, height = 10, k: number = 2, half(n: number) -> number { return n / k },
+    big: boolean = true, State [ applied = { big }, height = { half(200) } ] ]
+App [ width = 400, height = 300, box: C [ ] ]`);
+  assert.equal(c.box.height, 100);
+  c.box.k = 4; settle();
+  assert.equal(c.box.height, 50, "the call's reads are wired: it follows k");
+});
+
 await test("a conditional child written in a class body and placed into another class's child keeps its class's scope", async () => {
   // (defaultPlacement moves `inner` into Box's _body; its `exists` is a State: its condition and its
   // view read Pick's classroot, and Box reaches the view by name, as it does a placed child)

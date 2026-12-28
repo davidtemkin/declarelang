@@ -151,15 +151,6 @@ export declare function filterEqual(a: Filter, b: Filter): boolean;
 export declare function filtersEqual(a: FilterValue | undefined, b: FilterValue | undefined): boolean;
 export declare function backdropEqual(a: Backdrop | null, b: Backdrop | null): boolean;
 export declare function fillEqual(a: Fill, b: Fill): boolean;
-/** A theme: a plain immutable record of design tokens (ruled, v1 —
- *  wholesale-swapped, never mutated in place). `provided("theme").role`
- *  ALWAYS resolves: the theme is the one provided value with a built-in
- *  default (attributes.ts providedRead), so no provider means San Francisco,
- *  never a fallback expression in class source. `depth` (0 = flat … 1 =
- *  dimensional) is the treatment dial classes translate in their decoration
- *  constraints. Partial reskin is explicit-base spread:
- *  `theme = { { ...provided("theme"), accent: 0xE05252 } }`. */
-export type Theme = Readonly<Record<string, unknown>>;
 /** A parent-relative percentage, as written (`{ percent: 50 }` for `50%`).
  *  It stays symbolic: resolving it against a parent measurement is constraint
  *  work that lands at R4 — until then instantiate refuses it loudly rather
@@ -261,6 +252,8 @@ export type AttrType = {
     /** A vocabulary that also takes `true` and `false` — `focusable = quiet` beside
      *  `focusable = true`. The scaffold alias gains `| boolean`. */
     readonly boolean?: true;
+    /** A declared `T?` (`fontWeight: FontWeight? = null`): null too, meaning none. */
+    readonly nullable?: true;
 } | {
     readonly kind: "class";
     readonly of: string;
@@ -272,6 +265,10 @@ export type AttrType = {
     readonly kind: "cursor";
 } | {
     readonly kind: "slotref";
+} | {
+    readonly kind: "memberrefs";
+} | {
+    readonly kind: "scroll";
 } | {
     readonly kind: "record";
     readonly name: string;
@@ -305,6 +302,10 @@ export type AttrType = {
 export declare function enumType(name: string, ...tokens: string[]): AttrType;
 /** An enum that also takes a number in `[min, max]` — see AttrType's `numeric`. */
 export declare function numericEnumType(name: string, range: readonly [number, number], ...tokens: string[]): AttrType;
+/** The weight vocabulary: the named weights (aliases for the hundreds), OR any number 1–1000 —
+ *  OpenType's usWeightClass line, which a variable font's `wght` axis covers continuously
+ *  (`fontWeight = 350`). Shared by View's `fontWeight` and a theme's weight tokens. */
+export declare const FONT_WEIGHT_TYPE: AttrType;
 /** The type of an attribute that names a file (`Image.source`, `DataSource.url`):
  *  a string, marked so the compiler resolves a `./` path in its value against
  *  the folder of the source file the value is written in. */

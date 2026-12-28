@@ -72,7 +72,7 @@ async function run() {
     const doc = ex === null
       ? `<!doctype html><meta charset="utf-8"><title>${esc(name)} — extraction failed</title>
 <pre style="white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;padding:20px">${esc(built.report || "compile failed")}</pre>`
-      : mod.crawlerDocument(ex.html, ex.title || name);
+      : mod.crawlerDocument(ex.html, ex.title || name, ex.language);
     writeDoc(doc);
   } catch (e) {
     document.body.textContent = "Declare — static extraction failed: " + ((e && e.message) || e);

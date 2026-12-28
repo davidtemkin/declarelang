@@ -1,0 +1,61 @@
+/*
+# SplitterGripHost
+
+**Internal.** The host a `Splitter` builds its theme's `splitterGripPiece` in, the size of its strip.
+
+## axis
+The splitter's axis: `"x"` for a divider between side-by-side panes, `"y"` for stacked ones.
+
+## active
+Whether it is under the pointer, dragged or focused.
+
+## down
+Whether it is being dragged.
+*/
+
+include [ "../piece.declare" ]
+
+class SplitterGripHost extends PieceHost [
+    axis: string = "x",
+    active: boolean = false,
+    down: boolean = false
+    ]
+
+
+/*
+# SplitterGrip
+
+The contract of a splitter's piece: it draws the divider's whole strip — a bar, a grip, a dimple —
+in place of the library's line. The splitter keeps its dragging, its keys and its focus.
+
+```declare
+class Dotted extends SplitterGrip [
+    draw(d: DrawContext) {
+        d.fillStyle = 0xE0E0E0; d.fillRect(0, 0, d.w, d.h)
+        d.fillStyle = active ? 0x2F6FE0 : 0x888888
+        for (let i = -1; i <= 1; i++) { d.beginPath(); d.arc(d.w / 2, d.h / 2 + i * 6, 1.5, 0, Math.PI * 2); d.fill() }
+        }
+    ]
+class DottedTheme extends SanFrancisco [ splitterGripPiece = "Dotted", splitterWidth = 10 ]
+use [ Dotted ]
+App [ width = 320, height = 120, theme: DottedTheme [ ], side: number = 120,
+    row: View [ width = 100%, height = 100%, layout: SimpleLayout [ axis = x ],
+        View [ width = { app.side }, height = 100% ],
+        Splitter [ value = { app.side }, commit(v: number) { app.side = v }, accessibilityLabel = "Sidebar" ] ] ]
+```
+
+## axis
+Its host's `axis`.
+
+## active
+Its host's `active`.
+
+## down
+Its host's `down`.
+*/
+
+class SplitterGrip extends ThemePiece [
+    axis: string = { (host as SplitterGripHost).axis },
+    active: boolean = { (host as SplitterGripHost).active },
+    down: boolean = { (host as SplitterGripHost).down }
+    ]

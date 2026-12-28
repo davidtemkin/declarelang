@@ -212,6 +212,12 @@ export class ScrollPhysics {
   private velocityX: number = 0;
   private velocityY: number = 0;
   private decelCoeff: number = SCROLL_PHYSICS.DECEL_COEFF_LONG;  // Active deceleration
+  /** Resting points per axis (`scrollSnap`): a coast is scaled to land on the one
+   *  nearest where it would have stopped; null = rest anywhere. */
+  snapX: readonly number[] | null = null;
+  snapY: readonly number[] | null = null;
+  private snapToX: number | null = null;
+  private snapToY: number | null = null;
 
   // Spring velocity - persists across frames during 'spring' phase
   private springVelocityX: number = 0;
@@ -556,6 +562,7 @@ export class ScrollPhysics {
       this.velocityY = 0;
       this.phase = 'idle';
     }
+    this.applySnap();
 
     return this.getState();
   }
@@ -576,6 +583,32 @@ export class ScrollPhysics {
   // ===========================================================================
   // PHYSICS STEPPING
   // ===========================================================================
+
+  /** With resting points: the coast keeps its shape but is scaled to land on the
+   *  point nearest its natural rest (offset + v/k); a slow release is carried there. */
+  private applySnap(): void {
+    if (this.snapX === null && this.snapY === null) return;
+    const k = this.decelCoeff;
+    const pick = (pts: readonly number[], x: number, lo: number, hi: number): number => {
+      let best = pts[0];
+      for (const p of pts) if (Math.abs(p - x) < Math.abs(best - x)) best = p;
+      return Math.min(Math.max(best, lo), hi);
+    };
+    let moving = false;
+    if (this.snapX !== null && this.snapX.length > 0 && Math.abs(this.overscrollX) <= 0.5) {
+      const to = pick(this.snapX, this.contentOffsetX + this.velocityX / k, this.minOffsetX, this.maxOffsetX);
+      this.velocityX = (to - this.contentOffsetX) * k;
+      this.snapToX = to;
+      if (Math.abs(this.velocityX) > SCROLL_PHYSICS.MIN_VELOCITY) moving = true; else { this.contentOffsetX = to; this.snapToX = null; this.velocityX = 0; }
+    }
+    if (this.snapY !== null && this.snapY.length > 0 && Math.abs(this.overscrollY) <= 0.5) {
+      const to = pick(this.snapY, this.contentOffsetY + this.velocityY / k, this.minOffsetY, this.maxOffsetY);
+      this.velocityY = (to - this.contentOffsetY) * k;
+      this.snapToY = to;
+      if (Math.abs(this.velocityY) > SCROLL_PHYSICS.MIN_VELOCITY) moving = true; else { this.contentOffsetY = to; this.snapToY = null; this.velocityY = 0; }
+    }
+    if (moving && this.phase === 'idle') this.phase = 'momentum';
+  }
 
   private stepMomentum(dt: number): ScrollState {
     const dtSec = dt / 1000;
@@ -619,6 +652,9 @@ export class ScrollPhysics {
       this.velocityX = 0;
       this.velocityY = 0;
       this.phase = 'idle';
+      // a snapped coast lands exactly (its last px/s of speed carried no further)
+      if (this.snapToX !== null) { this.contentOffsetX = this.snapToX; this.snapToX = null; }
+      if (this.snapToY !== null) { this.contentOffsetY = this.snapToY; this.snapToY = null; }
     }
     // Otherwise, stay in momentum (still has velocity on at least one axis)
 

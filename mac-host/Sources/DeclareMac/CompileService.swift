@@ -38,6 +38,43 @@ final class CompileService {
     /// below safe without a lock — everything that touches it runs here.
     private let queue = DispatchQueue(label: "com.davidtemkin.declare.compile", qos: .userInitiated)
 
+    /// LET GO WHEN IT RESTS. The compiler, what it has parsed and the machine code made for it are many
+    /// times the size of the program they compiled (the Sampler: 1.4 GB with it, 250 MB without), and a
+    /// window that only runs its program never needs them again. An editing session compiles more often
+    /// than this and keeps it warm; after a rest the next compile starts it again.
+    private static let rest: TimeInterval = 30
+    private var asked = 0
+    /// Whose compile is running, for what it may read (on the queue); nil: this app's own files only.
+    private var files: FileAccess?
+    /// The includes this compile was not allowed (FileAccess.mayInclude), for its report.
+    private var refused: [String] = []
+    /// The memory this app is charged with, as Activity Monitor shows it.
+    private static func footprint() -> UInt64 {
+        var info = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let r = withUnsafeMutablePointer(to: &info) { p in p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return r == KERN_SUCCESS ? info.phys_footprint : 0
+    }
+    /// The compiler's engine gone, and its timers with it: one left over would fire in the next engine,
+    /// whose own may have the same number.
+    private func letGo() {
+        ctx = nil
+        ctxDistro = ""
+        pendingTimers.removeAll()
+    }
+    private func letGoAfterRest() {
+        guard ctx != nil else { return }
+        // (JavaScriptCore collects on a timer of its thread's run loop, and a queue has none, so compile
+        // after compile only grew, 5 GB in five of the Sampler. Past this much, it goes at once: the next
+        // compile starts a fresh one, about 0.4 s)
+        if Self.footprint() > 1_500_000_000 { letGo(); return }
+        asked += 1
+        let mine = asked
+        queue.asyncAfter(deadline: .now() + Self.rest) { [weak self] in
+            guard let self, self.asked == mine else { return }        // (asked since)
+            self.letGo()
+        }
+    }
+
     /// Built on first use, ON the queue. Nil until a compile is asked for, so a
     /// boot that hits the cache never pays the ~80ms to evaluate the compiler
     /// bundle — and a session that only ever opens cached programs never builds
@@ -69,10 +106,13 @@ final class CompileService {
     /// address — the source is passed in, already read). `originDir` is where
     /// its own includes resolve from; `distro` is where the LIBRARY and the
     /// compiler come from.
-    func compile(url: String, source: String, originDir: String, distro: String,
+    func compile(url: String, source: String, originDir: String, distro: String, files: FileAccess,
                  completion: @escaping (Result) -> Void) {
         queue.async { [weak self] in
             guard let self else { return }
+            self.files = files
+            defer { self.files = nil; self.letGoAfterRest() }
+            if let u = URL(string: url), u.scheme != nil, !u.isFileURL { files.takesWebCode(asIsland: true) }
             let t0 = CFAbsoluteTimeGetCurrent()
             if let hit = self.cacheLookup(url: url, source: source, distro: distro) {
                 let r = Result(ok: true, program: hit, report: "",
@@ -94,10 +134,12 @@ final class CompileService {
     /// declaration; the runtime part is the runtime this app carries for every program
     /// (declare-mac-sizes.json, written when the app was built). "" when the program does
     /// not compile.
-    func sizesReport(url: String, source: String, originDir: String, distro: String,
+    func sizesReport(url: String, source: String, originDir: String, distro: String, files: FileAccess,
                      completion: @escaping (String) -> Void) {
         queue.async { [weak self] in
             guard let self else { return }
+            self.files = files
+            defer { self.files = nil; self.letGoAfterRest() }
             var program = self.cacheLookup(url: url, source: source, distro: distro)
             if program == nil {
                 let r = self.runCompile(url: url, source: source, originDir: originDir, distro: distro, since: CFAbsoluteTimeGetCurrent())
@@ -204,6 +246,7 @@ final class CompileService {
                           report: "the compiler could not be loaded from \(distro.isEmpty ? "(no distro)" : distro)",
                           origin: "compile", ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000)
         }
+        refused = []
         c.evaluateScript("globalThis.__workerResult = null")
         guard let go = c.objectForKeyedSubscript("__workerCompile"), !go.isUndefined else {
             return Result(ok: false, program: "", report: "worker: __workerCompile missing",
@@ -231,7 +274,10 @@ final class CompileService {
         }
         let ok = obj["ok"] as? Bool ?? false
         let program = obj["program"] as? String ?? ""
-        let report = obj["report"] as? String ?? ""
+        var report = obj["report"] as? String ?? ""
+        if !ok, let first = refused.first {
+            report = "\(first)\nis included over http, which can be changed on its way here, and a program opened from disk can read your files. Include it over https, or keep a copy beside the program.\n\n" + report
+        }
         if ok, !program.isEmpty {
             cacheStore(url: url, source: source, distro: distro, program: program,
                        closure: obj["closure"] as? [String] ?? [])
@@ -379,7 +425,7 @@ final class CompileService {
     private func context(for distro: String) -> JSContext? {
         if let c = ctx, ctxDistro == distro { return c }
         guard !distro.isEmpty else { return nil }
-        ctx = nil                                     // a new distro: start clean
+        letGo()                                       // a new distro: start clean
         let t0 = CFAbsoluteTimeGetCurrent()
         // ⚠ ITS OWN VIRTUAL MACHINE. Sharing the main context's VM would share
         // its lock, and this thread would simply queue behind the runtime.
@@ -526,19 +572,39 @@ final class CompileService {
     /// session. Only ever called from the compile queue.
     fileprivate func readSync(_ urlStr: String) -> String? {
         guard let url = URL(string: urlStr) else { return nil }
-        if url.isFileURL { return try? String(contentsOf: url, encoding: .utf8) }
+        if url.isFileURL { return (files?.mayRead(url) ?? FileAccess.isOurs(urlStr)) ? try? String(contentsOf: url, encoding: .utf8) : nil }
+        if let files, !files.mayInclude(url) { refused.append(urlStr); return nil }
+        files?.takesWebCode(asIsland: false)          // (before what it takes can run)
         var req = URLRequest(url: url)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         var out: String?
         let sem = DispatchSemaphore(value: 0)
-        Bridge.net.dataTask(with: req) { data, resp, _ in
+        let task = Bridge.net.dataTask(with: req) { data, resp, _ in
             if let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data {
                 out = String(data: data, encoding: .utf8)
             }
             sem.signal()
-        }.resume()
+        }
+        // each address it is sent on to counts too, not only the last
+        let way = Way(files)
+        task.delegate = way
+        task.resume()
         _ = sem.wait(timeout: .now() + 30)
+        if way.refused { refused.append(urlStr); return nil }
         return out
+    }
+
+    /// Follows an include where a server sends it on, as far as the program may include from there.
+    private final class Way: NSObject, URLSessionTaskDelegate {
+        private let files: FileAccess?
+        private(set) var refused = false
+        init(_ files: FileAccess?) { self.files = files }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            let web = ["http", "https"].contains(request.url?.scheme?.lowercased() ?? ""), may = web && request.url.map { files?.mayInclude($0) ?? true } == true
+            if !may { refused = true }
+            completionHandler(may ? request : nil)
+        }
     }
 
     private func jsString(_ s: String) -> String {

@@ -33,16 +33,23 @@ name the same thing, the one here is the one the platform means.
   `afterSettle` step or an `onChange` assigns is settled in the next — and nothing paints until
   the last. → [Constraints](declare-docs:guide:constraints)
 - **provided value** — a value an ancestor makes available to its subtree, read with
-  `provided("name")`. The text face and `theme` work this way, and so can your own
+  `@name`. The text face and `theme` work this way, and so can your own
   declared attributes. → [Paint and themes](declare-docs:guide:paint-and-themes)
 - **text face** — the five provided text attributes: [`fontFamily`](declare-docs:Text.fontFamily), [`fontSize`](declare-docs:Text.fontSize),
   [`fontWeight`](declare-docs:Text.fontWeight), [`textColor`](declare-docs:Text.textColor), [`letterSpacing`](declare-docs:Text.letterSpacing). Distinct from a **[`FontFace`](declare-docs:FontFace)**, one file of a
   [`Font`](declare-docs:Font).
-- **theme** — the token record a program provides once. A **preset** is a library theme
-  ([`SanFrancisco`](declare-docs:SanFrancisco), [`Cupertino`](declare-docs:Cupertino), [`MountainView`](declare-docs:MountainView), [`Redmond`](declare-docs:Redmond), each with a `…Dark`); the
-  **house look** is what renders when nothing provides one.
-- **style** — a top-level `style Name [ … ]`: a named record of literal text attributes
-  that a run of prose, or a drawn run, wears by name. → [Text and fonts](declare-docs:guide:text)
+- **theme** — how an app looks, and how that changes for dark mode, touch or a person's
+  settings: an instance of a class extending [`Theme`](declare-docs:Theme), provided by the App and
+  read with `@theme`. A **preset** is one of the library's ([`SanFrancisco`](declare-docs:SanFrancisco),
+  which every App has unless it sets another, [`Cupertino`](declare-docs:Cupertino),
+  [`MountainView`](declare-docs:MountainView), [`Redmond`](declare-docs:Redmond)).
+  → [Paint and themes](declare-docs:guide:paint-and-themes)
+- **token** — one of a theme's attributes, such as `colorSurface`. One that every control shares is
+  a **role**. → [Theme settings](declare-docs:guide:theme-settings)
+- **mode** — a State in a theme, applied while one of its inputs has a certain value: dark, touch,
+  more contrast, less motion.
+- **style** — a class extending [`Style`](declare-docs:Style): the look of words with no view of their
+  own, which a run of prose wears by name and a drawing paints with. → [Text and fonts](declare-docs:guide:text)
 
 ## The tree
 
@@ -120,13 +127,17 @@ name the same thing, the one here is the one the platform means.
   the room its children live in. One value or four, clockwise from the top.
 - **one-geometry rule** — painting, clicking, layout and sizing all see the same
   transformed box, so a scaled or rotated view is the same size to every reader.
-- **scroller** — a view whose [`scrolls`](declare-docs:View.scrolls) axis carries its content. An [`App`](declare-docs:App)'s scroller is
-  the page. → [Scrolling](declare-docs:guide:scrolling)
+- **scroll behavior** — what a view does while its pane scrolls: [`scrollBehavior`](declare-docs:View.scrollBehavior), `follows`, `ignores`, `Scroll.stays(edge)` or `Scroll.changes([ … ])`, run by the platform as it scrolls. → [Scrolling](declare-docs:guide:scrolling)
+- **pane** — a view whose [`scrolls`](declare-docs:View.scrolls) axis carries its content. An [`App`](declare-docs:App)'s pane is
+  the page, seen through the window. → [Scrolling](declare-docs:guide:scrolling)
 - **Spring** — drives an attribute toward a live target with physics; interruptible by
   construction. **Animator** — drives an attribute from one value to another over a time.
-  → [Motion and states](declare-docs:guide:motion)
+  → [Motion](declare-docs:guide:motion)
 - **arrived / running** — the facts a spring or animator keeps: in flight, and landed on
   its own at its destination.
+- **enter and exit animations** — the view's own animations it comes and goes with; while the exit
+  plays, the view is **leaving**: drawn, but no longer part of the interface.
+  → [Motion](declare-docs:guide:motion@coming-and-going)
 - **State** — a named bundle of attribute overrides applied while a condition holds and
   reverted exactly when it lifts.
 - **change event** — `onChange` with [`trackChanges`](declare-docs:Node.trackChanges): the rare handler for acting once when
@@ -157,11 +168,14 @@ name the same thing, the one here is the one the platform means.
 
 ## Location
 
-- **location** — the app's slice of the URL, one two-way reactive string: its shareable
-  coordinates. → [URLs, links and history](declare-docs:guide:urls)
-- **waypoint** — location's twin that the Back button retraces and the URL never shows.
-- **the stranger test** — would you hand this value to a stranger? Yes: [`location`](declare-docs:App.location). No, but
-  Back should undo it: [`waypoint`](declare-docs:App.waypoint). Neither: an ordinary attribute.
+- **location** — where the user is, `app.location`: its `address` (the app's slice of the URL,
+  its shareable coordinates), its `waypoint`, and how they got there (`reachedBy`).
+  → [URLs, links and history](declare-docs:guide:urls)
+- **address** — the shareable part of where the user is: the URL after its `#`.
+- **waypoint** — the address's twin that the Back button retraces and the URL never shows.
+- **history** — where the user has been, `app.history`: Back and Forward of the app's own.
+- **the stranger test** — would you hand this value to a stranger? Yes: the [`address`](declare-docs:Location.address). No, but
+  Back should undo it: the [`waypoint`](declare-docs:Location.waypoint). Neither: an ordinary attribute.
 - **anchor** — a named place inside a destination (`anchor = "story"`, or a heading in
   rendered prose), linked as `#story` and carried in the URL as `@story`.
 - **arrival** — a navigation landing: the reference resolved to the view it names, once

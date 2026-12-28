@@ -352,6 +352,17 @@ renderer is also the browser-side test of the projected path.
 - **Native pieces stay native.** TextInput's NSTextField/NSTextView overlay is the text field's accessibility element, with the platform's own value, selection and editing, and it is parented under the semantic tree. Scroll panes become `AXScrollArea` nodes over the embedded NSScrollView.
 - **Activation.** The host tells the runtime "accessibility on" at the first accessibility query (§4). Until then the Mac host does no accessibility work.
 
+**As built (2026-12-24).** The runtime sends the whole tree (engine/mac-semantics.ts), at most every
+100 ms and only when it differs from the last one sent; the host matches nodes by id
+(Accessibility.swift), so there are no opcodes and no diff to keep right. It starts at a client's first
+question and costs nothing before it. A document's blocks have no view, and so no id: they are matched by
+place, and their boxes are read off the document's laid-out lines. A program in an island goes in as a
+group of its name. A field being edited is the platform's own field. A long list builds the rows after
+the last one when a client scrolls that one into view. The language a program
+says it is in (`App.language`, where it says one) is on every element, as `AXLanguage`; a field being
+edited, the platform's own, does not carry it.
+`test/mac-accessibility.test.mjs` holds the platform's tree to the runtime's.
+
 ### 5.5 The vocabulary holds across platforms
 
 The role list was chosen as the overlap of the six platform vocabularies. Each
@@ -425,12 +436,12 @@ These are not semantics, but they belong to the same promise, and they come from
 the same platform settings:
 
 - **Facts, provided by the host.** A host-supplied provided value, `accessibilitySettings`, has fields `reduceMotion`, `increaseContrast`, `reduceTransparency` and `textScale`. Any view reads it like `theme`. It comes from the browser's `prefers-reduced-motion`, `prefers-contrast` and `prefers-reduced-transparency` queries and from NSWorkspace's `accessibilityDisplayShouldReduceMotion` and its siblings. Tests can pin it (chrome-divergences.md:446).
-- **Reduced motion is honoured by the motion system, not by apps** (chrome-standardization.md:214's ruling: "either every spring and animator consults it, or none should"). Under `reduceMotion`, a `Spring` arrives at once, or crossfades where a jump would lose the user's place, and so does an `Animator` (or an `AnimatorGroup`): a one-shot animator lands on its end value, and a looping one (a spinner, an attract screen) holds still. A `TweenLayout` moves on springs and follows them. Continuity is the thing Declare does well, so the meaning has to be kept even when the movement is removed. A spring or animator whose motion *is* the information (a scrubber following a drag) declares `ignoreReduceMotion = true` (named like `ignoreScroll`) and keeps moving. Motion a program writes itself, per frame on a `Time [ tick = frame ]` (the games' physics), is not the motion system's to see; that code reads `accessibilitySettings.reduceMotion` if it cares.
+- **Reduced motion is honoured by the motion system, not by apps** (chrome-standardization.md:214's ruling: "either every spring and animator consults it, or none should"). Under `reduceMotion`, a `Spring` arrives at once, or crossfades where a jump would lose the user's place, and so does an `Animator` (or an `AnimatorGroup`): a one-shot animator lands on its end value, and a looping one (a spinner, an attract screen) holds still. A gliding layout places its children at once. Continuity is the thing Declare does well, so the meaning has to be kept even when the movement is removed. A spring or animator whose motion *is* the information (a scrubber following a drag) declares `ignoreReduceMotion = true` (named like `ignoreScroll`) and keeps moving. Motion a program writes itself, per frame on a `Time [ tick = frame ]` (the games' physics), is not the motion system's to see; that code reads `accessibilitySettings.reduceMotion` if it cares.
 - **Contrast and transparency** are theme inputs: library themes swap frost for solid and raise contrast. Authors' themes read the same fact.
 - **Text scale** is the open question type-driven-controls.md:95 left. It matters most on iOS (Dynamic Type) and is out of scope until there is a host where it applies.
 
 **Built, and parked (2026-10-19).** The `accessibilitySettings` fact is built: the browser
-host feeds it live, and a program reads it. Springs and `TweenLayout` landing at once under
+host feeds it live, and a program reads it. Springs and gliding layouts landing at once under
 `reduceMotion` (animators never: DT ruled them out, since an animator may be a clock) was
 built and measured with reduced motion forced on across the suite. It broke tests that
 expect motion, as it must, and also a few behaviours not yet understood: a hosted program's

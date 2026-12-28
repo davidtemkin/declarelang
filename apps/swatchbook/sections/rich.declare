@@ -6,37 +6,40 @@ hold, the structure's own colours and faces, views placed in a line, and the
 flow's size — natural width, the clamp, the zoom.
 */
 
-style rBold    [ fontWeight = bold ]
+// the named runs this section's rich text wears, one class each; the section
+// holds an instance of each, named as its spans name it (`<span class='rBold'>`)
 
-style rItalic  [ italic = true ]
+class RBold extends Style [ fontWeight = bold ]
 
-style rGrad    [ fontWeight = bold, textFill = Gradient.linear(90, #2E6FE0, #E4572E) ]
+class RItalic extends Style [ italic = true ]
 
-style rUnder   [ underline = true ]
+class RGrad extends Style [ fontWeight = bold, textFill = Gradient.linear(90, #2E6FE0, #E4572E) ]
 
-style rStrike  [ strike = true ]
+class RUnder extends Style [ underline = true ]
 
-style rCaps    [ smallCaps = true ]
+class RStrike extends Style [ strike = true ]
 
-style rOutline [ fontWeight = bold, textColor = #FFFFFF, textStroke = Stroke(1, #2E6FE0) ]
+class RCaps extends Style [ smallCaps = true ]
 
-style rShadow  [ textShadow = Shadow(0, 2, 4, #00000080) ]
+class ROutline extends Style [ fontWeight = bold, textColor = #FFFFFF, textStroke = Stroke(1, #2E6FE0) ]
 
-style rTrack   [ letterSpacing = 3 ]
+class RShadow extends Style [ textShadow = Shadow(0, 2, 4, #00000080) ]
 
-style rUpper   [ textTransform = uppercase ]
+class RTrack extends Style [ letterSpacing = 3 ]
 
-style rSerif   [ fontFamily = "Georgia", fontSize = 17 ]
+class RUpper extends Style [ textTransform = uppercase ]
 
-style rMono    [ fontFamily = "Menlo" ]
+class RSerif extends Style [ fontFamily = "Georgia", fontSize = 17 ]
 
-style rSmall   [ fontSize = 9 ]
+class RMono extends Style [ fontFamily = "Menlo" ]
 
-style rKw      [ textColor = #A626A4 ]
+class RSmall extends Style [ fontSize = 9 ]
 
-style rTy      [ textColor = #C18401 ]
+class RKw extends Style [ textColor = #A626A4 ]
 
-style rStr     [ textColor = #50A14F ]
+class RTy extends Style [ textColor = #C18401 ]
+
+class RStr extends Style [ textColor = #50A14F ]
 
 class RunSwatch extends Swatch [ name = :name,
     p: HTMLText [ x = 10, y = 8, width = 192, fontSize = 14, lineHeight = { :lh },
@@ -64,6 +67,25 @@ class RichSection extends Section [ title = "Rich text",
     tabs = { [ ({ id: "runs", label: "Runs" }), ({ id: "blocks", label: "Blocks" }), ({ id: "structure", label: "Structure" }),
                ({ id: "inline", label: "Inline views" }), ({ id: "size", label: "Size" }), ({ id: "documents", label: "Documents" }) ] },
     sub = "runs",
+
+    // the named runs, which the spans below find by name
+
+    rBold: RBold [ ],
+    rItalic: RItalic [ ],
+    rGrad: RGrad [ ],
+    rUnder: RUnder [ ],
+    rStrike: RStrike [ ],
+    rCaps: RCaps [ ],
+    rOutline: ROutline [ ],
+    rShadow: RShadow [ ],
+    rTrack: RTrack [ ],
+    rUpper: RUpper [ ],
+    rSerif: RSerif [ ],
+    rMono: RMono [ ],
+    rSmall: RSmall [ ],
+    rKw: RKw [ ],
+    rTy: RTy [ ],
+    rStr: RStr [ ],
 
     // this section's rows, by sub-page, built from its axes
 
@@ -162,7 +184,7 @@ class RichSection extends Section [ title = "Rich text",
             ],
         Swatch [ name = "a dark theme",
             View [ x = 6, y = 6, width = 200, height = 112, cornerRadius = 8, fill = #1B2733,
-                theme = SanFranciscoDark, textColor = { provided("theme").text },
+                theme = { app.darkTheme }, textColor = { @theme.colorText },
                 Markdown [ x = 8, y = 4, width = 184, fontSize = 12,
                     text = "### Dark\n\nBody, a [link](https://example.com) and `code`." ]
                 ]

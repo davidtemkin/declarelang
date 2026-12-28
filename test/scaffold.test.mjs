@@ -122,9 +122,7 @@ await test("scaffold: the fixed value prelude mirrors value.ts", () => {
     "type Fill = Color | Gradient;",
     "type Radius = number | readonly [number, number, number, number];",
     "type BoxStroke = Stroke | readonly [Stroke | null, Stroke | null, Stroke | null, Stroke | null] | null;",
-    // `any`, not `unknown` — a record's keys are open by design (no schema
-    // construct yet); `unknown` would flag every correct read of a theme token.
-    "type Theme = Readonly<Record<string, any>>;",
+    // (no `type Theme`: a theme is an instance of the program's Theme class, style.md Part V)
     "interface DataCursor { readonly data: any; readonly path: readonly string[] }",
     // the builders, each through the type it builds
     "declare function Stroke(width: number, color: Color): Stroke;",
@@ -152,7 +150,7 @@ await test("scaffold: the fixed value prelude mirrors value.ts", () => {
 await test("scaffold: enum-typed attributes emit named string-literal unions", () => {
   const s = scaffoldFor(PROGRAM);
   assert.ok(s.includes(`type ImageFit = "none" | "width" | "height" | "both" | "cover" | "contain";`), "ImageFit enum alias");
-  assert.ok(s.includes(`type FontWeight = "thin" | "extralight" | "light" | "regular" | "normal" | "medium" | "semibold" | "bold" | "extrabold" | "black" | number;`), "FontWeight enum alias — keywords or a number 1–1000");
+  assert.ok(s.includes(`type FontWeight = "thin" | "extralight" | "light" | "regular" | "medium" | "semibold" | "bold" | "extrabold" | "black" | number;`), "FontWeight enum alias — keywords or a number 1–1000");
   // LayoutAxis reaches the scaffold through a DECLARED enum now (the built-in value
   // enums are declarable — library SimpleLayout's `axis: LayoutAxis = y`):
   const lib = scaffoldFor(`class S extends Layout [ axis: LayoutAxis = y, place() { return [] } ]
@@ -234,7 +232,6 @@ await test("scaffold: the abstract Layout base is declared (strategies extend it
   // too, and now they inherit that rather than each re-declaring it.
   assert.ok(classBlock(s, "Node").includes("root: App;"), "the nouns live on the root class");
   assert.ok(layout.includes("view: View;"), "Layout carries its language-API member");
-  assert.ok(classBlock(s, "TweenLayout").startsWith("declare class TweenLayout extends Layout {"), "TweenLayout extends Layout");
 });
 
 await test("scaffold: the WeatherTab user class — attrs typed, base extends, method", () => {

@@ -52,10 +52,10 @@ App [ width = 640, height = 240,
   assert.equal(rows.length, 3);
 
   const got = rows.map((r) => [
-    r.firstBtn._run.cap.text,
-    r.secondBtn._run.cap.text,
-    r.thirdBtn._run.cap.text,
-    r.fourthBtn._run.cap.text,
+    r.firstBtn._run._cap.text,
+    r.secondBtn._run._cap.text,
+    r.thirdBtn._run._cap.text,
+    r.fourthBtn._run._cap.text,
   ]);
   assert.deepEqual(got, [
     ["First", "Second (much wider)", "D1", "Accent"],
@@ -129,7 +129,7 @@ App [ width = 400, height = 200,
     ]
 `);
   const rows = rowViews(app.list);
-  assert.deepEqual(rows.map((r) => r.btn._run.cap.text), ["Alpha", "Beta", "Alpha", "Beta"]);
+  assert.deepEqual(rows.map((r) => r.btn._run._cap.text), ["Alpha", "Beta", "Alpha", "Beta"]);
 });
 
 await test("mutating a literal attribute on a follower or leader sibling slot isolates the change", async () => {

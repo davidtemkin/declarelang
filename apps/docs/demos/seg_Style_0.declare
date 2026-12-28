@@ -1,0 +1,7 @@
+class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]
+
+App [ width = 380, height = 90, fill = white,
+    keyword: Keyword [ ],
+    HTMLText [ x = 20, y = 30, fontSize = 15,
+        html = "<span class='Keyword'>class</span> Board [ ]" ]
+    ]

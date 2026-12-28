@@ -13,14 +13,14 @@ The model:
   keyboard. A pointer focus **parks** the ring there silently (snap, no show) —
   so the next Tab's flight departs from the control the user just clicked,
   never from a stale perch.
-- **Roles, theme-elected** — `provided("theme").focusRingStyle`: `"both"` (or `true`, the
+- **Roles, theme-elected** — `@theme.focusRingStyle`: `"both"` (or `true`, the
   default) · `"travel"` (flight, then an idle fade) · `"rest"` (no flight —
   the ring appears in place and stays) · `false` (no ring; the theme's
   classes carry the at-rest indication — the invariant lives with the
   theme-and-classes pair). While keyboard modality holds and the role
   includes rest, the ring rests — no idle fade; a pointer press clears
   modality and the ring hides (web :focus-visible semantics).
-- **The flight is the flourish** — `provided("theme").focusAnimate = false` snaps every
+- **The flight is the flourish** — `focusRingStyle = "rest"` in a theme snaps every
   move; the underdamped travel is default-on.
 
 It arrives automatically with any Control-descended class; declare your
@@ -30,7 +30,7 @@ declares one, else its bounds at its `cornerRadius`.
 
 **You do not instantiate this, and you do not position it.** Tab between the controls
 below and watch it fly; the members exist for a subclass that replaces the rendition,
-and for the theme tokens that elect its behaviour.
+and for the theme tokens that elect its behavior.
 
 ```declare
 row: View [ x = 20, y = 20,
@@ -51,7 +51,7 @@ Whether the ring has ever had a target to park on. **The first appearance never 
 because a flight from nowhere is a streak across the app.
 
 ## ringRole()
-The theme's election, from `provided("theme").focusRingStyle`: `"both"` (the default), `"travel"`
+The theme's election, from `@theme.focusRingStyle`: `"both"` (the default), `"travel"`
 (flight, then fading once it settles), `"rest"` (appears in place and stays, no
 flight), or `"off"`. **`"off"` is legitimate only when the theme's own controls carry
 an at-rest focus indication** — the invariant belongs to the theme-and-classes pair,
@@ -63,9 +63,27 @@ Whether the elected role includes resting — a resting ring does not idle-fade.
 ## travelRole()
 Whether the elected role includes the flight.
 
+## _vx
+**Internal.** The ring view's left on a whole pixel, at or before the outline's box, so its canvas
+is never resampled.
+
+## _vy
+**Internal.** Its top, the same way.
+
+## _vw
+**Internal.** Its width, to the whole pixel at or past the outline's right.
+
+## _vh
+**Internal.** Its height, the same way.
+
+## flies()
+Whether the focus change now arriving flies the ring: only one by the keyboard, to a ring that
+has been placed before, where the theme travels (`focusRingStyle`). A press, a
+program's focus or a page's first focus lands it at once, shown or hidden without a fade.
+
 ## snapTo()
 Lands the ring on its target immediately, skipping the flight. What a pointer focus, a
-first appearance, and `provided("theme").focusAnimate = false` all use — **and what a target moving
+first appearance, and a theme's `focusRingStyle = "rest"` all use — **and what a target moving
 under a resting ring uses**, so a dragged slider thumb carries the ring rigidly instead
 of springing after it.
 
@@ -88,8 +106,8 @@ never sets it.
 ## draw()
 Renders the outline: four corner arcs with arms whose length is a pure function of
 distance from the target, so the physics does the choreography. Override to replace the
-rendition entirely. `provided("theme").focusSights = true` restores the open-bracket "target
-sights" reading; `provided("theme").focusRingInnerWidth` adds the Fluent two-tone band.
+rendition entirely. `(@theme.focusRingStrokeStyle == "sights") = true` restores the open-bracket "target
+sights" reading; `@theme.focusRingInnerWidth` adds the Fluent two-tone band.
 
 ## _tx
 **Internal.** The target x the springs chase.
@@ -130,7 +148,7 @@ Chrome, never prose: the ring never selects inside a `selectable` region — the
 
 ## ringTheme()
 The theme the ring draws with: the ringed control's, so a ring on a dark panel takes the
-panel's colours, else the App's.
+panel's colors, else the App's.
 
 */
 
@@ -160,10 +178,10 @@ class FocusRing [
     placed: boolean = false,                     // has the ring ever had a target to park on?
 
     // the theme where the ringed control is: a ring on a dark panel is drawn
-    // in the panel's colours, not the App's
+    // in the panel's colors, not the App's
 
     _theme: any = null,
-    ringTheme() -> any { return this._theme ?? provided("theme") },
+    ringTheme() -> any { return this._theme ?? @theme },
 
     // the idle fade — travel role only; a resting ring does not fade
 
@@ -172,11 +190,32 @@ class FocusRing [
 
     // role helpers over the theme election
 
-    ringRole()  { const r = provided("theme").focusRingStyle; return r == false ? "off" : r == true || r == null ? "both" : r },
+    ringRole()  { return @theme.focusRingStyle },
     restRole()  { const r = this.ringRole(); return r == "both" || r == "rest" },
-    travelRole() { const r = this.ringRole(); return r == "both" || r == "travel" },
+    travelRole() { const r = this.ringRole(); return !@theme.reduceMotion && (r == "both" || r == "travel") },   // for less motion, it appears in place
 
-    snapTo() { this.x = _tx; this.y = _ty; this.width = _tw; this.height = _th; _rad = _trad; this.rotation = _trot },
+    // the view lands on whole pixels — the box round the outline, which is drawn from the exact
+    // target (_tx, _ty) inside it — so its canvas is never resampled: a 3-pixel ring 1.5 outside
+    // the control stays crisp
+
+    _vx: number = { Math.floor(_tx) },
+    _vy: number = { Math.floor(_ty) },
+    _vw: number = { Math.ceil(_tx + _tw) - Math.floor(_tx) },
+    _vh: number = { Math.ceil(_ty + _th) - Math.floor(_ty) },
+
+    // a focus change the ring flies to: one by the keyboard, to a ring already placed, where the
+    // theme travels; any other move lands at once
+
+    flies() -> boolean { return classroot.placed && Focus.byKeyboard() && classroot.travelRole() },
+
+    // (from the targets themselves: a handler that has just set them calls this before _vx and
+    // the rest have followed)
+
+    snapTo() {
+        const x = Math.floor(_tx), y = Math.floor(_ty)
+        this.x = x; this.y = y; this.width = Math.ceil(_tx + _tw) - x; this.height = Math.ceil(_ty + _th) - y
+        _rad = _trad; this.rotation = _trot
+        },
 
     // Over a page's scrolled content the ring paints beneath the page's pinned
     // chrome (a bar that ignores the scroll), as the content does: a control
@@ -249,9 +288,9 @@ class FocusRing [
                 classroot.x = dst.x
                 classroot.y = dst.y
                 }
-            const gap = provided("theme").focusRingGap
-            const lw = provided("theme").focusRingWidth
-            const iw = provided("theme").focusRingInnerWidth
+            const gap = @theme.focusRingGap
+            const lw = @theme.focusRingWidth
+            const iw = @theme.focusRingInnerWidth
             // where the scroller it rides would cut the ring off — across its
             // scroll direction, where no scroll ever brings the edge in — the
             // ring is drawn inside the control instead (planes.md §14)
@@ -288,6 +327,10 @@ class FocusRing [
             ;(this as any)._hasHome = true
             if (classroot.shown) classroot._restack(g.view)
             if (prev == g.view && moved) classroot.snapTo()
+            // A new control's place can arrive after the focus change was decided (_focusMove):
+            // only a keyboard move flies there; any other lands at once, so a press or a page
+            // load never sends the ring across from where it was, or from the corner
+            else if (prev != g.view && !classroot.flies()) classroot.snapTo()
             }
         ],
 
@@ -300,7 +343,11 @@ class FocusRing [
         // has focus moves nothing, but the ring goes
 
         byKeys: boolean = { Focus.byKeyboard() },
-        trackChanges = ["at", "byKeys"],
+
+        // …or the control says its focus shows however it came (a text field's focusVisible)
+
+        vis: boolean = { (this.at as any)?.focusVisible === true },
+        trackChanges = ["at", "byKeys", "vis"],
         onChange() {
             classroot._noteOverlayFocus()
             const v = this.at
@@ -315,14 +362,20 @@ class FocusRing [
             // appearance does — a flight from a heading is a streak across the page.
             if (v.focusable == "quiet") { classroot.shown = false; classroot.placed = false; return }
             // Pointer focus: park silently — geometry current, ring hidden. The next
-            // keyboard flight departs from here (the just-clicked control).
-            if (!Focus.byKeyboard()) { classroot.shown = false; classroot.snapTo(); classroot.placed = true; return }
+            // keyboard flight departs from here (the just-clicked control). A control whose
+            // focus shows however it came (a text field) keeps its ring.
+            // Not by the keyboard, it shows and hides at once too: no fade follows a press.
+            if (!Focus.byKeyboard() && !this.vis) { classroot.shown = false; classroot.opacity = 0; classroot.snapTo(); classroot.placed = true; return }
             if (classroot.ringRole() == "off") { classroot.shown = false; return }
             // No flight when: the ring has never been placed, the theme suppressed
             // the flourish, or the role is rest-only (appear in place, stay).
-            if (!classroot.placed || provided("theme").focusAnimate == false || !classroot.travelRole()) classroot.snapTo()
+            // …and a ring that did not follow the keyboard (a text field focused by a press or by the
+            // program, as a dialog's first field) appears where it is, never flying there
+            const fly = classroot.flies()
+            if (!fly) classroot.snapTo()
             classroot.placed = true
             classroot.shown = true
+            if (!Focus.byKeyboard()) { classroot.opacity = 0.9; classroot.idle = false }
             classroot._restack(v)  // chrome stays chrome: above whatever raised last (a Dialog, a Menu), under the page's pinned bars
             // idle fade only for the travel-only role — a resting ring persists
             if (classroot.restRole()) { classroot.idle = false; return }
@@ -337,14 +390,14 @@ class FocusRing [
     // arrival overshoot, by physics. The radius travels too: the terminus
     // reshapes to the control it surrounds.
 
-    Spring [ attribute = x,      to = { _tx }, stiffness = 220, damping = 16 ],
-    Spring [ attribute = y,      to = { _ty }, stiffness = 220, damping = 16 ],
-    Spring [ attribute = width,  to = { _tw }, stiffness = 220, damping = 18 ],
-    Spring [ attribute = height, to = { _th }, stiffness = 220, damping = 18 ],
-    Spring [ attribute = _rad,    to = { _trad }, stiffness = 220, damping = 20 ],
-    Spring [ attribute = rotation, to = { _trot }, stiffness = 220, damping = 20 ],
+    Spring [ attribute = x,      to = { _vx }, duration = 424, bounce = 0.46 ],
+    Spring [ attribute = y,      to = { _vy }, duration = 424, bounce = 0.46 ],
+    Spring [ attribute = width,  to = { _vw }, duration = 424, bounce = 0.39 ],
+    Spring [ attribute = height, to = { _vh }, duration = 424, bounce = 0.39 ],
+    Spring [ attribute = _rad,    to = { _trad }, duration = 424, bounce = 0.33 ],
+    Spring [ attribute = rotation, to = { _trot }, duration = 424, bounce = 0.33 ],
 
-    Spring [ attribute = opacity, to = { shown && !idle ? 0.9 : 0 }, stiffness = 90, damping = 20 ],
+    Spring [ attribute = opacity, to = { shown && !idle ? 0.9 : 0 }, duration = 662, bounce = -0.05 ],
 
     visible = { opacity > 0.02 && (!overlayUp || _focusInOverlay) },
 
@@ -363,7 +416,7 @@ class FocusRing [
     // pure chrome: never a pointer target — and never on the hover chain
     // either, which is what pointerEvents (unlike a hit-test override) governs
 
-    pointerEvents = "none",
+    pointerEvents = none,
 
     // chrome, not prose: never selects inside a `selectable` region
 
@@ -383,8 +436,8 @@ class FocusRing [
 
     draw(d: DrawContext) {
         const Q = Math.PI / 2
-        const dist = Math.abs(this.x - _tx) + Math.abs(this.y - _ty) + Math.abs(this.width - _tw) + Math.abs(this.height - _th)
-        const lw = provided("theme").focusRingWidth
+        const dist = Math.abs(this.x - _vx) + Math.abs(this.y - _vy) + Math.abs(this.width - _vw) + Math.abs(this.height - _vh)
+        const lw = @theme.focusRingWidth
         // The arrival overshoot stays inside the scroller the ring rides: the
         // outline is held to the scroller's visible frame (or the target, where
         // the target itself runs past it), so a bounce at a pane's edge flattens
@@ -399,20 +452,25 @@ class FocusRing [
             B = Math.min(this.height, Math.max(sc.scrollY + sc.height - m, _ty + _th) - this.y)
             if (R - L < 1 || B - T < 1) return
             }
+        // landed, the outline takes back the part of a pixel the view's whole-pixel box added round it
+        if (Math.abs(this.x - _vx) + Math.abs(this.y - _vy) + Math.abs(this.width - _vw) + Math.abs(this.height - _vh) < 0.01) {
+            L += _tx - _vx; T += _ty - _vy
+            R -= (_vx + _vw) - (_tx + _tw); B -= (_vy + _vh) - (_ty + _th)
+            }
         const w = R - L, h = B - T
         const small = Math.min(w, h) < 40
         // By default the ring travels as a closed outline, source shape to
-        // destination shape — no bracket mode intervening. `provided("theme").focusSights
+        // destination shape — no bracket mode intervening. `(@theme.focusRingStrokeStyle == "sights")
         // = true` elects the sights rendition instead (data, not a code path):
         // fully open in motion, arms sweeping shut inside the last 16px of
         // settle.
-        const cov = provided("theme").focusSights == true && !small ? Math.max(0.22, 1 - dist / 16) : 1
+        const cov = @theme.focusRingStrokeStyle == "sights" && !small ? Math.max(0.22, 1 - dist / 16) : 1
         // The indicator is one band or two, by data: `focusRingInnerWidth` > 0
         // adds an inner stroke between the control and the outer one — the
         // Redmond two-tone focus rectangle, black over white. Both passes are
         // the same outline at different insets; the flight, the sights, and
         // the silhouette machinery are shared, not forked.
-        const iw = provided("theme").focusRingInnerWidth
+        const iw = @theme.focusRingInnerWidth
         const pass = (ins, lwp, color) => {
             const r = Math.max(1, Math.min(_rad - ins, Math.min(w, h) / 2 - ins))
             const ax = Math.max(0, ((w - 2 * ins) / 2 - r) * cov)      // horizontal arm length
@@ -429,7 +487,16 @@ class FocusRing [
             d.stroke()
             }
         const t = this.ringTheme()
-        pass(0, lw, (t.focusRingColor ?? t.accent))
-        if (iw > 0) pass((lw + iw) / 2, iw, (t.focusRingInnerColor ?? t.surface))
+        // a dotted rectangle, every other pixel along its edge (`focusRingStrokeStyle`), square-cornered
+        if (@theme.focusRingStrokeStyle == "dotted") {
+            const x0 = Math.round(L + lw / 2 - 0.5), y0 = Math.round(T + lw / 2 - 0.5)
+            const x1 = Math.round(R - lw / 2 - 0.5), y1 = Math.round(B - lw / 2 - 0.5)
+            d.fillStyle = (t.focusRingColor ?? t.colorAccent)
+            for (let x = x0; x <= x1; x++) { if ((x - x0) % 2 == 0) { d.fillRect(x, y0, 1, 1); d.fillRect(x, y1, 1, 1) } }
+            for (let y = y0; y <= y1; y++) { if ((y - y0) % 2 == 0) { d.fillRect(x0, y, 1, 1); d.fillRect(x1, y, 1, 1) } }
+            return
+            }
+        pass(0, lw, (t.focusRingColor ?? t.colorAccent))
+        if (iw > 0) pass((lw + iw) / 2, iw, (t.focusRingInnerColor ?? t.colorSurface))
         }
     ]

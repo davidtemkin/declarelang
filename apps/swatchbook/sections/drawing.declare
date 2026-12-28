@@ -260,7 +260,7 @@ class DrawingSection extends Section [ title = "Drawing",
             ],
         Swatch [ name = "fillText · style bundle",
             Stage [ draw(d: DrawContext) {
-                d.fillText("Warm", 10, 40, Warm); d.fillText("Big", 10, 86, Big) }
+                d.fillText("Warm", 10, 40, app.warm); d.fillText("Big", 10, 86, app.big) }
                 ]
             ],
         Swatch [ name = "fillText · inline records",

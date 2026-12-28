@@ -9,7 +9,11 @@
 import AppKit
 
 final class LaunchChooser: NSObject, NSWindowDelegate {
-    enum Choice: Int { case cancel = 0, openFile = 1, openURL = 2, restore = 3 }
+    enum Choice: Int { case cancel = 0, openFile = 1, openURL = 2, restore = 3, dropped = 4 }
+    /// The program dropped on the panel, when that is what was chosen.
+    private(set) static var droppedFile: URL?
+    /// Is the panel up and waiting?
+    private(set) static var showing = false
 
     private let panel: NSWindow
     private var escapeMonitor: Any?
@@ -36,7 +40,7 @@ final class LaunchChooser: NSObject, NSWindowDelegate {
         title.font = .systemFont(ofSize: 16, weight: .semibold)
         title.alignment = .center
 
-        let sub = NSTextField(labelWithString: "Open a program to begin.")
+        let sub = NSTextField(labelWithString: "Open a program to begin, or drop one here.")
         sub.alignment = .center
         sub.textColor = .secondaryLabelColor
 
@@ -60,7 +64,7 @@ final class LaunchChooser: NSObject, NSWindowDelegate {
         stack.setCustomSpacing(18, after: sub)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let content = NSView(frame: panel.contentLayoutRect)
+        let content = DropView(frame: panel.contentLayoutRect)
         content.addSubview(stack)
         panel.contentView = content
         NSLayoutConstraint.activate([
@@ -76,6 +80,9 @@ final class LaunchChooser: NSObject, NSWindowDelegate {
             b.widthAnchor.constraint(equalTo: stack.widthAnchor,
                                      constant: -(stack.edgeInsets.left + stack.edgeInsets.right)).isActive = true
         }
+        // as tall as what is in it
+        content.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        panel.setContentSize(NSSize(width: 340, height: content.fittingSize.height))
     }
 
     @objc private func pick(_ sender: NSButton) {
@@ -87,8 +94,17 @@ final class LaunchChooser: NSObject, NSWindowDelegate {
         return false                       // the modal loop takes it down
     }
 
+    /// A program has come from outside (the Finder, the Dock, `open`): the panel's question is answered.
+    static func end() {
+        guard showing else { return }
+        NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: Choice.cancel.rawValue))
+        // (the loop looks at that only when an event arrives)
+        if let e = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(e, atStart: false) }
+    }
+
     /// Show it and wait. Returns what was chosen; `.cancel` if it was dismissed.
     static func run(canRestore: Bool) -> Choice {
+        droppedFile = nil
         let c = LaunchChooser(canRestore: canRestore)
         c.panel.center()
         c.panel.makeKeyAndOrderFront(nil)
@@ -100,9 +116,28 @@ final class LaunchChooser: NSObject, NSWindowDelegate {
             NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: Choice.cancel.rawValue))
             return nil
         }
+        showing = true
         let code = NSApp.runModal(for: c.panel)
+        showing = false
         if let m = c.escapeMonitor { NSEvent.removeMonitor(m) }
         c.panel.orderOut(nil)
         return Choice(rawValue: code.rawValue) ?? .cancel
+    }
+
+    /// A .declare file dragged from the Finder onto the panel is the choice.
+    private final class DropView: NSView {
+        override init(frame: NSRect) { super.init(frame: frame); registerForDraggedTypes([.fileURL]) }
+        required init?(coder: NSCoder) { nil }
+        private func program(_ info: NSDraggingInfo) -> URL? {
+            let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+            return urls?.first { $0.pathExtension.lowercased() == "declare" }
+        }
+        override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { program(info) == nil ? [] : .copy }
+        override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+            guard let u = program(info) else { return false }
+            LaunchChooser.droppedFile = u
+            NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: Choice.dropped.rawValue))
+            return true
+        }
     }
 }

@@ -9,7 +9,7 @@
 // names a substrate (APPROACH §4) — the property that lets a later optimizing
 // runtime choose a backend per view / per hierarchy.
 /** The reference schemes a link may carry (location.md §0.4): the app's own
- *  fragment, the web's, mail, or a relative path — never javascript:/data:.
+ *  fragment, the web's, mail, a phone's (a call, a message), or a relative path — never javascript:/data:.
  *  Shared by BOTH enforcement points: App.followLink (the operation), and the
  *  realization seam (a disallowed scheme never becomes an href, so the native
  *  paths that bypass follow — copy-link, middle-click — stay shut too). */
@@ -20,7 +20,19 @@ export function allowedRef(ref) {
     if (m === null)
         return true; // relative path
     const scheme = m[1].toLowerCase();
-    return scheme === "http" || scheme === "https" || scheme === "mailto";
+    return scheme === "http" || scheme === "https" || scheme === "mailto" || scheme === "tel" || scheme === "sms";
+}
+/** Is `ref` one a link may not carry? Said once each: the link goes nowhere, and nothing else would say so. */
+const REFUSED = new Set();
+export function refusedRef(ref) {
+    if (allowedRef(ref))
+        return false;
+    const scheme = ref.slice(0, ref.indexOf(":") + 1);
+    if (!REFUSED.has(scheme)) {
+        REFUSED.add(scheme);
+        console.error(`[Declare] a link may not carry ${scheme} — it goes nowhere. It takes http:, https:, mailto:, tel:, sms:, a path, or #a place in the program`);
+    }
+    return true;
 }
 /** True for a node that holds other nodes or boxes — not a run-bearing block. */
 export function isStructural(n) {

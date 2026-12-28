@@ -1,21 +1,30 @@
 // Two themes declared, one provided, swapped live
-// `theme Brand [ … ]` is a named token record. `App [ theme = … ]` provides one to the whole
-// tree, and your own code reads a token with `provided("theme").accent`. Click anywhere:
-// the App provides the other record and every reader follows in one settle.
+// A theme is a class extending a preset, its tokens attributes; the App holds an instance of
+// each and provides one to the whole tree with `theme = { … }`, and your own code reads a token
+// with `@theme.colorAccent`. Click anywhere: the App provides the other and every reader follows
+// in one settle.
 
-theme Brand [ accent = #CC3333, surface = #FFF7F5, text = #2B1D1B, muted = #9A7F7B ]
+class Brand extends SanFrancisco [ accent = #CC3333, colorSurface = #FFF7F5, colorText = #2B1D1B,
+    muted: Color = #9A7F7B
+    ]
 
-theme Night [ accent = #4C8DFF, surface = #101E28, text = #E7EEF2, muted = #8A9BA6 ]
 
-class Heading extends Text [ fontWeight = bold, fontSize = 18, textColor = { provided("theme").text } ]
+class Night extends SanFrancisco [ accent = #4C8DFF, colorSurface = #101E28, colorText = #E7EEF2,
+    muted: Color = #8A9BA6
+    ]
 
-App [ theme = { app.night ? Night : Brand }, fill = { provided("theme").surface }, fontSize = 14,
+
+class Heading extends Text [ fontWeight = bold, fontSize = 18, textColor = { @theme.colorText } ]
+
+App [ theme = { app.night ? app.dark : app.brand }, fill = { @theme.colorSurface }, fontSize = 14,
+    brand: Brand [ ],
+    dark: Night [ ],
     night: boolean = false,
     onClick() { night = !night },
     col: View [ x = 20, y = 20, width = { parent.width - 40 },
         layout: SimpleLayout [ axis = y, spacing = 8 ],
         Heading [ text = { app.night ? "Night — declared above" : "Brand — declared above" } ],
-        Text [ textColor = { provided("theme").muted }, text = "click anywhere to provide the other theme" ],
-        swatch: View [ width = 120, height = 24, cornerRadius = 6, fill = { provided("theme").accent } ]
+        Text [ textColor = { @theme.muted }, text = "click anywhere to provide the other theme" ],
+        swatch: View [ width = 120, height = 24, cornerRadius = 6, fill = { @theme.colorAccent } ]
         ]
     ]

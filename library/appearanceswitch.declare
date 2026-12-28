@@ -14,7 +14,7 @@ because until they choose anything else, they already are.
 ```declare-fragment
 App [ themeMode: string = "auto",                     // "auto" until the reader chooses
     isDark: boolean = { app.themeMode == "auto" ? app.systemDark : app.themeMode == "dark" },
-    theme = { app.isDark ? SanFranciscoDark : SanFrancisco },
+    theme: SanFrancisco [ appearance = { app.isDark ? "dark" : "light" } ],
     AppearanceSwitch [ dark = { app.isDark },
         commit(v: boolean) { app.themeMode = v ? "dark" : "light" } ]
     ]
@@ -62,9 +62,9 @@ include [ "control.declare" ]
 include [ "icons/appearance.declare" ]
 
 class AppearanceSwitch extends Control [
-    width  = { provided("theme").appearanceSwitchSize },
+    width  = { @theme.appearanceSwitchSize },
     height = { this.width },
-    cornerRadius = { Math.min(provided("theme").controlCornerRadius, height / 2) },
+    cornerRadius = { Math.min(@theme.radiusM, height / 2) },
     dark: boolean = false,
 
     // a sun or a moon to the eye; to a screen reader, a switch for dark appearance
@@ -78,10 +78,10 @@ class AppearanceSwitch extends Control [
     press()   { commit(!dark) },
 
     tooltipLabel = { dark ? "Switch to light" : "Switch to dark" },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
 
     _sun:  SunIcon  [ x = center, y = center, iconSize = 16, visible = { !classroot.dark },
-        ink = { classroot.hovered ? provided("theme").text : provided("theme").textMuted } ],
+        ink = { classroot.hovered ? @theme.colorText : @theme.colorTextMuted } ],
     _moon: MoonIcon [ x = center, y = center, iconSize = 16, visible = { classroot.dark },
-        ink = { classroot.hovered ? provided("theme").text : provided("theme").textMuted } ]
+        ink = { classroot.hovered ? @theme.colorText : @theme.colorTextMuted } ]
     ]

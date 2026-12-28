@@ -1,0 +1,13 @@
+// A focus ring in a scrolling pane that holds a button ignoring the scroll: the ring goes with the pane's
+// content, beneath that button, from the first time it is shown (overlay-press.test.mjs, mac-shell.test.mjs).
+
+App [
+    page: View [ width = 200, height = 2000, fill = #DDEEDD ],
+    b: Button [ scrollBehavior = ignores, x = 30, y = 30, label = "On the page" ],
+    pane: View [ scrollBehavior = ignores, x = 300, width = 240, height = 300, scrolls = y, fill = #ffffff,
+        p: Button [ scrollBehavior = ignores, x = 30, y = 30, label = "In a pane" ],
+        page: View [ width = 200, height = 2000, fill = #DDEEDD,
+            q: Button [ x = 30, y = 45, label = "Scrolls under" ]
+            ]
+        ]
+    ]

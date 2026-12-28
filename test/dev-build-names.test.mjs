@@ -30,7 +30,7 @@ const CASES = {
   "a row's class of its own, from its record": [row("Mine", MINE), "MINE"],
   "a grid's editor and heading class, by name": [`class Pick extends TextInput [ ]\nclass Head [ width = 100%, height = 100%, Text [ text = "HEAD" ] ]\nApp [ width = 500, height = 300, d: Dataset { { "rows": [ { "id": "g", "heading": "Open" }, { "id": 1, "task": "x" } ] } }, DataGrid [ width = 300, height = 150, headingClass = "Head", items = { app.d.value.rows }, columns = { [ { id: "task", title: "Task", width: 90, edit: true, editor: "Pick" } ] } ] ]`, /HEAD/],
   "a grid's cell, by name": [`class DoneCell [ width = 100%, height = 100%, Text [ text = "CELL" ] ]\nApp [ width = 500, height = 300, d: Dataset { { "rows": [ { "id": 1, "done": true } ] } }, DataGrid [ width = 300, height = 150, items = { app.d.value.rows }, columns = { [ { id: "id", title: "Id", width: 80 }, { id: "done", title: "Done", width: 90, cell: "DoneCell" } ] } ] ]`, /CELL/],
-  "a menu item's kind, by name": [`${MINE}App [ b: Button [ label = "m" ], m: Menu [ items = { [({ id: "a", label: "A", kind: "Mine" } as any)] } ], onInit() { app.m.showFor(app.b) } ]`, /MINE/],
+  "a menu item's kind, by name": [`${MINE}App [ b: Button [ label = "m" ], m: Menu [ items = { [({ id: "a", label: "A", kind: "Mine" } as any)] } ], onInit() { app.m.openFor(app.b) } ]`, /MINE/],
   "a rich text's tag, from data": [`${MINE}App [ s: string = { "a <" + ${run("Mine")} + "/> b" }, HTMLText [ width = 300, html = { app.s } ] ]`, /a/],
   "an island's program, a literal": [island(`program = "player"`), "PLAYER"],
   "an island's program, chosen in a formula": [island(`program = { app.open ? "player" : "" }`), "PLAYER"],

@@ -10,6 +10,10 @@
 // step that is not here fails it. test/dev-build-walk.mjs uses the two side by side; it is run when
 // something in WALKED_FOR changes (the same test says so).
 
+/** The build flags of a Mac bundle, the app's own and a program's built app: the kernel is the one linked
+ *  into the app. (The rest are not set, and read as development: a Mac app carries the whole runtime.) */
+export const macFlags = () => ({ __DECLARE_KERNEL__: '"native"' });
+
 /** THE BUILD FLAGS of a web bundle (runtime/src/build-flags.d.ts says what each is), for the
  *  development page's bundle (build-boot.mjs) and a production build (declarec.mjs). `undefined`:
  *  not defined, which reads as development. Both bundles take their flags from here. */
@@ -39,7 +43,7 @@ export function webFlags(bundle, o = {}) {
 export const PRODUCTION_ONLY = {
   "runtime/src/reactive.ts": [2, "the loop a cycle error names, and where the author wrote the view an error is about"],
   "runtime/src/declare-name.ts": [2, "a JavaScript class's own name, and where a class was declared, for reports"],
-  "runtime/src/engine/rules.ts": [2, "the warning that a handler read a platform value from before its own writes"],
+  "runtime/src/engine/rules.ts": [1, "the warning that a handler read a platform value from before its own writes"],
   "runtime/src/engine/place-pass.ts": [1, "the report of a view measured from content that has no length"],
   "runtime/src/runtime-metrics-core.ts": [1, "which kind of build this is, for RuntimeMetrics to say"],
   "runtime/src/classes/view.ts": [1, "the report of an accessibility role, given in createView's props, whose contract the view does not keep"],

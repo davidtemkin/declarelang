@@ -6,11 +6,14 @@ export declare function bindAutoExtent(h: Handle): void;
  *  program sets, nor one its parent's layout gives it (a run it flexes in, a box) — given back later
  *  (place-pass.ts releaseSlot), it is bound then. */
 export declare function bindAxis(h: Handle, axis: "width" | "height"): boolean;
+export declare function ownHeight(h: Handle, measure: (h: Handle) => number): void;
 export declare function readKids(h: Handle): readonly Handle[];
 /** What reads `h`'s children reads them again — a layout's pass over them — though the list is as it was. */
 export declare function kidsAsked(h: Handle): void;
 /** `h`'s children changed: its extent rules read the new ones, and its list's readers run again. */
 export declare function kidsChanged(h: Handle): void;
+/** `h`'s run turned onto its other axis: which of its sizes its flexing children fill is the other one. */
+export declare function runTurned(h: Handle): void;
 /** `h`'s extent rule for `size`, or -1. */
 export declare function extentRule(h: Handle, size: string): number;
 /** The program wrote `h`'s `axis` itself: its size there is the program's now, not its children's

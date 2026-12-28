@@ -27,6 +27,7 @@ Renders the letter.
 class TextSizeIcon extends Icon [
     glyph: number = 10.5,
     draw(d: DrawContext) {
+        if (@theme.drawIcon(d, "text", classroot.glyph, this.width, ink)) return
         d.scale(unit, unit)
         d.strokeStyle = ink
         d.lineWidth = weight / unit

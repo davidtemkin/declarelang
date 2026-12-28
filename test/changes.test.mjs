@@ -33,6 +33,7 @@ await test("the reader: an entry's heading, why, Find, before and after, docs an
 
 await test("a Find is a literal or a regular expression, and may span lines", () => {
   assert.deepEqual(findLines("x(", "a\nx(1)\nb x(2)"), [2, 3]);
+  assert.deepEqual(findLines("Keys [", "BrandKeys [ ]\nk: Keys [ ]"), [2], "a name is found whole, not at the end of a longer one");
   assert.deepEqual(findLines(["x(", "y["], "y[\nx(1)\nb"), [1, 2], "a list matches any of its patterns");
   assert.deepEqual(readChanges("## Breaking changes\n### a → b\nWhy.\n\nFind: `Keys [` · `Keys.isDown`\n")[0].find, ["Keys [", "Keys.isDown"]);
   assert.deepEqual(findLines("/A\\s*\\[[^\\]]*\\binput\\(/", "A [\n  input(v) { }\n]"), [1]);
@@ -46,6 +47,18 @@ await test("every release's entries are complete: why, a before and an after, do
     assert.ok(e.docs.length > 0, `${at}: a Docs: line`);
     if (e.findLine !== null) assert.ok(e.find !== null, `${at}: its Find: line names a pattern`);
     for (const f of e.find ?? []) if (f.startsWith("/")) assert.doesNotThrow(() => findLines(f, ""), `${at}: its Find compiles`);
+  }
+});
+
+await test("every new entry's Find finds its own before, and not its after", () => {
+  const model = JSON.parse(readFileSync(join(ROOT, "docs/declare-model.json"), "utf8")).reference;
+  const family = (c) => { const out = [c]; for (let i = 0; i < out.length; i++) for (const [id, e] of Object.entries(model)) if (!id.includes(".") && e.extends === out[i]) out.push(id); return out; };
+  // (the notes waiting for a number, and every release's after 0.8.2)
+  const after082 = (f) => { const [a, b, c] = (/^v(\d+)\.(\d+)\.(\d+)\.md$/.exec(f) ?? []).slice(1).map(Number); return f === "pending.md" || a > 0 || b > 8 || (b === 8 && c > 2); };
+  for (const e of readdirSync(join(ROOT, "releases")).filter(after082).flatMap((f) => readChanges(readFileSync(join(ROOT, "releases", f), "utf8")))) {
+    if (!e.find) continue;
+    assert.ok(findLines(e.find, e.before, family).length > 0, `${e.heading}: its Find misses its own before`);
+    assert.deepEqual(findLines(e.find, e.after, family), [], `${e.heading}: its Find finds its own after`);
   }
 });
 

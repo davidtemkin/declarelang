@@ -227,6 +227,16 @@ One intrinsic value type, **`Schema`**, carries its literal in brackets rather t
 
 ---
 
+### Provided values: `@`
+
+A value a view provides to its subtree is read with `@name`: the value in force at the reading
+node, its own if it provides one, else the nearest ancestor's, except in the definition of that
+same name, which reads from the parent. It is the one form (`provided()` retired in the style
+round), and it stands alone as an attribute's value or sits inside a `{ }`. The theme is the main
+provided value: an instance of a `Theme` class, read as `@theme.colorAccent`. The design is
+[style.md Part V](style.md#part-v--themes-as-classes-sizing-and-pieces-ruled-2026-12-14); the list
+of changes is [language-changes-2026-12.md](language-changes-2026-12.md).
+
 ## 7. Reactivity: constraints
 
 This is the heart. A `{ }` in a value slot is a **constraint** — a live expression the runtime keeps true by re-evaluating it when, and *only* when, its inputs change. Dependencies are tracked for you: reading `parent.width` or `count` inside the braces makes the constraint depend on it. Nothing is declared by hand, and there is no re-render and no dependency array.

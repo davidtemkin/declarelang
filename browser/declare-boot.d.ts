@@ -33,8 +33,8 @@ export interface BootOptions {
    *  so it may open a window itself. Without it, the browser does: the page navigates,
    *  or a new window opens. */
   onNavigate?: (navigation: IslandNavigation) => void;
-  /** The program's starting location — what its `app.location` reads before anything
-   *  moves it. A whole-page app takes the URL's fragment first. */
+  /** The program's starting location — what its `app.location.address` reads before anything
+   *  moves it, reached by its address. A whole-page app takes the URL's fragment first. */
   location?: string;
   /** The renderer, when the page chooses: `"DomBackend"`, `"CanvasBackend"`, or (experimental)
    *  `"GpuBackend"`. Otherwise the address's `?render=` decides, then the program's own default. */

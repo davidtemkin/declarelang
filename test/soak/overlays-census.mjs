@@ -5,9 +5,9 @@ import { build, run, R, RT, OUT, gc, sleep } from "./lib.mjs";
 import { census, censusDiff, retainingPaths } from "./retainers.mjs";
 
 const KINDS = {
-  Popover: [`pop: Popover [ anchorTo = { classroot }, Text [ text = "hi" ] ]`, (r) => r.pop.show()],
-  Menu: [`pop: Menu [ items = { [{ id: "a", label: "A" }, { id: "b", label: "B" }] } ]`, (r) => r.pop.showFor(r)],
-  Dialog: [`pop: Dialog [ title = "T", message = "M" ]`, (r) => r.pop.show()],
+  Popover: [`pop: Popover [ anchorTo = { classroot }, Text [ text = "hi" ] ]`, (r) => r.pop.open()],
+  Menu: [`pop: Menu [ items = { [{ id: "a", label: "A" }, { id: "b", label: "B" }] } ]`, (r) => r.pop.openFor(r)],
+  Dialog: [`pop: Dialog [ title = "T", message = "M" ]`, (r) => r.pop.open()],
 };
 const kind = process.argv.find((a) => a.startsWith("--kind="))?.slice(7) ?? "Popover";
 const [decl, openOne] = KINDS[kind];

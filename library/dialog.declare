@@ -6,7 +6,7 @@ nowhere and do not close it — and Tab stays inside it. It closes by its button
 Its content is yours (its children), and an alert is the most common use, so it carries
 the alert verbs too: a title, a message, and buttons as **records** (the records door):
 `{ id, label, default?, cancel? }`, rendered as themed library Buttons in the platform
-arrangement. Open it with a verb — `show()` for a dialog of your own content, `ask`, `notice`,
+arrangement. Open it with a verb — `open()` for a dialog of your own content, `ask`, `notice`,
 `error` or `open` for an alert. Focus is saved on open and restored on close, one turn late,
 deliberately: an immediate restore would hand the in-flight keystroke back to the opener. It
 fades in and out.
@@ -29,11 +29,12 @@ theme's error.
 **Platform structure is data**: `dialogWidth`, `dialogButtonLayout` = `"end"` (a
 right-aligned row — San Francisco, Material) | `"stack"` (the stacked alert —
 full-width buttons stacked, default on top) | `"fill"` (WinUI ContentDialog —
-equal-width buttons filling the row), `dialogTextAlign` = `"left"` | `"center"`
+equal-width buttons filling the row), `dialogTextAlign` = `"start"` | `"center"`
 (the Cupertino centered title), `dialogTitleFontSize` / `dialogBodyFontSize`. Plus
-`scrimFill` + `scrimOpacity` (Cupertino barely dims — alerts separate by
-shadow; Material's scrim is 32%; Fluent's smoke 30%), the `menuShadow` family,
-`error`.
+`colorScrim` + `opacityScrim` (Cupertino barely dims — alerts separate by
+shadow; a Pixel dims the screen 60%; Fluent's smoke 30%), the `menuShadow` family,
+`error`, `dialogPlacement` (`"upper"`, a third of the way down as an alert sits; `"center"`,
+as Material places it) and `dialogStrokeColor` (its edge; `null` for none, as Material draws it).
 
 **Declare one and call it.** A `Dialog` is not a view you show and hide around your
 content — it is a standing member you open with a verb, so the same instance serves
@@ -57,7 +58,7 @@ App [ width = 520, height = 300,
     rename: Dialog [ title = "Rename", buttons = { [ { id: "cancel", label: "Cancel", cancel: true }, { id: "ok", label: "Rename", default: true } ] },
         TextInput [ width = 100%, accessibilityLabel = "New name" ]
         ],
-    Button [ x = 20, y = 20, label = "Rename…", onClick() { app.rename.show() } ]
+    Button [ x = 20, y = 20, label = "Rename…", onClick() { app.rename.open() } ]
     ]
 ```
 
@@ -74,11 +75,36 @@ The three-way prompt: Cancel / No / Yes, with Yes as the default. Delivers `"can
 A single-OK acknowledgement. Delivers `"ok"`.
 
 ## error()
-A single-OK acknowledgement with the title in the theme's error colour. Delivers `"ok"`.
+A single-OK acknowledgement with the title in the theme's error color. Delivers `"ok"`.
+
+## warning()
+A single-OK acknowledgement of something to be careful of: the warning tone, so a theme with a
+`dialogIconPiece` shows its caution icon. Delivers `"ok"`.
+
+## confirmDestructive()
+Asks before a step that can't be undone: the title, the message, and the step's own name for its
+button (`"Delete"`), which is destructive, in the theme's error color. Cancel is the default, so
+Return does not destroy, and Escape's. The warning tone. Delivers `"cancel"` or `"confirm"`.
+
+## _declared
+**Internal.** What it was declared to say, while a question put to it says something else.
+
+## _asking
+**Internal.** Whether it is open with words given to `open()`.
+
+## _say()
+**Internal.** Sets what it says.
+
+## _closing()
+**Internal.** As `Floating`'s; the next opening is its own.
+
+## _opening()
+**Internal.** Opened plainly, or by its state, it says again what it was declared to say.
 
 ## open()
-The general form the three idioms are built on: title, message, your own button
-records, a tone (`"error"` or `""`), and an optional callback. Reach for it when the
+With no arguments, opens it as it is declared. With them, it says what it is given, for that
+opening: the general form the idioms are built on. Title, message, your own button
+records, a tone (`"error"`, `"warning"`, `"question"` or `""`), and an optional callback. Reach for it when the
 three idioms do not spell your choices — **button records are `{ id, label, default?,
 cancel?, destructive? }`**: the first two flags are what Return and Escape key off, and
 `destructive` marks a step that can't be undone (Delete) in the theme's error ink. Where it
@@ -115,17 +141,39 @@ The button records currently rendered, in authored order. The `"stack"` arrangem
 reorders them for display — default on top, cancel at the bottom — without touching
 this. Each is `{ id, label, default?, cancel?, destructive? }`: `default` is Return's,
 `cancel` is Escape's, and `destructive` marks the one that destroys — a delete — in the
-theme's error colour. Return should not destroy, so a destructive button is rarely the
+theme's error color. Return should not destroy, so a destructive button is rarely the
 default: `[ { id: "cancel", label: "Cancel", cancel: true, default: true },
 { id: "delete", label: "Delete", destructive: true } ]`.
 
 ## tone
-`"error"` tints the title with the theme's error colour; `""` is the ordinary tone.
+What the dialog says: `"error"` tints the title with the theme's error color, `"warning"` is what
+`warning()` and `confirmDestructive()` set, `"question"` is what `ask()` sets, and `""` is the
+ordinary tone. A theme with a `dialogIconPiece` shows the icon for it.
+
+## _iconAt
+**Internal.** Where the theme's icon goes: `"start"`, `"top"`, or `"none"` when the theme names
+no icon, or the dialog fills the screen.
+
+## _kind
+**Internal.** The tone as the icon's kind: `"notice"` for the ordinary tone.
+
+## _pad
+**Internal.** The theme's `dialogPadding`: top, end, bottom, start.
+
+## _widestButton
+**Internal.** The widest button's label with the theme's button padding, for a theme whose buttons
+share one width (`dialogButtonWidthStyle`).
+
+## _iconStart
+**Internal.** The icon at the start, beside the text. (The icon above the title is a part of the
+column, `_col._iconTop`.)
 
 ## arrangement
-How the buttons lay out, elected by `provided("theme").dialogButtonLayout`: `"end"` (a right-aligned
-row), `"stack"` (full-width buttons stacked, Cupertino-style, default on top), or `"fill"`
-(equal-width buttons filling the row). **Platform structure is data, not a fork.** A row too
+How the buttons lay out, elected by `@theme.dialogButtonLayout`: `"end"` (a right-aligned
+row), `"center"` (a centered row, as a Windows message box has), `"stack"` (full-width buttons
+stacked, Cupertino-style, default on top), or `"fill"` (equal-width buttons filling the row). Where
+the theme sets `dialogDestructivePlacement`, a destructive button that is not the default stands
+apart at the row's start, as Cupertino puts Don't Save. **Platform structure is data, not a fork.** A row too
 wide for the dialog stacks instead, as every platform's alert does.
 
 ## _stackData
@@ -136,7 +184,7 @@ wide for the dialog stacks instead, as every platform's alert does.
 row would be wider than the dialog.
 
 ## centered
-Whether the title and message are centre-aligned, elected by `provided("theme").dialogTextAlign`.
+Whether the title and message are center-aligned, elected by `@theme.dialogTextAlign`.
 
 ## rotation
 Its program's turn where it opens in a host's layer; none in the full-screen presentation.
@@ -157,7 +205,7 @@ when no record is marked default.
 ## presentation
 `"center"` (the default): a panel centered over its context. `"full"`: the whole context,
 for a viewer or a lightbox — your content edge to edge, no title or buttons unless you set
-them. The dialog's own `fill` colours its panel, so a photo viewer's dark ground is
+them. The dialog's own `fill` colors its panel, so a photo viewer's dark ground is
 `fill = black` on the dialog; without one, the panel is the theme's `surface`.
 
 ## escape()
@@ -190,6 +238,18 @@ Centered in its context.
 ## y
 A third of the way down its context; the top, full-screen.
 
+## openT
+How far open it is, 0 to 1, sprung: what its motion is drawn from.
+
+## _motion
+**Internal.** The spring that carries `openT`, in and out.
+
+## enterAnimation
+Its motion in: `_motion`. Set `null` for none.
+
+## exitAnimation
+Its motion out: `_motion`. Set `null` for none.
+
 ## opacity
 Its open blend — it fades in and out.
 
@@ -212,6 +272,27 @@ The `title`, so a screen reader names the dialog as it opens.
 ## accessibilityHint
 The `message`: a screen reader reads it after the title as the dialog opens, so "Delete
 this file?" is followed by "This cannot be undone."
+
+## _ordered()
+**Internal.** The buttons in the theme's order: the default last, or first under `dialogButtonOrder = "affirmativeFirst"`.
+
+## _apartData
+**Internal.** The buttons set apart at the row's start: a destructive button that is not the
+default, where the theme sets `dialogDestructivePlacement`.
+
+## _isApart()
+**Internal.** Whether a button record stands apart at the row's start.
+
+## _hasApart
+**Internal.** Some button stands apart.
+
+## _iconLead
+**Internal.** What an icon at the start adds before the text column: a centered row of buttons
+centers on the whole dialog, not on that column.
+
+## _closeBox
+**Internal.** A full-screen dialog's close box, in its top corner: what Escape does, for a person
+with no Escape key.
 */
 
 include [ "control.declare" ]
@@ -225,6 +306,9 @@ include [ "floating.declare" ]
 schema DialogButtonRecord [ id: string, label: string, default?: boolean, cancel?: boolean, destructive?: boolean ]
 
 class Dialog extends Floating [
+    // the theme's face for what the system draws (`typeSystemFamily`), unless a container sets a face of its own
+
+    systemText = true,
     pressPolicy = "block",
     scrollPolicy = "block",
     takesFocus = true,
@@ -243,13 +327,19 @@ class Dialog extends Floating [
 
     _full: boolean = { this.presentation == "full" },
 
-    width = { this._full ? this._hostW : Math.min(this._hostW - 32, provided("theme").dialogWidth) },
+    width = { this._full ? this._hostW : Math.min(this._hostW - 32, @theme.dialogWidth) },
     height = { this._full ? this._hostH : this._col.height },
-    x = { (this._hostW - this.width) / 2 },
-    y = { this._full ? 0 : Math.max(40, (this._hostH - this.height) / 3) },
+
+    // on whole points, so a frame's lines land on pixels
+
+    x = { Math.round((this._hostW - this.width) / 2) },
+    y = { this._full ? 0 : Math.round(Math.max(40, (this._hostH - this.height) / (@theme.dialogPlacement == "center" ? 2 : 3))) },
 
     // motion: it fades in and settles from slightly small; full-screen, it fades
 
+    openT: number = 0,
+    _motion: Spring [ attribute = openT, to = { classroot.exiting ? 0 : 1 }, duration = { @theme.reduceMotion ? 0 : 276 }, bounce = 0.12 ],
+    enterAnimation = _motion, exitAnimation = _motion,
     opacity = { this.openT },
     scale = { this._full ? 1 : this._baseScale * (0.96 + 0.04 * this.openT) },
     rotation = { this._full ? 0 : this._baseRotation },
@@ -260,14 +350,27 @@ class Dialog extends Floating [
 
     picked(id: string) { },
 
-    open(t: string, m: string, btns: array, tone_: string, cb_: (id: string) -> void?) {
-        title = "" + (t || "")
-        message = "" + (m || "")
-        tone = "" + (tone_ || "")
-        buttons = btns
-        this._cb = cb_ || null
-        this.show()
+    // opened plainly it is as it was declared; given words, it says those, for that opening
+
+    _declared: object = null,
+    _asking: boolean = false,
+    open(t?: string, m?: string, btns?: array, tone_?: string, cb_?: (id: string) -> void?) {
+        if (t != null) {
+            _declared = _declared ?? ({ title: title, message: message, tone: tone, buttons: buttons })
+            this._say(({ title: "" + t, message: "" + (m || ""), tone: "" + (tone_ || ""), buttons: btns ?? null }), cb_ || null)
+            }
+        _asking = t != null
+        super.open()
         },
+    _say(w: any, cb: (id: string) -> void?) {
+        title = w.title; message = w.message; tone = w.tone; buttons = w.buttons
+        this._cb = cb
+        },
+    _opening() {
+        if (!_asking && _declared != null) { this._say(_declared, null); _declared = null }
+        super._opening()
+        },
+    _closing() { _asking = false; super._closing() },
 
     // ── the idioms ─────────────────────────────────────────────────────────
 
@@ -275,12 +378,23 @@ class Dialog extends Floating [
 
     error(t: string, m: string, cb_: (id: string) -> void?) { this.open(t, m, [({ id: "ok", label: "OK", default: true })], "error", cb_) },
 
+    warning(t: string, m: string, cb_: (id: string) -> void?) { this.open(t, m, [({ id: "ok", label: "OK", default: true })], "warning", cb_) },
+
+    // a step that can't be undone: Cancel is the default and Escape's, the step itself destructive
+
+    confirmDestructive(t: string, m: string, action: string, cb_: (id: string) -> void?) {
+        this.open(t, m, [
+            ({ id: "cancel", label: "Cancel", cancel: true, default: true }),
+            ({ id: "confirm", label: action, destructive: true }),
+        ], "warning", cb_)
+        },
+
     ask(t: string, m: string, cb_: (id: string) -> void?) {
         this.open(t, m, [
             ({ id: "cancel", label: "Cancel", cancel: true }),
             ({ id: "no", label: "No" }),
             ({ id: "yes", label: "Yes", default: true }),
-        ], "", cb_)
+        ], "question", cb_)
         },
 
     // Dismiss-then-deliver, the same contract as Menu's pick: transient
@@ -288,7 +402,7 @@ class Dialog extends Floating [
     // so a slow verb can never freeze the dialog in place.
 
     pick(id: string) {
-        if (!shown) return                       // the double-activation guard
+        if (!visible) return                     // the double-activation guard
         const f = this._cb
         this.close()
         afterDelay(0, () => { this.picked(id); if (f != null) this._callCb(f, id) })
@@ -305,10 +419,10 @@ class Dialog extends Floating [
     focusFirst() { this.focusDefault() },
 
     focusDefault() {
-        if (!shown) return
+        if (!visible) return
         if (Focus.focusIn(this._col.content)) return   // your content's first control, when it has one
-        const b = this._col.btns
-        const kids = this._kidsOf(this._laid == "stack" ? b.stackInner : b.rowInner)
+        const b = this._col._btns
+        const kids = this._kidsOf(this._laid == "stack" ? b._stackInner : b._rowInner)
         const d = kids.find((k) => k.primary)
         if (d != null || kids.length > 0) Focus.focus(d != null ? d : kids[kids.length - 1])
         else if (!Focus.focusIn(this)) this._holdFocusItself()
@@ -341,7 +455,7 @@ class Dialog extends Floating [
     keyBindings = { [ ({ key: "Enter", command: "_keyEnter" }) ] },
 
     _keyEnter(e: KeyEvent) -> boolean {
-        if (!shown || !isTop() || _returnTaken()) return false
+        if (!visible || !isTop() || _returnTaken()) return false
         pickDefault()
         return true
         },
@@ -350,21 +464,36 @@ class Dialog extends Floating [
     // "stack" arrangement reorders: the default on top, cancel at the bottom
     // (the Cupertino stacked alert); row arrangements keep authored order.
 
-    arrangement: string = { provided("theme").dialogButtonLayout },
-    centered: boolean = { provided("theme").dialogTextAlign == "center" },
+    arrangement: string = { @theme.dialogButtonLayout },
+    centered: boolean = { @theme.dialogTextAlign == "center" },
 
     // the row's buttons in authored order; the stack's with the default on top
     // and cancel at the bottom. A row too wide for the dialog stacks, as every
     // platform's alert does — so the row is measured even while it is hidden
 
-    _data: Dataset [ contents = { { b: classroot.buttons || [] } } ],
+    // the row in the theme's order: the default last (Apple's and Material's), or first (Windows'),
+    // so the order a person reads, tabs and sees is one order
+
+    _data: Dataset [ contents = { { b: classroot._ordered().filter((x) => !classroot._isApart(x)) } } ],
+    _apartData: Dataset [ contents = { { b: (classroot.buttons || []).filter((x) => classroot._isApart(x)) } } ],
+
+    // a destructive button set apart at the start of the row, where the theme does so (Cupertino's
+    // Don't Save, at the left edge, away from Cancel and Save)
+
+    _isApart(x: any) -> boolean { return (@theme.dialogDestructivePlacement == "apart") && x.destructive == true && !x.default },
+    _hasApart: boolean = { (buttons || []).some((x) => this._isApart(x)) },
+    _ordered() -> array {
+        const bs = [...(buttons || [])]
+        if (@theme.dialogButtonOrder != "affirmativeFirst") return bs
+        return bs.sort((p, q) => (q.default ? 1 : q.cancel ? -1 : 0) - (p.default ? 1 : p.cancel ? -1 : 0))
+        },
     _stackData: Dataset [ contents = { { b: [...(classroot.buttons || [])].sort((p, q) => (q.default ? 1 : q.cancel ? -1 : 0) - (p.default ? 1 : p.cancel ? -1 : 0)) } } ],
-    _laid: string = { this.arrangement != "stack" && this._col.btns.rowInner.contentWidth > this._col.btns.width + 0.5 ? "stack" : this.arrangement },
+    _laid: string = { this.arrangement != "stack" && this._col._btns._rowInner.contentWidth + (this._hasApart ? this._col._btns._apartInner.contentWidth + 24 : 0) > this._col._btns.width + 0.5 ? "stack" : this.arrangement },
 
     // the dimming behind the panel — paint only; the dialog's `block` policy is
     // what stops presses aimed past it
 
-    _scrim: View [ pointerEvents = "none",
+    _scrim: View [ pointerEvents = none,
         x = { -classroot.x }, y = { -classroot.y },
         width = { classroot._hostW }, height = { classroot._hostH },
 
@@ -372,93 +501,191 @@ class Dialog extends Floating [
 
         draw(d: DrawContext) {
             const c = classroot
-            d.fillStyle = provided("theme").scrimFill
+            d.fillStyle = @theme.colorScrim
             d.beginPath()
             d.rect(0, 0, d.w, d.h)
             const r = c.cornerRadius
             d.roundRect(c.x, c.y, c.width, c.height, typeof r == "number" ? r : [...r])
             d.fill("evenodd")
             },
-        opacity = { (provided("theme").scrimOpacity) * (classroot._full ? 0 : 1) }
+        opacity = { (@theme.opacityScrim) * (classroot._full ? 0 : 1) }
         ],
 
     // the dialog paints its own fill, as any view does; the panel gives it the
     // theme's surface when it sets none, and its edge and shadow
 
-    cornerRadius = { this._full ? 0 : provided("theme").dialogCornerRadius ?? provided("theme").menuCornerRadius + 2 },
+    cornerRadius = { this._full ? 0 : @theme.step(@theme.dialogCornerRadius, 2) },
 
     _panel: View [ width = 100%, height = 100%,
         cornerRadius = { classroot.cornerRadius },
-        fill = { classroot.fill == null ? provided("theme").surface : null },
-        stroke = { classroot._full ? null : Stroke(1, provided("theme").line) },
-        shadow = { classroot._full ? null : provided("theme").dialogShadow ?? provided("theme").menuShadow } ],
+        fill = { classroot.fill == null ? @theme.dialogFill : null },
+        stroke = { classroot._full || @theme.dialogFramePiece != null || @theme.dialogStrokeColor == null ? null : Stroke(1, @theme.dialogStrokeColor) },
+        shadow = { classroot._full ? null : @theme.dialogShadow },
+
+        // a theme's own frame (`dialogFramePiece`), drawn in place of the edge: the classic Mac's
+        // double border
+
+        _frame: DialogFrameHost [ exists = { !classroot._full && @theme.dialogFramePiece != null }, kind = { @theme.dialogFramePiece ?? "" } ]
+        ],
 
     // the 20pt margin is the column's own content box; the fill, the edge and
     // the shadow stay on the panel
 
-    _col: View [ width = 100%, padding = { classroot._full ? 0 : 20 },
-        layout: SimpleLayout [ axis = y, spacing = 12 ],
+    // the theme's icon for what the dialog says (`dialogIconPiece`), where it puts it: at the start, beside
+    // the text, or above the title
 
-        ttl: Text [ fontWeight = bold, wrap = true, width = 100%,
+    _iconAt: string = { @theme.dialogIconPiece == null || this._full ? "none" : @theme.dialogIconPlacement },
+    _kind: string = { tone == "" ? "notice" : tone },
+    _iconLead: number = { this._iconAt == "start" ? @theme.dialogIconGap + @theme.dialogIconSize : 0 },   // what an icon at the start adds before the text
+    _pad: number[] = { @theme.dialogPadding },
+
+    // the widest button's label with its padding, for a theme whose buttons share one width
+
+    _widestButton: number = { Math.ceil(Math.max(0, ...(this.buttons || []).map((b) =>
+        measureText("" + b.label, providedTextStyle(({ fontSize: @theme.typeLabelSize, fontWeight: @theme.buttonLabelWeight }))).width)))
+        + 2 * @theme.buttonPaddingX },
+    _iconStart: View [ x = { classroot._pad[3] }, y = { classroot._pad[0] + @theme.dialogIconOffsetY }, visible = { classroot._iconAt == "start" },
+        width = { @theme.dialogIconSize }, height = { this.width },
+        DialogIconHost [ exists = { @theme.dialogIconPiece != null }, kind = { @theme.dialogIconPiece ?? "" }, says = { classroot._kind } ]
+        ],
+
+    _col: View [ width = 100%,
+        padding = { classroot._full ? 0 : [classroot._pad[0], classroot._pad[1], classroot._pad[2], classroot._pad[3] + classroot._iconLead] },
+        layout: SimpleLayout [ axis = y, spacing = { @theme.dialogSpacing } ],
+
+        _iconTop: View [ x = center, visible = { classroot._iconAt == "top" },
+            width = { @theme.dialogIconSize }, height = { this.width },
+            DialogIconHost [ exists = { @theme.dialogIconPiece != null }, kind = { @theme.dialogIconPiece ?? "" }, says = { classroot._kind } ]
+            ],
+
+        _ttl: Text [ fontWeight = @theme.dialogTitleWeight, wrap = true, width = 100%,
             visible = { classroot.title != "" },
-            fontSize = { provided("theme").dialogTitleFontSize },
+            fontSize = { @theme.dialogTitleFontSize },
             textAlign = { classroot.centered ? "center" : "start" },
-            textColor = { classroot.tone == "error" ? (provided("theme").error) : provided("theme").text },
+            textColor = { classroot.tone == "error" ? (@theme.colorError) : @theme.colorText },
             text = { classroot.title } ],
 
-        msg: Text [ wrap = true, width = 100%,
-            fontSize = { provided("theme").dialogBodyFontSize },
+        _msg: Text [ wrap = true, width = 100%,
+            fontSize = { @theme.dialogBodyFontSize },
             textAlign = { classroot.centered ? "center" : "start" },
             visible = { classroot.message != "" },
-            textColor = { provided("theme").textMuted }, text = { classroot.message } ],
+            textColor = { @theme.dialogBodyTextColor }, text = { classroot.message } ],
 
         content: View [ width = 100%,
             height = { classroot._full ? classroot._hostH : this.contentHeight },
             layout: SimpleLayout [ axis = y, spacing = 10 ]
             ],
 
-        btns: View [ width = 100%, visible = { (classroot.buttons || []).length > 0 },
-            height = { classroot._laid == "stack" ? this.stackInner.height : this.rowInner.height },
+        _btns: View [ width = 100%, visible = { (classroot.buttons || []).length > 0 },
+
+            // a band behind the buttons, where the theme has one (Windows' gray footer): it reaches
+            // the dialog's edges and bottom, under the buttons
+
+            band: View [ ignoreLayout = true, visible = { @theme.dialogFooterFill != null && !classroot._full },
+                _lead: number = { classroot._pad[3] + classroot._iconLead },
+                x = { -this._lead }, y = -16, width = { parent.width + this._lead + classroot._pad[1] }, height = { parent.height + 16 + classroot._pad[2] },
+                fill = { @theme.dialogFooterFill ?? null },
+                _r: number = { @theme.dialogCornerRadius + 2 },
+                cornerRadius = { [0, 0, this._r, this._r] }
+                ],
+            height = { classroot._laid == "stack" ? this._stackInner.height : this._rowInner.height },
 
             // two arrangements, one visible — layout attributes are
             // literal-only (the surface), so the axes are two containers
 
-            rowInner: View [ visible = { classroot._laid != "stack" },
+            _rowInner: View [ visible = { classroot._laid != "stack" },
                 height = { this.contentHeight },
 
-                // "end": the buttons' own width — each its label's, at least 86
+                // "end" and "center": the buttons' own width — each its label's, at least the theme's
+                // dialogButtonMinWidth — at the end of the row, or in its middle (a Windows message box)
 
-                x = { classroot.arrangement == "end" ? parent.width - this.width : 0 },
-                width = { classroot.arrangement == "end" ? this.contentWidth : parent.width },
-                layout: SimpleLayout [ axis = x, spacing = 10 ],
+                // (centered on the whole dialog, not the text column an icon at the start narrows)
+
+                x = { classroot.arrangement == "end" ? parent.width - this.width : classroot.arrangement == "center" ? this._centered : 0 },
+                _centered: number = { Math.round((parent.width - this.width) / 2 - classroot._iconLead / 2) },
+                width = { classroot.arrangement == "end" || classroot.arrangement == "center" ? this.contentWidth : parent.width },
+                layout: SimpleLayout [ axis = x, spacing = { @theme.dialogButtonGap } ],
                 datapath = { classroot._data.value },
-                Button [ datapath = :b[], label = { "" + :label },
+                DialogButton [ datapath = :b[],
+                    // its own width: the label's with padding, or (dialogButtonWidthStyle "equal") the widest one's
+
+                    _fit: number = { Math.max(@theme.dialogButtonMinWidth, (@theme.dialogButtonWidthStyle == "equal") ? classroot._widestButton : this._natural + this._sides) },
                     width = { classroot.arrangement == "fill"
-                            ? (this.parent.width - 10 * (((classroot.buttons || []).length || 1) - 1)) / ((classroot.buttons || []).length || 1)
-                            : Math.max(86, this._run.width + this.padH * 2) },
-                    primary = { !!:default },
-
-                    // a button that destroys says so in the theme's error colour
-
-                    ink = { :destructive == true && !primary ? provided("theme").error : primary ? provided("theme").accentTextColor : provided("theme").text },
+                            ? (this.parent.width - @theme.dialogButtonGap * (((classroot.buttons || []).length || 1) - 1)) / ((classroot.buttons || []).length || 1)
+                            : this._fit },
+                    primary = { !!:default && @theme.dialogActionStyle != "text" },
                     onClick() { classroot.pick("" + :id) }
                     ]
                 ],
 
-            stackInner: View [ visible = { classroot._laid == "stack" },
+            // the buttons set apart at the row's start (dialogDestructivePlacement "apart")
+
+            _apartInner: View [ visible = { classroot._laid != "stack" && classroot._hasApart },
+                x = 0, height = { this.contentHeight }, width = { this.contentWidth },
+                layout: SimpleLayout [ axis = x, spacing = { @theme.dialogButtonGap } ],
+                datapath = { classroot._apartData.value },
+                DialogButton [ datapath = :b[],
+                    width = { Math.max(@theme.dialogButtonMinWidth, (@theme.dialogButtonWidthStyle == "equal") ? classroot._widestButton : this._natural + this._sides) },
+                    onClick() { classroot.pick("" + :id) }
+                    ]
+                ],
+
+            _stackInner: View [ visible = { classroot._laid == "stack" },
                 height = { this.contentHeight }, width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 8 ],
                 datapath = { classroot._stackData.value },
-                Button [ datapath = :b[], label = { "" + :label },
+                DialogButton [ datapath = :b[],
                     width = 100%,
-                    primary = { !!:default },
-
-                    // a button that destroys says so in the theme's error colour
-
-                    ink = { :destructive == true && !primary ? provided("theme").error : primary ? provided("theme").accentTextColor : provided("theme").text },
+                    primary = { !!:default && @theme.dialogActionStyle != "text" },
                     onClick() { classroot.pick("" + :id) }
                     ]
                 ]
             ]
+        ],
+
+    // A full-screen dialog has a close box in its top corner, so a person on a phone, with no
+    // Escape key, can dismiss it: it does what Escape does (pickCancel). At the theme's control
+    // height, and at least a finger's on touch (sizeTouchTarget).
+
+    _closeBox: Control [ visible = { classroot._full },
+        accessibilityRole = button, accessibilityLabel = "Close",
+        width = { Math.max(@theme.sizeControlHeight, @theme.sizeTouchTarget) }, height = { this.width },
+        x = { classroot.width - this.width - 12 }, y = 12, cornerRadius = { this.width / 2 },
+
+        // (a control's color may let what is behind it through, and the dialog's content may be any color:
+        // the box stands on the theme's surface, so its mark is readable on both)
+
+        fill = { @theme.colorSurfaceRaised },
+        press() { classroot.pickCancel() },
+        View [ width = 100%, height = 100%, cornerRadius = { parent.cornerRadius }, pointerEvents = none,
+            fill = { parent.pressed ? @theme.colorControlPressed : parent.hovered ? @theme.colorControlHovered : @theme.colorControl } ],
+        CloseIcon [ x = center, y = center, iconSize = 16, ink = { @theme.colorText } ]
         ]
+    ]
+
+
+/*
+# DialogButton
+
+**Internal.** A dialog's button, from one of its button records: its label, drawn as text where the
+theme's dialog actions are text (`dialogActionStyle`), and destructive where the record says so.
+
+## label
+The record's `label`.
+
+## cornerRadius
+The theme's `dialogButtonCornerRadius`.
+
+## plain
+Drawn as text, with no face, where the theme's dialog actions are text (`dialogActionStyle`).
+
+## destructive
+Where the record says `destructive: true`.
+*/
+
+class DialogButton extends Button [
+    label = { "" + :label },
+    cornerRadius = { @theme.dialogButtonCornerRadius },
+    plain = { @theme.dialogActionStyle == "text" },
+    destructive = { :destructive == true }
     ]

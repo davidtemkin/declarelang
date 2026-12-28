@@ -1,0 +1,12 @@
+App [ width = 380, height = 180, fill = @theme.colorBackground,
+    readerSize: number = 1,
+    TextSizeSwitch [ x = 20, y = 16, value = { app.readerSize },
+        commit(v: object) { app.readerSize = v as number }
+        ],
+    page: View [ x = 20, y = 64, width = 340,
+        theme = { @theme.adjusted({ textSize: app.readerSize }) },
+        layout: SimpleLayout [ axis = y, spacing = 6 ],
+        Text [ textRole = heading, text = "Chapter one" ],
+        Text [ width = 100%, wrap = true, text = "Every size in this region follows the switch, on top of the person's own text size." ]
+        ]
+    ]

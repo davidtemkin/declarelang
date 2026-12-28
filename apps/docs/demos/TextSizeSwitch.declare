@@ -1,13 +1,15 @@
 // TextSizeSwitch, driving a page's reading size
-// The app keeps the scale its text reads at; the switch shows it and hands a pick back.
+// The app keeps the size its reader chose; the page's theme reads at it, and the switch shows it and hands a pick back.
 
 App [ width = 360, height = 140, fill = white, textColor = 0x172530,
-    readScale: number = 1,
+    readerSize: number = 1,
     col: View [ x = 20, y = 20, width = 320,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
-        TextSizeSwitch [ value = { app.readScale },
-            commit(v: object) { app.readScale = v as number }
+        TextSizeSwitch [ value = { app.readerSize },
+            commit(v: object) { app.readerSize = v as number }
             ],
-        Text [ width = 100%, wrap = true, fontSize = { 15 * app.readScale }, text = "The page reads at the size you pick." ]
+        page: View [ width = 100%, theme = { @theme.adjusted({ textSize: app.readerSize }) },
+            Text [ width = 100%, wrap = true, text = "The page reads at the size you pick." ]
+            ]
         ]
     ]

@@ -23,7 +23,7 @@
 
 import type { Program, Element, Attr, AttrDecl, Literal } from "./parser.js";
 import type { Pos } from "./errors.js";
-import { attrType, isReadOnly, descendsFrom, BUILTIN_PROVIDED, TextSchema, type ClassSchema } from "./schema.js";
+import { attrType, isReadOnly, descendsFrom, BUILTIN_PROVIDED, type ClassSchema } from "./schema.js";
 import { programSchemas, withDecls, checkDecl, provisionValue } from "./program-schema.js";
 import { shapeNames } from "./shape-resolve.js";
 import type { AttrType } from "./value.js";
@@ -73,10 +73,9 @@ export function makeRouter(program: Program, mode: RouteMode = "all", unrouted?:
   const miss = (pos: Pos): void => { unrouted?.push(pos); };
 
   /** Does a provision need no router at run time? A `{ }` and a shipped value
-   *  do not, nor does `theme = Name` naming a theme the program declares
-   *  (instantiation resolves it from the declaration). */
+   *  do not. */
   const providedSettled = (a: Attr): boolean =>
-    a.value.kind === "code" || a.value.kind === "value" || (a.name === "theme" && a.value.kind === "ident");
+    a.value.kind === "code" || a.value.kind === "value";
 
   /** Record the slot's type where the mode asks for it. */
   const typeFor = (a: Attr, t: AttrType | null, needed: boolean): void => {
@@ -115,7 +114,6 @@ export function makeRouter(program: Program, mode: RouteMode = "all", unrouted?:
     else if (t.kind === "class") a.route = "class";
     else if ((t.kind === "radius" || t.kind === "inset") && v.kind === "list") a.route = "corners";
     else if (t.kind === "array" && v.kind === "list") a.route = "list";
-    else if (t.kind === "record" && t.name === "Theme" && v.kind === "ident" && v.name !== "null") a.route = "theme";
     else if (t.kind === "font" && ((v.kind === "ident" && v.name !== "null") || v.kind === "list")) a.route = "font";
     typeFor(a, t, (v.kind === "path" && t.kind !== "cursor") || a.bind === "two" || (a.route === undefined && unlowered(v)));
   };
@@ -217,14 +215,6 @@ export function routeProgram(program: Program, mode: RouteMode = "all"): { route
   const router = makeRouter(program, mode, unrouted);
   for (const c of program.classes) router.routeClass(c.name, c.body);
   router.routeElement(program.root, null);
-  for (const s of program.styles) {
-    for (const a of s.body.attrs) {
-      const t = attrType(TextSchema, a.name);
-      if (t === null) continue;
-      if (t.kind === "font" && a.value.kind === "list") a.route = "font";
-      else if (mode === "all" || !SETTLED.has(a.value.kind)) a.slotType = t;
-    }
-  }
   program.routed = true;
   return { router, unrouted };
 }

@@ -172,7 +172,7 @@ streamed.
 ## A scrubber
 
 A clip loads its metadata as soon as it has a `source`, so `duration` and `loaded`
-arrive before anything plays, and a `playing = true` set before then is honoured when
+arrive before anything plays, and a `playing = true` set before then is honored when
 they do. While it plays, the clip writes `position` back about four times a second.
 That is enough for a time readout, but a bar moving in quarter-second steps looks
 broken, so a smooth playhead is the program's own number. A frame `Time` advances it

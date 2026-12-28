@@ -102,22 +102,27 @@ script {
 // Laid over the library's `SanFrancisco`, so the library's sheet, dialog and
 // date picker wear the same paper and ink. `effortTone[e - 1]` is effort `e`.
 
-theme CadenceLight [
-    background = #F2EFE8, surface = #FAF8F3, card = #FAF8F3,
-    text = #141311, textMuted = #6F6A62, textFaint = #A29C91,
-    line = #DCD6CA, lineStrong = #C4BDAF, quiet = #E7E2D8, hover = #EAE6DD,
-    accent = #F2461B, accentHovered = #D93C14, accentPressed = #C23510, accentTextColor = #FFFFFF,
-    linkColor = #141311,
-    control = #E7E2D8, controlHovered = #DED8CC, controlPressed = #D3CCBE, controlSelected = #141311,
-    ink = #141311, paper = #F2EFE8,
-    effortTone = [#D3CDC2, #C2BBAE, #A9A295, #8D877C, #625D55, #3A3732, #FF8457, #FF6430, #F2461B, #CC2E08]
+class CadenceLight extends SanFrancisco [
+    colorBackground = #F2EFE8, colorSurface = #FAF8F3,
+    card: Color = #FAF8F3,
+    colorText = #141311, colorTextMuted = #6F6A62, colorTextFaint = #A29C91,
+    colorLine = #DCD6CA,
+    lineStrong: Color = #C4BDAF,
+    quiet: Color = #E7E2D8,
+    hover: Color = #EAE6DD,
+    colorAccent = #F2461B, colorAccentHovered = #D93C14, colorAccentPressed = #C23510, colorAccentText = #FFFFFF,
+    colorLink = #141311,
+    colorControl = #E7E2D8, colorControlHovered = #DED8CC, colorControlPressed = #D3CCBE, colorControlSelected = #141311,
+    ink: Color = #141311,
+    paper: Color = #F2EFE8,
+    effortTone: Color[] = [#D3CDC2, #C2BBAE, #A9A295, #8D877C, #625D55, #3A3732, #FF8457, #FF6430, #F2461B, #CC2E08]
     ]
 
 
 // The text the readout's rich lines are made of: a figure set at the size of
 // the line, and the words beside it small. A span wears `Word`.
 
-style Word [ fontSize = 17, fontWeight = semibold, letterSpacing = 0 ]
+class Word extends Style [ fontSize = 17, fontWeight = semibold, letterSpacing = 0 ]
 
 // ── Small parts ─────────────────────────────────────────────────────────────
 
@@ -125,7 +130,7 @@ style Word [ fontSize = 17, fontWeight = semibold, letterSpacing = 0 ]
 // any screen is this, so the figures above it are sized against it.
 
 class Label extends Text [ fontSize = 11, fontWeight = bold, letterSpacing = 1.6, textTransform = uppercase,
-    textColor = { provided("theme").textMuted }
+    textColor = { @theme.colorTextMuted }
     ]
 
 
@@ -136,7 +141,7 @@ class Label extends Text [ fontSize = 11, fontWeight = bold, letterSpacing = 1.6
 class Tween extends Node [
     value: number = 0,
     shown: number = 0,
-    spring: Spring [ attribute = shown, to = { classroot.value }, stiffness = 140, damping = 22 ]
+    spring: Spring [ attribute = shown, to = { classroot.value }, duration = 531, bounce = 0.07 ]
     ]
 
 
@@ -144,9 +149,9 @@ class Tween extends Node [
 
 class EffortMark [ width = { this.height }, height = 26, cornerRadius = 4,
     effort: number = 5,
-    fill = { provided("theme").effortTone[clamp(Math.round(classroot.effort), 1, 10) - 1] },
+    fill = { @theme.effortTone[clamp(Math.round(classroot.effort), 1, 10) - 1] },
     TextLabel [ x = center, fontSize = { classroot.height * 0.52 }, fontWeight = black, numeralWidth = tabular,
-        textColor = { classroot.effort >= 5 ? provided("theme").paper : provided("theme").ink },
+        textColor = { classroot.effort >= 5 ? @theme.paper : @theme.ink },
         text = { "" + Math.round(classroot.effort) } ]
     ]
 
@@ -157,21 +162,21 @@ class Choice extends Control [ height = 52, cornerRadius = 10, flexes = true,
     on: boolean = false,
     label: string = "",
     sub: string = "",
-    tone: Color = { provided("theme").ink },
+    tone: Color = { @theme.ink },
     accessibilityRole = toggle,
     accessibilityPressed = { on },
     accessibilityLabel = { classroot.sub == "" ? classroot.label : classroot.sub + " " + classroot.label },
-    fill = { pressed ? provided("theme").controlPressed : provided("theme").quiet },
+    fill = { pressed ? @theme.colorControlPressed : @theme.quiet },
     State [ applied = { classroot.on }, fill = { classroot.tone } ],
     col: View [ x = center, y = center,
         layout: SimpleLayout [ axis = y, spacing = 1, align = center ],
         Text [ visible = { classroot.sub != "" }, fontSize = 11, fontWeight = bold, letterSpacing = 1.2,
             textTransform = uppercase, wrap = false,
-            textColor = { classroot.on ? provided("theme").paper : provided("theme").textMuted },
+            textColor = { classroot.on ? @theme.paper : @theme.colorTextMuted },
             text = { classroot.sub } ],
         Text [ fontSize = { classroot.sub == "" ? 15 : 19 }, fontWeight = { classroot.sub == "" ? "bold" : "black" },
             wrap = false, numeralWidth = tabular,
-            textColor = { classroot.on ? provided("theme").paper : provided("theme").ink },
+            textColor = { classroot.on ? @theme.paper : @theme.ink },
             text = { classroot.label } ]
         ]
     ]
@@ -182,10 +187,10 @@ class Choice extends Control [ height = 52, cornerRadius = 10, flexes = true,
 class Nudge extends Control [ width = 56, height = 56, cornerRadius = 28,
     sign: number = 1,
     accessibilityLabel = { classroot.sign > 0 ? "More" : "Less" },
-    fill = { pressed ? provided("theme").controlPressed : provided("theme").quiet },
-    bar: View [ x = center, y = center, width = 18, height = 3, cornerRadius = 1.5, fill = { provided("theme").ink } ],
+    fill = { pressed ? @theme.colorControlPressed : @theme.quiet },
+    bar: View [ x = center, y = center, width = 18, height = 3, cornerRadius = 1.5, fill = { @theme.ink } ],
     View [ x = center, y = center, width = 3, height = 18, cornerRadius = 1.5, visible = { classroot.sign > 0 },
-        fill = { provided("theme").ink } ]
+        fill = { @theme.ink } ]
     ]
 
 
@@ -193,8 +198,8 @@ class Nudge extends Control [ width = 56, height = 56, cornerRadius = 28,
 
 class TextButton extends Control [ height = 44, padding = [0, 14, 0, 14], cornerRadius = 22,
     label: string = "",
-    tone: Color = { provided("theme").ink },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").hover : null },
+    tone: Color = { @theme.ink },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.hover : null },
     TextLabel [ fontSize = 14, fontWeight = bold, textColor = { classroot.tone }, text = { classroot.label } ]
     ]
 
@@ -210,18 +215,18 @@ class DayBar extends Control [ flexes = true, height = { app.wide ? 150 : 120 },
     press() { app.openSession(:sid ?? "") },
     frac: number = { :frac ?? 0 },
     h: number = 0,
-    Spring [ attribute = h, to = { classroot.frac }, stiffness = 160, damping = 22 ],
+    Spring [ attribute = h, to = { classroot.frac }, duration = 497, bounce = 0.13 ],
     plot: View [ width = 100%, height = { parent.height - 26 },
         mins: Text [ x = center, visible = { (:minutes ?? 0) > 0 }, y = { parent.height - this.parent.bar.height - 18 },
-            fontSize = 11, fontWeight = bold, numeralWidth = tabular, textColor = { provided("theme").textMuted },
+            fontSize = 11, fontWeight = bold, numeralWidth = tabular, textColor = { @theme.colorTextMuted },
             text = { duration(:minutes ?? 0) } ],
         bar: View [ x = center, y = end, width = { Math.min(parent.width - 6, 40) },
             height = { Math.max(3, classroot.h * (parent.height - 20)) }, cornerRadius = 3,
-            fill = { (:minutes ?? 0) > 0 ? provided("theme").effortTone[(:effort ?? 1) - 1] : provided("theme").line },
+            fill = { (:minutes ?? 0) > 0 ? @theme.effortTone[(:effort ?? 1) - 1] : @theme.colorLine },
             opacity = { (:future ?? false) ? 0.5 : 1 } ]
         ],
     Text [ x = center, y = end, fontSize = 12, fontWeight = { (:today ?? false) ? "black" : "semibold" },
-        textColor = { (:today ?? false) ? provided("theme").ink : provided("theme").textMuted },
+        textColor = { (:today ?? false) ? @theme.ink : @theme.colorTextMuted },
         text = { :letter ?? "" } ]
     ]
 
@@ -230,20 +235,20 @@ class DayBar extends Control [ flexes = true, height = { app.wide ? 150 : 120 },
 // ink, and its clock counts: nothing finished looks like this.
 
 class LiveCard [ width = 100%, cornerRadius = 14, padding = 20,
-    fill = { provided("theme").ink },
+    fill = { @theme.ink },
     layout: SimpleLayout [ axis = y, spacing = 6 ],
     head: View [
         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
-        dot: View [ width = 10, height = 10, cornerRadius = 5, fill = { provided("theme").accent },
+        dot: View [ width = 10, height = 10, cornerRadius = 5, fill = { @theme.colorAccent },
             beat: number = 1,
-            Spring [ attribute = beat, to = { app.clock.second % 2 == 0 ? 1 : 0.25 }, stiffness = 60, damping = 14 ],
+            Spring [ attribute = beat, to = { app.clock.second % 2 == 0 ? 1 : 0.25 }, duration = 811, bounce = 0.1 ],
             opacity = { this.beat }
             ],
-        Label [ textColor = { provided("theme").paper }, text = { "In progress · " + sportName(app.liveSport) } ]
+        Label [ textColor = { @theme.paper }, text = { "In progress · " + sportName(app.liveSport) } ]
         ],
     Text [ fontSize = { app.wide ? 84 : 72 }, fontWeight = black, letterSpacing = -2, numeralWidth = tabular,
-        textColor = { provided("theme").paper }, text = { stopwatch(app.liveSecs) } ],
-    Text [ fontSize = 17, fontWeight = semibold, textColor = { provided("theme").paper }, opacity = 0.8,
+        textColor = { @theme.paper }, text = { stopwatch(app.liveSecs) } ],
+    Text [ fontSize = 17, fontWeight = semibold, textColor = { @theme.paper }, opacity = 0.8,
         text = { bpm(app.liveHeart) + " now · " + km(app.liveKm) } ]
     ]
 
@@ -255,14 +260,14 @@ class LastCard extends Control [ width = 100%, padding = [14, 0, 14, 0],
     accessibilityLabel = { "Last session: " + app.describe(classroot.s) },
     disabled = { classroot.s == null },
     press() { if (classroot.s != null) app.openSession(classroot.s.id) },
-    stroke = { [Stroke(1, provided("theme").line), null, Stroke(1, provided("theme").line), null] },
+    stroke = { [Stroke(1, @theme.colorLine), null, Stroke(1, @theme.colorLine), null] },
     layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
     words: View [ flexes = true,
         layout: SimpleLayout [ axis = y, spacing = 4 ],
         Label [ text = { "Last · " + (classroot.s == null ? "" : dayLabel(dayNum(classroot.s.date), app.todayN)) } ],
         Text [ fontSize = 34, fontWeight = black, letterSpacing = -0.8, wrap = false,
             text = { classroot.s == null ? "Nothing yet" : sportName(classroot.s.sport) } ],
-        Text [ fontSize = 15, fontWeight = medium, textColor = { provided("theme").textMuted },
+        Text [ fontSize = 15, fontWeight = medium, textColor = { @theme.colorTextMuted },
             text = { app.facts(classroot.s) } ]
         ],
     EffortMark [ height = 52, visible = { classroot.s != null }, effort = { classroot.s?.effort ?? 1 } ]
@@ -321,7 +326,7 @@ class YearSurface [ width = 100%, clip = true,
         },
 
     draw(d: DrawContext) {
-        const t = provided("theme")
+        const t = @theme
         const span = app.vSpan, start = app.vEnd - span
         const ppd = d.w / span
         const axisH = ppd >= 16 ? 40 : 24
@@ -332,8 +337,8 @@ class YearSurface [ width = 100%, clip = true,
         const first = app.firstN
         const peak = Math.max(60, app.peakMinutes)
         const lo = Math.floor(start) - 1, hi = Math.ceil(app.vEnd) + 1
-        const label: TextStyle = { fontSize: 11, fontWeight: "bold", letterSpacing: 1.4, textColor: t.textMuted }
-        const small: TextStyle = { fontSize: 10, fontWeight: "semibold", textColor: t.textFaint }
+        const label: TextStyle = { fontSize: 11, fontWeight: "bold", letterSpacing: 1.4, textColor: t.colorTextMuted }
+        const small: TextStyle = { fontSize: 10, fontWeight: "semibold", textColor: t.colorTextFaint }
 
         // the months: a rule at each one's first day, named at the top; the
         // month already under way at the left edge is named there, with its year
@@ -341,7 +346,7 @@ class YearSurface [ width = 100%, clip = true,
         for (let n = lo; n <= hi; n++) {
             if (dateOf(n) != 1) continue
             const x = (n - start) * ppd
-            d.fillStyle = t.line
+            d.fillStyle = t.colorLine
             d.fillRect(Math.round(x), top - 6, 1, plotH + 6)
             if (ppd * 30 > 34) d.fillText(monthName(n).toUpperCase() + (monthOf(n) == 0 ? " " + yearOf(n) : ""), x + 5, 12, label)
             if (named < -1e8) named = x
@@ -380,7 +385,7 @@ class YearSurface [ width = 100%, clip = true,
             if (ppd >= 16) {
                 const wd = weekdayName(n).charAt(0)
                 d.fillText("" + dateOf(n), x + ppd / 2 - (dateOf(n) >= 10 ? 6 : 3), base + 16,
-                    { ...small, fontSize: 11, textColor: weekdayOf(n) >= 5 ? t.textFaint : t.textMuted })
+                    { ...small, fontSize: 11, textColor: weekdayOf(n) >= 5 ? t.colorTextFaint : t.colorTextMuted })
                 d.fillText(wd, x + ppd / 2 - 3, base + 32, small)
             } else if (weekdayOf(n) == 0 && ppd >= 3) {
                 d.fillStyle = t.lineStrong
@@ -397,8 +402,8 @@ class YearSurface [ width = 100%, clip = true,
 class SessionRow extends Control [ width = 100%, height = 60,
     accessibilityLabel = { app.describe(:@) },
     press() { app.openSession(:id ?? "") },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").hover : null },
-    stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.hover : null },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
     layout: SimpleLayout [ axis = x, spacing = 14, align = center ],
     when: View [ width = 54,
         layout: SimpleLayout [ axis = y, spacing = 0 ],
@@ -409,7 +414,7 @@ class SessionRow extends Control [ width = 100%, height = 60,
     what: View [ flexes = true,
         layout: SimpleLayout [ axis = y, spacing = 1 ],
         Text [ fontSize = 16, fontWeight = bold, wrap = false, text = { sportName(:sport ?? "") } ],
-        Text [ width = 100%, fontSize = 13, wrap = false, maxLines = 1, textColor = { provided("theme").textMuted },
+        Text [ width = 100%, fontSize = 13, wrap = false, maxLines = 1, textColor = { @theme.colorTextMuted },
             text = { :note ?? "" } ]
         ],
     Text [ fontSize = 16, fontWeight = bold, numeralWidth = tabular, wrap = false,
@@ -427,18 +432,18 @@ class SessionRow extends Control [ width = 100%, height = 60,
 class Standing [ width = 100%, height = 150,
     s: Session? = null,
     draw(d: DrawContext) {
-        const t = provided("theme")
+        const t = @theme
         const me = this.s
         if (me == null) return
         const all = app.sessions.all()
         const maxMin = Math.max(120, ...all.map((x) => x.minutes))
         const px = (m: number) => 6 + (m / maxMin) * (d.w - 12)
         const py = (e: number) => d.h - 16 - ((e - 1) / 9) * (d.h - 28)
-        d.fillStyle = t.line
+        d.fillStyle = t.colorLine
         d.fillRect(0, d.h - 10, d.w, 1)
         for (const x of all) {
             if (x.id == me.id) continue
-            d.fillStyle = x.sport == me.sport ? t.textFaint : t.line
+            d.fillStyle = x.sport == me.sport ? t.colorTextFaint : t.colorLine
             d.beginPath()
             d.arc(px(x.minutes), py(x.effort) + ((x.minutes * 7) % 5) - 2, 2.5, 0, 6.3)
             d.fill()
@@ -491,7 +496,7 @@ class SessionCard [ width = 100%,
         View [
             layout: SimpleLayout [ axis = y, spacing = 0, align = end ],
             Text [ fontSize = 96, fontWeight = black, letterSpacing = -4, numeralWidth = tabular,
-                textColor = { classroot.effort >= 7 ? provided("theme").accent : provided("theme").ink },
+                textColor = { classroot.effort >= 7 ? @theme.colorAccent : @theme.ink },
                 text = { "" + classroot.effort } ],
             Label [ text = { "Effort · " + effortWord(classroot.effort) } ]
             ]
@@ -514,8 +519,8 @@ class SessionCard [ width = 100%,
         Standing [ s = { classroot.s } ],
         View [ width = 100%,
             layout: SimpleLayout [ axis = x ],
-            Text [ flexes = true, fontSize = 11, textColor = { provided("theme").textFaint }, text = "Longer →" ],
-            Text [ fontSize = 11, textColor = { provided("theme").textFaint }, text = "↑ Harder" ]
+            Text [ flexes = true, fontSize = 11, textColor = { @theme.colorTextFaint }, text = "Longer →" ],
+            Text [ fontSize = 11, textColor = { @theme.colorTextFaint }, text = "↑ Harder" ]
             ]
         ],
     actions: View [ width = 100%,
@@ -523,7 +528,7 @@ class SessionCard [ width = 100%,
         TextButton [ label = "Edit",
             press() { if (classroot.s != null) app.editSession(classroot.s.id) }
             ],
-        TextButton [ label = "Delete", tone = { provided("theme").accentPressed },
+        TextButton [ label = "Delete", tone = { @theme.colorAccentPressed },
             press() { if (classroot.s != null) app.askDelete(classroot.s.id) }
             ]
         ]
@@ -681,7 +686,7 @@ class LogForm [ width = 100%,
             layout: SimpleLayout [ axis = x, align = center ],
             Label [ flexes = true, text = "How it felt" ],
             Text [ fontSize = 15, fontWeight = bold,
-                textColor = { classroot.effort >= 7 ? provided("theme").accent : provided("theme").ink },
+                textColor = { classroot.effort >= 7 ? @theme.colorAccent : @theme.ink },
                 text = { classroot.effort + " · " + effortWord(classroot.effort) } ]
             ],
         row: View [ width = 100%, datapath = { classroot.effortList.value },
@@ -689,7 +694,7 @@ class LogForm [ width = 100%,
             Choice [ datapath = :items[], height = 52, cornerRadius = 6,
                 e: number = { :@ ?? 1 },
                 label = { "" + this.e },
-                tone = { provided("theme").effortTone[this.e - 1] },
+                tone = { @theme.effortTone[this.e - 1] },
                 on = { classroot.effort == this.e },
                 press() { classroot.effort = this.e }
                 ]
@@ -707,19 +712,19 @@ class LogForm [ width = 100%,
 
     foot: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 10 ],
-        Text [ width = 100%, fontSize = 14, fontWeight = semibold, textColor = { provided("theme").textMuted },
+        Text [ width = 100%, fontSize = 14, fontWeight = semibold, textColor = { @theme.colorTextMuted },
             text = { classroot.summary } ],
         Text [ width = 100%, visible = { app.sessions.problem != "" }, fontSize = 14, fontWeight = bold,
-            textColor = { provided("theme").accentPressed }, text = { app.sessions.problem } ],
+            textColor = { @theme.colorAccentPressed }, text = { app.sessions.problem } ],
         save: Control [ width = 100%, height = 60, cornerRadius = 30,
             accessibilityLabel = { classroot.editing ? "Save changes" : "Save session" },
             disabled = { app.sessions.busy },
-            fill = { pressed ? provided("theme").textMuted : provided("theme").ink },
+            fill = { pressed ? @theme.colorTextMuted : @theme.ink },
             press() { classroot.submit() },
-            TextLabel [ x = center, fontSize = 18, fontWeight = black, textColor = { provided("theme").paper },
+            TextLabel [ x = center, fontSize = 18, fontWeight = black, textColor = { @theme.paper },
                 text = { app.sessions.busy ? "Saving…" : classroot.editing ? "Save changes" : "Save " + sportName(classroot.sport).toLowerCase() } ]
             ],
-        Text [ visible = { app.wide }, fontSize = 11, textColor = { provided("theme").textFaint },
+        Text [ visible = { app.wide }, fontSize = 11, textColor = { @theme.colorTextFaint },
             text = "R B L S sport · 1–0 effort · + − time · ⌘↩ save" ]
         ]
     ]

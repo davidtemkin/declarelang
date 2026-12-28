@@ -16,6 +16,14 @@ export function inPointer(fn) {
     }
 }
 export function inPointerDispatch() { return depth > 0; }
+// A HOLD TAKES THE PRESS. A press held long enough to fire `onHold` is that
+// gesture, as on a phone: its release does not also tap. A hold handler that
+// returns false hands the press on, and the release taps as it would have.
+let holdHandedOn = false;
+/** The `onHold` handler just run returned false. */
+export function handOnHold() { holdHandedOn = true; }
+/** Did the hold just fired hand its press on? Reading it clears it. */
+export function takeHoldHandedOn() { const v = holdHandedOn; holdHandedOn = false; return v; }
 // A FINGER'S PRESS MAY NOT BE A PRESS. A mouse press is a click from the moment
 // it lands; a finger's may turn into a scroll, when something under it could
 // scroll. iOS's rule, which the web's follows (a tap's mouse events come only
@@ -29,6 +37,7 @@ export function inPointerDispatch() { return depth > 0; }
 import { Cell } from "./reactive.js";
 let undecided = false;
 let atTap = [];
+let fingerDown = false;
 let lookHeld = false;
 let lastAmbiguous = false;
 let lookTimer = null;
@@ -50,6 +59,7 @@ function holdLook(on) {
  *  it would activate waits for its tap, and its pressed look for a still moment. */
 export function fingerPressBegins(ambiguous) {
     atTap = [];
+    fingerDown = true;
     undecided = ambiguous;
     lastAmbiguous = ambiguous;
     holdLook(ambiguous);
@@ -62,8 +72,7 @@ export function fingerPressBegins(ambiguous) {
 /** The finger press is decided: a tap runs what waited, anything else drops it. */
 export function fingerPressEnds(tapped) {
     holdLook(false);
-    if (!undecided)
-        return;
+    fingerDown = false;
     const q = atTap;
     undecided = false;
     atTap = [];
@@ -71,6 +80,8 @@ export function fingerPressEnds(tapped) {
         for (const f of q)
             f();
 }
+/** Is a finger's press under way (down, and not yet decided as a tap or a move)? */
+export function fingerPressDown() { return fingerDown; }
 /** Is a finger down whose press may still turn out to be a scroll? */
 export function fingerPressUndecided() { return undecided; }
 /** Run `fn` if the finger press under way ends as a tap. */

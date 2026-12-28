@@ -1,0 +1,166 @@
+// PanZoom, case 3: a canvas that zooms without limit, whose objects the program makes and
+// places itself. The world is a square of boxes, each divided into three by three smaller
+// boxes, for as deep as anyone zooms. A tap on a box zooms to it; a double tap puts a note at
+// that point of the world, sized for the zoom it was made at.
+//
+// One surface under the fingers. PanZoom is the camera: it keeps the point under the fingers
+// under them as they pinch and pan. The world is drawn, every time the camera moves, by one
+// view: it works out the boxes on screen and large enough to see from the camera as it stands,
+// and paints them. No box is a view, so a pinch moves no views and builds none; detail appears
+// and goes under the fingers as the zoom passes the sizes that show it.
+//
+// Keeping one's place: nothing appears or goes at once. A box's children fade in as it grows
+// and out as it shrinks, and so do the letters. Children are inset in their parent, so every
+// level's edges stay visible. A child's color is its parent's, a little changed, so a region
+// keeps its color as you go into it. Each box is named by a letter for its place in its parent
+// (A to I, by rows), and the path to the box you are in shows at the top.
+
+schema DrawnWorldBoxRecord [ id: string, x: number, y: number, s: number, depth: number ]
+
+class CanvasScreen extends View [ width = 100%, height = 100%, clip = true, fill = #101418,
+    // this demo, as its other classes reach it: `demo`
+
+    demo: CanvasScreen = { this },
+
+    // notes the person has placed: where in the world, and how large there
+
+    notes: Dataset { { "items": [] } },
+
+    // the world is a square this many points wide at zoom 1
+
+    side: number = { Math.min(classroot.width, classroot.height) },
+
+    // the boxes on screen and at least a few points wide, for the camera at (zoom, px, py)
+
+    boxesAt(zoom: number, px: number, py: number, w: number, h: number) -> DrawnWorldBoxRecord[] {
+        const out: DrawnWorldBoxRecord[] = []
+        const visit = (id: string, x: number, y: number, s: number, depth: number) => {
+            const sx = x * zoom + px, sy = y * zoom + py, ss = s * zoom
+            if (sx > w || sy > h || sx + ss < 0 || sy + ss < 0 || ss < 3) return
+            out.push({ id: id, x: x, y: y, s: s, depth: depth })
+            // the children sit inset in their cells, so the parent shows around and between them
+            // and each level's edges can be seen as the zoom goes deeper
+            const cell = s / 3, inset = cell * 0.06
+            if (ss > 140) for (let k = 0; k < 9; k++) visit(id + k, x + (k % 3) * cell + inset, y + Math.floor(k / 3) * cell + inset, cell - 2 * inset, depth + 1)
+            }
+        visit("r", 0, 0, classroot.side, 0)
+        return out
+        },
+
+    // a box's name: a letter for each place in each parent on the way down, A to I by rows
+
+    nameOf(id: string) -> string { return id.slice(1).split("").map((c) => "ABCDEFGHI"[Number(c)]).join(" › ") },
+
+    // a box's color: the root's, moved a little toward one of nine hues for each level down,
+    // so a child looks like its parent
+
+    colorOf(id: string) -> Color {
+        const hues: Color[] = ["#3A7BD5", "#00A6A6", "#5CB85C", "#E0A030", "#D9534F", "#B05CC6", "#4E5AD8", "#2E9E6E", "#C76A3A"]
+        let c: Color = "#2C4A6E"
+        for (const ch of id.slice(1)) c = Color.mix(c, hues[Number(ch)], 0.22)
+        return c
+        },
+
+    // the box you are in: the deepest one on screen that covers the middle of the screen and is
+    // about as wide as the screen
+
+    here: string = { classroot.hereAt(classroot.canvas.zoom, classroot.canvas.panX, classroot.canvas.panY) },
+    hereAt(zoom: number, px: number, py: number) -> string {
+        const c = classroot.canvas, mx = c.width / 2, my = c.height / 2
+        let best = ""
+        for (const b of classroot.boxesAt(zoom, px, py, c.width, c.height)) {
+            const sx = b.x * zoom + px, sy = b.y * zoom + py, ss = b.s * zoom
+            if (mx >= sx && mx <= sx + ss && my >= sy && my <= sy + ss && ss >= Math.min(c.width, c.height) * 0.9 && b.id.length > best.length) best = b.id
+            }
+        return best
+        },
+
+    canvas: DrawnWorldCanvas [ width = 100%, height = 100%, contentW = { classroot.side }, contentH = { classroot.side },
+        minZoom = 0.5, maxZoom = { Infinity },
+
+        // the world, drawn from the camera: every box on screen, then the notes
+
+        world: View [ width = 100%, height = 100%, pointerEvents = none,
+            draw(d: DrawContext) {
+                const c = classroot.canvas, z = c.zoom, px = c.panX, py = c.panY
+                for (const b of classroot.boxesAt(z, px, py, c.width, c.height)) {
+                    const x = b.x * z + px, y = b.y * z + py, s = b.s * z
+                    // it fades in as its parent grows past the size at which children are made,
+                    // and out as it shrinks toward nothing
+                    const alpha = b.depth == 0 ? 1 : Math.max(0, Math.min(1, (s * 3 - 140) / 100, (s - 3) / 10))
+                    d.globalAlpha = alpha
+                    d.fillStyle = classroot.colorOf(b.id)
+                    d.beginPath()
+                    d.roundRect(x, y, s, s, Math.min(12, s / 12))
+                    d.fill()
+                    d.strokeStyle = "#FFFFFF22"
+                    d.lineWidth = 1
+                    d.stroke()
+                    // its letter, large in the box, fading in with the box's size
+                    if (b.depth > 0 && s > 60) {
+                        d.globalAlpha = alpha * Math.min(0.85, (s - 60) / 80)
+                        d.fillStyle = "#FFFFFF"
+                        d.font = "700 " + Math.min(64, s * 0.16) + "px -apple-system, system-ui, sans-serif"
+                        d.textBaseline = "top"
+                        d.fillText("ABCDEFGHI"[Number(b.id.slice(-1))], x + s * 0.06, y + s * 0.04)
+                        }
+                    }
+                d.globalAlpha = 1
+                for (const n of classroot.notes.value.items as any[]) {
+                    const s = (n.s as number) * z
+                    if (s <= 6 || s >= 4000) continue
+                    const x = (n.x as number) * z + px - s / 2, y = (n.y as number) * z + py - s / 2
+                    d.fillStyle = "#FFD60A"
+                    d.beginPath()
+                    d.roundRect(x, y, s, s * 0.7, s / 12)
+                    d.fill()
+                    if (s > 40) {
+                        d.fillStyle = "#1C1C1E"
+                        d.font = s / 6 + "px -apple-system, system-ui, sans-serif"
+                        d.textAlign = "center"
+                        d.textBaseline = "middle"
+                        d.fillText("Note " + n.n, x + s / 2, y + s * 0.35)
+                        d.textAlign = "left"
+                        }
+                    }
+                }
+            ],
+
+        // where you are: the path to the box you are in, and the zoom as a power of ten
+
+        View [ x = 72, y = { Math.max(52, app.safeTop + 8) }, width = { parent.width - 88 }, pointerEvents = none,
+            layout: SimpleLayout [ axis = y, spacing = 2 ],
+            Text [ width = 100%, fontSize = 15, fontWeight = 600, textColor = white, wrap = false,
+                text = { classroot.here == "" || classroot.here == "r" ? "The world" : classroot.nameOf(classroot.here) } ],
+            Text [ fontSize = 12, textColor = #FFFFFF88, text = { "zoom 10^" + Math.log10(classroot.canvas.zoom).toFixed(1) } ]
+            ]
+        ]
+    ]
+
+
+// the canvas: a PanZoom whose pan may go past the world's edges a little, so a box at an edge
+// can be brought to the middle; a tap zooms to the box tapped, and a double tap places a note
+
+class DrawnWorldCanvas extends PanZoom [ accessibilityRole = region, accessibilityLabel = "World",
+    demo: CanvasScreen = { @demo },
+    panBounds(zoom: number) -> PanZoomBounds {
+        const s = demo.side * zoom
+        return { minX: this.width / 2 - s, maxX: this.width / 2, minY: this.height / 2 - s, maxY: this.height / 2 }
+        },
+
+    // the smallest box drawn under the point: the one a tap means
+
+    onClick(e: PointerEvent) {
+        let hit: DrawnWorldBoxRecord? = null
+        for (const b of demo.boxesAt(this.zoom, this.panX, this.panY, this.width, this.height)) {
+            const x = b.x * this.zoom + this.panX, y = b.y * this.zoom + this.panY, s = b.s * this.zoom
+            if (e.x >= x && e.x <= x + s && e.y >= y && e.y <= y + s && (hit == null || b.depth > hit.depth)) hit = b
+            }
+        if (hit != null) this.zoomToFit(hit.x, hit.y, hit.s, hit.s)
+        },
+    doubleTapZoom(p: PanZoomPoint) -> number {
+        const at = this.unplace({ x: p.x - this.panX, y: p.y - this.panY }, this.zoom)
+        demo.notes.insert("/items", (demo.notes.value.items as any[]).length, { x: at.x, y: at.y, s: 90 / this.zoom, n: (demo.notes.value.items as any[]).length + 1 })
+        return 0
+        }
+    ]

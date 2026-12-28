@@ -24,6 +24,8 @@
 
 import type { View } from "./view-types.js";
 import { isView } from "./view-facts.js";
+import { sharedClock } from "./animate.js";
+import { VelocityTracker, COAST_K } from "./velocity.js";
 
 const BAND = 48;          // px from a scroller's edge where scrolling begins
 const MAX_STEP = 20;      // px per frame at the very edge (and beyond it)
@@ -167,15 +169,28 @@ export function dragStarted(view: View): void {
   frame = { view, scale: scaleOf(parent), scrolls: scrollersAround(view).map((s) => ({ s, x: s.scrollX, y: s.scrollY })) };
 }
 
-/** The payload's deltas, per R4, from the root-space travel the router reports. */
-export function dragDeltas(view: View, extra: Record<string, unknown> | undefined): Record<string, unknown> {
+/** The hand's speed through the current drag, in the frame its deltas are in. */
+const hand = new VelocityTracker();
+
+/** The payload's deltas, per R4, from the root-space travel the router reports,
+ *  and the hand's speed: `velocityX`/`velocityY` in that frame's units per second,
+ *  and `predictedDeltaX`/`predictedDeltaY`, the travel a throw would come to rest
+ *  at if it coasted as a scroll does (deltaX + velocityX / k). */
+export function dragDeltas(view: View, extra: Record<string, unknown> | undefined, type = "drag"): Record<string, unknown> {
   const rx = typeof extra?.deltaX === "number" ? extra.deltaX : 0;
   const ry = typeof extra?.deltaY === "number" ? extra.deltaY : 0;
   const f = frame !== null && frame.view === view ? frame : null;
-  if (f === null) return { ...extra, deltaX: rx, deltaY: ry };
-  let dx = rx / f.scale, dy = ry / f.scale;
-  for (const o of f.scrolls) { dx += o.s.scrollX - o.x; dy += o.s.scrollY - o.y; }
-  return { ...extra, deltaX: dx, deltaY: dy };
+  let dx = rx, dy = ry;
+  if (f !== null) {
+    dx = rx / f.scale; dy = ry / f.scale;
+    for (const o of f.scrolls) { dx += o.s.scrollX - o.x; dy += o.s.scrollY - o.y; }
+  }
+  const now = sharedClock.now();
+  if (type === "dragStart") hand.reset();
+  hand.add(now, dx, dy);
+  const v = hand.velocity(now);
+  return { ...extra, deltaX: dx, deltaY: dy, velocityX: v.x, velocityY: v.y,
+    predictedDeltaX: dx + v.x / COAST_K, predictedDeltaY: dy + v.y / COAST_K };
 }
 
 /** A drag move reached `view` at root point (x, y). */

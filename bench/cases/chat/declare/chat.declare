@@ -20,7 +20,7 @@ class Bubble [ width = 420, padding = [6, 10, 6, 10], cornerRadius = 10, fill = 
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco }, scrolls = none,
+App [ fill = white, textColor = black, scrolls = none,
     msgs: Dataset [ schema = [ items[]: Msg ] ] { { "items": [] } },
     running: boolean = false,
     onInit() { app.msgs.set(["items"], first()) },

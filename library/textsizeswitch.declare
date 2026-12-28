@@ -6,14 +6,16 @@ the letter A at that size, with the size in use marked. It is a `Segmented`, so 
 holds its value the way every segmented control does, Tab reaches it as one stop, and
 the arrows move between the sizes.
 
-The value is a scale, one of `sizes`. An app keeps the scale it reads its text at and
-binds the switch to it:
-
+The value is a text size, one of `sizes`. An app keeps the size its reader chose and sets
+it as the reading region's theme's `textSize`; every size in the region follows it, the
+type roles and the lengths the theme keeps in step with text (`scaledLength`), times the
+person's text size where the app follows it:
 ```declare-fragment
-App [ fontScale: number = 1,
-    TextSizeSwitch [ value = { app.fontScale },
-        commit(v: object) { app.fontScale = v as number } ],
-    Text [ fontSize = { 15 * app.fontScale }, text = "Read me" ]
+App [ readerSize: number = 1,
+    TextSizeSwitch [ value = { app.readerSize },
+        commit(v: object) { app.readerSize = v as number } ],
+    page: View [ theme = { @theme.adjusted({ textSize: app.readerSize }) },
+        Text [ text = "Read me" ] ]
     ]
 ```
 

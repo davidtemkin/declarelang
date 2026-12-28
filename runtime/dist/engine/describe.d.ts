@@ -5,8 +5,9 @@ export type SlotKind = "number" | "boolean" | "value";
 export interface AttrSpec {
     /** Its value when nothing sets it. */
     def: unknown;
-    /** A color: text written to it at run time (from data, a hex or a name) is read as its color —
-     *  main's write path; the built-in color attributes are colors by name (schema.ts). */
+    /** A color (or a fill): text written to it at run time (from data, a hex or a name) is read as
+     *  its color. Set by its declared type — a program's `Color` attribute, and each built-in one
+     *  (`fill`, `textColor`, `tint`…) on its own class; never by name. */
     color?: boolean;
     /** A record slot (its declared type a schema: `sel: Task?`): LIVE past its identity — a tracked
      *  read of a record a dataset holds answers its tracked view, so a later edit of the record wakes
@@ -33,9 +34,15 @@ export interface AttrSpec {
     /** Held elsewhere (a Dataset's value, in its store): a write or a rule's landing goes here, and
      *  `get` reads it back. */
     set?: (h: Handle, v: unknown) => void;
+    /** Where a program's assignment goes in a view that names an exit animation (Template.goes): its
+     *  `visible` is given to `$wantVisible`, where its formula and its States' overrides are too. */
+    wish?: string;
     /** A default computed from the instance itself while nothing sets it (View's `centerY`: half
      *  its height). Read live; a rule or a write replaces it. */
     derive?: (h: Handle) => unknown;
+    /** Declared with a `{ }` default: the formula is its value, and `def` only the block's empty
+     *  one. A read inside that formula that finds nothing above has no default to end on. */
+    byFormula?: boolean;
     /** Read only for programs: the runtime writes it (a measured size, `hovered`). */
     readOnly?: boolean;
     /** Fixed for the instance's life: written where it is declared or created (createView's

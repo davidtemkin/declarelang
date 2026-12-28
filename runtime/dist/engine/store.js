@@ -34,12 +34,20 @@ export const ownNamed = [];
 export const NO_KIDS = Object.freeze([]);
 const free = [];
 let next = 0;
-/** A new handle for `t`, under `parent`, its block at `cellBase`. */
-/** Every class an instance has been made of (tooling: the boot check's classes never built). */
+/** The name of every class an instance has been made of, and of its bases (tooling: the boot check's
+ *  classes never built). Names, not the classes: a program's classes go when it closes. */
 export const MADE_CLASSES = new Set();
+const NAMED = new WeakSet();
+function noteMade(cls) {
+    NAMED.add(cls);
+    for (let k = cls; k !== null; k = k.base)
+        MADE_CLASSES.add(k.name);
+}
+/** A new handle for `t`, under `parent`, its block at `cellBase`. */
 export function takeHandle(t, parent, cellBase, classroot) {
     const h = free.length > 0 ? free.pop() : next++;
-    MADE_CLASSES.add(t.cls);
+    if (!NAMED.has(t.cls))
+        noteMade(t.cls);
     tmplOf[h] = t;
     parentOf[h] = parent;
     kids[h] = NO_KIDS;
@@ -161,8 +169,50 @@ export const heldCellsOf = (h) => HELD_CELLS?.(h);
  *  here, in a module that imports nothing, so any module can register as it loads. */
 const FORGET = [];
 export function onForget(f) { FORGET.push(f); }
-export function forgetEverywhere(h) { for (const f of FORGET)
-    f(h); }
+/** …and the tables that only drop the handle: maps and sets by it, most of them empty, and lists at it. */
+const TABLES = [];
+const LISTS = [];
+export function forgetIn(...tables) { TABLES.push(...tables); }
+export function forgetAt(...lists) { LISTS.push(...lists); }
+export function forgetEverywhere(h) {
+    for (const f of FORGET)
+        f(h);
+    for (let i = 0; i < TABLES.length; i++)
+        if (TABLES[i].size > 0)
+            TABLES[i].delete(h);
+    for (let i = 0; i < LISTS.length; i++) {
+        const l = LISTS[i];
+        if (h < l.length && l[h] !== undefined)
+            l[h] = undefined; // (most are empty: a read past a list's end is slow)
+    }
+}
+/** The seams of engine/exit.ts, which modules aboard only where a program uses them fill as they
+ *  load (a matched view's flight, focus leaving a going view, a hand on a motion, a Spring's
+ *  entrance). Kept here, in a module that imports nothing: a module that loads before exit.ts in an
+ *  import cycle can register. */
+export const EXIT_SEAMS = { flight: null, landWithin: () => { }, leaveFocus: null, hands: [], springShown: null, arrivedWaiting: null, dragged: null };
+/** The roots whose first settle has closed: a running app (engine/boot.ts). Before it, everything
+ *  simply is where it is; after it, a view's coming and going can move (engine/exit.ts). */
+export const BOOTED = new Set();
+/** The views that name an exit whose `visible` was assigned since the last settle closed (classes/view.ts). */
+export const WISHED = new Set();
+/** The views that name an animation and were hidden: shown again, they enter (exit.ts). */
+export const HIDDEN = new Set();
+/** The views their scroll behavior paints above their siblings (scroll-behavior.ts). */
+export const ON_TOP = new Set();
+/** Those raise() brought to the front, above every sibling, one that ignores the scroll too: true, to
+ *  the top, and what is made after it comes above it in its turn; false, just beneath one in front. */
+export const RAISED = new Map();
+/** Is a child of `h` lifted by its scroll behavior? Only there does anything paint out of its order. */
+export function liftsIn(h) { for (const k of ON_TOP)
+    if (parentOf[k] === h)
+        return true; return false; }
+/** Does `k`, where one is, paint after the siblings in neither set? (Among those that do, the declared order stands.) */
+export const inFront = (k) => (ON_TOP.has(k) || RAISED.has(k)) && !paintsElsewhere(k);
+forgetIn(ON_TOP, RAISED);
+/** Is a layout's place() running (place-pass.ts)? */
+export const PLACING = { depth: 0 };
+forgetIn(BOOTED, WISHED, HIDDEN);
 /** Attributes a view was given, with a host write, before it was first shown, that its show would not
  *  write of itself — a number its template does not name (a State's override, a Spring's first
  *  target): values.ts write records them, the show writes them (build.ts realize). */

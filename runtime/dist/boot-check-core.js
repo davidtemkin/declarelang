@@ -193,6 +193,10 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
         return o === null || o.isAutoExtent === true || (/content(Height|Width)/.test(src) && !/\bMath\.min\(/.test(src));
     };
     const touchSmall = [];
+    const targets = [];
+    const holdsView = (a, v) => { for (let n = v.parent; RT.isView(n); n = n.parent)
+        if (n === a)
+            return true; return false; };
     // how much larger a view can become than it is now: each view above it (and it) whose
     // scale the person can raise to a `maxScale` — a control is a finger's target if it
     // reaches 44 points within reach, since a person enlarges before tapping something small
@@ -334,10 +338,15 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
                 const t = v;
                 if (RT.isView(ctl) && isA(ctl, "Control") && (authored.has(text) || authored.has(text.trim()))) {
                     // said once per control: a row of choices cut short is one finding,
-                    // under the control that holds them (a Segmented's segments, a TabBar's tabs)
+                    // under the control that holds them (a Segmented's segments, a TabBar's tabs), directly or
+                    // in a view of its own that its list stands in
+                    const holder = (g) => {
+                        const p = g.parent, q = RT.isView(p) ? p.parent : null;
+                        return RT.isView(p) && isA(p, "Control") ? p : RT.isView(q) && isA(q, "Control") ? q : null;
+                    };
                     let group = ctl;
-                    while (RT.isView(group.parent) && isA(group.parent, "Control"))
-                        group = group.parent;
+                    for (let up = holder(group); up !== null; up = holder(group))
+                        group = up;
                     const at = pathOf(app, group);
                     let c = cutLabels.get(at);
                     if (c === undefined)
@@ -481,15 +490,12 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
                     covered.push(`${pathOf(app, v)} (by ${pathOf(app, at)})`);
             }
         }
-        // A TARGET TOO SMALL FOR A FINGER, on a touch screen
-        // — at the size it is on screen, through any scale it sits under; a disabled
-        // control is no target (nothing presses it), so it is not one too small
+        // every finger's target on a touch screen, kept to judge the small ones once all
+        // are known — at the size it is on screen, through any scale it sits under; a
+        // disabled control is no target (nothing presses it)
         if (touch && isA(v, "Control") && v.disabled !== true
-            && shown !== null && !passes && inView && v.width > 0 && v.height > 0
-            // (a twentieth of a point short is a scale's rounding, not a smaller target: the
-            // finding says sizes to that precision, so it never names a 44 × 44 as too small)
-            && (shown.width * reach(v) < 43.95 || shown.height * reach(v) < 43.95) && fresh("small", pathOf(app, v)))
-            touchSmall.push(`${pathOf(app, v)} ${size1(shown.width)}×${size1(shown.height)}`);
+            && shown !== null && !passes && inView && v.width > 0 && v.height > 0)
+            targets.push({ v, box: shown, k: reach(v) });
         const across = scrollsAcross || v.scrolls === "x" || v.scrolls === "both";
         for (const c of v.children)
             if (RT.isView(c))
@@ -497,6 +503,31 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
     };
     if (RT.isView(app))
         visit(app, false);
+    // A TARGET TOO SMALL AND TOO CLOSE FOR A FINGER (WCAG 2.2, 2.5.8): a target under
+    // 24 × 24 is fine where a 24-point circle on its centre meets no other target, nor
+    // another small target's circle — a finger can't tell it from a neighbour only when
+    // it is both small and crowded. A target inside another (a segment in its control)
+    // is part of it, not its neighbour. (A twentieth of a point short is a scale's
+    // rounding, not a smaller target: the finding says sizes to that precision.)
+    const small = (t) => t.box.width * t.k < 23.95 || t.box.height * t.k < 23.95;
+    const nested = (a, b) => holdsView(a, b) || holdsView(b, a);
+    for (const t of targets) {
+        if (!small(t))
+            continue;
+        const cx = t.box.x + t.box.width / 2, cy = t.box.y + t.box.height / 2, r = 12 / t.k;
+        const near = targets.find((o) => {
+            if (o === t || nested(o.v, t.v))
+                return false;
+            const ox = o.box.x + o.box.width / 2, oy = o.box.y + o.box.height / 2;
+            if (small(o))
+                return Math.hypot(ox - cx, oy - cy) < 2 * r;
+            const dx = Math.max(o.box.x - cx, 0, cx - (o.box.x + o.box.width));
+            const dy = Math.max(o.box.y - cy, 0, cy - (o.box.y + o.box.height));
+            return Math.hypot(dx, dy) < r;
+        });
+        if (near !== undefined && fresh("small", pathOf(app, t.v)))
+            touchSmall.push(`${pathOf(app, t.v)} ${size1(t.box.width)}×${size1(t.box.height)} (next to ${pathOf(app, near.v)})`);
+    }
     for (const [at, c] of cutLabels) {
         if (!fresh("cut", at))
             continue;
@@ -511,7 +542,7 @@ function layoutChecks(app, { touch = false, realText = false, skip = [], authorT
     if (covered.length > 0)
         out.push(`${covered.length} control(s) another view takes the presses of: at the control's centre a press — and a screen reader's activation — reaches the other view instead: ${covered.slice(0, 4).join(", ")}${covered.length > 4 ? ", …" : "."} If the cover is meant only for a pointer, keep it off while a control is focused or a screen reader is on; otherwise let the press through (pointerEvents = none) or place the control above it.`);
     if (touchSmall.length > 0)
-        out.push(`${touchSmall.length} control(s) smaller than 44 × 44, a finger's target: ${touchSmall.slice(0, 6).join(", ")}${touchSmall.length > 6 ? ", …" : "."}`);
+        out.push(`${touchSmall.length} control(s) smaller than 24 × 24 and too close to another for a finger to tell apart: ${touchSmall.slice(0, 6).join(", ")}${touchSmall.length > 6 ? ", …" : "."} Make it 24 points or larger, or give it room: a 24-point circle on its centre should reach no other control.`);
     return out;
 }
 /** The program's own classes the boot never built — they appear later, after

@@ -5,7 +5,7 @@ A small monochrome mark, **drawn** rather than typed. A font's glyphs are not
 marks: they are not guaranteed to be present, they rasterize differently on
 every platform, and the ones that exist are the wrong shapes — a `✓` sits on the
 text baseline and reads like a square-root sign, not like a checkmark. The
-library's own marks — `Checkbox.mark`, `Menu.check`, the `Combobox` disclosure —
+library's own marks — `Checkbox._mark`, `Menu._check`, the `Combobox` disclosure —
 are all `Icon`s.
 
 An icon is placed like any view. In a row, the row's `align = center` centers it with
@@ -55,7 +55,7 @@ reaching for this class: they rest at 56px and grow under the magnification
 swell, they are polychrome (`Gradient.linear(hue1, hue2)` behind a hue-parameterised
 drawing), and their **width animates every frame**. Each of those alone rules
 them out — the constant stroke that suits a 16px mark is 2.9% of a 56px one and
-reads spindly; `ink` is a single colour; and an animated width is the one thing
+reads spindly; `ink` is a single color; and an animated width is the one thing
 this set forbids.
 
 The line is not "drawn versus not drawn" — dock art is drawn too. It is
@@ -82,14 +82,14 @@ backing canvas every frame, which drops a magnifying dock of icons from 60 to
 ~25fps. A static size re-records once and costs nothing after: 120 icons
 re-recording their *content* every frame run frame-bound at 16.6ms.
 
-Colour is not a rule — `ink` follows the provided text colour, so an icon beside
+Color is not a rule — `ink` follows the provided text color, so an icon beside
 a muted label goes muted on its own, and a host that needs a different ink (a
 menu row's check inverting on the hot row) simply sets it.
 
 ## ink
-The mark's colour. Follows the provided `textColor`, so an icon beside a muted
+The mark's color. Follows the provided `textColor`, so an icon beside a muted
 label goes muted on its own. **The trap: that attribute falls back to black platform-wide**,
-so an icon in a context that never states a text colour renders black and vanishes on a
+so an icon in a context that never states a text color renders black and vanishes on a
 dark surface. State `ink` unless you know the context sets one — `IconHost` does it for
 every icon built by name.
 
@@ -117,7 +117,7 @@ The mark's size, in px — a **provided value** (a host states it once, every ic
 answers): defaults to the nearest provided `iconSize`, overridable at the use site.
 
 ## textColor
-The effective text colour the mark's `ink` follows — a **provided value**, so an icon
+The effective text color the mark's `ink` follows — a **provided value**, so an icon
 beside a muted label goes muted on its own; set `ink` to override.
 */
 
@@ -127,31 +127,26 @@ beside a muted label goes muted on its own; set `ink` to override.
 Turns an icon's class name into a live view. A control names its icon
 (`iconLeft = "TrashIcon"`) rather than nesting one: a control is a leaf, and a name is
 the one form that is the same whether it is written or read from data. `IconHost`
-builds the named icon with `createView`, as a menu record's `icon` field does.
+builds the named icon as a child of that class (`classFor`).
 
 It reserves no space when empty, so a control's `contentWidth` measures only the slots
 that are filled and an icon-less button needs no special case.
 
-**The name is read once, when the host is built.** A name read from data gives each row
-of a toolbar its own icon, but changing the name later does not swap the icon. An icon that
-must change at runtime — a play/pause toggle — is two icons, each with `visible`
-constrained.
+**The icon follows the name.** A name read from data gives each row of a toolbar its own
+icon, and when the name changes the icon is built again as the new one: a play/pause toggle
+is one host whose `kind` changes.
 
 ## kind
 The icon **class name** to build (`"TrashIcon"`). `""` builds nothing and the host
-collapses to zero width, so an icon-less control needs no special case. **Consumed once,
-at construction** — assigning a new name later does not re-materialize the icon. A name
-that is only ever computed needs `use [ Name ]` to survive the build.
+collapses to zero width, so an icon-less control needs no special case. A new name builds
+the new icon (its child `_icon`, rebuilt as the new class). A name that is only ever computed
+needs `use [ Name ]` to survive the build.
 
 ## ink
-The colour handed to the icon this host builds. A value passed to `createView` is set
-once, and the ink must follow the control's state, so it travels as a **provided value**:
-this provides `textColor`, which the icon's drawing reads. Defaults to `provided("theme").text` rather than the platform's inherited black,
+The color handed to the icon this host builds. The ink must follow the control's state, so
+it travels as a **provided value**:
+this provides `textColor`, which the icon's drawing reads. Defaults to `@theme.colorText` rather than the platform's inherited black,
 which is what stops a host-built icon from rendering invisibly on a dark surface.
-
-## onInit
-Builds the named icon. Fires once.
-An override calls `super.onInit()`, or nothing is built.
 
 ## width
 Zero when there is no icon to host, so an empty slot reserves nothing and an icon-less button needs no special case; else the provided `iconSize`.
@@ -163,7 +158,7 @@ The icon's size whether or not one is hosted, so a row's height does not jump wh
 Present only when a kind is named.
 
 ## textColor
-Passes the host's `ink` down as the provided text colour, which is what the icon's drawing reads — so a control's ink decision reaches its icon.
+Passes the host's `ink` down as the provided text color, which is what the icon's drawing reads — so a control's ink decision reaches its icon.
 
 ## iconSize
 The size the built icon takes — a **provided value** (a menu row 16, a button 18);
@@ -177,14 +172,14 @@ class IconHost [
     // (a host states it once — a menu row 16, a button 18 — and every icon
     // beneath answers), and a use site overrides just this one.
 
-    iconSize: number = { provided("iconSize", 16) },
+    iconSize: number = { @iconSize ?? 16 },
     width  = { classroot.kind == "" ? 0 : iconSize },
     height = { iconSize },
     visible = { classroot.kind != "" },
 
-    // The ink channel. A value passed to `createView` is set once, and the ink
-    // must follow the control's state, so it reaches the icon as a provided
-    // value — the one `Icon.ink` reads is `textColor`, provided here from `ink`.
+    // The ink channel. The ink must follow the control's state, so it reaches the
+    // icon as a provided value — the one `Icon.ink` reads is `textColor`, provided
+    // here from `ink`.
     //
     // The default matters more than it looks: an icon that inherited a bare
     // `textColor` would fall back to black — fine on a light surface by luck,
@@ -192,10 +187,12 @@ class IconHost [
     // is never invisible in either palette — and with no theme above (a host
     // outside any control), the house theme's.
 
-    ink: Color = { provided("theme", SanFrancisco).text },
+    ink: Color = { @theme.colorText },
     textColor = { classroot.ink },
 
-    onInit() { if (this.kind != "") this.createView(this.kind, ({ })) }
+    // the icon itself: the class `kind` names, built again when it changes
+
+    _icon: Icon [ exists = { parent.kind != "" }, classFor = { parent.kind } ]
     ]
 
 
@@ -207,17 +204,17 @@ class Icon [
 
     // Size and ink come from the context via provided values: `iconSize` defaults
     // to the nearest provided value (a menu states 16 once and every icon answers),
-    // and `textColor` to the nearest provided text colour — each overridable at the
+    // and `textColor` to the nearest provided text color — each overridable at the
     // use site. So `iconSize`/`textColor` on the icon win, a container's provision
     // cascades, and a bare icon has a sensible floor.
 
-    iconSize:  number = { provided("iconSize", 16) },
-    textColor: Color  = { provided("textColor", 0x000000) },
+    iconSize:  number = { @iconSize ?? 16 },
+    textColor: Color  = { @textColor ?? 0x000000 },
 
     width  = { iconSize },
     height = { this.width },
 
-    // Follows the effective text colour, so an icon beside a muted label goes
+    // Follows the effective text color, so an icon beside a muted label goes
     // muted on its own. State `ink` directly to override — `IconHost` does it for
     // every icon built by name.
 

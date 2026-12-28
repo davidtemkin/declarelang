@@ -17,10 +17,11 @@
 <meta name="twitter:title" content="Laszlo Weather">
 <meta name="twitter:description" content="Built in Declare, a UI language for you and your AI.">
 <meta name="twitter:image" content="https://davidtemkin.github.io/declarelang/assets/og-card.png">
+<link rel="preload" href="../../bundles/cache/4f8ee601be87303c.json" as="fetch" crossorigin>
 <style>html,body{margin:0;padding:0;background:#eaeaea}</style>
 <div id="host"></div>
 <script type="module">
-  import boot from "../../bundles/declare-boot.js?v=6400d3535cb6";
+  import boot from "../../bundles/declare-boot.js?v=9d45dd7002f0";
   import { requestType, REQ, directoryProgram } from "../../browser/serve-core.js";
   const q = new URLSearchParams(location.search);
   if (requestType(q) !== REQ.RUN && "serviceWorker" in navigator)

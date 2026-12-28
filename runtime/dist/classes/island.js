@@ -14,7 +14,7 @@
 //
 //   BOUND[h]   an island's link: the values its tenant exposes, and the line to its tenant
 import { defineClass, descends } from "../engine/describe.js";
-import { tmplOf, rootOf, onForget } from "../engine/store.js";
+import { tmplOf, rootOf, forgetAt } from "../engine/store.js";
 import { read, value } from "../engine/values.js";
 import { RD, shown, whenShown } from "../engine/host.js";
 import { providedAt } from "../engine/provide.js";
@@ -25,7 +25,7 @@ import { resolvePath, rebaseAsset, assetBaseFor, pathBetween } from "../asset-ba
 import { observe } from "../reactive.js";
 import { View } from "./view.js";
 const BOUND = [];
-onForget((h) => { BOUND[h] = undefined; });
+forgetAt(BOUND);
 export const boundOf = (h) => (BOUND[h] ??= { exposed: new BoundaryValues("exposed"), toTenant: null, handle: null });
 const OVERLAYS = "overlays";
 /** The names an island provides its tenant (`provides`; `overlays` too, where its tenant's overlays
@@ -166,7 +166,8 @@ export const AppIsland = defineClass("AppIsland", Island, {
     attrs: {
         program: { def: "", kind: "value", put: embed },
         containOverlays: { def: false, kind: "boolean" },
-        location: { def: "", kind: "value" },
+        // where the tenant is: its location's address, carried both ways
+        address: { def: "", kind: "value" },
         place: { def: "", kind: "value" },
         departedPlace: { def: "", kind: "value" },
         // the tenant's appName, mirrored (the island's title, in a window that hosts it)

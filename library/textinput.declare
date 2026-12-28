@@ -50,7 +50,7 @@ text **now**: a service's refusal (`refused`), then `required`, then **`validate
 you declare** — return `""` when the text is good, otherwise the sentence to show. `error` is
 `problem` once the field has been **judged** — left, `judge()`d, or submitted with its form,
 or from the start with `judged = true` — and is what the field shows and a screen reader hears: while `error` is not `""`, the field
-outlines itself in the theme's `error` colour (put the sentence itself in a `Text` beside it,
+outlines itself in the theme's `error` color (put the sentence itself in a `Text` beside it,
 or let the `Field` around it show it). Judging never refuses a change or
 alters the text; only `admit` does.
 
@@ -77,7 +77,7 @@ For a character count or a live preview.
 after every change, or once when the edit ends with `commitOn = "end"`.
 
 ## placeholder
-The grey prompt shown while the field is empty.
+The gray prompt shown while the field is empty.
 
 ## multiline
 Makes it a multi-line area rather than a single line — and then **Return inserts a newline**
@@ -94,7 +94,7 @@ single-line field always does so on Return.
 What Return does once it has ended the edit: on a single-line field, and on a `multiline` one
 that sets `enterSubmits`. By default, the field's form's Return — submit, or on to the next
 field under `enterMoves`. Override it to say what Return does instead (a chat composer sends);
-an override that wants the form's behaviour too calls `super.onEnter()`.
+an override that wants the form's behavior too calls `super.onEnter()`.
 
 ## showsCaret
 Whether the caret and the selection's highlight show while the field has focus — `true`
@@ -108,7 +108,7 @@ email, a code, a card number) is never spell-checked, whatever this says.
 
 ## purpose
 **What the field holds**, said once, so the platform can help with it: the browser's
-autofill and a password manager recognise the field and offer to fill it, a phone brings
+autofill and a password manager recognize the field and offer to fill it, a phone brings
 up the keyboard that suits it, and capitalization and autocorrection are left alone where
 they would get in the way. The tokens:
 
@@ -144,16 +144,16 @@ a code field wants `false`.
 
 ## baseline
 The baseline a row aligns this field by — its text's first line. Under `align = baseline`
-a field sits with the words of a label beside it on one line. A one-line field centres its
+a field sits with the words of a label beside it on one line. A one-line field centers its
 line in its box, so its baseline follows the box's height; a multi-line field's first line
 starts at the top.
 
 ## padding
 **Where the text sits inside the field** — the field's content box: one number insets all four
 sides; four are `[top, right, bottom, left]`. An auto-sized field (`height` unset) counts the
-top and bottom insets in its height. The theme's `fieldPadding` unless set — on a touch-first
-device a one-line field's top and bottom grow past it, until the field is 44 tall, a finger's
-target.
+top and bottom insets in its height. The theme's `textInputPadding` at either side unless set; a
+one-line field's top and bottom are what makes it the theme's `textInputHeight`, the height every
+control in a row shares.
 
 ## numeralWidth
 The digits' advance, as on `Text`: `tabular` gives every digit the same width, so a card
@@ -231,35 +231,57 @@ The theme's `line`; its `accent` while the field has the focus, its `error` whil
 what is wrong.
 
 ## opacity
-Disabled dims the whole field to the theme's `disabledOpacity`, as every control dims.
+Disabled dims the whole field to the theme's `opacityDisabled`, as every control dims.
 
 ## cornerRadius
-The theme's `fieldCornerRadius`, else its `controlCornerRadius`.
+The theme's `textInputCornerRadius`, else its `buttonCornerRadius`.
+
+## _iconSize()
+**Internal.** An icon's size: a little larger than the body text, as a search field's glass is.
+
+## _iconRoom()
+**Internal.** What an icon at one end takes from the text: its size and the gap to the text.
+
+## _hinted
+**Internal.** The field draws its placeholder itself, under the theme's cover for what is disabled
+(`disabledVeilPiece`); the platform's own placeholder can only be a paler color.
 
 ## _typed()
 **Internal.** A change the native element has landed, already admitted: opens the edit if
 none is open and takes it; a change to a field nobody is in (autofill) ends at once.
 
-## _lineTop
+## _lineTop()
 **Internal.** Where the first line of text starts: at the top inset, and for one line,
-centred in what is left.
+centered in what is left.
 
 ## _lineTopOf()
 **Internal.** `_lineTop`'s arithmetic, from the inset, the height and the line.
 
 ## _pad
-**Internal.** The inset `padding` starts from: the theme's `fieldPadding`.
+**Internal.** The inset `padding` starts from: the theme's `textInputPadding`.
 
-## _tall
-**Internal.** The top and bottom inset a one-line field takes on a touch-first device, so it
-is 44 tall.
+## height
+Given none, its text and its insets: a one-line field is the theme's `textInputHeight`, a `multiline` one grows with its text.
+
+## _ownHeight()
+**Internal.** The field's height when none is set: its text's, and the top and bottom insets.
+
+## _tall()
+**Internal.** The top and bottom inset a one-line field takes, so it is the theme's
+`textInputHeight` tall.
+
+## _edge()
+**Internal.** The edge by the theme's `textInputStyle`: a line all round, thicker while focused when outlined, or a stronger line below when underlined.
+
+## entersText
+True for a one-line field: a form's Return moves on from it. False while `multiline`.
 */
 
-include [ "valuecontrol.declare" ]
+include [ "valuecontrol.declare", "piece.declare", "icons/icon.declare" ]
 
 class TextInput extends ValueControl [
     accessibilityRole = none,
-    accessibilityLabel = { provided("fieldLabel", "") },
+    accessibilityLabel = { (@fieldLabel ?? "") || (this._hinted ? this.placeholder : "") },
     value: string = "",
     fieldValue = { value },
     empty = { ("" + (this.shown ?? "")).trim() == "" },
@@ -268,6 +290,7 @@ class TextInput extends ValueControl [
 
     placeholder: string = "",
     multiline: boolean = false,
+    entersText = { !multiline },
     enterSubmits: boolean = false,
     spellcheck: boolean = true,
 
@@ -332,31 +355,81 @@ class TextInput extends ValueControl [
         if (!focused) endEdit()
         },
 
-    fill = { provided("theme")?.surface ?? 0xFFFFFF },
-    stroke = { Stroke(1, error != "" ? (provided("theme")?.error ?? 0xC93429) : focused ? (provided("theme")?.accent ?? 0x2E6FE0) : (provided("theme")?.line ?? 0xDBE1E9)) },
-    cornerRadius = { provided("theme")?.fieldCornerRadius ?? provided("theme")?.controlCornerRadius ?? 7 },
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    // a field showing its caret shows its focus however it got it, as the web's :focus-visible does
+    // for a field that takes typing: a person clicking into it still needs to see where the typing
+    // will go. A field kept quietly with no caret (a grid's editor, waiting for typing) shows it
+    // only when the keyboard brought it there.
 
-    // on a touch-first device a one-line field is a finger's target, 44 tall, as
-    // every control is there: its top and bottom insets grow to make it so
+    onFocus() { super.onFocus(); focusVisible = Focus.byKeyboard() || showsCaret },
 
-    padding = { app.touchFirst && !multiline ? [_tall, _pad, _tall, _pad] : _pad },
-    _pad: number = { provided("theme")?.fieldPadding ?? 10 },
+    fill = { @theme.colorSurface },
+
+    // its edge, by the theme's `textInputStyle`: `box`, a line all round in the accent while focused;
+    // `outlined` (Material's), the same, thicker while focused; `underline` (Fluent's), a faint line
+    // all round over a stronger one below, which becomes the accent while focused. A theme's own
+    // edge (`textInputStroke`, one stroke per side: Cupertino2000's sunken bevel) replaces the style's, the focus
+    // ring alone showing focus
+
+    stroke = { this._edge() },
+    _edge() -> any {
+        const ink = error != "" ? @theme.colorError : focused ? @theme.colorAccent : @theme.textInputStrokeColor
+        if (@theme.textInputStyle == "outlined") return Stroke(focused ? 2 : 1, ink)
+        if (@theme.textInputStroke != null && error == "") return focused ? @theme.textInputFocusedStroke : @theme.textInputStroke
+        if (@theme.textInputStyle != "underline") return Stroke(1, ink)
+        const side = Stroke(1, @theme.textInputStrokeColor)
+        return [side, side, Stroke(focused ? 2 : 1, error != "" || focused ? ink : @theme.textInputUnderlineStrokeColor), side]
+        },
+    cornerRadius = { @theme.textInputCornerRadius },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
+
+    // as tall as its text and its insets, whatever views stand in it (an icon, a theme's own prompt)
+
+    height = { this._ownHeight(this.padding, _native.textHeight) },
+    _ownHeight(pad: any, text: number) -> number { return text + (typeof pad == "number" ? 2 * pad : pad[0] + pad[2]) },
+
+    // a one-line field is as tall as every control in a row: its top and bottom insets make it so
+
+    padding = { !multiline ? [this._tall(), _pad + _iconRoom(iconRight), this._tall(), _pad + _iconRoom(iconLeft)] : _pad },
+    _iconSize() -> number { return Math.round(@theme.typeBodySize * 1.2) },
+    _iconRoom(kind: string) -> number { return kind == "" || multiline ? 0 : _iconSize() + 8 },
+    _icoL: IconHost [ exists = { classroot.iconLeft != "" && !classroot.multiline }, ignoreLayout = true, y = center, pointerEvents = none,
+        kind = { classroot.iconLeft }, iconSize = { classroot._iconSize() }, ink = { @theme.colorTextMuted },
+        x = { -classroot._iconRoom(classroot.iconLeft) } ],
+    _icoR: IconHost [ exists = { classroot.iconRight != "" && !classroot.multiline }, ignoreLayout = true, y = center, pointerEvents = none,
+        kind = { classroot.iconRight }, iconSize = { classroot._iconSize() }, ink = { @theme.colorTextMuted },
+        x = { classroot.width - 2 * classroot._pad - classroot._iconRoom(classroot.iconLeft) - classroot._iconSize() } ],
+    _pad: number = { @theme.textInputPadding },
 
     // a row aligns the field by its first line's baseline, as it does a label's
 
-    baseline: number = { this._lineTop + measureText("Hg", providedTextStyle()).baseline },
-    _lineTop: number = { this._lineTopOf(this.padding, this.height, this._native.textHeight, multiline) },
+    baseline: number = { this._lineTop() + measureText("Hg", providedTextStyle()).baseline },
+    _lineTop() -> number { return this._lineTopOf(this.padding, this.height, this._native.textHeight, multiline) },
     _lineTopOf(pad: any, h: number, line: number, many: boolean) -> number {
         const top = typeof pad == "number" ? pad : pad[0]
         const bottom = typeof pad == "number" ? pad : pad[2]
         return many ? top : top + (h - top - bottom - line) / 2
         },
-    _tall: number = { Math.max(_pad, (44 - _native.textHeight) / 2) },
+    _tall() -> number { return Math.max(0, (@theme.textInputHeight - _native.textHeight) / 2) },
+
+    // Under a theme with its own cover for what is disabled (`disabledVeilPiece`), the prompt is the
+    // field's own, in the text color under the same cover: the browser's can only be a paler color.
+
+    _hinted: boolean = { @theme.disabledVeilPiece != null },
+    _hint: View [ exists = { classroot._hinted }, pointerEvents = none,
+
+        // (standing whether or not it shows, a line of the field's own height: a field with a view in
+        // it is as tall as that view)
+
+        opacity = { classroot.text == "" && classroot.placeholder != "" ? 1 : 0 },
+        width = 100%, height = { classroot._native.textHeight },
+        y = center,
+        Text [ y = center, wrap = false, text = { classroot.placeholder } ],
+        PieceHost [ kind = { @theme.disabledVeilPiece ?? "" }, x = { classroot.focused ? 2 : 0 } ]
+        ],
 
     _native: NativeText [
         text = { classroot.text },
-        placeholder = { classroot.placeholder },
+        placeholder = { classroot._hinted ? "" : classroot.placeholder },
         multiline = { classroot.multiline },
         enterSubmits = { classroot.enterSubmits },
         spellcheck = { classroot.spellcheck },

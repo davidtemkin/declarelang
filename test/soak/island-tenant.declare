@@ -31,5 +31,5 @@ App [ width = 300, height = 200,
     pop: Popover [ anchorTo = { app.lit },
         Text [ text = "tenant popover" ]
         ],
-    onReady() { app.pop.show() }
+    onReady() { app.pop.open() }
     ]

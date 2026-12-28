@@ -35,17 +35,18 @@ only; the card is still inset, because the inset was never the arrangement's. Wr
 ## fill
 The theme's `surface` — the token that means "the plane content sits on", one step off
 the window's own `background` in every preset, light and dark. Write over it for a card that
-should sink into the page rather than rise off it (`fill = { provided("theme").background }`), and pair that
+should sink into the page rather than rise off it (`fill = { @theme.colorBackground }`), and pair that
 with a kept `stroke` so the shape still reads.
 
 ## cornerRadius
-The theme's `controlCornerRadius`, so a card's corners match the buttons and fields inside it
+The theme's `radiusM`, the corner role the buttons and fields inside it share, so their corners match
 — 7 in the house look, 4 in `Redmond` and `MountainView`. Set a number to break with the
 preset; the box still clips nothing unless you also say `clip = true`.
 
 
 ## stroke
-A one-pixel edge in the theme's `line`. **`stroke = null` removes it** — the right move
+A one-pixel edge in the theme's `cardStrokeColor`, its `line` unless the theme says otherwise
+(null for none, as Mountain View's cards). **`stroke = null` removes it** — the right move
 for a card that already stands off the page by fill alone, or one nested inside another.
 Per-side works here as anywhere: `stroke = [ null, null, Stroke(1, #DBE1E9), null ]` turns
 a card into a row with a rule under it.
@@ -54,9 +55,9 @@ a card into a row with a rule under it.
 include [ "control.declare" ]
 
 class Card [
-    fill = { provided("theme").surface },
-    cornerRadius = { provided("theme").controlCornerRadius },
-    stroke = { Stroke(1, provided("theme").line) },
+    fill = { @theme.colorSurface },
+    cornerRadius = { @theme.radiusM },
+    stroke = { @theme.cardStrokeColor == null ? null : Stroke(1, @theme.cardStrokeColor) },
 
     // The inset that saves the wrapper view: the card's own content box, so
     // every child's x/y is measured from inside it — the stacked ones, and a

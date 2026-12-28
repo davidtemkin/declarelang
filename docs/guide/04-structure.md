@@ -145,7 +145,7 @@ control it points at, and anchor one [`Popover`](declare-docs:Popover) to whiche
 current step names:
 
 ```declare
-App [ width = 640, height = 220, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 640, height = 220, fill = { @theme.colorBackground },
     tour: Dataset { { "steps": [ { "target": "share", "say": "Send this page to someone." },
                                 { "target": "export", "say": "Or save a copy." } ] } },
     step: number = 0,
@@ -164,7 +164,7 @@ App [ width = 640, height = 220, theme = { SanFrancisco }, fill = { provided("th
             ]
         ],
     Button [ x = 20, y = 160, label = "Take the tour",
-        onClick() { app.step = 0; app.callout.show() }
+        onClick() { app.step = 0; app.callout.open() }
         ]
     ]
 ```
@@ -172,9 +172,9 @@ App [ width = 640, height = 220, theme = { SanFrancisco }, fill = { provided("th
 `app.toolbar[:target]` reads the step's `target` and looks that name up on the toolbar, so
 the callout moves to Export when the step changes. A string literal, `toolbar["share"]`, is
 checked like a path. A name known only at run time cannot be checked, which is why a path
-stays the form for names you know as you write. (`theme = { SanFrancisco }` gives the app
-one of the library's palettes, and `provided("theme")` reads it; both have their chapter,
-[Paint and themes](declare-docs:guide:paint-and-themes).)
+stays the form for names you know as you write. (`@theme` reads the app's theme, the house look
+unless the app chooses another; [Paint and themes](declare-docs:guide:paint-and-themes) is its
+chapter.)
 
 ## Where things go
 
@@ -270,7 +270,7 @@ class Row [ width = 100%, height = 44, cornerRadius = 6, fill = whitesmoke,
         Button [ label = "Remove" ] ]
     ]
 
-App [ width = 360, height = 240, fill = white, textColor = black, theme = { SanFrancisco },
+App [ width = 360, height = 240, fill = white, textColor = black,
     editing: boolean = false,
     col: View [ x = 20, y = 16, width = 320,
         layout: SimpleLayout [ axis = y, spacing = 8 ],
@@ -297,8 +297,8 @@ its own, written beside everything else that view is.
 
 A view that belongs only to some of those places says so with `exists`:
 `exists = { app.editing }` builds the view when the condition becomes true and discards it,
-with its state, when the condition becomes false. `visible` keeps the view built: a hidden
-view keeps its state, but it is not drawn and takes no presses. Use `exists` for a part that
+with its state, when the condition becomes false. `visible` keeps the view built, at the cost
+of building it: a hidden view keeps its state, but it is not drawn and takes no presses. Use `exists` for a part that
 should start fresh each time it appears, and `visible` for one that should come back as it
 was. While the condition stays true, the view and its state stay too, even when other values
 it reads change.
@@ -317,7 +317,7 @@ first time the view is shown; until then that attribute has its default value.
 The condition is any constraint: a mode the person chose, `app.items.failed` when the
 data did not arrive, `app.width < 480`. A state can be driven by `apply()` and `remove()`
 instead, and the change can move rather than snap
-([Motion and states](declare-docs:guide:motion@states)).
+([Motion](declare-docs:guide:motion@states)).
 
 ## When a class earns its place
 
@@ -329,6 +329,11 @@ There are two good reasons to make a class, and they are different.
   class named for its role — `Toolbar`, `WeekColumn`, `DetailPanel`, `Issues` — and the
   parent reads as the design instead of a wall of brackets. A class can then live in its
   own file.
+
+A class or a schema can't take the name of a library class, and an attribute can't take one
+its base already has. Common words are often taken: `Sheet` is a class, and `scale` and
+`clip` are attributes of every view. To check your names before writing, ask for several at
+once: `npx declare-help Sheet LineItem View.scale`. A name it has no entry for is free.
 
 The second reason is not a compromise of the first. The point of naming things is to
 keep the structure of the program visible; a class used once is often the clearest way to
@@ -458,8 +463,8 @@ for code that *computes*; foreign code that *draws* goes in an island
 
 ## Splitting a program into files
 
-`include [ "parts.declare" ]` merges another file's declarations — its classes,
-schemas, themes, styles and scripts — into the program, once, however many times it is
+`include [ "parts.declare" ]` merges another file's declarations — its classes
+(themes and styles among them), schemas and scripts — into the program, once, however many times it is
 named. It is not a module system: there are no exports and no namespaces, just one
 program. An included file declares no `App` of its own. Declarations can appear above
 or below the `App`, and a class may extend one declared later. The standard library

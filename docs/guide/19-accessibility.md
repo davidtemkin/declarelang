@@ -40,8 +40,9 @@ nothing.
 **What is out of sight is not read.** A view hidden with `visible = false`, or faded to
 `opacity = 0`, is passed over. Clipping, a size of 0 and a place off screen are geometry,
 not absence: what they hide is still read and still reached by Tab. A view that collapses
-to hide what it holds says so with `visible` as well — `visible = { this.height > 0 }` —
-and the compiler asks for it where it sees the collapse.
+to hide what it holds says so with `visible` as well, and an
+[exit animation](declare-docs:guide:motion@coming-and-going) keeps it on screen while it closes.
+The compiler asks for `visible` where it sees the collapse.
 
 **Focus is one fact.** Tab order is child order. The focus the keyboard sees, the ring
 that is drawn, and the focus a screen reader follows are the same focus.
@@ -184,11 +185,15 @@ is fixed for a view's lifetime.
 
 ## The person's settings
 
-`provided("accessibilitySettings")` — on the App itself, `accessibilitySettings` — holds
+`@accessibilitySettings` — on the App itself, `accessibilitySettings` — holds
 what the person has asked their system for:
 `reduceMotion`, `increaseContrast`, `reduceTransparency`. It is live — it changes when
-they change the setting. Nothing in Declare acts on it for you; a program that wants its
-motion to stand still, or its theme to raise its contrast, reads it where it decides.
+they change the setting. What the runtime moves on its own stands still under
+`reduceMotion`: a gliding layout and a flight between `matchKey`s place at once. The theme
+follows both settings ([Modes](declare-docs:guide:paint-and-themes@modes)): the library's controls
+and overlays change at once under `reduceMotion`, and lines and secondary text darken under
+`increaseContrast`. Your own springs and animators run as written, so read `@theme.reduceMotion`
+where they carry something across the screen, and keep the fade.
 
 ## Checking it
 
@@ -210,12 +215,13 @@ declares, a control with nothing to be called by is a warning at compile, and
 fields that say their `purpose` (an email and a password), in a `Form` that sends through a
 `DataSource`, is offered for saving by the browser's password manager when it succeeds.
 
-All of this is realized on the DOM renderer, the default: the browser's accessibility tree
-is what this chapter describes, and VoiceOver, NVDA and the rest read it. The canvas
-renderer and the experimental GPU renderer each draw one opaque element, and do not yet
-carry the tree; ship the DOM renderer where accessibility matters, which costs nothing,
-since the same program runs on all of them. The Mac host's text fields are the platform's
-own; the rest of its tree is still to come.
+On the DOM renderer, the default, the browser's accessibility tree is what this chapter
+describes, and VoiceOver, NVDA and the rest read it. The Mac app gives VoiceOver the same tree
+of roles, names, values and states through the Mac's own accessibility interface, in the
+program's declared language, and it follows the person's settings for motion, contrast and
+transparency. The canvas renderer and the experimental GPU renderer each draw one opaque
+element, and do not yet carry the tree; in a browser, ship the DOM renderer where
+accessibility matters, which costs nothing, since the same program runs on all of them.
 
 A program with nothing to say to a screen reader — an arcade game — can leave the layer
 out of its build with `accessibility = false` in its `defaultFlags`.

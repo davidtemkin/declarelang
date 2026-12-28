@@ -16,7 +16,7 @@ How it is put together:
   dataset of everything in the tube, with its rules).
 - `sprites.declare` — the tube drawing and the sprites: one class per kind of
   enemy, each placed by constraints over its record and the game clock.
-- `screens.declare` — the colors per sixteen levels (theme records), the score
+- `screens.declare` — the colors per sixteen levels (theme classes), the score
   panel, the attract screen, "rate yourself", and the cards.
 - `sound.declare` — the arcade's sounds on its eight voices.
 - this file — the helpers, the fixed data (tube shapes, starting levels, keys,
@@ -102,14 +102,22 @@ script {
 App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
 
     /* ## Color
-       The level shown picks the colors (a new set every sixteen levels); the
-       theme is the dark preset with that set laid over it. The App's own fill
-       is black, flashing toward the claw's color for the superzapper and a
-       bonus life. */
+       The level shown picks the colors (a new set every sixteen levels): the
+       App holds one theme of each set, dark San Francisco with the set's own
+       tokens, and provides the level's. The App's own fill is black, flashing
+       toward the claw's color for the superzapper and a bonus life. */
 
-    paletteFor(level: number) -> object { return [Blue, Red, Yellow, Cyan, Unseen, Green][mod(Math.floor((level - 1) / 16), 6)] },
-    palette: object = { app.paletteFor(app.shownLevel) },
-    theme = { { ...SanFranciscoDark, ...app.palette } },
+    blue: LevelColors [ ],
+    red: Red [ ],
+    yellow: Yellow [ ],
+    cyan: Cyan [ ],
+    unseen: Unseen [ ],
+    green: Green [ ],
+    paletteFor(level: number) -> LevelColors {
+        return [app.blue, app.red, app.yellow, app.cyan, app.unseen, app.green][mod(Math.floor((level - 1) / 16), 6)]
+        },
+    palette: LevelColors = { app.paletteFor(app.shownLevel) },
+    theme = { app.palette },
     flash: number = 0,
     fill = { mix(0x000000, app.palette.claw, app.flash * 0.4) },
 
@@ -217,7 +225,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
 
     clawSpot: number = 0,
     clawShown: number = 0,
-    clawSpring: Spring [ attribute = clawShown, to = { app.clawSpot }, stiffness = 900, damping = 50 ],
+    clawSpring: Spring [ attribute = clawShown, to = { app.clawSpot }, duration = 209, bounce = 0.17 ],
     lane: number = { mod(app.clawSpot, 16) },
     clawLane: number = { app.tube.closed ? mod(app.clawShown, 16) : app.clawShown },
     clawDepth: number = { 1 - app.dive },
@@ -294,7 +302,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         contents = { { list: app.starts.value.list.filter((s) => s.level <= Math.max(9, app.reached)) } } ],
     choice: number = 0,
     choiceShown: number = 0,
-    choiceSpring: Spring [ attribute = choiceShown, to = { app.choice }, stiffness = 260, damping = 26 ],
+    choiceSpring: Spring [ attribute = choiceShown, to = { app.choice }, duration = 390, bounce = 0.19 ],
     chooseLeft: number = 10,
     chooseClock: Animator [ attribute = chooseLeft, from = 10, to = 0, duration = 10000, easing = linear,
         started = { app.mode == "choose" }, paused = { app.paused },
@@ -319,6 +327,12 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         paused = { app.paused },
         onStop() { if (app.mode == "warp") app.mode = "play" }
         ],
+
+    // A tube arrives from the distance, and the screen flashes, from the beginning each time,
+    // whatever the last arrival or flash had left to run (start() alone leaves it running).
+
+    arrive() { arriving.stop(); arriving.start() },
+    flashUp() { zapFlash.stop(); zapFlash.start() },
     starsShown: number = { app.mode == "warp" ? clamp(app.approach / 5, 0, 1) : 0 },
     zapFlash: Animator [ attribute = flash, from = 1, to = 0, duration = 700, easing = quadOut ],
 
@@ -358,13 +372,18 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         onTick() {
             app.showcase = app.showcase + 1
             if (mod(app.showcase, 4) == 0) app.startDemo()
-            else app.arriving.start()
+            else app.arrive()
             }
         ],
 
     /* ## The keyboard
        Discrete keys arrive as events; held keys (spin, fire) are read in the
-       frame step with `Keyboard.isDown`. */
+       frame step with `Keyboard.isDown`. Escape is a binding, so that a game that uses it keeps
+       it: in full screen a paused game leaves it to the window, which it takes out of full screen. */
+
+    keyBindings = { [ ({ key: "Escape", command: "togglePause", when: "takesEscape", repeat: false }) ] },
+    takesEscape() -> boolean { return !demo && mode != "attract" && mode != "over" && !(paused && fullScreen) },
+    togglePause() { paused = !paused },
 
     keys: KeyListener [ onKeyDown(e: KeyEvent) { if (!e.repeat) app.press(e.code) }
         ],
@@ -374,7 +393,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         const fireKey = start || code == "Space"
         const left = code == "ArrowLeft" || code == "KeyA", right = code == "ArrowRight" || code == "KeyS"
         if (code == "KeyM") { quiet = !quiet; return }
-        if (code == "Escape") { if (!demo && mode != "attract" && mode != "over") paused = !paused; return }
+        if (code == "Escape") return
         if (paused) { paused = false; return }
         if (mode == "attract" || mode == "over" || demo) { if (start) { if (demo) endDemo(); choose() } return }
         if (mode == "choose") {
@@ -426,7 +445,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         if (zaps <= 0) return
         addScore(field.zap(zaps == 2, t))
         zaps = zaps - 1
-        zapFlash.start()
+        flashUp()
         cue("explosion")
         },
 
@@ -439,7 +458,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         if (!demo && Math.floor(score / 20000) > Math.floor(before / 20000) && lives < 6) {
             lives = lives + 1
             bonusLifeAt = t
-            zapFlash.start()
+            flashUp()
             cue("bonus")
             }
         },
@@ -483,7 +502,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         reached = Math.max(reached, demo ? 1 : n)
         clawSpot = tubes.value.shapes[mod(n - 1, 16)].closed ? 0 : 7
         clawSpring.arrive()
-        arriving.start()
+        arrive()
         mode = "warp"
         },
     startDive() { mode = "zoom"; cue("fallTube") },
@@ -526,7 +545,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
         demo = false
         field.reset()
         mode = "attract"
-        arriving.start()
+        arrive()
         },
 
     // The pilot: superzap anything about to reach the claw; otherwise go for
@@ -617,7 +636,7 @@ App [ appName = "Vortex", fontFamily = ["Menlo", "Consolas", "monospace"],
     // the press of its key; spin and fire held are read in the frame step.
 
     pad: TouchPad [ startShown = { app.mode == "attract" || app.mode == "over" || app.demo },
-        ink = { provided("theme").claw },
+        ink = { @theme.claw },
         fieldX = { app.tube.cx - app.tube.radius }, fieldY = { app.tube.cy - app.tube.radius },
         fieldW = { 2 * app.tube.radius }, fieldH = { 2 * app.tube.radius },
         buttonDown(id: string) {

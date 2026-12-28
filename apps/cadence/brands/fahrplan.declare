@@ -1,0 +1,454 @@
+/*
+# Cadence Fahrplan — for a Zurich triathlon club
+
+The idea: training kept like a railway keeps time. By day it is the yellow
+departure poster on a station wall — black condensed type, hard rules, red
+only where something is late or hard; by night it is the navy departure
+board. Every session is a departure, the week is a platform board, the year
+is a line running through the months as stations.
+
+Its own feature: **the timetable** — the rest of the week's departures, planned
+from the club member's own habits (what they usually do on each weekday, for
+about as long as they usually do it), with today's marked departed or due.
+
+Beyond its theme it needs a stage of its own (a board beside a line), and a
+station clock drawn in the header.
+
+Its own year: **the graphic timetable** — through each week a path climbs from the line by each
+day's training and starts again on Monday, as trains cross a Swiss timetable graph; a hard day's
+climb is red.
+*/
+
+class FahrplanBrand extends Brand [
+    wLoading = "Timetable loading…", wLoadFailed = "Timetable unavailable. No departures can be shown.",
+    stageClass = "FahrplanStage", chromeClass = "FahrplanChrome",
+    brandId = "fahrplan",
+    brandName = "Cadence Fahrplan",
+    brandLine = "Zurich triathletes · English · the timetable",
+    hasDark = true,
+    hasNight = true,
+
+    plexCond: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8lN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHYapyK7Bh4sN.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8gN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHY527LvspYYnFBq4.woff2" ],
+        FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8gN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHY4S7bvspYYnFBq4.woff2" ]
+        ],
+    plexMono: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1i8q131nj-o.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3vAOwlBFgsAXHNk.woff2" ]
+        ],
+    typeFamily = { [this.plexCond, "Arial Narrow", "sans-serif"] },
+    faceDisplay = { [this.plexCond, "Arial Narrow", "sans-serif"] },
+    faceFigure = { [this.plexMono, "Menlo", "monospace"] },
+    typeTitleWeight = bold,
+
+    // the poster: yellow paper, black ink, red for what is late or hard
+
+    accent = #E2001A, accentDark = #FFD400,
+    colorBackground = #F8D90F, colorSurface = #FBE45A, colorSurfaceRaised = #FFF1A0,
+    colorText = #111111, colorTextMuted = #4D4500, colorTextFaint = #7A6F10,
+    colorLine = #111111, colorControlStroke = #111111,
+    colorControl = #FBE45A, colorControlHovered = #FFF1A0, colorControlPressed = #E9C800,
+    colorHot = #E2001A, colorCool = #3A3A3A,
+    sportInks = [#111111, #111111, #111111, #111111],
+    radiusS = 0, radiusM = 0, radiusL = 0,
+    buttonCornerRadius = 0, sheetCornerRadius = 0, textInputCornerRadius = 0,
+    toastCornerRadius = 0, popoverCornerRadius = 0,
+    shadowLow = Shadow(0, 0, 0, #00000000), shadowMid = Shadow(0, 2, 0, #111111), shadowHigh = Shadow(0, 3, 0, #111111),
+    sheetShadow = Shadow(0, 0, 0, #00000000),
+    fahrplanFlat: State [ applied = { appearance == "dark" }, shadowHigh = Shadow(0, 3, 0, #000000), shadowMid = Shadow(0, 2, 0, #000000) ],
+    colorChrome = #111111, colorChromeText = #FFFFFF, colorChromeAccent = #F8D90F,
+
+    // the board, at night: navy, white letters, yellow for the line in use
+
+    fahrplanNight: State [ applied = { appearance == "dark" },
+        colorBackground = #0B1B44, colorSurface = #11265C, colorSurfaceRaised = #16306E,
+        colorText = #FFFFFF, colorTextMuted = #A9B9E0, colorTextFaint = #7183B5,
+        colorLine = #3C528C, colorControlStroke = #6A7FB8,
+        colorControl = #11265C, colorControlHovered = #1B3778, colorControlPressed = #08132F,
+        colorHot = #FF5A4A, colorCool = #8FA3D6,
+        sportInks = [#FFFFFF, #FFFFFF, #FFFFFF, #FFFFFF] ],
+
+    // ── the voice: a timetable's
+
+    wShape = "Departures this week",
+    wLast = "Last departure",
+    wLive = "Departing now",
+    wYear = "The line",
+    wAdd = "Log a departure",
+    wAddShort = "Log",
+    wAgainst = "On this line before",
+    wPeriodEmpty = "No departures on this stretch.",
+    wFortnight = "2 weeks",
+    wSeason = "Quarter",
+    wAll = "Whole line",
+
+    effortLine(e: number) -> string { return "Effort " + e + "/10 · " + this.effortWord(e) },
+    dayShort(n: number) -> string { return this.fmtDate(n, ({ weekday: "short" })) },
+
+    // ── drawing
+    // pictograms knocked out of a square, as on a station sign
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.fillStyle = ink
+        d.fillRect(0, 0, 16, 16)
+        // (the figure in the page's yellow, or in the accent on a light plate: a chosen button's)
+
+        const figure = Color.contrast(ink, colorBackground) < 3 ? colorAccent : colorBackground
+        d.strokeStyle = figure
+        d.fillStyle = figure
+        d.lineWidth = 1.8
+        d.lineCap = "square"
+        d.lineJoin = "miter"
+        d.beginPath()
+        if (sport == "run") {
+            d.fillRect(9.2, 1.8, 2.6, 2.6)
+            d.moveTo(9.5, 5.5); d.lineTo(7.5, 9.5); d.lineTo(9.8, 11.5); d.lineTo(9, 14.2)
+            d.moveTo(7.5, 9.5); d.lineTo(5.2, 11.2); d.lineTo(2.8, 11)
+            d.moveTo(9.4, 6.4); d.lineTo(12.2, 8.2); d.moveTo(9.2, 6.2); d.lineTo(6.2, 7.2)
+            d.stroke()
+        } else if (sport == "ride") {
+            d.lineWidth = 1.5
+            d.arc(4.4, 10.8, 2.7, 0, 6.3); d.moveTo(14.3, 10.8); d.arc(11.6, 10.8, 2.7, 0, 6.3)
+            d.moveTo(4.4, 10.8); d.lineTo(7.2, 6); d.lineTo(10.8, 6); d.lineTo(11.6, 10.8)
+            d.moveTo(7.2, 6); d.lineTo(8.6, 10.8); d.lineTo(4.4, 10.8)
+            d.stroke()
+        } else if (sport == "lift") {
+            d.fillRect(1.5, 7.2, 13, 1.6)
+            d.fillRect(3, 4, 2.4, 8); d.fillRect(10.6, 4, 2.4, 8)
+        } else {
+            d.fillRect(10.2, 3.2, 2.6, 2.6)
+            d.moveTo(2.5, 8); d.lineTo(6, 6); d.lineTo(9.5, 8.5)
+            d.moveTo(1.5, 12); d.lineTo(4, 10.8); d.lineTo(6.5, 12); d.lineTo(9, 10.8); d.lineTo(11.5, 12); d.lineTo(14.5, 10.8)
+            d.stroke()
+        }
+        },
+
+    // a day is a row on the board: a bar ruled from the left, red when it was hard
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const y = d.h / 2
+        if (c.future) {
+            d.fillStyle = colorTextFaint
+            for (let x = 0; x < d.w; x += 6) d.fillRect(x, y - 0.5, 3, 1)
+            return
+            }
+        d.fillStyle = colorLine
+        d.fillRect(0, y - 0.5, d.w, 1)
+        const w = d.w * Math.min(1, lv)
+        d.fillStyle = c.effort >= 8 ? colorHot : colorText
+        d.fillRect(0, y - 5, w, 10)
+        },
+
+    // the year as a line diagram: the track, a station at each month,
+    // each day's load as a tick standing on the track, hard days in red
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const track = d.h - 34
+        d.fillStyle = colorText
+        d.fillRect(0, track, d.w, 3)
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorBackground
+            d.beginPath(); d.arc(x, track + 1.5, 6, 0, 6.3); d.fill()
+            d.lineWidth = 2.5; d.strokeStyle = colorText; d.stroke()
+            d.fillText(this.monthShort(n).toUpperCase(), x + 9, d.h - 8, ({ fontSize: 12, fontWeight: "bold", letterSpacing: 1, textColor: colorText }))
+            })
+        // the year as a graphic timetable: through each week a path climbs from the line by each
+        // day's training (a diagonal on a day trained, level on a rest day) to the week's total by
+        // Sunday, and starts again from the line on Monday; a hard day's climb is red
+        const room = track - 22
+        const top = y.scale * 3.6
+        const yOf = (m: number) => track - 4 - Math.min(1, m / top) * room
+        d.fillStyle = Color.withAlpha(colorText, 0.14)
+        for (let g = 1; g <= 4; g++) d.fillRect(0, track - 4 - room * g / 4, d.w, 1)
+        d.lineCap = "round"; d.lineJoin = "round"
+        let n = Math.floor(y.start) - (dateOf(Math.floor(y.start)).getUTCDay() + 6) % 7
+        while (n <= Math.min(y.today, y.start + y.span)) {
+            let sum = 0
+            for (let k = 0; k < 7 && n + k <= y.today; k++) {
+                const i = n + k - y.first
+                const m = i >= 0 && i < y.minutes.length ? y.minutes[i] : 0
+                const xa = (n + k - y.start) * pxDay, xb = xa + pxDay
+                if (xb >= 0 && xa <= d.w) {
+                    d.strokeStyle = m > 0 && y.effort[i] >= 8 ? colorHot : colorText
+                    d.lineWidth = m > 0 ? Math.max(1.5, Math.min(3, pxDay * 0.25)) : 1
+                    d.beginPath(); d.moveTo(xa, yOf(sum)); d.lineTo(xb, yOf(sum + m)); d.stroke()
+                    }
+                sum += m
+                }
+            n += 7
+            }
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 4) { d.fillStyle = colorHot; d.fillRect(tx - 2, track - 12, 4, 27) }
+        },
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 10
+        d.beginPath(); d.arc(cx, cy, 7, 0, 6.3)
+        d.fillStyle = on ? colorHot : colorBackground
+        d.fill()
+        d.lineWidth = 2.5; d.strokeStyle = s.effort >= 8 ? colorHot : colorText; d.stroke()
+        },
+
+    // effort as platform sectors: ten boxes, filled up to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            d.fillStyle = i < e ? (e >= 8 ? colorHot : colorText) : colorBackground
+            d.fillRect(i * w + 1, 0, w - 2, d.h)
+            d.lineWidth = d.h >= 28 ? 1.5 : 1; d.strokeStyle = colorText; d.strokeRect(i * w + 1, 0.75, w - 2, d.h - 1.5)
+            if (d.h >= 28) d.fillText("" + (i + 1), i * w + w / 2 - 4, d.h / 2 + 5,
+                ({ fontSize: 13, fontWeight: "bold", textColor: i < e ? colorBackground : colorText }))
+            }
+        },
+
+    // where a figure sits: a ruled scale with a train-position marker
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.fillStyle = colorText
+        d.fillRect(0, y, d.w, 1.5)
+        for (const q of [0, 0.25, 0.5, 0.75, 1]) d.fillRect(Math.min(d.w - 1.5, q * d.w), y - 4, 1.5, 9)
+        d.fillStyle = colorHot
+        d.beginPath(); d.moveTo(f * d.w - 6, 0); d.lineTo(f * d.w + 6, 0); d.lineTo(f * d.w, y); d.closePath(); d.fill()
+        },
+
+    // the departure lamp: on, off, on
+
+    // the station clock: a white face, hands in the board's ink, the second hand in its red, as on a
+    // Swiss platform clock
+
+    clockFace: Color = #FFFFFF,
+    drawClock(d: DrawContext, hour: number, minute: number, second: number) {
+        const r = d.w / 2, c = d.w / 2
+        const h = hour % 12, m = minute, s = second
+        d.fillStyle = clockFace
+        d.beginPath(); d.arc(c, c, r, 0, 6.3); d.fill()
+        d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.stroke()
+        d.fillStyle = colorChrome
+        for (let i = 0; i < 12; i++) {
+            d.save(); d.translate(c, c); d.rotate(i * Math.PI / 6); d.fillRect(-1, -r + 2, 2, i % 3 == 0 ? 6 : 4); d.restore()
+            }
+        const hand = (a: number, len: number, wdt: number, col: Color) => {
+            d.save(); d.translate(c, c); d.rotate(a); d.fillStyle = col; d.fillRect(-wdt / 2, -len, wdt, len + 3); d.restore()
+            }
+        hand((h + m / 60) * Math.PI / 6, r * 0.5, 3, colorChrome)
+        hand(m * Math.PI / 30, r * 0.78, 2.4, colorChrome)
+        hand(s * Math.PI / 30, r * 0.8, 1, colorHot)
+        },
+
+    drawLive(d: DrawContext, t: number) {
+        d.fillStyle = t < 0.55 ? colorHot : Color.withAlpha(colorHot, 0.2)
+        d.fillRect(2, 2, d.w - 4, d.h - 4)
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A station clock: the machine's time of day, which the sample data has no view on.
+
+class FahrplanClock [ width = 40, height = 40,
+    accessibilityRole = image, accessibilityLabel = "Clock",
+    draw(d: DrawContext) { app.fahrplan.drawClock(d, app.tick.hour, app.tick.minute, app.tick.second) }
+    ]
+
+
+// A small-capitals label over a section of the board.
+
+class FahrplanLabel extends Text [ fontSize = 12, fontWeight = bold, letterSpacing = 1.4, textTransform = uppercase,
+    textColor = @theme.colorTextMuted
+    ]
+
+
+// A day on the board: its name, its load, what it was and how long.
+
+class FahrplanDay [ width = 100%, height = 34,
+    cell: DayCell = { :@ },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
+    fill = { classroot.cell.today ? @theme.colorText : null },
+    textColor = { classroot.cell.today ? @theme.colorBackground : @theme.colorText },
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    padding = [0, 6, 0, 6],
+    Text [ width = 74, fontWeight = bold, wrap = false,
+        text = { @theme.dayShort(classroot.cell.n) + " " + dateOf(classroot.cell.n).getUTCDate() } ],
+    DayMark [ flexes = true, height = 22 ],
+    SportGlyph [ iconSize = 18, visible = { classroot.cell.sport != "" }, sport = { classroot.cell.sport },
+        ink = { classroot.cell.today ? @theme.colorBackground : @theme.colorText } ],
+    Text [ width = 64, textAlign = end, fontFamily = { @theme.faceFigure }, wrap = false,
+        text = { classroot.cell.count == 0 ? (classroot.cell.future ? "" : "—") : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+// One planned departure: the person's habit for that weekday.
+
+class FahrplanPlan [ width = 100%, height = 30,
+    n: number = 0,
+    sport: string = { app.sessions.usualSport(classroot.n) },
+    mins: number = { app.sessions.usualMinutes(classroot.sport) },
+    done: boolean = { app.sessions.between(classroot.n, classroot.n + 1).length > 0 },
+    missed: boolean = { !classroot.done && classroot.n < app.sessions.todayN },
+    today: boolean = { classroot.n == app.sessions.todayN },
+    dueWord: string = { app.liveRec != null ? "departing" : "due today" },
+    future: string = { classroot.today ? classroot.dueWord : "planned" },
+    status: string = { classroot.done ? "departed" : classroot.missed ? "cancelled" : classroot.future },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    padding = [0, 6, 0, 6],
+    Text [ width = 74, wrap = false, text = { @theme.dayShort(classroot.n) + " " + dateOf(classroot.n).getUTCDate() } ],
+    SportGlyph [ iconSize = 16, sport = { classroot.sport }, ink = { @theme.colorText } ],
+    Text [ flexes = true, wrap = false, text = { @theme.sportName(classroot.sport) } ],
+    Text [ width = 56, textAlign = end, fontFamily = { @theme.faceFigure }, wrap = false, text = { @theme.dur(classroot.mins) } ],
+    Text [ width = 84, textAlign = end, wrap = false, fontWeight = bold,
+        textColor = { classroot.missed ? @theme.colorHot : classroot.done ? @theme.colorText : @theme.colorTextMuted },
+        text = { classroot.status } ]
+    ]
+
+
+class FahrplanStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 96 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // ── the header: clock, name, day or night, brands
+
+    header: View [ width = 100%, height = { 64 + app.safeTop }, padding = { [app.safeTop, 16, 0, 16] },
+        fill = @theme.colorChrome, textColor = @theme.colorChromeText,
+        layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+        FahrplanClock [ ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y ],
+            Text [ fontSize = 22, fontWeight = bold, letterSpacing = 0.5, text = "CADENCE" ],
+            Text [ fontSize = 12, textColor = @theme.colorChromeAccent, letterSpacing = 1.2, text = "FAHRPLAN · ZÜRICH" ]
+            ],
+        BrandSlot [ ]
+        ],
+
+    // ── the body: the board beside the line on a desk; one or the other on a phone
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = start, plan = { [
+            ({ from: 900, flow: "row", share: ({ board: 40, line: 60 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ board: 100, line: 0 }) : ({ board: 0, line: 100 }) })
+            ] } ],
+
+        board: View [ padding = { app.wide ? [24, 20, 0, 28] : [20, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+
+            FahrplanLabel [ text = { @theme.wThisWeek } ],
+            week: Text [ width = 100%, fontSize = { app.wide ? 40 : 34 }, fontWeight = bold, lineHeight = 1.05,
+                text = { app.weekLine } ],
+            View [ height = 6 ],
+            FahrplanLabel [ text = { @theme.wStreak } ],
+            streak: Text [ fontSize = { app.wide ? 40 : 34 }, fontWeight = bold, lineHeight = 1.05,
+                textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorText },
+                text = { app.streakLine } ],
+
+            // departing now
+
+            liveRow: View [ width = 100%, visible = { app.liveRec != null }, padding = 10,
+                fill = @theme.colorText, textColor = @theme.colorBackground,
+                accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                layout: SimpleLayout [ axis = y, spacing = 4 ],
+                View [ width = 100%,
+                    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+                    LivePulse [ ],
+                    Text [ flexes = true, fontWeight = bold, textTransform = uppercase, letterSpacing = 1, text = { @theme.wLive } ],
+                    Text [ fontFamily = { @theme.faceFigure }, fontWeight = semibold, fontSize = 20, text = { @theme.liveLine(app.liveSecs) } ]
+                    ],
+                Text [ width = 100%, wrap = false, fontFamily = { @theme.faceFigure },
+                    text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                ],
+
+            View [ height = 8 ],
+            FahrplanLabel [ text = { @theme.wShape } ],
+            days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
+                layout: SimpleLayout [ axis = y ],
+                FahrplanDay [ datapath = :days[] ]
+                ],
+
+            View [ height = 8 ],
+            FahrplanLabel [ text = { @theme.wLast } ],
+            last: View [ width = 100%, visible = { app.lastRec != null },
+                stroke = { [Stroke(2, @theme.colorLine), null, Stroke(1, @theme.colorLine), null] },
+                SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                ],
+
+            View [ height = 8 ],
+            FahrplanLabel [ text = "Timetable · the rest of the week" ],
+            plan: View [ width = 100%, stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
+                layout: SimpleLayout [ axis = y ],
+                FahrplanPlan [ n = { app.sessions.todayN } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 1 }, visible = { app.sessions.todayN + 1 < app.sessions.weekStartN + 7 } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 2 }, visible = { app.sessions.todayN + 2 < app.sessions.weekStartN + 7 } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 3 }, visible = { app.sessions.todayN + 3 < app.sessions.weekStartN + 7 } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 4 }, visible = { app.sessions.todayN + 4 < app.sessions.weekStartN + 7 } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 5 }, visible = { app.sessions.todayN + 5 < app.sessions.weekStartN + 7 } ],
+                FahrplanPlan [ n = { app.sessions.todayN + 6 }, visible = { app.sessions.todayN + 6 < app.sessions.weekStartN + 7 } ]
+                ],
+
+            logWide: Button [ visible = { app.wide }, width = 100%, height = 48, primary = true,
+                label = { "+ " + @theme.wAdd },
+                onClick() { app.startAdd() }
+                ]
+            ],
+
+        line: View [ padding = { app.wide ? [24, 28, 0, 20] : [20, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+            FahrplanLabel [ text = { @theme.wYear } ],
+            Text [ width = 100%, fontSize = { app.wide ? 30 : 26 }, fontWeight = bold, text = { app.periodTitle } ],
+            Text [ width = 100%, fontFamily = { @theme.faceFigure }, text = { app.periodLine } ],
+            surface: YearSurface [ height = { app.wide ? 280 : 240 },
+                stroke = { [Stroke(2, @theme.colorLine), null, Stroke(2, @theme.colorLine), null] } ],
+            YearControls [ width = 100% ],
+            View [ height = 6 ],
+            hardest: View [ width = 100%, visible = { app.hardestRec != null },
+                layout: SimpleLayout [ axis = y, spacing = 4 ],
+                FahrplanLabel [ text = { @theme.wHardest } ],
+                SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                ],
+            FahrplanLabel [ text = "Departures on this stretch" ],
+            rows: View [ width = 100%, datapath = { app.periodRows.value },
+                stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
+                layout: SimpleLayout [ axis = y ],
+                SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                ],
+            Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted,
+                text = { @theme.moreLine(app.periodMore) } ]
+            ]
+        ]
+    ]
+
+
+// What stays put while the page scrolls: on a phone, today or the line, and
+// the one thing done here most. The App places it.
+
+class FahrplanChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 76 + app.safeBottom }, padding = { [10, 12, 10 + app.safeBottom, 12] },
+    fill = @theme.colorChrome,
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    FahrplanTab [ which = "today", label = { @theme.wToday } ],
+    FahrplanTab [ which = "year", label = { @theme.wYear } ],
+    log: Control [ flexes = true, height = 56, accessibilityLabel = { @theme.wAdd },
+        fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
+        press() { app.startAdd() },
+        TextLabel [ x = center, fontSize = 18, fontWeight = bold, textColor = @theme.colorAccentText, text = { "+ " + @theme.wAddShort } ]
+        ]
+    ]
+
+
+class FahrplanTab extends Control [ width = 92, height = 56,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    fill = { classroot.on ? @theme.colorChromeAccent : null },
+    stroke = { Stroke(1, @theme.colorChromeAccent) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 15, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeAccent },
+        text = { classroot.label } ]
+    ]

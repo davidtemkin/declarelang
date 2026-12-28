@@ -2,7 +2,7 @@ A run of text, sized by native browser metrics when you don't give it a width or
 height — so a bare `Text [ text = "hi" ]` is exactly as wide and tall as its glyphs.
 Its **face** lives with `Text`: `textColor`, `fontSize`, `fontFamily`, `fontWeight`,
 and `letterSpacing` each **default to a provided value** — `fontFamily =
-provided("fontFamily", "sans-serif")` and its kin — so a bare run inherits its
+(@fontFamily ?? "sans-serif")` and its kin — so a bare run inherits its
 region's style, and setting one on a container **provides** it to every `Text`
 beneath. That is why restyling a region's text means setting those on the container:
 the container provides the value, each run reads it. (A `View` carries none of them:
@@ -88,7 +88,7 @@ A drop shadow on the glyphs — the same `Shadow(dx, dy, blur, color)` value as 
 Strokes the glyph **edges** in `Stroke(width, color)` — the box `stroke` value, traced
 along the letters instead: outlined letters, **not** a box around the run. The stroke rides *under* the fill, so a filled letter shows a thin ring
 and a `textColor`-less one reads hollow. Per-`Text`, **not** a provided value — set it
-here, or wear it through a `style` bundle / a `<span class>`. In a `[ ]` literal the color
+here, or in a `Style` that a `<span class>` wears. In a `[ ]` literal the color
 is `#RRGGBB`; inside a `{ }` body it is `0xRRGGBB`.
 ```declare
 App [ fill = #1E293B,
@@ -97,7 +97,7 @@ App [ fill = #1E293B,
 ```
 
 ## textTransform
-Reshapes the painted glyphs — `uppercase`, `lowercase`, `capitalize`, `none` — **without
+Reshapes the painted glyphs — `uppercase`, `lowercase`, `capitalizeWords`, `none` — **without
 changing `text`**: selection, find-in-page and `$data` see the original string, exactly
 like CSS `text-transform`. The measurer shapes the transformed glyphs, so an `uppercase`
 run still fits its width and wraps correctly on every renderer.
@@ -126,8 +126,8 @@ A slash through the zero, where the face has one — for serial numbers, codes a
 `0` and `O` must not be confused.
 
 ## underline
-A rule under the baseline. A **decoration**, drawn in the text colour and independent of
-`textFill` — a gradient-filled word still underlines in its base colour. (Rich-text links
+A rule under the baseline. A **decoration**, drawn in the text color and independent of
+`textFill` — a gradient-filled word still underlines in its base color. (Rich-text links
 underline via `RichText.linkUnderline`; this is the plain per-`Text` attribute.)
 
 ## strike
@@ -164,25 +164,39 @@ baseline at the font ascent; a declared `lineHeight` changes the stride between 
 never where the first baseline sits. Read-only, reactive.
 
 ## textColor
-The colour of the glyphs. Like the rest of the face it defaults to the nearest
-**provided** value, so a bare run inherits its region's colour and setting it on a
-container recolours every run beneath. `textFill` takes a gradient where a flat colour
+The color of the glyphs. Like the rest of the face it defaults to the nearest
+**provided** value, so setting it on a container recolors every run beneath; where nothing
+provides one, it is the theme's `colorText`. `textFill` takes a gradient where a flat color
 is not enough.
 
 ## fontSize
-The size of the run, defaulting to the provided value. It is also the unit the
+The size of the run: the region's, where a container sets one, else the theme's size for the
+run's `textRole` (13 for body text in the house look, 17 on touch, growing with the person's
+text size). It is also the unit the
 rest of the face is expressed against: `lineHeight` multiplies it, and a font's natural
 line box is derived from it.
 
 ## fontFamily
 The face this run renders in: a family string, a `Font` object, or a list of
 them to fall back through. Defaults to the provided value, so a container's choice reaches
-every run below. A list holding a `Font` is a value, so it is written in a `{ }`.
+every run below; where nothing provides one, the theme's: its `typeSystemFamily` for a title or
+heading and inside a control, menu, dialog or window title (and in any view that sets
+`systemText = true` for the text below it); its `typeCaptionFamily` for a caption;
+else its `typeFamily`. Each of the first two is `typeFamily` unless the theme sets it. A list
+holding a `Font` is a value, so it is written in a `{ }`.
 
 ## fontWeight
 The weight of the run — one of the nine keywords, or a number from 1 to 1000,
 which is the same line since the keywords are the hundreds' names. A variable font's
-weight axis is therefore reachable at any point. Defaults to the provided value.
+weight axis is therefore reachable at any point. Defaults to the provided value, else the
+theme's weight for the run's `textRole`.
+
+## textRole
+Which kind of text this is — `body` (the default), `title`, `heading`, `label` or `caption` —
+for the theme's type: where no container provides a face, the run takes the role's size and
+weight from the theme (`typeHeadingSize`, `typeHeadingWeight`), so it follows the theme, the
+device and the person's text size with nothing written. Small roles grow faster with a larger
+text size than large ones, as Apple's do. `Text [ textRole = caption, text = "Prices include tax." ]`.
 
 ## letterSpacing
 Tracking, in the run's own units, added between characters. Negative

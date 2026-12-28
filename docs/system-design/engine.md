@@ -333,7 +333,7 @@ DOM recipes, the handle renderer (`core/renderer.ts`, `core/dom-renderer.ts`), b
   menu 0, Assignee menu 2.6k (a strip at x 545–560: the menu's scrollbar?); calendar Month 0,
   Day 0, Today 0, Year 347 (the "December" label's color).
   OPEN: Year label color; Assignee strip; Animator start/stop, Spring arrive; Image/Media,
-  islands, rich text, AnimatorGroup/TweenLayout; virtualize v2 (reader's place, held thumb,
+  islands, rich text, AnimatorGroup; virtualize v2 (reader's place, held thumb,
   2²⁴, pooling); canvas/WebGPU/Mac hosts; full suites; boot 120 → 72.
 - 2026-12-10 (app sweep, headless vs main): dial, pulse SAME; calendar, tracker SAME. Carried for
   the sweep: Font/FontFace (classes/font.ts; font-loading.ts moved out of font.ts, shared; ClassDef
@@ -343,7 +343,7 @@ DOM recipes, the handle renderer (`core/renderer.ts`, `core/dom-renderer.ts`), b
   every made instance's rules bound, then run in order; a read of any due rule runs it —
   a grid reading its member dataset's value; a Dataset's `value` runs a due `contents`).
   Sweep blockers now: Image (birds, weather, lzx-weather, lzx-dashboard), HTMLText/Markdown
-  (homepage, docs, model-tour, swatchbook), AnimatorGroup (desktop), TweenLayout (todo),
+  (homepage, docs, model-tour, swatchbook), AnimatorGroup (desktop),
   marketmap TypeError; sampler boots, 16/369 differ (a color undefined, a scrim draw NaN, a 4-tall
   view at 170, extra rows).
 - 2026-12-10 (sweep cont.): provisions bound with the rules, run first (build: bindProvisions →
@@ -354,7 +354,7 @@ DOM recipes, the handle renderer (`core/renderer.ts`, `core/dom-renderer.ts`), b
   headless priming its height springs before the tree settled (to 0, then no clock) — the
   engine's snap at the build's settle close is the documented intent; recorded, not matched.
   Sweep now: birds 2/51 differ; weather TypeError; AnimatorGroup blocks lzx-weather,
-  lzx-dashboard, lzx-calendar, desktop; TweenLayout todo; HTMLText/Markdown homepage, docs,
+  lzx-dashboard, lzx-calendar, desktop; HTMLText/Markdown homepage, docs,
   model-tour, swatchbook; marketmap TypeError.
 - 2026-12-10 (rich text, motion, data reads): AnimatorGroup and Animator (classes/animator.ts:
   the tween ledger, groups sequential/simultaneous, repeat; a group's literal settings given to
@@ -368,9 +368,7 @@ DOM recipes, the handle renderer (`core/renderer.ts`, `core/dom-renderer.ts`), b
   code, table, fitted width, HTML) is pixel-identical to main's. NOT YET: tagViews (inline
   views), the per-block path for canvas/GPU/Mac (rich-views.ts), the per-block maxLines budget.
   Sweep: weather and lzx-weather SAME; desktop builds its windows (needs islands for a page).
-- 2026-12-10 (todo): TweenLayout (engine/tween-pass.ts: WATCH and APPLY rules over the arranged
-  view; snapshots, newcomers held hidden until the glide lands; retarget(animate); the glide on
-  the shared clock, laszloBoth) and View.layout (the member, as a program reaches it). A Spring
+- 2026-12-10 (todo): View.layout (the member, as a program reaches it). A Spring
   on width/height takes the slot (the size from content gives way). Two tracking bugs found by
   todo's page (headless never loaded its data — the probe now gives headless a file fetch):
   a `:path`/`:@` answer is the record's TRACKED VIEW (a method reading its fields subscribes,
@@ -699,7 +697,7 @@ shared). Findings, in the order they will be fixed:
 3. ONE RULE WRITTEN MANY TIMES: a handler fired by name (22 lookups; four local `fire`s), say-once
    (8 modules), settle-if-idle (9), a numeric read with a default (70). FIX: one helper each.
 4. CLASS NAMES IN THE ENGINE (it should know no class): build.ts's list of classes that always get
-   an element (Image, RichText, Video, Island), layout kinds (TweenLayout, SimpleLayout), the
+   an element (Image, RichText, Video, Island), layout kinds (SimpleLayout), the
    AnimatorGroup cascade in lower.ts, Text in semantics.ts. FIX: a property each class declares.
 5. DEAD CODE: engine/lowered.ts (242 lines, nothing produces it); unused exports planStats,
    viewOfLayout, childHandle, isRenderer, providePageNavigation, sideValue, liveHandles.

@@ -12,9 +12,10 @@ export declare const named: (Record<string, Handle> | null)[];
 export declare const ownNamed: (Record<string, Handle> | null)[];
 /** A leaf's child list: shared, never written (a view gets its own list when it first has a child). */
 export declare const NO_KIDS: readonly Handle[];
+/** The name of every class an instance has been made of, and of its bases (tooling: the boot check's
+ *  classes never built). Names, not the classes: a program's classes go when it closes. */
+export declare const MADE_CLASSES: Set<string>;
 /** A new handle for `t`, under `parent`, its block at `cellBase`. */
-/** Every class an instance has been made of (tooling: the boot check's classes never built). */
-export declare const MADE_CLASSES: Set<import("./describe.js").ClassDesc>;
 export declare function takeHandle(t: Template, parent: Handle, cellBase: number, classroot: Handle): Handle;
 /** Give `h` back: its tables are emptied, and it is taken again by a later `takeHandle`. */
 export declare function releaseHandle(h: Handle): void;
@@ -51,7 +52,46 @@ export declare const windowRows: (h: Handle) => number;
 export declare function provideHeldCells(f: typeof HELD_CELLS): void;
 export declare const heldCellsOf: (h: Handle) => Iterable<[string, number]> | undefined;
 export declare function onForget(f: (h: Handle) => void): void;
+export declare function forgetIn(...tables: {
+    readonly size: number;
+    delete(h: Handle): boolean;
+}[]): void;
+export declare function forgetAt(...lists: unknown[][]): void;
 export declare function forgetEverywhere(h: Handle): void;
+/** The seams of engine/exit.ts, which modules aboard only where a program uses them fill as they
+ *  load (a matched view's flight, focus leaving a going view, a hand on a motion, a Spring's
+ *  entrance). Kept here, in a module that imports nothing: a module that loads before exit.ts in an
+ *  import cycle can register. */
+export declare const EXIT_SEAMS: {
+    flight: ((h: Handle, how: "enter" | "exit") => void) | null;
+    landWithin: (h: Handle) => void;
+    leaveFocus: ((h: Handle) => void) | null;
+    hands: ((m: Handle) => boolean)[];
+    springShown: ((m: Handle, again: boolean) => void) | null;
+    arrivedWaiting: ((h: Handle) => void) | null;
+    /** a drag under way: `h`, or what holds it, is going (engine/input.ts) */
+    dragged: ((h: Handle) => void) | null;
+};
+/** The roots whose first settle has closed: a running app (engine/boot.ts). Before it, everything
+ *  simply is where it is; after it, a view's coming and going can move (engine/exit.ts). */
+export declare const BOOTED: Set<number>;
+/** The views that name an exit whose `visible` was assigned since the last settle closed (classes/view.ts). */
+export declare const WISHED: Set<number>;
+/** The views that name an animation and were hidden: shown again, they enter (exit.ts). */
+export declare const HIDDEN: Set<number>;
+/** The views their scroll behavior paints above their siblings (scroll-behavior.ts). */
+export declare const ON_TOP: Set<number>;
+/** Those raise() brought to the front, above every sibling, one that ignores the scroll too: true, to
+ *  the top, and what is made after it comes above it in its turn; false, just beneath one in front. */
+export declare const RAISED: Map<number, boolean>;
+/** Is a child of `h` lifted by its scroll behavior? Only there does anything paint out of its order. */
+export declare function liftsIn(h: Handle): boolean;
+/** Does `k`, where one is, paint after the siblings in neither set? (Among those that do, the declared order stands.) */
+export declare const inFront: (k: Handle) => boolean;
+/** Is a layout's place() running (place-pass.ts)? */
+export declare const PLACING: {
+    depth: number;
+};
 /** Attributes a view was given, with a host write, before it was first shown, that its show would not
  *  write of itself — a number its template does not name (a State's override, a Spring's first
  *  target): values.ts write records them, the show writes them (build.ts realize). */

@@ -1,7 +1,7 @@
 // easing — the curves an `easing` names (animation.md §1): the Penner families
 // under a direction, a cubic Bézier, steps, `back`, and the ported LZX pole
 // curve, with the named tokens that resolve to them. Its own module because
-// only a timed run reads a curve — an Animator, a group, a TweenLayout, a
+// only a timed run reads a curve — an Animator, a group, a gliding layout, a
 // `easing` literal, the canvas scroller's glide — and a program with none of
 // those (a Spring follows physics, not a curve) leaves it out of its build.
 // The Motion union itself, and the default, stay in animate.ts.

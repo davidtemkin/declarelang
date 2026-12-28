@@ -13,10 +13,10 @@ export declare function stackBoxes(m: Handle): unknown;
  *  written at run time): each laid child's own cross place — its template's, the kernel never wrote
  *  over a use site's — is what the pass gives back when it no longer aligns. */
 export declare function stackLetGo(h: Handle, cross: "x" | "y"): void;
-/** Does `h`'s parent's run size `h` along `size` (a flexing or shrinking child of a stack whose flow
- *  is that axis)? Its own measured size then stands aside. */
+/** Does `h`'s parent's run size `h` along `size` as things stand (a child of a stack whose flow is that
+ *  axis, flexing or shrinking now)? Its own measured size then stands aside. */
 export declare function sizedByRun(h: Handle, size: "width" | "height"): boolean;
-/** Does the run size `h` along `size` for good — `flexes` or `shrinks` written as a literal true, with
+/** Does the run size `h` along `size` for good — `flexes` (true, or a weight) or `shrinks` written as a literal, with
  *  no rule or State of its own to change it? A view that may stop flexing keeps its own measure,
  *  which the run suspends while it flexes (place-pass.ts takeSlot). */
 export declare function sizedByRunForGood(h: Handle, size: "width" | "height"): boolean;

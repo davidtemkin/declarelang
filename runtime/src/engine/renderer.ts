@@ -89,6 +89,9 @@ export function objectRenderer(b: RenderBackend): Renderer {
   const S: (Surface | undefined)[] = [];
   const NEG = new Map<number, Surface>();
   const get = (h: Handle): Surface | undefined => (h >= 0 ? S[h] : NEG.get(h));
+  // the views painting in another's frame (travelWith), and whose: put in its parent — first shown, or
+  // raised — a view that is away goes there again, and has the place to come home to
+  const AWAY = new Map<Handle, Handle>();
   // the surface asked what calls it answers is the first view's: none is made and thrown away
   let spare: Surface | null = null;
   const r: Record<string, unknown> = {
@@ -99,11 +102,16 @@ export function objectRenderer(b: RenderBackend): Renderer {
       const ps = get(p), s = get(h);
       if (ps === undefined || s === undefined) return;
       ps.insertChild(s, before === null ? null : get(before) ?? null);
+      const away = AWAY.get(h);
+      if (away !== undefined) s.travelWith?.(get(away) ?? null);
     },
     drop(h: Handle): void {
       const s = get(h);
       if (s === undefined) return;
       s.destroy();
+      AWAY.delete(h);
+      // (and whoever was painting in it: its handle is given to a view made later)
+      if (AWAY.size > 0) for (const [g, host] of AWAY) if (host === h) AWAY.delete(g);
       if (h >= 0) S[h] = undefined; else NEG.delete(h);
     },
     attachRoot(host: HTMLElement, h: Handle): void { const s = get(h); if (s !== undefined) b.attachRoot(host, s); },
@@ -112,6 +120,7 @@ export function objectRenderer(b: RenderBackend): Renderer {
     /** `h` paints in `host`'s frame (-1: at home): the surface is handed the host's surface */
     travelWith(h: Handle, host: Handle): void {
       const s = get(h) as unknown as { travelWith?: (to: Surface | null) => void } | undefined;
+      if (host < 0) AWAY.delete(h); else AWAY.set(h, host);
       s?.travelWith?.(host < 0 ? null : get(host) ?? null);
     },
   };

@@ -1,0 +1,13 @@
+// Overlays over a button that fills the window (test/overlay-press.test.mjs).
+
+App [ width = 600, height = 500,
+    n: number = 0,
+    under: Button [ width = 600, height = 500, label = "Under",
+        onClick() { app.n = app.n + 1 }
+        ],
+    b: Button [ x = 200, y = 10, label = "Anchor" ],
+    pop: Popover [ accessibilityLabel = "Notes",
+        View [ width = 160, height = 100 ]
+        ],
+    menu: Menu [ items = { [{ id: "a", label: "Alpha" }, { divider: true }, { id: "b", label: "Beta" }] } ]
+    ]

@@ -10,8 +10,6 @@ export interface DeclaredClass {
 }
 export interface LowerCtx {
     classes: ClassTable;
-    /** A named theme record (`theme = SanFrancisco`): a preset or the program's own. */
-    theme(name: string, at: Element["pos"]): unknown;
     /** A literal provision's value when the compile did not ship it as one (route.ts
      *  provisionValue); absent for a compiled program, whose literals arrive as values. */
     provisionValue?(attr: Attr): unknown;

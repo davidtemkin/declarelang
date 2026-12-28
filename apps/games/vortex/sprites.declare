@@ -30,7 +30,7 @@ class Web [ width = 100%, height = 100%,
         const n = tube.rim.length
         const near = tube.nearDepth()
         if (n == 0 || near <= 0) return
-        const ink = provided("theme").web
+        const ink = @theme.web
         d.lineWidth = 1.6
         d.lineJoin = "round"
         d.shadowBlur = 6
@@ -56,7 +56,7 @@ class Web [ width = 100%, height = 100%,
 
         // the claw's lane, lit
         if (lit < 0) return
-        const glow = provided("theme").claw
+        const glow = @theme.claw
         d.strokeStyle = glow
         d.shadowColor = glow
         d.lineWidth = 2
@@ -107,7 +107,7 @@ class FoeView extends Sprite [
 
 class Flipper extends FoeView [
     turn = { 180 * app.field.flipOf(:@, app.t) },
-    ink = { provided("theme").flipper },
+    ink = { @theme.flipper },
     draw(d: DrawContext) {
         glowPen(d, ink, 2.4)
         d.beginPath()
@@ -129,9 +129,9 @@ class Flipper extends FoeView [
 
 class Tanker extends FoeView [
     cargo: string = { :cargo ?? "flipper" },
-    ink = { provided("theme").tanker },
+    ink = { @theme.tanker },
     draw(d: DrawContext) {
-        const th = provided("theme")
+        const th = @theme
         glowPen(d, ink, 2.4)
         d.beginPath()
         d.moveTo(20, 5)
@@ -169,7 +169,7 @@ class Tanker extends FoeView [
 
 class Spiker extends FoeView [
     turn = { app.t * 540 },
-    ink = { provided("theme").spiker },
+    ink = { @theme.spiker },
     draw(d: DrawContext) {
         glowPen(d, ink, 2.2)
         d.beginPath()
@@ -189,7 +189,7 @@ class Spiker extends FoeView [
 class Fuseball extends FoeView [
     turn = { Math.sin(app.t * 7) * 40 },
     draw(d: DrawContext) {
-        const th = provided("theme")
+        const th = @theme
         const inks = [th.flipper, th.spiker, th.pulsar, th.claw, th.tanker]
         for (let k = 0; k < 5; k++) {
             const a = k * Math.PI * 2 / 5
@@ -208,7 +208,7 @@ class Fuseball extends FoeView [
 
 class Pulsar extends FoeView [
     pulse: boolean = { app.field.pulsing(:@, app.t) },
-    ink = { provided("theme").pulsar },
+    ink = { @theme.pulsar },
     draw(d: DrawContext) {
         const amp = pulse ? 11 : 4
         glowPen(d, ink, pulse ? 3 : 2)
@@ -225,7 +225,7 @@ class Pulsar extends FoeView [
 class ShotView extends Sprite [
     laneAt = :lane,
     depth = { app.field.shotDepth(:@, app.t) },
-    ink = { provided("theme").shot },
+    ink = { @theme.shot },
     draw(d: DrawContext) {
         glowPen(d, ink, 2.6)
         d.beginPath()
@@ -243,7 +243,7 @@ class FoeShotView extends Sprite [
     laneAt = :lane,
     depth = { app.field.foeShotDepth(:@, app.t) },
     turn = { app.t * 720 },
-    ink = { provided("theme").foeShot },
+    ink = { @theme.foeShot },
     draw(d: DrawContext) {
         glowPen(d, ink, 2.6)
         d.beginPath()
@@ -271,7 +271,7 @@ class Burst extends Remains [
     big: boolean = { :kind == "big" },
     scale = { spot.w / 40 * (0.5 + age * 5) * (big ? 1.6 : 1) },
     opacity = { clamp(1 - age / app.field.blastLife, 0, 1) },
-    ink = { big ? provided("theme").claw : provided("theme").blast },
+    ink = { big ? @theme.claw : @theme.blast },
     draw(d: DrawContext) {
         glowPen(d, ink, 2)
         d.beginPath()
@@ -289,7 +289,7 @@ class PointsPop extends Remains [
     rotation = 0,
     scale = 1,
     opacity = { clamp(1.5 - age / app.field.blastLife / 2, 0, 1) },
-    Text [ x = center, y = center, fontSize = 14, fontWeight = bold, textColor = { provided("theme").shot }, text = { "" + :points } ]
+    Text [ x = center, y = center, fontSize = 14, fontWeight = bold, textColor = { @theme.shot }, text = { "" + :points } ]
     ]
 
 
@@ -308,7 +308,7 @@ class NymphView [ width = 5, height = 5, cornerRadius = 2.5,
     x = { at.x - 2.5 },
     y = { at.y - 2.5 },
     opacity = { 0.25 + 0.75 * ready },
-    fill = { provided("theme").nymph }
+    fill = { @theme.nymph }
     ]
 
 
@@ -319,7 +319,7 @@ class StarView [ width = 3, height = 3, cornerRadius = 1.5, pivotX = 1.5, pivotY
     y = { app.tube.cy + Math.sin(:angle) * :out * app.tube.radius * 0.18 / z },
     scale = { 0.6 + near * 1.6 },
     opacity = { near * app.starsShown },
-    fill = { [provided("theme").web, provided("theme").claw, provided("theme").pulsar, provided("theme").flipper][rowIndex % 4] }
+    fill = { [@theme.web, @theme.claw, @theme.pulsar, @theme.flipper][rowIndex % 4] }
     ]
 
 
@@ -333,7 +333,7 @@ because the spare lives in the score panel are the same mark.
 
 class ClawMark [ width = 40, height = 40,
     draw(d: DrawContext) {
-        glowPen(d, provided("theme").claw, 2.4)
+        glowPen(d, @theme.claw, 2.4)
         d.beginPath()
         d.moveTo(0, 26)
         d.lineTo(7, 12)
@@ -381,8 +381,8 @@ class SpikeView extends Beam [
     lane = :lane,
     near = { app.field.spikeHeight(:@, app.t) },
     visible = { near > 0.005 },
-    fill = { provided("theme").spike },
-    shadow = { Shadow(0, 0, 6, provided("theme").spike) }
+    fill = { @theme.spike },
+    shadow = { Shadow(0, 0, 6, @theme.spike) }
     ]
 
 
@@ -391,6 +391,6 @@ class PulseBeam extends Beam [
     near = { app.tube.nearDepth() },
     visible = { app.field.pulsing(:@, app.t) },
     opacity = 0.7,
-    fill = { provided("theme").pulsar },
-    shadow = { Shadow(0, 0, 8, provided("theme").pulsar) }
+    fill = { @theme.pulsar },
+    shadow = { Shadow(0, 0, 8, @theme.pulsar) }
     ]

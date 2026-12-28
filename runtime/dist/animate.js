@@ -38,6 +38,19 @@ export const browserScheduler = {
  *  zoom. Motion drawn at half the rate it is computed is visible judder. */
 let framePhase = false;
 export function inAnimationFrame() { return framePhase; }
+// the cells a motion drives now (animator.ts provides it once one exists)
+const drivenSources = [];
+/** A kind of motion says which cells its running or hand-held instances drive now. */
+export function provideDrivenCells(f) { if (!drivenSources.includes(f))
+    drivenSources.push(f); }
+/** The cells a running or hand-held motion is driving now. */
+export function drivenCells() {
+    const out = new Set();
+    for (const f of drivenSources)
+        for (const c of f())
+            out.add(c);
+    return out;
+}
 /** The one shared animation clock (animation.md §2 "The clock", §4.1 "one
  *  shared clock"). Pay-per-use and idle-zero: no live frame loop until a
  *  ticker is added, and the loop stops the moment the set empties. */
@@ -158,6 +171,9 @@ export class Clock {
                     console.error(`[Declare] a ${(t.constructor?.name ?? "ticker")} threw during its frame and was removed from the clock: ${e?.message ?? e}`, e);
                 }
             }
+            for (const t of running)
+                if (t.$afterTicks !== undefined && this.tickers.has(t))
+                    t.$afterTicks(now);
         }
         finally {
             this.ticking = false;

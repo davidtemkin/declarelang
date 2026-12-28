@@ -1,26 +1,19 @@
-App [ width = 340, height = 200, fill = white, textColor = black,
-    level: number = 62,
+class PanelBody [ width = 200, height = 40, fill = #EEF1F5,
+    label: string = "Notes",
+    Text [ x = 8, y = center, text = { parent.label } ]
+    ]
 
-    gauge: View [ x = 20, y = 16, width = 160, height = 92,
-        draw(d: DrawContext) {
-            const frac = app.level / 100
-            d.lineWidth = 12
-            d.lineCap = "round"
-            d.strokeStyle = 0xD6DCE2
-            d.beginPath()
-            d.arc(80, 84, 62, Math.PI, Math.PI * 2, false)
-            d.stroke()
-            d.strokeStyle = frac > 0.8 ? 0xC23528 : 0x2E6FE0
-            d.beginPath()
-            d.arc(80, 84, 62, Math.PI, Math.PI * (1 + frac), false)
-            d.stroke()
-            }
-        ],
 
-    pct: Text [ x = 20, y = 74, width = 160, textAlign = center, fontSize = 22, fontWeight = bold,
-        text = { "" + Math.round(app.level) + "%" } ],
+class ChecklistBody extends PanelBody [ fill = #E6F4EA, label = "Checklist" ]
 
-    Slider [ x = 20, y = 130, width = 300, value = { app.level },
-        commit(v: number) { app.level = v }
-        ]
+class Panel [ width = 220, height = 90,
+    bodyClass: string = "PanelBody",
+    title: Text [ text = "Panel", fontWeight = semibold ],
+    body: PanelBody [ y = 28, classFor = { parent.bodyClass } ]
+    ]
+
+
+App [ width = 480, height = 120,
+    Panel [ x = 20, y = 20 ],
+    Panel [ x = 250, y = 20, bodyClass = "ChecklistBody" ]
     ]

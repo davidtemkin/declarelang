@@ -9,14 +9,11 @@ backend — the one block that differs between hosts — and every other block
 holds still; on the Mac the kernel also leaves the bundle, linked into the
 executable as C. Beneath, the same desktop program captured on all three hosts.
 
-The arrangement is a `TweenLayout`. The sizes are an attribute of the figure, from the generated `FIGURES`,
-and the build on screen is one value beside it: each block reads its own size
-from the two, the dimension column its bands, and the layout places the blocks
-by the sizes they carry. A tween is the one
-arrangement that does not re-place on its own, so the only imperative step is
-the re-snapshot: the arranged view tracks the build and asks for a
-`retarget(true)` once the settle has landed, and every block glides from where
-it is to where the new numbers put it.
+The arrangement is a layout of its own that glides. The sizes are an attribute of the figure,
+from the generated `FIGURES`, and the build on screen is one value beside it: each block reads
+its own size from the two, the dimension column its bands, and the layout places the blocks by
+the sizes they carry. The build is the layout's own state, so when it changes every block glides
+from where it is to where the new numbers put it.
 
 Figures: the DOM and canvas builds are measured from `declarec` production
 builds each time the site is built, gzip default level; per-subsystem bytes
@@ -95,8 +92,12 @@ script {
 
 // the arrangement: layer bands by bytes, the runtime band as a treemap
 
-class Floorplan extends TweenLayout [
+class Floorplan extends Layout [
     gap: number = 3,
+
+    // the build it arranges: its state, so a new build glides and a new size is followed
+
+    build: string = "",
     place() {
         // the room this arrangement has — the arranged view's content box, not
         // its box: a strategy that reads `this.view.width` lays out at the
@@ -134,18 +135,18 @@ class SizeBlock [ cornerRadius = 5, clip = true,
     name: string = "",
     kb: number = 0,
     hue: Color = { this.hueOf(this.layer) },
-    fill = { this.hovered ? provided("theme").sunk : this.softOf(this.layer) },
+    fill = { this.hovered ? @theme.sunk : this.softOf(this.layer) },
     hueOf(layer: string) -> Color {
-        const t = provided("theme")
+        const t = @theme
         switch (layer) {
-            case "app": return t.app
+            case "app": return t.appHue
             case "lib": return t.lib
             case "ker": return t.ker
             default: return t.run
             }
         },
     softOf(layer: string) -> Color {
-        const t = provided("theme")
+        const t = @theme
         switch (layer) {
             case "app": return t.appSoft
             case "lib": return t.libSoft
@@ -156,14 +157,15 @@ class SizeBlock [ cornerRadius = 5, clip = true,
     stroke = { Stroke(1, this.hue) },
     flat: boolean = { this.height < 58 && this.width > 280 },
     roomy: boolean = { !this.flat && this.width > 40 && this.height > 32 },
-    n: FigLabel [ x = 10, y = { classroot.flat ? (classroot.height - this.height) / 2 : 8 },
+    inset: number = { this.width > 70 ? 10 : 5 },
+    n: FigLabel [ x = { classroot.inset }, y = { classroot.flat ? (classroot.height - this.height) / 2 : 8 },
         fontSize = { classroot.width > 160 ? 14 : classroot.width > 70 ? 12 : 11 }, visible = { (classroot.roomy || classroot.flat) && classroot.height > 16 },
-        width = { classroot.flat ? this.contentWidth : classroot.width - 16 }, wrap = { !classroot.flat },
+        width = { classroot.flat ? this.contentWidth : classroot.width - 2 * classroot.inset + (classroot.inset == 10 ? 4 : 0) }, wrap = { !classroot.flat },
         text = { classroot.name } ],
     v: Mono [ fontSize = 12, visible = { classroot.flat ? classroot.height > 16 : classroot.roomy && classroot.height > 58 },
         x = { classroot.flat ? classroot.width - this.width - 12 : 10 },
         y = { classroot.flat ? (classroot.height - this.height) / 2 : classroot.height - 22 },
-        textColor = { provided("theme").lead },
+        textColor = { @theme.lead },
         text = { classroot.kb.toFixed(1) + " KB" } ]
     ]
 
@@ -194,7 +196,7 @@ class Dim [ width = 100%,
     t: View [ x = 16, y = { classroot.ty - classroot.y },
         layout: SimpleLayout [ axis = y, spacing = 1 ],
         FigLabel [ fontSize = 13, textColor = { classroot.hue }, text = { classroot.name } ],
-        Mono [ fontSize = 11.5, textColor = { provided("theme").muted }, text = { classroot.kb.toFixed(1) + " KB" } ]
+        Mono [ fontSize = 11.5, textColor = { @theme.colorTextMuted }, text = { classroot.kb.toFixed(1) + " KB" } ]
         ]
     ]
 
@@ -210,9 +212,9 @@ class DimBand extends Dim [
     toY: number = 0,
     toH: number = 0,
     shownH: number = { Math.max(12, this.toH) },
-    Spring [ attribute = ty, to = { classroot.toTy }, stiffness = 120, damping = 20 ],
-    Spring [ attribute = y, to = { Math.min(classroot.toY, classroot.parent.height - classroot.shownH) }, stiffness = 120, damping = 20 ],
-    Spring [ attribute = height, to = { classroot.shownH }, stiffness = 120, damping = 20 ]
+    Spring [ attribute = ty, to = { classroot.toTy }, duration = 574, bounce = 0.09 ],
+    Spring [ attribute = y, to = { Math.min(classroot.toY, classroot.parent.height - classroot.shownH) }, duration = 574, bounce = 0.09 ],
+    Spring [ attribute = height, to = { classroot.shownH }, duration = 574, bounce = 0.09 ]
     ]
 
 
@@ -222,7 +224,7 @@ class HostShot [ cornerRadius = 8, clip = true,
     src: string = "",
     aspect: number = 0.7067,
     height = { this.width * this.aspect },
-    stroke = { Stroke(1, provided("theme").line) },
+    stroke = { Stroke(1, @theme.colorLine) },
     shadow = { Shadow(0, 4, 14, 0x00000024) },
     Image [ width = 100%, height = 100%, fit = both, source = { classroot.src } ]
     ]
@@ -259,7 +261,7 @@ class ShipsFig [
             commit(v: string) { classroot.build = v }
             ]
         ],
-    Spring [ attribute = shown, to = { classroot.sizes.totals[classroot.build] ?? 0 }, stiffness = 90, damping = 18 ],
+    Spring [ attribute = shown, to = { classroot.sizes.totals[classroot.build] ?? 0 }, duration = 662, bounce = 0.05 ],
 
     planH: number = { Math.max(300, Math.min(440, this.width * 0.46)) },
     bands: LayerBand[] = { bandsOf(LAYERS.map((L) => this.layerKb(L)), this.planH, 3) },
@@ -289,20 +291,7 @@ class ShipsFig [
         balance: View [ height = 1 ],
 
         plan: View [ height = { classroot.planH },
-            layout: Floorplan [ duration = 520 ],
-
-            // The build the floorplan draws, as a plain constraint down the
-            // tree, so a change of build is a change this view can see.
-            //
-            // A TweenLayout samples place() only when it is retargeted, which is
-            // the one thing a constraint cannot do for it, so the re-snapshot is
-            // asked for here: after the settle that changed the blocks' sizes,
-            // which place() reads. A new build glides to its new arrangement; a new size is
-            // simply a new snapshot, taken without animation.
-
-            build: string = { classroot.build },
-            trackChanges = ["width", "height", "build"],
-            onChange(e: ChangeEvent) { this.layout.retarget(e.changed.some((c) => c.name == "build")) },
+            layout: Floorplan [ glides = true, duration = 520, build = { classroot.build } ],
 
             SizeBlock [ layer = "app", kb = { classroot.sizeOf("app") }, name = "Your program",
                 tooltipLabel = "The compiled program: tree, attributes, dependency lists, kernel code." ],
@@ -330,20 +319,20 @@ class ShipsFig [
             SizeBlock [ layer = "run", kb = { classroot.sizeOf("a11y") }, name = "Accessibility",
                 tooltipLabel = "What each view is to assistive technology: role, name, state, kept current." ],
             SizeBlock [ layer = "run", kb = { classroot.sizeOf("themes") }, name = "Themes",
-                tooltipLabel = "Preset token records, when a program uses library widgets." ],
+                tooltipLabel = "The theme presets, when a program uses library widgets." ],
             SizeBlock [ layer = "ker", kb = { classroot.sizeOf("ker") },
                 name = { classroot.build == "calMac" ? "Kernel — linked into the host as C" : "Kernel — WebAssembly + loader" },
                 tooltipLabel = { classroot.build == "calMac" ? "The same C source, compiled into the executable: 36 KB of native code, none of it JavaScript." : "kernel.wasm (" + FIGURES.kernelWasmRawKB + " KB raw) inlined as base64, plus its " + FIGURES.kernelLoaderKB + " KB loader." } ]
             ],
 
         dimcol: View [ height = { classroot.planH },
-            DimBand [ name = "App", hue = { provided("theme").app }, kb = { classroot.bands[0].kb },
+            DimBand [ name = "App", hue = { @theme.appHue }, kb = { classroot.bands[0].kb },
                 toTy = { classroot.labelAt(0) }, toY = { classroot.bands[0].y }, toH = { classroot.bands[0].h } ],
-            DimBand [ name = "Library", hue = { provided("theme").lib }, kb = { classroot.bands[1].kb },
+            DimBand [ name = "Library", hue = { @theme.lib }, kb = { classroot.bands[1].kb },
                 toTy = { classroot.labelAt(1) }, toY = { classroot.bands[1].y }, toH = { classroot.bands[1].h } ],
-            DimBand [ name = "Runtime", hue = { provided("theme").run }, kb = { classroot.bands[2].kb },
+            DimBand [ name = "Runtime", hue = { @theme.run }, kb = { classroot.bands[2].kb },
                 toTy = { classroot.labelAt(2) }, toY = { classroot.bands[2].y }, toH = { classroot.bands[2].h } ],
-            DimBand [ name = "Kernel", hue = { provided("theme").ker }, kb = { classroot.bands[3].kb },
+            DimBand [ name = "Kernel", hue = { @theme.ker }, kb = { classroot.bands[3].kb },
                 toTy = { classroot.labelAt(3) }, toY = { classroot.bands[3].y }, toH = { classroot.bands[3].h } ]
             ]
         ],

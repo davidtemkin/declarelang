@@ -11,7 +11,7 @@ follow the account until the person types.
 // ── The order ───────────────────────────────────────────────────────────────
 
 class OrderLine [ width = 100%, padding = [10, 0, 10, 0],
-    stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
     layout: SimpleLayout [ axis = y, spacing = 2 ],
     head: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 12, align = baseline ],
@@ -21,8 +21,8 @@ class OrderLine [ width = 100%, padding = [10, 0, 10, 0],
         ],
     fee: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 12, align = baseline ],
-        Text [ flexes = true, fontSize = 13, textColor = { provided("theme").textMuted }, text = "Booking fee" ],
-        Text [ fontSize = 13, numeralWidth = tabular, textColor = { provided("theme").textMuted }, text = { money(:feeCents ?? 0) } ]
+        Text [ flexes = true, fontSize = 13, textColor = { @theme.colorTextMuted }, text = "Booking fee" ],
+        Text [ fontSize = 13, numeralWidth = tabular, textColor = { @theme.colorTextMuted }, text = { money(:feeCents ?? 0) } ]
         ]
     ]
 
@@ -30,11 +30,11 @@ class OrderLine [ width = 100%, padding = [10, 0, 10, 0],
 class OrderSummary [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 0 ],
     Text [ fontSize = 12, fontWeight = semibold, letterSpacing = 1.2, textTransform = uppercase,
-        textColor = { provided("theme").textMuted }, text = "Your order",
+        textColor = { @theme.colorTextMuted }, text = "Your order",
         accessibilityRole = heading, accessibilityLevel = 2 ],
     Text [ padding = [8, 0, 2, 0], width = 100%, wrap = true, fontFamily = { app.titleFace }, fontSize = 20, fontWeight = semibold,
         text = { app.production.value?.title ?? "" } ],
-    Text [ padding = [0, 0, 6, 0], fontSize = 14, textColor = { provided("theme").textMuted },
+    Text [ padding = [0, 0, 6, 0], fontSize = 14, textColor = { @theme.colorTextMuted },
         text = { app.perfLine(app.perf) } ],
     lines: View [ width = 100%, datapath = { app.chosenSet.value },
         layout: SimpleLayout [ axis = y ],
@@ -51,7 +51,7 @@ class OrderSummary [ width = 100%,
 // ── A heading inside the form ───────────────────────────────────────────────
 
 class FormHeading extends Text [ padding = [18, 0, 0, 0], fontSize = 12, fontWeight = semibold, letterSpacing = 1.2,
-    textTransform = uppercase, textColor = { provided("theme").textMuted },
+    textTransform = uppercase, textColor = { @theme.colorTextMuted },
     accessibilityRole = heading, accessibilityLevel = 2
     ]
 
@@ -124,7 +124,7 @@ class PaymentForm extends Form [ width = 100%,
 
     saved: View [ width = 100%, exists = { app.usingSaved },
         layout: SimpleLayout [ axis = y, spacing = 10 ],
-        Text [ width = 100%, wrap = true, fontSize = 14, textColor = { provided("theme").textMuted },
+        Text [ width = 100%, wrap = true, fontSize = 14, textColor = { @theme.colorTextMuted },
             text = { "Tickets go to " + (app.me.value?.email ?? "") + "." } ],
         codeField: Field [ label = "Security code", stacked = true,
             entry: TextInput [ width = 140, name = "cvc", purpose = cardCode, required = "Enter the card's security code.",
@@ -157,7 +157,7 @@ class PaymentForm extends Form [ width = 100%,
                     validate(v: string) -> string { return app.numberProblem(v) }
                     ],
                 brand: Text [ x = { parent.width - this.width - 12 }, y = center, fontSize = 13, fontWeight = semibold,
-                    textColor = { provided("theme").textMuted }, accessibilityLive = polite,
+                    textColor = { @theme.colorTextMuted }, accessibilityLive = polite,
                     text = { brandName(app.cardBrand) } ]
                 ]
             ],
@@ -244,9 +244,9 @@ class PaymentForm extends Form [ width = 100%,
 class PayBox [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 10 ],
     lost: Text [ width = 100%, wrap = true, visible = { app.notice != "" },
-        fontSize = 14, fontWeight = medium, textColor = { provided("theme").error }, text = { app.notice } ],
+        fontSize = 14, fontWeight = medium, textColor = { @theme.colorError }, text = { app.notice } ],
     problem: Text [ width = 100%, wrap = true, visible = { app.payError != "" },
-        fontSize = 14, fontWeight = medium, textColor = { provided("theme").error },
+        fontSize = 14, fontWeight = medium, textColor = { @theme.colorError },
         accessibilityRole = status, text = { app.payError } ],
     pay: Button [ width = 100%, height = 50, primary = true,
         label = { "Pay " + money(app.totalCents) },
@@ -257,10 +257,10 @@ class PayBox [ width = 100%,
     progress: View [ width = 100%, height = 20, exists = { app.paying },
         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
         Spinner [ ],
-        Text [ fontSize = 13, textColor = { provided("theme").textMuted }, accessibilityRole = status,
+        Text [ fontSize = 13, textColor = { @theme.colorTextMuted }, accessibilityRole = status,
             text = "Processing payment — please don't close this page." ]
         ],
-    Text [ visible = { !app.paying && app.wide }, width = 100%, wrap = true, fontSize = 12, textColor = { provided("theme").textFaint },
+    Text [ visible = { !app.paying && app.wide }, width = 100%, wrap = true, fontSize = 12, textColor = { @theme.colorTextFaint },
         text = "Card details go straight to the payment service. Tickets are delivered by email." ]
     ]
 
@@ -274,7 +274,7 @@ class Spinner [ width = 16, height = 16, accessibilityHidden = true,
         onTick(dt: number) { classroot.turn = (classroot.turn + dt * 0.006) % (Math.PI * 2) }
         ],
     draw(d: DrawContext) {
-        d.strokeStyle = provided("theme").textMuted
+        d.strokeStyle = @theme.colorTextMuted
         d.lineWidth = 2
         d.lineCap = "round"
         d.beginPath(); d.arc(8, 8, 6, turn, turn + Math.PI * 1.4); d.stroke()
@@ -289,7 +289,7 @@ class SignInForm extends Form [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 14 ],
     Text [ fontFamily = { app.titleFace }, fontSize = 24, fontWeight = semibold, text = "Sign in",
         accessibilityRole = heading, accessibilityLevel = 2 ],
-    Text [ width = 100%, wrap = true, fontSize = 14, textColor = { provided("theme").textMuted },
+    Text [ width = 100%, wrap = true, fontSize = 14, textColor = { @theme.colorTextMuted },
         text = "Use your saved cards and address. Your seats and anything you've typed stay as they are." ],
     Field [ label = "Email", stacked = true, width = 100%,
         TextInput [ width = 100%, name = "email", purpose = email, required = "Enter your email address.",
@@ -308,7 +308,7 @@ class SignInForm extends Form [ width = 100%,
         commit(v: boolean) { app.showPassword = v }
         ],
     Text [ width = 100%, wrap = true, visible = { parent.error != "" }, fontSize = 14, fontWeight = medium,
-        textColor = { provided("theme").error }, accessibilityRole = status, text = { parent.error } ],
+        textColor = { @theme.colorError }, accessibilityRole = status, text = { parent.error } ],
     Button [ width = 100%, height = 46, primary = true, label = { parent.pending ? "Signing in…" : "Sign in" },
         onClick() { classroot.submit() }
         ]

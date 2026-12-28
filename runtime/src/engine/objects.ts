@@ -28,11 +28,11 @@
 
 import { descends, viewExt, type ClassDesc } from "./describe.js";
 import { type Body, type MethodSpec, type Template } from "./template.js";
-import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, type Handle, paintsElsewhere } from "./store.js";
+import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, type Handle, paintsElsewhere, PLACING, WISHED } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
 import { read, write, value, slotReader } from "./values.js";
 import { scriptWrote } from "./wrote.js";
-import { ruleComputing, ruleYields, retireRule } from "./rules.js";
+import { ruleComputing, ruleYields, retireRule, goesWith } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
 import { dropAxis, extentRule } from "./extent.js";
 import { setterMoved } from "./setter.js";
@@ -85,6 +85,10 @@ export function provideInputSink(f: (h: Handle) => unknown): void { SINK = f; }
 // eslint-disable-next-line no-var
 var MEMBERS_OF: ((h: Handle) => readonly Handle[]) | undefined;
 export function provideMembersOf(f: (h: Handle) => readonly Handle[]): void { MEMBERS_OF = f; }
+/** Does a member fill an attribute of its owner (build.ts), so is not one of its children? */
+// eslint-disable-next-line no-var
+var FILLS_ATTRIBUTE: ((m: Handle) => boolean) | undefined;
+export function provideFillsAttribute(f: (m: Handle) => boolean): void { FILLS_ATTRIBUTE = f; }
 /** Who arranges a child's place now (engine/layout.ts arrangedBy, provided as it loads). */
 // (uninitialized, as SINK above)
 // eslint-disable-next-line no-var
@@ -133,6 +137,7 @@ const ENGINE_PROTO: object = Object.create(Object.prototype, {
   // the paint tree the hit walk reads (interaction.ts): a view painting elsewhere, and the views
   // painting here though declared elsewhere
   $paintsElsewhere: { value(this: Obj) { return this.$h >= 0 && paintsElsewhere(this.$h); } },
+  $goesWith: { get(this: Obj) { const g = this.$h >= 0 ? goesWith(this.$h) : -1; return g >= 0 ? objectOf(g) : null; } },
   $paintGuests: { get(this: Obj) { return this.$h < 0 || PAINT_GUESTS === undefined ? [] : PAINT_GUESTS(this.$h).map((g) => objectOf(g)); } },
   // (a root shown on a surface backend — main's `app.$attach(backend, host)`: a headless run's
   // renderer; the entry that carries it provides it, engine/instantiate.ts)
@@ -158,7 +163,7 @@ const ENGINE_PROTO: object = Object.create(Object.prototype, {
   children: { get(this: Obj) {
     const out = kids[this.$h].filter((k) => k >= 0 && alive(k)).map(objectOf);
     // (not its layout: main attaches that apart from its children)
-    if (MEMBERS_OF !== undefined) for (const m of MEMBERS_OF(this.$h)) if (alive(m) && tmplOf[m]?.cls.family !== "layout") out.push(objectOf(m));
+    if (MEMBERS_OF !== undefined) for (const m of MEMBERS_OF(this.$h)) if (alive(m) && !(FILLS_ATTRIBUTE?.(m) ?? false)) out.push(objectOf(m));
     return out;
   } },
   // (the platform services — focus, semantics — find a view's host element through its surface)
@@ -172,7 +177,7 @@ const ENGINE_PROTO: object = Object.create(Object.prototype, {
 
 // ── class prototypes ─────────────────────────────────────────────────────────────────────────
 
-const CLASS_PROTOS = new Map<ClassDesc, object>();
+const CLASS_PROTOS = new WeakMap<ClassDesc, object>();   // (a program's classes go with the program)
 const CLASS_VALUE = new Map<string, unknown>();
 /** CLASS VALUES: a class named as a value — a function carrying the class's name, which answers
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). It is
@@ -221,7 +226,7 @@ function classProto(cls: ClassDesc): object {
   // this class's own attributes and methods (a base's are on the base's prototype)
   for (const name of Object.keys(cls.attrs)) {
     if (cls.base !== null && cls.base.attrs[name] === cls.attrs[name]) continue;
-    const fixed = cls.attrs[name]!.fixed;
+    const fixed = cls.attrs[name]!.fixed, wish = cls.attrs[name]!.wish;
     // (a program's `readonly` declaration: computed from its declaration, assigned by nothing)
     const declaredReadOnly = cls.declared && cls.attrs[name]!.readOnly === true && (cls.base === null || cls.base.attrs[name] === undefined);
     Object.defineProperty(P, name, {
@@ -236,7 +241,8 @@ function classProto(cls: ClassDesc): object {
         if (declaredReadOnly) throw new DeclareError(`${declareName(this as never)}.${name} is read-only — it is computed from its declaration and cannot be assigned`);
         // a slot a constraint owns (one that does not yield: written in the program, not a default
         // or a measure) is the constraint's — a write would be silently overwritten
-        const own = ruleComputing(h, name);
+        const to = wish !== undefined && tmplOf[h]!.goes === true ? wish : name;
+        const own = ruleComputing(h, to);
         if (own >= 0 && !ruleYields(own)) throw new DeclareError(`${declareName(this as never)}.${name} is bound by a constraint (${declareName(this as never)}.${name}) — a direct write would be silently overwritten; change what the constraint reads instead`);
         // a place its parent's layout arranges is the layout's while it arranges the child (main's
         // layout claim: layout.ts arrangedBy)
@@ -252,7 +258,7 @@ function classProto(cls: ClassDesc): object {
           const go = (this as unknown as Record<string, unknown>)[name === "scrollY" ? "scrollTo" : "scrollToX"];
           if (typeof go === "function") { (go as (n: number) => void).call(this, v); return; }
         }
-        programWrites(h, name); write(h, name, v);
+        programWrites(h, to); write(h, to, v);
       },
     });
   }
@@ -306,6 +312,23 @@ function templateProto(t: Template): object {
     if (d === undefined || d.get === undefined) continue;
     const slow = d.get;
     Object.defineProperty(P, name, { configurable: true, set: d.set, get(this: Obj) { const h = this.$h; return h >= 0 ? reader(h) : slow.call(this); } });
+  }
+  // (a view that names an exit: `visible` reads as the program last asked, not as it is still drawn
+  // while it goes — what it was given, unless a layout or a list has put the view away)
+  if (t.goes === true) {
+    const d = Object.getOwnPropertyDescriptor(P, "visible") ?? Object.getOwnPropertyDescriptor(classProto(t.cls), "visible");
+    const drawnNow = (h: Handle): boolean => read(h, "visible") !== false;
+    let set = d?.set;
+    for (let q: object | null = P; q !== null && set === undefined; q = Object.getPrototypeOf(q)) set = Object.getOwnPropertyDescriptor(q, "visible")?.set;
+    Object.defineProperty(P, "visible", { configurable: true, set, get(this: Obj) {
+      const h = this.$h;
+      if (h < 0) return LAST.get(this)?.visible ?? true;
+      // (a layout, placing its children, sees what is drawn: one leaving keeps its place)
+      if (PLACING.depth > 0) return drawnNow(h);
+      const on = drawnNow(h);
+      // (assigned, and the rule that follows the wish not run yet: as it was asked)
+      return read(h, "$wantVisible") !== false && (on || (WISHED.has(h) && !slotTaken(h, "visible")));
+    } });
   }
   TEMPLATE_PROTOS.set(t, P);
   return P;

@@ -1,4 +1,4 @@
-// address — the app's (location, waypoint) pair and the page's history, across the worker.
+// address — where the app is (app.location's address and waypoint) and the page's history, across the worker.
 //
 // browser/host-client.js keeps the pair and the browser's history in step on the DOM and
 // canvas renderers (docs/system-design/location.md). Under render=gpu the app lives in this
@@ -10,9 +10,16 @@
 // noted when the app leaves the entry and landed when a traversal comes back to it; the table
 // lives in the page's sessionStorage (the shell keeps it), so a reload and Back still find it.
 import { observe, settle } from "../reactive.js";
+import { arriveAs, asReachedBy } from "../location.js";
+import { setHistoryHost } from "../classes/location.js";
+import { handleOf } from "../engine/objects.js";
 const stepOf = (state) => {
     const w = state?.declare?.w;
     return typeof w === "string" ? w : "";
+};
+const indexOf = (state) => {
+    const i = state?.declare?.i;
+    return typeof i === "number" ? i : 0;
 };
 const idOf = (state) => {
     const id = state?.declare?.id;
@@ -21,23 +28,39 @@ const idOf = (state) => {
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 /** Before the first settle: the step, then the address, from the page (host-client's seed). */
 export function seedAddress(app, seed) {
-    const initial = app.location;
+    const here = app.location;
+    const initial = here.address;
     const step = seed.traversed ? stepOf(seed.state) : "";
-    if (step !== "" && app.waypoint !== step)
-        app.waypoint = step;
-    if (seed.fragment) {
-        if (typeof app.followLink === "function")
-            app.followLink("#" + seed.fragment);
-        else
-            app.location = seed.fragment;
-    }
-    if (seed.fragment || step !== "")
+    // a page opened here arrives by its address; walked back into with the browser's
+    // buttons, the entry comes back as the user left it, how it was reached included
+    const how = "address";
+    const leftAs = seed.traversed ? asReachedBy(seed.state?.declare?.by) : null;
+    arriveAs(how, () => {
+        if (step !== "" && here.waypoint !== step)
+            here.waypoint = step;
+        if (seed.fragment) {
+            if (typeof app.followLink === "function")
+                app.followLink("#" + seed.fragment);
+            else
+                here.address = seed.fragment;
+        }
+    });
+    if (leftAs !== null)
+        here.$restore(leftAs);
+    if (seed.fragment || step !== "" || leftAs !== null)
         settle();
     return initial;
 }
 /** After mount: the mirror outward per settle, and Back/Forward inward (`pop`). */
 export function wireAddress(app, initial, seed, post, places$ = null, nextVerb = null) {
+    const here = app.location;
     let entryId = idOf(seed.state) ?? newId();
+    // this entry's place among the app's own (0 the first), and the furthest Forward reaches
+    let index = indexOf(seed.state);
+    let furthest = index;
+    const feed = () => app.history.$feed(index > 0, index < furthest);
+    setHistoryHost(handleOf(app.history), { back: () => post({ t: "move", dir: -1 }), forward: () => post({ t: "move", dir: 1 }) });
+    feed();
     // where the user was, per entry: here the root is the app's own scroll
     const places = { ...(seed.places ?? {}) };
     const live = () => ({ s: app.scrollY, v: places$?.live(app) ?? null });
@@ -64,33 +87,36 @@ export function wireAddress(app, initial, seed, post, places$ = null, nextVerb =
     // the app's first location or waypoint write of a settle is the moment it leaves the entry
     let departing = null;
     app.$onDepart = () => { departing = live(); };
-    let mirrored = app.location, mirroredW = app.waypoint;
-    const entry = () => ({ declare: { w: app.waypoint, id: entryId } });
+    let mirrored = here.address, mirroredW = here.waypoint;
+    const entry = () => ({ declare: { w: here.waypoint, id: entryId, i: index, by: here.reachedBy } });
     const frag = (loc) => (loc === initial ? "" : "#" + loc);
     const replace = () => {
-        post({ t: "history", verb: "replace", state: entry(), frag: frag(app.location) });
-        mirrored = app.location;
-        mirroredW = app.waypoint;
+        post({ t: "history", verb: "replace", state: entry(), frag: frag(here.address) });
+        mirrored = here.address;
+        mirroredW = here.waypoint;
         if (app.$pendingHistoryVerb !== undefined)
             app.$pendingHistoryVerb = "push";
     };
     replace();
     let traversing = false;
-    observe(() => [app.location, app.waypoint], () => {
-        if (traversing || (app.location === mirrored && app.waypoint === mirroredW))
+    observe(() => [here.address, here.waypoint], () => {
+        if (traversing || (here.address === mirrored && here.waypoint === mirroredW))
             return;
         const verb = verbNow();
-        if (app.waypoint.length > 64 * 1024)
+        if (here.waypoint.length > 64 * 1024)
             console.error("[Declare] waypoint exceeds 64KB — a waypoint is coordinates in the session, not the session's data; derive the data from it instead (guide: URLs, links and history)");
         dropPlaces(); // the app moved on: no late landing
         if (verb === "push") {
             note(entryId, departing ?? live());
             entryId = newId();
+            index += 1;
+            furthest = index;
+            feed();
         }
         departing = null;
-        post({ t: "history", verb, state: entry(), frag: frag(app.location) });
-        mirrored = app.location;
-        mirroredW = app.waypoint;
+        post({ t: "history", verb, state: entry(), frag: frag(here.address) });
+        mirrored = here.address;
+        mirroredW = here.waypoint;
     }, "gpu:history");
     // a traversal into this document lands where the user left the entry (an @name reveal,
     // which is in the URL, lands instead)
@@ -103,16 +129,23 @@ export function wireAddress(app, initial, seed, post, places$ = null, nextVerb =
             note(entryId, live());
             dropPlaces();
             entryId = idOf(state) ?? newId();
+            const to = indexOf(state);
+            const how = to < index ? "back" : "forward";
+            index = to;
+            furthest = Math.max(furthest, index);
+            feed();
             traversing = true;
             try {
                 const w = stepOf(state);
-                if (app.waypoint !== w)
-                    app.waypoint = w;
                 const ref = fragment || initial;
-                if (typeof app.followLink === "function")
-                    app.followLink("#" + ref);
-                else
-                    app.location = ref;
+                arriveAs(how, () => {
+                    if (here.waypoint !== w)
+                        here.waypoint = w;
+                    if (typeof app.followLink === "function")
+                        app.followLink("#" + ref);
+                    else
+                        here.address = ref;
+                });
                 settle();
             }
             finally {

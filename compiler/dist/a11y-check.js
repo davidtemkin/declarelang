@@ -159,10 +159,11 @@ export function accessibilityDiagnostics(program, schemas, opts) {
     /** Does an element above provide this value (a Field its fieldLabel)? */
     const provides = (above, key) => above.some((p) => sets([p, ...chainOf(p.tag)], key));
     /** Is a value certainly empty — a name that says nothing? `""`; a
-     *  `provided(key, "")` nothing above provides; an attribute of `scope` that is
+     *  `@key ?? ""` nothing above provides; an attribute of `scope` that is
      *  itself certainly empty; a choice both of whose arms are, or an `||` all of
      *  whose terms are. Anything else may say something, and counts as words. */
-    const PROVIDED = /^(?:this\.\$?)?provided\(\s*"(\w+)"\s*,\s*""\s*\)$/;
+    // `@key ?? ""` (a body carries `@key` as `$key`, parser.ts), or its lowered form
+    const PROVIDED = /^(?:[@$](\w+)|this\.\$at\(\s*"(\w+)"\s*\))\s*\?\?\s*""$/;
     const MEMBER = /^(?:(?:this|classroot)\.)?([A-Za-z_]\w*)$/;
     const emptyCode = (src, scope, above, depth) => {
         let t = src.trim();
@@ -175,7 +176,7 @@ export function accessibilityDiagnostics(program, schemas, opts) {
             return true;
         const p = PROVIDED.exec(t);
         if (p !== null)
-            return !provides(above, p[1]);
+            return !provides(above, p[1] ?? p[2]);
         const m = MEMBER.exec(t);
         if (m === null || depth > 4 || ["true", "false", "null"].includes(m[1]))
             return false;
@@ -196,7 +197,7 @@ export function accessibilityDiagnostics(program, schemas, opts) {
         return v.kind === "code" && emptyCode(v.src, levels, above, depth);
     };
     /** Is the element named — does its accessibilityLabel say anything? A name
-     *  read from a provided value (`{ provided("fieldLabel", "") }`, a Switch
+     *  read from a provided value (`{ @fieldLabel ?? "" }`, a Switch
      *  inside a Field) counts only where an element above provides it, and one
      *  read from its own `label` only where that label is not empty. */
     const named = (levels, above) => !emptyAttr(levels, "accessibilityLabel", above);
@@ -297,6 +298,22 @@ export function accessibilityDiagnostics(program, schemas, opts) {
     };
     const unreadLabelClasses = new Set();
     const walk = (el, above = [], outer = null) => {
+        // A State is no view: what it sets, it sets on the element that holds it, so a role it gives is
+        // checked against that element (its methods, what it and its States set), and the warnings about
+        // views — a name, a control inside a control — are that element's, said once where it stands.
+        if (isA(el.tag, "State") && above.length > 0) {
+            const host = above[above.length - 1], hostDecl = classByBody.get(host);
+            const hostLevels = [host, ...chainOf(hostDecl !== undefined ? hostDecl.base : host.tag)];
+            const r = el.attrs.find((a) => a.name === "accessibilityRole");
+            if (r !== undefined && r.value.kind === "code")
+                errors.push(Diag.accessibilityRoleComputed(r.value.pos));
+            if (r !== undefined && r.value.kind === "ident") {
+                const gaps = contractGaps(r.value.name, (n) => sets(hostLevels, n), (m) => has(hostLevels, m));
+                if (gaps.length > 0)
+                    errors.push(Diag.accessibilityContract(contractMessage(hostDecl !== undefined ? hostDecl.name : (host.name ?? host.tag), r.value.name, gaps), r.value.pos));
+            }
+            return;
+        }
         const decl = classByBody.get(el);
         const owner = decl !== undefined ? decl.name : (el.name ?? el.tag);
         // the levels this element answers with: itself, then its class chain
@@ -374,13 +391,13 @@ export function accessibilityDiagnostics(program, schemas, opts) {
                     warnings.push(Diag.accessibilityLabelUnread(cls.name, cls.body.pos));
                 }
             }
-            // a radio is one of a group: outside a RadioGroup a screen reader hears no
-            // "one of N", and the arrows do not move between its choices
+            // a radio is one of a group: outside a RadioGroup, or a ChoiceControl that says it is one, a
+            // screen reader hears no "one of N", and the arrows do not move between its choices
             if (decl === undefined && roleOf(levels) === "radio") {
                 const p = above[above.length - 1];
                 const pd = p !== undefined ? classByBody.get(p) : undefined;
                 const ptag = p === undefined ? "" : pd !== undefined ? pd.name : p.tag;
-                if (!isA(ptag, "RadioGroup"))
+                if (!isA(ptag, "RadioGroup") && !(p !== undefined && isA(ptag, "ChoiceControl") && roleOf([p, ...chainOf(p.tag)]) === "radioGroup"))
                     warnings.push(Diag.accessibilityRadioAlone(owner, el.pos));
             }
             // an item reads what is chosen from its ChoiceControl and delivers to it, so

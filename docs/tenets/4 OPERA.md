@@ -18,8 +18,8 @@ strength; type annotations and declarations live on attributes, not in bodies.
 
 ### OPERA-3 — No CSS, by design
 Styling is part of the language: paint attributes on views, and provided values in
-place of the cascade. A value a node provides — a theme record, the text face — is
-read below it with `provided(…)`, explicitly, so one theme reskins a whole subtree
+place of the cascade. A value a node provides — a theme, the text face — is
+read below it with `@name`, explicitly, so one theme reskins a whole subtree
 from one place and a subtree can extend the theme above it. No cascade, no
 specificity, no selectors. CSS *knowledge* transfers — colors, font stacks, shadows
 read the same — but there is no stylesheet, which is also what makes a non-DOM

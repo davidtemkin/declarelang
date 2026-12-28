@@ -1,4 +1,4 @@
-App [ width = 340, height = 160, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 340, height = 160, fill = { @theme.colorBackground },
     sort: string = "name",
     sorts: Menu [
         items = { [ ({ id: "name", label: "Name", group: "sort", checked: app.sort == "name" }),

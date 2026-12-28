@@ -3,24 +3,7 @@ import { DeclareError, type Pos } from "./errors.js";
 import { type ClassSchema } from "./schema.js";
 import { type AttrValue } from "./value.js";
 import { type PathSeg } from "./path-plan.js";
-/** The styling declarations in scope while an element tree checks: the
- *  program's style bundles (fields validated per application site — a bundle
- *  types against the class it lands on) and its theme names (the built-in
- *  presets plus any `theme Name [ … ]` the program declares — what `theme =
- *  Cupertino` resolves against). */
-export interface StyleEnv {
-    readonly bundles: ReadonlyMap<string, Element>;
-    readonly themes: ReadonlySet<string>;
-    readonly fonts: ReadonlySet<string>;
-    /** (bundle, schema) pairs already validated — one report per pairing. */
-    readonly validated: Set<string>;
-}
 export declare function check(input: Element | Program): DeclareError[];
-export declare function checkStyleDecls(program: Program, schemas: Readonly<Record<string, ClassSchema>>, errors: DeclareError[]): StyleEnv;
-/** A theme's token record: `theme Cupertino [ accent = #007AFF, radius = 6 ]`
- *  — token names are free (a Theme is a schema-less record), values are plain
- *  literals or decoration constructors. `rec` is the declaration's body. */
-export declare function checkThemeRecord(where: string, rec: Element): DeclareError[];
 /** The refusal for a State overriding a provided value (`fontSize`): the
  *  override engine drives the view's own slots only, so the condition goes
  *  into the value itself — named with the State's own condition and value. */
@@ -70,6 +53,8 @@ export type CheckedAttr = {
 /** Validate one attribute against a schema. check() collects the errors and
  *  instantiate() throws them — one message source, so the reporting and the
  *  running paths cannot drift apart. */
+/** Why `schema` does not take `name` though a base does (ClassSchema.withheld), or null. */
+export declare function withheldReason(schema: ClassSchema, name: string): string | null;
 export declare function checkAttr(schema: ClassSchema, attr: Attr): CheckedAttr;
 /** One checked method member: fine, or the (unthrown) error. */
 export type CheckedMethod = {

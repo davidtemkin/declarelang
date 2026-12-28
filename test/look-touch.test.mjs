@@ -17,12 +17,18 @@ const FILE = join(DIR, "probe.declare");
 writeFileSync(FILE, `App [ width = 390, height = 844,
     taps: number = 0, holds: number = 0, starts: number = 0, wheelPinches: number = 0,
     zoom: number = 1, base: number = 1,
-    pad: View [ x = 20, y = 20, width = 350, height = 200, fill = #DDE6F0,
+    tStarts: number = 0, tWheelPinches: number = 0,
+    pad: View [ x = 20, y = 20, width = 170, height = 200, fill = #DDE6F0,
         onClick() { app.taps = app.taps + 1 },
         onHold(e: PointerEvent) { app.holds = app.holds + 1 },
         onPinchStart(e: PinchEvent) { app.starts = app.starts + 1; app.base = app.zoom },
         onPinch(e: PinchEvent) { app.zoom = app.base * e.scale },
         onWheel(e: WheelEvent) { if (e.pinch) { app.wheelPinches = app.wheelPinches + 1; app.zoom = app.zoom * Math.exp(-e.deltaY / 100) } } ],
+    // the same, its onPinch for fingers only: a trackpad's pinch stays on the wheel stream
+    tpad: View [ x = 200, y = 20, width = 170, height = 200, fill = #F0E6DD, pinchDevices = touch,
+        onPinchStart(e: PinchEvent) { app.tStarts = app.tStarts + 1 },
+        onPinch(e: PinchEvent) { },
+        onWheel(e: WheelEvent) { if (e.pinch) app.tWheelPinches = app.tWheelPinches + 1 } ],
     pane: View [ x = 20, y = 240, width = 350, height = 300, scrolls = y,
         View [ width = 350, height = 2000, fill = #EEF1F4, onClick() { } ] ],
     // a surface that pans under one finger and zooms under two (10-touch.md)
@@ -51,16 +57,21 @@ await test("--touch: a tap leaves nothing hovered; a finger's drag scrolls a pan
   assert.deepEqual(r["app.holds"], [1], "a press held fires onHold");
 });
 
-await test("--pinch: two fingers under --touch (onPinch), a trackpad pinch without (onWheel, e.pinch)", () => {
+await test("--pinch: two fingers under --touch, and a trackpad pinch without it, both reach onPinch; with pinchDevices = touch the trackpad's stays on onWheel (e.pinch)", () => {
   const t = look("--touch", "--size", "390x844", "--pinch", "app.pad", "2",
     "--read", "app.starts", "--read", "app.wheelPinches", "--read", "app.zoom");
   assert.deepEqual([t["app.starts"][0], t["app.wheelPinches"][0]], [1, 0], "fingers: the pinch family, no wheel");
   assert.ok(Math.abs(t["app.zoom"][0] - 2) < 0.05, `fingers spread to 2 (zoom ${t["app.zoom"][0]})`);
+  // a trackpad's pinch is resolved as a pinch, as two fingers are: onPinch takes it, and its
+  // wheel events do not also reach onWheel (the resolved gesture takes its raw stream)
   const d = look("--size", "1024x768", "--pinch", "app.pad", "2",
     "--read", "app.starts", "--read", "app.wheelPinches", "--read", "app.zoom");
-  assert.equal(d["app.starts"][0], 0, "a trackpad starts no finger pinch");
-  assert.ok(d["app.wheelPinches"][0] > 0, "a trackpad pinch arrives as onWheel with e.pinch");
-  assert.ok(Math.abs(d["app.zoom"][0] - 2) < 0.05, `the wheel deltas add up to 2 (zoom ${d["app.zoom"][0]})`);
+  assert.equal(d["app.starts"][0], 1, "a trackpad pinch starts one pinch");
+  assert.equal(d["app.wheelPinches"][0], 0, "and none of its wheel events reach onWheel");
+  assert.ok(Math.abs(d["app.zoom"][0] - 2) < 0.05, `it spreads to 2 (zoom ${d["app.zoom"][0]})`);
+  const k = look("--size", "1024x768", "--pinch", "app.tpad", "2", "--read", "app.tStarts", "--read", "app.tWheelPinches");
+  assert.equal(k["app.tStarts"][0], 0, "pinchDevices = touch: a trackpad starts no pinch");
+  assert.ok(k["app.tWheelPinches"][0] > 0, "its pinch arrives as onWheel with e.pinch");
 });
 
 await test("a pinch takes its press: each finger's onPointerDown comes before onPinchStart, and no onPointerMove follows until every finger lifts", () => {
@@ -140,6 +151,97 @@ await test("a second finger during a drag clicks nothing and leaves the drag its
   assert.match(out, /app\.bdowns = 1/, "it still has its raw press");
   assert.match(out, /app\.moves = 2/, "the drag keeps both its moves");
   assert.match(out, /app\.ups = 1/, "and its release");
+});
+
+await test("pullY: a finger pulling a pane down past its top reads how far, while it pulls, and 0 once it lifts", () => {
+  const r = look("--touch", "--size", "390x844",
+    "--press", "app.pane", "100,100", "--move", "0,60", "--move", "0,120", "--read", "app.pane.pullY",
+    "--release", "--read", "app.pane.pullY");
+  const [pulling, after] = r["app.pane.pullY"];
+  assert.ok(pulling > 40 && pulling < 180, `pulled 180 points, read with resistance (${pulling})`);
+  assert.equal(after, 0, "back to 0 when the finger lifts");
+});
+
+await test("pullY: a finger that first goes up on a pane with nowhere to scroll, then down, pulls it from where it turned", () => {
+  const file = join(DIR, "short.declare");
+  writeFileSync(file, `App [ width = 390, height = 844, pane: View [ width = 390, height = 400, scrolls = y, fill = #EEEEEE, View [ width = 100, height = 100 ] ] ]`);
+  const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), file, "--touch", "--size", "390x844",
+    "--press", "app.pane", "100,200", "--move", "0,-100", "--read", "app.pane.pullY", "--move", "0,30", "--move", "0,30", "--read", "app.pane.pullY", "--release"], { cwd: ROOT, encoding: "utf8" });
+  const [up, down] = [...(r.stdout ?? "").matchAll(/^app\.pane\.pullY = (.*)$/gm)].map((m) => JSON.parse(m[1]));
+  assert.equal(up, 0, "going up pulls nothing: " + r.stdout + r.stderr);
+  assert.ok(down > 15 && down < 60, `down 60 from the turn (${down})`);
+});
+
+await test("a view whose `scrolls` is worked out takes the pointer while it scrolls, and lets a press through while it does not", () => {
+  const file = join(DIR, "through.declare");
+  writeFileSync(file, `App [ width = 390, height = 844, on: boolean = false, taps: number = 0,
+    under: View [ width = 200, height = 200, fill = #DDDDDD, onClick() { app.taps = app.taps + 1 } ],
+    over: View [ width = 200, height = 200, scrolls = { app.on ? "y" : "none" }, View [ width = 10, height = 900 ] ],
+    flip: View [ y = 300, width = 100, height = 100, fill = #AAAAAA, onClick() { app.on = !app.on } ] ]`);
+  {
+    const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), file, "--size", "390x844",
+      "--press", "app", "100,100", "--release", "--read", "app.taps", "--click", "app.flip", "--press", "app", "100,100", "--release", "--read", "app.taps",
+      "--click", "app.flip", "--press", "app", "100,100", "--release", "--read", "app.taps"], { cwd: ROOT, encoding: "utf8" });
+    const taps = [...(r.stdout ?? "").matchAll(/^app\.taps = (.*)$/gm)].map((m) => JSON.parse(m[1]));
+    assert.deepEqual(taps, [1, 1, 2], r.stdout + r.stderr);
+  }
+});
+
+await test("a scrolling pane's bar follows what it stands on, as that changes: its own fill, else the nearest solid one behind it", () => {
+  const file = join(DIR, "bars.declare");
+  writeFileSync(file, `App [ width = 390, height = 400, fill = white, night: boolean = true,
+    panel: View [ width = 390, height = 400, fill = { app.night ? 0x18212C : 0xFFFFFF },
+        View [ width = 390, height = 400, fill = { Color.withAlpha(0xFFFFFF, 0.1) },
+            View [ width = 100, height = 200, scrolls = y, View [ width = 50, height = 900 ] ],
+            View [ x = 200, width = 100, height = 200, scrolls = y, fill = white, View [ width = 50, height = 900 ] ] ] ],
+    // on a view beside it, painted first: a panel's ground
+    View [ x = 20, y = 210, width = 100, height = 150, View [ width = 100%, height = 100%, fill = { app.night ? 0x101010 : 0xF0F0F0 } ],
+        View [ width = 100%, height = 100%, scrolls = y, View [ width = 50, height = 900 ] ] ] ]`);
+  const js = `[...document.querySelectorAll("[data-declare-scroll]")].map((e) => getComputedStyle(e).colorScheme).join(" ")`;
+  const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), file, "--size", "390x400", "--js", js, "--set", "app.night=false", "--js", js], { cwd: ROOT, encoding: "utf8" });
+  assert.deepEqual([...(r.stdout ?? "").matchAll(/^js: (.*)$/gm)].map((m) => JSON.parse(m[1])), ["dark light dark", "light light light"], r.stdout + r.stderr);
+});
+
+await test("a modal hides the page's own scroll bar while it is open, moves nothing, and gives the focus back — closed by `visible` or by `exists`", () => {
+  const file = join(DIR, "covered.declare");
+  writeFileSync(file, `App [ fill = white, a: boolean = false, b: boolean = false, View [ width = 100, height = 3000 ],
+    one: Button [ x = 20, y = 20, label = "one", onClick() { app.a = true } ],
+    two: Button [ x = 200, y = 20, label = "two", onClick() { app.b = true } ],
+    Sheet [ edge = "end", accessibilityLabel = "One", visible = { app.a }, commit(o: boolean) { app.a = o }, Button [ label = "inside" ] ],
+    Sheet [ edge = "end", accessibilityLabel = "Two", exists = { app.b }, visible = true, commit(o: boolean) { app.b = o }, Button [ label = "inside" ] ] ]`);
+  const js = `(() => { const h = document.documentElement; return [h.dataset.declareCovered !== undefined, getComputedStyle(h).scrollbarColor !== "auto", getComputedStyle(document.querySelector("[data-declare-app]")).scrollbarColor, h.clientWidth, (document.activeElement?.innerText ?? "").trim()] })()`;
+  for (const which of ["one", "two"]) {
+    const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), file, "--size", "700x400", "--js", js, "--click", "app." + which, "--wait-real", "700", "--js", js,
+      "--key", "Escape", "--wait-real", "900", "--js", js], { cwd: ROOT, encoding: "utf8" });
+    const [before, open, after] = [...(r.stdout ?? "").matchAll(/^js: (.*)$/gm)].map((m) => JSON.parse(m[1]));
+    assert.deepEqual(before?.slice(0, 3), [false, false, "auto"], r.stdout + r.stderr);
+    assert.deepEqual(open.slice(0, 4), [true, true, "auto", before[3]], "hidden over the page, the panes' own as they were");
+    assert.deepEqual(after.slice(0, 3), [false, false, "auto"]);
+    assert.equal(after[4], which, "the focus is back on what opened it");
+  }
+});
+
+await test("Image.lazy: it loads when it is about to be seen; one that is not lazy loads at once", () => {
+  const dir = tempDir("declare-look-images-");
+  const file = join(dir, "images.declare");
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  writeFileSync(file, `App [ width = 390, height = 844,
+    early: Image [ x = 0, y = 4000, width = 10, height = 10, source = "${PNG}" ],
+    pane: View [ y = 20, width = 390, height = 800, scrolls = y, datapath = { app.rows.value },
+        layout: SimpleLayout [ axis = y ],
+        Image [ datapath = :items[], width = 390, height = 200, lazy = true, source = "${PNG}" ] ],
+    rows: Dataset [ contents = { ({ items: Array.from({ length: 40 }, (_: unknown, i: number) => ({ id: i })) }) } ] ]`);
+  const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), file, "--size", "390x844", "--wait-real", "800",
+    "--js", "__declare.find('app.pane').childViews.filter((c) => c.loaded).length", "--read", "app.early.loaded", "--read", "app.pane.childViews.39.loaded",
+    "--wheel", "app.pane", "7200", "--wait-real", "800", "--read", "app.pane.childViews.39.loaded"], { cwd: ROOT, encoding: "utf8" });
+  const out = {};
+  for (const m of (r.stdout ?? "").matchAll(/^(\S+) = (.*)$/gm)) (out[m[1]] ??= []).push(JSON.parse(m[2]));
+  assert.equal(r.status, 0, (r.stdout ?? "") + (r.stderr ?? ""));
+  const n = Number(((r.stdout ?? "").match(/^js: (\d+)/m) ?? [])[1]);
+  assert.ok(n >= 4 && n <= 12, `the pictures on screen and a screen beyond have loaded, not all forty (${n})`);
+  // (a hidden Image waits until it is shown, lazy or not: a drawing's picture is one)
+  assert.deepEqual(out["app.early.loaded"], [true], "an Image that is not lazy loads at once, though far off screen");
+  assert.deepEqual(out["app.pane.childViews.39.loaded"], [false, true], "the last waits until a scroll brings it near");
 });
 
 summarize("look-touch");

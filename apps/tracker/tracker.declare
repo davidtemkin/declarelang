@@ -39,7 +39,7 @@ generator (tracker-data.ts). Every millisecond the rail reports is
 measured here, not asserted.
 */
 
-use [ PersonIcon ]   // the menus name their icons in data
+use [ PersonAvatar ]   // the menus name their icons in data
 
 // the seeded generator and a few formatting helpers: functions of their
 // arguments, outside the reactive system
@@ -93,6 +93,11 @@ class Issues extends DataSource [ url = "issues.json", autoFetch = true, schema 
         },
 
     nextId() -> number { return this.all().reduce((m, it) => Math.max(m, it.id), 0) + 1 },
+
+    // the present, in the sample's time: just after the latest change to any issue, so
+    // what is made or changed is the newest, and the last fourteen days stay its own
+
+    now() -> number { return this.all().reduce((m, it) => Math.max(m, it.updated), 0) + 1 },
 
     // ── the summaries the rail draws, each re-derived when the records change
 
@@ -160,13 +165,13 @@ class Issues extends DataSource [ url = "issues.json", autoFetch = true, schema 
         this.set(["issues", i, "priority"], d.priority)
         this.set(["issues", i, "assignee"], d.assignee)
         this.set(["issues", i, "labels"], [...d.labels])
-        this.stamp(i, d.status != was ? d.status : null)
+        this.stamp(i, this.now(), d.status != was ? d.status : null)
         },
 
     // one field across many records; a label is added, not replaced
 
     setEach(ids: number[], field: string, v: object) {
-        const all = this.all()
+        const all = this.all(), up = this.now()
         for (const id of ids) {
             const i = all.findIndex((it) => it.id == id)
             if (i < 0) continue
@@ -175,14 +180,13 @@ class Issues extends DataSource [ url = "issues.json", autoFetch = true, schema 
                 } else {
                 this.set(["issues", i, field], v)
                 }
-            this.stamp(i, field == "status" ? v : null)
+            this.stamp(i, up, field == "status" ? v : null)
             }
         },
 
-    // every write bumps `updated`; a status write also moves `closedAt`
+    // every write moves `updated` to the present; a status write also moves `closedAt`
 
-    stamp(i: number, status: string?) {
-        const up = this.all()[i].updated + 1
+    stamp(i: number, up: number, status: string?) {
         this.set(["issues", i, "updated"], up)
         if (status != null) this.set(["issues", i, "closedAt"], status == "closed" ? up : null)
         },
@@ -204,18 +208,32 @@ class Issues extends DataSource [ url = "issues.json", autoFetch = true, schema 
     ]
 
 
-// the tracker's own tokens, provided over the house preset in either mode:
-// one color per status and per priority, the destructive red, the brand
-// gradient's far stop, the white cut into filled shapes, the inks of the
-// bulk bar, which inverts to the tooltip surface, and the muted tones people
-// and labels are colored by — each holds white initials in both themes
+// The tracker's theme: SanFrancisco, with the two roles it colors its own way
+// (`colorSuccess` and `colorError`, which every library control reads too) and
+// settings only for what is the tracker's own: one color per status and per
+// priority, the brand gradient's far stop, the white cut into filled shapes,
+// the inks of the bulk bar on its inverse surface, the shadow of a card
+// opened in place, and the muted tones people and labels are colored by, each
+// holding white initials in both modes. Every other color an issue list needs
+// (the page, the rows, the text, the lines, the accent) is a preset role.
 
-theme Tracker [
-    statusOpen = #45A557, statusProgress = #4C6FE7, statusBlocked = #E5484D, statusClosed = #9A9DA5,
-    prioHigh = #B88024, prioMedium = #7C8698, prioLow = #AAB4BE,
-    danger = #E5484D, brandTeal = #37B6A9, onFill = #FFFFFF,
-    bulkLine = #666B72, bulkHover = #3A4048, bulkDanger = #FF9D9D,
-    hues = [#5C6CD5, #3E7F81, #B65B3F, #8762BD, #4A814D, #B6537B, #4A76B2, #8F7040]
+class Tracker extends SanFrancisco [
+    colorSuccess = #45A557, colorError = #E5484D,     // the roles, in Tracker's own green and red, light and dark
+    statusOpen: Color = { colorSuccess },
+    statusProgress: Color = #4C6FE7,
+    statusBlocked: Color = { colorError },
+    statusClosed: Color = #9A9DA5,
+    prioHigh: Color = #B88024,
+    prioMedium: Color = #7C8698,
+    prioLow: Color = #AAB4BE,
+    brandTeal: Color = #37B6A9,
+    onFill: Color = #FFFFFF,
+    bulkLine: Color = #666B72,
+    bulkHover: Color = #3A4048,
+    bulkDanger: Color = #FF9D9D,                     // the bulk bar's Delete, on its inverse surface
+    cardShadow: Shadow = Shadow(0, 4, 16, #00000018),   // a card opened in place: the issue editor, the new-issue sheet
+    hues: Color[] = [#5C6CD5, #3E7F81, #B65B3F, #8762BD, #4A814D, #B6537B, #4A76B2, #8F7040],
+    trackerDark: State [ applied = { appearance == "dark" }, colorSuccess = #45A557, colorError = #E5484D ]
     ]
 
 
@@ -234,9 +252,9 @@ class StatusIcon [ width = 14, height = 14,
     dot: View [ visible = { s == "in-progress" }, x = 4.5, y = 4.5, width = 5, height = 5, cornerRadius = 2.5,
         fill = { app.statusColor(classroot.s) } ],
     chk: CheckIcon [ visible = { s == "closed" }, x = 1.5, y = 1.5, iconSize = 11, weight = 1.9,
-        ink = { provided("theme").onFill } ],
+        ink = { @theme.onFill } ],
     bang: Text [ visible = { s == "blocked" }, x = 5.5, y = 1, fontSize = 9, fontWeight = bold, wrap = false,
-        textColor = { provided("theme").onFill }, text = "!" ]
+        textColor = { @theme.onFill }, text = "!" ]
     ]
 
 
@@ -244,13 +262,13 @@ class PrioIcon [ width = 14, height = 12,
     p: string = "P3",
     tooltipLabel = { "Priority · " + p + " " + app.issues.priorityName(p) },
     lit: number = { p == "P0" || p == "P1" ? 3 : p == "P2" ? 2 : 1 },
-    tone: number = { p == "P0" ? provided("theme").danger : 0 },
+    tone: number = { p == "P0" ? @theme.colorError : 0 },
     b1: View [ x = 0, y = 7, width = 3, height = 5, cornerRadius = 1,
-        fill = { classroot.tone != 0 ? classroot.tone : provided("theme").textMuted } ],
+        fill = { classroot.tone != 0 ? classroot.tone : @theme.colorTextMuted } ],
     b2: View [ x = 5, y = 4, width = 3, height = 8, cornerRadius = 1,
-        fill = { classroot.lit >= 2 ? (classroot.tone != 0 ? classroot.tone : provided("theme").textMuted) : provided("theme").line } ],
+        fill = { classroot.lit >= 2 ? (classroot.tone != 0 ? classroot.tone : @theme.colorTextMuted) : @theme.colorLine } ],
     b3: View [ x = 10, y = 0, width = 3, height = 12, cornerRadius = 1,
-        fill = { classroot.lit >= 3 ? (classroot.tone != 0 ? classroot.tone : provided("theme").textMuted) : provided("theme").line } ]
+        fill = { classroot.lit >= 3 ? (classroot.tone != 0 ? classroot.tone : @theme.colorTextMuted) : @theme.colorLine } ]
     ]
 
 
@@ -258,12 +276,12 @@ class Avatar [ width = 22, height = 22, cornerRadius = 11,
     name: string = "",
     capSize: number = 8.5,
     fill = { name == "" ? null : app.hueOf(name) },
-    stroke = { name == "" ? Stroke(1, provided("theme").line) : null },
+    stroke = { name == "" ? Stroke(1, @theme.colorLine) : null },
     cap: TextLabel [ x = 0, textAlign = center, fontWeight = semibold, wrap = false,
         width = 100%,
         fontSize = { classroot.capSize },
         letterSpacing = 0.3,
-        textColor = { classroot.name == "" ? provided("theme").textMuted : provided("theme").onFill },
+        textColor = { classroot.name == "" ? @theme.colorTextMuted : @theme.onFill },
         text = { classroot.name == "" ? "—" : trkInitials(classroot.name) } ]
     ]
 
@@ -272,11 +290,11 @@ class Avatar [ width = 22, height = 22, cornerRadius = 11,
 
 class Tag [ height = 18, cornerRadius = 9, padding = [0, 9, 0, 7],
     t: string = "",
-    stroke = { Stroke(1, provided("theme").line) },
+    stroke = { Stroke(1, @theme.colorLine) },
     layout: SimpleLayout [ axis = x, spacing = 4 ],
     dot: View [ y = 6, width = 6, height = 6, cornerRadius = 3, fill = { app.hueOf(t) } ],
     cap: Text [ y = 2.5, fontSize = 10.5, wrap = false,
-        textColor = { provided("theme").textMuted }, text = { t } ]
+        textColor = { @theme.colorTextMuted }, text = { t } ]
     ]
 
 
@@ -291,12 +309,12 @@ class Chip extends Control [ cornerRadius = 8,
     on: boolean = false,
     accessibilityRole = toggle,
     accessibilityPressed = { on },
-    fill = { on ? provided("theme").controlSelected : hovered ? provided("theme").control : null },
+    fill = { on ? @theme.colorControlSelected : hovered ? @theme.colorControl : null },
 
     // the count springs, so a bulk move rolls it over instead of snapping
 
     anim: number = 0,
-    Spring [ attribute = anim, to = { count < 0 ? 0 : count }, stiffness = 170, damping = 26 ],
+    Spring [ attribute = anim, to = { count < 0 ? 0 : count }, duration = 482, bounce = 0 ],
 
     // the label and the count share a baseline; the dot sits on it at mid-x-height
 
@@ -305,11 +323,11 @@ class Chip extends Control [ cornerRadius = 8,
         width = 6, height = 6, cornerRadius = 3, fill = { app.statusColor(value) }
         ],
     cap: Text [ fontSize = 12.5, wrap = false,
-        fontWeight = { classroot.on ? "semibold" : "normal" },
-        textColor = { classroot.on ? provided("theme").text : provided("theme").textMuted },
+        fontWeight = { classroot.on ? "semibold" : "regular" },
+        textColor = { classroot.on ? @theme.colorText : @theme.colorTextMuted },
         text = { app.issues.statusLabel(classroot.value) } ],
     n: Text [ fontSize = 11, wrap = false, visible = { classroot.count >= 0 && !app.compact },
-        textColor = { provided("theme").textMuted }, text = { Math.round(classroot.anim).toLocaleString() } ],
+        textColor = { @theme.colorTextMuted }, text = { Math.round(classroot.anim).toLocaleString() } ],
     press() { app.toggleFilter("status", value) }
     ]
 
@@ -335,12 +353,12 @@ class ListRow extends TableRow [
 
     targetH: number = 44,
     height = 44,
-    Spring [ attribute = height, to = { targetH }, stiffness = 320, damping = 34,
+    Spring [ attribute = height, to = { targetH }, duration = 351, bounce = 0.05,
         onStop() { if (classroot.exp) app.revealOpen() }
         ],
 
-    fill = { selected ? provided("theme").controlSelected : hovered ? provided("theme").surface : null },
-    stroke = { active && app.list.focusVisible ? Stroke(1, provided("theme").accent) : null }
+    fill = { selected ? @theme.colorControlSelected : hovered ? @theme.colorSurface : null },
+    stroke = { active && app.list.focusVisible ? Stroke(1, @theme.colorAccent) : null }
     ]
 
 
@@ -349,7 +367,7 @@ class ListRow extends TableRow [
 
 class GroupRow extends ListRow [
     targetH = { app.phone ? 48 : 42 },
-    fill = { provided("theme").background },
+    fill = { @theme.colorBackground },
 
     hdrRow: View [ y = { app.phone ? 15 : 12 }, height = 24, padding = [0, 0, 0, 23],
         layout: SimpleLayout [ axis = x, spacing = 8 ],
@@ -357,7 +375,7 @@ class GroupRow extends ListRow [
         // collapsed points right, open points down: the same chevron the rest
         // of the chrome discloses with
 
-        chev: ChevronIcon [ y = center, iconSize = 11, ink = { provided("theme").textFaint },
+        chev: ChevronIcon [ y = center, iconSize = 11, ink = { @theme.colorTextFaint },
             dir = { app.isCollapsed(:status) ? "right" : "down" } ],
         d: StatusIcon [ y = 5, s = :status ],
 
@@ -367,7 +385,7 @@ class GroupRow extends ListRow [
             layout: SimpleLayout [ axis = x, spacing = 8, align = baseline ],
             cap: Text [ fontSize = 13, fontWeight = semibold, wrap = false,
                 text = { app.issues.statusLabel(:status) } ],
-            n: Roll [ fontSize = 11.5, textColor = { provided("theme").textMuted }, n = { :count ?? 0 } ]
+            n: Roll [ fontSize = 11.5, textColor = { @theme.colorTextMuted }, n = { :count ?? 0 } ]
             ]
         ],
 
@@ -386,6 +404,7 @@ class IssueRow extends ListRow [
 
     lineH: number = { app.phone ? 60 : 44 },
     targetH = { exp ? (app.phone ? 440 : 356) : lineH },
+    clip = { classroot.height > classroot.lineH + 0.5 },    // what of the card the row has let out
 
     // the row's one line, the top of the row whatever height it springs to:
     //
@@ -417,12 +436,12 @@ class IssueRow extends ListRow [
                 layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
                 Tag [ datapath = :labels[0:2][], t = :@ ],
                 more: Text [ fontSize = 10.5, wrap = false, visible = { (:labels ?? []).length > 2 },
-                    textColor = { provided("theme").textMuted },
+                    textColor = { @theme.colorTextMuted },
                     text = { "+" + ((:labels ?? []).length - 2) } ]
                 ],
             avatar: Avatar [ name = { :assignee ?? "" } ],
             when: Text [ fontSize = 11.5, wrap = false, textAlign = right, width = 40,
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = { trkDate(:updated ?? 0) } ]
             ]
         ],
@@ -431,7 +450,7 @@ class IssueRow extends ListRow [
 
     bar: View [ visible = { parent.selected && !parent.exp }, x = 0, y = 6, width = 3, cornerRadius = 1.5,
         height = { Math.min(parent.height, classroot.lineH) - 12 },
-        fill = { provided("theme").accent } ],
+        fill = { @theme.colorAccent } ],
 
     // the open-in-place editor, below the row's own line while the height
     // spring makes room. It exists only on the open row: a hidden editor in
@@ -443,9 +462,16 @@ class IssueRow extends ListRow [
         onInit() { if (app.focusOpened) { app.focusOpened = false; afterSettle(() => this.focusTitle()) } },
         width = { parent.width - 24 },
         height = { Math.max(0, parent.height - classroot.lineH - 12) },
-        fill = { provided("theme").surface }, cornerRadius = 10,
-        stroke = { Stroke(1, provided("theme").line) },
-        shadow = { Shadow(0, 4, 16, 0x00000018) }
+        fill = { @theme.colorSurface }, cornerRadius = 10,
+        stroke = { Stroke(1, @theme.colorLine) },
+        shadow = { @theme.cardShadow },
+
+        // closed, it fades with its words still in it as the row slides shut
+
+        t: number = 1,
+        fade: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 300 ],
+        exitAnimation = fade,
+        opacity = { this.t }
         ],
 
     // An issue row keeps TableRow's selection protocol and adds the context
@@ -467,7 +493,7 @@ class IssueRow extends ListRow [
 // a person's avatar as a menu icon: an item names it with `icon` and
 // hands it `props`, and it sits in the menu's icon column like any icon
 
-class PersonIcon extends Avatar [ width = 16, height = 16, cornerRadius = 8, capSize = 6.5,
+class PersonAvatar extends Avatar [ width = 16, height = 16, cornerRadius = 8, capSize = 6.5,
     name = { :name ?? "" }
     ]
 
@@ -477,7 +503,7 @@ class PersonIcon extends Avatar [ width = 16, height = 16, cornerRadius = 8, cap
 class Roll extends Text [ wrap = false,
     n: number = 0,
     anim: number = 0,
-    Spring [ attribute = anim, to = { n }, stiffness = 170, damping = 26 ],
+    Spring [ attribute = anim, to = { n }, duration = 482, bounce = 0 ],
     text = { Math.round(anim).toLocaleString() }
     ]
 
@@ -486,7 +512,7 @@ class Roll extends Text [ wrap = false,
 // filter too: pressing it toggles the filter it counts. The icon is handed in
 // where the row is used, and lands in `lead`.
 
-class RailStat extends Control [ width = 100%, height = 30, cornerRadius = 7, padding = [0, 4, 0, 0],
+class RailStat extends Control [ width = 100%, height = 30, cornerRadius = @theme.radiusM, padding = [0, 4, 0, 0],
     defaultPlacement = lead,
     facet: "status" | "assignee" = "status",
     value: string = "",
@@ -495,9 +521,9 @@ class RailStat extends Control [ width = 100%, height = 30, cornerRadius = 7, pa
     accessibilityPressed = { on },
     n: number = 0,
     peak: number = 1,
-    tint: number = 0,
+    tint: Color = null,                 // the bar's color; the accent when none
     on: boolean = false,
-    fill = { on ? provided("theme").controlSelected : hovered ? provided("theme").control : null },
+    fill = { on ? @theme.colorControlSelected : hovered ? @theme.colorControl : null },
 
     // the name and the count share a baseline; the icon and the bar sit against it
 
@@ -506,18 +532,18 @@ class RailStat extends Control [ width = 100%, height = 30, cornerRadius = 7, pa
         baseline: number = 19
         ],
     name: Text [ width = 92, fontSize = 12.5, wrap = false, maxLines = 1,
-        fontWeight = { classroot.on ? "semibold" : "normal" },
-        textColor = { classroot.on ? provided("theme").text : provided("theme").textMuted },
+        fontWeight = { classroot.on ? "semibold" : "regular" },
+        textColor = { classroot.on ? @theme.colorText : @theme.colorTextMuted },
         text = { classroot.cap } ],
     track: View [ flexes = true, height = 4, cornerRadius = 2,
         baseline: number = 6,
-        fill = { provided("theme").control },
+        fill = { @theme.colorControl },
         fillbar: View [ height = 4, cornerRadius = 2,
             width = { Math.max(2, parent.width * classroot.n / Math.max(1, classroot.peak)) },
-            fill = { classroot.tint != 0 ? classroot.tint : provided("theme").accent } ]
+            fill = { classroot.tint ?? @theme.colorAccent } ]
         ],
     num: Roll [ width = 44, fontSize = 12, textAlign = right,
-        textColor = { provided("theme").textMuted },
+        textColor = { @theme.colorTextMuted },
         n = { classroot.n } ],
     press() { app.toggleFilter(facet, value) }
     ]
@@ -526,7 +552,7 @@ class RailStat extends Control [ width = 100%, height = 30, cornerRadius = 7, pa
 // a rail section's caption
 
 class RailCaption extends Text [ fontSize = 11, fontWeight = semibold, letterSpacing = 0.6, wrap = false,
-    textColor = { provided("theme").textMuted }
+    textColor = { @theme.colorTextMuted }
     ]
 
 
@@ -535,7 +561,7 @@ class RailCaption extends Text [ fontSize = 11, fontWeight = semibold, letterSpa
 class PerfLine [ width = 100%, height = 16,
     what: string = "",
     ms: number = 0,
-    a: Text [ fontSize = 11.5, wrap = false, textColor = { provided("theme").textMuted }, text = { classroot.what } ],
+    a: Text [ fontSize = 11.5, wrap = false, textColor = { @theme.colorTextMuted }, text = { classroot.what } ],
     b: Text [ x = end, fontSize = 11.5, wrap = false, text = { classroot.ms + " ms" } ]
     ]
 
@@ -549,15 +575,15 @@ class DropButton extends Control [ cornerRadius = 8, padding = [0, 4, 0, 13],
     label: string = "",
     on: boolean = false,
     muted: boolean = true,              // the label recedes unless the filter is on
-    tint: number = 0,                   // 0 = no dot
-    fill = { on ? provided("theme").controlSelected : hovered || pressed ? provided("theme").control : null },
+    tint: Color = null,                 // null = no dot
+    fill = { on ? @theme.colorControlSelected : hovered || pressed ? @theme.colorControl : null },
     layout: SimpleLayout [ axis = x, spacing = 8 ],
-    dot: View [ visible = { classroot.tint != 0 }, y = center, width = 8, height = 8, cornerRadius = 4, fill = { classroot.tint } ],
+    dot: View [ visible = { classroot.tint != null }, y = center, width = 8, height = 8, cornerRadius = 4, fill = { classroot.tint } ],
     t: Text [ y = center, fontSize = 12.5, wrap = false,
-        fontWeight = { classroot.on ? "semibold" : "normal" },
-        textColor = { classroot.on || !classroot.muted ? provided("theme").text : provided("theme").textMuted },
+        fontWeight = { classroot.on ? "semibold" : "regular" },
+        textColor = { classroot.on || !classroot.muted ? @theme.colorText : @theme.colorTextMuted },
         text = { classroot.label } ],
-    c: ChevronIcon [ y = center, iconSize = 11, ink = { provided("theme").textMuted } ]
+    c: ChevronIcon [ y = center, iconSize = 11, ink = { @theme.colorTextMuted } ]
     ]
 
 
@@ -567,26 +593,26 @@ class KeyHint [ width = 100%, height = 18, padding = [1, 0, 0, 0],
     shortcut: string = "",
     what: string = "",
     layout: SimpleLayout [ axis = x, align = baseline ],
-    k: Text [ width = 44, fontSize = 10.5, textColor = { provided("theme").textMuted }, text = { classroot.shortcut } ],
-    v: Text [ fontSize = 11.5, wrap = false, textColor = { provided("theme").textMuted }, text = { classroot.what } ]
+    k: Text [ width = 44, fontSize = 10.5, textColor = { @theme.colorTextMuted }, text = { classroot.shortcut } ],
+    v: Text [ fontSize = 11.5, wrap = false, textColor = { @theme.colorTextMuted }, text = { classroot.what } ]
     ]
 
 
 // an editable label tag for the detail panel — the list Tag plus a remove ×
 
-class EditTag [ cornerRadius = 7,
+class EditTag [ cornerRadius = @theme.radiusM,
     // on a phone, a finger's room: a taller tag, and the × a square of its own
 
     height = { app.phone ? 32 : 22 },
     padding = { app.phone ? [0, 0, 0, 12] : [4, 10, 0, 8] },
     t: string = "",
-    fill = { provided("theme").control },
+    fill = { @theme.colorControl },
     layout: SimpleLayout [ axis = x, spacing = 4, align = { app.phone ? "center" : "start" } ],
-    cap: Text [ fontSize = 11.5, textColor = { provided("theme").textMuted }, text = { t } ],
+    cap: Text [ fontSize = 11.5, textColor = { @theme.colorTextMuted }, text = { t } ],
     x2: Control [ fill = null,
         width = { app.phone ? 32 : contentWidth }, height = { app.phone ? 32 : contentHeight },
         accessibilityLabel = { "Remove " + classroot.t },
-        g: Text [ x = { app.phone ? 12 : 0 }, y = { app.phone ? 8 : 0 }, fontSize = 11, textColor = { provided("theme").textMuted }, text = "×" ],
+        g: Text [ x = { app.phone ? 12 : 0 }, y = { app.phone ? 8 : 0 }, fontSize = 11, textColor = { @theme.colorTextMuted }, text = "×" ],
         press() { app.setDraftField("labels", (app.draft.value.it?.labels ?? []).filter((l) => l != classroot.t)) }
         ]
     ]
@@ -626,11 +652,11 @@ class EditorCard [
         labels: View [ width = 100%,
             layout: WrappingLayout [ spacing = 6 ],
             EditTag [ datapath = :it.labels[], t = :@ ],
-            add: Control [ height = { app.phone ? 32 : 22 }, cornerRadius = 7, width = { app.phone ? 32 : 26 },
+            add: Control [ height = { app.phone ? 32 : 22 }, cornerRadius = @theme.radiusM, width = { app.phone ? 32 : 26 },
                 accessibilityLabel = "Add label",
-                fill = { hovered ? provided("theme").control : null },
-                stroke = { Stroke(1, provided("theme").line) },
-                t: Text [ x = { app.phone ? 11 : 8 }, y = { app.phone ? 8 : 3 }, fontSize = 12, textColor = { provided("theme").textMuted }, text = "+" ],
+                fill = { hovered ? @theme.colorControl : null },
+                stroke = { Stroke(1, @theme.colorLine) },
+                t: Text [ x = { app.phone ? 11 : 8 }, y = { app.phone ? 8 : 3 }, fontSize = 12, textColor = { @theme.colorTextMuted }, text = "+" ],
                 menu = { app.addLabelMenu }
                 ]
             ],
@@ -652,15 +678,15 @@ class EditorCard [
             cancel: Button [ width = 96, height = { app.footRowH }, label = "Cancel",
                 onClick() { app.closeDetail() }
                 ],
-            meta: Text [ fontSize = 11, wrap = false, textColor = { provided("theme").textMuted }, visible = { !app.creating && !app.phone },
+            meta: Text [ fontSize = 11, wrap = false, textColor = { @theme.colorTextMuted }, visible = { !app.creating && !app.phone },
                 text = { "Created " + trkDate(:it.created ?? 0) + " · Updated " + trkDate(:it.updated ?? 0) + " · " + (:it.comments ?? 0) + " comments" } ],
             sp: Spacer [ ],
 
             // the destructive action wears the same button as its neighbours and
             // says what it is in its ink and outline
 
-            del: Button [ width = 108, height = { app.footRowH }, visible = { !app.creating }, label = "Delete…",
-                ink = { provided("theme").danger }, stroke = { Stroke(1, provided("theme").danger) },
+            del: Button [ width = 108, height = { app.footRowH }, visible = { !app.creating }, label = "Delete",
+                ink = { @theme.colorError }, stroke = { Stroke(1, @theme.colorError) },
                 onClick() { app.deleteSelection() }
                 ]
             ]
@@ -671,15 +697,15 @@ class EditorCard [
 // one editable field in the editor card, outlined: its value, and a press
 // opens the shared options menu for that field
 
-class Facet extends DropButton [ cornerRadius = 7, padding = [0, 6, 0, 10], muted = false,
+class Facet extends DropButton [ cornerRadius = @theme.radiusM, padding = [0, 6, 0, 10], muted = false,
     field: "status" | "priority" | "assignee" = "status",
-    stroke = { Stroke(1, provided("theme").line) },
+    stroke = { Stroke(1, @theme.colorLine) },
     menu = { app.facetMenu },
     press() { app.facetField = field; super.press() }
     ]
 
 
-App [ fill = { provided("theme").background }, textColor = { provided("theme").text }, minWidth = 320, appName = "Declare Tracker",
+App [ fill = { @theme.colorBackground }, textColor = { @theme.colorText }, minWidth = 320, appName = "Declare Tracker",
 
     // ── the responsive facts ───────────────────────────────────────────────
 
@@ -695,22 +721,23 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
 
     themeMode: "auto" | "light" | "dark" = "auto",
     darkUI: boolean = { themeMode == "dark" || (themeMode == "auto" && app.systemDark) },
-    theme = { { ...(app.darkUI ? SanFranciscoDark : SanFrancisco), ...Tracker } },
+    theme = { look },
+    look: Tracker [ appearance = { app.darkUI ? "dark" : "light" } ],
 
     // a status, a priority or a name, as its color
 
-    hueOf(name: string) -> number {
-        const hues = provided("theme").hues
+    hueOf(name: string) -> Color {
+        const hues = @theme.hues
         return hues[trkHash(name) % hues.length]
         },
 
-    statusColor(s: string) -> number {
-        const t = provided("theme")
+    statusColor(s: string) -> Color {
+        const t = @theme
         return s == "open" ? t.statusOpen : s == "in-progress" ? t.statusProgress : s == "blocked" ? t.statusBlocked : t.statusClosed
         },
-    prioColor(p: string) -> number {
-        const t = provided("theme")
-        return p == "P0" ? t.danger : p == "P1" ? t.prioHigh : p == "P2" ? t.prioMedium : t.prioLow
+    prioColor(p: string) -> Color {
+        const t = @theme
+        return p == "P0" ? t.colorError : p == "P1" ? t.prioHigh : p == "P2" ? t.prioMedium : t.prioLow
         },
 
     // ── the issues ─────────────────────────────────────────────────────────
@@ -949,7 +976,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     newIssue() {
         this.takeSelection(null)
         creating = true
-        draft.set(["it"], ({ id: issues.nextId(), title: "", description: "", status: "open", priority: "P2", labels: [], assignee: null, created: 1735689600000, updated: 1735689600000, comments: 0 }))
+        draft.set(["it"], ({ id: issues.nextId(), title: "", description: "", status: "open", priority: "P2", labels: [], assignee: null, created: issues.now(), updated: issues.now(), comments: 0 }))
         editing = true
         afterSettle(() => this.body.main.creator.sheet.card.focusTitle())   // the strip is real once this settle closes
         },
@@ -1046,7 +1073,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         const cur = it == null ? null : field == "status" ? it.status : field == "priority" ? it.priority : it.assignee
         if (field == "assignee")
             return [({ id: "null", label: "Unassigned", group: field, checked: cur == null }), ({ id: "d", divider: true }),
-                ...issues.assignees().map((p) => ({ id: p, label: p, icon: "PersonIcon", props: ({ name: p }), group: field, checked: cur == p }))]
+                ...issues.assignees().map((p) => ({ id: p, label: p, icon: "PersonAvatar", props: ({ name: p }), group: field, checked: cur == p }))]
         const opts = field == "status" ? issues.statuses : issues.priorities
         return opts.map((o) => ({ id: o, label: field == "status" ? issues.statusLabel(o) : o, group: field, checked: cur == o }))
         },
@@ -1064,7 +1091,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             ({ divider: true }),
             ...app.issues.labelNames.slice(0, 8).map((l) => ({ id: "l:" + l, label: "Label: " + l })),
             ({ divider: true }),
-            ({ id: "delete", label: "Delete…" }),
+            ({ id: "delete", label: "Delete" }),
         ] },
         picked(id: string) {
             if (id.startsWith("s:")) app.bulkSet("status", id.slice(2))
@@ -1079,7 +1106,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         items = { [
             ...app.statusItems,
             ({ divider: true }),
-            ({ id: "delete", label: "Delete…" }),
+            ({ id: "delete", label: "Delete" }),
         ] },
         picked(id: string) {
             if (id.startsWith("s:")) app.bulkSet("status", id.slice(2))
@@ -1090,7 +1117,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     rowMenu(row: IssueRow, e: PointerEvent) {
         const rec = row.item()
         if (!selection.some((r) => r.id == rec.id)) this.takeSelection([rec])
-        this.ctx.showAt(row, e)
+        this.ctx.openAt(row, e)
         },
 
     sortMenu: Menu [
@@ -1104,7 +1131,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
 
     assigneeMenu: Menu [
         items = { [({ id: "", label: "Anyone", checked: app.fAssignee == "" }), ({ id: "d", divider: true }),
-            ...app.issues.assignees().map((p) => ({ id: p, label: p, icon: "PersonIcon", props: ({ name: p }), checked: app.fAssignee == p }))] },
+            ...app.issues.assignees().map((p) => ({ id: p, label: p, icon: "PersonAvatar", props: ({ name: p }), checked: app.fAssignee == p }))] },
         picked(id: string) { app.fAssignee = id }
         ],
 
@@ -1154,13 +1181,13 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // ── the bar — brand · search · scale · appearance ─────────────────────
 
     bar: View [ width = 100%, height = { app.barH }, padding = { app.phone ? [0, 8, 0, 16] : [0, 14, 0, 24] },
-        fill = { provided("theme").surface }, stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+        fill = { @theme.colorSurface }, stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
         layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
 
         brand: View [ height = 22,
             layout: SimpleLayout [ axis = x, spacing = 5 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                textColor = { provided("theme").accent }, text = "Declare",
+                textColor = { @theme.colorAccent }, text = "Declare",
                 onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
@@ -1186,7 +1213,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                 ],
             hitCount: Text [ y = center, fontSize = 11, wrap = false, visible = { app.query != "" },
                 x = { parent.omni.width - this.width - 10 },
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 text = { app.shownTotal.toLocaleString() + " match" + (app.shownTotal == 1 ? "" : "es") } ]
             ],
 
@@ -1205,7 +1232,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         appear: AppearanceSwitch [
             // a finger's target on a phone: the switch takes its size from the theme
 
-            theme = { app.phone ? { ...provided("theme"), appearanceSwitchSize: 44 } : provided("theme") },
+            theme = { app.phone ? @theme.adjusted({ appearanceSwitchSize: 44 }) : @theme },
             dark = { app.darkUI },
             commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
             ]
@@ -1221,7 +1248,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // moving the window — and the flow measures it.
 
     tools: View [ width = 100%, padding = { app.phone ? [10, 16, 10, 16] : [13, 24, 13, 24] },
-        fill = { provided("theme").background }, stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+        fill = { @theme.colorBackground }, stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
         layout: WrappingLayout [ justify = end, align = center, spacing = 16, rowSpacing = 12 ],
 
         // the filters take the room their row leaves — pushing the actions to
@@ -1256,7 +1283,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
             groupCheck: Checkbox [ height = { app.phone ? 44 : 24 }, size = { app.phone ? 20 : 15 }, fontSize = 12.5,
                 label = "Grouped",
-                textColor = { provided("theme").textMuted },
+                textColor = { @theme.colorTextMuted },
                 checked = { app.groupBy == "status" },
                 commit(v: object) { app.groupBy = v ? "status" : "none" }
                 ],
@@ -1266,8 +1293,8 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                     label = { "Sort: " + app.sortOn.charAt(0).toUpperCase() + app.sortOn.slice(1) } ],
                 dirBtn: Control [ height = { app.phone ? 44 : 28 }, width = { app.phone ? 44 : 28 }, cornerRadius = 8, tooltipLabel = "Toggle sort direction",
                     accessibilityLabel = { app.sortDir == "desc" ? "Sorted descending" : "Sorted ascending" },
-                    fill = { hovered || pressed ? provided("theme").control : null },
-                    t: ArrowIcon [ iconSize = 13, ink = { provided("theme").textMuted },
+                    fill = { hovered || pressed ? @theme.colorControl : null },
+                    t: ArrowIcon [ iconSize = 13, ink = { @theme.colorTextMuted },
                         x = center, y = center,
                         dir = { app.sortDir == "desc" ? "down" : "up" } ],
                     press() { app.toggleSortDir() }
@@ -1303,9 +1330,9 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
 
             creator: View [ visible = { app.creating }, width = 100%, padding = [8, 24, 8, 24],
                 sheet: View [ width = 100%, height = { app.phone ? 360 : 340 }, clip = true,
-                    fill = { provided("theme").surface }, cornerRadius = 10,
-                    stroke = { Stroke(1, provided("theme").line) },
-                    shadow = { Shadow(0, 4, 16, 0x00000018) },
+                    fill = { @theme.colorSurface }, cornerRadius = 10,
+                    stroke = { Stroke(1, @theme.colorLine) },
+                    shadow = { @theme.cardShadow },
                     card: EditorCard [ width = 100% ]
                     ]
                 ],
@@ -1334,17 +1361,18 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
             empty: View [ visible = { app.ready && app.shownTotal == 0 }, width = 280, ignoreLayout = true,
                 x = { (parent.list.width - this.width) / 2 },
                 pop: number = 0,
-                Spring [ attribute = pop, to = { app.ready && app.shownTotal == 0 ? 1 : 0 }, stiffness = 220, damping = 26 ],
+                rise: Spring [ attribute = pop, to = 1, duration = 424, bounce = 0.12 ],
+                enterAnimation = rise,
                 opacity = { this.pop },
                 y = { 120 + (1 - this.pop) * 14 },
                 layout: SimpleLayout [ axis = y, spacing = 12 ],
                 ring: View [ x = center, width = 36, height = 36, cornerRadius = 18,
-                    stroke = { Stroke(2, provided("theme").line) },
-                    g: Text [ x = 0, y = center, width = 36, textAlign = center, fontSize = 15, textColor = { provided("theme").textMuted }, text = "?" ]
+                    stroke = { Stroke(2, @theme.colorLine) },
+                    g: Text [ x = 0, y = center, width = 36, textAlign = center, fontSize = 15, textColor = { @theme.colorTextMuted }, text = "?" ]
                     ],
                 cap: Text [ width = 280, textAlign = center, fontSize = 14.5, fontWeight = semibold,
                     text = { app.issues.total == 0 ? "No issues yet" : "No issues match" } ],
-                sub: Text [ width = 280, textAlign = center, fontSize = 12.5, textColor = { provided("theme").textMuted },
+                sub: Text [ width = 280, textAlign = center, fontSize = 12.5, textColor = { @theme.colorTextMuted },
                     text = { app.issues.total == 0
                         ? "Create the first one — New issue is waiting."
                         : "Try a different search, or clear the filters." } ],
@@ -1355,47 +1383,47 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                 ],
 
             bulk: View [ height = 44, cornerRadius = 12, ignoreLayout = true,
-                visible = { app.selCount > 1 || this.lift > 0.02 },
+                visible = { app.selCount > 1 }, enterAnimation = rise, exitAnimation = rise,
 
                 // the bar inverts to the tooltip surface, with the bulk inks on it
 
                 lift: number = 0,
-                Spring [ attribute = lift, to = { app.selCount > 1 ? 1 : 0 }, stiffness = 260, damping = 26 ],
+                rise: Spring [ attribute = lift, to = { exiting ? 0 : 1 }, duration = 390, bounce = 0.19 ],
                 opacity = { lift },
                 padding = [8, 16, 8, 16],
                 x = { (parent.list.width - this.width) / 2 },
                 y = { parent.height - 60 + (1 - this.lift) * 20 },
-                fill = { provided("theme").tooltipFill },
-                shadow = { Shadow(0, 8, 28, 0x00000050) },
+                fill = { @theme.colorSurfaceInverse },
+                shadow = { @theme.shadowLow },
                 row: View [ height = 28,
                     layout: SimpleLayout [ axis = x, spacing = 14 ],
                     cnt: View [ height = 28,
                         layout: SimpleLayout [ axis = x, spacing = 6 ],
                         t: Roll [ y = center, fontSize = 13, fontWeight = semibold,
-                            textColor = { provided("theme").tooltipTextColor }, n = { app.selCount } ],
+                            textColor = { @theme.colorTextInverse }, n = { app.selCount } ],
                         l: Text [ y = center, fontSize = 13, wrap = false,
-                            textColor = { provided("theme").tooltipTextColor }, text = "selected" ]
+                            textColor = { @theme.colorTextInverse }, text = "selected" ]
                         ],
-                    div1: View [ width = 1, height = 20, y = 4, fill = { provided("theme").bulkLine } ],
-                    act: Control [ height = 28, cornerRadius = 7, padding = [0, 10, 0, 10],
+                    div1: View [ width = 1, height = 20, y = 4, fill = { @theme.bulkLine } ],
+                    act: Control [ height = 28, cornerRadius = @theme.radiusM, padding = [0, 10, 0, 10],
                         accessibilityLabel = "Set status",
-                        fill = { hovered ? provided("theme").bulkHover : null },
+                        fill = { hovered ? @theme.bulkHover : null },
                         t: Text [ y = center, fontSize = 12.5, wrap = false,
-                            textColor = { provided("theme").tooltipTextColor }, text = "Set status ▾" ],
+                            textColor = { @theme.colorTextInverse }, text = "Set status ▾" ],
                         menu = { app.bulkMenu }
                         ],
-                    del: Control [ height = 28, cornerRadius = 7, padding = [0, 10, 0, 10],
-                        fill = { hovered || pressed ? provided("theme").danger : null },
+                    del: Control [ height = 28, cornerRadius = @theme.radiusM, padding = [0, 10, 0, 10],
+                        fill = { hovered || pressed ? @theme.colorError : null },
                         t: TextLabel [ fontSize = 12.5, fontWeight = semibold, wrap = false,
-                            textColor = { this.parent.hovered || this.parent.pressed ? provided("theme").onFill : provided("theme").bulkDanger }, text = "Delete…" ],
+                            textColor = { this.parent.hovered || this.parent.pressed ? @theme.onFill : @theme.bulkDanger }, text = "Delete" ],
                         press() { app.deleteSelection() }
                         ],
-                    div2: View [ width = 1, height = 20, y = 4, fill = { provided("theme").bulkLine } ],
-                    clr: Control [ height = 28, cornerRadius = 7, width = 28,
+                    div2: View [ width = 1, height = 20, y = 4, fill = { @theme.bulkLine } ],
+                    clr: Control [ height = 28, cornerRadius = @theme.radiusM, width = 28,
                         accessibilityLabel = "Clear selection",
-                        fill = { hovered ? provided("theme").bulkHover : null },
+                        fill = { hovered ? @theme.bulkHover : null },
                         t: Text [ x = 0, y = center, width = 28, textAlign = center, fontSize = 13,
-                            textColor = { provided("theme").tooltipTextColor }, text = "×" ],
+                            textColor = { @theme.colorTextInverse }, text = "×" ],
                         press() { app.takeSelection(null) }
                         ]
                     ]
@@ -1406,16 +1434,16 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         //    from the records, and every row is also a filter. ──────────────
 
         rail: View [ visible = { app.railOn }, width = { app.railW }, height = 100%, clip = true, scrolls = y,
-            padding = 20, stroke = { [null, null, null, Stroke(1, provided("theme").line)] },
+            padding = 20, stroke = { [null, null, null, Stroke(1, @theme.colorLine)] },
 
             col: View [ width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 22 ],
 
                 hero: View [ width = 100%, height = 66,
                     n: Roll [ x = 0, y = 0, fontSize = 38, fontWeight = bold, letterSpacing = -1,
-                        textFill = { Gradient.linear("90deg", provided("theme").accent, provided("theme").brandTeal) },
+                        textFill = { Gradient.linear("90deg", @theme.colorAccent, @theme.brandTeal) },
                         n = { app.shownTotal } ],
-                    cap: Text [ x = 2, y = 48, fontSize = 11.5, wrap = false, textColor = { provided("theme").textMuted },
+                    cap: Text [ x = 2, y = 48, fontSize = 11.5, wrap = false, textColor = { @theme.colorTextMuted },
                         text = { app.shownTotal == app.issues.total
                             ? "issues · nothing filtered out"
                             : "matching · of " + app.issues.total.toLocaleString() + " issues" } ]
@@ -1451,7 +1479,7 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
                         RailStat [ datapath = :rows[], facet = "assignee", value = :name,
                             cap = { :name == "" ? "Unassigned" : :name },
                             n = :n, peak = :peak,
-                            tint = { :name == "" ? 0 : app.hueOf(:name) },
+                            tint = { :name == "" ? @theme.colorTextFaint : app.hueOf(:name) },
                             on = { app.fAssignee != "" && app.fAssignee == :name },
                             av: Avatar [ x = 4, y = 4, width = 20, height = 20, cornerRadius = 10, name = :name ]
                             ]
@@ -1498,12 +1526,12 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // ── the footer: the quiet ledger line, how many and how many shown ─────
 
     foot: View [ width = 100%, height = 32, padding = [0, 16, 0, 24],
-        fill = { provided("theme").surface }, stroke = { [Stroke(1, provided("theme").line), null, null, null] },
-        stats: Text [ y = center, fontSize = 11.5, wrap = false, textColor = { provided("theme").textMuted },
+        fill = { @theme.colorSurface }, stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
+        stats: Text [ y = center, fontSize = 11.5, wrap = false, textColor = { @theme.colorTextMuted },
             text = { app.issues.total.toLocaleString() + " issues   ·   " + app.shownTotal.toLocaleString() + " shown" } ],
         perf: Text [ y = center, fontSize = 10.5, wrap = false, visible = { app.ready && !app.railOn && !app.compact },
             x = end,
-            textColor = { provided("theme").textMuted },
+            textColor = { @theme.colorTextMuted },
             text = { "load " + app.loadMs + " ms · ingest " + app.ingestMs + " ms" } ]
         ],
 
@@ -1516,9 +1544,9 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
         x = { parent.width - this.width - 20 },
         y = { parent.height - this.height - app.foot.height - 20 },
         accessibilityLabel = "New issue",
-        fill = { pressed ? provided("theme").accentPressed : provided("theme").accent },
-        shadow = { Shadow(0, 4, 12, 0x00000030) },
-        PlusIcon [ x = center, y = center, iconSize = 20, ink = { provided("theme").accentTextColor } ],
+        fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
+        shadow = { @theme.shadowLow },
+        PlusIcon [ x = center, y = center, iconSize = 20, ink = { @theme.colorAccentText } ],
         press() { app.newIssue() }
         ],
 
@@ -1531,12 +1559,12 @@ App [ fill = { provided("theme").background }, textColor = { provided("theme").t
     // the entry screen: honest states for the one fetch
 
     entry: View [ visible = { !app.ready }, ignoreLayout = true, x = 0, y = 0, width = { app.width }, height = { app.height },
-        fill = { provided("theme").background },
+        fill = { @theme.colorBackground },
         col: View [ x = center, y = { app.height * 0.38 }, width = 220,
             layout: SimpleLayout [ axis = y, spacing = 10 ],
             Text [ fontSize = 22, fontWeight = semibold, textAlign = center, width = 220,
-                textFill = { Gradient.linear("90deg", provided("theme").accent, provided("theme").brandTeal) }, text = "Tracker" ],
-            Text [ fontSize = 12.5, textAlign = center, width = 220, textColor = { provided("theme").textMuted },
+                textFill = { Gradient.linear("90deg", @theme.colorAccent, @theme.brandTeal) }, text = "Tracker" ],
+            Text [ fontSize = 12.5, textAlign = center, width = 220, textColor = { @theme.colorTextMuted },
                 text = { app.issues.failed ? "Could not load issues.json" : "Loading issues…" } ]
             ]
         ]

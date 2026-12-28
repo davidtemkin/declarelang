@@ -1,0 +1,264 @@
+// A settings app. Under the large title, a search field that folds away as the list scrolls up,
+// and the title that goes small into the bar. Every row with a chevron opens a page of its own,
+// pushed over the list, and rows there open further pages; switches switch. The pages are records,
+// and one class shows any of them. Typing in the search field lists the rows on every page whose
+// name matches; a row there opens the page it is on.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare", "../../components/nav.declare" ]
+
+schema SettingsRow [ label: string, value?: string, to?: string, toggle?: boolean, on?: boolean, tone?: string ]
+schema SettingsGroup [ title?: string, rows[]: SettingsRow ]
+schema SettingsPageRecord [ id: string, title: string, groups[]: SettingsGroup ]
+schema SettingsHit [ label: string, where: string, page: string ]
+
+class SettingsScreen extends PhoneScreen [
+    demo: SettingsScreen = { this },
+
+    // drawn by the gallery instead: the way back. It calls goBack()
+
+    hostBack: boolean = false,
+
+    // the pages open, in order, from the first pushed over the list; and the ones each level last
+    // showed, so a page going back keeps its content until it is gone
+
+    path: string[] = [],
+    shown: string[] = [],
+    query: string = "",
+    push(id: string) { shown = [...path, id]; path = [...path, id] },
+    goBack(): boolean { if (path.length == 0) return false; path = path.slice(0, -1); return true },
+
+    pages: Dataset [ schema = [ items[]: SettingsPageRecord ] ] { { "items": [
+        { "id": "root", "title": "Settings", "groups": [
+            { "rows": [ { "label": "Wi-Fi", "value": "Home", "to": "wifi" }, { "label": "Bluetooth", "value": "On", "to": "bluetooth" },
+                        { "label": "Cellular", "to": "cellular" } ] },
+            { "rows": [ { "label": "Notifications", "to": "notifications" }, { "label": "Sounds & Haptics", "to": "sounds" },
+                        { "label": "Focus", "to": "focus" }, { "label": "Screen Time", "to": "screentime" } ] },
+            { "rows": [ { "label": "General", "to": "general" }, { "label": "Accessibility", "to": "accessibility" },
+                        { "label": "Display & Brightness", "to": "display" }, { "label": "Battery", "to": "battery" } ] },
+            { "rows": [ { "label": "Advanced", "to": "advanced" } ] } ] },
+        { "id": "wifi", "title": "Wi-Fi", "groups": [
+            { "rows": [ { "label": "Wi-Fi", "toggle": true, "on": true } ] },
+            { "title": "My Network", "rows": [ { "label": "Home", "value": "Connected" } ] },
+            { "title": "Other Networks", "rows": [ { "label": "Café Guest" }, { "label": "Library Public" } ] },
+            { "rows": [ { "label": "Ask to Join Networks", "value": "Notify" } ] } ] },
+        { "id": "bluetooth", "title": "Bluetooth", "groups": [
+            { "rows": [ { "label": "Bluetooth", "toggle": true, "on": true } ] },
+            { "title": "My Devices", "rows": [ { "label": "AirPods", "value": "Connected" }, { "label": "Car", "value": "Not Connected" } ] } ] },
+        { "id": "cellular", "title": "Cellular", "groups": [
+            { "rows": [ { "label": "Cellular Data", "toggle": true, "on": true }, { "label": "Cellular Data Options", "to": "cellopts" } ] },
+            { "title": "Usage", "rows": [ { "label": "Current Period", "value": "4.2 GB" }, { "label": "Roaming", "value": "0 KB" } ] } ] },
+        { "id": "cellopts", "title": "Cellular Data Options", "groups": [
+            { "rows": [ { "label": "Data Mode", "value": "Standard" }, { "label": "Low Data Mode", "toggle": true, "on": false } ] } ] },
+        { "id": "notifications", "title": "Notifications", "groups": [
+            { "rows": [ { "label": "Show Previews", "value": "Always" }, { "label": "Scheduled Summary", "value": "Off" } ] },
+            { "title": "Apps", "rows": [ { "label": "Mail", "to": "notifymail" }, { "label": "Messages", "to": "notifymessages" } ] } ] },
+        { "id": "notifymail", "title": "Mail", "groups": [
+            { "rows": [ { "label": "Allow Notifications", "toggle": true, "on": true } ] },
+            { "rows": [ { "label": "Sounds", "toggle": true, "on": true }, { "label": "Badges", "toggle": true, "on": true } ] } ] },
+        { "id": "notifymessages", "title": "Messages", "groups": [
+            { "rows": [ { "label": "Allow Notifications", "toggle": true, "on": true } ] },
+            { "rows": [ { "label": "Sounds", "toggle": true, "on": false }, { "label": "Badges", "toggle": true, "on": true } ] } ] },
+        { "id": "sounds", "title": "Sounds & Haptics", "groups": [
+            { "rows": [ { "label": "Silent Mode", "toggle": true, "on": false } ] },
+            { "title": "Ringtone and Alerts", "rows": [ { "label": "Ringtone", "value": "Reflection" }, { "label": "Text Tone", "value": "Note" } ] },
+            { "rows": [ { "label": "System Haptics", "toggle": true, "on": true } ] } ] },
+        { "id": "focus", "title": "Focus", "groups": [
+            { "rows": [ { "label": "Do Not Disturb", "to": "dnd" }, { "label": "Sleep", "to": "sleep" } ] } ] },
+        { "id": "dnd", "title": "Do Not Disturb", "groups": [
+            { "rows": [ { "label": "Do Not Disturb", "toggle": true, "on": false } ] },
+            { "title": "Allow Notifications", "rows": [ { "label": "People", "value": "None" }, { "label": "Apps", "value": "None" } ] } ] },
+        { "id": "sleep", "title": "Sleep", "groups": [
+            { "rows": [ { "label": "Sleep", "toggle": true, "on": false } ] },
+            { "title": "Schedule", "rows": [ { "label": "Bedtime", "value": "10:30 PM" }, { "label": "Wake Up", "value": "6:30 AM" } ] } ] },
+        { "id": "screentime", "title": "Screen Time", "groups": [
+            { "rows": [ { "label": "Downtime", "value": "Off" }, { "label": "App Limits", "value": "Off" },
+                        { "label": "Content & Privacy", "to": "privacy" } ] } ] },
+        { "id": "privacy", "title": "Content & Privacy", "groups": [
+            { "rows": [ { "label": "Content & Privacy Restrictions", "toggle": true, "on": false } ] } ] },
+        { "id": "general", "title": "General", "groups": [
+            { "rows": [ { "label": "About", "to": "about" }, { "label": "Software Update", "to": "update" } ] },
+            { "rows": [ { "label": "Date & Time", "to": "datetime" }, { "label": "Keyboard", "to": "keyboard" } ] } ] },
+        { "id": "about", "title": "About", "groups": [
+            { "rows": [ { "label": "Name", "value": "iPhone" }, { "label": "Software Version", "value": "26.2" },
+                        { "label": "Model Name", "value": "iPhone 17 Pro" }, { "label": "Capacity", "value": "256 GB" } ] } ] },
+        { "id": "update", "title": "Software Update", "groups": [
+            { "rows": [ { "label": "Automatic Updates", "value": "On" }, { "label": "Beta Updates", "value": "Off" } ] },
+            { "rows": [ { "label": "iOS is up to date" } ] } ] },
+        { "id": "datetime", "title": "Date & Time", "groups": [
+            { "rows": [ { "label": "24-Hour Time", "toggle": true, "on": false }, { "label": "Set Automatically", "toggle": true, "on": true },
+                        { "label": "Time Zone", "value": "Cupertino" } ] } ] },
+        { "id": "keyboard", "title": "Keyboard", "groups": [
+            { "rows": [ { "label": "Auto-Capitalization", "toggle": true, "on": true }, { "label": "Auto-Correction", "toggle": true, "on": true },
+                        { "label": "Check Spelling", "toggle": true, "on": true } ] } ] },
+        { "id": "accessibility", "title": "Accessibility", "groups": [
+            { "title": "Vision", "rows": [ { "label": "VoiceOver", "value": "Off" }, { "label": "Zoom", "value": "Off" },
+                        { "label": "Display & Text Size", "to": "textsize" }, { "label": "Motion", "to": "motion" } ] } ] },
+        { "id": "textsize", "title": "Display & Text Size", "groups": [
+            { "rows": [ { "label": "Bold Text", "toggle": true, "on": false }, { "label": "Larger Text", "value": "Off" },
+                        { "label": "Increase Contrast", "toggle": true, "on": false } ] } ] },
+        { "id": "motion", "title": "Motion", "groups": [
+            { "rows": [ { "label": "Reduce Motion", "toggle": true, "on": false }, { "label": "Auto-Play Animated Images", "toggle": true, "on": true } ] } ] },
+        { "id": "display", "title": "Display & Brightness", "groups": [
+            { "title": "Appearance", "rows": [ { "label": "Automatic", "toggle": true, "on": false } ] },
+            { "rows": [ { "label": "True Tone", "toggle": true, "on": true }, { "label": "Night Shift", "value": "Off" },
+                        { "label": "Auto-Lock", "value": "30 seconds" } ] } ] },
+        { "id": "battery", "title": "Battery", "groups": [
+            { "rows": [ { "label": "Battery Percentage", "toggle": true, "on": true }, { "label": "Low Power Mode", "toggle": true, "on": false } ] },
+            { "rows": [ { "label": "Battery Health", "to": "health" } ] } ] },
+        { "id": "health", "title": "Battery Health", "groups": [
+            { "rows": [ { "label": "Maximum Capacity", "value": "100%" }, { "label": "Optimized Charging", "toggle": true, "on": true } ] } ] },
+        { "id": "advanced", "title": "Advanced", "groups": [
+            { "rows": [ { "label": "Developer", "to": "developer" }, { "label": "Diagnostics", "to": "diagnostics" }, { "label": "Reset", "to": "reset" } ] } ] },
+        { "id": "developer", "title": "Developer", "groups": [
+            { "rows": [ { "label": "Developer Mode", "toggle": true, "on": false }, { "label": "Web Inspector", "toggle": true, "on": true } ] } ] },
+        { "id": "diagnostics", "title": "Diagnostics", "groups": [
+            { "rows": [ { "label": "Share iPhone Analytics", "toggle": true, "on": false }, { "label": "Analytics Data", "to": "analytics" } ] } ] },
+        { "id": "analytics", "title": "Analytics Data", "groups": [
+            { "rows": [ { "label": "Analytics-2026-12-17" }, { "label": "Analytics-2026-12-16" }, { "label": "Analytics-2026-12-15" } ] } ] },
+        { "id": "reset", "title": "Reset", "groups": [
+            { "rows": [ { "label": "Reset Network Settings", "tone": "#FF3B30" }, { "label": "Reset Keyboard Dictionary", "tone": "#FF3B30" },
+                        { "label": "Reset Location & Privacy", "tone": "#FF3B30" } ] } ] }
+        ] } },
+
+    // a page's place in the records
+
+    pageAt(id: string) -> number { return pages.value.items.findIndex((p) => p.id == id) },
+
+    // what the search finds: every row whose name has the query in it, with the page it is on (but
+    // a page's own switch, named as the page is: the row that leads to the page is found already)
+
+    hits: Dataset [ schema = [ items[]: SettingsHit ], contents = { { items: classroot.find(classroot.query) } } ],
+    find(q: string) -> SettingsHit[] {
+        const k = q.trim().toLowerCase()
+        if (k == "") return []
+        const out: SettingsHit[] = []
+        for (const p of pages.value.items) for (const g of p.groups) for (const r of g.rows)
+            if (r.label.toLowerCase().includes(k) && !(r.toggle == true && r.label == p.title)) out.push({ label: r.label, where: p.id == "root" ? "" : p.title, page: p.id == "root" ? (r.to ?? "") : p.id })
+        return out
+        },
+
+    nav: NavStack [ depth = { classroot.path.length },
+        popped() { classroot.goBack() },
+        root: SettingsHome [ index = 0 ],
+        SettingsPageView [ index = 1, pageId = { classroot.shown[0] ?? "" } ],
+        SettingsPageView [ index = 2, pageId = { classroot.shown[1] ?? "" } ],
+        SettingsPageView [ index = 3, pageId = { classroot.shown[2] ?? "" } ]
+        ],
+
+    // the way back, when the gallery does not draw it
+
+    back: GlassBack [ visible = { !classroot.hostBack && classroot.path.length > 0 },
+        press() { classroot.goBack() }
+        ]
+    ]
+
+
+// the list: a large title, the search field, the root page's groups; while searching, what it found
+
+class SettingsHome extends NavPage [ fill = #F2F2F7,
+    demo: SettingsScreen = { @demo },
+
+    // how far the list has scrolled: the search field folds over its first 52 points, the title
+    // goes small over the next 40
+
+    s: number = { this.pane.scrollY },
+    fold: number = { Math.max(0, Math.min(1, this.s / 52)) },
+    small: number = { Math.max(0, Math.min(1, (this.s - 40) / 40)) },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 104 ],
+        LargeTitle [ text = "Settings", opacity = { 1 - classroot.small } ],
+        View [ width = 100%, height = 10 ],
+        View [ x = 16, width = 358, height = { 40 * (1 - classroot.fold) }, clip = true, opacity = { 1 - classroot.fold * 1.6 },
+            IOSSearchField [ width = 100%, label = "Search settings", value = { demo.query },
+                commit(v: string) { demo.query = v }
+                ]
+            ],
+        View [ width = 100%, height = 18 ],
+        View [ width = 100%, visible = { demo.query == "" }, datapath = { demo.pages.value.items[0] },
+            layout: SimpleLayout [ axis = y ],
+            SettingsGroupView [ datapath = :groups[] ]
+            ],
+        View [ width = 100%, visible = { demo.query != "" },
+            layout: SimpleLayout [ axis = y ],
+            GroupCard [ visible = { demo.hits.value.items.length > 0 }, datapath = { demo.hits.value },
+                layout: SimpleLayout [ axis = y ],
+                CardRow [ datapath = :items[], label = :label, value = :where, chevron = { :page != "" },
+                    last = { rowIndex == demo.hits.value.items.length - 1 },
+                    press() { if (:page != "") demo.push(:page) }
+                    ]
+                ],
+            Text [ x = center, fontSize = 17, textColor = #8A8A8E, visible = { demo.hits.value.items.length == 0 },
+                text = { "No results for “" + demo.query + "”" } ]
+            ],
+        View [ width = 100%, height = 120 ]
+        ],
+
+    // the bar: the small title once the large one has gone, over a soft edge
+
+    bar: View [ width = 100%, height = 96, pointerEvents = none, opacity = { classroot.small },
+        fill = { Gradient.linear("180deg", "#F2F2F7FF", "#F2F2F700") },
+        Text [ x = center, y = 59, fontSize = 17, fontWeight = 600, textColor = black, text = "Settings" ]
+        ]
+    ]
+
+
+// a page pushed over the list: its title in the bar, its groups below; whichever page the level
+// last showed
+
+class SettingsPageView extends NavPage [ fill = #F2F2F7,
+    demo: SettingsScreen = { @demo },
+    pageId: string = "",
+    at: number = { demo.pageAt(this.pageId) },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 110 ],
+        View [ width = 100%, datapath = { classroot.at >= 0 ? demo.pages.value.items[classroot.at] : null },
+            layout: SimpleLayout [ axis = y ],
+            SettingsGroupView [ datapath = :groups[] ]
+            ],
+        View [ width = 100%, height = 120 ]
+        ],
+    bar: View [ width = 100%, height = 100, pointerEvents = none,
+        fill = { Gradient.linear("180deg", "#F2F2F7FF", "#F2F2F7FF", "#F2F2F700") },
+        Text [ x = center, y = 59, fontSize = 17, fontWeight = 600, textColor = black,
+            text = { classroot.at >= 0 ? demo.pages.value.items[classroot.at].title : "" } ]
+        ]
+    ]
+
+
+// a group of rows: its heading, if it has one, over a grouped card
+
+class SettingsGroupView extends View [ width = 100%, padding = [0, 0, 28, 0],
+    demo: SettingsScreen = { @demo },
+    layout: SimpleLayout [ axis = y, spacing = 7 ],
+    Text [ x = 32, fontSize = 13, textColor = #6D6D72, text = { :title ?? "" }, visible = { :title != null } ],
+    GroupCard [
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], classFor = { :toggle == true ? SettingsSwitchRow : SettingsLinkRow } ]
+        ]
+    ]
+
+
+// a row that opens a page, or, with nowhere to go, only says something. Each row of a group
+// draws the line above it, but the first
+
+class SettingsLinkRow extends CardRow [
+    demo: SettingsScreen = { @demo },
+    label = :label, value = { :value ?? "" }, chevron = { :to != null }, tone = { :tone ?? "#000000" },
+    last = true,
+    disabled = { :to == null },
+    press() { demo.push(:to as string) },
+    View [ x = 16, width = { parent.width - 16 }, height = 0.5, fill = #C6C6C8, visible = { classroot.rowIndex > 0 } ]
+    ]
+
+
+// a row with a switch: the row itself is not pressed, the switch is
+
+class SettingsSwitchRow extends View [ width = 100%, height = 52, fill = white,
+    Text [ x = 16, y = center, fontSize = 17, textColor = black, text = :label ],
+    IOSSwitch [ x = { parent.width - 75 }, y = center, on = { :on == true }, accessibilityLabel = { :label },
+        press() { :on = !(:on == true) }
+        ],
+    View [ x = 16, width = { parent.width - 16 }, height = 0.5, fill = #C6C6C8, visible = { classroot.rowIndex > 0 } ]
+    ]

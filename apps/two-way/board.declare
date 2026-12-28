@@ -1,0 +1,15 @@
+// board.declare — the look the three two-way programs share: the Declare
+// site's chalkboard, which is dark. Each program includes this file, makes a
+// `Board` on its App and provides it as the theme; its views then read the
+// library's roles with `@theme` (the ground, a panel on it, the three text
+// colors), and so do the library's controls. Nothing here is the demo's own:
+// the demo's color is the hue the page and the programs pass between them.
+
+class Board extends SanFrancisco [ appearance = "dark",
+    board: State [ applied = { appearance == "dark" },
+        colorBackground = #263832, colorSurface = #2C403A, colorLine = #3F534C, colorControlStroke = #4C625A,
+        colorText = #EEEDE6, colorTextMuted = #AAAFA9, colorTextFaint = #7E8881,
+        colorAccent = #F3D25B, colorAccentHovered = #F2D56C, colorAccentPressed = #CEB654, colorAccentText = #000000,
+        colorControl = #364640, colorControlHovered = #3E4E48, colorControlPressed = #485751,
+        colorTrack = #364640 ]
+    ]

@@ -1,0 +1,22 @@
+// Text that runs right to left: a paragraph's lines start at the right, its punctuation falls where a
+// reader of the language expects it, mixed runs keep their order, and a field types from the right.
+// `auto` takes its direction from the first strong letter.
+
+App [ width = 900, height = 760, fill = white, textColor = black, fontSize = 18,
+    ar: View [ x = 20, y = 20, width = 400, height = 720, direction = rightToLeft, fill = #F4F4F4,
+        wrap: Text [ y = 10, width = 400, text = "مرحبا بالعالم، هذا نص عربي طويل بما يكفي ليلتف على سطر ثان! Declare 2026." ],
+        mixed: Text [ y = 80, width = 400, text = "Version 2.0 (جديد)." ],
+        left: Text [ y = 110, width = 400, textAlign = left, text = "إلى اليسار." ],
+        middle: Text [ y = 140, width = 400, textAlign = center, text = "في الوسط." ],
+        cut: Text [ y = 170, width = 160, wrap = false, maxLines = 1, text = "نص طويل يجب أن يقطع في نهاية السطر" ],
+        field: TextInput [ x = 20, y = 210, width = 300, height = 32, fill = white, value = "حقل نص." ],
+        hint: TextInput [ x = 20, y = 250, width = 300, height = 32, fill = white, placeholder = "ابحث هنا" ],
+        doc: Markdown [ y = 300, width = 400, fontSize = 16, text = "فقرة أولى، مع **نص غامق**.\n\n- بند\n- بند آخر" ]
+        ],
+    auto: View [ x = 460, y = 20, width = 400, height = 720, direction = auto, fill = #F4F4F4,
+        he: Text [ y = 10, width = 400, text = "שלום עולם!" ],
+        en: Text [ y = 40, width = 400, text = "Hello, world!" ],
+        two: Text [ y = 70, width = 400, text = "עברית first, then English." ],
+        doc: Markdown [ y = 110, width = 400, fontSize = 16, text = "## כותרת\n\n1. ראשון\n2. שני\n    - בפנים\n\n> ציטוט קצר.\n\n```\nlet x = 1\n```\n\n| שם | מספר |\n|---|---|\n| אלף | 12 |\n\nEnglish at the end." ]
+        ]
+    ]

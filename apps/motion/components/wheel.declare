@@ -1,0 +1,152 @@
+// iOS's wheel picker, for the motion demos. Kept with them for now: whether a class like this
+// belongs in the library is undecided.
+//
+// The rows sit on a turning cylinder: a pane scrolls invisible slots, one per row, and snaps
+// so that a slot's center rests at the wheel's center; the visible rows are drawn from the pane's scroll offset,
+// each turned away by its distance from the middle, smaller and fainter toward the edges.
+// A tap on a row turns it to the middle.
+
+/*
+# WheelPicker
+
+A wheel of choices, turned by a drag or a flick, as iOS's picker is.
+
+## items
+The choices, as strings.
+
+## value
+The index of the choice in the middle.
+
+## commit()
+`commit(v)`: the wheel came to rest at choice `v`.
+
+## turnTo()
+`turnTo(i)`: turns the wheel to choice `i` and commits it.
+
+## accessibilityValue
+The index of the choice in the middle.
+
+## accessibilityValueText
+The choice in the middle, as it is spoken.
+
+## accessibilityMin
+0, the first choice.
+
+## accessibilityMax
+The last choice's index.
+
+## accessibilityIncrement()
+Turns the wheel one row on.
+
+## accessibilityDecrement()
+Turns the wheel one row back.
+
+## rowHeight
+The height of a row, in points.
+
+## banded
+Whether it draws its own highlight band behind the middle row (the default). Several wheels
+side by side, as iOS's date picker has, draw one band across them all instead.
+
+## rowAlign
+Where its rows stand: `"center"` (the default), `"start"` or `"end"`, as a column of a date
+picker leans toward the next.
+
+## radius
+The cylinder's radius, in points: how quickly the rows turn away from the middle.
+
+## pane
+**Internal.** The scrolling pane of slots.
+
+## at
+**Internal.** Where the wheel is, in rows: 15.5 is halfway between the 16th choice and the 17th.
+
+## rows
+**Internal.** The visible rows.
+
+## band
+**Internal.** The highlight behind the middle row.
+
+## _list
+**Internal.** The choices as a dataset, for the slots and the rows.
+*/
+
+class WheelPicker extends View [ height = 216,
+    items: string[] = [],
+    value: number = 0,
+    commit(v: number) { },
+    rowHeight: number = 32,
+    radius: number = 96,
+    banded: boolean = true,
+    rowAlign: string = "center",
+
+    // to a screen reader, a slider over the choices; its increment turns the wheel a row
+
+    accessibilityRole = slider, accessibilityLabel = "Picker",
+    accessibilityValue = { Math.round(this.at) },
+    accessibilityValueText = { this.items[Math.round(this.at)] ?? "" },
+    accessibilityMin = 0, accessibilityMax = { this.items.length - 1 },
+    accessibilityIncrement() { this.turnTo(Math.round(this.at) + 1) },
+    accessibilityDecrement() { this.turnTo(Math.round(this.at) - 1) },
+
+    // turns the wheel to choice i, and commits it
+
+    turnTo(i: number) {
+        const v = Math.max(0, Math.min(this.items.length - 1, i))
+        this.pane.scrollTo(v * this.rowHeight, ({ duration: 250 }))
+        this.commit(v)
+        },
+    _list: Dataset [ contents = { { items: classroot.items.map((t, i) => ({ t, i })) } } ],
+    at: number = { this.pane.scrollY / this.rowHeight },
+    band: View [ visible = { classroot.banded }, x = 9, width = { parent.width - 18 }, y = { (parent.height - classroot.rowHeight) / 2 },
+        height = { classroot.rowHeight }, cornerRadius = { classroot.rowHeight / 2 }, fill = #EEEEF0 ],
+    rows: View [ width = 100%, height = 100%, perspective = 600, pointerEvents = none, datapath = { classroot._list.value },
+        WheelRow [ datapath = :items[] ]
+        ],
+
+    // a slot per row, padded so that the first and last can reach the middle. The wheel
+    // coasts freely and, once it has come to rest, glides to the nearest row: the browser's
+    // own snapping (scrollSnap = centers) cuts a flick's coast short in iOS Safari
+
+    pane: View [ width = 100%, height = 100%, scrolls = y, scrollSnap = none, hideScrollbars = true, datapath = { classroot._list.value },
+        padding = { [(classroot.height - classroot.rowHeight) / 2, 0, (classroot.height - classroot.rowHeight) / 2, 0] },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :items[], width = 100%, height = { classroot.rowHeight },
+            onClick() { classroot.turnTo(:i as number) }
+            ],
+        trackChanges = ["userScrolling"],
+        onChange(e: ChangeEvent) {
+            for (const c of e.changed) if (c.name == "userScrolling" && !c.currentValue) classroot.turnTo(Math.round(classroot.at))
+            }
+        ],
+    onInit() { this.pane.scrollTo(this.value * this.rowHeight) }
+    ]
+
+
+/*
+# WheelRow
+
+**Internal.** A row of a WheelPicker, on its cylinder.
+
+## wheel
+The picker the row is in.
+
+## d
+How far the row is from the middle, in rows.
+
+## a
+The row's angle on the cylinder, in radians.
+*/
+
+class WheelRow extends Text [ fontSize = 21,
+    wheel: WheelPicker = { this.parent.parent as WheelPicker },
+    x = { this.wheel.rowAlign == "start" ? 8 : this.wheel.rowAlign == "end" ? this.wheel.width - this.width - 8 : (this.wheel.width - this.width) / 2 },
+    d: number = { (:i as number) - this.wheel.at },
+    a: number = { this.d * this.wheel.rowHeight / this.wheel.radius },
+    visible = { Math.abs(this.a) < 1.45 },
+    text = { :t },
+    y = { this.wheel.height / 2 + this.wheel.radius * Math.sin(this.a) - this.height / 2 },
+    rotateX = { -this.a * 180 / Math.PI },
+    opacity = { Math.max(0, Math.cos(this.a)) },
+    textColor = { Math.abs(this.d) < 0.5 ? "#000000" : "#8A8A8E" }
+    ]

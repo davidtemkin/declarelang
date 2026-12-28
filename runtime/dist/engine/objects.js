@@ -27,11 +27,11 @@
 // handed nulls and no object is made for them.
 import { descends, viewExt } from "./describe.js";
 import {} from "./template.js";
-import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, paintsElsewhere } from "./store.js";
+import { tmplOf, parentOf, croot, kids, named, ownNamed, rootOf, alive, onForget, ownCell, disownCell, paintsElsewhere, PLACING, WISHED } from "./store.js";
 import { kernel, trackCell, touchCell, isTracking, profileHook } from "../reactive.js";
 import { read, write, value, slotReader } from "./values.js";
 import { scriptWrote } from "./wrote.js";
-import { ruleComputing, ruleYields, retireRule } from "./rules.js";
+import { ruleComputing, ruleYields, retireRule, goesWith } from "./rules.js";
 import { slotTaken } from "./place-pass.js";
 import { dropAxis, extentRule } from "./extent.js";
 import { setterMoved } from "./setter.js";
@@ -82,6 +82,10 @@ export function provideInputSink(f) { SINK = f; }
 // eslint-disable-next-line no-var
 var MEMBERS_OF;
 export function provideMembersOf(f) { MEMBERS_OF = f; }
+/** Does a member fill an attribute of its owner (build.ts), so is not one of its children? */
+// eslint-disable-next-line no-var
+var FILLS_ATTRIBUTE;
+export function provideFillsAttribute(f) { FILLS_ATTRIBUTE = f; }
 /** Who arranges a child's place now (engine/layout.ts arrangedBy, provided as it loads). */
 // (uninitialized, as SINK above)
 // eslint-disable-next-line no-var
@@ -129,6 +133,7 @@ const ENGINE_PROTO = Object.create(Object.prototype, {
     // the paint tree the hit walk reads (interaction.ts): a view painting elsewhere, and the views
     // painting here though declared elsewhere
     $paintsElsewhere: { value() { return this.$h >= 0 && paintsElsewhere(this.$h); } },
+    $goesWith: { get() { const g = this.$h >= 0 ? goesWith(this.$h) : -1; return g >= 0 ? objectOf(g) : null; } },
     $paintGuests: { get() { return this.$h < 0 || PAINT_GUESTS === undefined ? [] : PAINT_GUESTS(this.$h).map((g) => objectOf(g)); } },
     // (a root shown on a surface backend — main's `app.$attach(backend, host)`: a headless run's
     // renderer; the entry that carries it provides it, engine/instantiate.ts)
@@ -158,7 +163,7 @@ const ENGINE_PROTO = Object.create(Object.prototype, {
             // (not its layout: main attaches that apart from its children)
             if (MEMBERS_OF !== undefined)
                 for (const m of MEMBERS_OF(this.$h))
-                    if (alive(m) && tmplOf[m]?.cls.family !== "layout")
+                    if (alive(m) && !(FILLS_ATTRIBUTE?.(m) ?? false))
                         out.push(objectOf(m));
             return out;
         } },
@@ -172,7 +177,7 @@ const ENGINE_PROTO = Object.create(Object.prototype, {
     $insideClip: { value(lx, ly) { const f = RD?.insideClip; return f === undefined || RD === null || !RD.has(this.$h) ? null : f.call(RD, this.$h, lx, ly); } },
 });
 // ── class prototypes ─────────────────────────────────────────────────────────────────────────
-const CLASS_PROTOS = new Map();
+const CLASS_PROTOS = new WeakMap(); // (a program's classes go with the program)
 const CLASS_VALUE = new Map();
 /** CLASS VALUES: a class named as a value — a function carrying the class's name, which answers
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). It is
@@ -222,7 +227,7 @@ function classProto(cls) {
     for (const name of Object.keys(cls.attrs)) {
         if (cls.base !== null && cls.base.attrs[name] === cls.attrs[name])
             continue;
-        const fixed = cls.attrs[name].fixed;
+        const fixed = cls.attrs[name].fixed, wish = cls.attrs[name].wish;
         // (a program's `readonly` declaration: computed from its declaration, assigned by nothing)
         const declaredReadOnly = cls.declared && cls.attrs[name].readOnly === true && (cls.base === null || cls.base.attrs[name] === undefined);
         Object.defineProperty(P, name, {
@@ -241,7 +246,8 @@ function classProto(cls) {
                     throw new DeclareError(`${declareName(this)}.${name} is read-only — it is computed from its declaration and cannot be assigned`);
                 // a slot a constraint owns (one that does not yield: written in the program, not a default
                 // or a measure) is the constraint's — a write would be silently overwritten
-                const own = ruleComputing(h, name);
+                const to = wish !== undefined && tmplOf[h].goes === true ? wish : name;
+                const own = ruleComputing(h, to);
                 if (own >= 0 && !ruleYields(own))
                     throw new DeclareError(`${declareName(this)}.${name} is bound by a constraint (${declareName(this)}.${name}) — a direct write would be silently overwritten; change what the constraint reads instead`);
                 // a place its parent's layout arranges is the layout's while it arranges the child (main's
@@ -262,8 +268,8 @@ function classProto(cls) {
                         return;
                     }
                 }
-                programWrites(h, name);
-                write(h, name, v);
+                programWrites(h, to);
+                write(h, to, v);
             },
         });
     }
@@ -326,6 +332,26 @@ function templateProto(t) {
             continue;
         const slow = d.get;
         Object.defineProperty(P, name, { configurable: true, set: d.set, get() { const h = this.$h; return h >= 0 ? reader(h) : slow.call(this); } });
+    }
+    // (a view that names an exit: `visible` reads as the program last asked, not as it is still drawn
+    // while it goes — what it was given, unless a layout or a list has put the view away)
+    if (t.goes === true) {
+        const d = Object.getOwnPropertyDescriptor(P, "visible") ?? Object.getOwnPropertyDescriptor(classProto(t.cls), "visible");
+        const drawnNow = (h) => read(h, "visible") !== false;
+        let set = d?.set;
+        for (let q = P; q !== null && set === undefined; q = Object.getPrototypeOf(q))
+            set = Object.getOwnPropertyDescriptor(q, "visible")?.set;
+        Object.defineProperty(P, "visible", { configurable: true, set, get() {
+                const h = this.$h;
+                if (h < 0)
+                    return LAST.get(this)?.visible ?? true;
+                // (a layout, placing its children, sees what is drawn: one leaving keeps its place)
+                if (PLACING.depth > 0)
+                    return drawnNow(h);
+                const on = drawnNow(h);
+                // (assigned, and the rule that follows the wish not run yet: as it was asked)
+                return read(h, "$wantVisible") !== false && (on || (WISHED.has(h) && !slotTaken(h, "visible")));
+            } });
     }
     TEMPLATE_PROTOS.set(t, P);
     return P;

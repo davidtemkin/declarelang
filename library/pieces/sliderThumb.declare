@@ -1,0 +1,62 @@
+/*
+# SliderThumbHost
+
+**Internal.** The host a `Slider` builds its theme's `sliderThumbPiece` in, the size of the thumb.
+
+## down
+Being dragged.
+
+## hot
+Under the pointer.
+
+## enabled
+Not disabled.
+*/
+
+include [ "../piece.declare" ]
+
+class SliderThumbHost extends PieceHost [
+    on: boolean = false,
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# SliderThumb
+
+The contract of a slider's thumb: it draws the thumb, the size the slider gives it.
+
+```declare
+class Pin extends SliderThumb [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? @theme.colorAccent : @theme.colorText
+        d.fillRect(d.w / 2 - 2, 0, 4, d.h)
+        }
+    ]
+class Pins extends SanFrancisco [ sliderThumbPiece = "Pin" ]
+use [ Pin ]
+App [ width = 300, height = 70, theme: Pins [ ],
+    Slider [ x = 20, y = 20, width = 220, accessibilityLabel = "Level", value = 40, min = 0, max = 100 ] ]
+```
+
+## on
+Its host's `on`: a switch's thumb, while the switch is on. False for a slider's.
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## enabled
+Its host's `enabled`: not disabled.
+*/
+
+class SliderThumb extends ThemePiece [
+    on: boolean = { (host as SliderThumbHost).on },
+    down: boolean = { (host as SliderThumbHost).down },
+    hot: boolean = { (host as SliderThumbHost).hot },
+    enabled: boolean = { (host as SliderThumbHost).enabled }
+    ]

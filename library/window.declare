@@ -10,19 +10,19 @@ It is also a world of its own. A menu, popover, dialog or sheet declared inside 
 over it: above its content and past its edges, turning and scaling with it. A toast belongs
 to the whole program and shows at the bottom of the App. Tab stays among the window's
 controls; F6 moves to the next window, Shift-F6 back; a press inside it gives it the
-keyboard, back on the control that last had focus there, and brings it to the front. A
+keyboard back on the control that last had focus there (none, if nothing there had it), and brings it to the front. A
 dialog or sheet open in it holds back presses aimed at this window only — another window,
 or what lies behind, still takes them. Esc closes it when focus is inside it and nothing
 open inside it takes Esc first.
 
 Its children go into its body, the pane below the title bar, and place themselves there as
 in any view — give one a layout or a `padding` of its own. Whether it is open is state, by
-the value pattern: `open` on its own, or `open = { … }` with `commit` writing where your
+the value pattern: `visible` on its own, or `visible = { … }` with `commit` writing where your
 state lives. Its `x`, `y`, `width` and `height` are its own to move and resize, so set them
 as literals.
 
 ```declare
-App [ width = 640, height = 360, fill = { provided("theme").background },
+App [ width = 640, height = 360, fill = { @theme.colorBackground },
     notesOpen: boolean = true,
     Button [ x = 20, y = 316, label = "Show notes", disabled = { app.notesOpen },
         onClick() { app.notesOpen = true } ],
@@ -36,7 +36,7 @@ App [ width = 640, height = 360, fill = { provided("theme").background },
             ]
         ],
     Window [ x = 330, y = 60, width = 280, height = 220, title = "Notes", resizable = true,
-        open = { app.notesOpen }, commit(v: boolean) { app.notesOpen = v },
+        visible = { app.notesOpen }, commit(v: boolean) { app.notesOpen = v },
         View [ width = 100%, padding = 16,
             layout: SimpleLayout [ axis = y, spacing = 10 ],
             TextInput [ width = 100%, placeholder = "Title" ]
@@ -75,8 +75,78 @@ window one too.
 ## closable
 Whether it has a close button and closes on Esc.
 
+## escapeCloses
+Whether Esc closes it, when it is `closable`. `true` by default; a document window that, as on
+macOS, closes only from its close button sets it `false`.
+
 ## resizable
-Whether its bottom and right edges and the corner between them resize it.
+Whether its edges and corners resize it. With a frame or without one: a frameless window of
+your own design resizes the same way.
+
+## minimizable
+Whether its minimize control works. Pressing it calls `minimize()`.
+
+## zoomable
+Whether its zoom control works. Pressing it calls `zoom()`.
+
+## resizeOutset
+How far past its edges the resize edges reach, as macOS lets a window be resized from a few
+points outside it. 0 by default: the edges straddle the window's own.
+
+## titleBarAccessory
+A class, by name, that the window builds in its title bar beside its controls: a window's own
+back and forward buttons, say. `""` by default, none. The title keeps clear of it.
+
+## zoomed
+Whether `zoom()` has it filling its parent; a second `zoom()` puts it back.
+
+## active
+Whether it is the window being worked in: in front of the windows beside it, in an app whose
+window has the focus (`app.windowActive`). Its title bar, controls and shadow follow it.
+Override it where something else decides which window is in front.
+
+## minimize()
+What the minimize control does. The default does nothing: say where a minimized window goes
+by overriding it (into a dock, a list of windows).
+
+## zoom()
+What the zoom control does: fills the parent, or puts the window back where it was.
+Override it for another zoomed size.
+
+## moveTo()
+Moves it, given a new `x` and `y`: what dragging the title bar calls. Override it where the
+window's place is kept elsewhere.
+
+## resizeTo()
+Moves and resizes it, given a new `x`, `y`, `width` and `height`: what the resize edges and
+`zoom()` call. It writes only what changes. Override it as `moveTo`.
+
+## _inFront
+**Internal.** It is in front of the windows beside it: set as each window comes forward.
+
+## _markFront()
+**Internal.** Marks it as the one in front of the windows beside it.
+
+## _frontAtStart
+**Internal.** A window comes in front of those before it as it is built.
+
+## _zoomX
+**Internal.** Its `x` before it was zoomed.
+
+## _zoomY
+**Internal.** Its `y` before it was zoomed.
+
+## _zoomW
+**Internal.** Its `width` before it was zoomed.
+
+## _zoomH
+**Internal.** Its `height` before it was zoomed.
+
+## _sizeX
+**Internal.** Its `x` when a resize began.
+
+## _sizeY
+**Internal.** Its `y` when a resize began.
 
 ## minWidth
 The narrowest a resize makes it, as it is the narrowest a layout makes it.
@@ -87,36 +157,38 @@ The shortest a resize makes it, as it is the shortest a layout makes it.
 ## titleBarHeight
 The height of the title bar; the body starts below it. None without a frame.
 
-## open
-Whether it is open. Bind it both ways to state of your own (`open <-> app.notesOpen`), or
+## visible
+Whether it is open. Bind it both ways to state of your own (`visible <-> app.notesOpen`), or
 constrain it and override `commit`, or leave it and read it back.
 
 ## commit()
 **Where an opening or a closing goes**, receiving the new open state. The default writes
-`open`; override it to own the destination.
+`visible`; override it to own the destination.
 
 ## close()
 Closes it, through `commit(false)` — what the close button and Esc do.
 
-## show()
+## open()
 Opens it, through `commit(true)`, and brings it to the front.
 
-## visible
-Present while it is open.
-
-## _bringForward()
-**Internal.** Brings it in front of the windows beside it — its siblings that are windows — and keeps it
+## bringForward()
+Brings it in front of the windows beside it — its siblings that are windows — and keeps it
 beneath whatever its parent holds above them. A press in a framed window, focus arriving in
-it and `show()` all call it.
+it, a move or resize beginning and `open()` all call it. Override it where something else keeps
+the windows' order, and call `super.bringForward()` if it should still raise.
 
 ## overlays
 The layer the overlays declared inside the window open in — its `layer`, read by them as
-`provided("overlays")`.
+`@overlays`.
 
 ## enter()
 Gives the window the keyboard: focus goes back to the control that last had it inside the
-window, else to the first. What a press inside the window does; a program's own way of
-bringing a window to the front calls it too.
+window, else to the first. A program's own way of bringing a window to the front calls it. A
+press inside the window does less: it returns focus only to a control that had it there before,
+and gives none to a control the person did not choose.
+
+## _pressedIn()
+**Internal.** A press in the window: focus back to what last had it inside, if anything did.
 
 ## _isWindow
 **Internal.** The marker a window finds the windows beside it by.
@@ -155,7 +227,8 @@ A hairline in the theme's `line`; none without a frame.
 The theme's dialog rounding; none without a frame.
 
 ## shadow
-The theme's dialog shadow; none without a frame.
+The theme's `windowShadow`, or `windowInactiveShadow` while it is not `active`; none without a
+frame.
 
 ## _dragX
 **Internal.** Its `x` when a move began.
@@ -173,8 +246,8 @@ The theme's dialog shadow; none without a frame.
 **Internal.** The title bar's drag begins: brings it to the front and notes where it started.
 
 ## _moveBy()
-**Internal.** Moves it by the pointer's travel since the press, keeping its title bar within
-its parent.
+**Internal.** Moves it by the pointer's travel on screen since the press — the same whether the
+window is turned or scaled — keeping its title bar within its parent, through `moveTo`.
 
 ## _moveEnd()
 **Internal.** The drag's end: an interrupted move puts it back where it started.
@@ -183,8 +256,25 @@ its parent.
 **Internal.** A resize edge's drag begins.
 
 ## _sizeBy()
-**Internal.** Resizes it by the pointer's travel since the press, along the edges the grabbed
-one moves (`"r"`, `"b"` or `"rb"`), no smaller than the minimum.
+**Internal.** A resize edge's drag goes on: `resizeBy` with the pointer's travel on screen since the
+press.
+
+## resizeBy()
+Resizes it for a pointer that has travelled `dx`, `dy` on screen since a resize edge was pressed,
+along the edges that edge moves (`"l"`, `"r"`, `"t"`, `"b"`, or a corner's two), no smaller than
+the minimum. It works in the window's own axes — a window turned (`rotation`) or scaled resizes
+along its own edges, and the edges opposite stay where they are — and lands the result through
+`resizeTo`. Override it for another way of resizing.
+
+## _rootX
+**Internal.** Where on screen the press that began a move or resize was.
+
+## _rootY
+**Internal.** The same, down.
+
+## _from()
+**Internal.** Notes where on screen the press was, from the drag's first event.
+
 
 ## _sizeEnd()
 **Internal.** The drag's end: an interrupted resize puts the size back.
@@ -201,93 +291,163 @@ a `Form` inside is sending through its source (`SendHold`).
 */
 
 
-include [ "control.declare" ]
+include [ "control.declare", "pieces/windowControls.declare", "pieces/windowFrame.declare", "pieces/windowTitleBar.declare" ]
 
 class Window [ width = 360, height = 240,
     accessibilityRole = dialog,
     accessibilityLabel = { title },
     focusScope = region,
     defaultPlacement = body,
-    visible = { open },
 
     frame: boolean = true,
     title: string = "",
     closable: boolean = true,
+    escapeCloses: boolean = true,
     resizable: boolean = false,
+    minimizable: boolean = false,
+    zoomable: boolean = false,
+    resizeOutset: number = 0,
+    titleBarAccessory: string = "",
+    zoomed: boolean = false,
+    active: boolean = { app.windowActive && this._inFront },
+    _inFront: boolean = true,
     minWidth = 200,
     minHeight = 120,
-    titleBarHeight: number = { frame ? 36 : 0 },
+    titleBarHeight: number = { frame ? @theme.windowTitleBarHeight : 0 },
 
-    fill = { frame ? provided("theme").surface : null },
-    stroke = { frame ? Stroke(1, provided("theme").line) : null },
-    cornerRadius = { frame ? (provided("theme").dialogCornerRadius ?? provided("theme").menuCornerRadius + 2) : 0 },
-    shadow = { frame ? (provided("theme").dialogShadow ?? provided("theme").menuShadow) : null },
+    fill = { frame && @theme.windowFramePiece == null ? @theme.colorSurface : null },
+    stroke = { frame ? Stroke(1, @theme.colorLine) : null },
+    cornerRadius = { frame ? (@theme.windowCornerRadius) : 0 },
+    shadow = { !frame ? null : active ? @theme.windowShadow : @theme.windowInactiveShadow },
 
-    open: boolean = true,
-    commit(v: boolean) { open = v },
+    visible = true,
+    commit(v: boolean) { visible = v },
     close() { this.commit(false) },
-    show() { this.commit(true); this._bringForward() },
+    open() { this.commit(true); this.bringForward() },
 
-    overlays: View? = { this.layer },
+    overlays: View? = { this._layer },
 
     _isWindow: boolean = true,
 
     enter() { if (!Focus.holds(this)) Focus.focusIn(this) },
 
+    // a press in the window: the keyboard back where it last was inside, never to a control the
+    // person did not choose (a press on a control focuses that control itself)
+
+    _pressedIn() { if (!Focus.holds(this)) Focus._focusBack(this) },
+
     onPointerDown() {
-        if (frame) this._bringForward()
-        this.enter()
+        if (frame) this.bringForward()
+        this._pressedIn()
         },
 
     // in front of the windows beside it, and still beneath whatever the parent
     // keeps above its windows (the focus ring, the overlay layers)
 
-    _bringForward() {
+    bringForward() {
         const kids = (this.parent as View).children
         let last = -1
         for (let i = 0; i < kids.length; i++) if ((kids[i] as any)._isWindow === true) last = i
-        if (last < 0 || kids[last] == this) return
+        if (last < 0 || kids[last] == this) { this._markFront(); return }
         if (last + 1 < kids.length) this.raise(kids[last + 1] as View)
         else this.raise()
+        this._markFront()
         },
+    _markFront() {
+        const kids = (this.parent as View).children
+        for (let i = 0; i < kids.length; i++) if ((kids[i] as any)._isWindow === true) (kids[i] as any)._inFront = kids[i] == this
+        },
+    _frontAtStart: Node [ onInit() { classroot._markFront() }
+        ],
 
     // moving and resizing: where the gesture began; the pointer's travel since
     // the press is the event's root-space delta
 
+    minimize() { },
+    zoom() {
+        const p = this.parent as View
+        if (zoomed) { zoomed = false; this.resizeTo(_zoomX, _zoomY, _zoomW, _zoomH) }
+        else { _zoomX = x; _zoomY = y; _zoomW = width; _zoomH = height; zoomed = true; this.resizeTo(0, 0, p.width, p.height) }
+        },
+    _zoomX: number = 0,
+    _zoomY: number = 0,
+    _zoomW: number = 0,
+    _zoomH: number = 0,
+    moveTo(toX: number, toY: number) { if (toX != x) x = toX; if (toY != y) y = toY },
+    resizeTo(toX: number, toY: number, toW: number, toH: number) {
+        if (toX != x) x = toX
+        if (toY != y) y = toY
+        if (toW != width) width = toW
+        if (toH != height) height = toH
+        },
     _dragX: number = 0,
     _dragY: number = 0,
+    _sizeX: number = 0,
+    _sizeY: number = 0,
     _sizeW: number = 0,
     _sizeH: number = 0,
 
-    _moveStart() {
-        this._bringForward()
-        this.enter()
+    _moveStart(e: PointerEvent) {
+        this.bringForward()
+        this._pressedIn()
+        this._from(e)
         _dragX = x
         _dragY = y
         },
-    _moveBy(dx: number, dy: number) {
-        const p = this.parent as View
-        x = Math.max(60 - width, Math.min(p.width - 60, _dragX + dx))
-        y = Math.max(0, Math.min(p.height - titleBarHeight, _dragY + dy))
-        },
-    _moveEnd(canceled: boolean) { if (canceled) { x = _dragX; y = _dragY } },
 
-    _sizeStart() {
-        this._bringForward()
-        this.enter()
+    // the press's point on screen: a move or resize follows the pointer's travel there, whatever
+    // the window's scale or turn (the event's own deltas are in its frame)
+
+    _rootX: number = 0,
+    _rootY: number = 0,
+    _from(e: PointerEvent) {
+        _rootX = e.rootX - e.deltaX * scale
+        _rootY = e.rootY - e.deltaY * scale
+        },
+    _moveBy(e: PointerEvent) {
+        const p = this.parent as View
+        this.moveTo(Math.max(60 - width, Math.min(p.width - 60, _dragX + e.rootX - _rootX)), Math.max(0, Math.min(p.height - titleBarHeight, _dragY + e.rootY - _rootY)))
+        },
+    _moveEnd(canceled: boolean) { if (canceled) this.moveTo(_dragX, _dragY) },
+    _sizeStart(e: PointerEvent) {
+        this.bringForward()
+        this._pressedIn()
+        this._from(e)
+        _sizeX = x
+        _sizeY = y
         _sizeW = width
         _sizeH = height
         },
-    _sizeBy(edges: string, dx: number, dy: number) {
-        if (edges.indexOf("r") >= 0) width = Math.max(minWidth, _sizeW + dx)
-        if (edges.indexOf("b") >= 0) height = Math.max(minHeight, _sizeH + dy)
+    _sizeBy(edges: string, e: PointerEvent) { this.resizeBy(edges, e.rootX - _rootX, e.rootY - _rootY) },
+    resizeBy(edges: string, dx: number, dy: number) {
+        // the travel in the window's own axes: unturned, at its scale
+        const sc = Math.max(0.05, scale)
+        const a = -rotation * Math.PI / 180
+        const ux = (dx * Math.cos(a) - dy * Math.sin(a)) / sc
+        const uy = (dx * Math.sin(a) + dy * Math.cos(a)) / sc
+        const sx = edges.indexOf("r") >= 0 ? 1 : edges.indexOf("l") >= 0 ? -1 : 0
+        const sy = edges.indexOf("b") >= 0 ? 1 : edges.indexOf("t") >= 0 ? -1 : 0
+        const w = sx != 0 ? Math.max(minWidth, _sizeW + sx * ux) : _sizeW
+        const h = sy != 0 ? Math.max(minHeight, _sizeH + sy * uy) : _sizeH
+        // the opposite edges stay where they are on screen: the window turns and scales about its
+        // middle, so its middle moves by half the growth, turned and scaled as the window is
+        const b = rotation * Math.PI / 180
+        const gx = sx * (w - _sizeW) / 2 * sc
+        const gy = sy * (h - _sizeH) / 2 * sc
+        const toX = _sizeX + (_sizeW - w) / 2 + gx * Math.cos(b) - gy * Math.sin(b)
+        const toY = _sizeY + (_sizeH - h) / 2 + gx * Math.sin(b) + gy * Math.cos(b)
+        this.resizeTo(toX, sy < 0 && rotation == 0 && scale == 1 ? Math.max(0, toY) : toY, w, h)
         },
-    _sizeEnd(canceled: boolean) { if (canceled) { width = _sizeW; height = _sizeH } },
+    _sizeEnd(canceled: boolean) { if (canceled) this.resizeTo(_sizeX, _sizeY, _sizeW, _sizeH) },
 
     // the window's own pane: the body, which clips to the window's rounding
     // (its children's ignoreClip escapes it, as a band past the edge must), then
     // the title bar (so Tab reaches the content first and the close button
     // last), then the resize edges
+
+    // a theme's own ground (`windowFramePiece`), drawn under everything in the window: Cupertino2000's pinstripes
+
+    _ground: WindowFrameHost [ exists = { classroot.frame && @theme.windowFramePiece != null }, kind = { @theme.windowFramePiece ?? "" }, active = { classroot.active } ],
 
     _content: View [ width = 100%, height = 100%,
 
@@ -295,68 +455,162 @@ class Window [ width = 360, height = 240,
             clip = true,
             cornerRadius = { classroot.frame ? [0, 0, classroot.cornerRadius as number, classroot.cornerRadius as number] : classroot.cornerRadius } ],
 
-        titleBar: View [ width = 100%, height = { classroot.titleBarHeight }, visible = { classroot.frame },
-            onDragStart(e: PointerEvent) { classroot._moveStart() },
-            onDrag(e: PointerEvent) { classroot._moveBy(e.deltaX, e.deltaY) },
+        _titleBar: View [ width = 100%, height = { classroot.titleBarHeight }, visible = { classroot.frame },
+            systemText = true,
+            onDragStart(e: PointerEvent) { classroot._moveStart(e) },
+            onDrag(e: PointerEvent) { classroot._moveBy(e) },
             onDragEnd(e: DragEndEvent) { classroot._moveEnd(e.canceled) },
 
-            // leading, or centred where the theme centres a dialog's title
+            // leading, or centered where the theme centers a dialog's title
 
-            caption: TextLabel [ wrap = false, clip = true, fontSize = 13, fontWeight = semibold,
-                x = { provided("theme").dialogTextAlign == "center" ? 40 : 14 },
-                width = { parent.width - this.x - 40 },
-                textAlign = { provided("theme").dialogTextAlign == "center" ? "center" : "start" },
-                textColor = { provided("theme").text },
+            // the close control at the theme's side (`windowControlsPlacement`): the start, as on
+            // a Mac, or the end, as on Windows and Android
+
+            _atStart: boolean = { @theme.windowControlsPlacement == "start" },
+
+            // the title clear of the window's corner, however round
+
+            _inset: number = { Math.max(14, Math.round((classroot.cornerRadius as number) * 1.125)) },
+            _captionX() -> number {
+                if (this._centered || classroot.titleBarAccessory != "") return this._reserve
+                if (!this._atStart || !classroot.closable) return this._inset
+                return 14 + @theme.sizeControlHeight + (this._pitch > 0 ? 0 : this._extra * this._step)
+                },
+            _captionEnd() -> number { return this._centered ? this._reserve : 40 + (this._atStart || this._pitch > 0 ? 0 : this._extra * this._step) },
+            _centered: boolean = { @theme.windowTitleAlign == "center" },
+            _titleW: number = { Math.ceil(measureText(classroot.title, providedTextStyle(({ fontSize: @theme.typeBodySize, fontWeight: @theme.windowTitleWeight }))).width) },
+
+            // a theme's own title bar (`windowTitleBarPiece`), drawn behind the title, told where the
+            // title sits so it can leave it a gap (the stripes of a classic bar)
+
+            ground: WindowTitleBarHost [ exists = { @theme.windowTitleBarPiece != null }, kind = { @theme.windowTitleBarPiece ?? "" }, active = { classroot.active },
+                titleStart = { parent._centered ? (parent.width - parent._titleW) / 2 : parent._caption.x },
+                titleEnd = { this.titleStart + parent._titleW } ],
+
+            _pitch: number = { @theme.windowControlsSpacing ?? 0 },
+            _step: number = { @theme.sizeControlHeight - 4 },
+            _extra: number = { (classroot.minimizable ? 1 : 0) + (classroot.zoomable ? 1 : 0) },
+
+            // the room the controls take at the start, and the accessory's beside them
+
+            _controlsEnd: number = { this._atStart ? this._closer.x + this._controlsSpan() : 0 },
+            _controlsSpan() -> number {
+                if (this._pitch > 0) return 2 * this._pitch + this._closer.width
+                return (classroot.closable ? this._step : 0) + this._extra * this._step
+                },
+            _reserve: number = { classroot.titleBarAccessory == "" ? 40 : Math.max(40, (this._atStart ? this._controlsEnd + 6 : this._inset) + (this._acc?.width ?? 0) + 8) },
+            _caption: TextLabel [ wrap = false, clip = true, fontSize = @theme.typeBodySize, fontWeight = @theme.windowTitleWeight,
+                x = { parent._captionX() },
+                width = { parent.width - this.x - parent._captionEnd() },
+                textAlign = { parent._centered ? "center" : "start" },
+                textColor = { classroot.active ? @theme.windowTitleTextColor : @theme.windowInactiveTitleTextColor },
                 text = { classroot.title } ],
 
-            closer: Control [ x = { parent.width - this.width - 7 }, y = center,
-                width = 24, height = 24, cornerRadius = 12,
+            _closer: Control [ x = { parent._atStart ? 7 : parent.width - this.width - 7 },
+                y = { Math.floor((parent.height - this.height) / 2) },   // on a whole pixel, as a drawn piece needs
+                width = { @theme.sizeControlHeight - 6 }, height = { this.width }, cornerRadius = { this.width / 2 },
                 accessibilityRole = button, accessibilityLabel = "Close",
-                fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
+                fill = { @theme.windowControlsPiece != null ? null : this.toneNow },
+                toneNow: Color? = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
                 visible = { classroot.closable },
                 press() { classroot.close() },
-                CloseIcon [ x = center, y = center, iconSize = 14, ink = { provided("theme").textMuted } ]
+                CloseIcon [ x = center, y = center, iconSize = 14, ink = { @theme.colorTextMuted },
+                    visible = { @theme.windowControlsPiece == null } ],
+
+                // a theme's own controls (`windowControlsPiece`), drawn in place of the library's
+
+                piece: WindowControlsHost [ exists = { @theme.windowControlsPiece != null }, kind = { @theme.windowControlsPiece ?? "" },
+                    down = { parent.pressed }, hot = { parent.hovered }, active = { classroot.active },
+                    groupHot = { parent.hovered || (parent.parent as any)._minimizer.hovered || (parent.parent as any)._zoomer.hovered },
+                    minimizable = { classroot.minimizable }, zoomable = { classroot.zoomable } ]
                 ],
 
-            rule: View [ y = { parent.height - 1 }, width = 100%, height = 1, fill = { provided("theme").line } ]
+            // minimize and zoom: after close at the start (close, minimize, zoom), before it at the
+            // end (minimize, zoom, close); over the theme's lights where its piece draws all three
+
+            _minimizer: WindowButton [ visible = { classroot.minimizable }, accessibilityLabel = "Minimize", which = "minimize",
+                x = { parent._buttonX(1) }, y = { parent._closer.y }, width = { parent._closer.width }, height = { parent._closer.height },
+                press() { classroot.minimize() }
+                ],
+            _zoomer: WindowButton [ visible = { classroot.zoomable }, accessibilityLabel = "Zoom", which = "zoom",
+                x = { parent._buttonX(classroot.minimizable ? 2 : 1) }, y = { parent._closer.y }, width = { parent._closer.width }, height = { parent._closer.height },
+                press() { classroot.zoom() }
+                ],
+            _buttonX(i: number) -> number {
+                if (this._pitch > 0) return this._closer.x + i * this._pitch
+                if (this._atStart) return this._closer.x + (classroot.closable ? i : i - 1) * this._step
+                return this._closer.x - (this._extra - i + (classroot.closable ? 1 : 0)) * this._step
+                },
+
+            // what the program puts in the title bar (`titleBarAccessory`): beside the controls
+
+            _acc: View [ exists = { classroot.titleBarAccessory != "" }, height = 100%,
+                x = { parent._atStart ? parent._controlsEnd + 6 : parent._inset }, width = { this.contentWidth },
+                View [ classFor = { classroot.titleBarAccessory } ]
+                ],
+
+            _rule: View [ y = { parent.height - 1 }, width = 100%, height = 1, fill = { @theme.windowTitleBarStrokeColor } ]
             ],
 
         // the resize edges: a band astride the frame line, and the corner, which
         // wins over both
 
-        sizeRight: View [ visible = { classroot.frame && classroot.resizable }, ignoreClip = true, cursor = "ew-resize",
-            x = { parent.width - 4 }, y = { classroot.titleBarHeight }, width = 8, height = { parent.height - classroot.titleBarHeight - 12 },
-            onDragStart(e: PointerEvent) { classroot._sizeStart() },
-            onDrag(e: PointerEvent) { classroot._sizeBy("r", e.deltaX, e.deltaY) },
+        // resizing: each edge and corner, reaching `resizeOutset` past the window's edge; the corner
+        // at the bottom right is the grip, marked in a framed window
+
+        _sizeRight: View [ visible = { classroot.resizable }, ignoreClip = true, cursor = ewResize,
+            x = { parent.width - 4 }, y = { classroot.titleBarHeight }, width = { 8 + classroot.resizeOutset }, height = { parent.height - classroot.titleBarHeight - 12 },
+            onDragStart(e: PointerEvent) { classroot._sizeStart(e) },
+            onDrag(e: PointerEvent) { classroot._sizeBy("r", e) },
             onDragEnd(e: DragEndEvent) { classroot._sizeEnd(e.canceled) }
             ],
-        sizeBottom: View [ visible = { classroot.frame && classroot.resizable }, ignoreClip = true, cursor = "ns-resize",
-            x = 0, y = { parent.height - 4 }, width = { parent.width - 12 }, height = 8,
-            onDragStart(e: PointerEvent) { classroot._sizeStart() },
-            onDrag(e: PointerEvent) { classroot._sizeBy("b", e.deltaX, e.deltaY) },
+        _sizeBottom: View [ visible = { classroot.resizable }, ignoreClip = true, cursor = nsResize,
+            x = 12, y = { parent.height - 4 }, width = { parent.width - 24 }, height = { 8 + classroot.resizeOutset },
+            onDragStart(e: PointerEvent) { classroot._sizeStart(e) },
+            onDrag(e: PointerEvent) { classroot._sizeBy("b", e) },
             onDragEnd(e: DragEndEvent) { classroot._sizeEnd(e.canceled) }
             ],
-        sizeGrip: View [ visible = { classroot.frame && classroot.resizable }, ignoreClip = true, cursor = "nwse-resize",
-            x = { parent.width - 16 }, y = { parent.height - 16 }, width = 20, height = 20,
-            onDragStart(e: PointerEvent) { classroot._sizeStart() },
-            onDrag(e: PointerEvent) { classroot._sizeBy("rb", e.deltaX, e.deltaY) },
+        _sizeLeft: View [ visible = { classroot.resizable }, ignoreClip = true, cursor = ewResize,
+            x = { -4 - classroot.resizeOutset }, y = 12, width = { 8 + classroot.resizeOutset }, height = { parent.height - 24 },
+            onDragStart(e: PointerEvent) { classroot._sizeStart(e) },
+            onDrag(e: PointerEvent) { classroot._sizeBy("l", e) },
+            onDragEnd(e: DragEndEvent) { classroot._sizeEnd(e.canceled) }
+            ],
+        _sizeTop: View [ visible = { classroot.resizable }, ignoreClip = true, cursor = nsResize,
+            x = 12, y = { -4 - classroot.resizeOutset }, width = { parent.width - 24 }, height = { 8 + classroot.resizeOutset },
+            onDragStart(e: PointerEvent) { classroot._sizeStart(e) },
+            onDrag(e: PointerEvent) { classroot._sizeBy("t", e) },
+            onDragEnd(e: DragEndEvent) { classroot._sizeEnd(e.canceled) }
+            ],
+        _sizeTopLeft: WindowCorner [ edges = "lt", cursor = nwseResize, x = { -4 - classroot.resizeOutset }, y = { -4 - classroot.resizeOutset } ],
+        _sizeTopRight: WindowCorner [ edges = "rt", cursor = neswResize, x = { parent.width - 12 }, y = { -4 - classroot.resizeOutset } ],
+        _sizeBottomLeft: WindowCorner [ edges = "lb", cursor = neswResize, x = { -4 - classroot.resizeOutset }, y = { parent.height - 12 } ],
+        _sizeGrip: View [ visible = { classroot.resizable }, ignoreClip = true, cursor = nwseResize,
+            x = { parent.width - 16 }, y = { parent.height - 16 }, width = { 20 + classroot.resizeOutset }, height = { 20 + classroot.resizeOutset },
+            onDragStart(e: PointerEvent) { classroot._sizeStart(e) },
+            onDrag(e: PointerEvent) { classroot._sizeBy("rb", e) },
             onDragEnd(e: DragEndEvent) { classroot._sizeEnd(e.canceled) },
             draw(d: DrawContext) {
-                d.strokeStyle = provided("theme").textFaint
+                if (!classroot.frame || @theme.windowGripStyle == "none" || @theme.windowGripPiece != null) return
+                d.strokeStyle = @theme.colorTextFaint
                 d.lineWidth = 1
                 d.lineCap = "round"
                 d.beginPath()
                 d.moveTo(5, 13); d.lineTo(13, 5)
                 d.moveTo(9, 13); d.lineTo(13, 9)
                 d.stroke()
-                }
+                },
+
+            // the theme's own corner mark (windowGripPiece), 15 square
+
+            PieceHost [ exists = { classroot.frame && @theme.windowGripPiece != null }, kind = { @theme.windowGripPiece ?? "" }, width = 15, height = 15 ]
             ]
         ],
 
     // above the content and outside its clip: what opens inside the window
     // paints here, past its edges
 
-    layer: View [ width = 100%, height = 100%, pointerEvents = "none" ],
+    _layer: View [ width = 100%, height = 100%, pointerEvents = none ],
 
     // Esc closes a framed window that holds the focus; an overlay open inside
     // it is nearer the focus and takes Esc first (key-bindings.md)
@@ -365,11 +619,11 @@ class Window [ width = 360, height = 240,
 
     // a Form inside sending holds Escape until its answer (SendHold)
 
-    _sendHolder: SendHold [ open = { classroot.open } ],
+    _sendHolder: SendHold [ open = { classroot.visible } ],
     _sendHold: any = { this._sendHolder },
 
     _keyEscape(e: KeyEvent) -> boolean {
-        if (!frame || !closable || !open) return false
+        if (!frame || !closable || !escapeCloses || !visible) return false
         if (this._sendHolder.waits()) return true
         close()
         return true
@@ -380,6 +634,70 @@ class Window [ width = 360, height = 240,
     _focusWatch: Node [
         within: boolean = { classroot.containsFocus },
         trackChanges = ["within"],
-        onChange() { if (within && classroot.frame) classroot._bringForward() }
+        onChange() { if (within && classroot.frame) classroot.bringForward() }
         ]
+    ]
+
+
+/*
+# WindowButton
+
+**Internal.** A window's minimize or zoom control: over the theme's light where its piece draws
+all three (`windowControlsSpacing`), else a round button of the library's own beside close.
+
+## which
+`"minimize"` or `"zoom"`.
+
+## cornerRadius
+Half its width: round.
+
+## fill
+None where the theme's piece draws the controls; else a light tone under the pointer and a
+darker one while pressed.
+*/
+
+class WindowButton extends Control [
+    which: string = "",
+    accessibilityRole = button,
+    cornerRadius = { this.width / 2 },
+    fill = { @theme.windowControlsSpacing != null ? null : this._tone() },
+    _tone() -> Color? { return pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
+    MinusIcon [ x = center, y = center, iconSize = 14, ink = { @theme.colorTextMuted },
+        visible = { classroot.which == "minimize" && @theme.windowControlsSpacing == null } ],
+    PlusIcon [ x = center, y = center, iconSize = 14, ink = { @theme.colorTextMuted },
+        visible = { classroot.which == "zoom" && @theme.windowControlsSpacing == null } ]
+    ]
+
+
+/*
+# WindowCorner
+
+**Internal.** A corner of a resizable window, which resizes it along both its edges.
+
+## edges
+The edges it moves: `"lt"`, `"rt"` or `"lb"` (the bottom right is the window's grip).
+
+## win
+The window it resizes: two levels up, past the window's content.
+
+## visible
+Only on a window that resizes.
+
+## width
+16, and the window's `resizeOutset` past its edge.
+
+## height
+16, and the window's `resizeOutset` past its edge.
+*/
+
+class WindowCorner [
+    edges: string = "",
+    win: Window? = { (parent?.parent ?? null) as Window? },
+    visible = { this.win?.resizable == true },
+    ignoreClip = true,
+    width = { 16 + (this.win?.resizeOutset ?? 0) },
+    height = { 16 + (this.win?.resizeOutset ?? 0) },
+    onDragStart(e: PointerEvent) { this.win?._sizeStart(e) },
+    onDrag(e: PointerEvent) { this.win?._sizeBy(this.edges, e) },
+    onDragEnd(e: DragEndEvent) { this.win?._sizeEnd(e.canceled) }
     ]

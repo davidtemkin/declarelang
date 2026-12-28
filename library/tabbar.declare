@@ -22,32 +22,42 @@ App [ width = 360, height = 150, page: string = "general",
     ]
 ```
 
-## datapath
-Roots the control on its own rows of tabs, built from `items`, so the tabs replicate in
-place of a `Segmented`'s radios.
+## look
+The theme's `tabBarStyle`: labels over a sliding line (`underline`), or a segmented control.
+
+## _tabs
+**Internal.** True: each segment is a tab.
+
+## _keepWidths
+True under a theme's own tabs (`tabBarFacePiece`): each tab keeps its width, centered.
+
+## height
+The theme's `tabBarHeight`.
+
+## segmentWidths
+The theme's `tabBarWidthStyle`: every tab as wide as the widest, or each as its label.
+
+## _inset
+**Internal.** The theme's `tabBarLabelInset`: the space at either side of a tab's label.
+
+## _offDrop
+**Internal.** The theme's `tabBarLabelOffsetY`: how much lower the label of a tab not chosen sits.
 */
 
 include [ "segmented.declare" ]
 
 class TabBar extends Segmented [
     accessibilityRole = tabList,
-    _tabRows: Dataset [ contents = { { tabs: ((classroot.items ?? []) as any).map((c, i) => ({ ...c, i: i })) } } ],
-    datapath = { this._tabRows.value },
-    TabBarTab [ datapath = :tabs[] ]
-    ]
+    _tabs = true,
+    look = { @theme.tabBarStyle == "underline" ? "underline" : "track" },     // the theme's tabBarStyle
+    _face = { @theme.tabBarFacePiece ?? "" },                                       // or the theme's own tabs
 
+    // under a theme's own tabs, the tabs keep their widths, centered; given more width, the theme's
+    // base runs across all of it, under them
 
-/*
-# TabBarTab
-
-**Internal.** One tab of a `TabBar`, built from its `items`: a `SegmentedItem` that is a tab to a screen reader.
-
-## accessibilitySelected
-Follows `on`.
-*/
-
-class TabBarTab extends SegmentedItem [
-    accessibilityRole = tab,
-    accessibilityChecked = null,
-    accessibilitySelected = { on }
+    _keepWidths = { this._face != "" },
+    height = { @theme.tabBarHeight },
+    segmentWidths = { @theme.tabBarWidthStyle },
+    _inset = { @theme.tabBarLabelInset },
+    _offDrop = { @theme.tabBarLabelOffsetY }
     ]

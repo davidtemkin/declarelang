@@ -1,6 +1,11 @@
-style Figure [ fontSize = 100, fontWeight = bold ]
-
-App [ width = 320, height = 120, fill = white,
-    total: Text [ x = 20, y = 10, fontWeight = bold, text = "12,480 km",
-        fontSize = { 100 * Math.min(1, 280 / measureText(this.text, Figure).width) } ]
+App [ width = 320, height = 130, fill = white,
+    amount: string = "12,480 km",
+    room: View [ x = 20, y = 16, width = 280, height = 60, clip = true,
+        Text [ x = end, wrap = false, text = { app.amount },
+            fontSize = { Math.max(24, Math.min(48,
+                48 * parent.width / measureText(app.amount, providedTextStyle({ fontSize: 48 })).width)) } ]
+        ],
+    Button [ x = 20, y = 86, label = "Longer",
+        onClick() { app.amount = app.amount + " + 9,120 km" }
+        ]
     ]

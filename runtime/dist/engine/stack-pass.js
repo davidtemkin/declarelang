@@ -24,11 +24,11 @@
 // settings, each child's size, visibility and weight — re-runs it, and it writes what moved.
 import { touchCell, kernel, trackCell, isTracking, afterSettle, runEngineRule } from "../reactive.js";
 import { labelOf } from "./facts.js";
-import { readKids } from "./extent.js";
-import { ownSize, stated, setByState, setterRule, fromParentHeard } from "./setter.js";
+import { readKids, runTurned } from "./extent.js";
+import { ownSize, stated, setByState, setterRule, fromParentHeard, unset } from "./setter.js";
 import { takeSlot, slotTaken, releaseSlot, placeHeld, LAYOUT_OFF } from "./place-pass.js";
-import { runAxisOf } from "./layout.js";
-import { tmplOf, parentOf, ownCell, disownCell, paintsElsewhere, alive, onForget } from "./store.js";
+import { runAxisOf, roomAcross } from "./layout.js";
+import { tmplOf, parentOf, kids, ownCell, disownCell, paintsElsewhere, alive, forgetIn, forgetAt } from "./store.js";
 import { read, write, value } from "./values.js";
 import { addInternalRule, ruleComputing, nameRule } from "./rules.js";
 import { footprintOf, contentBox } from "../classes/view.js";
@@ -198,7 +198,8 @@ function arrange(h, m) {
         // within that would be a cycle, so the line is the widest child's; the layout asks the rule's last
         // reads, so the answer turns with its branch)
         const byKids = tmplOf[m]?.cls.methods.sizedByChildren?.(m, crossSize) === true;
-        const own = ownSize(h, crossSize) && !byKids;
+        // (centered or ended, only their places are found in it: layout.ts roomAcross)
+        const own = al === "center" || al === "end" ? roomAcross(h, crossSize) : ownSize(h, crossSize) && !byKids;
         const banded = al === "stretch" && own;
         // (a child this run stretches counts at its natural size — what it holds — not the size the run
         // gave it last time: the line would otherwise hold at whatever it first was)
@@ -322,7 +323,8 @@ const ALIGNED = new Map();
  *  axis it runs along now, from when that was across the flow. */
 const RAN = [];
 const ALONG = new Map();
-onForget((h) => { ALIGNED.delete(h); ALONG.delete(h); RAN[h] = undefined; });
+forgetIn(ALIGNED, ALONG);
+forgetAt(RAN);
 /** A child's own place on `slot` as its template has it: what a run that placed it gives back. */
 function ownPlace(c, slot) {
     const t = tmplOf[c], i = t.slots.index[slot];
@@ -351,6 +353,14 @@ export function stackLetGo(h, cross) {
         ALIGNED.set(c, ownPlace(c, cross));
     }
 }
+/** A size the run no longer gives `c`: what it took the place of computes it again; one with nothing to
+ *  compute it — a picture, an empty view never given a size — is its natural size, or its class's default,
+ *  not the share it last had. A hidden one keeps its share: it flexes still. */
+function giveBack(c, size) {
+    if (releaseSlot(c, size) || value(c, "visible") === false || stated(c, size) || setterRule(c, size) >= 0 || kids[c].some((k) => k >= 0))
+        return;
+    write(c, size, unset(c, size));
+}
 /** The run, written: each child's place and the sizes the run gives, through the one ownership rule
  *  (place-pass.ts takeSlot / releaseSlot), and the length the view holds. */
 function pass(h, m) {
@@ -359,8 +369,9 @@ function pass(h, m) {
     const r = arrange(h, m);
     const axis = r.axis, cross = axis === "x" ? "y" : "x";
     const size = axis === "x" ? "width" : "height", crossSize = axis === "x" ? "height" : "width";
+    const turning = RAN[h] !== axis && RAN[h] !== undefined;
     if (RAN[h] !== axis) {
-        if (RAN[h] !== undefined)
+        if (turning)
             turned(r.laid, axis, cross);
         RAN[h] = axis;
     }
@@ -379,10 +390,10 @@ function pass(h, m) {
         }
         // (one that no longer flexes is its own size again: what the run took the place of computes it)
         else if (slotTaken(c, size))
-            releaseSlot(c, size);
+            giveBack(c, size);
         // (a stretch gives way where the run stretches no longer, or a State states the size)
         if (slotTaken(c, crossSize) && (setByState(c, crossSize) || (r.align !== "stretch" && !t.written.has(crossSize))))
-            releaseSlot(c, crossSize);
+            giveBack(c, crossSize);
         if (b.across !== undefined && !placeHeld(c, cross)) {
             // (the place it had of its own before the run first aligned it: given back when the run no
             // longer aligns — `align` set to none — as the place pass gives back what it stops giving)
@@ -406,6 +417,8 @@ function pass(h, m) {
     // the report: the run's length along the flow, when it sized a child
     report(h, size, r.runLength);
     report(h, crossSize, r.lineLength);
+    if (turning)
+        runTurned(h);
 }
 const SAID = new Set();
 const JUDGING = new Set();
@@ -433,22 +446,22 @@ function refuseStackBaseline(h, m) {
     SAID.add(key);
     console.error(`[Declare] ${labelOf(h)}'s SimpleLayout cannot align by baseline along a column — baselines align a row`);
 }
-/** Does `h`'s parent's run size `h` along `size` (a flexing or shrinking child of a stack whose flow
- *  is that axis)? Its own measured size then stands aside. */
+/** Does `h`'s parent's run size `h` along `size` as things stand (a child of a stack whose flow is that
+ *  axis, flexing or shrinking now)? Its own measured size then stands aside. */
 export function sizedByRun(h, size) {
     const t = tmplOf[h];
     // (a flex a State gives: its size from its content stays bound, and the run suspends it while the
     // flex holds — place-pass.ts takeSlot / releaseSlot)
-    return (t.written.has("flexes") || t.written.has("shrinks")) && runAxisOf(h) === (size === "width" ? "x" : "y");
+    return (t.written.has("flexes") || t.written.has("shrinks")) && runAxisOf(h) === (size === "width" ? "x" : "y") && flexing(h);
 }
-/** Does the run size `h` along `size` for good — `flexes` or `shrinks` written as a literal true, with
+/** Does the run size `h` along `size` for good — `flexes` (true, or a weight) or `shrinks` written as a literal, with
  *  no rule or State of its own to change it? A view that may stop flexing keeps its own measure,
  *  which the run suspends while it flexes (place-pass.ts takeSlot). */
 export function sizedByRunForGood(h, size) {
     if (!sizedByRun(h, size))
-        return false;
+        return false; // (a literal a script has since turned off)
     const t = tmplOf[h];
-    const lit = (n) => t.written.has(n) && t.values[n] === true && !t.rules.some((r) => r.attr === n);
+    const lit = (n) => t.written.has(n) && (t.values[n] === true || Number(t.values[n]) > 0) && !t.rules.some((r) => r.attr === n);
     if (!lit("flexes") && !lit("shrinks"))
         return false;
     return ![...t.children, ...t.members].some((c) => c.family === "state" && c.t.overrides.some((o) => o.attr === "flexes" || o.attr === "shrinks"));

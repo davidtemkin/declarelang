@@ -21,10 +21,11 @@ If this is your first Declare program, the shape to hold onto:
 - **One truth.** `data` (in the App) holds the cities. The selected city is
   an index into it; every card, sky, and label derives from `app.city`, so
   switching cities is one number changing and the whole surface re-derives.
-- **Motion is a value.** The row-to-page transition is a single scalar,
-  `openT`, owned by a spring. Every travelling element positions itself with
-  `lerp(rowSeat, pageSeat, openT)` — so the transition is interruptible and
-  reversible by construction, because reversing is just the spring re-aiming.
+- **Motion is a value.** The row-to-page transition is a single scalar, how
+  open the city page is (`openIn`), and the spring that moves it is the page's
+  own entrance and exit. Every travelling element positions itself with
+  `lerp(rowSeat, pageSeat, open)`, so the transition can be interrupted and
+  reversed at any point: the spring turns round from where it is.
 - **Data displays are drawn.** The dials, bars, moon, and icons live in
   weather-art.declare as views with a `draw()` method — code that re-runs when its
   inputs change, never per frame.
@@ -50,9 +51,9 @@ script {
 
     // ── a debug arm for watching the transition ────────────────────────────
     // `?slow` runs every spring ten times slower; `?slow=N` picks the factor.
-    // The motion is unchanged — only its clock is stretched — because the
-    // damping ratio ζ = c / 2√(km) is what shapes a spring, and holding it
-    // fixed while slowing by N means k/N² and c/N. The rest threshold scales
+    // The motion is unchanged — only its clock is stretched — because a
+    // spring's shape is its bounce, and holding that while slowing by N means
+    // N times its duration. The rest threshold scales
     // too (1/N): velocities are N times smaller at the end, so an unscaled
     // epsilon would call the arrival early and cut the tail off.
 
@@ -67,8 +68,7 @@ script {
         return m[1] == null ? 10 : Math.max(1, Number(m[1]))
         })()
 
-    function slowK(k: number): number { return k / (SLOW * SLOW) }
-    function slowC(c: number): number { return c / SLOW }
+    function slowD(d: number): number { return d * SLOW }
     function slowEps(e: number): number { return e / SLOW }
 
     function fmtTemp(n: number): string { return "" + Math.round(n) + "°" }
@@ -546,7 +546,7 @@ class RowSky [ clip = true,
 // This class is shared with the desktop sidebar unchanged, which is the whole
 // argument for keeping it this small.
 
-class CityRow extends Control [ width = 100%, height = { ROW_H }, cursor = "pointer", fill = null,
+class CityRow extends Control [ width = 100%, height = { ROW_H }, cursor = pointer, fill = null,
     mine: string = { :id },
     selected: boolean = { app.city != null && app.city.id == this.mine },
     accessibilityPressed = { this.selected },   // the city on show is the row pressed in
@@ -591,21 +591,21 @@ class CityRow extends Control [ width = 100%, height = { ROW_H }, cursor = "poin
     back: RowSky [ width = 100%, height = 100%, cornerRadius = 14,
         cond = :cond ],
     scrim: View [ width = 100%, height = 100%, cornerRadius = 14, fill = #0A1422,
-        opacity = 0.28, pointerEvents = "none" ],
-    ring: View [ width = 100%, height = 100%, cornerRadius = 14, pointerEvents = "none",
+        opacity = 0.28, pointerEvents = none ],
+    ring: View [ width = 100%, height = 100%, cornerRadius = 14, pointerEvents = none,
         stroke = { Stroke(2, classroot.selected ? 0xFFFFFFE0 : 0xFFFFFF1F) } ],
 
-    cityName: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    cityName: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontWeight = medium, fontSize = 19, x = 14, y = 12, text = :name ],
-    rowClock: Text [ pointerEvents = "none", wrap = false, textColor = #FFFFFFC0,
+    rowClock: Text [ pointerEvents = none, wrap = false, textColor = #FFFFFFC0,
         fontSize = 13, x = 14, y = 38,
         text = { localTime(app.clock.now, :tz) } ],
-    bigTemp: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    bigTemp: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontWeight = thin, fontSize = 34, y = 8,
         x = { parent.width - 14 - this.width }, text = { fmtTemp(:temp) } ],
-    condLine: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    condLine: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontSize = 13, x = 14, y = 62, text = :condName ],
-    hiLo: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    hiLo: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontSize = 13, y = 62, x = { parent.width - 14 - this.width },
         text = { "H:" + fmtTemp(:hi) + "  L:" + fmtTemp(:lo) } ],
 
@@ -613,6 +613,8 @@ class CityRow extends Control [ width = 100%, height = { ROW_H }, cursor = "poin
         // on a phone the row hands off to the city view; on a desktop the
         // page is already beside it, so a press is only a selection
         if (!app.phone) { app.selectById(this.mine); return }
+        // a city still shrinking home may be opened again, not another one under it
+        if (app.cityUp && !this.handing) return
         app.openRow(this.mine, this.y)
         // the row is hidden under the city it became: focus goes to the city's
         // way back, and comes back to this row when the city closes
@@ -649,6 +651,8 @@ class CityView [
     // timing, not to the box.
 
     openIn: number = 0,
+    grow: Spring [ attribute = openIn, to = { exiting ? 0 : 1 },
+        duration = { slowD(351) }, bounce = 0.13, epsilon = { slowEps(0.002) } ],
     open: number = { Math.max(0, Math.min(1, this.openIn)) },
 
     // The box. At `open = 0` it is the row's inset box; at 1 it is the page,
@@ -659,32 +663,35 @@ class CityView [
 
     x = { lerp(16, 0, this.open) },
     width = { Math.max(0, lerp(app.hostWidth - 32, app.hostWidth, this.open)) },
-    height = { lerp(ROW_H, HERO_H + app.safeTop + this.cardsH, this.open) },
-    cardsH: number = { this.cards.height },
+
+    // open, it is the window: the city's own pane scrolls its cards
+
+    height = { lerp(ROW_H, app.hostHeight, this.open) },
+    cardsH: number = { this.body.cards.height },
 
     /*
     ## How far the reader has scrolled into this city
 
-    In the document it is the page's scroll: the city is the page. Pinned, it
-    is where the reader was when the city left the document (`app.pinSy`, 0
-    on the way open), and it unwinds with `open` as the city shrinks home, so
-    the header and the sky go back to the row's as the box does. The header
-    condenses on it: it holds still for the first CONDENSE_SPAN and then rides
-    off with the content, which in a document is simply scrolling.
+    The city's own pane's scroll; for a page being left beside a swipe (`pinned`), where the
+    reader left it. The header condenses on it: it holds still for the first CONDENSE_SPAN
+    and then rides off with the cards.
     */
 
-    sy: number = { this.pinned ? this.readerY
-        : app.cityInDoc ? Math.max(0, app.scrollY)
-        : app.pinSy * this.open },
+    sy: number = { this.pinned ? this.readerY : Math.max(0, this.body.scrollY) },
     condense: number = { Math.min(1, this.sy / CONDENSE_SPAN) * this.open },
-    hold: number = { Math.min(CONDENSE_SPAN, this.sy) * this.open },
+
+    // the header holds still for the first CONDENSE_SPAN of the city's scroll, then rides off
+    // with the cards
+
+    hold: number = { -Math.max(0, this.sy - CONDENSE_SPAN) },
 
     /*
     ## The sky
 
     The full-size sky: the same picture a row draws, now big enough for its
     detail to read. It grows with the box and then holds still: at
-    `open = 1` its own `y` cancels the page scroll exactly.
+    `open = 1` its own `y` cancels the pinned scroll exactly, and in the
+    document it ignores the page's scroll.
 
     Open, it bleeds past both edges of the screen — EDGE_SLACK above the
     view's own top, the same distance past the bottom. A city's sky is the
@@ -703,12 +710,12 @@ class CityView [
     back: View [ x = 0, width = 100%, clip = true,
         cornerRadius = { lerp(14, 0, classroot.open) },
 
-        y = { classroot.sy - lerp(0, EDGE_SLACK, classroot.open) },
+        y = { -lerp(0, EDGE_SLACK, classroot.open) },
         height = { lerp(ROW_H, app.hostHeight + EDGE_SLACK * 2, classroot.open) },
         sky: WSky [ width = 100%, height = 100%,
             cond = { :cond ?? "sunny" } ],
         scrim: View [ width = 100%, height = 100%, fill = #0A1422,
-            opacity = { lerp(0.28, 0.1, classroot.open) }, pointerEvents = "none" ]
+            opacity = { lerp(0.28, 0.1, classroot.open) }, pointerEvents = none ]
         ],
 
     // The row's selection ring, carried across the handoff so the stroke does
@@ -718,7 +725,7 @@ class CityView [
 
     ring: View [ width = 100%, y = { classroot.back.y },
         height = { classroot.back.height },
-        cornerRadius = { lerp(14, 0, classroot.open) }, pointerEvents = "none",
+        cornerRadius = { lerp(14, 0, classroot.open) }, pointerEvents = none,
         opacity = { fadeOut(classroot.open, 4) },
         stroke = { Stroke(2, 0xFFFFFFE0) } ],
 
@@ -726,48 +733,51 @@ class CityView [
     // Each lerps between the seat the row gave it and the seat the page wants
     // — the same text object throughout, so nothing can drift apart.
 
-    cityName: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    cityName: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontWeight = medium,
         text = :name,
         fontSize = { lerp(19, 34, classroot.open) },
         x = { lerp(14, (parent.width - this.width) / 2, classroot.open) },
-        y = { lerp(12, 18 + app.safeTop, classroot.open) + classroot.hold } ],
 
-    rowClock: Text [ pointerEvents = "none", wrap = false, textColor = #FFFFFFC0,
+        // the name stays at the top as the city scrolls, above the condensed line
+
+        y = { lerp(12, 18 + app.topInset, classroot.open) } ],
+
+    rowClock: Text [ pointerEvents = none, wrap = false, textColor = #FFFFFFC0,
         fontSize = 13, x = 14, y = 38,
         opacity = { fadeOut(classroot.open, 3) },
         text = { :tz == null ? "" : localTime(app.clock.now, :tz) } ],
 
-    bigTemp: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    bigTemp: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontWeight = thin,
         text = { :temp == null ? "" : fmtTemp(:temp) },
         fontSize = { lerp(34, 92, classroot.open * (1 - classroot.condense)) },
         x = { lerp(parent.width - 14 - this.width, (parent.width - this.width) / 2, classroot.open) },
-        y = { lerp(8, 58 + app.safeTop, classroot.open) + classroot.hold },
+        y = { lerp(8, 58 + app.topInset, classroot.open) + classroot.hold },
         opacity = { classroot.open < 0.5 ? 1 : fadeOut(classroot.condense, 1.9) } ],
 
-    condLine: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    condLine: Text [ pointerEvents = none, wrap = false, textColor = white,
         text = :condName,
         fontSize = { lerp(13, 20, classroot.open) },
         fontWeight = { classroot.open > 0.5 ? "medium" : "regular" },
         x = { lerp(14, (parent.width - this.width) / 2, classroot.open) },
-        y = { lerp(62, 162 + app.safeTop, classroot.open) + classroot.hold },
+        y = { lerp(62, 162 + app.topInset, classroot.open) + classroot.hold },
         opacity = { classroot.open < 0.5 ? 1 : fadeOut(classroot.condense, 1.9) } ],
 
-    hiLo: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    hiLo: Text [ pointerEvents = none, wrap = false, textColor = white,
         text = { :hi == null ? "" : "H:" + fmtTemp(:hi) + "  L:" + fmtTemp(:lo) },
         fontSize = { lerp(13, 20, classroot.open) },
         x = { lerp(parent.width - 14 - this.width, (parent.width - this.width) / 2, classroot.open) },
-        y = { lerp(62, 188 + app.safeTop, classroot.open) + classroot.hold },
+        y = { lerp(62, 188 + app.topInset, classroot.open) + classroot.hold },
         opacity = { classroot.open < 0.5 ? 1 : fadeOut(classroot.condense, 1.9) } ],
 
     // the one-line header the condensation swaps in — page furniture, and it
     // lives here rather than in the row, where twenty-five of it would never show
 
-    condensed: Text [ pointerEvents = "none", wrap = false, textColor = white,
+    condensed: Text [ pointerEvents = none, wrap = false, textColor = white,
         fontSize = 17, fontWeight = medium,
         x = center,
-        y = { 58 + app.safeTop + classroot.hold },
+        y = { 58 + app.topInset },
         opacity = { classroot.open * fadeIn(classroot.condense, 0.42, 2.6) },
         text = { :temp == null ? "" : fmtTemp(:temp) + "  |  " + :condName } ],
 
@@ -788,11 +798,27 @@ class CityView [
 
     rise: number = { Math.min(1, fadeIn(this.open, 0.12, 1.5)) },
 
-    cards: CityCards [ width = { parent.width - 32 }, x = 16,
-        y = { lerp(app.hostHeight, HERO_H + app.safeTop, classroot.rise) },
-        cols = { app.cols },
-        visible = { classroot.open > 0.01 },
-        opacity = { classroot.rise } ]
+    // the city's own scroll: its cards, in a pane as tall as the window. A page being left
+    // (pinned) shows its cards where the reader left them
+    // its cards move as the city opens and closes, so the pane must not keep the reader's
+    // place among them (that would scroll it as they rise and fall)
+    // Scrolled, the cards pass under the condensed header and fade out beneath it, as iOS's
+    // do, rather than reaching the status bar
+
+    body: View [ width = 100%, height = 100%, scrolls = y, hideScrollbars = { classroot.open < 1 }, scrollAnchor = none,
+        mask = { classroot.condense < 0.01 ? null : Gradient.linear(
+            Gradient.stop((84 + app.topInset) / Math.max(1, this.height), "#00000000"),
+            Gradient.stop((104 + app.topInset) / Math.max(1, this.height), "#000000FF")) },
+        cards: CityCards [ width = { parent.width - 32 }, x = 16,
+            y = { lerp(app.hostHeight, HERO_H + app.topInset, classroot.rise) - (classroot.pinned ? classroot.readerY : 0) },
+            cols = { app.cols },
+            visible = { classroot.open > 0.01 },
+            opacity = { classroot.rise } ],
+
+        // room below the last card for the floating chrome
+
+        View [ y = { parent.cards.y + parent.cards.height }, width = 100%, height = { LIST_TAIL + app.safeBottom + 70 } ]
+        ]
     ]
 
 
@@ -813,7 +839,7 @@ class GlassChip [
 // its own record's id and compares it to the selected city's — no index
 // bookkeeping, and it stays right if the list is ever reordered.
 
-class Dot extends Control [ width = 18, height = 44, cursor = "pointer", fill = null,
+class Dot extends Control [ width = 18, height = 44, cursor = pointer, fill = null,
     // a page indicator the pointer can scrub; the keyboard pages with the
     // arrows either side, so twenty-five dots are not twenty-five stops
 
@@ -841,7 +867,7 @@ class Dot extends Control [ width = 18, height = 44, cursor = "pointer", fill = 
 // What you see is the 20px disc; what you hit is the 44 square around it,
 // which is the smallest thing a finger reliably lands on.
 
-class ClearButton extends Control [ width = 44, height = 44, cursor = "pointer", fill = null, tooltipLabel = "Clear",
+class ClearButton extends Control [ width = 44, height = 44, cursor = pointer, fill = null, tooltipLabel = "Clear",
     accessibilityLabel = "Clear search",
     press() { app.query = "" },
     disc: View [ x = center, y = center, width = 20, height = 20, cornerRadius = 10,
@@ -852,6 +878,13 @@ class ClearButton extends Control [ width = 44, height = 44, cursor = "pointer",
 
 
 App [ textColor = whitesmoke, appName = "Weather",
+    // Run inside another app (an AppIsland), it may be asked to keep clear of a band at the
+    // top that the host draws over (a back button): `topInset`, or the device's own inset,
+    // whichever is deeper. It offers up whether a city is open, and closes it when asked.
+
+    topInset: number = { Math.max(app.safeTop, app.hostProvided("topInset", 0)) },
+    exposes = ["cityUp"],
+    onHostMessage(m: IslandMessage) { if (m.topic == "back" && app.cityOpen) app.closeCity() },
 
     // San Francisco wherever it is the system face: `-apple-system` is Safari's
     // name for it and `BlinkMacSystemFont` Chrome's on a Mac. Everywhere else both
@@ -867,6 +900,9 @@ App [ textColor = whitesmoke, appName = "Weather",
     // A DataSource fetches once (`auto`) and exposes `loaded` and `value` as
     // reactive facts; everything below derives from them.
 
+    // the data beside this file; a host that runs this app says where that is (`base`), since a
+    // hosted program's relative addresses resolve from its host
+
     data: DataSource [ autoFetch = true, url = "weather.json", schema = [ cities[]: City ] ],
 
     cities: City[] = { data.value?.cities ?? [] },
@@ -879,7 +915,7 @@ App [ textColor = whitesmoke, appName = "Weather",
 
     selectById(id: string) {
         const i = app.cities.findIndex((c) => c.id == id)
-        if (i >= 0) cityIndex = i
+        if (i >= 0) { cityIndex = i; turn.arrive() }     // picked, not paged to: the pager is simply there
         // a fresh city reads from the top of its page
         deskUI.content.scrollTo(0)
         },
@@ -921,64 +957,33 @@ App [ textColor = whitesmoke, appName = "Weather",
         && app.shown.value.rows.length == 0 },
 
     // ── the open/close transition ─────────────────────────────────────────
-    // `openTo` is the intent (0 or 1); `openT` is the live progress a spring
-    // drives toward it. Handlers only ever set `openTo`. Re-aiming mid-flight is
-    // what a spring does naturally, and that is the whole interruption story.
+    // `cityOpen` is the intent. The city page shows while it holds, and names one
+    // spring as its entrance and its exit (`grow`, in CityView), so the page stays
+    // until it has shrunk home; `openT` is that spring's value, for everything else
+    // that moves with it. Handlers only ever set `cityOpen`. A change of mind midway
+    // turns the spring round, and that is the whole interruption story.
     //
-    // An open city is the page: at rest it is the document, at its top, so
-    // scrolling it is the page scrolling — the browser tucks its bars away and
-    // bounces at the ends as it does for any page. Getting there means the list
-    // and the city trade places in the document, and the page's scroll offset
-    // has to change with them. That change is the platform's to carry out, in
-    // its own time: a request lands a frame late, waits for a finger to lift,
-    // and the browser moves its bars in answer. So the city never relies on it:
-    //
-    //   While it moves — opening, closing, paging — the city is pinned to the
-    //   window (`cityInDoc` false: `ignoreScroll`), placed in screen space
-    //   between the tapped row's place on screen and the top. Nothing the page
-    //   does can move it, and the page is changed (the list hidden or shown, the
-    //   scroll requested) only while the city covers the whole screen.
-    //
-    //   It joins the document only when the page is where its document place
-    //   needs it — scrolled to 0 — which the page's own scroll reports
-    //   (`onChange` on `scrollY`). Pinned at the top with the page at 0, and in
-    //   the document at 0: the same pixels, whenever the moment comes.
-    //
-    // Closing pins it where the reader is — `pinSy` is how far into the city
-    // they had scrolled — and shrinks it from there to the row.
+    // An open city is a layer over the list, with a scroll of its own (CityView's `body`).
+    // The list stays where it is under it, so the city opens from the tapped row's place on
+    // screen and closes to that row's place, read live. The page's scroll is never asked to
+    // move: in a browser that request lands a frame late, waits for a finger to lift, and
+    // moves the browser's bars, so a transition that depends on it cannot be timed. The cost:
+    // in a Safari tab the browser's bars stay as they are while a city is read, since only
+    // the page's own scroll tucks them away; as a Home Screen app there are no bars.
 
     openId: string = "",
-    openT: number = 0,
-    openTo: number = 0,
+    cityOpen: boolean = false,
+    openT: number = { app.cityPage.openIn },
     openSeat: number = 0,
-    cityInDoc: boolean = false,
-    pinSy: number = 0,
-    rowScroll: number = 0,
-    tradeBack: boolean = false,
     leaving: boolean = false,
     leaveSy: number = 0,
-    openSpring: Spring [ attribute = openT, to = { app.openTo },
-        stiffness = { slowK(320) }, damping = { slowC(31) }, epsilon = { slowEps(0.002) },
 
-        // arrival is where the trade happens: `onStop` runs when the spring
-        // comes to rest
+    // the city is up while it is opening, open, or still shrinking home
 
-        onStop() { if (app.openTo == 1) app.land() }
-        ],
-
-    // the city is up while it is opening, open, or still shrinking home —
-    // one reactive fact, no teardown callback to keep in step
-
-    // The threshold is zero, not "nearly zero": view and row are congruent
-    // only at exactly 0, and a spring lands exactly on its target, so `> 0`
-    // is a real test.
-
-    cityUp: boolean = { app.openTo == 1 || app.openT > 0 },
+    cityUp: boolean = { app.cityOpen || app.cityPage.exiting },
 
     // Once the city lands the whole list leaves in one flip: hiding the
     // container takes every row out at once, rather than each row on its own.
-
-    listGone: boolean = false,
 
     // the opened city's place in the filtered list: rows above it ride the
     // lift, rows below it the lift plus the growth (see CityRow)
@@ -1001,12 +1006,12 @@ App [ textColor = whitesmoke, appName = "Weather",
     // Read from that plan rather than from the live scroll, the city's target
     // does not move when the page's scroll lands.
 
-    rowScreenY: number = { LIST_TOP + app.safeTop + app.openSeat - app.rowScroll },
+    rowScreenY: number = { LIST_TOP + app.topInset + app.openSeat - app.scrollY },
 
     // the city's top: in the document, 0; pinned, on screen — from the row's
     // place to the reader's place in the city
 
-    cityY: number = { app.cityInDoc ? 0 : lerp(app.rowScreenY, -app.pinSy, app.openT) },
+    cityY: number = { lerp(app.rowScreenY, 0, app.openT) },
 
     // ...and the two numbers the rest of the list rides on, which is what
     // makes this an expansion in place rather than a fade. `cityLift` is how
@@ -1016,77 +1021,37 @@ App [ textColor = whitesmoke, appName = "Weather",
     // everything below moves by the lift plus the growth, which is exactly what
     // one item growing inside a stack does to its neighbours.
 
-    cityLift: number = { app.cityInDoc ? 0 : app.cityY - app.rowScreenY },
+    cityLift: number = { app.cityY - app.rowScreenY },
     cityGrow: number = { app.cityPage.height - ROW_H },
 
     openRow(id: string, seatY: number) {
-        // a fresh open starts from a clean swipe axis, pinned at the top of the
-        // city, and remembers the seat it grew from
+        // a fresh open remembers the seat it grew from
         dragging = false
-        swipeTo = 0
-        swipeX = 0
-        cityInDoc = false
-        pinSy = 0
-        tradeBack = false
-        rowScroll = app.scrollY
         openSeat = seatY
         selectById(id)
         openId = id
-        openTo = 1
+        cityOpen = true
         },
 
-    // The trade, at rest: the city covers the screen, so the list leaves and
-    // the page is asked to its top, and the city joins the document once the
-    // page is there (now, or when its scroll reports it).
+    // a swipe coming to rest ends the leaving page's slide
 
-    land() {
-        listGone = true
-        app.scrollTo(0)
-        joinDocument()
-        },
+    trackChanges = ["swiping"],
+    onChange() { if (!app.swiping) leaving = false },
 
-    joinDocument() {
-        if (!cityInDoc && listGone && openTo == 1 && openT == 1 && pinSy == 0
-            && app.scrollY == 0 && !app.swiping) cityInDoc = true
-        },
-
-    // the page's scroll is the report a pinned city waits for, and a swipe
-    // coming to rest the other; the close's first step is when the list returns
-
-    trackChanges = ["scrollY", "swiping", "openT"],
-    onChange() {
-        if (!app.swiping) leaving = false
-        if (!cityInDoc) joinDocument()
-        if (tradeBack && openT < 1) returnList()
-        },
-
-    // The reverse trade, in two steps. First the city is pinned where the
-    // reader is — the same pixels, now held by the window. Then, on the close's
-    // first step, the list comes back and the page is asked to the place the
-    // row should land — a third of the way down, clamped to the range the list
-    // has — while the city still covers the screen. Not in the same frame: a
-    // view that becomes fixed while the page's scroll jumps is composited from
-    // the old scroll for a frame on iOS, and the city would twitch. A close
-    // that interrupts an open has no trade to undo: the list never left.
+    // Closing: the city's own scroll goes back to its top as it shrinks home, so the row it
+    // becomes shows the city's header. The row is the current city's, which paging may have
+    // changed; if it is off screen, the list is asked to bring it a third of the way down while
+    // the city still covers the screen, and the city's target follows the list's scroll
 
     liftOff() {
-        if (cityInDoc) pinSy = Math.max(0, app.scrollY)
-        cityInDoc = false
-        if (!listGone) return
-        const rank = app.openRank
-        const seat = rank * (ROW_H + ROW_GAP)
-        const rowY = LIST_TOP + app.safeTop + seat
-        const bottom = LIST_TOP + app.safeTop + app.shown.value.rows.length * (ROW_H + ROW_GAP)
-            + LIST_TAIL + app.safeBottom - app.hostHeight
+        cityPage.body.scrollTo(0, ({ duration: 300 }))
+        const seat = app.openRank * (ROW_H + ROW_GAP)
         openSeat = seat
-        rowScroll = Math.max(0, Math.min(Math.max(0, bottom), rowY - app.hostHeight / 3))
-        tradeBack = true
-        },
-
-    returnList() {
-        tradeBack = false
-        listGone = false
-        app.scrollTo(rowScroll)
+        const rowY = LIST_TOP + app.topInset + seat - app.scrollY
+        if (rowY < LIST_TOP + app.topInset || rowY + ROW_H > app.hostHeight - app.safeBottom - 60) {
+            const bottom = app.listH - app.hostHeight
+            app.scrollTo(Math.max(0, Math.min(Math.max(0, bottom), LIST_TOP + app.topInset + seat - app.hostHeight / 3)))
+            }
         },
 
     openedRow: View? = null,
@@ -1098,30 +1063,25 @@ App [ textColor = whitesmoke, appName = "Weather",
         const inCity = Focus.holds(app.cityPage) || Focus.holds(app.pill) || Focus.holds(app.back)
         if (back != null && inCity) afterSettle(() => Focus.focus(back))
         liftOff()
-        openTo = 0
+        cityOpen = false
         dragging = false
-        swipeTo = 0
-        // spring the swipe home rather than zeroing it — a close mid-swipe
-        // must not jump sideways. start() also wakes the spring when its
-        // target has not changed.
-        swipeSpring.start()
         },
 
     // ── paging between cities ─────────────────────────────────────────────
-    // `swipeX` is the sideways offset of the current page. While a finger is
-    // down it follows the finger (the spring's target is swipeX, so the
-    // spring holds still); on release the target becomes `swipeTo` (home)
-    // and the spring carries it there. The arriving neighbour rides one
-    // screen-width beside it — see `peek` in the tree below.
+    // `page` is the city the pager is at, a fraction while it moves, and a spring
+    // carries it to the current one. So a turn of the page is one assignment to
+    // `cityIndex`, from a chevron or a swipe alike, and a second one while the
+    // first still travels carries on from there. A finger holds the spring; let
+    // go, it moves on at the finger's speed. `swipeX` is the same thing in pixels,
+    // how far the current page is from its place. The neighbour rides one
+    // screen-width beside it — see `peekPage` in the tree below.
 
-    swipeX: number = 0,
-    swipeTo: number = 0,
+    page: number = 0,
+    turn: Spring [ attribute = page, to = { app.cityIndex },
+        duration = { slowD(390) }, bounce = 0.07, epsilon = { slowEps(0.001) } ],
+    swipeX: number = { (app.cityIndex - app.page) * app.hostWidth },
     dragging: boolean = false,
-    dragStartX: number = 0,
     dragStartSwipe: number = 0,
-    swipeSpring: Spring [ attribute = swipeX,
-        to = { app.dragging ? app.swipeX : app.swipeTo },
-        stiffness = { slowK(260) }, damping = { slowC(30) }, epsilon = { slowEps(0.4) } ],
 
     // A peek page exists only while the city view is up and the pager is
     // actually displaced — gating on `cityUp` makes a page stranded over the
@@ -1159,51 +1119,29 @@ App [ textColor = whitesmoke, appName = "Weather",
 
     pageTo(i: number) {
         // the page being left slides away as the reader left it (peekPage)
-        leaveSy = cityInDoc ? Math.max(0, app.scrollY) : 0
+        leaveSy = Math.max(0, cityPage.body.scrollY)
         leaving = true
         cityIndex = i
         openId = app.cities[i].id
-        // the new page is read from its top: pinned there while the page is
-        // asked back to 0, and in the document again once it is
-        cityInDoc = false
-        pinSy = 0
-        app.scrollTo(0)
-        joinDocument()
+        // the new page is read from its top
+        cityPage.body.scrollTo(0)
         },
 
-    endSwipe(canceled: boolean) {
+    // `projected` is where the throw was heading: a quick flick turns the page as a long
+    // drag does
+
+    endSwipe(canceled: boolean, projected: number) {
         if (!app.dragging) return
         dragging = false
-        swipeTo = 0
         if (canceled) return
-        const moved = app.swipeX
-        const n = app.cities.length
-        // past a third of the screen the page turns — and swipeX is rebased
-        // by a screen-width, so the new current page carries on from exactly
-        // where the arriving one was, with no jump to hide
-        if (moved < -app.hostWidth / 3 && app.cityIndex < n - 1) {
-            pageTo(app.cityIndex + 1)
-            swipeX = app.swipeX + app.hostWidth
-        } else if (moved > app.hostWidth / 3 && app.cityIndex > 0) {
-            pageTo(app.cityIndex - 1)
-            swipeX = app.swipeX - app.hostWidth
-        }
+        // past a third of the screen the page turns
+        if (projected < -app.hostWidth / 3) stepCity(1)
+        else if (projected > app.hostWidth / 3) stepCity(-1)
         },
 
     stepCity(dir: number) {
         const i = app.cityIndex + dir
-        if (i < 0 || i >= app.cities.length) return
-        pageTo(i)
-        // synthesize the state a completed swipe rebases into — the new page
-        // a screen-width out, springing home — so a tap on the chevron reads
-        // as exactly the motion a swipe does. Relative, exactly as the rebase
-        // above is: a second tap while the first is still travelling must
-        // carry on from where the pages are, not restage them from scratch.
-        // start() wakes the spring: its target (0) has not changed, only the
-        // value was displaced.
-        swipeX = app.swipeX + (dir > 0 ? app.hostWidth : -app.hostWidth)
-        swipeTo = 0
-        swipeSpring.start()
+        if (i >= 0 && i < app.cities.length) pageTo(i)
         },
 
     // ── the shared clock ──────────────────────────────────────────────────
@@ -1216,10 +1154,11 @@ App [ textColor = whitesmoke, appName = "Weather",
 
     // ── the dialect switch ────────────────────────────────────────────────
     // One number decides which app this is; `cols` is how many small cards
-    // sit side by side in the grid.
+    // sit side by side in the grid: next to the list of cities, two until
+    // the room it leaves holds three.
 
     phone: boolean = { app.hostWidth < 700 },
-    cols: number = { app.hostWidth < 700 ? 2 : app.hostWidth < 1150 ? 3 : 4 },
+    cols: number = { app.hostWidth < 900 ? 2 : app.hostWidth < 1150 ? 3 : 4 },
 
     // ── the page shape ────────────────────────────────────────────────────
     // On a phone the app is the document: its height is the arrangement's,
@@ -1236,10 +1175,9 @@ App [ textColor = whitesmoke, appName = "Weather",
 
     rowCount: number = { app.shown.value == null ? 0 : app.shown.value.rows.length },
     cardsH: number = { app.cityPage.cardsH },
-    listH: number = { LIST_TOP + app.safeTop + app.rowCount * (ROW_H + ROW_GAP)
+    listH: number = { LIST_TOP + app.topInset + app.rowCount * (ROW_H + ROW_GAP)
         + LIST_TAIL + app.safeBottom },
-    cityH: number = { HERO_H + app.safeTop + app.cardsH + LIST_TAIL + app.safeBottom },
-    extentH: number = { app.listGone ? app.cityH : app.listH },
+    extentH: number = { app.listH },
     height = { app.phone ? Math.max(app.hostHeight, app.extentH) : app.hostHeight },
 
     // While a city is up, the page's scroll moves only by the transition's own
@@ -1249,7 +1187,7 @@ App [ textColor = whitesmoke, appName = "Weather",
     scrollAnchor = { app.cityUp ? "none" : "content" },
 
     // `edges = cover` is the edge-to-edge opt-in: the app extends under the
-    // device's own chrome (notch, home indicator), and `app.safeTop` /
+    // device's own chrome (notch, home indicator), and `app.topInset` /
     // `app.safeBottom` report the real insets for anything that must stay
     // reachable. On a desktop the insets read 0 and nothing moves.
 
@@ -1276,7 +1214,7 @@ App [ textColor = whitesmoke, appName = "Weather",
     as the city's sky grows over everything else.
     */
 
-    backCond: string = { app.phone ? (app.listGone ? app.cond : "sunny") : app.cond },
+    backCond: string = { app.phone ? "sunny" : app.cond },
     toneOf(cond: string) -> number { return ({ night: 0x0A1230, sunny: 0x2E7FD0, cumulus: 0x4A648A })[cond] ?? 0x91A1AD },
     skyTone: number = { app.toneOf(app.backCond) },
     fill = { app.phone ? Color.mix(app.toneOf("sunny"), app.toneOf(app.cond), Math.max(0, Math.min(1, app.openT)))
@@ -1285,42 +1223,42 @@ App [ textColor = whitesmoke, appName = "Weather",
     /*
     ## The floor
 
-    The backdrop the list is read against. It never scrolls: pinned to the
-    window (`ignoreScroll`), so the browser holds it still as the page moves,
-    the bars come and go and the page bounces — in the same frame, where a
-    position computed from the page's scroll would follow a frame late. First
-    in the App, so it is behind everything.
+    The backdrop the list is read against. It never scrolls: it ignores the
+    scroll, so the browser holds it still as the page moves, the bars come and
+    go and the page bounces — in the same frame, where a position computed from
+    the page's scroll would follow a frame late. First in the App and
+    `onTop: false`, so it paints in its declared place, behind everything.
 
     It reaches EDGE_SLACK past both edges of the window, as an open city's
     sky does: the zones a browser lets content occupy as its chrome comes and
     goes.
     */
 
-    sky: WSky [ width = 100%, ignoreScroll = true, y = { -EDGE_SLACK },
+    sky: WSky [ width = 100%, scrollBehavior = { Scroll.ignores({ onTop: false }) }, y = { -EDGE_SLACK },
         height = { app.hostHeight + 2 * EDGE_SLACK },
         cond = { app.backCond } ],
-    dim: View [ width = 100%, ignoreScroll = true, y = { -EDGE_SLACK },
+    dim: View [ width = 100%, scrollBehavior = { Scroll.ignores({ onTop: false }) }, y = { -EDGE_SLACK },
         height = { app.hostHeight + 2 * EDGE_SLACK },
-        fill = #0A1422, opacity = 0.10, pointerEvents = "none" ],
+        fill = #0A1422, opacity = 0.10, pointerEvents = none ],
 
     // the list's tone fading into the clouds, so the flat band behind the
     // browser's chrome and the textured sky never meet at a hard edge — the
     // list's alone: an open city's sky has none, so it leaves with the list
 
-    haze: View [ width = 100%, ignoreScroll = true, y = 0, height = 140,
-        visible = { app.phone && !app.listGone }, pointerEvents = "none",
+    haze: View [ width = 100%, scrollBehavior = { Scroll.ignores({ onTop: false }) }, y = 0, height = 140,
+        visible = { app.phone }, pointerEvents = none,
         fill = { Gradient.linear("180deg", app.skyTone, Color.withAlpha(app.skyTone, 0)) } ],
 
     // ── the phone dialect ─────────────────────────────────────────────────
-    // The list is the app, and a city opens in place over its row. The tapped
-    // row hands its box to the one CityView, which grows to fill the page,
+    // The list is the page, and a city opens in place over its row. The tapped
+    // row hands its box to the one CityView, which grows to fill the window,
     // while the rows above ride up with its top edge and the rows below are
-    // pushed past the foot of the screen. There is no overlay: the document
-    // scrolls throughout, which is why the browser's own chrome behaves.
+    // pushed past the foot of the screen. The open city is a layer with its own
+    // scroll; the page's scroll stays the list's.
 
     // Esc puts an open city back into its row
 
-    cityKeys: KeyListener [ onKeyUp(e: KeyEvent) { if (e.key == "Escape" && app.cityUp) app.closeCity() }
+    cityKeys: KeyListener [ onKeyUp(e: KeyEvent) { if (e.key == "Escape" && app.cityOpen) app.closeCity() }
         ],
 
     phoneUI: View [ width = 100%, height = 100%, visible = { app.phone },
@@ -1329,7 +1267,7 @@ App [ textColor = whitesmoke, appName = "Weather",
         // move out of its way (see CityRow)
 
         list: View [ width = 100%, height = 100%,
-            find: TextInput [ x = center, y = { 14 + app.safeTop }, width = { parent.width - 32 },
+            find: TextInput [ x = center, y = { 14 + app.topInset }, width = { parent.width - 32 },
                 height = 36, cornerRadius = 18, fill = #FFFFFF1A, padding = 14,
                 fontSize = 16, textColor = white, placeholder = "Search",
                 opacity = { fadeOut(app.openT, 2.2) },
@@ -1345,7 +1283,7 @@ App [ textColor = whitesmoke, appName = "Weather",
                     if (e.key == "Escape") app.query = ""
                     else super.onKeyDown(e)
                     },
-                clear: ClearButton [ x = { parent.width - 40 }, y = center,
+                clear: ClearButton [ x = { parent.width - 56 }, y = center,
                     visible = { app.query != "" } ]
                 ],
 
@@ -1364,9 +1302,8 @@ App [ textColor = whitesmoke, appName = "Weather",
             // lets a row ride the expansion instead of being told where to be.
             // The whole list leaves in one flip when the city lands.
 
-            rows: View [ x = center, y = { LIST_TOP + app.safeTop },
+            rows: View [ x = center, y = { LIST_TOP + app.topInset },
                 width = { parent.width - 32 },
-                visible = { !app.listGone },
                 datapath = { app.phone ? app.shown.value : null },
 
                 // one Tab stop, entered at the open city; the arrows move among the rows
@@ -1375,16 +1312,16 @@ App [ textColor = whitesmoke, appName = "Weather",
                 focusEntry() -> View? { return (this.children.find((c) => (c as CityRow).selected) ?? null) as View | null },
                 CityRow [ datapath = :rows[], identityKey = :id ]
                 ],
-            tail: View [ y = { app.listGone ? app.cityH : app.listH }, width = 100%,
+            tail: View [ y = { app.listH }, width = 100%,
                 height = { LIST_TAIL + app.safeBottom } ]
             ]
 
         ],
 
     // ── the phone's open city and its chrome ──────────────────────────────
-    // Children of the App, not of the list's view: `ignoreScroll` pins a view
-    // against its own parent's scroll, and the page is the App's. Declared after
-    // the list, so they paint over it.
+    // Children of the App, not of the list's view: a view that ignores the
+    // scroll stands against its own parent's scroll, and the page is the App's.
+    // Standing still, they paint over the list.
 
     // The one expanded city — the sky, the header and the cards, in a
     // single instance. It sits beside the list rather than inside it, so
@@ -1393,24 +1330,44 @@ App [ textColor = whitesmoke, appName = "Weather",
     // pinned to the window until it is the page, and `swipeX` slides it
     // sideways as you page.
 
+    // Where the app draws under the status bar (a Home Screen app, or an app's web view),
+    // the list's rows pass under a band that blurs and fades them, in the list's own tone, so
+    // they never meet the clock. In a Safari tab the band is Safari's and the inset reads 0.
+    // The open city covers it: its sky belongs under the status bar
+
+    statusEdge: View [ width = 100%, y = 0, height = { app.topInset + 18 }, scrollBehavior = ignores,
+        visible = { app.phone && app.topInset > 0 }, pointerEvents = none,
+        backdrop = { VisualFilter.blur(6) },
+        fill = { Gradient.linear("180deg", Color.withAlpha(app.skyTone, 0.85), Color.withAlpha(app.skyTone, 0)) },
+        mask = { Gradient.linear("180deg", "#000000FF", "#000000FF", "#00000000") } ],
+
     cityPage: CityView [ y = { app.cityY }, datapath = { app.city },
-        ignoreScroll = { !app.cityInDoc },
-        openIn = { app.openT }, seat = { app.openSeat },
+        scrollBehavior = { Scroll.ignores() },
+
+        // a sideways drag pages between cities, from where the drag was recognized; an up or
+        // down drag stays the city's own scroll
+
+        claim = x,
+        onDragStart(e: PointerEvent) { if (app.openT < 1) return; app.dragging = true; app.dragStartSwipe = app.swipeX - e.deltaX },
+        onDrag(e: PointerEvent) { if (app.dragging) app.turn.hold(app.cityIndex - app.resist(app.dragStartSwipe + e.deltaX) / app.hostWidth) },
+        onDragEnd(e: DragEndEvent) { app.endSwipe(e.canceled, app.dragStartSwipe + e.predictedDeltaX) },
+        seat = { app.openSeat },
         x = { lerp(16, 0, app.openT) + app.swipeX },
-        visible = { app.cityUp } ],
+        visible = { app.cityOpen }, enterAnimation = grow, exitAnimation = grow
+        ],
 
     // The neighbour beside the page while it moves sideways: the same class,
-    // given one record and held outside the document (`ignoreScroll`), because
+    // given one record and held outside the document (it ignores the scroll), because
     // the page's extent must be exactly the city you are reading. `pinned`
     // tells its sky not to cancel a page scroll it does not ride. Arriving
     // under a finger it shows its city from the top; once the page has turned
     // it is the city being left, and it slides away showing it where the
     // reader was (`leaveSy`).
 
-    peekPage: CityView [ ignoreScroll = true, visible = { app.swiping },
+    peekPage: CityView [ scrollBehavior = ignores, visible = { app.swiping },
         pinned = true, openIn = 1, datapath = { app.peekCity },
         readerY = { app.leaving ? app.leaveSy : 0 },
-        x = { app.peekSlide }, y = { app.leaving ? -app.leaveSy : 0 } ],
+        x = { app.peekSlide }, y = 0 ],
 
     // The floating chrome: the pager pill and the back-to-list button.
     // Both clear the two bands at the foot of the screen a finger cannot
@@ -1420,22 +1377,22 @@ App [ textColor = whitesmoke, appName = "Weather",
     // the live fact rather than guessing a constant is what keeps these
     // controls in one place on screen as the bars come and go.
 
-    pill: GlassChip [ ignoreScroll = true,
+    pill: GlassChip [ scrollBehavior = ignores,
         y = { app.hostHeight - 60 - Math.max(app.safeBottom, app.underlapBottom) },
         height = 48, cornerRadius = 24,
         x = 16, width = { parent.width - 16 - 48 - 10 - 16 },
-        visible = { app.cityUp },
+        visible = { app.cityUp }, pointerEvents = { app.cityOpen ? "auto" : "none" },
         opacity = { fadeIn(app.openT, 0.55, 2.2) },
 
         // the chevrons draw small and hit large: the library's chevron
         // inside 44 points of target, dimmed at the ends of the list
 
-        prev: Control [ x = 2, y = center, width = 44, height = 44, cursor = "pointer", fill = null, tooltipLabel = "Previous city",
+        prev: Control [ x = 2, y = center, width = 44, height = 44, cursor = pointer, fill = null, tooltipLabel = "Previous city",
             opacity = { app.cityIndex <= 0 ? 0.25 : 0.9 },
             press() { app.stepCity(-1) },
             ChevronIcon [ x = center, y = center, iconSize = 22, dir = "left", ink = white, weight = 2 ]
             ],
-        next: Control [ x = { parent.width - 46 }, y = center, width = 44, height = 44, cursor = "pointer", fill = null, tooltipLabel = "Next city",
+        next: Control [ x = { parent.width - 46 }, y = center, width = 44, height = 44, cursor = pointer, fill = null, tooltipLabel = "Next city",
             opacity = { app.cityIndex >= app.cities.length - 1 ? 0.25 : 0.9 },
             press() { app.stepCity(1) },
             ChevronIcon [ x = center, y = center, iconSize = 22, dir = "right", ink = white, weight = 2 ]
@@ -1454,13 +1411,13 @@ App [ textColor = whitesmoke, appName = "Weather",
                 ]
             ]
         ],
-    back: GlassChip [ ignoreScroll = true,
+    back: GlassChip [ scrollBehavior = ignores,
         x = { parent.width - 64 },
         y = { app.hostHeight - 60 - Math.max(app.safeBottom, app.underlapBottom) },
         width = 48, height = 48, cornerRadius = 24,
-        visible = { app.cityUp },
+        visible = { app.cityUp }, pointerEvents = { app.cityOpen ? "auto" : "none" },
         opacity = { fadeIn(app.openT, 0.55, 2.2) },
-        btn: Control [ width = 100%, height = 100%, cornerRadius = 24, cursor = "pointer", fill = null, tooltipLabel = "All cities",
+        btn: Control [ width = 100%, height = 100%, cornerRadius = 24, cursor = pointer, fill = null, tooltipLabel = "All cities",
             ic: ListIcon [ x = center, y = center, width = 26, height = 26 ],
             press() { app.closeCity() }
             ]
@@ -1492,7 +1449,7 @@ App [ textColor = whitesmoke, appName = "Weather",
                     if (e.key == "Escape") app.query = ""
                     else super.onKeyDown(e)
                     },
-                clear: ClearButton [ x = { parent.width - 40 }, y = center,
+                clear: ClearButton [ x = { parent.width - 56 }, y = center,
                     visible = { app.query != "" } ]
                 ],
             none: Text [ x = center, y = center,

@@ -1,0 +1,15 @@
+// One-line text too long for its box. Unwrapped (wrap = false), it is cut at a letter: as much of its
+// start as fits, "…" after it, no space before that. Wrapped, at a word. The same letter on every renderer.
+
+App [ width = 340, height = 260, fill = white, textColor = black, fontSize = 20, padding = 10,
+    layout: SimpleLayout [ axis = y, spacing = 6 ],
+
+    letter: Text [ width = 240, wrap = false, maxLines = 1, text = "Dana Whitcombe-Harrington" ],
+    word: Text [ width = 240, maxLines = 1, text = "Dana Whitcombe-Harrington" ],
+    atEnd: Text [ width = 240, wrap = false, maxLines = 1, textAlign = end, text = "Dana Whitcombe-Harrington" ],
+    spaced: Text [ width = 240, wrap = false, maxLines = 1, textAlign = center, textTransform = uppercase, letterSpacing = 1,
+        text = "Dana Whitcombe-Harrington" ],
+    rtl: Text [ width = 240, wrap = false, maxLines = 1, direction = rightToLeft, text = "שלום עולם שלום עולם שלום עולם שלום" ],
+    whole: Text [ width = 240, wrap = false, maxLines = 1, text = "Short" ],
+    firstLine: Text [ width = 240, wrap = false, maxLines = 1, text = "The first line\nand a second" ]
+    ]

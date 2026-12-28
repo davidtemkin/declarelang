@@ -72,10 +72,12 @@ text engine can take it:
   copy and find in; a width change re-wraps it in place. The model reads back what it claims from
   the layout the browser made — the height, the first baseline, the widest line, where each inline
   view landed (`rich-doc.ts`, `dom-rich.ts`).
-- **Canvas and the Mac** — the block tier is the view subtree in the table above; paragraphs and
-  headings are native flows on the Mac and laid out run by run on canvas (`rich-views.ts`). A
-  `maxLines` budget, spent block by block as the document is built, takes this path on every
-  renderer.
+- **The Mac** — the same one flow, in TextKit (`Overlays.swift`): paragraphs indented to where each
+  belongs, a table's cells in an `NSTextTable`; markers, rules, bars and code boxes drawn beside the
+  text at places read off its laid-out lines; an inline view's room an attachment. A selection crosses
+  all of it. It answers the same facts as the browser's.
+- **Canvas** — the block tier is the view subtree in the table above, paragraphs and headings laid out
+  run by run (`rich-views.ts`), a `maxLines` budget spent block by block as the document is built.
 
 The views either path builds are the rich text's own business, never program surface: a program
 sees the `Markdown`/`HTMLText` box, its facts (`baseline`, `truncated`) and its inline views.

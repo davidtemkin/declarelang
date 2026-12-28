@@ -1,0 +1,7 @@
+// The "Dates" demo on its own. The demo is DatesScreen (dates-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "dates-screen.declare" ]
+
+App [ DatesScreen [ ]
+    ]

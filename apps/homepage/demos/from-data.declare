@@ -1,4 +1,4 @@
-App [
+App [ theme: SanFrancisco [ appearance = "dark" ],
 
     facts: Dataset { { "rows": [
         { "label": "reactive", "n": 92 },

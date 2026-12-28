@@ -1,0 +1,84 @@
+// A grid to rearrange. Held, an icon lifts; carried, it pushes the others aside, and each glides
+// to its new place; let go, it settles into the place it is over.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare" ]
+
+schema HomeApp [ id: string, name: string, tone: string ]
+
+class GridScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: GridScreen = { this },
+    order: string[] = ["mail", "notes", "maps", "music", "photos", "clock", "news", "books", "files", "wallet", "tv", "home"],
+    apps: Dataset [ schema = [ items[]: HomeApp ] ] { { "items": [
+        { "id": "mail", "name": "Mail", "tone": "#1E90FF" }, { "id": "notes", "name": "Notes", "tone": "#FFCC00" },
+        { "id": "maps", "name": "Maps", "tone": "#34C759" }, { "id": "music", "name": "Music", "tone": "#FF2D55" },
+        { "id": "photos", "name": "Photos", "tone": "#FF9500" }, { "id": "clock", "name": "Clock", "tone": "#1C1C1E" },
+        { "id": "news", "name": "News", "tone": "#FF3B30" }, { "id": "books", "name": "Books", "tone": "#FF6A00" },
+        { "id": "files", "name": "Files", "tone": "#0A84FF" }, { "id": "wallet", "name": "Wallet", "tone": "#2C2C2E" },
+        { "id": "tv", "name": "TV", "tone": "#3A3A3C" }, { "id": "home", "name": "Home", "tone": "#FF9F0A" } ] } },
+    carried: string = "",
+
+    // where a place in the grid stands: four across
+
+    slotX(i: number): number { return 20 + (i % 4) * 90 },
+    slotY(i: number): number { return 190 + Math.floor(i / 4) * 104 },
+    slotAt(x: number, y: number): number {
+        const col = Math.max(0, Math.min(3, Math.round((x - 20) / 90)))
+        const row = Math.max(0, Math.min(2, Math.round((y - 190) / 104)))
+        return Math.min(this.order.length - 1, row * 4 + col)
+        },
+    moveTo(id: string, i: number) {
+        const rest = this.order.filter((o) => o != id)
+        order = [...rest.slice(0, i), id, ...rest.slice(i)]
+        },
+    LargeTitle [ y = 104, text = "Home" ],
+    Text [ x = 16, y = 150, fontSize = 15, textColor = #8A8A8E, text = "Touch and hold an icon, then move it" ],
+    icons: View [ width = 100%, height = 100%, datapath = { classroot.apps.value },
+        GridIcon [ datapath = :items[] ]
+        ]
+    ]
+
+
+// an icon of the grid: at rest in its place; carried, under the finger, above the others
+
+class GridIcon extends View [ width = 80, height = 96,
+    demo: GridScreen = { @demo },
+    accessibilityRole = image,
+    accessibilityLabel = { :name },
+    place: number = { demo.order.indexOf(:id) },
+    carried: boolean = { demo.carried == :id },
+    px: number = 0,
+    py: number = 0,
+    gx: number = 0,
+    gy: number = 0,
+    pxS: Spring [ attribute = px, to = { demo.slotX(classroot.place) }, duration = 380, bounce = 0.12 ],
+    pyS: Spring [ attribute = py, to = { demo.slotY(classroot.place) }, duration = 380, bounce = 0.12 ],
+    lift: number = 0,
+    liftS: Spring [ attribute = lift, to = { classroot.carried ? 1 : 0 }, duration = 260, bounce = 0.2 ],
+    x = { this.px }, y = { this.py },
+    scale = { 1 + 0.12 * this.lift },
+
+    // carried, it paints over the other icons
+
+    paintsIn = { this.carried ? demo.screen : null },
+    onInit() { this.px = demo.slotX(this.place); this.py = demo.slotY(this.place) },
+
+    // a hold picks it up on a touch screen, so the screen behind still takes a quick swipe
+
+    onHold(e: PointerEvent) { demo.carried = :id },
+    onDragStart(e: PointerEvent) { demo.carried = :id; gx = px; gy = py },
+    onDrag(e: PointerEvent) {
+        const nx = gx + e.deltaX
+        const ny = gy + e.deltaY
+        pxS.hold(nx); pyS.hold(ny)
+        const i = demo.slotAt(nx, ny)
+        if (i != place) demo.moveTo(:id, i)
+        },
+    onDragEnd(e: DragEndEvent) { demo.carried = "" },
+    View [ x = 10, width = 60, height = 60, cornerRadius = 15, fill = { Color.from(:tone) },
+        shadow = { classroot.lift > 0.01 ? Shadow(0, 8 * classroot.lift, 18 * classroot.lift, 0x00000040) : null },
+        Text [ x = center, y = center, fontSize = 26, fontWeight = 700, textColor = white, text = { :name.slice(0, 1) } ]
+        ],
+    Text [ x = center, y = 66, fontSize = 12, textColor = black, text = { :name } ]
+    ]

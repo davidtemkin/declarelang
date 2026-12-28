@@ -1,0 +1,7 @@
+// The "Editing a list" demo on its own. The demo is EditScreen (edit-screen.declare), which the
+// motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "edit-screen.declare" ]
+
+App [ EditScreen [ ]
+    ]

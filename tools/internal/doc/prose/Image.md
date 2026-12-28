@@ -38,9 +38,26 @@ taller than its picture.
 A **color multiplied over the bitmap's alpha** — the result is the tint color wherever
 the bitmap is opaque, nothing where it is transparent (template-image rendering). The
 one-mask-asset, many-colors idiom: ship a single alpha-mask glyph and color it per use,
-`tint = { provided("theme").accent }`, instead of pre-recoloring assets. `null` (the default) is
+`tint = { @theme.colorAccent }`, instead of pre-recoloring assets. `null` (the default) is
 the untouched bitmap. A `Color`, so any color form works, and a `{ }` body makes it
 state.
+
+## slice
+**Stretches the bitmap to the box without stretching its edges** (nine-slice). The value says
+where to cut the image, in its own pixels measured in from its edges: one number for all four
+sides, or four for `[top, right, bottom, left]`, as `padding` takes them. The cuts make nine
+parts: the four corners are drawn at their own size, the top and bottom edges stretch across,
+the left and right edges stretch down, and the middle stretches both ways. So one small picture
+of a rounded, shaded button skins it at any width and height:
+
+```declare-fragment
+Image [ source = "parts/push-button.png", slice = [11, 12, 13, 12], width = { parent.width }, height = 24 ]
+```
+
+When set, `fit` does not apply: the image always fills its box this way. In a box smaller than
+two corners side by side, every part shrinks alike. `tint` still applies. `null` (the default)
+is the plain fit. A drawing does the same with `d.drawSlices(image, slice, x, y, w, h)`. On the
+GPU renderer the image stretches whole to its box for now.
 
 ## naturalWidth
 The bitmap's intrinsic width in pixels — `0` until `loaded`, then the file's own
@@ -51,6 +68,14 @@ width-driven image at its photographed proportions.
 ## naturalHeight
 The bitmap's intrinsic height in pixels — `0` until `loaded`. **Read-only**; see
 `naturalWidth` for the aspect-ratio idiom.
+
+## lazy
+Load only when about to be seen (default `false`: an Image asks for its bitmap as soon as it is
+built). A lazy Image waits until it is on screen, or within a screen of it, and those on screen
+ask first. So a grid of hundreds of photos asks for the few in view, then the ones a scroll is
+about to bring in, and never for those in a tab nobody opened; one in a hidden view waits until
+it is shown. Where it is counts every pane it is scrolled in, on every renderer.
+`Image [ datapath = :photos[], lazy = true, source = :thumb ]`.
 
 ## loaded
 The bitmap has landed — the reactive fact a placeholder derives from

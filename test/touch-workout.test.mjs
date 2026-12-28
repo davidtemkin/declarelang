@@ -56,7 +56,7 @@ const pathOfText = (page, words) => page.evaluate((w) => {
 `;
 
 const SCREENS = join(DIR, "screens.declare");
-writeFileSync(SCREENS, `App [ width = 390, height = 844, theme = { SanFrancisco },
+writeFileSync(SCREENS, `App [ width = 390, height = 844,
     stage: string = "a", pays: number = 0, rowHits: number = 0, picked: string = "", vol: number = 50,
     layout: SimpleLayout [ axis = y, spacing = 0 ],
     one: View [ visible = { app.stage == "a" }, width = 100%, height = 420,
@@ -93,7 +93,7 @@ writeFileSync(SCREENS, `App [ width = 390, height = 844, theme = { SanFrancisco 
     ]`);
 
 const GESTURES = join(DIR, "gestures.declare");
-writeFileSync(GESTURES, `App [ width = 390, height = 844, theme = { SanFrancisco },
+writeFileSync(GESTURES, `App [ width = 390, height = 844,
     page: number = 0, holds: number = 0, zoom: number = 1, base: number = 1,
     level: number = 50, on: boolean = false, mode: string = "a",
     layout: SimpleLayout [ axis = y, spacing = 12 ],
@@ -161,6 +161,9 @@ export default async ({ drive, expect, page }) => {
 
   // 3b. a menu picked by finger hands on its choice before the next step
   await drive.click("app.sizeBtn");
+  // (its first opening slides in from closed, as every later one does: a finger taps an item once
+  // it is there to see)
+  await drive.wait(400);
   const large = await pathOfText(page, "Large");
   if (large === null) expect.fail("the open menu shows no 'Large' item");
   await drive.click(large);

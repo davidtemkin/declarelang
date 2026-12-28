@@ -1,5 +1,7 @@
 # Declare Styling — the ruled design (2026-07-02)
 
+*Part V (2026-12-14) is the current design for themes, sizing and customization, and supersedes Parts II and III where they differ.*
+
 *This is the single canonical styling document — the exploration that first asked whether Declare should adopt CSS, and the concretization that worked out the mechanism, consolidated into one file. It carries analysis (Part I, the WHY), the settled design (Part II, the WHAT), the mechanism (Part III, the HOW — including edge cases and the weather worked example), and validation (Part IV). Every ruling below was closed in a single live human walk-through plus two follow-up ruling batches, all dated 2026-07-02, except two implementation leans the leads carry forward (`cornerRadius`'s clip behavior, and whether same-named prevailing attributes on unrelated classes unify) — both flagged explicitly where they occur. The implementing rung is in flight; see [`neolang/HANDOFF.md`](../neolang/HANDOFF.md) §"The styling rung — the task" for the live record. For the language surface see [declare-language.md](declare-language.md); for the vision, [declare.md](declare.md); for the runtime, [declare-implementation.md](declare-implementation.md); for the parallel ruled design this one is designed to interoperate with, [animation.md](animation.md).*
 
 ---
@@ -884,3 +886,188 @@ One demo shows the decoration values *and* the reskin story at once — the thin
 ---
 
 *Companion docs: [`animation.md`](animation.md) (the parallel ruled design; decoration values are designed to be interpolable with it), [`formatting.md`](formatting.md) (the formatter rung queued behind this one), `HANDOFF.md` §R4/§R6/§R7/§R8 (the ownership, provision-merge, and inheritance-walk mechanics this rides) and its dated 2026-07-02 styling entries (the live ruling record).*
+
+---
+
+## Part V — Themes as classes, sizing, and pieces (ruled 2026-12-14)
+
+*Ruled by David Temkin across the December 2026 design sessions; built in the style round that
+follows. This part supersedes Parts II and III where they differ: the stylesheet channel was
+never built and is not part of the design; the "prevailing attribute" is what the language calls
+a provided value; and a theme is no longer a record but an instance of a class. The proposal it
+was worked out in, with its research (the field, the measured control heights, the fidelity
+review against Apple, Fluent and Material, the library parts pass, the historical-looks probe),
+was a working document; this part is the record.*
+
+### V.1 The decisions
+
+| Topic | Ruling |
+|---|---|
+| What a theme is | An instance of a class that extends `Theme` (a `Node`). Its tokens are attributes; derived tokens are constraints; modes are States. The presets are classes: `SanFrancisco`, `Cupertino`, `Redmond`, `MountainView`. `theme Name [ ]` retires, as do the `…Dark` records. |
+| The default | `App.theme` is an attribute whose default is a `SanFrancisco` instance the App keeps as a member of its own. No program has to declare a theme, and no reader carries a fallback. |
+| Reading a provided value | `@name`, the one form. `provided()` retires. `@name` is shorthand for one plain read, as `:title` is for a field of the record: it stands alone as a value (`fill = @theme.colorSurface`) or sits in a `{ }` with anything else. |
+| What `@` reads | The value in force at this node: its own if it provides one, else the nearest ancestor's; except in the definition of that same name, which reads from the parent. |
+| Missing providers | A name the App provides (the theme; anything declared on the App) is typed plainly. Any other may be `undefined`, and the reader says what then with `??`. |
+| A subtree's theme | `theme = { @theme.adjusted({ controlSize: "small" }) }`: an instance of the same class, owned by the view that calls it, the app's settings carried live, the named tokens set, the class's derivations and States worked out again. What is passed is what the subtree gets, in every mode and in any order; a value worked out from `@theme` follows the modes, a fixed one does not, and the compiler gives a hint when a fixed one is a token a mode sets (DECLARE4050). Keys must be tokens the class has. |
+| Token names | Flat, one class, organized by naming: `family [element] [variant] [part] property [state]` (`colorAccentHovered`, `typeBodySize`, `menuRowHeight`). No nested token groups: a subclass cannot reconfigure a child it inherits (L-37). |
+| Inputs | `appearance` (`"light" \| "dark"`, the app's choice, light by default); `touch` = `{ app.width < compactWidth \|\| app.touchFirst }`, with `compactWidth = 600`; `contrast` and `reduceMotion` from the person's settings; `textScale` 1 unless the app follows the person's text size (`textScale = { Math.min(app.accessibilitySettings.textScale, 1.35) }`), so pixels are the same on every machine by default; `controlSize` (`small`, `regular`, `large`) from the design. |
+| Sizing | One control height per `controlSize` for every control in a row, derived from the body text's line. On touch the controls rise a little, never above what iOS draws (pointer 24, 30, 36; touch 28, 34, 44) and rows grow to 44. A control's box is what it draws: no hit area larger than the drawing. |
+| Text | `Text.textRole`: `body` (default), `title`, `heading`, `label`, `caption`. Each role has a size grown along its own curve with `textScale`, and a weight. The text face (`fontSize`, `textColor`, …) stays as a local override for a region, which `Text` reads first; the theme is the only source of defaults. |
+| Touch-target check | WCAG 2.2 2.5.8: a target at least 24 × 24, or with room that keeps a 24-point circle on its centre clear of other targets. Not 44 × 44. |
+| Reading direction | `direction` takes `leftToRight` and `rightToLeft`, is a provided value read with `@direction`, and defaults from `app.language`. `app.systemLanguages` is a new read-only fact. Layouts don't mirror by default; `SimpleLayout.reversed` is the switch a reading row sets. |
+| Renders the same everywhere | A program looks the same on every host by default. No theme follows the machine it runs on. Each preset has one arrangement. Only the labels of physical keys follow the keyboard. |
+| Customizing the library | Two mechanisms only: tokens (values, and choices among arrangements the library implements) and pieces (small drawn elements a theme replaces by naming a class). No control's internal views become public. Layout-by-class and whole presentations were considered and dropped. |
+| Styles | A style becomes a class extending `Style`, instanced in the tree; a `<span class>` finds a style instance by name on the rich-text view or above it, nearest first. `style Name [ ]` retires. |
+
+### V.2 The theme class
+
+`library/themes/theme.declare` holds `class Theme extends Node` with every token the library
+reads, each with its default: SanFrancisco's values, so `class SanFrancisco extends Theme [ ]`
+adds nothing. The families, in this order in the file and in the reference:
+
+- **Inputs**: `appearance`, `compactWidth`, `touch`, `contrast`, `reduceMotion`, `textScale`,
+  `textSize`, `controlSize`.
+- **color**: roles and their states (`colorBackground`, `colorSurface`, `colorSurfaceRaised`,
+  `colorLine`, `colorText`, `colorTextMuted`, `colorTextFaint`, `colorAccent` with `…Hovered`,
+  `…Pressed`, `…Text`, `colorLink`, `colorControl` with its states, `colorTrack`, `colorError`,
+  `colorScrim`), and `opacityScrim`, `opacityDisabled`.
+- **type**: `typeFamily`; per role (`Title`, `Heading`, `Body`, `Label`, `Caption`) a size and a
+  weight; `typeLineHeight`.
+- **size**: `sizeControlPadding`, `sizeControlHeight`, `sizeRowHeight`.
+- **space** (`spaceXS` 4, `spaceS` 8, `spaceM` 12, `spaceL` 16, `spaceXL` 24), **radius**
+  (`radiusS`, `radiusM`, `radiusL`, `radiusPill`), **shadow** (`shadowLow`, `shadowMid`,
+  `shadowHigh`), **motion** (`motionSnappy`, `motionGentle`), **focus**.
+- **components**, prefixed by component, each derived from the families where it can be.
+- **modes**: `dark`, `moreContrast`, `touchMetrics`, as States on the inputs.
+
+Every token has a default, so adding one never breaks a theme. A design system extends a preset
+and states only what differs; it adds a mode as a State of its own, which, declared later, wins
+where it overlaps the base's.
+
+The `grow(size, scale)` curve makes small roles grow faster than large ones, fitted to Apple's
+Dynamic Type tables: `round(size * scale ^ (1.6 - size / 40))`.
+
+`App.theme` is set by the compiler's App member `$theme: SanFrancisco [ ]` when the program's App
+sets no `theme`; a read that finds no provider answers with the App's instance. The reference and
+the Inspector show it like any member.
+
+### V.3 The `@` read
+
+The rule is one sentence (V.1). It replaces three behaviors `provided()` had, depending on
+whether a name was built in or declared and whether the node was reading its own value. Measured
+before the change: a node setting a built-in face name and reading it got its own; a node
+declaring a name and reading it skipped itself; a node defining a name in terms of itself read
+the parent's. Under `@` the first and third are unchanged and the second reads its own, which no
+code in the corpus relied on.
+
+The compiler lowers `@name` to the runtime's provided read, or, inside the definition of `name`
+itself, to the read from the parent. `@theme[expr]` reads a token named at run time. In a
+`script` block an `@` before `class` or a method is a decorator, as in TypeScript; script never
+reads provided values, so the two never meet.
+
+### V.4 Sizing and touch
+
+| Token | Pointer: small, regular, large | Touch: small, regular, large |
+|---|---|---|
+| `sizeControlHeight`: button, field, select, segmented, stepper, toolbar | 24, 30, 36 | 28, 34, 44 |
+| `sizeRowHeight`: list, menu, grid, table rows | 28 | 44 |
+| `switchHeight` | control height less 6 | 28 at regular |
+| `checkboxSize` | control height less 10 | 24 at regular |
+| `typeBodySize` | 13 | 17 |
+
+Measured basis (SwiftUI, macOS 27.2 and iOS 26.5): the Mac draws one height per control size (24
+at regular for every control); iOS draws no shared height (28 to 34 at regular) and sets controls
+one to a 44-point row. So the touch rendition is set by the row, and controls keep one shared
+height no larger than iOS's.
+
+Interaction on touch is decided three ways: per gesture where possible (context menu by right
+click or hold; pointer events carry `pointerType`); per presentation by a State on
+`@theme.touch` inside the library (menu rows and text, no shortcut column, submenus that open in
+place, the date picker as a sheet, the menu bar hidden under `compactWidth`); and per app flow
+rarely, by the same input.
+
+### V.5 Customization: tokens and pieces
+
+**Arrangement tokens** pick one of a fixed set of renditions the library implements, so a preset
+changes a control's structure without the app changing. Existing: `dialogButtonLayout`,
+`focusRingStyle`, `sliderThumbStyle`, `tooltipPlacement`. Added: `tabBarStyle` (`segmented`,
+`underline`), `segmentedStyle` (`track`, `outlined`), `textInputStyle` (`box`, `underline`,
+`outlined`), `dialogActionStyle` (`button`, `text`), `dialogButtonOrder` (`affirmativeLast`,
+`affirmativeFirst`; the records are sorted by role before they are shown, so visual, reading and
+focus order change together), `dialogIconPlacement` (`start`, `top`, `none`), `dialogFooterFill`,
+a `divided` value for `dialogButtonLayout`, `toastPlacement` (`bottom`, `bottomStart`,
+`bottomEnd`), `pressStyle` (`fill`, `ripple`), `windowControlsPlacement` (`start`, `end`).
+
+A new arrangement is a library change, reviewed once and available to every theme.
+
+**Pieces.** A token names a class that draws a small element of a control: the check mark, the
+slider thumb, the tab indicator, a button's face, a dialog's icon per kind, window controls, the
+scroll bar's track and thumb. Each piece has a contract base class declaring what the control sets
+on it. Contract states are named apart from a view's own read-only states (`down`, `hot`,
+`isDefault`, never `pressed`). The control keeps its behavior, geometry, focus and accessibility;
+the piece only draws, and may draw outside its box with a child placed there, without taking room
+or presses. A host builds whichever class the token names and swaps it when the theme changes, as
+`IconHost` does for icons. Icons are pieces: drawn classes, not font symbols, so a face swap can't
+break them.
+
+**The scroll bar** is a piece with a token: `scrollBarPiece: string? = null` keeps the platform's bar
+(the browser's on the DOM renderer, the runtime's overlay elsewhere). Naming a class replaces only
+the bar; scrolling stays native, and the bar reflects the pane's position and acts on its own
+presses with `scrollTo`. The bar lies over the pane's edge and takes no room of its own: a gutter
+token was planned for that, but nothing read it, and it was removed.
+
+**Images.** A piece may draw with an `Image`. A surface fill may be a tiled image
+(`Fill.image(src, { tile: true })`) or a nine-slice (`{ slice: [t, r, b, l] }`).
+
+**A window-active fact** (`app.windowActive`) lets pieces draw the inactive look, as Aqua and
+System 1 do.
+
+### V.6 A theme as a package
+
+A theme with pieces, fonts and images is one folder named for its class:
+`cupertino1984/cupertino1984.declare` holds `class Cupertino1984 extends Theme`, its piece classes
+(named after the theme: `Cupertino1984CheckMark`), its `Font`s, and the folder's images and fonts.
+An app includes it and makes an instance. Three runtime and build rules make the folder
+self-contained:
+
+- A relative asset path written in an included file resolves beside that file, as an included
+  file's script imports already do.
+- An included file's `ship [ files = [ … ] ]` adds its own folder's assets to the build.
+- Names stay unique by prefix; includes merge into one namespace.
+
+### V.7 Fidelity and proof
+
+The presets are made accurate against their platforms, control by control and state by state,
+and three historical looks test the pieces and packages: `Cupertino1984` (the first Macintosh:
+one-bit, dithered, inverted), `Cupertino2000` (Aqua, with early iPhone's look as its touch
+rendition) and `Redmond2001` (Windows XP's Luna). The sampler switches among all seven from a menu;
+each theme's states are R6 baselines. Everything is drawn in Declare or made for the purpose.
+Each historical package ships its period's face: Chicago converted pixel for pixel from Apple's
+original bitmaps (Mesa's font archive), and Tahoma and Lucida Grande from the installed faces. A
+pixel font is used only at whole-pixel sizes and positions. The licensing risk is accepted.
+
+`MountainView` derives its palette from a seed, as Android does: `colorAccent` is the seed, the
+default Google's blue, and the surfaces, containers and hover tones derive by tonal steps with a
+perceptual (Oklab) function on `Color`. `Color.mix` gains a perceptual option, which also evens out
+color transitions.
+
+Backdrop materials (Redmond's Acrylic, a Mica-like window backdrop, more frost) are benchmarked on
+every renderer and host before any becomes a preset default; the result decides which presets get
+a material, and which renderers draw a tinted stand-in.
+
+### V.8 What was considered and dropped
+
+- **Grouped tokens** (`theme.color.accent`): a design system could not change one token in an
+  inherited group.
+- **Following the host platform** (SanFrancisco looking like Windows on Windows): a program renders
+  the same everywhere.
+- **A hit area larger than the drawing**, and **44 × 44 as a rule**: Apple doesn't keep it either
+  (a 28-point switch, a 31-point segmented control); the spacing rule does the job.
+- **Mirroring layouts by default** in a right-to-left language: `SimpleLayout` is as often geometry
+  as reading.
+- **Layout named by class, and replacing a control's whole presentation**: both need a control's
+  internals as a public contract, and moving views breaks reading order. Tokens and pieces covered
+  every look examined.
+- **Changing an inherited child** (an `open` child form): recorded as L-37 in
+  [open-items.md](open-items.md), optional and not planned.
+- **Material's 56-point field and Liquid Glass's refraction**: departures, out of scope.

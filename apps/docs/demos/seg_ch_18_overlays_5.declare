@@ -1,9 +1,9 @@
-App [ width = 560, height = 300, theme = { SanFrancisco },
+App [ width = 560, height = 300,
     Button [ x = 20, y = 20, label = "Settings…",
-        onClick() { app.prefs.show() }
+        onClick() { app.prefs.open() }
         ],
     prefs: Sheet [ edge = "end",
-        Text [ fontWeight = bold, textColor = { provided("theme").text }, text = "Settings" ],
+        Text [ fontWeight = bold, textColor = { @theme.colorText }, text = "Settings" ],
         Checkbox [ label = "Show line numbers" ],
         Checkbox [ label = "Wrap long lines" ],
         Button [ label = "Done", primary = true,

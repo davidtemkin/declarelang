@@ -7,19 +7,17 @@
 // renderer is in place.
 import { programCarriesFacts } from "./lower.js";
 import { provideTemplateFor, provideInlineSupport } from "../classes/view.js";
+import { provideAdjustTemplates } from "./adjust.js";
 import { kernel, kernelReady, kernelReadySync, settleContaining, setPushHook, afterSettle } from "../reactive.js";
 import { DeclareError } from "../errors.js";
-import { THEME_PRESETS } from "../themes.js";
-import { coerceToken } from "../value.js";
 import { evalScript, withScriptScope } from "../expr.js";
-import { bundleRecord, setStyleBundles } from "../style-bundles.js";
 import { makeRouter, routeProgram } from "../route.js";
 import { resolveShapes, shapeNames } from "../shape-resolve.js";
 import { describeProgram, lowerTemplate, mayMake, noClassNamed } from "./lower.js";
 import { build } from "./build.js";
 import { landed, write, value } from "./values.js";
 import { kernelViewLayout } from "../classes/view.js";
-import { onForget, tmplOf } from "./store.js";
+import { forgetIn, tmplOf, BOOTED } from "./store.js";
 import { fireHandler, classValue } from "./objects.js";
 // the runtime services and theme presets every body has in scope (expr.ts setBodyServices)
 import "../services.js";
@@ -47,7 +45,7 @@ function wireKernel() {
     setPushHook(landed);
 }
 const PROGRAMS = new Map();
-onForget((h) => { PROGRAMS.delete(h); });
+forgetIn(PROGRAMS);
 /** The roots of the programs running now (tooling: RuntimeMetrics walks them). */
 export function programRoots() { return [...PROGRAMS.keys()]; }
 /** May the program `root` runs mount the program `name` in an island (Program.permittedIslands)? One it names
@@ -76,6 +74,7 @@ export function templateFor(tag, root, named = false) {
     return t;
 }
 provideTemplateFor(templateFor);
+provideAdjustTemplates(templateFor);
 provideInlineSupport((el, root) => templateOfElement(el, root), (root) => tagClassesOf(root));
 /** The template an element parsed at run time builds (the evaluator's `Tag [ … ]`), in `root`'s
  *  program: lowered as its own source's would be. */
@@ -102,7 +101,7 @@ export function tagClassesOf(root) {
 }
 /** The program's own view classes (declared in it, deriving from View), by root. */
 const VIEW_CLASSES = new Map();
-onForget((h) => { VIEW_CLASSES.delete(h); });
+forgetIn(VIEW_CLASSES);
 function programViewClasses(root) {
     let s = VIEW_CLASSES.get(root);
     if (s !== undefined)
@@ -119,19 +118,8 @@ function programViewClasses(root) {
 /** CLASS VALUES: a class named as a value — a function carrying the class's name, which answers
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). */
 const CLASS_VALUES = new Proxy({}, { get: (_t, name) => (typeof name === "string" ? classValue(name) : undefined) });
-/** The themes a program can name: the presets, then its own (each a frozen record). */
-function themesOf(program) {
-    const themes = new Map(Object.entries(THEME_PRESETS));
-    for (const t of program.themes) {
-        const rec = {};
-        for (const a of t.body.attrs)
-            rec[a.name] = coerceToken(a.value);
-        themes.set(t.name, Object.freeze(rec));
-    }
-    return themes;
-}
-/** What lowering reads of a program: its classes, its themes, its routing. */
-function lowerCtxOf(program, themes) {
+/** What lowering reads of a program: its classes and its routing. */
+function lowerCtxOf(program) {
     // the program's schema declarations resolved (a named `schema =` to its shape), then its routing
     resolveShapes(program);
     let router = program.routed !== true ? routeProgram(program).router : null;
@@ -145,12 +133,6 @@ function lowerCtxOf(program, themes) {
         provisionValue: (a) => (router ??= makeRouter(program)).provisionValue(a),
         typeOf: (cls, name) => (router ??= makeRouter(program)).attrTypeOf(cls, name),
         readOnlyOf: (cls, name) => (router ??= makeRouter(program)).readOnlyOf(cls, name),
-        theme(name, at) {
-            const t = themes.get(name);
-            if (t === undefined)
-                throw new DeclareError(`no theme named '${name}' — declared themes: ${[...themes.keys()].join(", ")}`, at);
-            return t;
-        },
     };
 }
 const bareElement = (tag) => ({ tag, name: null, attrs: [], decls: [], methods: [], children: [], pos: { line: 0, col: 0, offset: 0 } });
@@ -167,16 +149,8 @@ export function bootProgramNow(program, host, prepare) {
     kernelReadySync();
     programCarriesFacts(program.bodyFacts === true);
     wireKernel();
-    const themes = themesOf(program);
-    // the scope every body compiles against: the program's script, its style bundles, its themes
+    // the scope every body compiles against: the program's script
     const scope = {};
-    for (const t of program.themes)
-        scope[t.name] = themes.get(t.name);
-    for (const s of program.styles)
-        scope[s.name] = bundleRecord(s.body);
-    // (and the program's `style` bundles as rich text finds them by name: a `<span class>`, a
-    // `tagStyles` entry — after the rich text's own `textStyles`, as main's instantiate registers them)
-    setStyleBundles(new Map(program.styles.map((s) => [s.name, s.body])));
     // a class named as a value in a body (`v instanceof Card`, `tagViews = { { Chip: Chip } }`): the
     // compiler writes `$classes.Card`
     scope.$classes = CLASS_VALUES;
@@ -195,7 +169,7 @@ export function bootProgramNow(program, host, prepare) {
     }
     else if (program.scripts.length > 0)
         Object.assign(scope, evalScript(program.scripts.map((s) => s.src).join("\n;\n")));
-    const ctx = lowerCtxOf(program, themes);
+    const ctx = lowerCtxOf(program);
     const rootT = withScriptScope(scope, () => lowerTemplate(program.root, ctx, true));
     const entry = { ctx, scope, byTag: new Map(), islands: program.permittedIslands == null ? null : new Set(program.permittedIslands) };
     // a program's root is an App; a percent on it has no parent to resolve against
@@ -223,7 +197,8 @@ export function bootProgramNow(program, host, prepare) {
     }));
     // onReady: the close of the first settle — tree standing, geometry computed, nothing painted, so
     // what it writes is in the first frame
-    afterSettle(() => { fireHandler(root, "onReady"); });
+    // (from here the app is running: a view's coming and going can move — engine/exit.ts)
+    afterSettle(() => { BOOTED.add(root); fireHandler(root, "onReady"); });
     settleContaining();
     return root;
 }

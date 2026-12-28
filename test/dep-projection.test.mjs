@@ -137,7 +137,7 @@ await test("a runtime-chosen projection is no longer refused — it rides the tr
   // cannot be named at compile time") was retired 2026-09-01: the constraint
   // takes the ~dynamic sentinel instead, and the runtime's tracking observes
   // the real read each run. Statically nameable projections still wire.
-  const r = await compile(`App [ i: number = 0, box: View [ width = 10 ],
+  const r = await compile(`App [ theme = null, i: number = 0, box: View [ width = 10 ],   // (no default theme: the last deps are the program's own)
       pick(): View { return this.childViews[app.i] as View },
       t: Text [ text = { "" + app.pick().width } ] ]`, { originDir: process.cwd() });
   assert.equal((r.errors ?? []).length, 0, (r.errors ?? []).map((e) => e.message).join("\n"));

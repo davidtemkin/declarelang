@@ -5,7 +5,7 @@
 
 class CodeBox extends ValueControl [ width = 220, height = 34, cornerRadius = 6, padding = 8,
     accessibilityLabel = "Code",
-    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
     value: string = "",
     fieldValue = { value },
     admit(t: any) -> any { return ("" + t).toUpperCase().replace(/[^A-Z0-9]/g, "") },
@@ -15,7 +15,7 @@ class CodeBox extends ValueControl [ width = 220, height = 34, cornerRadius = 6,
     ]
 
 
-App [ width = 360, height = 120, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 360, height = 120, fill = { @theme.colorBackground },
     box: CodeBox [ x = 20, y = 20 ],
-    Text [ x = 20, y = 70, textColor = { provided("theme").text }, text = { "holds: " + app.box.value } ]
+    Text [ x = 20, y = 70, textColor = { @theme.colorText }, text = { "holds: " + app.box.value } ]
     ]

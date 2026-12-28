@@ -18,6 +18,8 @@
 
 import { localPoint, declareTransformed, throughTransforms, watchScrolling, pageScrollWatch, TRANSFORMS, TX, type ScrollWatch } from "./page-scroll.js";
 export { localPoint, watchScrolling, setPageScrollWatch, type ScrollWatch } from "./page-scroll.js";
+import { pageCanPan, programScrolls } from "./pointer-dispatch.js";
+import { pinchFromWheel, pinchFromGesture } from "./trackpad-pinch.js";
 import { sharedClock } from "./animate.js";
 import { setGraphicsSource } from "./metric-sources.js";
 import { notifyIslandSlot, type Bitmap, type InputSink, type InputWants, type RichBlock, type SlotBox, type Stretch, type Surface } from "./backend.js";
@@ -25,8 +27,8 @@ import { colorToCss, insetSides, isGradient, type Fill, type Inset, type Filter 
 import { filterCss } from "./filter-css.js";
 import { tintFilterRef } from "./dom-effects.js";
 import { revealRichAnchor as revealAnchorIn, richBlocks, richInlineSlots, richMetrics, setRichClamp, setRichContent, setRichWidth } from "./dom-rich.js";
-import { pageCanPan, programScrolls } from "./pointer-dispatch.js";
 import { routeInput, fingerHeldByDrag, passesWheel } from "./input.js";
+import { provideCovered } from "./outside.js";
 import { lockFocusZoom } from "./viewport-lock.js";
 import { installDomSemantics } from "./semantics-dom.js";
 import { luminanceOf } from "./editable-dom.js";
@@ -202,6 +204,23 @@ function ruleNoScrollbar(doc: Document): void {
   style.textContent = "[data-declare-nobar]{scrollbar-width:none}[data-declare-nobar]::-webkit-scrollbar{display:none}";
   doc.head.appendChild(style);
 }
+/** While a modal covers the program, the page's own scroll bar is not drawn (outside.ts). It keeps its
+ *  room, so nothing moves; the property is inherited, so the panes inside take theirs back. Not on a
+ *  page the program is only a part of. */
+const COVER_RULED = new WeakSet<Document>();
+provideCovered((_v, on) => {
+  if (typeof document === "undefined") return;
+  const doc = document, html = doc.documentElement;
+  if (!on) { delete html.dataset.declareCovered; return; }
+  if (doc.querySelector("[data-declare-app]")?.closest("[data-declare-embed]") !== null) return;
+  if (!COVER_RULED.has(doc)) {
+    COVER_RULED.add(doc);
+    const style = doc.createElement("style");
+    style.textContent = "html[data-declare-covered]{scrollbar-color:transparent transparent}html[data-declare-covered]>body{scrollbar-color:auto}";
+    doc.head.appendChild(style);
+  }
+  html.dataset.declareCovered = "";
+});
 /** Can this device touch? `touch-action` speaks only to touch (and a pen's pans), and a browser
  *  pays for every element that carries one even where nothing can touch: desktop Safari rebuilds
  *  its map of where input may land over the whole layer at each repaint (a page of 24,000 elements
@@ -346,6 +365,18 @@ function realizeIgnoreScroll(el: HTMLElement): void {
       // the page regime — but only where the root's frame IS the viewport
       const embedded = p.parentElement?.closest("[data-declare-app], [data-declare-embed]") ?? null;
       if (embedded === null) { el.style.position = "fixed"; FIXED_EVER.add(el); unpromoteAbove(el); }
+      else if (pansRoot(p) !== null) {
+        // an embedded root its box pans: the box is its window, and a view that ignores the scroll
+        // stands still in it as a pane's does, in a frame that sticks to the box
+        if (el.parentElement?.dataset.declareScrollframe === undefined) {
+          const frame = makeScrollFrame(p);
+          if (el.parentElement === p) p.insertBefore(frame, el);
+          else { if (el.parentElement !== null) FRAME_HOME.set(el, { parent: el.parentElement, next: el.nextElementSibling }); p.appendChild(frame); }
+          frame.appendChild(el);
+        }
+        restackFrames(p);
+        return;
+      }
       anchorEnds(el);
       sendHome(el);      // this regime is not a pane's — never leave it in a frame
       return;
@@ -425,8 +456,24 @@ function sendHome(el: HTMLElement): void {
  *  the (absolute) content and contributes nothing to the scroll range itself,
  *  and since everything else in a pane is out of flow, it sits at the top
  *  wherever it stands in the order. One frame per child keeps paint order the
- *  declared order: chrome declared before the content paints under it, chrome
- *  declared after paints over it (restackFrames). */
+ *  declared order for a view that asks for it (`onTop: false`): chrome declared
+ *  before the content paints under it, chrome declared after paints over it;
+ *  a view on top paints over the content wherever it is declared (restackFrames). */
+/** The box that pans an embedded app root, when one does: an island's box, which scrolls the
+ *  program it holds as a window scrolls a page (engine/islands.ts). */
+function pansRoot(root: HTMLElement): HTMLElement | null {
+  const box = root.parentElement;
+  return box !== null && box.style.overflow === "auto" && root.dataset.declareApp !== undefined ? box : null;
+}
+/** A panning box as the window the root's page realization drives. */
+function boxAsWindow(box: HTMLElement): Window {
+  return {
+    get scrollY() { return box.scrollTop; },
+    get scrollX() { return box.scrollLeft; },
+    scrollTo(o: ScrollToOptions) { box.scrollTo(o); },
+  } as unknown as Window;
+}
+
 function makeScrollFrame(scrollerEl: HTMLElement): HTMLElement {
   const frame = scrollerEl.ownerDocument.createElement("div");
   frame.dataset.declareScrollframe = "1";
@@ -439,6 +486,9 @@ function makeScrollFrame(scrollerEl: HTMLElement): HTMLElement {
   return frame;
 }
 
+/** The lift of a view that stands on top of its siblings (setOnTop): over a paint guest (travelWith's
+ *  1) and over a frame that is only declared last (2). */
+const ON_TOP_Z = "3";
 /** The lift of a pane's frames. A frame with content after it is placed by
  *  the order alone, as any child is. A frame after all the content is lifted
  *  above a paint guest's lift (travelWith's 1) as well: a ring riding the
@@ -450,7 +500,12 @@ function restackFrames(scrollerEl: HTMLElement): void {
   for (let k = scrollerEl.lastElementChild; k !== null; k = k.previousElementSibling) {
     if (!(k instanceof HTMLElement)) continue;
     if (k.dataset.declareScrollframe !== undefined) {
-      const z = contentAfter ? "" : "2";
+      // (a frame whose view stands on top of its siblings, as a view that ignores the scroll does
+      // unless it says `onTop: false`, is lifted whatever follows it: the frame is a stacking
+      // context, so the view's own lift counts only inside it. The frame takes the view's, so that
+      // it and a scrolling view raised over it stand in the order they come in)
+      const onTop = (k.firstElementChild as HTMLElement | null)?.style.zIndex === ON_TOP_Z;
+      const z = onTop ? ON_TOP_Z : contentAfter ? "" : "2";
       if (k.style.zIndex !== z) k.style.zIndex = z;
     // a view's element (a surface's, or a bare one the kernel-first renderer keeps by handle), not a
     // guest or the strut
@@ -890,10 +945,6 @@ export class DomBackend {
         const pans = { x: false, y: false };
         let openX = true, openY = true;
         for (let pe: HTMLElement | null = el; pe !== null; pe = pe === rootEl ? null : pe.parentElement) {
-          if (drag === undefined && pe.hasAttribute("data-declare-scroll")) {
-            if (pe.scrollHeight > pe.clientHeight + 1 && getComputedStyle(pe).overflowY !== "hidden") kept.y = true;
-            if (pe.scrollWidth > pe.clientWidth + 1 && getComputedStyle(pe).overflowX !== "hidden") kept.x = true;
-          }
           if (pe.hasAttribute("data-declare-scroll")) {
             if (openY && pe.scrollHeight > pe.clientHeight + 1 && getComputedStyle(pe).overflowY !== "hidden") pans.y = true;
             if (openX && pe.scrollWidth > pe.clientWidth + 1 && getComputedStyle(pe).overflowX !== "hidden") pans.x = true;
@@ -903,6 +954,10 @@ export class DomBackend {
             const ax = pw.claimAxis ?? "both";
             if (ax !== "y") openX = false;
             if (ax !== "x") openY = false;
+          }
+          if (drag === undefined && pe.hasAttribute("data-declare-scroll")) {
+            if (pe.scrollHeight > pe.clientHeight + 1 && getComputedStyle(pe).overflowY !== "hidden") kept.y = true;
+            if (pe.scrollWidth > pe.clientWidth + 1 && getComputedStyle(pe).overflowX !== "hidden") kept.x = true;
           }
           const w = WANTS.get(pe), ps = SINKS.get(pe);
           if (w === undefined || ps === undefined) continue;
@@ -1217,6 +1272,72 @@ function unpromoteCovered(): void {
   for (const [m] of PROMOTED) if (!paintedLast(m)) release(m);
 }
 
+/** Fingers down on the page, and where the pointer last was: Safari's gesture
+ *  events carry no point of their own, and on a touch screen are left to the touch path. */
+let touchesDown = 0;
+const lastPointerClient = { x: 0, y: 0 };
+let touchesWatched = false;
+function watchTouches(): void {
+  if (touchesWatched || typeof window === "undefined") return;
+  touchesWatched = true;
+  window.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") touchesDown++; }, { capture: true, passive: true });
+  const up = (e: PointerEvent): void => { if (e.pointerType === "touch") touchesDown = Math.max(0, touchesDown - 1); };
+  window.addEventListener("pointerup", up, { capture: true, passive: true });
+  window.addEventListener("pointercancel", up, { capture: true, passive: true });
+  window.addEventListener("pointermove", (e) => { lastPointerClient.x = e.clientX; lastPointerClient.y = e.clientY; }, { capture: true, passive: true });
+}
+
+// ── scroll-driven animation helpers (DomSurface.setScrollPlan) ──
+let planCount = 0;
+let scrollDriven: boolean | null = null;
+function scrollDrivenSupported(): boolean {
+  if (scrollDriven === null) scrollDriven = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("animation-timeline: scroll()");
+  return scrollDriven;
+}
+const SHEETS = new WeakMap<Document, { sheet: CSSStyleSheet; names: string[] }>();
+function sheetFor(doc: Document): { sheet: CSSStyleSheet; names: string[] } {
+  let s = SHEETS.get(doc);
+  if (s === undefined) {
+    const style = doc.createElement("style");
+    style.dataset.declareScroll = "keyframes";
+    doc.head.appendChild(style);
+    s = { sheet: style.sheet as CSSStyleSheet, names: [] };
+    SHEETS.set(doc, s);
+  }
+  return s;
+}
+function dropKeyframes(el: HTMLElement, name: string): void {
+  const s = sheetFor(el.ownerDocument);
+  const i = s.names.indexOf(name);
+  if (i >= 0) { s.sheet.deleteRule(i); s.names.splice(i, 1); }
+}
+function setKeyframes(el: HTMLElement, name: string, body: string): void {
+  dropKeyframes(el, name);
+  const s = sheetFor(el.ownerDocument);
+  s.sheet.insertRule(`@keyframes ${name}{${body}}`, s.names.length);
+  s.names.push(name);
+}
+const TIMELINE_IDS = new WeakMap<HTMLElement, number>();
+let timelineCount = 0;
+function timelineId(el: HTMLElement): number {
+  let id = TIMELINE_IDS.get(el);
+  if (id === undefined) { id = ++timelineCount; TIMELINE_IDS.set(el, id); }
+  return id;
+}
+/** The timeline of a pane's scroll along an axis: the page's own for the App;
+ *  else a name the pane's element declares for its descendants. */
+function paneTimeline(pane: unknown, axis: "x" | "y"): string {
+  const v = pane as { parent?: unknown; $surface?: { element?: HTMLElement } | null };
+  const isApp = !(v.parent != null && typeof v.parent === "object" && "$surface" in (v.parent as object));
+  if (isApp) return `scroll(root ${axis})`;
+  const el = v.$surface?.element;
+  if (el === undefined) return `scroll(nearest ${axis})`;
+  const id = timelineId(el);
+  el.style.setProperty("scroll-timeline", `--declare-pane-${id}-y y, --declare-pane-${id}-x x`);
+  return `--declare-pane-${id}-${axis}`;
+}
+
+
 export class DomSurface {
   readonly element: HTMLDivElement;
   /** package-private: the rich-text flow module (dom-rich.ts) owns these four —
@@ -1304,19 +1425,16 @@ export class DomSurface {
   // no selector, no cascade, no CSS *model* anywhere. Cross-backend identity is
   // pinned by the suite.
 
-  /** A scrolling pane's browser-drawn scrollbar follows the pane's own fill
-   *  (the editable-scheme rule, applied to scrollers). */
-  private applyScrollScheme(): void {
-    const f = this.fillV;
-    this.element.style.colorScheme = typeof f === "number" ? (luminanceOf(f) < 0.4 ? "dark" : "light") : "";
+  /** The color a scrolling pane's browser-drawn scrollbar stands on — the pane's own fill, or what is
+   *  painted behind it (view.ts syncScrollGround); null: nothing solid, and the page's scheme stands. */
+  setScrollGround(f: number | null): void {
+    this.element.style.colorScheme = f === null ? "" : luminanceOf(f) < 0.4 ? "dark" : "light";
   }
 
   /** The fill, as the view's features need it (the DOM renderer paints the box itself): a field's
-   *  and a scroller's color scheme follow it, and a top-level root's fill is the page's own. */
+   *  color scheme follows it, and a top-level root's fill is the page's own. */
   noteFill(f: Fill): void {
     this.fillV = f;
-    // a scroller's scrollbar likewise: the theme's bg lands after attach
-    if (this.scrollYOn || this.scrollXOn) this.applyScrollScheme();
     this.paintPage();
   }
   /** The page-behind-the-app paint follows a LIVE fill: a top-level app whose fill is a constraint
@@ -1427,7 +1545,11 @@ export class DomSurface {
     // and takes the ordinary path.)
     const page = this.pageScroller();
     if (page !== null) {
-      if (Math.abs(page.scrollY - t) > 0.5) { pageScrollWatch()?.program(); if (!glide) programScrolls(document, t, page.scrollX); page.scrollTo({ top: t, left: page.scrollX, behavior }); }
+      if (Math.abs(page.scrollY - t) > 0.5) {
+        if (!this.embeddedRoot) pageScrollWatch()?.program();
+        if (!glide) programScrolls(this.pageScrollTarget(), t, page.scrollX);
+        page.scrollTo({ top: t, left: page.scrollX, behavior });
+      }
       // the box's rule, below, for the window: a page with no room to go there
       // clamps the request and sends no scroll event, and the model kept an
       // offset the page never took (hits landed that far off). Once the update
@@ -1491,7 +1613,7 @@ export class DomSurface {
     const behavior: ScrollBehavior = glide ? "smooth" : "auto";
     const page = this.pageScroller();
     if (page !== null) {
-      if (Math.abs(page.scrollX - t) > 0.5) { if (!glide) programScrolls(document, page.scrollY, t); page.scrollTo({ top: page.scrollY, left: t, behavior }); }
+      if (Math.abs(page.scrollX - t) > 0.5) { if (!glide) programScrolls(this.pageScrollTarget(), page.scrollY, t); page.scrollTo({ top: page.scrollY, left: t, behavior }); }
       return;
     }
     if (Math.abs(el.scrollLeft - t) > 0.5) { if (glide) el.scrollTo({ left: t, behavior }); else setLeft(el, t); }
@@ -1504,7 +1626,7 @@ export class DomSurface {
    *  does not, so the page never bounces: Safari otherwise rubber-bands a
    *  page that fits the window, moving the whole app under the pointer. */
   pageBounce(): void {
-    if (this.pageScroller() === null) return;
+    if (this.pageScroller() === null || this.embeddedRoot) return;
     const doc = this.element.ownerDocument;
     const v = this.scrollYOn ? "" : "none";
     doc.documentElement.style.overscrollBehaviorY = v;
@@ -1515,9 +1637,15 @@ export class DomSurface {
    *  that owns a scroll box (a pane, an embedded root). */
   private pageScroller(): Window | null {
     const el = this.element;
-    if (!this.isRoot || this.embeddedRoot) return null;
+    if (!this.isRoot) return null;
+    // an EMBEDDED root is realized as a page's is, sized to its content: the box that holds it
+    // pans it (an island's box, engine/islands.ts) and is its window
+    if (this.embeddedRoot) { const box = pansRoot(el); return box === null ? null : boxAsWindow(box); }
     return el.ownerDocument.defaultView;
   }
+
+  /** What the scroll events of that window come from: the document, or the box that pans an embedded root. */
+  private pageScrollTarget(): object { return (this.embeddedRoot ? pansRoot(this.element) : null) ?? this.element.ownerDocument; }
 
   scrollIntoView(align: "start" | "nearest" = "start", smooth = false, inset = 0): void {
     // Native walks the scrollable ancestors (document included) and does the
@@ -1655,11 +1783,6 @@ export class DomSurface {
       // register scrollable overflow, so the browser scrolls, momentums, and
       // rubber-bands with no manual offset math.
       pointerTarget(el);
-      // The scrollbar is browser-drawn chrome sitting on THIS box — the same
-      // rule as an editable's (applyEditScheme): scheme from the box's own
-      // resolved fill, so a dark pane gets a light thumb whatever the page
-      // scheme says. Unfilled/gradient keeps the platform default.
-      this.applyScrollScheme();
     } else {
       el.style.colorScheme = "";
       ob.overscrollBehavior = "";
@@ -1710,6 +1833,80 @@ export class DomSurface {
     this.applyScrollStyle();
   }
 
+  // The `pullY` fact: how far a finger is pulling this pane past its top, while it
+  // is. A browser that bounces a pane (iOS) shows the pull itself, as a negative
+  // offset; one that doesn't (Chrome, Android) shows nothing, so the finger's own
+  // travel past the top is measured instead, with the same resistance a bounce
+  // has. Listening is passive: the browser's scrolling is untouched. A pane listens
+  // only while a finger that landed in it is down (followPulls), and asks where it is
+  // scrolled to only once the finger has come down far enough to have reached the top.
+  private pullOff: (() => void) | undefined;
+  setPull(onPull: ((d: number) => void) | null): void {
+    this.pullOff?.();
+    this.pullOff = undefined;
+    if (onPull === null) return;
+    const el = this.element;
+    let id: number | null = null, anchor: number | null = null, last = 0, high = 0, startTop = 0;
+    const report = (d: number): void => {
+      const v = Math.max(0, Math.round(d * 10) / 10);
+      if (v === last) return;
+      last = v;
+      onPull(v);
+    };
+    const find = (e: TouchEvent): Touch | null => {
+      for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === id) return e.changedTouches[i];
+      return null;
+    };
+    const start = (e: TouchEvent): void => {
+      if (e.touches.length !== 1) { leave(); return; }
+      if (id === null) {
+        el.addEventListener("touchmove", move, { passive: true });
+        el.addEventListener("touchend", end, { passive: true });
+        el.addEventListener("touchcancel", end, { passive: true });
+      }
+      id = e.touches[0].identifier;
+      anchor = null;
+      high = e.touches[0].clientY;
+      // (in the finger's points: a pane drawn smaller is at its top after less travel)
+      startTop = el.scrollTop * Math.min(1, el.getBoundingClientRect().height / (el.offsetHeight || 1));
+    };
+    const move = (e: TouchEvent): void => {
+      if (id === null) return;
+      const t = find(e);
+      if (t === null) return;
+      // not yet at its top: an ordinary scroll. Measured from the highest the finger has been: going
+      // up only scrolls the pane further down, or leaves it where it is when it has no further to go
+      if (t.clientY < high) high = t.clientY;
+      if (anchor === null && t.clientY - high < startTop - 0.5) return;
+      const top = el.scrollTop;
+      if (top <= 0.5 && anchor === null) anchor = t.clientY + Math.min(0, top);
+      let travel = anchor === null ? 0 : t.clientY - anchor;
+      if (travel < 0) { anchor = null; travel = 0; }
+      const room = Math.max(1, el.clientHeight);
+      const resisted = (1 - 1 / (travel * 0.55 / room + 1)) * room;
+      report(Math.max(-top, resisted));
+    };
+    const end = (e: TouchEvent): void => {
+      if (id !== null && find(e) !== null) leave();
+    };
+    /** The finger is up (or a second one down): nothing is pulled, and nothing listened to. */
+    const leave = (): void => {
+      if (id !== null) {
+        el.removeEventListener("touchmove", move);
+        el.removeEventListener("touchend", end);
+        el.removeEventListener("touchcancel", end);
+      }
+      id = null; anchor = null;
+      report(0);
+    };
+    followPulls(el, start);
+    this.pullOff = () => {
+      PULLS.delete(el);
+      if (id !== null) leave();
+      if (last !== 0) { last = 0; onPull(0); }
+    };
+  }
+
   // The `userScrolling` fact's plumbing (setScroll / setScrollX → watchScrolling):
   // one watch per scroller, standing while either axis scrolls — the element's
   // scroll events are the same for both.
@@ -1729,11 +1926,34 @@ export class DomSurface {
   }
   /** Is the user's scroll of this scroller (or of the page, for the root)
    *  finger-driven right now? (scroll-anchor.ts holds corrections then.) */
-  userScrollByTouch(): boolean { return this.pageScroller() !== null ? (pageScrollWatch()?.touchDriven() ?? false) : (this.scrollWatch?.touchDriven() ?? false); }
-  scrollbarHeld(): boolean { return this.pageScroller() !== null ? (pageScrollWatch()?.barHeld() ?? false) : (this.scrollWatch?.barHeld() ?? false); }
+  userScrollByTouch(): boolean { return this.pageScroller() !== null && !this.embeddedRoot ? (pageScrollWatch()?.touchDriven() ?? false) : (this.scrollWatch?.touchDriven() ?? false); }
+  scrollbarHeld(): boolean { return this.pageScroller() !== null && !this.embeddedRoot ? (pageScrollWatch()?.barHeld() ?? false) : (this.scrollWatch?.barHeld() ?? false); }
 
   private wheelXListener: ((e: WheelEvent) => void) | undefined;
   private scrollXListener: (() => void) | undefined;
+  /** `scrollSnap`: the browser's own scroll snapping, its snap areas small
+   *  markers at the resting points (the content's own boxes may not start there). */
+  private snapMarkers: HTMLElement[] = [];
+  setScrollSnap(x: readonly number[] | null, y: readonly number[] | null): void {
+    const el = this.element;
+    for (const m of this.snapMarkers) m.remove();
+    this.snapMarkers = [];
+    const axes = x !== null && y !== null ? "both" : x !== null ? "x" : y !== null ? "y" : "";
+    el.style.scrollSnapType = axes === "" ? "" : `${axes} mandatory`;
+    if (axes === "") return;
+    const at = (left: number, top: number): void => {
+      const m = el.ownerDocument.createElement("div");
+      const st = m.style;
+      st.position = "absolute"; st.left = `${left}px`; st.top = `${top}px`; st.width = "1px"; st.height = "1px";
+      st.pointerEvents = "none"; st.opacity = "0"; st.scrollSnapAlign = "start";
+      m.setAttribute("aria-hidden", "true");
+      el.appendChild(m);
+      this.snapMarkers.push(m);
+    };
+    if (x !== null) for (const p of x) at(p, 0);
+    if (y !== null) for (const p of y) at(0, p);
+  }
+
   setScrollX(on: boolean, onScroll?: (x: number) => void, onScrolling?: (active: boolean) => void): void {
     const el = this.element;
     this.scrollXOn = on;
@@ -1746,6 +1966,9 @@ export class DomSurface {
         // horizontal delta or a shift+wheel. A vertical wheel is left alone
         // (it belongs to whatever scrolls vertically here or above).
         this.wheelXListener = (e: WheelEvent) => {
+          // a snapping pane is the browser's to scroll: advancing it by hand, a step
+          // per event, has the snapping pull it back after every step
+          if (this.snapMarkers.length > 0 && e.deltaX !== 0) return;
           const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
           if (dx === 0) return;
           const before = el.scrollLeft;
@@ -1886,6 +2109,106 @@ export class DomSurface {
    *  null once a pane's own value replaced it, so the next refresh writes. */
   private touchActionWritten: string | null = "";
 
+  // ── scroll behaviors (scroll-behavior.ts) ──
+  /** The attributes the running scroll plan owns: the element's own writes
+   *  for them stand aside while the plan's animation sets them. */
+  private planOwns: Set<string> | null = null;
+  private plan: import("./scroll-behavior.js").ScrollPlan | null = null;
+  private planName = "";
+  /** The renderer that places this surface's view (engine/dom-renderer.ts): the view's pivot, and
+   *  its place and opacity written again when what the plan owns changes. */
+  planHost: { pivot(): { x: number; y: number }; replace(): void } | null = null;
+  /** What the running plan owns, for the renderer's writes to stand aside (null: nothing). */
+  planOwned(): ReadonlySet<string> | null { return this.planOwns; }
+  private planOwnsTransform(): boolean {
+    const o = this.planOwns;
+    return o !== null && (o.has("scale") || o.has("scaleX") || o.has("scaleY") || o.has("rotation"));
+  }
+
+  /** Run a scroll plan as the platform scrolls: a CSS scroll-driven animation
+   *  on the element's own `translate`, `scale`, `rotate` and `opacity`, which
+   *  compose with everything else this surface writes. False where the browser
+   *  can't (the runtime then draws from the program's values). */
+  setScrollPlan(plan: import("./scroll-behavior.js").ScrollPlan | null): boolean {
+    if (plan !== null && !scrollDrivenSupported()) return false;
+    const was = this.planOwns;
+    this.plan = plan;
+    this.planOwns = plan === null || plan.kind !== "change" ? null : new Set(plan.owned);
+    const owns = this.planOwns;
+    const changed = (a: string): boolean => (was?.has(a) ?? false) !== (owns?.has(a) ?? false);
+    // hand back, or take over, what the plan owns: the renderer writes the view's place, transform
+    // and opacity again, standing aside for what the plan now owns (the values may be the same, so
+    // no move would write them)
+    if (["x", "y", "scale", "scaleX", "scaleY", "rotation", "opacity"].some(changed)) this.planHost?.replace();
+    this.restylePlan();
+    return true;
+  }
+
+  /** Write the plan's keyframes and timeline onto the element. */
+  private restylePlan(): void {
+    const el = this.element, plan = this.plan;
+    if (plan === null) {
+      if (this.planName !== "") { dropKeyframes(el, this.planName); this.planName = ""; }
+      el.style.animation = "";
+      el.style.removeProperty("animation-timeline");
+      el.style.removeProperty("animation-range");
+      if (!this.planOwnsTransform()) el.style.removeProperty("transform-origin");
+      return;
+    }
+    const span = Math.max(plan.to - plan.from, 1e-3);
+    const frames: string[] = [];
+    if (plan.kind === "stay") {
+      const prop = plan.axis === "y" ? (v: number) => `0px ${v}px` : (v: number) => `${v}px 0px`;
+      frames.push(`0%{translate:${prop(plan.shift0)}}`, `100%{translate:${prop(plan.shift1)}}`);
+    } else {
+      const own = plan.owned;
+      const P = this.planHost?.pivot() ?? { x: 0, y: 0 };
+      for (const smp of plan.samples) {
+        const v = smp.values;
+        const sx = (v.scale ?? 1) * (v.scaleX ?? 1), sy = (v.scale ?? 1) * (v.scaleY ?? 1);
+        const rd = (v.rotation ?? 0) * Math.PI / 180, c = Math.cos(rd), sn = Math.sin(rd);
+        // about the pivot: translate = place + P − R·S·P
+        const rsx = c * sx * P.x - sn * sy * P.y, rsy = sn * sx * P.x + c * sy * P.y;
+        const tx = (own.includes("x") ? (v.x ?? 0) : 0) + P.x - rsx;
+        const ty = (own.includes("y") ? (v.y ?? 0) : 0) + P.y - rsy;
+        const parts = [`translate:${tx}px ${ty}px`];
+        if (sx !== 1 || sy !== 1 || own.includes("scale") || own.includes("scaleX") || own.includes("scaleY")) parts.push(`scale:${sx} ${sy}`);
+        if (own.includes("rotation")) parts.push(`rotate:${v.rotation ?? 0}deg`);
+        if (v.opacity !== undefined) parts.push(`opacity:${v.opacity}`);
+        frames.push(`${(((smp.at - plan.from) / span) * 100).toFixed(4)}%{${parts.join(";")}}`);
+      }
+      el.style.transformOrigin = "0 0";
+    }
+    if (this.planName === "") this.planName = `declare-scroll-${++planCount}`;
+    setKeyframes(el, this.planName, frames.join(""));
+    el.style.animation = `${this.planName} 1ms linear both`;
+    // the timeline: the passing view's own passage where it encloses this one (in the view tree:
+    // this element may not be in the passing view's element yet);
+    // else the pane's scroll, over the plan's stretch of it
+    const passageEl = plan.kind === "change" && plan.passage !== null ? (plan.passage.$surface as unknown as { element?: HTMLElement } | null)?.element ?? null : null;
+    if (passageEl !== null && plan.kind === "change" && plan.passageEncloses) {
+      const name = `--declare-pass-${timelineId(passageEl)}`;
+      passageEl.style.setProperty("view-timeline", `${name} ${plan.axis}`);
+      el.style.setProperty("animation-timeline", name);
+      const cp = plan as Extract<typeof plan, { kind: "change" }>;
+      const pl = Math.max(cp.passTo - cp.passFrom, 1e-3), pct = (n: number) => ((n - cp.passFrom) / pl * 100).toFixed(4);
+      el.style.setProperty("animation-range", `cover ${pct(plan.from)}% cover ${pct(plan.from + span)}%`);
+      return;
+    }
+    el.style.setProperty("animation-timeline", paneTimeline(plan.pane, plan.axis));
+    el.style.setProperty("animation-range", `${plan.from}px ${plan.from + span}px`);
+  }
+
+  /** Stand above its siblings (a view that ignores the scroll or stays): within
+   *  its parent, so it keeps every ancestor's clip, opacity and movement. */
+  setOnTop(on: boolean): void {
+    this.element.style.zIndex = on ? ON_TOP_Z : "";
+    const p = this.element.parentElement;
+    if (on && p !== null && p.style.isolation === "") p.style.isolation = "isolate";
+    // in a pane's sticky frame, it is the frame that stands above the content
+    if (p !== null && p.dataset.declareScrollframe !== undefined && p.parentElement !== null) restackFrames(p.parentElement);
+  }
+
   /** `ignoreScroll` (backend.ts): this surface rides its nearest enclosing
    *  scroll FRAME. Realization by altitude, read off the element's ancestry:
    *  under the page regime (the app root), `position: fixed` — pinned to the
@@ -1975,7 +2298,7 @@ export class DomSurface {
    *  topBar, whose bitmap covered its zip Text). */
   contentAfterImage(): ChildNode | null {
     let n = this.element.firstChild;
-    while (n !== null && (n === this.imgEl || n === this.tintEl)) n = n.nextSibling;
+    while (n !== null && (n === this.imgEl || n === this.tintEl || n === this.sliceEl)) n = n.nextSibling;
     return n;
   }
 
@@ -1983,6 +2306,8 @@ export class DomSurface {
     this.imgEl?.remove();
     this.tintEl?.remove();
     this.tintEl = null;
+    this.sliceEl?.remove();
+    this.sliceEl = null;
     this.imgEl = image;
     if (image !== null) {
       // the bitmap is the view's content: what the picture IS — its name, or that it
@@ -1996,6 +2321,9 @@ export class DomSurface {
       s.pointerEvents = "none"; // content is inert — hits are box-geometry
       this.applyStretch();
       this.element.insertBefore(image, this.element.firstChild);
+      // (a slice layer goes just after the bitmap, which is only now in place)
+      const layer = this.sliceEl as HTMLElement | null;   // (set by applyStretch just above)
+      if (layer !== null && layer.parentNode === null) image.insertAdjacentElement("afterend", layer);
       this.applyTint();
     }
   }
@@ -2006,6 +2334,25 @@ export class DomSurface {
       this.applyStretch();
       this.applyTint();
     }
+  }
+
+  /** Nine-slice (nine-slice.ts): the bitmap drawn by a layer the size of the box wearing it as a
+   *  CSS border-image, cut at the insets, corners kept and the rest stretched — the browser's own
+   *  nine-slice, which also shrinks every part alike in a box too small for two corners. The <img>
+   *  stays, unseen, as what the layer and a tint's mask name. */
+  private slice: readonly [number, number, number, number] | null = null;
+  private sliceEl: HTMLElement | null = null;
+  setImageSlice(slices: readonly [number, number, number, number] | null): void {
+    this.slice = slices;
+    if (this.imgEl !== null) {
+      this.applyStretch();
+      this.applyTint();
+    }
+  }
+  /** `url(src) t r b l fill / tpx rpx bpx lpx`: the cut, and the parts drawn at their own size. */
+  private sliceSpec(src: string): string {
+    const [t, r, b, l] = this.slice!;
+    return `url("${src}") ${t} ${r} ${b} ${l} fill / ${t}px ${r}px ${b}px ${l}px stretch`;
   }
 
   /** Tint (compositing.md §3.4): the bitmap becomes a MASK — its own pixels
@@ -2021,10 +2368,11 @@ export class DomSurface {
   }
   private applyTint(): void {
     const img = this.imgEl;
+    if (this.sliceEl !== null) this.sliceEl.style.visibility = this.tintColor === null ? "" : "hidden";
     if (this.tintColor === null || img === null || !(img instanceof HTMLImageElement)) {
       this.tintEl?.remove();
       this.tintEl = null;
-      if (img !== null) img.style.visibility = "";
+      if (img !== null) img.style.visibility = this.sliceEl !== null ? "hidden" : "";
       return;
     }
     if (this.tintEl === null) {
@@ -2041,6 +2389,14 @@ export class DomSurface {
     t.left = img.style.left; t.top = img.style.top;
     t.width = img.style.width; t.height = img.style.height;
     t.background = colorToCss(this.tintColor);
+    if (this.slice !== null) {
+      const box = this.sliceSpec(img.src);
+      (t as unknown as Record<string, string>).webkitMaskBoxImage = box.replace(/ stretch$/, "");
+      (t as unknown as Record<string, string>).maskBorder = box;
+      t.webkitMaskImage = ""; (t as CSSStyleDeclaration).maskImage = "";
+      img.style.visibility = "hidden";
+      return;
+    }
     const fit = this.stretch === "cover" || this.stretch === "contain";
     // without object-fit an <img> stretches its content to its box, which is
     // mask-size 100% 100%; the aspect fits map to the mask's own cover/contain
@@ -2068,6 +2424,25 @@ export class DomSurface {
   private applyStretch(): void {
     const img = this.imgEl!;
     const s = img.style;
+    if (this.slice !== null && img instanceof HTMLImageElement) {
+      if (this.sliceEl === null) {
+        const e = img.ownerDocument.createElement("div");
+        e.style.position = "absolute";
+        e.style.left = "0"; e.style.top = "0";
+        e.style.width = "100%"; e.style.height = "100%";
+        e.style.pointerEvents = "none"; // content is inert — hits are box-geometry
+        img.insertAdjacentElement("afterend", e);
+        this.sliceEl = e;
+      }
+      this.sliceEl.style.borderImage = this.sliceSpec(img.src);
+      this.sliceEl.style.borderStyle = "solid";
+      this.sliceEl.style.boxSizing = "border-box";
+      this.sliceEl.style.visibility = this.tintColor === null ? "" : "hidden";
+      s.objectFit = ""; s.width = "100%"; s.height = "100%";
+      s.visibility = "hidden";
+      return;
+    }
+    if (this.sliceEl !== null) { this.sliceEl.remove(); this.sliceEl = null; s.visibility = ""; }
     // an <img> reports naturalWidth, a <video> videoWidth — same fact, two
     // spellings, and the un-stretched axis is pinned to it either way
     const nat = naturalSize(img);
@@ -2172,8 +2547,52 @@ function inlineAxisScrolls(element: HTMLElement): boolean {
  *  claims its handlers make of the platform — its touch-action (refreshTouchAction), the hold gate
  *  a drag needs from touchdown, the long-press defaults a drag view takes over, and the wheel
  *  stream an onWheel view takes. True when a pane's own touch-action was rewritten. */
+/** The panes whose pull is told (setPull), by element: one listener a page notes a finger landing,
+ *  and starts those it landed in. */
+const PULLS = new WeakMap<EventTarget, (e: TouchEvent) => void>();
+const PULL_PAGES = new WeakSet<Document>();
+function followPulls(el: HTMLElement, start: (e: TouchEvent) => void): void {
+  PULLS.set(el, start);
+  const doc = el.ownerDocument;
+  if (PULL_PAGES.has(doc)) return;
+  PULL_PAGES.add(doc);
+  doc.addEventListener("touchstart", (e) => { for (const at of e.composedPath()) PULLS.get(at)?.(e); }, { capture: true, passive: true });
+}
+
 const GATE_L = new WeakMap<HTMLElement, (e: TouchEvent) => void>();
 const WHEEL_L = new WeakMap<HTMLElement, (e: WheelEvent) => void>();
+/** Safari's own pinch events on a desktop trackpad: a real start and end, a cumulative scale,
+ *  rotation. Not while a finger is down: on a touch screen Safari fires them for two fingers too,
+ *  which the touch path already has. */
+const GESTURE_L = new WeakMap<HTMLElement, { start: (e: Event) => void; change: (e: Event) => void; end: (e: Event) => void }>();
+function syncGestureListeners(el: HTMLElement, on: boolean): void {
+  const had = GESTURE_L.get(el);
+  if (on && had === undefined) {
+    const fire = (phase: "start" | "change" | "end") => (ev: Event): void => {
+      if (touchesDown > 0) return;
+      const g = ev as Event & { scale?: number; rotation?: number; clientX?: number; clientY?: number };
+      const s = SINKS.get(el);
+      if (s === undefined) return;
+      ev.preventDefault();
+      const appEl = el.closest<HTMLElement>("[data-declare-app]");
+      const cx = g.clientX ?? lastPointerClient.x, cy = g.clientY ?? lastPointerClient.y;
+      const r = appEl !== null ? localPoint(appEl, cx, cy) : localPoint(el, cx, cy);
+      pinchFromGesture(el, s, phase, g.scale ?? 1, g.rotation ?? 0, r.x, r.y);
+    };
+    const l = { start: fire("start"), change: fire("change"), end: fire("end") };
+    GESTURE_L.set(el, l);
+    el.addEventListener("gesturestart", l.start);
+    el.addEventListener("gesturechange", l.change);
+    el.addEventListener("gestureend", l.end);
+    watchTouches();
+  } else if (!on && had !== undefined) {
+    el.removeEventListener("gesturestart", had.start);
+    el.removeEventListener("gesturechange", had.change);
+    el.removeEventListener("gestureend", had.end);
+    GESTURE_L.delete(el);
+  }
+}
+
 function claimInput(el: HTMLElement, sink: InputSink | null, wants: InputWants | undefined, refreshTouchAction: () => void): boolean {
     let paneReplaced = false;
     if (sink !== null) SINKS.set(el, sink);
@@ -2236,7 +2655,9 @@ function claimInput(el: HTMLElement, sink: InputSink | null, wants: InputWants |
       st.webkitUserSelect = "";
       st.webkitTouchCallout = "";
     }
-    const wantsWheel = sink !== null && wants?.wantsWheel === true;
+    // a trackpad's pinch reaches a view that takes pinches as one (trackpad-pinch.ts)
+    const wantsWheel = sink !== null && (wants?.wantsWheel === true || wants?.wantsTrackpadPinch === true);
+    syncGestureListeners(el, sink !== null && wants?.wantsTrackpadPinch === true);
     const wl = WHEEL_L.get(el);
     if (wantsWheel && wl === undefined) {
       const l = (e: WheelEvent): void => {
@@ -2253,10 +2674,21 @@ function claimInput(el: HTMLElement, sink: InputSink | null, wants: InputWants |
           }
           if (t.dataset.declareSlot !== undefined) return;
           if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+          if (e.ctrlKey && WANTS.get(t)?.wantsTrackpadPinch === true) return;
           if (WANTS.get(t)?.wantsWheel === true) return;
         }
         const s = SINKS.get(el);
         if (s === undefined) return;
+        const w = WANTS.get(el);
+        // a pinch, to a view that takes it as a pinch: the same onPinch a touch screen's two fingers reach
+        if (e.ctrlKey && w?.wantsTrackpadPinch === true) {
+          const appEl = el.closest<HTMLElement>("[data-declare-app]");
+          const r = appEl !== null ? localPoint(appEl, e.clientX, e.clientY) : localPoint(el, e.clientX, e.clientY);
+          pinchFromWheel(el, s, r.x, r.y, e.deltaY);
+          e.preventDefault();
+          return;
+        }
+        if (w?.wantsWheel !== true) return;
         // `claim = x` (or `y`) claims that axis of the wheel, as it does of a
         // drag: a scroll along the other goes on to the page — a chart that pans
         // sideways leaves a vertical wheel scrolling past it. A pinch is the view's.

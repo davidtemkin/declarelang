@@ -39,17 +39,17 @@ unselectable chrome.
 
 ship [ compiler = true ]
 
-class Title extends Text [ fontWeight = semibold, textColor = { provided("theme").text } ]
+class Title extends Text [ fontWeight = semibold, textColor = { @theme.colorText } ]
 
 // a chapter's title, in the site's display face (a guide chapter's is its
 // Markdown's h1, which wears the same look through the `chapter` style)
 
 class ChapterTitle extends Text [ fontFamily = { app.serifFace }, italic = true, fontWeight = regular,
-    textColor = { provided("theme").text }
+    textColor = { @theme.colorText }
     ]
 
 
-class Muted extends Text [ textColor = { provided("theme").textMuted } ]
+class Muted extends Text [ textColor = { @theme.colorTextMuted } ]
 
 class Mono extends Text [ fontFamily = { app.mono } ]
 
@@ -57,8 +57,8 @@ class Mono extends Text [ fontFamily = { app.mono } ]
 // one name and smaller, wrapping, when it is a run of them
 // (`Stroke(…) · Shadow(…) · Gradient.linear(…) · …`)
 
-class PageName extends Mono [ width = 100%, wrap = true, fontWeight = semibold, textColor = { provided("theme").text },
-    fontSize = { (this.text.length > 24 ? 22 : 32) * app.fontScale }
+class PageName extends Mono [ width = 100%, wrap = true, fontWeight = semibold, textColor = { @theme.colorText },
+    fontSize = { @theme.scaledFont(this.text.length > 24 ? 22 : 32) }
     ]
 
 
@@ -67,7 +67,7 @@ class PageName extends Mono [ width = 100%, wrap = true, fontWeight = semibold, 
 // program's text is black on a light page) and nothing of the docs' own dark
 // theme reaches into it.
 
-class ExampleCard [ cornerRadius = 8, fill = #FFFFFF, theme = SanFrancisco ]
+class ExampleCard [ cornerRadius = 8, fill = #FFFFFF, theme = { app.house } ]
 
 // a class tab in the left rail — selection is one App attribute
 // (`app.selected`, the class name); a tab lights when it matches and writes
@@ -76,7 +76,7 @@ class ExampleCard [ cornerRadius = 8, fill = #FFFFFF, theme = SanFrancisco ]
 class ClassTab [ width = 100%, height = { app.touchFirst ? 44 : 30 }, cornerRadius = 6,
     cname:   string = "",
     lit: boolean = { app.mode == "reference" && app.selected == classroot.cname },
-    fill = { lit ? provided("theme").sel : hovered ? provided("theme").control : null },
+    fill = { lit ? @theme.sel : hovered ? @theme.colorControl : null },
     link = { "#reference/" + cname },
     onClick()     { app.goRef(classroot.cname); app.navOpen = false },
 
@@ -85,7 +85,7 @@ class ClassTab [ width = 100%, height = { app.touchFirst ? 44 : 30 }, cornerRadi
 
     lbl: Mono [ x = 24, y = { 7 + (parent.height - 30) / 2 }, fontSize = 14, wrap = false, width = { parent.width - 36 }, maxLines = 1,
         text = { classroot.cname },
-        textColor = { classroot.lit ? provided("theme").text : provided("theme").tabIdle } ]
+        textColor = { classroot.lit ? @theme.colorText : @theme.tabIdle } ]
     ]
 
 
@@ -104,7 +104,7 @@ class ClassTab [ width = 100%, height = { app.touchFirst ? 44 : 30 }, cornerRadi
    One class serves the guide's parts, the language's form groups, and the class
    groups alike. */
 
-class FoldHead extends Control [ width = 100%, height = { app.touchFirst ? 44 : 28 }, cornerRadius = 6, cursor = "pointer",
+class FoldHead extends Control [ width = 100%, height = { app.touchFirst ? 44 : 28 }, cornerRadius = 6, cursor = pointer,
     label:    string  = "",
     accessibilityExpanded = { this.open },
     contains: boolean = false,             // does this group hold the current page?
@@ -124,16 +124,16 @@ class FoldHead extends Control [ width = 100%, height = { app.touchFirst ? 44 : 
     trackChanges = ["contains"],
     onInit() { if (contains) opened = true },
     onChange(e: ChangeEvent) { if (contains) { opened = true; shut = false } },
-    fill = { hovered ? provided("theme").control : null },
+    fill = { hovered ? @theme.colorControl : null },
     press() {
         if (open) { opened = false; shut = true; shutAt = app.page }
         else { opened = true; shut = false }
         },
-    mark: Mono [ x = 8, y = { 8 + (parent.height - 28) / 2 }, fontSize = 10, wrap = false, textColor = { provided("theme").textMuted },
+    mark: Mono [ x = 8, y = { 8 + (parent.height - 28) / 2 }, fontSize = 10, wrap = false, textColor = { @theme.colorTextMuted },
         text = { classroot.open ? "\u25BC" : "\u25B6" } ],
     lbl: Text [ x = 24, y = { 6 + (parent.height - 28) / 2 }, fontSize = 14, fontWeight = semibold, wrap = false, width = { parent.width - 36 }, maxLines = 1,
         text = { classroot.label },
-        textColor = { classroot.contains ? provided("theme").text : provided("theme").tabIdle } ]
+        textColor = { classroot.contains ? @theme.colorText : @theme.tabIdle } ]
     ]
 
 
@@ -160,8 +160,8 @@ Every row of mixed type is a baseline row (`align = baseline`), and every
 composite in one claims its baseline.
 */
 
-class Eyebrow extends Mono [ fontSize = { 11 * app.fontScale }, letterSpacing = 1.2, wrap = false,
-    textColor = { provided("theme").eyebrow }
+class Eyebrow extends Mono [ fontSize = { @theme.scaledFont(11) }, letterSpacing = 1.2, wrap = false,
+    textColor = { @theme.eyebrow }
     ]
 
 
@@ -174,13 +174,13 @@ class SectionHead [ width = 100%,
     rule: Divider [ ],
     title: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 4 ],
-        Title [ fontSize = { 20 * app.fontScale }, text = { classroot.head } ],
-        Muted [ fontSize = { 14 * app.fontScale }, width = 100%, text = { classroot.note } ]
+        Title [ fontSize = { @theme.scaledFont(20) }, text = { classroot.head } ],
+        Muted [ fontSize = { @theme.scaledFont(14) }, width = 100%, text = { classroot.note } ]
         ]
     ]
 
 
-class Chip [ height = { 24 * app.fontScale }, cornerRadius = 6,
+class Chip [ height = { @theme.scaledLength(24) }, cornerRadius = 6,
     baseline: number = { this.lbl.y + this.lbl.baseline },
     label: string = "",
     kind:  "attribute" | "method" | "event" | "class" | "token" = "attribute",
@@ -190,7 +190,7 @@ class Chip [ height = { 24 * app.fontScale }, cornerRadius = 6,
     // the ground and the ink by kind
 
     kindFill() -> number {
-        const t = provided("theme")
+        const t = @theme
         switch (kind) {
             case "method": return t.mchipBg
             case "event":  return t.echipBg
@@ -198,20 +198,20 @@ class Chip [ height = { 24 * app.fontScale }, cornerRadius = 6,
             }
         },
     kindInk() -> number {
-        const t = provided("theme")
+        const t = @theme
         switch (kind) {
-            case "class":  return t.accent
+            case "class":  return t.colorAccent
             case "method": return t.chipBlue
             case "event":  return t.chipAmber
             case "token":  return t.code
             default:       return t.chipTeal
             }
         },
-    fill = { hovered && cls != "" ? provided("theme").chipHov : this.kindFill() },
+    fill = { hovered && cls != "" ? @theme.colorControlHovered : this.kindFill() },
     cursor = { cls != "" ? "pointer" : "default" },
     link = { cls != "" ? "#reference/" + cls : "" },
     onClick() { if (cls != "") app.goRef(cls) },
-    lbl: Mono [ x = 8, y = { 5 * app.fontScale }, fontSize = { 13 * app.fontScale }, wrap = false,
+    lbl: Mono [ x = 8, y = { @theme.scaledLength(5) }, fontSize = { @theme.scaledFont(13) }, wrap = false,
         text = { classroot.label },
         textColor = { classroot.kindInk() } ]
     ]
@@ -222,9 +222,9 @@ class Chip [ height = { 24 * app.fontScale }, cornerRadius = 6,
 
 class MemberChip extends Chip [
     label = { "" + :name },
-    cursor = "pointer",
-    fill = { hovered ? provided("theme").chipHov : this.kindFill() },
-    link = { "#" + provided("docPage", app.page) + "@" + :name }
+    cursor = pointer,
+    fill = { hovered ? @theme.colorControlHovered : this.kindFill() },
+    link = { "#" + (@docPage ?? app.page) + "@" + :name }
     ]
 
 
@@ -251,17 +251,17 @@ as plain signature text: no cursor and no link.
 names a page carrying it and everything between them left alone.
 */
 
-class LocChip [ height = { 24 * app.fontScale }, cornerRadius = 6,
+class LocChip [ height = { @theme.scaledLength(24) }, cornerRadius = 6,
     baseline: number = { this.lbl.y + this.lbl.baseline },
     label: string = "",
     to:    string = "",                    // a docs location ("type/Color", "reference/View"), or "" for no link
-    tone:  Color  = { provided("theme").accent },
+    tone:  Color  = { @theme.colorAccent },
     width = { this.lbl.width + 16 },
-    fill = { hovered && to != "" ? provided("theme").chipHov : provided("theme").chipBg },
+    fill = { hovered && to != "" ? @theme.colorControlHovered : @theme.chipBg },
     cursor = { to != "" ? "pointer" : "default" },
     link = { to != "" ? "#" + to : "" },
     onClick() { if (to != "") app.goLoc(to) },
-    lbl: Mono [ x = 8, y = { 5 * app.fontScale }, fontSize = { 13 * app.fontScale }, wrap = false,
+    lbl: Mono [ x = 8, y = { @theme.scaledLength(5) }, fontSize = { @theme.scaledFont(13) }, wrap = false,
         text = { classroot.label },
         textColor = { classroot.tone } ]
     ]
@@ -271,14 +271,14 @@ class SigRun [
     sig:    string = "",
     size:   number = 15,
     weight: number = 400,                  // the hundreds ARE the weight keywords (FontWeight)
-    dim:    Color  = { provided("theme").text },   // the colour of every run that is not a link
+    dim:    Color  = { @theme.colorText },   // the colour of every run that is not a link
 
     // the widest it may run: a longer signature wraps between its parts, its
     // later lines stepped in. (Its own width is the face's measure of the whole
     // string, never the layout's, which would wrap at whatever it was handed.)
 
     limit:  number = 100000,
-    natural: number = { Math.ceil(measureText(classroot.sig, ({ fontSize: classroot.size * app.fontScale, fontWeight: classroot.weight, fontFamily: app.mono })).width) + 2 },
+    natural: number = { Math.ceil(measureText(classroot.sig, ({ fontSize: @theme.scaledFont(classroot.size), fontWeight: classroot.weight, fontFamily: app.mono })).width) + 2 },
     parts: Dataset [ contents = { { items: app.typeParts(classroot.sig) } } ],
     width  = { this.run.width },
     height = { this.run.height },
@@ -286,13 +286,13 @@ class SigRun [
         width = { Math.min(classroot.natural, classroot.limit) }, height = { this.contentHeight },
         layout: WrappingLayout [ spacing = 0, rowSpacing = 2, hangingIndent = 16 ],
         Mono [ datapath = :items[], wrap = false,
-            fontSize = { classroot.size * app.fontScale },
+            fontSize = { @theme.scaledFont(classroot.size) },
             fontWeight = { classroot.weight },
             cursor = { :to != "" ? "pointer" : "default" },
             link = { :to != "" ? "#" + :to : "" },
             onClick() { if (:to != "") app.goLoc("" + :to) },
             textColor = { :to == "" ? classroot.dim
-                        : hovered ? provided("theme").accent : provided("theme").accentSecondary },
+                        : hovered ? @theme.colorAccent : @theme.accentSecondary },
             text = { "" + :t }
             ]
         ]
@@ -305,7 +305,7 @@ class Link [
     baseline: number = { this.chip.y + this.chip.baseline },
     width = { this.contentWidth },
     layout: SimpleLayout [ axis = x, spacing = 8, align = baseline ],
-    arrow: Mono [ fontSize = { 14 * app.fontScale }, visible = { :arrow }, textColor = { provided("theme").sigDim }, text = "→" ],
+    arrow: Mono [ fontSize = { @theme.scaledFont(14) }, visible = { :arrow }, textColor = { @theme.colorTextFaint }, text = "→" ],
     chip:  Chip [ kind = "class", cls = { "" + :name }, label = { "" + :name } ]
     ]
 
@@ -320,24 +320,24 @@ class JumpLink [
     label: string = "",
     count: number = 0,
     to: string = "",                       // the section's anchor name
-    height = { 28 * app.fontScale }, cornerRadius = 7, cursor = "pointer",
+    height = { @theme.scaledLength(28) }, cornerRadius = 7, cursor = pointer,
     width = { this.row.width + 24 },
-    fill = { hovered ? provided("theme").chipHov : provided("theme").chipBg },
+    fill = { hovered ? @theme.colorControlHovered : @theme.chipBg },
 
     // a title longer than the strip it sits in is cut to it, ending in an ellipsis
 
-    room: number = { provided("tocSpan", parent.width) - 24 - (this.count > 0 ? this.row.n.width + 6 : 0) },
+    room: number = { (@tocSpan ?? parent.width) - 24 - (this.count > 0 ? this.row.n.width + 6 : 0) },
 
     // the page this link sits on, which its page view provides — a page stays
     // resident when hidden, so the current location is not necessarily its own
 
-    link = { to != "" ? "#" + provided("docPage", app.page) + "@" + to : "" },
-    row: View [ x = 12, y = { 5 * app.fontScale }, width = { this.contentWidth }, height = { 18 * app.fontScale },
+    link = { to != "" ? "#" + (@docPage ?? app.page) + "@" + to : "" },
+    row: View [ x = 12, y = { @theme.scaledLength(5) }, width = { this.contentWidth }, height = { @theme.scaledLength(18) },
         layout: SimpleLayout [ axis = x, spacing = 6, align = baseline ],
-        name: Text [ fontSize = { 13 * app.fontScale }, fontWeight = semibold, wrap = false, maxLines = 1,
+        name: Text [ fontSize = { @theme.scaledFont(13) }, fontWeight = semibold, wrap = false, maxLines = 1,
             width = { Math.min(Math.ceil(measureText(classroot.label, providedTextStyle({ fontSize: this.fontSize, fontWeight: 600 })).width) + 1, classroot.room) },
-            textColor = { provided("theme").accent }, text = { classroot.label } ],
-        n: Mono [ fontSize = { 12 * app.fontScale }, wrap = false, textColor = { provided("theme").sigDim },
+            textColor = { @theme.colorAccent }, text = { classroot.label } ],
+        n: Mono [ fontSize = { @theme.scaledFont(12) }, wrap = false, textColor = { @theme.colorTextFaint },
             visible = { classroot.count > 0 }, text = { "" + classroot.count } ]
         ]
     ]
@@ -374,7 +374,7 @@ class OnThisPage [ width = 100%,
     defaultPlacement = row,
     row: View [ width = { app.docked ? parent.width : this.contentWidth },
         layout: TocFlow [ oneLine = { !app.docked }, spacing = 8, rowSpacing = 8, align = baseline ],
-        Muted [ fontSize = { 16 * app.fontScale }, wrap = false, text = "On this page:" ]
+        Muted [ fontSize = { @theme.scaledFont(16) }, wrap = false, text = "On this page:" ]
         ]
     ]
 
@@ -401,7 +401,7 @@ class WrapChip [
     // the ground by kind, as a Chip's
 
     kindFill() -> number {
-        const t = provided("theme")
+        const t = @theme
         switch (kind) {
             case "method": return t.mchipBg
             case "event":  return t.echipBg
@@ -411,10 +411,10 @@ class WrapChip [
 
     // wider than the column? then the chip is the column, and its words wrap
 
-    long:  boolean = { measureText(label, ({ fontSize: 13 * app.fontScale, fontFamily: app.mono })).width + 16 > parent.width },
+    long:  boolean = { measureText(label, ({ fontSize: @theme.scaledFont(13), fontFamily: app.mono })).width + 16 > parent.width },
     width  = { long ? parent.width : this.run.contentWidth },
     height = { this.run.contentHeight },
-    cursor = "pointer",
+    cursor = pointer,
     link = { "#reference/" + cls },
     onClick() { app.goRef(cls) },
     words: Dataset [ contents = { { items: app.wordsOf(classroot.label) } } ],   // the words as declared data — a cursor root
@@ -422,20 +422,20 @@ class WrapChip [
     // the run's width never comes from the chip (whose width follows the run's
     // content — a cycle): the column when long, else unbounded, pointer-transparent
 
-    run: View [ width = { classroot.long ? classroot.parent.width : 100000 }, pointerEvents = "none",
+    run: View [ width = { classroot.long ? classroot.parent.width : 100000 }, pointerEvents = none,
         datapath = { classroot.words.value },
         layout: WrappingLayout [ spacing = 0, rowSpacing = 4, hangingIndent = 24 ],
-        View [ datapath = :items[], height = { 24 * app.fontScale },
+        View [ datapath = :items[], height = { @theme.scaledLength(24) },
             first: boolean = { rowIndex == 0 },
             last:  boolean = { rowIndex == classroot.n - 1 },
             width = { this.t.width + (first ? 8 : 0) + (last ? 8 : 0) },
             cornerRadius = { [first ? 6 : 0, last ? 6 : 0, last ? 6 : 0, first ? 6 : 0] },
-            fill = { classroot.hovered ? provided("theme").chipHov : classroot.kindFill() },
-            t: Mono [ x = { parent.first ? 8 : 0 }, y = { 5 * app.fontScale }, fontSize = { 13 * app.fontScale }, wrap = false,
+            fill = { classroot.hovered ? @theme.colorControlHovered : classroot.kindFill() },
+            t: Mono [ x = { parent.first ? 8 : 0 }, y = { @theme.scaledLength(5) }, fontSize = { @theme.scaledFont(13) }, wrap = false,
                 text = { "" + :w },
-                textColor = { classroot.kind == "method" ? provided("theme").chipBlue
-                            : classroot.kind == "event"  ? provided("theme").chipAmber
-                            : provided("theme").chipTeal } ]
+                textColor = { classroot.kind == "method" ? @theme.chipBlue
+                            : classroot.kind == "event"  ? @theme.chipAmber
+                            : @theme.chipTeal } ]
             ]
         ]
     ]
@@ -457,9 +457,9 @@ class OverrideLine [ width = 100%,
     slot:  string = "",
     was:   string = "",
     layout: WrappingLayout [ spacing = 8, rowSpacing = 4, align = baseline ],
-    Muted [ fontSize = { 13 * app.fontScale }, text = "overrides" ],
+    Muted [ fontSize = { @theme.scaledFont(13) }, text = "overrides" ],
     Chip [ kind = "class", cls = { classroot.from }, label = { classroot.from + "." + classroot.slot } ],
-    Mono [ fontSize = { 13 * app.fontScale }, textColor = { provided("theme").sigDim }, visible = { classroot.was != "" },
+    Mono [ fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextFaint }, visible = { classroot.was != "" },
         text = { "was = " + classroot.was } ]
     ]
 
@@ -487,27 +487,27 @@ class AttrRow [ width = 100%,
 
     sig: View [ width = 100%,
         layout: WrappingLayout [ spacing = 8, rowSpacing = 4, align = baseline ],
-        Mono [ fontSize = { 15 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").text }, text = { :name } ],
-        ty: Mono [ fontSize = { 15 * app.fontScale }, visible = { !classroot.longType }, text = { ": " + :type },
-            textColor = { classroot.typeTo != "" && this.hovered ? provided("theme").accent : provided("theme").accentSecondary },
+        Mono [ fontSize = { @theme.scaledFont(15) }, fontWeight = semibold, textColor = { @theme.colorText }, text = { :name } ],
+        ty: Mono [ fontSize = { @theme.scaledFont(15) }, visible = { !classroot.longType }, text = { ": " + :type },
+            textColor = { classroot.typeTo != "" && this.hovered ? @theme.colorAccent : @theme.accentSecondary },
             cursor = { classroot.typeTo != "" ? "pointer" : "default" },
             link = { classroot.typeTo != "" ? "#" + classroot.typeTo : "" },
             onClick() { if (classroot.typeTo != "") app.goLoc(classroot.typeTo) }
             ],
-        Mono [ fontSize = { 14 * app.fontScale }, textColor = { provided("theme").sigDim }, visible = { !classroot.long },
+        Mono [ fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextFaint }, visible = { !classroot.long },
             text = { :default != null ? "= " + :default : "" } ]
         ],
-    longTypeLine: Mono [ x = 24, width = { parent.width - 24 }, fontSize = { 14 * app.fontScale }, lineHeight = 1.45,
+    longTypeLine: Mono [ x = 24, width = { parent.width - 24 }, fontSize = { @theme.scaledFont(14) }, lineHeight = 1.45,
         visible = { classroot.longType }, text = { ": " + :type },
-        textColor = { classroot.typeTo != "" && this.hovered ? provided("theme").accent : provided("theme").accentSecondary },
+        textColor = { classroot.typeTo != "" && this.hovered ? @theme.colorAccent : @theme.accentSecondary },
         cursor = { classroot.typeTo != "" ? "pointer" : "default" },
         link = { classroot.typeTo != "" ? "#" + classroot.typeTo : "" },
         onClick() { if (classroot.typeTo != "") app.goLoc(classroot.typeTo) }
         ],
-    longDefault: Mono [ x = 24, width = { parent.width - 24 }, fontSize = { 13 * app.fontScale }, lineHeight = 1.45, textColor = { provided("theme").sigDim },
+    longDefault: Mono [ x = 24, width = { parent.width - 24 }, fontSize = { @theme.scaledFont(13) }, lineHeight = 1.45, textColor = { @theme.colorTextFaint },
         visible = { classroot.long }, text = { "= " + ("" + :default).split("\n").join("\n  ") } ],
 
-    flags: Mono [ fontSize = { 12 * app.fontScale }, textColor = { provided("theme").eyebrow },
+    flags: Mono [ fontSize = { @theme.scaledFont(12) }, textColor = { @theme.eyebrow },
         visible = { :readOnly },
         text = { :readOnly ? "read-only" : "" } ],
 
@@ -515,7 +515,7 @@ class AttrRow [ width = 100%,
         was = { :overrides.was != null ? "" + :overrides.was : "" } ],
 
     Block [ datapath = :docSegs[], width = 100%,
-        live = { classroot.live }, tone = { provided("theme").refDim }, lead = 1.6 ]
+        live = { classroot.live }, tone = { @theme.refDim }, lead = 1.6 ]
     ]
 
 
@@ -534,15 +534,15 @@ class MethodRow [ width = 100%,
 
     sig: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 0 ],
-        nm: Mono [ fontSize = { 15 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").text }, text = { classroot.aname } ],
-        SigRun [ sig = { classroot.tailtext }, size = 15, dim = { provided("theme").mtail },
+        nm: Mono [ fontSize = { @theme.scaledFont(15) }, fontWeight = semibold, textColor = { @theme.colorText }, text = { classroot.aname } ],
+        SigRun [ sig = { classroot.tailtext }, size = 15, dim = { @theme.mtail },
             limit = { app.docked ? 100000 : parent.width - parent.nm.width } ]
         ],
 
     OverrideLine [ visible = { :overrides != null }, from = { "" + :overrides.from }, slot = { :name + "()" }, was = "" ],
 
     Block [ datapath = :docSegs[], width = 100%,
-        live = { classroot.live }, tone = { provided("theme").refDim }, lead = 1.6 ]
+        live = { classroot.live }, tone = { @theme.refDim }, lead = 1.6 ]
     ]
 
 
@@ -551,11 +551,11 @@ class EventRow [ width = 100%,
     live:  boolean = false,
     layout: SimpleLayout [ axis = y, spacing = 6 ],
 
-    sig: SigRun [ sig = { "" + :signature }, size = 15, weight = 600, dim = { provided("theme").text },
+    sig: SigRun [ sig = { "" + :signature }, size = 15, weight = 600, dim = { @theme.colorText },
         limit = { app.docked ? 100000 : parent.width } ],
 
     Block [ datapath = :docSegs[], width = 100%,
-        live = { classroot.live }, tone = { provided("theme").refDim }, lead = 1.6 ]
+        live = { classroot.live }, tone = { @theme.refDim }, lead = 1.6 ]
     ]
 
 
@@ -572,19 +572,19 @@ ancestor that reads something).
 class ReadStrip [ width = 100%, cornerRadius = 10, visible = { :n > 0 },
     open:  boolean = false,
     cname: string = { "" + :name },
-    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
     layout: SimpleLayout [ axis = y, spacing = 0 ],
-    head: Control [ width = 100%, height = { app.touchFirst ? 44 : 40 }, cursor = "pointer", cornerRadius = 10,
+    head: Control [ width = 100%, height = { app.touchFirst ? 44 : 40 }, cursor = pointer, cornerRadius = 10,
         accessibilityExpanded = { classroot.open },
-        fill = { hovered ? provided("theme").chipBg : null },
+        fill = { hovered ? @theme.chipBg : null },
         padding = [10, 16, 10, 16],
         press() { classroot.open = !classroot.open },
         title: View [ width = 100%,
             layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
-            Mono [ fontSize = { 15 * app.fontScale }, wrap = false, textColor = { provided("theme").accent }, text = { classroot.open ? "▼" : "▶" } ],
-            Muted [ fontSize = { 13 * app.fontScale }, wrap = false, text = "from" ],
+            Mono [ fontSize = { @theme.scaledFont(15) }, wrap = false, textColor = { @theme.colorAccent }, text = { classroot.open ? "▼" : "▶" } ],
+            Muted [ fontSize = { @theme.scaledFont(13) }, wrap = false, text = "from" ],
             Chip [ kind = "class", cls = { classroot.cname }, label = { classroot.cname } ],
-            Mono [ fontSize = { 13 * app.fontScale }, wrap = false, textColor = { provided("theme").sigDim },
+            Mono [ fontSize = { @theme.scaledFont(13) }, wrap = false, textColor = { @theme.colorTextFaint },
                 text = { :n + (:n == 1 ? " value" : " values") } ]
             ]
         ],
@@ -606,23 +606,23 @@ class ReadStrip [ width = 100%, cornerRadius = 10, visible = { :n > 0 },
 class Strip [ width = 100%, cornerRadius = 10,
     open:  boolean = false,                    // a declaration default: yields to the click
     cname: string = { "" + :name },
-    fill = { provided("theme").surface }, stroke = { Stroke(1, provided("theme").line) },
+    fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
     layout: SimpleLayout [ axis = y, spacing = 0 ],
 
-    head: Control [ width = 100%, cursor = "pointer",
+    head: Control [ width = 100%, cursor = pointer,
         accessibilityExpanded = { classroot.open },
         height = { this.lead.y + this.lead.height + 14 },
-        fill = { hovered ? provided("theme").chipBg : null }, cornerRadius = 10,
+        fill = { hovered ? @theme.chipBg : null }, cornerRadius = 10,
         press() { classroot.open = !classroot.open },
         title: View [ x = 16, y = 12, width = { parent.width - 32 },
             layout: WrappingLayout [ spacing = 10, rowSpacing = 4, align = baseline ],
-            Mono [ fontSize = { 15 * app.fontScale }, wrap = false, textColor = { provided("theme").accent }, text = { classroot.open ? "▼" : "▶" } ],
-            Muted [ fontSize = { 13 * app.fontScale }, wrap = false, text = "from" ],
+            Mono [ fontSize = { @theme.scaledFont(15) }, wrap = false, textColor = { @theme.colorAccent }, text = { classroot.open ? "▼" : "▶" } ],
+            Muted [ fontSize = { @theme.scaledFont(13) }, wrap = false, text = "from" ],
             Chip [ kind = "class", cls = { classroot.cname }, label = { classroot.cname } ],
-            Mono [ fontSize = { 13 * app.fontScale }, wrap = false, textColor = { provided("theme").sigDim },
+            Mono [ fontSize = { @theme.scaledFont(13) }, wrap = false, textColor = { @theme.colorTextFaint },
                 text = { :attributes.length + " attributes · " + :methods.length + " methods · " + :events.length + " events" } ]
             ],
-        lead: Muted [ x = 42, y = { parent.title.y + parent.title.height + 6 }, fontSize = { 13 * app.fontScale }, width = { parent.width - 58 },
+        lead: Muted [ x = 42, y = { parent.title.y + parent.title.height + 6 }, fontSize = { @theme.scaledFont(13) }, width = { parent.width - 58 },
             text = { "" + :lead } ]
         ],
 
@@ -658,7 +658,7 @@ the compiled child app into. Both are keyed by the example's program,
 
 class DocField extends TextInput [ multiline = true, spellcheck = false, wrap = false,
     accessibilityLabel = "Example source",
-    fontFamily = { app.mono }, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").code },   // 13 = the house code size (PROSE.codeSize)
+    fontFamily = { app.mono }, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.code },   // 13 = the house code size (PROSE.codeSize)
     editName: string = "",
     src: string = "",
 
@@ -691,19 +691,19 @@ class Example [ width = 100%,
 
     head: View [ width = 100%, padding = [0, 0, 12, 0],
         layout: SimpleLayout [ axis = y, spacing = 6 ],
-        Title [ fontSize = { 16 * app.fontScale }, text = { "" + :title } ],
-        lead: Markdown [ width = 100%, visible = { ("" + :lead) != "" }, lineHeight = 1.55,
-            bodyColor = { provided("theme").refDim }, fontScale = { app.fontScale }, text = { "" + :lead } ]
+        Title [ fontSize = { @theme.scaledFont(16) }, text = { "" + :title } ],
+        lead: Markdown [ fontSize = 16, width = 100%, visible = { ("" + :lead) != "" }, lineHeight = 1.55,
+            bodyColor = { @theme.refDim }, text = { "" + :lead } ]
         ],
 
     // the editable source card — coheres with a static code block (the same
     // `chipBg` tint, 8px radius, 13px code face) but is marked live/editable by an
     // amber left bar + label, where a read-only block carries the quiet `codeRule`.
 
-    panel: View [ width = 100%, fill = { provided("theme").chipBg },
-        height = { Math.min(classroot.elines * 15 * app.fontScale + 105, 900) },   // 15px/line measured; field pad + 60/8 chrome
-        bar:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { classroot.broken ? provided("theme").errBar : provided("theme").live } ],
-        fname: Mono [ x = 18, y = 10, fontSize = { 11 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").strong },
+    panel: View [ width = 100%, fill = { @theme.chipBg },
+        height = { Math.min(classroot.elines * @theme.scaledLength(15) + 105, 900) },   // 15px/line measured; field pad + 60/8 chrome
+        bar:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { classroot.broken ? @theme.colorError : @theme.live } ],
+        fname: Mono [ x = 18, y = 10, fontSize = { @theme.scaledFont(11) }, fontWeight = semibold, textColor = { @theme.strong },
             wrap = false, maxLines = 1,                // cut, ending in an ellipsis, where Revert begins
             width = { Math.min(Math.ceil(measureText(this.text, ({ fontSize: this.fontSize, fontWeight: 600, fontFamily: app.mono })).width) + 1, parent.rev.x - 28) },
             text = { classroot.cname + ".declare" } ],
@@ -711,8 +711,8 @@ class Example [ width = 100%,
         // the marker is an inverted chip — the amber accent as fill, dark letters —
         // so "live/editable" reads at a glance, distinct from a read-only block
 
-        tag:   View [ y = 7, height = 17, cornerRadius = 3, fill = { provided("theme").live }, x = { parent.width - this.width - 14 },
-            lbl: Mono [ x = 7, y = 3, fontSize = 10, letterSpacing = 1, fontWeight = semibold, textColor = { provided("theme").liveInk },
+        tag:   View [ y = 7, height = 17, cornerRadius = 3, fill = { @theme.live }, x = { parent.width - this.width - 14 },
+            lbl: Mono [ x = 7, y = 3, fontSize = 10, letterSpacing = 1, fontWeight = semibold, textColor = { @theme.liveInk },
                 text = "LIVE · EDITABLE", wrap = false ],
             width = { this.lbl.width + 14 }
             ],
@@ -727,30 +727,30 @@ class Example [ width = 100%,
             press() { classroot.panel.field.edited = classroot.esrc
                       app.liveCard = classroot.demo
                       app.liveSource = classroot.esrc },
-            pill: View [ y = center, height = 20, cornerRadius = 6, stroke = { Stroke(1, provided("theme").line) },
+            pill: View [ y = center, height = 20, cornerRadius = 6, stroke = { Stroke(1, @theme.colorLine) },
                 width = { this.rlbl.width + 16 },
-                fill = { parent.hovered ? provided("theme").control : null },
+                fill = { parent.hovered ? @theme.colorControl : null },
                 rlbl: Text [ x = 8, y = 3, fontSize = 11, fontWeight = semibold,
-                    textColor = { parent.parent.hovered ? provided("theme").text : provided("theme").textMuted }, text = "Revert" ]
+                    textColor = { parent.parent.hovered ? @theme.colorText : @theme.colorTextMuted }, text = "Revert" ]
                 ]
             ],
 
         // a line of breathing room below the label before the code starts
 
-        hair:  View [ x = 18, y = 51, width = { parent.width - 30 }, height = 1, fill = { provided("theme").line } ],
+        hair:  View [ x = 18, y = 51, width = { parent.width - 30 }, height = 1, fill = { @theme.colorLine } ],
         field: DocField [ x = 18, y = 60, width = { parent.width - 30 }, height = { parent.height - 68 },
             editName = { classroot.demo }, src = { classroot.esrc } ]
         ],
 
     // the compile report at the island (see RunIsland — same teaching surface)
 
-    err: View [ width = 100%, fill = { provided("theme").errBg },
+    err: View [ width = 100%, fill = { @theme.errBg },
         visible = { classroot.broken },
         height = { this.msg.height + 20 },
-        bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { provided("theme").errBar } ],
+        bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { @theme.colorError } ],
         msg: Text [ x = 18, y = 10, width = { parent.width - 36 }, wrap = true,
-            fontFamily = { app.mono }, fontSize = { 12 * app.fontScale },
-            textColor = { provided("theme").errText }, text = { app.liveReport } ]
+            fontFamily = { app.mono }, fontSize = { @theme.scaledFont(12) },
+            textColor = { @theme.errText }, text = { app.liveReport } ]
         ],
 
     // the live preview island — the host mounts the compiled child app here. The slot
@@ -762,7 +762,7 @@ class Example [ width = 100%,
     // the page rather than paint running to the edge. The box carries the inset
     // in its own height, so the app keeps the height the extractor measured.
 
-    stage: View [ width = 100%, height = { classroot.estage + 52 }, fill = { provided("theme").chipBg },
+    stage: View [ width = 100%, height = { classroot.estage + 52 }, fill = { @theme.chipBg },
 
         card: ExampleCard [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
             run: AppIsland [ x = 12, y = 12, width = { parent.width - 24 }, height = { parent.height - 24 },
@@ -775,8 +775,8 @@ class Example [ width = 100%,
         // a rule divides the code above from the running app below; the amber
         // spine, drawn over both, carries the code's left bar down the preview
 
-        divider: View [ x = 0, y = 0, width = 100%, height = 2, fill = { provided("theme").rule } ],
-        spine:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { provided("theme").live } ]
+        divider: View [ x = 0, y = 0, width = 100%, height = 2, fill = { @theme.rule } ],
+        spine:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { @theme.live } ]
         ]
     ]
 
@@ -814,11 +814,11 @@ class RunIsland [ width = 100%,
     // the 46+8 header/footer chrome — so the code fits without an inner
     // scrollbar up to the cap
 
-    editor: View [ width = 100%, fill = { provided("theme").chipBg },
-        height = { Math.min(classroot.rlines * 15 * app.fontScale + 93, 900) },
-        bar:  View [ x = 0, y = 0, width = 3, height = 100%, fill = { classroot.broken ? provided("theme").errBar : provided("theme").live } ],
-        tag:  View [ x = 18, y = 7, height = 17, cornerRadius = 3, fill = { provided("theme").live },
-            lbl: Mono [ x = 7, y = 3, fontSize = 10, letterSpacing = 1, fontWeight = semibold, textColor = { provided("theme").liveInk },
+    editor: View [ width = 100%, fill = { @theme.chipBg },
+        height = { Math.min(classroot.rlines * @theme.scaledLength(15) + 93, 900) },
+        bar:  View [ x = 0, y = 0, width = 3, height = 100%, fill = { classroot.broken ? @theme.colorError : @theme.live } ],
+        tag:  View [ x = 18, y = 7, height = 17, cornerRadius = 3, fill = { @theme.live },
+            lbl: Mono [ x = 7, y = 3, fontSize = 10, letterSpacing = 1, fontWeight = semibold, textColor = { @theme.liveInk },
                 text = "LIVE · EDITABLE", wrap = false ],
             width = { this.lbl.width + 14 }
             ],
@@ -834,17 +834,17 @@ class RunIsland [ width = 100%,
             press() { classroot.editor.field.edited = classroot.rsrc
                       app.liveCard = classroot.demo
                       app.liveSource = classroot.rsrc },
-            pill: View [ y = center, height = 20, cornerRadius = 6, stroke = { Stroke(1, provided("theme").line) },
+            pill: View [ y = center, height = 20, cornerRadius = 6, stroke = { Stroke(1, @theme.colorLine) },
                 width = { this.rlbl.width + 16 },
-                fill = { parent.hovered ? provided("theme").control : null },
+                fill = { parent.hovered ? @theme.colorControl : null },
                 rlbl: Text [ x = 8, y = 3, fontSize = 11, fontWeight = semibold,
-                    textColor = { parent.parent.hovered ? provided("theme").text : provided("theme").textMuted }, text = "Revert" ]
+                    textColor = { parent.parent.hovered ? @theme.colorText : @theme.colorTextMuted }, text = "Revert" ]
                 ]
             ],
 
         // the hint is the first to go when the header narrows
 
-        hint: Muted [ y = 9, fontSize = { 11 * app.fontScale }, italic = true, text = "runs live below ↓",
+        hint: Muted [ y = 9, fontSize = { @theme.scaledFont(11) }, italic = true, text = "runs live below ↓",
             visible = { parent.width >= 420 },
             x = { parent.rev.x - this.width - 12 } ],
 
@@ -857,18 +857,18 @@ class RunIsland [ width = 100%,
     // the compile report, at the island — the diagnostic is a teaching surface, so a
     // broken edit shows its error right here (the last good render stays below it)
 
-    err: View [ width = 100%, fill = { provided("theme").errBg },
+    err: View [ width = 100%, fill = { @theme.errBg },
         visible = { classroot.broken },
         height = { this.msg.height + 20 },
-        bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { provided("theme").errBar } ],
+        bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { @theme.colorError } ],
         msg: Text [ x = 18, y = 10, width = { parent.width - 36 }, wrap = true,
-            fontFamily = { app.mono }, fontSize = { 12 * app.fontScale },
-            textColor = { provided("theme").errText }, text = { app.liveReport } ]
+            fontFamily = { app.mono }, fontSize = { @theme.scaledFont(12) },
+            textColor = { @theme.errText }, text = { app.liveReport } ]
         ],
 
     // inset to match the code field above it, as the reference's Example is
 
-    stage: View [ width = 100%, height = { classroot.rstage + 52 }, fill = { provided("theme").chipBg },
+    stage: View [ width = 100%, height = { classroot.rstage + 52 }, fill = { @theme.chipBg },
         card: ExampleCard [ x = 18, y = 14, width = { parent.width - 30 }, height = { parent.height - 28 },
             run: AppIsland [ x = 12, y = 12, width = { parent.width - 24 }, height = { parent.height - 24 },
                 program = { classroot.live ? classroot.demo : "" },
@@ -876,8 +876,8 @@ class RunIsland [ width = 100%,
                 onPointerDown() { Focus.focus(this) }   // a press hands the running example the keyboard
                 ]
             ],
-        divider: View [ x = 0, y = 0, width = 100%, height = 2, fill = { provided("theme").rule } ],
-        spine:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { provided("theme").live } ]
+        divider: View [ x = 0, y = 0, width = 100%, height = 2, fill = { @theme.rule } ],
+        spine:   View [ x = 0, y = 0, width = 3, height = 100%, fill = { @theme.live } ]
         ]
     ]
 
@@ -888,7 +888,7 @@ class RunIsland [ width = 100%,
 
 class Block [ width = 100%,
     live: boolean = false,
-    tone: Color   = { provided("theme").body },
+    tone: Color   = { @theme.body },
     lead: number  = 1.6,
     layout: SimpleLayout [ axis = y, spacing = 14 ],
 
@@ -896,8 +896,7 @@ class Block [ width = 100%,
     // extractor anchors each segment that opens with a heading
 
     anchor = { "" + (:anchor ?? "") },
-    md: Markdown [ width = 100%, lineHeight = { classroot.lead }, bodyColor = { classroot.tone }, fontScale = { app.fontScale },
-        textStyles = { { chapter: { fontFamily: app.serifFace, italic: true, fontWeight: "regular", fontSize: 40 * app.fontScale } } },
+    md: Markdown [ fontSize = 16, width = 100%, lineHeight = { classroot.lead }, bodyColor = { classroot.tone }, textStyles = { { chapter: { fontFamily: app.serifFace, italic: true, fontWeight: "regular", fontSize: @theme.scaledFont(40) } } },
         tagStyles = { { h1: "chapter" } },
         visible = { :md != "" }, text = { app.linksFromDoc("" + :md) },
         onLink(href: string) { app.openDocLink(href) }
@@ -919,8 +918,8 @@ class PageWait [ width = 100%,
     src: DataSource? = null,
     waiting: boolean = false,
     visible = { this.waiting },
-    Text [ visible = { !classroot.src!.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Loading the page…" ],
-    Text [ visible = { classroot.src!.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,
+    Text [ visible = { !classroot.src!.failed }, fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextMuted }, text = "Loading the page…" ],
+    Text [ visible = { classroot.src!.failed }, fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextMuted }, wrap = true, width = 100%,
         text = { "The page did not load — " + (classroot.src!.failure == "offline" ? "you’re offline." : "try again in a moment.") } ]
     ]
 
@@ -965,9 +964,9 @@ class ClassDetail [ width = 100%,
             // the Viewer (`:source` is from the distro's root, two folders above this program)
 
             Eyebrow [ visible = { :origin == "library" && :source != null }, text = "VIEW SOURCE →",
-                textColor = { provided("theme").accent }, cursor = "pointer", link = { "../../" + :source + "?viewer" } ]
+                textColor = { @theme.colorAccent }, cursor = pointer, link = { "../../" + :source + "?viewer" } ]
             ],
-        Title [ fontSize = { 32 * app.fontScale }, text = { classroot.cname } ],
+        Title [ fontSize = { @theme.scaledFont(32) }, text = { classroot.cname } ],
 
         // the chain, every ancestor a link — and the class's subclasses
 
@@ -976,19 +975,19 @@ class ClassDetail [ width = 100%,
         chain: View [ width = 100%, visible = { classroot.hasBase },
             datapath = { classroot.ancestry.value },
             layout: WrappingLayout [ spacing = 8, rowSpacing = 8, align = baseline ],
-            Mono [ fontSize = { 14 * app.fontScale }, textColor = { provided("theme").sigDim }, text = { "class " + classroot.cname + " extends" } ],
+            Mono [ fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextFaint }, text = { "class " + classroot.cname + " extends" } ],
             Link [ datapath = :items[] ]
             ],
-        base: Mono [ fontSize = { 14 * app.fontScale }, textColor = { provided("theme").sigDim }, visible = { :extends == null && :origin != "page" },
+        base: Mono [ fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextFaint }, visible = { :extends == null && :origin != "page" },
             text = { "class " + classroot.cname + "  (base)" } ],
 
         // a page-API entry is JavaScript the page calls: its signature, or the handle's name
 
-        pageSig: Mono [ fontSize = { 14 * app.fontScale }, textColor = { provided("theme").sigDim }, visible = { :origin == "page" },
+        pageSig: Mono [ fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextFaint }, visible = { :origin == "page" },
             text = { :signature != null ? "" + :signature : "interface " + classroot.cname } ],
         subs: View [ width = 100%, visible = { :subclasses.length > 0 },
             layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = baseline ],
-            Muted [ fontSize = { 16 * app.fontScale }, text = "Subclasses:" ],
+            Muted [ fontSize = { @theme.scaledFont(16) }, text = "Subclasses:" ],
             Chip [ datapath = :subclasses[], kind = "class", cls = { "" + :@ }, label = { "" + :@ } ]
             ],
 
@@ -1008,7 +1007,7 @@ class ClassDetail [ width = 100%,
         // the class prose — dimmed, with any inline runnable examples woven in
 
         Block [ datapath = :docSegs[], width = 100%,
-            live = { classroot.pageLive }, tone = { provided("theme").refDim }, lead = 1.6 ]
+            live = { classroot.pageLive }, tone = { @theme.refDim }, lead = 1.6 ]
         ],
 
     /* ### Usage — the class at work, live: each example runs, and its source is editable */
@@ -1106,12 +1105,12 @@ shows the index: every form, grouped, one line each.
 class FormTab [ width = 100%, height = { app.touchFirst ? 44 : 28 }, cornerRadius = 6,
     slug: string = "",
     lit: boolean = { app.mode == "language" && app.form == classroot.slug },
-    fill = { lit ? provided("theme").sel : hovered ? provided("theme").control : null },
+    fill = { lit ? @theme.sel : hovered ? @theme.colorControl : null },
     link = { "#language/" + slug },
     onClick()     { app.goForm(classroot.slug); app.navOpen = false },
     lbl: Mono [ x = 24, y = { 6 + (parent.height - 28) / 2 }, fontSize = 13, wrap = false, width = { parent.width - 36 }, maxLines = 1,
         text = { "" + (:short ?? :name) },
-        textColor = { classroot.lit ? provided("theme").text : provided("theme").tabIdle } ]
+        textColor = { classroot.lit ? @theme.colorText : @theme.tabIdle } ]
     ]
 
 
@@ -1128,11 +1127,11 @@ class FormGroup [ width = 100%,
 
 // a syntax box: the form's grammar lines, as written, in the code tint
 
-class SyntaxBox [ width = 100%, fill = { provided("theme").chipBg }, cornerRadius = 8,
+class SyntaxBox [ width = 100%, fill = { @theme.chipBg }, cornerRadius = 8,
     lines: string = "",
     height = { this.t.height + 28 },
-    bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { provided("theme").accentSecondary } ],
-    t: Mono [ x = 18, y = 14, width = { parent.width - 36 }, fontSize = { 14 * app.fontScale }, lineHeight = 1.6, textColor = { provided("theme").code },
+    bar: View [ x = 0, y = 0, width = 3, height = 100%, fill = { @theme.accentSecondary } ],
+    t: Mono [ x = 18, y = 14, width = { parent.width - 36 }, fontSize = { @theme.scaledFont(14) }, lineHeight = 1.6, textColor = { @theme.code },
         text = { classroot.lines } ]
     ]
 
@@ -1142,30 +1141,29 @@ class SyntaxBox [ width = 100%, fill = { provided("theme").chipBg }, cornerRadiu
 
 class RuleRow [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 6 ],
-    md: Markdown [ width = 100%, lineHeight = 1.55, bodyColor = { provided("theme").refDim }, fontScale = { app.fontScale },
-        text = { "" + :rule } ],
+    md: Markdown [ fontSize = 16, width = 100%, lineHeight = 1.55, bodyColor = { @theme.refDim }, text = { "" + :rule } ],
     says: View [ width = 100%, height = { this.t.height + 16 },
-        rule: View [ x = 0, y = 0, width = 2, height = 100%, fill = { provided("theme").line } ],
+        rule: View [ x = 0, y = 0, width = 2, height = 100%, fill = { @theme.colorLine } ],
         lbl: Muted [ x = 14, y = { parent.t.y + parent.t.baseline - this.baseline },   // one baseline with the quote
-            fontSize = { 12 * app.fontScale }, italic = true, wrap = false, text = "the checker says" ],
+            fontSize = { @theme.scaledFont(12) }, italic = true, wrap = false, text = "the checker says" ],
         t: Mono [ x = { parent.lbl.x + parent.lbl.width + 10 }, y = 8, width = { parent.width - parent.lbl.width - 24 },
-            fontSize = { 12.5 * app.fontScale }, lineHeight = 1.5, textColor = { provided("theme").sigDim }, text = { "" + :says } ]
+            fontSize = { @theme.scaledFont(12.5) }, lineHeight = 1.5, textColor = { @theme.colorTextFaint }, text = { "" + :says } ]
         ]
     ]
 
 
 // a form link in an index row or a related row — a location write, like a class chip
 
-class FormChip [ height = { 24 * app.fontScale }, cornerRadius = 6, cursor = "pointer",
+class FormChip [ height = { @theme.scaledLength(24) }, cornerRadius = 6, cursor = pointer,
     baseline: number = { this.lbl.y + this.lbl.baseline },
     slug: string = "",
     label: string = "",
     width = { this.lbl.width + 16 },
-    fill = { hovered ? provided("theme").chipHov : provided("theme").chipBg },
+    fill = { hovered ? @theme.colorControlHovered : @theme.chipBg },
     link = { "#language/" + slug },
     onClick() { app.goForm(slug) },
-    lbl: Mono [ x = 8, y = { 5 * app.fontScale }, fontSize = { 13 * app.fontScale }, wrap = false,
-        textColor = { provided("theme").accent }, text = { classroot.label } ]
+    lbl: Mono [ x = 8, y = { @theme.scaledLength(5) }, fontSize = { @theme.scaledFont(13) }, wrap = false,
+        textColor = { @theme.colorAccent }, text = { classroot.label } ]
     ]
 
 
@@ -1173,13 +1171,12 @@ class FormChip [ height = { 24 * app.fontScale }, cornerRadius = 6, cursor = "po
 
 class FormRow [ width = 100%,
     layout: SimpleLayout [ axis = x, spacing = 16 ],
-    cursor = "pointer",
+    cursor = pointer,
     link = { "#language/" + :slug },
     onClick() { app.goForm("" + :slug) },
-    syn: Mono [ width = 260, fontSize = { 14 * app.fontScale }, fontWeight = semibold, lineHeight = 1.5,
-        textColor = { classroot.hovered ? provided("theme").accent : provided("theme").chipBlue }, text = { "" + :name } ],
-    gist: Markdown [ flexes = true, lineHeight = 1.55, bodyColor = { provided("theme").refDim }, fontScale = { app.fontScale },
-        text = { "" + :gist } ]
+    syn: Mono [ width = 260, fontSize = { @theme.scaledFont(14) }, fontWeight = semibold, lineHeight = 1.5,
+        textColor = { classroot.hovered ? @theme.colorAccent : @theme.chipBlue }, text = { "" + :name } ],
+    gist: Markdown [ fontSize = 16, flexes = true, lineHeight = 1.55, bodyColor = { @theme.refDim }, text = { "" + :gist } ]
     ]
 
 
@@ -1190,8 +1187,8 @@ class FormIndex [ width = 100%,
     header: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 14 ],
         Eyebrow [ text = "LANGUAGE · docs/declare.md" ],
-        ChapterTitle [ fontSize = { 36 * app.fontScale }, text = "The language" ],
-        Block [ datapath = :docSegs[], width = 100%, tone = { provided("theme").refDim }, lead = 1.6 ]
+        ChapterTitle [ fontSize = { @theme.scaledFont(36) }, text = "The language" ],
+        Block [ datapath = :docSegs[], width = 100%, tone = { @theme.refDim }, lead = 1.6 ]
         ],
     groups: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 36 ],
@@ -1218,7 +1215,7 @@ class FormDetail [ width = 100%,
         Eyebrow [ width = 100%, wrap = true, text = { "LANGUAGE · " + ("" + :family).toUpperCase() + " · declare.md " + :spec } ],
         PageName [ text = { "" + :name } ],
         SyntaxBox [ lines = { "" + :syntaxText } ],   // the lines as written (a line may hold a comma)
-        Block [ datapath = :docSegs[], width = 100%, live = { classroot.pageLive }, tone = { provided("theme").refDim }, lead = 1.6 ]
+        Block [ datapath = :docSegs[], width = 100%, live = { classroot.pageLive }, tone = { @theme.refDim }, lead = 1.6 ]
         ],
 
     jump: OnThisPage [
@@ -1245,23 +1242,23 @@ class FormDetail [ width = 100%,
         SectionHead [ head = "Related", note = "Where this form leads: the forms it composes with, the classes it makes, and the guide chapters that teach it." ],
         forms: View [ width = 100%, visible = { :related.forms.length > 0 },
             layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = baseline ],
-            Muted [ fontSize = { 13 * app.fontScale }, text = "forms" ],
+            Muted [ fontSize = { @theme.scaledFont(13) }, text = "forms" ],
             FormChip [ datapath = :related.forms[], slug = { "" + :@ }, label = { app.formName("" + :@) } ]
             ],
         classes: View [ width = 100%, visible = { :related.classes.length > 0 },
             layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = baseline ],
-            Muted [ fontSize = { 13 * app.fontScale }, text = "classes" ],
+            Muted [ fontSize = { @theme.scaledFont(13) }, text = "classes" ],
             Chip [ datapath = :related.classes[], kind = "class", cls = { "" + :@ }, label = { "" + :@ } ]
             ],
         guide: View [ width = 100%, visible = { :related.guide.length > 0 },
             layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = baseline ],
-            Muted [ fontSize = { 13 * app.fontScale }, text = "guide" ],
-            View [ datapath = :related.guide[], height = { 24 * app.fontScale }, cornerRadius = 6, cursor = "pointer",
+            Muted [ fontSize = { @theme.scaledFont(13) }, text = "guide" ],
+            View [ datapath = :related.guide[], height = { @theme.scaledLength(24) }, cornerRadius = 6, cursor = pointer,
                 baseline: number = { this.lbl.y + this.lbl.baseline },
-                width = { this.lbl.width + 16 }, fill = { hovered ? provided("theme").chipHov : provided("theme").chipBg },
+                width = { this.lbl.width + 16 }, fill = { hovered ? @theme.colorControlHovered : @theme.chipBg },
                 link = { "#guide/" + :chapter },
                 onClick() { app.goGuide("" + :chapter) },
-                lbl: Mono [ x = 8, y = { 5 * app.fontScale }, fontSize = { 13 * app.fontScale }, wrap = false, textColor = { provided("theme").accent },
+                lbl: Mono [ x = 8, y = { @theme.scaledLength(5) }, fontSize = { @theme.scaledFont(13) }, wrap = false, textColor = { @theme.colorAccent },
                     text = { :chapter + " · " + :title } ]
                 ]
             ]
@@ -1293,12 +1290,12 @@ return it. All of it derived from the model; nothing on the page is hand-listed.
 class TypeTab [ width = 100%, height = { app.touchFirst ? 44 : 28 }, cornerRadius = 6,
     tname: string = "",
     lit: boolean = { app.mode == "type" && app.tname == classroot.tname },
-    fill = { lit ? provided("theme").sel : hovered ? provided("theme").control : null },
+    fill = { lit ? @theme.sel : hovered ? @theme.colorControl : null },
     link = { "#type/" + tname },
     onClick()     { app.goType(classroot.tname); app.navOpen = false },
     lbl: Mono [ x = 24, y = { 6 + (parent.height - 28) / 2 }, fontSize = 13, wrap = false, width = { parent.width - 36 }, maxLines = 1,
         text = { classroot.tname },
-        textColor = { classroot.lit ? provided("theme").text : provided("theme").tabIdle } ]
+        textColor = { classroot.lit ? @theme.colorText : @theme.tabIdle } ]
     ]
 
 
@@ -1319,8 +1316,8 @@ class TypeGroup [ width = 100%,
 class UseRow [ width = 100%,
     layout: WrappingLayout [ spacing = 10, rowSpacing = 6, align = baseline ],
     LocChip [ label = { "" + :label }, to = { "" + :loc } ],
-    Muted [ fontSize = { 12 * app.fontScale }, wrap = false, text = { "" + :kind } ],
-    Mono [ fontSize = { 13 * app.fontScale }, textColor = { provided("theme").sigDim },
+    Muted [ fontSize = { @theme.scaledFont(12) }, wrap = false, text = { "" + :kind } ],
+    Mono [ fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextFaint },
         visible = { ("" + :detail) != "" }, text = { "" + :detail },
         width = { Math.min(Math.ceil(measureText(this.text, ({ fontSize: this.fontSize, fontFamily: app.mono })).width) + 2, app.docked ? 100000 : parent.width) } ]   // on a phone, wider than the row, it wraps
     ]
@@ -1338,8 +1335,8 @@ class TypeDetail [ width = 100%,
         Eyebrow [ text = { "TYPE · " + ("" + :kind).toUpperCase() + " · " + :group } ],
         PageName [ text = { "" + :name } ],
         SyntaxBox [ visible = { ("" + :syntaxText) != "" }, lines = { "" + :syntaxText } ],
-        prose: Markdown [ width = 100%, lineHeight = 1.6, bodyColor = { provided("theme").refDim },
-            fontScale = { app.fontScale }, text = { "" + :doc },
+        prose: Markdown [ fontSize = 16, width = 100%, lineHeight = 1.6, bodyColor = { @theme.refDim },
+            text = { "" + :doc },
             onLink(href: string) { app.openDocLink(href) }
             ]
         ],
@@ -1360,7 +1357,7 @@ class TypeDetail [ width = 100%,
             layout: SimpleLayout [ axis = y, spacing = 12 ],
             View [ datapath = :tokenGroups[], width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 6 ],
-                Muted [ fontSize = { 13 * app.fontScale }, visible = { ("" + :name) != "" }, text = { "" + :name } ],
+                Muted [ fontSize = { @theme.scaledFont(13) }, visible = { ("" + :name) != "" }, text = { "" + :name } ],
                 row: View [ width = 100%,
                     layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = baseline ],
                     Chip [ datapath = :tokens[], kind = "token", label = { "" + :name } ]
@@ -1388,8 +1385,9 @@ its own selection (`app.chapter` / `app.selected` / `app.form` / `app.tname`)
 so switching back lands where you left. Both rails are folds: a group opens
 when it holds the current page.
 
-Nav chrome does not ride `app.fontScale`: the text-size switch is a reading-comfort
-control for the content pane; the rail keeps its designed sizes.
+Nav chrome does not follow the reader's text size (`app.readerSize`): the text-size
+switch is a reading-comfort control for the content pane, set on that pane's theme; the
+rail keeps the theme's sizes.
 */
 
 // one chapter link in the guide rail — lights when it is the current chapter
@@ -1398,7 +1396,7 @@ class ChapterTab [ width = 100%, height = { app.touchFirst ? 44 : 32 }, cornerRa
     cid: string = { :id },
     cnum: number = { :num },
     ctitle: string = { :short },
-    fill = { app.chapter == classroot.cid ? provided("theme").sel : hovered ? provided("theme").control : null },
+    fill = { app.chapter == classroot.cid ? @theme.sel : hovered ? @theme.colorControl : null },
     link = { "#guide/" + cid },
     onClick()     { app.goGuide(classroot.cid); app.navOpen = false },
 
@@ -1406,7 +1404,7 @@ class ChapterTab [ width = 100%, height = { app.touchFirst ? 44 : 32 }, cornerRa
 
     lbl: Text [ x = 24, y = { 8 + (parent.height - 32) / 2 }, fontSize = 14, wrap = false, width = { parent.width - 36 }, maxLines = 1,
         text = { classroot.cnum + ". " + classroot.ctitle },
-        textColor = { app.chapter == classroot.cid ? provided("theme").text : provided("theme").tabIdle } ]
+        textColor = { app.chapter == classroot.cid ? @theme.colorText : @theme.tabIdle } ]
     ]
 
 
@@ -1426,19 +1424,19 @@ class PartGroup [ width = 100%,
 // the chapter before or after this one, at the chapter's foot — a card naming it,
 // a link like a rail tab
 
-class ChapterLink extends Control [ flexes = true, cornerRadius = 10, cursor = "pointer",
+class ChapterLink extends Control [ flexes = true, cornerRadius = 10, cursor = pointer,
     step: number = 1,                          // -1: the chapter before; 1: the one after
     ch: object? = null,                        // its guide entry, or null at either end
     cid: string = { this.ch != null ? "" + (this.ch as any).id : "" },
     visible = { this.cid != "" },
     link = { "#guide/" + this.cid },
     press() { app.goGuide(this.cid) },
-    fill = { hovered ? provided("theme").chipBg : null },
-    stroke = { Stroke(1, hovered ? provided("theme").rule : provided("theme").line) },
+    fill = { hovered ? @theme.chipBg : null },
+    stroke = { Stroke(1, hovered ? @theme.rule : @theme.colorLine) },
     padding = [12, 16, 14, 16],
     layout: SimpleLayout [ axis = y, spacing = 6 ],
     Eyebrow [ width = 100%, textAlign = { classroot.step > 0 ? "right" : "left" }, text = { classroot.step > 0 ? "NEXT" : "PREVIOUS" } ],
-    Text [ width = 100%, fontSize = { 15 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").accent },
+    Text [ width = 100%, fontSize = { @theme.scaledFont(15) }, fontWeight = semibold, textColor = { @theme.colorAccent },
         textAlign = { classroot.step > 0 ? "right" : "left" },
         text = { classroot.ch == null ? "" : classroot.step > 0 ? (classroot.ch as any).num + ". " + (classroot.ch as any).title + " →"
             : "← " + (classroot.ch as any).num + ". " + (classroot.ch as any).title } ]
@@ -1465,8 +1463,8 @@ class ChapterDetail [ width = 100%, buildWhenShown = true,
 
     src: DataSource [ autoFetch = true, url = { "chapters/" + classroot.cid + ".json" } ],
 
-    loading: Text [ visible = { classroot.src.loading }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Loading the chapter…" ],
-    failed:  Text [ visible = { classroot.src.failed }, fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,
+    loading: Text [ visible = { classroot.src.loading }, fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextMuted }, text = "Loading the chapter…" ],
+    failed:  Text [ visible = { classroot.src.failed }, fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextMuted }, wrap = true, width = 100%,
         text = { "The chapter did not load — " + (classroot.src.failure == "offline" ? "you’re offline." : "try again in a moment.") } ],
 
     // the guide is the primary reading surface: Block's default, brighter body tone
@@ -1511,7 +1509,7 @@ class NavColumn [ width = 100%,
 
     // Guide / Reference — a full-width segmented pair, each tab half the
     // rail, at the rail's own fixed type size. The pair's value is
-    // `app.mode`, deriving from `app.location`, so a pick writes the
+    // `app.mode`, deriving from `app.location.address`, so a pick writes the
     // location and the value comes back round — the single source of
     // truth the App's location comment asks for.
 
@@ -1527,8 +1525,8 @@ class NavColumn [ width = 100%,
         // crawler can follow — without it the reference half of the docs
         // is unreachable from the default location (see SegmentedItem)
 
-        items = { [ ({ id: "guide",     label: "Guide",     location: "guide/" + app.guideAt }),
-                    ({ id: "reference", label: "Reference", location: "reference/" + app.refAt }) ] }
+        items = { [ ({ id: "guide",     label: "Guide",     address: "guide/" + app.guideAt }),
+                    ({ id: "reference", label: "Reference", address: "reference/" + app.refAt }) ] }
         ],
 
     // guide nav — the parts, each a fold over its chapters
@@ -1554,22 +1552,22 @@ class NavColumn [ width = 100%,
         exists = { app.refSeen || app.langSeen || app.typeSeen },     // built when that half is first shown
         padding = [16, 0, 26, 0],
         layout: SimpleLayout [ axis = y, spacing = 2 ],
-        langEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { provided("theme").textMuted }, text = "LANGUAGE" ],
+        langEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { @theme.colorTextMuted }, text = "LANGUAGE" ],
         g2:    View [ height = 4 ],
         idx: View [ width = 100%, height = { app.touchFirst ? 44 : 28 }, cornerRadius = 6,
             lit: boolean = { app.mode == "language" && app.form == "" },
-            fill = { lit ? provided("theme").sel : hovered ? provided("theme").control : null },
+            fill = { lit ? @theme.sel : hovered ? @theme.colorControl : null },
             link = "#language/",
             onClick() { app.goForm(""); app.navOpen = false },
-            Text [ x = 24, y = { 6 + (parent.height - 28) / 2 }, fontSize = 14, wrap = false, width = { parent.width - 36 }, maxLines = 1, text = "All forms", textColor = { parent.lit ? provided("theme").text : provided("theme").tabIdle } ]
+            Text [ x = 24, y = { 6 + (parent.height - 28) / 2 }, fontSize = 14, wrap = false, width = { parent.width - 36 }, maxLines = 1, text = "All forms", textColor = { parent.lit ? @theme.colorText : @theme.tabIdle } ]
             ],
         FormGroup [ datapath = :forms.groups[] ],
         g3:    View [ height = 18 ],
-        typeEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { provided("theme").textMuted }, text = "TYPES" ],
+        typeEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { @theme.colorTextMuted }, text = "TYPES" ],
         g3b:   View [ height = 4 ],
         TypeGroup [ datapath = :types.groups[] ],
         g3c:   View [ height = 18 ],
-        classEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { provided("theme").textMuted }, text = "CLASSES" ],
+        classEyebrow: Mono [ fontSize = 12, letterSpacing = 1.4, fontWeight = semibold, textColor = { @theme.colorTextMuted }, text = "CLASSES" ],
         g4:    View [ height = 4 ],
         ClassGroup [ datapath = :classGroups[] ]
         ]
@@ -1596,7 +1594,7 @@ class SearchHit [ width = 100%, cornerRadius = 8,
     loc: string = { :loc },
     idx: number = { rowIndex },
     focusable = true,
-    fill = { app.searchSel == idx ? provided("theme").sel : hovered ? provided("theme").control : null },
+    fill = { app.searchSel == idx ? @theme.sel : hovered ? @theme.colorControl : null },
     onClick() { app.openResult(classroot.loc) },
     onFocus() { app.searchSel = idx },
     onKeyDown(e: KeyEvent) {
@@ -1618,10 +1616,10 @@ class SearchHit [ width = 100%, cornerRadius = 8,
     row: View [ width = 100%, height = 18,
         layout: SimpleLayout [ axis = x, spacing = 10 ],
         Title [ fontSize = 14, wrap = false, maxLines = 1, shrinks = true, text = { :title } ],
-        crumb: Mono [ y = 3, fontSize = 10, letterSpacing = 0.6, textColor = { provided("theme").eyebrow }, wrap = false, text = { :crumb } ]
+        crumb: Mono [ y = 3, fontSize = 10, letterSpacing = 0.6, textColor = { @theme.eyebrow }, wrap = false, text = { :crumb } ]
         ],
-    snip: Markdown [ width = 100%, fontScale = 0.92, lineHeight = 1.45,
-        bodyColor = { provided("theme").refDim },
+    snip: Markdown [ fontSize = 16, width = 100%, fontScale = 0.92, lineHeight = 1.45,
+        bodyColor = { @theme.refDim },
         visible = { :snip != "" }, text = { :snip } ]
     ]
 
@@ -1633,22 +1631,6 @@ On a narrow window the bar trades words for marks: the contents (the drawer)
 and the search, each a square control the size of the theme switch beside
 them — a finger's size on touch.
 */
-
-class MenuIcon extends Icon [
-    accessibilityLabel = "Contents",
-    draw(d: DrawContext) {
-        d.scale(unit, unit)
-        d.strokeStyle = ink
-        d.lineWidth = weight / unit
-        d.lineCap = "round"
-        d.beginPath()
-        d.moveTo(2.5, 4.5); d.lineTo(13.5, 4.5)
-        d.moveTo(2.5, 8); d.lineTo(13.5, 8)
-        d.moveTo(2.5, 11.5); d.lineTo(13.5, 11.5)
-        d.stroke()
-        }
-    ]
-
 
 class SearchIcon extends Icon [
     accessibilityLabel = "Search",
@@ -1668,9 +1650,9 @@ class SearchIcon extends Icon [
 class BarButton extends Control [
     width = { app.touchFirst ? 44 : 32 },
     height = { this.width },
-    cornerRadius = { Math.min(provided("theme").controlCornerRadius, height / 2) },
-    fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-    ink: Color = { hovered ? provided("theme").text : provided("theme").textMuted }
+    cornerRadius = { Math.min(@theme.radiusM, height / 2) },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
+    ink: Color = { hovered ? @theme.colorText : @theme.colorTextMuted }
     ]
 
 
@@ -1684,7 +1666,63 @@ opens the same nav as a drawer from the start edge, and the search pill
 becomes a button that opens the field across the bar.
 */
 
-App [ fill = { provided("theme").background }, appName = "Declare Docs",
+
+// The docs' own look: the house theme extended, its standard tokens given this app's
+// values and its many domain names (chipBg, rail, live, errBar …) declared beside them, so
+// a standard control dropped in here finds every token it consults. `live`/`liveInk` are the
+// editable-example amber and its letters, the same in both modes. The dark values are a mode
+// of their own, declared after the house's, so they win where both set a token.
+
+class DocsTheme extends SanFrancisco [
+    colorBackground = #F5F6F3,
+    rail: Color = #ECEEEA,
+    colorSurface = #FFFFFF,
+    chipBg: Color = #EEF0EC,
+    colorControl = #E6E9E4,
+    sel: Color = #F4E7AE,
+    mchipBg: Color = #E9ECE7,
+    echipBg: Color = #F5EFDA,
+    colorControlHovered = #E1E5DF,
+    colorLine = #DDE1DA,
+    rule: Color = #C3CAC2,
+    colorAccent = #2E5E4E,
+    colorAccentText = #FFFFFF,
+    accentSecondary: Color = #8A6D12,
+    chipTeal: Color = #1E7A68,
+    chipBlue: Color = #3A5DB8,
+    chipAmber: Color = #8F6F28,
+    colorText = #1E2823,
+    body: Color = #2F3A34,
+    code: Color = #2B3530,
+    strong: Color = #38443D,
+    mtail: Color = #56605A,
+    tabIdle: Color = #5A645E,
+    refDim: Color = #55605A,
+    colorTextMuted = #5F6963,
+    colorTextFaint = #8A938D,
+    eyebrow: Color = #9AA29C,
+    live: Color = #E6B450,
+    liveInk: Color = #1A1A1A,
+    wordmark: Color = #46705F,
+    errBg: Color = #FBE9EA,
+    colorError = #C93B47,
+    errText: Color = #8E2830,
+    docsDark: State [ applied = { appearance == "dark" },
+        colorBackground = #263832, rail = #2C403A, colorSurface = #22322C,
+        chipBg = #30413B, colorControl = #364640, sel = #47503A, mchipBg = #34453F, echipBg = #3E3D2E,
+        colorLine = #3F534C, rule = #4C625A,
+        colorAccent = #F3D25B, colorAccentText = #000000, accentSecondary = #C0AC51,
+        chipTeal = #8CCFBF, chipBlue = #A9C1F0, chipAmber = #E7C98A, colorText = #EEEDE6,
+        body = #C6C9C2, code = #D9DBD3, strong = #DCDDD6, mtail = #AAAFA9, tabIdle = #AAAFA9,
+        refDim = #9AA19B, colorTextMuted = #929A93, colorTextFaint = #7E8881, eyebrow = #7E8881,
+        live = #E6B450, liveInk = #1A1A1A, wordmark = #F3D25B, errBg = #3E3D39, colorError = #F0646E, errText = #EF8D92,
+        colorControlHovered = #3E4E48, colorControlPressed = #485751,
+        colorControlSelected = #586041, colorTrack = #364640, segmentedSelectedFill = #4B5C56,
+        segmentedSelectedTextColor = #EEEDE6 ]
+    ]
+
+
+App [ fill = { @theme.colorBackground }, appName = "Declare Docs",
     revealInset = { app.barH },                // an anchor lands clear of the fixed bar
 
     // the two faces, named once: the UI face is provided from here, so every
@@ -1694,17 +1732,17 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     fontFamily = ["system-ui", "sans-serif"],
     mono: SiteMono [ ],
     serif: SiteSerif [ ],
-    serifFace: array = { [app.serif, ...Faces.serifFallback] },
+    serifFace: array = { [app.serif, ...app.faces.serifFallback] },
 
     /* Navigation is one string — `location`, the URL fragment. The grammar is
-       this app's own: `<mode>/<cursor>[@heading]` (`guide/04-structure`,
+       this app's own: `<mode>/<cursor>[@heading]` (`guide/04-structure` or `guide/structure`,
        `reference/Slider`, `guide/04-structure@where-things-go`). The declared initial is the
        default, so a fresh `docs.declare` shows the first guide chapter with a clean
        URL. The mode and every cursor derive from it and are never assigned — every
        tab and link writes `location`, back/forward writes it back, state follows
        (the single-writer rule; assigning derived state would disconnect history). */
 
-    location = "guide/01-what-declare-is",
+    location: Location [ address = "guide/01-what-declare-is" ],
 
     /* Cross-mode memory (not a language feature — four plain remembered cursors).
        `location` only carries the active mode's cursor, so switching modes would
@@ -1722,10 +1760,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     // so the crawler sees the edge and ⌘-click works; the handler runs first,
     // then the follow.
 
-    goGuide(id: string)  { app.guideAt = id;   app.location = "guide/" + id;     app.showPage() },
-    goRef(name: string)  { app.refAt = name;   app.location = "reference/" + name; app.showPage() },
-    goForm(slug: string) { app.formAt = slug;  app.location = "language/" + slug; app.showPage() },
-    goType(name: string) { app.typeAt = name;  app.location = "type/" + name;     app.showPage() },
+    goGuide(id: string)  { app.guideAt = id;   app.location.address = "guide/" + id;     app.showPage() },
+    goRef(name: string)  { app.refAt = name;   app.location.address = "reference/" + name; app.showPage() },
+    goForm(slug: string) { app.formAt = slug;  app.location.address = "language/" + slug; app.showPage() },
+    goType(name: string) { app.typeAt = name;  app.location.address = "type/" + name;     app.showPage() },
 
     // …and the one verb a generated link calls, since a link's target names its
     // own mode: the model hands out locations ("type/Color", "reference/View"),
@@ -1743,12 +1781,18 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
     // selects a viewpoint, not a page). The inactive mode's cursor falls back to its
     // remembered value, so its rail/selection stay put behind the other mode.
 
-    page:     string = { app.location.split("@")[0] },                 // the location less its anchor — the fold heads' key
+    page:     string = { app.location.address.split("@")[0] },                 // the location less its anchor — the fold heads' key
     mode:     string = { app.page.split("/")[0] || "guide" },
-    chapter:  string = { app.mode == "guide" ? (app.page.split("/")[1] || "01-what-declare-is") : app.guideAt },
+    chapter:  string = { app.mode == "guide" ? app.chapterNamed(app.page.split("/")[1] || "01-what-declare-is") : app.guideAt },
     selected: string = { app.mode == "reference" ? (app.page.split("/")[1] || "View") : app.refAt },
     form:     string = { app.mode == "language" ? (app.page.split("/")[1] || "") : app.formAt },
     tname:    string = { app.mode == "type" ? (app.page.split("/")[1] || app.typeAt) : app.typeAt },
+
+    // a chapter may be named without its number (`guide/data`), as a page elsewhere links to it
+
+    chapterNamed(name: string) -> string {
+        return /^\d/.test(name) ? name : (app.docs.read(["guide"]) || []).find(c => c.id.replace(/^\d+-/, "") == name)?.id ?? name
+        },
 
     // whether the location names a page there is: an address typed, kept in
     // history or linked from elsewhere may name none, and the pane then says so
@@ -1859,7 +1903,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
         return out
         },
 
-    fontScale: number = 1.0,                   // reader font-size zoom for the CONTENT pane (the text-size switch drives it; nav is fixed)
+    readerSize: number = 1.0,                  // the reader's text size for the content pane (the text-size switch sets it; nav is fixed)
     themeMode: string = "auto",                // "light" | "auto" | "dark" — the ☀◐☾ switch; auto follows app.systemDark
     barH: number = 52,                         // the house chrome bar (Viewer/Calendar/Tracker share the height)
     compact: boolean = { app.width < 780 },    // narrow bar: the type-size stepper stands down so the pill keeps its room
@@ -1920,8 +1964,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
         const query = ("" + q).trim().toLowerCase()
         const entries = idx != null ? (idx as any).entries : null
         if (query == "" || entries == null) return []
-        // a term written as a call (`provided()`) matches the name however its
-        // entry spells the call — `provided("name")`, or no parentheses at all
+        // a term written as a call (`measureText()`) matches the name however its
+        // entry spells the call — `@name`, or no parentheses at all
 
         const terms = query.split(/\s+/).map((t) => t.replace(/\(\)$/, "")).filter(Boolean)
         const out = []
@@ -2013,31 +2057,12 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
        below reads `theme.<token>`, so the docs render dark or light and
        follow the system theme as it flips. */
 
-    // The house preset extended, not replaced: the standard tokens underneath,
-    // this app's own values over them, and its many domain names (chipBg, rail,
-    // live, errBar …) alongside. A standard control dropped in here finds every
-    // token it consults; the docs palette is untouched. `live`/`liveInk` are
-    // the editable-example amber and its letters, the same in both modes.
+    // the docs' look (DocsTheme, above), following the reader's appearance
 
-    theme = { { ...(darkUI ? SanFranciscoDark : SanFrancisco), ...app.docsTokens(darkUI) } },
-
-    docsTokens(dark: boolean) -> object { return dark
-        ? ({ background: 0x263832, bg: 0x263832, rail: 0x2C403A, surface: 0x22322C, chipBg: 0x30413B, control: 0x364640, sel: 0x47503A,
-            mchipBg: 0x34453F, echipBg: 0x3E3D2E, chipHov: 0x3E4E48, line: 0x3F534C, rule: 0x4C625A, edge: 0x3F534C,
-            accent: 0xF3D25B, accentTextColor: 0x000000, accentSecondary: 0xC0AC51,
-            chipTeal: 0x8CCFBF, chipBlue: 0xA9C1F0, chipAmber: 0xE7C98A,
-            text: 0xEEEDE6, body: 0xC6C9C2, code: 0xD9DBD3, strong: 0xDCDDD6, mtail: 0xAAAFA9, tabIdle: 0xAAAFA9, refDim: 0x9AA19B,
-            textMuted: 0x929A93, sigDim: 0x7E8881, eyebrow: 0x7E8881, live: 0xE6B450, liveInk: 0x1A1A1A,
-            errBg: 0x3E3D39, errBar: 0xF0646E, errText: 0xEF8D92,
-            controlHovered: 0x3E4E48, controlPressed: 0x485751, controlSelected: 0x586041, trackFill: 0x364640,
-            segmentedSelectedFill: 0x4B5C56, segmentedSelectedTextColor: 0xEEEDE6 })
-        : ({ background: 0xF5F6F3, bg: 0xF5F6F3, rail: 0xECEEEA, surface: 0xFFFFFF, chipBg: 0xEEF0EC, control: 0xE6E9E4, sel: 0xF4E7AE,
-            mchipBg: 0xE9ECE7, echipBg: 0xF5EFDA, chipHov: 0xE1E5DF, line: 0xDDE1DA, rule: 0xC3CAC2, edge: 0xE1E4DE,
-            accent: 0x2E5E4E, accentTextColor: 0xFFFFFF, accentSecondary: 0x8A6D12,
-            chipTeal: 0x1E7A68, chipBlue: 0x3A5DB8, chipAmber: 0x8F6F28,
-            text: 0x1E2823, body: 0x2F3A34, code: 0x2B3530, strong: 0x38443D, mtail: 0x56605A, tabIdle: 0x5A645E, refDim: 0x55605A,
-            textMuted: 0x5F6963, sigDim: 0x8A938D, eyebrow: 0x9AA29C, live: 0xE6B450, liveInk: 0x1A1A1A,
-            errBg: 0xFBE9EA, errBar: 0xC93B47, errText: 0x8E2830 }) },
+    theme = { look },
+    look: DocsTheme [ appearance = { app.darkUI ? "dark" : "light" } ],
+    house: SanFrancisco [ ],                   // the light house page a live example runs on
+    faces: Faces [ ],                          // the site's font stacks (homepage/fonts.declare)
 
     /* Code-vs-prose coherence, matching the source-viewer reader: prose (and
        every non-code block) wraps to a reading measure while code fills the
@@ -2045,10 +2070,9 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
        tinted box with a quiet rule down its left, in the code face. All provided, so every
        Markdown/HTMLText below inherits it. */
 
-    richTextLayout = { { default: { maxWidth: 560 * app.fontScale }, code: { maxWidth: 0 } } },
-    codeBackground = { provided("theme").chipBg },
+    codeBackground = { @theme.chipBg },
     codeFamily = { app.mono },
-    codeRule = { provided("theme").rule },
+    codeRule = { @theme.rule },
 
     // The index: what the rail lists, and the page each printed type name leads to.
     // Generated, like every page, by tools/internal/doc/assemble.mjs.
@@ -2129,12 +2153,17 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
     detail: View [ x = { app.docked ? app.railW : 0 }, y = { app.barH }, width = { app.width - (app.docked ? app.railW : 0) }, selectable = true,
 
+        // the reader's text size (the switch in the bar) is the pane's theme's: every size inside follows it
+
+        theme = { @theme.adjusted({ textSize: app.readerSize }) },
+
         // the reading margins are the pane's own content box, so every column
         // in it is simply the room it is given — narrower without the rail
 
         padding = { app.docked ? [0, 48, 0, 48] : [0, 20, 0, 20] },
         top: View [ x = 0, y = 0, width = 1, height = 1 ],       // showPage's scroll-to-top anchor
         col: View [ y = { app.docked ? 40 : 24 }, width = 100%, visible = { app.searchQ == "" },
+            richTextLayout = { { default: { maxWidth: @theme.scaledLength(560) }, code: { maxWidth: 0 }, table: { maxWidth: @theme.scaledLength(880) } } },   // tables wider than the reading measure: a row is scanned, not read
             guideCol: View [ width = 100%, visible = { app.mode == "guide" },
                 ChapterDetail [ datapath = :guide[], cid = :id ]
                 ],
@@ -2172,10 +2201,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
             missing: View [ width = 100%, visible = { !app.pageFound },
                 layout: SimpleLayout [ axis = y, spacing = 14 ],
-                ChapterTitle [ fontSize = { 36 * app.fontScale }, text = "No such page" ],
-                Muted [ width = { Math.min(560 * app.fontScale, parent.width) }, wrap = true, fontSize = { 16 * app.fontScale },
+                ChapterTitle [ fontSize = { @theme.scaledFont(36) }, text = "No such page" ],
+                Muted [ width = { Math.min(@theme.scaledLength(560), parent.width) }, wrap = true, fontSize = { @theme.scaledFont(16) },
                     text = { "Nothing here is called “" + app.page + "”. Search for it above, or start from the guide." } ],
-                Text [ fontSize = { 15 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").accent },
+                Text [ fontSize = { @theme.scaledFont(15) }, fontWeight = semibold, textColor = { @theme.colorAccent },
                     text = "Open the guide", link = "#guide/01-what-declare-is" ]
                 ]
             ],
@@ -2216,8 +2245,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
        type-size stepper + theme switch on the right. Undocked, a menu button
        leads, and the pill is a search button until it is pressed. */
 
-    bar: View [ ignoreScroll = true, x = 0, y = 0, width = { app.width }, height = { app.barH }, fill = { provided("theme").rail },
-        hair: View [ x = 0, y = { app.barH - 1 }, width = 100%, height = 1, fill = { provided("theme").edge } ],
+    bar: View [ scrollBehavior = ignores, x = 0, y = 0, width = { app.width }, height = { app.barH }, fill = { @theme.rail },
+        hair: View [ x = 0, y = { app.barH - 1 }, width = 100%, height = 1, fill = { @theme.colorLine } ],
 
         // the drawer's opener, where the rail would be
 
@@ -2235,13 +2264,13 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
             // and the homepage sits beside it
 
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                fontFamily = { Faces.helvetica },
-                textColor = { app.darkUI ? 0xF3D25B : 0x46705F }, text = "Declare",
+                fontFamily = { app.faces.helvetica },
+                textColor = { @theme.wordmark }, text = "Declare",
                 onClick() { app.openURL("../homepage/homepage.declare") }
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
-                fontFamily = { Faces.helvetica },
-                textColor = { provided("theme").text }, text = "Docs" ]
+                fontFamily = { app.faces.helvetica },
+                textColor = { @theme.colorText }, text = "Docs" ]
             ],
 
         // the pill: search-as-you-type over the whole corpus; Enter opens the
@@ -2272,10 +2301,10 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
             hi: number = { app.docked ? (app.compact ? parent.themeSwitch.x : parent.size.x) - 16 : parent.find.x - 8 },
             x = { app.docked ? Math.max(this.lo, Math.min((app.width - this.width) / 2, this.hi - this.width)) : this.lo },
             width = { app.docked ? Math.max(120, Math.min(440, this.hi - this.lo)) : this.hi - this.lo },
-            fill = { provided("theme").surface },
-            stroke = { Stroke(1, this.focused ? provided("theme").accent : provided("theme").line) },
+            fill = { @theme.colorSurface },
+            stroke = { Stroke(1, this.focused ? @theme.colorAccent : @theme.colorLine) },
             padding = [0, 16, 0, 16],
-            fontSize = 16, textColor = { provided("theme").text },   // 16: a field under it makes iOS zoom the page toward it
+            fontSize = 16, textColor = { @theme.colorText },   // 16: a field under it makes iOS zoom the page toward it
             placeholder = { app.docked ? "Search the docs…   ⌘K" : "Search the docs…" },
             value = { app.searchQ },
             commit(t: string) { app.searchQ = "" + t; app.searchSel = -1 },
@@ -2291,8 +2320,8 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
 
         size: TextSizeSwitch [ y = center, x = { parent.themeSwitch.x - this.width - 20 }, height = 30,
             visible = { !app.compact },
-            value = { app.fontScale },
-            commit(v: object) { app.fontScale = v as number }
+            value = { app.readerSize },
+            commit(v: object) { app.readerSize = v as number }
             ],
 
         // the theme switch. Selection is one App attribute (`themeMode`); the
@@ -2303,7 +2332,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
         // then `themeMode` stays "auto" and the OS decides
 
         themeSwitch: AppearanceSwitch [ y = center, x = { app.width - this.width - (app.docked ? 16 : 8) },
-            width = { app.touchFirst ? 44 : provided("theme").appearanceSwitchSize },
+            width = { app.touchFirst ? 44 : @theme.appearanceSwitchSize },
             dark = { app.darkUI },
             commit(v: boolean) { app.themeMode = v ? "dark" : "light" }
             ],
@@ -2320,13 +2349,13 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
         ],
 
     /* ## The left rail
-       Below the bar, fixed beside the page (`ignoreScroll`, like the bar) and
+       Below the bar, fixed beside the page (it ignores the scroll, like the bar) and
        scrolling its own nav. Built only while the window is wide enough to
        keep it (`docked`); narrower, the same nav opens as a drawer. */
 
-    rail: View [ ignoreScroll = true, x = 0, y = { app.barH }, width = { app.railW }, height = { app.height - app.barH }, scrolls = y, fill = { provided("theme").rail },
+    rail: View [ scrollBehavior = ignores, x = 0, y = { app.barH }, width = { app.railW }, height = { app.height - app.barH }, scrolls = y, fill = { @theme.rail },
         exists = { app.docked },
-        edge: View [ x = { app.railW - 1 }, y = 0, width = 1, height = 100%, fill = { provided("theme").edge } ],
+        edge: View [ x = { app.railW - 1 }, y = 0, width = 1, height = 100%, fill = { @theme.colorLine } ],
         col: NavColumn [ x = 16, y = 16, width = { app.railW - 32 } ]
         ],
 
@@ -2336,7 +2365,7 @@ App [ fill = { provided("theme").background }, appName = "Declare Docs",
        does on Esc, a press past it, and a swipe back toward its edge. */
 
     drawer: Sheet [ edge = "start", sheetWidth = 300, accessibilityLabel = "Contents",
-        shown = { app.navOpen && !app.docked },
+        visible = { app.navOpen && !app.docked },
         commit(open: boolean) { app.navOpen = open },
         NavColumn [ ]
         ]

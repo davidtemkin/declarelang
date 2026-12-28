@@ -1,0 +1,15 @@
+class Acme extends SanFrancisco [
+    accent = sienna,      // the brand color: everything based on the accent follows it
+    radiusM = 4            // squarer corners, wherever a control reads radiusM
+    ]
+
+
+App [ width = 360, height = 120, fill = @theme.colorBackground,
+    theme: Acme [ ],
+    row: View [ x = 20, y = 20,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Save", primary = true ],
+        Button [ label = "Cancel" ],
+        Checkbox [ label = "Remember", checked = true ]
+        ]
+    ]

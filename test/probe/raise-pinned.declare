@@ -1,0 +1,13 @@
+// A bar that ignores the scroll and a scrolling view beneath it, on the page and in a pane: which of
+// them is painted in front before and after raise() (overlay-press.test.mjs, mac-shell.test.mjs).
+
+App [
+    page: View [ width = 200, height = 2000, fill = #00ff00 ],
+    bar: View [ scrollBehavior = ignores, width = 200, height = 40, fill = #ff0000 ],
+    under: View [ ignoreLayout = true, width = 100, height = 40, fill = #0000ff ],
+    pane: View [ scrollBehavior = ignores, x = 300, width = 200, height = 300, scrolls = y, fill = #ffffff,
+        bar: View [ scrollBehavior = ignores, width = 200, height = 40, fill = #ff0000 ],
+        page: View [ width = 200, height = 2000, fill = #00ff00 ],
+        under: View [ ignoreLayout = true, width = 100, height = 40, fill = #0000ff ]
+        ]
+    ]

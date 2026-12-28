@@ -1,6 +1,6 @@
 App [ width = 640, height = 420,
     Button [ x = 20, y = 20, label = "New entry…",
-        onClick() { app.entry.show() }
+        onClick() { app.entry.open() }
         ],
     entry: Sheet [ edge = "end",
         Text [ fontWeight = bold, text = "New entry" ],

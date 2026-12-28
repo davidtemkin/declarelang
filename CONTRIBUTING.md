@@ -6,6 +6,9 @@ starts at [`docs/declare.md`](docs/declare.md) and the [guide](docs/guide/).)
 This is a map, not a manual: each section states the rule and routes to where the detail
 already lives.
 
+The setup command in the README fetches only the latest version. For the history as well, run
+`git fetch --unshallow` in the clone.
+
 ## Start with the tenets
 
 [`docs/tenets/`](docs/tenets/) is what Declare has **promised** to be — five short files,
@@ -64,7 +67,7 @@ runtime source with the TypeScript compiler, the class schemas, and the prose fi
 - **A new attribute, event, method, or class documents itself.** Name, type, and signature
   come from the source. Nothing to write.
 - **Its prose is yours**, in `tools/internal/doc/prose/<Class>.md` — one `## member` section
-  per member. Read [`prose/STYLE.md`](tools/internal/doc/prose/STYLE.md) first; its thesis
+  per member. Read [`prose/WRITING.md`](tools/internal/doc/prose/WRITING.md) first; its thesis
   governs the whole reference: *for a human, docs cut effort; for an LLM, they cut error.*
   Description is near-worthless to a model that already predicted your sentence. **Write the
   non-derivable** — the constraint, the interaction, the reason it is the way it is.
@@ -135,7 +138,7 @@ the guide, `docs/declare.md`, the tenets, the operational pages, every diagnosti
 renames or migrations; no implementation history; no dates or "ruled" notes; no citations
 into `docs/system-design/`; no prior-art framing. Mid-sentence ALL-CAPS is not emphasis
 here either — `**bold**` once or twice, or a better sentence. The prose rule, with
-examples, is [`prose/STYLE.md`](tools/internal/doc/prose/STYLE.md#one-version-of-the-truth);
+examples, is [`prose/WRITING.md`](tools/internal/doc/prose/WRITING.md#one-version-of-the-truth);
 what a *comment* may say is [the formatting appendix](docs/guide/29-formatting.md#what-a-comment-says).
 
 The corpus is the reason `apps/` is on that list. Every program under it is read to learn

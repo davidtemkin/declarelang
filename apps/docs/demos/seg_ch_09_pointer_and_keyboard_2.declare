@@ -10,5 +10,5 @@ App [ width = 360, height = 220, fill = white,
     View [ x = 40, y = 170, width = 220, height = 12, rotation = -15, fill = #D8503A,
         onClick() { app.got = "the line" }
         ],
-    Text [ x = 215, y = 40, text = { "pressed: " + app.got } ]
+    Text [ x = 215, y = 40, width = 135, wrap = true, text = { "pressed: " + app.got } ]
     ]

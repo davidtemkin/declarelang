@@ -14,7 +14,7 @@
 //
 //   VIS[h]   a view's kernel visibility rule (armed)
 import { kernel } from "../reactive.js";
-import { tmplOf, rootOf, parentOf, onForget, EXT_MOVED, viewIdOf, ownCell } from "./store.js";
+import { tmplOf, rootOf, parentOf, kids, onForget, forgetIn, EXT_MOVED, viewIdOf, ownCell } from "./store.js";
 import { RD } from "./host.js";
 import { read, ownExtensionNow } from "./values.js";
 import { trackCell, touchCell, originWanted } from "../reactive.js";
@@ -40,7 +40,7 @@ function projected(h) {
 }
 const NOWHERE = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 const BOX_SEEN = new Map();
-onForget((h) => { BOX_SEEN.delete(h); });
+forgetIn(BOX_SEEN);
 export function boxSeen(root, seen) {
     let b = BOX_SEEN.get(root);
     if (b === undefined)
@@ -68,9 +68,18 @@ onForget((h) => { const r = VIS.get(h); if (r !== undefined) {
     VIS.delete(h);
     kernel().dispose(r);
 } });
-// an ancestor took its own extension: every armed walk reads it where it is now
-EXT_MOVED.push(() => { const K = kernel(); for (const r of VIS.values())
-    K.visRewire(r); });
+// a view took its own extension: the armed walks that pass through it, its own and those of what it
+// holds, read it where it is now
+EXT_MOVED.push((h) => { if (VIS.size > 0)
+    rewire(h); });
+function rewire(h) {
+    const r = VIS.get(h);
+    if (r !== undefined)
+        kernel().visRewire(r);
+    for (const k of kids[h] ?? [])
+        if (k >= 0)
+            rewire(k);
+}
 /** Each armed view's FACT cell: never changes, and is the view's own (store.ts ownCell: the tools
  *  name what a rule read by it). The facts' values live in the view's extension. */
 const FACT = new Map();

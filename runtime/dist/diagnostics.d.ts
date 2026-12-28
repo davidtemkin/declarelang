@@ -78,7 +78,7 @@ export declare function nearestName(name: string, candidates: readonly string[],
 export declare const Diag: {
     syntax: (message: string, pos?: Pos) => DeclareError;
     redundantParens: (inner: string, pos: Pos) => DeclareError;
-    unknownClass: (tag: string, pos: Pos, candidates?: readonly string[]) => DeclareError;
+    unknownClass: (tag: string, pos: Pos, candidates?: readonly string[], file?: string) => DeclareError;
     duplicateName: (message: string, pos: Pos) => DeclareError;
     misplaced: (message: string, pos: Pos) => DeclareError;
     namespace: (message: string, pos: Pos) => DeclareError;
@@ -105,11 +105,14 @@ export declare const Diag: {
     springsBoundSlot: (owner: string, slot: string, spring: string, pos: Pos) => DeclareError;
     springsSameSlot: (owner: string, slot: string, spring: string, pos: Pos) => DeclareError;
     centersByHand: (axis: "x" | "y", pos: Pos) => DeclareError;
+    adjustedUnderMode: (token: string, mode: string, pos: Pos) => DeclareError;
+    duplicatesRole: (cls: string, own: string, role: string, by: "name" | "value", pos: Pos) => DeclareError;
+    literalIsRole: (literal: string, cls: string, role: string, pos: Pos) => DeclareError;
+    datapathReplacesOwnList: (cls: string, from: string, list: string, field: string, pos: Pos) => DeclareError;
+    inheritedModeOverrides: (cls: string, token: string, mode: string, from: string, pos: Pos) => DeclareError;
     animatorNeverStarts: (tag: string, name: string | null, pos: Pos) => DeclareError;
     buttonPressOverride: (owner: string, pos: Pos) => DeclareError;
     unknownHandler: (owner: string, name: string, known: readonly string[], pos: Pos, near?: string | null) => DeclareError;
-    inputIsCommit: (owner: string, pos: Pos) => DeclareError;
-    hookRenamed: (owner: string, name: string, now: string, pos: Pos) => DeclareError;
     accessibilityContract: (message: string, pos: Pos) => DeclareError;
     buildWhenShownComputed: (pos: Pos) => DeclareError;
     readsIntoWaiting: (path: string, view: string, pos: Pos) => DeclareError;

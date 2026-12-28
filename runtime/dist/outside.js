@@ -26,15 +26,15 @@
 // not scoped — a press anywhere closes an open menu — except for a modal
 // overlay (`focusScope = modal`, a sheet): it is its context's, so a press in
 // another window goes on and the sheet stays.
-import { isView, fireEvent } from "./view-facts.js";
-import { leafAt, paintParentOf, paintsAbove, rootToLocal } from "./interaction.js";
+import { isView, drawn, fireEvent } from "./view-facts.js";
+import { leafAt, paintParentOf, paintsAbove, rootToLocal, provideHeldBack } from "./interaction.js";
 /** The open overlays, oldest first. */
 const OPEN = [];
 const policyOf = (v) => v.outsidePress !== "none" || v.scrollBelow !== "none";
 /** Is the view shown — itself and every ancestor it paints under visible? */
 function shown(v) {
     for (let n = v; n !== null; n = paintParentOf(n)) {
-        if (!n.visible)
+        if (!drawn(n))
             return false;
     }
     return true;
@@ -43,11 +43,36 @@ function shown(v) {
  *  comes to be shown goes on top. */
 export function noteOverlay(v) {
     const i = OPEN.indexOf(v);
-    const open = policyOf(v) && v.visible;
+    const open = policyOf(v) && drawn(v);
     if (open && i < 0)
         OPEN.push(v);
     else if (!open && i >= 0)
         OPEN.splice(i, 1);
+    tellCovered();
+}
+/** An overlay taken down while it was open. */
+export function overlayGone(v) {
+    const i = OPEN.indexOf(v);
+    if (i >= 0) {
+        OPEN.splice(i, 1);
+        tellCovered();
+    }
+}
+/** Is the program under a modal that holds its scroll? The renderer whose page has a scroll bar of
+ *  the browser's hides it meanwhile: the browser paints that bar over everything, the open panel too. */
+let COVERED = null;
+export function provideCovered(f) { COVERED = f; }
+let covering = null;
+function tellCovered() {
+    if (COVERED === null)
+        return;
+    const v = OPEN.find((o) => o.scrollBelow === "block" && o.focusScope === "modal") ?? null;
+    if (v === covering)
+        return;
+    const was = covering;
+    covering = v;
+    if ((v === null) !== (was === null))
+        COVERED((v ?? was), v !== null);
 }
 /** The open overlays, top first, that are really shown. Top is PAINT order,
  *  not the order they opened in: a toast said in the press that opens a sheet
@@ -175,6 +200,21 @@ export function pressOutside(app, x, y, rx = x, ry = y) {
     }
     return false;
 }
+/** Would a press on `leaf` be swallowed: pressOutside's answer, asked without telling anyone. */
+function pressHeldFor(leaf) {
+    if (OPEN.length === 0)
+        return false;
+    for (const o of openTopFirst()) {
+        if (inside(leaf, o))
+            return false;
+        if (o.outsidePress === "dismiss" && (o.focusScope !== "modal" || inContext(leaf, o)))
+            return true;
+        if (o.outsidePress === "block" && inContext(leaf, o))
+            return true;
+    }
+    return false;
+}
+provideHeldBack(pressHeldFor);
 /** The open overlay that holds back a scroll of what holds `v` — one with
  *  `scrollBelow = block` in whose context `v` sits, and that does not hold `v`
  *  itself — or null: scrollOutside's answer for a scroll begun over `v`, asked

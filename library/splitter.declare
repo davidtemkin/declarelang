@@ -7,10 +7,10 @@ arrange the panes yourself, and the pane before it reads `value` for its size. D
 or Tab to it and use the arrow keys; it keeps `value` inside `min`…`max` either way.
 
 ```declare
-App [ width = 600, height = 300, fill = { provided("theme").surface },
+App [ width = 600, height = 300, fill = { @theme.colorSurface },
     row: View [ width = 100%, height = 100%,
         layout: SimpleLayout [ axis = x ],
-        side: View [ width = { app.row.split.value }, height = 100%, fill = { provided("theme").background },
+        side: View [ width = { app.row.split.value }, height = 100%, fill = { @theme.colorBackground },
             Text [ x = 16, y = 16, text = "Mailboxes" ] ],
         split: Splitter [ value = 200, min = 120, max = 400, accessibilityLabel = "Sidebar width" ],
         main: View [ flexes = true, height = 100%,
@@ -21,7 +21,7 @@ App [ width = 600, height = 300, fill = { provided("theme").surface },
 
 At rest it is a hairline in the theme's `line`; under the pointer, while dragged and while
 focused from the keyboard it becomes a 2 px line in `accent`. Its own footprint along the
-axis is the slim strip a pointer can catch (`thickness`), with the line centred in it.
+axis is the slim strip a pointer can catch (`thickness`), with the line centered in it.
 
 The same value pattern as every control: standalone it owns `value`, as above; bound to your
 own state, `Splitter [ value <-> app.sideW ]`, or constrained with `commit` beside it —
@@ -47,9 +47,21 @@ side, moved left and right; `y` lies across between panes one above the other, m
 down. A bare token, as on `Divider`.
 
 ## thickness
-The strip along `axis` that catches the pointer — 8 px by default. The line drawn inside
-it is 1 px at rest and 2 px when active, so a wider strip makes it easier to catch without
-making it heavier.
+The strip along `axis` that catches the pointer — the theme's `splitterWidth`, 8 px by
+default. The line drawn inside it is 1 px at rest and 2 px when active, so a wider strip makes it
+easier to catch without making it heavier. A theme's own grip (`splitterGripPiece`) draws the whole
+strip instead.
+
+On a device built for touch a finger catches the divider from 22 px either side of it, whatever the strip.
+
+## claim
+Its `axis`: a drag that way moves the divider, and one across it still scrolls the page.
+
+## _reach
+**Internal.** How far past the strip a finger catches the divider; 0 on a device with a pointer.
+
+## _catch
+**Internal.** What a finger catches: a view that draws nothing, over the panes' edges.
 
 ## commit()
 **Where the value goes**, continuously through a drag and once per key. Override it to
@@ -153,7 +165,7 @@ The parent's height on an upright divider; `thickness` when it lies across.
 `col-resize` on an upright divider, `row-resize` on one that lies across.
 
 ## opacity
-Disabled dims the divider to the theme's `disabledOpacity`.
+Disabled dims the divider to the theme's `opacityDisabled`.
 */
 
 include [ "control.declare" ]
@@ -170,7 +182,7 @@ class Splitter extends Control [
     max: number = 10000,
     step: number = 10,
     axis: LayoutAxis = x,
-    thickness: number = 8,
+    thickness: number = { @theme.splitterWidth },
 
     commit(v: number) { value = v },
     setTo(v: number) {
@@ -196,6 +208,10 @@ class Splitter extends Control [
 
     dragging: boolean = false,
     _v0: number = 0,
+
+    // a drag along the axis is the divider's; one across it scrolls the page
+
+    claim = { axis },
 
     onPointerDown(e: PointerEvent) {
         if (disabled) return
@@ -235,8 +251,8 @@ class Splitter extends Control [
         },
     width = { axis == "x" ? thickness : _span() },
     height = { axis == "x" ? _span() : thickness },
-    cursor = { disabled ? "" : axis == "x" ? "col-resize" : "row-resize" },
-    opacity = { disabled ? provided("theme").disabledOpacity : 1 },
+    cursor = { disabled ? "inherit" : axis == "x" ? "colResize" : "rowResize" },
+    opacity = { disabled ? @theme.opacityDisabled : 1 },
 
     active: boolean = { !disabled && (hovered || dragging || focusVisible) },
 
@@ -251,9 +267,29 @@ class Splitter extends Control [
                                 : ({ x: b, y: a, w: along - 2 * b, h: 2, rad: 1 })
         },
 
-    _line: View [ x = center, y = center, pointerEvents = "none",
+    // a theme's own grip (`splitterGripPiece`), drawn the size of the strip in place of the line
+
+    // on a device built for touch, what a finger catches: a finger's width about the line, over the
+    // panes' edges (nothing is drawn, and nothing moves for it)
+
+    _reach: number = { app.touchFirst && !disabled ? Math.max(0, (44 - thickness) / 2) : 0 },
+    _catch: View [ visible = { classroot._reach > 0 }, ignoreLayout = true, claim = { classroot.axis },
+        x = { classroot.axis == "x" ? -classroot._reach : 0 }, y = { classroot.axis == "x" ? 0 : -classroot._reach },
+        width = { classroot.axis == "x" ? classroot.thickness + 2 * classroot._reach : classroot.width },
+        height = { classroot.axis == "x" ? classroot.height : classroot.thickness + 2 * classroot._reach },
+        onPointerDown(e: PointerEvent) { classroot.onPointerDown(e) },
+        onPointerUp(e: PointerUpEvent) { classroot.onPointerUp(e) },
+        onDrag(e: PointerEvent) { classroot.onDrag(e) },
+        onDragEnd(e: DragEndEvent) { classroot.onDragEnd(e) },
+        onDoubleClick() { classroot.onDoubleClick() }
+        ],
+
+    _grip: SplitterGripHost [ exists = { @theme.splitterGripPiece != null }, kind = { @theme.splitterGripPiece ?? "" }, pointerEvents = none,
+        axis = { "" + classroot.axis }, active = { classroot.active }, down = { classroot.dragging } ],
+
+    _line: View [ x = center, y = center, pointerEvents = none, visible = { @theme.splitterGripPiece == null },
         width = { classroot.axis == "x" ? (classroot.active ? 2 : 1) : parent.width },
         height = { classroot.axis == "x" ? parent.height : (classroot.active ? 2 : 1) },
         cornerRadius = { classroot.active ? 1 : 0 },
-        fill = { classroot.active ? provided("theme").accent : provided("theme").line } ]
+        fill = { classroot.active ? @theme.colorAccent : @theme.colorLine } ]
     ]

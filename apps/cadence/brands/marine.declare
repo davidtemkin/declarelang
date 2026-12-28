@@ -1,0 +1,656 @@
+/*
+# Cadence Marine Drive — for a Mumbai dawn running group
+
+The idea: the log painted like the back of a Mumbai lorry — deep teal,
+marigold, magenta and black, scalloped tailgates outlined in black, zig-zag
+borders and lotus ornaments, lettering with a hard drop shade — under a band
+of dawn coming up over the bay, where the group runs before work and chai.
+
+Its own feature: **the Queen's Necklace** — this week's distance as lengths of
+the Marine Drive promenade (3.6 km each), drawn as the curve of the bay with
+one streetlight lit per length covered, and how many are left to light the
+whole necklace.
+
+Beyond its theme it needs a stage of its own (a hero band at dawn, painted
+tailgates beneath it), the necklace drawn as a panorama, and the painted
+foot a phone keeps under the thumb.
+
+Its own year: **the lorry's zig-zag** — a painted tooth for each week, as high as the week was
+full, doubled where it has the room, red-hot for a week with a hard session.
+*/
+
+script {
+    // where the promenade's curve runs, in a box w × h, at a share t along it
+    function marineBay(t: number, w: number, h: number): number[] {
+        const x0 = w * 0.04, x1 = w * 0.96, cx = w * 0.5, ya = h * 0.22, yb = h * 1.15
+        const u = 1 - t
+        const x = u * u * x0 + 2 * u * t * cx + t * t * x1
+        const y = u * u * ya + 2 * u * t * yb + t * t * (h * 0.36)
+        return [x, y]
+        }
+    }
+
+class MarineBrand extends Brand [
+    wLoading = "Opening the log…", wLoadFailed = "The log could not be opened.",
+    stageClass = "MarineStage", chromeClass = "MarineChrome",
+    brandId = "marine",
+    brandName = "Cadence Marine Drive",
+    brandLine = "Mumbai dawn runners · English · truck art",
+    appearance = "light",
+
+    rozha: Font [ FontFace [ source = "https://fonts.gstatic.com/s/rozhaone/v17/AlZy_zVFtYP12Zncg2kRcn35fh4Dog.woff2" ]
+        ],
+    teko: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/teko/v23/LYjYdG7kmE0gV69VVPPdFl06VN8XG4S11zOmu1CEf6s.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/teko/v23/LYjYdG7kmE0gV69VVPPdFl06VN_JHIS11zOmu1CEf6s.woff2" ]
+        ],
+    typeFamily = { [this.teko, "Arial Narrow", "sans-serif"] },
+    faceDisplay = { [this.rozha, "Georgia", "serif"] },
+    faceFigure = { [this.teko, "Arial Narrow", "sans-serif"] },
+    typeBodySize = { scaledFont(19) },
+    typeLineHeight = 1.15,
+    typeLabelSize = { scaledFont(touch ? 16 : 15) },
+    typeCaptionSize = { scaledFont(touch ? 15 : 14) },
+
+    // the Queen's Necklace: the bay inside the curve at night, and a streetlight not yet lit
+
+    marineSea: Color = #082E34,
+    marineLampOff: Color = #3B5A5E,
+
+    // deep teal paint, marigold, magenta, black outlines, cream letters
+
+    accent = #E5197E,
+    colorBackground = #0D4A52, colorSurface = #11606A, colorSurfaceRaised = #0F5862,
+    colorText = #FFF1D0, colorTextMuted = #C3E6DE, colorTextFaint = #84B8B0,
+    colorLine = #F2A900, colorControlStroke = #F2A900,
+    colorControl = #11606A, colorControlHovered = #187682, colorControlPressed = #093A40,
+    colorAccentText = #FFF1D0,
+    colorHot = #F04E23, colorCool = #46B5A6,
+    colorSuccess = #F2A900, colorError = #FF7A59,
+    sportInks = [#F2A900, #FF4FA3, #FFF1D0, #6FD6C6],
+    colorChrome = #16100A, colorChromeText = #FFF1D0, colorChromeAccent = #F2A900,
+    brandSwitchFill = #0D4A52, brandSwitchTextColor = #F2A900,
+    radiusS = 8, radiusM = 14, radiusL = 20,
+    buttonCornerRadius = 22, sheetCornerRadius = 26, textInputCornerRadius = 12,
+    toastCornerRadius = 22, popoverCornerRadius = 18, segmentedCornerRadius = 22,
+    shadowLow = Shadow(3, 3, 0, #16100A), shadowMid = Shadow(4, 4, 0, #16100A), shadowHigh = Shadow(5, 5, 0, #16100A),
+    sheetShadow = Shadow(0, -4, 0, #F2A900),
+    toastFill = #F2A900, toastTextColor = #16100A,
+    marineContrast: State [ applied = { contrast == "more" }, colorTextMuted = #E6F5F1, colorTextFaint = #B6DAD3, colorLine = #FFC21A ],
+
+    // ── the voice: warm, a little Bombay
+
+    wThisWeek = "This week",
+    wStreak = "Streak",
+    wShape = "The week, painted",
+    wLast = "Last outing",
+    wLive = "On the road — chalo!",
+    wYear = "Poora saal · the year",
+    wAdd = "Log it, boss",
+    wAddShort = "Chalo, log it",
+    wSaveEdit = "Theek hai, save",
+    wEditTitle = "Fix this outing",
+    wEdit = "Fix it",
+    wDelete = "Remove",
+    wDeleted = "Gone from the book",
+    wUndo = "Wapas lao",
+    wCancel = "Rehne do",
+    wSport = "What did you do?",
+    wDate = "Kab?",
+    wDuration = "How long",
+    wDistance = "How far",
+    wEffort = "How it felt",
+    wHeart = "Heart",
+    wNote = "Note",
+    wNotePrompt = "A line for the group (optional)",
+    wNoDistance = "no distance",
+    wReady = "All set — the rest is optional",
+    wSaving = "Painting it in…",
+    wAgainst = "Against your own book",
+    wPeriodEmpty = "Khaali — nothing on this stretch.",
+    wFortnight = "2 weeks",
+    wSeason = "Monsoon-length",
+    wAll = "Poora saal",
+    wCloser = "Closer",
+    wWider = "Wider",
+    wEarlier = "Peeche",
+    wLater = "Aage",
+    wOther = "Another day…",
+    wPullCloser = "Pinch the bay open to pick a single outing.",
+    wHardest = "The tough one",
+    wBusiest = "Busiest week",
+
+    effortWord(e: number) -> string {
+        return e <= 2 ? "easy-peasy" : e <= 4 ? "steady" : e <= 6 ? "solid" : e <= 8 ? "tough" : "full josh"
+        },
+    effortLine(e: number) -> string { return "Effort " + e + " of 10 · " + this.effortWord(e) },
+    moreLine(n: number) -> string { return n + " more on this stretch — pinch in to see them" },
+
+    // ── painting helpers
+
+    lotus(d: DrawContext, x: number, y: number, r: number) {
+        d.fillStyle = colorAccent
+        for (let i = -2; i <= 2; i++) {
+            d.save(); d.translate(x, y); d.rotate(i * 0.42)
+            d.beginPath(); d.moveTo(0, 0); d.quadraticCurveTo(-r * 0.36, -r * 0.6, 0, -r); d.quadraticCurveTo(r * 0.36, -r * 0.6, 0, 0)
+            d.fill(); d.lineWidth = 1.2; d.strokeStyle = colorChrome; d.stroke()
+            d.restore()
+            }
+        d.fillStyle = colorChromeAccent
+        d.beginPath(); d.arc(x, y, r * 0.18, 0, 6.3); d.fill()
+        },
+    zigzag(d: DrawContext, y: number, w: number, h: number, a: Color, b: Color) {
+        d.fillStyle = a
+        d.fillRect(0, y, w, h)
+        d.fillStyle = b
+        d.beginPath(); d.moveTo(0, y + h)
+        for (let x = 0; x + h <= w; x += h) { d.lineTo(x + h / 2, y); d.lineTo(x + h, y + h) }
+        d.lineTo(w, y + h)
+        d.closePath(); d.fill()
+        },
+    scallop(d: DrawContext, w: number, h: number, r: number) {
+        d.beginPath()
+        d.moveTo(0, r)
+        const n = Math.max(3, Math.round(w / (r * 2.4)))
+        const step = w / n
+        for (let i = 0; i < n; i++) d.quadraticCurveTo(i * step + step / 2, -r * 0.6, (i + 1) * step, r)
+        d.lineTo(w, h - 10); d.quadraticCurveTo(w, h, w - 10, h); d.lineTo(10, h); d.quadraticCurveTo(0, h, 0, h - 10)
+        d.closePath()
+        },
+
+    // ── drawing
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "dawn") {
+            const g = d.createLinearGradient(0, 0, 0, d.h)
+            g.addColorStop(0, "#0B3C44"); g.addColorStop(0.45, "#7A1E5A"); g.addColorStop(0.72, "#E5197E"); g.addColorStop(0.86, "#F2A900")
+            d.fillStyle = g
+            d.fillRect(0, 0, d.w, d.h)
+            // the sun, half up over the bay
+            const sx = d.w * 0.78, sy = d.h * 0.86
+            d.fillStyle = colorChromeAccent
+            d.beginPath(); d.arc(sx, sy, Math.min(70, d.h * 0.34), Math.PI, 0); d.fill()
+            for (let i = 0; i < 9; i++) {
+                const a = Math.PI + (i + 0.5) * Math.PI / 9
+                d.strokeStyle = Color.withAlpha(colorChromeAccent, 0.55); d.lineWidth = 3
+                d.beginPath(); d.moveTo(sx + Math.cos(a) * 82, sy + Math.sin(a) * 82); d.lineTo(sx + Math.cos(a) * 104, sy + Math.sin(a) * 104); d.stroke()
+                }
+            // the art-deco front along the drive, in silhouette
+            d.fillStyle = colorChrome
+            let x = 0, k = 0
+            while (x < d.w * 0.6) {
+                const bw = 18 + ((k * 37) % 23), bh = 16 + ((k * 53) % 34)
+                d.fillRect(x, d.h * 0.86 - bh, bw, bh + 2)
+                if (k % 3 == 0) d.fillRect(x + bw / 2 - 2, d.h * 0.86 - bh - 8, 4, 8)
+                x = x + bw + 1; k++
+                }
+            // the sea
+            d.fillStyle = colorBackground
+            d.fillRect(0, d.h * 0.86, d.w, d.h * 0.14)
+            d.strokeStyle = Color.withAlpha(colorText, 0.6); d.lineWidth = 1.5
+            for (let r = 0; r < 2; r++) {
+                d.beginPath()
+                for (let x2 = 0; x2 < d.w; x2 += 16) { d.moveTo(x2 + r * 8, d.h * (0.9 + r * 0.05)); d.quadraticCurveTo(x2 + 4 + r * 8, d.h * (0.88 + r * 0.05), x2 + 8 + r * 8, d.h * (0.9 + r * 0.05)) }
+                d.stroke()
+                }
+            return
+            }
+        if (kind == "zigzag") { this.zigzag(d, 0, d.w, d.h, colorChrome, colorChromeAccent); return }
+        if (kind == "tailgate" || kind == "pink") {
+            // a painted tailgate: scalloped top, black outline, an inner border, lotus in the corners
+            this.scallop(d, d.w, d.h, 9)
+            d.fillStyle = kind == "pink" ? colorAccent : colorChromeAccent
+            d.fill()
+            d.lineWidth = 3; d.strokeStyle = colorChrome; d.stroke()
+            d.strokeStyle = kind == "pink" ? colorChromeAccent : colorAccent
+            d.lineWidth = 2
+            d.beginPath(); d.roundRect(8, 16, d.w - 16, d.h - 24, 8); d.stroke()
+            this.lotus(d, 20, 30, 15)
+            this.lotus(d, d.w - 20, 30, 15)
+            return
+            }
+        if (kind == "night") {
+            d.fillStyle = marineSea
+            d.beginPath(); d.roundRect(0, 0, d.w, d.h, 14); d.fill()
+            d.lineWidth = 3; d.strokeStyle = colorChromeAccent; d.stroke()
+            d.fillStyle = colorChromeAccent
+            for (let x = 10; x < d.w - 6; x += 14) { d.beginPath(); d.arc(x, 6, 2, 0, 6.3); d.arc(x + 1, d.h - 6, 2, 0, 6.3); d.fill() }
+            return
+            }
+        // a teal panel with a marigold dotted rim
+        d.fillStyle = colorSurface
+        d.beginPath(); d.roundRect(0, 0, d.w, d.h, 14); d.fill()
+        d.lineWidth = 3; d.strokeStyle = colorChrome; d.stroke()
+        d.fillStyle = colorChromeAccent
+        for (let x = 14; x < d.w - 10; x += 12) { d.beginPath(); d.arc(x, 7, 1.8, 0, 6.3); d.fill() }
+        },
+
+    // painted pictograms, with a black shade under each
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.lineCap = "round"; d.lineJoin = "round"
+        for (let pass = 0; pass < 2; pass++) {
+            const o = pass == 0 ? 0.9 : 0
+            d.strokeStyle = pass == 0 ? colorChrome : ink
+            d.fillStyle = pass == 0 ? colorChrome : ink
+            d.lineWidth = 2.4
+            d.beginPath()
+            if (sport == "run") {
+                d.arc(10.5 + o, 2.8 + o, 1.9, 0, 6.3); d.fill(); d.beginPath()
+                d.moveTo(9.6 + o, 5.4 + o); d.lineTo(7.4 + o, 9.4 + o); d.lineTo(9.8 + o, 11.8 + o); d.lineTo(8.8 + o, 15 + o)
+                d.moveTo(7.4 + o, 9.4 + o); d.lineTo(4.8 + o, 11.4 + o); d.lineTo(2.2 + o, 11 + o)
+                d.moveTo(9.4 + o, 6.2 + o); d.lineTo(12.6 + o, 8 + o); d.moveTo(9.2 + o, 6.2 + o); d.lineTo(5.8 + o, 6.8 + o)
+                d.stroke()
+            } else if (sport == "ride") {
+                d.arc(4 + o, 11 + o, 3, 0, 6.3); d.moveTo(15 + o, 11 + o); d.arc(12 + o, 11 + o, 3, 0, 6.3)
+                d.moveTo(4 + o, 11 + o); d.lineTo(7 + o, 5.5 + o); d.lineTo(11 + o, 5.5 + o); d.lineTo(12 + o, 11 + o)
+                d.moveTo(7 + o, 5.5 + o); d.lineTo(8.5 + o, 11 + o)
+                d.stroke()
+            } else if (sport == "lift") {
+                d.moveTo(1 + o, 8 + o); d.lineTo(15 + o, 8 + o); d.stroke()
+                d.beginPath(); d.roundRect(2 + o, 3.5 + o, 2.8, 9, 1); d.roundRect(11.2 + o, 3.5 + o, 2.8, 9, 1); d.fill()
+            } else {
+                d.arc(11.5 + o, 4.5 + o, 1.9, 0, 6.3); d.fill(); d.beginPath()
+                d.moveTo(2 + o, 7.5 + o); d.quadraticCurveTo(6 + o, 4 + o, 9.5 + o, 8 + o)
+                d.moveTo(1 + o, 12 + o); d.quadraticCurveTo(4.5 + o, 9.5 + o, 8 + o, 12 + o); d.quadraticCurveTo(11.5 + o, 14.5 + o, 15 + o, 12 + o)
+                d.stroke()
+            }
+            }
+        },
+
+    // a day: a painted pillar with a dome, a lotus bud on top when it was hard
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const base = d.h - 3, cx = d.w / 2, bw = Math.min(26, d.w * 0.62)
+        if (c.future || c.count == 0) {
+            d.lineWidth = 2; d.strokeStyle = c.future ? Color.withAlpha(colorChrome, 0.35) : colorChrome
+            d.beginPath(); d.arc(cx, base - 6, 5, 0, 6.3); d.stroke()
+            return
+            }
+        const h = Math.max(14, (base - 14) * Math.min(1, lv))
+        d.beginPath()
+        d.moveTo(cx - bw / 2, base); d.lineTo(cx - bw / 2, base - h + bw / 2)
+        d.arc(cx, base - h + bw / 2, bw / 2, Math.PI, 0); d.lineTo(cx + bw / 2, base); d.closePath()
+        d.fillStyle = c.effort >= 8 ? colorHot : colorAccent
+        d.fill()
+        d.lineWidth = 2.5; d.strokeStyle = colorChrome; d.stroke()
+        // painted stripes
+        d.strokeStyle = colorChromeAccent; d.lineWidth = 2
+        for (let y = base - 8; y > base - h + bw; y -= 9) { d.beginPath(); d.moveTo(cx - bw / 2 + 4, y); d.lineTo(cx + bw / 2 - 4, y - 4); d.stroke() }
+        if (c.today) { d.fillStyle = colorChrome; d.beginPath(); d.arc(cx, base - h - 6, 4, 0, 6.3); d.fill() }
+        },
+
+    // the year on a night strip: painted strokes, vermilion where it was hard
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const base = d.h - 30
+        // the night strip is painted edge to edge, so the drawing always covers its whole box
+        d.fillStyle = marineSea
+        d.fillRect(0, 0, d.w, d.h)
+        this.zigzag(d, base, d.w, 8, colorChrome, colorChromeAccent)
+        let lastX = -99
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorText
+            d.fillRect(x, base + 8, 2, 6)
+            if (x - lastX < 50) return
+            lastX = x
+            d.fillText(this.monthShort(n).toUpperCase(), x + 4, d.h - 9, ({ fontSize: 15, letterSpacing: 1, textColor: colorText }))
+            })
+        // the year as the lorry's zig-zag border: a painted tooth for each week, rising from the
+        // border as high as the week was full, red-hot for a week with a hard session; a tooth with
+        // the room has a second, smaller one painted inside it, as the painters double their borders
+        const weekW = pxDay * 7, room = base - 30
+        for (const w of this.weeksOf(y)) {
+            const x0 = (w.n - y.start) * pxDay
+            if (x0 > d.w || x0 + weekW < 0 || w.days.length == 0) continue
+            const f = Math.min(1, w.minutes / (y.scale * 3.6))
+            const h = 8 + f * (room - 8)
+            const tooth = (inset: number, hh: number, fill: Color) => {
+                d.fillStyle = fill
+                d.beginPath(); d.moveTo(x0 + inset, base - 4); d.lineTo(x0 + weekW / 2, base - 4 - hh); d.lineTo(x0 + weekW - inset, base - 4); d.closePath(); d.fill()
+                }
+            tooth(0.5, h, Math.max(...w.effort) >= 8 ? colorHot : colorChromeAccent)
+            if (weekW >= 12 && h >= 30) tooth(weekW * 0.28, h * 0.5, colorAccent)
+            }
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 4) {
+            const lx = Math.min(tx, d.w - 10)
+            d.fillStyle = colorAccent
+            d.beginPath(); d.moveTo(lx, base - 22); d.quadraticCurveTo(lx + 9, base - 12, lx, base - 4); d.quadraticCurveTo(lx - 9, base - 12, lx, base - 22); d.fill()
+            d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.stroke()
+            }
+        },
+
+    // an outing on the strip: a lotus bud
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 13
+        d.beginPath(); d.arc(cx, cy, on ? 9 : 7, 0, 6.3)
+        d.fillStyle = s.effort >= 8 ? colorHot : colorAccent
+        d.fill()
+        d.lineWidth = on ? 3 : 2; d.strokeStyle = on ? colorText : colorChrome; d.stroke()
+        d.fillStyle = colorChromeAccent
+        d.beginPath(); d.arc(cx, cy, 2.5, 0, 6.3); d.fill()
+        },
+
+    // effort as the painted chevrons on a lorry's bumper, filled to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            const x = i * w
+            d.beginPath()
+            d.moveTo(x + 1, d.h - 1); d.lineTo(x + w / 2, 1); d.lineTo(x + w - 1, d.h - 1); d.closePath()
+            d.fillStyle = i < e ? (e >= 8 ? colorHot : colorChromeAccent) : Color.withAlpha(colorChrome, 0.25)
+            d.fill()
+            d.lineWidth = d.h >= 28 ? 2 : 1; d.strokeStyle = colorChrome; d.stroke()
+            }
+        },
+
+    // a painted rope, a lotus where this one sits
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.strokeStyle = colorChromeAccent; d.lineWidth = 3; d.lineCap = "round"
+        d.beginPath(); d.moveTo(2, y); d.lineTo(d.w - 2, y); d.stroke()
+        d.fillStyle = colorChrome
+        for (let x = 8; x < d.w; x += 12) { d.beginPath(); d.arc(x, y, 1.4, 0, 6.3); d.fill() }
+        d.fillStyle = colorAccent
+        d.beginPath(); d.arc(Math.max(7, Math.min(d.w - 7, f * d.w)), y, 7, 0, 6.3); d.fill()
+        d.lineWidth = 2; d.strokeStyle = colorChrome; d.stroke()
+        },
+
+    // indicator lamps, flashing in turn
+
+    drawLive(d: DrawContext, t: number) {
+        const r = d.w / 4
+        d.fillStyle = t < 0.5 ? colorChromeAccent : Color.withAlpha(colorChromeAccent, 0.25)
+        d.beginPath(); d.arc(r, d.h / 2, Math.max(0, r - 1), 0, 6.3); d.fill()
+        d.fillStyle = t >= 0.5 ? colorHot : Color.withAlpha(colorHot, 0.25)
+        d.beginPath(); d.arc(d.w - r, d.h / 2, Math.max(0, r - 1), 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── Painted pieces ───────────────────────────────────────────────────────────
+
+// A tailgate, a night strip, a teal panel: what the words are painted on.
+
+class MarinePanel [ width = 100%, padding = [24, 18, 16, 18],
+    kind: string = "teal",
+    draw(d: DrawContext) { @theme.drawPanel(d, classroot.kind) },
+    layout: SimpleLayout [ axis = y, spacing = 6 ]
+    ]
+
+
+// Lettering with a hard drop shade, as a sign-painter does it.
+
+class MarineHeading extends Text [ fontFamily = @theme.faceDisplay, fontSize = 26, lineHeight = 1.1,
+    textColor = @theme.colorChromeAccent, textShadow = { Shadow(2, 2, 0, @theme.colorChrome) },
+    accessibilityRole = heading
+    ]
+
+
+// A painted pill button.
+
+class MarineBtn extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 16, 0, 16],
+    label: string = "",
+    hot: boolean = false,
+    cornerRadius = { this.height / 2 },
+    accessibilityLabel = { classroot.label },
+    fill = { classroot.hot ? @theme.colorAccent : pressed ? @theme.colorControlPressed : @theme.colorChromeAccent },
+    stroke = { Stroke(2.5, @theme.colorChrome) },
+    shadow = { pressed ? null : Shadow(3, 3, 0, @theme.colorChrome) },
+    TextLabel [ x = center, wrap = false, fontWeight = semibold, fontSize = 19,
+        textColor = { classroot.hot ? @theme.colorText : @theme.colorChrome }, text = { classroot.label } ]
+    ]
+
+
+// ── The Queen's Necklace ─────────────────────────────────────────────────────
+
+class MarineNecklace [ width = 100%,
+    km: number = { app.sessions.week().reduce((t: number, s: Session) => t + (s.distanceKm ?? 0), 0) },
+    lengths: number = { classroot.km / 3.6 },
+    lamps: number = 10,
+    litT: number = 0,
+    Spring [ attribute = litT, to = { Math.min(classroot.lamps, classroot.lengths) }, duration = 993, bounce = 0.05 ],
+    left: number = { Math.max(0, classroot.lamps - Math.floor(classroot.lengths)) },
+    layout: SimpleLayout [ axis = y, spacing = 4 ],
+    MarineHeading [ fontSize = { app.wide ? 26 : 22 }, text = "The Queen's Necklace" ],
+    bay: View [ width = 100%, height = { app.wide ? 150 : 120 },
+        accessibilityRole = image,
+        accessibilityLabel = { Math.floor(classroot.lengths) + " of " + classroot.lamps + " lamps lit along Marine Drive" },
+        draw(d: DrawContext) {
+            // the sea inside the curve, the promenade, its lamps
+            d.fillStyle = app.marine.marineSea
+            d.beginPath(); d.roundRect(0, 0, d.w, d.h, 14); d.fill()
+            d.strokeStyle = @theme.colorChromeAccent; d.lineWidth = 2.5; d.stroke()
+            d.strokeStyle = @theme.colorTextFaint; d.lineWidth = 6; d.lineCap = "round"
+            d.beginPath()
+            for (let i = 0; i <= 40; i++) { const p = marineBay(i / 40, d.w, d.h); if (i == 0) d.moveTo(p[0], p[1]); else d.lineTo(p[0], p[1]) }
+            d.stroke()
+            const n = classroot.lamps
+            for (let i = 0; i < n; i++) {
+                const p = marineBay((i + 0.5) / n, d.w, d.h)
+                const on = clamp(classroot.litT - i, 0, 1)
+                if (on > 0) {
+                    d.fillStyle = Color.withAlpha(@theme.colorChromeAccent, 0.28 * on)
+                    d.beginPath(); d.arc(p[0], p[1] - 12, 14, 0, 6.3); d.fill()
+                    }
+                d.strokeStyle = @theme.colorTextFaint; d.lineWidth = 1.5
+                d.beginPath(); d.moveTo(p[0], p[1] - 3); d.lineTo(p[0], p[1] - 10); d.stroke()
+                d.fillStyle = Color.mix(app.marine.marineLampOff, @theme.colorChromeAccent, on)
+                d.beginPath(); d.arc(p[0], p[1] - 12, 4.5, 0, 6.3); d.fill()
+                }
+            d.fillText("NARIMAN POINT", 10, d.h - 10, ({ fontSize: 13, letterSpacing: 1, textColor: @theme.colorTextFaint }))
+            d.fillText("CHOWPATTY", d.w - 86, d.h - 10, ({ fontSize: 13, letterSpacing: 1, textColor: @theme.colorTextFaint }))
+            }
+        ],
+    Text [ width = 100%, fontSize = 24, fontWeight = semibold,
+        text = { @theme.km(classroot.km) + " this week = " + classroot.lengths.toFixed(1) + " lengths of Marine Drive" } ],
+    Text [ width = 100%, textColor = @theme.colorTextMuted,
+        text = { classroot.left == 0 ? "The whole necklace is lit. Shabaash!" : classroot.left + " more lamps to light the whole necklace (" + @theme.km(classroot.lamps * 3.6) + ")" } ]
+    ]
+
+
+// ── Today and the year ───────────────────────────────────────────────────────
+
+class MarineFigures [ width = 100%,
+    onDawn: boolean = false,
+    layout: SimpleLayout [ axis = y, spacing = 2 ],
+    MarineHeading [ fontSize = 20, text = { @theme.wThisWeek } ],
+    Text [ width = 100%, fontSize = { app.wide ? 60 : 46 }, fontWeight = semibold, lineHeight = 0.95,
+        textColor = { classroot.onDawn ? @theme.colorText : @theme.colorChrome }, text = { app.weekLine } ],
+    streak: View [ layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        MarineHeading [ fontSize = 20, text = { @theme.wStreak } ],
+        Text [ fontSize = { app.wide ? 46 : 38 }, fontWeight = semibold,
+            textColor = { classroot.onDawn ? @theme.colorChromeAccent : @theme.colorAccent }, text = { app.streakLine } ]
+        ]
+    ]
+
+
+class MarineDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 0, align = center ],
+    DayMark [ width = 100%, height = { app.wide ? 96 : 80 } ],
+    Text [ fontSize = 18, fontWeight = semibold, textColor = @theme.colorChrome, text = { @theme.dayShort(classroot.cell.n) } ],
+    Text [ fontSize = 15, textColor = @theme.colorChrome, text = { classroot.cell.count == 0 ? "·" : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+class MarineToday [ width = 100%,
+    layout: SimpleLayout [ axis = y, spacing = { app.wide ? 16 : 10 } ],
+
+    figures: MarinePanel [ visible = { !app.wide }, kind = "tailgate", padding = [20, 22, 16, 22],
+        MarineFigures [ ]
+        ],
+
+    live: MarinePanel [ visible = { app.liveRec != null }, kind = "night",
+        accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+        View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+            LivePulse [ width = 34, height = 18 ],
+            MarineHeading [ flexes = true, fontSize = 22, text = { @theme.wLive } ],
+            Text [ fontSize = 36, fontWeight = semibold, textColor = @theme.colorChromeAccent, text = { @theme.liveLine(app.liveSecs) } ]
+            ],
+        Text [ width = 100%, text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0)
+            + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+        ],
+
+    shape: MarinePanel [ kind = "tailgate", padding = { app.wide ? [30, 20, 14, 20] : [22, 20, 10, 20] },
+        Text [ width = 100%, textAlign = center, fontFamily = @theme.faceDisplay, fontSize = 20, textColor = @theme.colorChrome,
+            text = { @theme.wShape } ],
+        days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+            layout: SimpleLayout [ axis = x, spacing = 2 ],
+            MarineDay [ datapath = :days[] ]
+            ]
+        ],
+
+    last: MarinePanel [ visible = { app.lastRec != null }, padding = [18, 8, 8, 8],
+        MarineHeading [ fontSize = 20, padding = [0, 0, 0, 10], text = { @theme.wLast } ],
+        SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+        ],
+
+    // the necklace: this week's distance, a lamp lit for each length of the bay
+
+    necklace: MarinePanel [ MarineNecklace [ ]
+        ],
+
+    logWide: MarineBtn [ visible = { app.wide }, width = 100%, height = 56, hot = true,
+        label = { "+ " + @theme.wAddShort }, accessibilityLabel = { @theme.wAdd },
+        press() { app.startAdd() }
+        ]
+    ]
+
+
+class MarineYear [ width = 100%,
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+    MarineHeading [ fontSize = { app.wide ? 32 : 28 }, text = { @theme.wYear } ],
+    Text [ width = 100%, fontSize = 26, fontWeight = semibold, text = { app.periodTitle } ],
+    Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+    strip: MarinePanel [ kind = "night", padding = [14, 10, 10, 10],
+        surface: YearSurface [ height = { app.wide ? 280 : 230 } ]
+        ],
+    knobs: View [ width = 100%,
+        layout: WrappingLayout [ spacing = 8, rowSpacing = 10, align = center ],
+        MarineBtn [ label = { "‹ " + @theme.wEarlier },
+            press() { app.glideBy(-0.5) }
+            ],
+        MarineBtn [ label = { @theme.wLater + " ›" },
+            press() { app.glideBy(0.5) }
+            ],
+        MarineBtn [ label = { "+ " + @theme.wCloser },
+            press() { app.glideZoom(0.5) }
+            ],
+        MarineBtn [ label = { "− " + @theme.wWider },
+            press() { app.glideZoom(2) }
+            ],
+        MarineBtn [ label = { @theme.wFortnight },
+            press() { app.showSpan(14) }
+            ],
+        MarineBtn [ label = { @theme.wSeason },
+            press() { app.showSpan(91) }
+            ],
+        MarineBtn [ hot = true, label = { @theme.wAll },
+            press() { app.showAll() }
+            ]
+        ],
+    hardest: MarinePanel [ visible = { app.hardestRec != null }, kind = "pink", padding = [26, 10, 10, 10],
+        Text [ fontFamily = @theme.faceDisplay, fontSize = 20, padding = [0, 0, 0, 10], textColor = @theme.colorChrome,
+            text = { @theme.wHardest } ],
+        View [ width = 100%, cornerRadius = 10, fill = @theme.colorSurface,
+            SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+            ]
+        ],
+    rows: MarinePanel [ padding = [18, 8, 8, 8],
+        MarineHeading [ fontSize = 20, padding = [0, 0, 0, 10], text = "Outings on this stretch" ],
+        list: View [ width = 100%, datapath = { app.periodRows.value },
+            layout: SimpleLayout [ axis = y ],
+            SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorTextFaint), null] } ]
+            ],
+        Text [ visible = { app.periodMore > 0 }, width = 100%, padding = 10, textColor = @theme.colorTextMuted,
+            text = { @theme.moreLine(app.periodMore) } ],
+        Text [ visible = { app.period.count == 0 }, width = 100%, padding = 10, text = { @theme.wPeriodEmpty } ]
+        ]
+    ]
+
+
+class MarineStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 48 : 112 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    // dawn over the bay: the name painted large; on a desk the week stands in it too
+
+    dawn: View [ width = 100%, padding = { [app.safeTop + 18, app.wide ? 40 : 18, app.wide ? 70 : 30, app.wide ? 40 : 18] },
+        draw(d: DrawContext) { @theme.drawPanel(d, "dawn") },
+        layout: SimpleLayout [ axis = x, spacing = 24, align = start ],
+        mark: View [ flexes = true,
+            layout: SimpleLayout [ axis = y, spacing = 0 ],
+            Text [ fontFamily = @theme.faceDisplay, fontSize = { app.wide ? 64 : 44 }, lineHeight = 1,
+                textColor = @theme.colorChromeAccent, textShadow = { Shadow(3, 3, 0, @theme.colorChrome) },
+                accessibilityRole = heading, text = "Cadence" ],
+            Text [ fontSize = { app.wide ? 22 : 17 }, letterSpacing = 3, textColor = @theme.colorText,
+                text = "MARINE DRIVE · DAWN RUNNERS" ],
+            Text [ visible = { !app.wide }, fontSize = 15, textColor = @theme.colorText, text = "Run OK please · chai after" ]
+            ],
+        heroFigures: View [ visible = { app.wide }, width = 470,
+            MarineFigures [ onDawn = true ]
+            ],
+        BrandSlot [ ]
+        ],
+    border: View [ width = 100%, height = 14, accessibilityHidden = true,
+        draw(d: DrawContext) { @theme.drawPanel(d, "zigzag") }
+        ],
+
+    body: View [ width = 100%, padding = { app.wide ? [22, 40, 0, 40] : [10, 14, 0, 14] },
+        layout: ResponsiveLayout [ align = start, gap = 28, plan = { [
+            ({ from: 860, flow: "row", share: ({ today: 46, year: 54 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
+            ] } ],
+        today: MarineToday [ ],
+        year: MarineYear [ ]
+        ]
+    ]
+
+
+// On a phone: a black bumper under the thumb — today, the year, and the big Chalo.
+
+class MarineTab extends Control [ width = 74, height = 56,
+    which: string = "today",
+    label: string = "",
+    sub: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.sub },
+    cornerRadius = 28,
+    fill = { classroot.on ? @theme.colorAccent : null },
+    stroke = { Stroke(2, @theme.colorChromeAccent) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    layout: SimpleLayout [ axis = y, spacing = -6, align = center ],
+    padding = [6, 0, 0, 0],
+    Text [ fontFamily = @theme.faceDisplay, fontSize = 18, textColor = @theme.colorChromeAccent, text = { classroot.label } ],
+    Text [ fontSize = 14, textColor = @theme.colorChromeText, text = { classroot.sub } ]
+    ]
+
+
+class MarineChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 90 + app.safeBottom }, padding = { [20, 12, 10 + app.safeBottom, 12] },
+    draw(d: DrawContext) {
+        d.fillStyle = @theme.colorChrome
+        d.fillRect(0, 10, d.w, d.h - 10)
+        d.fillStyle = @theme.colorAccent
+        d.fillRect(0, 0, d.w, 10)
+        d.fillStyle = @theme.colorChromeAccent
+        d.beginPath(); d.moveTo(0, 10)
+        for (let x = 0; x <= d.w + 10; x += 10) { d.lineTo(x + 5, 0); d.lineTo(x + 10, 10) }
+        d.closePath(); d.fill()
+        },
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    MarineTab [ which = "today", label = "Aaj", sub = { @theme.wToday } ],
+    MarineTab [ which = "year", label = "Saal", sub = "Year" ],
+    log: MarineBtn [ flexes = true, height = 58, label = { "+ " + @theme.wAddShort }, accessibilityLabel = { @theme.wAdd },
+        press() { app.startAdd() }
+        ]
+    ]

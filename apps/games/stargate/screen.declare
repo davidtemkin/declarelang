@@ -4,7 +4,7 @@
 What the arcade's monitor shows, as views of the game's records. Everything here is placed
 and drawn in the arcade's own pixels: the App scales the whole picture up to the display
 (stargate.declare). Colors are the arcade's sixteen inks, which every view reads from its
-playfield as `provided("inks")`.
+playfield as `@inks`.
 
 Pictures are the arcade's, all on one sheet, art/pictures.png: each picture is a row of
 white plates, one for every ink it uses, and each is tinted with what that ink is now. What
@@ -32,7 +32,7 @@ script {
 class Dots [ width = 100%, height = 100%,
     dot(d: DrawContext, x: number, y: number, ink: number) {
         if (ink == 0) return
-        d.fillStyle = arcadeColor(provided("inks")[ink])
+        d.fillStyle = arcadeColor(@inks[ink])
         d.fillRect(x, y, 1, 1)
         },
     pair(d: DrawContext, x: number, y: number, two: number) {
@@ -56,7 +56,7 @@ class Plate [ width = 100%, height = 100%, clip = true,
     Image [ source = "art/pictures.png",
         x = { -2 * classroot.slot * classroot.shape.wide },
         y = { -(classroot.shape.top + (classroot.odd ? classroot.shape.high : 0)) },
-        tint = { arcadeColor(provided("inks")[classroot.ink]) } ]
+        tint = { arcadeColor(@inks[classroot.ink]) } ]
     ]
 
 
@@ -72,7 +72,7 @@ class Sprite [
     shape: Silhouette = { app.game.shapeOf(picture) },
     width = { 2 * shape.wide },
     height = { shape.high },
-    fill = { arcadeColor(provided("inks")[0]) },
+    fill = { arcadeColor(@inks[0]) },
     plates: Dataset [ contents = { { inks: classroot.shape.inks.map((ink, slot) => ({ id: ink, slot: slot })) } } ],
     View [ width = 100%, height = 100%, datapath = { classroot.plates.value },
         Plate [ datapath = :inks[], picture = { classroot.picture }, odd = { classroot.odd }, slot = :slot,
@@ -102,9 +102,9 @@ class ThingView extends Picture [ picture = :shown, px = :px, py = :py ]
 class GateView [ px: number = { :px },
     py: number = { :py - 4 },
     x = { px }, y = { py }, width = 16, height = 12,      // (its rings' top, four rows above where it is)
-    fill = { arcadeColor(provided("inks")[0]) },
+    fill = { arcadeColor(@inks[0]) },
     draw(d: DrawContext) {
-        const inks = provided("inks"), rings = provided("rings"), along = Math.floor(px / 32)
+        const inks = @inks, rings = @rings, along = Math.floor(px / 32)
         const inner = [8, 8, 7, 6, 5, 4, 3, 2, 1][along] ?? 0
         const center = inner + ([5, 5, 5, 4, 3, 3, 2][along] ?? 1)
         const ring = (ink: number, x: number, y: number, w: number, h: number) => {
@@ -132,7 +132,7 @@ class EffectLayer [ width = 100%, height = 100%,
     appears: Effect[] = [],
     bursts: Effect[] = [],
     draw(d: DrawContext) {
-        const inks = provided("inks"), top = app.game.top
+        const inks = @inks, top = app.game.top
         for (const e of [...appears, ...bursts]) {
             if (!e.drawn) continue
             const shape = app.game.shapeOf(e.picture), gap = Math.floor(e.size)
@@ -171,14 +171,14 @@ class Dot [ px: number = 0,
     ink: number = 0,
     visible = { ink != 0 },
     x = { px }, y = { py }, width = 1, height = 1,
-    fill = { arcadeColor(provided("inks")[ink]) }
+    fill = { arcadeColor(@inks[ink]) }
     ]
 
 
 // The stars that are lit, a pixel each, in the half of their pair of pixels the scroll has
 // reached.
 
-class StarDot extends Dot [ visible = :lit, px = { :px + (Math.floor(provided("seen").scroll / 2) % 2 == 1 ? 0 : 1) }, py = :py,
+class StarDot extends Dot [ visible = :lit, px = { :px + (Math.floor(@seen.scroll / 2) % 2 == 1 ? 0 : 1) }, py = :py,
     ink = :color
     ]
 
@@ -191,7 +191,7 @@ class RockDot extends Dot [ visible = :shown, px = :px, py = { Math.floor(:y) },
 
 class Ground extends Dots [
     draw(d: DrawContext) {
-        const rows = app.game.scenery.rows, at = Math.floor(provided("seen").groundAt) + 2048 - app.game.pages.groundLag
+        const rows = app.game.scenery.rows, at = Math.floor(@seen.groundAt) + 2048 - app.game.pages.groundLag
         for (let x = 4; x < 300; x++) this.dot(d, x, rows[(at + x) % 2048], app.game.ink.ground)
         for (const line of (:holes ?? []) as Holes[]) for (const pair of line.pairs) d.clearRect(2 * pair, line.id, 2, 1)
         }
@@ -211,7 +211,7 @@ class Trails extends Dots [
 
 class ShotMark [ visible = { :alive && :py != 0 },
     x = :px, y = :py, width = 4, height = 3,
-    ink: Color = { arcadeColor(provided("inks")[app.game.ink.marks]) },
+    ink: Color = { arcadeColor(@inks[app.game.ink.marks]) },
     bar: View [ visible = { :kind == "bar" }, width = 100%, height = 1, fill = { classroot.ink } ],
     cross: View [ visible = { :kind != "bar" }, width = 100%, height = 100%,
         View [ x = 1, width = 1, height = 100%, fill = { classroot.ink } ],
@@ -224,10 +224,10 @@ class ShotMark [ visible = { :alive && :py != 0 },
 // table of random bytes.
 
 class ShipView [ width = 100%, height = 100%, datapath = :ship,
-    visible = { provided("seen").shipShown || provided("seen").shipGlows },
+    visible = { @seen.shipShown || @seen.shipGlows },
     Picture [ px = :px, py = :py, picture = { :facing > 0 ? "ship-right" : "ship-left" },
-        mono = { provided("seen").shipGlows ? app.game.ink.glow : -1 } ],
-    Dots [ visible = { provided("seen").shipShown },
+        mono = { @seen.shipGlows ? app.game.ink.glow : -1 } ],
+    Dots [ visible = { @seen.shipShown },
         draw(d: DrawContext) {
             const back = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4], down = [1, 2, 3, 4, 5, 2, 3, 4, 2, 3, 4, 3]
             const left = :px - :px % 2
@@ -252,7 +252,7 @@ class Blip extends Mark [ width = 2, height = 2,
 
 
 class GateBlip extends Mark [ x = { Math.min(:px, 212) }, width = 3, height = 3,
-    ink: Color = { arcadeColor(provided("inks")[app.game.ink.gateMark]) },
+    ink: Color = { arcadeColor(@inks[app.game.ink.gateMark]) },
     View [ width = 100%, height = 1, fill = { classroot.ink } ],
     View [ y = 2, width = 100%, height = 1, fill = { classroot.ink } ],
     View [ width = 1, height = 100%, fill = { classroot.ink } ],
@@ -272,8 +272,8 @@ class Scanner extends Dots [ datapath = :scan,
         },
     Mark [ datapath = :blips[], classFor = { :gate ? GateBlip : Blip } ],
     ship: View [ visible = { :shipPy != 0 }, x = :shipPx, y = :shipPy, width = 3, height = 3,
-        View [ x = 1, width = 1, height = 100%, fill = { arcadeColor(provided("inks")[app.game.ink.marks]) } ],
-        View [ y = 1, width = 100%, height = 1, fill = { arcadeColor(provided("inks")[app.game.ink.marks]) } ]
+        View [ x = 1, width = 1, height = 100%, fill = { arcadeColor(@inks[app.game.ink.marks]) } ],
+        View [ y = 1, width = 100%, height = 1, fill = { arcadeColor(@inks[app.game.ink.marks]) } ]
         ]
     ]
 
@@ -284,7 +284,7 @@ class Scanner extends Dots [ datapath = :scan,
 
 class Shards [ width = 100%, height = 100%,
     draw(d: DrawContext) {
-        const inks = provided("inks"), shards = :shards as Shard[], lost = :lost as Lost[]
+        const inks = @inks, shards = :shards as Shard[], lost = :lost as Lost[]
         const block = (x: number, y: number, ink: number) => {
             d.fillStyle = arcadeColor(inks[ink])
             d.fillRect(x, y, 2, 2)

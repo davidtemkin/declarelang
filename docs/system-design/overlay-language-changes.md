@@ -136,7 +136,7 @@ library-level answer exists, use it instead. Library classes and docs are not li
     surface). An audit found no per-theme logic in any class, but found look values that
     were literals or borrowed another part's token. Each now reads an optional token whose
     default is the old literal, so a theme that does not set it looks as before:
-    - roles that collided (one token, two parts): `trackFill` (segmented, slider and
+    - roles that collided (one token, two parts): `sliderTrackFill` (segmented, slider and
       progress tracks, switch off, gauge rail; default `control`), `segmentedSelectedFill`
       (the pill; default `surface`), `switchThumbFill` and `sliderThumbFill` (default `surface`),
       `accordionHeaderFill` (default `control`), `segmentDividerColor` (new: dividers
@@ -144,15 +144,15 @@ library-level answer exists, use it instead. Library classes and docs are not li
     - overlay chrome: `dialogCornerRadius`, `dialogShadow` (were borrowed from the menu's),
       `popoverCornerRadius`, `popoverShadow`, `sheetCornerRadius`, `sheetShadow`,
       `toastCornerRadius`, `toastShadow`, `toastFontSize`, `tooltipCornerRadius`,
-      `dragShadow` (DataGrid's column ghost); Popover's scrim now reads `scrimOpacity` like
+      `shadowDrag` (DataGrid's column ghost); Popover's scrim now reads `scrimOpacity` like
       Sheet and Dialog; Toast wears `tooltipStrokeColor` and Tooltip's fallbacks;
     - metrics: `segmentedHeight`, `segmentedCornerRadius`, `segmentedFontSize`,
       `menuFontSize`, `menuKeyFontSize`, `menuHighlightCornerRadius`, `menuBarHeight`,
       `menuBarFontSize`, `menuBarTitleCornerRadius`, `accordionHeaderHeight`,
-      `accordionFontSize`, `comboboxHeight`, `gridRowHeight`, `gridHeaderHeight`,
-      `gridFontSize`, `gridHeaderFontSize`, `gridCellCornerRadius`, `radioSize`,
+      `accordionFontSize`, `comboboxHeight`, `tableRowHeight`, `tableHeaderHeight`,
+      `tableFontSize`, `tableHeaderFontSize`, `tableCellCornerRadius`, `radioSize`,
       `progressBarHeight`, `sliderTrackHeight`.
-    Two changes of look: `Gauge` drops its fixed colours for `accent` / `trackFill` /
+    Two changes of look: `Gauge` drops its fixed colours for `accent` / `sliderTrackFill` /
     `textMuted` and the theme's corner radius, and DataGrid's select cell hovers with
     `controlHovered`/`controlPressed` (it borrowed `control`). Presets: Cupertino sets the
     Mac's grey well, white pill, dividers, and light switch and slider knobs in dark; every dark record
@@ -359,7 +359,7 @@ Also built: `Accessibility.announce`, `accessibilityExpanded` (ruled), `App.lang
 | A view faded to opacity 0 names nothing: a control's name from its content skips it, as the tree does | runtime/src/semantics.ts (`contentOf`) |
 | **An icon is placed like any view**: `Icon` and `IconHost` no longer declare `y = center`, so one sits in a row whose layout centers its children (Murmur 9: a library icon in `SimpleLayout [ align = center ]` was refused). Every use that relied on it says `y = center` itself (81 uses; the icon reference demos use a centering row instead); nothing moved (the visual baselines hold) | library/icons/icon.declare; library/tree, button, viewer; apps/calendar, tracker, docs demos, games; docs/guide/17-your-own-views.md |
 | `ask()` and `error()` stay `dialog`s: named by the title and described by the message, a listener hears both as one opens; `alertdialog` would need a role per open, against §12.3 | |
-| **`App.accessibilitySettings`** (new): the person's preferences, fed live from the browser (`reduceMotion`, `increaseContrast`, `reduceTransparency`; `textScale` 1), read as `provided("accessibilitySettings")`. The motion system's automatic reduced motion (springs and TweenLayout landing at once) was built, measured with it forced on, and parked: see accessibility.md §8 | runtime/src/view.ts, schema.ts, boot.ts |
+| **`App.accessibilitySettings`** (new): the person's preferences, fed live from the browser (`reduceMotion`, `increaseContrast`, `reduceTransparency`; `textScale` 1), read as `provided("accessibilitySettings")`. The motion system's automatic reduced motion (springs and gliding layouts landing at once) was built, measured with it forced on, and parked: see accessibility.md §8 | runtime/src/view.ts, schema.ts, boot.ts |
 | **`accessibilityMultiselectable`** (new; listbox, grid, tree): `aria-multiselectable`; `Table`/`DataGrid` set it from `selects == "multi"` | view.ts, schema.ts, a11y-roles.ts, semantics*.ts; library/table.declare |
 | A `Combobox`'s list is a `listbox` of `option`s: the Menu is made with the role at creation and `asList` (new, Menu), its rows showing an option view (selected by its record's new `selected`) in place of the menu item | library/menu.declare, combobox.declare |
 | DECLARE5000 offers `<Program><Class>` (`CadenceSheet`) | runtime/src/include.ts, compiler/src/compile.ts |

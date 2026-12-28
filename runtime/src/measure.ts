@@ -20,7 +20,7 @@ export type FontWeight =
   | number;   // 1–1000, CSS Fonts 4 / OpenType usWeightClass — `fontWeight = 350`
 
 /** A content transform applied to a run's text (CSS text-transform). */
-export type TextTransform = "none" | "uppercase" | "lowercase" | "capitalize";
+export type TextTransform = "none" | "uppercase" | "lowercase" | "capitalize" | "capitalizeWords";   // capitalizeWords is the program's word; "capitalize" the renderers'
 
 /** A weight token → its numeric CSS weight. The numeric form is what both the
  *  canvas `ctx.font` string and the DOM `font-weight` carry, and it is what
@@ -235,7 +235,7 @@ export function transformText(text: string, transform: TextTransform | undefined
   switch (transform) {
     case "uppercase": return text.toUpperCase();
     case "lowercase": return text.toLowerCase();
-    case "capitalize": return text.replace(/(^|\s)(\S)/g, (_m, sp: string, ch: string) => sp + ch.toUpperCase());
+    case "capitalize": case "capitalizeWords": return text.replace(/(^|\s)(\S)/g, (_m, sp: string, ch: string) => sp + ch.toUpperCase());
     default: return text;
   }
 }
@@ -365,8 +365,10 @@ interface WrapRule { countIndent: boolean; breakWord: boolean }
  *  until "…" fits the width, then characters if the last word alone is too
  *  long. Every renderer clamps through this one function (the DOM's native
  *  clamp is asked for the same count; the mac host mirrors the rule), so the
- *  measured height and the painted lines agree. `max <= 0` = no clamp. */
-export function clampLines(lines: string[], max: number, font: string, width: number, letterSpacing = 0): string[] {
+ *  measured height and the painted lines agree. `max <= 0` = no clamp. A run
+ *  that does not wrap (`letters`) is cut at a letter instead, as much of it kept
+ *  as fits: its one line has nowhere else to go on. */
+export function clampLines(lines: string[], max: number, font: string, width: number, letterSpacing = 0, letters = false): string[] {
   if (max <= 0) return lines;
   const kept = lines.slice(0, max);
   const n = kept.length;
@@ -375,8 +377,26 @@ export function clampLines(lines: string[], max: number, font: string, width: nu
   // line (the breaker's `overflow-wrap: normal` rule) is the one kept line
   // that does not, and it gets the ellipsis too
   if (lines.length <= max && textWidth(kept[n - 1], font, letterSpacing) <= width) return lines;
-  kept[n - 1] = ellipsize(kept[n - 1], font, width, letterSpacing);
+  kept[n - 1] = (letters ? ellipsizeLetters : ellipsize)(kept[n - 1], font, width, letterSpacing);
   return kept;
+}
+
+/** The longest start of `text` that fits `width` with an ellipsis after it, and the ellipsis: whole
+ *  characters as a person counts them (an accent, a joined emoji stays whole), its trailing space
+ *  dropped. */
+function ellipsizeLetters(text: string, font: string, width: number, letterSpacing = 0): string {
+  const S = (Intl as unknown as { Segmenter?: new (l?: string, o?: object) => { segment(t: string): Iterable<{ index: number }> } }).Segmenter;
+  const at: number[] = [];
+  if (S !== undefined) for (const g of new S(undefined, { granularity: "grapheme" }).segment(text)) at.push(g.index);
+  else { let i = 0; for (const c of text) { at.push(i); i += c.length; } }
+  at.push(text.length);
+  const head = (n: number): string => text.slice(0, at[n]).replace(/\s+$/, "");
+  let lo = 0, hi = at.length - 1;       // (at[n]: where the n-th character starts, so the first n are kept)
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (textWidth(head(mid) + "…", font, letterSpacing) <= width) lo = mid; else hi = mid - 1;
+  }
+  return head(lo) + "…";
 }
 
 /** The tail half of `clampLines`, separately callable: drop words (then, if the

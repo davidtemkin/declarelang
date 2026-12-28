@@ -27,7 +27,7 @@ const run = (tool, file, ...args) => {
 };
 
 const BOOK = join(DIR, "book.declare");
-writeFileSync(BOOK, `App [ width = 400, height = 300, direction = rtl,
+writeFileSync(BOOK, `App [ width = 400, height = 300, direction = rightToLeft,
     book: Dataset { { "items": [ { "name": "a", "amount": 1 } ] } },
     saved: string = { JSON.stringify(app.book.value) },
     bump() { app.book.set(["items", 0, "amount"], 5) },
@@ -82,7 +82,7 @@ await test("textAlign: start and end follow the run's direction; left and right 
   writeFileSync(f, `App [ width = 300, height = 200, layout: SimpleLayout [ axis = y ],
     ltr: View [ width = 300, height = 60, layout: SimpleLayout [ axis = y ],
         Text [ width = 200, text = "a1" ], Text [ width = 200, text = "a2", textAlign = end ] ],
-    rtl: View [ width = 300, height = 80, direction = rtl, layout: SimpleLayout [ axis = y ],
+    rtl: View [ width = 300, height = 80, direction = rightToLeft, layout: SimpleLayout [ axis = y ],
         Text [ width = 200, text = "b1" ], Text [ width = 200, text = "b2", textAlign = end ],
         Text [ width = 200, text = "b3", textAlign = right ] ] ]`);
   const r = run("look.mjs", f, "--js", "['a1','a2','b1','b2','b3'].map((t) => getComputedStyle([...document.querySelectorAll('*')].find((d) => d.textContent === t && d.children.length === 0)).textAlign).join(' ')");
@@ -115,7 +115,7 @@ await test("a combobox carries its purpose, and text that arrives whole and name
   writeFileSync(f, `App [ width = 400, height = 200, picked: string = "",
     c: Combobox [ width = 240, purpose = country, accessibilityLabel = "Country",
         items = { ["Ann", "Anna", "France"] }, commit(v: object) { app.picked = "" + v } ] ]`);
-  const r = run("look.mjs", f, "--click", "app.c.entry", "--type", "Ann", "--read", "app.picked",
+  const r = run("look.mjs", f, "--click", "app.c._entry", "--type", "Ann", "--read", "app.picked",
     "--js", "(() => { const el = document.querySelector('input'); el.value = 'France'; el.dispatchEvent(new Event('input', { bubbles: true })); return el.autocomplete })()",
     "--read", "app.picked");
   assert.equal(r.status, 0, r.out);
@@ -217,13 +217,13 @@ await test("a combobox with its list open: Tab goes on to the next stop, focus m
 
 await test("the focus ring takes the theme of the control it rings, not the App's", () => {
   const f = join(DIR, "ring.declare");
-  writeFileSync(f, `App [ width = 400, height = 300, theme = { SanFrancisco },
-    panel: View [ x = 20, y = 20, width = 300, height = 200, theme = { SanFranciscoDark },
+  writeFileSync(f, `App [ width = 400, height = 300, theme = { day }, day: SanFrancisco [ ], night: SanFrancisco [ appearance = "dark" ],
+    panel: View [ x = 20, y = 20, width = 300, height = 200, theme = { app.night },
         go: Button [ x = 20, y = 20, label = "Go" ] ] ]`);
   const r = run("look.mjs", f, "--key", "Tab", "--wait", "300", "--js",
-    "(() => { const ring = window.__declare.find('app').childViews.find((v) => v.constructor.name === 'FocusRing'); return String(ring._theme && ring._theme.accent) })()");
+    "(() => { const ring = window.__declare.find('app').childViews.find((v) => v.constructor.name === 'FocusRing'); return String(ring._theme && ring._theme.appearance) })()");
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /js: "3108832"/, "the dark panel's accent (#2F6FE0), not the light App's (#2E6FE0): " + r.out);
+  assert.match(r.out, /js: "dark"/, "the dark panel's theme, not the light App's: " + r.out);
 });
 
 await test("a path by name reaches the field a person means: shown before hidden, a field before its label; select-all chords select", () => {
@@ -280,7 +280,7 @@ await test("accessibilityRole = alert is answered with the status idiom", () => 
   const f = join(DIR, "alert.declare");
   writeFileSync(f, `App [ width = 100, height = 50, Text [ text = "x", accessibilityRole = alert ] ]`);
   const r = run("verify.mjs", f);
-  assert.match(r.out, /got 'alert' — an alert is `accessibilityRole = status` with `accessibilityLive = assertive`/, r.out);
+  assert.match(r.out, /got 'alert' — use 'accessibilityRole = status' with 'accessibilityLive = assertive'/, r.out);
 });
 
 await test("a class written without extends, given a leaf's attribute, is told which class has it", () => {
@@ -431,8 +431,8 @@ await test("a path through a declared child not built now says so, not that its 
   writeFileSync(f, `App [ width = 600, height = 400, open: boolean = false,
     Button [ label = "Log", onClick() { app.open = true } ],
     sheet: Sheet [ edge = "end", sheetWidth = 300, accessibilityLabel = "Log",
-        shown = { app.open }, commit(v: boolean) { app.open = v },
-        form: View [ width = 100%, height = 200, exists = { app.sheet.present },
+        visible = { app.open }, commit(v: boolean) { app.open = v },
+        form: View [ width = 100%, height = 200, exists = { app.sheet.visible || app.sheet.exiting },
             send: Button [ label = "Save", onClick() { app.open = false } ] ] ] ]`);
   const sc = script("sheet-gone.mjs", `  if (typeof drive.page.getByRole !== "function") throw new Error("drive.page has no locators");
   await drive.click("app.0");
@@ -480,14 +480,17 @@ await test("scrollTo({ x, y }) from onInit keeps both axes (the anchor let go of
   assert.equal(r.status, 0, r.out);
 });
 
-await test("R4 on a phone: a disabled control is no target too small for a finger", () => {
+await test("R4 on a phone: a disabled control is no target, too small or too close", () => {
   const f = join(DIR, "disabled-small.declare");
-  writeFileSync(f, `App [ width = 390, height = 300,
-    on: Button [ x = 20, y = 20, width = 30, height = 30, label = "A" ],
-    off: Button [ x = 20, y = 100, width = 30, height = 30, label = "B", disabled = true ] ]`);
+  writeFileSync(f, `class Dot extends Control [ press() { } ]
+App [ width = 390, height = 300,
+    on: Dot [ x = 20, y = 20, width = 16, height = 16 ],
+    onNext: Dot [ x = 38, y = 20, width = 16, height = 16 ],
+    off: Dot [ x = 20, y = 100, width = 16, height = 16, disabled = true ],
+    offNext: Dot [ x = 38, y = 100, width = 16, height = 16 ] ]`);
   const r = run("verify.mjs", f, "--phone");
-  assert.match(r.out, /smaller than 44 × 44[^\n]*app\.on/, r.out);
-  assert.doesNotMatch(r.out, /smaller than 44 × 44[^\n]*app\.off/, r.out);
+  assert.match(r.out, /smaller than 24 × 24[^\n]*app\.on 16×16 \(next to app\.onNext\)/, r.out);
+  assert.doesNotMatch(r.out, /smaller than 24 × 24[^\n]*app\.off/, r.out);
 });
 
 await test("warnings of one kind, collapsed, name where the others are", () => {
@@ -632,9 +635,9 @@ await test("a null fontFamily is refused at its line, with the explicit read of 
   writeFileSync(f, `App [ width = 300, height = 100, fontFamily = "Helvetica", big: boolean = false,
     Text [ text = "x", fontFamily = { app.big ? "Georgia" : null } ] ]`);
   const r = run("verify.mjs", f, "--rung=3");
-  assert.match(r.out, /a family is never null[^\n]*provided\("fontFamily"\)/, r.out);
+  assert.match(r.out, /a family is never null[^\n]*@fontFamily/, r.out);
   writeFileSync(f, `App [ width = 300, height = 100, fontFamily = "Helvetica", big: boolean = false,
-    Text [ text = "x", fontFamily = { app.big ? "Georgia" : provided("fontFamily") } ],
+    Text [ text = "x", fontFamily = { app.big ? "Georgia" : @fontFamily } ],
     Markdown [ y = 40, text = "\`code\`", codeFamily = { app.big ? "Menlo" : null } ] ]`);
   const ok = run("verify.mjs", f, "--rung=3");
   assert.match(ok.out, /R3 ✓/, ok.out);
@@ -686,7 +689,7 @@ export default async ({ drive, expect }) => {
   await drive.waitReal(200);
   const atRelease = await drive.page.evaluate(() => window.__atRelease);
   if (atRelease !== before) throw new Error("the page scrolled between press and release: " + before + " → " + atRelease);
-  await expect.attr("app", "location", "@there");
+  await expect.attr("app.location", "address", "@there");
 };`);
   const r = run("verify.mjs", f, "--assert", script, "--rung=5", "--no-boot");
   assert.equal(r.status, 0, r.out);
@@ -718,11 +721,14 @@ export default async ({ drive, expect }) => {
 
 await test("rung 4's layout questions are asked where a script drives the program: what a press opens is checked, by name, once", () => {
   const f = join(DIR, "driven.declare");
-  writeFileSync(f, `App [ width = 390, height = 700, more: boolean = false,
-    go: Button [ x = 20, y = 20, label = "Open", onClick() { app.s.show() } ],
+  writeFileSync(f, `class Dot extends Control [ press() { } ]
+App [ width = 390, height = 700, more: boolean = false,
+    go: Button [ x = 20, y = 20, label = "Open", onClick() { app.s.open() } ],
     moreBtn: Button [ x = 20, y = 90, label = "More", onClick() { app.more = true } ],
     pinned: View [ ignoreScroll = true, width = 390, height = 10 ],
-    s: Sheet [ Text [ text = "Pick" ], tiny: Button [ height = 30, label = "x", onClick() { } ] ],
+    s: Sheet [ Text [ text = "Pick" ], row: View [ width = 100, height = 16,
+        tiny: Dot [ width = 16, height = 16, onClick() { } ],
+        tinyNext: Dot [ x = 18, width = 16, height = 16, onClick() { } ] ] ],
     panel: View [ y = 300, width = 390, height = 200, exists = { app.more },
         hidden: Button [ x = 20, y = 20, label = "Under", onClick() { } ],
         cover: View [ width = 390, height = 200, onClick() { } ] ] ]`);
@@ -735,7 +741,7 @@ export default async ({ drive }) => {
 };`);
   const r = run("verify.mjs", f, "--assert", script, "--rung=5");
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /layout after tap app\.go: 1 control\(s\) smaller than 44 × 44, a finger's target: app\.s\.tiny 41×30/, r.out);
+  assert.match(r.out, /layout after tap app\.go: 2 control\(s\) smaller than 24 × 24 and too close to another for a finger to tell apart: app\.s\.row\.tiny 16×16 \(next to app\.s\.row\.tinyNext\)/, r.out);
   assert.match(r.out, /layout after tap app\.moreBtn: 1 control\(s\) another view takes the presses of: .*app\.panel\.hidden \(by app\.panel\.cover\)/, r.out);
   assert.doesNotMatch(r.out, /layout after[^\n]*app\.go 73/, "a control the boot reported is not reported again");
   assert.doesNotMatch(r.out, /\(by app\.s\b/, "what an open sheet covers is behind it by design");
@@ -799,7 +805,7 @@ export default async ({ drive, page }) => {
 await test("a sheet a finger opens keeps the focus it gives its first field — the tap's late mousedown does not take it back — and a tap into a field still focuses it", () => {
   const f = join(DIR, "tapfocus.declare");
   writeFileSync(f, `App [ width = 390, height = 700,
-    go: Button [ x = 20, y = 20, label = "Sign in", onClick() { app.s.show() } ],
+    go: Button [ x = 20, y = 20, label = "Sign in", onClick() { app.s.open() } ],
     field: TextInput [ x = 20, y = 120, width = 300, accessibilityLabel = "Search" ],
     s: Sheet [ email: TextInput [ width = 300, name = "email", required = "Enter your email address.", accessibilityLabel = "Email" ] ] ]`);
   const script = join(DIR, "tapfocus.mjs");
@@ -835,16 +841,18 @@ App [ width = 300, height = 200,
 
 await test("rung 6 asks the same layout questions in each named state", () => {
   const f = join(DIR, "driven6.declare");
-  writeFileSync(f, `App [ width = 390, height = 700,
-    go: Button [ x = 20, y = 20, width = 120, height = 48, label = "Open", onClick() { app.s.show() } ],
-    s: Sheet [ Text [ text = "Pick" ], tiny: Button [ height = 30, label = "x", onClick() { } ] ] ]`);
+  writeFileSync(f, `class Dot extends Control [ press() { } ]
+App [ width = 390, height = 700,
+    go: Button [ x = 20, y = 20, width = 120, height = 48, label = "Open", onClick() { app.s.open() } ],
+    s: Sheet [ Text [ text = "Pick" ], row: View [ width = 100, height = 16,
+        tiny: Dot [ width = 16, height = 16 ], tinyNext: Dot [ x = 18, width = 16, height = 16 ] ] ] ]`);
   const states = join(DIR, "driven6.states.mjs");
   writeFileSync(states, `export default [ { name: "open", viewport: { width: 390, height: 700 }, touch: true,
   route: async ({ drive }) => { await drive.click("app.go"); await drive.settleMotion(); } } ];`);
   // the questions are asked as the state is captured: one blessing run shows them
   const r = run("verify.mjs", f, "--states", states, "--baselines", join(DIR, "driven6-baselines"), "--bless", "--rung=6");
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /layout in state 'open'[^\n]*app\.s\.tiny 41×30/, r.out);
+  assert.match(r.out, /layout in state 'open'[^\n]*app\.s\.row\.tiny 16×16 \(next to app\.s\.row\.tinyNext\)/, r.out);
 });
 
 await test("a name missed on a class that a child of it holds is answered with the child's path", () => {

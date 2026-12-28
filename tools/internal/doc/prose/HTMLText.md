@@ -11,7 +11,7 @@ in the size of the text around it. A space between two large figures
 `span` of their own that sets its size.
 
 This is **not** a `DOMIsland` (which holds web content you supply — a page, or a module that builds it):
-`HTMLText` is *sanitized rich text*, with defined, safe behaviour on anything outside the
+`HTMLText` is *sanitized rich text*, with defined, safe behavior on anything outside the
 whitelist — so it is the right choice for content that arrives from data. `html = { post.body }`
 re-parses and re-renders reactively.
 

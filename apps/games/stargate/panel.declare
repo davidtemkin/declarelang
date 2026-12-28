@@ -176,7 +176,7 @@ class Phrase extends Lettering [
 
 class Block [ width = 1, height = 1,
     ink: number = 0,
-    fill = { arcadeColor(provided("inks")[ink]) }
+    fill = { arcadeColor(@inks[ink]) }
     ]
 
 
@@ -191,7 +191,7 @@ class ScannerFrame [ width = 100%, height = 100%,
         [88, 7, 4, 1], [212, 7, 4, 1], [88, 36, 4, 1], [212, 36, 4, 1]] },
     ticks: number[][] = { [[144, 6, 16, 2], [144, 36, 16, 2], [144, 8, 1, 2], [159, 8, 1, 2], [144, 34, 1, 2], [159, 34, 1, 2]] },
     draw(d: DrawContext) {
-        const inks = provided("inks")
+        const inks = @inks
         d.fillStyle = arcadeColor(inks[ink])
         for (const [x, y, w, h] of lines) d.fillRect(x, y, w, h)
         d.fillStyle = arcadeColor(inks[marks])

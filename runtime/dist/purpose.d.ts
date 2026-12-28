@@ -1,4 +1,4 @@
-export type Purpose = "text" | "name" | "email" | "username" | "password" | "newPassword" | "oneTimeCode" | "tel" | "url" | "digits" | "decimal" | "cardNumber" | "cardName" | "cardExpiry" | "cardCode" | "addressLine1" | "addressLine2" | "city" | "region" | "postalCode" | "country";
+export type Purpose = "text" | "name" | "email" | "username" | "password" | "newPassword" | "oneTimeCode" | "phone" | "url" | "digits" | "decimal" | "cardNumber" | "cardName" | "cardExpiry" | "cardCode" | "addressLine1" | "addressLine2" | "city" | "region" | "postalCode" | "country";
 export interface PurposeHints {
     /** The HTML autofill field name; "" says nothing. */
     autocomplete: string;

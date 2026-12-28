@@ -1,0 +1,106 @@
+// A list with an Edit button, written in Declare to record beside the same list in SwiftUI
+// (the MotionBench app's "edit" scene). Edit slides in a delete circle at each row's start and
+// a reorder handle at its end, on one spring; a handle drags its row at once (ReorderHandle, in
+// components/), a delete circle opens the row's Delete button (SwipeRow, opened by the program),
+// and Delete closes the row up.
+
+include [ "../../components/phone-screen.declare", "../../components/swiperow.declare", "../../components/reorderablelist.declare" ]
+
+schema Grocery [ id: number, title: string ]
+
+class EditScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: EditScreen = { this },
+    theme: SanFrancisco [ ],
+    editing: boolean = false,
+
+    // how far edit mode has come in, 0 to 1
+
+    em: number = 0,
+    emS: Spring [ attribute = em, to = { classroot.editing ? 1 : 0 }, duration = 350, bounce = 0 ],
+    groceries: Dataset [ schema = [ items[]: Grocery ] ] { { "items": [ { "id": 1, "title": "Oat milk" }, { "id": 2, "title": "Sourdough bread" }, { "id": 3, "title": "Lemons" },
+        { "id": 4, "title": "Basil" }, { "id": 5, "title": "Parmesan" }, { "id": 6, "title": "Spaghetti" }, { "id": 7, "title": "Coffee beans" },
+        { "id": 8, "title": "Eggs" }, { "id": 9, "title": "Tomatoes" }, { "id": 10, "title": "Olive oil" } ] } },
+    remove(id: number) {
+        const at = groceries.value.items.findIndex((r) => r.id == id)
+        if (at >= 0) groceries.removeAt("/items", at)
+        },
+
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 104 ],
+        Text [ x = 16, fontSize = 34, fontWeight = 700, textColor = black, text = "Items" ],
+        View [ width = 100%, height = 8 ],
+        View [ x = 16, width = 358, cornerRadius = 26, clip = true, fill = white,
+            ReorderableList [ width = 100%, datapath = { classroot.groceries.value },
+                moved(from: number, to: number) { classroot.groceries.move("/items", from, to) },
+                EditRow [ datapath = :items[], identityKey = { String(:id) } ]
+                ]
+            ],
+        View [ width = 100%, height = 60 ]
+        ],
+
+    // Edit, a white capsule, becomes Done, a blue circle with a check
+
+    EditButton [ ]
+    ]
+
+
+// a row of the list. In edit mode its label moves over for the delete circle and the handle
+// fades in at its end; deleted, it closes up
+
+class EditRow extends ReorderRow [ liftRadius = 0,
+    demo: EditScreen = { @demo },
+    h: number = 52,
+    hS: Spring [ attribute = h, to = { exiting ? 0 : 52 }, duration = 300, bounce = 0 ],
+    exitAnimation = hS,
+    box: View [ width = 358, height = { classroot.h }, clip = true,
+        swipe: SwipeRow [ width = 358, height = 52,
+            actions = { [ ({ id: "delete", label: "Delete", tone: 0xFF3B30 }) ] },
+            picked(id: string) { demo.remove(:id as number) },
+            View [ width = 358, height = 52, fill = white,
+                // the delete circle: it opens the row's Delete button
+
+                Control [ x = { 5 - 40 * (1 - demo.em) }, y = center, width = 44, height = 44,
+                    opacity = { demo.em }, visible = { demo.em > 0.01 }, accessibilityLabel = { "Delete Item " + :id },
+                    press() { classroot.box.swipe.side = "trailing"; classroot.box.swipe.open = true },
+                    View [ x = center, y = center, width = 22, height = 22, cornerRadius = 11, fill = #FF3B30,
+                        View [ x = center, y = center, width = 11, height = 2, cornerRadius = 1, fill = white ]
+                        ]
+                    ],
+                Text [ x = { 16 + 40 * demo.em }, y = center, fontSize = 17, textColor = black, text = { :title } ],
+                ReorderHandle [ x = 307, width = 44, height = 52, opacity = { demo.em }, visible = { demo.em > 0.01 },
+                    View [ x = 11, y = 20, width = 22, height = 1.5, fill = #BDBDC2 ],
+                    View [ x = 11, y = 25, width = 22, height = 1.5, fill = #BDBDC2 ],
+                    View [ x = 11, y = 30, width = 22, height = 1.5, fill = #BDBDC2 ]
+                    ],
+                View [ x = { 16 + 40 * demo.em }, y = 51.5, width = { 342 - 40 * demo.em }, height = 0.5, fill = #C6C6C8 ]
+                ]
+            ]
+        ]
+    ]
+
+
+// Edit and Done: a white capsule with its word, and in edit mode a blue circle with a check
+
+class EditButton extends Control [ y = 47, height = 44,
+    demo: EditScreen = { @demo },
+    width = { 62 - 18 * demo.em }, x = { 374 - this.width },
+    cornerRadius = 22, fill = { Color.mix("#FFFFFF", "#0A84FF", demo.em) },
+    shadow = { Shadow(0, 2, 10, 0x00000014) },
+    accessibilityLabel = { demo.editing ? "Done" : "Edit" },
+    press() { demo.editing = !demo.editing },
+    Text [ x = center, y = center, fontSize = 17, textColor = black, text = "Edit", opacity = { 1 - demo.em } ],
+    EditGlyph [ x = center, y = center, opacity = { demo.em } ]
+    ]
+
+
+// the check in Done
+
+class EditGlyph extends Icon [ iconSize = 24, weight = 2.2,
+    draw(d: DrawContext) {
+        d.strokeStyle = "#FFFFFF"; d.lineWidth = weight; d.lineCap = "round"; d.lineJoin = "round"
+        d.beginPath(); d.moveTo(5, 12.5); d.lineTo(10, 18); d.lineTo(19, 6); d.stroke()
+        }
+    ]

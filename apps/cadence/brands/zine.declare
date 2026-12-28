@@ -1,0 +1,696 @@
+/*
+# CADENCE zine — for a Bristol punk lifting crew
+
+The idea: the training log as the crew's photocopied fanzine. Xerox paper with
+toner speckle and halftone, black ink and one fluoro pink, headings cut out
+letter by letter from different papers (ransom note), panels stuck down with
+masking tape at a tilt, marker scrawl over typewriter. Nothing lines up
+politely.
+
+Its own feature: **the wall of fame** — the crew member's personal records
+from their own history (longest ride, farthest run, longest swim, hardest
+session, longest streak), each with the day it was set; one set this week
+gets a stamped NEW.
+
+Beyond its theme it needs a stage of its own (a collage, not a grid), a
+ransom-note heading made of real views (one cut scrap per letter), and tape.
+
+Its own year: **tally marks** — each week a group counted on the wall, a stroke a day trained,
+the fifth slashed across, the group as tall as the week was full.
+*/
+
+script {
+    // a repeatable scatter: the same speckle and the same tilt on every paint
+    function zineJit(n: number): number { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x) }
+    }
+
+schema ZineRecord [ id: string, title: string, value: string, n: number, isNew: boolean ]
+schema ZineRecords [ rows[]: ZineRecord ]
+schema ZineLetters [ ls[]: any ]
+
+class ZineBrand extends Brand [
+    wLoading = "Hold on. Printing.", wLoadFailed = "Press broke. No sessions.",
+    stageClass = "ZineStage", chromeClass = "ZineChrome",
+    brandId = "zine",
+    brandName = "CADENCE zine",
+    brandLine = "Bristol punk lifting crew · English · a xeroxed zine",
+    appearance = "light",
+
+    anton: Font [ FontFace [ source = "https://fonts.gstatic.com/s/anton/v27/1Ptgg87LROyAm3Kz-C8CSKlv.woff2" ]
+        ],
+    elite: Font [ FontFace [ source = "https://fonts.gstatic.com/s/specialelite/v20/XLYgIZbkc4JPUL5CVArUVL0ntnAOSFNuQsI.woff2" ]
+        ],
+    marker: Font [ FontFace [ source = "https://fonts.gstatic.com/s/permanentmarker/v16/Fh4uPib9Iyv2ucM6pGQMWimMp004La2Cf5b6jlg.woff2" ]
+        ],
+    typeFamily = { [this.elite, "American Typewriter", "Courier New", "monospace"] },
+    faceDisplay = { [this.anton, "Impact", "sans-serif"] },
+    faceFigure = { [this.marker, "Marker Felt", "cursive"] },
+    typeBodySize = { scaledFont(touch ? 16 : 14) },
+    zineContrast: State [ applied = { contrast == "more" }, colorTextMuted = #2A2825, colorTextFaint = #55524C, colorLine = #000000 ],
+
+    // xerox paper, black toner, one fluoro pink
+
+    accent = #FF2E88,
+    colorBackground = #E9E6DD, colorSurface = #F7F5EF, colorSurfaceRaised = #F7F5EF,
+    colorText = #121212, colorTextMuted = #4A4743, colorTextFaint = #8A867E,
+    colorLine = #121212, colorControlStroke = #121212,
+    colorControl = #F7F5EF, colorControlHovered = #FFFFFF, colorControlPressed = #D8D3C6,
+    colorAccentText = #121212,
+    colorHot = #FF2E88, colorCool = #6B6862,
+    sportInks = [#121212, #121212, #121212, #121212],
+    colorChrome = #121212, colorChromeText = #F7F5EF, colorChromeAccent = #FF2E88,
+    colorSuccess = #121212,
+    radiusS = 0, radiusM = 0, radiusL = 0,
+    buttonCornerRadius = 0, buttonStrokeColor = #121212, sheetCornerRadius = 0, textInputCornerRadius = 0,
+    toastCornerRadius = 0, popoverCornerRadius = 0, segmentedCornerRadius = 0, menuCornerRadius = 0,
+    shadowLow = Shadow(3, 3, 0, #121212), shadowMid = Shadow(4, 4, 0, #121212), shadowHigh = Shadow(5, 5, 0, #121212),
+    sheetShadow = Shadow(6, 6, 0, #121212),
+    toastFill = #FF2E88, toastTextColor = #121212,
+
+    // ── the voice: blunt
+
+    wThisWeek = "THIS WEEK",
+    wStreak = "STREAK",
+    wShape = "the damage",
+    wLast = "last time you showed up",
+    wLive = "STILL GOING",
+    wToday = "today",
+    wYear = "THE YEAR, CUT UP",
+    wAdd = "Log it",
+    wAddShort = "LOG IT",
+    wSaveEdit = "Fix it",
+    wEditTitle = "Fix this one",
+    wEdit = "Fix it",
+    wDelete = "Bin it",
+    wDeleted = "Binned.",
+    wUndo = "Oops, undo",
+    wCancel = "Nah",
+    wSport = "What",
+    wDate = "When",
+    wDuration = "How long",
+    wDistance = "How far",
+    wEffort = "How bad",
+    wHeart = "Heart",
+    wNote = "Scrawl",
+    wNotePrompt = "scrawl something (or don't)",
+    wNoDistance = "didn't go anywhere",
+    wReady = "Good to go — the rest is up to you",
+    wSaving = "sticking it in…",
+    wAgainst = "vs. every other time",
+    wPeriodEmpty = "Nothing. Absolutely nothing.",
+    wFortnight = "2 WKS",
+    wSeason = "SEASON",
+    wAll = "ALL OF IT",
+    wCloser = "CLOSER",
+    wWider = "WIDER",
+    wEarlier = "BACK",
+    wLater = "ON",
+    wOther = "some other day…",
+    wPullCloser = "Pinch it open to pick out a session.",
+    wHardest = "the one that hurt",
+    wBusiest = "worst week",
+
+    effortWord(e: number) -> string {
+        return e <= 2 ? "a doddle" : e <= 4 ? "fine" : e <= 6 ? "proper" : e <= 8 ? "brutal" : "wrecked"
+        },
+    effortLine(e: number) -> string { return "effort " + e + "/10 — " + this.effortWord(e) },
+    moreLine(n: number) -> string { return "+" + n + " more. pinch in, lazy." },
+
+    // a torn edge around a box: points walked round it, each nudged
+
+    rough(d: DrawContext, x: number, y: number, w: number, h: number, seed: number, amp: number) {
+        d.beginPath()
+        const step = 9
+        let i = 0
+        d.moveTo(x + zineJit(seed) * amp, y + zineJit(seed + 1) * amp)
+        for (let p = step; p < w; p += step) { i++; d.lineTo(x + p, y + (zineJit(seed + i * 3) - 0.5) * amp) }
+        for (let p = 0; p < h; p += step) { i++; d.lineTo(x + w + (zineJit(seed + i * 3) - 0.5) * amp, y + p) }
+        for (let p = w; p > 0; p -= step) { i++; d.lineTo(x + p, y + h + (zineJit(seed + i * 3) - 0.5) * amp) }
+        for (let p = h; p > 0; p -= step) { i++; d.lineTo(x + (zineJit(seed + i * 3) - 0.5) * amp, y + p) }
+        d.closePath()
+        },
+    speckle(d: DrawContext, seed: number, n: number) {
+        d.fillStyle = Color.withAlpha(colorText, 0.35)
+        for (let i = 0; i < n; i++) {
+            const r = zineJit(seed + i * 7) < 0.9 ? 0.6 : 1.4
+            d.fillRect(zineJit(seed + i * 5) * d.w, zineJit(seed + i * 11) * d.h, r, r)
+            }
+        },
+    halftone(d: DrawContext, x0: number, y0: number, w: number, h: number) {
+        d.fillStyle = colorText
+        for (let y = 0; y < h; y += 6) for (let x = 0; x < w; x += 6) {
+            const k = 1 - (x / w + y / h) / 2
+            if (k <= 0.05) continue
+            d.beginPath(); d.arc(x0 + x + (y % 12 == 0 ? 0 : 3), y0 + y, 2.4 * k, 0, 6.3); d.fill()
+            }
+        },
+    scrapFill(i: number) -> Color {
+        const fills = [colorSurface, colorText, colorAccent, 0xD9D2BE, 0xF2EC6B]
+        return fills[((i % 5) + 5) % 5]
+        },
+
+    // ── drawing
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "tape") {
+            d.fillStyle = Color.withAlpha(0xE8D9AA, 0.82)
+            d.beginPath(); d.moveTo(0, 2); d.lineTo(d.w, 0)
+            for (let y = 0; y < d.h; y += 3) d.lineTo(d.w - (y % 6 == 0 ? 0 : 2.5), y)
+            d.lineTo(d.w, d.h); d.lineTo(0, d.h - 1)
+            for (let y = d.h; y > 0; y -= 3) d.lineTo(y % 6 == 0 ? 0 : 2.5, y)
+            d.closePath(); d.fill()
+            return
+            }
+        if (kind.startsWith("scrap:")) {
+            const i = Number(kind.slice(6))
+            this.rough(d, 0, 0, d.w, d.h, i * 13 + 5, 2.5)
+            d.fillStyle = this.scrapFill(i)
+            d.fill()
+            d.lineWidth = 0.8; d.strokeStyle = Color.withAlpha(colorText, 0.35); d.stroke()
+            return
+            }
+        if (kind == "ink" || kind == "pink") {
+            this.rough(d, 0, 0, d.w, d.h, d.w + d.h, 4)
+            d.fillStyle = kind == "ink" ? colorText : colorAccent
+            d.fill()
+            if (kind == "ink") this.speckle(d, 3, Math.round(d.w * d.h / 400))
+            return
+            }
+        // xerox paper: torn edge, toner speckle, a halftone bleed in one corner
+        this.rough(d, 0, 0, d.w, d.h, Math.round(d.w * 3 + d.h), 3)
+        d.fillStyle = colorSurface
+        d.fill()
+        d.lineWidth = 1; d.strokeStyle = Color.withAlpha(colorText, 0.5); d.stroke()
+        this.speckle(d, d.w + d.h, Math.round(d.w * d.h / 260))
+        if (kind == "halftone") this.halftone(d, d.w * 0.62, 4, d.w * 0.36, Math.min(60, d.h * 0.4))
+        },
+
+    // marker pictograms, gone over twice
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.strokeStyle = ink
+        d.fillStyle = ink
+        d.lineWidth = 2.1
+        d.lineCap = "round"
+        d.lineJoin = "round"
+        for (let pass = 0; pass < 2; pass++) {
+            const o = pass * 0.45
+            d.beginPath()
+            if (sport == "run") {
+                d.arc(10.5 + o, 2.8, 1.5, 0, 6.3)
+                d.moveTo(9.6 + o, 5.2); d.lineTo(7.2, 9.4 + o); d.lineTo(10, 11.8); d.lineTo(8.4 + o, 15)
+                d.moveTo(7.2, 9.4); d.lineTo(4.6 + o, 11.6); d.lineTo(2, 11)
+                d.moveTo(9.4, 6); d.lineTo(12.8, 8.2 - o); d.moveTo(9.2, 6); d.lineTo(5.6, 6.4 + o)
+            } else if (sport == "ride") {
+                d.arc(4 + o, 11, 3, 0, 6.3); d.moveTo(15 + o, 11); d.arc(12 + o, 11, 3, 0, 6.3)
+                d.moveTo(4, 11); d.lineTo(7, 5.5 + o); d.lineTo(11.4, 5.8); d.lineTo(12, 11)
+            } else if (sport == "lift") {
+                d.moveTo(0.8, 8 + o); d.lineTo(15.2, 8 - o)
+                d.moveTo(3.5, 3.5); d.lineTo(3.6 + o, 12.5); d.moveTo(12.5, 3.5 + o); d.lineTo(12.4, 12.5)
+                d.moveTo(1.8, 5.5); d.lineTo(1.9, 10.5); d.moveTo(14.2, 5.5); d.lineTo(14.1 + o, 10.5)
+            } else {
+                d.arc(11.5, 4.5 + o, 1.6, 0, 6.3)
+                d.moveTo(1, 11 + o); d.lineTo(3.5, 9.5); d.lineTo(6, 11); d.lineTo(8.5, 9.5 + o); d.lineTo(11, 11); d.lineTo(15, 9.5)
+                d.moveTo(1, 14.5); d.lineTo(3.5, 13 + o); d.lineTo(6, 14.5); d.lineTo(8.5, 13); d.lineTo(11, 14.5 + o); d.lineTo(15, 13)
+                d.moveTo(2.5, 7); d.lineTo(9, 7.5 + o)
+            }
+            d.stroke()
+            }
+        },
+
+    // a day is a column of marker hatching, as high as the day was heavy
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const base = d.h - 2
+        if (c.future) {
+            d.strokeStyle = colorTextFaint; d.lineWidth = 1.5
+            d.beginPath(); d.moveTo(d.w * 0.3, base - 4); d.lineTo(d.w * 0.7, base); d.moveTo(d.w * 0.7, base - 4); d.lineTo(d.w * 0.3, base); d.stroke()
+            return
+            }
+        const h = Math.max(c.count > 0 ? 6 : 0, (base - 4) * Math.min(1, lv))
+        const x0 = d.w * 0.16, x1 = d.w * 0.84
+        d.strokeStyle = c.effort >= 8 || c.today ? colorAccent : colorText
+        d.lineWidth = 2.2; d.lineCap = "round"
+        d.beginPath()
+        for (let y = base; y > base - h; y -= 5) {
+            d.moveTo(x0 + zineJit(c.n + y) * 2, y); d.lineTo(x1 - zineJit(c.n * 3 + y) * 2, Math.max(base - h, y - 6))
+            }
+        d.stroke()
+        d.lineWidth = 1.6; d.strokeStyle = colorText
+        d.beginPath(); d.moveTo(0, base + 1); d.lineTo(d.w, base + 1 + (zineJit(c.n) - 0.5) * 2); d.stroke()
+        },
+
+    // the year as a strip cut from a photocopy: marker strokes for days, pink where it hurt
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const base = d.h - 28
+        // the strip is paper edge to edge, so the drawing always covers its whole box
+        d.fillStyle = colorSurface
+        d.fillRect(0, 0, d.w, d.h)
+        this.speckle(d, 77, Math.round(d.w * d.h / 300))
+        d.strokeStyle = colorText; d.lineWidth = 2; d.lineCap = "round"
+        d.beginPath(); d.moveTo(0, base); d.lineTo(d.w, base + 1.5); d.stroke()
+        let lastX = -99
+        this.eachMonth(y, (n: number, x: number) => {
+            d.lineWidth = 1.5
+            d.beginPath(); d.moveTo(x, base - 6); d.lineTo(x + 1, base + 8); d.stroke()
+            if (x - lastX < 36) return
+            lastX = x
+            d.fillText(this.monthShort(n).toLowerCase(), x + 4, d.h - 7, ({ fontSize: 13, textColor: colorText }))
+            })
+        // the year as tally marks, the way the crew counts on the wall: each week a group, a stroke
+        // for each day trained, the group as tall as the week was full; the fifth stroke slashes
+        // across the four before it; a hard day's stroke in the accent
+        const weekW = pxDay * 7, room = base - 26
+        for (const w of this.weeksOf(y)) {
+            const x0 = (w.n - y.start) * pxDay
+            if (x0 > d.w || x0 + weekW < 0 || w.days.length == 0) continue
+            const step = (weekW - 6) / 6
+            d.lineWidth = Math.max(1.4, Math.min(4, step * 0.4))
+            const h = 12 + Math.min(1, w.minutes / (y.scale * 3.6)) * (room - 12)
+            w.days.forEach((m: number, k: number) => {
+                if (k == 4) return
+                const x = x0 + 3 + (k > 4 ? k - 1 : k) * step + (k > 4 ? step : 0)
+                const j = (zineJit(w.n + k) - 0.5) * Math.min(3, step * 0.4)
+                d.strokeStyle = w.effort[k] >= 8 ? colorAccent : colorText
+                d.beginPath(); d.moveTo(x, base - 3); d.lineTo(x + j, base - 3 - h); d.stroke()
+                })
+            if (w.days.length >= 5) {
+                d.strokeStyle = w.effort[4] >= 8 ? colorAccent : colorText
+                d.beginPath(); d.moveTo(x0 + 1, base - 3 - h * 0.15); d.lineTo(x0 + 5 + 3 * step, base - 3 - h * 0.85); d.stroke()
+                }
+            }
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 4) {
+            d.fillText("you are here", Math.min(tx - 78, d.w - 80), 14, ({ fontSize: 12, textColor: colorAccent }))
+            d.strokeStyle = colorAccent; d.lineWidth = 2
+            d.beginPath(); d.moveTo(tx - 8, 18); d.lineTo(tx - 1, base - 6); d.stroke()
+            }
+        },
+
+    // a session on the strip: a circled X
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 12, r = 8
+        d.lineWidth = 2.2; d.lineCap = "round"
+        d.strokeStyle = s.effort >= 8 || on ? colorAccent : colorText
+        d.beginPath(); d.moveTo(cx - 4, cy - 4); d.lineTo(cx + 4, cy + 4); d.moveTo(cx + 4, cy - 4); d.lineTo(cx - 4, cy + 4); d.stroke()
+        if (on) { d.beginPath(); d.arc(cx, cy, r + 1, 0.3, 6.1); d.stroke() }
+        },
+
+    // effort as tally marks, five and a slash
+
+    drawEffort(d: DrawContext, e: number) {
+        const big = d.h >= 28
+        const gap = d.w / 12.5
+        d.lineCap = "round"; d.lineWidth = big ? 3 : 1.6
+        for (let i = 0; i < 10; i++) {
+            const g = Math.floor(i / 5), k = i % 5
+            if (k == 4) continue
+            const x = gap * (k + g * 6) + gap * 0.6
+            d.strokeStyle = i < e ? (e >= 8 ? colorAccent : colorText) : Color.withAlpha(colorText, 0.18)
+            d.beginPath(); d.moveTo(x + zineJit(i) * 2, 2); d.lineTo(x - 1 + zineJit(i + 9) * 2, d.h - 2); d.stroke()
+            }
+        for (let g = 0; g < 2; g++) {
+            const x0 = gap * (g * 6) + gap * 0.2
+            d.strokeStyle = e >= (g + 1) * 5 ? (e >= 8 ? colorAccent : colorText) : Color.withAlpha(colorText, 0.18)
+            d.beginPath(); d.moveTo(x0, d.h * 0.8); d.lineTo(x0 + gap * 4.2, d.h * 0.2); d.stroke()
+            }
+        },
+
+    // a scrawled line with an X where you are
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2
+        d.strokeStyle = colorText; d.lineWidth = 1.6; d.lineCap = "round"
+        d.beginPath(); d.moveTo(2, y + 1); d.lineTo(d.w - 2, y - 1); d.stroke()
+        const x = Math.max(6, Math.min(d.w - 6, f * d.w))
+        d.strokeStyle = colorAccent; d.lineWidth = 2.6
+        d.beginPath(); d.moveTo(x - 5, y - 6); d.lineTo(x + 5, y + 6); d.moveTo(x + 5, y - 6); d.lineTo(x - 5, y + 6); d.stroke()
+        },
+
+    // a pink starburst that won't sit still
+
+    drawLive(d: DrawContext, t: number) {
+        const c = d.w / 2, n = 10
+        d.save(); d.translate(c, c); d.rotate(t * 0.6)
+        d.beginPath()
+        for (let i = 0; i < n * 2; i++) {
+            const r = i % 2 == 0 ? c : c * (0.45 + 0.15 * Math.sin(t * 6.28))
+            const a = i * Math.PI / n
+            if (i == 0) d.moveTo(r * Math.cos(a), r * Math.sin(a)); else d.lineTo(r * Math.cos(a), r * Math.sin(a))
+            }
+        d.closePath(); d.fillStyle = colorAccent; d.fill()
+        d.lineWidth = 1.2; d.strokeStyle = colorText; d.stroke()
+        d.restore()
+        }
+    ]
+
+
+// ── Pieces of the collage ────────────────────────────────────────────────────
+
+// Masking tape, stuck across whatever it is placed over.
+
+class ZineTape [ ignoreLayout = true, width = 62, height = 18,
+    accessibilityHidden = true,
+    pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+    draw(d: DrawContext) { @theme.drawPanel(d, "tape") }
+    ]
+
+
+// A ransom note: each letter cut from a different paper, at its own tilt.
+
+class ZineLetter [
+    i: number = { :i ?? 0 },
+    c: string = { "" + (:c ?? "") },
+    space: boolean = { classroot.c == " " },
+    face: number = { (classroot.i * 7 + (@ransomSeed ?? 0)) % 3 },
+    paper: number = { (classroot.i * 3 + (@ransomSeed ?? 0)) % 5 },
+    width = { this.cut.width }, height = { this.cut.height },
+
+    // the scrap is placed apart from the row, so it can sit crooked in it
+
+    cut: View [ ignoreLayout = true, padding = [1, 5, 1, 5],
+        rotation = { (zineJit(classroot.i * 7 + (@ransomSeed ?? 0)) - 0.5) * 14 },
+        pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+        draw(d: DrawContext) { if (!classroot.space) @theme.drawPanel(d, "scrap:" + classroot.paper) },
+        Text [ wrap = false, text = { classroot.space ? " " : classroot.c },
+            fontSize = { (@ransomSize ?? 28) * (classroot.face == 0 ? 1 : 0.86) },
+            fontFamily = { classroot.face == 0 ? @theme.faceDisplay : classroot.face == 1 ? @theme.typeFamily : @theme.faceFigure },
+            textColor = { classroot.paper == 1 ? @theme.colorSurface : @theme.colorText } ]
+        ]
+    ]
+
+
+class ZineRansom [
+    word: string = "",
+    ransomSize: number = 28,
+    ransomSeed: number = 0,
+    letters: Dataset [ schema = ZineLetters,
+        contents = { { ls: classroot.word.split("").map((c: string, i: number) => ({ id: i, c: c, i: i })) } } ],
+    accessibilityRole = heading,
+    accessibilityLabel = { classroot.word },
+    datapath = { classroot.letters.value },
+    layout: WrappingLayout [ spacing = 1, rowSpacing = 4 ],
+    ZineLetter [ datapath = :ls[], accessibilityHidden = true ]
+    ]
+
+
+// A marker scrawl: a caption written over the page.
+
+class ZineScrawl extends Text [ fontFamily = @theme.faceFigure, fontSize = 17, textColor = @theme.colorText ]
+
+// A piece of paper stuck to the page: torn, speckled, slightly crooked.
+
+class ZinePaper [ width = 100%, padding = 14,
+    tilt: number = 0,
+    kind: string = "paper",
+
+    // the paper is stuck down crooked; the words on it stay readable
+
+    draw(d: DrawContext) {
+        d.translate(d.w / 2, d.h / 2); d.rotate(classroot.tilt * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        @theme.drawPanel(d, classroot.kind)
+        },
+    layout: SimpleLayout [ axis = y, spacing = 6 ]
+    ]
+
+
+// A button: a black scrap with white letters, or pink when it is the one in force.
+
+class ZineBtn extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 12, 0, 12],
+    label: string = "",
+    hot: boolean = false,
+    seed: number = 0,
+    accessibilityLabel = { classroot.label },
+    tilt: number = { (zineJit(classroot.seed + 2) - 0.5) * 4 },
+    draw(d: DrawContext) {
+        d.translate(d.w / 2, d.h / 2); d.rotate((classroot.tilt + (pressed ? 3 : 0)) * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        @theme.drawPanel(d, classroot.hot ? "pink" : "ink")
+        },
+    TextLabel [ x = center, wrap = false, fontFamily = { @theme.faceDisplay }, fontSize = 17, letterSpacing = 0.5,
+        textColor = { classroot.hot ? @theme.colorText : @theme.colorSurface }, text = { classroot.label } ]
+    ]
+
+
+// ── The wall of fame ─────────────────────────────────────────────────────────
+
+class ZineRecordCard [ flexes = true, padding = [16, 12, 12, 12],
+    rec: ZineRecord = { :@ },
+    tilt: number = { (zineJit(rowIndex * 5 + 1) - 0.5) * 5 },
+    accessibilityRole = group,
+    accessibilityLabel = { classroot.rec.title + ": " + classroot.rec.value + (classroot.rec.isNew ? ", new this week" : "") },
+    draw(d: DrawContext) {
+        d.translate(d.w / 2, d.h / 2); d.rotate(classroot.tilt * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        @theme.drawPanel(d, rowIndex % 3 == 0 ? "halftone" : "paper")
+        },
+    layout: SimpleLayout [ axis = y, spacing = 2 ],
+    ZineTape [ x = { parent.width / 2 - 31 }, y = -8, rotation = { (zineJit(classroot.rowIndex) - 0.5) * 14 } ],
+    ZineScrawl [ width = 100%, fontSize = 15, text = { classroot.rec.title } ],
+    Text [ width = 100%, fontFamily = @theme.faceDisplay, fontSize = 30, lineHeight = 1, text = { classroot.rec.value } ],
+    Text [ width = 100%, fontSize = 12, textColor = @theme.colorTextMuted,
+        text = { classroot.rec.n > 0 ? "set " + @theme.dateShort(classroot.rec.n) + " " + dateOf(classroot.rec.n).getUTCFullYear() : "" } ],
+    stamp: View [ ignoreLayout = true, visible = { classroot.rec.isNew }, x = { parent.width - 60 }, y = 6,
+        width = 58, height = 30, rotation = -14, pivotX = 29, pivotY = 15,
+        accessibilityHidden = true,
+        draw(d: DrawContext) {
+            d.lineWidth = 2.5; d.strokeStyle = @theme.colorHot
+            d.strokeRect(2, 2, d.w - 4, d.h - 4)
+            },
+        TextLabel [ x = center, fontFamily = @theme.faceDisplay, fontSize = 18, textColor = @theme.colorHot, text = "NEW" ]
+        ]
+    ]
+
+
+class ZineWall [ width = 100%,
+    records: Dataset [ schema = ZineRecords, contents = { classroot.wall() } ],
+    wall() -> ZineRecords {
+        const all = app.sessions.all()
+        const wk = app.sessions.weekStartN
+        const rows: ZineRecord[] = []
+        const best = (sport: string, by: (s: Session) => number) => {
+            let b: Session | null = null
+            all.forEach((s) => { if ((sport == "" || s.sport == sport) && (b == null || by(s) > by(b))) b = s })
+            return b as Session | null
+            }
+        const add = (id: string, title: string, s: Session | null, value: string) => {
+            if (s == null) return
+            const n = dayNum(s.date)
+            rows.push(({ id: id, title: title, value: value, n: n, isNew: n >= wk }))
+            }
+        const ride = best("ride", (s) => s.distanceKm ?? 0)
+        add("ride", "longest ride", ride, @theme.km(ride?.distanceKm ?? 0))
+        const run = best("run", (s) => s.distanceKm ?? 0)
+        add("run", "farthest run", run, @theme.km(run?.distanceKm ?? 0))
+        const swim = best("swim", (s) => s.distanceKm ?? 0)
+        add("swim", "longest swim", swim, @theme.km(swim?.distanceKm ?? 0))
+        const lift = best("lift", (s) => s.minutes)
+        add("lift", "longest lift", lift, @theme.dur(lift?.minutes ?? 0))
+        const hard = best("", (s) => s.effort * 1000 + s.minutes)
+        add("hard", "hurt the most", hard, (hard == null ? "" : @theme.sportName(hard.sport) + " " + hard.effort + "/10"))
+        // the longest run of days in a row, and the day it ended
+        const ns = [...new Set(all.map((s) => dayNum(s.date)))].sort((a, b) => a - b)
+        let bestRun = 0, run2 = 0, prev = -9, endN = 0
+        ns.forEach((n) => { run2 = n == prev + 1 ? run2 + 1 : 1; if (run2 > bestRun) { bestRun = run2; endN = n }; prev = n })
+        if (bestRun > 0) rows.push(({ id: "streak", title: "longest streak", value: plural(bestRun, "day", "days"), n: endN, isNew: endN >= wk }))
+        return ({ rows: rows })
+        },
+    layout: SimpleLayout [ axis = y, spacing = 14 ],
+    heading: View [ width = 100%, accessibilityRole = heading, accessibilityLabel = "Wall of fame",
+        layout: WrappingLayout [ spacing = 10, rowSpacing = 4 ],
+        ZineRansom [ word = "WALL", ransomSize = 24, ransomSeed = 4, accessibilityHidden = true ],
+        ZineRansom [ word = "OF", ransomSize = 24, ransomSeed = 9, accessibilityHidden = true ],
+        ZineRansom [ word = "FAME", ransomSize = 24, ransomSeed = 13, accessibilityHidden = true ]
+        ],
+    cards: View [ width = 100%, datapath = { classroot.records.value },
+        layout: WrappingLayout [ columns = { app.wide ? 1 : 2 }, spacing = 14, rowSpacing = 18 ],
+        ZineRecordCard [ datapath = :rows[] ]
+        ]
+    ]
+
+
+// ── Today and the year ───────────────────────────────────────────────────────
+
+class ZineDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 2, align = center ],
+    DayMark [ width = 100%, height = { app.wide ? 80 : 64 } ],
+    Text [ fontSize = 13, fontWeight = bold, textColor = { classroot.cell.today ? @theme.colorHot : @theme.colorText },
+        text = { @theme.dayLetter(classroot.cell.n) } ],
+    ZineScrawl [ fontSize = 12, text = { classroot.cell.count == 0 ? " " : "" + classroot.cell.minutes } ]
+    ]
+
+
+class ZineToday [ width = 100%,
+    layout: SimpleLayout [ axis = y, spacing = 18 ],
+
+    logWide: ZineBtn [ visible = { app.wide }, width = 100%, hot = true, seed = 9, height = 56, label = "+ LOG IT",
+        accessibilityLabel = { @theme.wAdd },
+        press() { app.startAdd() }
+        ],
+
+    week: ZinePaper [ tilt = -1.4, kind = "halftone",
+        ZineTape [ x = -14, y = -8, rotation = -28 ],
+        ZineRansom [ word = { @theme.wThisWeek }, ransomSize = 22, ransomSeed = 1 ],
+        Text [ width = 100%, fontFamily = @theme.faceDisplay, fontSize = { app.wide ? 46 : 40 }, lineHeight = 1.02,
+            text = { app.weekLine } ]
+        ],
+    streakRow: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        View [ width = 22 ],
+        streak: ZinePaper [ width = { app.wide ? 260 : 250 }, tilt = 2.2, kind = "ink", textColor = @theme.colorSurface,
+            Text [ fontSize = 13, letterSpacing = 2, text = { @theme.wStreak } ],
+            Text [ fontFamily = @theme.faceDisplay, fontSize = 40, lineHeight = 1,
+                textColor = { app.sessions.streak == 0 ? @theme.colorTextFaint : @theme.colorSurface }, text = { app.streakLine } ]
+            ],
+        ZineScrawl [ flexes = true, fontSize = 15, textColor = @theme.colorHot,
+            text = { app.sessions.streak == 0 ? "go on then" : "don't break it" } ]
+        ],
+
+    live: ZinePaper [ visible = { app.liveRec != null }, tilt = -2.5, kind = "pink",
+        accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+        View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+            LivePulse [ width = 34, height = 34 ],
+            Text [ flexes = true, fontFamily = @theme.faceDisplay, fontSize = 26, text = { @theme.wLive } ],
+            ZineScrawl [ fontSize = 26, text = { @theme.liveLine(app.liveSecs) } ]
+            ],
+        Text [ width = 100%, text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0)
+            + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) + " — out there right now" } ]
+        ],
+
+    shape: ZinePaper [ tilt = 0.8,
+        ZineScrawl [ text = { @theme.wShape + ":" } ],
+        days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+            layout: SimpleLayout [ axis = x, spacing = 4 ],
+            ZineDay [ datapath = :days[] ]
+            ]
+        ],
+
+    last: View [ width = 100%, visible = { app.lastRec != null },
+        layout: SimpleLayout [ axis = y, spacing = 4 ],
+        ZineScrawl [ text = { @theme.wLast + ":" } ],
+        ZinePaper [ tilt = -0.8, kind = "scrap:4", padding = 4,
+            SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+            ]
+        ],
+
+    wallHere: ZineWall [ visible = { !app.wide } ]
+    ]
+
+
+class ZineYear [ width = 100%,
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+    ZineRansom [ word = { @theme.wYear }, ransomSize = { app.wide ? 26 : 22 }, ransomSeed = 2 ],
+    Text [ width = 100%, fontSize = 18, text = { app.periodTitle } ],
+    ZineScrawl [ width = 100%, fontSize = 16, text = { app.periodLine } ],
+    strip: ZinePaper [ padding = [10, 8, 6, 8],
+        ZineTape [ x = -10, y = -6, rotation = -20 ],
+        ZineTape [ x = { parent.width - 52 }, y = -6, rotation = 24 ],
+        surface: YearSurface [ height = { app.wide ? 270 : 230 } ]
+        ],
+    knobs: View [ width = 100%,
+        layout: WrappingLayout [ spacing = 10, rowSpacing = 10, align = center ],
+        ZineBtn [ seed = 1, label = { "‹ " + @theme.wEarlier },
+            press() { app.glideBy(-0.5) }
+            ],
+        ZineBtn [ seed = 2, label = { @theme.wLater + " ›" },
+            press() { app.glideBy(0.5) }
+            ],
+        ZineBtn [ seed = 3, label = { "+ " + @theme.wCloser },
+            press() { app.glideZoom(0.5) }
+            ],
+        ZineBtn [ seed = 4, label = { "− " + @theme.wWider },
+            press() { app.glideZoom(2) }
+            ],
+        ZineBtn [ seed = 5, label = { @theme.wFortnight },
+            press() { app.showSpan(14) }
+            ],
+        ZineBtn [ seed = 6, label = { @theme.wSeason },
+            press() { app.showSpan(91) }
+            ],
+        ZineBtn [ seed = 7, hot = true, label = { @theme.wAll },
+            press() { app.showAll() }
+            ]
+        ],
+    hardest: View [ width = 100%, visible = { app.hardestRec != null },
+        layout: SimpleLayout [ axis = y, spacing = 4 ],
+        ZineScrawl [ textColor = @theme.colorHot, text = { @theme.wHardest + ":" } ],
+        ZinePaper [ tilt = 1, kind = "scrap:2", padding = 4,
+            SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+            ]
+        ],
+    ZineScrawl [ text = "everything in the frame:" ],
+    rows: ZinePaper [ padding = [6, 4, 6, 4],
+        list: View [ width = 100%, datapath = { app.periodRows.value },
+            layout: SimpleLayout [ axis = y ],
+            SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+            ],
+        Text [ visible = { app.periodMore > 0 }, width = 100%, padding = 6, text = { @theme.moreLine(app.periodMore) } ],
+        Text [ visible = { app.period.count == 0 }, width = 100%, padding = 6, text = { @theme.wPeriodEmpty } ]
+        ]
+    ]
+
+
+class ZineStage extends BrandStage [ width = 100%,
+    padding = { [12 + app.safeTop, app.wide ? 28 : 14, app.wide ? 48 : 112 + app.safeBottom, app.wide ? 28 : 14] },
+    layout: SimpleLayout [ axis = y, spacing = 18 ],
+
+    // the masthead: the name cut out of magazines, the issue, the other zines
+
+    mast: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        title: View [ flexes = true,
+            layout: SimpleLayout [ axis = y, spacing = 4 ],
+            ZineRansom [ word = "CADENCE", ransomSize = { app.wide ? 44 : 32 }, ransomSeed = 0 ],
+            Text [ fontSize = 12, text = { "zine · issue #" + Math.ceil((app.sessions.todayN - app.sessions.firstN + 1) / 7)
+                + " · free · bristol" } ]
+            ],
+        BrandSlot [ ]
+        ],
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = start, gap = 28, plan = { [
+            ({ from: 900, flow: "row", share: ({ today: 36, year: 44, wall: 20 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0, wall: 0 }) : ({ today: 0, year: 100, wall: 0 }) })
+            ] } ],
+        today: ZineToday [ ],
+        year: ZineYear [ ],
+        wall: View [ padding = [10, 0, 0, 0],
+            ZineWall [ visible = { app.wide } ]
+            ]
+        ]
+    ]
+
+
+// On a phone: two torn tickets for now and the year, and the big pink LOG IT.
+
+class ZineTab extends Control [ width = 84, height = 52,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    draw(d: DrawContext) {
+        d.translate(d.w / 2, d.h / 2); d.rotate((classroot.which == "today" ? -3 : 3) * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        @theme.drawPanel(d, classroot.on ? "scrap:0" : "scrap:3")
+        },
+    TextLabel [ x = center, fontFamily = @theme.faceDisplay, fontSize = 18, textColor = @theme.colorText,
+        text = { classroot.label } ]
+    ]
+
+
+class ZineChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 86 + app.safeBottom }, padding = { [16, 12, 10 + app.safeBottom, 12] },
+    draw(d: DrawContext) { @theme.drawPanel(d, "ink") },
+    layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+    ZineTab [ which = "today", label = "NOW" ],
+    ZineTab [ which = "year", label = "YEAR" ],
+    log: ZineBtn [ flexes = true, height = 58, hot = true, seed = 3, label = { "+ " + @theme.wAddShort },
+        accessibilityLabel = { @theme.wAdd },
+        press() { app.startAdd() }
+        ]
+    ]

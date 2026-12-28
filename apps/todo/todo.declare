@@ -16,11 +16,11 @@ How to read it:
   the URL), the tag filters, the search, which task is open, whether the add
   form is up.
 - **Everything on screen derives from those two.** Handlers write facts and the
-  screen follows. The one imperative call is `retarget(false)`, which places
-  the list at once when its width changes, rather than gliding.
+  screen follows.
 - **The list moves.** Change a view or a filter, tick a task, open one: rows
-  fold away, travel to their new group or grow open, and a change mid-motion
-  redirects them. One small layout (`Glide`) does all of it.
+  fold away, open up, travel to their new group or grow open, and a change
+  mid-motion redirects them. The list's layout glides, and a line comes and
+  goes on one spring of its own.
 - **One decision per constraint.** Where a value depends on more than one
   condition, the conditions get names of their own (`shown`, `open`,
   `scrolled`), and a choice keyed by an id is a lookup in data, not a chain of
@@ -35,17 +35,17 @@ search finds it, and a reader after one part can read just that:
 - **Helpers** — date arithmetic: plain functions the constraints call.
 - **The shape of the data** — the `Task` and `Place` schemas.
 - **The records** — `Tasks`, the model: loading, and every write.
-- **The list's layout** — `Glide`, the motion.
-- **The lines** — a row (`TaskRow`), its open card (`TaskCard`), and the add
-  form (`AddForm`).
+- **The lines** — how a line comes and goes (`Line`), a row (`TaskRow`), its
+  open card (`TaskCard`), and the add form (`AddForm`).
 - **The app** — where the user is, then the screen: sidebar, list, toolbar,
   the add panel and sheet.
 
 The notation, in three lines: in `[ ]` is structure (attributes, children,
 methods). In `{ }` is TypeScript, and as an attribute's value it is a
 *constraint*, re-run whenever anything it reads changes. In both, `:field` reads
-a field of the record a view is bound to, and `app.name` reaches a member of
-the App from anywhere. The parts come first in this file; the App is last.
+a field of the record a view is bound to, `app.name` reaches a member of the
+App from anywhere, and `@theme` reads the theme the App provides (its colors,
+as `@theme.colorText`). The parts come first in this file; the App is last.
 */
 
 include [ "todo-parts.declare" ]
@@ -80,7 +80,7 @@ script {
         if (n == 1) return "Tomorrow"
         if (n == -1) return "Yesterday"
         const p = parts(due)
-        return WEEKDAYS[new Date(p[0], p[1] - 1, p[2]).getDay()] + " " + p[2] + " " + MONTHS[p[1] - 1]
+        return WEEKDAYS[new Date(p[0], p[1] - 1, p[2]).getDay()] + ", " + MONTHS[p[1] - 1] + " " + p[2]
     }
     }
 
@@ -194,63 +194,38 @@ class Tasks extends DataSource [ url = "tasks.json", autoFetch = true,
     ]
 
 
-// ── The list's layout ───────────────────────────────────────────────────────
-//
-// A layout is one method, `place()`, returning a box per child. This one
-// stacks the lines, each at the height it asks for (`want`); a line that asks
-// for 0 is folded away. (`laid()` hands back the children as plain views; every
-// child of the list is a Line, so `as Line` reads each one's `want`.)
-//
-// It extends `TweenLayout`, which glides instead of jumping. Whatever `place()`
-// reads is watched, so a line asking for a new height glides the list to it,
-// and so does a change to the rows themselves (they reorder, one arrives, one
-// leaves); a change mid-glide turns it from where the lines are.
-//
-// The price: every record keeps a built row, folded when hidden. That suits a
-// list of hundreds. For thousands, build only what is on screen with
-// `virtualize` (see apps/tracker) and let rows appear rather than glide.
-
-class Glide extends TweenLayout [ duration = 420,
-    place() {
-        const w = this.contentExtent("width")
-        let y = 0
-        return this.laid().map((c) => {
-            const h = (c as Line).want
-            const box = { x: 0, y: y, w: w, h: h, vis: h > 0 }
-            y = y + h
-            return box
-            })
-        }
-    ]
-
-
 // ── The lines ───────────────────────────────────────────────────────────────
 //
 // Three kinds of line, three classes over one base; `classFor` (on the list,
-// below) picks the class for each record. `want` is the height a line asks
-// for; the list's layout reads it.
+// below) picks the class for each record. The list holds only the lines that
+// show, so a line that arrives opens from nothing and one that leaves folds to
+// nothing where it stood, on its spring `t` (its enter and exit animation).
+// `full` is the height it stands at, all the way in; the list's layout glides
+// the others to their new places as it does.
 
-class Line [ clip = true,
-    want: number = 0
+class Line [ width = 100%, clip = true, enterAnimation = fold, exitAnimation = fold,
+    full: number = 0,
+    t: number = 0,
+    fold: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 420, bounce = 0 ],
+    height = { this.full * this.t }
     ]
 
 
 // A group's heading: Overdue, Today, … with a rule beneath. `:count` is how
-// many of its tasks the filters let through (the list's records carry it),
-// and at 0 it folds away.
+// many of its tasks the filters let through (the list's records carry it).
 
 class HeadLabel [ width = 100%, height = 32,
-    stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+    stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     Text [ fontSize = { app.wide ? 13 : 15 }, fontWeight = semibold,
-        textColor = { :group == "overdue" ? provided("theme").overdue : provided("theme").textMuted },
+        textColor = { :group == "overdue" ? @theme.colorError : @theme.colorTextMuted },
         text = { :label ?? "" } ],
-    Text [ fontSize = { app.wide ? 13 : 15 }, textColor = { provided("theme").textFaint }, text = { "" + (:count ?? 0) } ]
+    Text [ fontSize = { app.wide ? 13 : 15 }, textColor = { @theme.colorTextFaint }, text = { "" + (:count ?? 0) } ]
     ]
 
 
 class Heading extends Line [ padding = { [0, app.edge, 0, app.edge] },
-    want = { (:count ?? 0) > 0 ? 44 : 0 },
+    full = 44,
     HeadLabel [ y = end ]
     ]
 
@@ -259,15 +234,15 @@ class Heading extends Line [ padding = { [0, app.edge, 0, app.edge] },
 // control that opens and closes the done tasks under the active ones.
 
 class DoneHeading extends Line [ padding = { [0, app.edge, 0, app.edge] },
-    want = { (:count ?? 0) > 0 ? app.tap + 14 : 0 },
-    head: Control [ y = end, width = 100%, height = { app.tap + 2 }, cornerRadius = 8,
+    full = { app.tap + 14 },
+    head: Control [ y = end, width = 100%, height = { app.tap + 2 }, cornerRadius = @theme.radiusM,
         accessibilityExpanded = { app.doneShown },
-        fill = { pressed ? provided("theme").selection : hovered ? provided("theme").hover : null },
+        fill = { pressed ? @theme.colorControlSelected : hovered ? @theme.rowHovered : null },
         press() { app.toggleDone() },
         HeadLabel [ y = end ],
         View [ x = end, y = end, height = 32, visible = { app.viewId != "done" },     // centered on the label's line
             TextLabel [ y = center, fontSize = { app.wide ? 13 : 15 }, fontWeight = medium,
-                textColor = { provided("theme").accent }, text = { app.showDone ? "Hide" : "Show" } ]
+                textColor = { @theme.colorAccent }, text = { app.showDone ? "Hide" : "Show" } ]
             ]
         ]
     ]
@@ -282,7 +257,7 @@ class TaskCheck extends Control [ width = { app.tap }, height = { app.tap },
     accessibilityRole = checkbox,
     accessibilityChecked = { on },
     fillT: number = 0,
-    Spring [ attribute = fillT, to = { classroot.on ? 1 : 0 }, stiffness = 420, damping = 22 ],
+    Spring [ attribute = fillT, to = { classroot.on ? 1 : 0 }, duration = 307, bounce = 0.46 ],
     lit: boolean = { classroot.hovered || classroot.on },
     ring: View [ x = center, y = center, width = { app.wide ? 18 : 22 }, height = { this.width },
         cornerRadius = { this.width / 2 },
@@ -304,7 +279,7 @@ class Mark [ height = 18,
     word: string = "",
     layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
     View [ width = 6, height = 6, cornerRadius = 3, fill = { classroot.tone } ],
-    Text [ fontSize = { app.wide ? 13 : 14 }, wrap = false, textColor = { provided("theme").textMuted }, text = { classroot.word } ]
+    Text [ fontSize = { app.wide ? 13 : 14 }, wrap = false, textColor = { @theme.colorTextMuted }, text = { classroot.word } ]
     ]
 
 
@@ -314,7 +289,7 @@ class Mark [ height = 18,
 // flag and the context menu do the same jobs.) Pressing the title opens the
 // task in place, as a card.
 
-class TaskRow extends Line [ buildWhenShown = true,
+class TaskRow extends Line [
 
     // The record's fields, read once and named. `:@` is the whole record.
 
@@ -326,37 +301,31 @@ class TaskRow extends Line [ buildWhenShown = true,
     due: string = { :due ?? "" },
     tone: Color = { app.fillOf(classroot.listId) },
 
-    // Where the row stands, as named facts, then its height from them.
+    // Open or closed, and how tall: the line, and as much of its card as has come in (`card`, below).
 
-    shown: boolean = { app.showsTask(:@) },
     open: boolean = { app.openId == classroot.taskId },
-    openH: number = { app.rowH + (classroot.card?.height ?? 0) + 8 },     // as tall as its card
-    fullH: number = { classroot.open ? classroot.openH : app.rowH },
-    want = { classroot.shown ? classroot.fullH : 0 },
+    full = { app.rowH + classroot.card.t * (classroot.card.height + 8) },
 
-    // Open, the row itself becomes the card: white, rounded, lifted.
+    // While it has its card the row itself is the card: white, rounded, lifted.
 
-    raised: boolean = { classroot.height > app.rowH + 0.5 },
+    raised: boolean = { classroot.card.visible || classroot.card.exiting },
     State [ applied = { classroot.raised }, cornerRadius = 12,
-        fill = { provided("theme").card }, stroke = { Stroke(1, provided("theme").line) } ],
+        fill = { @theme.colorSurfaceRaised }, stroke = { Stroke(1, @theme.colorLine) } ],
     layout: SimpleLayout [ axis = y ],
 
-    // The swipe. `swipe` is how far the line has moved; a Spring carries it to
-    // `swipeTo`. Under the finger both are written together, so the spring
-    // rests and the line follows exactly; on release only the target is
-    // written, and the line springs home. (A Spring per row is fine: one at
-    // rest costs nothing, and only the swiped row moves.)
+    // The swipe. `swipe` is how far the line has moved, and a Spring whose
+    // target is always 0 brings it home. The finger holds that spring
+    // (`home.hold`, below), so the line follows exactly; let go, it springs
+    // home at the finger's speed. (A Spring per row is fine: one at rest
+    // costs nothing, and only the swiped row moves.)
 
     swipe: number = 0,
-    swipeTo: number = 0,
-    Spring [ attribute = swipe, to = { classroot.swipeTo }, stiffness = 320, damping = 30 ],
+    home: Spring [ attribute = swipe, to = 0, duration = 351, bounce = 0.16 ],
     reach: number = 96,     // how far a swipe must go to count
-    follow(v: number) { swipe = v; swipeTo = v },
     release(canceled: boolean) {
         // A drag the browser takes back to scroll arrives `canceled`: never act on it.
         if (!canceled && swipe >= reach) app.tasks.toggle(taskId, "done")
         if (!canceled && swipe <= -reach) app.tasks.toggle(taskId, "important")
-        swipeTo = 0
         },
 
     // What a swipe uncovers. Declared before the line, so they paint beneath
@@ -364,11 +333,11 @@ class TaskRow extends Line [ buildWhenShown = true,
     // the row's stack.
 
     doneBack: View [ ignoreLayout = true, width = 100%, height = { app.rowH }, visible = { classroot.swipe > 0 },
-        fill = { provided("theme").swipeDone }, opacity = { Math.min(1, classroot.swipe / classroot.reach) },
+        fill = { @theme.colorSuccess }, opacity = { Math.min(1, classroot.swipe / classroot.reach) },
         Glyph [ x = 24, y = center, iconSize = 22, weight = 2.2, shape = "done", ink = white ]
         ],
     flagBack: View [ ignoreLayout = true, width = 100%, height = { app.rowH }, visible = { classroot.swipe < 0 },
-        fill = { provided("theme").swipeFlag }, opacity = { Math.min(1, -classroot.swipe / classroot.reach) },
+        fill = { @theme.swipeFlag }, opacity = { Math.min(1, -classroot.swipe / classroot.reach) },
         Glyph [ x = { parent.width - 46 }, y = center, iconSize = 22, weight = 2, shape = "important", filled = true, ink = white ]
         ],
 
@@ -379,14 +348,14 @@ class TaskRow extends Line [ buildWhenShown = true,
 
     face: View [ width = 100%, height = { app.rowH }, padding = { [0, app.edge, 0, app.edge - 6] },
         x = { classroot.swipe },
-        fill = { provided("theme").background },
-        State [ applied = { hovered && app.wide }, fill = { provided("theme").hover } ],
+        fill = { @theme.colorBackground },
+        State [ applied = { hovered && app.wide }, fill = { @theme.rowHovered } ],
         State [ applied = { classroot.raised }, fill = null ],
         claim = x,
         grab: number = 0,
         onDragStart(e: PointerEvent) { grab = classroot.swipe },
         onDrag(e: PointerEvent) {
-            if (Math.abs(e.deltaX) > 6) classroot.follow(grab + e.deltaX - Math.sign(e.deltaX) * 6)
+            if (Math.abs(e.deltaX) > 6) classroot.home.hold(grab + e.deltaX - Math.sign(e.deltaX) * 6)
             },
         onDragEnd(e: DragEndEvent) { classroot.release(e.canceled) },
         layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
@@ -404,12 +373,12 @@ class TaskRow extends Line [ buildWhenShown = true,
             press() { app.toggleOpen(classroot.taskId) },
             layout: SimpleLayout [ axis = y, spacing = 2 ],
             Text [ width = 100%, fontSize = { app.wide ? 15 : 17 }, wrap = false, maxLines = 1,
-                textColor = { classroot.done ? provided("theme").textFaint : provided("theme").text },
+                textColor = { classroot.done ? @theme.colorTextFaint : @theme.colorText },
                 text = { classroot.title } ],
             meta: View [ height = 18,
                 layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
                 Text [ fontSize = { app.wide ? 13 : 14 }, wrap = false, visible = { classroot.due != "" },
-                    textColor = { app.tasks.isOverdue(:@) ? provided("theme").overdue : provided("theme").textMuted },
+                    textColor = { app.tasks.isOverdue(:@) ? @theme.colorError : @theme.colorTextMuted },
                     text = { dueLabel(classroot.due, app.today) } ],
                 Mark [ visible = { !app.isList }, tone = { classroot.tone }, word = { app.tasks.listName(classroot.listId) } ],
 
@@ -435,26 +404,32 @@ class TaskRow extends Line [ buildWhenShown = true,
             press() { app.tasks.toggle(classroot.taskId, "important") },
             Glyph [ x = center, y = center, iconSize = { app.wide ? 14 : 16 }, shape = "important",
                 filled = { classroot.flagged },
-                ink = { classroot.flagged ? provided("theme").flag : provided("theme").textFaint } ]
+                ink = { classroot.flagged ? @theme.colorWarning : @theme.colorTextFaint } ]
             ],
 
         // A hairline under the row, starting where the title starts.
 
         rule: View [ ignoreLayout = true, x = { app.edge + app.tap - 6 }, y = { parent.height - 1 },
             width = { parent.width - this.x }, height = 1, visible = { !classroot.raised },
-            fill = { provided("theme").line } ]
+            fill = { @theme.colorLine } ]
         ],
 
-    // The task, open. `exists` builds a child while it is true and discards it
-    // when false, so closed rows carry no hidden editors. It stays until the
-    // row has folded shut, so the card doesn't vanish mid-motion.
+    // The task, open. `buildWhenShown` leaves a row that has not been opened
+    // without its editors. The card names the animation it comes and goes with,
+    // so it stays, taking no input, until the row has folded shut. One spring
+    // moves `t`, and the row's height reads it (`full`, above): the card itself
+    // does not move, it is uncovered.
 
-    card: TaskCard [ exists = { classroot.open || classroot.raised }, width = 100% ],
+    card: TaskCard [ visible = { classroot.open }, buildWhenShown = true, width = 100%,
+        enterAnimation = unfold, exitAnimation = unfold,
+        t: number = 0,
+        unfold: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 420, bounce = 0 ]
+        ],
 
     // A context menu: right-click (or a two-finger tap), or press and hold.
 
-    onContextMenu(e: PointerEvent) { app.rowMenu.showAt(this, e) },
-    onHold(e: PointerEvent) { app.rowMenu.showAt(this, e) }
+    onContextMenu(e: PointerEvent) { app.rowMenu.openAt(this, e) },
+    onHold(e: PointerEvent) { app.rowMenu.openAt(this, e) }
     ]
 
 
@@ -470,7 +445,7 @@ class TaskCard [ padding = { [0, app.edge, 12, app.edge + app.tap] },
     layout: SimpleLayout [ axis = y, spacing = 12 ],
 
     TextInput [ width = 100%, height = 64, fontSize = { app.touchFirst ? 16 : 15 }, multiline = true, wrap = true,
-        textColor = { provided("theme").textMuted }, placeholder = "Notes",
+        textColor = { @theme.colorTextMuted }, placeholder = "Notes",
         fill = null, stroke = null, value <-> :notes ],
 
     // Date, list and flag. A pill with a `menu` is a pop-up button.
@@ -483,7 +458,7 @@ class TaskCard [ padding = { [0, app.edge, 12, app.edge + app.tap] },
             ],
         Pill [ glyph = { classroot.listId }, tone = { app.fillOf(classroot.listId) },
             label = { app.tasks.listName(classroot.listId) }, menu = { app.moveMenu } ],
-        Pill [ glyph = "important", on = { classroot.flagged }, tone = { provided("theme").flag },
+        Pill [ glyph = "important", on = { classroot.flagged }, tone = { @theme.colorWarning },
             label = { classroot.flagged ? "Flagged" : "Flag" },
             press() { app.tasks.toggle(classroot.taskId, "important") }
             ]
@@ -503,18 +478,18 @@ class TaskCard [ padding = { [0, app.edge, 12, app.edge + app.tap] },
             ]
         ],
 
-    foot: View [ width = 100%, padding = [8, 0, 0, 0],
-        stroke = { [Stroke(1, provided("theme").line), null, null, null] },
+    foot: View [ width = 100%, padding = [8, 10, 0, 0],
+        stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
         layout: SimpleLayout [ axis = x, align = center ],
-        Control [ height = 30, padding = [0, 8, 0, 4], cornerRadius = 8,
-            fill = { hovered ? provided("theme").hover : null },
+        Control [ height = 30, padding = [0, 8, 0, 4], cornerRadius = @theme.radiusM,
+            fill = { hovered ? @theme.rowHovered : null },
             press() { app.remove(classroot.taskId) },
             layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
-            Glyph [ shape = "trash", iconSize = 14, ink = { provided("theme").danger } ],
-            Text [ fontSize = 13, fontWeight = medium, textColor = { provided("theme").danger }, text = "Delete" ]
+            Glyph [ shape = "trash", iconSize = 14, ink = { @theme.colorError } ],
+            Text [ fontSize = 13, fontWeight = medium, textColor = { @theme.colorError }, text = "Delete" ]
             ],
         Spacer [ ],
-        Text [ visible = { app.wide }, fontSize = 12, textColor = { provided("theme").textFaint }, text = "Esc to close" ]
+        Text [ visible = { app.wide }, fontSize = 12, textColor = { @theme.colorTextFaint }, text = "Esc to close" ]
         ]
     ]
 
@@ -560,13 +535,13 @@ class AddForm [ width = 100%,
             disabled = { classroot.blank },
             fill = { app.addTone },
             press() { classroot.submit() },
-            State [ applied = { classroot.blank }, fill = { provided("theme").quiet } ],
+            State [ applied = { classroot.blank }, fill = { @theme.colorControl } ],
             TextLabel [ fontSize = 14, fontWeight = semibold, text = "Add",
-                textColor = { classroot.blank ? provided("theme").textFaint : 0xFFFFFF } ]
+                textColor = { classroot.blank ? @theme.colorTextFaint : @theme.textOnFill } ]
             ]
         ],
     TextInput [ width = 100%, height = 30, fontSize = { app.touchFirst ? 16 : 15 }, padding = [0, 0, 0, 32],
-        placeholder = "Notes", textColor = { provided("theme").textMuted }, fill = null, stroke = null,
+        placeholder = "Notes", textColor = { @theme.colorTextMuted }, fill = null, stroke = null,
         value = { classroot.notes },
         commit(v: string) { classroot.notes = v }
         ],
@@ -578,11 +553,11 @@ class AddForm [ width = 100%,
             ],
         Pill [ glyph = { classroot.list }, tone = { app.fillOf(classroot.list) },
             label = { app.tasks.listName(classroot.list) }, menu = { app.addListMenu } ],
-        Pill [ glyph = "important", on = { classroot.flagged }, tone = { provided("theme").flag },
+        Pill [ glyph = "important", on = { classroot.flagged }, tone = { @theme.colorWarning },
             label = { classroot.flagged ? "Flagged" : "Flag" },
             press() { classroot.flagged = !classroot.flagged }
             ],
-        Pill [ glyph = "tag", tone = { provided("theme").textMuted }, menu = { app.addTagsMenu },
+        Pill [ glyph = "tag", tone = { @theme.colorTextMuted }, menu = { app.addTagsMenu },
             label = { classroot.tags.length == 0 ? "Tags" : classroot.tags.map((g) => app.tasks.tagName(g)).join(", ") } ]
         ]
     ]
@@ -591,14 +566,14 @@ class AddForm [ width = 100%,
 // ── The app ─────────────────────────────────────────────────────────────────
 
 App [ appName = "To-do", minWidth = 320,
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
 
     // ── type: the system face for everything, a serif for the large titles.
     //    A `Font` with faces loads its files (here Fraunces, from Google
     //    Fonts); a list of names is tried in order, so without the network the
-    //    title falls back to Georgia. The lists live here, not in the themes:
-    //    a theme holds values, and a web font is an object in the tree.
+    //    title falls back to Georgia. Setting `fontFamily` on the App provides
+    //    the system face to every text below it that sets none of its own.
 
     fraunces: Font [ FontFace [ weight = semibold,
             source = "https://fonts.gstatic.com/s/fraunces/v38/6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7hzFUPJH58nhr1K03gg7S2nfgRYIcaRyTCf7Tp05GNyXk.woff2" ]
@@ -607,11 +582,14 @@ App [ appName = "To-do", minWidth = 320,
     uiFace: array = { ["-apple-system", "system-ui", "Segoe UI", "Helvetica Neue", "sans-serif"] },
     fontFamily = { app.uiFace },
 
-    // ── appearance: follow the system until the person picks one
+    // ── appearance: follow the system until the person picks one. The theme
+    //    is written in place as the App's `theme` (`Paper`, in todo-parts.declare),
+    //    which provides it to the whole app; its `appearance` picks light or
+    //    dark.
 
     themeMode: "auto" | "light" | "dark" = "auto",
     isDark: boolean = { app.themeMode == "auto" ? app.systemDark : app.themeMode == "dark" },
-    theme = { app.isDark ? ({ ...SanFranciscoDark, ...PaperDark }) : ({ ...SanFrancisco, ...PaperLight }) },
+    theme: Paper [ appearance = { app.isDark ? "dark" : "light" } ],
 
     // ── sizes. `app.width` follows the window, and these follow it.
 
@@ -650,12 +628,12 @@ App [ appName = "To-do", minWidth = 320,
     places: Place[] = { [...(app.smart.value?.rows ?? []), ...app.tasks.lists()] },
     placeOf(id: string) -> Place? { return app.places.find((p) => p.id == id) ?? null },
     hueOf(id: string) -> number { return app.placeOf(id)?.hue ?? 3 },
-    fillOf(id: string) -> Color { return provided("theme").fills[app.hueOf(id)] },
-    inkOf(id: string) -> Color { return provided("theme").inks[app.hueOf(id)] },
-    tintOf(id: string) -> Color { return provided("theme").tints[app.hueOf(id)] },
+    fillOf(id: string) -> Color { return @theme.fills[app.hueOf(id)] },
+    inkOf(id: string) -> Color { return @theme.inks[app.hueOf(id)] },
+    tintOf(id: string) -> Color { return @theme.tints[app.hueOf(id)] },
     tagInk(tag: string) -> Color {
         const i = app.tasks.tags().findIndex((t) => t.id == tag)
-        return provided("theme").tagInks[Math.max(0, i) % 5]
+        return @theme.tagInks[Math.max(0, i) % 5]
         },
 
     // ── where the user is
@@ -664,8 +642,8 @@ App [ appName = "To-do", minWidth = 320,
     // list, "#today" the Today smart list. Following a link writes it; Back
     // writes it back; the view is derived from it, never set.
 
-    location = "today",
-    viewId: string = { app.location == "" ? "today" : app.location },
+    location: Location [ address = "today" ],
+    viewId: string = { app.location.address == "" ? "today" : app.location.address },
     view: Place? = { app.placeOf(app.viewId) },
     viewName: string = { app.view?.name ?? "Today" },
     isList: boolean = { app.tasks.lists().some((l) => l.id == app.viewId) },
@@ -700,7 +678,7 @@ App [ appName = "To-do", minWidth = 320,
         },
     openSearch() {
         searchOpen = true
-        afterSettle(() => Focus.focus(app.searchField))      // the field exists once this settle closes
+        afterSettle(() => Focus.focus(app.searchField))      // the field is shown once this settle closes
         },
     closeSearch() { searchOpen = false; query = "" },
 
@@ -723,10 +701,16 @@ App [ appName = "To-do", minWidth = 320,
             }
         },
     passes(t: Entry) -> boolean {
-        if (!belongs(t, viewId)) return false
         const done = t.done ?? false
         if (viewId == "done" && !done) return false
         if (viewId != "done" && done && !showDone) return false
+        return matches(t)
+        },
+
+    // in the view, with every tag chosen and the words searched for
+
+    matches(t: Entry) -> boolean {
+        if (!belongs(t, viewId)) return false
         if (!tagFilter.every((g) => (t.tags ?? []).includes(g))) return false
         const q = query.trim().toLowerCase()
         return q == "" || ((t.title ?? "") + " " + (t.notes ?? "")).toLowerCase().includes(q)
@@ -740,10 +724,10 @@ App [ appName = "To-do", minWidth = 320,
     // ── the lines on screen
     //
     // A derived dataset: `contents` re-runs whenever what `arrange` reads
-    // changes. It holds every task, in every list, grouped by date, with a
-    // heading per group carrying how many of its tasks show. Hidden tasks
-    // stay (their rows fold to nothing), so a change of view moves rows rather
-    // than replacing them. The tasks in it are `app.tasks`'s own records, not
+    // changes. It holds the tasks that show, grouped by date, with a heading
+    // per group that has any, carrying how many. A record's id is its
+    // identity, so across a change of view a row that stays moves rather than
+    // being replaced. The tasks in it are `app.tasks`'s own records, not
     // copies, so a row that writes `:done` writes the task. Headings take
     // negative ids, so none shares an identity with a task.
 
@@ -758,21 +742,18 @@ App [ appName = "To-do", minWidth = 320,
             const mine = tasks.all().filter((t) => tasks.groupOf(t) == g[0])
             mine.sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0)
                 || (a.due ?? "~").localeCompare(b.due ?? "~") || a.id - b.id)
-            if (g[0] == "done") {
-                // The Done heading counts the view's done tasks even while they are tucked away.
-                const n = viewId == "done" ? mine.filter((t) => showsTask(t)).length : mine.filter((t) => belongs(t, viewId)).length
-                out.push(({ id: -1 - i, kind: "donehead", group: g[0], label: g[1], count: n }))
-            } else {
-                out.push(({ id: -1 - i, kind: "head", group: g[0], label: g[1], count: mine.filter((t) => showsTask(t)).length }))
-            }
-            out.push(...mine)
+            const shown = mine.filter((t) => showsTask(t))
+            // The Done heading counts the done tasks that match even while they are tucked away.
+            const n = g[0] == "done" && viewId != "done" ? mine.filter((t) => matches(t)).length : shown.length
+            if (n > 0) out.push(({ id: -1 - i, kind: g[0] == "done" ? "donehead" : "head", group: g[0], label: g[1], count: n }))
+            out.push(...shown)
             })
         return ({ lines: out })
         },
 
     // ── adding, deleting, undoing
 
-    addTone: Color = { app.viewId == "important" ? provided("theme").fabImportant : app.fillOf(app.viewId) },
+    addTone: Color = { app.viewId == "important" ? @theme.fabImportant : app.fillOf(app.viewId) },
 
     lastRemoved: Removed? = null,    // what Undo puts back, while the toast offers it
     remove(id: number) {
@@ -782,7 +763,7 @@ App [ appName = "To-do", minWidth = 320,
         toast.say("Deleted “" + title + "”", ({ id: "undo", label: "Undo" }))
         },
     undo() {
-        if (lastRemoved == null || !toast.shown) return
+        if (lastRemoved == null || !toast.visible) return
         tasks.restore(lastRemoved)
         lastRemoved = null
         toast.close()
@@ -840,7 +821,7 @@ App [ appName = "To-do", minWidth = 320,
     shortcuts: Shortcuts [ title = "To-do",
         items = { [ ({ id: "new", key: "n", label: "New task" }),
                     ({ id: "find", key: "/", label: "Search" }),
-                    ({ id: "undo", key: "⌘Z", label: "Undo delete", enabled: app.toast.shown && app.lastRemoved != null }) ] },
+                    ({ id: "undo", key: "⌘Z", label: "Undo delete", enabled: app.toast.visible && app.lastRemoved != null }) ] },
         picked(id: string) {
             if (id == "new") app.adding = true
             else if (id == "find") app.openSearch()
@@ -854,18 +835,18 @@ App [ appName = "To-do", minWidth = 320,
     // know where they live.
 
     list: View = { app.main.col.list },
-    searchField: TextInput? = { app.wide ? app.toolbar.search.field : app.phoneBar.searchRow.field },
+    searchField: TextInput = { app.wide ? app.toolbar.search.field : app.phoneBar.searchRow.field },
     addForm: AddForm? = { app.wide ? app.addPanel.entry : app.addSheet.entry },
 
     // ── the screen: the sidebar beside the page on a wide screen
 
     layout: SimpleLayout [ axis = x ],
 
-    // `ignoreScroll`: the page scrolls, the sidebar stays put.
+    // `scrollBehavior = ignores`: the page scrolls, the sidebar stays put.
 
-    side: View [ visible = { app.wide }, ignoreScroll = true, accessibilityRole = navigation, accessibilityLabel = "Lists",
+    side: View [ visible = { app.wide }, scrollBehavior = ignores, accessibilityRole = navigation, accessibilityLabel = "Lists",
         width = { app.sideW }, height = { app.height }, padding = [16, 12, 16, 12],
-        fill = { provided("theme").surface }, stroke = { [null, Stroke(1, provided("theme").line), null, null] },
+        fill = { @theme.colorSurface }, stroke = { [null, Stroke(1, @theme.colorLine), null, null] },
         Sidebar [ ]
         ],
 
@@ -899,7 +880,7 @@ App [ appName = "To-do", minWidth = 320,
                         ],
                     Control [ visible = { app.tagFilter.length > 0 }, height = { app.tap }, padding = [0, 6, 0, 6],
                         press() { app.tagFilter = [] },
-                        TextLabel [ fontSize = 13, fontWeight = medium, textColor = { provided("theme").accent }, text = "Clear" ]
+                        TextLabel [ fontSize = 13, fontWeight = medium, textColor = { @theme.colorAccent }, text = "Clear" ]
                         ]
                     ]
                 ],
@@ -909,12 +890,10 @@ App [ appName = "To-do", minWidth = 320,
             // `:lines[]` builds one line per record, as the class `classFor`
             // names. A record's `id` is its identity, so when the lines
             // reorder each row moves with its record instead of being rebuilt,
-            // and Glide carries it to its new place.
+            // and the layout glides it to its new place.
 
             list: View [ width = 100%, datapath = { app.lines.value },
-                layout: Glide [ ],
-                trackChanges = ["width"],
-                onChange() { this.layout.retarget(false) },     // a new width: re-place at once
+                layout: SimpleLayout [ axis = y, glides = true ],
                 Line [ datapath = :lines[], classFor = { :kind == "head" ? Heading : :kind == "donehead" ? DoneHeading : TaskRow } ]
                 ],
 
@@ -926,7 +905,7 @@ App [ appName = "To-do", minWidth = 320,
                 Badge [ width = 56, height = 56, place = { app.viewId } ],
                 Text [ fontFamily = { app.titleFace }, fontSize = 20, fontWeight = semibold,
                     text = { parent.searching ? "No results for “" + app.query.trim() + "”" : app.emptyTitle } ],
-                Text [ width = 280, textAlign = center, wrap = true, fontSize = 14, textColor = { provided("theme").textMuted },
+                Text [ width = 280, textAlign = center, wrap = true, fontSize = 14, textColor = { @theme.colorTextMuted },
                     text = { parent.searching ? "Try another word, or another list." : app.emptyLine } ]
                 ]
             ]
@@ -947,21 +926,24 @@ App [ appName = "To-do", minWidth = 320,
 
     // A wide screen: search and add, at the top right of the page.
 
-    toolbar: View [ visible = { app.wide }, ignoreScroll = true, ignoreLayout = true, accessibilityRole = banner,
+    toolbar: View [ visible = { app.wide }, scrollBehavior = ignores, ignoreLayout = true, accessibilityRole = banner,
         x = { app.sideW }, width = { app.width - app.sideW }, height = 52, padding = [0, 16, 0, 16],
-        fill = { app.scrolled ? provided("theme").background : null },
+        fill = { app.scrolled ? @theme.colorBackground : null },
         backdrop = { app.scrolled ? VisualFilter.frost(20) : null },
-        stroke = { app.scrolled ? [null, null, Stroke(1, provided("theme").line), null] : null },
+        stroke = { app.scrolled ? [null, null, Stroke(1, @theme.colorLine), null] : null },
         layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
         Spacer [ ],
 
-        // The search: the magnifier grows into a field. A Spring carries the
-        // width; the field exists only while it is open, and the magnifier,
-        // drawn after it, stays on top at its start.
+        // The search: the magnifier grows into a field. The field shows only
+        // while the search is open, and comes and goes on one spring, whose
+        // value the width here reads; the magnifier, drawn after it, stays on
+        // top at its start.
 
-        search: View [ height = 30, width = 30,
-            Spring [ attribute = width, to = { app.searchOpen ? 240 : 30 }, stiffness = 300, damping = 28 ],
-            field: SearchField [ exists = { app.searchOpen }, width = 100%, height = 30,
+        search: View [ height = 30, width = { 30 + 210 * this.field.t },
+            field: SearchField [ visible = { app.searchOpen }, width = 100%, height = 30,
+                enterAnimation = grow, exitAnimation = grow,
+                t: number = 0,
+                grow: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 363, bounce = 0.19 ],
                 padding = [0, 12, 0, 30], fontSize = { app.touchFirst ? 16 : 13 },
                 placeholder = { "Search " + app.viewName },
                 value = { app.query },
@@ -972,7 +954,7 @@ App [ appName = "To-do", minWidth = 320,
                     },
                 onBlur() { if (app.query == "") app.searchOpen = false }
                 ],
-            open: IconButton [ shape = "search", tone = { provided("theme").textMuted }, accessibilityLabel = "Search",
+            open: IconButton [ shape = "search", tone = { @theme.colorTextMuted }, accessibilityLabel = "Search",
                 press() { app.openSearch() }
                 ]
             ],
@@ -992,16 +974,16 @@ App [ appName = "To-do", minWidth = 320,
 
     // A phone: back to the lists, and search, along the top.
 
-    phoneBar: View [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, accessibilityRole = banner,
+    phoneBar: View [ visible = { !app.wide }, scrollBehavior = ignores, ignoreLayout = true, accessibilityRole = banner,
         width = { app.width }, height = { 52 + app.safeTop }, padding = { [app.safeTop, 6, 0, 4] },
-        fill = { app.scrolled ? provided("theme").background : null },
+        fill = { app.scrolled ? @theme.colorBackground : null },
         backdrop = { app.scrolled ? VisualFilter.frost(20) : null },
-        stroke = { app.scrolled ? [null, null, Stroke(1, provided("theme").line), null] : null },
+        stroke = { app.scrolled ? [null, null, Stroke(1, @theme.colorLine), null] : null },
         layout: SimpleLayout [ axis = x, spacing = 2, align = center ],
 
         // the lists slide in from this side, so the button that opens them is here
 
-        lists: IconButton [ visible = { !app.searchOpen }, shape = "menu", tone = { provided("theme").accent },
+        lists: IconButton [ visible = { !app.searchOpen }, shape = "menu", tone = { @theme.colorAccent },
             accessibilityLabel = "Lists",
             press() { app.listsOpen = true }
             ],
@@ -1011,39 +993,43 @@ App [ appName = "To-do", minWidth = 320,
 
         Spacer [ ],
         searchRow: View [ height = 44,
-            Spring [ attribute = width, to = { app.searchOpen ? app.phoneBar.width - app.phoneBar.cancel.width - 26 : 44 }, stiffness = 300, damping = 28 ],
-            field: SearchField [ exists = { app.searchOpen }, y = center, width = 100%, height = 36,
+            open: number = { app.phoneBar.width - app.phoneBar.cancel.width - 26 },     // its width, all the way in
+            width = { 44 + (this.open - 44) * this.field.t },
+            field: SearchField [ visible = { app.searchOpen }, y = center, width = 100%, height = 36,
+                enterAnimation = grow, exitAnimation = grow,
+                t: number = 0,
+                grow: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 363, bounce = 0.19 ],
                 padding = [0, 12, 0, 38], fontSize = 16,
                 placeholder = { "Search " + app.viewName },
                 value = { app.query },
                 commit(v: string) { app.query = v }
                 ],
-            IconButton [ shape = "search", tone = { provided("theme").accent }, accessibilityLabel = "Search",
+            IconButton [ shape = "search", tone = { @theme.colorAccent }, accessibilityLabel = "Search",
                 press() { app.openSearch() }
                 ]
             ],
         cancel: Control [ visible = { app.searchOpen }, height = 44, padding = [0, 12, 0, 6],
             press() { app.closeSearch() },
-            TextLabel [ fontSize = 17, textColor = { provided("theme").accent }, text = "Cancel" ]
+            TextLabel [ fontSize = 17, textColor = { @theme.colorAccent }, text = "Cancel" ]
             ]
         ],
 
     // A phone's add button, bottom right. Its dock is a strip at the window's
-    // foot that lets presses through (`pointerEvents = "none"`), and the button
+    // foot that lets presses through (`pointerEvents = none`), and the button
     // takes them back for itself (`"auto"`). `y = end`
     // pins it there by the browser itself, so it holds still as Safari's bars
     // come and go (a `y` computed from the window's height trails them a frame
     // and jerks). The dock's padding keeps the button off the edges, and lifts
     // it above the toast when one is up.
 
-    fabDock: View [ visible = { !app.wide && !app.adding && !app.searchOpen }, ignoreScroll = true, ignoreLayout = true,
-        y = end, width = { app.width }, height = { 76 + this.lift }, pointerEvents = "none",
-        lift: number = { app.toast.shown ? 60 : 0 },
+    fabDock: View [ visible = { !app.wide && !app.adding && !app.searchOpen }, scrollBehavior = ignores, ignoreLayout = true,
+        y = end, width = { app.width }, height = { 76 + this.lift }, pointerEvents = none,
+        lift: number = { app.toast.visible ? 60 : 0 },
         padding = { [0, 20, 20 + this.lift, 0] },
         fab: Control [ x = end, y = end, width = 56, height = 56, cornerRadius = 28, accessibilityLabel = "New task",
-            pointerEvents = "auto",
+            pointerEvents = auto,
             fill = { app.addTone },
-            shadow = { Shadow(0, 6, 16, app.isDark ? 0x00000080 : 0x0000002E) },
+            shadow = { @theme.shadowLow },
             scale = { pressed ? 0.92 : 1 }, pivotX = 28, pivotY = 28,
             press() { app.adding = true },
             Glyph [ x = center, y = center, iconSize = 22, weight = 2.5, shape = "plus", ink = white ]
@@ -1054,17 +1040,17 @@ App [ appName = "To-do", minWidth = 320,
     //    value (`shown`). `shown` follows the App's state, and `commit` is where
     //    the layer's own closing (Esc, a press outside) is written back.
 
-    addPanel: Popover [ anchorTo = { app.toolbar.plus }, shown = { app.adding && app.wide },
+    addPanel: Popover [ anchorTo = { app.toolbar.plus }, visible = { app.adding && app.wide },
         commit(open: boolean) { app.adding = open },
         accessibilityLabel = "New task",
         entry: AddForm [ exists = { app.adding }, width = 420 ]
         ],
-    addSheet: Sheet [ shown = { app.adding && !app.wide },
+    addSheet: Sheet [ visible = { app.adding && !app.wide },
         commit(open: boolean) { app.adding = open },
         accessibilityLabel = "New task",
         entry: AddForm [ exists = { app.adding } ]
         ],
-    listSheet: Sheet [ edge = "start", accessibilityLabel = "Lists", shown = { app.listsOpen && !app.wide },
+    listSheet: Sheet [ edge = "start", accessibilityLabel = "Lists", visible = { app.listsOpen && !app.wide },
         commit(open: boolean) { app.listsOpen = open },
         Sidebar [ ]
         ],

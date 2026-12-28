@@ -26,19 +26,26 @@ to everything below. Words a line must not part — a figure and its unit, "12 k
 joined by a no-break space (`"12\u00A0kg"`), in a `Text` and in rich text alike; the line
 breaks at the space before them instead.
 
-A text's size never follows its room by itself. To make a line fill a width \u2014 a large
-figure across its column \u2014 measure it at one size and scale from there:
+**Making a line fit.** A text's size never follows its room by itself. To make a line fill a width, such as a large
+figure across its column, measure it at one size and scale from there:
 `measureText` gives a run's width in a style, with the measurer a
 `Text` uses.
 
 ```declare
-style Figure [ fontSize = 100, fontWeight = bold ]
-
-App [ width = 320, height = 120, fill = white,
-    total: Text [ x = 20, y = 10, fontWeight = bold, text = "12,480 km",
-        fontSize = { 100 * Math.min(1, 280 / measureText(this.text, Figure).width) } ]
+App [ width = 320, height = 130, fill = white,
+    amount: string = "12,480 km",
+    room: View [ x = 20, y = 16, width = 280, height = 60, clip = true,
+        Text [ x = end, wrap = false, text = { app.amount },
+            fontSize = { Math.max(24, Math.min(48,
+                48 * parent.width / measureText(app.amount, providedTextStyle({ fontSize: 48 })).width)) } ]
+        ],
+    Button [ x = 20, y = 86, label = "Longer", onClick() { app.amount = app.amount + " + 9,120 km" } ]
     ]
 ```
+
+The size stays between 24 and 48. A line too long even at 24 runs out of its room: `x = end` with
+`wrap = false` holds the text's end at the right edge, so what the clip cuts is the start. To keep
+the start and cut the end with an ellipsis, use [`maxLines = 1`](declare-docs:Text.maxLines).
 
 **Numbers, money and dates** are formatted by the host's `Intl`, which a `{ }` and a
 script function call like any other global: `new Intl.NumberFormat("en-US", { style:
@@ -65,7 +72,7 @@ Beyond color and size, each run can carry per-run paint, set on the `Text` itsel
 - [`textStroke`](declare-docs:Text.textStroke) strokes the glyph edges with `Stroke(width, color)` — outlined letters, not
   a box.
 - [`italic`](declare-docs:Text.italic), [`underline`](declare-docs:Text.underline), [`strike`](declare-docs:Text.strike).
-- [`smallCaps`](declare-docs:Text.smallCaps), and [`textTransform`](declare-docs:Text.textTransform) (`uppercase`, `lowercase`, `capitalize`), which change
+- [`smallCaps`](declare-docs:Text.smallCaps), and [`textTransform`](declare-docs:Text.textTransform) (`uppercase`, `lowercase`, `capitalizeWords`), which change
   what is drawn without changing the string, so selection and find-in-page still see what
   you wrote.
 - [`numeralStyle`](declare-docs:Text.numeralStyle) (`lining`, `oldstyle`) and [`numeralWidth`](declare-docs:Text.numeralWidth) (`tabular`, `proportional`) choose
@@ -73,8 +80,8 @@ Beyond color and size, each run can carry per-run paint, set on the `Text` itsel
 
 ```declare
 App [ width = 320, height = 84, fill = #0B141B,
-    Text [ x = 20, y = 24, fontSize = 26, textColor = white, fontWeight = bold,
-        textStroke = Stroke(1, #C0392B), text = "OUTLINED" ]
+    Text [ x = 20, y = 24, fontSize = 34, textColor = #0B141B, fontWeight = bold,
+        textStroke = Stroke(1.5, #F0C36B), text = "OUTLINED" ]
     ]
 ```
 
@@ -105,6 +112,12 @@ font**: it names a [`family`](declare-docs:Font.family) the machine already has,
 [`fontFamily`](declare-docs:Text.fontFamily) takes a font, a family string, or a list tried in order; a list that holds a
 font object is written in `{ }`.
 
+Font services such as Google Fonts split one face into several files by script, each covering a
+`unicode-range` (`latin`, `latin-ext`, `cyrillic`, …). A `FontFace` takes one file, so take the
+file for the characters your text uses: for English and most Western European text that is the
+`latin` file. The `latin-ext` file alone has no plain ASCII letters, and text falls back to
+another face.
+
 Because a font is a value, switching fonts is an assignment:
 
 ```declare
@@ -123,9 +136,10 @@ faces are fetched only when nothing before it is on the machine: put the platfor
 own face first and a web font after it, and a device that has the first never
 downloads the second. A font no text reaches costs nothing.
 
-**With no `fontFamily`,** text is set in the generic `sans-serif`: whatever sans the
-browser or system prefers, the same for a plain `Text` and for rich text. Declare adds no
-face of its own.
+**With no `fontFamily`,** text is set in the theme's face, `typeFamily`: in Declare's own themes, the
+system's interface font. Set `fontFamily` on the App for a face of your own, or `typeFamily` in a
+[theme class](declare-docs:guide:paint-and-themes@a-theme-of-your-own), which the controls follow too. Text in a
+drawing takes only the style it is given ([Your own views](declare-docs:guide:your-own-views)).
 
 **The same face everywhere** comes down to one of two things. A **family nearly every
 system has** costs nothing, but "nearly" is the word: the Microsoft core families — Arial,
@@ -179,22 +193,22 @@ A document can be your app's material directly: fetch a `.md` file with
 ([Data](declare-docs:guide:data@where-data-comes-from)). `text` is an ordinary attribute, so Markdown streaming
 in piece by piece renders as it arrives.
 
-The body follows the provided text face, and its colours follow the theme: body and
-headings in the `textColor` a container provides (else the theme's `text`), links in its
-`accent`, quotes and rules in `textMuted` and `line` — so a document goes dark with the app
+The body follows the provided text face, and its colors follow the theme: body and
+headings in the `textColor` a container provides (else the theme's `colorText`), links in its
+`colorLink`, quotes and rules in `colorTextMuted` and `colorLine` — so a document goes dark with the app
 and needs nothing said. Headings, links and code also have their own tokens
 ([`headingColor`](declare-docs:RichText.headingColor), [`headingWeight`](declare-docs:RichText.headingWeight), [`linkColor`](declare-docs:RichText.linkColor), [`codeColor`](declare-docs:RichText.codeColor), [`codeFamily`](declare-docs:RichText.codeFamily)), and
 `lineHeight`, [`bodyColor`](declare-docs:RichText.bodyColor), [`fontScale`](declare-docs:RichText.fontScale) (a reader-facing type zoom) and [`richTextLayout`](declare-docs:RichText.richTextLayout) (a
 comfortable line length per block type) tune the flow.
 
 **Links are raised, not followed.** A link in rich text calls `onLink(href)`, because
-whether it scrolls, changes the app's location or leaves the site is the app's decision.
+whether it scrolls, moves the app to another address or leaves the site is the app's decision.
 Left unhandled, it navigates:
 
 ```declare-fragment
 doc: Markdown [ text = { app.article.value || "" },
     onLink(href: string) {
-        if (href.startsWith("#")) app.location = href.slice(1)
+        if (href.startsWith("#")) app.location.address = href.slice(1)
         else app.openURL(href)
         }
     ]
@@ -212,28 +226,32 @@ For a whole **view**, a reusable look is a subclass — the language you already
 class Hero extends Text [ fontSize = 40, textFill = { Gradient.linear("90deg", 0x4C8DFF, 0x37E0C8) } ]
 ```
 
-For words **inside prose**, there is no view to subclass. A top-level `style` declaration
-names the look, and a `<span class='Name'>` in the content wears it:
+For words **inside prose**, there is no view to subclass. A **style** names the look: a class
+extending [`Style`](declare-docs:Style) that sets the text fields it changes, with an instance in
+the tree where the rich text is, or above it. A `<span class='Name'>` in the content wears the
+nearest style in reach named so, or of that class:
 
 ```declare
 class Hero extends Text [ fontSize = 40, textFill = { Gradient.linear("90deg", 0x4C8DFF, 0x37E0C8) } ]
-style Keyword [ textColor = #C678DD, fontWeight = bold ]
+class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]
 
 App [ width = 380, height = 130, fill = white,
+    keyword: Keyword [ ],
     Hero [ x = 20, y = 16, text = "Big, gradient-filled" ],
     HTMLText [ x = 20, y = 84, fontSize = 15, bodyColor = 0x33424E,
         html = "<span class='Keyword'>class</span> Board [ ]" ]
     ]
 ```
 
-A `style` holds literal values only — it has no place in the tree, so nothing in it can
-depend on where it is used. A look that should follow the theme — or a size that follows
-the layout — is written where it is
-used, as a [`textStyles`](declare-docs:RichText.textStyles) map on the rich text, built in a `{ }`:
+Because the style is in the tree, it reads the theme where it is, and follows its modes: the
+keyword above is the accent, light or dark. One placed on a rich text, or on a part of the app,
+applies there and overrides one placed higher. A field the style leaves out is the run's own.
+For a one-off, a [`textStyles`](declare-docs:RichText.textStyles) map on the rich text names
+styles as records in a `{ }`, and comes first:
 
 ```declare-fragment
 HTMLText [ html = "<span class='Keyword'>class</span> Board [ ]",
-    textStyles = { { Keyword: { ...Keyword, textColor: provided("theme").accent } } } ]
+    textStyles = { { Keyword: { textColor: @theme.colorError, fontWeight: "bold" } } } ]
 ```
 
 `textStyles` is provided like the text face, so a palette set high reaches every rich

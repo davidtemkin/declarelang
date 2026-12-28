@@ -96,6 +96,9 @@ const die = (m) => { process.stderr.write("\n✗  " + m + "\n"); process.exit(1)
 // test). For anything bundle-freshness already owns, the inputs come from THERE.
 const bundleInputs = (out) => MAC_BUNDLES.find((b) => b.out === out)?.inputs;
 
+/** The library's files the app carries: its source, its manifests, and what a theme names beside
+ *  itself — its faces, and the licenses they come under. */
+const LIBRARY_FILES = /\.(declare|json|woff2|txt)$/;
 const BAKE = [
   { from: path.relative(ROOT, BIN), to: `Contents/MacOS/${APP_NAME}`,
     inputs: ["mac-host/Sources", "mac-host/Package.swift", "mac-host/build.sh", "kernel/src", "kernel/include"] },
@@ -110,14 +113,15 @@ const BAKE = [
     inputs: bundleInputs("mac-host/.build/bundles/declare-compiler-mac.js") },
   // NOT bundles/version.json — that one is WRITTEN, not copied. See `toolchain`.
   // Classes, icons and themes — all .declare source, compiled on device.
-  // Source and manifests only (.declare + .json): library/platform-apps/ carries a
-  // viewer tests/ folder whose PNG baselines are no business of the bundle.
+  // Source, manifests, and the faces the themes ship with their licenses (LIBRARY_FILES):
+  // library/platform-apps/ carries a viewer tests/ folder whose PNG baselines are no
+  // business of the bundle.
   // THE PLATFORM APPS (library/platform-apps: the Inspector mounts OVER a running
   // program, the Viewer IS this window's other way of looking at one, the error
   // page is the window's ERROR STATE — ProgramWindow.showError opens it with
   // `.stay`) ride in with the library. None is an application. Same relative path
   // as the tree, so one URL resolves in both homes (browser/mac-boot.js platformBase).
-  { from: "library", to: "Contents/Resources/library", dir: true, only: /\.(declare|json)$/ },
+  { from: "library", to: "Contents/Resources/library", dir: true, only: LIBRARY_FILES },
   // GENERATED from the desktop's own Declare Viewer glyph (mac-host/make-icon.mjs
   // instantiates the real AppGlyph and screenshots it, so the app icon cannot
   // drift from the one the program draws). Committed, so a build never needs a
@@ -160,7 +164,7 @@ const SKIP_INPUTS = [
   { at: "runtime/src" }, { at: "compiler/src" },                  // → dist → the two bundles
   { at: "tsconfig.json" }, { at: "runtime/tsconfig.json" }, { at: "compiler/tsconfig.json" },
   { at: "browser" },                                               // → declare-mac.js + mac-env.js
-  { at: "library", only: /\.(declare|json)$/ },                   // baked source, the platform apps included
+  { at: "library", only: LIBRARY_FILES },                   // baked source, the platform apps included
   { at: "mac-host/Sources" }, { at: "mac-host/Package.swift" },    // the Swift binary…
   { at: "mac-host/build.sh" }, { at: "kernel/src" }, { at: "kernel/include" },   // …and the kernel it links
   { at: "mac-host/Declare.icns" },
@@ -360,7 +364,7 @@ ${PIPE_NAMED ? `  <key>DeclareCtlPipe</key><string>${CTL_IN}</string>\n` : ""}  
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSAppTransportSecurity</key>
@@ -368,14 +372,14 @@ ${PIPE_NAMED ? `  <key>DeclareCtlPipe</key><string>${CTL_IN}</string>\n` : ""}  
     <key>NSAllowsLocalNetworking</key><true/>
     <key>NSAllowsArbitraryLoads</key><true/>
   </dict>
-  <!-- A .declare is a document this app opens: the Finder claim, and the type
-       itself, since no one else declares it. -->
+  <!-- In the Finder's Open With for a .declare, and the type itself, since no one else declares it. An
+       ALTERNATE: another app that takes the type, a code editor say, has the double-click before this one. -->
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
       <key>CFBundleTypeName</key><string>Declare program</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
-      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>com.davidtemkin.declare.source</string></array>
     </dict>
   </array>

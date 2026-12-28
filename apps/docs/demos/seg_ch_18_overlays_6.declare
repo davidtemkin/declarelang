@@ -1,4 +1,4 @@
-App [ width = 360, height = 160, theme = { SanFrancisco },
+App [ width = 360, height = 160,
     removed: number = 0,
     note: Toast [ picked(id: string) { if (id == "undo") app.removed = app.removed - 1 }
         ],

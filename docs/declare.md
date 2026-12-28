@@ -55,7 +55,7 @@ applied to structure, space, data, style, and time.
 3. **Dependencies are extracted by the compiler, and what it cannot follow is refused.** (§5)
 4. **Children come from data, not from code.** The `[ ]` tree never generates children from an
    expression, so React's `{items.map(…)}` and `{cond && …}` have no equivalent there: a
-   collection comes from *replication* over a datapath, and conditional presence is `visible`.
+   collection comes from *replication* over a datapath, and conditional presence is `visible` or `exists`.
    (Both are ordinary TypeScript inside `{ }`, and a handler can build views with `createView`,
    just not in the tree.) (§7)
 5. **There is no CSS, and no DOM to program.** No selectors, cascade, specificity, media queries, z-index,
@@ -65,7 +65,7 @@ applied to structure, space, data, style, and time.
    a `purpose`. Its elements are not an interface. (§6, §9)
 6. **Events do not bubble.** A handler fires on the node that declares it, and a child reports
    to its owner by calling a method. What reaches up the tree is always a declared lookup:
-   `provided(…)` finds the nearest value an ancestor provides (§9), and a key the nearest
+   `@name` reads the nearest provided value (§9), and a key finds the nearest
    binding a view declares (§8).
 7. **Nothing waits.** A program never polls: readiness is a value to constrain on, completion
    an event to take (`onLoad`, `onArrive`, `afterSettle`). Time is only ever an input — a duration to animate over, a frame step to
@@ -87,7 +87,7 @@ An attribute's value takes four forms, and the spelling tells you which:
 | a **`:`-prefixed** path | a read from bound data — a **datapath** | `text = :title` |
 
 A bare literal is the value itself, so a name is *not* one: `fill = accent` fails as a bare
-value. Reach a named value through braces — `fill = { provided("theme").accent }`.
+value. A provided value is read with `@` (`fill = @theme.colorAccent`), any other through braces.
 
 ### The vocabulary stops at the brace
 
@@ -104,6 +104,9 @@ width = 100%,                                     // ✓ bare value, Length lite
 width = { 100% },                                 // ✗ compute it instead:
 width = { parent.width - 40 }                    // ✓
 ```
+
+An attribute declared a color takes text that names one (`fill = :swatch` with `"#C33"` in the
+data); code converts with `Color.from(s)`, null when the text is not a color.
 
 A body is TypeScript, written as TypeScript writes it: ternaries, template literals, array
 chains, closures, casts (`x as T`, `x!`), annotations on locals and parameters, generics, and a
@@ -201,9 +204,13 @@ node the code is written on), **`parent`**, and **`app`** (the running applicati
 — the home of the few values the whole app shares). Bare `App` is the class; `app` is the
 instance. A fourth, `classroot`, belongs to authoring a class and arrives in §4.
 
+**A declaration names something new**: declaring a name the class already has is an error; a
+class changes an inherited one by setting it (`active = …`).
+
 **Every name the platform adds is capitalized**: a class, a type with its builders
-(`Stroke(1, red)`, `Color.mix(a, b, 0.5)`), a service (`Focus`), or a theme preset. A
-lowercase name is yours, the node's or JavaScript's, besides `provided`, `measureText` and `escapeHtml`.
+(`Stroke(1, red)`, `Color.mix(a, b, 0.5)`), or a service (`Focus`). A lowercase name is yours,
+the node's or JavaScript's, besides `measureText` and `escapeHtml`. An `@` before a name reads
+what the tree provides (§9).
 
 **A member is a property of its view**, reached as JavaScript reaches one: `toolbar.share`, or
 by a name computed at run time, `toolbar[name]`; the two chain freely. Each bracket steps one
@@ -241,14 +248,14 @@ or `Dataset` when it is those records' own logic.
 
 **A subclass adds children; `defaultPlacement` says where they go.** A subclass's children
 (and a use site's) are appended after the base class's own. A class that is a
-frame around content names the child the content belongs in — `class Sheet [
+wrapper around content names the child the content belongs in — `class Sheet [
 defaultPlacement = body, body: View [ … ] ]` — and every subclass's and use site's children go
 into `body`, in order, with any `layout:` written with them; the base's children keep its layout. **A child can exist
 conditionally:** `exists = { … }` builds it while true and discards it while false, in its
 place (`visible` keeps a hidden view built — a focus sink, a definition read by its parent).
 Use `buildWhenShown` to defer the cost of view creation.
 
-Besides `class`, the top level holds `script`, `include`, `use`, `theme`, `style`, `schema`,
+Besides `class`, the top level holds `script`, `include`, `use`, `schema`,
 `ship`, `defaultFlags` and `declareVersion` — the complete set, **in any order**, before or after
 the root instance; `extends` may name a class declared later in the file. **`script { … }`**
 holds free TypeScript — helpers, parsers, whole libraries — and may **`import`** ES modules,
@@ -263,9 +270,8 @@ keeps a class the build would otherwise drop, for code that constructs it by nam
 its source names ([Packaging](declare-docs:guide:packaging)); **`defaultFlags [ … ]`** gives the
 program's own defaults for the platform's flags, such as `render = canvas`
 ([defaultFlags](declare-docs:language:defaultFlags)); **`declareVersion [ "0.6.0" ]`** says which
-release a file was written for, and no program needs it. **`theme Name [ … ]`** and
-**`style Name [ … ]`** are named records of literal values — a token record, and the style of a
-run of text with no view (§9).
+release a file was written for, and no program needs it. A theme and a style are classes like
+any other (§9).
 
 ### `classroot`
 
@@ -393,8 +399,7 @@ above says.
 A constraint reads specific things, and the compiler must be able to follow every one. When it
 cannot, that is a blocking compile error — `DECLARE7001`, the *residue*, meaning the part
 of an expression no static reading can name — rather than a silent fallback. The diagnostic names
-the exact read it could not follow and the rewrite that resolves it. Three instincts account for most of
-them:
+the exact read it could not follow and the rewrite that resolves it. Most of them are one of three:
 
 - **Aggregating the rendered tree** — `this.children.map(…)`. The number you want lives in the
   data, not the views: count the Dataset (§7).
@@ -402,9 +407,8 @@ them:
   method the compiler reads through.
 - **An attribute deriving from itself** — `total = { total + tax }` reads like a harmless adjustment
   and is a cycle by construction. Derive from a base attribute, not the one you are setting. (A
-  provided value avoids this: `theme = { { ...provided("theme"), accent: red } }` reads the
-  *ancestor's* theme — `provided(…)` walks up, never to itself — so a subtree can extend the
-  theme above it without a cycle.)
+  provided value avoids this: in a name's own definition `@name` reads from above (§9), so
+  `fontSize = { @fontSize * 1.25 }` makes no cycle.)
 
 **`script { }` is foreign code — wholly outside the reactive system.** It may hold arbitrary
 TypeScript: stateful helpers, caches, classes, whole libraries — but not the app's model (a
@@ -426,7 +430,7 @@ Which globals a piece of code may name depends on where it is written:
   `queueMicrotask`, `requestAnimationFrame`), `performance` and `globalThis`. The compiler
   refuses each and names the Declare way: `DataSource`, `Time`, `afterDelay`.
 - **In a `script { }` block:** all of the above, `fetch`, the timers and `performance` included,
-  and the runtime's functions a body calls (`measureText`, the builders and `Color`), except those that answer for the calling node (`provided`, `providedTextStyle`,
+  and the runtime's functions a body calls (`measureText`, the builders and `Color`), except those that answer for the calling node (an `@` read, `providedTextStyle`,
   `afterDelay`).
 - **In a `script [ host = browser ] { }` block:** `window`, `document` and the rest of the
   browser as well. An unmarked script runs on every host, so the compiler refuses those names
@@ -472,22 +476,24 @@ height = { Math.min(contentHeight, 480) },    // grow to a cap, then stop
 clip   = true                                // hide whatever passes the cap
 ```
 
-**Scrolling is the platform's.** It moves a scroller on its own time — the user's hand,
-momentum, a glide — and the program never sets where a scroller is. It reads the facts the
+**Scrolling is the platform's.** It moves a pane on its own time — the user's hand,
+momentum, a glide — and the program never sets where a pane is. It reads the facts the
 platform writes (`scrollY`, `userScrolling`) and makes requests the platform carries out when it
 can (`scrollTo`, `scrollIntoView`): clamped to the content, held until the pane can take them,
-waiting while the user scrolls.
+waiting while the user scrolls. A view placed from `scrollY` would trail the scroll, so what moves
+*with* it is a view's `scrollBehavior`, run by the platform: `ignores` (it stands still),
+`{ Scroll.stays("top") }` (a section's heading) or `{ Scroll.changes([ … ]) }` (its place, size,
+turn or opacity follow the scroll).
 
 **Every scroller is a pane, the App included**, and content scrolls only where it outgrows its
-room, so a layout that fits its window never scrolls. The App's pane is the host's own scroll — in a browser, the
-page — and only it gets what the host does for a page: a phone's bars collapse as it scrolls,
-and a pinch zooms it. So a column of content scrolls with the App, and a view that must stay
-on screen opts out with `ignoreScroll` (`y = end` at the foot). A region that scrolls on its
-own, a list beside a document or a map, is a pane inside it (`scrolls = y`), and **a pane needs
-room it is given**: one sized by its content just grows, and the page scrolls instead.
+room. The App's pane is the host's own scroll (in a browser, the page), and only it gets what the
+host does for a page: a phone's bars collapse as it scrolls, and a pinch zooms it. A view that must
+stay on screen says `scrollBehavior = ignores` (outside the layout, with `y = end`, at the foot). A
+region that scrolls on its own, a list beside a map, is a pane inside it (`scrolls = y`), and **a
+pane needs room it is given**: one sized by its content just grows, and the page scrolls instead.
 `scrolls = none` says overflow is cut off (and, for the App, that the page does not bounce).
-`clip = true` clips children to the box; a child opts out of its parent's regime with
-`ignoreLayout`, `ignoreClip` or `ignoreScroll`.
+`clip = true` clips children to the box; a child opts out with `ignoreLayout` or `ignoreClip`, and
+of the scroll with `scrollBehavior`.
 
 **Positions are literals.** `x = center` and `x = end`, and the same on `y`, place a view against
 its parent — resolved reactively, exactly like `100%`. The closed set is `center` and `end`; the
@@ -498,7 +504,7 @@ is a `Text` whose `centerY` is its capitals' middle.
 
 **The App fills its host by default**, so `App [ … ]` with no size line fills the window and
 resizes with it, while an explicit size makes a fixed widget. Responsive code reads `app.width`;
-the App also carries the live host facts — viewport, colour scheme, pointer — as reactive
+the App also carries the live host facts — viewport, color scheme, pointer — as reactive
 attributes.
 
 `App [ minWidth = 480, minHeight = 420 ]` sets a **size floor**: below it the app holds the floor
@@ -579,10 +585,12 @@ misspelled field dies at compile time and the `as` casts go. The schema grammar 
 of TypeScript that JSON data can carry, so one declaration is checked by the compiler *and*
 enforced at every boundary, the mutation verbs included; TypeScript's spellings of a field are the same
 field (`tags: string[]` is `tags[]: string`, `km: number | null` is `km?: number`). Extra
-keys always pass: a schema declares what the program relies on.
+keys always pass: a schema declares what the program relies on. A field is `string`, `number`,
+`boolean`, a union of strings, a schema, a shape in place (`[ … ]`), a list of one of these, or
+`any`; never `object` or `array`.
 
 **Two-way binding is opt-in, with `<->`, on what a class hands back through `commit`** — a
-control's value, an overlay's `shown`, a `Disclosure`'s `open`. `Checkbox [ checked <-> app.muted ]`
+control's value, an overlay's `visible`, a `Disclosure`'s `open`. `Checkbox [ checked <-> app.muted ]`
 is shorthand for `checked = { app.muted }` plus `commit(v) { app.muted = v }`. The place is a
 datapath (`:title`, against the nearest enclosing `datapath`), `{ :@[(name)] }` for a field
 chosen by name, or an attribute (`app.muted`, `classroot.size`). The types must match, and the
@@ -605,7 +613,7 @@ on the replicated node; what state a row is *in* stays a `State`.
 
 **Large collections virtualize on one word.** `virtualize = true` on a replicated node builds
 only the rows near the viewport and leaves the rest logical — same records, same paths, same
-behaviour. It is a boolean, **off by default** —
+behavior. It is a boolean, **off by default** —
 full materialization keeps browser find working over every record. Nothing else to
 write: no row heights, no scroll wiring, no keys.
 
@@ -625,13 +633,14 @@ a `DataSource`, and nothing to unsubscribe.
 [the data chapter](declare-docs:guide:data) · virtualization at scale:
 [collections](declare-docs:guide:collections)
 
-### The URL is an attribute; links are declared
+### Where the user is, and where they have been; links are declared
 
-There is no router. **`location`** is the app's slice of the URL, as one two-way reactive string
-the host seeds before first settle, mirrors outward, and writes back on back/forward. A view
-that manifests a location declares it with **`shows`**; a place inside one is named with
-**`anchor`**; and any view becomes a link with **`link`** — one reference string, the same one
-an authored Markdown href carries:
+There is no router. **`app.location`** is where the user is, and **`app.history`** where they
+have been. The location's **`address`** is the app's slice of the URL, a two-way reactive string
+the host keeps in step; a program that starts elsewhere than ""
+declares `location: Location [ address = "home" ]`. A view that manifests an address says so with
+**`shows`**; a place inside one is named with **`anchor`**; and any view becomes a link with
+**`link`**, written as a Markdown href is:
 
 ```declare-fragment
 home: View [ shows = "home",
@@ -644,24 +653,20 @@ why: View [ shows = "why",
     ]
 ```
 
-Because references are declared rather than assembled, the compiler gains a **registry** and
-checks every one at build: a typo'd `#stroy` is a compile error naming the real names. A linked
-view realizes a real `<a href>`, so ⌘-click and copy-link work, and the build's crawler walks
-the same edges — which is what makes a deep link indexable.
+The compiler checks every declared reference: a typo'd `#stroy` is a compile error naming the real
+names. A linked view realizes a real `<a href>`, so ⌘-click, copy-link and the build's
+crawler follow it.
 
-Arrival is one operation whatever caused it, so a link, a prose href, a pasted URL and the Back
-button are the same event, and an app answers it in one place: a hook to transform or veto the
-reference, and a handler delivered the view it names once that view exists. Undeclared, arriving
-scrolls; declaring the landing replaces that with your own idea of showing, a camera or a pan.
+A link, a prose href, a pasted URL and the Back button all arrive the same way, and an app answers
+in one place: a hook to transform or veto the reference, and a handler given the view it names once
+that view exists. With no handler, arriving scrolls to it.
 
-**Location is the app's shareable coordinates** — what a recipient should see when handed the
-URL, nothing more; a draft or a session's working values are ordinary attributes. Between those
-two sits a third kind, state the Back button *should* undo but a stranger should never see, and
-it has its own attribute: **`waypoint`**, location's twin, carried in the history entry and never
-in the URL. A history entry is the pair, one per settle in which either changed,
-and one Back restores both. The dividing test takes five seconds: *would you hand the value to a
-stranger?* Yes → `location`. No, but Back should undo it → `waypoint`. Neither → an ordinary
-attribute.
+**The address is what you would hand a stranger.** State
+that Back *should* undo but a stranger should never see is the location's **`waypoint`**, carried in
+the history entry and never in the URL. Anything else is an ordinary attribute. A history entry is the pair, one per settle in which either changed, and one Back
+restores both. How the user reached the entry (a link, an address, Back, Forward) is the location's
+**`reachedBy`**, so a transition can play forward and not on Back; `app.history` has `back()` and
+`forward()`.
 
 → `link`/`shows`/`anchor`, arrival and the crawl: the reference (`npx declare-help <name>`) ·
 [the URLs chapter](declare-docs:guide:urls)
@@ -699,7 +704,7 @@ Reach for the raw layer to run a command and it misfires on touch, where a finge
 button may be starting a scroll. A press is a click or a drag, never both: a view that takes no
 clicks drags from the press, one that does once the press wanders. A view declaring `onDoubleClick`
 hears its first click at once, its second as `onDoubleClick`. Every pointer event carries its point both ways: `x`/`y` in the view's own
-coordinates, and `rootX`/`rootY` in **root space** — the frame a drag reads, because it does not move
+coordinates, and `rootX`/`rootY` in **root space** — the space a drag reads, because it does not move
 with the dragged thing — with `deltaX`/`deltaY` the root-space movement since the press.
 
 One fact a drag handler must not miss: a drag taken back — Escape, a system interruption — ends in
@@ -717,15 +722,13 @@ game taking **full gesture control**.
 ### Opacity is paint; `visible` is presence
 
 A view at `opacity = 0` is invisible but entirely present — it holds its room in the layout and still
-takes clicks, subtree included, as CSS opacity does: the natural press-catcher, a scrim behind
-a modal.
+takes clicks, subtree included, as CSS opacity does.
 
 `visible = false` is the other tool, and it is the stronger one: it removes the view from input
-*and* from its parent's layout and auto-extent. So a fade that should end in absence is
-`visible = { opacity > 0 }`, while flow content that merely fades in should stay visible and let
-opacity do the work. `pointerEvents = "none"` is the third, for a view that should be seen and
+*and* from its parent's layout and auto-extent, once its exit animation, if any, has run (§10).
+`pointerEvents = none` is the third, for a view that should be seen and
 not touched. **A view takes the pointer when it has declared an interest in it** — a handler,
-a `link`, a `tooltipLabel`, or a `scrolls` axis, since a scroller answers drags and wheels with
+a `link`, a `tooltipLabel`, or a `scrolls` axis, since a pane answers drags and wheels with
 scrolling — and content behind such a view is not reachable through it.
 
 ### Hover and press are values
@@ -747,67 +750,68 @@ Declaring or assigning either is refused, the same guard §5 describes.
 
 Having no CSS (§1) is also what makes a non-DOM renderer possible. Your CSS *knowledge* transfers: colors, font stacks, and
 shadows read the same. The names do not. A border is a **stroke**, rounding is **`cornerRadius`**
-(one number, or `[topLeft, topRight, bottomRight, bottomLeft]` to round only some corners),
-and `borderWidth`, `boxShadow`, and a box's `outline` do not exist.
+(one number, or `[topLeft, topRight, bottomRight, bottomLeft]`), and `borderWidth`, `boxShadow`,
+and a box's `outline` do not exist.
 
-What replaces the cascade is **provided values**: `provided("name")` reads the value the nearest
-ancestor makes available under that name, and *providing* is setting a value on a node — no
-keyword. The text face — `fontFamily`, `fontSize`, `fontWeight`, `textColor`, `letterSpacing` —
-works this way (each lives on `Text`, defaulting to `provided(…)`, so setting one on a container
-provides it to the runs below), and so does **`theme`**, a token record every color in an app
-should name once.
+What replaces the cascade is **provided values**: a value a view sets is in force for everything
+below it, and **`@name`** reads the value in force where it is written — the node's own, else the
+nearest provider's above; in the definition of that same name it reads from above (`fontSize = {
+@fontSize * 1.25 }`), and at the App, the default (there `@theme.adjusted(…)` adjusts
+SanFrancisco). A view provides by setting or declaring a value (`density: number = 2`, read as
+`@density`). A name the App does not provide may have none: `@density ?? 2`. The text face — `fontFamily`, `fontSize`, `fontWeight`,
+`textColor`, `letterSpacing` — works this way.
 
-A **typeface is an object in the tree**, like an `Image` — `brand: Font [ FontFace [ … ] ]`, usually
-on the App — and `fontFamily` takes that object as its value. So a face is a value like any
-other: choosing one is an assignment, and text, layout and drawings follow a face landing with
-no code of yours.
+A **typeface is an object in the tree**, like an `Image` — `brand: Font [ FontFace [ … ] ]`
+on the App — and `fontFamily` takes that object as its value; text and layout follow a face as it
+loads.
+
+The most important provided value is **`theme`**: how an app looks, and how that changes for dark mode,
+touch or a person's text size. **A theme is
+an instance of a class extending `Theme`**; its **tokens are its attributes**, so a misspelled token
+is a compile error. An App's `theme` is
+a `SanFrancisco` instance unless it gives another. Your views read a token with
+`@theme`:
 
 ```declare-fragment
-theme = { app.systemDark ? SanFranciscoDark : SanFrancisco },      // on the App: PROVIDE a preset, light or dark
-fill  = { provided("theme").surface },                       // READ it anywhere below
+fill = @theme.colorSurface,                                      // read a token anywhere
+Text [ textRole = heading, text = "Billing" ],                    // size and weight from the theme's type roles
+theme: Cupertino [ appearance = { app.systemDark ? "dark" : "light" } ],   // on the App: another preset
+toolbar: View [ theme = { @theme.adjusted({ controlSize: "small" }) } ]   // a part of the app: the theme above, adjusted
+```
 
-panel: View [                                                // on a DESCENDANT, provide a modified one
-    theme = { { ...provided("theme"), accent: 0xCC3333,      //   every provided("theme") below reads this;
-                accentHovered: 0xB82E2E, accentPressed: 0x9E2828 } }   //   a role changes with the states named from it
+The presets are `SanFrancisco`, `Cupertino` (Apple's), `Redmond` (Windows) and `MountainView`
+(Material). A theme's **modes** are States on its inputs — `appearance`, `touch`, `contrast`,
+`reduceMotion` and `controlSize` — so dark on a phone at a large text size is three States at once. A
+**design system** extends a preset and states only what differs; tokens derive from tokens. A mode
+of the design's own is a State declared after the preset's, so it wins where they overlap:
+
+```declare-fragment
+class Acme extends SanFrancisco [
+    accent = royalblue,                        // hover, pressed, selected, focus and links follow
+    chipFill: Color = { colorControlSelected }, // a token of its own, following a role
+    acmeDark: State [ applied = { appearance == "dark" }, accentDark = cornflowerblue ]
     ]
 ```
 
-`provided(…)` is the one new construct — an explicit up-the-tree read, bare in `[ ]` (like
-`Gradient.linear(…)`) or a call in `{ }`. It is explicit on purpose: it reaches past this node, and a
-non-local read is worth showing. You rarely write it — `Text` and the library widgets read the face
-and theme values *for* you; you write it where your own code reads a value from up the tree. A read that finds no provider
-falls to an optional default (`provided("theme", SanFrancisco)`), else throws, naming the
-value.
+Tokens are named by role (`colorAccentHovered`, `typeBodySize`) or component (`menuRowHeight`);
+`npx declare-help Theme` lists them. `adjusted({ … })`, called in a value, gives a subtree the theme above with the named tokens
+changed, derived tokens worked out again, following the app's settings live.
 
-Start from a library preset — each a light record with a `…Dark` companion, in scope by name —
-and spread to change a token; the standard library reads specific token names (`npx declare-help
-"theme tokens"` lists them), so build from a preset, not an empty record. A token's relatives share its name (`accent`,
-`accentHovered`, `accentPressed`, `accentTextColor`): change a role, change them with it. Declare your own with `theme Brand [ … ]`, a
-top-level record like a `style` bundle. In `{ { … } }`, the outer braces are the constraint
-and the inner ones a TypeScript object literal. A token read from
-`provided("theme")` must be one some theme declares — a preset, the library defaults, your own
-`theme`, or a record your `theme = …` writes — so a misspelled token is a compile error.
-
-A **`style` bundle** is a named record of literal text attributes — the style of a run of text
-that has no view, which a `<span class>` inside `HTMLText`/`Markdown` wears. Like a theme record
-it holds literals only: it has no place in the tree, so nothing in it can depend on where it is
-used, and its name is a value in any `{ }`, typed by the fields it sets. A look that follows the
-theme is written where it is used. To reuse a look across whole views you **subclass** instead
-(`class PriceTag [ … ]`).
+A **style** is the look of a run of text with no view of its own: a `<span class>` inside
+`HTMLText` or `Markdown` wears it, and a drawing passes it to `measureText` and `d.fillText`. It is
+a class extending `Style` setting the text fields it changes, with an instance in the tree at or
+above the rich text; a span finds the nearest one named so, or of that class:
 
 ```declare-fragment
-style Keyword [ textColor = #C678DD, fontWeight = bold ]   // a <span class='Keyword'> in prose wears it
+class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]   // <span class='Keyword'> wears it
+App [ keyword: Keyword [ ], … ]
 ```
 
-Rich-text content can also carry **views**: inside `HTMLText`/`Markdown`, a self-closing tag
-that the inherited `tagViews` map names (`tagViews = { { Chip: Chip } }`, then
-`<Chip label='docs'/>`) places one real view of that class in the flowing line, its attributes
-converted by their declared types. With no map, no tag is a view. A `<span class>` remains a
-style; a tag is never one.
+Rich text can also carry **views**: a self-closing tag `tagViews` names (`<Chip label='docs'/>`
+with `tagViews = { { Chip: Chip } }`) places a real view in the line.
 
-Precedence is fixed: a value **set locally always outranks a provided one** — a `Text` that sets
-its own `fontSize` ignores the region's, and a provided value is a default a node overrides, never
-a rule that fights your code.
+Precedence is fixed: a value **set locally always outranks a provided one**; a provided value is a
+default a node overrides, never a rule that fights your code.
 
 ## 10. States and motion
 
@@ -864,8 +868,12 @@ the spring finds the path, so a change of target mid-flight is a new destination
 interruption needs no code.
 
 ```declare-fragment
-slide: Spring [ attribute = x, to = { on ? 340 : 20 }, stiffness = 170, damping = 20 ]
+slide: Spring [ attribute = x, to = { on ? 340 : 20 }, duration = 482, bounce = 0.23 ]
 ```
+
+A view can name its own animations for coming and going: `enterAnimation` plays as it appears, and
+`exitAnimation` holds it, inert, until it is at rest when `visible`, `exists` or a record leaving
+removes it. A target reads the view's `exiting` to know which way to go.
 
 Motion is the one place time is legitimately an input (§1, *nothing waits*): `Animator` for a
 value that changes *over* a duration, `Spring` for one that moves *toward* a target — the house
@@ -874,10 +882,11 @@ constraint derives from, and its `onTick(dt)` at `tick = frame` is the one per-f
 only to **integrate**, the previous value being the input; a per-frame `onTick` that ignores `dt` is
 polling. A timing rule — a debounce, a delayed dismissal — is `afterDelay(ms, fn)`, owned by its
 node and cancelled with it; a period is `Time [ tick = 5000 ]`. (Finishing after your own change
-has landed is neither — that is `afterSettle`, §5.)
+lands is `afterSettle`, §5.)
 
 Because states, springs, and layout all sit on one reactive core, *arrangement* animates: spring
-a few geometry scalars and every constraint derived from them moves in lock-step.
+a few geometry scalars and every constraint derived from them moves in lock-step, or set
+`glides = true` on a layout.
 
 → `State`, `Spring`, `Animator`, `Time` attributes: the reference (`npx declare-help <name>`) · the idiom at scale:
 `apps/calendar/calendar.declare`

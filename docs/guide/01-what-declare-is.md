@@ -148,7 +148,7 @@ sizes come from content unless you say otherwise. Hand-set `x` and `y` are for
 free-form surfaces — a canvas, a diagram, an overlay. The chapter is
 [Size, position and layout](declare-docs:guide:layout). The look works the same way:
 colors and sizes the app repeats are tokens in a `theme`, read where they are used,
-never constants copied into views ([Paint and themes](declare-docs:guide:paint-and-themes@themes)).
+never constants copied into views ([Paint and themes](declare-docs:guide:paint-and-themes@the-theme-every-app-has)).
 
 **Controls come from the library, and they hand edits back.** The [`Checkbox`](declare-docs:Checkbox) shows a
 value it is given (`checked = :done`) and delivers the user's change through `commit`,
@@ -173,7 +173,7 @@ tree read as what it is, and a long program splits into files the same way. See
 target; a [`Time`](declare-docs:Time) member makes the clock a set of facts constraints can read. There is
 never a loop that checks whether something has happened: if a value depends on
 another, you write the dependency, and the dependency is the notification. See
-[Motion and states](declare-docs:guide:motion) and [Time](declare-docs:guide:time).
+[Motion](declare-docs:guide:motion) and [Time](declare-docs:guide:time).
 
 **Places have addresses.** An app's location is one attribute tied to the URL. Views
 declare which location they show, links are attributes the compiler checks, and the
@@ -191,7 +191,7 @@ App [ width = 360, height = 200, fill = white, textColor = black,
     open: boolean = false,
     t: number = 0,
     onClick() { open = !open },
-    grow: Spring [ attribute = t, to = { open ? 1 : 0 }, stiffness = 150, damping = 20 ],
+    grow: Spring [ attribute = t, to = { open ? 1 : 0 }, duration = 513, bounce = 0.18 ],
     card: View [ x = 20, y = 20, cornerRadius = 10, fill = darkslategray,
         width  = { 230 + (1 - t) * 90 },
         height = { 44 + t * 110 },
@@ -241,10 +241,10 @@ so there is no motion library. And the outside world — a server, the clock, a 
 arrives as members of the tree ([`DataSource`](declare-docs:DataSource), `Time`), not as host globals called from
 code; a `{ }` body that names `fetch` or `setTimeout` is refused, with the member named.
 
-It also reaches past the browser tab. The same program renders as DOM elements or as
-pixels on a canvas, held to the same picture and the same behavior by the test suites; and,
-experimentally, with WebGPU from a worker, or in a native Mac application that draws it with no
-browser ([Renderers and hosts](declare-docs:guide:renderers)).
+It also reaches past the browser tab. The same program renders as DOM elements, as
+pixels on a canvas, or in a native Mac application that draws it with no browser, held to the
+same behavior by the test suites; an experimental renderer draws with WebGPU from a worker
+([Renderers and hosts](declare-docs:guide:renderers)).
 Whatever a host's own features ask for, the platform provides. In a browser, the
 renderer makes the tree a screen reader reads and the fields autofill fills, from the
 roles, names and purposes the program declares. The elements it makes are the
@@ -264,9 +264,9 @@ from first. [Writing with an LLM](declare-docs:guide:with-an-llm) is that workfl
 
 Declare is young, and this guide will not pretend otherwise. The first visit to a
 live-editing page downloads the compiler, so it is slower than a framework site's
-first load; production builds are precompiled and do not pay that cost. The canvas renderer,
-the experimental GPU renderer and the Mac host do not yet carry what a screen reader reads;
-the default DOM renderer does. The
+first load; production builds are precompiled and do not pay that cost. The canvas renderer
+and the experimental GPU renderer do not yet carry what a screen reader reads; the default DOM
+renderer and the Mac app do. The
 library is small and growing, and there is no decade of answers online. What
 compensates is that the whole surface is small enough to know, and the compiler
 answers most of the questions a corpus would.
@@ -283,14 +283,14 @@ where that is taught.
   [running and checking a program](declare-docs:guide:run-and-check) — is the whole
   model, the shape of a program, and the working loop.
 - **Building** covers real interfaces: layout, scrolling, controls,
-  input, style, text, media, data, collections, your own views and drawing, overlays, and
-  addresses.
-- **Continuity** is motion, time, and arrangements that move as one.
+  input, style, text, media, data, collections, your own views and drawing, overlays,
+  accessibility, addresses, and time.
+- **Motion** covers moving one value, and whole arrangements that move as one.
 - **Where it runs** covers renderers, hosts, and embedding.
 - **Shipping and working** covers packaging, working with an LLM, and a full reading
-  of the calendar app — <!--stat:calendar.code-->570<!--/stat--> lines of code, about
-  <!--stat:calendar.total-->998<!--/stat--> with its comments — which you will be able to read end to end.
-- **The appendix** holds the formatting rules, a glossary, and
+  of the calendar app — <!--stat:calendar.code-->593<!--/stat--> lines of code, about
+  <!--stat:calendar.total-->1,026<!--/stat--> with its comments — which you will be able to read end to end.
+- **The appendix** holds the formatting rules, a glossary, the list of theme settings, and
   [a phrasebook for readers coming from React, CSS, SwiftUI and others](declare-docs:guide:coming-from).
 
 The page you are reading is a Declare app, and so is the calendar you will finish

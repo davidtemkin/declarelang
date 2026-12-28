@@ -24,7 +24,7 @@ in a laptop's window (1280×800) — or, with `--phone`, a phone's held upright 
 touch), with `--tablet`, a tablet's on its side (1180×820, touch), and with any of
 `--phone --tablet --desktop` together, each of them; `--size WxH [--touch]` names any other. It
 hands each `DataSource` with a `schema` a sample of it, and notes what it can see wrong in
-the layout: a control outside a view which clips and does not scroll, or above a scroller's
+the layout: a control outside a view which clips and does not scroll, or above a pane's
 origin; a child spilling out of a box sized by its content because its own size is taken
 from that box; text that runs past its box, out of the view it sits in (one with a ground of its own, or onto a neighbor), or past the window's edge; a control's label that the program wrote, cut short with an ellipsis (a label showing data, such as a record's title, may be cut, and isn't said; the program's words are its string literals, so words it loads as data, a table of translations among them, or builds as it runs aren't checked); on the phone,
 controls smaller than 44 × 44. It lists the program's classes the boot never built —
@@ -197,7 +197,7 @@ a locator as Playwright's does:
   `pressSequentially`, `press`) reach their field the same way first, so a field a person
   could not get to — below the window in a pane that does not scroll, or under another view —
   is said rather than typed into; `focus` alone does not, as Tab can focus what is out of sight. `click` takes `button`, `clickCount`,
-  `modifiers`, `position`, `force` and `trial`; an option it can't honour is refused, never
+  `modifiers`, `position`, `force` and `trial`; an option it can't honor is refused, never
   ignored. `page.click(css)` and the other selector forms are the same.
 - **reading:** `isVisible`, `isHidden`, `isEnabled`, `isDisabled`, `isChecked`, `isEditable`,
   `innerText`, `textContent`, `inputValue`, `getAttribute`, `allInnerTexts`,
@@ -283,7 +283,7 @@ comes to rest, and one that never settles is said.
 window, below its pane's fold, or under a bar pinned to the window's foot first swipes —
 a finger on a touch device, the wheel otherwise — through the browser's own gesture
 input, so the page scrolls natively and asynchronously, as it does for a hand. The swipe
-starts where the scroller meant is under the finger (on the page, not on a list inside
+starts where the pane meant is under the finger (on the page, not on a list inside
 it); after each one the driver waits until the platform says the scroll is over, then
 looks again. A view no swipe brings in is said with what the swipes did. Nothing writes a
 scroll offset or asks the program to scroll. (The platform's own processes, such as the
@@ -293,13 +293,13 @@ user's scroll coming to rest, keep real time; only the program's time is the dri
 |---|---|
 | `drive.click(path, { modifiers?, button? })`, `drive.drag(path, dx, dy)`, `drive.wheel(path, dy, dx?)` | a press, a drag, a wheel turn on the view, as a person makes them — a click with keys held (`modifiers: ["Shift"]`) or another button (`button: "right"`) |
 | `drive.hover(path)` | the pointer brought over the view and left there — what `hovered` answers |
-| `drive.press(path, x?, y?)`, `drive.moveBy(dx, dy)`, `drive.release()` | a drag a step at a time: the pointer goes down on the view (at a point inside it, else its centre) and stays down while `moveBy` moves it, so `expect` and pictures can look at the drag in progress — the ghost, the target lit — before `release` drops it |
-| `drive.clickAt(path, x, y, { modifiers?, button? })`, `drive.hold(path, ms?)` | a press at a point inside the view (from its top-left), with keys held and buttons as `click`'s; a press held `ms` (default 600) of the program's time, then released — what `onHold` answers; `drive.hold(path, ms, { thenDrag: [dx, dy] })` carries it before letting go, the hold that picks a thing up and moves it (on a touch device, a finger, which a plain `drag` inside a scroller hands to the scroll) |
+| `drive.press(path, x?, y?)`, `drive.moveBy(dx, dy)`, `drive.release()` | a drag a step at a time: the pointer goes down on the view (at a point inside it, else its center) and stays down while `moveBy` moves it, so `expect` and pictures can look at the drag in progress — the ghost, the target lit — before `release` drops it |
+| `drive.clickAt(path, x, y, { modifiers?, button? })`, `drive.hold(path, ms?)` | a press at a point inside the view (from its top-left), with keys held and buttons as `click`'s; a press held `ms` (default 600) of the program's time, then released — what `onHold` answers; `drive.hold(path, ms, { thenDrag: [dx, dy] })` carries it before letting go, the hold that picks a thing up and moves it (on a touch device, a finger, which a plain `drag` inside a pane hands to the scroll) |
 | `drive.dblclick(path, x?, y?)` | a double-click (a double tap on a touch device) on the view, or at a point inside it — what `onDoubleClick` answers |
-| `drive.pinch(path, scale)` | a pinch about the view's centre to `scale`: two fingers on a touch device (`onPinch…` runs), a trackpad pinch otherwise (`onWheel` runs with `e.pinch`) |
+| `drive.pinch(path, scale)` | a pinch about the view's center to `scale`: two fingers on a touch device (`onPinch…` runs), a trackpad pinch otherwise (`onWheel` runs with `e.pinch`) |
 | `drive.profile(async () => { … }, { why?, drawings?, samples?, functions?, save? })`, `drive.profileFromBoot({ itemize?, why?, samples?, functions?, save? })`, `drive.profileReport()` | where all the time went meanwhile, by whose it was; a timeline of turns and requests; what the program did, in its own terms — what caused each turn and what it led to, what was built, what its drawings cost the GPU — and the time each frame took to reach the screen ([Profiling](declare-docs:operational:profile)): `{ report, text, frames, time }` |
 | `drive.traceInput(async () => { … })` | the gestures inside it, and what the platform did with them, read from Chrome's own trace: `{ platformScrollUpdates, waitedOnPage }` — scroll updates the browser handled itself, on its own thread and time (a swipe the page let it have), and input events that first waited for the page's main thread. A scroll the program sets counts none. Observation only: nothing is slowed or changed |
-| `drive.reveal(path)` | the view swiped into sight, as above, and nothing pressed — for a picture or a read of something below the fold. To jump instead, the program's own scroll: `page.evaluate(() => window.__declare.find("app").scrollTo(y))` — `window.scrollTo` moves the browser's page, which on a touch device is not the App's scroller |
+| `drive.reveal(path)` | the view swiped into sight, as above, and nothing pressed — for a picture or a read of something below the fold. To jump instead, the program's own scroll: `page.evaluate(() => window.__declare.find("app").scrollTo(y))` — `window.scrollTo` moves the browser's page, which on a touch device is not the App's pane |
 | `drive.device({ width, height, touch })` | the page becomes that device and the app loads again on it — a phone is `{ width: 390, height: 844, touch: true }` (to start on it, export `device` instead) |
 | `drive.requests()` | the requests the page has sent so far — the program's data sources and streams, and a `fetch` the script makes itself from `page.evaluate` (not the page's own files): `{ method, url, path, body, headers, status }` each, the body parsed when it is JSON, `headers` the ones the program set (an `Authorization`, a `Content-Type`), not the browser's own |
 | `expect.budget(profile, { runsPerTurn?, built?, builtPerTurn?, reranForNothing?, turnMs?, frameMs?, settled? })` | a profile (`drive.profile`'s answer) within limits: counts hold on every machine, times on the one they were set on — failing, it names each limit passed and what spent it |
@@ -316,7 +316,7 @@ user's scroll coming to rest, keep real time; only the program's time is the dri
 | `drive.settleData()` | the network gone quiet |
 | `drive.download(fn, { timeout? })` | runs `fn` — the press that saves a file — and answers the file the program gave the person, `{ name, size, text }`; a press that saves nothing within `timeout` ms (default 5000) is said |
 | `drive.chooseFiles(files, fn)` | runs `fn` — the press that opens a file dialog — and chooses `files` in it, each a path or `{ name, text }` made up in the script |
-| `expect.attr(path, attr, expected)`, `expect.approx(path, attr, expected, tol?)`, `expect.text(path, contains)` (the view's text, or a row's or card's: all its visible descendants' together, rich text included), `expect.visible(path)` (shown: its own `visible` and every view's above it, with a size — failing, it names what hides it), `expect.hidden(path)` (a path that names nothing fails, unless the script found a view there earlier: it is gone, which is hidden), `expect.exists(path)`, `expect.count(path, kind, n)`, `expect.equal(a, b)` | assertions: each fails the rung with what it found |
+| `expect.attr(path, attr, expected)`, `expect.approx(path, attr, expected, tol?)`, `expect.text(path, contains)` (the view's text, or a row's or card's: all its visible descendants' together, rich text included), `expect.visible(path)` (on screen: its own `visible` and every view's above it, with a size — failing, it names what hides it; a view still playing its `exitAnimation` is on screen, though its `visible` reads false), `expect.hidden(path)` (gone from the screen, its exit over; a path that names nothing fails, unless the script found a view there earlier: it is gone, which is hidden), `expect.exists(path)`, `expect.count(path, kind, n)`, `expect.equal(a, b)` | assertions: each fails the rung with what it found |
 | `expect.announced(contains)` | the program said something containing `contains` through `Accessibility.announce` (the latest 20 since the page loaded) — failing, it lists what was said |
 | `expect.explain(path, attr)` | why an attribute holds its value — an assertion about structure, not a number |
 | `expect.traceStart(n?)`, `expect.trace()`, `expect.traceText()` | the runtime's own record of what it did |

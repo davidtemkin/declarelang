@@ -1,0 +1,4 @@
+App [ width = 320, height = 110, fill = @theme.colorBackground,
+    theme: SanFrancisco [ appearance = { app.systemDark ? "dark" : "light" } ],
+    Text [ x = 20, y = 20, text = "light or dark, as the system is" ]
+    ]

@@ -39,7 +39,7 @@ bitmap is a certain music-video still, and it earns its keep.)
 // string is invisible to that analysis. `use` is the explicit bridge: keep
 // these classes registered for creation by name.
 
-use [ BracketIcon, CodeIcon, AutoIcon, LightbulbIcon, BrandMark, HelpSearch ]
+use [ BracketIcon, CodeIcon, AutoIcon, LightbulbIcon, BrandMark, HelpSearch, DeskNav ]
 
 // What a package of the desktop carries beyond what its source names: the
 // programs the dock can open — each an AppIsland whose `program` is computed
@@ -58,11 +58,14 @@ ship [
 Every window on the desktop is one of these. It is a library `Window` — its
 own Tab cycle, F6 between windows, and its own layer for the menus and
 dialogs opened inside it, which hang past its edges and turn with its tilt —
-and `DeskWindow` adds all of the chrome: the shadow, the resize edges and
-corners, and the shade / zoom / minimize behaviors. Each subclass (Files,
-Viewer, AppWindow, About, Jot) supplies only its contents. Geometry the class
-shares is named once (`barH`, `minW`, `gutter`, `corner`…) so no derived
-position below carries a bare number.
+and its frame is the theme's: Cupertino's title bar and traffic lights, the
+library's resize edges and corners. `DeskWindow` sets what a desk wants of it
+(minimize and zoom, a resize band just outside the edges, no Esc to close) and
+says what its actions mean here: minimize parks it in the dock, zoom fills the
+desk, a move or resize lands in its own place (`wx`, `wy`) so the dock flight
+can blend from it. Each subclass (Files, Viewer, AppWindow, About, Jot)
+supplies only its contents. Geometry the class shares is named once (`barH`,
+`minW`…) so no derived position below carries a bare number.
 
 Two motions drive most of the class. **Open and close** run `baseScale`
 from the icon a window launched from up to full size and back, so it grows
@@ -80,38 +83,38 @@ schema Stop [ at: string, place: string ]
 
 class DeskWindow extends Window [ width = 560, height = 400,
 
-    // the library Window's frame is off: DeskWindow draws its own — traffic
-    // lights, title bar, and the resize halo
+    // the library's window, framed by the theme (Cupertino's title bar and lights), with what a
+    // desk adds: minimize to the dock, zoom, resize from every edge, no Esc to close
 
-    frame = false,
-    fill = { provided("theme").surface },
-    stroke = { Stroke(1, provided("theme").line) },
+    frame = { chrome },
+    minimizable = { !plain },
+    zoomable = { !plain },
+    resizable = { !plain && !shaded },
+    resizeOutset = 2,
+    escapeCloses = false,
+    minWidth = { minW },
+    minHeight = { minH },
+    titleBarAccessory = { backForward ? "DeskNav" : "" },
+    fill = { @theme.colorSurface },
+    stroke = { Stroke(1, @theme.colorLine) },
 
-    // The front window floats on a deeper, softer shadow; an inactive one sits
-    // closer to the desktop on a lighter, tighter one.
+    // The front window floats on the theme's window shadow, an inactive one on
+    // its lighter inactive shadow (DeskLook sets both). The window in front is
+    // the window manager's, so the choice is made here.
 
-    inkHi: Color = #0000006B,                    // front-window shadow ink
-    inkLo: Color = #00000047,                    // inactive-window shadow ink
-
-    shadow = { app.wm.frontWin == this ? Shadow(0, 12, 26, this.inkHi) : Shadow(0, 5, 14, this.inkLo) },
+    shadow = { app.wm.frontWin == this ? this.frontShadow() : this.backShadow() },
+    frontShadow() -> Shadow { return @theme.windowShadow },
+    backShadow() -> Shadow { return @theme.windowInactiveShadow },
 
     title = "",
-    active: boolean = { app.wm.frontWin == this },
+    active = { app.wm.frontWin == this },
 
     // named geometry — every derived position below reads these, so the
     // numbers exist in exactly one place
 
-    barH: number = 35,                           // title-bar height; content starts below it
+    barH: number = { titleBarHeight },           // title-bar height (the theme's); a frameless kind sets its own
     minW: number = 340,                          // resize floors
     minH: number = 120,
-
-    // the resize band straddles the frame line: `gutter` is its reach outside
-    // the frame (ignoreClip), `inset` its reach inside, where the window wins
-    // over content (scrollbars included)
-
-    gutter: number = 6,
-    inset: number = 3,
-    corner: number = 16,                         // corner strip size (wins over the edges)
 
     // a plain window (an About box) is close-to-dismiss only: no resize, no
     // shade, no zoom — the resize halo goes and the yellow/green lights go inert
@@ -173,7 +176,13 @@ class DeskWindow extends Window [ width = 560, height = 400,
     // the source, most of the way there within the first few frames, settled in
     // under a quarter second on a strong ease-out. bornX/bornY hold that origin
     // in window coordinates (-1 = no origin, so the window zooms gently from its
-    // own center instead).
+    // own center instead). The zoom is the window's entrance, and the close its
+    // exit (`die`, below): a window comes and goes with its record. A window in
+    // the dock has no close of its own (its slot is its record's): it simply
+    // goes, and the dock closes up.
+
+    enterAnimation = born,
+    exitAnimation = { miniT > 0 ? null : die },
 
     bornX: number = { :props.bornX ?? -1 },
     bornY: number = { :props.bornY ?? -1 },
@@ -195,7 +204,7 @@ class DeskWindow extends Window [ width = 560, height = 400,
     tilts: boolean = true,                       // a window kind could opt out; none does
     tiltTarget: number = { app.tiltSeed > 0 && this.tilts ? Math.random() * 60 - 30 : 0 },
     tiltA: number = 0,
-    tiltSpring: Spring [ attribute = tiltA, to = { classroot.tiltTarget }, stiffness = 160, damping = 14, epsilon = 0.01 ],
+    tiltSpring: Spring [ attribute = tiltA, to = { classroot.tiltTarget }, duration = 497, bounce = 0.45, epsilon = 0.01 ],
     rotation = { this.tiltA * (1 - this.miniT) },
 
     // ── the zoom egg — the tilt's scale twin (`s` re-rolls, `S` resets) ──
@@ -206,12 +215,12 @@ class DeskWindow extends Window [ width = 560, height = 400,
 
     zoomTarget: number = { app.scaleSeed > 0 && this.tilts ? 0.55 + Math.random() * 0.9 : 1 },
     zoomA: number = 1,
-    zoomSpring: Spring [ attribute = zoomA, to = { classroot.zoomTarget }, stiffness = 160, damping = 14, epsilon = 0.002 ],
+    zoomSpring: Spring [ attribute = zoomA, to = { classroot.zoomTarget }, duration = 497, bounce = 0.45, epsilon = 0.002 ],
 
     pivotX = { this.tiltA != 0 || this.zoomA != 1 ? this.width / 2 : this.bornX >= 0 ? this.bornX : this.width / 2 },
     pivotY = { this.tiltA != 0 || this.zoomA != 1 ? this.height / 2 : this.bornY >= 0 ? this.bornY : this.height / 2 },
     born: Animator [ attribute = baseScale, from = { classroot.bornX >= 0 ? 0.15 : 0.85 }, to = 1,
-        duration = 230, easing = cubicOut, started = true ],
+        duration = 230, easing = cubicOut ],
 
     // ── the geometry split that makes a minimized window a dock citizen ──
     // Everything imperative (drag, spawn, the zoom animators) writes the base
@@ -264,8 +273,6 @@ class DeskWindow extends Window [ width = 560, height = 400,
     // zone() both read, so the hit shape and the grab behavior cannot
     // disagree at the corners
 
-    bandR: number = { Math.max(2, this.baseRadius - 1) },
-
     thumbRadius: number = 3.5,                   // the window's rounding at thumbnail scale, in dock pixels
     cornerRadius = { this.baseRadius + (this.thumbRadius * this.waveMag / Math.max(0.02, this.parkScale) - this.baseRadius) * this.miniT },
 
@@ -279,50 +286,25 @@ class DeskWindow extends Window [ width = 560, height = 400,
     y = { this.wy + (this.parkY - this.wy) * this.miniT + (this.miniT > 0 ? app.menuBarH - app.dock.y : 0) },
     scale = { (this.baseScale + (this.parkScale - this.baseScale) * this.miniT) * (1 + (this.zoomA - 1) * (1 - this.miniT)) },
 
-    // Each journey stops the other before it starts, so a restore mid-park never
-    // leaves two animators racing `miniT`; and each completion handler checks
-    // that it actually arrived, so an interrupted journey never commits the
-    // destination's state.
+    // One animator makes both journeys, to the dock or home as `homing` says, from
+    // wherever the window is when it starts. Home, the window rejoins the others; a
+    // journey cut short is not an arrival.
 
-    miniGo: Animator [ attribute = miniT, to = 1, duration = 260, easing = cubicIn ],
-    miniBack: Animator [ attribute = miniT, to = 0, duration = 260, easing = cubicOut,
-        onStop() { if (classroot.miniT <= 0.01) app.wm.unparked(classroot) }
+    flight: Animator [ attribute = miniT, to = { classroot.homing ? 0 : 1 }, duration = 260,
+        easing = { classroot.homing ? Easing.cubicOut : Easing.cubicIn },
+        onStop() { if (classroot.homing && classroot.miniT <= 0.01) app.wm.unparked(classroot) }
         ],
 
     // Close runs the open in reverse: the window shrinks back to its return
-    // spot, recomputed at close time from the origin view (which may have
+    // spot, recomputed as the close begins from the origin view (which may have
     // moved), falling back to the birth snapshot if that view is gone.
 
-    closing: boolean = false,
-
-    beginClose() {
-        if (closing) return
-        closing = true
-        if (bornFrom != null) {
-            let ox = bornFrom.width / 2
-            let oy = bornFrom.height / 2
-            let n = bornFrom
-            let top = null
-            // same walk as app.launcher.originOf — scroll offsets included (see the note
-            // there); the return trip has to land where the open came from
-            while (n != null) {
-                ox += n.x || 0
-                oy += n.y || 0
-                top = n
-                const p = n.parent
-                if (p != null) { ox -= p.scrollX || 0; oy -= p.scrollY || 0 }
-                n = p
-                }
-            // the walk reaching app proves the origin view is still attached;
-            // its result is app coords — shift into this window's frame
-            if (top == app) { bornX = ox - this.x; bornY = oy - this.y - app.menuBarH }
-            }
-        this.die.start()
+    aimHome() {
+        const o = app.launcher.originOf(bornFrom)
+        if (o != null) { bornX = o.x - this.x; bornY = o.y - this.y - app.menuBarH }
         },
 
-    die: Animator [ attribute = baseScale, to = 0.15, duration = 200, easing = cubicIn,
-        onStop() { app.wm.reallyClose(classroot) }
-        ],
+    die: Animator [ attribute = baseScale, to = 0.15, duration = 200, easing = cubicIn ],
 
     // drag/resize bookkeeping (the captured-move pattern: root-space anchors).
     // px0/py0 are the shared pointer anchors; each gesture then keeps its own
@@ -334,11 +316,6 @@ class DeskWindow extends Window [ width = 560, height = 400,
     wx0: number = 0,                             // window x at drag start
     wy0: number = 0,                             // window y at drag start
     dragging: boolean = false,
-    sizeMode: string = "",                       // "" | "r" | "b" | "rb"
-    sizeW0: number = 0,                          // width at size start
-    sizeH0: number = 0,                          // height at size start
-    sizeX0: number = 0,                          // window x at size start (left-edge modes)
-    sizeY0: number = 0,                          // window y at size start (top-edge modes)
 
     // Shade (the Jot's collapse widget) and zoom each remember what they
     // displace so they can restore it, each in its own place: a shaded window
@@ -347,7 +324,7 @@ class DeskWindow extends Window [ width = 560, height = 400,
     // and back out when the tile is clicked.
 
     shaded: boolean = false,
-    zoomed: boolean = false,
+    zoomed = false,
     minimized: boolean = false,
     shadeH: number = 0,
     saveH: number = 0,
@@ -398,10 +375,25 @@ class DeskWindow extends Window [ width = 560, height = 400,
     // reference never enters data-shaped state.
 
     raiseChrome() {
-        this.halo.raise()                        // above all content: the inner `inset` px of the band beat
-                                                 // panes and scrollbars (the band always wins); the ring
-                                                 // clip keeps the interior transparent to the pointer
-        this.veil.raise()                        // topmost of all — a background window's first-click catcher
+        this.veil.raise()                        // above all content — a background window's first-click catcher
+        },
+
+    // the library window's actions, the desk's way: through the window manager, in the window's own
+    // place (wx, wy: the dock flight blends from it)
+
+    close() { app.wm.closeWin(this) },
+    minimize() { app.wm.minimizeWin(this) },
+    zoom() { this.zoomToggle() },
+    bringForward() { this.activate() },
+    moveTo(toX: number, toY: number) {
+        this.wx = Math.max(-200, Math.min(app.width - 60, toX))
+        this.wy = Math.max(0, Math.min(app.height - 90, toY))
+        },
+    resizeTo(toX: number, toY: number, toW: number, toH: number) {
+        this.wx = toX
+        this.wy = toY
+        this.width = toW
+        this.height = toH
         },
 
     onInit() {
@@ -455,244 +447,6 @@ class DeskWindow extends Window [ width = 560, height = 400,
         dragging = false
         },
 
-    beginSize(mode: string) {
-        if (plain) return
-        this.activate()
-        sizeMode = "" + mode
-        px0 = app.pointerX
-        py0 = app.pointerY
-        sizeW0 = this.width
-        sizeH0 = this.height
-        sizeX0 = this.wx
-        sizeY0 = this.wy
-        },
-
-    // The grabbable set composes into "l" | "r" | "t" | "b" and the four
-    // corners ("lt" | "rt" | "lb" | "rb"). A left-edge drag keeps the right
-    // edge fixed, so x follows the width; a top-edge drag keeps the bottom
-    // fixed, so y follows the height.
-
-    // A vector rotated by `deg` — the one piece of trig the tilt egg needs.
-    // moveSize uses it in both directions: the pointer's delta rotated into
-    // the window's frame (−rotation), and the center's shift rotated back out
-    // (+rotation). At 0° it returns its input, so a level window resizes on
-    // plain arithmetic.
-
-    rot(x: number, y: number, deg: number) -> object {
-        const a = deg * Math.PI / 180
-        return ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) })
-        },
-
-    moveSize() {
-        if (sizeMode == "") return
-        // the pointer's travel, in the window's own axes (a tilted window
-        // sizes along its edges, not the screen's) — and in its own units: a
-        // zoomed window's local pixels cover `scale` screen pixels each, so
-        // the rotated delta divides by the scale (the zoom egg's twin of the
-        // rotation term; at 1 it divides by nothing)
-        const sc = Math.max(0.05, this.scale)
-        const d0 = this.rot(app.pointerX - px0, app.pointerY - py0, -this.rotation)
-        const d = ({ x: d0.x / sc, y: d0.y / sc })
-        const sx = sizeMode.indexOf("r") >= 0 ? 1 : sizeMode.indexOf("l") >= 0 ? -1 : 0
-        const sy = sizeMode.indexOf("b") >= 0 ? 1 : sizeMode.indexOf("t") >= 0 ? -1 : 0
-        const w = sx != 0 ? Math.max(minW, sizeW0 + sx * d.x) : sizeW0
-        const h = sy != 0 ? Math.max(minH, sizeH0 + sy * d.y) : sizeH0
-        // plant the opposite edge: with a center pivot, growing the box moves
-        // both edges, so the center shifts by half the growth toward the
-        // grabbed side — half the visible growth (× scale), in window axes,
-        // hence rotated back to root
-        const m = this.rot(sx * (w - sizeW0) / 2 * sc, sy * (h - sizeH0) / 2 * sc, this.rotation)
-        this.wx = sizeX0 + (sizeW0 - w) / 2 + m.x
-        this.wy = sizeY0 + (sizeH0 - h) / 2 + m.y
-        if (sy < 0 && this.rotation == 0 && this.scale == 1) this.wy = Math.max(0, this.wy)
-        this.width = w
-        this.height = h
-        },
-
-    lightsHover: boolean = false,
-
-    bar: View [ width = 100%, height = { classroot.barH }, visible = { classroot.chrome },
-
-        // The active window's bar carries a subtle vertical gradient; an
-        // inactive one drops to the flat background tone.
-
-        fill = { classroot.active
-                ? (app.darkMode ? Gradient.linear(0x3B3B40, 0x2E2E32) : Gradient.linear(0xFAFAFC, 0xE6E6EA))
-                : provided("theme").background },
-        onPointerDown() { classroot.beginDrag() },
-        onDrag() { classroot.dragTo() },
-        onPointerUp(e: PointerUpEvent)   { classroot.endDrag(e.canceled) },
-
-        // the hold rider: with onHold declared, the bar claims the touch only
-        // at the press-and-hold — a quick swipe over it pans a floored desktop
-
-        onHold() { classroot.activate() },   // the hold that begins a touch drag also raises
-
-        // The three window controls — close, minimize, zoom. Gray when the
-        // window is inactive. Rollover is scoped to the controls block alone
-        // (the bounding rectangle of the three circles), not the whole bar:
-        // hovering it colorizes even an inactive window's controls and reveals
-        // their glyphs, while the rest of the bar does nothing.
-        //
-        // 14px circles on a 20px pitch, so the block is 2·20 + 14 = 54 wide,
-        // centered in the 35px bar.
-
-        lights: View [ x = 13, y = 10.5, width = 54, height = 14,
-            onPointerOver() { classroot.lightsHover = true },
-            onPointerOut()  { classroot.lightsHover = false },
-            close: TrafficLight [ x = 0, c = #EC6A5E, rim = #D25349, ink = #7B1006, sym = "close",
-                on = { classroot.active || classroot.lightsHover }, showGlyph = { classroot.lightsHover },
-                onPointerOver() { classroot.lightsHover = true },
-                onPointerOut()  { classroot.lightsHover = false },
-                onClick() { app.wm.closeWin(classroot) }
-                ],
-            mini: TrafficLight [ x = 20, c = #F5BF4F, rim = #D9A340, ink = #8F5B00, sym = "min",
-                on = { classroot.active || classroot.lightsHover }, showGlyph = { classroot.lightsHover },
-                onPointerOver() { classroot.lightsHover = true },
-                onPointerOut()  { classroot.lightsHover = false },
-                onClick() { if (!classroot.plain) app.wm.minimizeWin(classroot) }
-                ],
-            zoom: TrafficLight [ x = 40, c = #61C554, rim = #4CAF45, ink = #145E14, sym = "zoom",
-                on = { classroot.active || classroot.lightsHover }, showGlyph = { classroot.lightsHover },
-                onPointerOver() { classroot.lightsHover = true },
-                onPointerOut()  { classroot.lightsHover = false },
-                onClick() { if (!classroot.plain) classroot.zoomToggle() }
-                ]
-            ],
-
-        // ‹ › — only on a window whose app asked for them
-
-        nav: View [ x = 80, y = 6, visible = { classroot.backForward },
-            layout: SimpleLayout [ axis = x, spacing = 2 ],
-            BarArrow [ glyph = "‹", disabled = { classroot.trailAt <= 0 },
-                press() { classroot.travel(-1) }
-                ],
-            BarArrow [ glyph = "›", disabled = { classroot.trailAt >= classroot.trail.length - 1 },
-                press() { classroot.travel(1) }
-                ]
-            ],
-
-        // centred on the window, never over the lights or the arrows: as wide as
-        // its words, cut short where the chrome either side leaves less room
-
-        cap: Text [ x = center, y = center, fontSize = 13, fontWeight = semibold, maxLines = 1,
-            width = { Math.max(0, Math.min(this.contentWidth, parent.width - (classroot.backForward ? 280 : 152))) },
-            textColor = { classroot.active ? provided("theme").text : provided("theme").textMuted },
-            text = { classroot.title } ],
-
-        // the separator under the title bar — present active or not
-
-        sep: View [ x = 0, y = { classroot.barH - 1 }, width = 100%, height = 1, fill = { provided("theme").line } ]
-        ],
-
-    // The resize halo — one ignoreClip child: a ring
-    // outside the frame (the window clips; the halo opts out), raised above
-    // all content by raiseChrome so the band wins everywhere it exists — and
-    // only there: the ring clip makes the whole interior hit-transparent, so
-    // a scrollbar keeps its entire lane. Zones and cursors are arithmetic on
-    // the pointer; a corner is the last `corner` px of a band.
-
-    halo: View [ ignoreClip = true, visible = { !classroot.plain && !classroot.shaded },
-        x = { -classroot.gutter }, y = { -classroot.gutter },
-        width = { parent.width + 2 * classroot.gutter }, height = { parent.height + 2 * classroot.gutter },
-
-        // the halo's own clip is a ring (outer rect wound one way, inner the
-        // other — nonzero rule keeps the band): a path clip cuts hit-testing
-        // along with the pixels, so everything deeper than the band is
-        // transparent to the pointer whatever the stacking. The
-        // inner cut sits `inset` px inside the frame — the ± resize band —
-        // and is rounded to the window's radius, so the corner void answers
-        // the diagonal exactly.
-
-        clip = { this.ring(classroot.gutter, classroot.inset, classroot.bandR, this.width, this.height) },
-        ring(g: number, n: number, r: number, w: number, h: number) -> ClipPath {
-            // outer rect clockwise, inner rounded rect counter-clockwise — the
-            // opposed windings are what makes nonzero fill keep only the band
-            const i = g + n
-            const x1 = w - i
-            const y1 = h - i
-            return "M0 0 H" + w + " V" + h + " H0 Z"
-                 + " M" + i + " " + (i + r)
-                 + " V" + (y1 - r)
-                 + " A" + r + " " + r + " 0 0 0 " + (i + r) + " " + y1
-                 + " H" + (x1 - r)
-                 + " A" + r + " " + r + " 0 0 0 " + x1 + " " + (y1 - r)
-                 + " V" + (i + r)
-                 + " A" + r + " " + r + " 0 0 0 " + (x1 - r) + " " + i
-                 + " H" + (i + r)
-                 + " A" + r + " " + r + " 0 0 0 " + i + " " + (i + r)
-                 + " Z"
-            },
-        zone(px: number, py: number) -> string {
-            const g = classroot.gutter + classroot.inset
-            const c = classroot.corner
-            const w = this.width
-            const h = this.height
-            const inL = px < g
-            const inR = px >= w - g
-            const inT = py < g
-            const inB = py >= h - g
-            if (!inL && !inR && !inT && !inB) {
-                // The corner crescents. The band's inner cut is rounded
-                // (ring, same bandR), so at each corner the band reaches
-                // past the straight-line tests above: the sliver between
-                // the straight boundary and the inner arc is hittable —
-                // the cursor children already show a resize cursor there —
-                // and a grab must do what the cursor promises. In-ring =
-                // on the corner side of the arc's center and farther than
-                // bandR from it; the zone then follows the same strips the
-                // cursors use (corner square → diagonal, else the edge).
-                const r = classroot.bandR
-                const ox = (px < w / 2 ? g + r - px : px - (w - g - r))
-                const oy = (py < h / 2 ? g + r - py : py - (h - g - r))
-                if (ox > 0 && oy > 0 && ox * ox + oy * oy > r * r) {
-                    const chz = px < c ? "l" : px >= w - c ? "r" : ""
-                    const cvz = py < c ? "t" : py >= h - c ? "b" : ""
-                    return chz + cvz
-                }
-                return ""
-            }
-            let hz = inL ? "l" : inR ? "r" : (px < g + c ? "l" : px >= w - g - c ? "r" : "")
-            let vz = inT ? "t" : inB ? "b" : (py < g + c ? "t" : py >= h - g - c ? "b" : "")
-            if ((inL || inR) && !(py < g + c || py >= h - g - c)) vz = ""
-            if ((inT || inB) && !(px < g + c || px >= w - g - c)) hz = ""
-            return hz + vz
-            },
-        onDrag() { if (classroot.sizeMode != "") classroot.moveSize() },
-        onPointerDown(e: PointerEvent) { const z = this.zone(e.x, e.y); if (z != "") classroot.beginSize(z) },
-        onPointerUp() { classroot.sizeMode = "" },
-
-        // Per-zone cursors: fixed regions, each with a fixed cursor, rather than
-        // one cursor computed from the pointer — a cursor changed mid-hover is
-        // not reliably refreshed. They declare no handlers, so presses fall
-        // through to the halo.
-
-        cl: View [ x = 0, y = { classroot.corner }, width = { classroot.gutter + classroot.inset }, height = { parent.height - 2 * classroot.corner }, pointerEvents = "auto", cursor = "ew-resize" ],
-        cr: View [ x = { parent.width - classroot.gutter - classroot.inset }, y = { classroot.corner }, width = { classroot.gutter + classroot.inset }, height = { parent.height - 2 * classroot.corner }, pointerEvents = "auto", cursor = "ew-resize" ],
-        ct: View [ x = { classroot.corner }, y = 0, width = { parent.width - 2 * classroot.corner }, height = { classroot.gutter + classroot.inset }, pointerEvents = "auto", cursor = "ns-resize" ],
-        cb: View [ x = { classroot.corner }, y = { parent.height - classroot.gutter - classroot.inset }, width = { parent.width - 2 * classroot.corner }, height = { classroot.gutter + classroot.inset }, pointerEvents = "auto", cursor = "ns-resize" ],
-        ktl: View [ x = 0, y = 0, width = { classroot.corner }, height = { classroot.corner }, pointerEvents = "auto", cursor = "nwse-resize" ],
-        kbr: View [ x = { parent.width - classroot.corner }, y = { parent.height - classroot.corner }, width = { classroot.corner }, height = { classroot.corner }, pointerEvents = "auto", cursor = "nwse-resize" ],
-        ktr: View [ x = { parent.width - classroot.corner }, y = 0, width = { classroot.corner }, height = { classroot.corner }, pointerEvents = "auto", cursor = "nesw-resize" ],
-        kbl: View [ x = 0, y = { parent.height - classroot.corner }, width = { classroot.corner }, height = { classroot.corner }, pointerEvents = "auto", cursor = "nesw-resize" ]
-        ],
-
-    // The bottom-right corner keeps its small grip affordance (art only — the
-    // halo owns the interaction, from outside the frame).
-
-    grip: View [ x = { parent.width - classroot.corner }, y = { parent.height - classroot.corner }, visible = { !classroot.plain && !classroot.shaded },
-        width = { classroot.corner }, height = { classroot.corner },
-        draw(d: DrawContext) {
-            if (!classroot.chrome) return            // custom chrome resizes here too, but unmarked
-            d.strokeStyle = provided("theme").textFaint
-            d.lineWidth = 1
-            d.beginPath()
-            d.moveTo(6, 14); d.lineTo(14, 6)
-            d.moveTo(10, 14); d.lineTo(14, 10)
-            d.stroke()
-            }
-        ],
-
     // The first-click veil — a swappable policy (app.firstClickActivatesOnly).
     // A background window's content is covered by this transparent view, so a
     // click there raises the window and goes no further: the content (built-in
@@ -703,8 +457,8 @@ class DeskWindow extends Window [ width = 560, height = 400,
     // active window's content receives everything as usual.
 
     veil: View [ visible = { !classroot.active && app.firstClickActivatesOnly },
-        x = 0, y = { classroot.barH },
-        width = 100%, height = { parent.height - classroot.barH },
+        x = 0, y = { classroot.frame ? 0 : classroot.barH },
+        width = 100%, height = { parent.height - this.y },
         onPointerDown() { classroot.activateOnPress() },
         onClick()       { classroot.activate() },
         onHold()        { classroot.activate() }
@@ -718,67 +472,25 @@ class DeskWindow extends Window [ width = 560, height = 400,
 class BarArrow extends Control [ width = 26, height = 23, cornerRadius = 6,
     glyph: string = "",
     accessibilityLabel = { glyph == "‹" ? "Back" : "Forward" },
-    fill = { hovered ? provided("theme").controlHovered : null },
+    fill = { hovered ? @theme.colorControlHovered : null },
     t: Text [ x = center, y = -3, fontSize = 22, wrap = false, text = { classroot.glyph },
-        textColor = { classroot.disabled ? provided("theme").textMuted : provided("theme").text },
+        textColor = { classroot.disabled ? @theme.colorTextMuted : @theme.colorText },
         opacity = { classroot.disabled ? 0.45 : 1 } ]
     ]
 
 
-/*
-## TrafficLight — a window control
+// a window's back and forward arrows: what a window with a trail (`backForward`) puts in its
+// title bar, as the library window's `titleBarAccessory` — built there, it finds its window
+// three levels up (the title bar, the window's content, the window)
 
-The three round window controls. Each is a filled circle with a hairline
-rim a shade darker than the fill (never black), and on bar-hover it reveals
-a glyph drawn in a dark tone of the same hue — a thick rounded ×, a minus
-bar, and a pair of triangles split along the diagonal for zoom.
-*/
-
-class TrafficLight [ y = 0, width = 14, height = 14, cornerRadius = 7,
-    c:   Color = #EC6A5E,
-    rim: Color = #D25349,
-    ink: Color = #7B1006,
-    sym: string = "",                            // "close" | "min" | "zoom"
-    on: boolean = false,                         // the window's active state, fed at the use site
-    showGlyph: boolean = false,                  // bar-hover, fed at the use site
-
-    // The rims are hairlines — a half-pixel stroke, hue-toned when lit and a
-    // barely-there gray when not.
-
-    fill = { on ? c : (app.darkMode ? 0x54545A : 0xD2D2D6) },
-    faint: Color = #00000014,                    // the barely-there rim of an inactive control
-    stroke = { Stroke(0.5, on ? rim : this.faint) },
-
-    // The glyph paths are authored in the control's own 14px box.
-
-    g: View [ x = 0, y = 0, width = 14, height = 14,
-        visible = { classroot.showGlyph && classroot.on },
-        draw(d: DrawContext) {
-            d.strokeStyle = classroot.ink
-            d.fillStyle = classroot.ink
-            d.lineCap = "round"
-            if (classroot.sym == "close") {
-                d.lineWidth = 1.6
-                d.beginPath()
-                d.moveTo(4.5, 4.5); d.lineTo(9.5, 9.5)
-                d.moveTo(9.5, 4.5); d.lineTo(4.5, 9.5)
-                d.stroke()
-                }
-            else if (classroot.sym == "min") {
-                d.lineWidth = 1.8
-                d.beginPath()
-                d.moveTo(3.5, 7); d.lineTo(10.5, 7)
-                d.stroke()
-                }
-            else if (classroot.sym == "zoom") {
-                d.beginPath()
-                d.moveTo(4.1, 4.1); d.lineTo(8.5, 4.1); d.lineTo(4.1, 8.5)
-                d.closePath(); d.fill()
-                d.beginPath()
-                d.moveTo(9.9, 9.9); d.lineTo(5.5, 9.9); d.lineTo(9.9, 5.5)
-                d.closePath(); d.fill()
-                }
-            }
+class DeskNav [ y = { Math.round((parent.height - this.height) / 2) }, height = 23,
+    win: DeskWindow = { parent.parent.parent.parent as DeskWindow },
+    layout: SimpleLayout [ axis = x, spacing = 2 ],
+    BarArrow [ glyph = "‹", disabled = { classroot.win.trailAt <= 0 },
+        press() { classroot.win.travel(-1) }
+        ],
+    BarArrow [ glyph = "›", disabled = { classroot.win.trailAt >= classroot.win.trail.length - 1 },
+        press() { classroot.win.travel(1) }
         ]
     ]
 
@@ -938,9 +650,9 @@ class HelpSearch [ height = 40,
         // into it, 10px from the capsule's edge
 
         mag: View [ x = -18, y = center,
-            width = 14, height = 14, pointerEvents = "none",
+            width = 14, height = 14, pointerEvents = none,
             draw(d: DrawContext) {
-                d.strokeStyle = provided("theme").textFaint
+                d.strokeStyle = @theme.colorTextFaint
                 d.lineWidth = 1.5
                 d.lineCap = "round"
                 d.beginPath()
@@ -967,15 +679,15 @@ class ShortcutRow [ width = 100% ]
 class ShortcutLine extends ShortcutRow [ height = 24,
     layout: SimpleLayout [ axis = x, spacing = 12 ],
     Text [ y = center, shrinks = true, maxLines = 1, fontSize = 13, text = { "" + :label },
-        textColor = { :enabled == false ? provided("theme").textFaint : provided("theme").text } ],
+        textColor = { :enabled == false ? @theme.colorTextFaint : @theme.colorText } ],
     Spacer [ ],
-    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { provided("theme").textMuted } ]
+    Text [ y = center, fontSize = 13, text = { "" + :key }, textColor = { @theme.colorTextMuted } ]
     ]
 
 
 class ShortcutHead extends ShortcutRow [ height = 28,
     Text [ y = { parent.height - this.height - 3 }, fontSize = 11, fontWeight = semibold,
-        text = { "" + :text }, textColor = { provided("theme").textMuted } ]
+        text = { "" + :text }, textColor = { @theme.colorTextMuted } ]
     ]
 
 
@@ -994,7 +706,7 @@ class AboutWindow extends DeskWindow [ width = 280, height = 380, plain = true,
 
     aname: string = { this.forApp != null ? this.forApp.title : "" },
 
-    body: View [ x = 0, y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH },
+    body: View [ x = 0, y = 0, width = 100%, height = 100%,
         padding = [22, 24, 22, 24],
         col: View [ width = 100%,
             layout: SimpleLayout [ axis = y, spacing = 10 ],
@@ -1004,15 +716,15 @@ class AboutWindow extends DeskWindow [ width = 280, height = 380, plain = true,
 
             art: AppGlyph [ x = center, edge = 96, appId = { classroot.forApp != null ? classroot.forApp.id : "" } ],
 
-            nm: Text [ x = center, fontSize = 17, fontWeight = bold, textColor = { provided("theme").text },
+            nm: Text [ x = center, fontSize = 17, fontWeight = bold, textColor = { @theme.colorText },
                 text = { classroot.aname } ],
-            ver: Text [ x = center, fontSize = 11, textColor = { provided("theme").textMuted },
+            ver: Text [ x = center, fontSize = 11, textColor = { @theme.colorTextMuted },
                 text = "Version pre-1.0" ],
             gap: View [ width = 4, height = 2 ],
             bl: Text [ fontSize = 11, wrap = true, width = 100%, textAlign = center,
-                textColor = { provided("theme").textMuted }, text = { classroot.forApp != null ? classroot.forApp.blurb : "" } ],
+                textColor = { @theme.colorTextMuted }, text = { classroot.forApp != null ? classroot.forApp.blurb : "" } ],
             gap2: View [ width = 4, height = 8 ],
-            cp: Text [ x = center, fontSize = 10, textColor = { provided("theme").textMuted },
+            cp: Text [ x = center, fontSize = 10, textColor = { @theme.colorTextMuted },
                 text = "Built in Declare · MIT · © 2026 David Temkin" ]
             ]
         ]
@@ -1020,14 +732,14 @@ class AboutWindow extends DeskWindow [ width = 280, height = 380, plain = true,
 
 
 /*
-## FolderIcon / FileIcon — small drawn file-browser icons
+## FolderPicture / FilePicture — small drawn file-browser icons
 
 A blue folder and a dog-eared page, drawn from rounded rectangles and a few
 strokes. (The .5 offsets put 1px strokes on pixel centers, for crisp
 hairlines.)
 */
 
-class FolderIcon [ width = 17, height = 13,
+class FolderPicture [ width = 17, height = 13,
     draw(d: DrawContext) {
         d.fillStyle = 0x4E9FEA
         d.beginPath(); d.roundRect(0, 0, 7.5, 4, 1.5); d.fill()       // the back tab
@@ -1039,7 +751,7 @@ class FolderIcon [ width = 17, height = 13,
     ]
 
 
-class FileIcon [ width = 13, height = 16,
+class FilePicture [ width = 13, height = 16,
     draw(d: DrawContext) {
         d.fillStyle = 0xFFFFFF
         d.strokeStyle = 0xB4B4BA
@@ -1065,7 +777,7 @@ width, a seam to drag, and the reveal a new column runs; what they show is
 their own class. `win` is the window the column browses for.
 */
 
-class FilesColumn [ height = 100%, clip = true, fill = { provided("theme").background },
+class FilesColumn [ height = 100%, clip = true, fill = { @theme.colorBackground },
     win: FilesWindow? = null,
     width = { this.win == null ? 250 : this.win.widths[:depth] != null ? this.win.widths[:depth] : this.win.colW },
 
@@ -1104,7 +816,7 @@ class FilesColumn [ height = 100%, clip = true, fill = { provided("theme").backg
 
     // drag any seam to resize the columns (fixed width, Finder-style)
 
-    grip: View [ x = { parent.width - 4 }, y = 0, width = 8, height = 100%, cursor = "col-resize",
+    grip: View [ x = { parent.width - 4 }, y = 0, width = 8, height = 100%, cursor = colResize,
         onPointerDown() { const w = classroot.win!; w.activateOnPress(); w.cwk = :depth; w.cw0 = parent.width; w.cpx0 = app.pointerX },
         onDrag() { const w = classroot.win!; if (w.cwk == :depth) { const nw = Math.max(150, Math.min(460, w.cw0 + app.pointerX - w.cpx0)); const a = [...w.widths]; a[:depth] = nw; w.widths = a } },
         onPointerUp() { classroot.win!.cwk = -1 }
@@ -1179,20 +891,20 @@ class ListColumn extends FilesColumn [
                     else if (e.key == "Enter") { if (:hasKids) app.launcher.openFolderWindow("" + :at, this); else w.openLeaf(this.item(), this) }
                     else super.onKeyDown(e)
                     },
-                ringed: boolean = { classroot.win!.ctxAt == "" + :at && classroot.win!.rowMenu.shown },
+                ringed: boolean = { classroot.win!.ctxAt == "" + :at && classroot.win!.rowMenu.visible },
                 hl: View [ x = 4, y = 2, width = { parent.width - 8 }, height = { classroot.win!.rowH - 4 }, cornerRadius = 5,
                     visible = { parent.on || parent.ringed },
-                    fill = { parent.on ? provided("theme").accent : null },
-                    stroke = { parent.ringed && !parent.on ? Stroke(2, provided("theme").accent) : null } ],
-                fo: FolderIcon [ x = 11, y = center, visible = { :hasKids } ],
-                fi: FileIcon [ x = 12, y = center, visible = { !:hasKids } ],
+                    fill = { parent.on ? @theme.colorAccent : null },
+                    stroke = { parent.ringed && !parent.on ? Stroke(2, @theme.colorAccent) : null } ],
+                fo: FolderPicture [ x = 11, y = center, visible = { :hasKids } ],
+                fi: FilePicture [ x = 12, y = center, visible = { !:hasKids } ],
                 nm: Text [ x = 34, y = center, fontSize = 13, wrap = false, width = { parent.width - 52 },
-                    textColor = { parent.on ? provided("theme").accentTextColor : provided("theme").text }, text = { "" + :name } ],
+                    textColor = { parent.on ? @theme.colorAccentText : @theme.colorText }, text = { "" + :name } ],
                 chev: Text [ x = { parent.width - 15 }, y = center, fontSize = 12, visible = { :hasKids },
-                    textColor = { parent.on ? provided("theme").accentTextColor : provided("theme").textFaint }, text = "›" ]
+                    textColor = { parent.on ? @theme.colorAccentText : @theme.colorTextFaint }, text = "›" ]
                 ]
             ],
-        edge: View [ x = { parent.width - 1 }, y = 0, width = 1, height = 100%, fill = { provided("theme").line } ]
+        edge: View [ x = { parent.width - 1 }, y = 0, width = 1, height = 100%, fill = { @theme.colorLine } ]
         ]
     ]
 
@@ -1203,11 +915,11 @@ class LeafColumn extends FilesColumn [
     det: View [ x = 18, y = 20, width = { parent.width - 36 },
         layout: SimpleLayout [ axis = y, spacing = 11 ],
         dn: Text [ fontSize = 14, fontWeight = semibold, wrap = true, width = 100%,
-            textColor = { provided("theme").text }, text = { "" + :leaf.name } ],
-        dk: Text [ fontSize = 11, wrap = false, textColor = { provided("theme").textMuted },
+            textColor = { @theme.colorText }, text = { "" + :leaf.name } ],
+        dk: Text [ fontSize = 11, wrap = false, textColor = { @theme.colorTextMuted },
             text = { "" + :leaf.label } ],
         dp: Text [ fontSize = 12, wrap = true, width = 100%,
-            textColor = { provided("theme").text }, text = { "" + :leaf.preview } ],
+            textColor = { @theme.colorText }, text = { "" + :leaf.preview } ],
         Button [ width = 92, label = "Open", primary = true, visible = { :leaf.path != "" || :leaf.doc != "" },
             onClick() { classroot.win!.openLeaf(:leaf, this) }
             ]
@@ -1352,7 +1064,7 @@ class FilesWindow extends DeskWindow [
     rowMenuFor(v: View, e: PointerEvent, it: object) {
         this.activate()
         this.ctxItem = it
-        this.rowMenu.showAt(v, e)
+        this.rowMenu.openAt(v, e)
         },
     ctxPicked(id: string) {
         const it = this.ctxItem
@@ -1378,8 +1090,8 @@ class FilesWindow extends DeskWindow [
         else app.launcher.openFolderWindow("" + this.selPath, this)
         },
 
-    body: View [ x = 0, y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH },
-        fill = { provided("theme").background },
+    body: View [ x = 0, y = 0, width = 100%, height = 100%,
+        fill = { @theme.colorBackground },
 
         // the column strip: a horizontal row as wide as the open columns need,
         // inside a viewport that scrolls right (scrolls = x) as they accumulate
@@ -1435,18 +1147,18 @@ class AppWindow extends DeskWindow [ width = 880, height = 560,
     // follows its navigation. `appTitle` is the fallback until the child is up.
 
     appTitle: string = { :props.appTitle ?? "" },
-    startAt: string = { :props.location ?? "" },   // where the hosted program starts, when a link opened it there
+    startAt: string = { :props.address ?? "" },   // where the hosted program starts, when a link opened it there
 
     // a place, for back and forward, is the hosted program's location
 
-    here: string = { this.island.location },
+    here: string = { this.island.address },
     trackChanges = ["here"],
     onChange(e: ChangeEvent) {
         if (this.backForward) for (const c of e.changed) this.notePlace("" + c.previousValue, "" + c.currentValue, this.island.departedPlace)
         },
     showPlace(at: string, place: string) {
         this.island.place = place
-        this.island.location = at
+        this.island.address = at
         },
     title = { this.island.childName != "" ? this.island.childName : this.appTitle },
 
@@ -1455,13 +1167,13 @@ class AppWindow extends DeskWindow [ width = 880, height = 560,
 
     takeKeyboard() { Focus.focus(this.island) },
 
-    island: AppIsland [ x = 0, y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH },
+    island: AppIsland [ x = 0, y = 0, width = 100%, height = 100%,
         focusable = true,
         onPointerDown() { classroot.activateOnPress() },
         onClick()       { classroot.activate() },
         onHold()        { classroot.activate() },
         program = { classroot.appPath },
-        onInit() { this.location = classroot.startAt },
+        onInit() { this.address = classroot.startAt },
 
         // a link inside the hosted app: the desktop opens it in a window
         // (Launcher.openAddress), and the page stays the desktop
@@ -1521,7 +1233,7 @@ class ViewerWindow extends DeskWindow [ width = 640, height = 460,
         super.onInit()
         },
 
-    body: View [ x = 0, y = { classroot.barH }, width = 100%, height = { parent.height - classroot.barH },
+    body: View [ x = 0, y = 0, width = 100%, height = 100%,
         scrolls = y, selectable = true,
 
         // The docs reading treatment, carried over whole (docs.declare is the
@@ -1538,18 +1250,18 @@ class ViewerWindow extends DeskWindow [ width = 640, height = 460,
 
         padding = [40, 48, 40, 48],
 
-        loading: Text [ fontSize = 13, textColor = { provided("theme").textMuted },
+        loading: Text [ fontSize = 13, textColor = { @theme.colorTextMuted },
             visible = { classroot.inlineDoc == "" && classroot.src.loading }, text = "Loading…" ],
-        failed: Text [ fontSize = 13, textColor = { provided("theme").textMuted }, wrap = true, width = 100%,
+        failed: Text [ fontSize = 13, textColor = { @theme.colorTextMuted }, wrap = true, width = 100%,
             visible = { classroot.inlineDoc == "" && classroot.src.failed },
             text = { "Could not load — " + (classroot.src.failure == "offline" ? "you’re offline." : "try again in a moment.") } ],
         doc: Markdown [ width = 100%,
             visible = { classroot.inlineDoc != "" || classroot.src.loaded },
             richTextLayout = { { default: { maxWidth: 560 }, code: { maxWidth: 0 } } },
             lineHeight = 1.6,
-            bodyColor = { app.darkMode ? 0xC4CFD8 : 0x2E3B46 },
-            codeBackground = { app.darkMode ? 0x35393F : 0xE9EFF4 },
-            codeRule = { app.darkMode ? 0x37E0C8 : 0x12A08D },
+            bodyColor = { @theme.docTextColor },
+            codeBackground = { @theme.docCodeFill },
+            codeRule = { @theme.docCodeRuleColor },
 
             text = { classroot.inlineDoc != "" ? classroot.inlineDoc : classroot.linksFromFile(classroot.src.value || "") } ]
         ]
@@ -1572,18 +1284,17 @@ class JotWindow extends DeskWindow [ width = 300, height = 250, chrome = false,
     title = "",                                  // untitled — labels fall back to the app's name
     note: string = { :props.note ?? "" },       // the note's seed text
 
-    // the note's palette: paper #FEF49C, active strip #FEEA3D, widget
-    // linework #DBC501 dark olive over #FFF49C pale, and a half-pixel
-    // #4E4E52 rim — a full CSS pixel reads as drawn-on lines, not an edge
+    // the note's palette is DeskLook's `note…` settings: the paper, the active
+    // strip, the widgets' linework over their pale interiors, and a half-pixel
+    // rim (a full CSS pixel reads as drawn-on lines, not an edge)
 
-    fill = #FEF49C,
-    stroke = { Stroke(0.5, 0x4E4E52) },
-    inkHi = #00000052,
-    inkLo = #00000038,
-    shadow = { app.wm.frontWin == this ? Shadow(0, 10, 26, this.inkHi) : Shadow(0, 3, 9, this.inkLo) },
+    fill = { @theme.noteFill },
+    stroke = { Stroke(0.5, @theme.noteStrokeColor) },
+    frontShadow() -> Shadow { return @theme.noteShadow },
+    backShadow() -> Shadow { return @theme.noteInactiveShadow },
 
     strip: View [ x = 0, y = 0, width = 100%, height = { classroot.barH },
-        fill = { classroot.active ? 0xFEEA3D : 0xFEF49C },
+        fill = { classroot.active ? @theme.noteActiveFill : @theme.noteFill },
         onPointerDown() { classroot.beginDrag() },
         onDrag() { classroot.dragTo() },
         onPointerUp(e: PointerUpEvent)   { classroot.endDrag(e.canceled) },
@@ -1594,14 +1305,14 @@ class JotWindow extends DeskWindow [ width = 300, height = 250, chrome = false,
         // angle at bottom-right) and the collapse box in from the right
 
         closeBox: View [ visible = { classroot.active }, x = 11, y = 2.25, width = 7.5, height = 7.5,
-            fill = #FFF49C, stroke = { Stroke(1.4, 0xDBC501) },
+            fill = { @theme.noteControlFill }, stroke = { Stroke(1.4, @theme.noteControlStrokeColor) },
             onClick() { app.wm.closeWin(classroot) }
             ],
         zoomW: View [ visible = { classroot.active }, x = { parent.width - 33 }, y = 2.25, width = 8, height = 8,
             onClick() { classroot.zoomToggle() },
             draw(d: DrawContext) {
-                d.fillStyle = 0xFFF49C
-                d.strokeStyle = 0xDBC501
+                d.fillStyle = @theme.noteControlFill
+                d.strokeStyle = @theme.noteControlStrokeColor
                 d.lineWidth = 1.4
                 d.beginPath()
                 d.moveTo(0.7, 7.3); d.lineTo(7.3, 7.3); d.lineTo(7.3, 0.7)
@@ -1611,9 +1322,9 @@ class JotWindow extends DeskWindow [ width = 300, height = 250, chrome = false,
         collapseW: View [ visible = { classroot.active }, x = { parent.width - 21 }, y = 2.25, width = 8, height = 8,
             onClick() { classroot.shadeToggle() },   // collapse down to just the strip
             draw(d: DrawContext) {
-                d.fillStyle = 0xFFF49C
+                d.fillStyle = @theme.noteControlFill
                 d.fillRect(0.7, 0.7, 6.6, 6.6)
-                d.strokeStyle = 0xDBC501
+                d.strokeStyle = @theme.noteControlStrokeColor
                 d.lineWidth = 1.4
                 d.beginPath()
                 d.rect(0.7, 0.7, 6.6, 6.6)
@@ -1626,12 +1337,13 @@ class JotWindow extends DeskWindow [ width = 300, height = 250, chrome = false,
         ],
 
     // the note body is formatted — a Markdown field on the paper (no input
-    // chrome, no focus ring; the note's text is authored, not typed)
+    // chrome, no focus ring; the note's text is authored, not typed), at the
+    // theme's body size; the paper keeps the light theme in either appearance
 
     pad: View [ x = 12, y = { classroot.barH + 6 }, clip = true,
         width = { parent.width - 24 }, height = { parent.height - classroot.barH - 16 },
-        md: Markdown [ width = 100%, theme = Cupertino, textColor = 0x1D1D1F,
-            fontScale = 0.82, lineHeight = 1.45,
+        md: Markdown [ width = 100%, theme = { app.light }, textColor = { @theme.colorText },
+            lineHeight = 1.45,
             text = { classroot.note } ]
         ]
     ]
@@ -1652,7 +1364,7 @@ class LabelPill [ height = 33,
     bodyH: number = 22,
     width = { this.t.width + 26 },
     draw(d: DrawContext) {
-        const w = this.width, bh = this.bodyH, dark = app.darkMode
+        const w = this.width, bh = this.bodyH
         const r = bh / 2                     // stadium: fully-rounded ends (semicircle caps)
         const th = 7                         // fixed triangle height — does not scale with the name
         const hb = 8                         // fixed triangle half-base (narrow)
@@ -1667,14 +1379,14 @@ class LabelPill [ height = 33,
         d.lineTo(r, bh)                                          // bottom edge
         d.arc(r, r, r, Math.PI / 2, Math.PI * 1.5, false)       // left cap (semicircle)
         d.closePath()
-        d.fillStyle = dark ? "rgba(46,46,51,0.9)" : "rgba(242,242,246,0.88)"
+        d.fillStyle = @theme.dockLabelFill
         d.fill()
-        d.strokeStyle = dark ? "rgba(0,0,0,0.35)" : "rgba(196,196,204,0.85)"
+        d.strokeStyle = @theme.dockLabelStrokeColor
         d.lineWidth = 1
         d.stroke()
         },
     t: Text [ x = center, y = { (classroot.bodyH - this.height) / 2 }, fontSize = 13,
-        textColor = { app.darkMode ? 0xF2F2F5 : 0x1D1D1F },
+        textColor = { @theme.dockLabelTextColor },
         text = { classroot.label } ]
     ]
 
@@ -1825,7 +1537,7 @@ class DockIcon [
 
     magTarget: number = { 1 + (app.dock.dockMag(app.pointerX - this.cx0) - 1) * this.hotGate },
     mag: number = 1,
-    magSpring: Spring [ attribute = mag, to = { classroot.magTarget }, stiffness = 1300, damping = 62, epsilon = 0.002 ],
+    magSpring: Spring [ attribute = mag, to = { classroot.magTarget }, duration = 174, bounce = 0.14, epsilon = 0.002 ],
     width  = { this.rest * this.mag },
     height = { this.width },
     y = { parent.height - this.height - this.strip - this.hopY },   // bottom-anchored above the dot strip
@@ -1912,7 +1624,7 @@ class DockIcon [
 
     dot: View [ width = 4, height = 4, cornerRadius = 2,
         x = center, y = { parent.height + 6 + this.parent.hopY },
-        visible = { running }, fill = { provided("theme").text } ],
+        visible = { running }, fill = { @theme.colorText } ],
 
     // The label pill — the dock's own tooltip: a chip with a downward pointer
     // tick and no shadow, pinned to a shared baseline above the swell's crest so
@@ -2489,9 +2201,6 @@ class WinManager extends Node [
     ixOf(w: DeskWindow?) -> number { return w != null ? w.dockSlot : -1 },
     labelFor(w: DeskWindow) -> string { const t = this.titleOf(w); return t != "" ? t : this.appOf(w).title },
 
-    startPark(w: DeskWindow) { w.miniBack.stop(); w.bornX = 0; w.bornY = 0; w.miniGo.start() },
-    startUnpark(w: DeskWindow) { w.miniGo.stop(); w.miniBack.start() },
-
     minimizeWin(w: DeskWindow) {
         if (w == null || this.isPlain(w) || this.isMin(w)) return
         // capture what the dock needs while the window is parked — label and
@@ -2500,19 +2209,22 @@ class WinManager extends Node [
         const from = this.idxOf(w.recId)
         if (from >= 0) this.list.move(["wins"], from, this.recs().length - 1)   // to the very top: the band's newest
         if (frontId == w.recId) frontId = ""
-        this.startPark(w)
+        w.bornX = 0
+        w.bornY = 0
+        w.flight.start()
         },
 
     bringFront(w: DeskWindow) { w.activate() },              // not focusWin — that would recurse via isMin
 
     restoreMini(w: DeskWindow) {
         if (w == null || !this.isMin(w) || w.homing) return   // already on the way home
+        w.flight.stop()                          // midway to the dock, it turns round from there
         w.homing = true
-        this.startUnpark(w)                      // the slot stays mine until the journey home ends
+        w.flight.start()                         // the slot stays its own until the journey home ends
         this.bringFront(w)                       // frontmost from the first frame of the journey
         },
 
-    // miniBack's onStop: the window is home — its record rejoins the normal
+    // the flight's end, home: the window's record rejoins the normal
     // band's top, the slot is released, and it takes focus
 
     unparked(w: DeskWindow) {
@@ -2531,15 +2243,21 @@ class WinManager extends Node [
         const ws = this.miniList()
         if (i >= 0 && i < ws.length) this.restoreMini(ws[i])
         },
-    closeWin(w: DeskWindow) { w.beginClose() },              // the reverse zoom; removal on its onStop
 
-    reallyClose(w: DeskWindow) {
+    // A close takes the record away, and the window goes on its exit animation,
+    // the reverse zoom. While it goes it is still in `windows()` and still the
+    // front if it was (frontId keeps naming it), so the bar, the menus and every
+    // other window stand as they were until it is gone; then frontWin finds no
+    // window by that id.
+
+    closeWin(w: DeskWindow) {
+        if (w == null || w.exiting) return
+        w.aimHome()
         // an About box carries its subject's forApp but is not a window of that
         // app — `plain` is the discriminator, so closing "About Markdown" never
         // decrements the viewer count
         if (!w.plain && w.forApp != null) w.forApp.count = w.forApp.count - 1
-        if (frontId == w.recId) frontId = ""
-        this.removeWin(w.recId)                       // the record goes; replication discards the window
+        this.removeWin(w.recId)
         },
 
     // seatedness for a tile's badge: the window's visual width equals the
@@ -2663,15 +2381,15 @@ class Launcher extends Node [
         const hosted = this.hostedFor(n.program)
         const open = [...app.wm.windows()].reverse().find((w) => w.appPath != "" && this.sameProgram(w.appPath, n.program))   // the front-most
         if (open != null) {
-            (open as AppWindow).island.location = n.location
+            (open as AppWindow).island.address = n.address
             app.wm.focusWin(open)
             return
             }
-        if (hosted != null) { this.openHosted(hosted, null, "", n.location); return }
+        if (hosted != null) { this.openHosted(hosted, null, "", n.address); return }
         if (owner == null) { app.openURL(n.to); return }
         const k = app.wm.spawn()
         this.openWin(app.wm.mintId(), "AppWindow", owner,
-            ({ appPath: n.program, appTitle: n.program.split("/").pop() || "", location: n.location,
+            ({ appPath: n.program, appTitle: n.program.split("/").pop() || "", address: n.address,
                 wx: 140 + (k % 5) * 30, wy: 40 + (k % 5) * 22, width: 880, height: 560 }), null)
         },
 
@@ -2736,27 +2454,18 @@ class Launcher extends Node [
     // Every open verb takes `v`, the view the open came from (the double-clicked
     // row or icon): the window zooms out of it and shrinks back to it on close.
     // With no origin (a menu, the dock, ⌘O) a window zooms gently from its own
-    // center. originOf resolves that center in app coords by walking the parents.
-
-    // Scroll offsets count. A row's `y` is its position in its column's
-    // content, and the column scrolls — so summing the chain without subtracting
-    // each scroller's offset gives where the row would be if nothing had ever
-    // been scrolled. Scroll a file list halfway down and the window then zooms
-    // out of a point off past the bottom of the screen.
+    // center; one no longer on the desktop (its window closed, its column
+    // replaced) leaves the window its birth snapshot. originOf is that view's
+    // center in app coords: its `rootRect`, which counts every scroll between (a
+    // row halfway down a scrolled list is where it shows) and every turn and scale.
 
     originOf(v: View?) -> object {
         if (v == null) return null
-        let ox = v.width / 2
-        let oy = v.height / 2
-        let n = v
-        while (n != null) {
-            ox += n.x || 0
-            oy += n.y || 0
-            const p = n.parent
-            if (p != null) { ox -= p.scrollX || 0; oy -= p.scrollY || 0 }
-            n = p
-            }
-        return ({ x: ox, y: oy })
+        let n: View? = v
+        while (n != null && n != app) n = n.parent as View
+        if (n != app) return null
+        const r = v.rootRect
+        return ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
         },
 
     // One Markdown-window opener behind both verbs: `props` is what differs —
@@ -2787,7 +2496,7 @@ class Launcher extends Node [
 
     openInDocs(loc: string, v: View?) {
         const open = [...app.wm.windows()].reverse().find((w) => w.appPath != "" && this.sameProgram(w.appPath, "" + this.docs.prog))   // the front-most
-        if (open != null) { (open as AppWindow).island.location = loc; app.wm.focusWin(open); return }
+        if (open != null) { (open as AppWindow).island.address = loc; app.wm.focusWin(open); return }
         this.openHosted(this.docs, v, "", loc)
         },
 
@@ -2821,7 +2530,7 @@ class Launcher extends Node [
             this.openWin(app.wm.mintId(), "AppWindow", a,
                 ({ appPath: "" + a.prog, appTitle: "" + a.title, wx: wx, wy: wy,
                     width: ww, height: wh,
-                    subject: subject != "" ? subject : "" + a.subject, location: at ?? "", backForward: a.backForward,
+                    subject: subject != "" ? subject : "" + a.subject, address: at ?? "", backForward: a.backForward,
                     bornX: o != null ? o.x - wx : -1, bornY: o != null ? o.y - wy - app.menuBarH : -1 }), v)
             })
         },
@@ -2883,6 +2592,43 @@ edge, the dock's seat at the bottom — re-derives from app.width / app.height
 on every host resize.
 */
 
+// ── The desktop's look ──────────────────────────────────────────────────────
+//
+// The desktop runs on Cupertino. DeskLook sets the shadows the library's
+// windows and dialogs read, and adds what only the desktop has: the sticky
+// note's paper, the Markdown viewer's text, the dock's name label and the
+// menu bar's words over the wallpaper. The app icons' colors are their
+// drawings', so they stay with the drawings.
+
+class DeskLook extends Cupertino [
+    windowShadow = Shadow(0, 12, 26, #0000006B),          // the front window: deeper and softer than a dialog's
+    windowInactiveShadow = Shadow(0, 5, 14, #00000047),   // a window behind it: closer to the desktop
+    dialogShadow = Shadow(0, 16, 50, #00000059),          // the shortcuts panel, the app switcher
+    switcherStrokeColor: Color = #FFFFFF80,               // the app switcher's bright rim
+    menuBarInk: Color = #F2F2F5,                          // the menu bar's words, straight on the wallpaper
+
+    noteFill: Color = #FEF49C,                            // a sticky note's paper
+    noteActiveFill: Color = #FEEA3D,                      // its strip while it is the front window
+    noteStrokeColor: Color = #4E4E52,                     // its half-pixel rim
+    noteControlFill: Color = #FFF49C,                     // the strip's boxes, pale…
+    noteControlStrokeColor: Color = #DBC501,              // …in dark olive linework
+    noteShadow: Shadow = Shadow(0, 10, 26, #00000052),
+    noteInactiveShadow: Shadow = Shadow(0, 3, 9, #00000038),
+
+    docTextColor: Color = #2E3B46,                        // a Markdown document's text
+    docCodeFill: Color = #E9EFF4,                         // its code's ground
+    docCodeRuleColor: Color = #12A08D,                    // the rule beside a code block
+
+    dockLabelFill: Color = #F2F2F6E0,                     // the name bubble over a dock icon
+    dockLabelStrokeColor: Color = #C4C4CCD9,
+    dockLabelTextColor: Color = #1D1D1F,
+
+    deskDark: State [ applied = { appearance == "dark" },
+        docTextColor = #C4CFD8, docCodeFill = #35393F, docCodeRuleColor = #37E0C8,
+        dockLabelFill = #2E2E33E6, dockLabelStrokeColor = #00000059, dockLabelTextColor = #F2F2F5 ]
+    ]
+
+
 App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow (wallpaper bleed, a window past the fold) is out of frame, never scroll range
 
     // the faceless core: the window model lives OFF the chrome (see the
@@ -2892,7 +2638,9 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
     clock: DesktopClock [ ],
     launcher: Launcher [ ],
     minWidth = 800, minHeight = 600,                 // the floors: in a smaller viewport the browser pans (and pinches) the held frame natively — frame-driven, not a scroll anyone declares
-    theme = { app.darkMode ? CupertinoDark : Cupertino },
+    theme = { look },
+    look: DeskLook [ appearance = { app.darkMode ? "dark" : "light" } ],
+    light: DeskLook [ ],                            // the light theme a note's paper keeps in either appearance
     fontFamily = "system-ui, sans-serif",
 
     // a dark solid beneath the drawn wallpaper (the `wallpaper` view covers it;
@@ -3118,7 +2866,6 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
     // legible over any palette.
 
     bar: View [ x = 0, y = 0, width = { app.width }, height = { app.menuBarH },
-        menuInk: Color = 0xF2F2F5,
 
         /*
         ### The menu bar — whole menus as records, contextual
@@ -3208,14 +2955,14 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         // the menu chain's owner offers the dismiss: outsiders (the dock, the
         // App's command seam) ask the bar, never its internals
 
-        dismissMenus() { this.mb.menu.rootClose() },
+        dismissMenus() { this.mb.close() },
 
-        mb: MenuBar [ x = 10, height = 100%, menus = { app.bar.menus }, ink = { parent.menuInk },
+        mb: MenuBar [ x = 10, height = 100%, menus = { app.bar.menus }, ink = { @theme.menuBarInk },
             picked(id: string) { app.command(id) }
             ],
         clock: Text [ x = { parent.width - this.width - 14 }, y = center, fontSize = 13,
             fontWeight = medium,                 // 400 reads thin under browser antialiasing; medium holds up
-            textColor = { parent.menuInk }, text = { app.clock.text } ]
+            textColor = { @theme.menuBarInk }, text = { app.clock.text } ]
         ],
 
     /*
@@ -3258,7 +3005,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
     shortcutPanel: View [ visible = { app.shortcutsShown }, width = 340, x = center,
         y = { Math.max(app.menuBarH + 20, (app.height - this.height) / 2) },
         padding = [8, 18, 14, 18], cornerRadius = 14,
-        fill = { provided("theme").surface }, shadow = Shadow(0, 16, 50, #00000059),
+        fill = { @theme.colorSurface }, shadow = { @theme.dialogShadow },
         layout: SimpleLayout [ axis = y ],
         datapath = { app.shortcutData.value },
         ShortcutRow [ datapath = :rows[], classFor = { :kind == "head" ? ShortcutHead : ShortcutLine } ]
@@ -3289,7 +3036,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         // In-dock tracking: the swell sits under the cursor with about a frame
         // of lag and settles in ~110ms, critically damped (no tail).
 
-        dockXSpring: Spring [ attribute = dockX, to = { app.pointerX }, stiffness = 1300, damping = 62, epsilon = 0.5 ],
+        dockXSpring: Spring [ attribute = dockX, to = { app.pointerX }, duration = 174, bounce = 0.14, epsilon = 0.5 ],
 
         dockMag(dist: number) -> number {
             const pitch = this.iconEdge + 16
@@ -3322,7 +3069,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
         miniGoal: number = { this.tiles.length > 0 ? this.tiles.reduce((t, r) => t + r.w + 8, 0) + 26 : 0 },
 
         miniSpan: number = 0,
-        spanSpring: Spring [ attribute = miniSpan, to = { app.dock.miniGoal }, stiffness = 380, damping = 34, epsilon = 0.5 ],
+        spanSpring: Spring [ attribute = miniSpan, to = { app.dock.miniGoal }, duration = 322, bounce = 0.13, epsilon = 0.5 ],
 
         // ── the mini layout: one computation both the parked windows and their
         // hit tiles read (its inputs are passed as arguments, so the constraint
@@ -3397,7 +3144,7 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
 
         hotGate: number = { app.pointerHovering && app.pointerY > app.height - (this.hot > 0.5 ? this.holdBand : this.armBand) ? 1 : 0 },
 
-        heat: Spring [ attribute = hot, to = { parent.hotGate }, stiffness = 3600, damping = 120, epsilon = 0.002 ],
+        heat: Spring [ attribute = hot, to = { parent.hotGate }, duration = 105, bounce = 0, epsilon = 0.002 ],
 
         // at rest the icons sit clearly inside the plate; a magnified icon
         // crests above its top — bottom-anchored, top rises. The row must be
@@ -3507,16 +3254,12 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
 
         subject: DesktopApp? = null,
         dismiss() { this.subject = null },
-        shown = { this.subject != null },
+        visible = { this.subject != null },
         commit(open: boolean) { if (!open) this.subject = null },
         pressPolicy = "block", takesFocus = true, focusScope = modal,
         accessibilityRole = alertDialog,
         accessibilityLabel = { this.subject != null ? this.subject.quip : "" },
 
-        // it appears and goes at once, as it always has: no closing motion
-        // keeps it on screen after OK
-
-        visible = { this.subject != null },
         x = 0, y = 0, width = { app.width }, height = { app.height },
         onPointerDown() { },                           // modal: presses on the scrim do nothing
 
@@ -3528,17 +3271,17 @@ App [ appName = "Declare Desktop", scrolls = none,   // a fixed stage: overflow 
 
             x = center, y = { (parent.height - this.height) / 3 },
             cornerRadius = 20,
-            fill = { provided("theme").menuFill != null ? provided("theme").menuFill : provided("theme").surface },
-            stroke = Stroke(1, #FFFFFF80),
-            shadow = Shadow(0, 16, 50, #00000059),
+            fill = { @theme.menuFill != null ? @theme.menuFill : @theme.colorSurface },
+            stroke = { Stroke(1, @theme.switcherStrokeColor) },
+            shadow = { @theme.dialogShadow },
 
             icon: AppGlyph [ x = 118, y = 26, edge = 64, appId = { app.alert.subject != null ? app.alert.subject.id : "" } ],
             badge: CautionBadge [ x = 162, y = 70, edge = 30 ],
 
             title: Text [ x = center, y = 112, fontSize = 15, fontWeight = semibold,
-                textColor = { provided("theme").text }, text = { app.alert.subject != null ? app.alert.subject.quip : "" } ],
+                textColor = { @theme.colorText }, text = { app.alert.subject != null ? app.alert.subject.quip : "" } ],
             msg: Text [ x = 20, y = 136, width = 260, wrap = true, textAlign = center,
-                fontSize = 12, textColor = { provided("theme").textMuted },
+                fontSize = 12, textColor = { @theme.colorTextMuted },
                 text = { "Declare Desktop doesn't include " + (app.alert.subject != null ? app.alert.subject.title : "") + "." } ],
 
             // The payoff — a rounded image with a thin hairline, so it reads as

@@ -43,8 +43,9 @@ const REGISTERED = new Set<string>();
  *  its named instances carry public full names, the same on both systems, and
  *  one variable instance per style covers every weight — measured in Chrome
  *  (widths equal to the keyword's at 300…900, italic included). The keyword's
- *  own `local()` stays first, for an engine that resolves it. */
-const APPLE_SYSTEM = new Set(["-apple-system", "blinkmacsystemfont"]);
+ *  own `local()` stays first, for an engine that resolves it. `system-ui` is the same face there; on
+ *  another system neither name is found, and the plain face follows in the list. */
+const APPLE_SYSTEM = new Set(["-apple-system", "blinkmacsystemfont", "system-ui"]);
 const appleSystemFaces = (plain: string) => [
   { src: `local("${plain}"), local("System Font Regular")`, weight: "1 1000", style: "normal" },
   { src: `local("System Font Regular Italic Regular Italic")`, weight: "1 1000", style: "italic" },

@@ -1,6 +1,6 @@
 import type { ClassSchema } from "../../runtime/dist/schema.js";
 import type { AttrType } from "../../runtime/dist/value.js";
-import type { ClassDecl, Literal, SchemaDecl } from "../../runtime/dist/parser.js";
+import type { ClassDecl, SchemaDecl } from "../../runtime/dist/parser.js";
 /** Every name the PRELUDE declares — the resolver's second tier of "known
  *  global" (compile.ts isKnownGlobal). Read off the prelude text itself, so
  *  a name declared here is admitted there and nowhere else: the prelude is
@@ -63,7 +63,7 @@ export declare function signatureTsType(written: string, isClassName: (n: string
  *  layout.ts, backend.ts); data-shaped values are `any`, not `unknown` —
  *  datapaths are checked against declared schemas by schema-check.ts, and
  *  `unknown` would flag every correct read (the same deliberate under-report
- *  as Theme). Members the runtime marks `protected` (TweenLayout.laid) are
+ *  as Theme). Members the runtime marks `protected` (Layout.laid) are
  *  declared public here: a check-block is a free function, not a subclass
  *  body, so TS's protected rule would reject the legal subclass call. */
 /** The CALLABLE surface of a service that is also a class. `Focus` names one
@@ -98,48 +98,11 @@ extraSignatureTypes?: readonly string[],
  *  projects as an ambient `interface Name`, which is what makes the name
  *  real in every { } body, method signature, and script function. */
 shapes?: readonly SchemaDecl[], 
-/** The program's `theme Name [ … ]` declarations — each projects as an
- *  ambient `declare const Name: Theme`, so a body can name it, and its tokens
- *  join the keys `provided("theme")` can be read for (themeTokenTypes). */
-themes?: readonly {
-    name: string;
-    body: {
-        attrs: readonly {
-            name: string;
-            value: Literal;
-        }[];
-    };
-}[], 
-/** The keys the program's theme provisions add by writing a record
- *  (typecheck.ts providedThemeKeys) — readable from `provided("theme")` too. */
-themeKeys?: readonly string[], 
-/** The program's `style Name [ … ]` bundles — each a value in body scope, like a
- *  theme, typed EXACTLY by the fields it sets (so `Caption.fontSize` is a number,
- *  not `number | undefined`), which is still a `TextStyle`. */
-styles?: readonly {
-    name: string;
-    fields: readonly string[];
-}[], 
 /** The standard library's global names (typecheck.ts libGlobals). The
  *  program's classes and schemas live in `namespace $P`, so inside it — where
  *  the check-blocks are — one named like a library type (`Pick`) shadows it;
  *  outside, each gets a global alias for the scripts, except one of these. */
 libNames?: ReadonlySet<string>): string;
-/** Every key a provided theme can carry, with the type a read of it yields:
- *  the presets' tokens, the library defaults every provided theme is laid
- *  over, the tokens of each `theme` the program declares, and the keys its
- *  provisions write as records (`provided`; `any` unless declared). A key is a
- *  `number` when every declaration of it is one (a color or a metric) and
- *  `any` otherwise — a word, a list, a constructor, or a name whose meaning
- *  depends on its slot — so a read never fails on a value it would accept. */
-export declare function themeTokenTypes(themes: readonly {
-    body: {
-        attrs: readonly {
-            name: string;
-            value: Literal;
-        }[];
-    };
-}[], provided?: readonly string[]): Map<string, "number" | "any">;
 /** A shape's TS object-type text — `{ id: string; n?: number; owner: Person;
  *  status: "open" | "closed"; steps: { a: string }[] }`. A named ref prints
  *  its NAME (the interface is emitted beside it); an inline nested shape

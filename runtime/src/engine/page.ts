@@ -6,6 +6,7 @@
 // the pointer). What main's page boot does besides — the address and history, the page scroll,
 // full screen, fonts, islands, the tenant handle, live editing — joins as the engine carries it.
 
+import { arriveAs } from "../location.js";
 import { settle, settleContaining, kernelReady } from "../reactive.js";
 import type { Program } from "../parser.js";
 import { bootProgramNow } from "./boot.js";
@@ -33,7 +34,7 @@ import { alive } from "./store.js";
 import { write, read, value } from "./values.js";
 import { fireHandler } from "./objects.js";
 import { boxSeen } from "./visibility.js";
-import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireLeaving, wireInputFacts, wireFullScreen, wireSafeArea, wireWindow, type EnvApp } from "../page-environment.js";
+import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireLanguages, wireWindowActive, wireLeaving, wireInputFacts, wireFullScreen, wireSafeArea, wireWindow, wireBoxInsets, type EnvApp } from "../page-environment.js";
 import { wireSemantics } from "./semantics.js";
 import { View } from "../classes/view.js";
 import "./inspect-scope.js";
@@ -57,6 +58,7 @@ export interface EnginePageOptions {
   navBase?: string | null;
   /** Where the program starts, as the host has it (main's bootHost `location`): an embedded program
    *  starts there; a page's starts at its address's fragment, else there. */
+  /** the location the program starts at (its address), where the URL does not say one (a host's own: ?view=) */
   location?: string;
 }
 
@@ -136,6 +138,8 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   wireColorScheme(app);
   wireAccessibilitySettings(app);
   wireVisibility(app);
+  wireLanguages(app);
+  wireWindowActive(app);
   wireLeaving(app);
   wireInputFacts(app);
   // (full screen, both ways: the whole page for a top-level program, its own box for an embedded one)
@@ -143,7 +147,14 @@ export function mountEnginePage(program: Program, host: HTMLElement, backend?: R
   if (chrome) wireWindow(app, window);
   else if (embedded) {
     wireBox(root, host);
-    if (opts.location) { const app = objectOf(root) as unknown as { followLink?: (r: string) => void }; if (typeof app.followLink === "function") app.followLink("#" + opts.location); else write(root, "location", opts.location); settle(); }
+    // the window's safe areas and keyboard, as they reach the box
+    wireBoxInsets(app, host);
+    if (opts.location) {
+      const app = objectOf(root) as unknown as { followLink?: (r: string) => void; location: { address: string } };
+      const to = opts.location;
+      arriveAs("address", () => { if (typeof app.followLink === "function") app.followLink("#" + to); else app.location.address = to; });
+      settle();
+    }
   }
   else {
     wireSafeArea(app, window);

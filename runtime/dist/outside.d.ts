@@ -3,6 +3,9 @@ import { type InteractionView } from "./interaction.js";
 /** A view's visibility or policy changed: list it as open, or not. A view that
  *  comes to be shown goes on top. */
 export declare function noteOverlay(v: View): void;
+/** An overlay taken down while it was open. */
+export declare function overlayGone(v: View): void;
+export declare function provideCovered(f: (v: View, on: boolean) => void): void;
 /** The context an overlay belongs to: the nearest region above the view it
  *  paints in (or above itself, painting where it is declared), or null for
  *  the whole program. */

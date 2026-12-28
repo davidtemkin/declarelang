@@ -73,7 +73,7 @@ export default [
   {
     name: "accordion-open",
     route: async ({ drive }) => {
-      await drive.click("app.content.col.grid.right.5.acc.1");
+      await drive.click("app.content.col.grid.right.4.acc.1");
       await settle(drive, { focused: true });
     },
   },
@@ -139,8 +139,8 @@ export default [
   // The pill in its second position — the Segmented enhancement's proving case.
   {
     name: "table",
-    route: async ({ drive }) => {
-      await drive.click("app.bar.pageSwitch.Table");
+    route: async ({ drive, page }) => {
+      await page.evaluate(() => { window.__declare.find("app").page = "table"; });   // (the bar's tabs are a menu at this width)
       await settle(drive, { focused: true });
     },
   },
@@ -148,8 +148,8 @@ export default [
   // The DataGrid: an edit column, and cells of the app's own classes.
   {
     name: "grid",
-    route: async ({ drive }) => {
-      await drive.click("app.bar.pageSwitch.DataGrid");
+    route: async ({ drive, page }) => {
+      await page.evaluate(() => { window.__declare.find("app").page = "grid"; });
       await settle(drive, { focused: true });
     },
   },

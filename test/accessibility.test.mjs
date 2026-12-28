@@ -146,6 +146,30 @@ await test("a control whose label is left empty has no name, wherever its class 
   assert.match(b.warnings.find((w) => w.code === "DECLARE4017" && w.pos.line === 9).message, /TextInput is a textField with no name/);
 });
 
+await test("radios in a ChoiceControl that says it is a radioGroup are in one: no DECLARE4032; in one that does not, warned", async () => {
+  const of = (role) => `class Day extends ChoiceItem [ width = 60, height = 30, accessibilityLabel = { choice }, accessibilityRole = radio, accessibilityChecked = { on } ]
+App [ width = 300, height = 100,
+  ChoiceControl [ accessibilityLabel = "Days", ${role} value = "a",
+    Day [ choice = "a" ] ] ]`;
+  assert.deepEqual(warnedLines(await compile(of("accessibilityRole = radioGroup,")), "DECLARE4032"), []);
+  assert.deepEqual(warnedLines(await compile(of("accessibilityRole = group,")), "DECLARE4032"), [4]);
+});
+
+await test("a control with a link is a link; a phone number and a message are links, and a scheme a link may not carry is said", async () => {
+  const { roleOf } = await import("../runtime/dist/semantics.js"), { allowedRef, refusedRef } = await import("../runtime/dist/backend.js");
+  const r = await compile(`App [ width = 100, height = 100, c: Control [ link = "tel:5550142", accessibilityLabel = "Call" ], b: Control [ accessibilityLabel = "Press" ] ]`);
+  const { settleHeadless } = await import("../compiler/dist/headless.js");
+  const app = settleHeadless(r.program);
+  assert.deepEqual([roleOf(app.c), roleOf(app.b)], ["link", "button"]);
+  app.discard();
+  for (const ok of ["tel:+15550142", "sms:5550142", "mailto:a@b.c", "https://a.b", "#x", "a/b"]) assert.ok(allowedRef(ok), ok);
+  const said = [], was = console.error;
+  console.error = (m) => said.push(String(m));
+  try { assert.ok(refusedRef("javascript:alert(1)")); assert.ok(refusedRef("javascript:2")); assert.ok(refusedRef("data:text/html,x")); } finally { console.error = was; }
+  assert.equal(said.length, 2, "once a scheme");
+  assert.match(said[0], /javascript:/);
+});
+
 await test("a radio outside a RadioGroup is warned of (DECLARE4032); one inside, and a library control's own, are not", async () => {
   const b = await compile(`class Tile extends Control [ width = 40, height = 40, accessibilityRole = radio, accessibilityLabel = "x", accessibilityChecked = false ]
 App [ width = 300, height = 200, picked: string = "a",
@@ -308,7 +332,7 @@ await test("the tree: a toast over an open sheet is read, though it is written b
       toast: Toast [ ],
       View [ accessibilityRole = button, accessibilityLabel = "Behind", press() { } ],
       sheet: Sheet [ edge = "end", accessibilityLabel = "Record", Button [ label = "Save" ] ] ]`);
-    app.sheet.show(); settle(); frames(60);
+    app.sheet.open(); settle(); frames(60);
     app.toast.say("Saved", { id: "undo", label: "Undo" }); settle(); frames(60);
     const t = tree(app);
     assert.match(t, /Save/, "the sheet is read");

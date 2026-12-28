@@ -170,9 +170,6 @@ export const CAPABILITIES: readonly Capability[] = [
   // its source contains. Anything a view's member can reach (an attribute, a
   // method, a handler), whether set in the tree, by code or from data, is not
   // here: it ships in every build.
-  { id: "theme-table", title: "Theme presets", describe: "the Themes preset records, whole (a build ships the presets its program names)",
-    // the default preset is the runtime's own answer to a theme read with none set
-    modules: ["themes-data"], when: [], hostsKeep: true, refusal: "unused", subset: { export: "THEME_RECORDS", keys: "mentions", always: ["SanFrancisco"] } },
   // Color's operations, behind the one global a body reaches them by: a program
   // whose code never names `Color` carries none (an 0xRRGGBBAA literal compiles
   // to its number, not a call). The body scope holds the stand-in, never reached.
@@ -241,8 +238,21 @@ export const CAPABILITIES: readonly Capability[] = [
     modules: ["engine/window", "window-ledger"], requires: ["replication"],
     inert: { DEFAULT_UNIT: "zero", POOL_SCREENS: "zero", POOL_QUIET: "zero", LOOKAHEAD_PER_PASS: "zero", JUMP_QUIET: "zero", HAS_FRAMES: "false", EXTENT_CAP: "zero", ExtentLedger: "class" },
     hostsKeep: true, refusal: "unused", when: [{ slots: ["virtualize"] }] },
-  { id: "class-for", title: "classFor", describe: "classFor: a class per record in replication", modules: [], requires: ["replication"],
+  { id: "class-for", title: "classFor", describe: "classFor: the class an element is built as, per record or from a value", modules: [], requires: ["replication"],
     hostsKeep: true, refusal: "unused", when: [{ slots: ["classFor"] }] },
+  // what runs a scroll behavior is in every build: a script can set one as a plain object, naming nothing
+  { id: "scroll-value", title: "Scroll builders", describe: "Scroll's builders: stays, changes, ignores, passage",
+    modules: ["scroll-value"], hostsKeep: true, refusal: "unused", when: [{ mentions: ["Scroll", "eval"] }],
+    inert: { ScrollBuilders: { members: {} } } },
+  { id: "exit", title: "Entrances and exits", describe: "a view's enter and exit animations: held while it leaves, inert, showing what it showed",
+    modules: ["engine/exit"], hostsKeep: true, refusal: "unused",
+    // only a view's own animations are played (engine/exit.ts namedMotions), however the attribute is set
+    when: [{ classes: ["Animator", "AnimatorGroup"] }],
+    inert: { HOLD_CAP_MS: "zero", noteStart: "noop", startOf: "null", exitMotionsOf: "array", enterMotionsOf: "array", isEnterMotion: "false",
+      carriesView: "false", booted: "false", quietArrival: "noop", isQuietArrival: "false", isExiting: "false", exitingHolder: "null",
+      insideExiting: "false", shouldHold: "false", provideFlight: "noop", provideLandWithin: "noop", provideFocusLeave: "noop",
+      provideHandHeld: "noop", entered: "noop", beginExit: "noop", cameAtOnce: "noop", cancelExit: "false", arriving: "false",
+      provideSpringShown: "noop", visibleTurned: "noop", wantVisible: "noop", watchGoing: "noop", namesExit: "false", startEntrance: "noop" } },
   { id: "state", title: "State", describe: "State: a named set of overrides", modules: [], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["State"] }] },
   { id: "islands", title: "Islands", describe: "islands: DOMIsland, AppIsland, the tenant link",
@@ -257,14 +267,14 @@ export const CAPABILITIES: readonly Capability[] = [
     when: [{ classes: ["Animator"] }] },
   { id: "spring", title: "Spring", describe: "Spring: physics toward a reactive target", modules: ["classes/spring"], requires: ["animator"],
     hostsKeep: true, refusal: "unused", when: [{ classes: ["Spring"] }], inert: { Spring: { members: {} } } },
-  { id: "tween", title: "Tweens", describe: "an Animator's timed run", modules: [], requires: ["animator", "easing"], hostsKeep: true, refusal: "unused",
-    when: [{ ownClasses: ["Animator"] }, { classes: ["AnimatorGroup", "TweenLayout"] }] },
-  { id: "easing", title: "Easing", describe: "the easing curves an Animator follows", modules: ["easing"], hostsKeep: true, refusal: "unused",
-    when: [{ classes: ["Animator", "AnimatorGroup", "TweenLayout"] }, { build: { render: "canvas" } }, { build: { render: "gpu" } }], inert: { MOTION_TOKENS: "array" } },
+  { id: "keep", title: "Keep", describe: "Keep: an attribute held at a value for a group's run", modules: ["classes/keep"], requires: ["animator"],
+    hostsKeep: true, refusal: "unused", when: [{ classes: ["Keep"] }], inert: { Keep: { members: {} } } },
+  { id: "momentum", title: "Momentum", describe: "Momentum: a throw that coasts and slows", modules: ["classes/momentum"], requires: ["animator", "spring"],
+    hostsKeep: true, refusal: "unused", when: [{ classes: ["Momentum"] }], inert: { Momentum: { members: {} } } },
+  { id: "tween", title: "Tweens", describe: "an Animator's timed run", modules: [], requires: ["animator"], hostsKeep: true, refusal: "unused",
+    when: [{ ownClasses: ["Animator"] }, { classes: ["AnimatorGroup"] }] },
   { id: "animator-group", title: "Animator groups", describe: "AnimatorGroup", modules: [], requires: ["tween"], hostsKeep: true, refusal: "unused",
     when: [{ classes: ["AnimatorGroup"] }] },
-  { id: "tween-layout", title: "TweenLayout", describe: "TweenLayout: animated reflow", modules: [], requires: ["tween"], hostsKeep: true,
-    refusal: "unused", when: [{ classes: ["TweenLayout"] }] },
 ];
 
 // ── the walk ───────────────────────────────────────────────────────────────
@@ -306,7 +316,7 @@ interface El { tag?: string; attrs?: Array<{ name: string; value?: Val; bind?: s
   methods?: Array<{ name: string; body?: string }>; children?: El[] }
 interface ProgramLike { root: El; classes: Array<{ name?: string; base?: string | null; body: El }>; scripts?: Array<{ src: string }>; shapes?: readonly unknown[] }
 
-const DYNAMIC = new Set(["code", "path", "query", "subfrom"]);
+const DYNAMIC = new Set(["code", "path", "query"]);
 
 /** Read a `{ }` body with TypeScript's parser: the names it mentions, calls and writes. */
 function readBody(src: string, into: ProgramFacts): void {
@@ -379,7 +389,7 @@ export function programFacts(program: ProgramLike, usedClasses: Iterable<string>
       if (seen === undefined) { seen = new Set(); f.attributes.set(a.name, seen); }
       seen.add(dynamic ? "" : lit);
       if (dynamic) f.dynamicSlots.add(a.name);
-      if (v?.kind === "path" || v?.kind === "query" || v?.kind === "subfrom" || a.name === "datapath") f.syntax.add("data-read");
+      if (v?.kind === "path" || v?.kind === "query" || a.name === "datapath") f.syntax.add("data-read");
       if (v?.kind === "code" && v.src) readBody(v.src, f);
       literalCalls(v, f.calls);
       if (planful(v)) f.syntax.add("selector-path");
@@ -389,7 +399,7 @@ export function programFacts(program: ProgramLike, usedClasses: Iterable<string>
     }
     for (const d of el.decls ?? []) {
       if (planful(d.def)) f.syntax.add("selector-path");
-      if (d.def?.kind === "path" || d.def?.kind === "query" || d.def?.kind === "subfrom") f.syntax.add("data-read");
+      if (d.def?.kind === "path" || d.def?.kind === "query") f.syntax.add("data-read");
       if (d.def?.kind === "code" && d.def.src) readBody(d.def.src, f);
       literalCalls(d.def, f.calls);
     }

@@ -1,4 +1,4 @@
-App [ width = 640, height = 220, theme = { SanFrancisco }, fill = { provided("theme").background },
+App [ width = 640, height = 220, fill = { @theme.colorBackground },
     tour: Dataset { { "steps": [ { "target": "share", "say": "Send this page to someone." },
                                 { "target": "export", "say": "Or save a copy." } ] } },
     step: number = 0,
@@ -17,6 +17,6 @@ App [ width = 640, height = 220, theme = { SanFrancisco }, fill = { provided("th
             ]
         ],
     Button [ x = 20, y = 160, label = "Take the tour",
-        onClick() { app.step = 0; app.callout.show() }
+        onClick() { app.step = 0; app.callout.open() }
         ]
     ]

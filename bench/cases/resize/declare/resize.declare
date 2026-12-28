@@ -32,7 +32,7 @@ class ListItem [ width = 100%, padding = 8, stroke = { [null, null, Stroke(1, 0x
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco }, fontSize = 14,
+App [ fill = white, textColor = black, fontSize = 14,
     dash: Dataset [ schema = Dash ] { { "nav": [], "cards": [], "items": [] } },
     onInit() { app.dash.set([], load()) },
     layout: SimpleLayout [ axis = x ],

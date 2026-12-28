@@ -26,11 +26,11 @@ import { unwrapValue, trackedView } from "./data.js";
 import { isTracking } from "./reactive.js";
 import { setBodyServices } from "./expr.js";
 import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
-import { isView, onDiscard } from "./view-facts.js";
+import { isView, drawn, onDiscard } from "./view-facts.js";
 import type { View } from "./view-types.js";
-import { THEME_PRESETS } from "./themes.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";
+import { pressSwallowed } from "./interaction.js";
 import { pressOutside, scrollOutside, contextOf, inside as insideAcross, leafAcross } from "./outside.js";
 import type { InteractionView } from "./interaction.js";
 import { FilePicker } from "./files.js";
@@ -51,9 +51,7 @@ function escapeHtml(s: string): string {
   return String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 }
 
-// The theme presets are in scope inside every `{ }` body by name (a bare
-// `SanFrancisco` / `CupertinoDark` is the record). `measureText` and `escapeHtml`
-// are plain functions of what they are given.
+// `measureText` and `escapeHtml` are plain functions of what they are given.
 // The open overlays answer presses aimed past them (outside.ts), at the router
 // of the top-level program.
 // A press that goes on to the program also settles focus: on content that takes
@@ -62,7 +60,7 @@ setOutsidePressHook(
   (x, y, rx, ry) => {
     const root = Focus.getRoot();
     if (root === null) return false;
-    if (pressOutside(root, x, y, rx, ry)) return true;
+    if (pressOutside(root, x, y, rx, ry)) { pressSwallowed(root); return true; }
     Focus.pressAt(leafAcross(root, x, y, rx, ry) as unknown as View | null);
     return false;
   },
@@ -86,7 +84,7 @@ const cloneInBody = <T>(v: T, options?: StructuredSerializeOptions): T => {
   if (isTracking() && v !== null && typeof v === "object") JSON.stringify(trackedView(v));
   return globalThis.structuredClone(unwrapDeep(v), options) as T;
 };
-setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ResourcePath, structuredClone: cloneInBody, ...THEME_PRESETS });
+setBodyServices({ Focus, Keyboard: Keys, FilePicker, Clipboard, Commands, Accessibility, RuntimeMetrics: RuntimeMetricsService, measureText, escapeHtml, ResourcePath, structuredClone: cloneInBody });
 // A focused island is not a control: what its program claims, it claims itself.
 setKeysFocusProbe(() => { const f = Focus.getFocus(); return f !== null && !("$tenant" in f); });
 
@@ -107,7 +105,7 @@ setKeysPrograms({
     return null;
   },
   shown: (view) => {
-    for (let v: Held | null = view as Held; v !== null && isView(v); v = v.parent) if (!v.visible) return false;
+    for (let v: Held | null = view as Held; v !== null && isView(v); v = v.parent) if (!drawn(v)) return false;
     return true;
   },
   onGone: (node, fn) => onDiscard(node as object, fn),

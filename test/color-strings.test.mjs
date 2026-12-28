@@ -74,24 +74,32 @@ await test("a color name that arrives at run time is read; text that is no color
   assert.ok(said.some((s) => /"crimsonish" on app\.w\.fill arrived as a string at run time, and it is not a color/.test(s)), said.join("\n"));
 });
 
-await test("the runtime's built-in color attributes are exactly the schemas' color and fill attributes", async () => {
-  const { SCHEMAS, ABSTRACT_SCHEMAS } = await import("../runtime/dist/schema.js");
-  const { BUILTIN_COLOR_ATTRS } = await import("../runtime/dist/color-attrs.js");
-  const want = new Set();
-  // an abstract base's own attributes are its members' alone: RichText's heading, link
-  // and code colors belong to rich text, not to every class
-  for (const sc of Object.values(SCHEMAS)) if (!ABSTRACT_SCHEMAS.has(sc.name))
-    for (const [n, t] of Object.entries(sc.attrs)) if (t.kind === "color" || t.kind === "fill") want.add(n);
-  assert.deepEqual([...BUILTIN_COLOR_ATTRS].sort(), [...want].sort());
+// Text written at run time (from data) becomes a color where the attribute is a color by its
+// declared type — on the built-in classes as on a program's own — and nowhere else.
+await test("every built-in color or fill attribute takes text from data as its color", async () => {
+  const { app } = await boot(`App [ width = 200, height = 100,
+    v: View [ width = 10, height = 10 ], t: Text [ text = "x" ], i: Image [ width = 10, height = 10 ],
+    r: Markdown [ width = 100, text = "x" ] ]`);
+  const s = (x) => JSON.parse(JSON.stringify(x));
+  app.v.fill = s("#102030"); app.t.textColor = s("#203040"); app.t.textFill = s("#304050"); app.i.tint = s("#405060");
+  app.r.linkColor = s("#506070"); app.r.bodyColor = s("#607080"); app.r.headingColor = s("#708090");
+  app.r.codeColor = s("#8090A0"); app.r.codeBackground = s("#90A0B0"); app.r.codeRule = s("#A0B0C0");
+  settle();
+  assert.deepEqual([app.v.fill, app.t.textColor, app.t.textFill, app.i.tint, app.r.linkColor, app.r.bodyColor,
+    app.r.headingColor, app.r.codeColor, app.r.codeBackground, app.r.codeRule],
+    [0x102030, 0x203040, 0x304050, 0x405060, 0x506070, 0x607080, 0x708090, 0x8090A0, 0x90A0B0, 0xA0B0C0]);
 });
 
-// A built-in color name is a color on every class, so a class can't declare one as
-// something a color isn't: a `tint: string` would be handed numbers (Pagemap
-// functional run 1's avatar lost its fill). Declared a Color, or a number, it is fine.
-await test("a built-in color name declared as a string is refused; as a Color or a number it holds a color", async () => {
-  const bad = await errorsOf(`class Avatar [ width = 20, height = 20, tint: string = "#80a7ff" ]
-App [ width = 100, height = 100, Avatar [ tint = "#336699" ] ]`);
-  assert.ok(bad.some((m) => /'tint' is a color wherever it is declared .* so it can't be a string: declare it 'Color' \(or 'number'\)/.test(m)), bad.join("\n"));
+// A name is a color only where it is declared one: a class of the program's own may give an
+// attribute called `tint` (or `fill`, on a non-view) any type, and keeps what it is given (Pagemap
+// functional run 1 met the old rule, which took a built-in color NAME as a color on every class).
+await test("an attribute of a program's own class named like a built-in color keeps its own type", async () => {
+  assert.deepEqual(await errorsOf(`class Avatar [ width = 20, height = 20, tint: string = "#80a7ff" ]
+App [ width = 100, height = 100, Avatar [ tint = "#336699" ] ]`), []);
+  const { app } = await boot(`class Avatar [ width = 20, height = 20, tint: string = "#80a7ff" ]
+App [ width = 100, height = 100, a: Avatar [ ] ]`);
+  app.a.tint = JSON.parse('"#336699"'); settle();
+  assert.equal(app.a.tint, "#336699", "a string attribute keeps its string");
   for (const [type, set] of [["Color = #80a7ff", "#336699"], ["number = 0", "0x336699"]]) {
     const ok = await errorsOf(`class Chip [ width = 20, height = 20, tint: ${type}, fill = { classroot.tint } ]
 App [ width = 100, height = 100, Chip [ tint = ${set} ] ]`);

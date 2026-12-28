@@ -58,6 +58,9 @@ export interface ChildSpec {
    *  the instance's own). */
   outer: boolean;
   rows?: RowsSpec;
+  /** `classFor = { … }` on one child (not a list's rows): the class it is built as, read by a rule on
+   *  its parent; when the answer changes it is built again as the new class. */
+  oneOf?: { classFor: Body; variant: (cls: string) => Template };
   /** A State's place among its view's children: the children it builds while applied go here (the
    *  State's template, whose `children` they are). Built empty. */
   stateSlot?: Template;
@@ -74,6 +77,17 @@ export type OverrideSpec =
   | { attr: string; kind: "value"; value: unknown }
   | Extract<RuleSpec, { kind: "body" | "percent" | "align" }>;
 
+/** What a State of `t`'s overrides, as `t`'s views take it: on a view that names an exit animation
+ *  (`goes`), its `visible` is given to `$wantVisible`. (A class's State is one template for every use
+ *  of the class, so the State is left as it is.) */
+export function overridesOn(t: Template, state: Template): readonly OverrideSpec[] {
+  if (t.goes !== true || !state.overrides.some((o) => o.attr === "visible")) return state.overrides;
+  let mine = GOING.get(state);
+  if (mine === undefined) GOING.set(state, (mine = state.overrides.map((o) => (o.attr === "visible" ? { ...o, attr: "$wantVisible" } : o))));
+  return mine;
+}
+const GOING = new WeakMap<Template, readonly OverrideSpec[]>();
+
 /** A replicated child: where its records are, how one is told from another, whether only the
  *  rows near the screen are built. */
 export interface RowsSpec {
@@ -82,6 +96,8 @@ export interface RowsSpec {
   plan?: readonly PathSeg[];
   /** `identityKey = :id`: rows follow records by this field rather than by object identity. */
   keyPath: string | null;
+  /** `identityKey = { … }`: the identity read from each record by an expression of its fields. */
+  keyFn?: Body;
   /** `virtualize`: a literal, or a body the list re-reads (its `this` is the list's view). */
   virtualize: boolean | { fn: Body };
   /** `classFor = { … }`: the class each record is built as — the body answers a class (its name),
@@ -137,6 +153,11 @@ export interface Template {
   /** Its layout (`layout: SimpleLayout [ … ]`): the layout member's template, and whether it is
    *  written at the use site (its bodies bind outward). */
   layout: { t: Template; outer: boolean } | null;
+  /** The instances written in place that fill a class-typed attribute of its own (`layout:
+   *  SimpleLayout [ … ]`, `theme: Paper [ … ]`): each the attribute's name, the instance's template,
+   *  and whether it was written outward. `layout` above is the one among them whose class is a
+   *  layout, kept for the layout pass. */
+  filled: { name: string; t: Template; outer: boolean }[];
   /** The names written in its own brackets — its class bodies' and its use site's, each one level
    *  down — wherever a placement put the element (`defaultPlacement`): its members, as the language
    *  reaches them (declare.md §3, each bracket steps one level). */
@@ -147,6 +168,9 @@ export interface Template {
   /** Every attribute its sources write (a literal, a rule, a path): what its class asks to tell an
    *  attribute set to its default from one left alone (a Text measures only a size nobody set). */
   written: ReadonlySet<string>;
+  /** A view that names an exit animation: what its `visible` is given is its wish to be shown
+   *  (`$wantVisible`), and `visible` follows it once it has gone (classes/view.ts bindGoing). */
+  goes?: true;
   /** What its use site writes itself (a class body's values are the class's defaults: a layout
    *  places a child its class body positions; the use site's own position is the program's word). */
   atSite: ReadonlySet<string>;

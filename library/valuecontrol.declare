@@ -169,23 +169,19 @@ Follows `required`.
 ## _refusedValue
 **Internal.** the value `refused` was said of.
 
-## _refusing
-**Internal.** the refusal still counts (the value is the one refused).
-
-## _missing
-**Internal.** required and empty.
-
-## _requiredSays
-**Internal.** the message a missing value says.
+## _problem()
+**Internal.** Works out `problem`: the refusal while it still counts (the value is the one
+refused), the required message when the control is required and empty, else what `validate` says.
 
 ## _form
-**Internal.** a control's parts belong to it, not to a form of their own.
+**Internal.** a control's parts belong to it, not to a form of their own: provided to them as a
+record marked inside, which holds the form above this control.
 
 ## _field
 **Internal.** the same for a `Field` around the control.
 
-## _inField
-**Internal.** the `Field` this control is in, if any.
+## _outer()
+**Internal.** the form or field a provided record holds: none when the record is a control's.
 
 ## _draft
 **Internal.** what the open edit shows.
@@ -202,6 +198,10 @@ change of the value is that answer, not a change from outside.
 
 ## _commitNow()
 **Internal.** calls `commit`, marking its settle as the control's own.
+
+## entersText
+Whether the person types this control's value on one line: a one-line text field, a combobox.
+A form's Return, with `enterMoves`, goes from one of these to the next. False by default.
 */
 
 include [ "control.declare" ]
@@ -278,22 +278,32 @@ class ValueControl extends Control [
         afterSettle(() => { if (this.fieldValue === before) this._answering = false })
         },
 
-    _refusing: boolean = { this.refused != "" && this.shown === this._refusedValue },
-    _missing: boolean = { this.required !== false && this.required !== "" && this.empty },
-    _requiredSays: string = { typeof this.required == "string" ? this.required : "Required" },
-    problem: string = { this._refusing ? this.refused : this._missing ? this._requiredSays : this.validate(this.shown) },
+    problem: string = { this._problem() },
+    _problem() -> string {
+        const refusing = this.refused != "" && this.shown === this._refusedValue      // the refusal still counts: the value is the one refused
+        if (refusing) return this.refused
+        const missing = this.required !== false && this.required !== "" && this.empty
+        if (missing) return typeof this.required == "string" ? this.required : "Required"
+        return this.validate(this.shown)
+        },
     valid: boolean = { this.problem == "" },
     error: string = { this.judged ? this.problem : "" },
 
-    // the form above, unless set; what is inside this control is part of it,
-    // so it provides "no form" (and "no field") to its own parts
+    // the form above, unless set; what is inside this control is part of it, so it provides
+    // "no form" (and "no field") to its own parts. Each is provided as a record holding the one
+    // above it (read in its own definition, so from above): the control reads the form or the
+    // field it holds, and a part inside reads a record marked inside, which is none
 
-    form: any = { provided("_form", null) },
-    _form: any = null,
-    _field: any = null,
-    _inField: any = { provided("_field", null) },
+    // whether a person types this control's value on one line: what a form's Return walks
 
-    accessibilityLabel = { provided("fieldLabel", "") },
+    entersText: boolean = false,
+
+    form: any = { this._outer(this._form.above) },
+    _form: any = { { inside: true, above: @_form ?? null } },
+    _field: any = { { inside: true, above: @_field ?? null } },
+    _outer(v: any) -> any { return v != null && v.inside !== true ? v : null },
+
+    accessibilityLabel = { @fieldLabel ?? "" },
     accessibilityError = { this.error },
     accessibilityRequired = { this.required !== false && this.required !== "" },
 
@@ -315,7 +325,7 @@ class ValueControl extends Control [
 
     _member: Node [
         f: any = { classroot.form },
-        fld: any = { classroot._inField },
+        fld: any = { classroot._outer(classroot._field.above) },   // the Field this control is in, if any
         here: boolean = { classroot.focused },
         v: any = { classroot.fieldValue },
         _joined: any = null,

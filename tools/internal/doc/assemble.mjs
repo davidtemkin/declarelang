@@ -288,7 +288,7 @@ function sharedTypes() {
     }
     out.namespaces.push({ name, members: members.filter(Boolean), doc: docs[name] ?? null, ...(Object.keys(memberDocs).length > 0 ? { memberDocs } : {}) });
   }
-  for (const m of prelude.matchAll(/^type\s+([A-Za-z]\w*)\s*=\s*([^\n]+?);?$/gm)) {
+  for (const m of prelude.matchAll(/^type\s+([A-Za-z]\w*)(?:<[^>\n]*>)?\s*=\s*([^\n]+?);?$/gm)) {
     out.aliases.push({ name: m[1], type: m[2].trim().replace(/;$/, ""), doc: docs[m[1]] ?? null });
   }
   for (const m of prelude.matchAll(/^declare function\s+([A-Za-z]\w*)([^\n]*?);?$/gm)) {
@@ -297,53 +297,42 @@ function sharedTypes() {
   return out;
 }
 
-/** The THEME TOKEN vocabulary, measured rather than asserted. Library classes
- *  read `theme.<token>`; a token read BARE is required (miss it and the class
- *  breaks), a token always behind a `typeof`/null guard has a built-in fallback
- *  and is tuning. The preset states the required set; the guarded ones are the
- *  extension surface a city theme reaches for.
- *
- *  Derived from the library sources and the SanFrancisco preset — the authored
- *  truth (gen-themes.mjs projects the same presets into the runtime) — so the
- *  documented vocabulary cannot drift from what the classes actually consult. */
+/** The THEME TOKEN vocabulary: the attributes of the library's base `Theme` class
+ *  (library/themes/theme.declare), each with its family (the file's `// ── family ──`
+ *  headings), its type, its default and what it is for (its line comment), and the library
+ *  classes that read it (`@theme.<token>` in their sources, comments stripped). Read from
+ *  the class itself, so the documented vocabulary is the one the compiler checks against. */
 function themeTokenSpine() {
+  const src = readFileSync(join(ROOT, "library/themes/theme.declare"), "utf8").replace(/\/\*[\s\S]*?\*\//, "");
+  const body = src.slice(src.indexOf("class Theme extends Node ["));
+  const tokens = [];
+  let family = "";
+  for (const line of body.split("\n")) {
+    const h = /^\s*\/\/ ── ([^─]+?) ─/.exec(line);
+    if (h !== null) { family = h[1].trim(); continue; }
+    if (/^\s*(?:dark|moreContrast): State/.test(line) || /^\s*\/\/ ── modes/.test(line)) break;
+    const m = /^\s{4}([a-zA-Z]\w*): ([^=]+?) = (.*?),?\s*(?:\/\/\s*(.*))?$/.exec(line);
+    if (m === null) continue;
+    tokens.push({ name: m[1], type: m[2].trim(), default: m[3].trim().replace(/,$/, ""), note: (m[4] ?? "").trim(), family, read: [] });
+  }
+  const byName = new Map(tokens.map((t) => [t.name, t]));
   const files = [...readdirSync(join(ROOT, "library")).filter((f) => f.endsWith(".declare")).map((f) => "library/" + f),
                  ...readdirSync(join(ROOT, "library/icons")).filter((f) => f.endsWith(".declare")).map((f) => "library/icons/" + f)];
-  const bare = new Set(), guarded = new Set(), readers = {};
   for (const f of files) {
-    // comments carry `theme.x` in prose — strip them, or documentation counts as usage;
-    // a read is spelled `provided("theme").x`, folded to `theme.x` for the scan
-    let code = readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
-      .replaceAll('provided("theme")', "theme");
-    // …and a local that holds the theme (`const t = this.ringTheme()`) reads it too
-    for (const al of new Set([...code.matchAll(/const\s+(\w+)\s*=\s*(?:theme\b|this\.\w*[tT]heme\(\))/g)].map((m) => m[1])))
-      code = code.replace(new RegExp(`\\b${al}\\.(?=[a-zA-Z])`, "g"), "theme.");
+    const code = readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
     const who = f.replace(/^library\//, "").replace(/\.declare$/, "");
-    for (const line of code.split("\n")) {
-      for (const mm of line.matchAll(/theme\.([a-zA-Z][A-Za-z0-9]*)/g)) {
-        const t = mm[1];
-        (readers[t] ??= new Set()).add(who);
-        const g = new RegExp(`typeof\\s+theme\\.${t}\\b|theme\\.${t}\\s*!=\\s*null|theme\\.${t}\\s*==|theme\\.${t}\\s*\\?\\?`).test(line);
-        (g ? guarded : bare).add(t);
-      }
+    for (const mm of code.matchAll(/@theme\.([a-zA-Z]\w*)/g)) {
+      const t = byName.get(mm[1]);
+      if (t !== undefined && !t.read.includes(who)) t.read.push(who);
     }
   }
-  // the optional tokens' defaults, laid under every theme (library/themes/defaults.declare):
-  // a token stated there is optional however it is read
-  const defSrc = readFileSync(join(ROOT, "library/themes/defaults.declare"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const defaults = Object.fromEntries([...(defSrc.split("theme ThemeDefaults [")[1] ?? "").matchAll(/([a-zA-Z]\w*)\s*=\s*((?:\([^)]*\)|[^,\n()])+)/g)].map((m) => [m[1], m[2].trim().replace(/,$/, "")]));
-  for (const t of Object.keys(defaults)) { bare.delete(t); if (readers[t] !== undefined) guarded.add(t); }
-  for (const t of bare) guarded.delete(t);            // read bare anywhere ⇒ required
-  const presetSrc = readFileSync(join(ROOT, "library/themes/sanfrancisco.declare"), "utf8");
-  const body = presetSrc.split("theme SanFrancisco [")[1]?.split("]")[0] ?? "";
-  const stated = [...body.matchAll(/([a-zA-Z][\w]*)\s*=/g)].map((m) => m[1]);
-  const row = (t) => ({ name: t, required: bare.has(t), read: [...(readers[t] ?? [])].sort(), stated: stated.includes(t), ...(t in defaults ? { default: defaults[t] } : {}) });
+  for (const t of tokens) t.read.sort();
   return {
-    required: [...bare].sort().map(row),
-    optional: [...guarded].sort().map(row),
-    // the light record each preset file declares, by its declared name (`SanFrancisco`)
+    tokens,
+    families: [...new Set(tokens.map((t) => t.family))],
+    // the presets: the classes the library's theme files declare, extending Theme
     presets: readdirSync(join(ROOT, "library/themes")).filter((f) => f.endsWith(".declare")).sort()
-      .flatMap((f) => [...readFileSync(join(ROOT, "library/themes", f), "utf8").matchAll(/^theme (\w+) \[/gm)].map((m) => m[1]).filter((n) => !/Dark$/.test(n) && n !== "ThemeDefaults")),
+      .flatMap((f) => [...readFileSync(join(ROOT, "library/themes", f), "utf8").matchAll(/^class (\w+) extends Theme\b/gm)].map((m) => m[1])),
   };
 }
 
@@ -600,6 +589,9 @@ const VOCAB_NOTE = {
   shadow: "build a `Shadow` — the box's own, glyphs' (`textShadow`), or in a `visualFilter` list the painted alpha's",
   colorStop: "one colour stop, for `gradient(…)`",
   frost: "the material pair `[blur(radius), saturate(saturation)]` — what lies beneath the view, blurred under its own fill",
+  Scroll: "what a view does while its pane scrolls, a `scrollBehavior`: `follows`, `ignores`, `Scroll.stays(edge)`, or `Scroll.changes([ … ])`, run by the platform as it scrolls",
+  ScrollEntry: "one entry of `Scroll.changes`: a scroll position (`scrollY`, `scrollX`, or `progress` with `over`) and the values some attributes take there",
+  ScrollPassage: "a view's trip through its pane, from `Scroll.passage(v)`, for a change's `over`",
   VisualFilter: "one function of the filter vocabulary, for `visualFilter` (the view's own paint) and `backdrop` (what lies beneath); a list applies them in order",
   blur: "a Gaussian blur, radius in view units",
   brightness: "multiply the light: `brightness(0.8)` darkens, `1` is unchanged",
@@ -685,7 +677,7 @@ const sharedTypesDoc = (spine) => {
     "canvas every frame.", "",
     "```declare-fragment",
     "draw(d: DrawContext) {",
-    "    d.fillStyle = provided(\"theme\").accent",
+    "    d.fillStyle = @theme.colorAccent",
     "    d.beginPath()",
     "    d.arc(width / 2, height / 2, 6, 0, Math.PI * 2, false)",
     "    d.fill()",
@@ -749,9 +741,10 @@ const sharedTypesDoc = (spine) => {
 const TYPE_GROUPS = [
   ["Enums", ["AccessibilityCurrent", "AccessibilityLive", "AccessibilityRole", "AccessibilitySort", "LayoutAxis", "Backface", "BlendMode", "ClaimAxis", "RequestCredentials", "RequestFailure", "CrossAlign", "TextDirection", "SafeAreaMode",
              "FitAlign", "Focusable", "FocusScope", "FontLate", "FontWeight", "Justify", "Easing", "NumeralStyle", "NumeralWidth",
-             "OutsidePress", "AnimatorOrder", "InputPurpose", "ImageRendering", "ScrollAnchor", "ScrollBelow", "Scrolls", "StreamStatus", "ImageFit", "TextAlign", "TextTransform", "UnsupportedTags", "ClockTick"]],
+             "OutsidePress", "AnimatorOrder", "ReachedBy", "InputPurpose", "ImageRendering", "ScrollAnchor", "ScrollBelow", "Scrolls", "ScrollSnap", "PinchDevices", "StreamStatus", "ImageFit", "TextAlign", "TextTransform", "UnsupportedTags", "ClockTick",
+             "Cursor", "PointerEvents", "TextRole", "MomentumFriction"]],
   ["Values", ["Color", "ColorName", "Fill", "Gradient", "Length", "Radius", "Inset", "ResourcePath", "ClipPath", "Stroke", "BoxStroke",
-              "Shadow", "VisualFilter", "Theme", "DataCursor", "TextMetrics", "IslandMessage", "IslandNavigation", "DelayHandle", "AccessibilitySettings"]],
+              "Shadow", "VisualFilter", "Scroll", "ScrollEntry", "ScrollPassage", "DataCursor", "TextMetrics", "IslandMessage", "IslandNavigation", "DelayHandle", "AccessibilitySettings", "ThemeChanges"]],
   ["Text", ["TextStyle", "TextStyles", "TagStyles", "TagViews", "BlockGeometry", "RichTextLayout"]],
   ["Event payloads", ["PointerEvent", "PointerUpEvent", "DragEndEvent", "TouchEvent", "Touch", "WheelEvent", "PinchEvent",
                       "KeyEvent", "FocusGeometry", "TooltipEvent", "StreamMessage", "ChangeEvent", "ValueChange",
@@ -910,32 +903,28 @@ function buildTypes(spine, docsModel) {
 
 const themeTokensDoc = (spine) => {
   const t = spine.themeTokens;
-  const row = (r) => `| \`${r.name}\` | ${r.read.slice(0, 6).join(", ")}${r.read.length > 6 ? ", …" : ""} |`;
-  return ["# Theme tokens", "",
-    "*The vocabulary the standard library reads off the `theme` provided value. Measured from",
-    "the library sources, so it cannot drift from what the classes actually consult.*", "",
-    "A `theme` is a plain record, a **provided value**: set it high in the tree and every",
-    "descendant reads it with `provided(\"theme\")` until one overrides it. Start from a preset and",
-    "spread to change a token — **an empty record is not a theme**, because the library reads",
-    "specific names:", "",
+  const row = (r) => `| \`${r.name}\` | \`${r.type}\` | \`${r.default}\` | ${r.note} | ${r.read.slice(0, 5).join(", ")}${r.read.length > 5 ? ", …" : ""} |`;
+  const out = ["# Theme tokens", "",
+    "*Every token of the library's base `Theme` class: what the standard library reads, and what",
+    "a theme of your own may set. Read from the class itself, so it is the vocabulary the compiler",
+    "checks a token against.*", "",
+    "A theme is an instance of a class extending `Theme`, and its tokens are its attributes. Every",
+    "App has one (a `SanFrancisco`); read a token anywhere with `@theme`, and make a theme by",
+    "extending a preset and setting what differs:", "",
     "```declare-fragment",
-    "theme = { app.systemDark ? SanFranciscoDark : SanFrancisco },     // on the App",
-    "theme = { { ...provided(\"theme\"), accent: 0xCC3333 } }       // override one token below",
+    "fill = @theme.colorSurface,                                       // read a token",
+    "class Acme extends SanFrancisco [ colorAccent = #C2410C ]          // a theme of your own",
+    "theme = { @theme.adjusted({ controlSize: \"small\" }) }            // part of the app",
     "```", "",
-    `Presets, each with a light record and a \`…Dark\` companion: ${spine.themeTokens.presets.map((p) => `[\`${p}\`](declare-docs:${p})`).join(" · ")}.`, "",
-    "## Required — the contract", "",
-    `**${t.required.length} tokens are read bare**, with no fallback. A record missing one of these`,
-    "breaks the classes that read it, which is why a theme is built from a preset rather than",
-    "from scratch.", "",
-    "| token | read by |", "|---|---|", ...t.required.map(row), "",
-    "## Optional — the tuning surface", "",
-    `**${t.optional.length} tokens have a default.** Every provided theme is laid over the library's`,
-    "defaults record (`ThemeDefaults`), so a theme states only what it changes; a token whose",
-    "default is another token (`trackFill` is `control` unless stated) is read with `??`.",
-    "These are what a city preset reaches for to change platform character — button geometry,",
-    "menu material, focus-ring behaviour, dialog arrangement.", "",
-    "| token | default | read by |", "|---|---|---|", ...t.optional.map((r) => `| \`${r.name}\` | ${r.default !== undefined ? "`" + r.default + "`" : "—"} | ${r.read.slice(0, 6).join(", ")}${r.read.length > 6 ? ", …" : ""} |`), "",
-  ].join("\n");
+    `The presets: ${t.presets.map((p) => `[\`${p}\`](declare-docs:${p})`).join(" · ")}. Every token has a default,`,
+    "most derived from others, so changing one moves everything that follows from it. A token's",
+    "name carries its family first, then its element, part and property, and a state last.", ""];
+  for (const fam of t.families) {
+    out.push(`## ${fam}`, "", "| token | type | default | what it is for | read by |", "|---|---|---|---|---|");
+    for (const r of t.tokens.filter((x) => x.family === fam)) out.push(row(r));
+    out.push("");
+  }
+  return out.join("\n");
 };
 
 // ── the DOCS TREE (apps/desktop/docs-tree.json): the documentation as folders, for the

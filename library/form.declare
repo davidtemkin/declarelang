@@ -301,7 +301,7 @@ class Form [
     // combobox), never a checkbox between them — and the one Return came from
 
     _typed(from: any) -> any[] {
-        return this._ordered().filter((c) => c === from || (c as any).multiline === false || (c as any).entry != null)
+        return this._ordered().filter((c) => c === from || (c as any).entersText === true)
         },
     next(from: any) {
         const ms = this._typed(from)
@@ -440,7 +440,7 @@ class Form [
     // form with a source only: one with no source ends `pending` itself, and
     // the timeout that guarantees an answer is the source's
 
-    _overlay: any = { provided("_sendHold", null) },
+    _overlay: any = { @_sendHold ?? null },
     _holding() { if (_overlay != null) _overlay.hold(this, pending && source != null) },
     _heard() {
         this._holding()

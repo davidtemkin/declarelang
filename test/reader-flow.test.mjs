@@ -109,7 +109,7 @@ try {
           // (relative to the Viewer's program, library/platform-apps/viewer/, as every address is)
           assert.ok(hrefs.includes("../../../apps/docs/#reference/SimpleLayout"), "a platform class links to its reference page");
         }
-        const st = () => d.ask(`(() => { const a = ${APP}; return { loc: a.location, file: a.filePath(), isInclude: a.isInclude }; })()`);
+        const st = () => d.ask(`(() => { const a = ${APP}; return { loc: a.location.address, file: a.filePath(), isInclude: a.isInclude }; })()`);
         await d.ask(`(${APP}.followLink("#reader/apps/weather/weather-art.declare"), true)`);
         await until(d, `${APP}.filePath() === "apps/weather/weather-art.declare" && ${APP}.segSrc.loaded === true`, "the included file");
         await settledOn(d);
@@ -188,7 +188,7 @@ try {
             program: v.program.map((f) => f.label), library: v.library.every((f) => f.label.startsWith("library/")), heads: v.heads,
             open: ["program", "library", "runtime", "kernel"].map((k) => a.content.weigh[k].open),
             inner: ["core", "included", "excluded"].map((k) => a.content.weigh.runtime[k].open),
-            coreLine: a.content.weigh.runtime.core._line.more.text };
+            coreLine: a.content.weigh.runtime.core._line._more.text };
         })()`);
         assert.equal(st.mode, "sizes");
         assert.equal(st.render, r, "the report is this renderer's build");
@@ -240,7 +240,7 @@ try {
         // and the switch's Sizes tab keeps the viewed file, as the others do
         await d.ask(`(globalThis.__declare.find("app.bar.modeSwitch").commit("reader"), true)`);
         await settledOn(d);
-        assert.equal(await d.ask(`${APP}.location`), "reader/apps/weather/weather-art.declare");
+        assert.equal(await d.ask(`${APP}.location.address`), "reader/apps/weather/weather-art.declare");
       } finally { await d.close(); }
     });
 

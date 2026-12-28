@@ -91,7 +91,6 @@ const SUITE_INPUTS = {
   "highlight": [], "inspect": [], "md": [], "themes": [], "html": [], "richtext": [],
   "library": [], "streams": ["server"], "schema-completeness": ["docs/declare-model.json", "tools/internal/doc"],
   // the doc corpus
-  "briefs": ["docs/briefs", "docs/guide", "docs/declare-model.json", "tools/declare-help.mjs", "tools/internal/doc/briefs.mjs", "apps", "library"],
   "docs": ["docs", "tools/internal/doc", "tools/internal/ops.mjs", "skill", ".claude/skills",
            "apps/homepage/getstarted.md", "apps/homepage/declare-faq.md", "apps/docs", "bundles/version.json"],
   "ops": ["tools", "docs", "skill", ".claude/skills", "apps/homepage/getstarted.md", "apps/homepage/declare-faq.md"],

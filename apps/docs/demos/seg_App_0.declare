@@ -1,5 +1,5 @@
 App [ fill = white,
-    header: View [ width = { app.hostWidth }, height = 44, fill = #2E6FE0, ignoreScroll = true,
+    header: View [ width = { app.hostWidth }, height = 44, fill = #2E6FE0, scrollBehavior = ignores,
         opacity = { 1 - app.scrollY / 200 },
         Text [ x = 12, y = 13, textColor = white, text = { "scroll — the header fades (scrollY " + Math.round(app.scrollY) + ")" } ]
         ],

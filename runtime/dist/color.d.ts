@@ -6,6 +6,10 @@ export interface ColorComponents {
     readonly b: number;
     readonly a: number;
 }
+/** `c`'s hue at a perceived lightness `tone` from 0 (black) to 100 (white), as Material's tonal
+ *  palettes step a seed: the tone is CIE L*, the hue OKLCH's, kept; the chroma kept, or set, and
+ *  reduced until the color is in sRGB. `chroma` (0 to about 0.37) sets the colorfulness: low for a neutral. */
+export declare function tone(c: Color, t: number, chroma?: number): Color;
 /** Lighter by `k` (0…1) of perceived lightness (OKLCH), so steps look even. */
 export declare function lighter(c: Color, k: number): Color;
 /** Darker by `k` (0…1) of perceived lightness (OKLCH). */
@@ -23,10 +27,12 @@ export declare function hex(c: Color): `#${string}` | null;
 export declare const ColorOps: Readonly<{
     /** The color at an alpha from 0 (clear) to 1 (opaque), whatever alpha it had. */
     withAlpha(c: Color, alpha: number): Color;
-    /** `a` mixed toward `b` by `t` (0 is a, 1 is b), channel by channel, alpha too. */
-    mix(a: Color, b: Color, t: number): Color;
+    /** `a` mixed toward `b` by `t` (0 is a, 1 is b), channel by channel, alpha too; or, with
+     *  `"perceptual"`, in OKLab, so the steps between look even and blue to yellow passes no grey. */
+    mix(a: Color, b: Color, t: number, space?: "channels" | "perceptual"): Color;
     lighter: typeof lighter;
     darker: typeof darker;
+    tone: typeof tone;
     contrast: typeof contrast;
     components: typeof components;
     hex: typeof hex;

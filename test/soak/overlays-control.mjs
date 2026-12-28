@@ -15,7 +15,7 @@ const rows = (app) => app.list.children.filter((c) => c instanceof RT.View);
 {
   const app = run(r);
   await soak("Popover opened then closed (motion never lands headless), rows discarded", () => {
-    for (const x of rows(app)) x.pop.show(); R.settle();
+    for (const x of rows(app)) x.pop.open(); R.settle();
     for (const x of rows(app)) x.pop.close(); R.settle();
     app.seq++;
   }, { warm: 15, n: 60 });
@@ -24,16 +24,16 @@ const rows = (app) => app.list.children.filter((c) => c instanceof RT.View);
 {
   const app = run(r);
   await soak("Popover open/close, rows kept", () => {
-    for (const x of rows(app)) x.pop.show(); R.settle();
+    for (const x of rows(app)) x.pop.open(); R.settle();
     for (const x of rows(app)) x.pop.close(); R.settle();
   }, { warm: 15, n: 60 });
   app.discard(); R.settle();
 }
 {
   const app = run(r);
-  for (let i = 0; i < 3; i++) { for (const x of rows(app)) x.pop.show(); R.settle(); app.seq++; R.settle(); }
+  for (let i = 0; i < 3; i++) { for (const x of rows(app)) x.pop.open(); R.settle(); app.seq++; R.settle(); }
   const victims = rows(app);
-  for (const x of victims) x.pop.show(); R.settle();
+  for (const x of victims) x.pop.open(); R.settle();
   for (const x of victims) tagTree(x);
   victims.length = 0;
   app.seq++; R.settle();

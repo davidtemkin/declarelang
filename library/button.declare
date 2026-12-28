@@ -18,8 +18,15 @@ Three slots in a row — `iconLeft`, the label, `iconRight` — laid out by
 nothing and needs no special case: an invisible child is skipped and its room
 reclaimed. A `menu` supplies the right icon on its own (`control.declare`).
 
-The fill walks the four-rung ladder — `control` at rest, `controlHovered`,
-`controlPressed`, and `controlSelected` while its menu is open — so hovering a
+**A button that shows a choice.** Give the button the label of one of its menu's items and it is a
+pop-up: `Button [ label = { app.size }, menu = { app.sizes } ]`, where `app.size` is `"Small"` and
+the menu has an item labeled Small. It is as wide as the widest item, so picking another never moves
+what is beside it, and in the themes of systems that did so its menu opens over it, with the chosen
+item exactly where the label was. A button whose label is no item of its menu holds commands, and
+its menu opens below it. Nothing is declared for either.
+
+The fill walks the four-rung ladder — `control` at rest, `colorControlHovered`,
+`colorControlPressed`, and `colorControlSelected` while its menu is open — so hovering a
 button never looks like pressing it.
 
 ## label
@@ -27,10 +34,10 @@ The button's text. `""` (the default) leaves it iconless-and-wordless, which is
 only useful with an `icon` — a button with neither has nothing to press.
 
 ## primary
-Marks this as the affirmative action: it fills with the accent — `accentHovered` and
-`accentPressed` as the pointer hovers and presses — and takes `provided("theme").accentTextColor`
+Marks this as the affirmative action: it fills with the accent — `colorAccentHovered` and
+`colorAccentPressed` as the pointer hovers and presses — and takes `@theme.colorAccentText`
 for its ink. One per group of choices — a dialog's Save, not
-its Cancel. Purely a style decision; it changes nothing about behaviour.
+its Cancel. Purely a style decision; it changes nothing about behavior.
 
 ```declare-fragment
 Button [ label = "Cancel" ],
@@ -51,7 +58,7 @@ Button [ label = "Add", iconLeft = "PlusIcon", gap = 12 ]
 
 ## ink
 The one ink decision, so a button's icon and its label always agree: the accent
-text colour when `primary`, the ordinary text colour otherwise. `textColor`
+text color when `primary`, the ordinary text color otherwise. `textColor`
 follows it. Override this rather than `textColor` alone, or the icon and the
 words drift apart.
 
@@ -62,7 +69,7 @@ class DangerButton extends Button [ ink = { primary ? white : crimson } ]
 ## baseline
 The baseline a row aligns this control by — its label's, in the control's own
 coordinates. A `SimpleLayout` or `WrappingLayout` with `align = baseline` sits the
-button's text on the same line as a neighbouring `Text` or `Markdown`; without this
+button's text on the same line as a neighboring `Text` or `Markdown`; without this
 declaration the layout would refuse the button by name (a baseline is claimed, never
 guessed from a box). Declared here so every button carries it; an icon-only button still
 answers its (invisible) label's line.
@@ -75,36 +82,38 @@ row: View [ layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
 ```
 
 ## height
-The theme decides, when it has an opinion: `provided("theme").buttonHeight` sets it (a platform
-theme's native control height); a theme that leaves it unset gets 40. On a touch-first
-device it is at least 44, a finger's target. A `height` at the use site overrides both.
+The theme's `buttonHeight`, which is its `sizeControlHeight` unless the theme says
+otherwise: the height every control in a row shares, so a button lines up with the field
+and the select beside it. It is 30 at the regular size with a pointer and 34 on touch,
+and follows `controlSize` (`theme = { @theme.adjusted({ controlSize: "small" }) }` on a
+toolbar). A `height` at the use site overrides it.
 
 ## cornerRadius
-A theme that rounds buttons by a fixed radius sets `provided("theme").buttonCornerRadius`; it is capped
+A theme that rounds buttons by a fixed radius sets `@theme.buttonCornerRadius`; it is capped
 at half the height, so a short button goes fully pill without a squared corner.
-Otherwise the shared `controlCornerRadius` every control uses.
+Otherwise the theme's `buttonCornerRadius`, which follows the shared `radiusM`.
 
 ## width
 Content-sized: the run — icon, label, icon — plus `padH` each side, plus any `padding`. Give it a `width`
-and the run centres inside it, so a dialog's equal-width row keeps every label centred. A width
+and the run centers inside it, so a dialog's equal-width row keeps every label centered. A width
 narrower than the run keeps the margins: the label ends in an ellipsis inside them.
 
 ## opacity
-Disabled dims the whole control, icon and label alike, rather than recolouring it — to
-the theme's `disabledOpacity`, or 0.45 when the theme states none.
+Disabled dims the whole control, icon and label alike, rather than recoloring it — to
+the theme's `opacityDisabled`, or 0.45 when the theme states none.
 
 ## fill
 The state ladder, one rung per interaction fact, first match wins: an open menu
 holds the selected tint, so the button stays lit while its menu is up; pressed beats
 hovered; at rest, the quiet `control`. A primary button climbs the same ladder in
-the accent: held — pressed, or its menu open — is `accentPressed`, hovered is
-`accentHovered`, at rest `accent`. Every rung is a theme token, so a theme restyles
+the accent: held — pressed, or its menu open — is `colorAccentPressed`, hovered is
+`colorAccentHovered`, at rest `accent`. Every rung is a theme token, so a theme restyles
 every button's states at once; a platform whose controls do not answer a passing
 pointer states its hover tones equal to its rest tones (Cupertino does).
 
 ## stroke
 A hairline only where the theme wants one: themes that border their secondary
-buttons set `provided("theme").buttonStrokeColor`; flat themes leave it null and get no stroke. A
+buttons set `@theme.buttonStrokeColor`; flat themes leave it null and get no stroke. A
 primary button is never bordered — the accent fill is its edge.
 
 ## press()
@@ -115,6 +124,18 @@ not come here: a Button's click runs `onClick` itself (a pointer-down opens the
 override this only to change what keyboard activation *means*. An override calls
 `super.press()`: it is what runs `onClick` from Space and Enter.
 
+## plain
+A button with no fill or outline at rest, its label in the accent color, that shows the
+control's tones only under the pointer and while pressed: Material's text button, a link-like
+action in a toolbar or a dialog's footer. A theme's `dialogActionStyle = "text"` makes a dialog's
+buttons plain.
+
+## destructive
+An action that deletes or discards: its label in the theme's `buttonDestructiveTextColor` (the
+error color by default, as Apple's destructive buttons are now; the text's own in a theme of a
+platform that did not mark them), unless it is `primary`. A dialog's button record says so with
+`destructive: true`.
+
 ## onClick
 Your handler. Fires after the press is delivered, so the affordance has already
 run — put the work here, not in `press()`. The base runs `command` when the button has
@@ -123,20 +144,45 @@ one: a button that names a command needs no handler.
 ## textColor
 Follows `ink`, the button's one ink decision, so the label and the icon can never disagree. Override `ink`, not this.
 
-## _primaryFill
-**Internal.** The primary look's ground for the current state, that `fill` picks when `primary`.
+## _choice
+**Internal.** Which of its menu's items the label names, or -1: a button that shows its menu's choice picks one, and any other holds commands.
 
-## _plainFill
-**Internal.** The plain look's ground for the current state, that `fill` picks when not `primary`.
+## _choiceIn()
+**Internal.** `_choice`'s search.
+
+## _over
+**Internal.** Whether its menu opens over it: it shows a choice, and the theme's `buttonMenuPlacement` is not `"below"`.
+
+## _labelX
+**Internal.** Where a pop-up's label starts: where the item's text will, when the menu takes the button's place.
+
+## _updown
+**Internal.** Whether it ends in two chevrons, up and down (the theme's `buttonMenuStyle`, `"chevrons"`, on a button that shows a choice).
+
+## _popUp
+**Internal.** Whether the button draws as a pop-up: it has a `menu`, and the theme's
+`buttonMenuStyle` is `"popUp"`.
 
 ## _sides
-**Internal.** The room at both sides: `padH` twice, and any `padding`.
+**Internal.** The room at both sides: `padH` twice, and any `padding`. A pop-up has 10
+before its label, and after it about as much again, then the room for the cap its face draws.
 
 ## _natural
 **Internal.** The run's content width: icon, label and icon whole, with nothing given way.
+
+## ripple()
+Starts a ripple at a point in the button, where the theme answers a press with one
+(`pressStyle = "ripple"`). A press from the pointer starts one where it landed, and one from the
+keyboard at the center: call it only for a press of your own making.
+
+## _ink()
+**Internal.** Works out `ink`.
+
+## _fill()
+**Internal.** Works out `fill`.
 */
 
-include [ "control.declare", "icons/icon.declare" ]
+include [ "control.declare", "icons/icon.declare", "pieces/buttonFace.declare" ]
 
 class Button extends Control [
     // a button, named by the label it shows (a button's name comes from its
@@ -146,25 +192,48 @@ class Button extends Control [
 
     // the baseline a row aligns this control by: its label's (declared, never discovered)
 
-    baseline: number = { this._run.y + this._run.cap.y + this._run.cap.baseline },
-    height = { app.touchFirst ? Math.max(44, provided("theme").buttonHeight) : provided("theme").buttonHeight },
-    cornerRadius = { provided("theme").buttonCornerRadius != null ? Math.min(provided("theme").buttonCornerRadius, height / 2) : provided("theme").controlCornerRadius },
+    baseline: number = { this._run.y + this._run._cap.y + this._run._cap.baseline },
+    height = @theme.buttonHeight,
+    cornerRadius = { Math.min(@theme.buttonCornerRadius, height / 2) },
     label:   string = "",
     primary: boolean = false,
+    plain: boolean = false,
+    destructive: boolean = false,
 
     iconSize = 18,
     gap:  number = 8,
-    padH: number = 16,
+    padH: number = { @theme.buttonPaddingX },
 
     // a command button's action is its command (Control's `command`): the base
     // onClick runs it, for a click and for Space and Enter alike
 
     onClick() { if (command != "") Commands.run(command) },
-    press()   { flashPress(); if (this.menu != null) this.openMenu(); onClick() },
+
+    // A button whose label is one of its menu's items shows the menu's choice, and picks another: a
+    // pop-up. Where the theme says so its menu opens over it, that item on the label, so what was
+    // chosen stays where it was. One whose menu holds commands has a title of its own, and its menu
+    // opens below it.
+
+    _choice: number = { this.menu == null ? -1 : this._choiceIn((this.menu as any).items, this.label) },
+    _choiceIn(rows: any, label: string) -> number { return label == "" ? -1 : (rows ?? []).findIndex((r: any) => r.label == label && r.submenu == null) },
+    _over: boolean = { this._choice >= 0 && @theme.buttonMenuPlacement != "below" },
+    openMenu() {
+        if (!_over || this.disabled) { super.openMenu(); return }
+        ;(this.menu as any).openOver(this, _choice, this._run.x, @theme.buttonMenuPlacement == "inPlace")
+        },
+    press()   { flashPress(); if (this._wave != null && this._wave.t >= 1) this.ripple(width / 2, height / 2); if (this.menu != null) this.openMenu(); onClick() },
 
     // one ink decision, so a primary button's icon and its label agree
 
-    ink: Color = { primary ? provided("theme").accentTextColor : provided("theme").text },
+    ink: Color = { this._ink() },
+    _ink() -> Color {
+        if (destructive && !primary) return @theme.buttonDestructiveTextColor
+        if (plain) return @theme.colorAccent
+        if (@theme.buttonFacePiece != null) return primary && @theme.buttonFacePrimaryTextColor != null ? @theme.buttonFacePrimaryTextColor
+            : pressed || menuOpen ? @theme.buttonFacePressedTextColor : @theme.buttonFaceTextColor
+        // (its menu open, on the selection's fill, which may be dark)
+        return primary ? @theme.colorAccentText : menuOpen ? @theme.readableOn(@theme.colorControlSelected) : @theme.colorText
+        },
     textColor = { ink },
 
     // The run sizes to its own content and centers itself in the button; the
@@ -178,15 +247,18 @@ class Button extends Control [
     // cycle. A self-sizing child breaks it, because the run's width never looks
     // outward.
 
-    // …and the view's own `padding`, which narrows the room the run centres in:
+    // …and the view's own `padding`, which narrows the room the run centers in:
     // a padded button grows by it rather than pushing its label out. The run's
     // content width is what it holds with nothing given way (the whole label),
     // so it holds still when the run is narrower; the run is given that, or the
     // room inside the margins when there is less, and its label gives way.
 
     width   = { this._natural + this._sides },
-    _natural: number = { this._run.contentWidth },
-    _sides: number = { this.padH * 2 + (typeof this.padding == "number"
+
+    // (a button that shows a choice is as wide as its widest, so picking one never moves what is beside it)
+
+    _natural: number = { this._run.contentWidth + (this._over ? Math.max(0, (this.menu as any)._widestLabel - this._run._cap.contentWidth) : 0) },
+    _sides: number = { (this._popUp ? this._labelX + 8 + this.height : this.padH * 2) + (typeof this.padding == "number"
         ? 2 * Math.max(0, this.padding)
         : Math.max(0, this.padding[1]) + Math.max(0, this.padding[3])) },
 
@@ -194,26 +266,99 @@ class Button extends Control [
     // way and ends in an ellipsis, named in full to a screen reader (its text is
     // whole). A label cut short is a bug to fix, and verify says so.
 
-    opacity = { disabled ? (provided("theme").disabledOpacity) : 1 },
+    opacity = { disabled ? (@theme.opacityDisabled) : 1 },
 
     // the fill by state: pressed (or its menu open), hovered, at rest
 
-    _primaryFill: Color = { pressed || menuOpen ? provided("theme").accentPressed : hovered ? provided("theme").accentHovered : provided("theme").accent },
-    _plainFill: Color = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : provided("theme").control },
-    fill = { primary ? this._primaryFill : menuOpen ? provided("theme").controlSelected : this._plainFill },
+    fill = { this._fill() },
+    _fill() -> Color {
+        if (@theme.buttonFacePiece != null) return null
+        if (primary && !plain) return pressed || menuOpen ? @theme.colorAccentPressed : hovered ? @theme.colorAccentHovered : @theme.colorAccent
+        if (menuOpen && !plain) return @theme.colorControlSelected
+        const own = @theme.buttonFill
+        if (own != null && !plain) return pressed ? Color.mix(own, @theme.colorText, 0.12) : hovered ? Color.mix(own, @theme.colorText, 0.08) : own
+        return pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : plain ? null : @theme.colorControl
+        },
 
     // platforms whose secondary buttons are bordered say so in the theme
     // (Cupertino's and Redmond's hairline) — flat systems leave it null
 
-    stroke  = { !primary && provided("theme").buttonStrokeColor != null ? Stroke(1, provided("theme").buttonStrokeColor) : null },
+    stroke  = { !primary && !plain && @theme.buttonFacePiece == null && @theme.buttonStrokeColor != null ? Stroke(1, @theme.buttonStrokeColor) : null },
 
-    _run: View [ height = 100%, x = center,
+    // Where the theme answers a press with a ripple (`pressStyle = "ripple"`, Material's), a circle
+    // spreads from the point pressed and fades, under the label. Its own view, drawn only while it
+    // runs; a button pressed from the keyboard ripples from its center.
+
+    // a theme's own face (`buttonFacePiece`), drawn in place of the fill and edge, under the label
+
+    _face: ButtonFaceHost [ exists = { @theme.buttonFacePiece != null }, kind = { @theme.buttonFacePiece ?? "" },
+        // (the button's states, through classroot: a host is a view of its own, never pressed or hovered)
+
+        down = { classroot.pressed || classroot.menuOpen }, hot = { classroot.hovered }, isDefault = { classroot.primary },
+        enabled = { !classroot.disabled }, keyed = { classroot.focusVisible }, popUp = { classroot._popUp }, choice = { classroot._choice >= 0 } ],
+
+    // a pop-up (a menu, under a theme whose buttonMenuStyle is "popUp"): the label at the start,
+    // room at the end for the mark the face draws
+
+    _popUp: boolean = { this.menu != null && @theme.buttonMenuStyle == "popUp" },
+
+    // (where the menu takes the button's place, its label stands where the item's text will)
+
+    _labelX: number = { this._over && @theme.buttonMenuPlacement == "inPlace" ? (this.menu as any)._textEdge : 10 },
+    _updown: boolean = { this._choice >= 0 && this.iconRight == "" && @theme.buttonMenuStyle == "chevrons" },
+
+    ripple(px: number, py: number) {
+        const w = this._wave
+        if (w == null) return                    // the theme answers a press without a ripple
+        w.rx = px; w.ry = py
+        w._rippling.stop()
+        w._rippling.start()
+        },
+    onPointerDown(e: PointerEvent) { super.onPointerDown(e); this.ripple(e.x, e.y) },
+
+    // built only where the theme answers a press with a ripple (pressStyle "ripple"): its progress,
+    // where it started, and the animator that carries it live here, not on every button
+
+    _wave: View [ exists = { @theme.pressStyle == "ripple" }, width = 100%, height = 100%, pointerEvents = none, clip = true,
+        t: number = 1,
+        rx: number = 0,
+        ry: number = 0,
+        _rippling: Animator [ attribute = t, from = 0, to = 1, duration = 450, easing = easeOut ],
+        cornerRadius = { classroot.cornerRadius },
+        visible = { this.t < 1 },
+        draw(d: DrawContext) {
+            const w = this
+            const far = Math.hypot(Math.max(w.rx, d.w - w.rx), Math.max(w.ry, d.h - w.ry))
+            d.globalAlpha = 0.24 * (1 - w.t)
+            d.fillStyle = classroot.ink
+            d.beginPath()
+            d.arc(w.rx, w.ry, far * (0.2 + 0.8 * w.t), 0, Math.PI * 2)
+            d.fill()
+            }
+        ],
+
+    _run: View [ height = 100%, x = { classroot._popUp ? classroot._labelX : classroot._over ? classroot._sides / 2 : Math.ceil((classroot.width - this.width) / 2 - 0.5) },
         width = { Math.min(classroot._natural, Math.max(0, classroot.width - classroot._sides)) },
         layout: SimpleLayout [ axis = x, spacing = { classroot.gap } ],
 
-        ico:   IconHost [ y = center, kind = { classroot.iconLeft },  ink = { classroot.ink } ],
-        cap:   TextLabel [ maxLines = 1, fontWeight = semibold, shrinks = true,
+        _ico:   IconHost [ exists = { classroot.iconLeft != "" }, y = center, kind = { classroot.iconLeft },  ink = { classroot.ink } ],
+        _cap:   TextLabel [ maxLines = 1, fontWeight = @theme.buttonLabelWeight, shrinks = true,
             visible = { classroot.label != "" }, text = { classroot.label } ],
-        trail: IconHost [ y = center, kind = { classroot._rightIcon }, ink = { classroot.ink } ]
-        ]
+
+        // (a choice narrower than the widest leaves its room before the mark, which keeps to the end)
+
+        _slack: View [ exists = { classroot._over && !classroot._popUp }, flexes = true, height = 1 ],
+
+        // the mark at the end: what the control shows there, or, on a button that shows a choice, the
+        // two chevrons a theme gives one
+
+        _updowns: View [ exists = { classroot._updown }, y = center, width = 10, height = 16,
+            draw(d: DrawContext) {
+                d.strokeStyle = classroot.ink; d.lineWidth = 1.5; d.lineCap = "round"; d.lineJoin = "round"
+                d.beginPath(); d.moveTo(1.75, 6); d.lineTo(5, 2.75); d.lineTo(8.25, 6); d.moveTo(1.75, 10); d.lineTo(5, 13.25); d.lineTo(8.25, 10); d.stroke()
+                }
+            ],
+        _trail: IconHost [ exists = { classroot._rightIcon != "" && !classroot._updown }, y = center, kind = { classroot._rightIcon }, ink = { classroot.ink } ]
+        ],
+    _veil: PieceHost [ exists = { classroot.disabled && @theme.disabledVeilPiece != null }, kind = { @theme.disabledVeilPiece ?? "" }, x = 5, y = 3, width = { classroot.width - 10 }, height = { classroot.height - 6 } ]
     ]

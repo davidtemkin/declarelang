@@ -382,7 +382,7 @@ unaffected (compositing is paint, never content).
 `draw()` tier and calibration: `runtime/src/draw.ts`, `DrawReplay.swift`,
 `mac-host/blurcal.mjs`, probes `blend`/`blur`/`vignette`. The recorded gap this plan
 closes: `docs/guide/20-renderers.md` (frost paragraph), `library/menu.declare`
-(material comment), `library/themes/cupertino.declare` (both "pending" notes),
+(material comment), `library/themes/cupertino/cupertino.declare` (both "pending" notes),
 `docs/system-design/native-host.md` §4 and §9. Overlay hosting: `Overlays.swift`.
 Offscreen groups: `runtime/src/canvas-backend.ts`. Seam discipline:
 `test/seam.test.mjs`. Baseline policy: `mac-host/gate.mjs` header.

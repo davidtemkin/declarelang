@@ -34,11 +34,12 @@ import ImageIO
 final class ControlChannel {
     /// Started by a rig: the channel is open, and the app writes the files a rig
     /// reads. Started any other way, it writes none of them.
-    static let driven = ProcessInfo.processInfo.environment["DECLARE_CONTROL"] != nil
+    static let driven = Env.vars["DECLARE_CONTROL"] != nil
     /// The file the rig names (`DECLARE_CTL_PIPE`), else one a measurement build
-    /// stamped (`DeclareCtlPipe` in Info.plist), else `/tmp/declare-ctl.in`.
-    static let mainPath: String = ProcessInfo.processInfo.environment["DECLARE_CTL_PIPE"]
-        ?? (Bundle.main.infoDictionary?["DeclareCtlPipe"] as? String) ?? "/tmp/declare-ctl.in"
+    /// stamped (`DeclareCtlPipe` in Info.plist), else one in this person's own
+    /// temporary folder, which no other account can open.
+    static let mainPath: String = Env.vars["DECLARE_CTL_PIPE"]
+        ?? (Bundle.main.infoDictionary?["DeclareCtlPipe"] as? String) ?? NSTemporaryDirectory() + "declare-ctl/ctl.in"
     /// The folder the channel lives in: where the rigs' other files from this
     /// host go too (`declare-geom.txt`, draw and frost dumps).
     static var scratchDir: String { (mainPath as NSString).deletingLastPathComponent }
@@ -168,7 +169,7 @@ final class ControlChannel {
     /// unrecoverable through the channel that reports it.
     private static let whileFailed: Set<String> = [
         "ping", "lasterror", "windows", "newwindow", "closewindow", "activate",
-        "menukey", "jit", "compilecache", "occlusion", "eval", "platform", "waitload",
+        "menukey", "jit", "compilecache", "occlusion", "eval", "platform", "waitload", "waiting",
     ]
 
     func start() {
@@ -178,19 +179,32 @@ final class ControlChannel {
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
             reason: "driven through the control channel")
-        try? FileManager.default.createDirectory(atPath: Self.scratchDir, withIntermediateDirectories: true)
-        try? "".write(toFile: inPath, atomically: true, encoding: .utf8)
+        try? FileManager.default.createDirectory(atPath: Self.scratchDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard Self.isPrivate(Self.scratchDir) else {
+            NSLog("[control] NOT listening: %@ can be written by another account on this Mac, and whoever writes there drives this app", Self.scratchDir)
+            return
+        }
+        // (a command left by an earlier run goes. Not replaced with an empty file: the first poll would take
+        // that for one being written, and wait half a second for the rest, before anything is on screen)
+        try? FileManager.default.removeItem(atPath: inPath)
         let t = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in self?.poll(); self?.automation.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
         NSLog("[control] listening on %@", inPath)
     }
 
+    /// A command is a file in this folder, and `eval` runs what it is given: so the folder is this
+    /// person's own, and nobody else may write in it.
+    private static func isPrivate(_ folder: String) -> Bool {
+        var s = stat()
+        return lstat(folder, &s) == 0 && (s.st_mode & S_IFMT) == S_IFDIR && s.st_uid == getuid() && s.st_mode & (S_IWGRP | S_IWOTH) == 0
+    }
+
     /// Why a timing verb answers nothing when the stand-in clock paced frames since `statsreset`
     /// (Bridge.swift, the stand-in clock); nil when the display's clock did, or the host was
     /// launched with DECLARE_STANDIN_OK=1 for a reader that wants only the counts.
     static func standInRefusal(_ ticks: Int) -> String? {
-        guard ticks > 0, ProcessInfo.processInfo.environment["DECLARE_STANDIN_OK"] != "1" else { return nil }
+        guard ticks > 0, Env.vars["DECLARE_STANDIN_OK"] != "1" else { return nil }
         return "error: no measurement — the display's clock did not run since statsreset (the stand-in clock ticked \(ticks) times: "
             + "a locked or sleeping screen, or DECLARE_NO_DISPLAY). Wake and unlock the screen and measure again."
     }
@@ -211,8 +225,17 @@ final class ControlChannel {
         try? FileManager.default.removeItem(atPath: takePath)
         guard (try? FileManager.default.moveItem(atPath: inPath, toPath: takePath)) != nil else { return }
         defer { try? FileManager.default.removeItem(atPath: takePath) }
-        guard let raw = try? String(contentsOfFile: takePath, encoding: .utf8),
-              !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        // …but a client CREATES the inbox and then writes it, and a take between the two finds it
+        // empty. What it writes next still goes into the file taken (its descriptor follows the
+        // rename), so wait for it: dropped, the command never ran and its client waited out its
+        // time against a healthy host ("did not answer", oftenest on a busy machine, 2026-12-24).
+        var raw = ""
+        for _ in 0..<400 {
+            raw = (try? String(contentsOfFile: takePath, encoding: .utf8)) ?? ""
+            if raw.hasSuffix("\n") { break }
+            usleep(1000)
+        }
+        guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         var out: [String] = []
         var deferred = false
         for line in raw.split(separator: "\n") {
@@ -258,7 +281,7 @@ final class ControlChannel {
         // beats trapping on an implicit unwrap inside a test run. The few verbs
         // that are ABOUT windows rather than about a program still work.
         let windowless = ["ping", "windows", "newwindow", "closewindow", "menukey", "activate", "jit",
-                          "compilecache", "occlusion", "waitload"]
+                          "compilecache", "occlusion", "waitload", "downloaded", "waiting"]
         guard target() != nil || windowless.contains(verb) else { return "no window" }
         // A LOAD FAILED AND NOTHING HAS LOADED SINCE. Every verb below this line
         // answers ABOUT A PROGRAM, and the program on screen is the error page —
@@ -346,6 +369,10 @@ final class ControlChannel {
             send("pointermove", num(1), num(2))
             buttons = 1; send("pointerdown", num(1), num(2))
             buttons = 0; send("pointerup", num(1), num(2))
+            // a link in a document's text is the host's to follow, as a real press's is (DeclareView.mouseUp)
+            if let (flow, at) = bridge.tree?.richFlow(atModel: CGPoint(x: num(1), y: num(2))), let href = flow.link(at: at) {
+                bridge.call("__declareRichLink", [flow.flowId, href])
+            }
             return "ok"
         case "scroll":
             // Through the WHEEL entry, claims first — the injected scroll
@@ -628,6 +655,23 @@ final class ControlChannel {
                                            charactersIgnoringModifiers: ch, isARepeat: false, keyCode: 0)
             else { return "bad event" }
             return NSApp.mainMenu?.performKeyEquivalent(with: e) == true ? "handled" : "unhandled"
+        case "waiting":
+            // is the front window waiting for its program, and in what words (WaitingView)
+            return target()?.waiting.map { $0.words } ?? "no"
+        case "escape":
+            // `escape [repeat]`: an Escape as if in full screen, which is not entered (it would take the
+            // person's screen); answers whether it would have left
+            guard let v = view else { return "no window" }
+            let was = (v.inFullScreen, v.leaveFullScreen)
+            var left = false
+            v.inFullScreen = { true }; v.leaveFullScreen = { left = true }
+            v.escape(mods: 0, isRepeat: a.count > 1)
+            bridge.needsFrame()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in (v.inFullScreen, v.leaveFullScreen) = was; self?.reply([left ? "left" : "stayed"]) }
+            return nil
+        case "downloaded":
+            // `downloaded <path>`: would a person be asked before this file is opened? (Downloads.swift)
+            return a.count > 1 && Downloads.mark(URL(fileURLWithPath: a[1...].joined(separator: " "))) != nil ? "yes" : "no"
         case "windows":
             // Which windows exist, front first — the order every other verb
             // resolves against.
@@ -675,7 +719,10 @@ final class ControlChannel {
             case "copy": v.copy(nil)
             case "cut": v.cut(nil)
             case "paste": v.paste(nil)
-            default: return "usage: edit copy|cut|paste"
+            case "undo": v.undo(nil)
+            case "redo": v.redo(nil)
+            case "canundo": return v.validateMenuItem(NSMenuItem(title: "", action: #selector(DeclareView.undo(_:)), keyEquivalent: "")) ? "yes" : "no"
+            default: return "usage: edit copy|cut|paste|undo|redo|canundo"
             }
             return "ok"
         case "closewindow":
@@ -1079,6 +1126,70 @@ final class ControlChannel {
             }
             RunLoop.main.add(timer, forMode: .common)
             return "sweeping \(n) ticks of \(Int(dy)) at \(Int(hz))Hz"
+        case "ax":
+            // ax — the window's accessibility tree, as a client of the platform's API reads it; asking starts it.
+            // ax <action> <name…> — an action of the element of that name (press, increment, decrement, escape,
+            // showMenu, focus), as VoiceOver asks it.
+            guard let v = view else { return "no view" }
+            _ = v.accessibilityChildren()
+            if a.count < 2 { let t = v.ax.told(); return t.isEmpty ? "(nothing yet)" : t }
+            if a[1] == "list" { return v.ax.listed() }                 // as data
+            let name = a.dropFirst(2).joined(separator: " ")
+            guard let n = v.ax.named(name) else { return "no element named \(name)" }
+            return v.ax.ask(n, a[1]) ? "asked" : "refused"
+        case "flowpicture":
+            // flowpicture X Y PATH — the bitmap of the document under a point, as laid out and drawn (a
+            // locked screen has no window to photograph).
+            guard let (flow, _) = bridge.tree?.richFlow(atModel: CGPoint(x: num(1), y: num(2)), any: true), a.count > 3 else { return "no flow" }
+            guard let c = flow.contentLayer.contents, CFGetTypeID(c as CFTypeRef) == CGImage.typeID,
+                  let png = NSBitmapImageRep(cgImage: c as! CGImage).representation(using: .png, properties: [:]) else { return "no picture" }
+            do { try png.write(to: URL(fileURLWithPath: a[3...].joined(separator: " "))) } catch { return "\(error)" }
+            return "ok"
+        case "opened":
+            // the last address a program's link handed to the system (External.swift): under automation
+            // it is noted here and nothing opens
+            return External.last.isEmpty ? "none" : External.last
+        case "person":
+            // person active 0|1 · person prefers [motion] [contrast] [transparency] · person languages fr en …
+            // — what the program is told of the person (Person.swift), as if it had just changed.
+            guard a.count > 1 else { return "active \(Person.active(view?.window)) prefers \(Person.prefers) languages \(Person.languages.joined(separator: " "))" }
+            switch a[1] {
+            case "active": Person.activeSaid = a.count > 2 ? num(2) != 0 : nil
+            case "prefers": Person.prefersSaid = a.dropFirst(2).joined(separator: " ")
+            case "languages": Person.languagesSaid = a.count > 2 ? Array(a.dropFirst(2)) : nil
+            default: return "usage: person active|prefers|languages …"
+            }
+            target()?.pushPerson()
+            return "ok"
+        case "flowselect":
+            // flowselect X0 Y0 X1 Y1 — select a document's text from one point to another, as a drag
+            // does, and answer what a copy of it would hold.
+            guard let t = bridge.tree, let (flow, from) = t.richFlow(atModel: CGPoint(x: num(1), y: num(2))) else { return "no flow" }
+            t.allFlows().forEach { $0.selectionClear() }
+            flow.selectionBegin(at: from)
+            if let to = t.point(CGPoint(x: num(3), y: num(4)), in: flow) { flow.selectionExtend(to: to) }
+            return flow.selectedText ?? ""
+        case "flowlink":
+            // flowlink X Y — the link of a document under a point, and what the pointer shows there.
+            guard let (flow, at) = bridge.tree?.richFlow(atModel: CGPoint(x: num(1), y: num(2))) else { return "no flow" }
+            return "\(flow.under(at)) \(flow.link(at: at) ?? "-")"
+        case "swipe":
+            // swipe X Y DX DY N HZ [M] — a trackpad's gesture through the host's scroll process:
+            // N moves of (DX, DY) with the fingers down, the lift (which moves nothing, as AppKit
+            // sends it), then M momentum moves dying away (0, the default: a slow release).
+            guard let t = bridge.tree else { return "no tree" }
+            let at = CGPoint(x: num(1), y: num(2)), n = max(1, Int(num(5))), hz = max(1.0, num(6)), m = a.count > 7 ? Int(num(7)) : 0
+            var mx = CGFloat(num(3)), my = CGFloat(num(4)), i = 0
+            let swipe = Timer.scheduledTimer(withTimeInterval: 1.0 / hz, repeats: true) { [weak t] timer in
+                guard let t else { timer.invalidate(); return }
+                if i < n { t.wheel(atModel: at, dx: mx, dy: my, pinch: false, phase: i == 0 ? .began : .changed, momentum: []) }
+                else if i == n { t.wheel(atModel: at, dx: 0, dy: 0, pinch: false, phase: .ended, momentum: []); if m == 0 { timer.invalidate() } }
+                else if i <= n + m { mx *= 0.9; my *= 0.9; t.wheel(atModel: at, dx: mx, dy: my, pinch: false, phase: [], momentum: i == n + 1 ? .began : .changed) }
+                else { t.wheel(atModel: at, dx: 0, dy: 0, pinch: false, phase: [], momentum: .ended); timer.invalidate() }
+                i += 1
+            }
+            RunLoop.main.add(swipe, forMode: .common)
+            return "swiping \(n) moves, momentum \(m)"
         case "responder":
             guard let w = view?.window else { return "no window" }
             return w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"

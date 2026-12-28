@@ -243,7 +243,7 @@ class Faces [
     Avatar [ visible = { !classroot.pair }, width = { Math.round(classroot.size * 0.68) }, pid = { classroot.people[1] ?? "" },
         x = end ],
     Avatar [ visible = { !classroot.pair }, width = { Math.round(classroot.size * 0.68) }, pid = { classroot.people[0] ?? "" },
-        y = end, stroke = { Stroke(2, provided("theme").surface) } ]
+        y = end, stroke = { Stroke(2, @theme.colorSurface) } ]
     ]
 
 
@@ -257,8 +257,8 @@ class InboxRow extends Control [ height = 80, padding = [0, 16, 0, 14],
     here: boolean = { app.wide && app.openId == classroot.tid },
     accessibilityLabel = { classroot.title + (classroot.unread > 0 ? ", " + classroot.unread + " new" : "") },
     press() { app.open(classroot.tid) },
-    fill = { hovered || pressed ? provided("theme").hover : null },
-    State [ applied = { classroot.here }, fill = { provided("theme").selection } ],
+    fill = { hovered || pressed ? @theme.hover : null },
+    State [ applied = { classroot.here }, fill = { @theme.selection } ],
     layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
 
     Faces [ tid = { classroot.tid }, size = 52 ],
@@ -270,25 +270,25 @@ class InboxRow extends Control [ height = 80, padding = [0, 16, 0, 14],
                 fontWeight = { classroot.unread > 0 ? "bold" : "semibold" }, text = { classroot.title } ],
             Text [ fontSize = 12, numeralWidth = tabular,
                 fontWeight = { classroot.unread > 0 ? "semibold" : "regular" },
-                textColor = { classroot.unread > 0 ? provided("theme").fresh : provided("theme").textFaint },
+                textColor = { classroot.unread > 0 ? @theme.fresh : @theme.colorTextFaint },
                 text = { stamp(:at ?? "", app.now) } ]
             ],
         bottom: View [ width = 100%,
             layout: SimpleLayout [ axis = x, spacing = 10, align = start ],
             Text [ flexes = true, maxLines = 2, fontSize = 14, lineHeight = 1.3,
                 italic = { app.typingLine(classroot.tid) != "" },
-                textColor = { app.typingLine(classroot.tid) != "" ? provided("theme").accent
-                    : classroot.unread > 0 ? provided("theme").text : provided("theme").textMuted },
+                textColor = { app.typingLine(classroot.tid) != "" ? @theme.colorAccent
+                    : classroot.unread > 0 ? @theme.colorText : @theme.colorTextMuted },
                 text = { app.preview(classroot.thread) } ],
             badge: View [ exists = { classroot.unread > 0 }, height = 20, padding = [0, 7, 0, 7], cornerRadius = 10,
-                fill = { provided("theme").fresh },
+                fill = { @theme.fresh },
                 TextLabel [ x = center, fontSize = 12, fontWeight = bold, numeralWidth = tabular, textColor = white,
                     text = { classroot.unread > 99 ? "99+" : "" + classroot.unread } ]
                 ]
             ]
         ],
     rule: View [ ignoreLayout = true, x = 78, y = { parent.height - 1 }, width = { parent.width - 78 }, height = 1,
-        visible = { !classroot.here }, fill = { provided("theme").line } ]
+        visible = { !classroot.here }, fill = { @theme.colorLine } ]
     ]
 
 
@@ -296,23 +296,23 @@ class InboxRow extends Control [ height = 80, padding = [0, 16, 0, 14],
 
 class GhostRow [ width = 100%, height = 80, padding = [0, 16, 0, 14],
     layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
-    View [ width = 52, height = 52, cornerRadius = 26, fill = { provided("theme").placeholder } ],
+    View [ width = 52, height = 52, cornerRadius = 26, fill = { @theme.placeholder } ],
     View [ layout: SimpleLayout [ axis = y, spacing = 9 ],
-        View [ width = 120, height = 11, cornerRadius = 5, fill = { provided("theme").placeholder } ],
-        View [ width = 190, height = 9, cornerRadius = 4, fill = { provided("theme").placeholder }, opacity = 0.7 ]
+        View [ width = 120, height = 11, cornerRadius = 5, fill = { @theme.placeholder } ],
+        View [ width = 190, height = 9, cornerRadius = 4, fill = { @theme.placeholder }, opacity = 0.7 ]
         ]
     ]
 
 
-class Inbox [ fill = { provided("theme").surface },
-    stroke = { app.wide ? [null, Stroke(1, provided("theme").line), null, null] : null },
+class Inbox [ fill = { @theme.colorSurface },
+    stroke = { app.wide ? [null, Stroke(1, @theme.colorLine), null, null] : null },
     layout: SimpleLayout [ axis = y ],
     head: View [ width = 100%, height = 72, padding = [18, 20, 0, 20],
         layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
         Text [ fontFamily = { app.serif }, fontSize = 30, fontWeight = semibold, letterSpacing = -0.4,
-            textColor = { provided("theme").accent }, text = "Murmur" ],
+            textColor = { @theme.colorAccent }, text = "Murmur" ],
         Text [ visible = { app.freshCount > 0 }, fontSize = 13, fontWeight = semibold,
-            textColor = { provided("theme").fresh },
+            textColor = { @theme.fresh },
             text = { app.freshCount == 1 ? "1 conversation with news" : app.freshCount + " with news" } ]
         ],
     scroller: View [ width = 100%, flexes = true, scrolls = y,
@@ -333,8 +333,8 @@ class Inbox [ fill = { provided("theme").surface },
 
 // ── One conversation ────────────────────────────────────────────────────────
 
-class Header [ width = 100%, height = 60, padding = { [0, provided("gutter"), 0, app.wide ? provided("gutter") : 4] },
-    fill = { provided("theme").surface }, stroke = { [null, null, Stroke(1, provided("theme").line), null] },
+class Header [ width = 100%, height = 60, padding = { [0, @gutter, 0, app.wide ? @gutter : 4] },
+    fill = { @theme.colorSurface }, stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
     tid: string = { app.paneId },
     thread: Thread? = { app.convos.thread(classroot.tid) },
     group: boolean = { (classroot.thread?.participants.length ?? 0) > 2 },
@@ -350,14 +350,14 @@ class Header [ width = 100%, height = 60, padding = { [0, provided("gutter"), 0,
             text = { app.convos.titleOf(classroot.thread) } ],
         Text [ visible = { classroot.typingLine != "" || classroot.group }, width = 100%, wrap = false, maxLines = 1,
             fontSize = 12,
-            textColor = { classroot.typingLine != "" ? provided("theme").accent : provided("theme").textMuted },
+            textColor = { classroot.typingLine != "" ? @theme.colorAccent : @theme.colorTextMuted },
             text = { classroot.typingLine != "" ? classroot.typingLine : app.memberLine(classroot.thread) } ]
         ]
     ]
 
 
-class Composer [ width = 100%, padding = { [8, provided("gutter"), 10, provided("gutter")] },
-    fill = { provided("theme").surface }, stroke = { [Stroke(1, provided("theme").line), null, null, null] },
+class Composer [ width = 100%, padding = { [8, @gutter, 10, @gutter] },
+    fill = { @theme.colorSurface }, stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
     tid: string = { app.paneId },
     thread: Thread? = { app.convos.thread(classroot.tid) },
     draft: string = { app.drafts[classroot.tid] ?? "" },
@@ -369,7 +369,7 @@ class Composer [ width = 100%, padding = { [8, provided("gutter"), 10, provided(
     field: TextInput [ flexes = true, multiline = true, enterSubmits = true, wrap = true,
         height = { Math.max(app.tap, Math.min(this.contentHeight, 140)) },
         cornerRadius = { app.tap / 2 }, padding = [10, 16, 10, 16],
-        fill = { provided("theme").card }, stroke = { Stroke(1, provided("theme").line) },
+        fill = { @theme.card }, stroke = { Stroke(1, @theme.colorLine) },
         fontSize = { app.touchFirst ? 16 : 15 },
         placeholder = { "Message " + app.convos.titleOf(classroot.thread) },
         accessibilityLabel = "Message",
@@ -384,7 +384,7 @@ class Composer [ width = 100%, padding = { [8, provided("gutter"), 10, provided(
     ]
 
 
-class Conversation [ fill = { provided("theme").background }, clip = true,
+class Conversation [ fill = { @theme.colorBackground }, clip = true,
     shadow = { app.wide || app.slide < 0.01 ? null : Shadow(-6, 0, 24, 0x00000024) },
 
     // The reading column: centred, and no wider than reads well.
@@ -403,9 +403,9 @@ class Conversation [ fill = { provided("theme").background }, clip = true,
 
     idle: View [ ignoreLayout = true, visible = { app.paneId == "" }, x = center, y = center, width = 300,
         layout: SimpleLayout [ axis = y, spacing = 8, align = center ],
-        Text [ fontFamily = { app.serif }, fontSize = 24, textColor = { provided("theme").textMuted },
+        Text [ fontFamily = { app.serif }, fontSize = 24, textColor = { @theme.colorTextMuted },
             text = { app.convos.loaded ? "Pick up a thread" : "Gathering your conversations" } ],
-        Text [ width = 100%, textAlign = center, fontSize = 14, textColor = { provided("theme").textFaint },
+        Text [ width = 100%, textAlign = center, fontSize = 14, textColor = { @theme.colorTextFaint },
             text = { app.convos.loaded ? app.idleLine : "" } ]
         ]
     ]
@@ -421,11 +421,11 @@ class Viewer extends Dialog [ presentation = "full",
 
     // The dialog's panel is the theme's surface: here, the dark of a darkroom.
 
-    theme = { { ...provided("theme"), surface: provided("theme").scrim } },
+    theme = { @theme.adjusted({ colorSurface: @theme.scrim }) },
     stage: Control [ width = 100%, height = 100%, padding = { app.wide ? [56, 56, 72, 56] : [52, 0, 72, 0] },
         accessibilityLabel = "Close photo",
         press() { app.viewing = null },
-        Image [ width = 100%, height = 100%, stretches = contain, source = { app.media(classroot.photo?.src ?? "") } ]
+        Image [ width = 100%, height = 100%, fit = contain, source = { app.media(classroot.photo?.src ?? "") } ]
         ],
     caption: Text [ ignoreLayout = true, x = center, y = { parent.height - 48 }, width = { Math.min(560, parent.width - 40) },
         textAlign = center, maxLines = 2, fontSize = 14, textColor = #E8E4DA,
@@ -440,9 +440,10 @@ class Viewer extends Dialog [ presentation = "full",
 // ── The app ─────────────────────────────────────────────────────────────────
 
 App [ appName = "Murmur", minWidth = 320,
-    theme = { { ...SanFrancisco, ...Murmur } },
-    fill = { provided("theme").background },
-    textColor = { provided("theme").text },
+    theme = { look },
+    look: Murmur [ ],
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
     fontFamily = { ["-apple-system", "system-ui", "Segoe UI", "Helvetica Neue", "sans-serif"] },
     serif: array = { ["Iowan Old Style", "Palatino", "Georgia", "serif"] },
 
@@ -508,7 +509,7 @@ App [ appName = "Murmur", minWidth = 320,
     lastOpen: string = "",
     paneId: string = { app.openId != "" ? app.openId : app.wide ? "" : app.lastOpen },
     slide: number = 0,
-    Spring [ attribute = slide, to = { app.openId != "" ? 1 : 0 }, stiffness = 260, damping = 30 ],
+    Spring [ attribute = slide, to = { app.openId != "" ? 1 : 0 }, duration = 390, bounce = 0.07 ],
 
     // Where the unread began when each conversation was opened: a rule there.
 
@@ -586,7 +587,7 @@ App [ appName = "Murmur", minWidth = 320,
     // ── people's colours
 
     hueOf(pid: string) -> Color {
-        const hues = provided("theme").hues
+        const hues = @theme.hues
         const i = (convos.value?.people ?? []).findIndex((p) => p.id == pid)
         return hues[Math.max(0, i) % hues.length]
         },
@@ -599,7 +600,7 @@ App [ appName = "Murmur", minWidth = 320,
         },
     viewing: Message? = null,
     viewer: Viewer [ shown = { app.viewing != null },
-        input(open: boolean) { if (!open) app.viewing = null }
+        commit(open: boolean) { if (!open) app.viewing = null }
         ],
 
     // ── reactions
@@ -617,7 +618,7 @@ App [ appName = "Murmur", minWidth = 320,
         live.send(JSON.stringify(({ t: "react", thread: tid, message: m.serverId ?? m.id, emoji: emoji })))
         },
     reactor: Popover [ placement = "above", gap = 6, padding = 6,
-        input(open: boolean) { super.input(open); if (!open) app.reacting = null },
+        commit(open: boolean) { super.commit(open); if (!open) app.reacting = null },
         accessibilityLabel = "React",
         marks: View [ datapath = { app.palette.value },
             layout: SimpleLayout [ axis = x, spacing = 2 ],
@@ -625,7 +626,7 @@ App [ appName = "Murmur", minWidth = 320,
                 mark: string = { :id ?? "" },
                 given: boolean = { (app.reacting?.reactions ?? []).some((r) => r.person == app.convos.me && r.emoji == this.mark) },
                 accessibilityLabel = { this.mark },
-                fill = { this.given ? provided("theme").selection : hovered || pressed ? provided("theme").hover : null },
+                fill = { this.given ? @theme.selection : hovered || pressed ? @theme.hover : null },
                 scale = { pressed ? 1.18 : 1 }, pivotX = 22, pivotY = 22,
                 press() {
                     const l = app.reacting
@@ -640,18 +641,18 @@ App [ appName = "Murmur", minWidth = 320,
     // ── the photographs that can be sent
 
     tray: Popover [ placement = "above", accessibilityLabel = "Send a photo",
-        Text [ fontSize = 13, fontWeight = semibold, textColor = { provided("theme").textMuted }, text = "Send a photo" ],
+        Text [ fontSize = 13, fontWeight = semibold, textColor = { @theme.colorTextMuted }, text = "Send a photo" ],
         grid: View [ width = { app.wide ? 340 : app.width - 40 }, datapath = { app.convos.value },
             layout: WrappingLayout [ columns = 4, spacing = 6, rowSpacing = 6 ],
             Control [ datapath = :sendable[], flexes = true, height = { app.wide ? 78 : 84 }, cornerRadius = 8, clip = true,
-                fill = { provided("theme").placeholder },
+                fill = { @theme.placeholder },
                 accessibilityLabel = { "Send photo: " + (:alt ?? "") },
                 opacity = { pressed ? 0.7 : 1 },
                 press() {
                     app.sendPhoto(app.paneId, :@)
                     app.tray.close()
                     },
-                Image [ width = 100%, height = 100%, stretches = cover, source = { app.media(:src ?? "") } ]
+                Image [ width = 100%, height = 100%, fit = cover, source = { app.media(:src ?? "") } ]
                 ]
             ]
         ],

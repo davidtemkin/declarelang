@@ -125,7 +125,8 @@ an app writes `NavArrow extends Button` with an `Icon` child of its own.
 instantiate. A statically detectable structural error is escaping to runtime,
 and the message ("choose another name for this child") misreads the author's
 intent, which was refinement. **Whether a subclass *should* be able to refine
-an inherited child is an open language question** — worth ruling separately.
+an inherited child is an open language question**, now recorded with precedents and a design as
+L-37 in `open-items.md`.
 
 ---
 

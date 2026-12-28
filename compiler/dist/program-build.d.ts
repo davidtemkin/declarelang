@@ -59,6 +59,10 @@ export declare function islandPrograms(program: Program): Map<string, boolean>;
 export declare function usedClassNames(program: Program): string[];
 /** Recursively delete position keys. Mutates in place and returns the value. */
 export declare function stripPos<T>(node: T): T;
+/** What only the tools and the checks read, off a program that ships without them: what each formula was
+ *  found to read (`explain` names a rule's reads by it; the engine tracks as it runs), and the types of a
+ *  method's parameters and of what it returns. */
+export declare function stripTooling<T>(node: T): T;
 /** The program-shaped tail of a compile: parse the resolved source into the
  *  program the runtime's `renderProgram` consumes, check what will ship, zip
  *  the extracted deps on, compute the used set, stamp it trusted, and (by

@@ -6,5 +6,11 @@ export declare function onDepart(root: Handle, f: () => void): () => void;
 export declare function replaceNextEntry(): void;
 /** The next move's verb, taken (a host that keeps its own history: the GPU's worker). */
 export declare function takeVerb(): "push" | "replace";
-/** Mirror `root`'s location and waypoint into the page's address and history. Returns the undo. */
+/** Each App's history host: the page's moves (classes/location.ts reads it). */
+export declare const HOST_OF: Map<number, {
+    back(): void;
+    forward(): void;
+}>;
+/** Mirror `root`'s location (address and waypoint) into the page's address and history, and feed
+ *  its history what lies either way. Returns the undo. */
 export declare function wirePageLocation(root: Handle, initialPlace?: string): () => void;

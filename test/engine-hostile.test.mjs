@@ -125,12 +125,13 @@ await test("in a list's rows, a view an `exists` builds follows a theme switch i
   const app = await boot(`
 class Host [ height = 20, width = 120, kind: string = "",
     onInit() { if (kind != "") this.createView("Text", { text: kind }) } ]
-App [ width = 400, height = 200, xp: boolean = false,
-    theme = { ({ ...provided("theme"), piece: app.xp ? "XP" : "Aqua" }) },
+class Pieced extends SanFrancisco [ piece: string = "Aqua" ]
+App [ width = 400, height = 200, xp: boolean = false, aqua: Pieced [ ], xpLook: Pieced [ piece = "XP" ],
+    theme = { app.xp ? app.xpLook : app.aqua },
     items: Dataset { { "rows": [ { "id": 1 }, { "id": 2 }, { "id": 3 } ] } },
     col: View [ datapath = { app.items.value }, layout: SimpleLayout [ axis = y ],
         View [ datapath = :rows[], height = 24,
-            f: Host [ exists = { provided("theme").piece != null }, kind = { provided("theme").piece ?? "" } ] ] ] ]`);
+            f: Host [ exists = { @theme.piece != "" }, kind = { @theme.piece } ] ] ] ]`);
   app.xp = true; settle();
   assert.deepEqual(app.col.children.map((r) => r.f.kind), ["XP", "XP", "XP"]);
 });
@@ -182,7 +183,7 @@ App [ width = 300, height = 300,
         View [ datapath = :items[], width = 200, height = 50,
             depth: number = { app.count - 1 - rowIndex },
             rise: number = 0,
-            riser: Spring [ attribute = rise, to = { Math.min(3, parent.depth) }, stiffness = 300, damping = 22 ],
+            riser: Spring [ attribute = rise, to = { Math.min(3, parent.depth) }, duration = 363, bounce = 0.36 ],
             y = { this.rise * 10 } ] ] ]`);
   settle();
   // (headless, each spring lands at its target as its row is built: the last row's target is where it starts)

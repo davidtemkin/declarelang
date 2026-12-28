@@ -19,18 +19,17 @@
 //   RULE_H[id], RULE_SPEC[id]   whose rule it is, and which spec
 //   FIRST_RULE[h], NEXT_RULE[id]  every rule an instance has (a list through the rule ids), for its discard
 
-import { BUILTIN_COLOR_ATTRS } from "../color-attrs.js";
 import { KERNEL_STATE } from "../kernel-loader.js";
 import { toColor } from "../value.js";
 import { coerceData } from "../data.js";
 import { forgetHolds, ruleDisplaced } from "./holds.js";
 import { addEngineRule, readsCellDuring, runEngineRule, containRuleError, disposeEngineRule, landNull, setEngineBody, setEngineCycle, afterSettle, kernel, setEngineRuleNaming, touchCell, writesSoFar, isTracking, untracked } from "../reactive.js";
 import { labelOf } from "./facts.js";
-import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, type Handle } from "./store.js";
+import { tmplOf, parentOf, cellHandle, cellAttr, onForget, provideCellWriter, PAINTS_IN, paintsElsewhere, WISHED, type Handle } from "./store.js";
 import { cellOf, read, value, write, landOwn, ownsSide, ownerOfCell, attrOfCell, NOT_PULLED, PULL, FORMULA, providePull, provideSideWriter, sideWriterIs, landedBeforeShown, readAfterWrites, writesWait } from "./values.js";
 import { callBody, callBodyIn } from "./objects.js";
 import { readData, readPlan } from "./data.js";
-import type { OverrideSpec, RuleSpec, Template } from "./template.js";
+import { overridesOn, type OverrideSpec, type RuleSpec, type Template } from "./template.js";
 import { programSet } from "./setter.js";
 import { contentBox, footprintOf } from "../classes/view.js";
 import { slotTaker, slotTaken, holdIfTaken } from "./place-pass.js";
@@ -105,7 +104,7 @@ export function runDueOf(h: Handle): void {
 
 /** A program's formula, run for the first time as its view is built (not inside a settle): a throw
  *  is contained as a settle contains it — the attribute keeps its value, the build goes on. */
-function firstRun(id: number): void {
+export function firstRun(id: number): void {
   // (a rule held meanwhile — a measure whose slot a layout took while the view waited to be shown —
   // does not run: it gives way, and runs when it is let go, against current values: holds.ts)
   if ((kernel().stateOf(id) & KERNEL_STATE.SUSPENDED) !== 0) return;
@@ -208,6 +207,13 @@ export function ruleSetting(h: Handle, attr: string): number {
   }
   return -1;
 }
+/** Does `h` say itself that it paints in another layer (an overlay does)? One a motion has put there
+ *  for its run, a photo flying above every clip, is still part of the view it belongs to. */
+export const ownLayer = (h: Handle): boolean => paintsElsewhere(h) && (tmplOf[h]!.written.has("paintsIn") || ruleComputing(h, "paintsIn") >= 0);
+/** The view `h` goes with, when that one is leaving (engine/exit.ts), and is reached with, by a press
+ *  or the focus: the one it says it paints in, else its parent. */
+export const goesWith = (h: Handle): Handle => (ownLayer(h) ? PAINTS_IN[h]! : parentOf[h]);
+/** The template rule `id` runs, or null (a class's or an internal rule). */
 export const ruleSpecOf = (id: number): RuleSpec | null => RULE_SPEC[id] ?? null;
 const COMPUTED_ATTR: string[] = [];
 /** A State's override: the classroot its formula runs with (the scope the State was written in). */
@@ -243,6 +249,40 @@ function forgetRule(id: number): void {
   RULE_SPEC[id] = undefined; INTERNAL[id] = undefined; INTERNAL_WHAT[id] = undefined; NAMED[id] = undefined; COMPUTED[id] = undefined; SCOPE_OF[id] = undefined; READ_CONTENT[id] = undefined; READ_PARENT[id] = undefined;
   if (HELD_RULES.size > 0) HELD_RULES.delete(id);
   if (LIVE_RULE !== undefined && LIVE_RULE.size > 0) LIVE_RULE.delete(id);
+}
+
+/** Every rule of `h`'s (a template's, its class's, its internal ones). */
+export function allRulesOf(h: Handle): number[] {
+  const out: number[] = [];
+  for (let id = FIRST_RULE[h] ?? -1; id >= 0; id = NEXT_RULE[id]) out.push(id);
+  return out;
+}
+/** What an internal rule is for, where it says ("datapath"). */
+export const ruleWhat = (id: number): string | null => INTERNAL_WHAT[id] ?? null;
+
+/** Does any of `cells` follow one of `driven`: is it one, or computed by a rule that reads one,
+ *  however far back? The walk goes from a cell to the attribute it holds and the rule computing it
+ *  (the kernel does not know an engine rule's cell as its own), or to the kernel's owner. */
+export function followsDriven(cells: readonly number[], driven: ReadonlySet<number>): boolean {
+  if (driven.size === 0) return false;
+  const K = kernel(), seen = new Set<number>();
+  const writer = (cell: number): number => {
+    const h = ownerOfCell(cell);
+    if (h >= 0) { const a = attrOfCell(h, cell); if (a !== undefined) { const id = ruleComputing(h, a); if (id >= 0) return id; } }
+    const own = cellHandle(cell);
+    if (own >= 0) { const a = cellAttr(cell); if (a !== undefined) { const id = ruleComputing(own, a); if (id >= 0) return id; } }
+    return K.owner(cell);
+  };
+  const visit = (cell: number, depth: number): boolean => {
+    if (driven.has(cell)) return true;
+    if (depth > 16) return false;
+    const w = writer(cell);
+    if (w < 0 || seen.has(w)) return false;
+    seen.add(w);
+    for (const d of K.deps(w)) if (visit(d, depth + 1)) return true;
+    return false;
+  };
+  return cells.some((c) => visit(c, 0));
 }
 
 /** Retire one rule of its instance's: disposed, and out of the instance's list (the kernel may hand
@@ -576,7 +616,7 @@ function land(h: Handle, attr: string, v: unknown): number {
 export function landSide(h: Handle, attr: string, v: unknown): void {
   const spec = tmplOf[h]!.cls.attrs[attr];
   // (a colour a rule gives as text — `fill = { :tone }` over "#0A84FF" — is a colour, as a write's is)
-  if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(attr))) v = toColor(v, () => `${tmplOf[h]!.cls.name}.${attr}`);
+  if (typeof v === "string" && spec?.color === true) v = toColor(v, () => `${tmplOf[h]!.cls.name}.${attr}`);
   // (what it holds now, for the comparison: as stored — no rule's read, so untracked (an attribute
   // worked out from others, `centerY`, would subscribe whatever rule is running to them), and not
   // brought current first, as a handler's read is (that runs rules, which land, which compare…)
@@ -663,7 +703,7 @@ function overridable(t: Template, attr: string): boolean {
   let s = OVERRIDABLE.get(t);
   if (s === undefined) {
     OVERRIDABLE.set(t, (s = new Set()));
-    for (const m of t.members) for (const o of m.t.overrides) s.add(o.attr);
+    for (const m of t.members) for (const o of overridesOn(t, m.t)) s.add(o.attr);
   }
   return s.has(attr);
 }
@@ -680,7 +720,7 @@ function programDriver(id: number): Driver | null {
  *  write it read reaches it; the walk carries that through the rules between. */
 const BEHIND = new Map<number, boolean>();
 let BEHIND_AT = -1;
-function behind(id: number, depth = 0): boolean {
+export function behind(id: number, depth = 0): boolean {
   if (BEHIND_AT !== writesSoFar()) { BEHIND.clear(); BEHIND_AT = writesSoFar(); kernel().flush(); }
   const known = BEHIND.get(id);
   if (known !== undefined) return known;
@@ -737,7 +777,7 @@ function asRead(h: Handle, attr: string, v: unknown): unknown {
     return bool ? num !== 0 : num;
   }
   const spec = t.cls.attrs[attr];
-  if (typeof v === "string" && (spec?.color === true || BUILTIN_COLOR_ATTRS.has(attr))) return toColor(v, () => `${t.cls.name}.${attr}`);
+  if (typeof v === "string" && spec?.color === true) return toColor(v, () => `${t.cls.name}.${attr}`);
   return v;
 }
 
@@ -781,11 +821,20 @@ function pull(h: Handle, attr: string, computed: boolean): unknown {
   const t = tmplOf[h]!;
   // (the datasets first — for a read of a formula, or of a dataset itself)
   if (HELD_RULES.size > 0 && (computed || t.cls.family === "data")) landHeldBehind();
+  // (a view that names an exit: `visible` is its wish, as the handler's writes leave it, or that it is
+  // still going — classes/view.ts bindGoing)
+  // (only while its wish is what changed: a layout, a pooled row put away and an exit's end write
+  // `visible` too, and what they wrote stands)
+  if (t.goes === true && attr === "visible" && !slotTaken(h, attr)) {
+    const wish = value(h, "$wantVisible") !== false;
+    if (WISHED.has(h) || wish !== (value(h, "$wantVisible", false) !== false)) return wish || value(h, "exiting", false) === true;
+    return NOT_PULLED;
+  }
   // (a value nothing computes reads as stored — unless a State of its view's may override it)
-  if (!computed && !overridable(t, attr)) { if (typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__) notePlatform(h, attr); return NOT_PULLED; }
+  if (!computed && !overridable(t, attr)) { if (NOTING) notePlatform(h, attr); return NOT_PULLED; }
   if (t.cls.attrs[attr]?.set !== undefined) return NOT_PULLED;
   const d = driverOf(h, attr);
-  if (d === null) { if (typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__) notePlatform(h, attr); return NOT_PULLED; }
+  if (d === null) { if (NOTING) notePlatform(h, attr); return NOT_PULLED; }
   const v = workOut(h, attr, d);
   if (v === NOT_PULLED) return v;
   const out = asRead(h, attr, v);
@@ -803,7 +852,7 @@ export function freshenForRead(id: number): void { if (readAfterWrites() && behi
 // THE WARNING (a development build): a handler that reads what the platform decides after writing
 // what changes it reads the last answer — as §5 says — and a program that meant the new one finds
 // out here: each such read is kept, and after the settle one that moved is named, once.
-// (the reads are noted only there: each call is gated on the build, so a production build drops it)
+const NOTING = typeof __DECLARE_PRODUCTION__ === "undefined" || !__DECLARE_PRODUCTION__;
 /** What a layout or a view's content decides when its own template neither sets nor computes it. */
 const PLATFORM_NAMES = new Set(["x", "y", "width", "height", "contentWidth", "contentHeight"]);
 const NOTED: { h: Handle; attr: string; v: unknown }[] = [];

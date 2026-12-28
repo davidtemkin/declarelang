@@ -336,7 +336,7 @@ extension LayerTree {
     /// `DECLARE_FROST_CPU=1` forces the CPU chain — the A/B lever for verifying
     /// the GPU path against the reference on a LIVE scene (weather's sky
     /// drifts, so two screenshots minutes apart cannot be compared).
-    static let forceCPUBlur = ProcessInfo.processInfo.environment["DECLARE_FROST_CPU"] != nil
+    static let forceCPUBlur = Env.vars["DECLARE_FROST_CPU"] != nil
 
     /// The blur chain as a CIImage — the same filters as `blur`, unexecuted.
     private static func blurChain(_ input: CIImage, radius: CGFloat, saturate: CGFloat, chain: [CIFilter]? = nil) -> CIImage? {
@@ -525,7 +525,7 @@ extension LayerTree {
                 let pad = max(1, b.blur * 2)
                 rects.append(CGRect(origin: absOrigin(node), size: node.box.size).insetBy(dx: -pad, dy: -pad))
             }
-            for k in node.children { collect(k) }
+            for k in node.painted { collect(k) }
         }
         collect(floor)
         var suffix = [CGRect](repeating: .null, count: rects.count + 1)
@@ -599,7 +599,7 @@ extension LayerTree {
             if let want = LayerTree.frostDumpAfterNode, want == node.id {
                 frostLastCanvas = c.ctx.makeImage()
             }
-            for k in node.children { walk(k) }
+            for k in node.painted { walk(k) }
             if node.nativeView != nil, reach.intersects(c.reach) { drawNative(node, box: box, into: c) }
             if group { c.ctx.endTransparencyLayer() }
             c.ctx.restoreGState()
@@ -691,7 +691,7 @@ extension LayerTree {
 
     private func subtreeHasFrost(_ n: Node, _ frosts: Set<ObjectIdentifier>) -> Bool {
         if frosts.contains(ObjectIdentifier(n)) { return true }
-        for k in n.children where subtreeHasFrost(k, frosts) { return true }
+        for k in n.painted where subtreeHasFrost(k, frosts) { return true }
         return false
     }
 
@@ -837,7 +837,7 @@ extension LayerTree {
     /// the web pays it. Next levers, unbuilt: an atlas (one CI graph per
     /// radius instead of per frost) and a cached static-floor canvas (the sky
     /// and veil blits are identical on every scroll frame).
-    static let frostEnabled = ProcessInfo.processInfo.environment["DECLARE_NO_FROST"] == nil
+    static let frostEnabled = Env.vars["DECLARE_NO_FROST"] == nil
 
     func refreshFrosts() -> (n: Int, ms: Double) {
         guard LayerTree.frostEnabled else { return (0, 0) }
@@ -994,7 +994,7 @@ extension LayerTree {
         if group { ctx.setAlpha(CGFloat(node.modelOpacity)); ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
         drawOwnPaint(node, into: ctx, clip: clip)
         var reached = false
-        for k in node.children where paintBeneath(k, target: target, floor: floor, ctx: ctx, clip: clip) { reached = true; break }
+        for k in node.painted where paintBeneath(k, target: target, floor: floor, ctx: ctx, clip: clip) { reached = true; break }
         if group { ctx.endTransparencyLayer() }
         ctx.restoreGState()
         return reached
@@ -1115,7 +1115,7 @@ extension LayerTree {
         var out: [ObjectIdentifier: Int] = [:], i = 0
         var roots: [Node] = []
         forEachNode { if $0.parent == nil { roots.append($0) } }
-        func walk(_ n: Node) { out[ObjectIdentifier(n)] = i; i += 1; for k in n.children { walk(k) } }
+        func walk(_ n: Node) { out[ObjectIdentifier(n)] = i; i += 1; for k in n.painted { walk(k) } }
         for r in roots { walk(r) }
         return out
     }

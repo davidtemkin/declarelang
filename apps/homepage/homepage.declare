@@ -10,7 +10,7 @@ around the centered column.
 
 `{ }` bodies are TypeScript, so colors there are `0x…`; `[ ]` literal attributes
 take `#…`. Every color on the page has a name in the `Chalkboard` theme
-record below — the palette lives there, once, and nowhere else. The faces are
+class below — the palette lives there, once, and nowhere else. The faces are
 in fonts.declare: Alegreya for reading and headings, Helvetica for the
 interface and the wordmark, IBM Plex Mono for code.
 */
@@ -65,7 +65,7 @@ Every text style on the page is one of these classes — headings in the serif's
 italic, the interface's labels in Helvetica, lead and body in the serif's
 roman in the muted tone — so the page's whole typography reskins from here.
 A heading's or a text's `size` is its design size; the App scales it to the
-face (`displayScale`, `textScale`), since Alegreya reads smaller than its
+face (`displayScale`, `serifScale`), since Alegreya reads smaller than its
 nominal size.
 
 None of them declares `selectable`. It is a provided value: the content
@@ -85,7 +85,7 @@ such as the wordmark stays out of it. What is not copy says so at the control:
 class Display extends Text [ fontFamily = { app.serifFace }, italic = true, lineHeight = 1.1,
     size: number = 17,
     fontSize = { Math.round(size * app.displayScale) },
-    fontWeight = { app.headWeight }, textColor = { provided("theme").text },
+    fontWeight = { app.headWeight }, textColor = { @theme.colorText },
     letterSpacing = { app.headTrack * fontSize }
     ]
 
@@ -101,27 +101,27 @@ class Wordmark extends Display [ fontFamily = { app.uiFace }, italic = false, fo
 
 
 class Eyebrow extends Text [ fontFamily = { app.uiFace }, fontSize = 15,
-    fontWeight = semibold, textColor = { provided("theme").muted }
+    fontWeight = semibold, textColor = { @theme.colorTextMuted }
     ]
 
 
 // a page's or a section's label, in the accent
 
-class Marker extends Eyebrow [ textColor = { provided("theme").accent } ]
+class Marker extends Eyebrow [ textColor = { @theme.colorAccent } ]
 
 // the footer's text, in the interface face
 
-class FootLabel extends Text [ fontFamily = { app.uiFace }, fontSize = 13, fontWeight = semibold, textColor = { provided("theme").muted } ]
+class FootLabel extends Text [ fontFamily = { app.uiFace }, fontSize = 13, fontWeight = semibold, textColor = { @theme.colorTextMuted } ]
 
 class Lead extends Text [ size: number = 19,
-    fontSize = { Math.round(size * app.textScale) },
-    fontWeight = normal, textColor = { provided("theme").lead }
+    fontSize = { Math.round(size * app.serifScale) },
+    fontWeight = regular, textColor = { @theme.lead }
     ]
 
 
 class Body extends Text [ size: number = 17,
-    fontSize = { Math.round(size * app.textScale) },
-    fontWeight = normal, textColor = { provided("theme").muted }
+    fontSize = { Math.round(size * app.serifScale) },
+    fontWeight = regular, textColor = { @theme.colorTextMuted }
     ]
 
 
@@ -173,6 +173,7 @@ class NavLink extends Control [ height = 33, cornerRadius = 8, padding = [0, 12,
         app.menuX = o.x - app.scrollX
         app.menuY = o.y - app.scrollY + this.height + 6
         app.navMenu = app.navMenu == this.label ? "" : this.label
+        if (app.navMenu != "") app.navListed = app.navMenu
         },
 
     // Where it goes is the `link` the use site sets ("#why" is a destination,
@@ -182,8 +183,8 @@ class NavLink extends Control [ height = 33, cornerRadius = 8, padding = [0, 12,
     // belong to it.
 
     open: boolean = { this.dropdown && app.navMenu == this.label },
-    fill = { pressed ? provided("theme").pillPress : hovered || this.open ? provided("theme").pillHover : null },
-    ink: Color = { classroot.hovered || classroot.pressed || classroot.open ? provided("theme").text : provided("theme").muted },
+    fill = { pressed ? @theme.pillPress : hovered || this.open ? @theme.pillHover : null },
+    ink: Color = { classroot.hovered || classroot.pressed || classroot.open ? @theme.colorText : @theme.colorTextMuted },
     layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
     lbl: Text [ fontFamily = { app.uiFace }, fontSize = 14, text = { classroot.label }, textColor = { classroot.ink } ],
 
@@ -220,7 +221,7 @@ class MobileNavRow [ width = 100%, height = 44, cornerRadius = 8,
 
     sub:     boolean = false,
 
-    fill = { pressed ? provided("theme").pillPress : hovered ? provided("theme").pillHover : null },
+    fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
 
     // the handler closes the menus, then the row's `link` is followed —
     // a row can have both, and the navigation itself is the link
@@ -230,7 +231,23 @@ class MobileNavRow [ width = 100%, height = 44, cornerRadius = 8,
     lbl: Text [ x = { classroot.sub ? 30 : 14 }, y = center, fontFamily = { app.uiFace },
         fontSize = 16, fontWeight = medium,
         text = { classroot.label },
-        textColor = { classroot.hovered || classroot.pressed ? provided("theme").text : classroot.sub ? provided("theme").muted : provided("theme").lead } ]
+        textColor = { classroot.hovered || classroot.pressed ? @theme.colorText : classroot.sub ? @theme.colorTextMuted : @theme.lead } ]
+    ]
+
+
+// a row that may open a second group: then a rule stands above it, in air of its
+// own (so a lit row never touches it), starting where the labels start
+
+class NavEntry [ width = 100%,
+    label: string = "",
+    to:    string = "",
+    sub:   boolean = false,
+    ruled: boolean = false,
+    layout: SimpleLayout [ axis = y, spacing = 0 ],
+    gap: View [ width = 100%, height = 17, visible = { classroot.ruled },
+        Divider [ x = { classroot.sub ? 30 : 14 }, y = 8, width = { parent.width - this.x - 14 }, color = { @theme.colorLine } ]
+        ],
+    MobileNavRow [ sub = { classroot.sub }, label = { classroot.label }, link = { classroot.to } ]
     ]
 
 
@@ -243,7 +260,7 @@ class MobileNavGroup [ width = 100%,
     height = { this.contentHeight },
     layout: SimpleLayout [ axis = y, spacing = 0 ],
     MobileNavRow [ label = { :label }, link = { :link } ],
-    MobileNavRow [ datapath = :children[], sub = true, label = { :label }, link = { :link } ]
+    NavEntry [ datapath = :children[], sub = true, label = { :label }, to = { :link }, ruled = { :ruled ?? false } ]
     ]
 
 
@@ -284,7 +301,7 @@ class Shot [
 
     hot: boolean = false,
 
-    cornerRadius = 12, clip = true, fill = { provided("theme").stage },
+    cornerRadius = 12, clip = true, fill = { @theme.stage },
     height = { this.width / 1.6 },
 
     // A glow, not a drop shadow. On a dark ground a black shadow has nothing
@@ -313,8 +330,8 @@ class Shot [
     // pointer, so hovering and pressing still land on the plate.
 
     edge: View [ width = 100%, height = 100%, cornerRadius = 12,
-        pointerEvents = "none",
-        stroke = { Stroke(1, classroot.hovered || classroot.hot ? provided("theme").pointRule : provided("theme").plateEdge) } ]
+        pointerEvents = none,
+        stroke = { Stroke(1, classroot.hovered || classroot.hot ? @theme.pointRule : @theme.plateEdge) } ]
     ]
 
 
@@ -329,7 +346,7 @@ at the use site, so it is a real anchor and a crawlable edge.
 
 class SmallLink extends Text [ fontFamily = { app.uiFace },
     fontSize = 14, fontWeight = medium, wrap = false, selectable = false,
-    textColor = { pressed ? provided("theme").linkPress : hovered ? provided("theme").linkHover : provided("theme").accent }
+    textColor = { pressed ? @theme.linkPress : hovered ? @theme.linkHover : @theme.colorAccent }
     ]
 
 
@@ -350,11 +367,89 @@ class MiniMetric [
     layout: SimpleLayout [ axis = y, spacing = 4 ],
     figure: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 5, align = baseline ],
-        Display [ size = 34, textColor = { provided("theme").accent }, text = { classroot.value } ],
+        Display [ size = 34, textColor = { @theme.colorAccent }, text = { classroot.value } ],
         Display [ visible = { classroot.unit != "" }, size = 34, smallCaps = true, textTransform = lowercase,
-            textColor = { provided("theme").accent }, text = { classroot.unit } ]
+            textColor = { @theme.colorAccent }, text = { classroot.unit } ]
         ],
     Body [ size = 12, width = 100%, text = { classroot.note } ]
+    ]
+
+
+/*
+### One app in thirteen brands
+
+The Brand Playground's phone screens in one row, at every width: swiped on a phone, and on a
+desk scrolled sideways or stepped by the two keys. The row ends in a cut-off screen, so it is
+seen to go on. Each screen is a link to its brand. They are pictures, fetched when the section
+comes into view: thirteen running copies would cost more than the point is worth.
+
+The figures are one recorded run of each stack: evals/reports/2026-12-19-cadence-brands-*.
+*/
+
+class BrandShot [ cornerRadius = 16, clip = true, fill = { @theme.stage },
+    brand: string = "",
+    name:  string = "",
+    ready: boolean = false,
+    height = { this.width * 1.846 },
+    link = { app.site + "apps/cadence/cadence.declare#" + this.brand },
+    accessibilityLabel = { "Open " + this.name },
+    stroke = { Stroke(1, this.hovered ? @theme.colorAccent : @theme.colorLine) },
+    Image [ width = 100%, height = 100%, fit = both, accessibilityHidden = true,
+        source = { classroot.ready ? "shots/brand-" + classroot.brand + ".webp" : "" } ]
+    ]
+
+
+class StepKey extends Control [ width = 40, height = 40, cornerRadius = 20,
+    mark: string = "",
+    fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : @theme.colorSurface },
+    stroke = { Stroke(1, @theme.colorLine) }, opacity = { disabled ? 0.4 : 1 },
+    Text [ x = center, y = center, fontFamily = { app.uiFace }, fontSize = 22, textColor = { @theme.colorText }, text = { classroot.mark } ]
+    ]
+
+
+class BrandRow [ width = 100%,
+    ready: boolean = false,                    // the section has been seen
+    layout: SimpleLayout [ axis = y, spacing = 24 ],
+    narrow: boolean = { this.width < 720 },
+    brands: Dataset { { "rows": [
+        { "id": "cadence", "name": "Cadence" }, { "id": "zine", "name": "Cadence zine" }, { "id": "gx", "name": "Cadence GX-1" },
+        { "id": "hanko", "name": "ケイデンス" }, { "id": "rotulo", "name": "¡Cadence!" }, { "id": "fell", "name": "Cadence Fell Club" },
+        { "id": "kav", "name": "קדנס · קו" }, { "id": "marine", "name": "Cadence Marine Drive" }, { "id": "fahrplan", "name": "Cadence Fahrplan" },
+        { "id": "maison", "name": "Maison Cadence" }, { "id": "sticker", "name": "Cadence Stickers" }, { "id": "zellij", "name": "كادنس · زليج" },
+        { "id": "rehab", "name": "Cadence Heart" } ] } },
+    top: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        CardHead [ flexes = true, title = "Brand Playground", url = { app.site + "apps/cadence/cadence.declare" }, hot = { this.hovered } ],
+        StepKey [ visible = { !classroot.narrow }, mark = "‹", accessibilityLabel = "Earlier brands", disabled = { classroot.strip.scrollX < 2 },
+            press() { classroot.step(-1) }
+            ],
+        StepKey [ visible = { !classroot.narrow }, mark = "›", accessibilityLabel = "More brands",
+            disabled = { classroot.strip.scrollX > classroot.strip.contentWidth - classroot.strip.width - 2 },
+            press() { classroot.step(1) }
+            ]
+        ],
+    Lead [ size = 17, width = { Math.min(760, parent.width) },
+        text = "Some apps need an identity all their own. Here’s one fitness tracker, styled for 13 different brands in six languages, two of them right to left. It’s all one Declare program, with the same logic and the same data. There are no images and no CSS: the torn paper, the LCD digits and the ink stamps are all written in Declare, as theme classes and layouts." ],
+    shotW: number = { this.narrow ? 176 : (this.width - 5 * 18) / 5.45 },
+    gap: number = { this.narrow ? 12 : 18 },
+    step(by: number) {
+        const w = shotW + gap
+        strip.scrollTo({ x: Math.max(0, (Math.round(strip.scrollX / w) + by * 4) * w) }, { duration: @theme.reduceMotion ? 0 : 420 })
+        },
+    strip: View [ width = { parent.width + (parent.narrow ? 24 : 0) }, scrolls = x, hideScrollbars = true,
+        accessibilityRole = list, accessibilityLabel = "The brands",
+        datapath = { parent.brands.value },
+        layout: SimpleLayout [ axis = x, spacing = { classroot.gap } ],
+        BrandShot [ datapath = :rows[], width = { classroot.shotW }, brand = :id, name = :name, ready = { classroot.ready } ]
+        ],
+    facts: View [ width = 100%,
+        layout: ResponsiveLayout [ plan = { [({ from: 720, flow: "row", gap: 28, share: ({ a: 33, b: 33, c: 34 }) }),
+                                             ({ from: 0, flow: "stack", gap: 18, share: ({ a: 100, b: 100, c: 100 }) })] } ],
+        a: MiniMetric [ flexes = false, value = "84", unit = "min", note = "for an AI to write the first version, with ten themes and their layouts" ],
+        b: MiniMetric [ flexes = false, value = "7,717", note = "lines of Declare: about 1,400 for the app, the rest for the ten looks" ],
+        c: MiniMetric [ flexes = false, value = "34,843", note = "lines in React, from the same AI and brief, when it reached the 90-minute limit. One run of each" ]
+        ],
+    SmallLink [ text = "View & edit source", link = { app.site + "apps/cadence/cadence.declare?viewer" } ]
     ]
 
 
@@ -372,7 +467,7 @@ class CardHead [ width = 100%,
     url:   string = "",
     hot:   boolean = false,
     name: Heading [ size = 22, accessibilityLevel = 3, wrap = false, selectable = false,
-        textColor = { classroot.hot ? provided("theme").accent : provided("theme").text },
+        textColor = { classroot.hot ? @theme.colorAccent : @theme.colorText },
         text = { classroot.title } ]
     ]
 
@@ -415,8 +510,8 @@ class AppCard [
     copy: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 10 ],
         say: Body [ size = 15, width = 100%, text = { classroot.blurb } ],
-        fig: HTMLText [ width = 100%, fontSize = { Math.round(13 * app.textScale) }, lineHeight = 1.35,
-            bodyColor = { provided("theme").dim }, html = { classroot.figures } ],
+        fig: HTMLText [ width = 100%, fontSize = { Math.round(13 * app.serifScale) }, lineHeight = 1.35,
+            bodyColor = { @theme.dim }, html = { classroot.figures } ],
         src: SmallLink [ text = "View & edit source", link = { classroot.srcUrl } ]
         ]
     ]
@@ -435,7 +530,7 @@ class Point [ width = { Math.min(357, parent.width) },
     // the last row closes the set with the same rule along its foot
 
     closes: boolean = false,
-    stroke = { [ Stroke(2, provided("theme").pointRule), null, closes ? Stroke(2, provided("theme").pointRule) : null, null ] },
+    stroke = { [ Stroke(2, @theme.pointRule), null, closes ? Stroke(2, @theme.pointRule) : null, null ] },
     padding = { [18, 0, closes ? 18 : 0, 0] },
     layout: SimpleLayout [ axis = y, spacing = 8 ],
     Heading [ size = 17, accessibilityLevel = 3, text = { classroot.ptitle } ],
@@ -457,15 +552,15 @@ on this page does.
 */
 
 class SiteButton extends Button [ height = 46, cornerRadius = 9, fontFamily = { app.uiFace },
-    fill = { primary ? (hovered ? provided("theme").buttonHovered : provided("theme").button)
-                     : (hovered ? provided("theme").hover         : provided("theme").surface) },
-    State [ applied = { pressed }, fill = { primary ? provided("theme").buttonPressed : provided("theme").press } ],
-    stroke = { primary ? null : Stroke(1, pressed ? provided("theme").accent : provided("theme").line) },
+    fill = { primary ? (hovered ? @theme.colorAccentHovered : @theme.colorAccent)
+                     : (hovered ? @theme.rowHovered         : @theme.colorSurface) },
+    State [ applied = { pressed }, fill = { primary ? @theme.colorAccentPressed : @theme.press } ],
+    stroke = { primary ? null : Stroke(1, pressed ? @theme.colorAccent : @theme.colorLine) },
 
     // the one ink decision, the library's own seam: black on the yellow, the
     // ordinary text color on the quiet fill
 
-    ink = { primary ? provided("theme").onAccent : provided("theme").text }
+    ink = { primary ? @theme.colorAccentText : @theme.colorText }
     ]
 
 
@@ -485,14 +580,14 @@ class FootLink extends FootLabel [
     // provision is for the static footer text and stops at this one.
 
     selectable = false,
-    textColor = { pressed ? provided("theme").linkPress : hovered ? provided("theme").linkHover : provided("theme").muted }
+    textColor = { pressed ? @theme.linkPress : hovered ? @theme.linkHover : @theme.colorTextMuted }
     ]
 
 
 // the footer separator: a faint dot that drops out once the row wraps, so no dot
 // is ever stranded at a line's end (the 620 line is where the row stops fitting)
 
-class FootSep extends FootLabel [ text = "·", textColor = { provided("theme").faint }, visible = { parent.width >= 620 } ]
+class FootSep extends FootLabel [ text = "·", textColor = { @theme.colorTextFaint }, visible = { parent.width >= 620 } ]
 
 // One centered flow — every item on a line, dot-separated at full width. As the
 // width narrows the separator dots drop out and the items wrap to centered rows
@@ -510,8 +605,8 @@ class Footer [ width = 100%,
     // "Built in Declare" is one text RUN (HTMLText carries the brand accent
     // inline), so it keeps a word space, not a gap
 
-    built: HTMLText [ fontFamily = { app.uiFace }, fontSize = 13, fontWeight = semibold, bodyColor = { provided("theme").muted },
-        textStyles = { { g: { textColor: provided("theme").accent } } },
+    built: HTMLText [ fontFamily = { app.uiFace }, fontSize = 13, fontWeight = semibold, bodyColor = { @theme.colorTextMuted },
+        textStyles = { { g: { textColor: @theme.colorAccent } } },
         html = "Built in <span class='g'>Declare</span>" ],
     FootSep [ ],
     FootLink [ link = { app.site + "apps/homepage/homepage.declare?viewer" }, text = "View Source" ],
@@ -545,13 +640,14 @@ ratio, so a backdrop as tall as a long document would rasterise the whole
 document — hundreds of megabytes for the language page, past the browser's
 largest canvas. The paper repeats every 40px (a major line, with minor lines
 every 8px between), so one viewport of it, snapped to that period, looks the
-same pinned as it does scrolling.
+same pinned as it does scrolling: it scrolls with the page, and every 40px it
+steps back by one period, which no one can see. The lines stay on the page's
+own 40px grid wherever the page starts, below the header.
 
 Every view on the site that wears the paper wears the same paper, so the
 geometry is the class's and a use site says only one thing: `bottom`, the
 content's own extent it must not run past. It follows the scroll as an ordinary
-child, so it stays behind the content in paint order (`ignoreScroll` would lift
-it over the content).
+child, declared before the content, so it paints behind it.
 
 The clamp keeps the backdrop inside the content's extent. Unclamped, its bottom
 is `scrollY` plus a viewport, which would feed the scroller's own auto-extent
@@ -569,11 +665,11 @@ class GridBg [
     bottom: number = 0,
 
     width = 100%,
-    y = { Math.floor(app.scrollY / 40) * 40 },
+    y = { Math.floor(app.scrollY / 40) * 40 - parent.y },
     height = { Math.max(0, Math.min(app.height + 40, this.bottom - this.y)) },
 
     draw(d: DrawContext) {
-        d.fillStyle = provided("theme").grid
+        d.fillStyle = @theme.grid
         d.globalAlpha = 0.45
         for (let gx = 0; gx <= width;  gx += 8) d.fillRect(gx, 0, 1, height)
         for (let gy = 0; gy <= height; gy += 8) d.fillRect(0, gy, width, 1)
@@ -601,17 +697,14 @@ the viewport's bottom edge has passed 90px into the band, and 0 before — so it
 plays on the way down, unplays on the way back up, and is interruptible in
 both directions, with nothing to start or cancel.
 
-`classroot.parent.y + classroot.y` is the band's top in the SCROLLER's space —
-its own y inside the content column, plus the column's own y — which is the
-space `app.scrollY` is measured in. Reading it from `classroot` rather than
-counting `parent` hops upward from inside the Spring is what lets one class
-serve every use site: the arithmetic does not depend on how deep the spring
-happens to sit.
+`classroot.rootRect.y` is the band's top in the App's content, the space
+`app.scrollY` is measured in, however deep the band sits. The scroll is read
+here only to decide, so a frame's delay never shows.
 */
 
 class ScrollReveal [ width = 100%, opacity = 0,
-    reveal: Spring [ attribute = opacity, stiffness = 90, damping = 22, epsilon = 0.004,
-        to = { app.scrollY + app.height > classroot.parent.y + classroot.y + 90 ? 1 : 0 } ]
+    reveal: Spring [ attribute = opacity, duration = 662, bounce = -0.14, epsilon = 0.004,
+        to = { app.scrollY + app.height > classroot.rootRect.y + 90 ? 1 : 0 } ]
     ]
 
 
@@ -629,7 +722,7 @@ counts both insets, so the column is exactly its content plus the room under
 it, and the page's scroll extent follows.
 */
 
-class DocView [ width = { app.width }, fill = { provided("theme").ink },
+class DocView [ width = { app.width }, fill = { @theme.colorBackground },
     src: DataSource,
 
     // a relative link in a document is relative to the document, which sits in a folder of its
@@ -637,25 +730,33 @@ class DocView [ width = { app.width }, fill = { provided("theme").ink },
 
     linksFromHere(md: string, from: string) -> string {
         const dir = from.slice(0, from.lastIndexOf("/") + 1)
-        return dir == "" ? md : md.replace(/\]\(([^)\s]+)/g, (m, to) => /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(to) ? m : "](" + dir + to)
+        return md.replace(/\]\(([^)\s]+)/g, (m, to) => to.startsWith("declare-docs:") ? "](" + this.inDocs(to.slice("declare-docs:".length))
+            : dir == "" || /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(to) ? m : "](" + dir + to)
+        },
+
+    // a `declare-docs:` link names a page of the docs app (`guide:data`, `language:class`,
+    // `type:Color`, `View.width`): the docs app's own address for it
+
+    inDocs(id: string) -> string {
+        return app.site + "apps/docs/docs.declare#" + (id.includes(":") ? id.replace(":", "/") : "reference/" + id.replace(/\.(method\.|event\.)?/, "@"))
         },
     eyebrow: string = "",
     waiting: string = "",
     trouble: string = "",
 
     grid: GridBg [ bottom = { parent.body.y + parent.body.height } ],
-    body: View [ y = 56, width = { app.width }, selectable = true,
+    body: View [ width = { app.width }, selectable = true,
         col: View [ width = { Math.min(720, app.width - 48) }, x = center, y = 52,
             padding = [0, 0, 62, 0],
             layout: SimpleLayout [ axis = y, spacing = 22 ],
             Marker [ text = { classroot.eyebrow } ],
             wait: Text [ visible = { classroot.src.loading }, fontSize = 15,
-                textColor = { provided("theme").faint }, text = { classroot.waiting } ],
+                textColor = { @theme.colorTextFaint }, text = { classroot.waiting } ],
             oops: Text [ visible = { classroot.src.failed }, fontSize = 15,
-                textColor = { provided("theme").faint }, wrap = true, width = 100%,
+                textColor = { @theme.colorTextFaint }, wrap = true, width = 100%,
                 text = { classroot.trouble + (classroot.src.failure == "offline" ? "you’re offline." : "try again in a moment.") } ],
             doc: Markdown [ visible = { classroot.src.loaded }, width = 100%, lineHeight = { app.leading },
-                bodyColor = { provided("theme").lead },
+                bodyColor = { @theme.lead }, linkColor = { @theme.colorAccent },
                 text = { classroot.linksFromHere(classroot.src.value || "", "" + classroot.src.url) } ],
 
             // the footer's top inset is the air under the document: 86 is the 64
@@ -670,67 +771,91 @@ class DocView [ width = { app.width }, fill = { provided("theme").ink },
 /*
 ## The palette
 
-One `theme` record, the language's own notation for a token set, so the tokens
-are declarations rather than a JavaScript object a `{ }` body happens to hold.
-The page is a chalkboard: a slate-green ground, chalk-white text, chalk yellow
-for what to look at. The App spreads the record over the library's dark preset
-(below), so the library widgets the page borrows (the buttons, the sample
-switch, the code fields, a tooltip) find every token they read, and the ones
-named here put them in the board's colors.
+One theme class, `Chalkboard`, extending the library's `SanFrancisco`, so the
+page's colors are typed attributes rather than a JavaScript object a `{ }`
+body happens to hold. The page is a chalkboard: a slate-green ground,
+chalk-white text, chalk yellow for what to look at. The page's own tokens are
+declared here; the library's tokens (the ones the widgets the page borrows
+read: the buttons, the sample switch, the code fields, a tooltip) are set in
+`chalkboardDark`, a State on the dark appearance the App gives its instance.
+Declared after the base class's own dark mode, it wins where the two overlap,
+so those widgets find the board's colors.
 */
 
-theme Chalkboard [
-    // text, brightest to faintest
+class Chalkboard extends SanFrancisco [
+    // text, brightest to faintest: the library's `colorText`, then `lead`,
+    // the library's `colorTextMuted`, `dim`, and the library's `colorTextFaint`
+    // (all set below)
 
-    text = #EEEDE6, lead = #C6C9C2, muted = #AAAFA9, dim = #929A93, faint = #7E8881,
+    lead: Color = #C6C9C2,
+    dim: Color = #929A93,
 
-    // the yellow accent and its interaction shades; links brighten past the
-    // accent (hover), then further at the press, the footer's links too, so
-    // every text link answers a tap the same way
+    // links brighten past the accent (hover), then further at the press, the
+    // footer's links too, so every text link answers a tap the same way
 
-    accent = #F3D25B, accentHovered = #F2D774, accentPressed = #CAB353, linkHover = #F2DA82, linkPress = #F0E0A0,
-    onAccent = #000000,
+    linkHover: Color = #F2DA82,
+    linkPress: Color = #F0E0A0,
 
-    // the primary button: chalk yellow, its black label at 10:1 or better
+    // a row's interaction shades, and a pill's. The board itself is the
+    // library's `colorBackground`, and a panel on it `colorSurface`
 
-    button = #F3D25B, buttonHovered = #F2D56C, buttonPressed = #CEB654,
-
-    // grounds and their interaction shades. `ink` is the board itself, and
-    // the color the page paints before the program runs
-
-    ink = #263832, panel = #2C403A, press = #3C4E48, surfaceDeep = #2C3D37,
-    surface = #2C403A, hover = #384A44, pillHover = #364640, pillPress = #42514B,
+    press: Color = #3C4E48,
+    rowHovered: Color = #384A44,
+    pillHover: Color = #364640,
+    pillPress: Color = #42514B,
 
     // rules and strokes. The rule drawn over a screenshot's edge is
     // translucent (#RRGGBBAA, the alpha the low byte), so it reads on light
     // and dark pictures alike
 
-    plateEdge = #EEEDE633,
-    line = #4C625A, panelLine = #3F534C, revertLine = #4C625A, pointRule = #C0AC51,
-    grid = #34493F,
+    plateEdge: Color = #EEEDE633,
+    panelLine: Color = #3F534C,
+    pointRule: Color = #C0AC51,
+    grid: Color = #34493F,
 
-    // the error strip, the demo stage, and the overlay grounds
+    // the error strip (its bar is the library's `colorError`), the demo
+    // stage, and the shade over a picture
 
-    errBg = #3E3D39, errBar = #F0646E, errText = #EF8D92,
-    stage = #2E3F39, scrim = #263832B8, shade = #00000073,
-
-    // the library's own tokens, in the board's colors: the track and the
-    // selected segment of a switch, a control's resting, hovered and pressed
-    // fills, the faint and muted text it uses, the label on an accent fill
-
-    background = #263832, textMuted = #A6ACA5, textFaint = #7E8881, accentTextColor = #000000,
-    control = #364640, controlHovered = #3E4E48, controlPressed = #485751, controlSelected = #586041,
-    trackFill = #364640, segmentedSelectedFill = #4B5C56, segmentedSelectedTextColor = #EEEDE6,
+    errBg: Color = #3E3D39,
+    errText: Color = #EF8D92,
+    stage: Color = #2E3F39,
+    shade: Color = #00000073,
 
     // How it works: two sunken grounds for its plates and code, and the five
     // layer hues its figures are coded in (each with a soft version for a
-    // band's fill): the app, the library, the runtime, the kernel, the host
+    // band's fill): the app, the library, the runtime, the kernel, the host.
+    // The app's hue is `appHue`, since `app` names the running application
 
-    sunk = #30413B, codeBg = #34453F,
-    app = #7CA2EE, appSoft = #374D58, lib = #54C2B4, libSoft = #2F544C,
-    run = #E7AB65, runSoft = #4D4F3C, runSoft0 = #394437,
-    ker = #E57F94, kerSoft = #4C4646,
-    host = #A0A9B4, hostLine = #828D94, hostSoft = #3E4F4C
+    sunk: Color = #30413B,
+    codeBg: Color = #34453F,
+    appHue: Color = #7CA2EE,
+    appSoft: Color = #374D58,
+    lib: Color = #54C2B4,
+    libSoft: Color = #2F544C,
+    run: Color = #E7AB65,
+    runSoft: Color = #4D4F3C,
+    runSoft0: Color = #394437,
+    ker: Color = #E57F94,
+    kerSoft: Color = #4C4646,
+    host: Color = #A0A9B4,
+    hostLine: Color = #828D94,
+    hostSoft: Color = #3E4F4C,
+
+    // the library's own tokens, in the board's colors: the text, the yellow
+    // accent and its interaction shades (the primary button's chalk yellow,
+    // its black label at 10:1 or better), the grounds and the rule, the muted
+    // and faint text, a control's resting, hovered, pressed and selected
+    // fills, the track and the selected segment of a switch, the error and
+    // the scrim behind an overlay
+
+    chalkboardDark: State [ applied = { appearance == "dark" },
+        colorText = #EEEDE6,
+        colorAccent = #F3D25B, colorAccentHovered = #F2D56C, colorAccentPressed = #CEB654,
+        colorBackground = #263832, colorSurface = #2C403A, colorLine = #4C625A,
+        colorTextMuted = #AAAFA9, colorTextFaint = #7E8881, colorAccentText = #000000,
+        colorControl = #364640, colorControlHovered = #3E4E48, colorControlPressed = #485751, colorControlSelected = #586041,
+        colorTrack = #364640, segmentedSelectedFill = #4B5C56, segmentedSelectedTextColor = #EEEDE6,
+        colorError = #F0646E, colorScrim = #263832B8 ]
     ]
 
 
@@ -739,7 +864,7 @@ theme Chalkboard [
 
 The App provides the palette as `theme`, and every color below reads it. The
 App itself scrolls, and its scroll carries the content; the
-chrome further down (header, menus) sets `ignoreScroll`, so it
+chrome further down (header, menus) has `scrollBehavior = ignores`, so it
 stays put.
 */
 
@@ -756,10 +881,12 @@ App [ tagline: string = "a UI language for you and your AI",
     appName = { "Declare — " + app.tagline },
 
     // The page has one appearance, the chalkboard, whatever the machine is set
-    // to: its record spread over the library's dark preset, so the page's
-    // tokens win and the widgets the page borrows find the rest
+    // to: a Chalkboard instance in the dark appearance, so the page's tokens
+    // and the board's library colors win, and the widgets the page borrows
+    // find the rest in the library's dark mode
 
-    theme = { { ...SanFranciscoDark, ...Chalkboard } },
+    theme = { board },
+    board: Chalkboard [ appearance = "dark" ],
 
     // the board, written out so the page's HTML paints it before the program
     // runs (the theme's `ink`)
@@ -773,17 +900,18 @@ App [ tagline: string = "a UI language for you and your AI",
 
     serif: SiteSerif [ ],
     mono: SiteMono [ ],
-    serifFace: array = { [app.serif, ...Faces.serifFallback] },
-    monoFace: array = { [app.mono, ...Faces.monoFallback] },
-    uiFace: string[] = { Faces.helvetica },
+    faces: Faces [ ],
+    serifFace: array = { [app.serif, ...app.faces.serifFallback] },
+    monoFace: array = { [app.mono, ...app.faces.monoFallback] },
+    uiFace: string[] = { app.faces.helvetica },
     displayScale: number = 1.08,
-    textScale: number = 1.06,
+    serifScale: number = 1.06,
     leading: number = 1.42,
     headWeight: number = 400,
     headTrack: number = -0.005,
 
-    fontFamily = { app.serifFace }, fontSize = { Math.round(17 * app.textScale) }, fontWeight = normal,
-    textColor = { provided("theme").text },
+    fontFamily = { app.serifFace }, fontSize = { Math.round(17 * app.serifScale) }, fontWeight = regular,
+    textColor = { @theme.colorText },
 
     // rich text below (the documents, the hero's paragraph, the figures under
     // the app cards) takes the same faces: headings in the serif's italic,
@@ -793,9 +921,10 @@ App [ tagline: string = "a UI language for you and your AI",
     // small caps (kb). Links are set apart by the accent alone.
 
     codeFamily = { app.monoFace },
-    textStyles = { { g: ({ textColor: provided("theme").accent, fontFamily: app.uiFace, fontWeight: "medium" }),
+    textStyles = { { g: ({ textColor: @theme.colorAccent, fontFamily: app.uiFace, fontWeight: "medium" }),
         u: ({ smallCaps: true }),
-        docHead: ({ fontFamily: app.serifFace, fontWeight: app.headWeight, italic: true, textColor: provided("theme").text }) } },
+        k: ({ textColor: @theme.colorText, fontWeight: "bold" }),
+        docHead: ({ fontFamily: app.serifFace, fontWeight: app.headWeight, italic: true, textColor: @theme.colorText }) } },
     tagStyles = { { h1: "docHead", h2: "docHead", h3: "docHead" } },
     linkUnderline = false,
 
@@ -806,7 +935,7 @@ App [ tagline: string = "a UI language for you and your AI",
     // walks it on back/forward — no hash wiring in app code. Every `shows`
     // below derives from it, and following a "#name" link sets it.
 
-    location = "home",
+    location: Location [ address = "home" ],
 
     // The page's documents, fetched as text (format = "text") and loaded on
     // their own (auto): the core doc itself (docs/declare.md, up the tree but
@@ -857,11 +986,16 @@ App [ tagline: string = "a UI language for you and your AI",
         // opens the list
         ({ label: "Apps", link: "#apps", children: [
             ({ label: "Calendar", link: app.site + "apps/calendar/calendar.declare", children: [] }),
-            ({ label: "Desktop",  link: app.site + "apps/desktop/desktop.declare",  children: [] }),
-            ({ label: "Tracker",  link: app.site + "apps/tracker/tracker.declare",  children: [] }),
-            ({ label: "Weather",  link: app.site + "apps/weather/weather.declare",  children: [] }),
+            ({ label: "Desktop", link: app.site + "apps/desktop/desktop.declare", children: [] }),
+            ({ label: "Brand Playground", link: app.site + "apps/cadence/cadence.declare", children: [] }),
+            ({ label: "Issue Tracker", link: app.site + "apps/tracker/tracker.declare", children: [] }),
             ({ label: "Market Map", link: app.site + "apps/marketmap/marketmap.declare", children: [] }),
             ({ label: "Asteroids", link: app.site + "apps/games/asteroids/asteroids.declare", children: [] }),
+
+            // the galleries: every control, every kind of motion — a rule sets them apart
+
+            ({ label: "Controls Gallery", link: app.site + "apps/sampler/sampler.declare", ruled: true, children: [] }),
+            ({ label: "Animation Gallery", link: app.site + "apps/motion/motion.declare", children: [] }),
             ] }),
         ({ label: "Learn", link: "", children: [
             ({ label: "Declare in 10 minutes", link: app.site + "apps/model-tour/model-tour.declare", children: [] }),
@@ -885,10 +1019,11 @@ App [ tagline: string = "a UI language for you and your AI",
     // and its rows DERIVED from the one navItems list (no second list to drift)
 
     navMenu: string = "",          // the label of the item whose menu is open, or ""
+    navListed: string = "",        // …and the one whose items the panel lists: it keeps them as it closes
     justClosed: string = "",       // the menu a press past it has just closed, for that press
     menuX: number = 0,
     menuY: number = 0,
-    menuSource: Dataset [ contents = { { items: (app.navItems.find((i) => i.label == app.navMenu) || ({ children: [] })).children } } ],
+    menuSource: Dataset [ contents = { { items: (app.navItems.find((i) => i.label == app.navListed) || ({ children: [] })).children } } ],
 
     // the content measure and the centering gutter — the one geometry every
     // aligned edge on the page (column, wordmark, nav) derives from
@@ -903,9 +1038,86 @@ App [ tagline: string = "a UI language for you and your AI",
     articleWidth: number = { Math.min(680, app.width - 40) },
     figureWidth: number = { Math.min(1060, app.width - 32) },
 
-    // Tab reads the header first, though it is declared last to paint on top
+    // the page: the header, then the one page the location shows
 
-    tabOrder() { return [this.header as View, ...this.tabDefault().filter((v) => v != this.header)] },
+    layout: SimpleLayout [ axis = y ],
+
+    /* ## The header
+
+       First in the page's layout, so the layout gives it its room and every
+       page starts below it. `scrollBehavior = ignores`: it stands still in the
+       window while the page's own scroll carries the content, and paints over
+       what passes beneath. (The mobile nav sheet and the Apps dropdown, declared
+       after the pages, open in the overlay layer.) */
+
+    // the bar is ALWAYS present, stuck to the top: a first-time visitor sees
+    // the whole map without having to scroll for it
+
+    header: View [ scrollBehavior = ignores, width = { app.width }, height = { 56 + app.safeTop }, fill = { @theme.colorSurface },
+
+        // the rule under the header is the header's own bottom border — one
+        // side of a four-sided stroke, not a hairline child to keep in step
+
+        stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
+
+        /* The header row, gutter to gutter. ONE ResponsiveLayout decides whether
+           the pill row fits, and `share: 0` IS the hiding — so there is no width
+           test written by hand and no `visible` to keep in step with a number.
+           Above the threshold the plan drops the kebab; below it the plan drops
+           the pills and the kebab takes over, the whole list moving to the sheet.
+           Nothing is ever dropped from the list itself, unlike a progressively
+           trimmed pill row.
+
+           The threshold is the row's OWN width, not the window's (a plan watches
+           its view): the wordmark and the pill run, plus some air. It is the one number that moves when `navItems` gains an
+           entry — which is why it is stated once.
+
+           The Spacer is what right-aligns the run: it absorbs the slack between
+           the wordmark and whatever follows. Shares fill; naturals align.
+
+           Every item is centered on the bar's height, and the wordmark sits one
+           pixel below centre, where its letters read level with the pills. */
+
+        bar: View [ x = { app.gutter }, y = { app.safeTop }, height = 56,
+            width = { app.width - app.gutter * 2 },
+            layout: ResponsiveLayout [ gap = 0, align = center, plan = { [
+                ({ from: 740, flow: "row", share: ({ kebab: 0 }), offset: ({ brand: 1 }) }),
+                ({ from: 0,   flow: "row", share: ({ nav: 0 }),   offset: ({ brand: 1 }) })] } ],
+
+            // the wordmark, in the accent, set as the hero's is
+
+            brand: View [ height = 22,
+                layout: SimpleLayout [ axis = x, spacing = 0 ],
+                link = "#home",
+                Wordmark [ size = 17, textColor = { @theme.colorAccent }, text = "Declare" ]
+                ],
+
+            Spacer [ ],
+
+            // primary nav — one NavLink per navItems entry; the padded pills carry
+            // their own spacing
+
+            nav: View [
+                layout: SimpleLayout [ axis = x, spacing = 2 ],
+                datapath = { app.navSource.value },
+                NavLink [ datapath = :items[], label = { :label }, dropdown = { :children.length > 0 },
+                    link = { :children.length > 0 ? "" : :link } ]
+                ],
+
+            // the kebab: three stacked dots, with a pill's press feedback,
+            // toggling the sheet
+
+            kebab: Control [ width = 34, height = 33, cornerRadius = 8,
+                accessibilityLabel = "Menu",
+                accessibilityExpanded = { app.menuOpen },
+                fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
+                press() { app.menuOpen = !app.menuOpen },
+                d1: View [ x = center, y = 8,  width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ],
+                d2: View [ x = center, y = 15, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ],
+                d3: View [ x = center, y = 22, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ]
+                ]
+            ]
+        ],
 
     // the front page's content, carried by the page's own scroll (the App
     // scrolls by default, and its scroller is the browser's): taller than the
@@ -925,7 +1137,7 @@ App [ tagline: string = "a UI language for you and your AI",
         // from a heading into the paragraph under it).
 
         page: View [ width = { Math.min(app.measure, app.width - 48) }, selectable = true,
-            x = { app.gutter }, y = 96,
+            x = { app.gutter }, y = 40,
             layout: SimpleLayout [ axis = y, spacing = { parent.width < 660 ? 72 : 112 } ],
 
             /* ### Hero: the name, the claim, and the way in */
@@ -943,18 +1155,21 @@ App [ tagline: string = "a UI language for you and your AI",
                         accessibilityLabel = { "Declare is " + app.tagline + "." },
                         layout: SimpleLayout [ axis = y, spacing = 2 ],
                         Wordmark [ size = { app.heroFont },
-                            textColor = { provided("theme").accent }, text = "Declare" ],
+                            textColor = { @theme.colorAccent }, text = "Declare" ],
                         Display [ size = { app.heroFont }, width = 100%,
                             text = { "is " + app.tagline + "." } ]
                         ],
 
-                    // two paragraphs, a blank line apart
+                    // three paragraphs, a blank line apart
 
                     paras: View [ width = 100%,
-                        layout: SimpleLayout [ axis = y, spacing = { Math.round(19 * app.textScale * (app.leading - 0.12)) } ],
-                        HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.textScale) },
-                            lineHeight = { app.leading - 0.12 }, bodyColor = { provided("theme").lead },
+                        layout: SimpleLayout [ axis = y, spacing = { Math.round(19 * app.serifScale * (app.leading - 0.12)) } ],
+                        HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.serifScale) },
+                            lineHeight = { app.leading - 0.12 }, bodyColor = { @theme.lead },
                             html = "Just as SQL is a domain-specific language for database queries, <span class='g'>Declare</span> is a DSL for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design." ],
+                        HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.serifScale) },
+                            lineHeight = { app.leading - 0.12 }, bodyColor = { @theme.lead },
+                            html = "<span class='k'>No HTML, no CSS, no React.</span> One compact language for layout, styling, motion, interaction and data, with TypeScript for logic. It fits in your head, and in your AI’s context window." ],
                         Lead [ width = { Math.min(700, parent.width) }, lineHeight = { app.leading - 0.12 },
                             text = "This page is written in Declare." ]
                         ]
@@ -1110,27 +1325,34 @@ App [ tagline: string = "a UI language for you and your AI",
 
                     ],
 
+                // after the working apps, and before the code: how far one program’s look can go
+
+                brands: BrandRow [ ready = { parent.opacity > 0.01 } ],
+
                 // the rest of the applications, named, for a reader who never
                 // opens the Apps menu
 
                 more: View [ width = 100%,
                     layout: WrappingLayout [ spacing = 22, rowSpacing = 10 ],
                     Text [ fontFamily = { app.uiFace }, fontSize = 14, fontWeight = medium, wrap = false,
-                        textColor = { provided("theme").muted }, text = "And more:" ],
-                    SmallLink [ text = "Weather", link = { app.site + "apps/weather/weather.declare" } ],
+                        textColor = { @theme.colorTextMuted }, text = "And more:" ],
                     SmallLink [ text = "Market Map", link = { app.site + "apps/marketmap/marketmap.declare" } ],
-                    SmallLink [ text = "Birds", link = { app.site + "apps/birds/birds.declare" } ],
+                    SmallLink [ text = "Asteroids", link = { app.site + "apps/games/asteroids/asteroids.declare" } ],
                     SmallLink [ text = "To-do", link = { app.site + "apps/todo/todo.declare" } ],
-                    SmallLink [ text = "Asteroids", link = { app.site + "apps/games/asteroids/asteroids.declare" } ]
+                    SmallLink [ text = "Birds", link = { app.site + "apps/birds/birds.declare" } ],
+                    SmallLink [ text = "Controls Gallery", link = { app.site + "apps/sampler/sampler.declare" } ],
+                    SmallLink [ text = "Animation Gallery", link = { app.site + "apps/motion/motion.declare" } ]
                     ]
                 ],
 
-            /* ### Concise and readable: three small live programs on a switch,
+            /* ### Concise and readable: four small live programs on a switch,
                each editable in place. The tour carries the rest of the model. */
 
             craft: DemoSection [ head = "Concise and readable",
                 lead = "Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly, in code that captures your intent.",
                 samples = { [
+                    ({ id: "demos/theme", label: "Theme",
+                        caption: "How the brands work, in miniature: Zine extends Plain with its own color, type, corners, tilt and direction. Click to switch; the card never changes." }),
                     ({ id: "demos/reactivity", label: "Rules",
                         caption: "Three things follow one value: the number, the bar’s length and its color. Click to change v and all three update together, because each is a relationship that stays true and runs every time." }),
                     ({ id: "demos/from-data", label: "Data",
@@ -1139,7 +1361,7 @@ App [ tagline: string = "a UI language for you and your AI",
                         caption: "Click to move the ball. A Spring says where it belongs and finds the way there, and a second click mid-flight simply sends it back, with no timeline and no frames driven by hand." }) ] } ],
 
             /* ### The feedback loop — the page's argument for WHY the language is
-               shaped this way, placed where it can land: after three tiny programs
+               shaped this way, placed where it can land: after four tiny programs
                the reader has just read, not before.
 
                Four beats of one loop — context, correction, inspection, proof —
@@ -1181,7 +1403,7 @@ App [ tagline: string = "a UI language for you and your AI",
                         a: Point [ ptitle = "The Declare skill",
                             body = "One installable skill: the language, the library, the conventions, the working loop, so there’s nothing to reconstruct from a repository. And declare-help answers any name or error code on demand." ],
                         b: Point [ ptitle = "The compiler",
-                            body = "Every diagnostic names the broken rule and the valid rewrite. Try it: change textColor to color in the panel above and read what comes back." ]
+                            body = "Every diagnostic names the broken rule and the valid rewrite. Try it: in the Theme sample above, change cornerRadius to borderRadius and read what comes back." ]
                         ],
 
                     second: View [ width = 100%,
@@ -1194,10 +1416,8 @@ App [ tagline: string = "a UI language for you and your AI",
                         ]
                     ],
 
-                // the evidence with its caveat, and the closing sentence
+                // the closing sentence
 
-                evidence: BannerLead [ size = 17, measure = 760,
-                    text = "Given the same brief, the same agent built a ticket-buying app twice. The Declare app was 1,279 lines to React’s 2,666, and its first build that ran passed all eleven hidden checks; React’s passed six. These are single runs, not yet a benchmark. Every run is in the repository." ],
                 ending: BannerLead [ size = 17, measure = 760,
                     text = "The spec is small and the tools are strict, so there’s a lot less that can go wrong." ],
 
@@ -1219,15 +1439,15 @@ App [ tagline: string = "a UI language for you and your AI",
 
     /* ## The "Why" view
 
-       An in-app view (`app.location == "why"`) wearing the same skin as the page —
+       An in-app view (`app.location.address == "why"`) wearing the same skin as the page —
        theme, graph-paper grid, and the header renders here too. The host mirrors
-       `app.location` to the URL fragment (#why), so it deep-links and honours the
+       `app.location.address` to the URL fragment (#why), so it deep-links and honours the
        back button — for free, from the one built-in attribute. The article is
        two Markdown files, the essay and the note after it. */
 
-    whyView: View [ buildWhenShown = true, shows = "why", width = { app.width }, fill = { provided("theme").ink },
+    whyView: View [ buildWhenShown = true, shows = "why", width = { app.width }, fill = { @theme.colorBackground },
         grid: GridBg [ bottom = { parent.body.y + parent.body.height } ],
-        body: View [ y = 56, width = { app.width }, selectable = true,
+        body: View [ width = { app.width }, selectable = true,
             col: View [ width = { Math.min(720, app.width - 48) }, x = center, y = 52,
 
                 // the air under the footer is the column's own bottom inset —
@@ -1243,13 +1463,13 @@ App [ tagline: string = "a UI language for you and your AI",
                 // pipeline the FAQ, the guide and the language doc use.
 
                 essay: Markdown [ visible = { app.why.loaded }, width = 100%, lineHeight = { app.leading },
-                    bodyColor = { provided("theme").lead },
-                    linkColor = { provided("theme").accent },
+                    bodyColor = { @theme.lead },
+                    linkColor = { @theme.colorAccent },
                     text = { app.why.value || "" } ],
                 wait: Text [ visible = { app.why.loading }, fontSize = 15,
-                    textColor = { provided("theme").faint }, text = "Loading…" ],
+                    textColor = { @theme.colorTextFaint }, text = "Loading…" ],
                 oops: Text [ visible = { app.why.failed }, fontSize = 15, wrap = true, width = 100%,
-                    textColor = { provided("theme").faint },
+                    textColor = { @theme.colorTextFaint },
                     text = { "The essay did not load — " + (app.why.failure == "offline" ? "you’re offline." : "try again in a moment.") } ],
 
                 /* ### Where this came from
@@ -1274,14 +1494,14 @@ App [ tagline: string = "a UI language for you and your AI",
                 Marker [ text = "Where this came from" ],
 
                 story: Markdown [ visible = { app.story.loaded }, width = 100%, lineHeight = { app.leading },
-                    bodyColor = { provided("theme").muted },
-                    linkColor = { provided("theme").accent },
+                    bodyColor = { @theme.colorTextMuted },
+                    linkColor = { @theme.colorAccent },
                     text = { app.story.value || "" } ],
 
                 // the note's signature, at the note's size and a step quieter
 
                 sig: Text [ italic = true, width = 100%,
-                    textColor = { provided("theme").dim }, text = "— David Temkin" ],
+                    textColor = { @theme.dim }, text = "— David Temkin" ],
 
                 Footer [ padding = [86, 0, 36, 0] ]
                 ]
@@ -1318,84 +1538,9 @@ App [ tagline: string = "a UI language for you and your AI",
        it. */
 
     architectureView: View [ buildWhenShown = true, shows = "architecture", width = { app.width },
-        fill = { provided("theme").ink },
+        fill = { @theme.colorBackground },
         grid: GridBg [ bottom = { parent.article == null ? 0 : parent.article.y + parent.article.height } ],
-        article: HowItWorks [ exists = { app.location == "architecture" }, x = center, y = { 56 + app.safeTop } ]
-        ],
-
-    /* ## Fixed chrome
-
-       `ignoreScroll` — the scroll carries everyone but these; they ride the
-       window while the page's own scroll carries the content: the top bar, the
-       mobile nav sheet and the Apps dropdown. */
-
-    // the bar is ALWAYS present, stuck to the top: a first-time visitor sees
-    // the whole map without having to scroll for it
-
-    header: View [ ignoreScroll = true, width = { app.width }, height = { 56 + app.safeTop }, fill = { provided("theme").surface },
-
-        // the rule under the header is the header's own bottom border — one
-        // side of a four-sided stroke, not a hairline child to keep in step
-
-        stroke = { [null, null, Stroke(1, provided("theme").line), null] },
-
-        /* The header row, gutter to gutter. ONE ResponsiveLayout decides whether
-           the pill row fits, and `share: 0` IS the hiding — so there is no width
-           test written by hand and no `visible` to keep in step with a number.
-           Above the threshold the plan drops the kebab; below it the plan drops
-           the pills and the kebab takes over, the whole list moving to the sheet.
-           Nothing is ever dropped from the list itself, unlike a progressively
-           trimmed pill row.
-
-           The threshold is the row's OWN width, not the window's (a plan watches
-           its view): the wordmark and the pill run, plus some air. It is the one number that moves when `navItems` gains an
-           entry — which is why it is stated once.
-
-           The Spacer is what right-aligns the run: it absorbs the slack between
-           the wordmark and whatever follows. Shares fill; naturals align.
-
-           Every item is centered on the bar's height, and the wordmark sits one
-           pixel below centre, where its letters read level with the pills. */
-
-        bar: View [ x = { app.gutter }, y = { app.safeTop }, height = 56,
-            width = { app.width - app.gutter * 2 },
-            layout: ResponsiveLayout [ gap = 0, align = center, plan = { [
-                ({ from: 740, flow: "row", share: ({ kebab: 0 }), offset: ({ brand: 1 }) }),
-                ({ from: 0,   flow: "row", share: ({ nav: 0 }),   offset: ({ brand: 1 }) })] } ],
-
-            // the wordmark, in the accent, set as the hero's is
-
-            brand: View [ height = 22,
-                layout: SimpleLayout [ axis = x, spacing = 0 ],
-                link = "#home",
-                Wordmark [ size = 17, textColor = { provided("theme").accent }, text = "Declare" ]
-                ],
-
-            Spacer [ ],
-
-            // primary nav — one NavLink per navItems entry; the padded pills carry
-            // their own spacing
-
-            nav: View [
-                layout: SimpleLayout [ axis = x, spacing = 2 ],
-                datapath = { app.navSource.value },
-                NavLink [ datapath = :items[], label = { :label }, dropdown = { :children.length > 0 },
-                    link = { :children.length > 0 ? "" : :link } ]
-                ],
-
-            // the kebab: three stacked dots, with a pill's press feedback,
-            // toggling the sheet
-
-            kebab: Control [ width = 34, height = 33, cornerRadius = 8,
-                accessibilityLabel = "Menu",
-                accessibilityExpanded = { app.menuOpen },
-                fill = { pressed ? provided("theme").pillPress : hovered ? provided("theme").pillHover : null },
-                press() { app.menuOpen = !app.menuOpen },
-                d1: View [ x = center, y = 8,  width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? provided("theme").text : provided("theme").muted } ],
-                d2: View [ x = center, y = 15, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? provided("theme").text : provided("theme").muted } ],
-                d3: View [ x = center, y = 22, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? provided("theme").text : provided("theme").muted } ]
-                ]
-            ]
+        article: HowItWorks [ exists = { app.location.address == "architecture" }, x = center ]
         ],
 
     // the mobile nav sheet — the kebab's menu, above everything. A dim scrim below
@@ -1404,11 +1549,11 @@ App [ tagline: string = "a UI language for you and your AI",
     // a thumb-height row, replicated from the SAME navSource as the pills. Auto-hides
     // if the window is widened back past the breakpoint.
 
-    navSheet: Floating [ shown = { app.menuOpen && app.header.bar.kebab.visible },
+    navSheet: Floating [ visible = { app.menuOpen && app.header.bar.kebab.visible },
         commit(open: boolean) { app.menuOpen = open },
         pressPolicy = "dismiss", takesFocus = true, focusScope = modal,
         width = { app.width }, height = { app.height },
-        scrim: View [ y = { 56 + app.safeTop }, width = 100%, height = { parent.height - 56 - app.safeTop }, fill = { provided("theme").scrim },
+        scrim: View [ y = { app.header.height }, width = 100%, height = { parent.height - app.header.height }, fill = { @theme.colorScrim },
             onClick() { app.menuOpen = false }
             ],
 
@@ -1419,11 +1564,11 @@ App [ tagline: string = "a UI language for you and your AI",
         // home indicator: past that the rows scroll, by touch as by wheel, and a
         // scroller stops the full bottom inset past its last row.
 
-        panel: View [ x = { app.width - app.gutter - this.width }, y = { 62 + app.safeTop }, width = 236,
+        panel: View [ x = { app.width - app.gutter - this.width }, y = { app.header.height + 6 }, width = 236,
             height = { Math.min(this.contentHeight, app.height - this.y - app.safeBottom - 12) },
             scrolls = y, clip = true,
             cornerRadius = 12, padding = 6,
-            fill = { provided("theme").surface }, shadow = { Shadow(0, 12, 40, provided("theme").shade) },
+            fill = { @theme.colorSurface }, shadow = { Shadow(0, 12, 40, @theme.shade) },
             layout: SimpleLayout [ axis = y, spacing = 0 ],
             datapath = { app.navSource.value },
             MobileNavGroup [ datapath = :items[] ]
@@ -1435,7 +1580,7 @@ App [ tagline: string = "a UI language for you and your AI",
     // panel itself, so a press anywhere outside its box closes it; narrowing past
     // the breakpoint hides it with the pills it belongs to.
 
-    navMenuPanel: Floating [ shown = { app.navMenu != "" && !app.header.bar.kebab.visible },
+    navMenuPanel: Floating [ visible = { app.navMenu != "" && !app.header.bar.kebab.visible },
         commit(open: boolean) {
             if (open) return
             // the press that closed it goes on; if it lands on this menu's own
@@ -1452,9 +1597,9 @@ App [ tagline: string = "a UI language for you and your AI",
         pressPolicy = "dismissAndDeliver", takesFocus = true, focusScope = modal,
         x = { app.menuX }, y = { app.menuY }, width = 220,
         cornerRadius = 12, padding = 6,
-        fill = { provided("theme").surface }, shadow = { Shadow(0, 12, 40, provided("theme").shade) },
+        fill = { @theme.colorSurface }, shadow = { Shadow(0, 12, 40, @theme.shade) },
         layout: SimpleLayout [ axis = y, spacing = 0 ],
         datapath = { app.menuSource.value },
-        MobileNavRow [ datapath = :items[], label = { :label }, link = { :link } ]
+        NavEntry [ datapath = :items[], label = { :label }, to = { :link }, ruled = { :ruled ?? false } ]
         ]
     ]

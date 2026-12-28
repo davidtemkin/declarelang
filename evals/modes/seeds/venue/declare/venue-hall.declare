@@ -202,20 +202,20 @@ class SeatMark extends Control [
         },
 
     popT: number = { classroot.mine ? 1 : 0 },
-    Spring [ attribute = popT, to = { classroot.mine ? 1 : 0 }, stiffness = 520, damping = 17 ],
+    Spring [ attribute = popT, to = { classroot.mine ? 1 : 0 }, duration = 276, bounce = 0.63 ],
     goneT: number = { classroot.sold ? 1 : 0 },
-    Spring [ attribute = goneT, to = { classroot.sold && !classroot.mine ? 1 : 0 }, stiffness = 160, damping = 20 ],
+    Spring [ attribute = goneT, to = { classroot.sold && !classroot.mine ? 1 : 0 }, duration = 497, bounce = 0.21 ],
 
     draw(d: DrawContext) {
         const p = app.pitch
         const c = p / 2
         const r = p * (app.close ? 0.33 : 0.36)
-        const t = provided("theme")
+        const t = @theme
         if (popT > 0.02) {
             // theirs: the disc grows into the accent, with a tick
             const rr = r * (0.9 + 0.22 * popT)
             d.globalAlpha = Math.min(1, popT)
-            d.fillStyle = t.accent
+            d.fillStyle = t.colorAccent
             d.beginPath(); d.arc(c, c, rr, 0, Math.PI * 2); d.fill()
             d.strokeStyle = 0xFFFFFF
             d.lineWidth = Math.max(1.4, p * 0.075)
@@ -238,7 +238,7 @@ class SeatMark extends Control [
         d.beginPath(); d.arc(c, c, r * (1 - 0.5 * goneT), 0, Math.PI * 2); d.fill()
         d.globalAlpha = 1
         if (hovered && !sold) {
-            d.strokeStyle = t.accent
+            d.strokeStyle = t.colorAccent
             d.lineWidth = 1.5
             d.beginPath(); d.arc(c, c, r + 2.5, 0, Math.PI * 2); d.stroke()
             }
@@ -275,7 +275,7 @@ class RowLine [
 
 class RowLetter extends Text [ accessibilityHidden = true,
     fontSize = { Math.max(9, Math.round(app.pitch * 0.42)) }, fontWeight = semibold,
-    textColor = { provided("theme").textFaint }
+    textColor = { @theme.colorTextFaint }
     ]
 
 
@@ -294,7 +294,7 @@ class SectionBlock [
         Text [ text = { classroot.name }, fontFamily = { app.titleFace }, fontWeight = semibold,
             fontSize = { Math.max(12, Math.min(19, app.pitch * 0.72)) } ],
         Text [ text = { money(classroot.price) }, numeralWidth = tabular,
-            fontSize = { Math.max(11, Math.min(15, app.pitch * 0.58)) }, textColor = { provided("theme").textMuted } ]
+            fontSize = { Math.max(11, Math.min(15, app.pitch * 0.58)) }, textColor = { @theme.colorTextMuted } ]
         ],
 
     RowLine [ datapath = :rows[], sectionName = { classroot.name }, price = { classroot.price },
@@ -311,7 +311,7 @@ class HallFloor [ accessibilityHidden = true,
         const p = app.pitch
         const w = app.hall.unitsW
         const widest = app.hall.widest
-        const t = provided("theme")
+        const t = @theme
         // the stage: an apron curving out towards the house
         const sw = Math.min(w - 4, widest * 0.72)
         const sx = (w - sw) / 2
@@ -369,7 +369,7 @@ class HallOverview [ accessibilityHidden = true,
         const u = unit
         const w = app.hall.unitsW
         const widest = app.hall.widest
-        const t = provided("theme")
+        const t = @theme
         d.fillStyle = t.stage
         d.fillRect((w - widest * 0.72) / 2 * u, 0.3 * u, widest * 0.72 * u, 1.6 * u)
         app.hall.sections().forEach((s, si) => {
@@ -381,7 +381,7 @@ class HallOverview [ accessibilityHidden = true,
                     const ux = seatUnitX(w, r.seats.length, i)
                     const uy = ry + bowAt(w, ux, widest)
                     const mine = app.chosen.includes(seat.id)
-                    d.fillStyle = mine ? t.accent : seat.status == "available" ? tone : t.seatGone
+                    d.fillStyle = mine ? t.colorAccent : seat.status == "available" ? tone : t.seatGone
                     const rad = mine ? u * 0.55 : seat.status == "available" ? u * 0.36 : u * 0.2
                     d.beginPath(); d.arc(ux * u, uy * u, rad, 0, Math.PI * 2); d.fill()
                     })
@@ -389,7 +389,7 @@ class HallOverview [ accessibilityHidden = true,
             })
         if (lens != null) {
             const p = app.pitch
-            d.strokeStyle = t.text
+            d.strokeStyle = t.colorText
             d.lineWidth = 1.5
             d.strokeRect(lens.scrollX / p * u, lens.scrollY / p * u, lens.width / p * u, lens.height / p * u)
             }
@@ -402,9 +402,9 @@ class HallOverview [ accessibilityHidden = true,
 class LegendMark [ width = 16, height = 16, accessibilityHidden = true,
     kind: string = "free",
     draw(d: DrawContext) {
-        const t = provided("theme")
+        const t = @theme
         if (kind == "mine") {
-            d.fillStyle = t.accent
+            d.fillStyle = t.colorAccent
             d.beginPath(); d.arc(8, 8, 7, 0, Math.PI * 2); d.fill()
             d.strokeStyle = 0xFFFFFF; d.lineWidth = 1.6; d.lineCap = "round"; d.lineJoin = "round"
             d.beginPath(); d.moveTo(4.8, 8.1); d.lineTo(7.2, 10.5); d.lineTo(11.4, 5.6); d.stroke()
@@ -424,7 +424,7 @@ class LegendItem [
     label: string = "",
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     LegendMark [ kind = { classroot.kind } ],
-    Text [ fontSize = 13, textColor = { provided("theme").textMuted }, text = { classroot.label } ]
+    Text [ fontSize = 13, textColor = { @theme.colorTextMuted }, text = { classroot.label } ]
     ]
 
 
@@ -438,9 +438,9 @@ class Legend [
 
 // How full the house is, as a bar: the dark part is what has gone.
 
-class FullnessBar [ height = 4, cornerRadius = 2, fill = { provided("theme").line },
+class FullnessBar [ height = 4, cornerRadius = 2, fill = { @theme.colorLine },
     sold: number = 0,                  // 0 to 1
     nearlyFull: boolean = false,
     View [ height = 100%, cornerRadius = 2, width = { parent.width * classroot.sold },
-        fill = { classroot.nearlyFull ? provided("theme").text : provided("theme").textMuted } ]
+        fill = { classroot.nearlyFull ? @theme.colorText : @theme.colorTextMuted } ]
     ]

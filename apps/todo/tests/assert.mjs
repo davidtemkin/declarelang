@@ -1,47 +1,49 @@
 // The to-do app's behaviour, driven as a person would:
 //   npx declare-verify apps/todo/todo.declare --assert apps/todo/tests/assert.mjs
 //
-// Lines (every task, in every list, by group): 0 Overdue · 1 Renew (flagged) · 2 Reply ·
-// 3 Today · 4 Q4 memo (flagged) · 5 Call Mum · 6 Next 7 days · 7–11 · 12 Later · 13–14 ·
-// 15 Someday · 16–17 · 18 Done · 19–21. A row folded out of the view is 0 high.
+// The list holds only the lines that show, so a line is found by its record:
+// a task by its title, a heading by its label. One that doesn't show isn't there.
 
-const L = (i) => "app.main.col.list." + i;
 const count = "app.main.col.top.titleRow";
 const tasks = (drive) => drive.page.evaluate(() => window.__declare.find("app").tasks.all().map((t) => ({ id: t.id, done: t.done, important: t.important })));
+const at = (drive, name) => drive.page.evaluate((n) => window.__declare.find("app").lines.value.lines.findIndex((l) => l.title == n || l.label == n), name);
+const L = async (drive, name) => "app.main.col.list." + (await at(drive, name));
+const shows = async (drive, expect, name, yes) => expect.equal((await at(drive, name)) >= 0, yes, `${name} ${yes ? "shows" : "does not show"}`);
 
 export default async ({ drive, expect }) => {
   await drive.settleData();
   await drive.settleMotion();
 
   // Today: overdue and today only
-  await expect.approx(L(2), "height", 56, 1);
-  await expect.approx(L(7), "height", 0, 1);           // due next week: folded
-  await expect.approx(L(12), "height", 0, 1);          // the Later heading: folded
+  await expect.approx(await L(drive, "Reply to the venue about dates"), "height", 56, 1);
+  await shows(drive, expect, "Pay the electricity bill", false);     // due next week
+  await shows(drive, expect, "Later", false);                        // the heading of a group with none showing
 
   // Important: only flagged tasks
-  await drive.set("app", "location", "important");
+  await drive.set("app.location", "address", "important");
   await drive.settleMotion();
-  await expect.approx(L(1), "height", 56, 1);
-  await expect.approx(L(2), "height", 0, 1);
+  await expect.approx(await L(drive, "Renew the car registration"), "height", 56, 1);
+  await shows(drive, expect, "Reply to the venue about dates", false);
 
   // All
-  await drive.set("app", "location", "all");
+  await drive.set("app.location", "address", "all");
   await drive.settleMotion();
-  await expect.approx(L(7), "height", 56, 1);
+  await expect.approx(await L(drive, "Pay the electricity bill"), "height", 56, 1);
   await expect.text(count, "13");
 
   // Open a task in place, then close it
-  await drive.click(L(4) + ".face.opener");
+  const memo = await L(drive, "Draft the Q4 planning memo");
+  await drive.click(memo + ".face.opener");
   await drive.settleMotion();
-  await expect.exists(L(4) + ".card");
+  await expect.exists(memo + ".card");
   await drive.key("Escape");
   await drive.settleMotion();
-  await expect.approx(L(4), "height", 56, 1);
+  await expect.approx(memo, "height", 56, 1);
 
-  // Tick "Reply to the venue": it leaves Overdue and travels to the (closed) Done group
-  await drive.click(L(2) + ".face.check");
+  // Tick "Reply to the venue": it leaves Overdue for the (closed) Done group
+  await drive.click((await L(drive, "Reply to the venue about dates")) + ".face.check");
   await drive.settleMotion();
-  await expect.text(L(2), "Today");
+  await shows(drive, expect, "Reply to the venue about dates", false);
   await expect.text(count, "12");
 
   // Add from the New task panel: Return adds the task and closes the panel
@@ -53,12 +55,12 @@ export default async ({ drive, expect }) => {
   await expect.text(count, "13");
   await expect.attr("app", "adding", false);
 
-  // Delete it from its open card, and undo. (Its line: ask the list's own records.)
-  const milk = await drive.page.evaluate(() => window.__declare.find("app").lines.value.lines.findIndex((l) => l.title == "Buy milk"));
-  await drive.click(L(milk) + ".face.opener");
+  // Delete it from its open card, and undo
+  const milk = await L(drive, "Buy milk");
+  await drive.click(milk + ".face.opener");
   await drive.settleMotion();
-  await expect.text(L(milk), "Buy milk");
-  await drive.click(L(milk) + ".card.foot.0");
+  await expect.text(milk, "Buy milk");
+  await drive.click(milk + ".card.foot.0");
   await drive.settleMotion();
   await expect.text(count, "12");
   await drive.key("Meta+z");
@@ -66,25 +68,25 @@ export default async ({ drive, expect }) => {
   await expect.text(count, "13");
 
   // A list is a place
-  await drive.set("app", "location", "work");
+  await drive.set("app.location", "address", "work");
   await drive.settleMotion();
   await expect.text(count, "Work");
-  await expect.approx(L(1), "height", 0, 1);           // Renew is an errand
+  await shows(drive, expect, "Renew the car registration", false);   // an errand
 
   // On a phone (the app loads again, fresh): a finger swipes "Call Mum" done,
   // swipes "Reply" important, and the round button opens the add sheet
   await drive.device({ width: 390, height: 844, touch: true });
   await drive.settleData();
-  await drive.set("app", "location", "all");           // the reload kept the URL's #work
+  await drive.set("app.location", "address", "all");           // the reload kept the URL's #work
   await drive.settleMotion();
   // On a phone an unflagged row has no flag control at all, so a tap at the
-  // end of the row can't flag it (it used to be there, invisible). Read before
-  // the swipe below: a done task leaves the list, and the rows after it move up
-  await expect.hidden(L(5) + ".face.flag");
-  await drive.drag(L(5) + ".face", 160, 0);
+  // end of the row can't flag it
+  const mum = await L(drive, "Call Mum about Sunday");
+  await expect.hidden(mum + ".face.flag");
+  await drive.drag(mum + ".face", 160, 0);
   await drive.settleMotion();
   await expect.equal((await tasks(drive)).find((t) => t.id == 2).done, true);
-  await drive.drag(L(2) + ".face", -160, 0);
+  await drive.drag((await L(drive, "Reply to the venue about dates")) + ".face", -160, 0);
   await drive.settleMotion();
   await expect.equal((await tasks(drive)).find((t) => t.id == 4).important, true);
 

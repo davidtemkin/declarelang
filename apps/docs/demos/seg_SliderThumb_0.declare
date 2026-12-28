@@ -1,0 +1,16 @@
+class Pin extends SliderThumb [
+    draw(d: DrawContext) {
+        d.fillStyle = down ? @theme.colorAccent : @theme.colorText
+        d.fillRect(d.w / 2 - 2, 0, 4, d.h)
+        }
+    ]
+
+
+class Pins extends SanFrancisco [ sliderThumbPiece = "Pin" ]
+
+use [ Pin ]
+
+App [ width = 300, height = 70,
+    theme: Pins [ ],
+    Slider [ x = 20, y = 20, width = 220, accessibilityLabel = "Level", value = 40, min = 0, max = 100 ]
+    ]

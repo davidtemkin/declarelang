@@ -19,17 +19,19 @@
 //   SLOTS[h]    per child spec of h's template: the child's handle, or the list's rows (only a view
 //               with a list among its children has slots: any other's `kids` never change)
 import { afterSettle, kernel, trackCell, touchCell, isTracking, runEngineRule } from "../reactive.js";
-import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget, paintsElsewhere } from "./store.js";
+import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, forgetIn, forgetAt, paintsElsewhere, ON_TOP, RAISED, inFront, liftsIn } from "./store.js";
+import { geometryMoved } from "../interaction.js";
 import { objectOf, objectOrNull } from "./objects.js";
 import { readKey } from "../data.js";
-import { addInternalRule, nameRule, noteLateRow } from "./rules.js";
+import { addInternalRule, nameRule, noteLateRow, firstRun } from "./rules.js";
 import { readDataRaw, readPlanRaw, showRecord, recordOf, noteListArray } from "./data.js";
-import { build, discard, realize } from "./build.js";
-import { RD } from "./host.js";
+import { build, discard, realize, nameBuilt } from "./build.js";
+import { RD, whenShown } from "./host.js";
 import { kidsChanged } from "./extent.js";
 import { startWindow } from "./window.js";
 import { layoutKidsChanged } from "./layout.js";
-import { unwrapValue } from "../data.js";
+import { unwrapValue, dataLanding } from "../data.js";
+import { shouldHold, beginExit, cancelExit, isExiting, quietArrival } from "./exit.js";
 const SLOTS = [];
 /** `h`'s child slot `i` holds this plain child. */
 /** What `h`'s child spec `i` built: its handle, a list's rows, or undefined. */
@@ -57,7 +59,7 @@ const HAS_LIST = new WeakMap();
 function hasList(t) {
     let v = HAS_LIST.get(t);
     if (v === undefined)
-        HAS_LIST.set(t, (v = t.children.some((c) => c.rows !== undefined || c.stateSlot !== undefined)));
+        HAS_LIST.set(t, (v = t.children.some((c) => c.rows !== undefined || c.stateSlot !== undefined || c.oneOf !== undefined)));
     return v;
 }
 export function listParts(h, spec, classroot) {
@@ -66,7 +68,18 @@ export function listParts(h, spec, classroot) {
     const keyPath = rows.keyPath === null ? null : rows.keyPath.split(".");
     // a record's identity (main's replicate.ts idOf): `identityKey`'s field, else its own scalar
     // `id`, else the record itself
+    // `this` a stand-in on the record: what a body reads is the record's (`:kind`)
+    const standOn = (rec) => Object.create(objectOf(h), { $data: { value: (p) => {
+                let v = rec;
+                for (const k of typeof p === "string" ? p.split(".") : p)
+                    v = v !== null && typeof v === "object" ? readKey(v, k) : undefined;
+                return v ?? null;
+            } } });
+    const scope = spec.outer ? classroot : h;
+    const keyFn = rows.keyFn;
     const keyOf = (rec) => {
+        if (keyFn !== undefined)
+            return keyFn.call(standOn(rec), objectOf(h), objectOrNull(scope));
         if (keyPath !== null) {
             let v = rec;
             for (const k of keyPath)
@@ -80,19 +93,11 @@ export function listParts(h, spec, classroot) {
         }
         return rec;
     };
-    const scope = spec.outer ? classroot : h;
     // the template each record is built from: its class's, where `classFor` names one
     const cf = rows.classFor;
     const templateOf = cf === undefined || rows.variant === undefined ? () => spec.t : (rec) => {
-        // `this` a stand-in on the record: what it reads is the record's (`:kind`)
-        const stand = Object.create(objectOf(h), { $data: { value: (p) => {
-                    let v = rec;
-                    for (const k of typeof p === "string" ? [p] : p)
-                        v = v !== null && typeof v === "object" ? readKey(v, k) : undefined;
-                    return v ?? null;
-                } } });
         // (its `parent` is the row's: the view the list is in)
-        const got = cf.call(stand, objectOf(h), objectOrNull(scope));
+        const got = cf.call(standOn(rec), objectOf(h), objectOrNull(scope));
         const name = typeof got === "function" ? got.name : got;
         return typeof name === "string" && name !== "" ? rows.variant(name) : spec.t;
     };
@@ -126,14 +131,17 @@ function contentKey(v) {
 }
 /** The list slots of each view that have run (a later run builds its rows late). */
 const RAN = [];
-onForget((h) => { if (RAN[h] !== undefined)
-    RAN[h] = undefined; });
+forgetAt(RAN);
 /** The record a row shows. */
 export const recordOfRow = (r) => recordOf(r);
 /** A list's rule, as main names it: `View's replication (:rows[])`. */
 export const replicationName = (h, spec) => `${tmplOf[h]?.cls.name ?? "View"}'s replication (:${spec.rows.path}[])`;
 export function startRows(h, i, spec, classroot) {
     (SLOTS[h] ??= [])[i] = [];
+    if (spec.oneOf !== undefined) {
+        startOne(h, i, spec, classroot);
+        return;
+    }
     // a list that windows (`virtualize`): only the rows near the viewport (window.ts) — or, where it
     // cannot window, every row, as here
     if (spec.rows.virtualize !== false) {
@@ -145,11 +153,71 @@ export function startRows(h, i, spec, classroot) {
     nameRule(id, () => replicationName(h, spec));
     runEngineRule(id);
 }
+/** ONE CHILD OF A CLASS A VALUE NAMES (`body: PanelBody [ classFor = { parent.bodyClass } ]`): a rule
+ *  on its parent reads the class, and builds the child as it, again whenever the answer changes —
+ *  the old one discarded, its name moved to the new one. The answer is read with `this` and `parent`
+ *  the parent (the child is what it decides), `classroot` the scope it was written in; an empty
+ *  answer, or the class on its line, is that class. */
+/** The template a `classFor` child is built from: the class its value names (a class, or its
+ *  name), else the child's own. One answer for a child of a view and of a State (state.ts). */
+export function oneTemplate(spec, view, scope) {
+    const one = spec.oneOf;
+    const got = one.classFor.call(objectOf(view), objectOf(view), objectOrNull(scope));
+    const name = typeof got === "function" ? got.name : got;
+    return typeof name === "string" && name !== "" ? one.variant(name) : spec.t;
+}
+function startOne(h, i, spec, classroot) {
+    const scope = spec.outer ? classroot : h;
+    const id = addInternalRule(h, () => {
+        const t = oneTemplate(spec, h, scope);
+        // (its slot holds it last, after any of another class whose going a motion carries: exit.ts)
+        const was = SLOTS[h][i], now = was[was.length - 1];
+        if (now !== undefined && tmplOf[now] === t && !isExiting(now))
+            return;
+        const back = was.find((r) => isExiting(r) && tmplOf[r] === t);
+        const going = was.filter((r) => r !== back && !isExiting(r) && tmplOf[r]?.cls.family === "view" && shouldHold(r));
+        const stay = was.filter((r) => r !== back && (isExiting(r) || going.includes(r)));
+        for (const r of was)
+            if (r !== back && !stay.includes(r))
+                discard(r, false);
+        if (back !== undefined)
+            cancelExit(back);
+        const k = back ?? build(t, h, scope);
+        SLOTS[h][i] = [...stay, k];
+        for (const r of going)
+            beginExit(r, () => {
+                if (alive(h)) {
+                    SLOTS[h][i] = SLOTS[h][i].filter((x) => x !== r);
+                    rebuildKids(h);
+                    kidsChanged(h);
+                    layoutKidsChanged(h);
+                }
+                discard(r, false);
+            });
+        if (spec.name !== null)
+            nameBuilt(h, scope, spec.name, k);
+        rebuildKids(h);
+        kidsChanged(h);
+        layoutKidsChanged(h);
+        if (RD !== null && RD.has(h))
+            afterSettle(() => showRows(h, [k]));
+    }, false);
+    nameRule(id, () => `${tmplOf[h]?.cls.name ?? "View"}'s ${spec.name ?? "child"} (classFor)`);
+    firstRun(id);
+}
 /** THE FULL LIST: a row for every record, kept by its key (and class) across changes. `inited`
  *  (a list that windows at other times): the records whose membership has heard `onInit` — a row
  *  built for one of them hears none. */
+/** The rows of each list going, held by their motions (engine/exit.ts): by row, its slot, key and
+ *  class, so a record put back takes its row back. And the lists that have had rows. */
+const LEAVING = [];
+const POPULATED = [];
+forgetAt(LEAVING, POPULATED);
 export function fullRows(h, i, spec, parts, inited) {
     const records = parts.records();
+    const leaving = LEAVING[h];
+    // the list's first rows from loaded data are simply there; first rows the program writes enter
+    const quiet = !(POPULATED[h]?.has(i) ?? false) && dataLanding();
     // (its first run builds as the program boots; a later one builds late: a row's throw is its own)
     const late = (RAN[h] ??= new Set()).has(i);
     RAN[h].add(i);
@@ -158,6 +226,8 @@ export function fullRows(h, i, spec, parts, inited) {
     // rows by key, each taken once (a key repeated in the list gets a row per occurrence)
     const byKey = new Map();
     for (const r of was) {
+        if (leaving?.has(r))
+            continue;
         const k = keyOf(recordOf(r));
         const l = byKey.get(k);
         if (l === undefined)
@@ -210,25 +280,95 @@ export function fullRows(h, i, spec, parts, inited) {
             next.push(kept);
             continue;
         }
+        // a going row whose record came back turns round, the same row
+        const k = keyOf(rec);
+        let back = -1;
+        if (leaving !== undefined)
+            for (const [r, L] of leaving)
+                if (L.i === i && L.key === k && L.t === t) {
+                    back = r;
+                    break;
+                }
+        if (back >= 0) {
+            leaving.delete(back);
+            cancelExit(back);
+            showRecord(back, rec);
+            next.push(back);
+            continue;
+        }
         // (its record and its place in the list, before its rules first run)
-        const k = keyOf(rec), quiet = inited !== undefined && inited.has(k);
-        const row = build(t, h, scope, (r) => { showRecord(r, rec); ROW_INDEX[r] = next.length; if (late)
-            noteLateRow(r); }, quiet);
+        const silent = inited !== undefined && inited.has(k);
+        const row = build(t, h, scope, (r) => { if (quiet)
+            quietArrival(r); showRecord(r, rec); ROW_INDEX[r] = next.length; if (late)
+            noteLateRow(r); }, silent);
         inited?.add(k);
         next.push(row);
         made.push(row);
     }
+    // a row whose going a motion carries stays, in its place, until it has gone (engine/exit.ts)
     for (const left of byKey.values())
-        for (const r of left)
-            discard(r, false);
-    SLOTS[h][i] = next;
+        for (const r of left) {
+            if (tmplOf[r]?.cls.family !== "view" || !shouldHold(r)) {
+                discard(r, false);
+                continue;
+            }
+            (LEAVING[h] ??= new Map()).set(r, { i, key: keyOf(recordOf(r)), t: tmplOf[r] });
+            beginExit(r, () => rowGone(h, i, r));
+        }
     for (let j = 0; j < next.length; j++)
         setRowIndex(next[j], j);
+    if (next.length > 0)
+        (POPULATED[h] ??= new Set()).add(i);
+    // each going row just after the row it followed before (first, if none it followed stays)
+    const going = LEAVING[h];
+    if (going !== undefined && going.size > 0) {
+        const placed = new Set(next);
+        let lastKept = -1;
+        const after = new Map();
+        for (const r of was.concat([...going.keys()].filter((x) => going.get(x).i === i && !was.includes(x)))) {
+            if (placed.has(r)) {
+                lastKept = r;
+                continue;
+            }
+            if (!going.has(r) || going.get(r).i !== i)
+                continue;
+            const q = after.get(lastKept);
+            if (q === undefined)
+                after.set(lastKept, [r]);
+            else
+                q.push(r);
+        }
+        const out = [...(after.get(-1) ?? [])];
+        for (const r of next) {
+            out.push(r);
+            out.push(...(after.get(r) ?? []));
+        }
+        next.length = 0;
+        next.push(...out);
+    }
+    SLOTS[h][i] = next;
     rebuildKids(h);
     kidsChanged(h);
     layoutKidsChanged(h);
     if (RD !== null && RD.has(h))
         afterSettle(() => showRows(h, made));
+}
+/** A going row has gone: out of its list, and taken down. */
+function rowGone(h, i, r) {
+    if (LEAVING[h]?.delete(r) !== true)
+        return;
+    if (alive(h)) {
+        const s = SLOTS[h]?.[i];
+        if (Array.isArray(s)) {
+            const at = s.indexOf(r);
+            if (at >= 0)
+                s.splice(at, 1);
+        }
+        rebuildKids(h);
+        kidsChanged(h);
+        layoutKidsChanged(h);
+    }
+    discard(r, false);
 }
 /** A list's slot holds these rows now (the window's): `h`'s children follow, and the new ones are
  *  shown. */
@@ -278,12 +418,85 @@ const EXTRA = [];
 /** `k` was made in `h` at run time: it is `h`'s last child. */
 export function addChild(h, k) {
     (EXTRA[h] ??= []).push(k);
+    // (made after one raised to the top, it is above that one, as it is where nothing is in front)
+    // (a raise puts it last, so the last says; one raised to just beneath another is passed over)
+    if (RAISED.size > 0) {
+        const ks = kids[h];
+        let i = ks.length - 1;
+        while (i >= 0 && (ks[i] < 0 || RAISED.get(ks[i]) === false))
+            i--;
+        if (i >= 0 && RAISED.get(ks[i]) === true)
+            RAISED.set(k, true);
+    }
     if (SLOTS[h] !== undefined)
         rebuildKids(h);
     else
         ownKids(h).push(k);
     kidsChanged(h);
     layoutKidsChanged(h);
+}
+/** `k` takes `old`'s place among `h`'s children; `old` stays just after it (going: engine/exit.ts)
+ *  until it is discarded. */
+export function replaceChild(h, old, k) {
+    const sl = SLOTS[h];
+    if (sl !== undefined) {
+        for (let i = 0; i < sl.length; i++) {
+            const s = sl[i];
+            if (s === old)
+                sl[i] = [k, old];
+            else if (Array.isArray(s)) {
+                const j = s.indexOf(old);
+                if (j >= 0)
+                    s.splice(j, 0, k);
+            }
+        }
+        rebuildKids(h);
+    }
+    else {
+        const ks = ownKids(h), i = ks.indexOf(old);
+        ks.splice(i < 0 ? ks.length : i, 0, k);
+    }
+    kidsChanged(h);
+    layoutKidsChanged(h);
+    if (RD !== null && RD.has(h))
+        afterSettle(() => showRows(h, [k]));
+}
+/** `k`, made in `h` at run time, moves to just before `ref` among its children (a flight's frame takes
+ *  its traveler's place: engine/match.ts). */
+export function moveBefore(h, k, ref) {
+    const ex = EXTRA[h];
+    if (ex !== undefined) {
+        const i = ex.indexOf(k);
+        if (i >= 0)
+            ex.splice(i, 1);
+    }
+    const sl = SLOTS[h];
+    if (sl !== undefined) {
+        for (let i = 0; i < sl.length; i++) {
+            const s = sl[i];
+            if (s === ref)
+                sl[i] = [k, ref];
+            else if (Array.isArray(s)) {
+                const j = s.indexOf(ref);
+                if (j >= 0)
+                    s.splice(j, 0, k);
+            }
+        }
+        rebuildKids(h);
+    }
+    else {
+        const ks = ownKids(h);
+        const at = ks.indexOf(k);
+        if (at >= 0)
+            ks.splice(at, 1);
+        const i = ks.indexOf(ref);
+        ks.splice(i < 0 ? ks.length : i, 0, k);
+    }
+    kidsChanged(h);
+    layoutKidsChanged(h);
+    if (RD !== null && RD.has(h))
+        afterSettle(() => { if (alive(h) && RD.has(h) && RD.order !== undefined)
+            RD.order(h, kids[h]); });
 }
 /** `k` (a child of `h`) was discarded on its own: out of `h`'s children. */
 export function childGone(h, k) {
@@ -315,6 +528,28 @@ export function childGone(h, k) {
     kidsChanged(h);
     layoutKidsChanged(h);
 }
+/** What paints in front among `h`'s children may have changed (a raise, a scroll behavior): said to the
+ *  renderer again. */
+export function frontMoved(h) {
+    if (h < 0 || RD === null)
+        return;
+    const lifts = liftsIn(h);
+    if (lifts || LIFTED.has(h))
+        for (const k of kids[h])
+            if (k >= 0 && inFront(k) && RD.has(k))
+                RD.setOnTop?.(k, lifts);
+    if (lifts)
+        LIFTED.add(h);
+    else
+        LIFTED.delete(h);
+    geometryMoved();
+}
+// (raised before it was first shown: said as it is)
+whenShown((k) => { if (ON_TOP.size > 0 && inFront(k) && liftsIn(parentOf[k]))
+    RD.setOnTop?.(k, true); });
+/** The views with a child lifted, as last said to the renderer. */
+const LIFTED = new Set();
+forgetIn(LIFTED);
 /** `k` goes to the top of its parent's children (painted last), or just beneath `below`. A view
  *  made at run time moves among those; a template's child keeps its place among its template's. */
 export function raiseChild(k, below) {
@@ -328,6 +563,12 @@ export function raiseChild(k, below) {
     list.splice(list.indexOf(k), 1);
     const at = below >= 0 ? list.indexOf(below) : -1;
     list.splice(at < 0 ? list.length : at, 0, k);
+    if (at < 0)
+        RAISED.set(k, true);
+    else if (ON_TOP.has(below) || RAISED.has(below))
+        RAISED.set(k, false);
+    else if (RAISED.delete(k) && RD !== null && RD.has(k))
+        RD.setOnTop?.(k, inFront(k));
     if (list === ex && SLOTS[h] !== undefined)
         rebuildKids(h);
     else if (list === ex) {
@@ -342,6 +583,7 @@ export function raiseChild(k, below) {
         return;
     // (a raise is asked for: the raised view's surface goes to its place at once — main's is — even
     // where the model's order already had it there and the surface had drifted)
+    frontMoved(h);
     if (RD.has(k)) {
         const ks = kids[h], i = ks.indexOf(k);
         let next = null;

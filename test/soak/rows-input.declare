@@ -19,7 +19,7 @@ class Row extends View [ width = 400, height = 40, fill = { hovered ? 0xdde6f0 :
     tooltipLabel = { "tip for " + :k },
     Text [ x = 10, y = center, text = :k ],
     go: Button [ x = 250, y = 5, label = "Open",
-        onClick() { classroot.pop.show() }
+        onClick() { classroot.pop.open() }
         ],
     pop: Popover [ anchorTo = { classroot.go },
         Text [ text = "a popover" ]

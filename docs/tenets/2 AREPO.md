@@ -32,8 +32,8 @@ is genuinely wrong.
 
 ### AREPO-5 — Diagnostics name the fix
 A compiler message is written to steer the *next* attempt — it states the rule and
-names the rewrite that fixes it, including "did you mean" guidance for instincts
-carried from other frameworks. The primary reader of a diagnostic, now, is a model
+names the rewrite that fixes it, including names from
+other frameworks. The primary reader of a diagnostic, now, is a model
 deciding what to do next.
 *Held in:* FAQ ("Diagnostics that name the fix"); the "why" essay.
 

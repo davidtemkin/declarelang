@@ -27,7 +27,7 @@ class RowView [ width = 100%, height = 32, padding = [0, 8, 0, 8],
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     rows: Dataset [ schema = [ items[]: Row ] ] { { "items": [] } },
     selected: number = 0,
 

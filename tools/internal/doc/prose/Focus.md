@@ -7,7 +7,7 @@ watched with `onChange` like any attribute.
 ## focus()
 Moves keyboard focus to a view — **the only way to move it**; assigning a control's
 `focused` does not. The call every control makes on pointer-down, so that the keyboard
-picks up where the pointer left off. A view inside a scroller is scrolled into view as it
+picks up where the pointer left off. A view inside a pane is scrolled into view as it
 takes focus. Focusing a view that can't take focus leaves focus where it is, and says so once in the console. So does focusing one inside a hidden view, where focus can't stay: focus it once that view is shown. A `quiet` view can take it.
 
 ```declare-fragment
@@ -49,6 +49,11 @@ focus does on opening; a scope remembers where focus was, so reopening returns t
 ## holds()
 Whether focus is on a view or anywhere inside it — a program hosted in an island inside it
 included. A `Window` answers whether it has the keyboard with it.
+
+## _focusBack()
+**Internal.** Focus back to what last had focus inside a view, when something did; else
+nothing moves and it answers false. What a press on a window does, so it never hands the
+keyboard to a control the person did not choose.
 
 ## _giveBack()
 **Internal.** An overlay closing gives focus back: to what had it when it opened, or, when

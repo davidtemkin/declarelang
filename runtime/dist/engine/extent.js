@@ -13,12 +13,15 @@
 //
 //   EXTENT[h]   its rules, by axis (-1: none on that axis)
 import { kernel, isTracking, trackCell, touchCell, onEngineDecline } from "../reactive.js";
-import { holdRule, releaseRule, forgetHolds } from "./holds.js";
+import { holdRule, releaseRule, forgetHolds, ruleHeld } from "./holds.js";
 import { tmplOf, kids, base, parentOf, ownCell, disownCell, paintsElsewhere } from "./store.js";
-import { cellOf, onExtensionMoved } from "./values.js";
-import { sizedByRun } from "./stack-pass.js";
+import { cellOf, value, onExtensionMoved } from "./values.js";
+import { sizedByRunForGood } from "./stack-pass.js";
+import { layoutMember } from "./layout.js";
+import { descends } from "./describe.js";
 import { slotTaken } from "./place-pass.js";
-import { nameNativeRule } from "./rules.js";
+import { nameNativeRule, nameRule } from "./rules.js";
+import { maySet } from "./template.js";
 import { programSet } from "./setter.js";
 import { write } from "./values.js";
 import { addInternalRule, retireRule } from "./rules.js";
@@ -29,13 +32,32 @@ const DECLINED = [];
 /** Views sized by children that have none yet (bound when the first arrives). */
 const WAITING = [];
 const AXES = ["width", "height"];
+/** The extent rules worked out here, not by the kernel: of a view one of whose children may flex. */
+const HERE = new Set();
+/** Could `h`'s own run size a child from the room `h` has? What such a child is given comes from `h`'s
+ *  size: counted in it, `h` could grow with its children and never shrink again. The run says how long
+ *  it is with nothing filling (stack-pass.ts report, a child's minimum included), and contentOf answers
+ *  by that, where the kernel's rule reads the children's boxes. */
+let FILLS = false; // (of the children `words` last listed: found in its one walk, once for a run of rows of one template)
 /** The words of `h`'s extent rule on an axis: no list cell (re-listing is explicit, below), its
  *  padding total, then each visible-or-not child's block (the kernel skips the hidden). */
 function words(h, axis) {
     const out = [-1, cellOf(h, axis === "width" ? "$insetX" : "$insetY")];
-    for (const k of kids[h])
-        if (k >= 0 && tmplOf[k]?.cls.family === "view" && !paintsElsewhere(k))
-            out.push(base[k]);
+    let last;
+    // (along the run alone, the built-in one or a class of it: across it, what fills is the kernel's to add up)
+    const m = layoutMember(h), runs = m >= 0 && descends(tmplOf[m].cls, "SimpleLayout") && (value(m, "axis") === "x") === (axis === "width");
+    FILLS = false;
+    for (const k of kids[h]) {
+        const t = k >= 0 ? tmplOf[k] : undefined;
+        if (t?.cls.family !== "view" || paintsElsewhere(k))
+            continue;
+        out.push(base[k]);
+        if (t !== last) {
+            last = t;
+            if (runs && maySet(t, "flexes"))
+                FILLS = true;
+        }
+    }
     return out;
 }
 /** View's own rule: on each axis the program leaves alone, a view with children is as large as
@@ -56,21 +78,36 @@ export function bindAutoExtent(h) {
  *  (place-pass.ts releaseSlot), it is bound then. */
 export function bindAxis(h, axis) {
     const t = tmplOf[h], i = axis === "width" ? 0 : 1;
-    if (WAITING[h] === true || (EXTENT[h]?.[i] ?? -1) >= 0 || !kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view"))
+    const own = i === 1 ? OWN[h] : undefined;
+    if ((EXTENT[h]?.[i] ?? -1) >= 0 || (own === undefined && (WAITING[h] === true || !kids[h].some((k) => k >= 0 && tmplOf[k]?.cls.family === "view"))))
         return false;
-    if (t.written.has(axis) || sizedByRun(h, axis) || slotTaken(h, axis) || programSet(h, axis))
+    // (one that may stop flexing keeps its measure, which the run holds meanwhile, as a Text does)
+    if (t.written.has(axis) || sizedByRunForGood(h, axis) || slotTaken(h, axis) || programSet(h, axis))
         return false;
     // (nor one its class measures — a Text's from its text, an App's from its host)
     if (t.cls.ruleAttrs.includes(axis))
         return false;
-    const id = kernel().extentAdd(i, cellOf(h, axis), words(h, axis));
+    const list = words(h, axis), here = FILLS || own !== undefined;
+    const id = here ? addInternalRule(h, () => write(h, axis, own !== undefined && !holdsViews(h) ? own(h) : contentOf(h, axis)), false) : kernel().extentAdd(i, cellOf(h, axis), list);
     if (id < 0)
         return false;
-    nameNativeRule(id, h, axis + " (from its children)");
+    if (here) {
+        HERE.add(id);
+        nameRule(id, () => axis + " (from its children)");
+    }
+    else
+        nameNativeRule(id, h, axis + " (from its children)");
     (EXTENT[h] ??= [-1, -1])[i] = id;
     kernel().run(id);
     return true;
 }
+/** Views whose class measures their height itself (a text field, from its text), and that measure. One
+ *  rule for the view's life, the measure while it holds no views and theirs while it does: a program
+ *  changed as it runs is the program written that way, and what holds or releases the rule (a State, a
+ *  layout, a script) has the one to hold. */
+const OWN = [];
+const holdsViews = (h) => readKids(h).some((k) => k >= 0 && tmplOf[k]?.cls.family === "view");
+export function ownHeight(h, measure) { OWN[h] = measure; bindAxis(h, "height"); }
 /** The cell a reader of `h`'s child list subscribes to (its content size reads it): written when
  *  the list changes. */
 const KIDS_CELL = [];
@@ -99,10 +136,29 @@ export function kidsChanged(h) {
     if (r === undefined)
         return;
     const K = kernel();
-    AXES.forEach((axis, i) => { if (r[i] >= 0) {
-        K.extentRewire(r[i], words(h, axis));
-        K.invalidate(r[i]);
-    } });
+    AXES.forEach((axis, i) => { if (r[i] >= 0 && !chosenAgain(h, axis, r[i]))
+        K.invalidate(r[i]); });
+}
+/** The rule for `axis`, `id`, listed over the children there are now; or, where what the children and the
+ *  run are now asks for the other kind (worked out here, or the kernel's), that one bound (true). */
+function chosenAgain(h, axis, id) {
+    const list = words(h, axis), here = FILLS || (axis === "height" && OWN[h] !== undefined);
+    // (KNOWN GAP: held just then, by an Animator say, it stays as it is until a child comes or goes again)
+    if (here !== HERE.has(id) && list.length > 2 && !ruleHeld(id)) {
+        drop(id);
+        EXTENT[h][axis === "width" ? 0 : 1] = -1;
+        return bindAxis(h, axis);
+    }
+    if (!HERE.has(id))
+        kernel().extentRewire(id, list);
+    return false;
+}
+/** `h`'s run turned onto its other axis: which of its sizes its flexing children fill is the other one. */
+export function runTurned(h) {
+    const r = EXTENT[h];
+    if (r !== undefined)
+        AXES.forEach((axis, i) => { if (r[i] >= 0)
+            chosenAgain(h, axis, r[i]); });
 }
 /** `h`'s extent rule for `size`, or -1. */
 export function extentRule(h, size) {
@@ -120,10 +176,16 @@ export function dropAxis(h, axis) {
     }
     if (r === undefined || r[i] < 0)
         return;
-    forgetHolds(r[i]);
-    kernel().dispose(r[i]);
+    drop(r[i]);
     r[i] = -1;
     DROPPED[h] = (DROPPED[h] ?? 0) | (1 << i);
+}
+function drop(id) {
+    forgetHolds(id);
+    if (HERE.delete(id))
+        retireRule(id);
+    else
+        kernel().dispose(id);
 }
 /** Views whose size on an axis was measured from their children until something assigned it. */
 const DROPPED = [];
@@ -132,6 +194,7 @@ export const axisAssigned = (h, axis) => extentRule(h, axis) < 0 && ((DROPPED[h]
 export function forgetExtent(h) {
     WAITING[h] = undefined;
     DROPPED[h] = undefined;
+    OWN[h] = undefined;
     const d = DECLINED[h];
     if (d !== undefined) {
         DECLINED[h] = undefined;
@@ -156,12 +219,9 @@ export function forgetExtent(h) {
     const r = EXTENT[h];
     if (r === undefined)
         return;
-    const K = kernel();
     for (const id of r)
-        if (id >= 0) {
-            forgetHolds(id);
-            K.dispose(id);
-        }
+        if (id >= 0)
+            drop(id);
     EXTENT[h] = undefined;
 }
 // A CHILD OUT OF THE PLANE (a 3D transform): the kernel's walk declines it — its footprint is a

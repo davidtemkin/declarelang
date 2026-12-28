@@ -3,7 +3,7 @@
 // says, a path that names two alike, a value made safe to cross to a tool, the box a view can be
 // seen in. The object model's bridge (inspect.ts) and the engine's (engine/bridge.ts) both use it;
 // neither's internals are reached from here.
-import { isView as isViewFact, isNode as isNodeFact } from "./view-facts.js";
+import { hiddenView, isView as isViewFact, isNode as isNodeFact } from "./view-facts.js";
 import { findPath, pathOf } from "./node-path.js";
 import { semanticTree } from "./semantics.js";
 import { declareName } from "./declare-name.js";
@@ -71,7 +71,7 @@ function sayers(from, words) {
     const reads = (n) => n.text === words;
     const shown = (n) => {
         for (let v = n; v !== null && v !== from; v = v.parent) {
-            if (v.visible === false)
+            if (hiddenView(v))
                 return false;
         }
         return true;
@@ -223,6 +223,7 @@ export function explainKey(key) {
 export const BRIDGE_HELP = {
     inspect: "inspect(path?) — the node as data: kind, attrs summary, shown (no hidden ancestor) and inView (not clipped away either), children. Start here; paths look like 'app.sidebar.list'",
     find: "find(path) — the live node object itself (attributes readable/writable directly)",
+    findAll: "findAll(className, path?) — every node below path (the whole app when omitted) whose class is className or extends it, in tree order; pathOf(n) names each",
     metrics: "metrics() — the page's RuntimeMetrics report, as RuntimeMetrics.report() gives it to the program: memory, growth, frames, input, text, failures and the rest (null in a build without RuntimeMetrics)",
     moving: "moving(findable?) — the finite motion in flight now, each named by what it moves and where ('Spring (x) on app.panel'); what clock.settling is true for. moving(true) leaves out motion on views a lookup can neither find nor be blocked by — no role or text in them, and no presses taken (the focus ring)",
     ambiguity: "ambiguity(path) — where a path names nothing because a step names two or more views alike: { at, step, matches } (their addresses), else null",

@@ -1,0 +1,19 @@
+class Doubled extends DialogFrame [
+    draw(d: DrawContext) {
+        d.strokeStyle = @theme.colorText
+        d.lineWidth = 1
+        d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        d.strokeRect(3.5, 3.5, d.w - 7, d.h - 7)
+        }
+    ]
+
+
+class Framed extends SanFrancisco [ dialogFramePiece = "Doubled", dialogCornerRadius = 0 ]
+
+use [ Doubled ]
+
+App [ width = 520, height = 240,
+    theme: Framed [ ],
+    d: Dialog [ ],
+    onReady() { app.d.notice("Saved", "Your changes were saved.") }
+    ]

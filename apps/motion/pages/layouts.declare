@@ -1,0 +1,264 @@
+// ── Layouts that move ───────────────────────────────────────────────────────
+//
+// Two ways a layout's children move, and they combine. A size that moves (a
+// sprung height) is followed frame by frame, so neighbors make room as it
+// grows. A change the layout cannot follow continuously (a row arriving,
+// leaving or changing place, the layout's own state) glides, when the layout
+// says `glides = true`.
+
+
+schema Item [ id: number, label: string, hue: number ]
+
+
+// Sections open and close; what is below moves with them.
+
+class AccordionCard extends Specimen [ title = "Accordion",
+    line = "Open a section: it slides open on a spring, and the sections below move down with it.",
+    uses = "Accordion",
+    stageH = 300,
+    Accordion [ x = 12, y = 12, width = { parent.width - 24 },
+        AccordionPane [ label = "Shipping", initiallyOpen = true,
+            View [ width = 100%, padding = 12,
+                Text [ width = 100%, text = "Orders leave the warehouse within a day, and arrive in two to four." ]
+                ]
+            ],
+        AccordionPane [ label = "Returns",
+            View [ width = 100%, padding = 12,
+                Text [ width = 100%, text = "Thirty days, no questions. The label is in the box." ]
+                ]
+            ],
+        AccordionPane [ label = "Care",
+            View [ width = 100%, padding = 12,
+                Text [ width = 100%, text = "Wash cold, dry flat, and keep it out of the sun." ]
+                ]
+            ]
+        ]
+    ]
+
+
+// A row that arrives opens a gap and fades in; a row deleted fades and closes
+// up. Each row's height is its motion's value, so the column follows.
+
+class InsertRemoveCard extends Specimen [ title = "Rows arrive and leave",
+    line = "Add a row anywhere, or remove one: the list opens a gap for it, or closes up after it.",
+    uses = "exitAnimation on a list's rows · a layout follows a moving size",
+    stageH = 340,
+    rows: Dataset [ schema = [ items[]: Item ] ] { { "items": [
+        { "id": 1, "label": "Plums", "hue": 4 }, { "id": 2, "label": "Figs", "hue": 1 }, { "id": 3, "label": "Pears", "hue": 3 } ] } },
+    next: number = 4,
+    names: array = { ["Limes", "Dates", "Kiwis", "Melons", "Grapes", "Apples", "Cherries", "Quinces"] },
+    add() {
+        const n = rows.value.items.length
+        rows.insert("/items", Math.floor(Math.random() * (n + 1)), ({ id: next, label: names[next % names.length], hue: next % 6 }))
+        next = next + 1
+        },
+    StageButton [ x = 12, y = 12, label = "Add a row",
+        onClick() { classroot.add() }
+        ],
+    list: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.rows.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ enterAnimation = presence, exitAnimation = presence, datapath = :items[], width = 100%, clip = true,
+            t: number = 0,
+            presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 420, bounce = 0 ],
+            height = { 46 * this.t },
+            row: View [ y = 3, width = 100%, height = 40, cornerRadius = 10, fill = { @theme.colorSurface },
+                opacity = { parent.t },
+                x = { 30 * (1 - parent.t) },
+                View [ x = 12, y = 14, width = 12, height = 12, cornerRadius = 6, fill = { @theme.hues[:hue] } ],
+                Text [ x = 34, y = 11, text = :label ],
+                Control [ x = { parent.width - 36 }, y = 6, width = 28, height = 28, cornerRadius = 14,
+                    accessibilityLabel = { "Remove " + :label },
+                    fill = { hovered ? @theme.colorControlHovered : null },
+                    press() { classroot.rows.set("/items", classroot.rows.value.items.filter((r) => r.id != :id)) },
+                    TextLabel [ x = center, y = center, textColor = { @theme.inkMuted }, text = "✕" ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+
+// Shuffle or sort, and every row glides to its new place.
+
+class ReorderCard extends Specimen [ title = "A list that reorders",
+    line = "Shuffle or sort: each row glides from where it was to where it now belongs.",
+    uses = "glides on SimpleLayout",
+    stageH = 300,
+    rows: Dataset [ schema = [ items[]: Item ] ] { { "items": [
+        { "id": 1, "label": "Saturn", "hue": 2 }, { "id": 2, "label": "Mercury", "hue": 1 }, { "id": 3, "label": "Neptune", "hue": 0 },
+        { "id": 4, "label": "Earth", "hue": 3 }, { "id": 5, "label": "Venus", "hue": 4 } ] } },
+    shuffle() {
+        const a = [...rows.value.items]
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t }
+        rows.set("/items", a)
+        },
+    sortByName() { rows.set("/items", [...rows.value.items].sort((a, b) => a.label.localeCompare(b.label))) },
+    bar: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        StageButton [ label = "Shuffle",
+            onClick() { classroot.shuffle() }
+            ],
+        StageButton [ label = "Sort",
+            onClick() { classroot.sortByName() }
+            ]
+        ],
+    list: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.rows.value },
+        layout: SimpleLayout [ axis = y, spacing = 6, glides = true, duration = 380 ],
+        View [ datapath = :items[], width = 100%, height = 38, cornerRadius = 10, fill = { @theme.soft[:hue] },
+            Text [ x = 14, y = 10, fontWeight = semibold, textColor = { @theme.hues[:hue] }, text = :label ]
+            ]
+        ]
+    ]
+
+
+// Hold and drag a row; the others make room; drop it into place.
+
+class DragReorderCard extends Specimen [ title = "Drag to reorder",
+    line = "Drag a row by its face (hold it first on a touch screen). With a row focused, Alt with ↑ or ↓ moves it.",
+    uses = "ReorderableList · moved(from, to)",
+    stageH = 300,
+    rows: Dataset [ schema = [ items[]: Item ] ] { { "items": [
+        { "id": 1, "label": "Write the outline", "hue": 0 }, { "id": 2, "label": "Find the photographs", "hue": 3 },
+        { "id": 3, "label": "Call the printer", "hue": 2 }, { "id": 4, "label": "Proofread", "hue": 4 },
+        { "id": 5, "label": "Send it", "hue": 1 } ] } },
+    ReorderableList [ x = 12, y = 12, width = { parent.width - 24 }, spacing = 6, datapath = { classroot.rows.value },
+        moved(from: number, to: number) { classroot.rows.move("/items", from, to) },
+        ReorderRow [ datapath = :items[], accessibilityLabel = :label, liftRadius = 10,
+            View [ width = 100%, height = 44, cornerRadius = 10, fill = { @theme.colorSurface },
+                stroke = { Stroke(1, @theme.colorLine) },
+                View [ x = 12, y = 16, width = 12, height = 12, cornerRadius = 6, fill = { @theme.hues[:hue] } ],
+                Text [ x = 34, y = 13, text = :label ],
+                Text [ x = { parent.width - 30 }, y = 12, textColor = { @theme.inkMuted }, text = "≡" ]
+                ]
+            ]
+        ]
+    ]
+
+
+// The filter changes which tiles there are: the leavers shrink away, the stayers
+// glide to their new cells, the newcomers grow in.
+
+class FilterCard extends Specimen [ title = "A grid that filters",
+    line = "Pick a filter: tiles that go shrink away, those that stay glide to their new places, new ones grow in.",
+    uses = "glides on WrappingLayout · exitAnimation on a list's rows",
+    stageH = 300,
+    all: Dataset [ schema = [ items[]: Item ] ] { { "items": [
+        { "id": 1, "label": "Coral", "hue": 1 }, { "id": 2, "label": "Sky", "hue": 0 }, { "id": 3, "label": "Moss", "hue": 3 },
+        { "id": 4, "label": "Sun", "hue": 2 }, { "id": 5, "label": "Iris", "hue": 4 }, { "id": 6, "label": "Lagoon", "hue": 5 },
+        { "id": 7, "label": "Rose", "hue": 1 }, { "id": 8, "label": "Fern", "hue": 3 }, { "id": 9, "label": "Ocean", "hue": 0 },
+        { "id": 10, "label": "Gold", "hue": 2 } ] } },
+    pick: string = "all",
+    warm(h: number) -> boolean { return h == 1 || h == 2 },
+    shown: Dataset [ schema = [ items[]: Item ], contents = { { items: classroot.all.value.items.filter((i) =>
+        classroot.pick == "all" || (classroot.pick == "warm") == classroot.warm(i.hue)) } } ],
+    Segmented [ x = 12, y = 12, width = 220, height = { app.ctrlH }, value = { classroot.pick },
+        items = { [ ({ id: "all", label: "All" }), ({ id: "warm", label: "Warm" }), ({ id: "cool", label: "Cool" }) ] },
+        commit(v: string) { classroot.pick = v }
+        ],
+    grid: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.shown.value },
+        layout: WrappingLayout [ spacing = 8, rowSpacing = 8, glides = true, duration = 360 ],
+        View [ enterAnimation = presence, exitAnimation = presence, datapath = :items[], cornerRadius = 12, clip = true,
+            t: number = 0,
+            presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 320, bounce = 0 ],
+            width = { 64 * this.t }, height = 64, opacity = { this.t },
+            fill = { @theme.hues[:hue] },
+            Text [ x = 6, y = 44, fontSize = 11, textColor = white, fontWeight = semibold, text = :label ]
+            ]
+        ]
+    ]
+
+
+// A layout of its own, with `glides`: columns of different heights that reflow
+// when the room or the pieces change.
+
+class Masonry extends Layout [
+    cell: number = 120,
+    gap: number = 8,
+    place() {
+        const w = this.contentExtent("width")
+        const cols = Math.max(1, Math.floor((w + this.gap) / (this.cell + this.gap)))
+        const cw = (w - (cols - 1) * this.gap) / cols
+        const tops = new Array(cols).fill(0)
+        return this.laid().map((c) => {
+            let k = 0
+            for (let i = 1; i < cols; i++) if (tops[i] < tops[k]) k = i
+            const box = { x: k * (cw + this.gap), y: tops[k], w: cw }
+            tops[k] = tops[k] + c.height + this.gap
+            return box
+            })
+        }
+    ]
+
+
+class MasonryCard extends Specimen [ title = "Masonry that reflows",
+    line = "Change the column width, or reshuffle the heights: every piece glides to its new place.",
+    uses = "a Layout of your own · glides",
+    stageH = 360,
+    cell: number = 110,
+    seed: number = 1,
+    pieces: Dataset [ contents = { { items: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ id: i, hue: i % 6,
+        h: 40 + ((i * 37 + classroot.seed * 53) % 70) })) } } ],
+    bar: View [ x = 12, y = 12, width = { parent.width - 24 },
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        StageButton [ label = "New heights",
+            onClick() { classroot.seed = classroot.seed + 1 }
+            ],
+        Slider [ flexes = true, min = 70, max = 200, value = { classroot.cell }, accessibilityLabel = "Column width",
+            commit(v: number) { classroot.cell = v }
+            ]
+        ],
+    wall: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.pieces.value },
+        layout: Masonry [ cell = { classroot.cell }, glides = true, duration = 360 ],
+        View [ datapath = :items[], cornerRadius = 10, fill = { @theme.soft[:hue] },
+            height = :h,
+            View [ x = 8, y = 8, width = 10, height = 10, cornerRadius = 5, fill = { @theme.hues[:hue] } ]
+            ]
+        ]
+    ]
+
+
+// One switch turns a grid into a list: one layout, whose own state is the mode,
+// so the change glides.
+
+class GridOrList extends Layout [
+    mode: string = "grid",
+    place() {
+        const w = this.contentExtent("width")
+        const across = Math.max(1, Math.floor((w + 8) / 88))
+        const side = (w - (across - 1) * 8) / across
+        return this.laid().map((c, i) => this.mode == "grid"
+            ? ({ x: (i % across) * (side + 8), y: Math.floor(i / across) * (side + 8), w: side, h: side })
+            : ({ x: 0, y: i * 40, w: w, h: 34 }))
+        }
+    ]
+
+
+class SwitchLayoutCard extends Specimen [ title = "Grid to list",
+    line = "Switch the arrangement: each item travels from its cell to its row, and back.",
+    uses = "a Layout of your own · glides",
+    stageH = 330,
+    mode: string = "grid",
+    Segmented [ x = 12, y = 12, width = 160, height = { app.ctrlH }, value = { classroot.mode },
+        items = { [ ({ id: "grid", label: "Grid" }), ({ id: "list", label: "List" }) ] },
+        commit(v: string) { classroot.mode = v }
+        ],
+    items: Dataset { { "items": [ { "id": 1, "hue": 0 }, { "id": 2, "hue": 1 }, { "id": 3, "hue": 2 }, { "id": 4, "hue": 3 },
+        { "id": 5, "hue": 4 }, { "id": 6, "hue": 5 } ] } },
+    box: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.items.value },
+        layout: GridOrList [ mode = { classroot.mode }, glides = true, duration = 420 ],
+        View [ datapath = :items[], cornerRadius = 10, fill = { @theme.hues[:hue] },
+            Text [ x = 10, y = 8, textColor = white, fontWeight = semibold, text = { "Item " + :id } ]
+            ]
+        ]
+    ]
+
+
+class LayoutsPage extends Page [
+    InsertRemoveCard [ ],
+    ReorderCard [ ],
+    DragReorderCard [ ],
+    FilterCard [ ],
+    SwitchLayoutCard [ ],
+    MasonryCard [ ],
+    AccordionCard [ ]
+    ]

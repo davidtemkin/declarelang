@@ -57,9 +57,9 @@ for (const how of ["state", "branch", "script"]) await test(`a size or place set
     if (how === "branch") { while (!plain(over)) over = pick(VALUES[attr]); if (base === null || !plain(base)) base = attr === "width" ? "150" : "20"; }
     if (how === "script") { over = attr === "width" ? "200" : attr === "height" ? "90" : "12"; base = null; }
     // (…and a child of a run may flex or shrink in it, where nothing states its size along it: the compiler's
-    // rule — KNOWN GAP: a child flexing in a parent sized by its children keeps it at its largest, however set)
+    // rule)
     const runs = /axis = (x|y)/.exec(shape.parent)?.[1], flow = runs === "x" ? "width" : "height";
-    if (runs !== undefined && how !== "script" && attr !== flow) shape.inner = [pick(["", "", ...(shape.parent.includes(flow + " = ") ? ["flexes = true"] : []), "shrinks = true"]), shape.inner].filter(Boolean).join(", ");
+    if (runs !== undefined && how !== "script" && attr !== flow) shape.inner = [pick(["", "", "flexes = true", "shrinks = true"]), shape.inner].filter(Boolean).join(", ");
     const given = (v) => v === null ? "" : `${attr} = ${v}`;
     let live;
     try { live = await boot(how === "state" ? program(shape, given(base), `s: State [ applied = { app.on }, ${given(over)} ]`)
@@ -128,6 +128,51 @@ await test("a State on every row of a pass's list is applied in one pass over th
   assert.ok(ms < 400, `${Math.round(ms)} ms (a pass over the list for each row took 800 and more)`);
 });
 
+// (a program changed as it runs against one built with what now holds: every step)
+const alike = async (src, steps, look) => { const live = await boot(src({})); let now = {};
+  for (const s of steps) { now = { ...now, ...s }; for (const k in s) live[k] = s[k]; settle(); const fresh = await boot(src(now)); assert.deepEqual(look(live), look(fresh), JSON.stringify(now)); fresh.discard(); } live.discard(); };
+const box = (v) => [v.x, v.y, v.width, v.height];
+await test("a parent sized by its children shrinks again though one of them flexes in it, and counts that one at its minimum", async () => {
+  for (const c of ["flexes = true, height = 10", "flexes = true, minWidth = 50, height = 10", "flexes = { app.on }, minWidth = 12, height = 10", "height = 10, s: State [ applied = { app.on }, flexes = true ]", "flexes = true, View [ width = 33, height = 9 ]"])
+    for (const run of c === "flexes = true, height = 10" ? ["axis = x, spacing = 5", "axis = x, spacing = 5, reversed = true"] : ["axis = x, spacing = 5"])
+      await alike(({ big = 100, on = true }) => `App [ width = 600, height = 400, big: number = ${big}, on: boolean = ${on}, p: View [ padding = 3, layout: SimpleLayout [ ${run} ], k: View [ width = { app.big }, height = 20 ], c: View [ ${c} ] ] ]`,
+        [{ big: 260 }, { big: 60 }, ...(c.includes("app.on") ? [{ on: false }, { on: true }] : [])], (a) => [box(a.p), box(a.p.c)]);
+});
+await test("a run with a flexing child, sized by its children, turns onto its other axis: sized and shrinking as one built that way", async () => {
+  await alike(({ row = true, b = 100 }) => `App [ width = 600, height = 400, row: boolean = ${row}, b: number = ${b}, p: View [ layout: SimpleLayout [ axis = { app.row ? "x" : "y" }, spacing = 5 ],
+    k: View [ width = { app.b }, height = { app.b / 2 } ], c: View [ flexes = true, minWidth = 12, minHeight = 7 ] ] ]`, [{ b: 60 }, { row: false }, { b: 260 }, { b: 40 }, { row: true }, { b: 50 }], (a) => [box(a.p), box(a.p.k), box(a.p.c)]);
+});
+await test("a field with views in it is as tall as they are, and as its text again when the last one goes", async () => {
+  // (TextInput states a height of its own: `Bare` is the class without it, as the engine measures one)
+  await alike(({ on = false, size = 14 }) => `class Bare extends View [ padding = 3, _native: NativeText [ ], View [ exists = { app.on }, width = 10, height = 16 ] ]
+App [ width = 600, height = 400, on: boolean = ${on}, size: number = ${size}, f: Bare [ width = 100, fontSize = { app.size } ] ]`, [{ on: true }, { on: false }, { size: 20 }], (a) => box(a.f));
+  // …whoever else sets it meanwhile: a State, the run it is in, a script
+  const steps = [{ on: true }, { st: true }, { on: false }, { st: false }];
+  const bare = "class Bare extends View [ padding = 3, _native: NativeText [ ], View [ exists = { app.on }, width = 10, height = 16 ] ]";
+  for (const within of ["f: Bare [ width = 100, s: State [ applied = { app.st }, height = 60 ] ]",
+    `r: View [ height = 80, layout: SimpleLayout [ axis = x, align = { app.st ? "stretch" : "start" } ], f: Bare [ width = 100 ] ]`,
+    "r: View [ height = 120, layout: SimpleLayout [ axis = y ], f: Bare [ width = 100, flexes = { app.st } ], View [ width = 5, height = 20 ] ]"])
+    await alike(({ on = false, st = false }) => `${bare}\nApp [ width = 600, height = 400, on: boolean = ${on}, st: boolean = ${st}, ${within} ]`, steps, (a) => box(a.r === undefined ? a.f : a.r.f));
+  const said = await boot(`${bare}\nApp [ width = 600, height = 400, on: boolean = false, f: Bare [ width = 100 ] ]`);
+  said.on = true; settle(); said.f.height = 50; settle(); said.on = false; settle();
+  assert.equal(said.f.height, 50, "assigned: the program's");
+});
+await test("a State applied or lifted while an Animator moves the same size has it when the motion ends", async () => {
+  const { sharedClock } = await import("../runtime/dist/animate.js"), was = sharedClock.now; let at = 1000;
+  sharedClock.now = () => at; const pass = (ms) => { at += ms; sharedClock.frame(at); settle(); };
+  try {
+    for (const [own, state, on, off] of [["width = 50,", "width = 300", 300, 200], ["width = { app.big },", "width = 300", 300, 100], ["", "width = 300", 300, 40], ["width = { app.big },", "width = { app.big * 3 }", 300, 100], ["width = 10%,", "width = 50%", 250, 50]]) for (const applied of [true, false]) {
+      const app = await boot(`App [ width = 600, height = 400, on: boolean = ${!applied}, big: number = 100, p: View [ width = 500, height = 100,
+        b: View [ ${own} height = 10, s: State [ applied = { app.on }, ${state} ], go: Animator [ attribute = width, to = 200, duration = 100 ], i: View [ width = 40, height = 5 ] ] ] ]`);
+      app.p.b.go.start(); settle(); pass(50); app.on = applied; settle(); pass(80); pass(20);
+      const what = `${own || "sized by its children"} with ${state}, ${applied ? "applied" : "lifted"} meanwhile`;
+      assert.equal(app.p.b.width, applied ? on : off, what);
+      app.on = !applied; settle(); assert.equal(app.p.b.width, applied ? off : on, what + ", then turned");
+      app.discard();
+    }
+  } finally { sharedClock.now = was; }
+});
+
 await test("a run whose axis turns lays its children as one built on that axis does", async () => {
   // (a phone turned, a window narrowed: `axis = { app.narrow ? "y" : "x" }`; or the axis assigned)
   const bad = [];
@@ -148,6 +193,38 @@ App [ width = 600, height = 500, on: boolean = ${on}, big: number = ${big}, p: V
       live.discard();
     }
   assert.equal(bad.length, 0, `${bad.length} differ:\n    ` + bad.slice(0, 4).join("\n    "));
+});
+await test("a view that flexes or shrinks only while a condition holds is, without it, the size it would be never flexing", async () => {
+  // (`flexes = { !app.stacked }`: false from the start it had no size at all, its content's never bound)
+  const bad = [];
+  const FRESH = new Map();   // (the same program asked for by each way of setting it: laid out once)
+  const freshly = async (source) => {
+    if (!FRESH.has(source)) { const a = await boot(source); FRESH.set(source, boxes(a.p)); a.discard(); }
+    return FRESH.get(source);
+  };
+  const KIDS = [["View", "k: View [ width = { app.big }, height = { app.big } ]"], ["View", "layout: SimpleLayout [ axis = y, spacing = 3 ], k: View [ width = { app.big }, height = { app.big } ], j: View [ width = 7, height = 7 ]"],
+    ["View", "layout: SimpleLayout [ axis = x ], k: View [ flexes = true, height = { app.big } ], j: View [ width = 7, height = 7 ]"],
+    ["View", "layout: ResponsiveLayout [ gap = 0, plan = { [ ({ from: 0, flow: \"stack\", share: ({ k: 100 }) }) ] } ], k: View [ height = { app.big } ]"],
+    ["View", "padding = 6, k: View [ width = { app.big }, height = { app.big } ]"], ["Text", "text = \"some words here\""], ["Big", ""]];
+  for (const axis of ["x", "y"]) for (const [cls, kid] of KIDS) for (const [how, off, on] of [["flexes", "false", "true"], ["flexes", "0", "2"], ["shrinks", "false", "true"]]) for (const by of ["rule", "script", "state"]) {
+    if (kid.includes("ResponsiveLayout") && (axis === "x" || how === "shrinks")) continue;   // (refused: it needs a width from outside)
+    const src = (live, onNow, big) => `class Big extends View [ k: View [ width = { app.big }, height = { app.big } ] ]
+App [ width = 600, height = 500, on: boolean = ${onNow}, big: number = ${big}, p: View [ width = 300, height = 260, layout: SimpleLayout [ axis = ${axis} ],
+  c: ${cls} [ ${[!live ? `${how} = ${onNow ? on : off}` : by === "rule" ? `${how} = { app.on ? ${on} : ${off} }` : by === "script" ? `${how} = ${onNow ? on : off}` : `s: State [ applied = { app.on }, ${how} = ${on} ]`, kid].filter(Boolean).join(", ")} ],
+  e: View [ width = 70, height = 70 ] ] ]`;
+    if (cls === "Text" && by === "script") continue;   // (KNOWN GAP: a Text written `flexes = true` has no measure to go back to when a script turns it off)
+    for (const first of [false, true]) {
+      const live = await boot(src(true, first, 100));
+      for (const [now, big] of [[first, 100], [!first, 40], [first, 90], [first, 220]]) {
+        live.on = now; if (by === "script") live.p.c[how] = now ? (on === "true" ? true : 2) : (off === "false" ? false : 0);
+        live.big = big; settle();
+        const got = boxes(live.p), want = await freshly(src(false, now, big));
+        if (got.join() !== want.join()) { bad.push(`${axis}, ${how} by a ${by}, first ${first}, now ${now}, big ${big} ${cls} [${kid}]\n      got  ${got.join(" | ")}\n      want ${want.join(" | ")}`); break; }
+      }
+      live.discard();
+    }
+  }
+  assert.equal(bad.length, 0, `${bad.length} differ:\n    ` + bad.slice(0, 6).join("\n    "));
 });
 if (process.env.DECLARE_KERNEL !== "js") await test("the JavaScript kernel lays them out alike", async () => {
   const { spawnSync } = await import("node:child_process");

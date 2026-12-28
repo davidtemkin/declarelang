@@ -26,6 +26,19 @@ export declare function cellOf(h: Handle, name: string): number;
 export declare const constCellOf: (cell: number) => [Template, string] | undefined;
 /** Has `h` its own value of side value `name` (not one it inherits, derives or takes from its template)? */
 export declare const ownsSide: (h: Handle, name: string) => boolean;
+/** Would `value(h, name)` answer from `h` itself (a slot, a constant, a getter, a value landed on it,
+ *  a literal, or a non-provided attribute's default) rather than from above? value()'s own cases. */
+export declare function answersItself(h: Handle, name: string): boolean;
+/** Subscribe to `h`'s own value of `name` appearing (a reader that passed `h` by): as any read of a
+ *  value the view does not hold subscribes — its own cell if it has one, else its template's one
+ *  cell, which the first value of its own rings. */
+export declare function trackOwnValue(h: Handle, name: string): void;
+/** Does no view of `t` hold the provided `name` itself (no literal, no rule of its own, and no instance
+ *  given one so far)? A walk up for `name` passes such a view without asking it, and subscribes once,
+ *  however many it passed (`trackGiven`). */
+export declare function passesBy(t: Template, name: string): boolean;
+/** Subscribe to that. */
+export declare function trackGiven(name: string): void;
 /** Not worked out for the read: the stored value is the answer. */
 export declare const NOT_PULLED: unique symbol;
 /** How deep in working out values for a read (a formula that reads another's): a write meanwhile is
@@ -65,10 +78,25 @@ export declare function slotReader(t: Template, name: string): ((h: Handle) => u
  *  anchor's pick, on every scroll event). A value the table does not hold is `value`'s answer. */
 export declare function settledValue(h: Handle, name: string): unknown;
 export declare function value(h: Handle, name: string, settleFirst?: boolean): unknown;
+export declare function recordDefaultFill(h: Handle, name: string, v: unknown): void;
+/** `name`'s default at `h`, the value the walk ends on when nothing above answers: the default
+ *  instance `h` holds for it, else its class's (the attribute's derive, else its declared default).
+ *  A reader whose class does not declare the name (a layout reading `@direction`) takes the
+ *  default of the nearest view above it whose class does. A View provides the text face without
+ *  declaring it, so for a face name nothing declares, the default is what a run of text there
+ *  would take (faceDefault); any other name has none: undefined, as before. */
+export declare function defaultOf(h: Handle, name: string): unknown;
+/** `name` read from above `h` (`@name` in its own definition): the nearest provider above, else
+ *  `h`'s default. */
+export declare function aboveOrDefault(h: Handle, name: string): unknown;
 /** `h`'s value of `name` as a number (`dflt` when it is not one). */
 export declare function num(h: Handle, name: string, dflt?: number): number;
 /** `h`'s value of `name`, subscribing the running rule to it. */
 export declare function read(h: Handle, name: string): unknown;
+/** The cells a tracked read of `h`'s `name` subscribes to: its block cell, or — for a value the
+ *  template holds (a fact the runtime writes, until it is written) — the template's cell and the
+ *  instance's own. (A rule that read it may have subscribed to either.) */
+export declare function readCellsOf(h: Handle, name: string): number[];
 export declare function provideSideWriter(f: (h: Handle, name: string) => number): void;
 /** A rule now computes `h`'s side value `name`: its cell, if it has one yet, names it as its writer. */
 export declare function sideWriterIs(h: Handle, name: string, rule: number): void;
@@ -84,6 +112,10 @@ export declare function write(h: Handle, name: string, v: unknown): void;
 /** A rule bound at run time (a State's override) landed `name` on `h` before `h` was shown: kept for
  *  its first show, as a write's value is (build.ts realize pushes EARLY). */
 export declare function landedBeforeShown(h: Handle, name: string): void;
+/** Is `landed` making its puts: what a put hears of was computed by a rule, not assigned? */
+export declare const LANDING: {
+    depth: number;
+};
 /** The kernel landed rule values in these cells (its push hook, after a settle): each changed
  *  attribute's host write. */
 export declare function landed(cells: Uint32Array): void;

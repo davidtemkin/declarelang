@@ -1,5 +1,5 @@
 import { type FontWeight, type TextTransform } from "./measure.js";
-import { type Color, type Shadow } from "./value.js";
+import { type Color, type Gradient, type Shadow } from "./value.js";
 import type { NumeralStyle, NumeralWidth } from "./font-features.js";
 /** The style of one drawn run — a `style` bundle or an inline record of `Text`
  *  attribute names (text-measure.ts takes the same). A field left out takes its
@@ -295,9 +295,9 @@ export declare class DrawContext {
      *  view as it grows). */
     private ctm;
     private ctmStack;
-    set fillStyle(v: string | Color | DrawGradient);
+    set fillStyle(v: string | Color | DrawGradient | Gradient);
     get fillStyle(): string;
-    set strokeStyle(v: string | Color | DrawGradient);
+    set strokeStyle(v: string | Color | DrawGradient | Gradient);
     get strokeStyle(): string;
     set lineWidth(v: number);
     get lineWidth(): number;
@@ -374,6 +374,10 @@ export declare class DrawContext {
     clip(rule?: CanvasFillRule): void;
     fillText(text: string, x: number, y: number, styleOrMax?: number | DrawTextStyle, maxWidth?: number): void;
     strokeText(text: string, x: number, y: number, styleOrMax?: number | DrawTextStyle, maxWidth?: number): void;
+    /** An `Image` view drawn nine-slice into a box (nine-slice.ts): cut at `slice` (one number, or
+     *  [top, right, bottom, left], in the image's own pixels), corners at their own size and the rest
+     *  stretched. Nine drawImage calls, so every renderer that replays a drawing draws it. */
+    drawSlices(image: DrawImageSource, slice: number | readonly number[], dx: number, dy: number, dw: number, dh: number): void;
     /** Canvas2D's three shapes over an `Image` view (draw-image.ts builds the op). */
     drawImage(image: DrawImageSource, ...a: number[]): void;
     /** The run's box from the mirrored text state. With no measurer at all (a

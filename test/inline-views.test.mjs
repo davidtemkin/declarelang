@@ -469,7 +469,7 @@ await test("the inline view sees the surrounding run's face as provided values",
       ]`);
   const [inHeading, inBody] = chipsOf(app.m, "Chipface");
   assert.equal(inHeading.seen.fontSize, 32, "a chip in an h1 is heading-sized: " + JSON.stringify(inHeading.seen));
-  assert.equal(inBody.seen.fontSize, 16, "and body-sized in a paragraph");
+  assert.equal(inBody.seen.fontSize, 13, "and body-sized in a paragraph: the theme's body role");
   assert.equal(typeof inHeading.seen.fontFamily, "string");
   assert.ok("fontWeight" in inHeading.seen && "textColor" in inHeading.seen && "letterSpacing" in inHeading.seen,
     "all five provided face names are there");

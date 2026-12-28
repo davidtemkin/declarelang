@@ -21,10 +21,28 @@ def code_lines(text):
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     return [l for l in text.splitlines() if l.strip() and not l.strip().startswith("//")]
 
+PRESETS = ["Theme", "SanFrancisco", "Cupertino", "Redmond", "MountainView", "Cupertino1984", "Cupertino2000", "Redmond2001"]
+
+def theme_classes(text):
+    """Every theme class: the presets, and any class extending one, down the chain (a brand's
+    `class Fahrplan extends Brand`, where `Brand extends SanFrancisco`)."""
+    found = set(PRESETS)
+    while True:
+        more = {m.group(1) for m in re.finditer(r"\bclass\s+(\w+)\s+extends\s+(\w+)\s*\[", text) if m.group(2) in found} - found
+        if not more: return found
+        found |= more
+
+def theme_class_pattern(text):
+    names = "|".join(sorted(theme_classes(text), key=len, reverse=True))
+    return r"\bclass\s+\w+\s+extends\s+(?:" + names + r")\s*\["
+
 def outside_themes(text):
-    """The text with every `theme Name [ … ]` declaration removed: literals there are the palette."""
+    """The text with every theme declaration removed — the retired `theme Name [ … ]`, and a theme
+    class (`class Brand extends SanFrancisco [ … ]`, any preset or Theme itself): literals there
+    are the palette."""
     out, i = [], 0
-    for m in re.finditer(r"\btheme\s+\w+\s*\[", text):
+    THEME = r"\btheme\s+\w+\s*\[|" + theme_class_pattern(text)
+    for m in re.finditer(THEME, text):
         if m.start() < i: continue
         out.append(text[i:m.start()])
         depth, j = 0, m.end() - 1
@@ -34,6 +52,39 @@ def outside_themes(text):
             if depth == 0: break
         i = j
     return "".join(out) + text[i:]
+
+# a theme class's own setting by one of these names is a role under another name (the compiler's
+# DECLARE4048 uses the same list)
+ROLE_ALIASES = {"danger", "error", "destructive", "success", "positive", "warning", "caution", "hover", "hovered",
+    "pressed", "selection", "selected", "muted", "textMuted", "faint", "textFaint", "fg", "foreground", "textColor",
+    "bg", "background", "backgroundColor", "surface", "card", "cardColor", "border", "borderColor", "divider",
+    "hairline", "link", "linkColor", "scrim", "primary"}
+
+def theme_settings(text):
+    """(own settings, duplicated roles) over every theme class: a setting of its own the class
+    declares (`name: Type = …`), and those that duplicate a role by name or by holding the color
+    the same class gives a role (`colorX = #hex`)."""
+    own = dup = 0
+    for m in re.finditer(theme_class_pattern(text), text):
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {"[": 1, "]": -1}.get(text[j], 0)
+            j += 1
+            if depth == 0: break
+        body = text[m.end():j]
+        # the class's own level, not its modes: each State's brackets removed
+        while (s := re.search(r"\w+\s*:\s*State\s*\[", body)) is not None:
+            d, k = 0, s.end() - 1
+            while k < len(body):
+                d += {"[": 1, "]": -1}.get(body[k], 0); k += 1
+                if d == 0: break
+            body = body[:s.start()] + body[k:]
+        roles = {h.upper() for h in re.findall(r"\bcolor[A-Z]\w*\s*=\s*(#[0-9A-Fa-f]{6})\b", body)}
+        for name, value in re.findall(r"(?:^|[\s,\[])([a-z]\w*)\s*:\s*[A-Z][\w\[\]?]*\s*=\s*([^,\n\]]*)", body):
+            own += 1
+            hexes = re.findall(r"#[0-9A-Fa-f]{6}\b", value)
+            if name in ROLE_ALIASES or (hexes and hexes[0].upper() in roles): dup += 1
+    return own, dup
 
 def count(root):
     by_lang, src = {}, {"Declare": "", "script": ""}
@@ -49,7 +100,9 @@ def count(root):
         "bytes": f"{sum(b for _, b, _ in by_lang.values()) / 1024:.0f} KB",
         "lines over 150 characters": sum(l for _, _, l in by_lang.values()),
         "colour literals outside theme declarations": len(re.findall(r"#[0-9A-Fa-f]{6}\b|0x[0-9A-Fa-f]{6}\b", outside_themes(every))),
-        "theme reads": len(re.findall(r'provided\("theme"\)|\btheme\.\w', d)),
+        "theme reads": len(re.findall(r'@theme\.\w|provided\("theme"\)', d)),
+        "theme settings of its own": theme_settings(every)[0],
+        "of those, roles under another name": theme_settings(every)[1],
         "States": len(re.findall(r"\bState\s*\[", d)),
         "visible switches (visible = { x == '…' })": len(re.findall(r"visible\s*=\s*\{\s*[\w.]+\s*===?\s*['\"]", d)),
         "branches on width or phone": len(re.findall(r"\b(?:app|parent)\.width\s*[<>]|\bapp\.(?:phone|narrow|wide|compact|mobile|small)\b\s*\?", d)),

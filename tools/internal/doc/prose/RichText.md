@@ -13,7 +13,7 @@ face values a `Text` does — `fontSize`, `fontWeight`, `textColor`, `letterSpac
 `lineHeight` — each a **provided value**, so prose takes the ambient face like any other run:
 set `fontWeight = semibold` on a container and the prose body below is semibold (the container
 provides it, the block reads it). Its **structure** (headings, code, links, list spacing)
-comes from a built-in house style that looks right with zero config, coloured by the text's
+comes from a built-in house style that looks right with zero config, colored by the text's
 ink and the provided theme — so a document follows the app's light or dark theme on its own;
 the parts you commonly re-theme are their own provided values —
 `headingColor`, `headingWeight`, `linkColor`, `codeColor` — each defaulting to the nearest
@@ -28,7 +28,7 @@ tag's attributes are the class's, converted from their strings by each attribute
 (`id='142'` is the number in a `number` attribute, `width='50%'` a percent of the width the text
 flows in) — **the tag is the use site**, so an attribute beats what the class body sets for
 that attribute, a `{ }` constraint included, and only the winner installs; an attribute the tag does not
-mention keeps the class's own behaviour. `x`/`y` are refused, because the flow places the
+mention keeps the class's own behavior. `x`/`y` are refused, because the flow places the
 view as a layout places its children; an unknown attribute, a value that will not convert, a
 read-only attribute, or a percent with no axis to resolve against goes to `unsupported` — nothing
 a tag says is quietly ignored. The view owns its `width`/`height` and the flow owns its `x`/`y` (real
@@ -69,33 +69,31 @@ yours: content names a style the app defines and never carries CSS itself, so th
 for loaded HTML (an unknown class renders as plain text).
 
 **It is inherited**, like the rest of the text face: set it on a container and every rich text
-below takes it, until a nearer one overrides. So a palette lives in one place.
+below takes it, until a nearer one overrides.
+
+A span looks here first, then at the **styles in reach**: instances of a class extending
+[`Style`](declare-docs:Style) placed on the rich text or on a view above it, nearest first, each
+found by its own name or its class's. That is the usual way to name a look, since a style in the
+tree reads the theme where it is:
 
 ```declare
-style Keyword  [ textColor = #C678DD, fontWeight = bold ]
-style TypeName [ textColor = #2E6FE0 ]
+class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]
+class TypeName extends Style [ textColor = #2E6FE0 ]
 
-App [ width = 400, height = 90, textStyles = { { Keyword, TypeName } },   // the whole app's palette, once
+App [ width = 400, height = 90,
+    keyword: Keyword [ ], typeName: TypeName [ ],          // the whole app's palette, once
     doc: HTMLText [ width = { parent.width },
         html = "A <span class='Keyword'>class</span> declares a <span class='TypeName'>View</span>." ]
     ]
 ```
 
-That `{ { Keyword, TypeName } }` is the shorthand: a top-level `style` declaration is a
-value, and `{ Keyword }` means `{ Keyword: Keyword }`, so a bundle drops into the map under
-its own name. Declare palettes with `style` — attribute syntax, and every field checked
-against `Text` — and compose them here.
-
-A top-level `style` is also worn **by its own name with no palette at all**: `style brand [ … ]`
-and `<span class='brand'>` is the whole arrangement, program-wide. A `<span class>` resolves
-the nearest `textStyles` entry first, then the top-level bundle of that name, else renders as
-plain text. So the palette is for what a bare bundle cannot be — a style computed from where
-it is used, a one-off written inline, or a local name that shadows the program's.
+A span with no style in reach renders as plain text. So `textStyles` is for what a style in the
+tree is not: a one-off written inline, or a local name that shadows the app's.
 
 The map is also an ordinary `{ }` value, so it can be written inline for a one-off, or
 computed. Written inline it is an object: `fontSize: 40` (a colon, not `=`), a color as
 `0x…`, a weight as `"black"`. The value side is typed, so a misspelled field is refused here
-exactly as it is in a bundle.
+exactly as it is in a `Style`.
 
 ```declare
 HTMLText [ width = { parent.width },
@@ -104,9 +102,8 @@ HTMLText [ width = { parent.width },
     ]
 ```
 
-A style that depends on where it is used is built where that context exists — in this `{ }`,
-or in a palette an ancestor provides — because a top-level `style` bundle holds literals
-only: it has no place in the tree, so nothing in it could read one.
+A look used more than once is better a [`Style`](declare-docs:Style) class with an instance in the
+tree: it reads the theme where it stands, and follows its modes.
 
 A style may set any of those attributes. A `fontSize` larger than the surrounding text grows
 that line's box while the run stays on the shared baseline — the line box is content-derived,
@@ -114,7 +111,7 @@ like CSS. A fill is simply the `textFill` field, one attribute among many, not a
 
 ## tagStyles
 **Which named style each kind of element wears**: a map from an element to the name of a
-style the palette above (or a top-level `style`) defines. The keys are the elements rich text
+style the palette above, or a style in reach, defines. The keys are the elements rich text
 gives a look — `strong` (`<b>`, `<strong>`, `**…**`), `em` (`<i>`, `<em>`, `*…*`), `strike`
 (`<s>`, `<del>`, `~~…~~`), `code` (inline and blocks), `link` (`<a>`, `[…](…)`), `quote` (what
 a block quote holds) and `h1`…`h6` — and the names are yours, so no class name is taken: plain
@@ -131,7 +128,7 @@ App [ width = 400, height = 120,
 The named style is laid over what the element already does — bold, italic, the link color —
 so it adds to it, and nesting composes outside in: `<b><i>…</i></b>` is the strong style,
 then the em style over it, the inner winning only where both set the same field. A name no
-palette or `style` defines is refused at its line. Inherited, like the palette it names.
+palette or style in reach defines is refused at its line. Inherited, like the palette it names.
 
 ## tagViews
 **Which tags in the content are views, and of which class**: a map from a tag, as the content
@@ -184,7 +181,7 @@ re-spends the budget from the top.
 
 ## bodyColor
 Overrides the running-text color (`null` = `textColor`). Headings and inline code keep their
-own colours, so this dims **body text only** — the hierarchy stays crisp. (Body
+own colors, so this dims **body text only** — the hierarchy stays crisp. (Body
 weight/size/tracking come from the ambient `fontWeight`/`fontSize`/`letterSpacing`.)
 
 ## baseline
@@ -207,7 +204,7 @@ still open a new tab natively. Same on every renderer.
 ## textColor
 The ink of the running text and of the headings, defaulting to the provided value — so prose
 takes its region's ink like any other text — and, where nothing provides one, to the theme's
-`text` token, so a document reads on a light or a dark theme alike. Links, code, quotes and rules take the provided
+`colorText` token, so a document reads on a light or a dark theme alike. Links, code, quotes and rules take the provided
 theme's tokens instead, and each part has its own attribute below. `bodyColor` overrides the
 running text alone when the flow should differ from what it provides onward.
 
@@ -217,7 +214,7 @@ A multiplier on every type size in the flow — the body, the headings, the code
 scaled into the runs, so the flow re-wraps at its new size and the view's
 measured height is what it paints.
 
-This is deliberately not `scale`. A view's `scale` is a transform, honoured
+This is deliberately not `scale`. A view's `scale` is a transform, honored
 alike by paint, the hit walk, `rootTransform` and auto-extent; a flow set 10%
 smaller is not a transformed view, and saying so would put a box on screen that
 does not match the one every reader of the geometry measures. A rich text that
@@ -244,7 +241,7 @@ The body weight for the flow, defaulting to the provided value. Headings take
 Tracking for the flow's running text, defaulting to the provided value.
 
 ## headingColor
-The colour of headings, at every level. `null`, the default, is `textColor`: headings are set
+The color of headings, at every level. `null`, the default, is `textColor`: headings are set
 apart by size and weight, and take the prose's ink.
 
 ## headingWeight
@@ -253,18 +250,16 @@ else. Unset, headings take the house weight, which is heavier than the body. Set
 brand face needs a different level of emphasis than the default picks.
 
 ## linkColor
-The colour of links in the prose. `null` is the theme's `linkColor` when the theme names one,
-else its `accent` — the answer you want almost always: a link that follows the theme needs no
+The color of links in the prose. `null` is the theme's `colorLink`, the answer you want almost always: a link that follows the theme needs no
 line here.
 
 ## linkUnderline
 Whether links are underlined. The house default underlines them, because a
-link distinguished by colour alone is invisible to a reader who cannot see the colour. Turn
+link distinguished by color alone is invisible to a reader who cannot see the color. Turn
 it off only when something else in the design carries that job.
 
 ## codeColor
-The ink of inline code and fenced blocks. `null` is the provided theme's `code` token when the
-theme names one, else `textColor` — the monospace face sets code apart.
+The ink of inline code and fenced blocks. `null` is the text's own color — the monospace face sets code apart.
 
 ## codeSize
 The size of code, in the flow's own units. Unset, code takes a size derived from
@@ -277,11 +272,11 @@ The face code renders in — the one place a flow does **not** follow
 stack.
 
 ## codeBackground
-The fill behind a fenced block (and a highlighted `<pre>`). `null` is the provided theme's
-`codeBg` token when the theme names one, else its neutral `control` tint.
+The fill behind a fenced block (and a highlighted `<pre>`). `null` is the theme's
+`colorControl`.
 
 ## codeRule
-The colour of the rule down the left of a fenced block. `null` is the house
+The color of the rule down the left of a fenced block. `null` is the house
 tone; unset it to nothing and a fence keeps its box without the bar.
 
 ## richTextLayout

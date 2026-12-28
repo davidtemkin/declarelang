@@ -1,6 +1,10 @@
 /** Deliver one pointer event, marked as such. */
 export declare function inPointer<T>(fn: () => T): T;
 export declare function inPointerDispatch(): boolean;
+/** The `onHold` handler just run returned false. */
+export declare function handOnHold(): void;
+/** Did the hold just fired hand its press on? Reading it clears it. */
+export declare function takeHoldHandedOn(): boolean;
 /** How long a still finger waits before a control under it shows pressed (UIKit's
  *  scroll-view delay). */
 export declare const PRESS_LOOK_DELAY = 150;
@@ -9,6 +13,8 @@ export declare const PRESS_LOOK_DELAY = 150;
 export declare function fingerPressBegins(ambiguous: boolean): void;
 /** The finger press is decided: a tap runs what waited, anything else drops it. */
 export declare function fingerPressEnds(tapped: boolean): void;
+/** Is a finger's press under way (down, and not yet decided as a tap or a move)? */
+export declare function fingerPressDown(): boolean;
 /** Is a finger down whose press may still turn out to be a scroll? */
 export declare function fingerPressUndecided(): boolean;
 /** Run `fn` if the finger press under way ends as a tap. */

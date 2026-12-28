@@ -1,0 +1,22 @@
+class Plain extends SanFrancisco [ run: "x" | "y" = "y",
+    tilt: number = 0
+    ]
+
+
+class Zine extends Plain [ run = "x", tilt = -5, radiusM = 0,
+    colorSurface = #FF2F87, accent = #141414, typeFamily = "Impact"
+    ]
+
+
+App [ zine: boolean = false,
+    plain: Plain [ appearance = "light" ],
+    loud: Zine [ appearance = "light" ],
+    theme = { zine ? loud : plain }, fill = null,
+    onClick() { zine = !zine },
+    card: View [ x = center, y = center, padding = 24, rotation = @theme.tilt,
+        fill = @theme.colorSurface, cornerRadius = @theme.radiusM,
+        layout: SimpleLayout [ axis = @theme.run, spacing = 12, align = center ],
+        Text [ fontSize = 28, fontWeight = bold, text = "3 days in a row" ],
+        Text [ fontSize = 28, textColor = @theme.accent, text = "■ ■ ■" ]
+        ]
+    ]

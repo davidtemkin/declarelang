@@ -84,14 +84,18 @@ App [ appName = "Tempest", fill = black,
     // A key pressed and let go between two of the game's frames still counts as pressed.
 
     // Escape pauses a game; any key goes on with it, and that key also counts as pressed, so a
-    // turn or a shot held to go on carries on at once (as in Asteroids and Stargate).
+    // turn or a shot held to go on carries on at once (as in Asteroids and Stargate). In full
+    // screen a paused game leaves Escape to the window, which it takes out of full screen.
+
+    keyBindings = { [ ({ key: "Escape", command: "togglePause", when: "takesEscape", repeat: false }) ] },
+    takesEscape() -> boolean { return app.game.playing && !(paused && fullScreen) },
+    togglePause() { paused = !paused },
 
     tapped: string[] = [],
     keys: KeyListener [
         onKeyDown(e: KeyEvent) {
-            if (e.repeat || e.meta || e.ctrl || e.alt) return
-            if (app.paused) { app.paused = false; if (e.key == "Escape") return }
-            else if (e.key == "Escape") { if (app.game.playing) app.paused = true; return }
+            if (e.repeat || e.meta || e.ctrl || e.alt || e.key == "Escape") return
+            app.paused = false
             if (e.code == "KeyC") { app.tuning = !app.tuning; return }
             app.tapped = [...app.tapped, e.code]
             }

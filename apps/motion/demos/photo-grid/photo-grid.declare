@@ -1,0 +1,7 @@
+// The "Zoom: a photo grid" demo on its own. The demo is PhotoGridScreen (photo-grid-screen.declare),
+// which the motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "photo-grid-screen.declare" ]
+
+App [ PhotoGridScreen [ ]
+    ]

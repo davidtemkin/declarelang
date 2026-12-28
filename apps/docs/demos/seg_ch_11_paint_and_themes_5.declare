@@ -1,0 +1,9 @@
+App [ width = 360, height = 90, fill = @theme.colorBackground,
+    theme: Cupertino [ ],
+    row: View [ x = 20, y = 24,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Button [ label = "Cancel" ],
+        Button [ label = "Save", primary = true ],
+        Switch [ checked = true, accessibilityLabel = "Wi-Fi" ]
+        ]
+    ]

@@ -15,7 +15,7 @@ schema Cell [ id: number, v: number ]
 schema SheetRow [ id: number, cells[]: Cell ]
 schema Grid [ rows[]: SheetRow ]
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     inp: Dataset { { "top": [], "left": [] } },
     onInit() { app.inp.set([], start()) },
     sheet: Dataset [ schema = Grid, contents = { app.build() } ],

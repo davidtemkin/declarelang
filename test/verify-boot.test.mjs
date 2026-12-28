@@ -85,17 +85,21 @@ await test("every command the package names is an executable node script", async
 // size asked — no browser — and says what it can see wrong in the layout.
 await test("--size/--read/--outline answer from the boot; a child the content size skips is reported", () => {
   const r = verify("headless.declare", `class Later [ width = 10, height = 10 ]
+class Dot extends Control [ press() { } ]
 App [ width = 400, height = 300,
     box: View [ width = 200, height = { this.contentHeight },
         a: View [ width = 100, height = 40 ],
         b: View [ y = 40, width = 100, height = { parent.height + 30 } ] ],
-    small: Button [ y = 200, label = "Go", width = 30, height = 30 ] ]`,
+    small: Dot [ y = 200, width = 16, height = 16 ],
+    smallNext: Dot [ x = 18, y = 200, width = 16, height = 16 ],
+    alone: Dot [ x = 200, y = 200, width = 16, height = 16 ] ]`,
     "--size", "390x844", "--touch", "--read", "app.box.height", "--read", "app.hostWidth", "--outline", "app.box");
   const b = r.boot;
   assert.deepEqual(b.answers.slice(0, 2), ["app.box.height = 40", "app.hostWidth = 390"]);
   assert.match(b.answers[2], /^box View {2}0,0 {2}200×40\n {2}a View/);
   assert.ok(b.layout.some((l) => /app\.box is 40 tall, sized by its content — but app\.box\.b \(70\) takes its height from it/.test(l)), b.layout.join("\n"));
-  assert.ok(b.layout.some((l) => /smaller than 44 × 44, a finger's target: app\.small 30×30/.test(l)), b.layout.join("\n"));
+  assert.ok(b.layout.some((l) => /smaller than 24 × 24 and too close[^\n]*app\.small 16×16 \(next to app\.smallNext\)/.test(l)), b.layout.join("\n"));
+  assert.ok(!b.layout.some((l) => /smaller than 24 × 24[^\n]*app\.alone/.test(l)), "a small target with room around it is fine: " + b.layout.join("\n"));
   assert.deepEqual(b.unbuilt, ["Later"], "a class the boot never built is named");
 });
 
@@ -116,13 +120,13 @@ await test("a pane sized by its content up to a limit scrolls past it — not fl
 });
 
 await test("a control under a view the person can enlarge is judged at its maxScale, not as drawn", () => {
-  const r = verify("reach.declare", `class Dot extends Control [ width = 30, height = 30, press() { } ]
+  const r = verify("reach.declare", `class Dot extends Control [ width = 16, height = 16, press() { } ]
 App [ width = 390, height = 844,
-    plane: View [ width = 300, height = 300, scale = 1, minScale = 1, maxScale = 2, d: Dot [ ] ],
-    flat: View [ y = 400, width = 300, height = 300, e: Dot [ ] ] ]`, "--size", "390x844", "--touch");
-  const small = r.boot.layout.find((l) => /smaller than 44 × 44/.test(l)) ?? "";
+    plane: View [ width = 300, height = 300, scale = 1, minScale = 1, maxScale = 2, d: Dot [ ], d2: Dot [ x = 18 ] ],
+    flat: View [ y = 400, width = 300, height = 300, e: Dot [ ], e2: Dot [ x = 18 ] ] ]`, "--size", "390x844", "--touch");
+  const small = r.boot.layout.find((l) => /smaller than 24 × 24/.test(l)) ?? "";
   assert.match(small, /app\.flat\.e /, small);
-  assert.doesNotMatch(small, /app\.plane\.d /, "60 points at maxScale is a finger's target: " + small);
+  assert.doesNotMatch(small, /app\.plane\.d /, "32 points at maxScale is a finger's target: " + small);
 });
 
 await test("the boot feeds a sample to a source that reads, never to one that writes", () => {
@@ -134,19 +138,25 @@ App [ width = 300, height = 200,
 });
 
 await test("a finger's target is judged at its size on screen, and not at all when it lets presses through or is clipped away", () => {
-  const r = verify("targets.declare", `App [ width = 400, height = 400,
-    passes: Button [ label = "P", width = 30, height = 30, pointerEvents = "none" ],
-    big: View [ y = 50, scale = 2, width = 100, height = 40, grown: Button [ label = "G", width = 30, height = 30 ] ],
-    shrunk: View [ y = 150, scale = 0.5, width = 200, height = 100, tiny: Button [ label = "T", width = 60, height = 60 ] ],
-    clipper: View [ y = 250, width = 50, height = 50, clip = true, hid: Button [ label = "H", x = 100, width = 30, height = 30 ] ] ]`,
+  const r = verify("targets.declare", `class Dot extends Control [ press() { } ]
+App [ width = 400, height = 400,
+    passes: Dot [ width = 16, height = 16, pointerEvents = none ],
+    beside: Dot [ x = 18, width = 16, height = 16 ],
+    big: View [ y = 50, scale = 2, width = 100, height = 40,
+        grown: Dot [ width = 16, height = 16 ], grownNext: Dot [ x = 18, width = 16, height = 16 ] ],
+    shrunk: View [ y = 150, scale = 0.5, width = 200, height = 100,
+        tiny: Dot [ width = 40, height = 40 ], tinyNext: Dot [ x = 44, width = 40, height = 40 ] ],
+    clipper: View [ y = 250, width = 50, height = 50, clip = true,
+        hid: Dot [ x = 100, width = 16, height = 16 ], hidNext: Dot [ x = 118, width = 16, height = 16 ] ] ]`,
     "--size", "390x844", "--touch");
-  const small = r.boot.layout.find((l) => /a finger's target/.test(l)) ?? "";
-  assert.match(small, /app\.shrunk\.tiny 30×30/, "60 × 60 scaled by a half is 30 × 30 on screen: " + small);
-  assert.doesNotMatch(small, /app\.passes|app\.big\.grown|app\.clipper\.hid/, small);
+  const small = r.boot.layout.find((l) => /smaller than 24 × 24/.test(l)) ?? "";
+  assert.match(small, /app\.shrunk\.tiny 20×20/, "40 × 40 scaled by a half is 20 × 20 on screen: " + small);
+  assert.doesNotMatch(small, /app\.passes|app\.beside|app\.big\.grown|app\.clipper\.hid/, "a control that lets presses through is no one's neighbour; 32 on screen is no small target; a clipped one is not on screen: " + small);
 });
 
 await test("with no --size the boot fills a laptop window only; --phone a phone, --phone --desktop both", () => {
-  const src = `App [ small: Button [ label = "Go", width = 30, height = 30 ] ]`;
+  const src = `class Dot extends Control [ press() { } ]
+App [ small: Dot [ width = 16, height = 16 ], next: Dot [ x = 18, width = 16, height = 16 ] ]`;
   const desk = verify("two.declare", src);
   assert.ok(!desk.boot.layout.some((l) => /finger/.test(l)), "no phone, so no touch-target finding: " + desk.boot.layout.join("\n"));
   const phone = verify("two.declare", src, "--phone");

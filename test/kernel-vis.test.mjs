@@ -8,6 +8,7 @@ import { test, summarize } from "./harness.mjs";
 import { compile } from "../compiler/dist/compile-node.js";
 import { settleHeadless } from "../compiler/dist/headless.js";
 import { settle } from "../runtime/dist/index.js";
+import { kernel } from "../runtime/dist/reactive.js";
 import { rootFrameBox, rootTransform } from "../runtime/dist/interaction.js";
 import { isView } from "../runtime/dist/view-facts.js";
 
@@ -96,6 +97,29 @@ await test("a 3D transform on the chain hands the facts back to the JS walk", as
   check(app.a.b, "after rotateX");
   app.a.b.x = 200; settle();
   check(app.a.b, "after a later move under 3D");
+  app.discard();
+});
+
+await test("many views watched: one taking its own extension re-links its own walk and those inside it, no other's", async () => {
+  const n = 300;
+  const r = await compile(`App [ width = 100, height = 100, list: View [ ${Array.from({ length: n }, (_, k) => `v${k}: View [ width = 9, height = 1, in: View [ width = 5, height = 1 ] ]`).join(", ")} ] ]`, { originDir: process.cwd() });
+  const app = settleHeadless(r.program), K = kernel(), was = K.visRewire;
+  let calls = 0;
+  K.visRewire = (rule) => { calls++; return was(rule); };
+  try {
+    for (let k = 0; k < n; k++) void app.list[`v${k}`].in.apparentScale;
+    settle();
+    assert.ok(calls <= n, `${calls} walks re-linked as ${n} views were first watched`);
+    calls = 0;
+    app.list.v7.scale = 2; settle();
+    assert.equal(calls, 1, "a parent scaled: the one view in it");
+    check(app.list.v7.in, "inside the scaled one");
+    check(app.list.v8.in, "beside it");
+    calls = 0;
+    app.list.scale = 3; settle();
+    assert.equal(calls, n, "the list scaled: all of them");
+    check(app.list.v7.in, "inside both");
+  } finally { K.visRewire = was; }
   app.discard();
 });
 

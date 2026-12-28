@@ -63,9 +63,9 @@
     "glass": "View.backdrop",
     "frosted glass": "View.backdrop",
     "backdrop blur": "View.backdrop",
-    "theme": "SanFrancisco",
+    "theme": "Theme",
     "dark mode": "AppearanceSwitch",
-    "palette": "SanFrancisco",
+    "palette": "Theme",
     "bold": "Markdown",
     "italic": "Text.italic",
     "emphasis": "Markdown",
@@ -108,9 +108,9 @@
     "responsive": "ResponsiveLayout",
     "scrollview": "View.scrolls",
     "scroll view": "View.scrolls",
-    "fixed position": "View.ignoreScroll",
-    "sticky header": "View.ignoreScroll",
-    "position fixed": "View.ignoreScroll",
+    "fixed position": "View.scrollBehavior",
+    "sticky header": "View.scrollBehavior",
+    "position fixed": "View.scrollBehavior",
     "state": "State",
     "geometryreader": "View.width",
     "withanimation": "Animator",
@@ -135,12 +135,12 @@
     "overlay": "Floating",
     "alert": "Dialog",
     "context menu": "ContextMenu",
-    "open menu": "Menu.method.showFor",
-    "show menu": "Menu.method.showFor",
-    "open context menu": "Menu.method.showAt",
-    "show popover": "Floating.method.showFor",
-    "open popover": "Floating.method.showFor",
-    "ispresented": "Floating.shown",
+    "open menu": "Menu.method.openFor",
+    "show menu": "Menu.method.openFor",
+    "open context menu": "Menu.method.openAt",
+    "show popover": "Floating.method.openFor",
+    "open popover": "Floating.method.openFor",
+    "ispresented": "Floating.visible",
     "two-way binding": "ValueControl.method.commit",
     "two way binding": "ValueControl.method.commit",
     "value pattern": "ValueControl.method.commit",
@@ -193,8 +193,8 @@
     "font family": "Font",
     "typeface": "Font",
     "italics": "Text.italic",
-    "sticky": "View.ignoreScroll",
-    "position sticky": "View.ignoreScroll",
+    "sticky": "View.scrollBehavior",
+    "position sticky": "View.scrollBehavior",
     "safe area": "App.safeTop",
     "safe area insets": "App.safeTop",
     "safeareainsets": "App.safeTop",
@@ -442,7 +442,7 @@
         "css grid",
         "grid layout"
       ],
-      "answer": "No grid layout strategy — `WrappingLayout` flows and wraps; a fixed N-column grid is a small `Layout` subclass of your own (`place()` is ~15 lines of arithmetic over `this.laid()` and `this.view.width`); and tabular DATA wants `Table` or `DataGrid`, which are classes, not layouts. A grid as a screen reader reads it — a sheet or board you build — is a role, not a layout: `accessibilityRole = grid`, rows of `row`, cells of `columnHeader`, `rowHeader` or `cell` (declare-help spreadsheet)."
+      "answer": "No grid layout strategy of its own. Equal cells in rows are `WrappingLayout [ columns = 3, spacing = 8, rowSpacing = 8 ]`, each child with `flexes = true` filling its cell; columns of different widths are your own `Layout`; and tabular DATA wants `Table` or `DataGrid`, which are classes, not layouts. A grid as a screen reader reads it — a sheet or board you build — is a role, not a layout: `accessibilityRole = grid`, rows of `row`, cells of `columnHeader`, `rowHeader` or `cell` (declare-help spreadsheet)."
     },
     {
       "terms": [
@@ -480,7 +480,7 @@
         "animation loop",
         "timer animation"
       ],
-      "answer": "No `requestAnimationFrame`, and no timers: a body that names `setTimeout` or `setInterval` is refused. Motion is declared: a `Spring` drives an attribute toward a live target (interruptible for free), an `Animator` is the clock-shaped sibling, and per-frame integration (physics you step yourself) is `Time [ tick = frame, onTick(dt) ]`, which rides the one shared frame clock; a value that is a function of the current time — a clock face, a countdown — derives from a `Time` member's facts (`now`, `minute`, …). One call on the next frame is `afterDelay(0, fn)`. See the guide's Motion and states chapter."
+      "answer": "No `requestAnimationFrame`, and no timers: a body that names `setTimeout` or `setInterval` is refused. Motion is declared: a `Spring` drives an attribute toward a live target (interruptible for free), an `Animator` is the clock-shaped sibling, and per-frame integration (physics you step yourself) is `Time [ tick = frame, onTick(dt) ]`, which rides the one shared frame clock; a value that is a function of the current time — a clock face, a countdown — derives from a `Time` member's facts (`now`, `minute`, …). One call on the next frame is `afterDelay(0, fn)`. See the guide's Motion chapter."
     },
     {
       "terms": [
@@ -602,6 +602,39 @@
         "input type color"
       ],
       "answer": "No color picker or color well control. A color is chosen from swatches: a `ChoiceControl` whose children are the colors (each a `ChoiceItem` drawn as a swatch), in a `Popover` opened from a swatch that shows the current color, with a `TextInput` beside them for a hex value."
+    },
+    {
+      "terms": [
+        "local storage",
+        "LocalStorage",
+        "persist",
+        "persistence",
+        "storage",
+        "save on the device",
+        "save locally",
+        "remember between visits",
+        "cookie",
+        "offline storage"
+      ],
+      "answer": "No device storage in the language. In a program for the web, two functions of your own do it: in a `script [ host = browser ] { }` block, one that reads `window.localStorage` (in a `try`, since a browser may refuse it) and one that writes it. Read once in `onInit`, into an attribute or a Dataset, and write where the change is made. Such a script runs in a browser only, not in a Mac app. Keep there what is the person's own on this device; what must be the same everywhere belongs to a service, through a `DataSource`."
+    },
+    {
+      "terms": [
+        "shrink text to fit",
+        "shrink to fit",
+        "fit text",
+        "fit text to width",
+        "text fit",
+        "Text.fit",
+        "autoFit",
+        "auto fit",
+        "autoShrink",
+        "auto shrink",
+        "minFontSize",
+        "minimumScaleFactor",
+        "adjustsFontSizeToFitWidth"
+      ],
+      "answer": "No attribute does it: a text's size is worked out like any other value. Measure the text at one size and scale from there, no larger than you want it and no smaller than can be read: `fontSize = { Math.max(24, Math.min(48, 48 * parent.width / measureText(this.text, providedTextStyle({ fontSize: 48 })).width)) }`. At the smallest size a line can still be too long. To keep its end in view, set `x = end` and `wrap = false` on the text and `clip = true` on the view it is in. The Text chapter (`docs/guide/12-text.md`) has it running."
     }
   ]
 }

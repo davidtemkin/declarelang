@@ -194,7 +194,7 @@ compile gate before commit.
 > ```declare-fragment
 > open: boolean = false,
 > t: number = 0,
-> blend: Spring [ attribute = t, to = { open ? 1 : 0 }, stiffness = 170, damping = 24 ],
+> blend: Spring [ attribute = t, to = { open ? 1 : 0 }, duration = 482, bounce = 0.08 ],
 >
 > height       = { 72 + (240 - 72) * t },        // collapsed → expanded
 > cornerRadius = { 10 - 4 * t },

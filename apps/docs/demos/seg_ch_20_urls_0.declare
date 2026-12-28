@@ -1,4 +1,5 @@
-App [ width = 420, height = 200, fill = whitesmoke, location = "home",
+App [ width = 420, height = 200, fill = whitesmoke,
+    location: Location [ address = "home" ],
 
     home: View [ shows = "home", x = 20, y = 20,
         Text [ text = "Home — visit the detail view", link = "#detail" ]

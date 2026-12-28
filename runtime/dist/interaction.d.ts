@@ -80,6 +80,7 @@ export declare function paintsAbove(a: InteractionView, b: InteractionView): boo
  *  notice layer over a sheet's overlay layer. What an open modal leaves live
  *  (semantics, focus); beside it, in its own layer, is what it blocks. */
 export declare function paintedAbove(v: InteractionView): InteractionView[];
+export declare function provideFront(f: (kids: readonly unknown[]) => readonly unknown[]): void;
 type Reach = {
     x0: number;
     y0: number;
@@ -88,8 +89,7 @@ type Reach = {
 };
 /** The reach of a view, from the runtime that holds the views (read at once: the object is its own). */
 export declare function provideReach(f: (v: InteractionView) => Reach | null): void;
-/** Some view's box, place, transform, scroll, clip or children changed: a walk's answer may have,
- *  and the walk is run again. */
+export declare function onGeometryMarked(f: () => void): void;
 export declare function geometryMoved(): void;
 export declare function pointerOff(v: InteractionView): boolean;
 /** The view a real press at this point would reach — `hitAt` passing over views
@@ -102,6 +102,14 @@ export declare function pressAt(root: unknown, x: number, y: number): Interactio
  *  app computes about "what is under this point" and what the runtime computes
  *  for `hovered` must be the same answer, from the same code. */
 export declare function leafAt(v: InteractionView, lx: number, ly: number, pierce?: boolean, trace?: HitNote[]): InteractionView | null;
+/** The views a press at a point PRESSES: from where a real press goes (past
+ *  views that take no presses — a row's own box over its controls) up through
+ *  what holds it. The hover chain starts at the topmost view; this one at the
+ *  press's target, so the control a finger is on shows pressed. */
+declare let heldBack: (leaf: InteractionView) => boolean;
+export declare function provideHeldBack(f: typeof heldBack): void;
+/** The press under way was swallowed: `app` hovers and presses nothing until it is let go. */
+export declare function pressSwallowed(app: unknown): void;
 export declare function noteUserScroll(scroller: object, active: boolean): void;
 export declare function noteFinger(app: unknown, phase: "down" | "up", x: number, y: number): void;
 /** The view under a point in the root's FRAME space (viewport coordinates for

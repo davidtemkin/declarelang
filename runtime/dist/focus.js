@@ -15,8 +15,10 @@
 // reentrancy lock) rather than a pure per-Tab function — see input.md
 // §mutation. Keyboard delivery to the focused view (Keys → onKeyDown/onKeyUp)
 // is wired by the runtime entry, not here, keeping this layer independent.
-import { inPointerDispatch, inPointer, fingerPressUndecided, onFingerTap } from "./pointer-dispatch.js";
-import { isView, fireEvent, handles, nodeLabel, setFocusDiscardHook, setKeyDefaultHook, noteFocused, noteFocusGeometry, provideGeometryDemand, isSet, ownerOf, providedRead } from "./view-facts.js";
+import { exitingHolder, provideFocusLeave } from "./engine/exit.js";
+import { handleOf, objectOf } from "./engine/objects.js";
+import { inPointerDispatch, inPointer, fingerPressUndecided, fingerPressDown, onFingerTap } from "./pointer-dispatch.js";
+import { isView, drawn, fireEvent, handles, nodeLabel, setFocusDiscardHook, setKeyDefaultHook, noteFocused, noteFocusGeometry, provideGeometryDemand, isSet, ownerOf, providedRead } from "./view-facts.js";
 import { Keys, comboOf, comboOfCode, normalizeCombo, keyLabel, commanded, composing, typesCharacter, FIELD_CHORDS, KEYS_ON_MAC, setKeyWalk, setInForce } from "./keys.js";
 /** Classes whose focusShape() was said to return no box (said once each). */
 const BAD_SHAPE = new WeakSet();
@@ -117,8 +119,10 @@ export class FocusService {
      *  focus during keyboard use. */
     focus(view) {
         // a control focusing itself as a finger lands on it waits for the tap
-        // (pointer-dispatch.ts): a field a scroll starts on takes no focus
-        if (view !== null && inPointerDispatch() && fingerPressUndecided()) {
+        // (pointer-dispatch.ts): a field a scroll starts on takes no focus. A text field waits
+        // for the tap under any finger, as on iOS, where a field becomes active only on a tap:
+        // a drag that starts on one, with nothing to scroll, does not bring up the keyboard
+        if (view !== null && inPointerDispatch() && (fingerPressUndecided() || (fingerPressDown() && isTextField(view)))) {
             onFingerTap(() => inPointer(() => this.focus(view)));
             return;
         }
@@ -140,12 +144,16 @@ export class FocusService {
         // the call does nothing, and nothing else would say so (a control focusing
         // itself as it is pressed is not the program asking)
         // …and on what is hidden, itself or above it: focus has nowhere to stay. A view that
-        // would take focus if shown is told it is HIDDEN, not that it isn't focusable (Presentify
-        // run 13: a slide just added to a TweenLayout is held hidden until its glide lands)
+        // would take focus if shown is told it is HIDDEN, not that it isn't focusable (a slide just
+        // added to a gliding layout is held hidden until its glide lands)
+        const pressed = inPointerDispatch() && typeof view?.press === "function";
+        // (a link pressed may have hidden its own page)
         if (view !== null && !shownChain(view) && (canFocus(view) || wouldFocusShown(view))) {
+            if (pressed)
+                return;
             let hid = view;
             for (let n = view; n !== null; n = parentAcross(n))
-                if (!n.visible) {
+                if (!drawn(n)) {
                     hid = n;
                     break;
                 }
@@ -159,7 +167,7 @@ export class FocusService {
             // later — the focus the person had lost, and what holds it scrolled to)
             return;
         }
-        else if (view !== null && !canFocus(view) && !(inPointerDispatch() && typeof view.press === "function"))
+        else if (view !== null && !canFocus(view) && !pressed)
             warnOnce(view, diag `Focus.focus(${where(view)}): it is not focusable, so focus did not move — set focusable = true on it, or focus a control inside it`);
         this.apply(view);
         // Focus a program moves is shown, as Tab's is and as the web's
@@ -421,7 +429,7 @@ export class FocusService {
             // that is focusable and nothing more has no code of its own that would,
             // so once the press is through — the browser's own focus included, a
             // task later — it is given the focus, unless something on the press took
-            // it, or it is the chrome a command runs from (a command button keeps the
+            // it or hid the view (a menu's row), or it is the chrome a command runs from (a command button keeps the
             // focus where it was)
             if (!isChrome(v)) {
                 const target = v, calls = this.calls;
@@ -430,7 +438,8 @@ export class FocusService {
                         return;
                     if (this.current !== null && isInSubtree(this.current, target))
                         return;
-                    this.focus(target);
+                    if (shownChain(target))
+                        inPointer(() => this.focus(target)); // (the press's still: nothing is scrolled to it)
                 }, 0);
             }
             return;
@@ -590,6 +599,16 @@ export class FocusService {
             return false;
         this.apply(t);
         return this.current === t;
+    }
+    /** **Internal.** Focus back to what last had focus inside `view`, when something did and
+     *  still can: a window pressed returns the keyboard there, and gives none to a control the
+     *  person never chose. False when nothing inside it had focus. */
+    _focusBack(view) {
+        const m = MEMORY.get(view);
+        if (m === undefined || m === view || !canFocus(m) || !insideAcross(m, view))
+            return false;
+        this.apply(m);
+        return this.current === m;
     }
     /** **Internal.** Is focus inside a member scope entered within a `stop` (an
      *  editor in a grid's cell)? A field's Escape that cancels an edit there hands
@@ -822,7 +841,7 @@ function pinnedEdges(s, skip, b) {
     const fx = b.x - s.scrollX, fy = b.y - s.scrollY; // the box in the frame
     const sh = frameExtent(s, "height"), sw = frameExtent(s, "width");
     for (const k of s.childViews) {
-        if (k === skip || !k.ignoreScroll || !k.visible || pointerOff(k))
+        if (k === skip || !k.ignoreScroll || !drawn(k) || pointerOff(k))
             continue;
         const kx = k.x, ky = k.y, kw = k.width, kh = k.height;
         const acrossX = kx < fx + b.width && kx + kw > fx; // over the box's columns
@@ -865,7 +884,7 @@ function reachable(v) {
     if (!isView(v) || !canFocus(v) || v.$root === null)
         return false;
     for (let c = v, p = parentAcross(v); p !== null; c = p, p = parentAcross(p)) {
-        if (!p.visible)
+        if (!drawn(p))
             return false;
         if (c.parent !== p)
             continue; // crossed an island: its tenant is its whole content
@@ -901,7 +920,7 @@ function spotView(s) {
 function shownSpot(s) {
     let hidden = null;
     for (let v = spotView(s); v !== null; v = parentAcross(v))
-        if (!v.visible)
+        if (!drawn(v))
             hidden = v;
     if (hidden === null)
         return { spot: s, from: spotView(s) };
@@ -941,7 +960,7 @@ function where(v) { return nodeLabel(v); }
 /** Is the view and everything above it visible? */
 function shownChain(v) {
     for (let n = v; n !== null; n = parentAcross(n))
-        if (!n.visible)
+        if (!drawn(n))
             return false;
     return true;
 }
@@ -955,12 +974,20 @@ function warnOnce(v, said) {
     WARNED.set(v, seen);
     console.warn(`[Declare] ${said}`);
 }
+/** Does `v` go with a view that is leaving? An overlay leaving manages its own focus to the end
+ *  (Floating._closing gives it back). */
+function leaving(v) {
+    const going = exitingHolder(handleOf(v));
+    return going != null && going >= 0 && !("_savedAt" in objectOf(going)); // (null: exit.ts left out)
+}
 function canFocus(v) {
-    return ((v.focusable || v.link !== "" || scopeOf(v) === "region") && v.visible) || bareScroller(v);
+    if (leaving(v))
+        return false;
+    return ((v.focusable || v.link !== "" || scopeOf(v) === "region") && drawn(v)) || bareScroller(v);
 }
 /** Would take focus, but is hidden. */
 function wouldFocusShown(v) {
-    return !v.visible && (v.focusable !== false || v.link !== "" || scopeOf(v) === "region");
+    return !drawn(v) && (v.focusable !== false || v.link !== "" || scopeOf(v) === "region");
 }
 /** What last had focus inside each scope (§13.2: a scope remembers). */
 const MEMORY = new WeakMap();
@@ -1051,12 +1078,14 @@ function meetingOf(root, v) {
 /** An overlay the Tab walk leaves out (Focus.next's `past`). */
 const SKIP = { view: null };
 function visit(m, out) {
-    if (!m.visible || m === SKIP.view)
+    if (!drawn(m) || m === SKIP.view)
         return;
     if (m === MEET.view && out === MEET.out && MEET.at < 0)
         MEET.at = out.length;
     const k = scopeOf(m);
     if (k === "modal")
+        return;
+    if ((k === "region" || k === "stop") && leaving(m))
         return;
     if (k === "region") {
         out.push({ view: m, scope: m });
@@ -1078,7 +1107,7 @@ function visit(m, out) {
             out.push({ view: m, scope: null });
         return;
     }
-    if (m.focusable === true || m.link !== "")
+    if ((m.focusable === true || m.link !== "") && !leaving(m))
         out.push({ view: m, scope: null }); // links are stops (§0.4); a quiet view is not
     const at = out.length;
     for (const c of tabOrderOf(m))
@@ -1086,7 +1115,7 @@ function visit(m, out) {
             visit(c, out);
     // a scroller nothing inside it takes focus is a stop of its own, so the keyboard
     // can scroll what it holds (bareScroller)
-    if (out.length === at && !m.focusable && m.link === "" && m.scrolls !== "none")
+    if (out.length === at && !m.focusable && m.link === "" && m.scrolls !== "none" && !leaving(m))
         out.push({ view: m, scope: null });
 }
 /** A scroller with nothing inside it that takes focus — a pane of text, a strip
@@ -1095,7 +1124,7 @@ function visit(m, out) {
  *  Home and End scroll it. A scroller that holds anything focusable is not: Tab
  *  reaches into it, and what it focuses is revealed. */
 export function bareScroller(v) {
-    if (v.scrolls === "none" || v.focusable || v.link !== "" || !v.visible)
+    if (v.scrolls === "none" || v.focusable || v.link !== "" || !drawn(v))
         return false;
     // `focusable = false` said outright (or bound) is the author's word: the
     // scroller is not a stop, whatever it holds — the default false is not a word
@@ -1116,7 +1145,7 @@ function shownFrom(c, from) {
     for (let n = parentAcross(c); n !== null; n = parentAcross(n)) {
         if (n === from)
             return true;
-        if (!n.visible)
+        if (!drawn(n))
             return false;
     }
     // not inside `from`: named elsewhere in the program — shown all the way up,
@@ -1291,6 +1320,19 @@ function builtIns(v, f, p) {
     if (plain && v.scrolls !== "none" && !isTextField(v) && scrollKeys(v, e))
         return TAKEN;
     return "absent";
+}
+/** Does the focused text field bind this chord itself, ahead of its editor's own use of it (undo, the
+ *  clipboard)? Read, never run: the Mac asks before it gives the chord to the native field. */
+export function fieldBinds(e) {
+    const v = Focus.getFocus();
+    if (v === null || !isTextField(v))
+        return false;
+    const p = pressOf(e, false);
+    for (const layer of v.$keyLayers ?? [])
+        for (const rec of layerRecords(v, layer))
+            if (matches(rec, p) && predicate(v, rec, "when"))
+                return rec.command !== null && rec.command !== "native";
+    return false;
 }
 /** One view's table. Null when nothing at `v` took the key. */
 function tableAt(v, f, p, everywhereOnly) {
@@ -1625,7 +1667,7 @@ function scrollTakes(f, e) {
     if (fwd) {
         let far = 0;
         for (const c of f.children)
-            if (isView(c) && c.visible)
+            if (isView(c) && drawn(c))
                 far = Math.max(far, vert ? c.y + c.height : c.x + c.width);
         if (at >= far - (vert ? f.height : f.width) - 0.5)
             return "edge";
@@ -1681,7 +1723,7 @@ function scrollKeys(f, e) {
             // the far edge of what it holds
             let far = 0;
             for (const c of f.children)
-                if (isView(c) && c.visible)
+                if (isView(c) && drawn(c))
                     far = Math.max(far, v ? c.y + c.height : c.x + c.width);
             if (v)
                 f.scrollTo(Math.max(0, far - f.height));
@@ -1741,7 +1783,7 @@ function cycleOf(f) {
 function openModal(root) {
     let found = null;
     const visit = (v) => {
-        if (!v.visible)
+        if (!drawn(v))
             return;
         if (v !== root && v.focusScope === "modal")
             found = v;
@@ -1960,6 +2002,10 @@ export function deliverKeys(keys, focus) {
 }
 /** The runtime's focus service (LZX's lz.Focus). */
 export const Focus = new FocusService();
+// a view that starts to go gives up focus as a discarded one does (engine/exit.ts); an overlay gives
+// its focus back itself (Floating._closing), as restoreTarget knows
+provideFocusLeave((h) => { const v = objectOf(h); if (!("_savedAt" in v))
+    Focus.noteDiscarded(v); });
 // app.focusGeometry read for the first time: the follower starts, and stays on
 provideGeometryDemand(() => { Focus.onGeometry(() => { }); Focus.refollow(); });
 // A context menu asked for from the keyboard is for the focused view, or for the

@@ -21,7 +21,7 @@
 import { SCHEMAS, RichTextSchema } from "./schema.js";
 export const RUNTIME_METHODS = {
     Node: ["discard", "afterDelay", "afterSettle", "providedTextStyle"],
-    View: ["contentBox", "bounds", "footprint", "tabDefault", "viewAt", "containsPoint", "rootBounds", "rootTransform", "transformTo", "rootOrigin", "scrollIntoView", "scrollRowIntoView", "scrollItemIntoView", "rowOfItem", "rowOfView", "scrollTo", "scrollToX", "scrollBy", "createView", "raise", "onKeyDown"],
+    View: ["contentBox", "bounds", "footprint", "tabDefault", "viewAt", "containsPoint", "rootBounds", "rootTransform", "transformTo", "rootOrigin", "counterpart", "matched", "scrollIntoView", "scrollRowIntoView", "scrollItemIntoView", "rowOfItem", "rowOfView", "scrollTo", "scrollToX", "scrollBy", "createView", "raise", "onKeyDown"],
     App: ["hostProvided", "postToHost", "openURL", "destinationOf", "followLink", "inspect", "openWindow", "reveal"],
     Text: [],
     Image: [],
@@ -39,12 +39,13 @@ export const RUNTIME_METHODS = {
     Markdown: [],
     HTMLText: [],
     Layout: ["laid", "place", "contentExtent", "refuseBaseline", "viewExtent", "refuseStackBaseline", "sizedByContent", "sizedByChildren"],
-    TweenLayout: ["retarget"],
     Dataset: ["read", "set", "insert", "removeAt", "move"],
     DataSource: ["fetch", "clear"],
     Animator: ["start", "stop"],
     AnimatorGroup: ["start", "stop"],
-    Spring: ["arrive"],
+    Spring: ["arrive", "hold"],
+    Momentum: ["hold", "glideTo"],
+    Keep: [],
     Time: [],
     Font: [],
     FontFace: [],
@@ -53,6 +54,7 @@ export const RUNTIME_METHODS = {
     EventStream: [],
     Socket: ["send"],
     State: ["apply", "remove", "toggle"],
+    History: ["back", "forward"],
 };
 /** THE RUNTIME FIELD TABLE — the other half of a runtime class's members: the
  *  names an instance carries that are neither methods (above) nor declared

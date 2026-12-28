@@ -32,10 +32,11 @@ compile happens* and what sits on the host beside your app:
 ## What a package is
 
 ```bash
-npx declarec apps/calendar/calendar.declare -o dist
+npx declarec apps/calendar/calendar.declare
 ```
 
-The folder that comes out is self-contained. It needs nothing outside itself — no
+The build is written to `dist/web/` beside the program, or to the folder `-o` names. (The same
+command makes [a Mac app](declare-docs:guide:packaging@a-mac-app), in `dist/mac/`.) The folder that comes out is self-contained. It needs nothing outside itself — no
 compiler, no source library, no server — and nothing beyond it is ever asked for:
 
 - **`index.html`**, which boots the app, and asks at once for the web fonts its first screen uses;
@@ -47,7 +48,7 @@ compiler, no source library, no server — and nothing beyond it is ever asked f
   one reactive kernel — the WebAssembly one by default, or
   with `--kernel=js` the JavaScript one, about 9 KB gzipped smaller and somewhat slower on
   view-heavy work. For the flagship calendar it is about
-  <!--stat:calendar.wireKB-->202<!--/stat--> KB gzipped, the figure the homepage reports;
+  <!--stat:calendar.wireKB-->226<!--/stat--> KB gzipped, the figure the homepage reports;
 - **your program's folder, swept in** — its data, images, fonts, anything beside the
   `.declare` file — minus its sources and its `tests/` folder of verify fixtures;
 - **the files its `ResourcePath(…, true)` calls name outside that folder** — a shared component's pictures, a
@@ -122,7 +123,7 @@ entry to add — never an empty box.
 Serve the folder alone, with any static file server, and use the app:
 
 ```bash
-cd dist && python3 -m http.server 8000
+cd dist/web && python3 -m http.server 8000
 ```
 
 A request that fails is the whole diagnosis: a 404 names a file the program reads that
@@ -142,6 +143,67 @@ offers WebGPU, and says so in place of the program where there is none.
 The same floor covers your own `script` code, which is bundled with the program: any
 JavaScript those browsers run is fine to write there.
 
+## A Mac app
+
+`--platform=mac` builds the same program as a Mac application of its own, with its own name and icon:
+
+```bash
+npx declarec apps/calendar/calendar.declare --platform=mac
+```
+
+This writes `dist/mac/Declare Calendar.app`. It runs that one program, compiled ahead and held inside
+the app with its data, its images and the programs its islands name, exactly as a web package holds
+them. There is no compiler in it and no browser. It runs on macOS 14 or later, on Apple silicon and
+Intel. Building it needs a Mac with Apple's command line tools (`xcode-select --install`); the first
+build also compiles the native host, which takes a minute or two, and later ones reuse it.
+
+What the app is called and how it looks to the system go in a `platforms/` folder beside the program.
+All of it is optional:
+
+| file | what it holds |
+|---|---|
+| `platforms/app.json` | the app's facts, below |
+| `platforms/icon.png` | its icon: one square picture, 1024 × 1024, with the rounded shape and margin a Mac icon has |
+| `platforms/mac/Info.plist` | any other key of Apple's, added to the ones the build writes |
+| `platforms/mac/entitlements.plist` | any entitlement the app needs beyond the one the build gives it |
+| `platforms/mac/icon.icns` | a finished icon, used in place of `icon.png` |
+
+```json
+{
+  "name": "Declare Calendar",
+  "identifier": "com.example.calendar",
+  "version": "1.0.0",
+  "copyright": "© 2026 Example",
+  "category": "productivity",
+  "window": { "width": 1100, "height": 760 },
+  "mac": { "build": 14 }
+}
+```
+
+A fact under `mac` applies there only. The `platforms/` folder is never copied into a build, but keep
+passwords and signing keys out of it all the same.
+
+**The window.** The app has one window. It first opens in the middle of the screen, at the size
+`window` gives, else the `width` and `height` the program's `App` states as numbers, else 1100 × 760;
+a size larger than the screen is reduced to fit. After that it opens where the person left it. A
+`minWidth` and `minHeight` on the `App`, or in `window`, are the smallest the window can be made.
+Closing the window quits the app.
+
+**What it can read and keep.** The app reads the files inside it and the ones a person chooses, drops
+or pastes; no other file on the Mac. It loads data over `https`, and plain `http` only where your
+`Info.plist` allows it. It has no local storage yet: what must last from one launch to the next has to
+be kept by a service, or saved to a file by the person.
+
+**Signing it.** The app is built signed for the Mac it was made on. To give it to other people, sign it
+with a Developer ID certificate from Apple, then have Apple notarize it:
+
+```bash
+npx declarec calendar.declare --platform=mac --sign="Developer ID Application: Your Name (TEAMID)"
+```
+
+The hardened runtime that notarizing requires is already on, and the build prints the three commands
+that send the app to Apple and attach the answer.
+
 ## What crawlers see
 
 A Declare page is not an empty `<div>` waiting for JavaScript. **Static extraction**, built into the
@@ -158,15 +220,15 @@ program URL and read what a crawler gets; `declarec --crawler=true` bakes it int
 (Try it on the birds guide. Because every tile is a [`link`](declare-docs:View.link), the crawl walks the
 shelf to all fifty bird pages, prose and all. It also finds the quiz *room* —
 that is an address — but not a single question, score, or answer, because a
-round lives in a waypoint and the crawl boots every location at its declared
-initial — the rule from [URLs, links and history](declare-docs:guide:urls@what-crawlers-see),
+round lives in a waypoint and the crawl boots every address at its declared
+starting waypoint — the rule from [URLs, links and history](declare-docs:guide:urls@what-crawlers-see),
 enforced by the build.)
 
 Two honest rules. Crawlable data is **build-time data** — a relative [`DataSource`](declare-docs:DataSource)
 URL is your app's own material and extracts fine; an absolute URL is the network,
 and the crawl refuses *loudly*, naming the fix, rather than emit a silently thinner
-document. And the crawl walks **locations only, at the declared initial waypoint**:
-content you want indexed must derive from [`location`](declare-docs:App.location), never from [`waypoint`](declare-docs:App.waypoint) — which
+document. And the crawl walks **addresses only, at the declared starting waypoint**:
+content you want indexed must derive from the [`address`](declare-docs:Location.address), never from the [`waypoint`](declare-docs:Location.waypoint) — which
 is the stranger test again, because crawlable and shareable are the same property
 wearing different hats.
 

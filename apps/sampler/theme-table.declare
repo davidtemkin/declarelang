@@ -1,0 +1,108 @@
+/*
+# ThemeTable
+
+Every theme setting of one preset, in every mode: the values live instances of the preset give
+in light, dark, touch and touch dark, each color with its swatch, a setting the preset sets
+itself marked (●) and the others from the base `Theme`. The four modern presets have the four
+modes; the historical ones are fixed looks, shown in one column. The list of settings is
+generated from `Theme` (tools/internal/theme-settings.mjs, into theme-settings.declare); the
+values are read from the instances, so the table is current with the themes it is built with.
+*/
+
+include [ "theme-settings.declare" ]
+
+script {
+    // a setting's value as text: a color as its hex, a gradient or shadow by its parts, null as a dash
+    function shown(v: unknown, type: string): string {
+        if (v === null || v === undefined) return "—"
+        if (typeof v === "number" && /\b(Color|Fill)\b/.test(type)) return Color.hex(v)
+        if (typeof v === "number") return String(Math.round(v * 1000) / 1000)
+        if (typeof v === "string" || typeof v === "boolean") return String(v)
+        return JSON.stringify(v).split('"').join("").slice(0, 80)
+    }
+    }
+
+// a value cell: the swatch where the value is a color, then the value
+
+class ThemeValueCell [ width = 100%, height = 100%, padding = [0, 0, 0, 8],
+    layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
+    text: string = { "" + (:@[(@column.id)] ?? "") },
+    View [ width = 14, height = 14, cornerRadius = 3, visible = { classroot.text.startsWith("#") },
+        fill = { classroot.text.startsWith("#") ? Color.from(classroot.text) : null },
+        stroke = { Stroke(1, @theme.colorLine) } ],
+    Text [ wrap = false, shrinks = true, maxLines = 1, fontFamily = "ui-monospace, Menlo, monospace", fontSize = 12, text = { classroot.text } ]
+    ]
+
+
+class ThemeTable [ width = 100%,
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+
+    preset: string = "SanFrancisco",              // the preset's class name
+    query: string = "",
+    ownOnly: boolean = false,
+    boxed: boolean = false,                       // the filter row in a box of its own, over a patterned page
+
+    // one instance per preset and mode
+
+    sanFrancisco: SanFrancisco [ touch = false ],
+    sanFranciscoDark: SanFrancisco [ touch = false, appearance = "dark" ],
+    sanFranciscoTouch: SanFrancisco [ touch = true ],
+    sanFranciscoTouchDark: SanFrancisco [ touch = true, appearance = "dark" ],
+    cupertino: Cupertino [ touch = false ],
+    cupertinoDark: Cupertino [ touch = false, appearance = "dark" ],
+    cupertinoTouch: Cupertino [ touch = true ],
+    cupertinoTouchDark: Cupertino [ touch = true, appearance = "dark" ],
+    redmond: Redmond [ touch = false ],
+    redmondDark: Redmond [ touch = false, appearance = "dark" ],
+    redmondTouch: Redmond [ touch = true ],
+    redmondTouchDark: Redmond [ touch = true, appearance = "dark" ],
+    mountainView: MountainView [ touch = false ],
+    mountainViewDark: MountainView [ touch = false, appearance = "dark" ],
+    mountainViewTouch: MountainView [ touch = true ],
+    mountainViewTouchDark: MountainView [ touch = true, appearance = "dark" ],
+    cupertino1984: Cupertino1984 [ touch = false ],
+    cupertino2000: Cupertino2000 [ touch = false ],
+    redmond2001: Redmond2001 [ touch = false ],
+
+    fixedLook: boolean = { ["Cupertino1984", "Cupertino2000", "Redmond2001"].includes(classroot.preset) },
+    key: string = { classroot.preset[0].toLowerCase() + classroot.preset.slice(1) },
+    modes() -> any[] {
+        const a = this as any, k = key
+        return fixedLook ? [a[k]] : [a[k], a[k + "Dark"], a[k + "Touch"], a[k + "TouchDark"]]
+        },
+
+    rows: array = { (() => {
+        const ms = classroot.modes(), own = new Set(PRESET_OWN[classroot.preset] ?? []), q = classroot.query.toLowerCase()
+        return THEME_SETTINGS
+            .filter((s) => (q == "" || s[0].toLowerCase().includes(q)) && (!classroot.ownOnly || own.has(s[0])))
+            .map((s) => ({ id: s[0], name: (own.has(s[0]) ? "● " : "   ") + s[0], note: s[2],
+                light: shown(ms[0][s[0]], s[1]), dark: shown((ms[1] ?? ms[0])[s[0]], s[1]),
+                touch: shown((ms[2] ?? ms[0])[s[0]], s[1]), touchDark: shown((ms[3] ?? ms[0])[s[0]], s[1]) }))
+        })() },
+
+    bar: View [ width = 100%, padding = { classroot.boxed ? 8 : 0 },
+        fill = { classroot.boxed ? @theme.colorSurface : null }, stroke = { classroot.boxed ? Stroke(1, @theme.colorLine) : null },
+        layout: WrappingLayout [ spacing = 12, rowSpacing = 8, align = center ],
+        TextInput [ width = 220, placeholder = "Filter settings", value <-> classroot.query, accessibilityLabel = "Filter settings" ],
+        Checkbox [ label = "Set by the preset", checked <-> classroot.ownOnly ],
+        Text [ textColor = { @theme.colorTextMuted }, fontSize = 12, width = { Math.min(560, parent.width) }, wrap = true,
+            text = { classroot.rows.length + " settings of " + classroot.preset + ". ● the preset sets it; the others come from the base Theme."
+                + (classroot.fixedLook ? " A fixed look: one appearance, the same on touch." : "") } ]
+        ],
+
+    // the setting and the modes take what they need; the description has the rest
+
+    _modeWidth: number = 130,
+    _noteWidth: number = { Math.max(240, classroot.grid.width - 230 - classroot._modeWidth * (classroot.fixedLook ? 1 : 4) - 16) },
+    grid: DataGrid [ width = 100%, height = 640, items = { classroot.rows },
+        fill = { classroot.boxed ? @theme.colorSurface : null }, stroke = { classroot.boxed ? Stroke(1, @theme.colorLine) : null },
+        columns = { classroot.fixedLook
+            ? [ ({ id: "name", title: "Setting", width: 230 }), ({ id: "light", title: "Value", width: classroot._modeWidth, cell: "ThemeValueCell" }),
+                ({ id: "note", title: "What it is", width: classroot._noteWidth }) ]
+            : [ ({ id: "name", title: "Setting", width: 230 }),
+                ({ id: "light", title: "Light", width: classroot._modeWidth, cell: "ThemeValueCell" }),
+                ({ id: "dark", title: "Dark", width: classroot._modeWidth, cell: "ThemeValueCell" }),
+                ({ id: "touch", title: "Touch", width: classroot._modeWidth, cell: "ThemeValueCell" }),
+                ({ id: "touchDark", title: "Touch dark", width: classroot._modeWidth, cell: "ThemeValueCell" }),
+                ({ id: "note", title: "What it is", width: classroot._noteWidth }) ] } ]
+    ]

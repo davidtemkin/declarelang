@@ -10,7 +10,6 @@ import { fontMetrics, fontString } from "./measure.js";
 import { featureFamily, featureTags } from "./font-features.js";
 import { familyCss, isFontValue } from "./font-value.js";
 import { headingSlug } from "./slug.js";
-import { styleBundles, bundleRecord } from "./style-bundles.js";
 // ── prose style map ──────────────────────────────────────────────────────────
 // The role → style map that makes rendered Markdown look good with zero author
 // effort, on the theme tokens. A design artifact, deliberately data (not code).
@@ -34,93 +33,18 @@ export const PROSE = {
 };
 export let C = { headingColor: 0, bodyColor: 0, code: 0, codeFg: 0, codeBg: 0, rule: 0, link: 0, quoteRule: 0, quoteColor: 0 }; // set at the top of each rebuild
 let SCALE = 1; // font-size multiplier (the `fontScale` attr), set per rebuild
-let STYLES = {}; // named styles (HTMLText local `textStyles`), set per rebuild
+let STYLES = () => undefined; // a named style, looked up by name, set per rebuild
 let TAGS = {}; // `tagStyles` for this render, set per rebuild
 /** How many quotes enclose the block being built: what is inside one wears `tagStyles.quote`. */
 export let QUOTED = 0;
 export const enterQuote = (d) => { QUOTED += d; };
-const bundleCache = new WeakMap();
+// A `<span class>` wears a named style: the rich text's own `textStyles`, then the styles in its
+// reach — instances of a Style class placed in the tree (engine/tree-styles.ts), read as the run is
+// built, so a style that follows the theme restyles it.
 /** A palette record as a key: a Font in it stands for its family, since a font is
  *  a live object (circular — it holds its faces) and no part of a style's identity. */
 export function textStylesKey(styles) {
     return JSON.stringify(styles ?? {}, (_k, v) => (isFontValue(v) ? familyCss(v) : v));
-}
-/** Set one RunStyle field from a runtime value (shared by static + dynamic). */
-function assignRunField(rs, name, val) {
-    switch (name) {
-        case "fontSize":
-            if (typeof val === "number")
-                rs.fontSize = val;
-            break;
-        case "letterSpacing":
-            if (typeof val === "number")
-                rs.letterSpacing = val;
-            break;
-        // a family as a view takes one: a name, a Font, or a list of either (familyCss)
-        case "fontFamily": {
-            const f = familyCss(val);
-            if (f !== "")
-                rs.fontFamily = f;
-            break;
-        }
-        case "fontWeight":
-            if (typeof val === "string" || typeof val === "number")
-                rs.fontWeight = val;
-            break;
-        case "italic":
-            rs.italic = val === true;
-            break;
-        case "smallCaps":
-            rs.smallCaps = val === true;
-            break;
-        case "numeralStyle":
-            if (typeof val === "string")
-                rs.numeralStyle = val;
-            break;
-        case "numeralWidth":
-            if (typeof val === "string")
-                rs.numeralWidth = val;
-            break;
-        case "slashedZero":
-            rs.slashedZero = val === true;
-            break;
-        case "underline":
-            rs.underline = val === true;
-            break;
-        case "strike":
-            rs.strike = val === true;
-            break;
-        case "textColor":
-            if (typeof val === "number" || val === null)
-                rs.textColor = val;
-            break;
-        case "textFill":
-            rs.textFill = val;
-            break;
-        case "textShadow":
-            rs.textShadow = val;
-            break;
-        case "textStroke":
-            rs.textStroke = val;
-            break;
-        case "textTransform":
-            if (typeof val === "string")
-                rs.textTransform = val;
-            break;
-    }
-}
-const TEXT_ATTR = new Set(["fontSize", "fontFamily", "fontWeight", "italic", "textColor", "textFill", "letterSpacing",
-    "textShadow", "textStroke", "textTransform", "smallCaps", "numeralStyle", "numeralWidth", "slashedZero",
-    "underline", "strike"]);
-/** A `style` bundle's text attributes read into a RunStyle — from the bundle's
- *  record (style-bundles.ts), the same values a drawing or a body reads by name. */
-function bundleToRunStyle(el) {
-    const rs = {};
-    const rec = bundleRecord(el);
-    for (const [name, val] of Object.entries(rec))
-        if (TEXT_ATTR.has(name))
-            assignRunField(rs, name, val);
-    return rs;
 }
 // The running-text style pulled from the provided text slots (fontSize/
 // fontWeight/letterSpacing), set per rebuild — so ALL prose body (paragraphs
@@ -186,20 +110,10 @@ export const geoEqual = (a, b) => a.maxWidth === b.maxWidth && a.ml === b.ml && 
  *  `textStyles` first, then a global `style` bundle — the whole class, else its
  *  first matching token (`"hero big"`); no match ⇒ undefined (plain text). */
 function resolveStyle(name) {
-    const bundles = styleBundles();
     for (const tok of [name, ...name.split(/\s+/)]) {
-        if (tok in STYLES)
-            return STYLES[tok]; // local inline (nearest)
-        const b = bundles.get(tok);
-        if (b !== undefined) { // global `style` bundle
-            // A bundle is a record of literals: its run style is read once per Element.
-            let rs = bundleCache.get(b);
-            if (rs === undefined) {
-                rs = bundleToRunStyle(b);
-                bundleCache.set(b, rs);
-            }
-            return rs;
-        }
+        const s = STYLES(tok);
+        if (s !== undefined)
+            return s;
     }
     return undefined;
 }

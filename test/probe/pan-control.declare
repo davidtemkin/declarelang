@@ -1,0 +1,9 @@
+// A pan surface half covered by a control: a touch stops its coast wherever it lands (panzoom.test.mjs).
+
+App [ width = 400, height = 400,
+    pz: ZoomPane [ width = 400, height = 400, contentW = 2000, contentH = 2000, maxZoom = 4, minZoom = 1,
+        View [ width = 2000, height = 2000, fill = beige,
+            b: Control [ x = 0, y = 0, width = 2000, height = 1000, fill = lightblue, accessibilityLabel = "room" ]
+            ]
+        ]
+    ]

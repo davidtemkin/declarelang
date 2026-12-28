@@ -33,7 +33,7 @@ class Row [ width = 100%,
    and the room a run's last row leaves — both read a neighbour. */
 
 class Said extends Row [
-    rows: array = { provided("rows") },
+    rows: array = { @rows },
     starts: boolean = { rowIndex == 0 || rows[rowIndex - 1]?.author != :author || rows[rowIndex - 1]?.kind != :kind },
     ends: boolean = { rowIndex + 1 >= rows.length || rows[rowIndex + 1]?.author != :author || rows[rowIndex + 1]?.kind != :kind },
     layout: SimpleLayout [ axis = y, spacing = 2 ],
@@ -108,7 +108,7 @@ class SpringRow extends Row [
     open: boolean = { app.isOpen(:i) },
     targetH: number = { open ? 30 + (:dh ?? 100) : 30 },
     height = 30, clip = true,
-    Spring [ attribute = height, to = { targetH }, stiffness = 320, damping = 34 ],
+    Spring [ attribute = height, to = { targetH }, duration = 351, bounce = 0.05 ],
     bar: View [ height = 30, fill = #DCEBF3, width = 100%,
         onClick() { app.toggle(:i) },
         TextLabel [ x = 12, y = 7, fontSize = 13, text = { "#" + :i + " · " + (:text ?? "") + (classroot.open ? " — open" : "") } ]
@@ -146,7 +146,7 @@ class TRow extends TableRow [ width = 100%,
     open: boolean = { app.isOpen(:i) },
     targetH: number = { open ? 44 + (:dh ?? 200) : 44 },
     height = 44, clip = true,
-    Spring [ attribute = height, to = { targetH }, stiffness = 320, damping = 34 ],
+    Spring [ attribute = height, to = { targetH }, duration = 351, bounce = 0.05 ],
     fill = { selected ? 0xdce8f5 : null },
     t: TextLabel [ x = 12, y = 14, fontSize = 13, text = { "#" + :i + " · " + (:title ?? "") } ],
     labels: View [ x = 420, y = 14, height = 16,

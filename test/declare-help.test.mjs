@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CSS_ATTRIBUTE_HINTS, REACT_NAMES } from "../runtime/dist/teach.js";
+import { CSS_ATTRIBUTE_HINTS } from "../runtime/dist/teach.js";
 import { test, summarize } from "./harness.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -199,7 +199,7 @@ await test("a host global answers with the compiler's own refusal and the Declar
   const r = help("localStorage");
   assert.equal(r.code, 0);
   assert.ok(r.out.startsWith("'localStorage' is the host's, not Declare's"), `got:\n${r.out.slice(0, 160)}`);
-  assert.ok(r.out.includes("hold the state in a Dataset"));
+  assert.ok(r.out.includes("fill a Dataset from it"));
 });
 
 await test("a runtime error code expands to its sentence (the production strip's other half)", async () => {
@@ -219,7 +219,7 @@ await test("a runtime error code expands to its sentence (the production strip's
 await test("a HANDLER NAME answers as the event it handles — every one of them", () => {
   // The name an author types and the compiler refuses. The events were in the
   // reference all along and reachable only as `View.event.click`, the one
-  // spelling nobody guesses; `onChange` was answered by the CSS-instinct table
+  // spelling nobody guesses; `onChange` was answered by the hint table
   // as "not a Declare name" the day after it became one.
   const r = help("onClick");
   assert.match(r.out, /^onClick\(e: PointerEvent\) — an event on: View/);
@@ -250,7 +250,7 @@ await test("a HANDLER NAME answers as the event it handles — every one of them
 // `gap`, `padding` and `position` are attributes on particular components — so
 // `declare-help scaleX` answered "'scaleX' is not a Declare name — per-axis scale
 // is 'scaleX'": a denial and the answer in one sentence. A real name now answers
-// as itself, with the instinct riding ALONG for the reader arriving from CSS.
+// as itself, with the hint beside it.
 await test("no foreign-name hint denies a name the language actually has", () => {
   const model = JSON.parse(readFileSync(new URL("../docs/declare-model.json", import.meta.url), "utf8"));
   const shared = ["interfaces", "aliases", "functions", "namespaces"]
@@ -260,10 +260,9 @@ await test("no foreign-name hint denies a name the language actually has", () =>
   assert.ok(overlap.length > 0, "the overlap set is empty — this pin would be vacuous");
   const lying = overlap.filter((k) => help(k).out.includes("is not a Declare name"));
   assert.deepEqual(lying, [], "hint keys answered as foreign though the language declares them");
-  // …and the orientation is not lost: the CSS (or React) reader still gets the instinct
+  // …and the orientation is not lost: the hint is still shown
   for (const k of overlap) {
-    const label = REACT_NAMES.has(k) ? /the React instinct:/ : /the CSS instinct:/;
-    assert.match(help(k).out, label, `${k} answered without its orientation`);
+    assert.ok(help(k).out.includes(CSS_ATTRIBUTE_HINTS[k]), `${k} answered without its hint`);
   }
   // a genuinely foreign name still answers as foreign
   assert.match(help("zIndex").out, /is not a Declare name/);
@@ -277,10 +276,10 @@ await test("a real name near a hint key answers as itself, not as the hint's nea
   assert.match(help("bordr").out, /is not a Declare name/, "a genuine misspelling still reaches the hint");
 });
 
-await test("a near-miss on a name Declare retired is not routed to its hint (online ≠ outline)", () => {
+await test("a near-miss two edits from another platform's name is not routed to its hint (online ≠ outline)", () => {
   const r = help("App.online").out;
   assert.doesNotMatch(r, /stroke/, "online is a word of its own, not a reach for outline");
-  assert.match(help("outline").out, /textStroke/, "the retired name written whole still answers");
+  assert.match(help("outline").out, /textStroke/, "the name written whole still answers");
 });
 
 await test("a member a class inherits from Node is answered under the class (View.datapath, Button.onInit)", () => {
@@ -377,6 +376,21 @@ await test("a shared interface's member answers dotted, with its own prose, inhe
   assert.match(p.out, /^PinchEvent\.x: number \(from PointerEvent\)/m, p.out);
   const m = help("PointerEvent.nope");
   assert.match(m.out, /no 'nope' on PointerEvent/, m.out);
+});
+
+// ── text that shrinks to fit: asked for by the names other platforms give it (two calculators, 12-25) ──
+await test("a text that fits its room is answered however it is asked", () => {
+  for (const q of ["Text.fit", "autoShrink", "Text.autoFit", "Text.minFontSize", "shrink text to fit"]) assert.match(help(q).out, /measureText\(this\.text/, q);
+  assert.match(help("Image.fit").out, /^Image\.fit/m, "an image's own fit is still its own");
+});
+
+// ── several names at once: each is answered, whatever letter it starts with; a question stays one ──
+// (Presentify 17 asked for twenty, `keyBindings` among them, and was told about NumberField)
+await test("several names in one call are each answered, a lowercase one too", () => {
+  const heads = (...q) => [...help(...q).out.matchAll(/^── (.+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(heads("Undo", "History", "keyBindings", "Dialog"), ["Undo", "History", "keyBindings", "Dialog"]);
+  assert.deepEqual(heads("Sheet", "clip", "View.scale"), ["Sheet", "clip", "View.scale"], "a plain word in a list of names");
+  for (const q of [["bold", "inside", "a", "label"], ["fontWeight", "tokens"], ["Dialog", "buttons"]]) assert.deepEqual(heads(...q), [], q.join(" "));
 });
 
 summarize("declare-help");

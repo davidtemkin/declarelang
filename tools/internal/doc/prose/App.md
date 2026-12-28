@@ -6,17 +6,17 @@ default to `hostWidth`/`hostHeight`), so a plain app is full-window and an aspec
 one reads the host extent. Two rules distinguish it from a plain View:
 an App is **clipped by definition** — a program owns its rectangle, so `clip = false` is a
 compile error (a path clip keeps its meaning) — and it **scrolls by default**
-(`scrolls = y`), with its scroller being **the page itself**: content taller than the
+(`scrolls = y`), with its pane being **the page itself**: content taller than the
 window makes the browser's own page scroll, and an app whose content fits simply has
 nothing to scroll (the "fixed window" is that default, idle). Chrome that must not scroll
-away declares `ignoreScroll`. An application whose panes scroll and whose window never
+away declares `scrollBehavior = ignores`. An application whose panes scroll and whose window never
 does declares `scrolls = none`: the page then never scrolls or bounces under it, even in
 a browser that rubber-bands a page that fits the window. The environment attributes below are fed by the runtime from
 the window (or the embedding element): you **read** them, you never set them.
 
 ```declare
 App [ fill = white,
-    header: View [ width = { app.hostWidth }, height = 44, fill = #2E6FE0, ignoreScroll = true,
+    header: View [ width = { app.hostWidth }, height = 44, fill = #2E6FE0, scrollBehavior = ignores,
         opacity = { 1 - app.scrollY / 200 },
         Text [ x = 12, y = 13, textColor = white, text = { "scroll — the header fades (scrollY " + Math.round(app.scrollY) + ")" } ]
         ],
@@ -25,6 +25,12 @@ App [ fill = white,
         ]
     ]
 ```
+
+An App that sets no `theme` is given one: a member `defaultTheme: SanFrancisco [ ]` and the
+setting `theme = { this.defaultTheme }`, as if the program had written them. It is an ordinary
+member, so it is listed in `app.children` with the views and any other members (`app.childViews`
+lists the views alone), and a program can read it as `app.defaultTheme`. An App that sets a
+theme of its own, `theme = { look }` or `theme: Paper [ ]`, has no `defaultTheme`.
 
 Every fact below is inspectable in a **running** program — `window.__declare.explain("app", attr)`
 answers with the live value and its provenance, and `__declare.help()` lists the whole
@@ -46,9 +52,11 @@ Neither a pinch nor the software keyboard ever changes it. Size full-height pane
 
 ## scrollY
 **Read-only.** The App's own scroll offset — which **is the page's**, since the App's
-scroller is the page (an interior `scrolls` container exposes its own `scrollY` the same
-way). The user's scrolling writes it; read it for scroll-driven
-chrome — a fading header, a parallax hero: `opacity = { 1 - app.scrollY / 200 }`. **Read-only**:
+pane is the page (an interior `scrolls` container exposes its own `scrollY` the same
+way). The user's scrolling writes it, reported from time to time as the page moves; read it to
+decide things or for how a view looks, a header that fades: `opacity = { 1 - app.scrollY / 200 }`.
+A view that moves with the scroll (a collapsing header, a parallax hero) is a view's
+`scrollBehavior`, which the platform runs as it scrolls; one placed from `scrollY` trails it. **Read-only**:
 to land the page somewhere, call the target view's `scrollIntoView()`; assigning this attribute is
 refused. An App with `scrolls = none` has no scroll of its own, and reads `0`.
 
@@ -95,14 +103,31 @@ press); the library's `Tooltip` renders it. Read it only to replace that renditi
 **Read-only.** The person's accessibility preferences, kept live: `reduceMotion`
 (`prefers-reduced-motion`), `increaseContrast` (`prefers-contrast: more`),
 `reduceTransparency` (`prefers-reduced-transparency`), and `textScale` (1 until a host
-supplies one). Below the App, read it as `provided("accessibilitySettings")`, which reads
-from above; on the App itself, as `accessibilitySettings`. A program whose motion should
-stand still for someone who asks reads `.reduceMotion` where it moves things.
-The motion system does not act on it by itself.
+supplies one). Below the App, read it as `@accessibilitySettings`, which reads
+from above; on the App itself, as `accessibilitySettings`. The theme follows the first two by
+itself, the library's controls and overlays with it, and gives the first as
+`@theme.reduceMotion`. What the runtime moves on its
+own stands still when `reduceMotion` is true: a gliding layout and a flight between
+`matchKey`s place at once, and a Carousel turns without travel. What the program moves is the
+program's: a `Spring` or an `Animator` runs as written, so read `reduceMotion` where they
+move things, keeping a fade and dropping the travel.
+
+## systemLanguages
+**Read-only.** The person's preferred languages, most preferred first, from the browser or the
+system, kept live. Only the app knows which translations it has, so it chooses its `language`
+from these — `language = { app.systemLanguages.find((l) => l.startsWith("he")) != null ? "he" : "en" }` —
+as it chooses its theme's appearance from `systemDark`; `language` then sets the direction its
+text reads in.
+
+## windowActive
+**Read-only.** Whether the window has the person's attention: frontmost and focused. A look that
+draws its window controls or title bar differently in the background (Aqua greys its window
+buttons, the first Macintosh clears its title bar's stripes) reads it.
 
 ## systemDark
 **Read-only.** The OS color-scheme flag — `true` under `prefers-color-scheme: dark`, kept
-live as the system theme flips. Theme off it: `theme = { app.systemDark ? darkTokens() : lightTokens() }`.
+live as the system theme flips. A theme follows it when the app says so:
+`look: SanFrancisco [ appearance = { app.systemDark ? "dark" : "light" } ]`.
 It is only the OS signal; when you offer a Light/Dark/Auto control, keep your own mode
 attribute and read `app.systemDark` as the "auto" case.
 
@@ -143,7 +168,7 @@ the program that opens it, as its includes, images and islands are, on every hos
 whatever page booted it, so a link between two programs works wherever they sit side by side
 as they do in the source.
 It is not routing within the app — moving between the app's own places is a write to
-`location`. It is a service **method**, not an attribute — call it from a handler;
+`location.address`. It is a service **method**, not an attribute — call it from a handler;
 `app.openURL = …` is an error. Running inside another program's island, the call goes to that island first: when
 it declares `onNavigate`, the host decides what the link means (a desktop opens a window),
 and otherwise the page navigates. The program writes the same call either way.
@@ -152,7 +177,7 @@ and otherwise the page navigates. The program writes the same call either way.
 The **one operation behind every arrival**: a linked
 view's activation, an authored href in rendered prose, a pasted URL, and back/forward all
 reduce to `app.followLink(ref)`. The reference passes through `onFollowLink` once; an external
-reference leaves through `openURL`; a `#…` reference writes `location` — a bare anchor
+reference leaves through `openURL`; a `#…` reference writes `location.address` — a bare anchor
 name (`"#story"`) first derives its destination from the tree, so the author never writes
 a compound. An anchored arrival is not finished until the target is rendered, **measured**,
 and in the viewport (`revealInset` honored); an anchorless one starts at the top — unless
@@ -163,8 +188,10 @@ entry instead of pushing (the `replace` attribute's path).
 
 ## onFollowLink
 The app-scoped door every arrival passes through, once: a linked view followed, a prose
-href, a cold URL, a back or forward step. It receives the reference and **returns the one
-to proceed with** — rewrite it, or return `""` to veto the navigation entirely. That
+href, a cold URL, a back or forward step. It receives the reference, and how it is being
+reached (`onFollowLink(ref: string, how: ReachedBy)`, what `location.reachedBy` will say),
+and **returns the one to proceed with** — rewrite it, or return `""` to veto the
+navigation entirely. That
 return is what makes it unlike every other handler here, and why it is the place for a
 guard ("this address needs a signed-in reader") or a rewrite ("the short link expands to
 the real one").
@@ -209,57 +236,19 @@ apps never hand-write that split. This is the comparison `shows` lowers to, expo
 your own grammar code can agree with it.
 
 ## location
-The app's slice of the URL — the **fragment**, as one two-way reactive string.
-The host seeds it from the URL *before first settle* (a deep link
-is just an initial value), mirrors app writes outward (one history entry per changed
-settle), and writes it back on back/forward — so navigation, deep links, and the back
-button are all the same thing: a `location` write your constraints re-derive from. The
-app owns the grammar: read it (`mode = { app.location.split("/")[0] }`), write it to
-navigate (`app.location = "why"`). The declared initial is the **default location** —
-the URL stays clean while the app is at it. A trailing `@name` reveals the named view
-or heading after the settle it causes.
+Where the user is: a `Location`, whose `address` is the shareable part (the URL after its
+`#`), whose `waypoint` is a step Back undoes but the URL never shows, and whose
+`reachedBy` says how the user got here. Read and write its parts to move
+(`app.location.address = "why"`); the runtime mirrors each change into the browser's
+history and writes Back and Forward back. A program that starts anywhere other than an
+empty address declares its own: `location: Location [ address = "home" ]`. See
+`Location` for each part, and the guide's chapter on URLs, links and history for how they
+work together. Read-only: the member is the runtime's, its parts are the program's.
 
-The contract: location is the app's **shareable coordinates** — what a recipient
-should see when handed the URL. A draft, a hover, a mid-gesture selection are
-ordinary attributes: they never reach the URL (a fragment is never sent to the
-server either — location stays client-side), and Back does not traverse them.
-A step that Back *should* traverse without ever touching the URL is the
-third kind — that is `waypoint`.
-
-## waypoint
-The **step** — the half of the history coordinate the Back button retraces and the
-URL never shows. `location`'s twin with the opposite visibility: one two-way
-reactive string the app owns the grammar of, carried in the History entry itself
-rather than in the URL. A history entry is the pair (location, waypoint); one entry
-is minted per settle in which either changed — both changing together is one entry,
-restored atomically by one Back. Both halves are coordinates on the entry, never
-storage, so a **traversal** brings the step back while an **arrival** rebuilds the
-app from the URL alone: a reload starts at the declared initial step, exactly as a
-pasted URL does — which is the dividing test: *would you hand the value to
-a stranger?* Yes → `location`. No, but Back should undo it → `waypoint`. Neither
-→ an ordinary attribute. Waypoints are coordinates, never data — derive the data
-from the step, keep it under a few kilobytes, and put data that must outlive the
-document where data goes, since no coordinate survives an arrival. Because it can never arrive
-from outside the app, a waypoint passes no `onFollowLink`; your own parsing is the
-gate, and an unrecognized value degrades wherever that parsing sends it. The
-crawl never sees waypoints: content that should be indexed derives from
-`location` — crawlable and shareable are the same property.
-
-```declare-fragment
-App [ location = "", waypoint = "",
-    query: string = { app.waypoint },
-    submit(text: string) {
-        app.waypoint = text                      // Back undoes this turn…
-        app.location = "results"                 // …and this move, in one entry
-        }
-    ]
-```
-
-```declare-fragment
-App [ location = "home",
-    why: View [ visible = { app.location == "why" } ]
-    ]
-```
+## history
+Where the user has been: a `History`, whose `back()` and `forward()` move as the browser's
+own buttons do, within this app's entries, and whose `canGoBack` and `canGoForward` say
+whether they would. See `History`. Read-only.
 
 ## pointerDown
 **Read-only.** True while a pointer is held anywhere in the app, alongside `pointerX`/
@@ -342,7 +331,7 @@ retracted, a tap down there summons them instead of landing on the app.
 So floating chrome clears the device's band and the browser's in one expression:
 
 ```declare-fragment
-pill: GlassChip [ ignoreScroll = true,
+pill: GlassChip [ scrollBehavior = ignores,
     y = { app.hostHeight - 60 - Math.max(app.safeBottom, app.underlapBottom) } ]
 ```
 
@@ -387,7 +376,7 @@ island's `provides`; a page embedding it passes `boot({ provides })`. The fallba
 in when nothing is provided and states the type: a value of a different kind is refused at
 the read, with a warning. The name must be a literal. Reactive: when the host's value
 changes, everything that read it re-derives.
-`theme = { app.hostProvided("theme", app.systemDark ? SanFranciscoDark : SanFrancisco) }`.
+`look: SanFrancisco [ appearance = { app.hostProvided("dark", app.systemDark) ? "dark" : "light" } ]`.
 
 ## openWindow()
 Opens a URL in a new window or tab — the service action, so a `{ }` body never touches the

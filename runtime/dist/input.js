@@ -49,9 +49,9 @@
 // per-sprite clickable state and a global event broker); read for intent —
 // deliver input to the view the user sees under the pointer — and rewritten
 // as one shared rule over one resolution seam.
+import { fingerPressBegins, fingerPressEnds, takeHoldHandedOn, wasProgramScroll } from "./pointer-dispatch.js";
 import { dragScrolling } from "./drag-autoscroll.js";
 import { noteModifiers } from "./modifiers.js";
-import { fingerPressBegins, fingerPressEnds, wasProgramScroll } from "./pointer-dispatch.js";
 // ── The HOLD-GATED drag claim (ruled 2026-07-29) ─────────────────────────────
 // A view declaring `onHold` ALONGSIDE its raw drag handlers claims the finger
 // AT THE HOLD, not at touchdown — the least-claim rule read precisely: the
@@ -213,7 +213,7 @@ topLevel = true) {
         const fb = pinchPts.get(g.b);
         const cx = fa !== undefined && fb !== undefined ? (fa.x + fb.x) / 2 : (fa ?? fb)?.x ?? 0;
         const cy = fa !== undefined && fb !== undefined ? (fa.y + fb.y) / 2 : (fa ?? fb)?.y ?? 0;
-        g.owner.sink("pinchEnd", cx, cy, { scale: g.scale, center: { x: cx, y: cy } });
+        g.owner.sink("pinchEnd", cx, cy, { scale: g.scale, rotation: g.rotation, center: { x: cx, y: cy } });
     };
     // The live press's identity beyond `held`: its pointerId, whether it is a
     // finger (pen included — both pan), the DOM element it landed on, and its
@@ -500,10 +500,10 @@ topLevel = true) {
                             dragDone = true;
                             dragOwner.sink("dragEnd", lastX, lastY, { canceled: false, ...moved(lastX, lastY) });
                         }
-                        pinchGesture = { owner: fa.owner, a: ida, b: idb, startDist: d, scale: 1 };
+                        pinchGesture = { owner: fa.owner, a: ida, b: idb, startDist: d, scale: 1, startAngle: Math.atan2(fb.y - fa.y, fb.x - fa.x), rotation: 0 };
                         const cx = (fa.x + fb.x) / 2;
                         const cy = (fa.y + fb.y) / 2;
-                        fa.owner.sink("pinchStart", cx, cy, { scale: 1, center: { x: cx, y: cy } });
+                        fa.owner.sink("pinchStart", cx, cy, { scale: 1, rotation: 0, center: { x: cx, y: cy } });
                         // two fingers in one gesture: this press is no longer a
                         // candidate click/hold, and the pointer capture must not drag
                         disarmHold();
@@ -675,11 +675,12 @@ topLevel = true) {
                         // The HOLD-GATED claim engages here (see holdCaptureActive): on a
                         // view that also drags, a held touch finger now belongs to the
                         // app — the backends keep the browser's pan out from this moment.
-                        // held on an ancestor's behalf: the long-press was the gesture, so
-                        // the release does not also click the child it began on
-                        if (holder.key !== target.key)
-                            heldAbove = true;
+                        // the long-press was the gesture, so the release does not also click
+                        // what it began on (the view held, or the child under an ancestor
+                        // that took the hold), unless the hold handler handed it on
+                        takeHoldHandedOn();
                         holder.sink("hold", lastX, lastY, moved(lastX, lastY));
+                        heldAbove = !takeHoldHandedOn();
                         // a hold-gated drag (touch): the finger is the owner's from here — no
                         // scroll can take it — and the drag starts at the next move (R3); a
                         // child's press ends now
@@ -751,9 +752,17 @@ topLevel = true) {
                     const d = Math.hypot(fb.x - fa.x, fb.y - fa.y);
                     if (d > 0)
                         g.scale = d / g.startDist;
+                    // the turn of the line between the fingers since the start, in degrees,
+                    // clockwise, unwound past a half turn
+                    let turn = (Math.atan2(fb.y - fa.y, fb.x - fa.x) - g.startAngle) * 180 / Math.PI;
+                    while (turn > 180)
+                        turn -= 360;
+                    while (turn < -180)
+                        turn += 360;
+                    g.rotation = turn;
                     const cx = (fa.x + fb.x) / 2;
                     const cy = (fa.y + fb.y) / 2;
-                    g.owner.sink("pinch", cx, cy, { scale: g.scale, center: { x: cx, y: cy } });
+                    g.owner.sink("pinch", cx, cy, { scale: g.scale, rotation: g.rotation, center: { x: cx, y: cy } });
                 }
             }
         }

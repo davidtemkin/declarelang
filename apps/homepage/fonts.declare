@@ -6,15 +6,16 @@ The type the homepage and the pages it hosts are set in, named once.
 - **Alegreya** for reading and for headings: the roman for text, the italic
   for titles. A calligraphic book face, served from `fonts/` beside this file.
 - **Helvetica** for the interface: navigation, menus, buttons, links, labels,
-  and the "Declare" wordmark. A system face, so a stack of names, and a theme
-  token like any other (`Faces.helvetica`).
+  and the "Declare" wordmark. A system face, so a stack of names, held on a
+  `Faces` instance like the fallbacks (`app.faces.helvetica`).
 - **IBM Plex Mono** for code.
 
 A face with files is an object in the tree, so each is a class here and each
-program that uses it makes one, usually on its App:
+program that uses it makes one, usually on its App, with a `Faces` for the
+stacks of names:
 
 ```declare-fragment
-App [ serif: SiteSerif [ ], fontFamily = { [app.serif, ...Faces.serifFallback] }, … ]
+App [ serif: SiteSerif [ ], faces: Faces [ ], fontFamily = { [app.serif, ...app.faces.serifFallback] }, … ]
 ```
 
 The files are named with `ResourcePath(path, true)`, from this file's own folder,
@@ -23,18 +24,21 @@ it works article). Both fonts are under the SIL Open Font License; the
 license texts are beside the files.
 */
 
-theme Faces [
+// the stacks of system face names the site's programs read; not a theme, since
+// no program provides it as one
+
+class Faces extends Node [
     // The conventional Helvetica stack: the real face on Apple devices, Arial on
     // Windows; on Linux, fontconfig maps both names to its metric-compatible
     // lookalikes, and anything else falls to the system sans.
 
-    helvetica = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
+    helvetica: string[] = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
 
     // what text in the serif or the mono shows while their files load, or if
     // they fail
 
-    serifFallback = ["Georgia", "Times New Roman", "serif"],
-    monoFallback = ["ui-monospace", "Menlo", "monospace"]
+    serifFallback: string[] = ["Georgia", "Times New Roman", "serif"],
+    monoFallback: string[] = ["ui-monospace", "Menlo", "monospace"]
     ]
 
 

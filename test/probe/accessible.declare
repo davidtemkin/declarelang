@@ -1,0 +1,30 @@
+// What a screen reader is given, and what it may ask: a button, a switch, a slider, fields, a list
+// longer than what is built, a dialog that holds back what is behind it, a status line, an
+// announcement, and a link in a document.
+
+App [ width = 700, height = 520, fill = white, textColor = black, appName = "Accessible",
+    saves: number = 0,
+    went: string = "",
+    go: Button [ x = 20, y = 20, label = "Save",
+        onClick() { app.saves = app.saves + 1; Accessibility.announce("Saved") }
+        ],
+    off: Button [ x = 120, y = 20, label = "Locked", disabled = true ],
+    wifi: Switch [ x = 220, y = 24, label = "Wi-Fi", checked = true ],
+    volume: Slider [ x = 20, y = 70, width = 200, accessibilityLabel = "Volume", min = 0, max = 100, step = 10, value = 40 ],
+    who: TextInput [ x = 260, y = 64, width = 200, height = 30, accessibilityLabel = "Name", value = "Ada" ],
+    status: Text [ x = 20, y = 110, accessibilityRole = status, text = { "Pressed " + app.saves } ],
+    d: Dataset { { "rows": [] } },
+    onReady() { app.d.set("/rows", Array.from({ length: 500 }, (_, i) => ({ n: "Row " + (i + 1) }))) },
+    list: View [ x = 20, y = 150, width = 200, height = 200, scrolls = y, accessibilityRole = list, accessibilityLabel = "Rows", datapath = { app.d.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], virtualize = true, width = 100%, height = 24, accessibilityRole = listItem,
+            Text [ text = :n ]
+            ]
+        ],
+    doc: Markdown [ x = 260, y = 150, width = 300, text = "## Notes\n\nSee [the guide](https://example.com/guide).",
+        onLink(href: string) { app.went = href }
+        ],
+    ask: Dialog [ title = "Sure?", buttons = { [ { id: "yes", label: "Yes", default: true }, { id: "no", label: "No", cancel: true } ] },
+        picked(id: string) { app.went = id }
+        ]
+    ]

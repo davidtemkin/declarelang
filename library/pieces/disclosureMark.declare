@@ -1,0 +1,61 @@
+/*
+# DisclosureMarkHost
+
+**Internal.** The host a `Tree` row or a `Disclosure` builds its theme's `disclosureMarkPiece` in: the
+mark that shows whether what it heads is open, and opens or closes it.
+
+## open
+Whether what it heads is open.
+
+## hot
+Whether the pointer is over it.
+
+## enabled
+Whether it can be used.
+*/
+
+include [ "../piece.declare" ]
+
+class DisclosureMarkHost extends PieceHost [
+    open: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true
+    ]
+
+
+/*
+# DisclosureMark
+
+The contract of the mark that opens and closes a tree row or a disclosure: it draws the mark for
+open or closed, in place of the library's turning chevron.
+
+```declare
+class PlusMinus extends DisclosureMark [
+    draw(d: DrawContext) {
+        const x = Math.round(d.w / 2 - 4), y = Math.round(d.h / 2 - 4)
+        d.strokeStyle = 0x888888; d.lineWidth = 1; d.strokeRect(x + 0.5, y + 0.5, 8, 8)
+        d.fillStyle = 0x000000; d.fillRect(x + 2, y + 4, 5, 1)
+        if (!open) d.fillRect(x + 4, y + 2, 1, 5)
+        }
+    ]
+class BoxedTheme extends SanFrancisco [ disclosureMarkPiece = "PlusMinus" ]
+use [ PlusMinus ]
+App [ width = 320, height = 140, theme: BoxedTheme [ ],
+    Disclosure [ x = 20, y = 20, width = 280, label = "Details", Text [ text = "Inside" ] ] ]
+```
+
+## open
+Its host's `open`.
+
+## hot
+Its host's `hot`.
+
+## enabled
+Its host's `enabled`.
+*/
+
+class DisclosureMark extends ThemePiece [
+    open: boolean = { (host as DisclosureMarkHost).open },
+    hot: boolean = { (host as DisclosureMarkHost).hot },
+    enabled: boolean = { (host as DisclosureMarkHost).enabled }
+    ]

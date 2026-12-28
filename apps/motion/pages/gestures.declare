@@ -1,0 +1,337 @@
+// ── Gestures ────────────────────────────────────────────────────────────────
+//
+// A drag holds a motion: `spring.hold(v)` puts the hand on it, and its value
+// follows the finger. When the finger lifts, the motion carries on at the speed
+// the finger had, toward its target, so a throw and a drag are one gesture.
+// The drag's `predictedDeltaX`/`Y` says where a throw would come to rest, which
+// is how a gesture decides between places.
+
+
+schema Note [ id: number, title: string, hue: number ]
+
+
+// Pull the ball anywhere; let go, and it springs home from the speed you gave it.
+
+class SpringBackCard extends Specimen [ title = "Drag, and spring back",
+    line = "Pull the ball and let go — gently, or with a flick: it goes home from the speed it had.",
+    uses = "Spring.hold · the finger's speed carried on",
+    stageH = 240,
+    ball: View [ width = 64, height = 64, cornerRadius = 32, fill = { @theme.hues[0] },
+        homeX: number = { (parent.width - 64) / 2 },
+        homeY: number = { (parent.height - 64) / 2 },
+        x0: number = 0,
+        y0: number = 0,
+        sx: Spring [ attribute = x, to = { parent.homeX }, duration = 520, bounce = 0.35 ],
+        sy: Spring [ attribute = y, to = { parent.homeY }, duration = 520, bounce = 0.35 ],
+        onDragStart(e: PointerEvent) { x0 = x; y0 = y },
+        onDrag(e: PointerEvent) { sx.hold(x0 + e.deltaX); sy.hold(y0 + e.deltaY) }
+        ]
+    ]
+
+
+// Fling a notice sideways: past the halfway mark (by where the throw would rest)
+// it flies off at the finger's speed and the list closes up; otherwise it
+// comes back.
+
+class SwipeAwayCard extends Specimen [ title = "Swipe to dismiss",
+    line = "Throw a notice to either side to dismiss it; a short, slow drag lets it come back.",
+    uses = "Spring.hold · predictedDeltaX · enterAnimation · exitAnimation · glides",
+    stageH = 300,
+    notes: Dataset [ schema = [ items[]: Note ] ] { { "items": [
+        { "id": 1, "title": "Your parcel is out for delivery", "hue": 0 },
+        { "id": 2, "title": "Ana replied to your comment", "hue": 4 },
+        { "id": 3, "title": "Backup finished — 2.4 GB", "hue": 3 },
+        { "id": 4, "title": "Rain from 3 pm", "hue": 5 } ] } },
+    reset() { notes.set("/items", [
+        ({ id: 1, title: "Your parcel is out for delivery", hue: 0 }), ({ id: 2, title: "Ana replied to your comment", hue: 4 }),
+        ({ id: 3, title: "Backup finished — 2.4 GB", hue: 3 }), ({ id: 4, title: "Rain from 3 pm", hue: 5 }) ]) },
+    StageButton [ x = 12, y = 12, label = "Bring them back",
+        onClick() { classroot.reset() }
+        ],
+    list: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.notes.value },
+        layout: SimpleLayout [ axis = y, spacing = 8, glides = true, duration = 300 ],
+
+        // the row is a frame the list lays out, still; its face slides and tilts
+        // inside it (a tilted view takes more room, so the face, not the row, tilts)
+
+        View [ enterAnimation = slide, exitAnimation = slide, datapath = :items[], width = 100%, height = 48,
+            shift: number = 0,
+            away: number = 1,
+            slide: Spring [ attribute = shift, to = { exiting ? parent.away * (parent.width + 40) : 0 }, duration = 360, bounce = 0.1 ],
+            face: View [ width = 100%, height = 100%, cornerRadius = 12, claim = x,
+                fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.colorLine) },
+                x = { parent.shift },
+                opacity = { 1 - Math.min(0.6, Math.abs(parent.shift) / 600) },
+                rotation = { parent.shift / 40 },
+                pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+                x0: number = 0,
+                onDragStart(e: PointerEvent) { x0 = parent.shift },
+                onDrag(e: PointerEvent) { parent.slide.hold(x0 + e.deltaX) },
+                onDragEnd(e: DragEndEvent) {
+                    if (e.canceled || Math.abs(x0 + e.predictedDeltaX) < width / 2) return
+                    parent.away = e.predictedDeltaX < 0 ? -1 : 1
+                    classroot.notes.set("/items", classroot.notes.value.items.filter((n) => n.id != :id))
+                    },
+                View [ x = 14, y = 18, width = 12, height = 12, cornerRadius = 6, fill = { @theme.hues[:hue] } ],
+                Text [ x = 36, y = 15, text = :title ]
+                ]
+            ]
+        ]
+    ]
+
+
+// Swipe a row left to reveal what can be done to it; it snaps open or shut.
+
+class SwipeActionsCard extends Specimen [ title = "Swipe actions",
+    line = "Swipe a row left to show its actions; a throw opens or shuts it. Tab reaches the actions too.",
+    uses = "SwipeRow · picked(id)",
+    stageH = 240,
+    did: string = "",
+    mail: Dataset [ schema = [ items[]: Note ] ] { { "items": [
+        { "id": 1, "title": "Lunch on Friday?", "hue": 0 }, { "id": 2, "title": "Invoice #2291", "hue": 2 },
+        { "id": 3, "title": "The draft, with my notes", "hue": 4 } ] } },
+    list: View [ x = 12, y = 12, width = { parent.width - 24 }, datapath = { classroot.mail.value },
+        layout: SimpleLayout [ axis = y, spacing = 1 ],
+        SwipeRow [ datapath = :items[], width = 100%, cornerRadius = 10,
+            actions = { [ ({ id: "flag", label: "Flag", tone: 0xE08A00 }), ({ id: "delete", label: "Delete", tone: 0xD0342C }) ] },
+            picked(id: string) { classroot.did = id + ": " + :title },
+            View [ width = 100%, height = 52, fill = { @theme.colorSurface },
+                Text [ x = 14, y = 16, text = :title ]
+                ]
+            ]
+        ],
+    Text [ x = 14, y = { parent.height - 30 }, fontSize = 13, textColor = { @theme.inkMuted },
+        text = { classroot.did == "" ? "Nothing picked yet" : "Picked " + classroot.did } ]
+    ]
+
+
+// Pull the list past its top; a spinner turns while it refreshes, then it
+// settles back.
+
+class PullRefreshCard extends Specimen [ title = "Pull to refresh",
+    line = "Pull the list down past the line and let go: it refreshes, then settles back.",
+    uses = "Spring.hold · a resisting pull · afterDelay",
+    stageH = 280,
+    pull: number = 0,
+    busy: boolean = false,
+    stamp: number = 0,
+    reach: number = 70,
+    refresh() { busy = true; afterDelay(1200, () => { busy = false; stamp = stamp + 1 }) },
+    settle: Spring [ attribute = pull, to = { classroot.busy ? classroot.reach : 0 }, duration = 380, bounce = 0.1 ],
+    spinner: View [ x = center, y = { Math.max(8, classroot.pull / 2 - 14) }, width = 28, height = 28,
+        opacity = { Math.min(1, classroot.pull / classroot.reach) },
+        turn: number = 0,
+        Animator [ attribute = turn, from = 0, to = 360, duration = 900, easing = linear, repeat = { Infinity },
+            started = { classroot.busy } ],
+        rotation = { classroot.busy ? this.turn : classroot.pull * 4 },
+        pivotX = 14, pivotY = 14,
+        draw(d: DrawContext) {
+            d.strokeStyle = @theme.inkMuted
+            d.lineWidth = 3
+            d.lineCap = "round"
+            d.beginPath()
+            d.arc(14, 14, 10, 0, Math.PI * 1.5)
+            d.stroke()
+            }
+        ],
+    list: View [ y = { classroot.pull }, width = 100%, height = 100%, claim = y,
+        fill = { @theme.stage },
+        p0: number = 0,
+        onDragStart(e: PointerEvent) { p0 = classroot.pull },
+        onDrag(e: PointerEvent) {
+            if (classroot.busy) return
+            const raw = Math.max(0, p0 + e.deltaY)
+            classroot.settle.hold(raw * 120 / (raw + 120))
+            },
+        onDragEnd(e: DragEndEvent) { if (!e.canceled && !classroot.busy && classroot.pull >= classroot.reach) classroot.refresh() },
+        layout: SimpleLayout [ axis = y, spacing = 6 ],
+        padding = 12,
+        Text [ fontSize = 13, textColor = { @theme.inkMuted },
+            text = { classroot.stamp == 0 ? "Pull down" : "Refreshed " + classroot.stamp + (classroot.stamp == 1 ? " time" : " times") } ],
+        View [ width = 100%, height = 40, cornerRadius = 10, fill = { @theme.colorSurface } ],
+        View [ width = 100%, height = 40, cornerRadius = 10, fill = { @theme.colorSurface } ],
+        View [ width = 100%, height = 40, cornerRadius = 10, fill = { @theme.colorSurface } ]
+        ]
+    ]
+
+
+// A sheet that rests at three heights: a throw lands on the one its prediction
+// is nearest, below the lowest it closes.
+
+class DetentsCard extends Specimen [ title = "A sheet with detents",
+    line = "On a phone-width window, open the sheet and throw its handle up or down: it lands on the height the throw implies. Wider, it opens as a card.",
+    uses = "Sheet.detents · predictedDeltaY",
+    stageH = 100,
+    StageButton [ x = 12, y = 12, label = "Open the sheet",
+        onClick() { classroot.sheet.open() }
+        ],
+    sheet: Sheet [ accessibilityLabel = "Places", detents = [0.35, 0.65, 1],
+        Text [ fontSize = 17, fontWeight = semibold, text = "Places nearby" ],
+        Text [ width = 100%, textColor = { @theme.inkMuted },
+            text = { classroot.sheet.presentation == "bottom" ? "Throw the handle up for more, down for less, or away. A slow drag rests at the nearest height." : "On a narrow window this sheet rises from the bottom and rests at three heights." } ],
+        View [ width = 100%, height = 60, cornerRadius = 10, fill = { @theme.soft[0] } ],
+        View [ width = 100%, height = 60, cornerRadius = 10, fill = { @theme.soft[3] } ],
+        View [ width = 100%, height = 60, cornerRadius = 10, fill = { @theme.soft[2] } ],
+        View [ width = 100%, height = 60, cornerRadius = 10, fill = { @theme.soft[4] } ]
+        ]
+    ]
+
+
+// Pages side by side: a flick goes one page at the finger's speed.
+
+class CarouselCard extends Specimen [ title = "Carousel",
+    line = "Swipe or flick between pages (a trackpad swipes too), or press a dot; with it focused, ← and → turn the page.",
+    uses = "Carousel · spacing · pageDots",
+    stageH = 230,
+    page: number = 0,
+    deck: Carousel [ x = 12, y = 12, width = { parent.width - 24 }, height = { parent.height - 24 }, spacing = 12, pageDots = true,
+        accessibilityLabel = "Seasons", page <-> classroot.page,
+        View [ cornerRadius = 14, fill = { @theme.soft[3] },
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, text = "Spring" ]
+            ],
+        View [ cornerRadius = 14, fill = { @theme.soft[2] },
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, text = "Summer" ]
+            ],
+        View [ cornerRadius = 14, fill = { @theme.soft[1] },
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, text = "Autumn" ]
+            ],
+        View [ cornerRadius = 14, fill = { @theme.soft[0] },
+            Text [ x = center, y = center, fontSize = 22, fontWeight = bold, text = "Winter" ]
+            ]
+        ]
+    ]
+
+
+// Cards in a stack: drag the top one, it tilts with the drag; throw it off and
+// the next rises; a short drag lets it come back.
+
+class ThrowCardsCard extends Specimen [ title = "Thrown cards",
+    line = "Drag the top card: it tilts as it goes. Throw it off to either side, and the next one rises.",
+    uses = "Spring.hold · predictedDeltaX · enterAnimation · exitAnimation · rowIndex",
+    stageH = 300,
+    deck: Dataset [ schema = [ items[]: Note ] ] { { "items": [
+        { "id": 1, "title": "Lisbon", "hue": 2 }, { "id": 2, "title": "Kyoto", "hue": 1 }, { "id": 3, "title": "Oaxaca", "hue": 3 },
+        { "id": 4, "title": "Reykjavík", "hue": 5 }, { "id": 5, "title": "Marrakesh", "hue": 4 } ] } },
+    count: number = { this.deck.value.items.length },
+    reset() { deck.set("/items", [ ({ id: 1, title: "Lisbon", hue: 2 }), ({ id: 2, title: "Kyoto", hue: 1 }), ({ id: 3, title: "Oaxaca", hue: 3 }),
+        ({ id: 4, title: "Reykjavík", hue: 5 }), ({ id: 5, title: "Marrakesh", hue: 4 }) ]) },
+    StageButton [ x = 12, y = 12, label = "Deal again",
+        onClick() { classroot.reset() }
+        ],
+    pile: View [ x = center, y = { app.belowBar }, width = 200, height = 220, datapath = { classroot.deck.value },
+        // later siblings paint on top, so the last record is the top card
+
+        View [ enterAnimation = sx, exitAnimation = sx, datapath = :items[], width = 200, height = 220, cornerRadius = 18, claim = x,
+            fill = { @theme.hues[:hue] },
+            shadow = { Shadow(0, 6, 18, 0x00000026) },
+            depth: number = { classroot.count - 1 - rowIndex },
+            top: boolean = { this.depth == 0 },
+            dx: number = 0,
+            dy: number = 0,
+            away: number = 1,
+            x0: number = 0,
+            y0: number = 0,
+            sx: Spring [ attribute = dx, to = { exiting ? parent.away * 420 : 0 }, duration = 420, bounce = 0.2 ],
+            sy: Spring [ attribute = dy, to = 0, duration = 420, bounce = 0.2 ],
+            rise: number = 0,
+            riser: Spring [ attribute = rise, to = { Math.min(3, parent.depth) }, duration = 380, bounce = 0.2 ],
+            x = { this.dx }, y = { this.dy + this.rise * 10 },
+            scale = { 1 - this.rise * 0.05 },
+            rotation = { this.dx / 14 },
+            pivotX = 100, pivotY = 300,
+            opacity = { this.depth > 3 ? 0 : 1 },
+            pointerEvents = { this.top ? "auto" : "none" },
+            onDragStart(e: PointerEvent) { x0 = dx; y0 = dy },
+            onDrag(e: PointerEvent) { sx.hold(x0 + e.deltaX); sy.hold(y0 + e.deltaY) },
+            onDragEnd(e: DragEndEvent) {
+                if (e.canceled || Math.abs(e.predictedDeltaX) < 160) return
+                away = e.predictedDeltaX < 0 ? -1 : 1
+                classroot.deck.set("/items", classroot.deck.value.items.filter((n) => n.id != :id))
+                },
+            Text [ x = 18, y = 180, textColor = white, fontSize = 22, fontWeight = bold, text = :title ]
+            ]
+        ],
+    Text [ x = 14, y = { parent.height - 26 }, fontSize = 12, textColor = { @theme.inkMuted },
+        text = { classroot.count + " left" } ]
+    ]
+
+
+// A puck you throw: it coasts and slows, as a scroll does, and bounces back
+// from the edges.
+
+class PuckCard extends Specimen [ title = "Throw it, and it coasts",
+    line = "Throw the puck: it slows the way a scroll does, and springs back from the edges.",
+    uses = "Momentum · min · max · hold",
+    stageH = 240,
+    puck: View [ x = 100, y = 80, width = 60, height = 60, cornerRadius = 30, fill = { @theme.hues[4] },
+        x0: number = 0,
+        y0: number = 0,
+        onDragStart(e: PointerEvent) { x0 = x; y0 = y },
+        onDrag(e: PointerEvent) { gx.hold(x0 + e.deltaX); gy.hold(y0 + e.deltaY) },
+        gx: Momentum [ attribute = x, min = 0, max = { parent.parent.width - 60 }, bounce = 0.2 ],
+        gy: Momentum [ attribute = y, min = 0, max = { parent.parent.height - 60 }, bounce = 0.2 ]
+        ],
+    Text [ x = 12, y = 12, fontSize = 12, textColor = { @theme.inkMuted },
+        text = { "rests at " + Math.round(classroot.puck.gx.rest) + ", " + Math.round(classroot.puck.gy.rest) } ]
+    ]
+
+
+// A photo that pans and zooms about your fingers; a throw while zoomed coasts,
+// and past its edges it pulls back.
+
+class PanZoomCard extends Specimen [ title = "Pan and zoom",
+    line = "Pinch (a trackpad too), or double-click, to zoom; drag or two-finger pan; a throw coasts and the edges pull it back.",
+    uses = "Momentum · Spring.hold · onPinch (fingers and trackpad)",
+    stageH = 280,
+    zoom: number = 1,
+    zoomTo: number = 1,
+    panX: number = 0,
+    panY: number = 0,
+    z0: number = 1,
+    x0: number = 0,
+    y0: number = 0,
+    reachX: number = { Math.max(0, (this.stage.width * this.zoom - this.stage.width) / 2) },
+    reachY: number = { Math.max(0, (this.stage.height * this.zoom - this.stage.height) / 2) },
+    zoomer: Spring [ attribute = zoom, to = { classroot.zoomTo }, duration = 360, bounce = 0.1 ],
+    mx: Momentum [ attribute = panX, min = { -classroot.reachX }, max = { classroot.reachX }, bounce = 0 ],
+    my: Momentum [ attribute = panY, min = { -classroot.reachY }, max = { classroot.reachY }, bounce = 0 ],
+    photo: Image [ width = 100%, height = 100%, fit = cover, source = "../birds/plates/atlantic-puffin.jpg",
+        x = { classroot.panX }, y = { classroot.panY },
+        scale = { classroot.zoom }, pivotX = { this.width / 2 }, pivotY = { this.height / 2 } ],
+
+    // onPinch hears a trackpad's pinch as well as two fingers; two fingers on a
+    // trackpad pan a zoomed photo (the wheel). Until it is zoomed the wheel's up
+    // and down are the page's (`claim = x`), so the page still scrolls past it
+
+    surface: View [ width = 100%, height = 100%, accessibilityRole = image, accessibilityLabel = "An Atlantic puffin",
+        claim = { classroot.zoom > 1.02 ? "both" : "x" },
+        onWheel(e: WheelEvent) {
+            const c = classroot
+            if (c.zoom <= 1.02) return
+            c.panX = Math.max(-c.reachX, Math.min(c.reachX, c.panX - e.deltaX))
+            c.panY = Math.max(-c.reachY, Math.min(c.reachY, c.panY - e.deltaY))
+            },
+        onDoubleClick() {
+            classroot.zoomTo = classroot.zoom > 1.05 ? 1 : 2.5
+            if (classroot.zoomTo == 1) { classroot.mx.hold(0); classroot.my.hold(0) }
+            },
+        onPinchStart() { classroot.z0 = classroot.zoom },
+        onPinch(e: PinchEvent) { classroot.zoomer.hold(Math.max(1, Math.min(5, classroot.z0 * e.scale))) },
+        onPinchEnd() { classroot.zoomTo = classroot.zoom },
+        onDragStart(e: PointerEvent) { classroot.x0 = classroot.panX; classroot.y0 = classroot.panY },
+        onDrag(e: PointerEvent) { classroot.mx.hold(classroot.x0 + e.deltaX); classroot.my.hold(classroot.y0 + e.deltaY) }
+        ]
+    ]
+
+
+class GesturesPage extends Page [
+    SpringBackCard [ ],
+    PuckCard [ ],
+    SwipeAwayCard [ ],
+    SwipeActionsCard [ ],
+    ThrowCardsCard [ ],
+    CarouselCard [ ],
+    DetentsCard [ ],
+    PullRefreshCard [ ],
+    PanZoomCard [ ]
+    ]

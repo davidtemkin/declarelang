@@ -1,0 +1,15 @@
+class Lined extends WindowFrame [
+    draw(d: DrawContext) {
+        for (let y = 0; y < d.h; y++) { d.fillStyle = y % 4 < 2 ? 0xFFFFFF : 0xEEEEEE; d.fillRect(0, y, d.w, 1) }
+        }
+    ]
+
+
+class LinedTheme extends SanFrancisco [ windowFramePiece = "Lined" ]
+
+use [ Lined ]
+
+App [ width = 320, height = 200,
+    theme: LinedTheme [ ],
+    Window [ x = 20, y = 20, width = 260, height = 150, title = "Notes" ]
+    ]

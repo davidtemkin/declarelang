@@ -189,6 +189,13 @@ export declare class Cell {
      *  and takes a fresh id. */
     free(): void;
 }
+/** Is kernel rule `id` behind: does something it reads, however far back, wait to be recomputed?
+ *  (What it would compute now may differ from what it last landed.) */
+export declare function ruleIsBehind(id: number): boolean;
+/** Does any of `cells` follow one of `driven`: is it one, or written by a rule
+ *  that reads one, however far back? (A gliding layout follows a value a motion
+ *  is moving rather than gliding after it: layout.ts.) */
+export declare function followsAny(cells: readonly number[], driven: ReadonlySet<number>): boolean;
 /** Which flush pass a constraint runs in: values first, then draw
  *  re-records — so a draw body always records against settled attributes. */
 export type Phase = 0 | 1;
@@ -215,6 +222,8 @@ export declare class Constraint {
     id: number;
     private dead;
     private suspended;
+    /** Is it suspended (a motion or a flight holds its slot)? */
+    get isSuspended(): boolean;
     /** The body's SOURCE TEXT and position, when this constraint came from a
      *  `{ }` in a program (bind.ts sets them). The Inspector's "why" answer is
      *  this string; null for constraints the runtime builds itself (extent
@@ -371,6 +380,9 @@ export declare class Constraint {
      *  the question is asked in ids (attributes.ts `cellIdsOf` collects an
      *  object's). */
     readsAny(ids: ReadonlySet<number>): boolean;
+    /** Does it read one of `ids`, or a value that follows one, however far back?
+     *  (A leaving view's size read from a value read from its motion: exit.ts.) */
+    followsAnyOf(ids: ReadonlySet<number>): boolean;
     private flags;
     /** The rule, created on first use: DYNAMIC (edges rediscovered per run)
      *  unless wire() made it a BODY with fixed edges. */
@@ -405,6 +417,16 @@ export declare class Constraint {
         held: unknown;
         fresh: unknown;
     } | null;
+    /** @internal What the body answers now, computed afresh with no tracker
+     *  listening: `{ value }`, or null when it is retired or its body throws. It
+     *  reads as a handler does: a declared value whose inputs moved, however far
+     *  back (`bird` from `birdIndex` from a written `location`), answers what it
+     *  will be, not what it last landed — so a settle opening sees what it closes on. */
+    peek(): {
+        value: unknown;
+    } | null;
+    /** @internal A kernel-evaluated rule's body in JavaScript, for peek() alone. */
+    peekBody: (() => unknown) | null;
     /** Permanently retire (a yielding owner displaced by a direct write). */
     dispose(): void;
     /** Displace this constraint without killing it: drop its dependency edges
@@ -421,6 +443,8 @@ export declare class Constraint {
 /** The stale check, for tooling: every program constraint whose body, computed
  *  afresh at rest, disagrees with the value its slot holds. Each one is an
  *  update the dependency wiring missed. Call it after a settle, at rest. */
+/** @internal Every live rule `pick` accepts (a view's going freezes those its subtree holds). */
+export declare function rulesWhere(pick: (r: Constraint) => boolean): Constraint[];
 export declare function staleRules(): Array<{
     rule: Constraint;
     held: unknown;
@@ -444,6 +468,7 @@ export declare function afterSettle(fn: () => void): void;
 export declare function retireCell(c: Cell): void;
 export declare function setRetireValue(f: (v: unknown) => void): void;
 export declare function retireValue(v: unknown): void;
+export declare function beforeSettle(fn: () => void): () => void;
 export declare function settle(): void;
 /** Was `e` a rule's error the settle contained — reported already, the settle complete? A host's
  *  first settle (a boot) goes on past it: one bad formula costs that attribute, not the program. */

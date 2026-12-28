@@ -34,7 +34,7 @@
 // a cycle.
 
 import { Cell, Constraint, afterSettle, isSettling, untracked } from "./reactive.js";
-import { onDiscard } from "./view-facts.js";
+import { onDiscard, drawn } from "./view-facts.js";
 import { affineFit, childHomography, unprojectChild, type Homography, type View3D } from "./projective.js";
 import { leavesPlane, IDENTITY as IDENTITY_AFFINE, apply as applyAffine, boxThrough as boxThroughAffine, compose as composeAffine, fromParts as affineFromParts, invert as invertAffine, isIdentity as affineIsIdentity, rotationOf as affineRotationOf, scaleOf as affineScaleOf, type Affine } from "./affine.js";
 import { walkHit, type HitAdapter, type HitAccept, type HitNote as WalkNote } from "./hit-walk.js";
@@ -138,7 +138,8 @@ interface Rec {
  *  ran the prewarm sweep out of heap. */
 interface AppInteraction {
   recs: Map<InteractionView, Rec>;
-  press: { wasDown: boolean; chain: Set<InteractionView> };
+  /** `swallowed`: an open overlay took it, so it presses nothing (pressSwallowed). */
+  press: { wasDown: boolean; swallowed: boolean; chain: Set<InteractionView> };
   driver: Constraint;
   /** A run is booked for the settle's close (records arrived mid-settle). */
   booked: boolean;
@@ -297,9 +298,13 @@ function paintChildren(v: InteractionView): readonly unknown[] {
   const guests = (v as { $paintGuests?: InteractionView[] }).$paintGuests;
   const away = (c: unknown): boolean => isView(c) && (c as { $paintsElsewhere?: () => boolean }).$paintsElsewhere?.() === true;
   let out: readonly unknown[] = own.some(away) ? own.filter((c) => !away(c)) : own;
+  if (FRONT !== null) out = FRONT(out);
   if (guests !== undefined && guests.length > 0) out = out.concat(guests);
   return out;
 }
+/** A view's children in the order they paint: what is in front (engine/store.ts inFront) after the rest. */
+let FRONT: ((kids: readonly unknown[]) => readonly unknown[]) | null = null;
+export function provideFront(f: (kids: readonly unknown[]) => readonly unknown[]): void { FRONT = f; }
 
 // REACH: the box, in a view's own frame, holding everything its subtree could
 // answer a hit with. The hit walk passes over a child whose reach misses the
@@ -320,7 +325,11 @@ const EVERYWHERE: Reach = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infi
 export function provideReach(f: (v: InteractionView) => Reach | null): void { REACH_OF = f; }
 /** Some view's box, place, transform, scroll, clip or children changed: a walk's answer may have,
  *  and the walk is run again. */
+/** What hears that some geometry moved (image-priority.ts: lazy pictures waiting to be near). */
+const GEO_HEARD: (() => void)[] = [];
+export function onGeometryMarked(f: () => void): void { GEO_HEARD.push(f); }
 export function geometryMoved(): void {
+  for (const f of GEO_HEARD) f();
   if (geoDirty) return;
   geoDirty = true;
   GEOMETRY.changed();
@@ -335,7 +344,7 @@ const VIEWS: HitAdapter<InteractionView> = {
   },
   isNode: (c): c is InteractionView => isView(c),
   children: (v) => paintChildren(v),
-  visible: (v) => v.visible,
+  visible: (v) => drawn(v),
   width: (v) => v.width,
   height: (v) => v.height,
   scroller: (v) => v.scrolls !== "none",
@@ -358,6 +367,13 @@ const VIEWS: HitAdapter<InteractionView> = {
 // (dom-backend reads it the same way). The Inspector's picker (`pierce`) wants
 // what you can SEE, so it ignores the gate.
 export function pointerOff(v: InteractionView): boolean {
+  // a view that is going (exit.ts) takes no presses, nor anything that goes with it: a popover open in
+  // a layer of its own does not, though the dialog it is declared in is leaving
+  for (let u: InteractionView | null = v; u != null; ) {
+    const o = u as unknown as { exiting?: boolean; $paintsElsewhere?: () => boolean; $goesWith?: InteractionView | null };
+    if (o.exiting === true) return true;
+    u = o.$paintsElsewhere?.() === true ? o.$goesWith ?? null : u.parent as InteractionView | null;
+  }
   for (let u: InteractionView | null = v; u != null; u = u.parent as InteractionView | null) if (u.pointerEvents !== "" && u.pointerEvents !== undefined) return u.pointerEvents === "none";
   return false;
 }
@@ -395,12 +411,21 @@ export function leafAt(v: InteractionView, lx: number, ly: number, pierce = fals
  *  views that take no presses — a row's own box over its controls) up through
  *  what holds it. The hover chain starts at the topmost view; this one at the
  *  press's target, so the control a finger is on shows pressed. */
+// WHAT AN OPEN OVERLAY HOLDS BACK. A press an open menu or dialog would swallow (outside.ts) reaches
+// nothing, so nothing under it looks as if it would answer: it is not hovered, and the press that is
+// swallowed presses nothing, though the menu it closed is gone by the time the press is read.
+// (provided by outside.ts, which is above this module)
+let heldBack: (leaf: InteractionView) => boolean = () => false;
+export function provideHeldBack(f: typeof heldBack): void { heldBack = f; }
+/** The press under way was swallowed: `app` hovers and presses nothing until it is let go. */
+export function pressSwallowed(app: unknown): void { if (isView(app)) ensureApp(app as InteractionApp).press.swallowed = true; }
+
 function pressChainAt(app: InteractionApp, x: number, y: number): Set<InteractionView> {
   // the topmost view and what holds it, as ever (`pressed` is every view's
   // fact), and the press's target and what holds it — the same unless a view
   // that takes no presses lies over the target
   const chain = chainAt(app, x, y);
-  let leaf = walkHit(app, x, y, VIEWS, PRESSABLE);
+  let leaf = chain.size === 0 ? null : walkHit(app, x, y, VIEWS, PRESSABLE);
   while (leaf !== null) {
     chain.add(leaf);
     leaf = paintParentOf(leaf);
@@ -411,6 +436,7 @@ function pressChainAt(app: InteractionApp, x: number, y: number): Set<Interactio
 function chainAt(app: InteractionApp, x: number, y: number): Set<InteractionView> {
   const chain = new Set<InteractionView>();
   let leaf = leafAt(app, x, y);
+  if (leaf !== null && heldBack(leaf)) return chain;
   while (leaf !== null) {
     chain.add(leaf);
     leaf = paintParentOf(leaf);
@@ -443,7 +469,7 @@ const MIN_PRESS = 120;
 export function noteFinger(app: unknown, phase: "down" | "up", x: number, y: number): void {
   if (!isView(app)) return;
   const st = ensureApp(app as InteractionApp), t = st.tap;
-  if (phase === "down") { t.down = { x, y, at: now(), chain: pressChainAt(app as InteractionApp, x, y) }; return; }
+  if (phase === "down") { t.down = { x, y, at: now(), chain: st.press.swallowed ? new Set() : pressChainAt(app as InteractionApp, x, y) }; return; }
   const d = t.down;
   t.down = null;
   if (d === null) return;
@@ -465,7 +491,7 @@ function ensureApp(app: InteractionApp): AppInteraction {
   let state = APPS.get(app);
   if (state !== undefined) return state;
   // The press chain is a SNAPSHOT at the down edge; cleared on release.
-  const press = { wasDown: false, chain: new Set<InteractionView>() };
+  const press = { wasDown: false, swallowed: false, chain: new Set<InteractionView>() };
   const tap = { echo: null as Set<InteractionView> | null, ends: new Cell(), down: null as { x: number; y: number; at: number; chain: Set<InteractionView> } | null, timer: null as ReturnType<typeof setTimeout> | null };
   const recs = new Map<InteractionView, Rec>();
   let last: { x: number; y: number; down: boolean; hovering: boolean; result: { chain: Set<InteractionView>; down: boolean; hovering: boolean } } | null = null;
@@ -489,8 +515,9 @@ function ensureApp(app: InteractionApp): AppInteraction {
       // that could move what is under the point marks it (geometryMoved) — so its many reads are not
       // each a dependency of this rule
       GEOMETRY.track();
-      const chain = hovering ? untracked(() => chainAt(app, x, y)) : new Set<InteractionView>();
-      if (down && !press.wasDown) press.chain = untracked(() => pressChainAt(app, x, y));
+      if (!down && press.wasDown) press.swallowed = false;
+      const chain = hovering && !press.swallowed ? untracked(() => chainAt(app, x, y)) : new Set<InteractionView>();
+      if (down && !press.wasDown) press.chain = press.swallowed ? new Set() : untracked(() => pressChainAt(app, x, y));
       if (!down) press.chain.clear();
       press.wasDown = down;
       // a mouse press releases when dragged off what it pressed — judged by the

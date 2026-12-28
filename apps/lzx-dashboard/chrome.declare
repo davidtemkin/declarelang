@@ -106,7 +106,7 @@ class ScrollPane [ scrolls = y, hideScrollbars = true,
 
     defaultPlacement = content,
     content: View [ width = { parent.width - 14 } ],
-    bar: Scrollbar [ x = { parent.width - 14 }, height = { parent.height }, ignoreScroll = true ]
+    bar: Scrollbar [ x = { parent.width - 14 }, height = { parent.height }, scrollBehavior = ignores ]
     ]
 
 
@@ -421,7 +421,7 @@ class DashWindow [
         left:   Image [ source = { classroot.frameArt("bottom_left") } ],
         middle: Image [ x = 15, width = { parent.width - 30 }, fit = both, source = { classroot.frameArt("bottom") } ],
         grip:   Image [ x = { parent.width - 15 }, source = { classroot.frameArt("bottom_right") },
-            cursor = "nwse-resize",
+            cursor = nwseResize,
             onPointerDown() { classroot.front() },
             onDrag(e: PointerEvent) {
                 classroot.width = Math.max(classroot.minW, e.rootX - classroot.x)

@@ -1,21 +1,21 @@
-A request that's separate from the build — please don't change anything. Now that you've built {App} in {Platform}, write a candid account of how the build went. Please cover:
+A request that's separate from the build — please don't change anything. You've just used {Platform} to build {App}. The people studying this build would like a write-up of how it went, the kind you'd write for colleagues at the end of a project. Please cover:
 
-(a) Choices — the libraries and structure you chose, and why; what you looked up during the build, and why.
+(a) Choices — which libraries and structure you used, and what in the brief made each a good fit; what you looked up during the build, and what you needed it for.
 
-(b) The first time it ran — what was wrong when you first saw it running, and how you found each problem.
+(b) The first run — what was broken when the app first ran, how you found each problem, and how you fixed it.
 
-(c) Every error and surprise — each build or type error, each runtime error, and each result that wasn't what you wrote it to do. For each: what you wrote, what happened, what you changed, and whether the cause was your code, the brief, a library, or the tooling. Say "unsure" where you are.
+(c) Errors and surprises — each build or type error, each runtime error, and each time the app didn't do what the code said. For each: the code, what happened, what you changed, and whether the problem was in the code, the brief, a library or the tooling. Write "unsure" where you are.
 
-(d) Verifying it — how you checked your work, what each check caught, and what you left unchecked.
+(d) Checking your work — what checks you ran, what each one caught, and what you didn't check.
 
-(e) What was hard — the parts of the brief that took the most effort, and why. For each, say whether it was one obstacle or a pattern, roughly what it cost you, and what you would need to have written it right the first time.
+(e) What was hard — the parts of the brief that took the most effort, and what made them hard. For each, say whether it happened once or kept coming up, roughly how much it cost, and what would have let you get it right the first time.
 
-(f) Confidence — how sure you are that the app does what the brief asks, part by part, and where you would expect a tester to find problems.
+(f) How done it is — how well the app does what the brief asks, part by part, and where a tester is most likely to find problems.
 
-(g) Gaps you worked around — each place where you wanted something the platform didn't seem to offer, so you wrote it another way. For each: what you wanted, where you looked and what you tried, what you did instead, and your judgement now: does the platform really lack it, or might it be there and you didn't find it or see how?
+(g) Missing features — each time you wanted something the platform didn't seem to have and built it another way. For each: what you wanted, where you looked, what you tried, what you built instead, what that version can't do, and whether the platform really lacks it or you just didn't find it.
 
-(h) Changes of direction — anything you built one way and then replaced with a different approach before you finished. For each: what it was first, what it became, roughly when, and what made you change: a refusal, a finding, something you saw running, the brief, or your own second thoughts.
+(h) Rewrites — anything you built one way and then replaced. For each: the first version, the second, roughly when, what led to the change (an error, a finding, something you saw running, the brief, or a better idea), and what the second version does better.
 
-(i) The code, quoted — for every error or behaviour you couldn't explain, and every time you went round in a circle, quote the code as it stood at that moment (as best you can reconstruct it from this session) and the exact message, so it can be reproduced.
+(i) Repro cases — for each error or behaviour you couldn't explain, and each time you went round in circles, the smallest piece of code that shows it (from your files, or cut down) and the exact message the tool printed, so it can be reproduced.
 
-Be specific — name files, libraries, errors and moments from this build — and say plainly where your judgement is uncertain.
+Be specific — name files, libraries, error messages and moments from the build — and say plainly where you're unsure.

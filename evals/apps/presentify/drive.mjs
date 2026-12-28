@@ -518,7 +518,7 @@ const SCENARIOS = {
     await seeText(page, "All changes saved", 8000);
     await api("/api/_fail", { count: 3 });
     await draw(page, s, "Rectangle", 200, 200, 400, 300);
-    await seeText(page, "Not saved: can't reach the service", 12000);
+    await seeText(page, /Not saved: can['’]t reach the service/, 12000);
     await seeText(page, "All changes saved", 25000);
     await stored(async () => (await deck("new")).slides[0].elements.length === 1, "the rectangle, kept and saved once the service answered");
   },

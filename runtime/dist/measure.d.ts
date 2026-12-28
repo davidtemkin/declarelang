@@ -2,7 +2,7 @@ import type { Color, Fill, Shadow, Stroke } from "./value.js";
 import { type NumeralStyle, type NumeralWidth } from "./font-features.js";
 export type FontWeight = "thin" | "extralight" | "light" | "regular" | "normal" | "medium" | "semibold" | "bold" | "extrabold" | "black" | number;
 /** A content transform applied to a run's text (CSS text-transform). */
-export type TextTransform = "none" | "uppercase" | "lowercase" | "capitalize";
+export type TextTransform = "none" | "uppercase" | "lowercase" | "capitalize" | "capitalizeWords";
 export declare function cssWeight(w: FontWeight): string;
 /** A text run's style — the render seam's text currency. Backends derive
  *  what their substrate needs (font string, CSS color, ascent) from this.
@@ -137,8 +137,10 @@ export declare function xHeight(font: string): number;
  *  until "…" fits the width, then characters if the last word alone is too
  *  long. Every renderer clamps through this one function (the DOM's native
  *  clamp is asked for the same count; the mac host mirrors the rule), so the
- *  measured height and the painted lines agree. `max <= 0` = no clamp. */
-export declare function clampLines(lines: string[], max: number, font: string, width: number, letterSpacing?: number): string[];
+ *  measured height and the painted lines agree. `max <= 0` = no clamp. A run
+ *  that does not wrap (`letters`) is cut at a letter instead, as much of it kept
+ *  as fits: its one line has nowhere else to go on. */
+export declare function clampLines(lines: string[], max: number, font: string, width: number, letterSpacing?: number, letters?: boolean): string[];
 /** The tail half of `clampLines`, separately callable: drop words (then, if the
  *  last word alone is too long, characters) from the end until the text plus an
  *  ellipsis fits `width`, and return it WITH the ellipsis. A FLOW clamp needs it

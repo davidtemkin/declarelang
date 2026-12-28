@@ -97,4 +97,30 @@ await test("in a pane, pinned children paint in declaration order: a backdrop un
   assert.match(r.stdout, /app\.pane\.back\.hits = 0/, "…not the backdrop under it");
 });
 
+// a pane whose rows arrive after it was shown (its data set later): rows made after the bar was
+// shown still go before it, so the bar declared last stays over them and takes the presses on it
+const LATE = join(DIR, "late.declare");
+writeFileSync(LATE, `App [ fill = white,
+    count: number = 0,
+    rows: Dataset [ contents = { ({ items: Array.from({ length: app.count }, (_, i) => ({ n: i })) }) } ],
+    pane: View [ x = 0, y = 0, width = 300, height = 300, scrolls = y, datapath = { app.rows.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :items[], width = 300, height = 20, fill = #00C000 ],
+        bar: View [ ignoreScroll = true, ignoreLayout = true, y = 260, width = 300, height = 40, fill = #0000FF,
+            hits: number = 0, onClick() { hits = hits + 1 } ]
+        ]
+    ]`);
+
+await test("in a pane, rows that arrive after it was shown go before a pinned bar declared after them", () => {
+  const shot = join(DIR, "late.png");
+  const r = spawnSync("node", [join(ROOT, "tools/look.mjs"), LATE, "--size", "300x300", "--wait", "300", "--set", "app.count=30", "--wait", "500",
+    "--shot", shot, "--click-at", "app.pane", "150,280", "--read", "app.pane.bar.hits"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const png = readFileSync(shot);
+  const dpr = png.readUInt32BE(16) / 300;
+  const [r1, g1, b1] = pixel(png, Math.round(150 * dpr), Math.round(280 * dpr));
+  assert.ok(b1 > 200 && g1 < 80, `the bar paints over the rows that arrived after it (pixel ${r1},${g1},${b1})`);
+  assert.match(r.stdout, /app\.pane\.bar\.hits = 1/, "a press on the bar reaches the bar");
+});
+
 summarize("pinned-order");

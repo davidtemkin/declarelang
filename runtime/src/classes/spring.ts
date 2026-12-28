@@ -4,7 +4,7 @@
 // A Spring's `to` is an ordinary attribute of its own: a `{ }` there is a rule (engine/rules.ts),
 // so when what it reads changes, its target moves. Two rules of the class's own carry the motion:
 //
-//   FOLLOW — reads `to` (and its stiffness, damping, mass, epsilon). Until the settle that built
+//   FOLLOW — reads `to` (and its duration, bounce, epsilon). Until the settle that built
 //            it closes, each answer is a SNAP: the attribute takes its target outright — a target
 //            computed from the rest of what is being built is a fact of the build, not a change
 //            (a switch declared checked renders checked; a calendar opens on its week, it does not
@@ -12,30 +12,60 @@
 //   WATCH  — reads the attribute itself: written off a resting target (a card dropped where it
 //            was), it springs back from there.
 //
-// While any Spring moves, one ticker on the shared clock steps every moving one (a damped spring,
-// integrated at 120 Hz, capped at 64 ms a frame) and writes its attribute; one that comes within its
+// While any Spring moves, one ticker on the shared clock moves every moving one on by the frame's time
+// (velocity.ts springAt; at most 64 ms a frame) and writes its attribute; one that comes within its
 // epsilon lands, `arrived`. Stepping writes through values.ts write, so each step's host write is
 // made at once and the readers of the attribute run in the settle that follows.
 //
-//   LIVE[h]   a Spring's motion (its velocity, its last step, whether it is moving)
+// Its motion is said as people describe motion: `duration`, the main swing in ms as felt, and
+// `bounce`, from −1 to 1, 0 being no overshoot (SwiftUI's Spring(duration:bounce:)). A hand can hold
+// it (`hold(v)`): the attribute takes v and the spring rests; when the gesture ends, it carries on
+// toward `to` at the speed the hand was moving (velocity.ts). `velocity` is its speed now, and a
+// program that writes it starts the next step from that speed.
+//
+//   LIVE[h]   a Spring's motion (its velocity, its last step, whether it is moving or held)
 
 import { defineClass } from "../engine/describe.js";
-import { untracked, afterSettle, settleIfIdle } from "../reactive.js";
-import { sharedClock } from "../animate.js";
-import { parentOf, alive, onForget, type Handle } from "../engine/store.js";
+import { untracked, afterSettle, beforeSettle, settleIfIdle } from "../reactive.js";
+import { sharedClock, provideDrivenCells } from "../animate.js";
+import { alive, onForget, tmplOf, type Handle } from "../engine/store.js";
 import { fireHandler, assigned } from "../engine/objects.js";
-import { read, value, write, num } from "../engine/values.js";
-import { addInternalRule } from "../engine/rules.js";
+import { read, value, write, num, cellOf } from "../engine/values.js";
+import { addInternalRule, ruleComputing } from "../engine/rules.js";
+import { ruleHeld } from "../engine/holds.js";
+import { extentRule } from "../engine/extent.js";
 import { takeSlot } from "../engine/place-pass.js";
-import { Animator } from "./animator.js";
+import { Animator, targetOf, hasTurned, inGroup, provideTurn } from "./animator.js";
+import { springAt, NO_SWING, VelocityTracker, noteHold, dropHold, provideSettleHook, type Holdable } from "../velocity.js";
+import { carriesView, isExiting, isEnterMotion, arriving, booted, noteStart, startOf, provideSpringShown, provideHandHeld, entered } from "../engine/exit.js";
 
-interface Live { vel: number; last: number; moving: boolean; primed: boolean; arriving: boolean }
+provideSettleHook(afterSettle);
+
+interface Live {
+  vel: number; last: number; moving: boolean; primed: boolean; arriving: boolean;
+  /** the widest distance to its target this journey has had: rest is judged against it */
+  journey: number;
+  /** how many of the first steps of a motion are still limited to one frame */
+  startSteps: number;
+  /** a hand holds it: it rests where the hand puts it, and the tracker measures the hand */
+  holding: boolean; hand: VelocityTracker | null; holdable: Holdable;
+  /** the speed it last reported (its own write of `velocity`, which is not a request) */
+  reported: number;
+  /** the program states its `epsilon`: rest is judged by it as it is */
+  statedEps: boolean;
+  /** it carries its view in, and waits at its start for the view to be shown (engine/exit.ts) */
+  entering: boolean;
+  /** the frame that last landed it */
+  landedAt?: number;
+  /** a group's member (its place never changes: asked once) */
+  grouped: boolean;
+}
 const LIVE: (Live | undefined)[] = [];
 const MOVING = new Set<Handle>();
-onForget((h) => { LIVE[h] = undefined; MOVING.delete(h); });
+onForget((h) => { const L = LIVE[h]; if (L !== undefined) dropHold(L.holdable); LIVE[h] = undefined; MOVING.delete(h); });
 
-/** The view a Spring moves (it is a member of it), and the attribute. */
-const ownerOf = (h: Handle): Handle => parentOf[h];
+/** The view a Spring moves (the one it is a member of, or its `target`), and the attribute. */
+const ownerOf = (h: Handle): Handle => targetOf(h);
 const attrOf = (h: Handle): string => String(value(h, "attribute") ?? "");
 function position(h: Handle): number { const v = value(ownerOf(h), attrOf(h)); return typeof v === "number" ? v : NaN; }
 /** A frame's read: the values as they stand at the frame — one spring's write must not settle the
@@ -45,15 +75,42 @@ function frameNum(h: Handle, name: string, dflt = 0): number { const v = value(h
 
 /** Its motion begins (or goes on): it joins the ticker, from now. */
 function wake(h: Handle, asked = false): void {
-  const L = LIVE[h]!, to = num(h, "to"), eps = num(h, "epsilon", 0.1);
-  if (L.moving || !Number.isFinite(to)) return;
+  const L = LIVE[h]!, to = num(h, "to"), eps = restEps(L, num(h, "epsilon", 0.1));
+  if (L.moving || L.holding || !Number.isFinite(to)) return;
+  // in a group it moves when its turn comes in its group's run
+  if (inGroup(h) && !hasTurned(h)) return;
   // (at rest on its target there is nothing to follow — but a `start()` the program asks for runs:
   // `running` until the next frame lands it, as main's Animator.start)
   if (!asked && Math.abs(position(h) - to) < eps && Math.abs(L.vel) < eps * 60) return;
-  L.moving = true; L.last = sharedClock.now();
+  // an animation its view enters with rests at its start while the view is hidden (not one leaving,
+  // whose `visible` may not have caught up: its condition a formula over a formula)
+  if (startOf(h) !== undefined && value(ownerOf(h), "visible") === false && !isExiting(ownerOf(h)) && isEnterMotion(h)) return;
+  // a swing shorter than a frame has nothing to show: it lands in this settle, not a frame later (a
+  // theme's durations are 0 for a person who asks for less motion)
+  // (once a settle: moved on by what its landing did — an onStop that turns it round — it lands on
+  // the next frame, as a motion of any length would leave one between; so too where a frame has just
+  // landed it)
+  if (num(h, "duration", 480) < NO_SWING && !LANDED.has(h) && L.landedAt !== sharedClock.now()) { landNow(h, L, to); return; }
+  // the first two steps of a motion advance at most a frame: a long first frame (a view's first
+  // display can take one) delays the motion rather than skipping its start
+  L.moving = true; L.last = sharedClock.now(); L.startSteps = 2;
   MOVING.add(h);
   write(h, "running", true); write(h, "arrived", false);
   join();
+}
+
+/** The springs of no duration that have landed in this settle. */
+const LANDED = new Set<Handle>();
+let landing = false;
+
+/** Landed with no motion; onStop is told as one that moved tells it, once the settle has closed. */
+function landNow(h: Handle, L: Live, to: number): void {
+  if (!landing) { landing = true; beforeSettle(() => LANDED.clear()); }
+  LANDED.add(h);
+  L.vel = 0; L.journey = 0;
+  assign(h, to);
+  write(h, "running", false); write(h, "arrived", true);
+  afterSettle(() => { if (alive(h) && !L.moving) fireHandler(h, "onStop"); });
 }
 
 /** The ticker on the clock now in force: on it once, whatever else moves — a clock swapped in (a
@@ -73,23 +130,26 @@ const TICKER = {
     for (const h of MOVING) {
       const L = LIVE[h];
       if (L === undefined || !alive(h) || !alive(ownerOf(h))) { MOVING.delete(h); continue; }
-      const dt = Math.min(Math.max((now - L.last) / 1000, 0), 0.064);
+      const cap = L.startSteps > 0 ? 1 / 60 : 0.064;
+      if (L.startSteps > 0) L.startSteps -= 1;
+      const dt = Math.min(Math.max((now - L.last) / 1000, 0), cap);
       L.last = now;
-      const k = frameNum(h, "stiffness", 170), c = frameNum(h, "damping", 22), m = frameNum(h, "mass", 1) || 1, eps = frameNum(h, "epsilon", 0.1), to = frameNum(h, "to");
+      const dur = frameNum(h, "duration", 480);
+      const to = frameNum(h, "to");
       let pos = now$(h);
       if (!Number.isFinite(pos)) pos = to;
-      for (let t = dt; t > 0; t -= 1 / 120) {
-        const step = t < 1 / 120 ? t : 1 / 120;
-        L.vel += ((k * (to - pos) - c * L.vel) / m) * step;
-        pos += L.vel * step;
-      }
+      if (dur < NO_SWING) { pos = to; L.vel = 0; }
+      else { const [y, v] = springAt(pos - to, L.vel, dt, dur, frameNum(h, "bounce", 0.16)); pos = to + y; L.vel = v; }
       if (!Number.isFinite(pos)) { pos = to; L.vel = 0; }
-      if (Math.abs(to - pos) < eps && Math.abs(L.vel) < eps * 60) { pos = to; L.vel = 0; landed.push(h); }
+      L.journey = Math.max(L.journey, Math.abs(to - pos));
+      const eps = restEps(L, frameNum(h, "epsilon", 0.1));
+      if (Math.abs(to - pos) < eps && Math.abs(L.vel) < eps * 60) { pos = to; L.vel = 0; L.journey = 0; landed.push(h); }
       assign(h, pos);
+      report(h, L, L.vel);
     }
     // landed: `arrived` before its onStop, so the handler reads it so
     for (const h of landed) {
-      const L = LIVE[h]; if (L !== undefined) L.moving = false;
+      const L = LIVE[h]; if (L !== undefined) { L.moving = false; L.landedAt = now; }
       MOVING.delete(h); write(h, "running", false); write(h, "arrived", true);
       fireHandler(h, "onStop");
     }
@@ -103,16 +163,46 @@ const TICKER = {
   $moving: () => [...MOVING],
 };
 
+/** A step of the spring is an assignment to its attribute: a formula declared there gives way to it
+ *  (objects.ts assigned) rather than landing its own value under the spring. */
+function assign(h: Handle, v: number): void {
+  const o = ownerOf(h), a = attrOf(h);
+  // (in a group's run the formula waits, and has the attribute back when the run ends: a class's own
+  // would be replaced for good by an assignment, and there would be nothing to give back)
+  if (!(LIVE[h]?.grouped === true && waiting(o, a))) assigned(o, a);
+  write(o, a, v);
+}
+
+/** Does what sets `o`'s `a` — its formula, or its content's measure of a size — wait for a group's run? */
+function waiting(o: Handle, a: string): boolean {
+  const own = ruleComputing(o, a);
+  return ruleHeld(own >= 0 ? own : a === "width" || a === "height" ? extentRule(o, a) : -1);
+}
+
 /** FOLLOW: its target (and its constants) read; a snap until its build has settled, a move after. */
 function follow(h: Handle): void {
-  const L: Live = { vel: 0, last: -1, moving: false, primed: false, arriving: false };
+  const L: Live = { vel: 0, last: -1, moving: false, primed: false, arriving: false, journey: 0, startSteps: 0,
+    holding: false, hand: null, holdable: { $release: () => release(h) }, reported: 0,
+    statedEps: tmplOf[h] !== undefined && (tmplOf[h]!.written.has("epsilon") || tmplOf[h]!.rules.some((r) => r.attr === "epsilon")),
+    entering: false, grouped: inGroup(h) };
   LIVE[h] = L;
   // it drives the attribute: a size its view would otherwise take from its content gives way
   const a = attrOf(h);
-  if (a === "width" || a === "height") takeSlot(ownerOf(h), a);
+  // (in a group, for the group's run: animator.ts holdFor)
+  if ((a === "width" || a === "height") && !inGroup(h)) takeSlot(ownerOf(h), a);
   addInternalRule(h, () => {
     const to = read(h, "to") as number;
-    read(h, "stiffness"); read(h, "damping"); read(h, "mass"); read(h, "epsilon");
+    read(h, "duration"); read(h, "bounce"); read(h, "epsilon");
+    // an animation its view comes and goes with starts where the view declares its attribute: an
+    // entrance waits there for its view, arriving in a running app or hidden, and plays from there
+    if (!L.primed && !L.entering && carriesView(h)) {
+      const view = ownerOf(h);
+      untracked(() => noteStart(h, position(h)));
+      if (isEnterMotion(h) && (arriving(view) || value(view, "visible", false) === false)) { L.entering = true; L.arriving = false; }
+    }
+    if (L.entering) return;
+    // in a group it moves when its group runs it: nothing to take at boot
+    if (inGroup(h)) { if (L.primed) untracked(() => wake(h)); return; }
     // a snap: before its build has settled, or the one target arrive() asked to be taken outright
     if (!L.primed || L.arriving) {
       L.arriving = false;
@@ -121,8 +211,15 @@ function follow(h: Handle): void {
     }
     untracked(() => wake(h));
   });
-  // (primed when the settle that builds it closes: its tree's values are its starting point)
-  afterSettle(() => { L.primed = true; });
+  // (primed when the settle that builds it closes: its tree's values are its starting point; an
+  // entrance whose view is shown plays from its start)
+  afterSettle(() => {
+    L.primed = true;
+    if (!L.entering || !alive(h) || value(ownerOf(h), "visible") === false) return;
+    L.entering = false;
+    if (!booted(ownerOf(h)) || L.arriving) takeTarget(h, L);
+    else { untracked(() => wake(h)); entered(ownerOf(h)); }
+  });
 }
 
 /** WATCH: its attribute, moved off a resting target by a write, springs back. */
@@ -130,21 +227,89 @@ function watch(h: Handle): void {
   addInternalRule(h, () => {
     read(ownerOf(h), attrOf(h));
     const L = LIVE[h];
-    if (L === undefined || !L.primed || L.moving) return;
+    if (L === undefined || !L.primed || L.moving || L.holding) return;
     untracked(() => wake(h));
   });
 }
 
+/** VELOCITY: a `velocity` the program writes is where the next step starts, and wakes it (a kick);
+ *  the speed it reports itself is not a request. */
+function velocity(h: Handle): void {
+  addInternalRule(h, () => {
+    const v = read(h, "velocity") as number;
+    const L = LIVE[h];
+    if (L === undefined || !Number.isFinite(v) || v === L.reported) return;
+    untracked(() => {
+      L.vel = v; L.reported = v;
+      if (!L.holding) { if (L.moving) return; L.moving = false; wakeAt(h, v); }
+    });
+  });
+}
+
+/** Wake it moving at speed v, even at rest on its target (a kick). */
+function wakeAt(h: Handle, v: number): void {
+  const L = LIVE[h]!;
+  if (L.moving || L.holding) return;
+  L.vel = v;
+  L.moving = true; L.last = sharedClock.now(); L.startSteps = 2;
+  MOVING.add(h);
+  write(h, "running", true); write(h, "arrived", false);
+  join();
+}
+
+/** Rest, as the person sees it: a stated `epsilon` as it is; unstated, within a thousandth of the
+ *  way it travelled, never coarser than 0.1, so a 0-to-1 value driving a page across the screen
+ *  ends without a last jump. */
+function restEps(L: Live, e: number): number {
+  if (L.statedEps) return e;
+  return Math.max(1e-6, Math.min(e, L.journey * 0.001));
+}
+
+/** Its own write of `velocity`, the readable fact. */
+function report(h: Handle, L: Live, v: number): void {
+  if (v === L.reported) return;
+  L.reported = v;
+  write(h, "velocity", v);
+}
+
+/** hold(v): a hand holds it at v; it rests there until the gesture it was made in ends (or, made
+ *  outside one, the settle it was made in), then carries on at the hand's speed. */
+function holdAt(h: Handle, v: number): void {
+  const L = LIVE[h];
+  if (L === undefined || !Number.isFinite(v) || attrOf(h) === "") return;
+  if (!L.holding) {
+    L.holding = true;
+    if (L.moving) { L.moving = false; MOVING.delete(h); write(h, "running", false); }
+    L.hand ??= new VelocityTracker();
+    L.hand.reset();
+    L.vel = 0;
+    L.primed = true;
+  }
+  L.hand!.add(sharedClock.now(), v);
+  assign(h, v);
+  noteHold(L.holdable);
+}
+
+/** The hold ended: on toward `to` at the hand's speed. */
+function release(h: Handle): void {
+  const L = LIVE[h];
+  if (L === undefined || !L.holding || !alive(h)) return;
+  L.holding = false;
+  const v = L.hand !== null ? L.hand.velocity(sharedClock.now()).x : 0;
+  wakeAt(h, v);
+}
+
 export const Spring = defineClass("Spring", Animator, {
   attrs: {
-    stiffness: { def: 170, kind: "number" },
-    damping: { def: 22, kind: "number" },
-    mass: { def: 1, kind: "number" },
+    duration: { def: 480, kind: "number" },
+    bounce: { def: 0.16, kind: "number" },
+    velocity: { def: 0, kind: "number" },
     epsilon: { def: 0.1, kind: "number" },
   },
   // (a Spring is not started: it moves when its target does; start() wakes it, stop() holds it)
-  methods: { start: ((h: Handle) => wake(h, true)) as never, stop: hold as never, arrive: arrive as never },
-  rules: [follow, watch],
+  methods: { start: ((h: Handle) => wake(h, true)) as never, stop: hold as never, arrive: arrive as never,
+    hold: holdAt as never },
+  rules: [follow, watch, velocity],
   replacesRules: true,
 });
 
@@ -159,14 +324,6 @@ function arrive(h: Handle): void {
 }
 
 /** stop(): it stops where it is — not running, not arrived — until its target or attribute moves. */
-/** A step of the spring is an assignment to its attribute: a formula declared there gives way to it
- *  (objects.ts assigned) rather than landing its own value under the spring. */
-function assign(h: Handle, v: number): void {
-  const o = ownerOf(h), a = attrOf(h);
-  assigned(o, a);
-  write(o, a, v);
-}
-
 function hold(h: Handle): void {
   const L = LIVE[h];
   if (L === undefined || !L.moving) return;
@@ -174,3 +331,41 @@ function hold(h: Handle): void {
   MOVING.delete(h);
   write(h, "running", false);
 }
+
+// its view shown (engine/exit.ts): an entrance plays from its start, where a going left it or not
+/** Its target taken outright: at rest there, with no motion. */
+function takeTarget(h: Handle, L: Live): void {
+  L.arriving = false;
+  const to = num(h, "to");
+  if (Number.isFinite(to)) untracked(() => { if (L.moving) hold(h); L.vel = 0; assign(h, to); });
+}
+provideSpringShown((h, again) => {
+  const L = LIVE[h];
+  if (L === undefined || !L.primed || (!again && !L.entering)) return;
+  L.entering = false;
+  // (nothing enters as the program starts, onInit included; nor what arrive() asked to be simply there)
+  if (!booted(ownerOf(h)) || L.arriving) { takeTarget(h, L); return; }
+  const s = startOf(h);
+  if (s !== undefined && !L.moving) { assign(h, s); L.vel = 0; }
+  wake(h);
+});
+provideHandHeld((h) => LIVE[h]?.holding === true);
+// the cells it drives while it moves or a hand holds it (a layout follows them rather than gliding)
+provideDrivenCells(function* () {
+  for (let h = 0; h < LIVE.length; h++) {
+    const L = LIVE[h];
+    if (L !== undefined && (L.moving || L.holding) && alive(h)) { const c = cellOf(ownerOf(h), attrOf(h)); if (c >= 0) yield c; }
+  }
+});
+
+// its turn in its group's run: from its `from`, when the run started from rest, to its `to`
+provideTurn("Spring", {
+  turn: (h, fromRest) => {
+    const L = LIVE[h];
+    if (L === undefined) return;
+    L.primed = true;
+    const from = value(h, "from");
+    if (fromRest && typeof from === "number" && Number.isFinite(from)) { assign(h, from); L.vel = 0; }
+    wake(h, true);
+  },
+});

@@ -8,14 +8,14 @@ and the box's own paint around an image.
 
 class FitSwatch extends Swatch [ name = :name,
     frame: View [ x = { :shape == "tall" ? 76 : 16 }, y = 12, width = { :shape == "tall" ? 60 : 180 }, height = 96, clip = true,
-        fill = { provided("theme").line },
+        fill = { @theme.colorLine },
         img: Image [ width = { parent.width }, height = 96, source = "assets/badge.png", fit = { :fit } ]
         ]
     ]
 
 
 class AlignSwatch2 extends Swatch [ name = :name,
-    frame: View [ x = 16, y = 12, width = 180, height = 96, clip = true, fill = { provided("theme").line },
+    frame: View [ x = 16, y = 12, width = 180, height = 96, clip = true, fill = { @theme.colorLine },
         img: Image [ width = 180, height = 96, source = "assets/badge.png", fit = { :cover ? "cover" : "contain" },
             alignX = { :ax }, alignY = { :ay } ]
         ]

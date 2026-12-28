@@ -87,6 +87,17 @@ try {
     assert.equal(await app("pasted"), "thyme");
     assert.equal(await app("types"), "text/plain");
   });
+
+  // (a field's Undo is Apple's own; a program has another by binding the key, on the field or around it)
+  await test("⌘Z and Edit > Undo: the program's outside a field, the field's in one, and a field's own where it binds one", async () => {
+    await ctl(`eval (__declareBoot(${JSON.stringify(B + "/test/probe/undo-own.declare")}), "ok")`);
+    const n = () => ctl("eval typeof __app.mine === 'number' ? __app.mine + ' ' + __app.inField : 'not yet'"); for (let i = 0; i < 80 && (await n()) !== "0 0"; i++) await sleep(0.1); await sleep(0.4);
+    const cmdZ = async () => { const r = await ctl("nativekey equiv 6 z 100000"); await sleep(0.3); return r; };
+    assert.equal(await ctl("edit canundo"), "yes"); await cmdZ(); assert.equal(await n(), "1 0", "⌘Z, no field focused"); await ctl("edit undo"); await sleep(0.3); assert.equal(await n(), "2 0", "the menu's");
+    await ctl("eval (__app.can = false, __declareSettle(), 1)"); assert.equal(await ctl("edit canundo"), "no", "greyed with nothing to undo"); await ctl("eval (__app.can = true, __declareSettle(), 1)");
+    await ctl("click 100 34"); await sleep(0.4); assert.equal(await cmdZ(), "ok: menu", "left to the native field"); assert.equal(await n(), "2 0");
+    await ctl("click 100 94"); await sleep(0.4); await cmdZ(); assert.equal(await n(), "2 1", "the field's own binding");
+  });
 } finally {
   pbcopy(kept);
   try { process.kill(host.pid); } catch { /* gone */ }

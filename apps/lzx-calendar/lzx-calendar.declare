@@ -338,7 +338,7 @@ class EventLine extends Control [
     width = 835,
     fill = { hovered ? kindOf(category).bright : kindOf(category).dim },
 
-    pointerEvents = "auto",
+    pointerEvents = auto,
     focusable = { app.selectedKey == app.keyOfEvent(eventId) },
     accessibilityLabel = { hourLabel(Math.floor(start / 60)) + " " + title },
     accessibilityPressed = { selected },
@@ -470,7 +470,7 @@ class DayCell [ fill = #7A949E, width = 3, height = 10,
                 order = { rowIndex }, opened = { classroot.opened }, reopened = { classroot.wasOpened } ]
             ],
 
-        scroller: HourScrollbar [ x = { parent.width - 14 }, height = { parent.height }, visible = { classroot.opened }, ignoreScroll = true,
+        scroller: HourScrollbar [ x = { parent.width - 14 }, height = { parent.height }, visible = { classroot.opened }, scrollBehavior = ignores,
             idleGround = { classroot.boxColor } ]
         ],
 
@@ -1165,11 +1165,11 @@ App [ appName = "Laszlo Calendar", width = 835, height = 600, fill = #1E3A49,
     // day carries the bar out of sight with its event rather than past the day. The
     // band itself lets presses through to the grid; only the bar takes them
 
-    band: View [ width = 100%, clip = { held }, pointerEvents = "none",
+    band: View [ width = 100%, clip = { held }, pointerEvents = none,
         held: boolean = { app.selectedCell != null && app.selectedCell.opened && !(app.drag.moving && !app.drag.snapped) },
         y = { held ? app.grid.y + app.selectedCell!.y + app.selectedCell!.box.y : 0 },
         height = { held ? app.selectedCell!.box.height : app.height },
-        bar: EventBar [ pointerEvents = "auto" ]
+        bar: EventBar [ pointerEvents = auto ]
         ],
 
     // ── the info panel, sliding in from the right over the grid's edge ──────

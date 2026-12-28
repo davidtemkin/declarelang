@@ -18,7 +18,7 @@
 //     the view's press(), the path the pointer and the keyboard share.
 
 import type { View } from "./view-types.js";
-import { isView, provideAnnotator, nodeLabel, onDiscard, readRowIndex, elementOfView, focusElementOfView, writeSemantics } from "./view-facts.js";
+import { isView, drawn, provideAnnotator, nodeLabel, onDiscard, readRowIndex, elementOfView, focusElementOfView, writeSemantics } from "./view-facts.js";
 import { Focus, bareScroller } from "./focus.js";
 import { Constraint, untracked, afterSettle } from "./reactive.js";
 import { rowsUnder, roleOf, textOf, contentOf, nameOfContent, fieldCaption, readingOrder, NAMED_BY_CONTENT, REACHED_APART } from "./semantics.js";
@@ -82,9 +82,9 @@ function holdsReachable(v: View): boolean {
 }
 
 function ariaOf(v: View): Attrs | null {
-  if (!v.visible) return null;
+  if (!drawn(v)) return null;
   // seen, not read: it and all it holds
-  if (v.accessibilityHidden) return { "aria-hidden": "true" };
+  if (v.accessibilityHidden || v.exiting) return { "aria-hidden": "true" };
   const role = roleOf(v);
   // a view that is a link (`link`) is read through its own <a>, which covers it
   // and holds none of its text: the <a> carries the name — what it is called, or
@@ -256,7 +256,7 @@ function install(v: View): void {
     writeSemantics(v, attrs as Attrs | null);
     const el = focusElementOf(v);
     if (el !== null) VIEW_OF.set(el, v);
-    if (v.focusScope === "modal") afterSettle(() => { const e = elementOf(v); if (e !== null) VIEW_OF.set(e, v); holdInert(v, attrs !== null); });
+    if (v.focusScope === "modal") afterSettle(() => { const e = elementOf(v); if (e !== null) VIEW_OF.set(e, v); holdInert(v, attrs !== null && !untracked(() => v.exiting)); });   // (leaving, it is marked too, and holds nothing)
   });
   k.pushes = true;
   k.owner = v;
@@ -293,7 +293,7 @@ function readsInOrder(v: View): Constraint | null {
   const k = new Constraint(`${nodeLabel(v)} (reading order)`, () => {
     // readingOrder() reads v.children and tabDefault() untracked; read childViews so child changes wake us
     void v.childViews;
-    return readingOrder(v).filter((c) => c.visible);
+    return readingOrder(v).filter((c) => drawn(c));
   }, (views) => {
     latest = views as View[];
     write(latest);

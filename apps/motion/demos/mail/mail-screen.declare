@@ -1,0 +1,571 @@
+// iOS Mail's inbox, measured against a recording of the real app. A plain list under a large
+// title and a count of what is unread; each message shows who sent it, when, its subject and two
+// lines of it, with a blue dot in the margin while it is unread. Swiped left it offers More, Flag
+// and Trash, and a swipe all the way across trashes it; swiped right, Unread and Remind Me. A
+// message opens on a page pushed over the list. At the foot, a glass bar: show only what is unread,
+// search, write a new message. Select picks messages to mark or trash; pulled past its top, the
+// list checks for mail.
+
+include [ "../../components/phone-screen.declare", "../../components/nav.declare", "../../components/basics.declare",
+    "../../components/swiperow.declare"
+    ]
+
+
+schema Message [ id: number, from: string, subject: string, time: string, body: string, cc?: boolean, attach?: boolean ]
+
+// The Mail menus' look, as iOS 26's
+
+class MailMenuLook extends SanFrancisco [
+    menuRowHeight = 44, menuFontSize = 17, menuCornerRadius = 26, menuTextInset = 38, menuCheckInset = 28,
+    menuOpenStyle = "grow", menuFill = #F9F9F9D0, menuBackdrop = VisualFilter.frost(24, 1.15),
+    menuShadow = Shadow(0, 10, 40, #00000024), menuHighlightFill = #0000001A, menuHighlightTextColor = #000000,
+    menuHighlightCornerRadius = 12, colorLine = #0000001F, colorText = #000000
+    ]
+
+
+// The alert's: text to the left, two buttons side by side
+
+class MailAlertLook extends SanFrancisco [
+    dialogButtonLayout = "fill", dialogTextAlign = "start", dialogPlacement = "center", dialogWidth = 320,
+    dialogCornerRadius = 34, dialogTitleFontSize = 17, dialogBodyFontSize = 15, dialogButtonCornerRadius = 24,
+    colorControl = #E9E9EB, colorControlHovered = #E0E0E3, colorControlPressed = #D1D1D6
+    ]
+
+
+class MailScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: MailScreen = { this },
+
+    // whether whatever shows this screen draws its own back button at the top left, calling
+    // goBack() (the motion gallery does): then this screen draws none of its own
+
+    hostBack: boolean = false,
+
+    // the message open ("" for none), and the one last opened, which the detail page keeps
+    // showing while it leaves
+
+    open: string = "",
+    shown: string = "",
+
+    // what has happened to the messages: trashed, unread, flagged, with a reminder
+
+    deleted: number[] = [],
+    unread: number[] = [2, 4, 7, 11, 15],
+    flagged: number[] = [],
+    reminded: number[] = [],
+
+    // what the list shows: only the unread, and what the search has typed
+
+    unreadOnly: boolean = false,
+    query: string = "",
+
+    // picking messages to mark or trash, and those picked
+
+    selecting: boolean = false,
+    picks: number[] = [],
+
+    // checking for mail, and having just checked
+
+    refreshing: boolean = false,
+    justChecked: boolean = false,
+
+    mail: Dataset [ schema = [ items[]: Message ] ] { { "items": [
+        { "id": 1, "from": "Maya Patel", "subject": "Lunch on Thursday?", "time": "9:41 AM", "body": "There's a new ramen place by the station. I can book for 12:30 if that works for you. Let me know by tomorrow and I'll reserve a table by the window." },
+        { "id": 2, "from": "GitHub", "subject": "Your pull request was merged", "time": "9:12 AM", "cc": true, "body": "Pull request #482, Faster list virtualization, was merged into main by the reviewer. The branch can be deleted. Reply to this email directly or view it on GitHub." },
+        { "id": 3, "from": "Sam Rivera", "subject": "Photos from the weekend", "time": "8:55 AM", "attach": true, "body": "I've put the hike photos in the shared album. The one at the summit came out really well, even with the fog. A few more are attached." },
+        { "id": 4, "from": "City Library", "subject": "A book you reserved is ready", "time": "Yesterday", "body": "The Overstory is ready for pickup at the Main Branch. It will be held for seven days. Bring your library card or the code below." },
+        { "id": 5, "from": "Jordan Lee", "subject": "Re: Quarterly planning", "time": "Yesterday", "cc": true, "body": "Agreed on moving the launch to March. I'll update the roadmap and share it before Friday's meeting, with the new dates for each team." },
+        { "id": 6, "from": "Airline", "subject": "Your trip to Lisbon", "time": "Yesterday", "attach": true, "body": "Check-in opens 24 hours before departure. Flight 214 leaves at 7:40 AM from Gate 32. Your boarding pass is attached." },
+        { "id": 7, "from": "Priya Shah", "subject": "Recipe you asked for", "time": "Tuesday", "body": "Here's the lemon pasta: zest two lemons, keep a cup of the pasta water, and add the parmesan off the heat so it doesn't clump." },
+        { "id": 8, "from": "Bank", "subject": "Your statement is ready", "time": "Tuesday", "body": "Your December statement is available. Sign in to view it; no action is needed. This is an automated message, please do not reply." },
+        { "id": 9, "from": "Chen Wei", "subject": "Design review notes", "time": "Monday", "cc": true, "body": "Thanks for walking us through the prototype. The transitions feel right; the menu could open a little faster, and the list needs a pass on spacing." },
+        { "id": 10, "from": "Running Club", "subject": "Saturday's route", "time": "Monday", "body": "We meet at the boathouse at 8. Ten kilometers along the river, with a coffee stop at the halfway bridge. Bring a layer, it will be cold." },
+        { "id": 11, "from": "Elena Rossi", "subject": "Tickets for the concert", "time": "Sunday", "body": "I got two tickets for the 18th, row F. Pay me back whenever, no rush. Doors open at seven, so let's meet at six for dinner nearby." },
+        { "id": 12, "from": "Dentist", "subject": "Appointment reminder", "time": "Sunday", "body": "This is a reminder of your appointment on January 9 at 10:15 AM. Reply to reschedule, or call the office during opening hours." },
+        { "id": 13, "from": "Noah Kim", "subject": "Moving boxes", "time": "Saturday", "body": "I have about twenty boxes left from the move. Want them? I can drop them off on Sunday afternoon if you're around." },
+        { "id": 14, "from": "Newsletter", "subject": "This week in design", "time": "Saturday", "body": "Motion that explains, typography for small screens, and a look at the new weather apps. Plus: the tools our readers use every day." },
+        { "id": 15, "from": "Grace Okafor", "subject": "Re: Book club", "time": "Friday", "cc": true, "body": "Next month is The Remains of the Day. We'll meet at my place, around seven. Bring something to share if you can." },
+        { "id": 16, "from": "Hardware Store", "subject": "Your order has shipped", "time": "Friday", "body": "Your order of a cordless drill and two packs of screws is on its way and should arrive Monday. Track it with the link below." },
+        { "id": 17, "from": "Leo Martin", "subject": "Spare key", "time": "Thursday", "body": "I left the spare key with the neighbor in 4B. Thanks again for watering the plants while we were away, they look great." },
+        { "id": 18, "from": "Conference", "subject": "Your talk was accepted", "time": "Thursday", "body": "Congratulations! Your talk, Interfaces in Motion, is on the program for day two, at 2 PM. Slides are due a week before." },
+        { "id": 19, "from": "Mia Johansson", "subject": "Birthday plans", "time": "Wednesday", "body": "We're thinking a picnic in the park if the weather holds. Bring a blanket! If it rains, we'll move it to our place." },
+        { "id": 20, "from": "Utilities", "subject": "Planned maintenance", "time": "Wednesday", "body": "Water service on your street will be off from 9 AM to noon on Tuesday for pipe work. We're sorry for the inconvenience." } ] } },
+
+    // the messages the list shows: not trashed, unread only if asked, matching the search
+
+    messages: Dataset [ schema = [ items[]: Message ], contents = { { items: classroot.mail.value.items.filter((m) => classroot.listed(m)) } } ],
+    listed(m: Message) -> boolean {
+        if (deleted.includes(m.id)) return false
+        if (unreadOnly && !unread.includes(m.id)) return false
+        const q = query.trim().toLowerCase()
+        return q == "" || (m.from + " " + m.subject + " " + m.body).toLowerCase().includes(q)
+        },
+    unreadCount: number = { this.mail.value.items.filter((m) => !this.deleted.includes(m.id) && this.unread.includes(m.id)).length },
+    shownMail: Message = { this.mail.value.items.find((m) => "" + m.id == this.shown) ?? { id: 0, from: "", subject: "", time: "", body: "" } },
+
+    // what the line under the title says
+
+    status: string = { this.statusLine(this.refreshing, this.justChecked, this.unreadOnly, this.unreadCount) },
+    statusLine(checking: boolean, checked: boolean, filtered: boolean, n: number) -> string {
+        if (checking) return "Checking for Mail…"
+        if (checked) return "Updated Just Now"
+        if (filtered) return "Filtered by: Unread"
+        return n > 0 ? n + " Unread" : "Updated Just Now"
+        },
+
+    // the verbs
+
+    read(id: number) { unread = unread.filter((u) => u != id); shown = "" + id; open = "" + id },
+    remove(id: number) { deleted = [...deleted, id]; flagged = flagged.filter((f) => f != id) },
+    toggleUnread(id: number) { unread = unread.includes(id) ? unread.filter((u) => u != id) : [...unread, id] },
+    toggleFlag(id: number) { flagged = flagged.includes(id) ? flagged.filter((f) => f != id) : [...flagged, id] },
+    remind(id: number) { if (!reminded.includes(id)) reminded = [...reminded, id] },
+    pick(id: number) { picks = picks.includes(id) ? picks.filter((p) => p != id) : [...picks, id] },
+    select(on: boolean) { selecting = on; picks = [] },
+    markPicked() {
+        const anyUnread = picks.some((p) => unread.includes(p))
+        unread = anyUnread ? unread.filter((u) => !picks.includes(u)) : [...unread, ...picks.filter((p) => !unread.includes(p))]
+        select(false)
+        },
+    trashPicked() { deleted = [...deleted, ...picks]; select(false) },
+    checkMail() {
+        refreshing = true
+        afterDelay(1200, () => { refreshing = false; justChecked = true; afterDelay(3000, () => { justChecked = false }) })
+        },
+
+    // back a level, if a message is open: whether it went back
+
+    goBack(): boolean { if (open == "") return false; open = ""; return true },
+
+    // the message the More menu and the Remind Me menu act on
+
+    actingOn: number = 0,
+
+    // the inbox, and the message's page pushed over it when one is open
+
+    nav: NavStack [ depth = { classroot.open != "" ? 1 : 0 },
+        popped() { classroot.open = "" },
+        inbox: Inbox [ index = 0 ],
+        detail: Detail [ index = 1 ]
+        ],
+
+    // the way back from a message, when the gallery does not draw it
+
+    back: GlassBack [ visible = { !classroot.hostBack && classroot.open != "" },
+        press() { classroot.goBack() }
+        ],
+
+    compose: ComposeSheet [ ],
+
+    // a swiped message's More: what else can be done to it
+
+    moreMenu: Menu [ width = 250, theme = { classroot.menuLook },
+        items = { [
+            { id: "unread", label: classroot.unread.includes(classroot.actingOn) ? "Mark as Read" : "Mark as Unread", icon: "EnvelopeInk" },
+            { id: "flag", label: classroot.flagged.includes(classroot.actingOn) ? "Unflag" : "Flag", icon: "FlagInk" },
+            { id: "remind", label: "Remind Me", icon: "ClockInk" },
+            { divider: true },
+            { id: "trash", label: "Trash Message", icon: "TrashInk", destructive: true } ] },
+        picked(id: string) {
+            const m = classroot.actingOn
+            if (id == "unread") classroot.toggleUnread(m)
+            if (id == "flag") classroot.toggleFlag(m)
+            if (id == "remind") classroot.remind(m)
+            if (id == "trash") classroot.remove(m)
+            }
+        ],
+
+    // Remind Me: when
+
+    remindMenu: Menu [ width = 250, theme = { classroot.menuLook },
+        items = { [ { id: "hour", label: "Remind Me in 1 Hour" }, { id: "tonight", label: "Remind Me Tonight" }, { id: "tomorrow", label: "Remind Me Tomorrow" } ] },
+        picked(id: string) { classroot.remind(classroot.actingOn) }
+        ],
+
+    // the ⋯ menu at the top
+
+    listMenu: Menu [ width = 250, theme = { classroot.menuLook },
+        items = { [
+            { id: "select", label: "Select Messages", icon: "CheckInk" },
+            { id: "readall", label: "Mark All as Read", icon: "EnvelopeInk" },
+            { divider: true },
+            { id: "trashall", label: "Trash All", icon: "TrashInk", destructive: true } ] },
+        picked(id: string) {
+            if (id == "select") classroot.select(true)
+            if (id == "readall") classroot.unread = []
+            if (id == "trashall") classroot.ask.open("Trash all messages?", "They move to the Trash.",
+                [ ({ id: "cancel", label: "Cancel", cancel: true, default: true }), ({ id: "trash", label: "Trash All", destructive: true }) ], "")
+            }
+        ],
+
+    // menus in iOS's light glass
+
+    menuLook: MailMenuLook [ ],
+
+    // Trash All asks first: iOS 26's alert, its text to the left and its two buttons side by side
+
+    ask: Dialog [ theme: MailAlertLook [ ],
+        picked(id: string) { if (id == "trash") classroot.deleted = classroot.mail.value.items.map((m) => m.id) }
+        ]
+    ]
+
+
+// the inbox: a scrolling list under a bar. The large title scrolls with the list; once it has
+// gone under the bar, the bar shows the title small. Pulled past its top, it checks for mail: a
+// spinner turns above the title while the list waits, then it settles back
+
+class Inbox extends NavPage [ fill = white,
+    demo: MailScreen = { @demo },
+    rp: number = 0,
+    rpS: Spring [ attribute = rp, to = { demo.refreshing ? 60 : 0 }, duration = 400, bounce = 0 ],
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        // a pull past the top that is let go far enough checks for mail
+
+        trackChanges = ["pullY"],
+        onChange(e: ChangeEvent) {
+            for (const c of e.changed)
+                if (c.name == "pullY" && c.currentValue == 0 && (c.previousValue as number) > 70 && !demo.refreshing) demo.checkMail()
+            },
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = { 104 + classroot.rp } ],
+        Text [ x = 16, fontSize = 34, fontWeight = 700, textColor = black, text = "Inbox" ],
+        Text [ x = 17, fontSize = 15, textColor = #808085, text = { demo.status } ],
+        View [ width = 100%, height = 10 ],
+
+        // a hairline, one device pixel, as iOS draws its separators
+
+        View [ x = 17, width = 356, height = 0.33, fill = #C6C6C8 ],
+        list: View [ width = 100%, datapath = { demo.messages.value },
+            layout: SimpleLayout [ axis = y ],
+            MessageRow [ datapath = :items[], identityKey = { :id } ]
+            ],
+        Text [ x = center, fontSize = 15, textColor = #7B7B80, padding = [40, 0, 0, 0], visible = { demo.messages.value.items.length == 0 },
+            text = { demo.query != "" ? "No Results" : demo.unreadOnly ? "No Unread Messages" : "No Mail" } ],
+        View [ width = 100%, height = { 110 + app.safeBottom } ]
+        ],
+
+    // the spinner above the title while it pulls and while it checks
+
+    spin: Spinner [ x = 185, y = { 70 + Math.max(0, classroot.pane.pullY - 40) / 2 },
+        opacity = { demo.refreshing ? 1 : Math.min(1, classroot.pane.pullY / 70) },
+        visible = { demo.refreshing || classroot.pane.pullY > 2 } ],
+
+    // the bar: the small title once the large one has scrolled under it
+
+    bar: View [ width = 100%, height = 100, pointerEvents = none, fill = #FFFFFFC7, backdrop = { VisualFilter.blur(20) },
+        opacity = { Math.min(1, Math.max(0, (classroot.pane.scrollY - 30) / 20)) },
+        Text [ x = center, y = 59, fontSize = 17, fontWeight = 600, textColor = black, text = "Inbox" ]
+        ],
+
+    // Select (Done while picking) and ⋯, at the top right
+
+    selectButton: GlassPill [ x = { 329 - this.width - 11 }, y = { Math.max(47, app.safeTop + 4) }, label = { demo.selecting ? "Done" : "Select" },
+        strong = { demo.selecting },
+        press() { demo.select(!demo.selecting) }
+        ],
+    moreButton: GlassPill [ x = 329, y = { Math.max(47, app.safeTop + 4) }, width = 44, label = "", accessibilityLabel = "More",
+        press() { demo.listMenu.openFor(this) },
+        MailGlyph [ x = center, y = center, iconSize = 22, shape = "more", ink = black ]
+        ],
+
+    // the glass bar at the foot: Unread only, search, a new message; while picking, Mark and Trash
+
+    tools: View [ y = { parent.height - 56 - Math.max(0, app.safeBottom - 34) - 25 }, width = 100%, height = 50, visible = { !demo.selecting },
+        filter: GlassPill [ x = 28, width = 50, height = 50, label = "", accessibilityLabel = "Show only unread",
+            accessibilitySelected = { demo.unreadOnly },
+            filled = { demo.unreadOnly ? "#007AFF" : null },
+            press() { demo.unreadOnly = !demo.unreadOnly },
+            MailGlyph [ x = center, y = center, iconSize = 22, shape = "filter", ink = { demo.unreadOnly ? "#FFFFFF" : "#000000" } ]
+            ],
+        search: View [ x = 88, width = 216, height = 50, cornerRadius = 25, fill = #FFFFFFD9, backdrop = { VisualFilter.blur(16) },
+            shadow = { Shadow(0, 4, 18, 0x0000001F) }, stroke = { Stroke(0.5, "#0000000F") },
+            Magnifier [ x = 16, y = center, iconSize = 18, ink = "#3C3C43" ],
+            SearchField [ x = 40, width = 140, height = 50, padding = 0, fill = #00000000, stroke = null,
+                fontSize = 17, accessibilityLabel = "Search mail", value = { demo.query },
+                commit(v: string) { demo.query = v }
+                ],
+            MailGlyph [ x = 186, y = center, iconSize = 20, shape = "mic", ink = "#3C3C43" ]
+            ],
+        compose: GlassPill [ x = 314, width = 50, height = 50, label = "", accessibilityLabel = "New Message",
+            press() { demo.compose.open() },
+            MailGlyph [ x = center, y = center, iconSize = 22, shape = "compose", ink = black ]
+            ]
+        ],
+    picking: View [ y = { parent.height - 56 - Math.max(0, app.safeBottom - 34) - 25 }, width = 100%, height = 50, visible = { demo.selecting },
+        GlassPill [ x = 28, height = 50, label = "Mark", disabled = { demo.picks.length == 0 },
+            press() { demo.markPicked() }
+            ],
+        GlassPill [ x = { 362 - this.width }, height = 50, label = "Trash", ink = "#FF3B30", disabled = { demo.picks.length == 0 },
+            press() { demo.trashPicked() }
+            ]
+        ]
+    ]
+
+
+// a pill of iOS's glass: a label, or a mark a use puts in it; `filled`, a solid color instead
+
+class GlassPill extends Control [ height = 44, cornerRadius = { this.height / 2 }, padding = [0, 18, 0, 18],
+    label: string = "",
+    ink: Color = black,
+    strong: boolean = false,
+    filled: Color? = null,
+    accessibilityLabel = { this.label },
+    fill = { this.filled != null ? this.filled : this.pressed ? "#E5E5EAF0" : "#FFFFFFD9" },
+    backdrop = { VisualFilter.blur(16) }, shadow = { Shadow(0, 4, 18, 0x0000001F) }, stroke = { Stroke(0.5, "#0000000F") },
+    opacity = { this.disabled ? 0.45 : 1 },
+    Text [ y = center, fontSize = 17, fontWeight = { classroot.strong ? 600 : 500 }, textColor = { classroot.ink }, text = { classroot.label },
+        visible = { classroot.label != "" } ]
+    ]
+
+
+// a message: the unread dot in the margin, who sent it and when, its subject, two lines of it.
+// Swiped left it shows More, Flag and Trash, and a swipe all the way across trashes it; swiped
+// right, Unread and Remind Me, and all the way across marks it. Trashed, it closes up and the
+// rows below move up. While picking, a circle at its start says whether it is picked
+
+class MessageRow extends View [ width = 390,
+    demo: MailScreen = { @demo },
+    h: number = 103.5,
+    hS: Spring [ attribute = h, to = { exiting ? 0 : 103.5 }, duration = 220, bounce = 0 ],
+    exitAnimation = hS,
+    height = { this.h }, clip = true,
+    isUnread: boolean = { demo.unread.includes(:id as number) },
+    isFlagged: boolean = { demo.flagged.includes(:id as number) },
+    isReminded: boolean = { demo.reminded.includes(:id as number) },
+    isPicked: boolean = { demo.picks.includes(:id as number) },
+
+    // while picking, the row's text moves over for the circle
+
+    sel: number = 0,
+    selS: Spring [ attribute = sel, to = { demo.selecting ? 1 : 0 }, duration = 350, bounce = 0 ],
+    SwipeRow [ width = 390, height = 103.5, fullSwipe = true, round = true, actionSize = 51,
+        actions = { demo.selecting ? [] : [
+            ({ id: "more", label: "More", tone: 0xAEAEB2, icon: "MoreMark" }),
+            ({ id: "flag", label: classroot.isFlagged ? "Unflag" : "Flag", tone: 0xFF9500, icon: "FlagMark" }),
+            ({ id: "trash", label: "Trash", tone: 0xFF3B30, icon: "MailTrashMark", destructive: true }) ] },
+        leadingActions = { demo.selecting ? [] : [
+            ({ id: "remind", label: "Remind Me", tone: 0xAF52DE, icon: "ClockMark" }),
+            ({ id: "unread", label: classroot.isUnread ? "Read" : "Unread", tone: 0x007AFF, icon: classroot.isUnread ? "EnvelopeOpenMark" : "EnvelopeMark" }) ] },
+        picked(id: string) {
+            const m = :id as number
+            demo.actingOn = m
+            if (id == "trash") demo.remove(m)
+            if (id == "flag") demo.toggleFlag(m)
+            if (id == "unread") demo.toggleUnread(m)
+            if (id == "more") demo.moreMenu.openFor(this)
+            if (id == "remind") demo.remindMenu.openFor(this)
+            },
+        Control [ width = 390, height = 103.5, fill = { this.pressed ? "#E5E5EA" : "#FFFFFF" },
+            accessibilityLabel = { (classroot.isUnread ? "Unread, " : "") + :from + ", " + :subject },
+            accessibilitySelected = { demo.selecting && classroot.isPicked },
+            press() { if (demo.selecting) demo.pick(:id as number); else demo.read(:id as number) },
+            body: View [ x = { 38 * classroot.sel }, width = 390, height = 100%,
+                View [ x = 16.75, y = 19.75, width = 8.5, height = 8.5, cornerRadius = 4.25, fill = #007AFF,
+                    visible = { classroot.isUnread && !demo.selecting } ],
+                Text [ x = 36, y = 11, width = { 214 - 38 * classroot.sel }, wrap = false, fontSize = 17, fontWeight = 600, textColor = black, text = { :from } ],
+
+                // what is set on it, then its time, ending before the chevron
+
+                View [ x = { 355 - this.width - 38 * classroot.sel }, y = 13, height = 20,
+                    layout: SimpleLayout [ axis = x, spacing = 5, align = center ],
+                    MailGlyph [ iconSize = 14, weight = 1.6, shape = "flag", ink = #FF9500, visible = { classroot.isFlagged } ],
+                    MailGlyph [ iconSize = 14, weight = 1.6, shape = "clock", ink = #AF52DE, visible = { classroot.isReminded } ],
+                    Text [ fontSize = 15, textColor = #7B7B80, text = { :time } ]
+                    ],
+                MailGlyph [ x = { 364 - 38 * classroot.sel }, y = 15, iconSize = 13, weight = 2.2, shape = "chevron", ink = #B7B7BB ],
+                View [ x = 36, y = 36.5, width = 19.5, height = 12, cornerRadius = 3, stroke = { Stroke(1, "#B0B0B4") },
+                    Text [ x = center, y = center, fontSize = 7.5, fontWeight = 600, textColor = #B0B0B4, text = { :cc == true ? "CC" : "TO" } ]
+                    ],
+                Text [ x = 59, y = 32, width = { 290 - 38 * classroot.sel }, wrap = false, fontSize = 15, textColor = black, text = { :subject } ],
+                MailGlyph [ x = { 360 - 38 * classroot.sel }, y = 34, iconSize = 16, weight = 1.6, shape = "clip", ink = #AEAEB2, visible = { :attach == true } ],
+                Text [ x = 36, y = 51, width = { 320 - 38 * classroot.sel }, maxLines = 2, lineHeight = 1.37, fontSize = 15, textColor = #7B7B80, text = { :body } ]
+                ],
+            View [ x = { 17 + 38 * classroot.sel }, y = 103.17, width = { 356 - 38 * classroot.sel }, height = 0.33, fill = #C6C6C8 ],
+
+            // the circle that says it is picked
+
+            View [ x = 12, y = center, width = 24, height = 24, cornerRadius = 12, opacity = { classroot.sel },
+                visible = { classroot.sel > 0.01 },
+                fill = { classroot.isPicked ? "#007AFF" : "#FFFFFF" }, stroke = { classroot.isPicked ? null : Stroke(1.5, "#C4C4C7") },
+                MailGlyph [ x = center, y = center, iconSize = 16, weight = 2.4, shape = "check", ink = white, visible = { classroot.isPicked } ]
+                ]
+            ]
+        ]
+    ]
+
+
+// a message's page: who sent it, to whom and when, its subject, its words; at the foot, a glass
+// bar to trash it, flag it or reply. A drag from its left edge takes it back the way it came
+
+class Detail extends NavPage [ fill = white,
+    demo: MailScreen = { @demo },
+    m: Message = { demo.shownMail },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 104 ],
+        View [ x = 16, width = 358,
+            layout: SimpleLayout [ axis = x, spacing = 12 ],
+            View [ width = 40, height = 40, cornerRadius = 20, fill = #8E8E93,
+                Text [ x = center, y = center, fontSize = 17, fontWeight = 600, textColor = white, text = { classroot.m.from.slice(0, 1) } ]
+                ],
+            View [ width = 306,
+                layout: SimpleLayout [ axis = y, spacing = 2 ],
+                View [ width = 100%, height = 22,
+                    Text [ fontSize = 17, fontWeight = 600, textColor = black, text = { classroot.m.from } ],
+                    Text [ x = end, y = 2, fontSize = 15, textColor = #7B7B80, text = { classroot.m.time } ]
+                    ],
+                Text [ fontSize = 15, textColor = #7B7B80, text = { (classroot.m.cc == true ? "Cc: " : "To: ") + "Me" } ]
+                ]
+            ],
+        View [ width = 100%, height = 18 ],
+        Text [ x = 16, width = 358, fontSize = 22, fontWeight = 700, textColor = black, text = { classroot.m.subject } ],
+        View [ width = 100%, height = 14 ],
+        View [ x = 16, width = 358, height = 0.5, fill = #C6C6C8 ],
+        View [ width = 100%, height = 14 ],
+        Text [ x = 16, width = 358, fontSize = 17, lineHeight = 1.4, textColor = black, text = { classroot.m.body } ],
+        View [ width = 100%, height = { 110 + app.safeBottom } ]
+        ],
+    tools: View [ x = 28, y = { parent.height - 56 - Math.max(0, app.safeBottom - 34) - 25 }, width = 334, height = 50, cornerRadius = 25,
+        fill = #FFFFFFD9, backdrop = { VisualFilter.blur(16) }, shadow = { Shadow(0, 4, 18, 0x0000001F) }, stroke = { Stroke(0.5, "#0000000F") },
+        layout: SimpleLayout [ axis = x, align = center ],
+        padding = [0, 10, 0, 10],
+        MailToolButton [ shape = "trash", accessibilityLabel = "Trash",
+            press() { demo.remove(classroot.m.id); demo.goBack() }
+            ],
+        MailToolButton [ shape = "flag", accessibilityLabel = { demo.flagged.includes(classroot.m.id) ? "Unflag" : "Flag" },
+            ink = { demo.flagged.includes(classroot.m.id) ? "#FF9500" : "#000000" },
+            press() { demo.toggleFlag(classroot.m.id) }
+            ],
+        MailToolButton [ shape = "envelope", accessibilityLabel = "Mark as Unread",
+            press() { demo.toggleUnread(classroot.m.id); demo.goBack() }
+            ],
+        MailToolButton [ shape = "reply", accessibilityLabel = "Reply",
+            press() { demo.compose.open() }
+            ],
+        MailToolButton [ shape = "compose", accessibilityLabel = "New Message",
+            press() { demo.compose.open() }
+            ]
+        ]
+    ]
+
+
+// a mark in the message page's bar, a fifth of it wide
+
+class MailToolButton extends Control [ flexes = true, height = 44, cornerRadius = 22,
+    shape: string = "",
+    ink: Color = black,
+    fill = { this.pressed ? "#0000000F" : "#00000000" },
+    MailGlyph [ x = center, y = center, iconSize = 22, shape = { classroot.shape }, ink = { classroot.ink } ]
+    ]
+
+
+// the compose sheet: half the screen, dragged up to all of it, or down and away
+
+class ComposeSheet extends Sheet [ height = 834, detents = [0.5, 1], accessibilityLabel = "New Message",
+    motionDuration = 460, motionBounce = 0,
+    Text [ x = center, fontSize = 17, fontWeight = 600, textColor = black, text = "New Message" ],
+    View [ width = 100%, height = 104, cornerRadius = 26, fill = #F2F2F7,
+        Text [ x = 16, y = 16, fontSize = 17, textColor = black, text = "To:" ],
+        View [ x = 16, y = 52, width = 340, height = 0.5, fill = #C6C6C8 ],
+        Text [ x = 16, y = 68, fontSize = 17, textColor = black, text = "Subject:" ]
+        ]
+    ]
+
+
+// the activity spinner: twelve spokes, the brightest turning
+
+class Spinner extends View [ width = 20, height = 20,
+    turn: number = 0,
+    clock: Time [ tick = frame, running = { classroot.visible },
+        onTick(dt: number) { classroot.turn = (classroot.turn + dt * 12) % 12 }
+        ],
+    draw(d: DrawContext) {
+        for (let i = 0; i < 12; i++) {
+            const a = i / 12 * 2 * Math.PI
+            const age = ((Math.floor(turn) - i) % 12 + 12) % 12
+            d.strokeStyle = `rgba(60,60,67,${0.85 - age * 0.06})`
+            d.lineWidth = 2; d.lineCap = "round"
+            d.beginPath(); d.moveTo(10 + Math.sin(a) * 5, 10 - Math.cos(a) * 5); d.lineTo(10 + Math.sin(a) * 9, 10 - Math.cos(a) * 9); d.stroke()
+            }
+        }
+    ]
+
+
+// the marks this demo draws, in a 24-point box
+
+class MailGlyph extends Icon [ iconSize = 24, weight = 2,
+    shape: string = "",
+    draw(d: DrawContext) {
+        const s = iconSize / 24
+        d.scale(s, s)
+        d.strokeStyle = ink; d.fillStyle = ink; d.lineWidth = weight; d.lineCap = "round"; d.lineJoin = "round"
+        if (shape == "chevron") { d.beginPath(); d.moveTo(9, 4); d.lineTo(17, 12); d.lineTo(9, 20); d.stroke() }
+        if (shape == "check") { d.beginPath(); d.moveTo(5, 12.5); d.lineTo(10, 17); d.lineTo(19, 7); d.stroke() }
+        if (shape == "more") { for (const x of [5, 12, 19]) { d.beginPath(); d.arc(x, 12, 1.8, 0, Math.PI * 2); d.fill() } }
+        if (shape == "filter") { d.beginPath(); d.moveTo(4, 7); d.lineTo(20, 7); d.moveTo(7, 12); d.lineTo(17, 12); d.moveTo(10, 17); d.lineTo(14, 17); d.stroke() }
+        if (shape == "mic") {
+            d.beginPath(); d.moveTo(9, 6); d.arc(12, 6, 3, Math.PI, 0); d.lineTo(15, 12); d.arc(12, 12, 3, 0, Math.PI); d.closePath(); d.stroke()
+            d.beginPath(); d.moveTo(6, 11); d.arc(12, 11, 6, Math.PI, 0, true); d.moveTo(12, 17); d.lineTo(12, 21); d.stroke()
+            }
+        if (shape == "clip") {
+            d.beginPath(); d.moveTo(15, 7); d.lineTo(8, 14); d.arc(10.5, 16.5, 3.5, Math.PI * 1.25, Math.PI * 0.25, true); d.lineTo(19, 8)
+            d.arc(15.5, 4.5, 5, Math.PI * 0.25, Math.PI * 1.25, true); d.lineTo(5, 15); d.stroke()
+            }
+        if (shape == "flag") { d.beginPath(); d.moveTo(6, 21); d.lineTo(6, 3); d.stroke(); d.beginPath(); d.moveTo(6, 4); d.lineTo(19, 4); d.lineTo(16, 9); d.lineTo(19, 14); d.lineTo(6, 14); d.closePath(); d.fill() }
+        if (shape == "clock") { d.beginPath(); d.arc(12, 12, 9, 0, Math.PI * 2); d.stroke(); d.beginPath(); d.moveTo(12, 7); d.lineTo(12, 12); d.lineTo(15.5, 14); d.stroke() }
+        if (shape == "trash") {
+            d.beginPath(); d.moveTo(4, 6.5); d.lineTo(20, 6.5); d.moveTo(9, 6.5); d.lineTo(9.5, 3.5); d.lineTo(14.5, 3.5); d.lineTo(15, 6.5); d.stroke()
+            d.beginPath(); d.moveTo(6, 6.5); d.lineTo(7, 20.5); d.lineTo(17, 20.5); d.lineTo(18, 6.5); d.stroke()
+            }
+        if (shape == "envelope") { d.beginPath(); d.rect(3, 6, 18, 13); d.stroke(); d.beginPath(); d.moveTo(3, 6.5); d.lineTo(12, 13); d.lineTo(21, 6.5); d.stroke() }
+        if (shape == "reply") { d.beginPath(); d.moveTo(10, 5); d.lineTo(4, 11); d.lineTo(10, 17); d.moveTo(4, 11); d.lineTo(14, 11); d.arc(14, 17, 6, -Math.PI / 2, 0); d.stroke() }
+        if (shape == "compose") {
+            d.beginPath(); d.moveTo(13, 4); d.lineTo(5, 4); d.lineTo(5, 19); d.lineTo(20, 19); d.lineTo(20, 11); d.stroke()
+            d.beginPath(); d.moveTo(10, 14); d.lineTo(11, 11); d.lineTo(19, 3); d.lineTo(21, 5); d.lineTo(13, 13); d.closePath(); d.stroke()
+            }
+        }
+    ]
+
+
+// the swipe actions' marks, white in their circles
+
+class MoreMark extends MailGlyph [ iconSize = 22, shape = "more", ink = white ]
+
+class FlagMark extends MailGlyph [ iconSize = 22, shape = "flag", ink = white ]
+
+class MailTrashMark extends MailGlyph [ iconSize = 22, shape = "trash", ink = white ]
+
+class ClockMark extends MailGlyph [ iconSize = 22, weight = 2.2, shape = "clock", ink = white ]
+
+// the menus' marks, in their text color
+
+class EnvelopeInk extends MailGlyph [ iconSize = 20, weight = 1.7, shape = "envelope", ink = black ]
+
+class FlagInk extends MailGlyph [ iconSize = 20, weight = 1.7, shape = "flag", ink = black ]
+
+class ClockInk extends MailGlyph [ iconSize = 20, weight = 1.7, shape = "clock", ink = black ]
+
+class TrashInk extends MailGlyph [ iconSize = 20, weight = 1.7, shape = "trash", ink = "#FF3B30" ]
+
+class CheckInk extends MailGlyph [ iconSize = 20, weight = 1.9, shape = "check", ink = black ]
+
+// a closed envelope with a dot (mark unread) and an open one (mark read), for the swipe action
+
+class EnvelopeMark extends Icon [ iconSize = 22, weight = 2,
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s); d.strokeStyle = "#FFFFFF"; d.fillStyle = "#FFFFFF"; d.lineWidth = 1.8; d.lineJoin = "round"; d.lineCap = "round"
+        d.beginPath(); d.moveTo(2.5, 6); d.lineTo(17, 6); d.moveTo(21.5, 11); d.lineTo(21.5, 19); d.lineTo(2.5, 19); d.lineTo(2.5, 6); d.stroke()
+        d.beginPath(); d.moveTo(2.5, 6.5); d.lineTo(12, 13); d.lineTo(16.5, 10); d.stroke()
+        d.beginPath(); d.arc(20, 5.5, 3, 0, Math.PI * 2); d.fill()
+        }
+    ]
+
+
+class EnvelopeOpenMark extends Icon [ iconSize = 22, weight = 2,
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s); d.strokeStyle = "#FFFFFF"; d.lineWidth = 1.8; d.lineJoin = "round"; d.lineCap = "round"
+        d.beginPath(); d.moveTo(2.5, 10); d.lineTo(12, 3.5); d.lineTo(21.5, 10); d.lineTo(21.5, 20); d.lineTo(2.5, 20); d.closePath(); d.stroke()
+        d.beginPath(); d.moveTo(2.5, 10); d.lineTo(12, 16); d.lineTo(21.5, 10); d.stroke()
+        }
+    ]

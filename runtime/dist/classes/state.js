@@ -21,23 +21,29 @@
 //   STACKS[view]   the view's override stacks, by attribute
 import { defineClass } from "../engine/describe.js";
 import { DeclareError } from "../errors.js";
-import { holdRule, releaseRule } from "../engine/holds.js";
-import { tmplOf, parentOf, croot, named, ownNamed, alive, onForget } from "../engine/store.js";
+import { holdRule, releaseRule, ruleHeld } from "../engine/holds.js";
+import { tmplOf, parentOf, croot, named, ownNamed, alive, forgetIn, forgetAt } from "../engine/store.js";
 import { value, write, ownsSide, dropOwn } from "../engine/values.js";
 import { providedAbove } from "../engine/provide.js";
 import { extentRule, bindAxis } from "../engine/extent.js";
-import { bindOverride, ruleComputing, retireRule, provideOverrides } from "../engine/rules.js";
+import { kernel } from "../reactive.js";
+import { bindOverride, ruleComputing, retireRule, provideOverrides, addInternalRule, firstRun } from "../engine/rules.js";
 import { build, discard, membersOf, adoptMember, releaseMember, PLACED_IN } from "../engine/build.js";
-import { fillStateSlot } from "../engine/replicate.js";
+import { fillStateSlot, oneTemplate } from "../engine/replicate.js";
 import { fireHandler, nameMoved } from "../engine/objects.js";
 import { touched } from "../engine/wrote.js";
-import { stateSets, setterMoved, provideUnder } from "../engine/setter.js";
+import { stateSets, setterMoved, provideUnder, provideRestate, provideSeated, pinned } from "../engine/setter.js";
+import { overridesOn } from "../engine/template.js";
 import { Node } from "./node.js";
+import { shouldHold, beginExit, cancelExit, isExiting, watchGoing, namesExit } from "../engine/exit.js";
 const STATE = [];
 const STACKS = new Map();
-onForget((h) => { STACKS.delete(h); STATE[h] = undefined; });
+forgetIn(STACKS);
+forgetAt(STATE);
 // ── the stack ────────────────────────────────────────────────────────────────────────────────
 function push(view, e) {
+    if (pinned(view, e.o.attr))
+        return; // (what a theme's adjusted() names is no mode's to set)
     let m = STACKS.get(view);
     if (m === undefined)
         STACKS.set(view, (m = new Map()));
@@ -96,6 +102,20 @@ function pop(view, attr, priority) {
         write(view, attr, s.baseValue);
     setterMoved(view, attr);
 }
+/** The State that sets `view`'s `attr` says it again: something else had moved it (an Animator, finished). */
+provideRestate((view, attr) => {
+    const s = STACKS.get(view)?.get(attr);
+    if (s === undefined || s.entries.length === 0)
+        return;
+    const o = s.entries[s.entries.length - 1].o;
+    // (one something else holds says it when that lets go)
+    if (s.top >= 0) {
+        if (!ruleHeld(s.top))
+            kernel().run(s.top);
+    }
+    else if (o.kind === "value")
+        write(view, attr, o.value);
+});
 /** The top entry drives the attribute (the one before it retired). */
 function drive(view, s) {
     if (s.top >= 0) {
@@ -115,12 +135,14 @@ function drive(view, s) {
  *  undefined when no State has a say, or the one driving it now still will; else the override
  *  that will (the applied State latest declared), or — none applied — what drove it before them. */
 function overrideNow(view, attr, applied) {
+    if (pinned(view, attr))
+        return undefined;
     let top;
     for (const m of membersOf(view)) {
         const S = STATE[m];
         if (S === undefined || (top !== undefined && S.priority < top.priority))
             continue;
-        const o = tmplOf[m].overrides.find((x) => x.attr === attr);
+        const o = overridesOn(tmplOf[view], tmplOf[m]).find((x) => x.attr === attr);
         if (o === undefined || !applied(m))
             continue;
         top = { priority: S.priority, o, scope: o.kind === "body" && o.outer ? croot[m] : m };
@@ -136,6 +158,25 @@ function overrideNow(view, attr, applied) {
 provideOverrides(overrideNow);
 provideUnder((view, attr, v) => { const s = STACKS.get(view)?.get(attr); if (s !== undefined && s.base < 0)
     s.baseValue = v; });
+provideSeated((view, attr, v) => {
+    const s = STACKS.get(view)?.get(attr);
+    if (s === undefined)
+        return false;
+    if (s.base >= 0) {
+        retireRule(s.base);
+        s.base = -1;
+    }
+    if (pinned(view, attr)) { // (none stands over it, and none will)
+        if (s.top >= 0)
+            retireRule(s.top);
+        STACKS.get(view).delete(attr);
+        stateSets(view, attr, false);
+        return false;
+    }
+    s.baseValue = v;
+    s.inherited = false;
+    return true;
+});
 // ── applying ─────────────────────────────────────────────────────────────────────────────────
 /** Install or remove `h`'s effects to match its `applied`. */
 function sync(h) {
@@ -148,7 +189,7 @@ function sync(h) {
     S.installed = on;
     const t = tmplOf[h];
     if (on) {
-        for (const o of t.overrides)
+        for (const o of overridesOn(tmplOf[view], t))
             push(view, { priority: S.priority, o, scope: o.kind === "body" && o.outer ? croot[h] : h });
         buildChildren(h, view, S);
         fire(h, "onApply");
@@ -156,11 +197,16 @@ function sync(h) {
     else {
         fire(h, "onRemove");
         takeChildren(h, view, S);
-        for (const o of t.overrides)
+        for (const o of overridesOn(tmplOf[view], t))
             pop(view, o.attr, S.priority);
     }
 }
 const slotOf = (h, view) => tmplOf[view].children.findIndex((c) => c.stateSlot === tmplOf[h]);
+/** A State's `classFor` children's rules, by child, made once per State: each rebuilds its child, while
+ *  the State is applied, when its value names another class. One that runs while the State is not applied
+ *  reads nothing, so it runs again each time the State is. */
+const ONE_RULES = new Map();
+forgetIn(ONE_RULES);
 /** `name` in `owner`'s table (a scope's names, or a view's own) names `k` from now; and no longer,
  *  when it still names `k` (another State's view that took the name since keeps it). */
 function nameTo(table, owner, name, k) { table[name] = k; nameMoved(owner, name); }
@@ -170,27 +216,85 @@ function unname(table, owner, name, k) {
         nameMoved(owner, name);
     }
 }
+/** A State's child `k`, built (or rebuilt by its `classFor` rule), takes its name. */
+function nameBuiltChild(h, view, scope, c, k) {
+    if (c.name === null)
+        return;
+    // (its name is the scope's and the view's both: a reader of either — `app.b`, `app.col.b` — hears it come)
+    nameTo((named[scope] ??= {}), scope, c.name, k);
+    nameTo((ownNamed[view] ??= {}), view, c.name, k);
+    // (placed into another instance's child: that instance reaches it too, as any child placed in it)
+    const into = PLACED_IN[h];
+    if (into !== undefined && into !== view && into !== scope)
+        nameTo((ownNamed[into] ??= {}), into, c.name, k);
+}
 function buildChildren(h, view, S) {
     const t = tmplOf[h];
-    for (const c of t.children) {
+    // applied again while its children are still going: they turn round, the same views, rather than
+    // new ones being built beside them (each still of the class its place asks for)
+    const scopeOf = (c) => (c.outer ? croot[h] : h);
+    const wanted = (c) => (c.oneOf !== undefined ? oneTemplate(c, view, scopeOf(c)) : c.t);
+    if (S.leaving.length > 0 && S.leaving.length === t.children.length && t.children.every((c, i) => tmplOf[S.leaving[i]] === wanted(c))) {
+        S.built = S.leaving;
+        S.leaving = [];
+        t.children.forEach((c, i) => { cancelExit(S.built[i]); nameBuiltChild(h, view, scopeOf(c), c, S.built[i]); });
+        fillStateSlot(view, slotOf(h, view), S.built);
+        for (const id of ONE_RULES.get(h)?.values() ?? [])
+            firstRun(id);
+        buildMembers(h, view, S);
+        return;
+    }
+    t.children.forEach((c, ci) => {
         if (c.rows !== undefined)
             throw new DeclareError(`a State's child is one view, not a list ('${c.t.tag}' replicates)`, c.t.pos);
         const scope = c.outer ? croot[h] : h;
-        const k = build(c.t, view, scope);
+        const k = build(c.oneOf !== undefined ? oneTemplate(c, view, scope) : c.t, view, scope);
         S.built.push(k);
-        // (its name is the scope's and the view's both: a reader of either — `app.b`, `app.col.b` — hears it come)
-        if (c.name !== null) {
-            nameTo((named[scope] ??= {}), scope, c.name, k);
-            nameTo((ownNamed[view] ??= {}), view, c.name, k);
-            // (placed into another instance's child: that instance reaches it too, as any child placed in it)
-            const into = PLACED_IN[h];
-            if (into !== undefined && into !== view && into !== scope)
-                nameTo((ownNamed[into] ??= {}), into, c.name, k);
+        nameBuiltChild(h, view, scope, c, k);
+        let ruled = ONE_RULES.get(h);
+        const made = ruled?.get(ci);
+        if (made !== undefined)
+            firstRun(made);
+        else if (c.oneOf !== undefined) {
+            if (ruled === undefined)
+                ONE_RULES.set(h, (ruled = new Map()));
+            const id = addInternalRule(h, () => {
+                const T = STATE[h];
+                if (T === undefined || !T.installed || !alive(view))
+                    return;
+                const want = oneTemplate(c, view, scope);
+                const was = T.built[ci];
+                if (was !== undefined && tmplOf[was] === want)
+                    return;
+                const held = was !== undefined && holds(was);
+                if (was !== undefined && !held)
+                    discard(was, false);
+                // (one of that class still leaving this place turns round, rather than a second being built beside it)
+                const back = T.leaving.find((k) => tmplOf[k] === want);
+                if (back !== undefined) {
+                    T.leaving = T.leaving.filter((k) => k !== back);
+                    cancelExit(back);
+                }
+                const k2 = back ?? build(want, view, scope);
+                T.built[ci] = k2;
+                nameBuiltChild(h, view, scope, c, k2);
+                if (held)
+                    T.leaving.push(was);
+                fillStateSlot(view, slotOf(h, view), [...T.leaving, ...T.built]);
+                if (held)
+                    letGo(h, view, T, was);
+            }, false);
+            ruled.set(ci, id);
+            firstRun(id);
         }
-    }
+    });
     if (t.children.length > 0)
-        fillStateSlot(view, slotOf(h, view), S.built);
-    // its members (a Node, a Spring): the view's members while it is applied
+        fillStateSlot(view, slotOf(h, view), [...S.leaving, ...S.built]);
+    buildMembers(h, view, S);
+}
+/** Its members (a Node, a Spring): the view's members while it is applied. */
+function buildMembers(h, view, S) {
+    const t = tmplOf[h];
     for (const m of t.members) {
         const scope = m.outer ? croot[h] : h;
         const k = build(m.t, view, scope);
@@ -245,9 +349,26 @@ function takeChildren(h, view, S) {
     });
     const was = S.built;
     S.built = [];
-    fillStateSlot(view, slotOf(h, view), []);
+    // a child whose going a motion carries stays, in its place, until it has gone (engine/exit.ts)
+    const held = was.filter(holds);
+    S.leaving.push(...held);
+    fillStateSlot(view, slotOf(h, view), S.leaving);
     for (const k of was)
+        if (!held.includes(k))
+            discard(k, false);
+    for (const k of held)
+        letGo(h, view, S, k);
+}
+/** Does a motion carry `k`'s going: does it stay until that ends? */
+const holds = (k) => tmplOf[k]?.cls.family === "view" && (isExiting(k) || shouldHold(k));
+/** `k`, among those leaving, goes by its motion, and from its place when that ends. */
+function letGo(h, view, S, k) {
+    beginExit(k, () => {
+        S.leaving = S.leaving.filter((x) => x !== k);
+        if (alive(view))
+            fillStateSlot(view, slotOf(h, view), [...S.leaving, ...S.built]);
         discard(k, false);
+    });
 }
 const fire = (h, name) => { fireHandler(h, name); };
 /** The verbs' write: refused while a gate decides it. */
@@ -270,7 +391,11 @@ export const State = defineClass("State", Node, {
     rules: [
         (h) => {
             // its precedence: its place among its view's members (a later-declared State wins)
-            STATE[h] = { priority: membersOf(parentOf[h]).indexOf(h), installed: false, built: [], members: [] };
+            STATE[h] = { priority: membersOf(parentOf[h]).indexOf(h), installed: false, built: [], members: [], leaving: [] };
+            // a gate about to lift is seen as a settle opens: a child that goes keeps what it showed
+            const S = STATE[h];
+            if (tmplOf[h].children.some((c) => namesExit(c.t)) && tmplOf[h].rules.some((r) => r.attr === "applied"))
+                watchGoing(h, "applied", () => S.installed ? S.built : []);
             sync(h);
         },
     ],

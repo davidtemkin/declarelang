@@ -424,18 +424,21 @@ function renderNode(doc, n, onLink, para) {
                 const li = doc.createElement("li");
                 blockStyle(li, i === 0 ? 0 : n.itemGap);
                 li.style.position = "relative";
-                li.style.paddingLeft = n.indent + "px";
+                li.style.paddingInlineStart = n.indent + "px"; // (the side the text starts at)
                 li.style.minHeight = Math.round(it.marker.fontSize * it.marker.lineHeight) + "px";
                 const mk = doc.createElement("div");
                 const ms = mk.style;
                 ms.position = "absolute";
-                ms.left = "0";
+                ms.insetInlineStart = "0";
                 ms.top = "0";
                 ms.width = n.markerBox + "px";
                 ms.userSelect = "none";
                 ms.webkitUserSelect = "none";
                 mk.setAttribute("aria-hidden", "true");
-                mk.appendChild(renderBlock(doc, it.marker, onLink, "div"));
+                const mark = renderBlock(doc, it.marker, onLink, "div");
+                if (it.marker.align === "right")
+                    mark.style.textAlign = "end"; // (against the item, on either side)
+                mk.appendChild(mark);
                 li.appendChild(mk);
                 renderNodes(doc, li, it.blocks, onLink, n.loose ? "p" : "div");
                 ul.appendChild(li);
@@ -446,11 +449,11 @@ function renderNode(doc, n, onLink, para) {
             const q = doc.createElement("blockquote");
             blockStyle(q, n.gapBefore);
             q.style.position = "relative";
-            q.style.paddingLeft = n.indent + "px";
+            q.style.paddingInlineStart = n.indent + "px";
             const rule = doc.createElement("div");
             const rs = rule.style;
             rs.position = "absolute";
-            rs.left = "0";
+            rs.insetInlineStart = "0";
             rs.top = "0";
             rs.bottom = "0";
             rs.width = n.ruleWidth + "px";
@@ -474,6 +477,7 @@ function renderNode(doc, n, onLink, para) {
             // scrollbar draws over the padding, never over the last line.
             const box = doc.createElement("div");
             blockStyle(box, n.gapBefore);
+            box.dir = "ltr"; // (code reads left to right anywhere)
             const bs = box.style;
             bs.position = "relative";
             bs.overflow = "hidden";
@@ -528,7 +532,7 @@ function renderNode(doc, n, onLink, para) {
                     const cs = cell.style;
                     cs.padding = "0"; // a table cell's default 1px padding is not the view path's
                     cs.verticalAlign = "top";
-                    cs.textAlign = c.align ?? "left";
+                    cs.textAlign = c.align ?? "start";
                     cs.fontWeight = cssWeight(c.weight ?? "normal");
                     tr.appendChild(cell);
                 }

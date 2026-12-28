@@ -1,0 +1,16 @@
+// PanZoom, case 1: a photo viewer. The library's ZoomPane holds one photo fitted to the screen;
+// a pinch zooms it about the fingers, a drag pans it when zoomed, a double tap zooms in and out.
+// This is the case a scale transform covers; the others are what test the camera.
+
+class PhotoZoomScreen extends View [ width = 100%, height = 100%, clip = true, fill = black,
+
+    // the photo's shape, and its size fitted to the window at zoom 1
+
+    shape: number = { 1600 / 900 },
+    fitW: number = { Math.min(classroot.width, classroot.height * classroot.shape) },
+    fitH: number = { classroot.fitW / classroot.shape },
+    viewer: ZoomPane [ width = 100%, height = 100%, contentW = { classroot.fitW }, contentH = { classroot.fitH },
+        minZoom = 1, maxZoom = 4, accessibilityRole = image, accessibilityLabel = "Aurora Borealis Over Mountains",
+        Image [ width = { classroot.fitW }, height = { classroot.fitH }, fit = cover, source = ResourcePath("../../media/p18.jpg", true) ]
+        ]
+    ]

@@ -37,8 +37,8 @@ The text currently displayed, from the request in `app.tooltipRequest` (the hove
 `tooltipLabel`). **A subclass reads this; nothing writes it from app code.**
 
 ## placement
-Where the chip sits, elected by `provided("theme").tooltipPlacement`: `"below"` (the default,
-centred under the target, flipping above at the edge), `"above"` (the Fluent default,
+Where the chip sits, elected by `@theme.tooltipPlacement`: `"below"` (the default,
+centered under the target, flipping above at the edge), `"above"` (the Fluent default,
 flipping below), or `"pointer"` (the Cupertino help tag, offset below-right of the resting
 cursor). Always clamped inside the app.
 
@@ -60,9 +60,6 @@ cursor). Always clamped inside the app.
 ## _py
 **Internal.** The pointer's y where it came to rest.
 
-## visible
-Shown only when asked and there is text to show — an empty tip never paints a bare box.
-
 ## width
 Sized to its text plus padding, so the box fits the words and never the other way round.
 
@@ -70,7 +67,7 @@ Sized to its text plus padding, so the box fits the words and never the other wa
 Sized to its text plus padding, one line or several.
 
 ## x
-Beside the pointer, or centred under the element, then clamped inside the app with a 4px margin — a tip near an edge slides in rather than clipping.
+Beside the pointer, or centered under the element, then clamped inside the app with a 4px margin — a tip near an edge slides in rather than clipping.
 
 ## y
 Below the pointer, or below or above the element as `placement` says, flipping to the other side when the preferred one would leave the app.
@@ -113,7 +110,6 @@ class Tooltip extends Floating [
     // (built at once: it opens itself, from the requests its `_tips` hears)
 
     buildWhenShown = false,
-    visible = { shown && label != "" },
 
     label: string = "",
     _ex: number = 0,                              // the target's root-space box
@@ -128,11 +124,11 @@ class Tooltip extends Floating [
         trackChanges = ["req"],
         onChange() {
             const e = this.req as TooltipEvent
-            if (e == null || e.root != app) { classroot.close(); return }
+            if (e == null || e.root != app || (e.text ?? "") == "") { classroot.close(); return }
             classroot._ex = e.x; classroot._ey = e.y; classroot._ew = e.w; classroot._eh = e.h
             classroot._px = app.pointerX; classroot._py = app.pointerY   // the pointer as it rests at show
             classroot.label = e.text
-            classroot.show()
+            classroot.open()
             }
         ],
 
@@ -140,12 +136,12 @@ class Tooltip extends Floating [
     // election (below | above | pointer), always flipped when it would leave
     // the app and clamped horizontally
 
-    placement: string = { provided("theme").tooltipPlacement },
+    placement: string = { @theme.tooltipPlacement },
 
     width  = { this._t.width + 16 },
     height = { this._t.height + 10 },
-    x = { Math.max(4, Math.min(app.width - this.width - 4,
-            placement == "pointer" ? _px + 10 : _ex + (_ew - this.width) / 2)) },
+    x = { Math.round(Math.max(4, Math.min(app.width - this.width - 4,
+            placement == "pointer" ? _px + 10 : _ex + (_ew - this.width) / 2))) },
 
     // where each placement puts it, each flipping when it would leave the window
 
@@ -154,21 +150,21 @@ class Tooltip extends Floating [
     _belowY: number = { _ey + _eh + 7 + this.height > app.height ? _ey - this.height - 7 : _ey + _eh + 7 },
     y = { placement == "pointer" ? this._pointerY : placement == "above" ? this._aboveY : this._belowY },
 
-    cornerRadius = { provided("theme").tooltipCornerRadius },
-    fill   = { provided("theme").tooltipFill },
-    stroke = { provided("theme").tooltipStrokeColor != null ? Stroke(1, provided("theme").tooltipStrokeColor) : null },
+    cornerRadius = { @theme.tooltipCornerRadius },
+    fill   = { @theme.tooltipFill },
+    stroke = { @theme.tooltipStrokeColor != null ? Stroke(1, @theme.tooltipStrokeColor) : null },
 
     // pure chrome: never a pointer target — and never on the hover chain
     // either, which is what pointerEvents (unlike a hit-test override) governs;
     // "none" reaches the label too
 
-    pointerEvents = "none",
+    pointerEvents = none,
 
     // chrome, not prose: a tip never selects inside a `selectable` region
 
     selectable = false,
 
-    _t: Text [ x = 8, y = 5, fontSize = { provided("theme").tooltipFontSize },
-        textColor = { provided("theme").tooltipTextColor },
+    _t: Text [ x = 8, y = 5, fontSize = { @theme.tooltipFontSize },
+        textColor = { @theme.tooltipTextColor },
         text = { classroot.label } ]
     ]

@@ -312,11 +312,11 @@ await test("the library's rows give way: a Disclosure's long label stops before 
     d: Disclosure [ width = 300, label = "${long}", detail = "12 items" ],
     s: Disclosure [ y = 60, width = 300, label = "Short", detail = "12 items" ],
     gg: Gauge [ y = 120, width = 300, label = "A caption far longer than its column", value = 50 ] ]`);
-  const [lx, , lw] = g["app.d._line.t"], [mx] = g["app.d._line.more"];
+  const [lx, , lw] = g["app.d._line._t"], [mx] = g["app.d._line._more"];
   assert.ok(lx + lw <= mx - 8, `label ends at ${lx + lw}, detail starts at ${mx}`);
   // x is in the row's content box, inset 8 on the left and 10 on the right
-  assert.equal(8 + g["app.s._line.t"][0], 30, "a label that fits sits where it always has");
-  assert.equal(8 + g["app.s._line.more"][0] + g["app.s._line.more"][2], 290, "and the detail ends 10 from the edge");
+  assert.equal(8 + g["app.s._line._t"][0], 30, "a label that fits sits where it always has");
+  assert.equal(8 + g["app.s._line._more"][0] + g["app.s._line._more"][2], 290, "and the detail ends 10 from the edge");
   assert.ok(g["app.gg._cap"][2] <= 96, "the caption keeps to its column");
   assert.equal(g["app.gg._rail"][0], 96);
 });
@@ -410,6 +410,27 @@ class Voice extends Row [ layout: SimpleLayout [ axis = x, spacing = 4 ],
     a: View [ width = 30, height = 30 ], b: View [ width = 100, height = 20 ] ]`);
   assert.deepEqual([g["app.v.bubble.b"][0], g["app.v.bubble.b"][1]], [34, 0], "the subclass's row arranges the children it placed");
   assert.equal(g["app.v.stamp"][1], 30, "the class's own column still stacks the time below the bubble");
+});
+
+await test("a picture that stops flexing is its natural size again, whether it loaded before the run took it or while it flexed", () => {
+  const file = join(DIR, "unflex-picture.declare");
+  writeFileSync(file, `App [ width = 400, height = 200, fl: boolean = false, src: string = "",
+    row: View [ width = 300, layout: SimpleLayout [ axis = x ], View [ width = 40, height = 10 ],
+        pic: Image [ flexes = { app.fl }, source = { app.src } ] ] ]`);
+  const script = join(DIR, "unflex-picture.mjs"), pic = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="123" height="30"><rect width="123" height="30"/></svg>');
+  writeFileSync(script, `export default async ({ drive, expect, page }) => {
+  const set = async (o) => { await page.evaluate((o) => Object.assign(window.__declare.find("app"), o), o); await drive.settleMotion(); };
+  const loaded = () => page.waitForFunction(() => window.__declare.find("app").row.pic.loaded === true);
+  for (const first of ["loads", "flexes"]) {
+    await set({ fl: false, src: "" });
+    if (first === "flexes") await set({ fl: true });
+    await set({ src: ${JSON.stringify(pic)} + (first === "loads" ? "" : "%20") }); await loaded(); await drive.settleMotion();
+    await set({ fl: true }); await expect.attr("app.row.pic", "width", 260);
+    await set({ fl: false }); await expect.attr("app.row.pic", "width", 123); await expect.attr("app.row.pic", "height", 30);
+  }
+};`);
+  const p = spawnSync("node", [join(ROOT, "tools/verify.mjs"), file, "--assert", script], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(p.status, 0, (p.stdout ?? "") + (p.stderr ?? ""));
 });
 
 await test("a hidden flexing child keeps the size its layout gave it: its content, sized from it, settles", () => {

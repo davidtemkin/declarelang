@@ -72,9 +72,9 @@ try {
   await test("a live demo preview is running (an embedded compiled child app)", async () => {
     // the demo compiles in the page, which a loaded run makes slower than the
     // fixed wait above: wait for its text rather than for a time
-    const shown = await page.waitForFunction(() => document.body.innerText.includes("click anywhere to change v"), { timeout: 30000 })
+    const shown = await page.waitForFunction(() => document.body.innerText.includes("3 days in a row"), { timeout: 30000 })
       .then(() => true, () => false);
-    assert.ok(shown, "the reactivity demo's text should be on screen");
+    assert.ok(shown, "the first sample's text should be on screen");
   });
 
   await test("the in-browser compiler compiles an edit (the demo onInput path)", async () => {
@@ -109,6 +109,10 @@ try {
       () => (document.querySelector('[data-declare-slot^="run:"]')?.children.length ?? 0) > 0,
       { timeout: 30000 },
     ).catch(() => {});
+    // (a face starts loading as its program is built, and the pane may show before it lands — the
+    // fallback face, then the face, as any page with a web font; what this checks is that it lands,
+    // from the viewed program's folder: one at the wrong address never loads)
+    await page.waitForFunction(() => [...document.fonts].some((f) => f.status === "loaded"), { timeout: 5000 }).catch(() => {});
     const r = await page.evaluate(() => {
       const box = document.querySelector('[data-declare-slot^="run:"]');
       const imgs = [...(box?.querySelectorAll("img") ?? [])];

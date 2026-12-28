@@ -1,0 +1,92 @@
+// A map's sheet of places, and a sheet over it. The places rest on a sheet with three heights, as
+// Maps' do: low, half way and nearly whole. It never goes away; below its top height the map
+// behind it stays live. Dragged up anywhere, it rises to the next height; at its top its list
+// scrolls, and a pull down past the list's start takes the sheet down again. A place opens its
+// own sheet over it.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare" ]
+
+schema Place [ id: string, name: string, kind: string, far: string ]
+
+class SheetsScreen extends PhoneScreen [ fill = #E8EEE4,
+    // this demo, as its other classes reach it: `demo`
+
+    demo: SheetsScreen = { this },
+    chosen: string = "",
+    placesList: Dataset [ schema = [ items[]: Place ] ] { { "items": [
+        { "id": "a", "name": "Blue Bottle Coffee", "kind": "Café", "far": "0.3 mi" },
+        { "id": "b", "name": "Ferry Building", "kind": "Market", "far": "0.6 mi" },
+        { "id": "c", "name": "Coit Tower", "kind": "Landmark", "far": "1.1 mi" },
+        { "id": "d", "name": "City Lights", "kind": "Bookstore", "far": "1.2 mi" },
+        { "id": "e", "name": "Tartine", "kind": "Bakery", "far": "1.9 mi" },
+        { "id": "f", "name": "Dolores Park", "kind": "Park", "far": "2.4 mi" },
+        { "id": "g", "name": "SFMOMA", "kind": "Museum", "far": "0.9 mi" },
+        { "id": "h", "name": "Exploratorium", "kind": "Museum", "far": "1.0 mi" },
+        { "id": "i", "name": "Lands End", "kind": "Trail", "far": "6.3 mi" },
+        { "id": "j", "name": "Golden Gate Park", "kind": "Park", "far": "4.2 mi" },
+        { "id": "k", "name": "Alcatraz Landing", "kind": "Pier", "far": "1.5 mi" },
+        { "id": "l", "name": "Palace of Fine Arts", "kind": "Landmark", "far": "3.0 mi" },
+        { "id": "m", "name": "Chinatown Gate", "kind": "Landmark", "far": "0.8 mi" },
+        { "id": "n", "name": "Mission Dolores", "kind": "Church", "far": "2.5 mi" },
+        { "id": "o", "name": "Twin Peaks", "kind": "Viewpoint", "far": "3.6 mi" } ] } },
+    chosenPlace: Place = { this.placesList.value.items.find((p) => p.id == this.chosen) ?? { id: "", name: "", kind: "", far: "" } },
+    choose(id: string) { chosen = id; this.place.open() },
+    onInit() { this.afterDelay(0, () => { this.places.open() }) },
+    map: MapArt [ width = 100%, height = 100% ],
+    places: Sheet [ detents = [0.12, 0.5, 0.92], detent = 1, dismissible = false, modalFrom = 2,
+        accessibilityLabel = "Places",
+        SearchField [ width = 100%, placeholder = "Search Maps", accessibilityLabel = "Search Maps" ],
+        Text [ fontSize = 13, fontWeight = 600, textColor = #8A8A8E, text = "NEARBY" ],
+        View [ width = 100%, datapath = { classroot.placesList.value },
+            layout: SimpleLayout [ axis = y ],
+            PlaceRow [ datapath = :items[] ]
+            ]
+        ],
+    place: Sheet [
+        accessibilityLabel = { classroot.chosenPlace.name },
+        Text [ fontSize = 26, fontWeight = 700, textColor = black,
+            text = { classroot.chosenPlace.name } ],
+        Text [ fontSize = 15, textColor = #8A8A8E,
+            text = { classroot.chosenPlace.kind } ],
+        View [ width = 100%, height = 56,
+            PressButton [ x = 0, y = 6, width = 165, label = "Directions" ],
+            PressButton [ x = 177, y = 6, width = 165, label = "Call", tone = #E5E5EA, textTone = #007AFF ]
+            ],
+        Text [ width = 100%, fontSize = 15, textColor = #3C3C43,
+            text = "Open today until 6 PM. Busy around lunch. Drag this sheet down to put it away." ]
+        ]
+    ]
+
+
+// a place in the list
+
+class PlaceRow extends Control [ width = 100%, height = 60,
+    demo: SheetsScreen = { @demo },
+    accessibilityLabel = { :name },
+    fill = { this.pressed ? "#E5E5EA" : "#00000000" },
+    press() { demo.choose(:id) },
+    View [ y = center, width = 36, height = 36, cornerRadius = 18, fill = #FF3B30,
+        Text [ x = center, y = center, fontSize = 15, fontWeight = 700, textColor = white, text = { :name.slice(0, 1) } ]
+        ],
+    Text [ x = 48, y = 10, fontSize = 17, textColor = black, text = { :name } ],
+    Text [ x = 48, y = 33, fontSize = 14, textColor = #8A8A8E, text = { :kind + " · " + :far } ]
+    ]
+
+
+// a map, drawn: blocks between streets, a park and the water, and pins
+
+class MapArt extends View [ fill = #EEF1E8, pointerEvents = none,
+    draw(d: DrawContext) {
+        const w = this.width
+        const h = this.height
+        d.fillStyle = "#A9D3F2"; d.fillRect(0, 0, w, 120); d.fillRect(w - 90, 0, 90, h * 0.4)
+        d.fillStyle = "#C8E6B8"; d.fillRect(60, h * 0.42, 150, 110)
+        d.strokeStyle = "#FFFFFF"; d.lineWidth = 9
+        for (let y = 160; y < h; y += 95) { d.beginPath(); d.moveTo(0, y); d.lineTo(w, y + 30); d.stroke() }
+        for (let x = 30; x < w; x += 110) { d.beginPath(); d.moveTo(x, 120); d.lineTo(x - 40, h); d.stroke() }
+        d.strokeStyle = "#F7D57A"; d.lineWidth = 12
+        d.beginPath(); d.moveTo(0, h * 0.7); d.lineTo(w, h * 0.55); d.stroke()
+        d.fillStyle = "#FF3B30"
+        for (const [x, y] of [[120, 260], [250, 330], [300, 210], [180, 420], [90, 520]]) { d.beginPath(); d.arc(x, y, 9, 0, Math.PI * 2); d.fill() }
+        }
+    ]

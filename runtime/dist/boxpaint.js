@@ -153,7 +153,7 @@ export function realizeGradient(ctx, g, w, h) {
     g.stops.forEach((s, i) => grad.addColorStop(offs[i], colorToCss(s.color)));
     return grad;
 }
-function resolveStopOffsets(g) {
+export function resolveStopOffsets(g) {
     const n = g.stops.length;
     const offs = g.stops.map((s) => s.offset);
     if (offs[0] === null)

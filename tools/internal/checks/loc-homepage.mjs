@@ -15,7 +15,7 @@ const page = await browser.newPage();
 await page.setViewport({ width: 1200, height: 900 });
 
 const state = (pg=page) => pg.evaluate(() => ({
-  loc: window.__app ? window.__app.location : "<no app>",
+  loc: window.__app ? window.__app.location.address : "<no app>",
   hash: location.hash,
   home: document.body.innerText.includes("is the UI language for the AI era"),
   why: document.body.innerText.includes("The studies:"),

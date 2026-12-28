@@ -11,6 +11,9 @@ The record-driven menu bar: **whole menus are data** —
 `key:` is a keyboard shortcut for the whole program (`Shortcuts`): the menu
 bar is the program's shortcut table, and nothing is declared twice.
 
+In an app narrower than the theme's `compactWidth` (a phone) the bar is hidden and takes no
+height; its shortcuts stay registered.
+
 Tracking is the classic desktop behavior: titles do not highlight on mere hover;
 a click opens (and highlights) a title; while any menu is open, moving
 across another title switches to it; clicking the open title closes.
@@ -51,16 +54,20 @@ like a click.
 from any menu in the bar; the id is the whole message.
 
 ## ink
-Overrides the *titles'* colour, for a bar drawn straight over a wallpaper where the
-platform text turns light. `null` uses the theme's text colour. **The dropdown menus
+Overrides the *titles'* color, for a bar drawn straight over a wallpaper where the
+platform text turns light. `null` uses the theme's text color. **The dropdown menus
 stay themed either way** — this is the bar's own ink, not the menu's.
 
 ## openId
 Which title's menu is open, by id — `""` when none is.
 
-## shown
-Whether any menu in the bar is currently open. The bar opens one `Menu`, its `menu`, under
-whichever title is open; a view outside the bar closes the chain with `menu.rootClose()`.
+## expanded
+Whether any menu in the bar is currently open. The bar opens one `Menu` under whichever title
+is open; a view outside the bar closes it, and any submenu, with `close()`.
+
+## close()
+Closes the open menu and every submenu it opened: what a view outside the bar calls to dismiss
+the bar's menus (a dock, a command that takes the person elsewhere).
 
 ## openMenu()
 Opens a title's menu and keeps the bar itself above the menu's backdrop, which is what
@@ -93,10 +100,21 @@ Content-sized to its `row` of titles (a script presses one by its place: `app.ba
 Chrome, never prose: the titles do not select, even inside a `selectable` region — the same provision every `Control` makes for its label.
 
 ## height
-From the theme's `menuBarHeight` (25 by default); the titles' size is `menuBarFontSize` (14) and their highlight's corners `menuBarTitleCornerRadius` (6).
+From the theme's `menuBarHeight` (25 by default); the titles' size is `menuBarFontSize` (14) and their highlight's corners `menuBarTitleCornerRadius` (6), inset `menuBarTitleInsetY` (4) from the bar's top and bottom.
 ## _commandChrome
 **Internal.** A menu bar is command chrome: its focus is never where a command starts.
 
+## compact
+Whether the app is narrower than the theme's `compactWidth` (a phone), where the bar is hidden.
+
+## visible
+Not shown when `compact`.
+
+## fill
+The theme's `menuBarFill`: none by default.
+
+## stroke
+The line along the bar's bottom, in the theme's `menuBarStrokeColor`; none when that is null.
 */
 
 include [ "menu.declare", "shortcuts.declare" ]
@@ -107,11 +125,36 @@ schema MenuBarMenuRecord [ id: string, label: string, bold?: boolean, kind?: str
 
 class MenuBar [
     accessibilityRole = menuBar,
-    height = { provided("theme").menuBarHeight },
+
+    // the theme's face for what the system draws (`typeSystemFamily`), unless a container sets a face of its own
+
+    systemText = true,
+
+    // A phone has no menu bar: in an app narrower than the theme's compactWidth the bar is not
+    // shown and takes no room, and the app reaches its commands its own way there (a toolbar
+    // button with a Menu, a sheet). Its keyboard shortcuts stay registered, for a keyboard
+    // attached to a tablet.
+
+    compact: boolean = { app.width < @theme.compactWidth },
+    visible = { !compact },
+    height = { compact ? 0 : @theme.menuBarHeight },
+    fill = { @theme.menuBarFramePiece == null ? @theme.menuBarFill : null },
+
+    // the line along its bottom (`menuBarStrokeColor`), under the titles
+
+    stroke = { @theme.menuBarStrokeColor != null ? [null, null, Stroke(1, @theme.menuBarStrokeColor), null] : null },
+
+    // a theme's own ground (`menuBarFramePiece`, a DialogFrame piece: Cupertino2000's pinstripes), under the line
+
+    _frame: DialogFrameHost [ ignoreLayout = true, exists = { @theme.menuBarFramePiece != null }, kind = { @theme.menuBarFramePiece ?? "" } ],
 
     // chrome, not prose: the titles never select inside a `selectable` region
 
     selectable = false,
+
+    // closes the open menu and its submenus, for a view outside the bar
+
+    close() { this._menu.rootClose() },
 
     // menu records: { id, label, bold?, kind?, items } — `kind` names an
     // author class rendered as the title (a brand mark in the leading
@@ -121,7 +164,7 @@ class MenuBar [
     menus: MenuBarMenuRecord[]? = null,
 
     // optional title-ink override: when set, the menu titles render in this
-    // color instead of `provided("theme").text` — for a bar drawn straight over a
+    // color instead of `@theme.colorText` — for a bar drawn straight over a
     // wallpaper (no background), where the platform text turns light. Null =
     // the theme's text color. The dropdown menus stay themed.
 
@@ -144,28 +187,28 @@ class MenuBar [
     picked(id: string) { },
 
     openId: string = "",
-    shown: boolean = { this.menu.shown },
+    expanded: boolean = { this._menu.visible },
 
-    width = { this.row.contentWidth },
+    width = { this._row.contentWidth },
 
     // `t`/`r` below are typed `object` — a title is an anonymous replicated
     // template (the `datapath = :m[]` view); see menu.declare's same seam.
 
     openMenu(t: object) {
         openId = "" + t.mid
-        this.menu.showFor(t)
+        this._menu.openFor(t, @theme.menuBarMenuGap)
         },
 
     // while open, crossing another title switches to it (menu tracking)
 
-    trackMenu(t: object) { if (this.menu.shown && "" + t.mid != openId) this.openMenu(t) },
+    trackMenu(t: object) { if (this._menu.visible && "" + t.mid != openId) this.openMenu(t) },
 
     // ── arrows walk the bar while a menu is open (the desktop rule): Left/Right move to
     // the adjacent title's menu. The open Menu keeps the keys when a submenu
     // is up (Left backs out of it) or when the rover sits on a submenu row
     // (Right enters it) — the guards below yield exactly those cases.
 
-    _rowsOf() { return this.row.children },
+    _rowsOf() { return this._row.children },
 
     _hasSub(r: object) -> boolean { return r != null && r.sub == true },
 
@@ -185,10 +228,10 @@ class MenuBar [
 
     _keys: KeyListener [
         onKeyDown(e: KeyEvent) {
-            if (!classroot.menu.shown) return
-            if (classroot.menu._subShown(classroot.menu.child)) return
+            if (!classroot._menu.visible) return
+            if (classroot._menu._subShown(classroot._menu.child)) return
             if (e.key == "ArrowLeft") classroot.stepMenu(-1)
-            else if (e.key == "ArrowRight") { if (!classroot._hasSub(classroot.menu.activeRow)) classroot.stepMenu(1) }
+            else if (e.key == "ArrowRight") { if (!classroot._hasSub(classroot._menu.activeRow)) classroot.stepMenu(1) }
             }
         ],
 
@@ -196,7 +239,7 @@ class MenuBar [
     // it closes it and goes on, so a press on another title opens that title's
     // menu (menu tracking by click)
 
-    menu: Menu [ pressPolicy = "dismissAndDeliver",
+    _menu: Menu [ pressPolicy = "dismissAndDeliver",
         sideways(d: number) { classroot.stepMenu(d) },
         items = { ((classroot.menus || []).find((m) => "" + m.id == classroot.openId) || ({ })).items || [] },
         picked(id: string) { classroot.picked(id) }
@@ -204,24 +247,24 @@ class MenuBar [
 
     _data: Dataset [ contents = { { m: classroot.menus || [] } } ],
 
-    row: View [ height = 100%,
+    _row: View [ height = 100%,
         layout: SimpleLayout [ axis = x, spacing = 2 ],
         datapath = { classroot._data.value },
 
-        // the title highlight is the Mac's: inset above and below (the bar is
-        // taller than the capsule), radius between rounded-rect and pill
+        // the title highlight: inset above and below by the theme's `menuBarTitleInsetY` (today's
+        // Mac: the bar taller than the capsule), or the bar's full height (Cupertino1984's, Cupertino2000's)
 
-        View [ datapath = :m[], height = { parent.height - 8 }, y = 4,
+        View [ datapath = :m[], height = { parent.height - 2 * @theme.menuBarTitleInsetY }, y = { @theme.menuBarTitleInsetY },
             mid: string = { "" + :id },
             kd: string = { typeof :kind == "string" ? "" + :kind : "" },
-            open: boolean = { classroot.menu.shown && classroot.openId == this.mid },
-            width = { (this.kd != "" ? this.host.contentWidth : this.t.width) + 20 },
-            cornerRadius = { provided("theme").menuBarTitleCornerRadius },
+            open: boolean = { classroot._menu.visible && classroot.openId == this.mid },
+            width = { (this.kd != "" ? this._host.contentWidth : this._t.width) + 2 * @theme.menuBarTitlePadding },
+            cornerRadius = { @theme.menuBarTitleCornerRadius },
 
             // the open/arrow-nav title highlight — a translucent frosted capsule
             // when the theme names one (Cupertino), else the solid controlSelected
 
-            fill = { this.open ? ((provided("theme").menuTitleHighlightFill ?? provided("theme").controlSelected)) : null },
+            fill = { this.open ? ((@theme.menuBarTitleHighlightFill)) : null },
             focusable = true,
 
             // a menu title: named by its label, pressed to open its menu
@@ -229,25 +272,32 @@ class MenuBar [
             accessibilityRole = menuItem,
             accessibilityExpanded = { this.open },
             accessibilityLabel = { this.kd != "" ? "" + (:label ?? "") : "" },
-            press() { if (this.open) classroot.menu.close(); else classroot.openMenu(this) },
+            press() { if (this.open) classroot._menu.close(); else classroot.openMenu(this) },
             onKeyDown(e: KeyEvent) {
                 if (e.key == "Enter" || e.key == " " || e.key == "ArrowDown") classroot.openMenu(this)
                 else super.onKeyDown(e)
                 },
             onPointerOver() { classroot.trackMenu(this) },
-            onClick() { if (this.open) classroot.menu.close(); else classroot.openMenu(this) },
-            onInit() { if (this.kd != "") this.host.createView(this.kd, ({ })) },
-            t: TextLabel [ x = 10, fontSize = { provided("theme").menuBarFontSize },
+            onClick() { if (this.open) classroot._menu.close(); else classroot.openMenu(this) },
+            _t: TextLabel [ x = { @theme.menuBarTitlePadding }, fontSize = { @theme.menuBarFontSize },
                 visible = { parent.kd == "" },
 
-                // medium, not regular: the browser's grayscale antialiasing
-                // renders 400 a shade thinner than platform menu text
+                // the theme's weight (medium by default: the browser's grayscale antialiasing
+                // renders 400 a shade thinner than platform menu text); an open title's text in
+                // the theme's highlight color where it has one (System 1's inverted title)
 
-                fontWeight = { :bold ? "bold" : "medium" },
-                textColor = { classroot.ink != null ? classroot.ink : provided("theme").text }, text = { "" + :label } ],
-            host: View [ x = 10, y = center,
+                fontWeight = { :bold ? "bold" : @theme.menuBarTitleWeight },
+                textColor = { parent.open && @theme.menuBarTitleHighlightTextColor != null ? @theme.menuBarTitleHighlightTextColor
+                    : classroot.ink != null ? classroot.ink : @theme.colorText }, text = { "" + :label },
+                textShadow = { parent.open ? null : @theme.menuBarTextShadow } ],   // the theme's shadow under a closed title (Cupertino2000's)
+            _host: View [ x = { @theme.menuBarTitlePadding }, y = center,
                 visible = { parent.kd != "" },
-                width = { this.contentWidth }, height = { this.contentHeight } ]
+                width = { this.contentWidth }, height = { this.contentHeight },
+
+                // the title's own content: the class its record's `kind` names
+
+                View [ exists = { parent.parent.kd != "" }, classFor = { parent.parent.kd } ]
+                ]
             ]
         ]
     ]

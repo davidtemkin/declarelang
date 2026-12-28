@@ -55,7 +55,8 @@ function readEntry(heading, text) {
 
 /** A `Find:` as a matcher over a file's text — one pattern, or a list, any of which
  *  matches: `/re/flags` is a regular expression
- *  (always global and multi-line; it may span lines), anything else a literal.
+ *  (always global and multi-line; it may span lines), anything else a literal, which a name
+ *  begins (`Keys [` is not the end of `BrandKeys [`).
  *  In a regular expression, `{Class}` is that class or any class that extends it —
  *  the library's and the program's own — as `family(Class)` names them, so a change
  *  to a class reaches the program's subclasses of it. Returns the 1-based lines
@@ -70,7 +71,10 @@ export function findLines(find, text, family = (c) => [c]) {
     const source = re[1].replace(/(?<!\\)\{([A-Z]\w*)\}/g, (_, c) => `(?:${family(c).join("|")})`);
     for (const m of text.matchAll(new RegExp(source, flags))) out.add(lineAt(m.index));
   } else {
-    for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) out.add(lineAt(at));
+    for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) {
+      if (/^\w/.test(find) && at > 0 && /\w/.test(text[at - 1])) continue;
+      out.add(lineAt(at));
+    }
   }
   return [...out].sort((a, b) => a - b);
 }

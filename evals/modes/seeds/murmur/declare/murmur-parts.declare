@@ -10,25 +10,34 @@ voice waveform). `murmur.declare` includes this file.
 //
 // Laid over the library's `SanFrancisco` preset, so library controls (the
 // popover, the dialog) read the same paper. Ours are read by name:
-// `provided("theme").mine`.
+// `@theme.mine`.
 //
 // Paper, ink and one deep green. Your own words sit on the green; everyone
 // else's sit on white paper with a hairline. Persimmon is kept for one job
 // only: something new.
 
-theme Murmur [
-    background = #F4F1EA, surface = #FBFAF6, card = #FFFFFF,
-    line = #E3DED3, lineStrong = #CFC8BA, hover = #EEEAE1, selection = #E7E2D6,
-    text = #1C1B18, textMuted = #6B665C, textFaint = #9A9488,
-    accent = #1F4D45, linkColor = #1F4D45,
-    mine = #1F4D45, mineText = #F3F0E8, mineFaint = #9DB8B1,
-    theirs = #FFFFFF, theirsText = #1C1B18,
-    fresh = #D4572F, freshTint = #FBE9E1,
-    placeholder = #E6E1D6, scrim = #0E0D0B,
+class Murmur extends SanFrancisco [
+    colorBackground = #F4F1EA, colorSurface = #FBFAF6,
+    card: Color = #FFFFFF,
+    colorLine = #E3DED3,
+    lineStrong: Color = #CFC8BA,
+    hover: Color = #EEEAE1,
+    selection: Color = #E7E2D6,
+    colorText = #1C1B18, colorTextMuted = #6B665C, colorTextFaint = #9A9488,
+    colorAccent = #1F4D45, colorLink = #1F4D45,
+    mine: Color = #1F4D45,
+    mineText: Color = #F3F0E8,
+    mineFaint: Color = #9DB8B1,
+    theirs: Color = #FFFFFF,
+    theirsText: Color = #1C1B18,
+    fresh: Color = #D4572F,
+    freshTint: Color = #FBE9E1,
+    placeholder: Color = #E6E1D6,
+    scrim: Color = #0E0D0B,
 
     // A person's name in a group, and the disc behind their initials.
 
-    hues = [#B4532A, #2F6F8F, #7A5AA6, #3E7F4F, #A23E6B, #8A6D1F, #2B6E6A, #5A6B7D]
+    hues: Color[] = [#B4532A, #2F6F8F, #7A5AA6, #3E7F4F, #A23E6B, #8A6D1F, #2B6E6A, #5A6B7D]
     ]
 
 
@@ -85,7 +94,7 @@ class Avatar [ width = 36, height = { this.width }, cornerRadius = { this.width 
     TextLabel [ x = center, fontSize = { classroot.width * 0.38 }, fontWeight = semibold, textColor = white,
         visible = { !(classroot.pic?.loaded ?? false) },
         text = { initials(classroot.person?.name ?? "") } ],
-    pic: Image [ exists = { (classroot.person?.avatar ?? "") != "" }, width = 100%, height = 100%, stretches = cover,
+    pic: Image [ exists = { (classroot.person?.avatar ?? "") != "" }, width = 100%, height = 100%, fit = cover,
         source = { app.media(classroot.person?.avatar ?? "") } ]
     ]
 
@@ -96,13 +105,13 @@ class Avatar [ width = 36, height = { this.width }, cornerRadius = { this.width 
 
 class RoundButton extends Control [ width = { app.tap }, height = { this.width }, cornerRadius = { this.width / 2 },
     shape: string = "",
-    tone: Color = { provided("theme").accent },
+    tone: Color = { @theme.colorAccent },
     filled: boolean = false,
-    fill = { hovered || pressed ? provided("theme").hover : null },
+    fill = { hovered || pressed ? @theme.hover : null },
     State [ applied = { classroot.filled }, fill = { classroot.tone } ],
     State [ applied = { classroot.disabled }, opacity = 0.35 ],
     Glyph [ x = center, y = center, iconSize = { app.wide ? 17 : 19 }, weight = 1.9, shape = { classroot.shape },
-        ink = { classroot.filled ? provided("theme").mineText : classroot.tone } ]
+        ink = { classroot.filled ? @theme.mineText : classroot.tone } ]
     ]
 
 

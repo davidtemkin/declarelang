@@ -712,7 +712,7 @@ bootHost(cfg);
             const out = new Set();
             if (miss.startsWith('"')) {
               const walk = (v, d) => {
-                if (v == null || d > 12 || out.size > 300 || v.visible === false) return;
+                if (v == null || d > 12 || out.size > 300 || (v.visible === false && v.exiting !== true)) return;
                 for (const s of [v.accessibilityLabel, v.label, v.text]) if (typeof s === "string" && s.trim() !== "") out.add(`"${s}"`);
                 for (const c of v.children ?? []) walk(c, d + 1);
               };
@@ -776,7 +776,7 @@ bootHost(cfg);
       // the nearest view above `path` whose own visible is false, by its path
       const hider = (path) => page.evaluate((p) => {
         const segs = p.match(/"[^"]*"|[^.]+/g) ?? [];
-        for (let k = segs.length - 1; k > 0; k--) if (window.__declare.find(segs.slice(0, k).join("."))?.visible === false) return segs.slice(0, k).join(".");
+        for (let k = segs.length - 1; k > 0; k--) { const v = window.__declare.find(segs.slice(0, k).join(".")); if (v?.visible === false && v.exiting !== true) return segs.slice(0, k).join("."); }
         return "an ancestor";
       }, path);
       // rootX/rootY is where the view is SEEN (inspect.ts takes every enclosing
@@ -1986,7 +1986,7 @@ const expect = {
           const said = await page.evaluate((p) => {
             const words = [];
             const walk = (v) => {
-              if (v == null || v.visible === false) return;
+              if (v == null || (v.visible === false && v.exiting !== true)) return;
               if (typeof v.text === "string" && v.text !== "") words.push(v.text);
               for (const c of v.children ?? []) walk(c);
             };

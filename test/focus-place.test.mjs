@@ -124,13 +124,13 @@ await test("an overlay's restoresFocusTo is read as it closes, and null keeps th
         Button [ label = "OK" ] ] ]`;
   let app = await boot(src);
   Focus.focus(app.b); settle();
-  app.dlg.show(); settle(); await turns();
+  app.dlg.open(); settle(); await turns();
   assert.ok(Focus.holds(app.dlg), "focus is in the dialog");
   app.deleted = true; app.dlg.close(); settle(); await turns();
   same(Focus.getFocus(), app.h, "to where it says");
   app = await boot(src);
   Focus.focus(app.b); settle();
-  app.dlg.show(); settle(); await turns();
+  app.dlg.open(); settle(); await turns();
   app.dlg.close(); settle(); await turns();
   same(Focus.getFocus(), app.b, "null: back to what had focus when it opened");
 });
@@ -147,7 +147,7 @@ await test("focus given back on close shows its ring only if it showed it on ope
     const app = await boot(src);
     Focus.lastInputKeyboard = openedByKeyboard;   // a press on the button, or Tab to it
     Focus.focus(app.b); settle();
-    app.dlg.show(); settle(); await turns();
+    app.dlg.open(); settle(); await turns();
     Focus.lastInputKeyboard = closedByKeyboard;   // Esc, or a press outside
     app.dlg.close(); settle(); await turns();
     same(Focus.getFocus(), app.b, "focus is back on the opener");

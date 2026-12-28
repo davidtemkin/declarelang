@@ -20,7 +20,7 @@ class GridCell [ width = 64, height = 22, padding = [0, 8, 0, 0],
     ]
 
 
-App [ fill = white, textColor = black, theme = { SanFrancisco },
+App [ fill = white, textColor = black,
     grid: Dataset [ schema = Grid ] { { "rows": [] } },
     running: boolean = false,
     onInit() { app.grid.set([], start()) },

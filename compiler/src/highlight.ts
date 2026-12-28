@@ -32,7 +32,7 @@ export type Segment =
 // colors as an attribute while a top-level `style [ … ]` colors as a keyword.
 const KEYWORDS = new Set([
   "class", "extends", "readonly", "include", "use",
-  "script", "font", "theme", "style", "true", "false", "null",
+  "script", "font", "style", "true", "false", "null",
 ]);
 
 const isDigit = (c: string) => c >= "0" && c <= "9";

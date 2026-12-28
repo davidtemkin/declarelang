@@ -1,0 +1,7 @@
+// The "Context menu" demo on its own. The demo is ContextScreen (context-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "context-screen.declare" ]
+
+App [ ContextScreen [ ]
+    ]

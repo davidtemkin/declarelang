@@ -174,7 +174,7 @@ export function realizeGradient(
   return grad;
 }
 
-function resolveStopOffsets(g: Gradient): number[] {
+export function resolveStopOffsets(g: Gradient): number[] {
   const n = g.stops.length;
   const offs: (number | null)[] = g.stops.map((s) => s.offset);
   if (offs[0] === null) offs[0] = 0;

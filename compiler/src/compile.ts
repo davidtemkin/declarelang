@@ -50,7 +50,6 @@ import { DeclareError, DeclareErrors, type Pos } from "../../runtime/dist/errors
 import { check } from "../../runtime/dist/check.js";
 import { programSchemas } from "../../runtime/dist/program-schema.js";
 import { SCHEMAS, descendsFrom, attrType, eventsOf, eventOfHandler, handlerName, BUILTIN_PROVIDED } from "../../runtime/dist/schema.js";
-import { THEME_PRESET_NAMES } from "../../runtime/dist/themes.js";
 import { resolveShapes } from "../../runtime/dist/shape-resolve.js";
 import { serializeDeps } from "../../runtime/dist/deps.js";
 import { serializeLinks, type SerializedLink } from "../../runtime/dist/links.js";
@@ -201,11 +200,12 @@ import { CSS_COLORS } from "../../runtime/dist/css-colors.js";
 import { isAuthoredUnion, colorWithAlpha, isPathType, writesPathType } from "../../runtime/dist/value.js";
 import { SourcePaths, bodyStrings, isPlainPath, pathCalls, type PathReference, type FileSpan, type Served } from "./paths.js";
 export type { PathReference, Served } from "./paths.js";
-import { FORMER_HOOKS, hostGlobalHint, memberHint } from "../../runtime/dist/teach.js";
+import { hostGlobalHint, memberHint } from "../../runtime/dist/teach.js";
 import { PRELUDE_NAMES, sharedFunctionSignature } from "./scaffold.js";
 import { runtimeMethodsOf } from "../../runtime/dist/runtime-methods.js";
 import { accessibilityDiagnostics } from "./a11y-check.js";
 import { resolveIncludes, resolveAutoIncludes, spliceScriptFiles, NO_INCLUDES, type IncludeHost, type AutoIncludeHost, type Splice } from "../../runtime/dist/include.js";
+import { libraryFileOf } from "../../runtime/dist/library-files.js";
 import { typecheckBodies, bodyRewrites } from "./typecheck.js";
 import { Diag, toDiagnostic, formatDiagnostic, renderReport, quietedBy, type Diagnostic, type DiagPhase } from "../../runtime/dist/diagnostics.js";
 import type { CompileFlags } from "../../runtime/dist/flags.js";
@@ -755,6 +755,7 @@ function idiomDiagnostics(
   const callsOn = (target: Element, methods: ReadonlySet<string>): MemberCall[] =>
     calls.filter((c) => c.target === target && methods.has(c.method));
   const START = new Set(["start"]);
+  const HAND = new Set(["hold", "glideTo"]);
   const WRITES = new Set(["set", "insert", "removeAt", "remove", "move", "append", "push"]);
 
   const walk = (el: Element, parent: Element | null, classRoot: Element | null): void => {
@@ -782,23 +783,6 @@ function idiomDiagnostics(
         if (ev !== null && !events.includes(ev) && !overrides && !/^onMouse(Down|Up|Move|Over|Out)$/.test(m.name)) {
           warnings.push(Diag.unknownHandler(decl !== undefined ? decl.name : el.tag, m.name, events.map(handlerName), m.pos));
         }
-      }
-    }
-
-    // 4042 — a method named `input` where the class's base delivers through
-    // `commit(v)` (the name an earlier Declare gave the hook on everything but a
-    // value control): nothing calls it. Keyed on the base's own hook, so an
-    // ordinary `input` method anywhere else is left alone.
-    // The same holds for every hook teach.ts's FORMER_HOOKS names (DataGrid's
-    // sortInput → applySort, Tree's expandInput → applyExpanded, …).
-    {
-      const bases = chainBodies(decl !== undefined ? decl.base : el.tag);
-      for (const m of el.methods) {
-        const now = Object.hasOwn(FORMER_HOOKS, m.name) ? FORMER_HOOKS[m.name] : undefined;
-        if (now === undefined) continue;
-        if (!bases.some((b) => b.methods.some((x) => x.name === now)) || bases.some((b) => b.methods.some((x) => x.name === m.name))) continue;
-        const owner = decl !== undefined ? decl.name : el.tag;
-        warnings.push(m.name === "input" ? Diag.inputIsCommit(owner, m.pos) : Diag.hookRenamed(owner, m.name, now, m.pos));
       }
     }
 
@@ -953,7 +937,19 @@ function idiomDiagnostics(
         // this pass cannot follow that ends in its name (under-reporting again)
         const byName = el.name !== null && (callsOn(el, START).length > 0
           || calls.some((c) => c.method === "start" && c.target === null && c.last === el.name));
-        if (!grouped && !setsStarted && !ownStart && !opaqueStart && !byName) {
+        // an animation its view enters or exits with is started by the coming and
+        // going; a Momentum, by a hand on it (hold), a place it is sent (glideTo) or a speed written to it
+        const animName = (a: { value: { kind: string; name?: string; items?: readonly { kind: string; name?: string }[] } }): string[] =>
+          a.value.kind === "ident" ? [a.value.name ?? ""] : a.value.kind === "list" ? (a.value.items ?? []).map((it) => it.name ?? "") : [];
+        // (chosen in a { }, it is named in the body)
+        const inBody = (a: { value: { kind: string; src?: string } }): boolean =>
+          a.value.kind === "code" && new RegExp(`\\b${el.name}\\b`).test(a.value.src ?? "");
+        const bySelf = el.name !== null && parent !== null && parent.attrs.some((a) =>
+          (a.name === "enterAnimation" || a.name === "exitAnimation") && (animName(a as never).includes(el.name!) || inBody(a as never)));
+        const byHand = descendsFrom(s!, "Momentum") && el.name !== null && (callsOn(el, HAND).length > 0
+          || calls.some((c) => HAND.has(c.method) && c.target === null && c.last === el.name)
+          || levels.some((b) => b.attrs.some((a) => a.name === "velocity")));
+        if (!grouped && !setsStarted && !ownStart && !opaqueStart && !byName && !bySelf && !byHand) {
           warnings.push(Diag.animatorNeverStarts(el.tag, el.name, el.pos));
         }
       }
@@ -982,8 +978,8 @@ function idiomDiagnostics(
     // one condition of four or more parts.
     for (const [name, lit] of [...el.attrs.map((a) => [a.name, a.value] as const), ...el.decls.map((d) => [d.name, d.def] as const)]) {
       if (lit === null || lit.kind !== "code") continue;
-      // a classFor reads only the record and names classes: the lookup in data
-      // this would ask for is the one thing it may not hold
+      // an classFor names classes, read best as a choice of a few: the lookup
+      // this would ask for is the one shape it should not be pushed out of
       if (name === "classFor") continue;
       const shape = decisionShape(lit.src);
       if (shape !== null && (shape.depth >= 3 || shape.parts >= 4)) warnings.push(Diag.tangledConstraint(name, shape.depth, shape.parts, lit.pos));
@@ -1044,7 +1040,7 @@ const ES_GLOBALS = new Set([
 /** View's own runtime methods a key binding may name as its command. */
 const RUNTIME_METHODS_VIEW = new Set(["scrollTo", "scrollToX", "scrollIntoView", "focus", "blur", "bringToFront", "sendToBack", "raise"]);
 
-const RUNTIME_SERVICES = new Set(["Focus", "Keyboard", "FilePicker", "Clipboard", "Commands", "Inspect", "Accessibility", "RuntimeMetrics", ...THEME_PRESET_NAMES]);
+const RUNTIME_SERVICES = new Set(["Focus", "Keyboard", "FilePicker", "Clipboard", "Commands", "Inspect", "Accessibility", "RuntimeMetrics"]);
 
 /** Every name the runtime binds in a { } body's own scope (expr.ts SCOPE): the
  *  value constructors, the literal-lowering helper, the services and presets.
@@ -1054,7 +1050,7 @@ const runtimeBodyNames = (): Set<string> =>
 
 /** The calls a { } body rewrites to a method of its own node (the walk below):
  *  meaningful only where there is a node, so a script block refuses them. */
-const VIEW_BOUND_CALLS: ReadonlySet<string> = new Set(["provided", "providedTextStyle", "afterDelay", "afterSettle"]);
+const VIEW_BOUND_CALLS: ReadonlySet<string> = new Set(["providedTextStyle", "afterDelay", "afterSettle"]);
 
 const isKnownGlobal = (name: string): boolean =>
   hostGlobalHint(name) === null && (ES_GLOBALS.has(name) || PRELUDE_NAMES.has(name) || RUNTIME_SERVICES.has(name));
@@ -1249,7 +1245,7 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
   // The provided singletons the manifest grants this program, in rule order:
   // each becomes the LAST App child — appended to the tree after the parse, and
   // written into the emitted source at the App's close.
-  const provided: { cls: string; comment: string }[] = [];
+  const provided: { cls: string; comment: string; name?: string; asDefault?: true }[] = [];
   {
     const byName = new Map(auto.program.classes.map((c) => [c.name, c]));
     const treeHas = (el: Element, tag: string): boolean =>
@@ -1321,22 +1317,25 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
     // A provided class's file is spliced whole, after the include phase — so
     // the libraries it includes (a Tooltip is a Floating) are spliced first,
     // dependency-first and include-once, and its own `include` lines are
-    // blanked (same length, so every position stays true). False when the
-    // file is missing or already in the program.
-    const spliceProvided = async (path: string, from: (typeof libFrom)[number]): Promise<boolean> => {
+    // blanked (same length, so every position stays true). "missing" when there
+    // is no such file, "present" when it is already in the program.
+    const spliceProvided = async (path: string, from: (typeof libFrom)[number]): Promise<"added" | "present" | "missing"> => {
       const lib = await autoHost.resolveLibrary!(path);
-      if (lib === null || lib === undefined || resolved.visited.has(lib.canonical) || libIds.includes(lib.canonical)) return false;
+      if (lib === null || lib === undefined) return "missing";
+      if (resolved.visited.has(lib.canonical) || libIds.includes(lib.canonical)) return "present";
       const deps: string[] = [];
       const src = lib.source.replace(/^[ \t]*include[ \t]*\[([^\]]*)\]/gm, (m, list: string) => {
         for (const q of list.matchAll(/"([^"]+)"/g)) deps.push(q[1]);
         return m.replace(/[^\n]/g, " ");
       });
-      for (const d of deps) await spliceProvided(d, { how: "include", by: lib.canonical });
+      // (a path is the including file's, beside it, as the include phase resolves one)
+      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+      for (const d of deps) await spliceProvided(dir + d, { how: "include", by: lib.canonical });
       libSources.push(src);
       libIds.push(lib.canonical);
       libFrom.push(from);
       libSplices.push([]);   // a library file has no script splices of its own here
-      return true;
+      return "added";
     };
     if (typeof autoHost.autoincludes === "function" && typeof autoHost.resolveLibrary === "function") {
       const manifest = autoHost.autoincludes();
@@ -1355,10 +1354,43 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
             (typeof when.tagUsed === "string" && tagUsed(when.tagUsed)) ||
             (when.labelledKeyBindings === true && labelledKeys());
           if (!triggered) continue;
-          if (byName.has(cls) || treeHas(main.root, cls)) continue; // the program provides its own
+          // the program provides its own
+          if (byName.has(cls) || treeHas(main.root, cls)) continue;
           const path = manifest[cls];
-          if (typeof path !== "string" || !(await spliceProvided(path, { how: "provided", by: null, name: cls }))) continue;
+          if (typeof path !== "string") continue;
+          const spliced = await spliceProvided(path, { how: "provided", by: null, name: cls });
+          // (a singleton's file already in the program is the program's own instance)
+          if (spliced !== "added") continue;
           provided.push({ cls, comment: typeof r.comment === "string" ? r.comment : `${cls} — provided with the class library` });
+        }
+      }
+    }
+    // ── DEFAULTS THAT ARE INSTANCES — the class's own data, read by one rule ──────
+    // A built-in class may say a class-typed attribute's default is an instance of a class it names
+    // (schema `defaultInstances`: the runtime imports no library class). Where the program's top view
+    // can read that default — it sets nothing for the attribute, or its own definition reads `@name`
+    // there (or calls a method, which may) — the class is included and the instance written in place:
+    // the view's value where it sets none, beside its own setting its default (build.ts).
+    if (typeof autoHost.autoincludes === "function" && typeof autoHost.resolveLibrary === "function") {
+      const manifest = autoHost.autoincludes();
+      const declared = new Map(auto.program.classes.map((c) => [c.name, c]));
+      let terminal = main.root.tag;
+      for (const seen = new Set<string>(); declared.has(terminal) && !seen.has(terminal); ) { seen.add(terminal); const b = declared.get(terminal)!.base; if (b === undefined || b === null) break; terminal = b; }
+      const seenAttr = new Set<string>();
+      for (let s = Object.hasOwn(SCHEMAS, terminal) ? SCHEMAS[terminal] : null; s !== null && s !== undefined; s = s.base) {
+        for (const [attr, cls] of Object.entries(s.defaultInstances ?? {})) {
+          if (seenAttr.has(attr)) continue;
+          seenAttr.add(attr);
+          if (main.root.children.some((c) => c.name === attr)) continue;              // an instance of its own, in place
+          const own = main.root.attrs.find((a) => a.name === attr);
+          const readsDefault = own !== undefined && own.value.kind === "code"
+            && (new RegExp("[@$]" + attr + "\\b").test(own.value.src) || /(?<![@\w$])[A-Za-z_$][\w$]*\s*\(/.test(own.value.src.replace(/@\w+(?:\.\w+)*\s*\(/g, "")));
+          if (own !== undefined && !readsDefault) continue;
+          const path = manifest[cls];
+          if (typeof path !== "string") continue;
+          const spliced = await spliceProvided(path, { how: "provided", by: null, name: cls });
+          if (spliced === "missing") continue;
+          provided.push({ cls, name: attr, comment: `${main.root.tag}'s ${attr} by default: ${cls}`, ...(own !== undefined ? { asDefault: true } : {}) });
         }
       }
     }
@@ -1402,7 +1434,13 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
   // body put back over the span it came from (emittedSource, at the end).
   const spans = new Map<object, BodySpan>();
   registerSpans(program, merged, spans);
-  for (const p of provided) program.root.children.push(providedElement(p.cls, program.root.pos));
+  for (const p of provided) {
+    // (a named default is the App's instance for the attribute of that name: `theme`, the App's
+    // theme when it sets none, written in place as a program writes `theme: Paper [ ]`)
+    const el = providedElement(p.cls, program.root.pos, p.name);
+    if (p.asDefault === true) el.defaultOf = true;
+    program.root.children.push(el);
+  }
   // ── the LINK REGISTRY (location.md §0.3, registry.ts) ───────────────────
   // BEFORE the lowering, deliberately: these checks read the AUTHORED program
   // — the double-gate lint must see the author's visible, not the location
@@ -1436,7 +1474,7 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
     // Every `shows` name in the tree, with where it was written — so the
     // cold-load check below can say which names WOULD have worked.
     const showsNames: { name: string; pos: Pos }[] = [];
-    const gate = (name: string): string => `app.destinationOf(app.location) == ${JSON.stringify(name)}`;
+    const gate = (name: string): string => `app.destinationOf(app.location.address) == ${JSON.stringify(name)}`;
     const walk = (el: Element): void => {
       const sh = el.attrs.find((a) => a.name === "shows");
       if (sh !== undefined && sh.value.kind === "string") {
@@ -1472,7 +1510,9 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
     // be noise on a working program. The bug is "nothing at all is visible on
     // a cold load", not "some screen isn't".
     if (showsNames.length > 0) {
-      const loc = program.root.attrs.find((a) => a.name === "location");
+      // the starting address: the program's own `location: Location [ address = … ]`, else ""
+      const own = program.root.children.find((c) => c.name === "location" && c.tag === "Location");
+      const loc = own?.attrs.find((a) => a.name === "address");
       const literal = loc === undefined ? "" : loc.value.kind === "string" ? loc.value.value : null;
       if (literal !== null) {
         // the runtime strips its own trailing `@anchor` before comparing
@@ -1553,7 +1593,6 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
   r.loweredPaths = loweredPaths;
   r.checkScripts(program);
   for (const cls of program.classes) r.resolveElement(cls.body, [], null);
-  for (const s of program.styles) r.resolveBundle(s.body);
   r.resolveElement(program.root, [], program.root);
   // the release the program says it was written for (migration.md §2.1)
   if (program.declareVersion !== undefined) {
@@ -1572,6 +1611,10 @@ async function compileUnquieted(source: string, opts: CompileOptions, seen: { fl
   r.errors.push(...idiom.errors);
   const accessible = opts.accessibility ?? program.flags?.accessibility ?? true;
   const libraryAt = inLibrary(preludeLen, libSources, libIds, libFrom, isLibraryFile);
+  r.warnInheritedModes(libraryAt);
+  r.warnDuplicateRoles(libraryAt);
+  r.warnRoleLiterals(libraryAt);
+  r.warnDatapathReplaced(libraryAt);
   // A program's script name meeting a member inside a LIBRARY class is no
   // concern of the program's: the library never calls the program's script,
   // and its code is not the author's to rename (Cadence run 19, `duration`)
@@ -1932,13 +1975,28 @@ function applyEdits(text: string, edits: readonly Edit[]): string {
  *  body the lowering created (a `shows` gate written as an attribute). */
 interface BodySpan { start: number; end: number; field: "src" | "body"; prefix: string; suffix: string }
 
+/** Is `body` the text at `start`, but for each `@name` read the lexer carries as `$name`
+ *  (parser.ts, style.md Part V.3)? */
+function sameBody(text: string, body: string, start: number): boolean {
+  if (text.startsWith(body, start)) return true;
+  if (start + body.length > text.length) return false;
+  for (let i = 0; i < body.length; i++) {
+    const t = text.charCodeAt(start + i), b = body.charCodeAt(i);
+    if (t !== b && !(b === 36 && t === 64)) return false;   // `$` in the body, `@` in the text
+  }
+  return true;
+}
+
 /** Record every body's span in `text` — each code value, method body, style
  *  field and script — keyed by the tree node that holds its text. A body whose
  *  text is not found verbatim at its span is left out (nothing to put back). */
 function registerSpans(program: Program, text: string, spans: Map<object, BodySpan>): void {
   const add = (owner: object, field: "src" | "body", start: number): void => {
     const body = (owner as Record<string, string>)[field];
-    if (text.startsWith(body, start)) spans.set(owner, { start, end: start + body.length, field, prefix: "", suffix: "" });
+    if (!sameBody(text, body, start)) return;
+    // a bare `@name.a` value is emitted in the braces it stands for
+    const bare = (owner as { bare?: boolean }).bare === true;
+    spans.set(owner, { start, end: start + body.length, field, prefix: bare ? "{ " : "", suffix: bare ? " }" : "" });
   };
   // `value <-> place` is emitted as what it lowered to — `value = { place }`
   // and `commit(v: any) { place = v }`, each body as resolved — so text that
@@ -1978,8 +2036,6 @@ function registerSpans(program: Program, text: string, spans: Map<object, BodySp
   };
   walk(program.root);
   for (const c of program.classes) walk(c.body);
-  for (const st of program.styles) walk(st.body);
-  for (const th of program.themes ?? []) walk(th.body);
   for (const sc of program.scripts) add(sc, "src", sc.span.end - sc.src.length - 1);
 }
 
@@ -2006,8 +2062,8 @@ function applyBodyEdits(edits: readonly Edit[]): void {
 }
 
 /** A provided singleton's element, `Class [ ]`, placed at `pos`. */
-function providedElement(cls: string, pos: Pos): Element {
-  const el = parseProgram(`App [ ${cls} [ ] ]`).root.children[0];
+function providedElement(cls: string, pos: Pos, name?: string): Element {
+  const el = parseProgram(`App [ ${name !== undefined ? name + ": " : ""}${cls} [ ] ]`).root.children[0];
   const place = (e: Element): void => { e.pos = pos; for (const c of e.children) place(c); };
   place(el);
   return el;
@@ -2016,7 +2072,7 @@ function providedElement(cls: string, pos: Pos): Element {
 /** The emitted source: the merged text with every body's final text over its
  *  span, a lowering's created bodies written in, and the provided singletons
  *  as the App's last children. */
-function emittedSource(merged: string, spans: ReadonlyMap<object, BodySpan>, provided: readonly { cls: string; comment: string }[], literalEdits: readonly Edit[] = []): string {
+function emittedSource(merged: string, spans: ReadonlyMap<object, BodySpan>, provided: readonly { cls: string; comment: string; name?: string }[], literalEdits: readonly Edit[] = []): string {
   // (a bare value the compile wrote as its literal — a ResourcePath call: paths.ts)
   const edits: Edit[] = [...literalEdits];
   for (const [owner, sp] of spans) {
@@ -2031,7 +2087,8 @@ function emittedSource(merged: string, spans: ReadonlyMap<object, BodySpan>, pro
       let i = close - 1;
       while (i >= 0 && /\s/.test(merged[i])) i--;
       const needsComma = i >= 0 && merged[i] !== "," && merged[i] !== "[";
-      const text = (needsComma ? "," : "") + provided.map((p) => `\n    // ${p.comment}\n\n    ${p.cls} [ ],\n`).join("");
+      const text = (needsComma ? "," : "") + provided.map((p) => `\n    // ${p.comment}\n\n    ${p.name !== undefined ? p.name + ": " : ""}${p.cls} [ ],\n`
+        ).join("");
       edits.push({ start: close, end: close, text });
     }
   }
@@ -2410,10 +2467,8 @@ class Resolver {
   private readonly scriptMutable: Set<string>;
   /** Names the program's `theme Name [ … ]` declarations bind — in body scope
    *  by name, like a preset (`theme = { app.systemDark ? BrandDark : Brand }`). */
-  private readonly themeNames: Set<string>;
   /** Names the program's `style Name [ … ]` bundles bind — plain text-style
    *  records, in body scope by name like a theme (`fillText(s, x, y, Caption)`). */
-  private readonly styleNames: Set<string>;
 
   /** Whether this compile can bundle script imports (CompileOptions.bundleScripts). */
   canBundleScripts = false;
@@ -2444,25 +2499,189 @@ class Resolver {
     return out;
   }
 
+  /** Each token a State of a theme class sets, with that State's name (the theme's modes). */
+  // A theme class of the program's own (not the library's) that sets a token plainly where a mode it
+  // inherits sets it too, with no State of its own setting it: the inherited mode shows in that mode
+  // (DECLARE4051). Said once per token.
+  // `lessMotion` is left out: it is the person's request for less motion, and meant to win.
+  warnInheritedModes(inLib: (offset: number) => boolean): void {
+    // a mode whose condition is one input compared with a word (`appearance == "dark"`) names that input
+    const modesOf = (cls: ClassDecl): { mode: string; tokens: Set<string>; input: string | null; value: string | null }[] =>
+      cls.body.children.filter((st) => st.tag === "State" && st.attrs.some((a) => a.name === "applied" && a.value.kind === "code"))
+        .map((st) => {
+          const applied = st.attrs.find((a) => a.name === "applied")!.value as { src?: string };
+          const m = /^\s*(\w+)\s*===?\s*"([^"]*)"\s*$/.exec(applied.src ?? "");
+          return { mode: st.name ?? "a", tokens: new Set(st.attrs.filter((a) => a.name !== "applied").map((a) => a.name)), input: m?.[1] ?? null, value: m?.[2] ?? null };
+        });
+    // The words a theme class's input is fixed to: set as a word on the class, or else on every
+    // instance the program makes of it (a theme class no instance fixes may take any value). A mode
+    // that compares that input with another word can never apply to the class, so it says nothing.
+    const instancesOf = (cls: string): Element[] => (this.madeOf.get(cls) ?? []).filter((el) => el !== this.classDecls.get(cls)?.body);   // not the class's own body
+    const wordOf = (el: Element, input: string): string | null => {
+      const a = el.attrs.find((x) => x.name === input);
+      return a !== undefined && a.value.kind === "string" ? (a.value as { value: string }).value : null;
+    };
+    const fixedTo = (cls: ClassDecl, input: string): Set<string> | null => {
+      const own = wordOf(cls.body, input);
+      if (own !== null) return new Set([own]);
+      const made = instancesOf(cls.name);
+      if (made.length === 0) return null;
+      const words = made.map((el) => wordOf(el, input));
+      return words.every((w) => w !== null) ? new Set(words as string[]) : null;
+    };
+    const neverApplies = (cls: ClassDecl, m: { input: string | null; value: string | null }): boolean => {
+      if (m.input === null || m.value === null) return false;
+      const fixed = fixedTo(cls, m.input);
+      return fixed !== null && !fixed.has(m.value);
+    };
+    for (const cls of this.ownThemes(inLib)) {
+      // its own States, an always-applied one included (declared after the base's, it wins over every mode)
+      const own = new Set<string>();
+      for (const st of cls.body.children) if (st.tag === "State") for (const x of st.attrs) if (x.name !== "applied") own.add(x.name);
+      for (const a of cls.body.attrs) {
+        if (own.has(a.name)) continue;
+        for (let base = this.classDecls.get(cls.base), i = 0; base !== undefined && i < 64; base = this.classDecls.get(base.base), i++) {
+          const hit = modesOf(base).find((m) => m.mode !== "lessMotion" && m.tokens.has(a.name) && !neverApplies(cls, m));
+          if (hit !== undefined) { this.hints.push(Diag.inheritedModeOverrides(cls.name, a.name, hit.mode, base.name, a.pos ?? cls.pos)); break; }
+        }
+      }
+    }
+  }
+
+  /** The program's own theme classes (not the library's). */
+  private ownThemes(inLib: (offset: number) => boolean): ClassDecl[] {
+    const isTheme = (name: string): boolean => {
+      for (let n: string | undefined = name, i = 0; n !== undefined && i < 64; n = this.classDecls.get(n)?.base, i++) if (n === "Theme") return true;
+      return false;
+    };
+    return [...this.classDecls.values()].filter((c) => isTheme(c.name) && !inLib((c.pos as { offset?: number }).offset ?? 0));
+  }
+  /** The roles other systems' names stand for: a setting of a theme's own by one of these names
+   *  duplicates the role (DECLARE4053). Exact names only, so a setting that merely contains one
+   *  (`bulkDanger`) is not taken for it. */
+  private static readonly ROLE_ALIASES: Readonly<Record<string, string>> = {
+    danger: "colorError", error: "colorError", destructive: "colorError",
+    success: "colorSuccess", positive: "colorSuccess", warning: "colorWarning", caution: "colorWarning",
+    hover: "colorControlHovered", hovered: "colorControlHovered", pressed: "colorControlPressed",
+    selection: "colorControlSelected", selected: "colorControlSelected",
+    muted: "colorTextMuted", textMuted: "colorTextMuted", faint: "colorTextFaint", textFaint: "colorTextFaint",
+    fg: "colorText", foreground: "colorText", textColor: "colorText",
+    bg: "colorBackground", background: "colorBackground", backgroundColor: "colorBackground",
+    surface: "colorSurface", card: "colorSurface", cardColor: "colorSurface",
+    border: "colorLine", borderColor: "colorLine", divider: "colorLine", hairline: "colorLine",
+    link: "colorLink", linkColor: "colorLink", scrim: "colorScrim", primary: "accent",
+  };
+  /** The roles a drawing's own colors match without meaning them. */
+  private static readonly NEUTRAL_ROLES: ReadonlySet<string> = new Set(["colorText", "colorTextMuted", "colorTextFaint",
+    "colorBackground", "colorSurface", "colorSurfaceRaised", "colorLine"]);
+  /** A theme class's own settings that duplicate a role: by name, or by holding the color the same
+   *  class gives a role (DECLARE4053). */
+  warnDuplicateRoles(inLib: (offset: number) => boolean): void {
+    const norm = (raw: string): string => raw.replace(/^0x/i, "#").toUpperCase();
+    for (const cls of this.ownThemes(inLib)) {
+      // (by value, only a role a color says something by: text, ground, surface and line colors are
+      // a drawing's ordinary ink too, and white and black are every theme's somewhere)
+      const roleByColor = new Map<string, string>();
+      for (const a of cls.body.attrs) if (a.value.kind === "hexColor" && /^color[A-Z]/.test(a.name) && !Resolver.NEUTRAL_ROLES.has(a.name)) {
+        const k = norm((a.value as { raw: string }).raw);
+        if (!/^#(FFFFFF|000000)(FF)?$/.test(k)) roleByColor.set(k, a.name);
+      }
+      for (const d of cls.body.decls) {
+        const alias = Resolver.ROLE_ALIASES[d.name];
+        if (alias !== undefined) { this.hints.push(Diag.duplicatesRole(cls.name, d.name, alias, "name", d.pos ?? cls.pos)); continue; }
+        const def = d.def as { kind?: string; raw?: string } | undefined;
+        if (def?.kind === "hexColor" && def.raw !== undefined) {
+          const role = roleByColor.get(norm(def.raw));
+          if (role !== undefined) this.hints.push(Diag.duplicatesRole(cls.name, d.name, role, "value", d.pos ?? cls.pos));
+        }
+      }
+    }
+  }
+  /** A color a view writes that the program's own theme class gives a role, in its light values
+   *  (DECLARE4052). Only a role the program set itself: a preset's values are not the program's to know. */
+  warnRoleLiterals(inLib: (offset: number) => boolean): void {
+    const norm = (raw: string): string => raw.replace(/^0x/i, "#").toUpperCase();
+    const roles = new Map<string, { cls: string; role: string }>();
+    const themes = this.ownThemes(inLib);
+    for (const cls of themes) for (const a of cls.body.attrs) if (a.value.kind === "hexColor" && /^color[A-Z]/.test(a.name)) {
+      const k = norm((a.value as { raw: string }).raw);
+      // white and black are every theme's somewhere, and say nothing about intent
+      if (/^#(FFFFFF|000000)(FF)?$/.test(k)) continue;
+      if (!roles.has(k)) roles.set(k, { cls: cls.name, role: a.name });
+    }
+    if (roles.size === 0) return;
+    const themeBodies = new Set(themes.map((c) => c.body));
+    const inTheme = new Set<Element>();
+    for (const b of themeBodies) { const mark = (el: Element): void => { inTheme.add(el); el.children.forEach(mark); }; mark(b); }
+    for (const els of this.madeOf.values()) for (const el of els) {
+      if (inTheme.has(el) || inLib(el.pos?.offset ?? 0)) continue;
+      for (const a of el.attrs) {
+        if (a.value.kind !== "hexColor") continue;
+        const hit = roles.get(norm((a.value as { raw: string }).raw));
+        if (hit !== undefined) this.hints.push(Diag.literalIsRole((a.value as { raw: string }).raw, hit.cls, hit.role, a.value.pos ?? el.pos));
+      }
+    }
+  }
+
+  /** A `datapath` where a class is used, on a class that sets one itself and lists its children over it:
+   *  the use's replaces the class's, and the list goes with it (DECLARE4054). */
+  warnDatapathReplaced(inLib: (offset: number) => boolean): void {
+    const own = (el: Element): Element["attrs"][number] | undefined => el.attrs.find((a) => a.name === "datapath");
+    const lists = (a: Element["attrs"][number] | undefined): string | null => (a !== undefined && a.value.kind === "path" && a.value.many ? String(a.value.path) : null);
+    // the first list that reads the record of the view it is in: in the body, or in a view of it that
+    // has no datapath of its own
+    const listIn = (el: Element): string | null => {
+      for (const c of el.children) {
+        const a = own(c), hit = a === undefined ? listIn(c) : lists(a);
+        if (hit !== null) return hit;
+      }
+      return null;
+    };
+    const bodies = new Set([...this.classDecls.values()].map((c) => c.body));
+    for (const [tag, els] of this.madeOf) {
+      let from: string | null = null, list: string | null = null;
+      for (let c = this.classDecls.get(tag), i = 0; c !== undefined && i < 64; c = this.classDecls.get(c.base), i++) {
+        const a = own(c.body);
+        if (from === null && a !== undefined && lists(a) === null) from = c.name;
+        list ??= listIn(c.body);
+      }
+      if (from === null || list === null) continue;
+      for (const el of els) {
+        const a = own(el);
+        if (a === undefined || bodies.has(el) || inLib(el.pos?.offset ?? 0)) continue;
+        this.warnings.push(Diag.datapathReplacesOwnList(tag, from, list, list.split(/[.[]/)[0], a.pos ?? el.pos));
+      }
+    }
+  }
+
+  /** Every element the resolver has visited, by its class: the instances a program makes. */
+  private readonly madeOf = new Map<string, Element[]>();
+
+  private modeTokensCache: Map<string, string> | null = null;
+  private modeTokens(): Map<string, string> {
+    if (this.modeTokensCache !== null) return this.modeTokensCache;
+    const out = new Map<string, string>();
+    const isTheme = (name: string): boolean => {
+      for (let n: string | undefined = name, i = 0; n !== undefined && i < 64; n = this.classDecls.get(n)?.base, i++) if (n === "Theme") return true;
+      return false;
+    };
+    for (const cls of this.classDecls.values()) {
+      if (!isTheme(cls.name)) continue;
+      for (const st of cls.body.children) {
+        if (st.tag !== "State") continue;
+        // (a State that is always applied is the class's own values, not a mode)
+        const always = st.attrs.find((a) => a.name === "applied");
+        if (always !== undefined && always.value.kind !== "code") continue;
+        for (const a of st.attrs) if (a.name !== "applied" && !out.has(a.name)) out.set(a.name, st.name ?? "a");
+      }
+    }
+    this.modeTokensCache = out;
+    return out;
+  }
+
   constructor(source: string, program: Program) {
     for (const cls of program.classes) this.classDecls.set(cls.name, cls);
     this.schemas = programSchemas(program.classes, new Set((program.shapes ?? []).map((s) => s.name))).schemas; // check-clean: no errors
-    this.themeNames = new Set((program.themes ?? []).map((t) => t.name));
-    this.styleNames = new Set((program.styles ?? []).map((s) => s.name));
-    // A style's or a theme's NAME is a value in every { } body — so one named like
-    // a name bodies already use (`Math`, `String`, `fetch`, `tint`) would hide it
-    // program-wide. Refused at the declaration. (A theme may still reuse a preset's
-    // name: a declared theme overriding a preset is the ruled behaviour.)
-    const inBodies = (n: string): boolean =>
-      ES_GLOBALS.has(n) || PRELUDE_NAMES.has(n) || (RUNTIME_SERVICES.has(n) && !THEME_PRESET_NAMES.includes(n));
-    for (const [kind, decls] of [["style", program.styles ?? []], ["theme", program.themes ?? []]] as const) {
-      for (const d of decls) {
-        if (!inBodies(d.name)) continue;
-        this.errors.push(new DeclareError(
-          `${kind} ${d.name}: '${d.name}' is already a name every { } body uses — a ${kind}'s name is a value in bodies, so it would hide that one; choose another name`,
-          d.pos));
-      }
-    }
     this.scriptNames = new Set(program.scripts.flatMap((b) => topLevelBindings(b.src)));
     this.scriptMutable = new Set(program.scripts.flatMap((b) => topLevelMutableBindings(b.src)));
     for (let i = 0; i < source.length; i++) {
@@ -2664,6 +2883,52 @@ class Resolver {
    *  program class through its bases), else — a built-in provided value the
    *  element provides to its subtree (`fontWeight` on a View) — the type the
    *  classes that read it declare. */
+  /** `theme.adjusted(changes)` computes an adjustment, which becomes a theme only where it lands: a
+   *  view's `theme = { … }`, or an attribute declared with a Theme type (runtime engine/adjust.ts).
+   *  Anywhere else — a method, another attribute, a property read off its result — is refused. */
+  private checkAdjustedPlace(src: string, pos: Pos, lands: boolean): void {
+    const at = /\.adjusted\s*\(/g;
+    for (let m = at.exec(src); m !== null; m = at.exec(src)) {
+      // (the call's own closing parenthesis, and what follows it)
+      let depth = 0, i = m.index + m[0].length - 1;
+      for (; i < src.length; i++) { const c = src[i]; if (c === "(") depth++; else if (c === ")" && --depth === 0) break; }
+      const after = src.slice(i + 1).trimStart(), next = after.startsWith("?.") ? "?." : after[0];
+      const where = this.posAt(pos.offset + 1 + m.index);
+      if (!lands) {
+        this.errors.push(new DeclareError("adjusted() gives a theme only where its value lands: a view's theme = { @theme.adjusted({ … }) }, or an attribute declared with a Theme type (reader: Theme = { app.look.adjusted({ … }) }) — not in a method or another attribute", where));
+        return;
+      }
+      if (next === "." || next === "[" || next === "?.") {
+        this.errors.push(new DeclareError("adjusted() gives a theme only where its value lands, so nothing is read from it in the same expression — give it to a Theme-typed attribute and read that (reader: Theme = { … }, then app.reader.colorAccent)", where));
+        return;
+      }
+    }
+  }
+  /** The declared type of `name` on `el`: its own declaration's, else its class chain's, else the
+   *  class a built-in attribute of its kind holds (View's `theme`). */
+  private declTypeOf(el: Element, name: string): string | null {
+    const own = el.decls.find((d) => d.name === name);
+    if (own !== undefined) return own.type;
+    const builtin = this.slotTypeOf(el.tag, name);
+    if (builtin !== null && builtin.kind === "class") return builtin.of;
+    const seen = new Set<string>();
+    for (let t: string | undefined = el.tag; t !== undefined && !seen.has(t); t = this.classDecls.get(t)?.base) {
+      seen.add(t);
+      const d = this.classDecls.get(t)?.body.decls.find((x) => x.name === name);
+      if (d !== undefined) return d.type;
+    }
+    return null;
+  }
+  /** Is `type` Theme or a class that extends it? */
+  private isThemeType(type: string | null): boolean {
+    const seen = new Set<string>();
+    for (let t = type?.replace(/\?$/, ""); t !== undefined && !seen.has(t); t = this.classDecls.get(t)?.base) {
+      if (t === "Theme") return true;
+      seen.add(t);
+    }
+    return false;
+  }
+
   private slotTypeOf(tag: string, slot: string): ReturnType<typeof attrType> {
     const seen = new Set<string>();
     for (let t: string | undefined = tag; t !== undefined && !seen.has(t); t = this.classDecls.get(t)?.base) {
@@ -2725,6 +2990,7 @@ class Resolver {
    *  first and ends at the body root. `scope` names WHICH kind of body this is,
    *  so `classroot` (valid only in a class) can be rejected everywhere else. */
   resolveElement(el: Element, ancestors: Element[], mainRoot: Element | null): void {
+    const made = this.madeOf.get(el.tag); if (made === undefined) this.madeOf.set(el.tag, [el]); else made.push(el);
     const scope: ScopeKind = mainRoot === null ? "class" : "app";
     const levels = [el, ...ancestors];
     this.checkTwoWayScope(el, levels, mainRoot);
@@ -2745,6 +3011,7 @@ class Resolver {
           finally { this.stateOwn = null; }
         } else this.resolveBody(a.value.src, a.value.pos, true, [], levels, mainRoot, scope, a.value, a.name);
         this.warnAmbient(a.value.src, a.value.pos);
+        this.checkAdjustedPlace(a.value.src, a.value.pos, this.isThemeType(this.declTypeOf(el, a.name)));
       }
     }
     if (own !== null) {
@@ -2763,12 +3030,14 @@ class Resolver {
     // `this.theme` exactly as it would in a set.
     for (const d of el.decls) {
       if (d.def?.kind === "code") {
-        this.resolveBody(d.def.src, d.def.pos, true, [], levels, mainRoot, scope, d.def);
+        this.resolveBody(d.def.src, d.def.pos, true, [], levels, mainRoot, scope, d.def, d.name);
         this.warnAmbient(d.def.src, d.def.pos);
+        this.checkAdjustedPlace(d.def.src, d.def.pos, this.isThemeType(d.type));
       }
     }
     for (const m of el.methods) {
       this.resolveBody(m.body, m.bodyPos, false, m.params.map((p) => p.name), levels, mainRoot, scope, m);
+      this.checkAdjustedPlace(m.body, m.bodyPos, false);
       // A per-frame Time whose onTick never reads its step is not integrating —
       // it is polling (declare.md §1, "nothing waits"). A warning: the program
       // runs, but the handler's condition names what it was really waiting
@@ -2781,15 +3050,6 @@ class Resolver {
       }
     }
     for (const child of el.children) this.resolveElement(child, state ? ancestors : levels, mainRoot);
-  }
-
-  /** A style bundle's `{ }` fields style a `<span class>` run — a run is text,
-   *  so bare names resolve against `Text` (`fontSize`, `textColor` and the rest
-   *  rewrite to `this.…`); a value from up the tree is `provided("…")`. */
-  resolveBundle(body: Element): void {
-    for (const a of body.attrs) {
-      if (a.value.kind === "code") this.resolveBody(a.value.src, a.value.pos, true, [], [TEXT_LEVEL], null, "bundle", a.value);
-    }
   }
 
   /** A handler's `:field = v` writes the record the nearest enclosing
@@ -2846,6 +3106,14 @@ class Resolver {
       const rp = wholeBodyParen(src);
       if (rp !== null) this.hints.push(Diag.redundantParens(rp.inner, this.posAt(bodyStart + rp.start)));
     }
+    // adjusted({ token: … }) fixing a token that one of the theme's modes changes: said once per key (a
+    // value worked out from the theme follows its modes, and is no surprise)
+    for (const m of src.matchAll(/\badjusted\(\s*\{([^{}]*)\}/g)) {
+      for (const k of m[1].matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*:\s*(?:-?[\d.]+|0x[\da-f]+|"[^"]*"|'[^']*'|true|false|null|Color\.from\([^@()]*\))\s*(?=,|$)/gi)) {
+        const mode = this.modeTokens().get(k[1]);
+        if (mode !== undefined) this.hints.push(Diag.adjustedUnderMode(k[1], mode, this.posAt(bodyStart + m.index! + m[0].indexOf(k[1], k.index!))));
+      }
+    }
     // Datapath islands (R8) resolve HERE, at compile time (data-paths.md §5's
     // emitted plans): each island becomes its explicit runtime form over
     // pre-parsed segments — `:location.city` → `this.$data(["location","city"])`
@@ -2876,29 +3144,43 @@ class Resolver {
         continue;
       }
       if (slot === "classFor") {
-        // `classFor = { … }` (replication metadata): the body reads the record
-        // and names a class — the element's own, or a subclass of it, since the
-        // rest of the use site was checked against the element's class. A class
-        // name lowers to its string; nothing else is in reach, so the choice is
-        // the record's alone.
+        // `classFor = { … }`: the class the element is built as — the element's own, or a subclass
+        // of it, since the rest of the line was checked against the element's class. A class name
+        // lowers to its string. On a list the record alone chooses; on one child the body reads
+        // what is around it (`parent`, `app`) as any body does.
         const pos = this.posAt(bodyStart + id.start);
         const base = levels[0].tag;
         const sc = Object.hasOwn(this.schemas, id.name) ? this.schemas[id.name] : undefined;
-        // a function of the script's, called with what it reads of the record —
-        // a lookup or a switch over the kind — answers the class (or its name)
-        if (sc === undefined && id.callee && this.scriptNames.has(id.name)) continue;
-        if (sc === undefined) {
-          this.errors.push(new DeclareError(`classFor reads the record and names classes — '${id.name}' is neither (read a field with :field; the class is chosen from the record alone${id.name === "app" || id.name === "classroot" || id.name === "parent" ? ", so a member of the program cannot choose it: a function in script { } can, called with the fields it needs and returning the class's name as a string — classFor = { shapeClass(:kind) } with return \"RectShape\", and use [ RectShape, … ] to keep classes named only by a string" : ""})`, pos));
-        } else if (id.name !== base && !descendsFrom(sc, base)) {
-          this.errors.push(new DeclareError(`classFor names '${id.name}', which does not extend ${base} — each record's class is ${base} or a subclass of it, the class the rest of this line is checked against`, pos));
-        } else {
-          this.edits.push({ start: bodyStart + id.start, end: bodyStart + id.end, text: JSON.stringify(id.name) });
+        const perRecord = levels[0].attrs.some((a) => a.value.kind === "path" && (a.value as { many?: boolean }).many === true);
+        if (sc !== undefined) {
+          if (id.name !== base && !descendsFrom(sc, base)) this.errors.push(new DeclareError(`classFor names '${id.name}', which does not extend ${base} — the element is ${base} or a subclass of it, the class the rest of this line is checked against`, pos));
+          else this.edits.push({ start: bodyStart + id.start, end: bodyStart + id.end, text: JSON.stringify(id.name) });
+          continue;
         }
-        continue;
+        // a function of the script's, called with what it reads — a lookup or a switch over a
+        // kind — answers the class (or its name)
+        if (id.callee && this.scriptNames.has(id.name)) continue;
+        if (perRecord) {
+          this.errors.push(new DeclareError(`classFor on a list reads the record and names classes — '${id.name}' is neither (read a field with :field; each record's class is chosen from the record alone${id.name === "app" || id.name === "classroot" || id.name === "parent" ? ", so a member of the program cannot choose it: a function in script { } can, called with the fields it needs and returning the class's name as a string — classFor = { shapeClass(:kind) } with return \"RectShape\", and use [ RectShape, … ] to keep classes named only by a string" : ""})`, pos));
+          continue;
+        }
       }
       // a value constructor, not a member — unless a method in scope takes the
       // name: then a bare call is the method's (a member shadows, as `blur` the
       // attribute shadows the filter); the bare-value form is never a body
+      if (id.name.length > 1 && id.name[0] === "$" && /[A-Za-z_]/.test(id.name[1])) {
+        // `@name`, a provided read (style.md Part V.3), which the lexer carries as `$name` (no
+        // program writes a `$` name): the value in force at this node, or, in the definition of
+        // `name` itself, the value from above it
+        const name = id.name.slice(1);
+        const fn = slot === name ? "this.$above" : "this.$at";
+        this.edits.push({
+          start: bodyStart + id.start,
+          end: bodyStart + id.end,
+          text: `${id.shorthand ? `${name}: ` : ""}${fn}(${JSON.stringify(name)})`,
+        });
+        continue;
+      }
       if (id.name === "app" && id.ownThis) {
         // (inside a `function`, a getter, a method or a class, `this` is that function's: the sugar
         // below would name the wrong object)
@@ -2917,22 +3199,6 @@ class Resolver {
           start: bodyStart + id.start,
           end: bodyStart + id.end,
           text: id.shorthand ? `${id.name}: this.$root` : "this.$root",
-        });
-        continue;
-      }
-      if (id.name === "provided" && id.callee) {
-        // `provided("name"[, default])` (language §9, provided values) — read a
-        // value the nearest providing ancestor makes available. A body-scope
-        // operator, not a member: rewritten to the base-node method so `this` is
-        // the reading node, exactly as `app` becomes `this.$root`. The runtime
-        // `Node.$provided` walks the parent chain (attributes.ts providedRead).
-        // Intercepted before the surface search so a same-named slot cannot
-        // shadow it, and left as a plain call so the argument (a string, or a
-        // `{ }`-computed name) resolves normally.
-        this.edits.push({
-          start: bodyStart + id.start,
-          end: bodyStart + id.end,
-          text: "this.$provided",
         });
         continue;
       }
@@ -2984,12 +3250,12 @@ class Resolver {
       // name reads the program's own table of constructors, which every body
       // has in scope as `$classes` (instantiate.ts) — one name, not one per class.
       if (k === -1 && !id.assigned && this.schemas[id.name] !== undefined && !isKnownGlobal(id.name)
-        && !this.scriptNames.has(id.name) && !this.themeNames.has(id.name) && !this.styleNames.has(id.name)) {
+        && !this.scriptNames.has(id.name)) {
         this.edits.push({ start: bodyStart + id.start, end: bodyStart + id.end, text: "$classes." + id.name });
         continue;
       }
       if (k === -1) {
-        if (!isKnownGlobal(id.name) && !this.scriptNames.has(id.name) && !this.themeNames.has(id.name) && !this.styleNames.has(id.name)) {
+        if (!isKnownGlobal(id.name) && !this.scriptNames.has(id.name)) {
           const hostHint = hostGlobalHint(id.name);
           // A bare enum token inside { } — `fontWeight = { bold ? semibold : regular }`
           // — is the slot's OWN vocabulary spoken without quotes. The bare form is
@@ -3007,13 +3273,10 @@ class Resolver {
             this.errors.push(Diag.namedColorInExpr(id.name, hex, pos));
           } else if (hostHint !== null) {
             this.errors.push(Diag.hostGlobal(id.name, hostHint, pos));
-          } else if (id.name === "input" && levels.some((l) => this.classExtras.get(l.tag)?.methods.has("commit") === true)) {
-            // the name an earlier Declare gave the delivery hook (`input(v)`), called bare
-            // in a class that hands its changes back through commit(v)
-            this.errors.push(Diag.unresolved(id.name, levels.map(describe).join(" → "), pos, false,
-              "the change this class hands back goes through 'commit(v)' — call commit(…), or override it where your state should change"));
+          } else if (libraryFileOf(id.name) !== undefined) {
+            this.errors.push(Diag.unknownClass(id.name, pos, [], libraryFileOf(id.name)));
           } else if (memberHint(id.name) !== "") {
-            // a member instinct written bare (`outline(1, 0xC0392B)`, `isHovered`):
+            // a member the hint table answers, written bare (`outline(1, 0xC0392B)`, `isHovered`):
             // the table's answer, not the flat scope list
             this.errors.push(Diag.unresolved(id.name, levels.map(describe).join(" → "), pos, false, memberHint(id.name)));
           } else {
@@ -3120,11 +3383,7 @@ class Resolver {
           // event rather than writing a body for it, so `super.onInit()` in a
           // program's App reaches nothing.
           const from = own !== undefined ? `${here.tag} extends ${own.base}` : here.tag;
-          // `super.input(…)`: the name an earlier Declare gave the delivery hook
-          const hook = name === "input" && this.classExtras.get(own !== undefined ? own.base : here.tag)?.methods.has("commit") === true;
-          this.errors.push(new DeclareError(hook
-            ? `super.input(): no class beneath ${from} declares input() — the change it hands back goes through commit(v): call super.commit(…)`
-            : `super.${name}(): no class beneath ${from} declares ${name}() — super reaches a method written in this program or the library, or a built-in's own runtime method; a built-in fires its events, so a handler has no base body to call`,
+          this.errors.push(new DeclareError(`super.${name}(): no class beneath ${from} declares ${name}() — super reaches a method written in this program or the library, or a built-in's own runtime method; a built-in fires its events, so a handler has no base body to call`,
             pos));
           return;
         }
@@ -3195,10 +3454,3 @@ class Resolver {
 
 const describe = (el: Element): string => (el.name !== null ? `${el.name}: ${el.tag}` : el.tag);
 
-/** The synthetic single level a bundle body resolves at (resolveBundle): a
- *  `<span class>` run is text, so bare names resolve against `Text`'s member
- *  surface, `this`-pathed. */
-const TEXT_LEVEL: Element = {
-  tag: "Text", name: null, attrs: [], decls: [], methods: [], children: [],
-  pos: { line: 0, col: 0, offset: 0 },
-};

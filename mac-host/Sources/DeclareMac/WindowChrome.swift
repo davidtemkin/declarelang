@@ -223,6 +223,7 @@ final class NavButton: NSButton {
         self.target = target
         self.action = action
         toolTip = tip
+        setAccessibilityLabel(tip)                  // (it shows no words of its own)
         isBordered = false
         bezelStyle = .regularSquare
         title = ""

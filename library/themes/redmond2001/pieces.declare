@@ -1,0 +1,619 @@
+/*
+# Redmond2001's pieces
+
+The parts of controls that `Redmond2001` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+include [ "../../scrollbarpiece.declare" ]
+
+// A tab, from Windows XP's Date and Time Properties (a browser emulator): 21 rows, the last the
+// line along the page's top, #919B9C. A tab at rest starts two rows down: a #91A7B4 edge, its
+// corners rounded by 3, a face shaded from white to #ECEBE5, darker in the three columns inside
+// its right edge, and a column of #F1EFDF between it and the next. The selected tab stands the
+// two rows taller, three rows of orange across its top, its sides #919B9C, its face the page's
+// white running on through the line. Under the pointer a tab at rest shows the orange top too.
+
+class Redmond2001TabFace extends SegmentFace [
+    draw(d: DrawContext) {
+        const W = Math.round(d.w), line = Math.round(d.h) - 1
+        // the line along the page's top, under a tab bar given more width than its tabs
+        if (base) { d.fillStyle = 0x919B9C; d.fillRect(0, line, W, 1); return }
+        const w = W - 1                            // the last column is the gap between tabs
+        d.fillStyle = 0xF1EFDF; d.fillRect(w, 2, 1, line - 2)
+        if (on) {
+            d.fillStyle = R2001_TAB_PAGE; d.fillRect(1, 3, w - 2, line - 2)
+            d.fillStyle = 0x919B9C; d.fillRect(0, 3, 1, line - 2); d.fillRect(w - 1, 3, 1, line - 2)
+            xpOrange(d, 0, w)
+            return
+            }
+        // the face's 17 rows, stretched where the tab is taller (touch sizes)
+        for (let r = 0; r < line - 3; r++) {
+            const c = R2001_TAB_OFF[Math.min(16, Math.floor(r * 17 / (line - 3)))]
+            d.fillStyle = c; d.fillRect(1, 3 + r, w - 2, 1)
+            for (let i = 0; i < 3; i++) { d.fillStyle = xpShade(c, R2001_TAB_SHADE[i]); d.fillRect(w - 4 + i, 3 + r, 1, 1) }
+            }
+        d.fillStyle = 0x91A7B4; d.fillRect(0, 5, 1, line - 5); d.fillRect(w - 1, 5, 1, line - 5); d.fillRect(3, 2, w - 6, 1)
+        for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
+            const a = R2001_TAB_LEFT[r][i], b = R2001_TAB_RIGHT[r][i]
+            if (a >= 0) { d.fillStyle = a; d.fillRect(i, 2 + r, 1, 1) }
+            d.fillStyle = b; d.fillRect(w - 3 + i, 2 + r, 1, 1)
+            }
+        if (hot || down) xpOrange(d, 2, w)
+        d.fillStyle = 0x919B9C; d.fillRect(0, line, W, 1)
+        }
+    ]
+
+
+// The drop-down button of a combo box or date picker, from Windows XP's Date and Time Properties:
+// 17 pixels square, two in from the field's edge, a pale blue face lit at its top left with its
+// corners softened, and a 9-wide arrow in #4D6185. Taller or wider (touch sizes), the face
+// stretches and the arrow stays its size. Pressed, the face darkens and under the pointer it
+// lightens (Microsoft's description: the emulator shows no pointer); disabled, it is gray.
+
+class Redmond2001FieldDropButton extends ComboboxDropButton [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        for (let y = 0; y < h; y++) {
+            const sy = Math.min(16, Math.floor(y * 17 / h))
+            for (let x = 0; x < w; x++) {
+                const c = R2001_DROP[sy][Math.min(16, Math.floor(x * 17 / w))]
+                d.fillStyle = !enabled ? xpGrey(c) : down ? xpShade(c, [36, 30, 12]) : hot ? xpLift(c, 0.35) : c
+                d.fillRect(x, y, 1, 1)
+                }
+            }
+        d.fillStyle = enabled ? 0x4D6185 : 0xC9C7BA
+        const ox = Math.floor((w - 17) / 2), oy = Math.floor((h - 17) / 2)
+        for (const r of R2001_DROP_ARROW) for (const c of (r[1] as number[])) d.fillRect(ox + c, oy + (r[0] as number), 1, 1)
+        }
+    ]
+
+
+// A stepper as Windows XP's spin buttons (Date and Time Properties): a 21-pixel field with a pair
+// of buttons at its end, 15 wide and 9 tall each, the face of the drop-down button, an arrow in
+// #4D6185 on each. Taller (touch sizes), the face stretches and the arrow keeps its size.
+
+class Redmond2001SpinButton extends SpinButton [
+    draw(d: DrawContext) {
+        // a pixel of white round the pair, as round XP's: the upper half below its top row, the
+        // lower above its last two
+        const w = Math.round(d.w), h = Math.round(d.h), rows = up ? R2001_SPIN_UP : R2001_SPIN_DOWN
+        const iw = w - 2, ih = Math.max(1, up ? h - 1 : h - 2), ty = up ? 1 : 0
+        d.fillStyle = 0xFFFFFF; d.fillRect(0, 0, w, h)
+        for (let y = 0; y < ih; y++) {
+            const sy = Math.min(8, Math.floor(y * 9 / ih))
+            for (let x = 0; x < iw; x++) {
+                const c = rows[sy][Math.min(14, Math.floor(x * 15 / iw))]
+                d.fillStyle = !enabled ? xpGrey(c) : down ? xpShade(c, [36, 30, 12]) : hot ? xpLift(c, 0.35) : c
+                d.fillRect(1 + x, ty + y, 1, 1)
+                }
+            }
+        d.fillStyle = enabled ? 0x4D6185 : 0xC9C7BA
+        const ox = 1 + Math.floor((iw - 15) / 2), oy = ty + Math.floor((ih - 9) / 2)
+        for (const r of (up ? R2001_SPIN_UP_ARROW : R2001_SPIN_DOWN_ARROW)) for (const c of (r[1] as number[])) d.fillRect(ox + c, oy + (r[0] as number), 1, 1)
+        }
+    ]
+
+
+// The progress bar, from Windows XP's Disk Cleanup: an 11-pixel bar, its edge #686868 with corners
+// softened, a pale inner edge along its top and left (#BEBEBE, then #EFEFEF) and its bottom and right
+// (#EFEFEF), white inside, and the value in green blocks 6 wide with 2 between, shaded across their
+// height and set 4 in from the left. Taller, the blocks grow with it. Indeterminate, a run of five
+// blocks travels across and starts again (XP's marquee); held still where motion is reduced.
+
+class Redmond2001ProgressBar extends TrackPiece [
+    _phase: number = 0,
+    _still: boolean = { @theme.reduceMotion },
+    _run: Animator [ attribute = _phase, from = 0, to = 1, duration = 2400, easing = linear,
+        repeat = { Infinity }, started = { !classroot._still && classroot.enabled && classroot.indeterminate } ],
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        // the frame from the captured rows: taller than 11, the middle rows repeat
+        for (let y = 0; y < h; y++) {
+            const sr = h == 11 || y < 4 ? Math.min(y, 10) : y >= h - 3 ? y - h + 11 : 4 + Math.floor((y - 4) * 4 / Math.max(1, h - 7))
+            d.fillStyle = R2001_BAR_MID[sr]; d.fillRect(4, y, w - 9, 1)
+            for (let i = 0; i < 4; i++) { d.fillStyle = R2001_BAR_LEFT[sr][i]; d.fillRect(i, y, 1, 1) }
+            for (let i = 0; i < 5; i++) { d.fillStyle = R2001_BAR_RIGHT[sr][i]; d.fillRect(w - 5 + i, y, 1, 1) }
+            }
+        // the blocks
+        const top = 3, bh = h - 6, x0 = 4, inner = w - 8
+        if (bh < 1) return
+        const block = (x: number) => {
+            if (x < x0 || x + 6 > x0 + inner) return
+            for (let y = 0; y < bh; y++) for (let i = 0; i < 6; i++) {
+                d.fillStyle = enabled ? R2001_BLOCK[Math.min(4, Math.floor(y * 5 / bh))][i] : 0xC8C8C8
+                d.fillRect(x + i, top + y, 1, 1)
+                }
+            }
+        if (indeterminate) {
+            const run = 5 * 8, span = inner + run
+            const start = x0 - run + Math.round((_still ? 0.5 : _phase) * span)
+            for (let i = 0; i < 5; i++) block(x0 + Math.round((start + i * 8 - x0) / 8) * 8)
+            return
+            }
+        const n = Math.floor((inner + 2) * Math.max(0, Math.min(1, value)) / 8)
+        for (let i = 0; i < n; i++) block(x0 + i * 8)
+        }
+    ]
+
+
+// The box that opens and closes a tree row, from Windows XP's Explorer (its folders): 9 pixels
+// square, a #7898B5 edge with its corners softened, a face shaded from white down to #C1B8A7, and a
+// black + when closed, − when open. Explorer's tree draws no lines between rows.
+
+class Redmond2001DisclosureMark extends DisclosureMark [
+    draw(d: DrawContext) {
+        const x0 = Math.floor((d.w - 9) / 2), y0 = Math.floor((d.h - 9) / 2)
+        for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+            const c = R2001_TREE_BOX[y][x]
+            d.fillStyle = hot && x > 0 && x < 8 && y > 0 && y < 8 ? xpLift(c, 0.3) : c; d.fillRect(x0 + x, y0 + y, 1, 1)
+            }
+        d.fillStyle = enabled ? 0x000000 : 0xACA899
+        d.fillRect(x0 + 2, y0 + 4, 5, 1)
+        if (!open) d.fillRect(x0 + 4, y0 + 2, 1, 5)
+        }
+    ]
+
+
+// A section header (XP had no accordion), as one of Windows XP's task panes (Control Panel's See
+// Also): 25 rows, white across its first half and shading to #C6D3F7 at its end, its top corners
+// stepped in by two and one, and a round white button at its end with a double arrow in #003CA5,
+// pointing up while open. Under the pointer the button brightens.
+
+class Redmond2001AccordionHeader extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        for (let x = 0; x < w; x++) {
+            const t = x / Math.max(1, w - 1) * 16, i = Math.min(15, Math.floor(t))
+            d.fillStyle = xpBlend(R2001_PANE_HEAD[i], R2001_PANE_HEAD[i + 1], t - i)
+            const top = x < 2 || x > w - 3 ? (x == 0 || x == w - 1 ? 2 : 1) : 0
+            d.fillRect(x, top, 1, h - top)
+            }
+        const bx = w - 23, by = Math.round((h - 19) / 2) - 1
+        for (let y = 0; y < 19; y++) for (let x = 0; x < 19; x++) {
+            const c = R2001_PANE_BUTTON[y][x]
+            d.fillStyle = hot || down ? xpLift(c, down ? 0.1 : 0.2) : c; d.fillRect(bx + x, by + y, 1, 1)
+            }
+        d.fillStyle = enabled ? 0x003CA5 : 0xACA899
+        for (const r of R2001_PANE_ARROW) for (const c of (r[1] as number[])) d.fillRect(bx + c, by + (on ? (r[0] as number) : 17 - (r[0] as number)), 1, 1)
+        }
+    ]
+
+
+// A switch's thumb (XP had no switch): a push button's face in small, shaded from white to #ECEBE5
+// inside the #003C74 edge, with the orange edge under the pointer. Its track is the progress bar's
+// groove, filled with the green blocks while on.
+
+class Redmond2001SwitchThumb extends SliderThumb [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        const g = d.createLinearGradient(0, 1, 0, h - 1)
+        g.addColorStop(0, down ? 0xE3E2DA : 0xFFFFFF); g.addColorStop(1, down ? 0xF0F0EA : 0xECEBE5)
+        d.fillStyle = g; d.beginPath(); d.roundRect(1, 1, w - 2, h - 2, 2); d.fill()
+        if (hot && !down) { d.strokeStyle = 0xF8B330; d.lineWidth = 1; d.beginPath(); d.roundRect(2.5, 2.5, w - 5, h - 5, 1); d.stroke() }
+        d.strokeStyle = enabled ? 0x003C74 : 0xC9C7BA; d.lineWidth = 1; d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 3); d.stroke()
+        }
+    ]
+
+
+// A column's header, from Windows XP's lists (Control Panel in Details): 20 rows of #EBEADB, the
+// last three shading down (#E2DECD, #D6D2C2, #CBC7B8), and between columns a two-pixel etched line,
+// #C7C5B2 beside white, standing four rows clear of the top and bottom. Under the pointer the shaded
+// rows turn orange, as a tab's top does.
+
+class Redmond2001GridHeader extends SegmentFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0xEBEADB; d.fillRect(0, 0, w, h - 3)
+        for (let i = 0; i < 3; i++) { d.fillStyle = hot && !base ? R2001_HEAD_HOT[i] : R2001_HEAD_FOOT[i]; d.fillRect(0, h - 3 + i, w, 1) }
+        if (base) return
+        d.fillStyle = 0xC7C5B2; d.fillRect(w - 2, 4, 1, h - 8)
+        d.fillStyle = 0xFFFFFF; d.fillRect(w - 1, 4, 1, h - 8)
+        }
+    ]
+
+
+// A toast, as Windows XP's notification balloon (its first desktop, "Keep your computer up to
+// date"): #FFFFE1 inside a one-pixel black edge, its corners rounded by 7, with no shadow.
+
+class Redmond2001Balloon extends DialogFrame [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        d.fillStyle = 0xFFFFE1; d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 7); d.fill()
+        d.strokeStyle = 0x000000; d.lineWidth = 1; d.stroke()
+        }
+    ]
+
+
+// The push button, from Windows XP (a browser emulator; Display Properties and the message boxes):
+// a 1-pixel #003C74 edge a pixel in, with 3-pixel corners; a pale outer edge; a face shaded from
+// near-white to #ECEBE5, darker along its bottom and right; the default with a 2-pixel blue edge
+// inside, and an orange one under the pointer (from Microsoft's description: the emulator has no
+// pointer to show it). Disabled, the face is flat and the edge gray.
+
+class Redmond2001ButtonFace extends ButtonFace [
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h)
+        if (!enabled) {
+            d.fillStyle = 0xF5F4EA; d.beginPath(); d.roundRect(1, 1, w - 2, h - 2, 3); d.fill()
+            d.strokeStyle = 0xC9C7BA; d.lineWidth = 1; d.beginPath(); d.roundRect(1.5, 1.5, w - 3, h - 3, 3); d.stroke()
+            return
+            }
+        // the outer edge, a soft shadow
+        d.strokeStyle = 0xF0EEE0; d.lineWidth = 1; d.beginPath(); d.roundRect(0.5, 0.5, w - 1, h - 1, 4); d.stroke()
+        d.fillStyle = 0xE0DCC9; d.fillRect(3, 0, w - 6, 1)
+        d.fillStyle = 0xF8F6F0; d.fillRect(3, h - 1, w - 6, 1)
+        // the face
+        const g = d.createLinearGradient(0, 2, 0, h - 2)
+        if (down) { g.addColorStop(0, 0xE5E4DE); g.addColorStop(1, 0xF3F3EF) }
+        else { g.addColorStop(0, 0xFCFCFB); g.addColorStop(0.45, 0xF3F3EF); g.addColorStop(0.75, 0xF0F0EA); g.addColorStop(1, 0xECEBE5) }
+        d.fillStyle = g; d.beginPath(); d.roundRect(2, 2, w - 4, h - 4, 2); d.fill()
+        if (!down) {
+            d.fillStyle = 0xFFFFFF; d.fillRect(3, 2, w - 6, 1)
+            d.fillStyle = 0xE2DFD6; d.fillRect(3, h - 4, w - 6, 1)
+            d.fillStyle = 0xD6D0C5; d.fillRect(3, h - 3, w - 6, 1)
+            d.fillStyle = 0xEEEDE7; d.fillRect(w - 4, 3, 1, h - 6)
+            d.fillStyle = 0xE8E5DF; d.fillRect(w - 3, 3, 1, h - 6)
+            }
+        // the default's blue edge inside, as on a button with the keyboard focus (Display Properties:
+        // a focused button shows the default's edge as well as the dotted rectangle), or the orange one
+        // under the pointer
+        const lit = hot && !down
+        if (lit || isDefault || keyed) {
+            const r = d.createLinearGradient(0, 2, 0, h - 2)
+            r.addColorStop(0, lit ? 0xFFF0CF : 0xCEE7FF); r.addColorStop(1, lit ? 0xF8B330 : 0x89ADE4)
+            d.strokeStyle = r; d.lineWidth = 2; d.beginPath(); d.roundRect(3, 3, w - 6, h - 6, 1); d.stroke()
+            d.fillStyle = lit ? 0xE5970A : 0x6982EE; d.fillRect(3, h - 3, w - 6, 1)
+            }
+        // the edge
+        d.strokeStyle = 0x003C74; d.lineWidth = 1; d.beginPath(); d.roundRect(1.5, 1.5, w - 3, h - 3, 3); d.stroke()
+        }
+    ]
+
+
+// The check box, from Windows XP (Display Properties): 13 pixels, a #1C5180 edge around a diagonal
+// shade from #E2E2DD to white, and the 7-pixel check in #21A121, pixel for pixel. Under the pointer
+// an orange edge inside (Microsoft's description); held, a darker shade; disabled, gray.
+
+class Redmond2001CheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const n = 13
+        const g = d.createLinearGradient(1, 1, n - 1, n - 1)
+        if (!enabled) { g.addColorStop(0, 0xFFFFFF); g.addColorStop(1, 0xFFFFFF) }
+        else { g.addColorStop(0, down ? 0xB0AFA6 : 0xE2E2DD); g.addColorStop(1, down ? 0xF3F3F1 : 0xFFFFFF) }
+        d.fillStyle = g; d.fillRect(1, 1, n - 2, n - 2)
+        if (enabled && hot && !down) { d.strokeStyle = 0xF8B330; d.lineWidth = 2; d.strokeRect(2, 2, n - 4, n - 4) }
+        d.fillStyle = enabled ? 0x1C5180 : 0xCAC8BB
+        d.fillRect(0, 0, n, 1); d.fillRect(0, n - 1, n, 1); d.fillRect(0, 0, 1, n); d.fillRect(n - 1, 0, 1, n)
+        d.fillStyle = enabled ? 0x21A121 : 0xCAC8BB
+        if (mixed) d.fillRect(3, 3, 7, 7)
+        else if (on) for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (R2001_CHECK[r][c] == "#") d.fillRect(3 + c, 3 + r, 1, 1)
+        }
+    ]
+
+
+// The radio button, from Windows XP (Mouse Properties): a 13-pixel circle with a #215582 edge around
+// the check box's shade, and when on a 5-pixel green dot lit from its top left.
+
+class Redmond2001RadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        const c = 6.5
+        const g = d.createLinearGradient(1, 1, 12, 12)
+        if (!enabled) { g.addColorStop(0, 0xFFFFFF); g.addColorStop(1, 0xFFFFFF) }
+        else { g.addColorStop(0, down ? 0xB0AFA6 : 0xE0E0DB); g.addColorStop(1, 0xFFFFFF) }
+        d.fillStyle = g; d.beginPath(); d.arc(c, c, 6, 0, Math.PI * 2); d.fill()
+        if (enabled && hot && !down) { d.strokeStyle = 0xF8B330; d.lineWidth = 1.5; d.beginPath(); d.arc(c, c, 4.6, 0, Math.PI * 2); d.stroke() }
+        d.strokeStyle = enabled ? 0x215582 : 0xCAC8BB; d.lineWidth = 1; d.beginPath(); d.arc(c, c, 6, 0, Math.PI * 2); d.stroke()
+        if (on) {
+            const dot = d.createRadialGradient(5.2, 5.2, 0.3, 6.5, 6.5, 3)
+            dot.addColorStop(0, enabled ? 0x55D551 : 0xE0E0DB); dot.addColorStop(0.6, enabled ? 0x21A121 : 0xCAC8BB); dot.addColorStop(1, enabled ? 0x139210 : 0xACA899)
+            d.fillStyle = dot; d.beginPath(); d.arc(c, c, 2.6, 0, Math.PI * 2); d.fill()
+            }
+        }
+    ]
+
+
+// The slider's thumb, from Windows XP (Mouse and Display Properties): 11 by 21, pointing down at the
+// track, white with a gray-blue edge, and a band along its top, green at rest and orange under the
+// pointer or held.
+
+class Redmond2001SliderThumb extends SliderThumb [
+    draw(d: DrawContext) {
+        const w = 11, h = 21, tip = 6
+        d.fillStyle = 0xFFFFFF
+        d.beginPath(); d.moveTo(1, 1); d.lineTo(w - 1, 1); d.lineTo(w - 1, h - tip); d.lineTo(w / 2, h - 1); d.lineTo(1, h - tip); d.closePath(); d.fill()
+        const lit = hot || down
+        const band = d.createLinearGradient(0, 1, 0, 4)
+        band.addColorStop(0, lit ? 0xFBCE7C : 0x6FD16E); band.addColorStop(1, lit ? 0xF9B435 : 0x21B81F)
+        d.fillStyle = band; d.fillRect(1, 1, w - 2, 3)
+        d.strokeStyle = enabled ? 0x778892 : 0xCAC8BB; d.lineWidth = 1
+        d.beginPath(); d.moveTo(0.5, 0.5); d.lineTo(w - 0.5, 0.5); d.lineTo(w - 0.5, h - tip); d.lineTo(w / 2, h - 0.5); d.lineTo(0.5, h - tip); d.closePath(); d.stroke()
+        }
+    ]
+
+
+// the message box icons: a red disc with a white x for an error, a yellow triangle with a black !
+// for a warning, a blue disc with a question mark for a question, and a blue disc with an i for
+// anything else
+
+class Redmond2001DialogIcon extends DialogIcon [
+    draw(d: DrawContext) {
+        const c = d.w / 2, r = d.w / 2 - 1
+        if (says == "warning") {
+            const g = d.createLinearGradient(0, 2, 0, d.h - 2)
+            g.addColorStop(0, 0xFFF08A); g.addColorStop(1, 0xF2B705)
+            d.fillStyle = g; d.strokeStyle = 0x8A6A00; d.lineWidth = 1.5; d.lineJoin = "round"
+            d.beginPath(); d.moveTo(c, 2); d.lineTo(d.w - 2, d.h - 3); d.lineTo(2, d.h - 3); d.closePath(); d.fill(); d.stroke()
+            d.fillStyle = 0x000000; d.fillRect(c - 1.8, c - 6, 3.6, 11); d.beginPath(); d.arc(c, c + 9, 2, 0, Math.PI * 2); d.fill()
+            return
+            }
+        const g = d.createRadialGradient(c - 4, c - 5, 2, c, c, r)
+        if (says == "error") { g.addColorStop(0, 0xFF8A7A); g.addColorStop(1, 0xC0200F) }
+        else { g.addColorStop(0, 0x8CC4FF); g.addColorStop(1, 0x1F5FC8) }
+        d.fillStyle = g
+        d.beginPath(); d.arc(c, c, r, 0, Math.PI * 2); d.fill()
+        d.strokeStyle = 0xFFFFFF; d.fillStyle = 0xFFFFFF; d.lineWidth = 3; d.lineCap = "round"
+        if (says == "error") {
+            d.beginPath(); d.moveTo(c - 6, c - 6); d.lineTo(c + 6, c + 6); d.moveTo(c + 6, c - 6); d.lineTo(c - 6, c + 6); d.stroke()
+        } else if (says == "question") {
+            d.beginPath(); d.arc(c, c - 3, 5, Math.PI, Math.PI * 2.3); d.lineTo(c, c + 4); d.stroke()
+            d.beginPath(); d.arc(c, c + 9, 1.8, 0, Math.PI * 2); d.fill()
+        } else {
+            d.beginPath(); d.arc(c, c - 8, 2, 0, Math.PI * 2); d.fill()
+            d.fillRect(c - 1.8, c - 3, 3.6, 12)
+            }
+        }
+    ]
+
+
+// the close control, from Windows XP: 21 pixels, a white edge with rounded corners, red shaded from
+// #E97B60 to #D8370E and darker along its bottom, and a 9-pixel white x
+
+class Redmond2001WindowControls extends WindowControls [
+    draw(d: DrawContext) {
+        const s = Math.min(21, Math.min(d.w, d.h) + 2), x = (d.w - s) / 2, y = (d.h - s) / 2
+        const g = d.createLinearGradient(0, y, 0, y + s)
+        if (active) { g.addColorStop(0, down ? 0xA63C22 : 0xE97B60); g.addColorStop(0.8, down ? 0xC54A2C : 0xD8370E); g.addColorStop(1, down ? 0xA63C22 : 0xB54428) }
+        else { g.addColorStop(0, 0xC8C4E4); g.addColorStop(1, 0x9C9BD4) }
+        d.fillStyle = g
+        d.beginPath(); d.roundRect(x + 0.5, y + 0.5, s - 1, s - 1, 3); d.fill()
+        d.strokeStyle = 0xFFFFFF; d.lineWidth = 1; d.stroke()
+        d.lineWidth = 2
+        d.beginPath(); d.moveTo(x + 6, y + 6); d.lineTo(x + s - 6, y + s - 6); d.moveTo(x + s - 6, y + 6); d.lineTo(x + 6, y + s - 6); d.stroke()
+        }
+    ]
+
+
+// the title bar: Luna's blue, row by row from Windows XP's Notepad (eight rows at its top, a flat
+// middle, eight at its bottom); a pale blue in a window that is not active
+
+class Redmond2001TitleBar extends WindowTitleBar [
+    draw(d: DrawContext) {
+        const h = Math.round(d.h)
+        const g = d.createLinearGradient(0, 0, 0, h)
+        if (active) {
+            for (let k = 0; k < 8; k++) {
+                g.addColorStop((k + 0.5) / h, TITLE_TOP[k])
+                g.addColorStop((h - 8 + k + 0.5) / h, TITLE_BOTTOM[k])
+                }
+        } else { g.addColorStop(0, 0x8FA3E0); g.addColorStop(1, 0x7A8FD6) }
+        d.fillStyle = g
+        d.beginPath(); d.roundRect(0, 0, d.w, d.h, [7, 7, 0, 0]); d.fill()
+        }
+    ]
+
+
+// The scroll bar, as Windows XP's Luna draws it: 17 pixels wide, an arrow button of 17 at each
+// end, a pale track, and a thumb with three grip lines. A part under the pointer lights; a part held
+// darkens; the track held darkens from the thumb to the pointer while it pages. Content that fits:
+// the arrows gray and no thumb. Luna's bars look the same in a window that is not in front.
+
+class Redmond2001ScrollBar extends ScrollBar [
+    endRoom = 17,
+    draw(d: DrawContext) {
+        const w = 17, h = Math.round(d.h), cell = 17
+        const on = scrollable
+        const track = d.createLinearGradient(0, 0, w, 0)
+        track.addColorStop(0, 0xF3F1EC); track.addColorStop(1, 0xFEFEFB)
+        d.fillStyle = track; d.fillRect(0, 0, w, h)
+        d.fillStyle = 0xEEEDE5; d.fillRect(0, 0, 1, h); d.fillRect(w - 1, 0, 1, h)
+        // the track held: darker from the thumb to the pointer
+        if (pressing == "pageUp") { d.fillStyle = 0xC3D3FD; d.fillRect(1, Math.min(atY, thumbY), w - 2, Math.max(0, thumbY - atY)) }
+        if (pressing == "pageDown") { d.fillStyle = 0xC3D3FD; d.fillRect(1, thumbY + thumbH, w - 2, Math.max(0, atY - thumbY - thumbH)) }
+        const button = (y: number, part: string) => {
+            const held = pressing == part, lit = !held && hotPart == part
+            const g = d.createLinearGradient(1, 0, w - 1, 0)
+            if (!on) { g.addColorStop(0, 0xF7F6F2); g.addColorStop(1, 0xEEEDE5) }
+            else if (held) { g.addColorStop(0, 0x6E8EF1); g.addColorStop(1, 0x8BA4F5) }
+            else if (lit) { g.addColorStop(0, 0xFDFFFF); g.addColorStop(1, 0xB9DAFB) }
+            else { g.addColorStop(0, 0xB8CBF6); g.addColorStop(0.25, 0xCAD8FD); g.addColorStop(0.7, 0xB9CDFB); g.addColorStop(1, 0xBACBF4) }
+            d.fillStyle = g
+            d.beginPath(); d.roundRect(1, y + 1, w - 2, cell - 2, 2); d.fill()
+            d.strokeStyle = on ? (lit ? 0x98B1EE : 0xFFFFFF) : 0xE8E6DE; d.lineWidth = 1
+            d.beginPath(); d.roundRect(1.5, y + 1.5, w - 3, cell - 3, 2); d.stroke()
+            // its shadow, a line along the right and the bottom
+            if (on) { d.fillStyle = 0xA0B5D3; d.fillRect(w - 2, y + 3, 1, cell - 5); d.fillStyle = 0x7C9FD3; d.fillRect(3, y + cell - 2, w - 5, 1) }
+            }
+        // the arrow, from Windows XP's Notepad: a 9-by-6 chevron, its last row a lighter blend
+        const chevron = (y: number, up: boolean) => {
+            for (let r = 0; r < 6; r++) {
+                const row = R2001_ARROW[up ? r : 5 - r], yy = y + (up ? 6 : 5) + r
+                d.fillStyle = !on ? 0xC9C7BA : r == (up ? 5 : 0) ? 0x9AA9C8 : 0x4D6185
+                for (let c = 0; c < 9; c++) if (row[c] == "#") d.fillRect(4 + c, yy, 1, 1)
+                }
+            }
+        button(0, "start"); chevron(0, true)
+        button(h - cell, "end"); chevron(h - cell, false)
+        if (!hasThumb) return
+        const t = thumbY, th = thumbH, held = pressing == "thumb", lit = !held && hotPart == "thumb"
+        const g = d.createLinearGradient(1, 0, w - 1, 0)
+        if (held) { g.addColorStop(0, 0xA8BEF7); g.addColorStop(1, 0x93AEF4) }
+        else if (lit) { g.addColorStop(0, 0xE6F0FF); g.addColorStop(1, 0xC4DAFE) }
+        else { g.addColorStop(0, 0xB8CBF6); g.addColorStop(0.3, 0xC5D5FC); g.addColorStop(0.7, 0xC5D5FC); g.addColorStop(1, 0xB4C8F6) }
+        d.fillStyle = g
+        d.beginPath(); d.roundRect(1, t + 1, w - 2, th - 2, 2); d.fill()
+        d.strokeStyle = 0xFFFFFF; d.lineWidth = 1
+        d.beginPath(); d.roundRect(1.5, t + 1.5, w - 3, th - 3, 2); d.stroke()
+        // the grip: four short lines at the middle, when the thumb has room for them
+        if (th >= 16) {
+            const mid = Math.round(t + th / 2) - 4
+            for (let k = 0; k < 4; k++) {
+                d.fillStyle = 0xEEF4FE; d.fillRect(5, mid + 2 * k, 6, 1)
+                d.fillStyle = 0x8CB0F8; d.fillRect(6, mid + 2 * k + 1, 6, 1)
+                }
+            }
+        }
+    ]
+
+
+script {
+    // a list header's last three rows, at rest and under the pointer
+    const R2001_HEAD_FOOT = [0xE2DECD, 0xD6D2C2, 0xCBC7B8]
+    const R2001_HEAD_HOT = [0xF9C85C, 0xF6B638, 0xE89F1A]
+
+    // a task pane's round button (Control Panel's See Also), 19 by 19 on the header's end, without its arrows
+    const R2001_PANE_BUTTON = [[0xD0DBF8, 0xD0DAF8, 0xCFDAF8, 0xCED9F8, 0xCCD7F8, 0xCBD7F6, 0xCBD5F5, 0xC8D3F4, 0xC9D5F4, 0xC8D4F4, 0xC8D3F5, 0xC9D5F6, 0xCAD6F8, 0xCAD6F7, 0xC9D5F7, 0xC9D5F7, 0xC8D5F7, 0xC8D5F7, 0xC8D4F7],
+        [0xD0DBF8, 0xD0DAF8, 0xCDD8F8, 0xCBD5F5, 0xC1CBEC, 0xB9C2E2, 0xB5BCDE, 0xB3BADC, 0xB5BCDD, 0xB5BCDC, 0xB1BADB, 0xB4BDDF, 0xBCC6E8, 0xC7D3F4, 0xC8D4F6, 0xC9D5F7, 0xC8D5F7, 0xC8D5F7, 0xC8D4F7],
+        [0xD0DBF8, 0xD0DAF8, 0xCBD4F3, 0xB9C2E3, 0xB1B9D8, 0xC2C7DF, 0xD9DCEB, 0xE4E7F1, 0xECEEF5, 0xE9EBF4, 0xDDE0ED, 0xC6CBE1, 0xAEB3D4, 0xB0B9DC, 0xBFCAED, 0xC7D3F5, 0xC8D5F7, 0xC8D5F7, 0xC8D4F7],
+        [0xD0DBF8, 0xCBD5F3, 0xB9C2E1, 0xB2B8D7, 0xD7DAEA, 0xF6F7FA, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFDFDFE, 0xE5E7F1, 0xBBC0DB, 0xACB4D7, 0xBDC8EB, 0xC6D2F5, 0xC7D4F6, 0xC8D4F7],
+        [0xCFDAF6, 0xBFC8E7, 0xB2B9D8, 0xD9DCEB, 0xFDFDFE, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xF0F1F7, 0xBCC2DC, 0xAEB6D8, 0xC0CCF0, 0xC6D2F5, 0xC7D3F6],
+        [0xC9D3F1, 0xB3BBDB, 0xCCD1E5, 0xFBFCFD, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xEAECF4, 0xB0B6D5, 0xB4BFE2, 0xC3CFF2, 0xC6D2F5],
+        [0xC3CDEC, 0xB5BCDA, 0xE9EBF4, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFEFEFF, 0xFDFEFE, 0xCCD0E4, 0xADB6D9, 0xBDCAEE, 0xC5D1F4],
+        [0xC0C9E8, 0xC0C5DD, 0xF9FAFC, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFEFEFF, 0xFBFCFD, 0xE1E5F0, 0xADB6D6, 0xB8C6E9, 0xC3CEF2],
+        [0xBEC8E8, 0xC7CBE2, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFDFEFE, 0xF9FBFD, 0xE8ECF4, 0xB1B9D8, 0xB4C2E7, 0xC0CCF1],
+        [0xBDC7E7, 0xC6CBE1, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFCFDFE, 0xF8FAFC, 0xE9EDF4, 0xB3BAD9, 0xB3C1E6, 0xBFCBEF],
+        [0xBEC8E7, 0xBEC4DD, 0xFBFCFD, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFEFEFF, 0xFBFCFD, 0xF5F8FB, 0xE4E9F2, 0xB1B9D8, 0xB2C0E5, 0xBECAEE],
+        [0xC2CDEB, 0xB2B9D7, 0xEDEEF5, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFDFEFE, 0xF8FAFC, 0xF2F6FA, 0xD9DEEC, 0xAEB6D7, 0xB4C1E7, 0xBECAEE],
+        [0xC6D1F0, 0xAEB6D7, 0xCED2E6, 0xFDFDFF, 0xFEFEFF, 0xFEFEFF, 0xFEFEFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFCFDFE, 0xFAFCFE, 0xF9FBFD, 0xF3F6FA, 0xEBF0F6, 0xC3C9E0, 0xAAB4D7, 0xB4C2E7, 0xBECAEE],
+        [0xCBD6F4, 0xB8C0E2, 0xB0B6D4, 0xE0E3EF, 0xFBFCFD, 0xFBFCFD, 0xFBFCFD, 0xFDFEFE, 0xFDFEFE, 0xFDFEFE, 0xFBFCFD, 0xF7F9FC, 0xF2F6FA, 0xEDF2F8, 0xD4D9E9, 0xAFB6D5, 0xACB8DD, 0xB4C3E9, 0xBFCBEF],
+        [0xCDD8F5, 0xC4CEEF, 0xAEB8DA, 0xB3B9D7, 0xDDE1EE, 0xF6F9FB, 0xF5F8FB, 0xF6F9FB, 0xF6F9FB, 0xF5F8FB, 0xF3F6FA, 0xEFF3F8, 0xECF0F7, 0xD4DAEA, 0xB4BBD8, 0xA9B2D7, 0xAFBDE3, 0xB8C6EC, 0xC0CCF1],
+        [0xCED9F6, 0xC9D3F2, 0xBEC9E9, 0xACB7D8, 0xB0B6D6, 0xCFD4E7, 0xE6EBF4, 0xEEF2F8, 0xEEF3F8, 0xEDF2F8, 0xEBEFF6, 0xE1E6F1, 0xCBD1E5, 0xB3B9D6, 0xAAB2D7, 0xADBBE0, 0xB4C1E7, 0xBBC9ED, 0xC3CEF2],
+        [0xCFDAF7, 0xCDD7F5, 0xC6D1F0, 0xBCC8E9, 0xAEB9DB, 0xA9B3D3, 0xB5BCD8, 0xC0C6DF, 0xC5CBE1, 0xC5CBE1, 0xC0C6DF, 0xB4BBD9, 0xABB2D5, 0xA9B5D9, 0xACBAE0, 0xB3C1E6, 0xB8C6EC, 0xBFCCEF, 0xC5D1F4],
+        [0xD0DBF8, 0xCED8F6, 0xCAD5F4, 0xC4D0F0, 0xBCC9EB, 0xB4C1E3, 0xAFBBDE, 0xADB9DC, 0xACB8DC, 0xABB7DC, 0xABB7DC, 0xABB7DC, 0xADBAE0, 0xAFBDE3, 0xB4C0E6, 0xB8C5EA, 0xBECBEE, 0xC3D0F3, 0xC6D2F5],
+        [0xD0DBF8, 0xD0DAF8, 0xCDD8F6, 0xC9D4F4, 0xC5D0F0, 0xBFCBEC, 0xBBC7EA, 0xB6C3E7, 0xB6C3E7, 0xB4C2E6, 0xB4C2E6, 0xB4C2E7, 0xB5C1E7, 0xB8C5E9, 0xBBC7EC, 0xC0CCEF, 0xC3D0F3, 0xC6D3F5, 0xC8D4F7]]
+    // its double arrow, #003CA5, pointing up (open): per row, its columns
+    const R2001_PANE_ARROW = [[5, [8]], [6, [7, 8, 9]], [7, [6, 7, 9, 10]], [8, [5, 6, 10, 11]], [9, [8]], [10, [7, 8, 9]], [11, [6, 7, 9, 10]], [12, [5, 6, 10, 11]]]
+    // the header's ground across its width, every 1/16 from its start (See Also)
+    const R2001_PANE_HEAD = [0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFCFCFF, 0xF6F8FE, 0xF0F3FD, 0xE8EDFC, 0xE0E7FB, 0xD8E1FA, 0xD1DCF9, 0xC9D5F6, 0xC7D3F7]
+
+    // the open/closed box of a tree row (Explorer's folders), 9 by 9 without its sign; the sign is black, 5 across
+    const R2001_TREE_BOX = [[0xB0C2D3, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0xB0C2D3], [0x7898B5, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x7898B5], [0x7898B5, 0xFCFCFB, 0xFDFDFB, 0xFDFDFB, 0xFCFCFB, 0xFCFCFB, 0xFCFCFA, 0xF7F6F3, 0x7898B5], [0x7898B5, 0xF7F7F5, 0xF7F7F5, 0xF7F7F4, 0xF6F6F4, 0xF6F6F4, 0xF1F0EB, 0xE5E1DA, 0x7898B5], [0x7898B5, 0xF5F5F1, 0xEAE8E2, 0xE4E2DA, 0xE2DED6, 0xE0DCD4, 0xE0DCD3, 0xDFDBD2, 0x7898B5], [0x7898B5, 0xF2F2EE, 0xF0F0EC, 0xEDEDE7, 0xECEBE5, 0xEAE9E3, 0xE3E0D9, 0xDBD6CC, 0x7898B5], [0x7898B5, 0xE4E1D9, 0xDCD8CF, 0xD8D3C9, 0xD7D2C8, 0xD6D1C6, 0xD2CCC0, 0xCFC8BB, 0x7898B5], [0x7898B5, 0xD2CCBF, 0xC6BEAE, 0xC2B8A8, 0xC1B8A7, 0xC1B8A7, 0xC0B7A6, 0xC3BAAA, 0x7898B5], [0xB0C2D3, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0x7898B5, 0xB0C2D3]]
+
+    // the progress bar (Disk Cleanup), 11 rows: its left four columns, right five and middle, and a block, 6 by 5
+    const R2001_BAR_LEFT = [[0xFFFFFF, 0xACABA7, 0x7F7E7D, 0x686868], [0xACABA6, 0x777777, 0xBEBEBE, 0xBEBEBE], [0x7F7E7D, 0xBEBEBE, 0xBEBEBE, 0xEFEFEF], [0x686868, 0xBEBEBE, 0xEFEFEF, 0xEFEFEF], [0x686868, 0xBEBEBE, 0xEFEFEF, 0xFFFFFF], [0x686868, 0xBEBEBE, 0xEFEFEF, 0xFFFFFF], [0x686868, 0xBEBEBE, 0xEFEFEF, 0xFFFFFF], [0x686868, 0xBEBEBE, 0xEFEFEF, 0xFFFFFF], [0x7F7E7D, 0xBEBEBE, 0xEFEFEF, 0xEFEFEF], [0xACABA7, 0x777777, 0xEFEFEF, 0xEFEFEF], [0xFFFFFF, 0xACABA6, 0x7F7E7D, 0x686868]]
+    const R2001_BAR_RIGHT = [[0x686868, 0x686868, 0x686868, 0x686868, 0xEFEFEF], [0xBEBEBE, 0xBEBEBE, 0xBEBEBE, 0x686868, 0xB3B3B3], [0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0xBEBEBE, 0x818181], [0xFFFFFF, 0xFFFFFF, 0xEFEFEF, 0xEFEFEF, 0x686868], [0xFFFFFF, 0xFBFBFB, 0xFFFFFF, 0xEFEFEF, 0x686868], [0xFFFFFF, 0xFBFBFB, 0xFFFFFF, 0xEFEFEF, 0x686868], [0xFFFFFF, 0xF8F8F8, 0xFFFFFF, 0xEFEFEF, 0x686868], [0xFFFFFF, 0xF5F5F5, 0xFFFFFF, 0xEFEFEF, 0x686868], [0xFFFFFF, 0xFFFFFF, 0xEFEFEF, 0xEFEFEF, 0x7F7E7D], [0xEFEFEF, 0xEFEFEF, 0xEFEFEF, 0x777777, 0xACABA6], [0x686868, 0x686868, 0x7F7E7D, 0xACABA7, 0xFFFFFF]]
+    const R2001_BAR_MID = [0x686868, 0xBEBEBE, 0xEFEFEF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xEFEFEF, 0x686868]
+    const R2001_BLOCK = [[0x95E996, 0x95E996, 0x94E995, 0x95E996, 0x95E996, 0x95E996], [0x4DDA50, 0x4EDA50, 0x4EDA50, 0x4EDA50, 0x4EDA50, 0x4DDA50], [0x2ED331, 0x2ED331, 0x2ED331, 0x2ED331, 0x2ED331, 0x2FD332], [0x5BDD5D, 0x5BDD5E, 0x5BDD5D, 0x5BDD5D, 0x5BDD5D, 0x5BDD5E], [0x8FE890, 0x8FE890, 0x8EE790, 0x8EE790, 0x8EE790, 0x8EE790]]
+
+    // a spin button pair's halves, 15 by 9 each, without their arrows (Date and Time Properties)
+    const R2001_SPIN_UP = [
+        [0xE6EEFC, 0xD0DEFC, 0xCAD8F9, 0xC4D2F7, 0xC0D0F7, 0xC0D0F7, 0xBCCEF9, 0xBACCF4, 0xB8CBF6, 0xB7CAF5, 0xB7CAF5, 0xB5C8F7, 0xB3C8F5, 0xB0C5F3, 0xDCE5F9],
+        [0xD0DEFC, 0xE1EAFE, 0xDAE6FE, 0xD4E1FC, 0xD1DFFD, 0xD1DFFD, 0xD0DEFC, 0xCEDCFD, 0xCAD9FD, 0xC8D7FB, 0xC8D7FB, 0xC5D6FC, 0xC2D3FB, 0xBCCEF9, 0xB9C9F3],
+        [0xCAD8F9, 0xDAE6FE, 0xD7E3FD, 0xD1DFFD, 0xCEDCFD, 0xCEDCFD, 0xCAD9FD, 0xC9D8FC, 0xC5D5FC, 0xC4D3FC, 0xC4D3FC, 0xC1D2FC, 0xBFD1FC, 0xBCCEF9, 0xBACCF4],
+        [0xBED0F8, 0xD0DEFC, 0xCEDCFD, 0xCAD9FD, 0xC9D7FC, 0xC9D7FC, 0xC8D7FB, 0xC2D3FC, 0xBCCFFD, 0xBACDFC, 0xBACDFC, 0xBACDFC, 0xBACDFC, 0xBACDFC, 0xBCCCF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC2D3FB, 0xC2D3FB, 0xBCD0FB, 0xB9CFFB, 0xB8CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC2D3FB, 0xBCD0FB, 0xB9CFFB, 0xB8CEFB, 0xB7CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC4D4FB, 0xC2D3FB, 0xC1D2FB, 0xC0D2FB, 0xBBD0FB, 0xB8CFFB, 0xB7CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC2D3FB, 0xC2D3FB, 0xC1D3FB, 0xC0D2FB, 0xB7CFFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC2D3FB, 0xC2D3FB, 0xC1D3FB, 0xC0D2FB, 0xB7CFFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3]]
+    const R2001_SPIN_UP_ARROW = [[3, [7]], [4, [6, 7, 8]], [5, [5, 6, 7, 8, 9]], [6, [4, 5, 6, 8, 9, 10]]]
+    const R2001_SPIN_DOWN = [
+        [0xB8CBF7, 0xC9D8FC, 0xCAD8FD, 0xCAD8FD, 0xC9D8FC, 0xC2D4FB, 0xC0D2FB, 0xB7CFFB, 0xB6CEFB, 0xB6CEFB, 0xCAD8FD, 0xC9D8FC, 0xB7CDFC, 0xB9CDFB, 0xBACBF4],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC3D4FB, 0xC1D3FB, 0xC0D2FB, 0xB7CFFB, 0xB6CEFB, 0xB6CEFB, 0xC7D6FB, 0xC3D4FB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC2D3FB, 0xC1D3FB, 0xC0D2FB, 0xB7CFFB, 0xB6CEFB, 0xB6CEFB, 0xC7D6FB, 0xC2D3FB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xBFD2FB, 0xBBD0FB, 0xB9D0FB, 0xB7CFFB, 0xBDD2FB, 0xC0D3FB, 0xC2D4FB, 0xC3D4FB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xB8CBF7, 0xC9D8FC, 0xC9D8FC, 0xCAD8FD, 0xC7D6FC, 0xC8D7FC, 0xC9D8FC, 0xCAD8FC, 0xCAD8FC, 0xCAD8FC, 0xCAD8FD, 0xC7D6FC, 0xB7CDFC, 0xB9CDFB, 0xBACBF4],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC7D6FB, 0xC3D4FB, 0xC1D3FB, 0xBCD0FB, 0xB9CFFB, 0xB8CEFB, 0xB6CEFB, 0xC7D6FB, 0xC3D4FB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3],
+        [0xADC3F6, 0xB9CDFB, 0xBED0FC, 0xC0D2FB, 0xC0D1FC, 0xBED0FC, 0xBCD3FB, 0xB8D2FB, 0xB4D1FB, 0xB1CEFB, 0xC0D2FB, 0xC0D1FC, 0xB1CBFA, 0xAEC9F9, 0xB1C5F3],
+        [0xABC1F4, 0xB8CBF7, 0xBACEFA, 0xBCCEF9, 0xBCCEF9, 0xBCCEF9, 0xBACEFA, 0xB6CDFB, 0xB5CDFA, 0xB1CBFA, 0xBCCEF9, 0xBCCEF9, 0xAEC9F9, 0xB0C8F7, 0xB0C5F2],
+        [0xDBE3F8, 0xB7C6F1, 0xB8C9F2, 0xB9C9F3, 0xB9C9F3, 0xB9C9F3, 0xB8C9F2, 0xB3C8F5, 0xB3C8F5, 0xB2C8F4, 0xB9C9F3, 0xB9C9F3, 0xB1C7F3, 0xB0C5F2, 0xD9E3F6]]
+    const R2001_SPIN_DOWN_ARROW = [[3, [4, 5, 6, 8, 9, 10]], [4, [5, 6, 7, 8, 9]], [5, [6, 7, 8]], [6, [7]]]
+
+    // the drop-down button of a combo box, 17 by 17, without its arrow (Date and Time Properties)
+    const R2001_DROP = [
+        [0xE6EEFC, 0xD1E0FD, 0xCAD8F9, 0xC4D3F7, 0xBFD0F8, 0xBFD0F8, 0xBDCEF7, 0xBACCF4, 0xB8CBF6, 0xB7CAF5, 0xB7CAF5, 0xB5C8F7, 0xB3C7F5, 0xAFC5F4, 0xDCE6F9, 0xFFFFFF, 0x7F9DB9],
+        [0xD1E0FD, 0xE1EAFE, 0xDAE6FE, 0xD4E1FC, 0xD1E0FD, 0xD1E0FD, 0xD0DDFC, 0xCEDBFD, 0xCAD9FD, 0xC8D8FB, 0xC8D8FB, 0xC5D6FC, 0xC2D3FC, 0xBCCEFA, 0xB9C9F3, 0xFFFFFF, 0x7F9DB9],
+        [0xCAD8F9, 0xDAE6FE, 0xD8E3FC, 0xD1DEFD, 0xCEDBFD, 0xCEDBFD, 0xCAD9FD, 0xC9D8FC, 0xC5D5FC, 0xC5D3FC, 0xC5D3FC, 0xC2D3FC, 0xBED0FC, 0xBCCEFA, 0xBACCF4, 0xFFFFFF, 0x7F9DB9],
+        [0xC4D3F7, 0xD4E1FC, 0xD1E0FD, 0xCDDBFC, 0xC9D8FC, 0xC9D8FC, 0xC9D8FC, 0xC8D5FB, 0xBED0FC, 0xBBCEFD, 0xBBCEFD, 0xBBCEFD, 0xBBCEFD, 0xBCCEFA, 0xBCCCF3, 0xFFFFFF, 0x7F9DB9],
+        [0xC4D3F7, 0xD4E1FC, 0xD1E0FD, 0xCDDBFC, 0xC9D8FC, 0xC9D8FC, 0xC9D8FC, 0xC8D5FB, 0xBED0FC, 0xBBCEFD, 0xBBCEFD, 0xBBCEFD, 0xBBCEFD, 0xBCCEFA, 0xBCCCF3, 0xFFFFFF, 0x7F9DB9],
+        [0xBFD0F8, 0xD0DDFC, 0xCEDDFD, 0xCAD9FD, 0xC8D6FB, 0xC8D6FB, 0xC8D6FB, 0xC8D6FB, 0xBBCEFD, 0xBACDFC, 0xBACDFC, 0xB9CDFB, 0xBACDFC, 0xBACDFC, 0xBCCCF3, 0xFFFFFF, 0x7F9DB9],
+        [0xBDCEF7, 0xCDDBFC, 0xCDDBFC, 0xC9D8FC, 0xC9D8FC, 0xC9D8FC, 0xC9D8FC, 0xBBCEFD, 0xB9CDFB, 0xB9CDFB, 0xB8CDFC, 0xB7CDFC, 0xB9CDFB, 0xB9CDFB, 0xBCCCF3, 0xFFFFFF, 0x7F9DB9],
+        [0xB8CBF6, 0xC9D8FC, 0xCAD8FD, 0xC6D6FC, 0xC4D4FC, 0xC2D4FC, 0xC1D3FB, 0xC1D3FB, 0xB6CEFB, 0xB6CEFC, 0xB6CEFC, 0xB6CEFC, 0xB7CDFC, 0xB9CDFB, 0xBACCF4, 0xFFFFFF, 0x7F9DB9],
+        [0xB8CBF6, 0xC9D8FC, 0xCAD8FD, 0xCAD8FD, 0xC6D6FC, 0xC4D4FC, 0xC2D4FC, 0xC1D3FB, 0xBCD0FB, 0xB9CFFB, 0xB8CEFB, 0xB6CEFB, 0xB7CDFC, 0xB9CDFB, 0xBACCF4, 0xFFFFFF, 0x7F9DB9],
+        [0xB7CAF5, 0xC8D6FB, 0xC8D6FB, 0xC8D6FB, 0xC1D3FB, 0xBCD0FB, 0xB9CFFB, 0xB8CEFB, 0xB7CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CEFB, 0xB6CDFB, 0xB9CBF3, 0xFFFFFF, 0x7F9DB9],
+        [0xB4C8F6, 0xC5D5FC, 0xC5D5FC, 0xC5D5FC, 0xC5D5FC, 0xC5D5FC, 0xC1D4FC, 0xBFD4FC, 0xBED4FC, 0xBDD3FB, 0xBDD3FB, 0xB6CEFB, 0xB6CEFB, 0xB5CDFA, 0xB5C9F3, 0xFFFFFF, 0x7F9DB9],
+        [0xB1C7F6, 0xC2D3FC, 0xC5D6FC, 0xC5D6FC, 0xC5D6FC, 0xC5D6FC, 0xC3D5FD, 0xBED4FC, 0xBAD4FC, 0xB2CFFB, 0xB2CFFB, 0xB2CFFB, 0xB2CFFB, 0xB1CBFA, 0xB3C8F5, 0xFFFFFF, 0x7F9DB9],
+        [0xADC3F6, 0xBED0FC, 0xC2D3FC, 0xC2D3FC, 0xC2D5FC, 0xC2D5FC, 0xC2D5FC, 0xC2D5FC, 0xBAD4FC, 0xB7D3FC, 0xB7D3FC, 0xB3D1FC, 0xAFCDFB, 0xAFCBFA, 0xB2C8F4, 0xFFFFFF, 0x7F9DB9],
+        [0xADC3F6, 0xBED0FC, 0xC2D3FC, 0xC2D3FC, 0xC2D5FC, 0xC2D5FC, 0xC2D5FC, 0xC2D5FC, 0xBAD4FC, 0xB7D3FC, 0xB7D3FC, 0xB3D1FC, 0xAFCDFB, 0xAFCBFA, 0xB2C8F4, 0xFFFFFF, 0x7F9DB9],
+        [0xADC3F6, 0xBACDFC, 0xBED0FC, 0xC1D2FB, 0xBED0FC, 0xBED0FC, 0xBED0FC, 0xBDD3FB, 0xB7D3FC, 0xB6D1FB, 0xB6D1FB, 0xB2CFFB, 0xAFCDFB, 0xADC9F9, 0xB1C6F3, 0xFFFFFF, 0x7F9DB9],
+        [0xABC1F4, 0xB7CBF9, 0xB9CEFB, 0xBCCEFA, 0xBCCEFA, 0xBCCEFA, 0xBCCEFA, 0xB9CFFB, 0xB6CDFB, 0xB2CDFB, 0xB2CDFB, 0xB1CBFA, 0xADC9F9, 0xAEC8F7, 0xB0C5F2, 0xFFFFFF, 0x7F9DB9],
+        [0xDBE3F8, 0xB7C6F1, 0xB8C9F2, 0xB9C9F3, 0xB9C9F3, 0xB9C9F3, 0xB9C9F3, 0xB8C9F2, 0xB3C8F5, 0xB3C8F5, 0xB3C8F5, 0xB2C8F4, 0xB1C6F3, 0xB0C5F2, 0xD9E3F6, 0xFFFFFF, 0x7F9DB9]]
+    // the arrow, #4D6185: per row from the top, its columns
+    const R2001_DROP_ARROW = [[6, [4, 10]], [7, [3, 4, 5, 9, 10, 11]], [8, [4, 5, 6, 8, 9, 10]], [9, [5, 6, 7, 8, 9]], [10, [6, 7, 8]], [11, [7]]]
+
+    const R2001_TAB_OFF = [0xFFFFFF, 0xFEFEFE, 0xFCFCFB, 0xFAFAF9, 0xF8F8F6, 0xF6F6F3, 0xF6F6F2, 0xF5F5F1, 0xF4F4F0,
+        0xF3F3EF, 0xF3F3EE, 0xF2F2ED, 0xF1F1ED, 0xF1F1EC, 0xF0F0EB, 0xF0F0EA, 0xECEBE5]
+    // the three columns inside the right edge, darker by these amounts (red, green, blue)
+    const R2001_TAB_SHADE = [[1, 1, 1], [5, 6, 8], [11, 14, 17]]
+    // the top corners, three rows of three pixels: the left corner from its outside in, the right from its inside out
+    const R2001_TAB_LEFT = [[0xF1EFDF, 0xD0D6D0, 0xA9B9BF], [0xD0D6D0, 0xB6C4CD, 0xE4E9EC], [0xA9B9BF, 0xE3E9EC, -1]]
+    const R2001_TAB_RIGHT = [[0xA1B3BB, 0xC8D1CD, 0xF1EFDF], [0xEDF1F3, 0xB6C4CD, 0xD0D6D0], [0xFEFEFD, 0xE3E9EB, 0xA9B9BF]]
+    // the orange top, three rows: the corner pixels from the outside in, then the run between them
+    const R2001_TAB_HOT = [[[0xF1EFDF, 0xE1C68E, 0xEB972E], 0xE68B2C], [[0xE1C68E, 0xEE9F31, 0xF9B938], 0xFFC83C], [[0xDDA153, 0xF9B838], 0xFFC73C]]
+    const R2001_TAB_PAGE = 0xFCFCFE
+
+    function xpShade(c: number, by: number[]): number {
+        return (Math.max(0, (c >> 16) - by[0]) << 16) | (Math.max(0, ((c >> 8) & 255) - by[1]) << 8) | Math.max(0, (c & 255) - by[2])
+        }
+
+    // toward white by t; to the gray of a disabled face
+    function xpLift(c: number, t: number): number {
+        const f = (v: number) => Math.round(v + (255 - v) * t)
+        return (f(c >> 16) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255)
+        }
+    function xpGrey(c: number): number {
+        const v = Math.round(((c >> 16) + ((c >> 8) & 255) + (c & 255)) / 3 * 0.25 + 0xEE * 0.75)
+        return (v << 16) | (v << 8) | Math.max(0, v - 6)
+        }
+
+    function xpBlend(a: number, b: number, t: number): number {
+        const f = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t)
+        return (f(16) << 16) | (f(8) << 8) | f(0)
+        }
+    function xpOrange(d: any, y: number, w: number): void {
+        for (let r = 0; r < 3; r++) {
+            const ends = R2001_TAB_HOT[r][0] as number[], run = R2001_TAB_HOT[r][1] as number
+            d.fillStyle = run; d.fillRect(ends.length, y + r, w - 2 * ends.length, 1)
+            for (let i = 0; i < ends.length; i++) { d.fillStyle = ends[i]; d.fillRect(i, y + r, 1, 1); d.fillRect(w - 1 - i, y + r, 1, 1) }
+            }
+        }
+
+    // Windows XP's check, 7 by 7 (Display Properties)
+    const R2001_CHECK = [
+        "......#",
+        ".....##",
+        "#...###",
+        "##.###.",
+        "#####..",
+        ".###...",
+        "..#...."
+    ]
+    // the scroll arrow pointing up, 9 by 6 (Notepad); its last row is drawn lighter
+    const R2001_ARROW = [
+        "....#....",
+        "...###...",
+        "..#####..",
+        ".###.###.",
+        "###...###",
+        ".#.....#."
+    ]
+    // the active title bar's top and bottom eight rows (Notepad)
+    const TITLE_TOP = [0x0058EE, 0x3D95FF, 0x2B90FF, 0x0372FF, 0x0365F1, 0x005CEC, 0x0058E6, 0x0054E3]
+    const TITLE_BOTTOM = [0x005BF2, 0x0060F9, 0x026AFE, 0x036EFF, 0x0368FA, 0x0060F9, 0x004DE3, 0x0144D0]
+    }
+
+
+use [ Redmond2001Balloon, Redmond2001GridHeader, Redmond2001SwitchThumb, Redmond2001AccordionHeader,
+    Redmond2001DisclosureMark, Redmond2001ProgressBar, Redmond2001SpinButton, Redmond2001FieldDropButton,
+    Redmond2001TabFace, Redmond2001RadioMark, Redmond2001DialogIcon, Redmond2001ButtonFace, Redmond2001CheckMark,
+    Redmond2001SliderThumb, Redmond2001WindowControls, Redmond2001TitleBar, Redmond2001ScrollBar, ScrollBarHost
+    ]

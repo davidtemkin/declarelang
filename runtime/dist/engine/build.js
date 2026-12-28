@@ -21,10 +21,10 @@
 import { SLOW, HEADLESS_AS_PAGE } from "./slow.js";
 import { markReach, markAllReach } from "./reach.js";
 import { kernel, table, nulls, profileHook } from "../reactive.js";
-import { takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, GOING, VIEW_ID, EARLY } from "./store.js";
-import { takeBlock, freeBlock, forgetValues, value, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
+import { EXIT_SEAMS, takeHandle, releaseHandle, tmplOf, parentOf, croot, kids, base, side, named, ownNamed, ownKids, alive, forgetEverywhere, onForget, forgetAt, GOING, VIEW_ID, EARLY, HIDDEN } from "./store.js";
+import { takeBlock, freeBlock, forgetValues, value, landOwn, recordDefaultFill, placeExtension, freeExtension, BUILDING, FORMULA, PULL } from "./values.js";
 import { bindAll, dropRules, addInternalRule, CLASS_RULE_ATTRS, bindHeldRules, provideWaits, runDueOf, freshenForRead } from "./rules.js";
-import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideBuildOnCall, nameMoved } from "./objects.js";
+import { forgetObject, callBody, callHandler, objectOf, fireHandler, provideMembersOf, provideFillsAttribute, provideBuildOnCall, nameMoved } from "./objects.js";
 import { showRecord, forgetRecord, readDataRaw, readPlanRaw, anchoring } from "./data.js";
 import { RD, justShown } from "./host.js";
 import { startRows, setChildSlot, forgetSlots, childGone, fillWaited } from "./replicate.js";
@@ -59,6 +59,11 @@ export function build(t, parent, classroot, before, quietInit = false) {
         p.spent("build", t.tag, performance.now() - t0);
     }
 }
+/** The tops of the builds under way, outermost first: what one build call made comes with its top
+ *  (-1: a waiting view's contents, built now). */
+const TOPS = [];
+/** Is `h` the top of the one build under way — a view arriving on its own, not with a parent? */
+export const arrivingTop = (h) => TOPS.length === 1 && TOPS[0] === h;
 function buildNow(t, parent, classroot, before, p = null, quietInit = false) {
     const made = [];
     const lists = [];
@@ -66,6 +71,23 @@ function buildNow(t, parent, classroot, before, p = null, quietInit = false) {
     BUILDING.depth++;
     try {
         h = make(t, parent, classroot, made, lists);
+    }
+    finally {
+        BUILDING.depth--;
+    }
+    TOPS.push(h);
+    if (TOPS.length === 1 && WAITING[h] !== undefined)
+        EXIT_SEAMS.arrivedWaiting?.(h);
+    try {
+        return built(h, made, lists, before, p, quietInit);
+    }
+    finally {
+        TOPS.pop();
+    }
+}
+function built(h, made, lists, before, p, quietInit) {
+    BUILDING.depth++;
+    try {
         before?.(h);
     }
     finally {
@@ -188,6 +210,9 @@ function make(t, parent, classroot, made, lists) {
     if (RD !== null && (RD.headless !== true || HEADLESS_AS_PAGE) && waitsToBuild(t)) {
         WAITING[h] = classroot;
         waitingNow++;
+        // (hidden as it is made: shown, it arrives — exit.ts)
+        if (value(h, "visible", false) === false)
+            HIDDEN.add(h);
         // (its States that only set its own attributes are made now: the view is what they say while it
         // waits — a read of its own attribute from outside answers as the State has it)
         for (const m of t.members)
@@ -206,8 +231,19 @@ let WAITED_FILL = -1;
 /** Make `h`'s layout, members and children (and theirs): at its make, or — a view that waited —
  *  when it is first shown. */
 function fill(h, t, classroot, made, lists) {
-    if (t.layout !== null)
-        member(h, t.layout.t, t.layout.outer ? classroot : h, made, lists, null);
+    // (each instance written in place for a class-typed attribute: a member of `h`, filling that
+    // attribute — its value, unless the class works the attribute out itself, as `layout` does from its
+    // member)
+    for (const f of t.filled) {
+        const m = member(h, f.t, f.outer ? classroot : h, made, lists, null);
+        FILLS[m] = f.name;
+        // (beside the view's own setting of that attribute, the instance is the attribute's default —
+        // what its own definition reads from above when nothing is above — not its value)
+        if (t.written.has(f.name))
+            recordDefaultFill(h, f.name, objectOf(m));
+        else if (t.cls.attrs[f.name]?.get === undefined)
+            landOwn(h, f.name, objectOf(m));
+    }
     // (a State's children — its members too: a Node, a Spring — are its view's while it is applied:
     // classes/state.ts)
     // (a waited view's early States were made at its make: earlyState)
@@ -218,7 +254,7 @@ function fill(h, t, classroot, made, lists) {
                 placeMember(h, m, classroot, made, lists);
     if (t.cls.family !== "state")
         t.children.forEach((c, i) => {
-            if (c.rows !== undefined) {
+            if (c.rows !== undefined || c.oneOf !== undefined) {
                 lists.push({ h, i, spec: c, classroot });
                 return;
             }
@@ -308,7 +344,23 @@ export function buildWaiting(h) {
             WAITED_FILL = -1;
         }
         fillWaited(h);
-        settleMade(h, made, lists, h, p, false);
+        // (what it holds is there by name now: what read a name of it and found nothing reads again)
+        const own = ownNamed[h];
+        if (own != null)
+            for (const n of Object.keys(own)) {
+                nameMoved(h, n);
+                if (classroot !== h && named[classroot]?.[n] === own[n])
+                    nameMoved(classroot, n);
+            }
+        // (what it holds comes with it: a list's rows built here arrive with no top of their own. Not the
+        // view itself either: whether it arrives was said as it was shown — engine/exit.ts arrivedWaiting)
+        TOPS.push(-1);
+        try {
+            settleMade(h, made, lists, h, p, false);
+        }
+        finally {
+            TOPS.pop();
+        }
     }
     finally {
         FORMULA.depth = f;
@@ -339,12 +391,32 @@ function member(h, t, scope, made, lists, name) {
 /** A placed conditional view's State → the instance it was placed in, which reaches the view by
  *  name as it reaches any child placed in it (classes/state.ts names it as it comes and goes). */
 export const PLACED_IN = [];
-onForget((h) => { PLACED_IN[h] = undefined; });
+/** The attribute a member fills (written in place for a class-typed attribute of its owner), by
+ *  handle: not a child of its owner — `children` lists views and members, not what fills attributes. */
+const FILLS = [];
+forgetAt(FILLS);
+/** Does `m` fill an attribute of its owner? */
+export const fillsAttribute = (m) => FILLS[m] !== undefined;
+/** The instance written in place for `h`'s attribute `name`, or -1. */
+export const memberFilling = (h, name) => membersOf(h).find((m) => FILLS[m] === name) ?? -1;
+forgetAt(PLACED_IN);
 /** `k` (built on its own: a State's member, while it is applied) is a member of `owner`; and is no longer. */
-export function adoptMember(owner, k) { (MEMBERS[owner] ??= []).push(k); }
+/** `k` becomes a member of `owner` (and, given `fills`, the value of that attribute of it: not a
+ *  child, as an instance written in place for it is not — the copy adjusted() makes). */
+export function adoptMember(owner, k, fills) {
+    (MEMBERS[owner] ??= []).push(k);
+    if (fills !== undefined)
+        FILLS[k] = fills;
+}
 export function releaseMember(owner, k) { const ms = MEMBERS[owner]; if (ms === undefined)
     return; const i = ms.indexOf(k); if (i >= 0)
     ms.splice(i, 1); }
+/** A child built after its parent (`classFor`: replicate.ts startOne) takes its name, as `fill` names a
+ *  child it builds. */
+export function nameBuilt(parent, scope, name, k) {
+    nameIn(scope, name, k);
+    (ownNamed[parent] ??= {})[name] = k;
+}
 /** `name` reaches `h` from `scope`'s bodies (`app.rows`) — unless an element placed inside `h`
  *  holds that name already: a subclass's own element, placed into its base's (defaultPlacement),
  *  is the one its name means (it was made inside, so it was named first). */
@@ -362,6 +434,7 @@ function nameIn(scope, name, h) {
 /** The members of `h` that are not views. */
 export function membersOf(h) { return MEMBERS[h] ?? []; }
 provideMembersOf(membersOf);
+provideFillsAttribute(fillsAttribute);
 // ── showing ──────────────────────────────────────────────────────────────────────────────────
 /** What a view's first show writes: a fresh surface already shows every class default, so only the
  *  attributes that can differ — the ones its template writes, the ones its rules and its class's
@@ -519,9 +592,7 @@ export const DEFERRAL = { deferred: 0, hiddenCame: 0, stencil: 0 };
 const WAITING_DOM = [];
 /** Views made under a hidden ancestor that has its surface, filed under that ancestor (realize). */
 const WAITING_UNDER = [];
-onForget((h) => { if (WAITING_DOM[h] !== undefined)
-    WAITING_DOM[h] = undefined; if (WAITING_UNDER[h] !== undefined)
-    WAITING_UNDER[h] = undefined; });
+forgetAt(WAITING_DOM, WAITING_UNDER);
 /** `h`, shown once and hidden since, is shown again: the views made under it meanwhile come in, in
  *  their places (one under another ancestor still hidden is filed under that one instead). */
 export function realizeUnder(h) {
@@ -564,6 +635,7 @@ export function discard(h, alone = true, evicted = false) {
         markReach(parentOf[h]);
     else
         markAllReach();
+    EXIT_SEAMS.dragged?.(h);
     if (!evicted)
         retire(h);
     if (!alive(h))
@@ -611,8 +683,10 @@ export function fireInitTree(h) {
 }
 /** `onRetire` down `h`'s subtree, children first: its record left the list (a row parked or dropped
  *  after hears no more). */
-export function retireTree(h) { if (alive(h))
-    retire(h); }
+export function retireTree(h) { if (alive(h)) {
+    EXIT_SEAMS.dragged?.(h);
+    retire(h);
+} }
 /** Has any view been built with an `onRetire`? Until one is, a retirement has no one to tell. */
 let RETIRES = false;
 function retire(h) {

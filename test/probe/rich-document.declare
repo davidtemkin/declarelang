@@ -1,0 +1,23 @@
+// A whole document in one flow: headings, lists in lists, a quote, a rule, code wider than its box,
+// a table with aligned columns, links, and a view of the program's in a line. The second is capped
+// and centered, the third cut to six lines. The rules under them stand at each flow's measured bottom.
+
+class Chip extends View [ width = 46, height = 18, cornerRadius = 9, fill = #0060C0,
+    t: Text [ x = center, y = center, fontSize = 11, textColor = white, text = "chip" ]
+    ]
+
+
+App [ width = 1280, height = 800, fill = white, textColor = #1A1A1A,
+    doc: string = "# A document\n\nA paragraph with **bold**, *italic*, `code`, ~~struck~~ and [a link](https://example.com/), long enough to wrap onto a second line of the column.\n\n- First item\n- Second item, whose text is long enough that it wraps under itself and not under its bullet\n    - Nested one\n    - Nested two\n- Third\n\n1. One\n2. Two\n\n> A quotation, set in from the edge beside its bar.\n>\n> Its second paragraph.\n\n---\n\n```\nconst wide = 'a line of code that is much wider than the box it is in, and scrolls'\nshort()\n```\n\n| Name | Count | Note |\n|:-----|------:|:----:|\n| Alpha | 12 | a |\n| Beta, with a longer name that wraps | 3,400 | bb |\n\nThe last paragraph.",
+    a: Markdown [ x = 20, y = 16, width = 420, fontSize = 14, text = { app.doc } ],
+    aEnd: View [ x = 20, y = { app.a.y + app.a.height }, width = 420, height = 2, fill = #E4572E ],
+    b: HTMLText [ x = 480, y = 16, width = 360, fontSize = 14, tagViews = { ({ chip: Chip }) },
+        html = "<h2>Inline views</h2><p>A <chip/> in a line of words, and another <chip/> that comes later, after the text has wrapped.</p><ul><li>In a list <chip/></li><li>Plain</li></ul>" ],
+    bEnd: View [ x = 480, y = { app.b.y + app.b.height }, width = 360, height = 2, fill = #E4572E ],
+    c: Markdown [ x = 480, y = 260, width = 360, fontSize = 14, maxLines = 6, text = { app.doc } ],
+    cEnd: View [ x = 480, y = { app.c.y + app.c.height }, width = 360, height = 2, fill = #2E6FE0 ],
+    d: Markdown [ x = 880, y = 16, width = 380, fontSize = 14, textAlign = center, text = "## Centered\n\nTwo lines of text set in the middle of the column they are in, no list." ],
+    dEnd: View [ x = 880, y = { app.d.y + app.d.height }, width = 380, height = 2, fill = #2E6FE0 ],
+    e: Markdown [ x = 880, y = 200, fontSize = 14, text = "As wide as its words" ],
+    eEnd: View [ x = { app.e.x + app.e.width }, y = 196, width = 2, height = 28, fill = #E4572E ]
+    ]

@@ -1,0 +1,240 @@
+/*
+# Motion
+
+Every kind of motion an interface uses, live, one card each: views that come and go,
+views that fly from one place to another, layouts that move, gestures that carry the
+finger's speed, sequences, motion tied to scrolling, and the small effects. Each card says
+what to try and names what it is written with; its class is the whole example.
+
+How to read it:
+
+- **One value moves, everything else follows.** Most cards drive one number with a `Spring`
+  and derive every position, size and color from it, so the motion turns round mid-flight
+  with no code.
+- **A view names how it comes and goes.** Its `enterAnimation` plays when it is built or
+  shown; its `exitAnimation` holds it, inert, until it is at rest when the program removes
+  it. The animation reads `exiting` to know which way to go.
+- **A finger hands its speed on.** A drag `hold()`s a Spring or a `Momentum`; when it lifts,
+  the motion carries on at the speed the finger had. `predictedDeltaX` says where a throw
+  would come to rest, which is how a card decides between pages, detents and dismissal.
+- **The runtime moves what it arranges.** A layout with `glides` carries its children to
+  their new places; views with the same `matchKey` fly between each other.
+
+The last group is different: mobile patterns on a phone, a mail list, a photo library, a
+weather app and the rest, where many of these motions work together as an app uses them.
+They are drawn in iOS's style; Android has the same patterns, or close relatives of them.
+
+Where things are: the parts every card shares are in `motion-parts.declare`, and each page
+is its own file in `pages/`, in the order of the side list. The mobile patterns are classes in
+`demos/`, one folder each, with the parts they share in `components/`.
+*/
+
+schema Group [ id: string, name: string, blurb: string ]
+
+include [ "motion-parts.declare", "components/swiperow.declare", "components/reorderablelist.declare", "pages/presence.declare", "pages/shared.declare", "pages/layouts.declare",
+    "pages/gestures.declare", "pages/sequences.declare", "pages/scrolling.declare", "pages/details.declare", "pages/mobile.declare"
+    ]
+
+
+App [ appName = "Motion", minWidth = 340, edges = cover,
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
+    theme: Stage [ appearance = { app.systemDark ? "dark" : "light" } ],
+    fontFamily = { ["-apple-system", "system-ui", "Segoe UI", "Helvetica Neue", "sans-serif"] },
+    mono: array = { ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"] },
+
+    // ── the groups, and which one is open (in the URL: #presence, #gestures …)
+
+    groups: Dataset [ schema = [ items[]: Group ] ] { { "items": [
+        { "id": "presence", "name": "Coming and going", "blurb": "Views that appear and disappear, carried in and out by a motion — the same lines for visible, exists and a list's rows." },
+        { "id": "shared", "name": "Flying between places", "blurb": "One thing shown in two places: a tile becomes a page, an underline moves to the tab you picked." },
+        { "id": "layouts", "name": "Layouts that move", "blurb": "Rows open, arrive, leave and change order; the layout carries everything to its new place." },
+        { "id": "gestures", "name": "Gestures", "blurb": "Drags and throws: the motion takes the finger's speed when it lifts, and the throw's predicted rest decides where it lands." },
+        { "id": "sequences", "name": "Sequences", "blurb": "Staggers, steps, phases and keyframes: many motions from one progress value." },
+        { "id": "scrolling", "name": "Scrolling", "blurb": "Motion tied to a scroll: headers that collapse, parallax, reveals and snapping." },
+        { "id": "details", "name": "Details", "blurb": "Hover and press, a line that draws itself, a shape that morphs, letters in sequence, a card that flips, and reduced motion." },
+        { "id": "mobile", "name": "Mobile patterns", "blurb": "A phone's own patterns, where these motions work together: swipe actions, a photo that zooms from its tile, sheets, menus, paging, pickers. Drawn in iOS's style; Android has the same, or close relatives." }
+        ] } },
+    location: Location [ address = "presence" ],
+    group: string = { app.location.address == "" ? "presence" : app.location.address },
+    here: Group = { app.groups.value.items.find((g) => g.id == app.group) ?? app.groups.value.items[0] },
+    trackChanges = ["group", "open"],
+    onChange(e: ChangeEvent) {
+        for (const c of e.changed) {
+            if (c.name == "group") { app.scrollTo(0); if (app.group != "mobile") app.running = "" }
+            else if (app.open != "") app.running = app.open
+            }
+        },
+
+    // ── the mobile patterns: which screen is open ("" for none), a step in the browser's history so Back
+    // returns to the list; and the one the phone keeps running while it leaves
+
+    screens: Dataset { { "items": [
+        { "id": "mail", "title": "Mail", "sub": "Swipe actions, push and back, pull to refresh, a sheet, an alert",
+          "tone": "#0A84FF", "mark": "M" },
+        { "id": "photos", "title": "Photos", "sub": "Zoom from the grid, pinch, swipe between photos, menus, albums",
+          "tone": "#FF9F0A", "mark": "P" },
+        { "id": "weather", "title": "Weather", "sub": "A city opens from its row and closes back into it",
+          "tone": "#5AC8FA", "mark": "W" },
+        { "id": "contacts", "title": "Contacts", "sub": "Search, an index to scrub, a menu from a button",
+          "tone": "#8E8E93", "mark": "C" },
+        { "id": "edit", "title": "Editing a list", "sub": "Edit mode, drag to reorder, delete",
+          "tone": "#34C759", "mark": "E" },
+        { "id": "pages", "title": "Paging", "sub": "Featured stories a page at a time, shelves that rest on a card, a story that opens",
+          "tone": "#BF5AF2", "mark": "G" },
+        { "id": "tabs", "title": "Tab bar", "sub": "Shrinks while scrolling down, returns scrolling up",
+          "tone": "#FF375F", "mark": "T" },
+        { "id": "controls", "title": "Controls", "sub": "Segmented control, slider, stepper, a wheel picker",
+          "tone": "#5E5CE6", "mark": "K" },
+        { "id": "photoZoom", "title": "Zoom: a photo", "sub": "PanZoom: pinch, pan and throw, double tap, past the limits and back",
+          "tone": "#30B0C7", "mark": "Z" },
+        { "id": "photoGrid", "title": "Zoom: a photo grid", "sub": "PanZoom: a pinch changes the column count; the program places every thumbnail",
+          "tone": "#30B0C7", "mark": "Z" },
+        { "id": "canvas", "title": "Zoom: an endless canvas, drawn", "sub": "PanZoom: boxes within boxes, drawn from the camera each time it moves; tap a box",
+          "tone": "#30B0C7", "mark": "Z" },
+        { "id": "canvasViews", "title": "Zoom: an endless canvas, in views", "sub": "PanZoom: the same world, every box a view; one layer scales, and is made again at each step",
+          "tone": "#30B0C7", "mark": "Z" },
+        { "id": "timeline", "title": "Zoom: a timeline", "sub": "PanZoom: time stretches, the ticks relabel, the rows stay put",
+          "tone": "#30B0C7", "mark": "Z" },
+        { "id": "keys", "title": "Fields and keyboard", "sub": "A field low on the screen stays above the keyboard",
+          "tone": "#FF9500", "mark": "F" },
+        { "id": "context", "title": "Context menu", "sub": "Touch and hold: the note lifts, the screen blurs, a menu unfolds",
+          "tone": "#5856D6", "mark": "C" },
+        { "id": "sheets", "title": "Sheets", "sub": "A map's sheet of places at three heights, a place's sheet over it",
+          "tone": "#34C759", "mark": "S" },
+        { "id": "confirm", "title": "Confirm and notify", "sub": "An action sheet that asks first; a banner that drops in",
+          "tone": "#FF3B30", "mark": "A" },
+        { "id": "dates", "title": "Dates", "sub": "A compact date that opens a month, and a month shown whole",
+          "tone": "#FF9500", "mark": "D" },
+        { "id": "settings", "title": "Settings", "sub": "A search field that folds away; rows that open pages, three levels deep",
+          "tone": "#8E8E93", "mark": "S" },
+        { "id": "cards", "title": "Cards", "sub": "A stack to throw aside, buttons that give under the finger",
+          "tone": "#FF2D55", "mark": "C" },
+        { "id": "stretch", "title": "Stretchy header", "sub": "Pulled past the top, the picture grows to meet the page",
+          "tone": "#5AC8FA", "mark": "H" },
+        { "id": "grid", "title": "Rearranging a grid", "sub": "Hold an icon and carry it; the others glide aside",
+          "tone": "#007AFF", "mark": "G" } ] } },
+    open: string = { app.group == "mobile" ? app.location.waypoint : "" },
+    running: string = "",
+
+    // A screen is built first, its page shown but still off to the side, and the page slides in
+    // from the next frame: building it while the page moved would stall the slide for as long as
+    // the build took, and the page would jump on
+
+    show(id: string) { app.running = id; app.afterDelay(0, () => { app.location.waypoint = id }) },
+
+    // back to the list of screens, and from it to the other groups, as the browser's Back goes
+
+    leave() { if (app.history.canGoBack) app.history.back(); else app.location.waypoint = "" },
+    leaveScreens() { if (app.history.canGoBack) app.history.back(); else app.location.address = "presence" },
+
+    // on a narrower window the phone fills it
+
+    phoneFull: boolean = { !app.wide && app.group == "mobile" },
+
+    // ── the pages' own source, read as text: a card's back shows its class
+
+    src0: DataSource [ url = "pages/presence.declare", format = "text", autoFetch = true ],
+    src1: DataSource [ url = "pages/shared.declare", format = "text", autoFetch = true ],
+    src2: DataSource [ url = "pages/layouts.declare", format = "text", autoFetch = true ],
+    src3: DataSource [ url = "pages/gestures.declare", format = "text", autoFetch = true ],
+    src4: DataSource [ url = "pages/sequences.declare", format = "text", autoFetch = true ],
+    src5: DataSource [ url = "pages/scrolling.declare", format = "text", autoFetch = true ],
+    src6: DataSource [ url = "pages/details.declare", format = "text", autoFetch = true ],
+    source: string = { [app.src0, app.src1, app.src2, app.src3, app.src4, app.src5, app.src6]
+        .map((d) => (d.value as string | null) ?? "").join("\n\n\n") },
+
+    // A card's class: found by its title, with the comment written above it, up
+    // to the next class or section.
+
+    sourceOf(title: string) -> string {
+        const s = app.source
+        const at = s.indexOf('title = "' + title + '"')
+        if (at < 0) return app.source == "" ? "Loading…" : "(not found)"
+        let start = s.lastIndexOf("\nclass ", at) + 1
+        // the comment just above it
+        const lines = s.slice(0, start).split("\n")
+        let i = lines.length - 1
+        while (i > 0 && lines[i - 1].trim() == "") i = i - 1
+        while (i > 0 && lines[i - 1].trimStart().startsWith("//") && !lines[i - 1].includes("──")) i = i - 1
+        start = lines.slice(0, i).join("\n").length + (i > 0 ? 1 : 0)
+        let end = s.length
+        for (const mark of ["\nclass ", "\n// ──", "\n\n\n//"]) {
+            const j = s.indexOf(mark, at)
+            if (j >= 0 && j < end) end = j
+            }
+        return s.slice(start, end).trim()
+        },
+
+    // ── sizes
+
+    wide: boolean = { app.width >= 820 },
+    sideW: number = 220,
+    pad: number = { app.wide ? 32 : 16 },
+    colW: number = { Math.max(300, (app.wide ? app.width - app.sideW : app.width) - 2 * app.pad) },
+    columns: number = { Math.max(1, Math.floor((app.colW + 16) / (340 + 16))) },
+    cardW: number = { (app.colW - 16 * (app.columns - 1)) / app.columns },
+
+    // a control on a stage: finger-sized on a touch screen; what sits below a
+    // stage's row of controls starts here
+
+    ctrlH: number = { app.touchFirst ? 44 : 30 },
+    belowBar: number = { 26 + app.ctrlH },
+
+    layout: SimpleLayout [ axis = x ],
+
+    // ── the side list, on a wide screen; it stays while the page scrolls
+
+    side: View [ visible = { app.wide }, scrollBehavior = ignores, accessibilityRole = navigation, accessibilityLabel = "Groups",
+        width = { app.sideW }, height = { app.height }, padding = { [22 + app.safeTop, 12, 16, 12] },
+        fill = { @theme.colorSurface }, stroke = { [null, Stroke(1, @theme.colorLine), null, null] },
+        layout: SimpleLayout [ axis = y, spacing = 2 ],
+        Text [ padding = [0, 10, 14, 10], fontSize = 20, fontWeight = bold, text = "Motion" ],
+        list: View [ width = 100%, datapath = { app.groups.value },
+            layout: SimpleLayout [ axis = y, spacing = 2, align = stretch ],
+            GroupLink [ datapath = :items[], id = :id, name = :name ]
+            ]
+        ],
+
+    main: View [ flexes = true, accessibilityRole = main,
+        padding = { app.wide ? [28 + app.safeTop, app.pad, 80, app.pad] : [64 + app.safeTop, app.pad, 80, app.pad] },
+        layout: SimpleLayout [ axis = y, spacing = 18 ],
+        head: View [ width = { app.colW },
+            layout: SimpleLayout [ axis = y, spacing = 6 ],
+            Text [ accessibilityRole = heading, fontSize = 28, fontWeight = bold, text = { app.here.name } ],
+            Text [ width = { Math.min(640, app.colW) }, fontSize = 15, textColor = { @theme.inkMuted }, text = { app.here.blurb } ]
+            ],
+        pages: View [ width = { app.colW },
+            PresencePage [ exists = { app.group == "presence" } ],
+            SharedPage [ exists = { app.group == "shared" } ],
+            LayoutsPage [ exists = { app.group == "layouts" } ],
+            GesturesPage [ exists = { app.group == "gestures" } ],
+            SequencesPage [ exists = { app.group == "sequences" } ],
+            ScrollingPage [ exists = { app.group == "scrolling" } ],
+            DetailsPage [ exists = { app.group == "details" } ],
+            MobilePage [ exists = { app.group == "mobile" && app.wide } ]
+            ]
+        ],
+
+    // ── a phone: the groups in a strip along the top, resting on a group's edge
+
+    strip: View [ visible = { !app.wide }, scrollBehavior = ignores, ignoreLayout = true, accessibilityRole = navigation,
+        accessibilityLabel = "Groups",
+        width = { app.width }, height = { 52 + app.safeTop }, padding = { [app.safeTop, 0, 0, 0] }, fill = { @theme.colorSurface },
+        stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
+        row: View [ width = 100%, height = 100%, scrolls = x, scrollSnap = children, hideScrollbars = true,
+            datapath = { app.groups.value },
+            layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
+            padding = [0, 10, 0, 10],
+            GroupLink [ datapath = :items[], id = :id, name = :name ]
+            ]
+        ],
+
+    // ── a narrower window, on the mobile patterns: the phone fills it, over everything; a window
+    // wider than a phone shows it in its frame
+
+    fullPhone: View [ exists = { app.phoneFull }, scrollBehavior = ignores, ignoreLayout = true,
+        width = { app.width }, height = { app.height }, fill = { app.width >= 700 ? "#D1D1D6" : "#F2F2F7" },
+        Phone [ x = center, y = center, framed = { app.width >= 700 }, room = { app.height - 48 } ]
+        ]
+    ]

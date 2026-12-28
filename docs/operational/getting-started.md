@@ -12,7 +12,7 @@ the rest of the work.
 
 <!-- generated:setup-commands -->
 ```bash
-git clone https://github.com/davidtemkin/declarelang.git && cd declarelang
+git clone --depth 1 https://github.com/davidtemkin/declarelang.git && cd declarelang
 ```
 Get the repository.
 

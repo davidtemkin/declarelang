@@ -1,0 +1,62 @@
+/*
+# WindowTitleBarHost
+
+**Internal.** The host a `Window` builds its theme's `windowTitleBarPiece` in, behind its title, the size of the
+title bar.
+
+## active
+The window is the one being worked in (`app.windowActive`).
+
+## titleStart
+Its host's `titleStart`: where the title's text starts along the bar.
+
+## titleEnd
+Where the title's text starts and ends along the bar, so the piece can leave it a gap.
+*/
+
+include [ "../piece.declare" ]
+
+class WindowTitleBarHost extends PieceHost [
+    active: boolean = true,
+    titleStart: number = 0,
+    titleEnd: number = 0
+    ]
+
+
+/*
+# WindowTitleBar
+
+The contract of a window's title bar piece: it draws the bar's ground, the size of the bar,
+behind the title and the controls.
+
+```declare
+class Lined extends WindowTitleBar [
+    draw(d: DrawContext) {
+        d.fillStyle = @theme.colorLine
+        for (let y = 6; y < d.h - 4; y += 3) {
+            d.fillRect(8, y, Math.max(0, titleStart - 16), 1)
+            d.fillRect(titleEnd + 8, y, Math.max(0, d.w - titleEnd - 16), 1)
+            }
+        }
+    ]
+class LinedBars extends SanFrancisco [ windowTitleBarPiece = "Lined", windowTitleAlign = "center" ]
+use [ Lined ]
+App [ width = 320, height = 180, theme: LinedBars [ ],
+    Window [ x = 20, y = 20, width = 260, height = 130, title = "Notes" ] ]
+```
+
+## active
+Its host's `active`: the window is the one being worked in.
+
+## titleStart
+Its host's `titleStart`: where the title's text starts along the bar.
+
+## titleEnd
+Its host's `titleEnd`: where the title's text ends along the bar.
+*/
+
+class WindowTitleBar extends ThemePiece [
+    active: boolean = { (host as WindowTitleBarHost).active },
+    titleStart: number = { (host as WindowTitleBarHost).titleStart },
+    titleEnd: number = { (host as WindowTitleBarHost).titleEnd }
+    ]

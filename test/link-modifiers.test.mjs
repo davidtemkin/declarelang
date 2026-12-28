@@ -67,7 +67,7 @@ await test(`${NEW_TAB}-click on a link within the app opens the app at that plac
     assert.equal(r.opened, 1, "the browser opened the link");
     assert.match(r.newest, /link-modifiers\.declare#@there$/, "at the link's place in this program");
     assert.equal(r.moved, false, "this page stayed");
-    assert.equal(await page.evaluate(() => globalThis.__declare.find("app").location), "", "and its location did not change");
+    assert.equal(await page.evaluate(() => globalThis.__declare.find("app").location.address), "", "and its location did not change");
   } finally { await page.close(); }
 });
 
@@ -76,7 +76,7 @@ await test("a plain click is still the runtime's: the app follows, no tab opens"
   try {
     const r = await click(page, 140);
     assert.equal(r.opened, 0, "no tab");
-    assert.equal(await page.evaluate(() => globalThis.__declare.find("app").location), "@there", "the app went to the anchor");
+    assert.equal(await page.evaluate(() => globalThis.__declare.find("app").location.address), "@there", "the app went to the anchor");
   } finally { await page.close(); }
 });
 

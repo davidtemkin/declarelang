@@ -1,0 +1,7 @@
+// A program that opens another in an island and closes it, over and over (`rounds`).
+
+App [ width = 500, height = 300, fill = white,
+    on: boolean = false,
+    outside: Button [ x = 10, y = 10, label = "Outside" ],
+    isle: AppIsland [ exists = { app.on }, x = 20, y = 60, width = 300, height = 200, program = { "island-tenant.declare" } ]
+    ]

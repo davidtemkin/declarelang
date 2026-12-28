@@ -186,7 +186,7 @@ async function fillNewCard(page, { email = "guest@example.com", number = "4242 4
 const payButton = (page, cents) => button(page, `Pay ${money(cents)}`);
 async function signIn(page, password = "correct horse battery") {
   const open = await maybe(button(page, /^sign in|^log in|^signin/i, { timeout: 4000 }));
-  if (open) await press(page, open);
+  if (open) { await press(page, open); await sleep(400); }   // the form has to be there before a person types in it
   // the sign-in form's email: the one in a group, or the first one found after opening
   await typeInto(page, /e-?mail/i, "ada@example.com");
   const pw = await typeInto(page, /password/i, password);

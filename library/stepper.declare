@@ -79,16 +79,38 @@ The value.
 120 by default: room for a few digits between − and +.
 
 ## height
-The theme's `segmentedHeight`, as a `Segmented` is.
+The theme's `segmentedHeight`, as a `Segmented` is; as spin buttons, its `textInputHeight`.
 
 ## cornerRadius
-The theme's `segmentedCornerRadius`.
+The theme's `segmentedCornerRadius`; square as spin buttons, whose field takes the theme's
+`textInputCornerRadius`.
 
 ## fill
-The track: the theme's `trackFill`, else `control`.
+The track: the theme's `segmentedTrackFill`, its track color. None where the theme draws its own
+segments, or as spin buttons.
+
+## _spin
+**Internal.** Whether the theme makes steppers a field with spin buttons (`stepperStyle = "spin"`):
+the value at the field's start, and a pair of buttons at its end, up above down, each the theme's
+`spinButtonPiece` piece or a chevron.
+
+## _upper
+**Internal.** The height of the upper spin button: half the stepper's, the lower taking the rest.
+
+## _less
+**Internal.** The button that steps down: − at the start of the row, or the lower spin button.
+
+## _more
+**Internal.** The button that steps up: + at the end of the row, or the upper spin button.
+
+## _face
+**Internal.** The theme's segment piece (`segmentFacePiece`), or `""`.
+
+## _plain
+**Internal.** Whether the stepper draws its own well: no theme piece draws segments.
 
 ## opacity
-Disabled dims the whole stepper, to the theme's `disabledOpacity`.
+Disabled dims the whole stepper, to the theme's `opacityDisabled`.
 
 ## fieldValue
 Follows `value`: what `required` and `validate` judge (see `ValueControl`).
@@ -139,35 +161,126 @@ class Stepper extends ValueControl [
     _typedAt: number = 0,
 
     width = 120,
-    height = { provided("theme").segmentedHeight },
-    cornerRadius = { provided("theme").segmentedCornerRadius },
-    fill = { provided("theme").trackFill ?? provided("theme").control },
-    opacity = { disabled ? provided("theme").disabledOpacity : 1 },
 
-    // the value, set like a segment's label
+    // a field with spin buttons beside it, where the theme makes steppers so (`stepperStyle`): the
+    // field takes the width the buttons leave, and the buttons the stepper's height, up over down
 
-    _shown: TextLabel [ x = center, wrap = false, fontSize = { provided("theme").segmentedFontSize }, fontWeight = medium,
-        textColor = { provided("theme").text }, text = { classroot.format(classroot.value) } ],
+    _spin: boolean = { @theme.stepperStyle == "spin" },
+    _upper: number = { Math.floor(this.height / 2) },
+    height = { this._spin ? @theme.textInputHeight : @theme.segmentedHeight },
+    cornerRadius = { this._spin ? 0 : @theme.segmentedCornerRadius },
+    fill = { this._spin ? null : this._plain ? @theme.segmentedTrackFill : null },
 
-    // − and +: for the pointer (the keys and a screen reader step the stepper
-    // itself), each a hover and press inside the track, dim at its end
+    // As spin buttons, the field the value shows in: the width the buttons and the theme's
+    // `spinButtonGap` leave, a field's `colorSurface` inside its `colorLine`.
 
-    _less: View [ x = 2, y = 2, width = { parent.height - 4 }, height = { parent.height - 4 },
-        cornerRadius = { Math.max(0, provided("theme").segmentedCornerRadius - 2) },
-        opacity = { classroot.value <= classroot.min ? 0.35 : 1 },
-        idle: boolean = { classroot.disabled || classroot.value <= classroot.min },
-        stateFill: Color? = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-        fill = { this.idle ? null : this.stateFill },
-        onClick() { if (!classroot.disabled) classroot.accessibilityDecrement() },
-        MinusIcon [ x = center, y = center, iconSize = 12, ink = { provided("theme").text } ]
+    _well: View [ exists = { classroot._spin }, height = 100%,
+        width = { classroot.width - @theme.spinButtonWidth - @theme.spinButtonGap },
+        fill = { @theme.colorSurface }, cornerRadius = { @theme.textInputCornerRadius },
+
+        // a field's edge, sunken where the theme's fields are (a theme's own `textInputStroke`), as TextInput's
+
+        stroke = { @theme.textInputStroke ?? Stroke(1, @theme.textInputStrokeColor) } ],
+
+    // under a theme that draws its own segments (`segmentFacePiece`), three of them in a row: − first, the
+    // value, + last; else a well with − and + inside it
+
+    _face: string = { @theme.segmentFacePiece ?? "" },
+    _plain: boolean = { this._face == "" },
+    _mid: SegmentFaceHost [ exists = { !classroot._spin && classroot._face != "" }, kind = { classroot._face }, x = { classroot.height }, width = { classroot.width - 2 * classroot.height },
+        enabled = { !classroot.disabled } ],
+    opacity = { disabled ? @theme.opacityDisabled : 1 },
+
+    // the value: set like a segment's label, in the middle; as spin buttons, as a field's text, at
+    // its start
+
+    _shown: TextLabel [ wrap = false, textColor = { @theme.colorText }, text = { classroot.format(classroot.value) },
+        x = { classroot._spin ? @theme.textInputPadding : (classroot.width - this.width) / 2 },
+        fontSize = { classroot._spin ? @theme.typeBodySize : @theme.segmentedFontSize },
+        fontWeight = { classroot._spin ? @theme.typeBodyWeight : @theme.typeLabelWeight } ],
+
+    // − and +: for the pointer (the keys and a screen reader step the stepper itself)
+
+    _less: StepperButton [
+        MinusIcon [ exists = { !classroot._spin }, x = center, y = center, iconSize = 12, ink = { @theme.colorText } ],
+        ChevronIcon [ exists = { classroot._spin && @theme.spinButtonPiece == null }, x = center, y = center, iconSize = 9, dir = "down",
+            ink = { @theme.colorText } ]
         ],
-    _more: View [ x = { parent.width - this.width - 2 }, y = 2, width = { parent.height - 4 }, height = { parent.height - 4 },
-        cornerRadius = { Math.max(0, provided("theme").segmentedCornerRadius - 2) },
-        opacity = { classroot.value >= classroot.max ? 0.35 : 1 },
-        idle: boolean = { classroot.disabled || classroot.value >= classroot.max },
-        stateFill: Color? = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : null },
-        fill = { this.idle ? null : this.stateFill },
-        onClick() { if (!classroot.disabled) classroot.accessibilityIncrement() },
-        PlusIcon [ x = center, y = center, iconSize = 12, ink = { provided("theme").text } ]
+    _more: StepperButton [ up = true,
+        PlusIcon [ exists = { !classroot._spin }, x = center, y = center, iconSize = 12, ink = { @theme.colorText } ],
+        ChevronIcon [ exists = { classroot._spin && @theme.spinButtonPiece == null }, x = center, y = center, iconSize = 9, dir = "up",
+            ink = { @theme.colorText } ]
         ]
+    ]
+
+
+/*
+# StepperButton
+
+**Internal.** A stepper's − or + for the pointer: inside the track, with a hover and a press,
+dim at its end; under a theme with its own segments, the first or last segment; as spin
+buttons, the upper or lower half beside the field.
+
+## up
+The + (true) or the − (false).
+
+## idle
+**Internal.** It does nothing now: the stepper is disabled, or its value is at that end.
+
+## stepper
+**Internal.** The stepper it belongs to.
+
+## stateFill
+**Internal.** Its fill under the pointer and while pressed.
+
+## x
+At the stepper's end for +, at its start for −; as spin buttons, beside the field.
+
+## y
+Centered in a plain stepper; as spin buttons, the upper half for + and the lower for −.
+
+## width
+Square to the stepper's height (a little smaller in a plain stepper); as spin buttons, the
+theme's `spinButtonWidth`.
+
+## height
+Its width, so the button is square; as spin buttons, its half of the field's height.
+
+## cornerRadius
+A little inside the theme's `segmentedCornerRadius`, so it sits within the stepper's corners.
+
+## opacity
+Dimmed at the end of the range: − at the minimum, + at the maximum.
+
+## fill
+In a plain stepper, its fill under the pointer and while pressed (`stateFill`); none while it
+does nothing, and none where the stepper draws its own segments.
+
+*/
+
+class StepperButton [
+    up: boolean = false,
+    stepper: Stepper = { parent as Stepper },
+    _atEnd() -> boolean { return this.up ? this.stepper.value >= this.stepper.max : this.stepper.value <= this.stepper.min },
+    idle: boolean = { this.stepper.disabled || this._atEnd() },
+
+    x = { this._x() },
+    _x() -> number {
+        if (this.stepper._spin) return parent.width - @theme.spinButtonWidth
+        const inset = this.stepper._plain ? 2 : 0
+        return this.up ? parent.width - this.width - inset : inset
+        },
+    y = { this.stepper._spin ? (this.up ? 0 : this.stepper._upper) : this.stepper._plain ? 2 : 0 },
+    width = { this.stepper._spin ? @theme.spinButtonWidth : this.stepper._plain ? parent.height - 4 : parent.height },
+    height = { !this.stepper._spin ? this.width : this.up ? this.stepper._upper : parent.height - this.stepper._upper },
+    cornerRadius = { Math.max(0, @theme.segmentedCornerRadius - 2) },
+    opacity = { this._atEnd() && !this.stepper._spin ? 0.35 : 1 },
+    stateFill: Color? = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : null },
+    fill = { this.idle || !this.stepper._plain || this.stepper._spin ? null : this.stateFill },
+    onClick() { if (!this.stepper.disabled) { if (this.up) this.stepper.accessibilityIncrement(); else this.stepper.accessibilityDecrement() } },
+
+    _seg: SegmentFaceHost [ exists = { !classroot.stepper._spin && (classroot.stepper._face ?? "") != "" }, kind = { classroot.stepper._face ?? "" },
+        first = { !classroot.up }, last = { classroot.up }, down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.idle } ],
+    _spinner: SpinButtonHost [ exists = { classroot.stepper._spin && @theme.spinButtonPiece != null }, kind = { @theme.spinButtonPiece ?? "" },
+        up = { classroot.up }, down = { classroot.pressed }, hot = { classroot.hovered }, enabled = { !classroot.idle } ]
     ]

@@ -9,19 +9,21 @@
 //
 // A READ walks up from the reader's parent to the nearest provider of the name — or the nearest
 // ancestor whose class declares an attribute of that name, which answers with its value; with none
-// above, the read's default answers (for `theme`, SanFrancisco). There is no memo: the walk is the answer,
-// each time (a memo of provided reads was ruled out).
+// above, the read's default answers. (An App that sets no theme is given one by the compiler, a
+// `defaultTheme: SanFrancisco` and `theme = { this.defaultTheme }`: style.md Part V.2.) There is no memo: the walk is the
+// answer, each time (a memo of provided reads was ruled out).
 //
 //   LITERAL       per template, its literal provisions by name
 //   DYNAMIC       per name, the providers whose `{ }` gives it, each with its value and cell
 //   HAS_DYNAMIC   the handles in DYNAMIC (for their discard)
 
 import { kernel, trackCell, touchCell, isTracking, runEngineRule } from "../reactive.js";
-import { THEME_PRESETS, withThemeDefaults } from "../themes.js";
 import { tmplOf, parentOf, ownCell, disownCell, type Handle } from "./store.js";
 import { addInternalRule } from "./rules.js";
 import { callBody } from "./objects.js";
-import { read } from "./values.js";
+import { read, answersItself, trackOwnValue, aboveOrDefault, passesBy, trackGiven } from "./values.js";
+import type { Body } from "./template.js";
+import { faceOf } from "./theme-face.js";
 import type { Template } from "./template.js";
 
 interface Provided { value: unknown; cell: number }
@@ -116,41 +118,107 @@ function providedBy(x: Handle, name: string): unknown {
   // (in a handler, after its writes: the provision as they make it — declare.md §5, the read rule)
   else if (FRESHEN != null) { const id = RULE_OF.get(x)?.get(name); if (id !== undefined) FRESHEN(id); }
   const lit = literalsOf(tmplOf[x]!);
-  if (lit !== NONE && lit.has(name)) return themed(name, lit.get(name));
+  if (lit !== NONE && lit.has(name)) return lit.get(name);
   const p = DYNAMIC.get(name)?.get(x);
   if (p === undefined) return ABSENT;
   if (isTracking()) trackCell(p.cell);
-  return themed(name, p.value);
+  return p.value;
 }
-/** A theme, however it was given — a preset by name, the program's own, a record a compile resolved, one
- *  a rule computes — with the theme fields it leaves out filled (main's attributes.ts: every theme
- *  written passes withThemeDefaults), so a control reading `provided("theme").buttonHeight` has one.
- *  (The same record always fills to the same one: a reader stays quiet.) */
-const themed = (name: string, v: unknown): unknown => (name === "theme" && v !== null && typeof v === "object" ? withThemeDefaults(v as never) : v);
 
 /** The value of `name` the nearest provider above `h` gives (tracked), or `dflt` when none does. */
 export function providedAbove(h: Handle, name: string, dflt: unknown): unknown {
+  let passed = false;
   for (let x = parentOf[h]; x >= 0; x = parentOf[x]) {
     const v = providedBy(x, name);
-    if (v !== ABSENT) return v;
+    if (v !== ABSENT) { if (passed) trackGiven(name); return v; }
     // an ancestor whose class declares the name answers with its value, as main's does (the App's
-    // `accessibilitySettings`; a declared slot whose own default is a provided read forwards on up)
-    if (tmplOf[x]!.cls.attrs[name] !== undefined) return read(x, name);
+    // `accessibilitySettings`; a declared slot whose own default is a provided read forwards on up).
+    // One holding no value of its own is passed (its own value appearing later wakes this reader);
+    // with nothing above, the reader's own default answers, as for any attribute it does not set.
+    // (Until some view is given one, that is one question for the whole walk: values.ts passesBy.)
+    const t = tmplOf[x]!;
+    if (t.cls.attrs[name] !== undefined) {
+      if (passesBy(t, name)) { passed = true; continue; }
+      if (answersItself(x, name)) { if (passed) trackGiven(name); return read(x, name); }
+      trackOwnValue(x, name);
+    }
   }
-  return dflt === undefined && name === "theme" ? THEME_PRESETS.SanFrancisco : dflt;
+  if (passed) trackGiven(name);
+  return dflt;
 }
 
 /** The value of `name` at `h`: its own provision, else the nearest above it. */
 export function providedAt(h: Handle, name: string, dflt: unknown): unknown {
-  if (COMPUTING !== null && COMPUTING.h === h && COMPUTING.name === name) return providedAbove(h, name, dflt);
+  if (computingHere(h, name)) return aboveOrDefault(h, name);
   const own = providedBy(h, name);
   return own !== ABSENT ? own : providedAbove(h, name, dflt);
 }
 
+/** `@name` at `h` (style.md Part V.3): its own provision, else its own attribute of that name (a
+ *  declared value of its own, or one its class has), else the nearest above. The definition of
+ *  `name` itself reads from above (the compiler emits `$above` there; a provision being computed
+ *  does the same). */
+export function providedHere(h: Handle, name: string): unknown {
+  if (computingHere(h, name)) return aboveOrDefault(h, name);
+  return findHere(h, name);
+}
+/** `name` at `h` is what is being worked out (its provision, or its formula, running): a read of it
+ *  there is the value from above. */
+function computingHere(h: Handle, name: string): boolean {
+  return COMPUTING !== null && COMPUTING.h === h && COMPUTING.name === name;
+}
+/** The formula of a provided attribute, run as that attribute being worked out (COMPUTING, as a
+ *  provision is): `@name` read inside it, also through a method it calls, is the value from above.
+ *  Made once, when the template is lowered (lower.ts), for those formulas only; every other
+ *  formula runs as it is. */
+export function computingBody(fn: Body, name: string): Body {
+  const marked: Body = function (this: unknown, ...a: unknown[]): unknown {
+    const was = COMPUTING;
+    COMPUTING = { h: (this as { $h: Handle }).$h, name };
+    try { return (fn as (...x: unknown[]) => unknown).apply(this, a); } finally { COMPUTING = was; }
+  } as Body;
+  const uses = (fn as unknown as { $uses?: number }).$uses;
+  if (uses !== undefined) (marked as unknown as { $uses?: number }).$uses = uses;
+  return marked;
+}
+/** A value worked out once at `h` and read by many (a theme's text face): held as a provision of
+ *  `h`'s own is, by a rule made at its first read, and gone with `h`. `name` is no program's (`$…`). */
+export function sharedAt(h: Handle, name: string, work: () => unknown): unknown {
+  const v = providedBy(h, name);
+  if (v !== ABSENT) return v;
+  const id = addInternalRule(h, () => provide(h, name, work()), false, name);
+  let rules = RULE_OF.get(h);
+  if (rules === undefined) RULE_OF.set(h, (rules = new Map()));
+  rules.set(name, id);
+  runEngineRule(id);
+  return providedBy(h, name);
+}
+/** Is text at `h` the system's own: does a view above it (a Control, a Menu) say `systemText`? */
+export const systemText = (h: Handle): boolean => providedAbove(h, "systemText", false) === true;
+/** The theme in force above `h` (the text face's fallback, theme-face.ts). */
+export function themeAbove(h: Handle): unknown {
+  return providedAbove(h, "theme", undefined);
+}
+function findHere(h: Handle, name: string): unknown {
+  const own = providedBy(h, name);
+  if (own !== ABSENT) return own;
+  if (tmplOf[h]!.cls.attrs[name] !== undefined) return read(h, name);
+  return aboveOrDefault(h, name);
+}
+
 /** THE FACE: the provided values every run of text reads, with their defaults (a Text, a field). */
 export const FACE: readonly (readonly [string, unknown])[] = [
-  ["textColor", 0x000000], ["fontSize", 16], ["fontFamily", "sans-serif"], ["fontWeight", "normal"], ["letterSpacing", 0],
+  ["textColor", 0x000000], ["fontSize", 16], ["fontFamily", "sans-serif"], ["fontWeight", "regular"], ["letterSpacing", 0],
 ];
+
+/** A face name's default at `h`, for a view whose class does not declare it: what a run of text
+ *  there would take — the theme's body role, else the face's own default (FACE). Undefined for
+ *  any other name. */
+export function faceDefault(h: Handle, name: string): unknown {
+  const at = FACE.find((f) => f[0] === name);
+  if (at === undefined) return undefined;
+  return faceOf(providedHere(h, "theme"), name, "body", providedAt(h, "systemText", false) === true) ?? at[1];
+}
 
 /** Forget what `h` provides (its discard). */
 export function forgetProvisions(h: Handle): void {

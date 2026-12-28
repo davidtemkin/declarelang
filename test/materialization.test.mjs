@@ -483,7 +483,7 @@ script {
 class Row extends View [ height = 20, width = 200,
     n: number = { shout(:id) },
     ph: number = 0,
-    warm: Spring [ attribute = ph, to = { classroot.n }, stiffness = 60, damping = 10 ],
+    warm: Spring [ attribute = ph, to = { classroot.n }, duration = 811, bounce = 0.35 ],
     draw(d: DrawContext) {
         const k = shout(:id)
         d.fillStyle = "#446688"
@@ -635,15 +635,33 @@ await test("classFor: a virtualized block builds each window row as its record's
   check();
 });
 
-await test("check: classFor names the class or its subclasses, reads only the record, and belongs on a template", async () => {
+await test("classFor on one child: it follows its value still after the child has gone and come back, by `exists` or in a State", async () => {
+  for (const one of ["one: Base [ exists = { app.pick != \"\" }, classFor = { app.pick } ]", "s: State [ applied = { app.pick != \"\" }, one: Base [ classFor = { app.pick } ] ]"]) {
+    const r = await compile(`class Base extends View [ tag: string = "base" ]
+class One extends Base [ tag = "one" ]
+class Two extends Base [ tag = "two" ]
+use [ One, Two ]
+App [ pick: string = "One", p: View [ ${one} ] ]`);
+    assert.deepEqual(r.errors.map((e) => e.message), [], "compiles");
+    const app = buildProgram(r.program); settle();
+    const shows = () => app.p.childViews.map((v) => v.tag).join();
+    const seen = [];
+    for (const pick of ["One", "Two", "", "One", "Two", "One", "", "Two", "One"]) { app.pick = pick; settle(); seen.push(shows()); }
+    assert.deepEqual(seen, ["one", "two", "", "one", "two", "one", "", "two", "one"], one);
+  }
+});
+
+await test("check: classFor names the class or its subclasses; on a list it reads only the record; and on one child it reads what is around it", async () => {
   const errs = async (body) => (await compile(`${KINDS}
 class Other extends View [ ]
 App [ width = 100, height = 100, pick: string = "", d: Dataset { { "rows": [] } },
   col: View [ datapath = { d.value }, ${body} ] ]`)).errors.map((e) => e.message).join(" | ");
   assert.match(await errs(`Entry [ datapath = :rows[], classFor = { :kind == "x" ? Other : Note } ]`), /'Other', which does not extend Entry/);
-  assert.match(await errs(`Entry [ datapath = :rows[], classFor = { app.pick == "x" ? Photo : Note } ]`), /classFor reads the record and names classes — 'app' is neither/);
+  assert.match(await errs(`Entry [ datapath = :rows[], classFor = { app.pick == "x" ? Photo : Note } ]`), /classFor on a list reads the record and names classes — 'app' is neither/);
   assert.match(await errs(`Entry [ datapath = :rows[], classFor = Photo ]`), /classFor = \{ … \} picks each record's class/);
-  assert.match(await errs(`Entry [ classFor = { Photo } ]`), /'classFor' is replication metadata/);
+  assert.equal(await errs(`one: Entry [ classFor = { app.pick == "x" ? Photo : Note } ]`), "", "on one child it reads what is around it");
+  assert.match(await errs(`one: Entry [ classFor = { app.pick == "x" ? Other : Note } ]`), /'Other', which does not extend Entry/);
+  assert.match(await errs(`one: Entry [ classFor = Photo ]`), /classFor = \{ … \} picks this element's class from a value/);
   assert.equal(await errs(`Entry [ datapath = :rows[], classFor = { :kind == "photo" ? Photo : Entry } ]`), "", "the base itself is a legal answer");
   assert.match(await errs(`Entry [ datapath = :rows[], classFor = { app.kindOf(:kind) } ]`), /a function in script \{ \} can, called with the fields it needs/,
     "a member of the program is refused, and the message names the way that works");
@@ -660,6 +678,44 @@ App [ width = 300, height = 300, d: Dataset { { "rows": [ { "id": 1, "kind": "ph
   const app = buildProgram(r.program);
   settle();
   assert.deepEqual(app.col.childViews.map((v) => v.constructor.name), ["Photo", "Note", "Entry"]);
+});
+
+await test("classFor on one child: built as the class a value names, again when it changes; its name and its line's attributes follow", async () => {
+  const r = await compile(`${KINDS}
+App [ width = 300, height = 300, mode: string = "photo", named: string = "Heading",
+  col: View [ one: Entry [ y = 7, classFor = { app.mode == "photo" ? Photo : app.mode == "note" ? Note : Entry } ] ],
+  other: View [ two: Entry [ classFor = { app.named } ] ] ]`);
+  assert.deepEqual(r.errors.map((e) => e.message), [], "compiles");
+  const app = buildProgram(r.program);
+  settle();
+  assert.equal(kindOf(app.col.one), "photo");
+  assert.equal(app.col.one.y, 7, "the line's attributes apply to the class built");
+  const first = app.col.one;
+  app.mode = "note"; settle();
+  assert.equal(kindOf(app.col.one), "note", "built again as the new class");
+  assert.notEqual(app.col.one, first, "a new instance, reached by the same name");
+  assert.equal(app.col.childViews.length, 1, "the old one is gone");
+  app.mode = "other"; settle();
+  assert.equal(app.col.one.constructor.name, "Entry", "an answer that is the line's class builds it");
+  assert.equal(kindOf(app.other.two), "heading", "a class named by a string");
+  app.named = "Photo"; settle();
+  assert.equal(kindOf(app.other.two), "photo");
+});
+
+await test("classFor with exists on one child: none while exists is false; the named class while true, rebuilt when the name changes", async () => {
+  const r = await compile(`${KINDS}
+App [ width = 300, height = 300, on: boolean = true, which: string = "Photo",
+  col: View [ one: Entry [ exists = { app.on }, classFor = { app.which } ] ] ]`);
+  assert.deepEqual(r.errors.map((e) => e.message), [], "compiles");
+  const app = buildProgram(r.program);
+  settle();
+  assert.equal(kindOf(app.col.one), "photo");
+  app.which = "Heading"; settle();
+  assert.equal(kindOf(app.col.one), "heading", "rebuilt while it exists");
+  app.on = false; settle();
+  assert.equal(app.col.childViews.length, 0, "gone while exists is false");
+  app.which = "Note"; app.on = true; settle();
+  assert.equal(kindOf(app.col.one), "note", "built as the class named when it comes back");
 });
 
 // ── rowIndex: a row's place in its array ─────────────────────────────────────
@@ -1279,7 +1335,7 @@ await test("windowed: a reader at the end stays exactly at the end as the rows t
 await test("a view built later builds exactly as one declared in source — replicated, virtualized, by a State, or by createView", async () => {
   const src = `
 class Probe [ width = 200, height = 30,
-    textColor = { provided("theme").text },
+    textColor = { @theme.colorText },
     density: number = 3,
     layout: SimpleLayout [ axis = x, spacing = 4 ],
     k: number = { app.k },
@@ -1291,14 +1347,14 @@ class Probe [ width = 200, height = 30,
     seen: number = 0,
     onInit() { seen = app.k },
     mark: View [ width = 10, height = 10,
-        draw(d: DrawContext) { d.fillStyle = provided("theme").accent == 0 ? "#000" : "#c00"; d.fillRect(0, 0, 10, 10) } ],
+        draw(d: DrawContext) { d.fillStyle = @theme.colorAccent == 0 ? "#000" : "#c00"; d.fillRect(0, 0, 10, 10) } ],
     t: Text [ text = { "" + (:label ?? "static") } ],
-    dens: Text [ text = { "" + provided("density") } ],
+    dens: Text [ text = { "" + @density } ],
     cr: Text [ text = { "" + classroot.k } ],
     ex: View [ exists = { app.k > 5 }, width = 4, height = 4 ]
     ]
 
-App [ width = 400, height = 400, theme = { SanFrancisco },
+App [ width = 400, height = 400, theme = { look }, look: SanFrancisco [ ],
     k: number = 7,
     twice(n: number) -> number { return n * 2 },
     on: boolean = false,

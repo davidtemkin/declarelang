@@ -1,0 +1,716 @@
+/*
+# Cadence Fell Club — for a Highland hill-running club
+
+The idea: your training kept as a survey map sheet. Pale map paper ruled in a
+blue kilometre grid with its numbers in the margin, brown contours for a
+texture, woodland tints and lochs; a sheet cover with the title block; the
+week drawn as a ridge of seven hills, each as high as the day was long, with a
+trig pillar where something was done; the year as an elevation profile you
+walk along; the key to it all in a legend in the margin. Quiet, dry and
+precise, as the people who read maps in the rain are.
+
+Its own feature: **The Way** — this calendar year's running laid along the West
+Highland Way, Milngavie to Fort William, 154 km: how far along, which lap, and
+the next waypoint and how far off it is.
+
+Beyond its theme it needs a stage of its own (cover, map face, legend in the
+margin), a drawn north arrow, a scale bar, and the route of the Way.
+*/
+
+class FellBrand extends Brand [
+    wLoading = "Fetching the book from the hut…", wLoadFailed = "The book could not be fetched.",
+    stageClass = "FellStage", chromeClass = "FellChrome",
+    brandId = "fell",
+    brandName = "Cadence Fell Club",
+    brandLine = "Highland hill runners · English · the survey map",
+
+    barlow: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpvgxjLBV1hqnzfr-F8sEYMB0Yybp0mudRXeIqqKkkogw.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfp66_B2slqZ6GfQ.woff2" ],
+        FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2slqZ6GfQ.woff2" ]
+        ],
+    spectral: Font [
+        FontFace [ weight = regular, italic = true, source = "https://fonts.gstatic.com/s/spectral/v15/rnCt-xNNww_2s0amA9M8onrmTNmnUHo.woff2" ],
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/spectral/v15/rnCr-xNNww_2s0amA9M5knjsS_ul.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/spectral/v15/rnCs-xNNww_2s0amA9vmtm3BafaPWnII.woff2" ]
+        ],
+    typeFamily = { [this.barlow, "Arial Narrow", "sans-serif"] },
+    faceDisplay = { [this.spectral, "Georgia", "serif"] },
+    faceFigure = { [this.barlow, "Arial Narrow", "sans-serif"] },
+    appearance = "light",
+
+    // map paper, survey ink, route magenta
+
+    accent = #A3245E,
+    colorBackground = #F2EEDF, colorSurface = #F8F5EA, colorSurfaceRaised = #FBF9F1,
+    colorText = #262620, colorTextMuted = #5C584A, colorTextFaint = #8A856F,
+    colorLine = #B9B095, colorControlStroke = #7D7660,
+    colorControl = #E9E3CF, colorControlHovered = #E1D9C0, colorControlPressed = #D6CCAE,
+    colorSuccess = #2F6B3B,
+    colorHot = #B5442A, colorCool = #4F7F9B,
+    sportInks = [#A3245E, #1E5F8C, #4B4A40, #1F7FA3],
+    fellContrast: State [ applied = { contrast == "more" }, colorTextMuted = #3A372D, colorTextFaint = #5C584A, colorLine = #7D7660 ],
+    colorChrome = #2F4F37, colorChromeText = #F2EEDF, colorChromeAccent = #E8C96A,
+    radiusS = 2, radiusM = 3, radiusL = 4,
+    buttonCornerRadius = 2, sheetCornerRadius = 4, textInputCornerRadius = 2,
+    toastCornerRadius = 2, popoverCornerRadius = 3, segmentedCornerRadius = 2,
+    shadowLow = Shadow(1, 2, 0, #26262033), shadowMid = Shadow(2, 3, 0, #26262040), shadowHigh = Shadow(3, 4, 0, #26262040),
+
+    // what the map uses that no role means
+
+    fellGrid: Color = #5F93BE,
+    fellContour: Color = #B98247,
+    fellWood: Color = #CFDDB4,
+    fellTrig: Color = #5F93BE,      // a trig pillar's mark
+    fellWater: Color = #C4DDEB,
+    faceWater: FontFamily = { [this.spectral, "Georgia", "serif"] },
+
+    // ── the voice: dry, of the hill
+
+    wThisWeek = "This week on the hill",
+    wStreak = "Streak",
+    wShape = "The week, as a ridge",
+    wLast = "Last time out",
+    wLive = "Out on the hill now",
+    wYear = "The long view",
+    wAdd = "Bag a session",
+    wAddShort = "Bag it",
+    wSave = "Bag it",
+    wSaveEdit = "Amend the record",
+    wEditTitle = "Amend this outing",
+    wEdit = "Amend",
+    wDelete = "Strike it off",
+    wDeleted = "Struck off",
+    wSport = "Discipline",
+    wDate = "Day",
+    wDuration = "Time out",
+    wDistance = "Ground covered",
+    wEffort = "How hard it was",
+    wHeart = "Heart, on average",
+    wNote = "Note",
+    wNotePrompt = "Conditions, if worth saying",
+    wReady = "All in order — the rest can wait",
+    wAgainst = "Against your own book",
+    wPeriodEmpty = "Nothing on this stretch of the map.",
+    wFortnight = "Fortnight",
+    wSeason = "Season",
+    wAll = "The whole sheet",
+    wCloser = "Closer in",
+    wWider = "Further out",
+    wEarlier = "West",
+    wLater = "East",
+    wHardest = "Highest point",
+    sportName(s: string) -> string { return ({ run: "Hill run", ride: "Ride", lift: "Strength", swim: "Swim" } as Record<string, string>)[s] ?? s },
+    effortWord(e: number) -> string {
+        return e <= 2 ? "a stroll" : e <= 4 ? "steady going" : e <= 6 ? "a fair climb" : e <= 8 ? "a hard pull" : "summit push"
+        },
+    effortLine(e: number) -> string { return "Effort " + e + " of 10 — " + this.effortWord(e) },
+    moreLine(n: number) -> string { return n + " more on this stretch — zoom in to see them" },
+
+    // ── drawing
+    // a deterministic scatter, so the paper is the same every time
+
+    fellNoise(i: number) -> number { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) },
+
+    // map symbols: a sport is a symbol in a circle, as a map marks a feature
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.scale(u, u)
+        d.lineWidth = 1.3
+        d.strokeStyle = ink
+        d.beginPath(); d.arc(8, 8, 7.2, 0, 6.3); d.stroke()
+        d.fillStyle = ink
+        d.beginPath()
+        if (sport == "run") {
+            // two boot prints, stepping uphill
+            d.ellipse(6, 10.2, 1.5, 2.4, -0.3, 0, 6.3); d.fill(); d.beginPath()
+            d.ellipse(10, 6, 1.5, 2.4, -0.3, 0, 6.3); d.fill()
+        } else if (sport == "ride") {
+            d.lineWidth = 1.1
+            d.arc(5, 10, 2.2, 0, 6.3); d.moveTo(13.2, 10); d.arc(11, 10, 2.2, 0, 6.3)
+            d.moveTo(5, 10); d.lineTo(7.4, 6.3); d.lineTo(11, 10); d.moveTo(7.4, 6.3); d.lineTo(10.2, 6.3)
+            d.stroke()
+        } else if (sport == "lift") {
+            // a cairn: stones stacked
+            d.ellipse(8, 11.6, 3.6, 1.4, 0, 0, 6.3); d.fill(); d.beginPath()
+            d.ellipse(8, 8.8, 2.7, 1.2, 0, 0, 6.3); d.fill(); d.beginPath()
+            d.ellipse(8, 6.4, 1.8, 1, 0, 0, 6.3); d.fill()
+        } else {
+            d.lineWidth = 1.2
+            for (const y of [6.5, 9.5, 12]) {
+                d.moveTo(3.5, y); d.quadraticCurveTo(5.5, y - 1.4, 8, y); d.quadraticCurveTo(10.5, y + 1.4, 12.5, y)
+                }
+            d.stroke()
+        }
+        },
+
+    // a day is a hill: as high as the day was long, a trig pillar where
+    // something was done, a dotted valley floor for days still to come
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const base = d.h - 2
+        d.fillStyle = fellContour
+        if (c.future) {
+            for (let x = 0; x < d.w; x += 5) d.fillRect(x, base, 2, 1)
+            return
+            }
+        const top = base - Math.max(c.count > 0 ? 8 : 2, (d.h - 16) * Math.sqrt(Math.min(1, lv)))
+        const cx = d.w / 2
+        d.fillStyle = c.effort >= 8 ? Color.mix(fellWood, colorHot, 0.35) : fellWood
+        d.beginPath(); d.moveTo(0, base)
+        d.bezierCurveTo(cx * 0.55, base, cx * 0.6, top, cx, top)
+        d.bezierCurveTo(cx * 1.4, top, cx * 1.45, base, d.w, base)
+        d.closePath(); d.fill()
+        // contour lines inside the hill
+        d.strokeStyle = fellContour
+        d.lineWidth = 1
+        for (let k = 0; k < 4; k++) {
+            const t = k / 4
+            const yy = top + (base - top) * t
+            const half = (cx * 0.85) * (0.25 + t * 0.75)
+            if (base - top < 10 && k > 0) break
+            d.beginPath(); d.moveTo(cx - half, base); d.bezierCurveTo(cx - half * 0.6, yy, cx + half * 0.6, yy, cx + half, base); d.stroke()
+            }
+        d.fillStyle = fellContour
+        d.fillRect(0, base, d.w, 1.2)
+        if (c.count > 0) {
+            d.fillStyle = c.effort >= 8 ? colorHot : fellGrid
+            d.beginPath(); d.moveTo(cx - 5, top - 1); d.lineTo(cx + 5, top - 1); d.lineTo(cx, top - 10); d.closePath(); d.fill()
+            d.fillStyle = colorSurfaceRaised
+            d.beginPath(); d.arc(cx, top - 4.5, 1.3, 0, 6.3); d.fill()
+            }
+        if (c.today) {
+            d.strokeStyle = colorAccent; d.lineWidth = 2
+            d.beginPath(); d.arc(cx, base - 0.5, 3.5, 0, 6.3); d.stroke()
+            }
+        },
+
+    // the year as an elevation profile: each day's time out builds the
+    // ground, tinted in bands as a map tints its heights, with the months
+    // lettered in the valleys and a blue grid line at each month
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const base = d.h - 26
+        const top = 14
+        d.fillStyle = colorSurface
+        d.fillRect(0, 0, d.w, d.h)
+        // smoothed ground
+        const rad = pxDay > 14 ? 1 : pxDay > 6 ? 2 : 3
+        const level = (i: number) => {
+            let s = 0, w = 0
+            for (let k = -rad; k <= rad; k++) {
+                const j = i + k
+                if (j < 0 || j >= y.minutes.length) continue
+                const wt = rad + 1 - Math.abs(k)
+                s += Math.min(1.4, y.minutes[j] / y.scale) * wt; w += wt
+                }
+            return w == 0 ? 0 : s / w
+            }
+        const i0 = Math.max(0, Math.floor(y.start - y.first) - 4), i1 = Math.min(y.minutes.length - 1, Math.ceil(y.start + y.span - y.first) + 4)
+        const yOf = (lv: number) => base - Math.min(1, lv * 1.3) * (base - top)
+        const bands = [fellWood, Color.mix(fellWood, fellContour, 0.35), Color.mix(fellWood, fellContour, 0.6)]
+        for (let b = 2; b >= 0; b--) {
+            d.fillStyle = bands[b]
+            d.beginPath(); d.moveTo((y.first + i0 - y.start) * pxDay, base)
+            for (let i = i0; i <= i1; i++) {
+                const lv = Math.max(0, level(i) - b * 0.18)
+                d.lineTo((y.first + i + 0.5 - y.start) * pxDay, b == 0 ? yOf(level(i)) : Math.max(yOf(level(i)), yOf(lv) + 0))
+                }
+            d.lineTo((y.first + i1 - y.start) * pxDay, base); d.closePath()
+            if (b == 0) d.fill()
+            }
+        // contour lines through the ground
+        d.strokeStyle = fellContour
+        for (let c = 1; c <= 5; c++) {
+            const th = c * 0.17
+            d.lineWidth = c % 5 == 0 ? 1.6 : 0.8
+            d.beginPath()
+            let on = false
+            for (let i = i0; i <= i1; i++) {
+                const x = (y.first + i + 0.5 - y.start) * pxDay
+                if (level(i) * 1.3 >= th) { const yy = yOf(th / 1.3); if (on) d.lineTo(x, yy); else { d.moveTo(x, yy); on = true } }
+                else on = false
+                }
+            d.stroke()
+            }
+        // the ground line
+        d.strokeStyle = fellContour; d.lineWidth = 1.6
+        d.beginPath()
+        for (let i = i0; i <= i1; i++) {
+            const x = (y.first + i + 0.5 - y.start) * pxDay
+            if (i == i0) d.moveTo(x, yOf(level(i))); else d.lineTo(x, yOf(level(i)))
+            }
+        d.stroke()
+        // grid at each month, its name in the valley below where there is room
+        let lastX = -999
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = fellGrid
+            d.fillRect(x, 0, 1, base)
+            if (x - lastX < 38) return
+            lastX = x
+            d.fillText(this.monthShort(n), x + 3, d.h - 8, ({ fontFamily: faceWater, italic: true, fontSize: 14, textColor: fellGrid }))
+            })
+        // hard days: a summit triangle
+        for (let i = i0; i <= i1; i++) {
+            if (y.effort[i] < 8) continue
+            const x = (y.first + i + 0.5 - y.start) * pxDay
+            const yy = yOf(level(i)) - 3
+            d.fillStyle = colorHot
+            d.beginPath(); d.moveTo(x - 3.5, yy); d.lineTo(x + 3.5, yy); d.lineTo(x, yy - 6); d.closePath(); d.fill()
+            }
+        d.fillStyle = colorText
+        d.fillRect(0, base, d.w, 1.5)
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 4) {
+            d.strokeStyle = colorAccent; d.lineWidth = 2
+            d.beginPath(); d.arc(tx - 3, base - 8, 5, 0, 6.3); d.stroke()
+            }
+        },
+
+    // a session on the profile: a trig pillar
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2
+        d.fillStyle = on ? colorAccent : s.effort >= 8 ? colorHot : fellGrid
+        d.beginPath(); d.moveTo(cx - 7, 18); d.lineTo(cx + 7, 18); d.lineTo(cx, 5); d.closePath(); d.fill()
+        d.fillStyle = colorSurfaceRaised
+        d.beginPath(); d.arc(cx, 13.5, 2, 0, 6.3); d.fill()
+        },
+
+    // the paper and the things printed on it
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "map") {
+            d.fillStyle = colorSurface
+            d.fillRect(0, 0, d.w, d.h)
+            // woodland and a loch, placed by the scatter
+            for (let k = 0; k < Math.ceil(d.h / 260); k++) {
+                const wx = this.fellNoise(k * 3 + 1) * d.w, wy = k * 260 + this.fellNoise(k * 3 + 2) * 200
+                d.fillStyle = fellWood
+                d.beginPath(); d.ellipse(wx, wy, 70 + 40 * this.fellNoise(k), 34, 0.4, 0, 6.3); d.fill()
+                d.fillStyle = Color.mix(fellWood, colorSuccess, 0.35)
+                for (let t = 0; t < 9; t++) {
+                    d.beginPath(); d.arc(wx - 40 + this.fellNoise(k * 9 + t) * 80, wy - 18 + this.fellNoise(k * 7 + t + 50) * 36, 1.6, 0, 6.3); d.fill()
+                    }
+                if (k % 2 == 1) {
+                    d.fillStyle = fellWater
+                    d.beginPath(); d.ellipse(d.w - wx * 0.6, wy + 110, 46, 16, -0.3, 0, 6.3); d.fill()
+                    }
+                }
+            // contours round two summits per screen
+            d.strokeStyle = Color.withAlpha(fellContour, 0.5)
+            for (let k = 0; k < Math.ceil(d.h / 340); k++) {
+                const sx = (0.2 + 0.6 * this.fellNoise(k + 20)) * d.w, sy = k * 340 + 170
+                for (let r = 1; r <= 7; r++) {
+                    d.lineWidth = r % 5 == 0 ? 1.4 : 0.7
+                    d.beginPath()
+                    for (let a = 0; a <= 64; a++) {
+                        const th = a / 64 * 6.2832
+                        const wob = 1 + 0.18 * Math.sin(th * 3 + k) + 0.08 * Math.sin(th * 5 + r)
+                        const rx = r * 26 * wob, ry = r * 17 * wob
+                        if (a == 0) d.moveTo(sx + rx * Math.cos(th), sy + ry * Math.sin(th)); else d.lineTo(sx + rx * Math.cos(th), sy + ry * Math.sin(th))
+                        }
+                    d.stroke()
+                    }
+                }
+            // the kilometre grid, numbered along the top
+            d.fillStyle = Color.withAlpha(fellGrid, 0.55)
+            const g = 96
+            for (let x = 0; x < d.w; x += g) d.fillRect(x, 0, 1, d.h)
+            for (let yy = 0; yy < d.h; yy += g) d.fillRect(0, yy, d.w, 1)
+            for (let x = 0, n = 17; x < d.w; x += g, n++) d.fillText("" + n, x + 3, 11, ({ fontSize: 10, textColor: fellGrid }))
+            for (let yy = g, n = 74; yy < d.h; yy += g, n--) d.fillText("" + n, 3, yy - 3, ({ fontSize: 10, textColor: fellGrid }))
+        } else if (kind == "legend") {
+            d.fillStyle = colorSurfaceRaised
+            d.fillRect(0, 0, d.w, d.h)
+            d.strokeStyle = colorText
+            d.lineWidth = 1.5; d.strokeRect(0.75, 0.75, d.w - 1.5, d.h - 1.5)
+            d.lineWidth = 0.6; d.strokeRect(4, 4, d.w - 8, d.h - 8)
+        } else if (kind == "cover") {
+            d.fillStyle = colorChrome
+            d.fillRect(0, 0, d.w, d.h)
+            // a hint of contour on the cover, as a printed sheet's
+            d.strokeStyle = Color.withAlpha(colorChromeAccent, 0.18)
+            d.lineWidth = 1
+            for (let r = 1; r < 9; r++) {
+                d.beginPath(); d.ellipse(d.w * 0.82, d.h * 0.9, r * 30, r * 18, -0.2, 0, 6.3); d.stroke()
+                }
+            d.fillStyle = colorChromeAccent
+            d.fillRect(0, d.h - 4, d.w, 4)
+        } else if (kind == "frame") {
+            d.strokeStyle = colorText
+            d.lineWidth = 1.5; d.strokeRect(0.75, 0.75, d.w - 1.5, d.h - 1.5)
+        }
+        },
+
+    // effort as spot heights: ten peaks rising, climbed as far as it went
+
+    drawEffort(d: DrawContext, e: number) {
+        const w = d.w / 10
+        for (let i = 0; i < 10; i++) {
+            const h = d.h * (0.3 + 0.7 * (i + 1) / 10)
+            const x = i * w
+            d.fillStyle = i < e ? (e >= 8 ? colorHot : fellContour) : Color.withAlpha(fellContour, 0.18)
+            d.beginPath(); d.moveTo(x + 1, d.h); d.lineTo(x + w / 2, d.h - h); d.lineTo(x + w - 1, d.h); d.closePath(); d.fill()
+            }
+        },
+
+    // a scale bar, black and white by the quarter, a pin where the figure sits
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2 - 3, h = 6
+        for (let q = 0; q < 4; q++) {
+            d.fillStyle = q % 2 == 0 ? colorText : colorSurfaceRaised
+            d.fillRect(q * d.w / 4, y, d.w / 4, h)
+            }
+        d.strokeStyle = colorText; d.lineWidth = 1; d.strokeRect(0.5, y, d.w - 1, h)
+        const x = clamp(f * d.w, 5, d.w - 5)
+        d.fillStyle = colorAccent
+        d.beginPath(); d.arc(x, y + h / 2, 5, 0, 6.3); d.fill()
+        d.fillStyle = colorSurfaceRaised
+        d.beginPath(); d.arc(x, y + h / 2, 1.8, 0, 6.3); d.fill()
+        },
+
+    // you are here: a route dot with a ring going out from it
+
+    drawLive(d: DrawContext, t: number) {
+        d.strokeStyle = Color.withAlpha(colorAccent, 1 - t); d.lineWidth = 2
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, 3 + (d.w / 2 - 3) * t, 0, 6.3); d.stroke()
+        d.fillStyle = colorAccent
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, 4, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// A north arrow, drawn as the map prints it.
+
+class FellNorth [ width = 30, height = 40,
+    accessibilityRole = image, accessibilityLabel = "North",
+    draw(d: DrawContext) {
+        const c = d.w / 2
+        d.fillStyle = @theme.colorChromeAccent
+        d.beginPath(); d.moveTo(c, 12); d.lineTo(c + 7, 38); d.lineTo(c, 31); d.closePath(); d.fill()
+        d.strokeStyle = @theme.colorChromeAccent; d.lineWidth = 1.2
+        d.beginPath(); d.moveTo(c, 12); d.lineTo(c - 7, 38); d.lineTo(c, 31); d.stroke()
+        d.fillText("N", c - 4, 10, ({ fontSize: 11, fontWeight: "bold", textColor: @theme.colorChromeAccent }))
+        }
+    ]
+
+
+// A heading as a map letters a place: spaced capitals.
+
+class FellLabel extends Text [ fontSize = 13, fontWeight = semibold, letterSpacing = 2.2, textTransform = uppercase,
+    textColor = @theme.colorTextMuted
+    ]
+
+
+// An area name, in the italic a map gives water and moorland.
+
+class FellName extends Text [ fontFamily = { @theme.faceDisplay }, italic = true ]
+
+// A day in the ridge: its hill, its letter under it.
+
+class FellDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 2, align = center ],
+    DayMark [ width = 100%, height = 70 ],
+    Text [ fontSize = 13, fontWeight = { classroot.cell.today ? "bold" : "regular" },
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorTextMuted },
+        text = { @theme.dayLetter(classroot.cell.n) } ],
+    Text [ fontSize = 12, textColor = @theme.colorTextMuted, wrap = false,
+        text = { classroot.cell.count == 0 ? "" : @theme.dur(classroot.cell.minutes) } ]
+    ]
+
+
+// The legend in the margin: what the symbols on this sheet mean, and a scale.
+
+class FellLegend [ width = 100%,
+    Panel [ kind = "legend", ignoreLayout = true, width = 100%, height = 100% ],
+    inner: View [ width = 100%, padding = 16,
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        FellLabel [ text = "Legend" ],
+        FellKey [ sport = "run" ],
+        FellKey [ sport = "ride" ],
+        FellKey [ sport = "lift" ],
+        FellKey [ sport = "swim" ],
+        View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+            View [ width = 22, height = 22,
+                draw(d: DrawContext) {
+                    d.fillStyle = app.fell.fellTrig
+                    d.beginPath(); d.moveTo(4, 18); d.lineTo(18, 18); d.lineTo(11, 5); d.closePath(); d.fill()
+                    }
+                ],
+            Text [ flexes = true, fontSize = 14, text = "Trig pillar — a day out" ]
+            ],
+        View [ width = 100%,
+            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+            View [ width = 22, height = 22,
+                draw(d: DrawContext) {
+                    d.fillStyle = @theme.colorHot
+                    d.beginPath(); d.moveTo(4, 18); d.lineTo(18, 18); d.lineTo(11, 5); d.closePath(); d.fill()
+                    }
+                ],
+            Text [ flexes = true, fontSize = 14, text = "Summit — effort 8 and over" ]
+            ],
+        View [ height = 4 ],
+        View [ width = 100%, height = 12, accessibilityRole = image, accessibilityLabel = "Scale bar",
+            draw(d: DrawContext) {
+                for (let q = 0; q < 4; q++) {
+                    d.fillStyle = q % 2 == 0 ? @theme.colorText : @theme.colorSurfaceRaised
+                    d.fillRect(q * d.w / 4, 3, d.w / 4, 6)
+                    }
+                d.strokeStyle = @theme.colorText; d.lineWidth = 1; d.strokeRect(0.5, 3, d.w - 1, 6)
+                }
+            ],
+        Text [ width = 100%, fontSize = 12, textColor = @theme.colorTextMuted, text = "Scale: one hill, one day · height by time out" ]
+        ]
+    ]
+
+
+class FellKey [ width = 100%,
+    sport: string = "run",
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    SportGlyph [ iconSize = 22, sport = { classroot.sport }, ink = { @theme.sportInk(classroot.sport) } ],
+    Text [ flexes = true, fontSize = 14, text = { @theme.sportName(classroot.sport) } ]
+    ]
+
+
+// The Way: this year's hill running, laid along the West Highland Way.
+
+class FellWay [ width = 100%,
+    route: number[] = { [0, 19, 43, 63, 85, 115, 129, 154] },
+    names: string[] = { ["Milngavie", "Drymen", "Rowardennan", "Inverarnan", "Tyndrum", "Kingshouse", "Kinlochleven", "Fort William"] },
+    yearKm: number = { classroot.kmSince(app.sessions.today == "" ? "" : app.sessions.today.slice(0, 4) + "-01-01") },
+    kmSince(from: string) -> number {
+        return app.sessions.all().filter((s) => s.sport == "run" && s.date >= from).reduce((t, s) => t + (s.distanceKm ?? 0), 0)
+        },
+    lap: number = { Math.floor(classroot.yearKm / 154) + 1 },
+    along: number = { classroot.yearKm % 154 },
+    nextAt: number = { classroot.route.findIndex((k) => k > classroot.along) },
+    nextName: string = { classroot.names[Math.max(0, classroot.nextAt)] },
+    nextIn: number = { classroot.route[Math.max(0, classroot.nextAt)] - classroot.along },
+    shownAlong: number = 0,
+    Spring [ attribute = shownAlong, to = { classroot.along }, duration = 993, bounce = 0.05 ],
+    layout: SimpleLayout [ axis = y, spacing = 8 ],
+    FellLabel [ text = "The Way · this year's hill running" ],
+    Text [ width = 100%, fontSize = 22, fontWeight = semibold,
+        text = { fmtKm(classroot.yearKm) + " this year · lap " + classroot.lap + " of the Way" } ],
+    map: View [ width = 100%, height = 150,
+        accessibilityRole = image,
+        accessibilityLabel = { "West Highland Way: " + fmtKm(classroot.along) + " along lap " + classroot.lap },
+        draw(d: DrawContext) {
+            // the route: Milngavie at the foot, Fort William at the head, a long S between
+            const pt = (k: number) => {
+                const t = k / 154
+                return [d.w * (0.08 + 0.84 * t), d.h * (0.82 - 0.62 * t) + Math.sin(t * 9) * 16]
+                }
+            d.fillStyle = app.fell.fellWater
+            d.beginPath(); d.ellipse(pt(48)[0], pt(48)[1] + 18, 34, 9, -0.25, 0, 6.3); d.fill()
+            d.lineCap = "round"
+            d.strokeStyle = @theme.colorLine; d.lineWidth = 5
+            d.beginPath()
+            for (let k = 0; k <= 154; k += 2) { const p = pt(k); if (k == 0) d.moveTo(p[0], p[1]); else d.lineTo(p[0], p[1]) }
+            d.stroke()
+            d.strokeStyle = @theme.colorAccent; d.lineWidth = 5
+            d.beginPath()
+            for (let k = 0; k <= classroot.shownAlong; k += 1) { const p = pt(k); if (k == 0) d.moveTo(p[0], p[1]); else d.lineTo(p[0], p[1]) }
+            d.stroke()
+            classroot.route.forEach((k, i) => {
+                const p = pt(k)
+                d.fillStyle = k <= classroot.along ? @theme.colorAccent : @theme.colorSurfaceRaised
+                d.beginPath(); d.arc(p[0], p[1], 5, 0, 6.3); d.fill()
+                d.strokeStyle = @theme.colorText; d.lineWidth = 1.2; d.stroke()
+                const off = [[-8, 20], [-4, 20], [-74, 4], [-58, -10], [-20, -12], [-30, 20], [-40, -12], [-64, -10]][i]
+                d.fillText(classroot.names[i], p[0] + off[0], p[1] + off[1], ({ fontSize: 11, italic: true, textColor: @theme.colorTextMuted }))
+                })
+            const me = pt(classroot.shownAlong)
+            d.fillStyle = @theme.colorText
+            d.beginPath(); d.arc(me[0], me[1], 7, 0, 6.3); d.fill()
+            d.fillStyle = @theme.colorAccent
+            d.beginPath(); d.arc(me[0], me[1], 3.5, 0, 6.3); d.fill()
+            }
+        ],
+    Text [ width = 100%, textColor = @theme.colorTextMuted,
+        text = { fmtKm(classroot.along) + " along · " + classroot.nextName + " in " + fmtKm(classroot.nextIn) } ]
+    ]
+
+
+// The cover of the sheet: its title block.
+
+class FellCover [ width = 100%,
+    textColor = @theme.colorChromeText,
+    Panel [ kind = "cover", ignoreLayout = true, width = 100%, height = 100%, clip = true ],
+    row: View [ width = 100%, padding = { [app.safeTop + 14, 16, 18, 16] },
+        layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+        FellNorth [ ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y, spacing = 0 ],
+            Text [ fontSize = 11, letterSpacing = 2.4, textColor = @theme.colorChromeAccent, text = "SHEET 1 · 1 : 25 000" ],
+            Text [ width = 100%, fontSize = { app.wide ? 30 : 24 }, fontWeight = bold, letterSpacing = 0.5, text = "CADENCE FELL CLUB" ],
+            FellName [ fontSize = 15, text = "Lochaber & the Cairngorms · out on the hill" ]
+            ],
+        BrandSlot [ ]
+        ]
+    ]
+
+
+class FellStage extends BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 100 + app.safeBottom, 0] },
+    layout: SimpleLayout [ axis = y ],
+
+    cover: FellCover [ ],
+
+    body: View [ width = 100%,
+        layout: ResponsiveLayout [ align = start, plan = { [
+            ({ from: 900, flow: "row", share: ({ margin: 24, face: 34, long: 42 }) }),
+            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ margin: 0, face: 100, long: 0 }) : ({ margin: 0, face: 0, long: 100 }) })
+            ] } ],
+
+        // the margin: the legend, beside the sheet on a desk
+
+        margin: View [ padding = [24, 4, 0, 20],
+            layout: SimpleLayout [ axis = y, spacing = 16 ],
+            FellLegend [ ],
+            Button [ width = 100%, height = 48, primary = true, label = { "▲ " + @theme.wAdd },
+                onClick() { app.startAdd() }
+                ]
+            ],
+
+        // the map face: where you are this week
+
+        face: View [ padding = { app.wide ? [24, 16, 0, 16] : [0, 0, 0, 0] },
+            sheet: View [ width = 100%,
+                Panel [ kind = "map", ignoreLayout = true, width = 100%, height = 100%, clip = true ],
+                Panel [ kind = "frame", ignoreLayout = true, width = 100%, height = 100%, visible = { app.wide } ],
+                frame: View [ width = 100%, padding = { app.wide ? 22 : [22, 16, 22, 16] },
+                    layout: SimpleLayout [ axis = y, spacing = 8 ],
+
+                    FellLabel [ text = { @theme.wThisWeek } ],
+                    week: Text [ width = 100%, fontSize = { app.wide ? 38 : 34 }, fontWeight = bold, lineHeight = 1.05,
+                        text = { app.weekLine } ],
+                    streakRow: View [ width = 100%,
+                        layout: SimpleLayout [ axis = x, spacing = 10, align = baseline ],
+                        FellLabel [ text = { @theme.wStreak } ],
+                        streak: Text [ fontSize = { app.wide ? 34 : 30 }, fontWeight = bold,
+                            textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorAccent },
+                            text = { app.streakLine } ]
+                        ],
+
+                    // out now: a route dot pulsing on a magenta strip
+
+                    live: View [ width = 100%, visible = { app.liveRec != null }, padding = 12,
+                        fill = @theme.colorSurfaceRaised, stroke = { Stroke(2, @theme.colorAccent) }, cornerRadius = @theme.radiusS,
+                        accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                        layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
+                        LivePulse [ width = 26, height = 26 ],
+                        View [ flexes = true,
+                            layout: SimpleLayout [ axis = y ],
+                            Text [ fontWeight = bold, textColor = @theme.colorAccent, text = { @theme.wLive } ],
+                            Text [ width = 100%, wrap = false, textColor = @theme.colorTextMuted,
+                                text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + fmtKm(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                            ],
+                        Text [ fontSize = 26, fontWeight = bold, text = { @theme.liveLine(app.liveSecs) } ]
+                        ],
+
+                    View [ height = 6 ],
+                    FellLabel [ text = { @theme.wShape } ],
+                    ridge: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                        layout: SimpleLayout [ axis = x, spacing = 0 ],
+                        FellDay [ datapath = :days[] ]
+                        ],
+
+                    View [ height = 6 ],
+                    FellLabel [ text = { @theme.wLast } ],
+                    last: View [ width = 100%, visible = { app.lastRec != null }, fill = @theme.colorSurfaceRaised,
+                        stroke = { Stroke(1, @theme.colorLine) },
+                        SessionRow [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+                        ],
+
+                    View [ height = 6 ],
+                    way: View [ width = 100%, padding = 14, fill = @theme.colorSurfaceRaised, stroke = { Stroke(1, @theme.colorLine) },
+                        FellWay [ ]
+                        ],
+
+                    legendHere: View [ width = 100%, visible = { !app.wide }, padding = [8, 0, 0, 0],
+                        FellLegend [ ]
+                        ]
+                    ]
+                ]
+            ],
+
+        // the long view: the year as a profile across the sheet
+
+        long: View [ padding = { app.wide ? [24, 24, 0, 12] : [20, 16, 0, 16] },
+            layout: SimpleLayout [ axis = y, spacing = 8 ],
+            FellLabel [ text = { @theme.wYear } ],
+            FellName [ width = 100%, fontSize = { app.wide ? 30 : 26 }, text = { app.periodTitle } ],
+            Text [ width = 100%, text = { app.periodLine } ],
+            surface: YearSurface [ height = { app.wide ? 300 : 250 },
+                stroke = { Stroke(1.5, @theme.colorText) } ],
+            Text [ width = 100%, fontSize = 13, textColor = @theme.colorTextMuted,
+                text = "Drag west or east · pinch to zoom in or further out · a triangle marks a hard day" ],
+            YearControls [ width = 100% ],
+            View [ height = 6 ],
+            hardest: View [ width = 100%, visible = { app.hardestRec != null },
+                layout: SimpleLayout [ axis = y, spacing = 4 ],
+                FellLabel [ text = { @theme.wHardest } ],
+                SessionRow [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ]
+                ],
+            FellLabel [ text = "Outings on this stretch" ],
+            rows: View [ width = 100%, datapath = { app.periodRows.value },
+                stroke = { [Stroke(1.5, @theme.colorText), null, null, null] },
+                layout: SimpleLayout [ axis = y ],
+                SessionRow [ datapath = :rows[], stroke = { [null, null, Stroke(1, @theme.colorLine), null] } ]
+                ],
+            Text [ visible = { app.periodMore > 0 }, width = 100%, textColor = @theme.colorTextMuted,
+                text = { @theme.moreLine(app.periodMore) } ]
+            ]
+        ]
+    ]
+
+
+// Pinned to a phone's foot: a fold of the sheet with the two faces and the
+// one thing done most.
+
+class FellChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 80 + app.safeBottom },
+    Panel [ kind = "cover", ignoreLayout = true, width = 100%, height = 100%, clip = true ],
+    row: View [ width = 100%, height = 100%, padding = { [12, 12, 12 + app.safeBottom, 12] },
+        layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+        FellTab [ which = "today", label = "This week" ],
+        FellTab [ which = "year", label = { @theme.wYear } ],
+        bag: Control [ flexes = true, height = 56, accessibilityLabel = { @theme.wAdd },
+            cornerRadius = @theme.radiusS,
+            fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
+            press() { app.startAdd() },
+            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+            padding = [0, 14, 0, 14],
+            View [ width = 18, height = 16,
+                draw(d: DrawContext) {
+                    d.fillStyle = @theme.colorChromeText
+                    d.beginPath(); d.moveTo(0, 16); d.lineTo(18, 16); d.lineTo(9, 0); d.closePath(); d.fill()
+                    }
+                ],
+            TextLabel [ fontSize = 19, fontWeight = bold, textColor = @theme.colorAccentText, text = { @theme.wAddShort } ]
+            ]
+        ]
+    ]
+
+
+class FellTab extends Control [ width = 96, height = 56,
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    cornerRadius = @theme.radiusS,
+    fill = { classroot.on ? @theme.colorChromeAccent : null },
+    stroke = { Stroke(1, @theme.colorChromeAccent) },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 15, fontWeight = semibold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
+        text = { classroot.label } ]
+    ]

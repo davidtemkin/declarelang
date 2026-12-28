@@ -58,11 +58,15 @@ function pathsIn(s, { mark = "__soakDead", ctor = null, max = 3, strict = true }
     for (const i of q) {
       for (let e = firstEdge[i]; e < firstEdge[i + 1]; e += EF) {
         const t = eTypes[edges[e + eType]];
-        if (t === "weak" || t === "shortcut") continue;
-        const en = edgeName(e);
-        if (strict && typeof en === "string" && (en.includes("pair in WeakMap") || en.includes("part of key"))) continue;
         const to = edges[e + eTo] / NF;
-        if (strict && name(to) === "(Stack roots)") continue;
+        // a pair in a WeakMap keeps its value only while its key is kept: followed from the key, never
+        // from the table (which holds neither)
+        const pair = t === "internal" ? /part of key .*@(\d+)\) -> value/.exec(strings[edges[e + eName]]) : null;
+        if (t === "weak" || t === "shortcut") continue;
+        if (strict) {
+          if (name(to) === "(Stack roots)") continue;
+          if (pair !== null && String(nodes[i * NF + iId]) !== pair[1]) continue;
+        }
         if (seen[to]) continue;
         seen[to] = 1; prev[to] = i; prevE[to] = e;
         if (isTarget[to]) { found.push(to); if (found.length >= max) break; }

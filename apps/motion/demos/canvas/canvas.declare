@@ -1,0 +1,8 @@
+// The "Zoom: an endless canvas, drawn" demo on its own. The demo is CanvasScreen (canvas-
+// screen.declare), which the motion gallery also shows; this program runs it by itself, as the
+// bench records it.
+
+include [ "canvas-screen.declare" ]
+
+App [ CanvasScreen [ ]
+    ]

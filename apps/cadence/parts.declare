@@ -1,0 +1,588 @@
+/*
+# Cadence: the shared parts
+
+The views every brand composes. Each takes its colours, faces and sizes from
+the theme, and asks the theme to draw its marks (`@theme.drawDay`,
+`@theme.drawYear`, …), so the same view is a stamp in one brand and a
+seven-segment bar in another. What a brand arranges — where these go, what is
+beside them, its chrome — is its stage, in its own file.
+*/
+
+// ── Marks ───────────────────────────────────────────────────────────────────
+
+// A sport, drawn by the brand in force.
+
+class SportGlyph extends Icon [
+    sport: string = "run",
+    draw(d: DrawContext) { @theme.drawSport(d, sport, ink, unit) }
+    ]
+
+
+// A material behind a panel. `kind` names which of the brand's materials.
+
+class Panel [
+    kind: string = "panel",
+    draw(d: DrawContext) { @theme.drawPanel(d, kind) }
+    ]
+
+
+// A session in progress: its mark pulses once a second for as long as it runs.
+
+class LivePulse [ width = 18, height = 18,
+    t: number = 0,
+    Animator [ attribute = t, from = 0, to = 1, duration = 1000, repeat = { Infinity }, started = { !@theme.reduceMotion } ],
+    draw(d: DrawContext) { @theme.drawLive(d, t) }
+    ]
+
+
+// One day of the week's shape, bound to a DayCell. Its level is sprung, so a
+// day that gains a session grows into it.
+
+class DayMark [
+    cell: DayCell = { :@ },
+    lv: number = 0,
+    Spring [ attribute = lv, to = { classroot.cell.minutes / app.sessions.scaleMinutes }, duration = 574, bounce = 0.27 ],
+    accessibilityRole = image,
+    accessibilityLabel = { @theme.dayShort(classroot.cell.n) + ": " + (classroot.cell.count == 0 ? "—" : @theme.dur(classroot.cell.minutes)) },
+    draw(d: DrawContext) { @theme.drawDay(d, cell, lv) }
+    ]
+
+
+// An effort, drawn large.
+
+class EffortMark [
+    effort: number = 5,
+    accessibilityRole = image,
+    accessibilityLabel = { @theme.effortLine(classroot.effort) },
+    draw(d: DrawContext) { @theme.drawEffort(d, effort) }
+    ]
+
+
+// Where one figure sits among the person's own.
+
+class StandingBar [ width = 100%, height = 16,
+    f: number = 0.5,
+    ink: Color = gray,
+    draw(d: DrawContext) { @theme.drawStanding(d, f, ink) }
+    ]
+
+
+// ── The year ────────────────────────────────────────────────────────────────
+//
+// One continuous surface the person handles: a drag pushes it through the
+// months, a pinch (or a trackpad pinch, or Ctrl-wheel) pulls it open or
+// squeezes it shut about the fingers, and every move writes the App's window
+// (`yStart`, `ySpan`) directly, so it stays with the hand and never waits for
+// a release. Keys do the same for the keyboard. Pulled open far enough, the
+// sessions in view become marks a person can press.
+
+class YearSurface [ width = 100%, height = 220, clip = true,
+    focusable = true,
+    accessibilityRole = group,
+    accessibilityLabel = { @theme.wYear + ": " + app.periodTitle },
+    claim = x,
+    grabStart: number = 0,
+    grabSpan: number = 0,
+    pxDay: number = { this.width / Math.max(1, app.ySpan) },
+
+    onDragStart(e: PointerEvent) { grabStart = app.yStart },
+    onDrag(e: PointerEvent) { app.handTo(grabStart - e.deltaX * app.ySpan / Math.max(1, this.width), app.ySpan) },
+    onPinchStart(e: PinchEvent) { grabStart = app.yStart; grabSpan = app.ySpan },
+    onPinch(e: PinchEvent) { app.zoomAbout(e.x / Math.max(1, this.width), grabStart, grabSpan, grabSpan / Math.max(0.05, e.scale)) },
+    onWheel(e: WheelEvent) {
+        if (e.pinch || e.ctrl) app.zoomAbout(e.x / Math.max(1, this.width), app.yStart, app.ySpan, app.ySpan * Math.exp(e.deltaY * 0.01))
+        else app.handTo(app.yStart + e.deltaX * app.ySpan / Math.max(1, this.width), app.ySpan)
+        },
+    keyBindings = { [ ({ key: "ArrowLeft", command: "earlier", label: "Earlier" }),
+        ({ key: "ArrowRight", command: "later", label: "Later" }),
+        ({ key: "=", command: "closer", label: "Closer" }), ({ key: "+", command: "closer" }),
+        ({ key: "-", command: "wider", label: "Wider" }) ] },
+    earlier() { app.glideBy(-0.25) },
+    later() { app.glideBy(0.25) },
+    closer() { app.glideZoom(0.5) },
+    wider() { app.glideZoom(2) },
+
+    draw(d: DrawContext) { @theme.drawYear(d, app.yearView(d.w)) },
+
+    // the sessions in view, once there is room to press one
+
+    // (only days whose middle sits well inside the window, so no mark hangs off an edge)
+
+    marks: Dataset [ schema = Marks,
+        contents = { { marks: classroot.pxDay >= (@theme.touch ? 40 : 18)
+            ? [...app.sessions.between(app.yStart + 0.95, app.yStart + app.ySpan - 0.9499)].reverse() : [] } } ],
+    markLayer: View [ ignoreLayout = true, width = 100%, height = 100%, datapath = { classroot.marks.value },
+        YearMark [ datapath = :marks[] ]
+        ]
+    ]
+
+
+class YearMark extends Control [
+    rec: Session = { :@ },
+    pxDay: number = { parent.width / Math.max(1, app.ySpan) },
+    width = { Math.max(this.pxDay * 0.85, @theme.touch ? 36 : 18) },
+    height = { @theme.touch ? 44 : 30 },
+
+    // centred on its day, but never past the surface's edge, where it could not be pressed
+
+    x = { clamp((dayNum(classroot.rec.date) + 0.5 - app.yStart) * this.pxDay - this.width / 2, 0, parent.width - this.width) },
+    y = 4,
+    on: boolean = { app.openId == classroot.rec.id },
+    accessibilityPressed = { on },
+    accessibilityLabel = { @theme.sportName(classroot.rec.sport) + ", " + @theme.dateShort(dayNum(classroot.rec.date)) + ", " + @theme.dur(classroot.rec.minutes) },
+    press() { app.openSession(classroot.rec.id) },
+    draw(d: DrawContext) { @theme.drawMark(d, rec, on || hovered) }
+    ]
+
+
+// The controls beside the year: earlier and later, closer and wider, and three
+// spans to jump to. Each glides; the hand never does.
+
+class YearControls [
+    layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = center ],
+    Button [ label = { "‹ " + @theme.wEarlier },
+        onClick() { app.glideBy(-0.5) }
+        ],
+    Button [ label = { @theme.wLater + " ›" },
+        onClick() { app.glideBy(0.5) }
+        ],
+    Button [ label = { "− " + @theme.wWider },
+        onClick() { app.glideZoom(2) }
+        ],
+    Button [ label = { "+ " + @theme.wCloser },
+        onClick() { app.glideZoom(0.5) }
+        ],
+    Button [ label = { @theme.wFortnight },
+        onClick() { app.showSpan(14) }
+        ],
+    Button [ label = { @theme.wSeason },
+        onClick() { app.showSpan(91) }
+        ],
+    Button [ label = { @theme.wAll },
+        onClick() { app.showAll() }
+        ]
+    ]
+
+
+// ── A session in a list ─────────────────────────────────────────────────────
+
+class SessionRow extends Control [ width = 100%, height = { Math.max(52, @theme.sizeRowHeight + 12) },
+    rec: Session = { :@ },
+    padding = [0, 10, 0, 10],
+    cornerRadius = @theme.radiusS,
+    accessibilityLabel = { @theme.sportName(classroot.rec.sport) + ", " + @theme.relDay(dayNum(classroot.rec.date), app.sessions.todayN) + ", " + @theme.dur(classroot.rec.minutes) },
+    fill = { pressed ? @theme.colorControlPressed : hovered || app.openId == classroot.rec.id ? @theme.colorControlHovered : null },
+    press() { app.openSession(classroot.rec.id) },
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+    SportGlyph [ iconSize = 22, sport = { classroot.rec.sport }, ink = { @theme.sportInk(classroot.rec.sport) } ],
+    words: View [ flexes = true,
+        layout: SimpleLayout [ axis = y, spacing = 1 ],
+        Text [ width = 100%, wrap = false, maxLines = 1, fontWeight = semibold,
+            text = { @theme.sportName(classroot.rec.sport) + " · " + @theme.relDay(dayNum(classroot.rec.date), app.sessions.todayN) } ],
+        Text [ width = 100%, wrap = false, maxLines = 1, textColor = @theme.colorTextMuted, fontSize = { @theme.typeBodySize - 1 },
+            text = { app.factsLine(classroot.rec) } ]
+        ],
+    EffortMark [ width = 44, height = 18, effort = { classroot.rec.effort } ]
+    ]
+
+
+// ── A session, opened ───────────────────────────────────────────────────────
+//
+// What it was, and where it sits against everything else. A hard session
+// looks hard: its band takes the brand's hot colour as the effort climbs.
+
+class Fact [
+    label: string = "",
+    value: string = "",
+    layout: SimpleLayout [ axis = y, spacing = 0 ],
+    Text [ textRole = caption, textColor = @theme.colorTextMuted, text = { classroot.label } ],
+    Text [ fontFamily = { @theme.faceFigure }, fontSize = { @theme.scaledFont(24) }, text = { classroot.value } ]
+    ]
+
+
+class StandingLine [ width = 100%,
+    f: number = 0.5,
+    line: string = "",
+    ink: Color = gray,
+    layout: SimpleLayout [ axis = y, spacing = 4 ],
+    Text [ width = 100%, text = { classroot.line } ],
+    StandingBar [ f = { classroot.f }, ink = { classroot.ink } ]
+    ]
+
+
+class SessionPage [ width = 100%,
+    rec: Session = { app.openRec ?? app.blankSession },
+    st: Standing = { app.sessions.standing(classroot.rec) },
+    hard: number = { clamp((classroot.rec.effort - 4) / 6, 0, 1) },
+
+    // the band's ground: the surface warming toward the brand's hot colour as the session got harder
+
+    bandColor: Color = { Color.mix(@theme.colorSurface, @theme.colorHot, classroot.hard * 0.9) },
+    layout: SimpleLayout [ axis = y, spacing = 16 ],
+
+    band: View [ width = 100%, padding = 16, cornerRadius = @theme.radiusM,
+        fill = { classroot.bandColor },
+        textColor = { @theme.readableOn(classroot.bandColor) },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        head: View [ width = 100%,
+            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+            SportGlyph [ iconSize = 34, sport = { classroot.rec.sport },
+                ink = { classroot.hard > 0.55 ? @theme.readableOn(classroot.bandColor) : @theme.sportInk(classroot.rec.sport) } ],
+            View [ flexes = true,
+                layout: SimpleLayout [ axis = y ],
+                Text [ accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(28) },
+                    text = { @theme.sportName(classroot.rec.sport) } ],
+                Text [ width = 100%, text = { @theme.dateLong(dayNum(classroot.rec.date)) } ]
+                ]
+            ],
+        EffortMark [ width = 100%, height = 44, effort = { classroot.rec.effort } ],
+        Text [ fontWeight = semibold, text = { @theme.effortLine(classroot.rec.effort) } ]
+        ],
+
+    facts: View [ width = 100%,
+        layout: WrappingLayout [ reversed = { @direction == "rightToLeft" }, spacing = 24, rowSpacing = 12 ],
+        Fact [ label = { @theme.wDuration }, value = { @theme.dur(classroot.rec.minutes) } ],
+        Fact [ visible = { (classroot.rec.distanceKm ?? 0) > 0 }, label = { @theme.wDistance },
+            value = { @theme.km(classroot.rec.distanceKm ?? 0) } ],
+        Fact [ visible = { (classroot.rec.distanceKm ?? 0) > 0 }, label = "", value = { @theme.pace(classroot.rec) } ],
+        Fact [ visible = { (classroot.rec.heartAvg ?? 0) > 0 }, label = { @theme.wHeart },
+            value = { @theme.bpm(classroot.rec.heartAvg ?? 0) } ]
+        ],
+
+    note: Text [ width = 100%, visible = { (classroot.rec.note ?? "") != "" }, italic = true,
+        text = { "“" + (classroot.rec.note ?? "") + "”" } ],
+
+    against: View [ width = 100%,
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        Text [ textRole = heading, text = { @theme.wAgainst } ],
+        StandingLine [ f = { classroot.st.longer }, ink = { @theme.sportInk(classroot.rec.sport) },
+            line = { @theme.standingLine("longer", classroot.st.longer, classroot.rec.sport) } ],
+        StandingLine [ f = { classroot.st.harder }, ink = { @theme.effortColor(classroot.rec.effort) },
+            line = { @theme.standingLine("harder", classroot.st.harder, classroot.rec.sport) } ],
+        StandingLine [ visible = { classroot.st.faster >= 0 }, f = { Math.max(0, classroot.st.faster) },
+            ink = { @theme.sportInk(classroot.rec.sport) },
+            line = { @theme.standingLine("faster", Math.max(0, classroot.st.faster), classroot.rec.sport) } ],
+        StandingLine [ visible = { classroot.st.hotter >= 0 }, f = { Math.max(0, classroot.st.hotter) },
+            ink = { @theme.colorHot },
+            line = { @theme.standingLine("hotter", Math.max(0, classroot.st.hotter), classroot.rec.sport) } ]
+        ],
+
+    actions: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10 ],
+        Button [ label = { @theme.wEdit },
+            onClick() { app.correct(classroot.rec.id) }
+            ],
+        Button [ label = { @theme.wDelete }, destructive = true,
+            onClick() { app.remove(classroot.rec.id) }
+            ]
+        ]
+    ]
+
+
+// ── Adding one ──────────────────────────────────────────────────────────────
+//
+// The phone case is the one to get right: everything has a likely value
+// before the form opens (today; the sport this person does on this day of the
+// week; their usual length, distance and effort for it), so the common case is
+// a confirm. Every field is a choice or a step, never typing; the note is the
+// one field that asks for the keyboard, and it is last and optional. Nothing
+// can be set that a training log should refuse (a future day, no time), so saving
+// never tells anyone they got it wrong.
+//
+// Each value is a computed default: it follows what it depends on until the
+// person sets it, and then it is theirs. A correction starts from the session.
+
+class Choice extends ChoiceItem [
+    height = { Math.max(@theme.sizeTouchTarget, 40) },
+    cornerRadius = @theme.radiusM,
+    padding = [0, 10, 0, 10],
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
+    stroke = { Stroke(1, @theme.colorControlStroke) },
+    textColor = { classroot.on ? @theme.colorAccentText : @theme.colorText },
+    State [ applied = { classroot.on }, fill = @theme.colorAccent, stroke = null ]
+    ]
+
+
+class SportChoice extends Choice [ flexes = true, padding = [8, 4, 8, 4], height = { this.contentHeight },
+    accessibilityLabel = { @theme.sportName(classroot.choice) },
+    layout: SimpleLayout [ axis = y, spacing = 4, align = center ],
+    SportGlyph [ iconSize = 24, sport = { classroot.choice }, ink = { classroot.on ? @theme.colorAccentText : @theme.colorText } ],
+    Text [ fontWeight = semibold, wrap = false, text = { @theme.sportName(classroot.choice) } ]
+    ]
+
+
+class DayChoice extends Choice [
+    n: number = 0,
+    choice = { "" + classroot.n },
+    TextLabel [ wrap = false, text = { @theme.relShort(classroot.n, app.sessions.todayN) } ]
+    ]
+
+
+use [ CalendarIcon ]
+
+class StepButton extends Control [ width = { Math.max(@theme.sizeTouchTarget, 44) }, height = { this.width },
+    plus: boolean = true,
+    cornerRadius = { this.width / 2 },
+    fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
+    stroke = { Stroke(1, @theme.colorControlStroke) },
+    View [ x = center, y = center, width = 16, height = 2.5, fill = @theme.colorText ],
+    View [ visible = { classroot.plus }, x = center, y = center, width = 2.5, height = 16, fill = @theme.colorText ]
+    ]
+
+
+// A number set with a thumb: − and + either side of it. On a desk the figure
+// is also a field to type into.
+
+class Stepper2 [ width = 100%,
+    label: string = "",
+    value: number = 0,
+    step: number = 5,
+    min: number = 0,
+    max: number = 600,
+    shownText: string = "",
+    typeable: boolean = { app.wide && !app.touchFirst },
+    set(v: number) { },
+    clamped(v: number) -> number { return clamp(Math.round(v / step) * step, min, max) },
+    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+    Text [ width = 96, textColor = @theme.colorTextMuted, text = { classroot.label } ],
+    StepButton [ plus = false, accessibilityLabel = { classroot.label + ": less" },
+        press() { classroot.set(classroot.clamped(classroot.value - classroot.step)) }
+        ],
+    View [ flexes = true, height = 44,
+        TextLabel [ visible = { !classroot.typeable }, x = center, fontFamily = { @theme.faceFigure },
+            fontSize = { @theme.scaledFont(24) }, text = { classroot.shownText } ],
+        field: TextInput [ visible = { classroot.typeable }, x = center, y = center, width = 110, height = 36,
+            textAlign = center, purpose = decimal, accessibilityLabel = { classroot.label },
+            value = { "" + classroot.value },
+            admit(t: string) -> string | null { return /^[0-9]*[.,]?[0-9]?$/.test(t) ? t : null },
+            commit(t: string) { const v = Number(t.replace(",", ".")); if (t != "" && v >= classroot.min && v <= classroot.max) classroot.set(v) },
+            onEnter() { app.submitAdd() }
+            ]
+        ],
+    StepButton [ plus = true, accessibilityLabel = { classroot.label + ": more" },
+        press() { classroot.set(classroot.clamped(classroot.value + classroot.step)) }
+        ]
+    ]
+
+
+class AddForm [ width = 100%,
+    was: Session? = { app.editRec },
+    todayN: number = { app.sessions.todayN },
+    sport: string = { classroot.was?.sport ?? app.sessions.usualSport(classroot.todayN) },
+    dayN: number = { classroot.was == null ? classroot.todayN : dayNum(classroot.was.date) },
+    minutes: number = { classroot.was?.minutes ?? app.sessions.usualMinutes(classroot.sport) },
+    km: number = { classroot.was != null ? (classroot.was.distanceKm ?? 0)
+        : Math.round(classroot.minutes * app.sessions.usualPace(classroot.sport) * 10) / 10 },
+    effort: number = { classroot.was?.effort ?? app.sessions.usualEffort(classroot.sport) },
+    note: string = { classroot.was?.note ?? "" },
+    hasKm: boolean = { classroot.sport != "lift" },
+
+    // a step of the distance, in the brand's own unit (kilometres or miles), held in km
+
+    kmStep: number = { (classroot.sport == "swim" ? 0.1 : classroot.sport == "ride" ? 1 : 0.5) * @theme.kmPerUnit },
+    older: boolean = { classroot.dayN < classroot.todayN - 4 },
+    roomy: boolean = { classroot.width >= 460 },
+
+    // what will be sent; the server rounds and stores
+
+    body() -> object {
+        return ({ sport: sport, date: isoOf(dayN), minutes: minutes, distanceKm: hasKm && km > 0 ? km : null,
+            effort: effort, note: note.trim() == "" ? null : note.trim() })
+        },
+    summary: string = { @theme.sportName(classroot.sport) + " · " + @theme.relDay(classroot.dayN, classroot.todayN) + " · "
+        + @theme.dur(classroot.minutes) + (classroot.hasKm && classroot.km > 0 ? " · " + @theme.km(classroot.km) : "")
+        + " · " + @theme.effortWord(classroot.effort) },
+
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+
+    Text [ accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(22) },
+        text = { classroot.was == null ? @theme.wAdd : @theme.wEditTitle } ],
+
+    // sport: four large choices
+
+    sports: ChoiceControl [ width = 100%, accessibilityLabel = { @theme.wSport },
+        value = { classroot.sport },
+        commit(v: string) { classroot.sport = v },
+        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6 ],
+        SportChoice [ choice = "run" ],
+        SportChoice [ choice = "ride" ],
+        SportChoice [ choice = "lift" ],
+        SportChoice [ choice = "swim" ]
+        ],
+
+    // when: today and the days before it, never after; older through a calendar
+
+    when: View [ width = 100%,
+        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6, align = center ],
+        days: ChoiceControl [ flexes = true, scrolls = x, hideScrollbars = true, accessibilityLabel = { @theme.wDate },
+            value = { "" + classroot.dayN },
+            commit(v: string) { classroot.dayN = Number(v) },
+            layout: SimpleLayout [ axis = x, spacing = 6 ],
+            DayChoice [ n = { classroot.todayN } ],
+            DayChoice [ n = { classroot.todayN - 1 } ],
+            DayChoice [ n = { classroot.todayN - 2 } ],
+            DayChoice [ n = { classroot.todayN - 3 } ],
+            DayChoice [ n = { classroot.todayN - 4 } ]
+            ],
+
+        // on a phone, a calendar mark until an older day is chosen; a desk has room for the words
+
+        other: View [
+            DatePicker [ width = { classroot.older ? 150 : classroot.roomy ? 120 : 56 }, height = { Math.max(@theme.sizeTouchTarget, 40) },
+                accessibilityLabel = { @theme.wOther },
+                placeholder = { classroot.roomy ? @theme.wOther : "" }, max = { isoOf(classroot.todayN) },
+                value = { classroot.older ? isoOf(classroot.dayN) : "" },
+                commit(v: string) { if (v != "" && dayNum(v) <= classroot.todayN) classroot.dayN = dayNum(v) }
+                ],
+            CalendarIcon [ x = 9, y = center, iconSize = 16, pointerEvents = none, ink = @theme.colorText,
+                visible = { !classroot.roomy && !classroot.older } ]
+            ]
+        ],
+
+    Stepper2 [ label = { @theme.wDuration }, value = { classroot.minutes }, step = 5, min = 5, max = 600,
+        shownText = { @theme.dur(classroot.minutes) },
+        set(v: number) { classroot.minutes = Math.max(1, Math.round(v)) }
+        ],
+    Stepper2 [ visible = { classroot.hasKm }, label = { @theme.wDistance }, value = { classroot.km },
+        step = { classroot.kmStep }, min = 0, max = 400,
+        shownText = { classroot.km > 0 ? @theme.km(classroot.km) : @theme.wNoDistance },
+        set(v: number) { classroot.km = Math.max(0, Math.round(v * 1000) / 1000) }
+        ],
+
+    // how it felt: ten steps, the person's usual already chosen
+
+    feel: View [ width = 100%,
+        layout: SimpleLayout [ axis = y, spacing = 6 ],
+        Text [ textColor = @theme.colorTextMuted,
+            text = { @theme.wEffort + " — " + classroot.effort + " · " + @theme.effortWord(classroot.effort) } ],
+        steps: ChoiceControl [ width = 100%, accessibilityLabel = { @theme.wEffort },
+            value = { "" + classroot.effort },
+            commit(v: string) { classroot.effort = Number(v) },
+            datapath = { app.effortSteps.value },
+            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 3 ],
+            EffortStep [ datapath = :steps[], flexes = true ]
+            ]
+        ],
+
+    TextInput [ width = 100%, height = 40, placeholder = { @theme.wNotePrompt }, accessibilityLabel = { @theme.wNote },
+        value <-> classroot.note,
+        onEnter() { app.submitAdd() }
+        ],
+
+    // what remains, said before Save is pressed: nothing, once the defaults stand
+
+    foot: View [ width = 100%,
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        Text [ width = 100%, fontWeight = semibold, text = { classroot.summary } ],
+        ready: View [ width = 100%,
+            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6, align = center ],
+            CheckIcon [ iconSize = 14, ink = @theme.colorSuccess ],
+            Text [ flexes = true, textColor = @theme.colorTextMuted, text = { @theme.wReady } ]
+            ],
+        save: Button [ width = 100%, height = 52, primary = true,
+            accessibilityLabel = { classroot.was == null ? @theme.wSave : @theme.wSaveEdit },
+            label = { classroot.was == null ? @theme.wSave : @theme.wSaveEdit },
+            onClick() { app.submitAdd() }
+            ]
+        ]
+    ]
+
+
+class EffortStep extends Choice [ height = 44, padding = 0,
+    choice = { "" + :n },
+    accessibilityLabel = { "" + :n },
+    fill = { pressed ? @theme.colorControlPressed : @theme.colorControl },
+    textColor = { classroot.on ? @theme.readableOn(@theme.effortColor(:n)) : @theme.colorText },
+    State [ applied = { classroot.on }, fill = { @theme.effortColor(:n) } ],
+    TextLabel [ x = center, fontWeight = semibold, text = { "" + :n } ]
+    ]
+
+
+// ── The brand switcher ──────────────────────────────────────────────────────
+//
+// Each brand shows itself: its ground, its name in its own face and accent,
+// and who it is for. Picking one changes the theme and the stage; the data,
+// the year's window and whatever is open stay as they were.
+
+class BrandRow extends ChoiceItem [ width = 100%,
+    b: Brand = { app.brandOf(:id) },
+    choice = :id,
+    accessibilityLabel = { classroot.b.brandName + " — " + classroot.b.brandLine },
+    cornerRadius = 8,
+    fill = { classroot.b.brandSwitchFill },
+    stroke = { classroot.on ? Stroke(3, classroot.b.brandSwitchTextColor) : Stroke(1, classroot.b.colorLine) },
+    padding = [10, 14, 10, 14],
+    layout: SimpleLayout [ axis = y, spacing = 2, align = start ],
+    Text [ width = 100%, fontFamily = { classroot.b.faceDisplay }, fontSize = 19,
+        textColor = { classroot.b.brandSwitchTextColor }, text = { classroot.b.brandName } ],
+    Text [ width = 100%, fontSize = 12, textColor = { Color.mix(classroot.b.brandSwitchTextColor, classroot.b.brandSwitchFill, 0.35) },
+        text = { classroot.b.brandLine } ]
+    ]
+
+
+// ── the brands key
+//
+// The playground's own key, set into every brand's page: the same key at the same
+// place whatever brand it is on. A brand's header leaves room for it (`BrandSlot`).
+
+// the playground's mark: four brands' colors, the same four over every brand
+
+class BrandMark [ width = 16, height = 16,
+    draw(d: DrawContext) {
+        const c = ["#7C74FF", "#F9D80E", "#FF2F87", "#19B5A5"]
+        for (let i = 0; i < 4; i++) { d.fillStyle = c[i]; d.beginPath(); d.roundRect((i % 2) * 9, Math.floor(i / 2) * 9, 7, 7, 1.5); d.fill() }
+        }
+    ]
+
+
+// opens the list: the word and the mark; the whole height of
+// the key to press, a smaller face to see
+
+class BrandListKey extends Control [ height = 44, width = { Math.max(44, this.face.width) },
+    accessibilityLabel = "Brands",
+    press() { app.openBrands() },
+    face: View [ x = center, y = center, height = 34, cornerRadius = 17, padding = [0, 12, 0, 12],
+        fill = { classroot.pressed ? @theme.colorControlPressed : classroot.hovered ? @theme.colorControlHovered : null },
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        TextLabel [ fontSize = 14, fontWeight = semibold, text = "Brands" ],
+        BrandMark [ ]
+        ]
+    ]
+
+
+// one of the two looks: lit when it is the one showing
+
+class LookKey extends Control [ height = 44, width = 38,
+    dark: boolean = false,
+    on: boolean = { app.night == classroot.dark },
+    accessibilityLabel = { classroot.dark ? "Dark" : "Light" }, accessibilityPressed = { classroot.on },
+    press() { app.night = classroot.dark },
+    face: View [ x = center, y = center, width = 32, height = 32, cornerRadius = 16,
+        fill = { classroot.on ? @theme.colorControlPressed : classroot.hovered ? @theme.colorControlHovered : null },
+        SunIcon [ x = center, y = center, iconSize = 16, visible = { !classroot.dark }, ink = { classroot.on ? @theme.colorText : @theme.colorTextMuted } ],
+        MoonIcon [ x = center, y = center, iconSize = 16, visible = { classroot.dark }, ink = { classroot.on ? @theme.colorText : @theme.colorTextMuted } ]
+        ]
+    ]
+
+
+class BrandSlot [ width = { app.keys.width }, height = 44, accessibilityHidden = true ]
+
+class BrandKeys [ ignoreLayout = true, x = { app.width - this.width - 14 }, y = { app.safeTop + 10 }, height = 44, cornerRadius = 22,
+    direction = leftToRight, fontFamily = { @theme.typeFamily }, fontWeight = regular, textColor = { @theme.colorText },
+    fill = #17181A, stroke = { Stroke(1, "#FFFFFF40") }, shadow = { Shadow(0, 3, 12, "#00000040") }, padding = { app.wide ? [0, 5, 0, 5] : 0 },
+    accessibilityRole = group, accessibilityLabel = "Brands",
+    layout: SimpleLayout [ axis = x, spacing = 0, align = center ],
+
+    // light and dark, for a brand that has both; a line, then the brands. A phone has room for
+    // the brands alone, and finds light and dark at the head of the list.
+
+    looks: View [ visible = { app.wide && app.look.hasDark },
+        layout: SimpleLayout [ axis = x ],
+        LookKey [ dark = false ],
+        LookKey [ dark = true ]
+        ],
+    View [ visible = { app.wide && app.look.hasDark }, width = 13, height = 22,
+        View [ x = center, width = 1, height = 100%, fill = #FFFFFF47 ]
+        ],
+    BrandListKey [ ]
+    ]

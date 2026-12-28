@@ -1,0 +1,7 @@
+// The "Cards" demo on its own. The demo is CardsScreen (cards-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "cards-screen.declare" ]
+
+App [ CardsScreen [ ]
+    ]

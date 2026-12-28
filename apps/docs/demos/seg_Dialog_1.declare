@@ -3,6 +3,6 @@ App [ width = 520, height = 300,
         TextInput [ width = 100%, accessibilityLabel = "New name" ]
         ],
     Button [ x = 20, y = 20, label = "Rename…",
-        onClick() { app.rename.show() }
+        onClick() { app.rename.open() }
         ]
     ]

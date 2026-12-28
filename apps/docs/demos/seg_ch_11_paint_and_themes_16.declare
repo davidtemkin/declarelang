@@ -1,0 +1,10 @@
+class Rounded extends SanFrancisco [ buttonCornerRadius = 999, textInputCornerRadius = 999 ]
+
+App [ width = 360, height = 100, fill = @theme.colorBackground,
+    theme: Rounded [ ],
+    row: View [ x = 20, y = 24,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        TextInput [ width = 160, placeholder = "Search", accessibilityLabel = "Search" ],
+        Button [ label = "Go", primary = true ]
+        ]
+    ]

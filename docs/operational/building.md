@@ -5,8 +5,12 @@ at build time and emits a self-contained, static directory — the Declare analo
 bundler's production build.
 
 ```bash
-npx declarec apps/calendar/calendar.declare -o dist
+npx declarec apps/calendar/calendar.declare                  # the web: dist/web/
+npx declarec apps/calendar/calendar.declare --platform=mac   # a Mac app: dist/mac/
 ```
+
+This page is about the web build. The Mac app is in the guide,
+[A Mac app](declare-docs:guide:packaging@a-mac-app).
 
 ## What it emits, and why it's small
 
@@ -24,6 +28,10 @@ behind:
 - `tests/`, the program's verify fixtures;
 - `scratch/`, yours for anything that should never ship: notes, probes, experiments,
   reference images, a design you are working from;
+- `README.md`, `CLAUDE.md` and `AGENTS.md`, written for whoever works on the program. One the
+  program shows is named in `ship [ files ]`; any other `.md` file is copied, and the build
+  lists it, since anyone can read it there;
+- `platforms/`, what a Mac app's build reads (its name, its icon);
 - `dist/`, `prebuilt/` and `node_modules/`;
 - dot-files and dot-folders;
 - an output folder inside the program's folder.
@@ -36,10 +44,10 @@ build only does that to a folder it made: one that is absent, empty, or holds an
 build (its `BUILD.json`). Any other folder is refused, as is the program's own folder or
 one that holds it, so a mistyped `-o` can't empty a folder you care about.
 Deployable to any static host, as a folder that needs nothing outside itself. On the flagship calendar it lands
-around **<!--stat:calendar.wireKB-->202<!--/stat--> KB gzipped** — and that is the figure the
+around **<!--stat:calendar.wireKB-->226<!--/stat--> KB gzipped** — and that is the figure the
 homepage prints, measured on the build its own calendar page ships. The module carries
 everything a page needs and nothing else: the runtime's run path, your program, and the web
-host — the URL and history mirror (`app.location` ↔ the fragment, Back and Forward), island
+host — the URL and history mirror (`app.location`'s address ↔ the fragment, its waypoint ↔ the entry, Back and Forward), island
 mounting, the page title, and a live edit's compiler fetched lazily should the page ever ask
 for one. Five things keep it small:
 
@@ -156,7 +164,9 @@ string looks like, which is what keeps app copy safe.
 
 | flag | effect |
 |---|---|
-| `-o <dir>` | output directory (default `dist`) |
+| `-o <dir>` | output directory (default `dist/web`, or `dist/mac` for a Mac app) |
+| `--platform=web\|mac` | what to build: a folder for a web host (the default), or a Mac app |
+| `--sign="…"` | with `--platform=mac`: the certificate to sign with |
 | `--render=canvas` | canvas backend instead of DOM (`--render=dom` the reverse); `--render=gpu` (experimental): the program in a worker, drawn with WebGPU — three bundles, with the engine and its faces beside them |
 | `--crawler=true` | bake the extracted static document into `index.html` (crawlers read it; the client clears it at boot) |
 | `--kernel=js` | carry the JavaScript reactive kernel instead of the WebAssembly one: about 9 KB gzipped smaller, the same results, somewhat slower on view-heavy work and at startup on phones. `wasm` is the default |
@@ -209,7 +219,7 @@ prewarmed program from a report the derive step stores beside its other artifact
 - **Host the distro** — serve the repo as-is; every app compiles on request (Node) or in the
   browser (static host + service worker). This is what runs every program in the tree that
   is not one of the site's pages.
-- **Ship a build** — run `declarec`, deploy the `dist/`. One app, no compiler at run time.
+- **Ship a build** — run `declarec`, deploy `dist/web/`. One app, no compiler at run time.
 
 **Prewarm** is a third, separate thing: the distro's curated apps also ship *precompiled
 program artifacts* (`bundles/cache/`), which the distro's own pages and islands load into

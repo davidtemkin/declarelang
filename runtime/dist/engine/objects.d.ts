@@ -12,6 +12,7 @@ declare let ATTACH: ((h: Handle, backend: unknown, host: unknown) => void) | nul
 export declare function provideAttach(f: typeof ATTACH): void;
 export declare function provideInputSink(f: (h: Handle) => unknown): void;
 export declare function provideMembersOf(f: (h: Handle) => readonly Handle[]): void;
+export declare function provideFillsAttribute(f: (m: Handle) => boolean): void;
 export declare function provideArranged(f: (h: Handle, slot: string) => string | null): void;
 /** CLASS VALUES: a class named as a value — a function carrying the class's name, which answers
  *  `instanceof` by the engine's class chain (an object of a subclass is one of its base's). It is

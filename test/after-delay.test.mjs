@@ -115,7 +115,7 @@ await test("the host's timers, fetch and globalThis are refused in a body, with 
     ["setTimeout(() => {}, 5)", /afterDelay\(ms, fn\)/],
     ["setInterval(() => {}, 5)", /Time \[ tick = 5000/],
     ["fetch(\"/x\")", /DataSource/],
-    ["(globalThis as any).x = 1", /global object/],
+    ["(globalThis as any).x = 1", /[Kk]eep state on a view/],
   ];
   for (const [body, re] of cases) {
     const errs = await errorsOf(`App [ width = 100, height = 100, go() { ${body} } ]`);

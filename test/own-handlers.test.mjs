@@ -61,7 +61,7 @@ await test("a DataGrid's active cell reports itself; its rows do not", async () 
     g: DataGrid [ x = 10, y = 10, width = 600, height = 300, items = { app.d.value.rows },
       columns = { [ { id: "a", title: "A", width: 100 }, { id: "b", title: "B", width: 100 } ] } ] ]`);
   Focus.setRoot(app);
-  const rows = app.g.children.filter((c) => c._isGridRow === true);
+  const rows = app.g.body.children.filter((c) => c._isGridRow === true);
   rows[1].onClick(); settle();
   Focus.focus(app.g); settle(); await turn(); settle();
   const v = app.g._activeView;
@@ -73,11 +73,12 @@ await test("a DataGrid's active cell reports itself; its rows do not", async () 
 await test("a Sheet with its own closed() still opens at rest after a swipe put it away", async () => {
   const app = await boot(`App [ width = 400, height = 600, n: number = 0,
     s: Sheet [ closed() { app.n = app.n + 1 }, Text [ text = "sheet" ] ] ]`);
-  app.s.show(); settle();
-  app.s._dragY = 150; settle();
+  app.s.open(); settle();
+  app.s._handle.onDragStart({ x: 0, y: 0, deltaX: 0, deltaY: 0 });
+  app.s._handle.onDrag({ x: 0, y: 0, deltaX: 0, deltaY: 150 }); settle();
   app.s.close(); settle(); await turn(); settle();
   assert.equal(app.n, 1, "the use site's closed() ran");
-  assert.equal(app.s._dragY, 0, "and the swipe's offset is gone");
+  assert.equal(app.s._openTo, 1, "and it opens next time whole");
 });
 
 summarize("own-handlers");

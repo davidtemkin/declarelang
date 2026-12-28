@@ -1,0 +1,7 @@
+// The "Zoom: a photo" demo on its own. The demo is PhotoZoomScreen (photo-zoom-screen.declare),
+// which the motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "photo-zoom-screen.declare" ]
+
+App [ PhotoZoomScreen [ ]
+    ]

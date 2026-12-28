@@ -100,13 +100,13 @@ documented"*, blocking. Three things changed:
   longer decides whether the member *exists*. Everything outside the registries stays
   structural-only, as before.
 - **Two causes of absence, both fixed.** `METHODS` is read from tsc's *public* surface, so
-  a `protected` runtime member the scaffold declares public for check blocks (`Layout.laid`,
-  `TweenLayout.laid`) was invisible; and a service **static** is an instance method of
+  a `protected` runtime member the scaffold declares public for check blocks (`Layout.laid`)
+  was invisible; and a service **static** is an instance method of
   nothing, so `Focus` and `Keys` published their events and not one call.
 - **26 entries written**: `View.raise` / `rootOrigin` / `travelWith` / `$data` / `$setData` /
   `insertChild` / `removeChild` / `discard` / `tabOrder` / `tabDefault` / `lookupStylesheet`;
   `App.createView` / `openWindow` / `inspect`; `Layout.laid` / `attachTo` / `rearm`;
-  `TweenLayout.laid` / `retarget`; the whole `Focus.*` and `Keys.*` callable surface.
+  the whole `Focus.*` and `Keys.*` callable surface.
 
 Two judgments worth keeping: a `readonly` entry (`App.demoSources`, `liveReport` — the
 interim live-demo channels scaffold.ts rules will dissolve) and a property signature
@@ -313,6 +313,19 @@ shape or implementation mechanism.** There is one machinery (the prevailing
 theme record, the Control states, one shape-general focus renderer), and
 "Cupertino" / "Material" are DATA riding it — token records, not code paths. A
 third design system is a new record, zero new mechanism.
+
+### 6 (2026-12): fidelity through tokens and pieces
+
+The style round makes the presets accurate against their platforms and proves the vocabulary
+with three historical looks, under the rules in
+[style.md Part V](style.md#part-v--themes-as-classes-sizing-and-pieces-ruled-2026-12-14): a
+control's look comes only from theme tokens and the pieces a token names; arrangement tokens
+choose among renditions the library implements; a control's internal views stay internal. The
+parts rule: a control's interface is its attributes, methods and placement targets; every other
+named child is machinery and carries a leading underscore, by convention. Configuration goes
+through the theme or the control's attributes, never a part. Every look a control draws reads a
+token; a literal in library code is a finding. Backdrop materials are benchmarked on every
+renderer before a preset uses one by default.
 
 ## 6a. Phase two: ResponsiveLayout (a named class for responsive intent)
 

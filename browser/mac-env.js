@@ -314,6 +314,23 @@
     pageVisible = v;
     doc.dispatchEvent({ type: "visibilitychange" });
   };
+  // Whether the window has the person's attention, their languages and their display settings, from the
+  // host (Person.swift): asked as a browser is asked, and told of a change by the same events.
+  let active = true;
+  doc.hasFocus = () => active;
+  const person = () => String((H.languages?.() ?? ["en"]).join(","));
+  let spoken = person();
+  g.navigator = win.navigator = {
+    platform: "MacIntel", userAgent: "Declare (Macintosh)", maxTouchPoints: 0,
+    get languages() { return [...(H.languages?.() ?? ["en"])]; },
+    get language() { return this.languages[0] ?? "en"; },
+  };
+  g.__declarePersonChanged = (on) => {
+    if (active !== on) { active = on; win.dispatchEvent({ type: on ? "focus" : "blur", target: win }); }
+    if (person() !== spoken) { spoken = person(); win.dispatchEvent({ type: "languagechange" }); }
+    g.__declareAppearanceChanged();
+    g.__declareSettle?.();
+  };
   g.document = doc;
   // ⚠ AND on `window`, which is a DISTINCT object here (this context has no
   // `window === globalThis` identity). Code that reaches the DOM as a bare
@@ -336,25 +353,36 @@
   g.HTMLTextAreaElement = class extends g.HTMLElement {};
   g.Node = class DeclareDOMNode {};
 
-  // The media queries the runtime actually asks: appearance, and pointer
-  // coarseness (a Mac is never coarse — the desktop's mouse-only affordances
-  // depend on that answer being honest).
+  // The media queries the runtime actually asks: appearance, the person's display settings, and the
+  // pointer (a Mac's is fine and never coarse — the desktop's mouse-only affordances depend on that
+  // answer being honest). One with a listener is kept, and told when its own answer changes.
   g.matchMedia = (q) => {
     const dark = /prefers-color-scheme\s*:\s*dark/.test(q);
     const light = /prefers-color-scheme\s*:\s*light/.test(q);
+    const wants = /prefers-reduced-motion\s*:\s*reduce/.test(q) ? "motion" : /prefers-contrast\s*:\s*more/.test(q) ? "contrast"
+      : /prefers-reduced-transparency\s*:\s*reduce/.test(q) ? "transparency" : null;
+    const fine = /pointer\s*:\s*fine|hover\s*:\s*hover/.test(q);
     const mq = new Target();
     mq.media = q;
     Object.defineProperty(mq, "matches", { get: () => (
-      dark ? H.appearance() === "dark" : light ? H.appearance() !== "dark" : false) });
+      dark ? H.appearance() === "dark" : light ? H.appearance() !== "dark"
+        : wants !== null ? String(H.prefers?.() ?? "").split(" ").includes(wants) : fine) });
+    const add = mq.addEventListener.bind(mq), remove = mq.removeEventListener.bind(mq);
+    mq.addEventListener = (type, fn) => { if (!mediaQueries.has(mq)) mediaQueries.set(mq, mq.matches); add(type, fn); };
+    mq.removeEventListener = (type, fn) => { remove(type, fn); if (![...mq._l.values()].some((s) => s.size > 0)) mediaQueries.delete(mq); };
     mq.addListener = (fn) => mq.addEventListener("change", fn);
     mq.removeListener = (fn) => mq.removeEventListener("change", fn);
-    mediaQueries.add(mq);
     return mq;
   };
-  const mediaQueries = new Set();
+  const mediaQueries = new Map();            // each with a listener → what it last answered
   win.matchMedia = g.matchMedia;
   g.__declareAppearanceChanged = () => {
-    for (const mq of mediaQueries) mq.dispatchEvent({ type: "change", matches: mq.matches, media: mq.media });
+    for (const [mq, was] of [...mediaQueries]) {
+      const now = mq.matches;
+      if (now === was) continue;
+      mediaQueries.set(mq, now);
+      mq.dispatchEvent({ type: "change", matches: now, media: mq.media });
+    }
   };
 
   // ── fetch, and the classes that come with it ──────────────────────────────

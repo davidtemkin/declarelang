@@ -100,12 +100,12 @@ App [ width = 200, height = 100, Note [ link = "#notes" ] ]`);
   const loc = await build(`App [ width = 200, height = 100,
     spot: View [ location: string = "here" ],
     page: View [ shows = "page", visible = { app.spot.location != "" } ],
-    View [ onClick() { if (app.location == "#page") app.spot.location = "x" } ] ]`);
+    View [ onClick() { if (app.location.address == "#page") app.spot.location = "x" } ] ]`);
   clean(loc);
   none(loc.warnings, /reading location again/, loc);
   none(loc.warnings, /onClick writes app\.location/, loc);
   const gate = await build(`App [ width = 200, height = 100,
-    page: View [ shows = "page", visible = { app.location != "" } ] ]`);
+    page: View [ shows = "page", visible = { app.location.address != "" } ] ]`);
   assert.ok(texts(gate.warnings).some((m) => /reading location again/.test(m)), "the App's own location still warns");
 });
 
@@ -127,14 +127,6 @@ await test("a subclass declared before its base inherits the base's methods", as
 class Base2 [ hello() { } ]
 App [ width = 200, height = 100, Sub [ ] ]`);
   clean(r);
-});
-
-await test("a theme named like a library class says so, not 'did you mean' its own name", async () => {
-  const r = await build(`theme Card [ ]
-App [ width = 200, height = 100, Card [ ] ]`);
-  const m = texts(r.errors);
-  assert.ok(m.some((x) => /theme Card takes that name/.test(x)), m.join("\n"));
-  assert.ok(!m.some((x) => /did you mean 'Card'/.test(x)), m.join("\n"));
 });
 
 await test("a named child under exists, or in a State, is its owner's member to a bare name, as to this.", async () => {

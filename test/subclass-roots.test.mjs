@@ -43,22 +43,22 @@ console.log("subclass roots — a class extends any built-in component");
 // ── Spring ────────────────────────────────────────────────────────────────────
 await (async () => {
   const app = await build(`
-class Reveal extends Spring [ stiffness = 120, damping = 18, attribute = opacity,
+class Reveal extends Spring [ duration = 574, bounce = 0.18, attribute = opacity,
     label: string = "reveal",
-    describe() { return label + "@" + stiffness } ]
-class Fast extends Reveal [ stiffness = 400 ]
+    describe() { return label + "@" + duration } ]
+class Fast extends Reveal [ duration = 300 ]
 App [ width = 100, height = 100,
     v: View [ width = 10, opacity = 0,
         open: Reveal [ to = { app.width / 2 } ],
-        plain: Spring [ stiffness = 120, damping = 18, attribute = opacity, to = { app.width / 2 } ],
+        plain: Spring [ duration = 574, bounce = 0.18, attribute = opacity, to = { app.width / 2 } ],
         quick: Fast [ label = "q", to = 1 ],
         loud: Reveal [ to = 1, describe() { return "loud:" + super.describe() } ] ] ]`);
   await test("Spring: a subclass is a Spring, with the base's slots set by its class body", () => {
     assert.ok(app.v.open instanceof Spring);
     assert.equal(app.v.open.constructor.name, "Reveal");
-    assert.equal(app.v.open.stiffness, 120);
-    assert.equal(app.v.open.damping, 18);
-    assert.equal(app.v.open.mass, 1, "an unset base slot keeps the base's default");
+    assert.equal(app.v.open.duration, 574);
+    assert.equal(app.v.open.bounce, 0.18);
+    assert.equal(app.v.open.epsilon, 0.1, "an unset base slot keeps the base's default");
     assert.equal(app.v.open.attribute, "opacity", "attribute set in the class body satisfies the animator's requirement");
     assert.equal(app.v.open.to, 50, "a { } from the class body binds against the use site's scope nouns");
   });
@@ -68,8 +68,8 @@ App [ width = 100, height = 100,
   });
   await test("Spring: a subclass of the subclass overrides its base's set (nearest provider wins)", () => {
     assert.ok(app.v.quick instanceof Spring);
-    assert.equal(app.v.quick.stiffness, 400);
-    assert.equal(app.v.quick.damping, 18);
+    assert.equal(app.v.quick.duration, 300);
+    assert.equal(app.v.quick.bounce, 0.18);
   });
   await test("Spring: the base's behaviour is inherited (a retarget wakes it), a class method works, a use-site super override reaches it", () => {
     assert.equal(app.v.open.running, app.v.plain.running, "at boot the subclass reports what a plain Spring in the same shape reports");
@@ -79,9 +79,9 @@ App [ width = 100, height = 100,
     settle();
     assert.equal(app.v.quick.running, true, "a Spring wakes on `to` — the subclass too");
     app.v.quick.stop();
-    assert.equal(app.v.open.describe(), "reveal@120");
-    assert.equal(app.v.quick.describe(), "q@400");
-    assert.equal(app.v.loud.describe(), "loud:reveal@120");
+    assert.equal(app.v.open.describe(), "reveal@574");
+    assert.equal(app.v.quick.describe(), "q@300");
+    assert.equal(app.v.loud.describe(), "loud:reveal@574");
   });
 })();
 
@@ -246,10 +246,10 @@ await test("ABSTRACT_SCHEMAS is exactly SCHEMAS − the registry (a new componen
 await (async () => {
   await test("an animator subclass may leave `attribute` to the use site — and a use site inherits the class's", async () => {
     assert.deepEqual(await errorsOf(`
-class Glide extends Spring [ damping = 30 ]
+class Glide extends Spring [ duration = 482, bounce = -0.13 ]
 App [ width = 1, height = 1, v: View [ g: Glide [ attribute = x, to = 1 ] ] ]`), []);
     const errs = await errorsOf(`
-class Glide extends Spring [ damping = 30 ]
+class Glide extends Spring [ duration = 482, bounce = -0.13 ]
 App [ width = 1, height = 1, v: View [ g: Glide [ to = 1 ] ] ]`);
     assert.match(errs[0], /needs 'attribute = <name>'/);
   });
@@ -288,7 +288,7 @@ App [ width = 1, height = 1, v: View [ r: Reveal [ attribute = x, to = 1 ] ] ]`)
 await (async () => {
   await test("usedClasses of a Spring subclass includes Spring (the slim registry keeps the animation module)", async () => {
     const b = await compileProgram(`
-class Reveal extends Spring [ damping = 30 ]
+class Reveal extends Spring [ duration = 482, bounce = -0.13 ]
 App [ width = 1, height = 1, v: View [ r: Reveal [ attribute = x, to = 1 ] ] ]`, { stripPos: false });
     assert.equal(b.errors.length, 0, b.errors.map((e) => e.message).join("; "));
     assert.ok(b.usedClasses.includes("Spring"), `used: ${b.usedClasses.join(",")}`);

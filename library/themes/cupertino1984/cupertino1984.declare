@@ -1,0 +1,185 @@
+/*
+# Cupertino1984
+
+Cupertino 1984, the first Macintosh's look: black on white, Chicago at 12 pixels, square menus with an
+inverted highlight and a hard shadow, round-cornered buttons with a heavy ring round the
+default, square check boxes crossed when checked, a close box at the start of a title bar,
+and scroll bars with arrows and a square thumb on a gray track. It has no dark mode: a dark
+appearance keeps the white page. Nor has it touch sizes: its sizes and spacing are the same on
+touch as with a pointer, as the Macintosh's were.
+
+A theme package: the folder holds the class, its pieces (each named after it) and its faces.
+`chicago-12.woff2`, `geneva-12.woff2` and `geneva-9.woff2` are Apple's bitmap strikes (System 7.0.1:
+Chicago 12, NFNT 5478; Geneva 12, 5478 in Geneva; Geneva 9, 5475), each converted to an outline of
+one square per pixel, so at its own size each square lands on one pixel. As System 6 sets them,
+Chicago is the face of what the system draws (menus, buttons, dialogs, window titles) and of
+titles and headings, Geneva 12 of content, and Geneva 9 of captions.
+
+The controls the Macintosh had are drawn to the pixel from System 1.0 and System 6.0.8: buttons,
+check boxes, radio buttons, menus, pop-ups, scroll bars, windows and alerts. The rest are made of
+parts it had. A segmented control is the Control Panel's row of numbered boxes; a slider, a gauge
+and a switch use the gray, round-ended trough of its volume control; tabs and the small buttons
+take the push button's stepped corners; an accordion's header is a pop-up's box. Gray is always a
+dither of black and white, and a disabled label is dithered, not faded.
+
+```declare-fragment
+include [ "themes/cupertino1984/cupertino1984.declare" ]
+App [ theme: Cupertino1984 [ ] ]
+```
+*/
+
+include [ "../theme.declare", "pieces.declare" ]
+
+class Cupertino1984 extends Theme [
+    // each face answers for every weight: it has one, and a browser's made-up bold smears a bitmap
+
+    chicago: Font [ FontFace [ weight = range(100, 900), source = ResourcePath("fonts/chicago-12.woff2", true) ]
+        ],
+    geneva: Font [ FontFace [ weight = range(100, 900), source = ResourcePath("fonts/geneva-12.woff2", true) ]
+        ],
+    genevaSmall: Font [ FontFace [ weight = range(100, 900), source = ResourcePath("fonts/geneva-9.woff2", true) ]
+        ],
+
+    // ── type: Chicago for the system's text and headings, Geneva for content; one weight ──
+
+    typeFamily = { [ geneva, "Geneva", "sans-serif" ] },
+    typeSystemFamily = { [ chicago, "Chicago", "Geneva", "sans-serif" ] },
+    typeCaptionFamily = { [ genevaSmall, "Geneva", "sans-serif" ] },
+    typeTitleWeight = regular, typeHeadingWeight = regular, typeLabelWeight = regular, typeCaptionWeight = regular,
+    typeLabelRise = 0.5,
+    typeLineHeight = 1.3334,   // the Mac's line: 16 at 12, 12 at 9 (each face's ascent and descent fill it, the leading below)
+
+    // ── size: 20-pixel controls, 16-pixel rows; a 512-pixel screen is not a phone ──
+
+    compactWidth = 480,
+
+    // ── shape ──
+
+    // square everywhere a piece does not draw its own corners: QuickDraw's rounded rectangle was a
+    // button's alone, and a smooth curve has no place in a 1-bit screen
+
+    radiusS = 0, radiusM = 0, radiusL = 0, radiusPill = 0,
+    shadowLow = Shadow(1, 1, 0, #000000), shadowMid = Shadow(1, 1, 0, #000000),
+
+    // ── motion and focus: none moved; a plain black ring ──
+
+    focusRingStyle = "rest", focusRingWidth = 2, focusRingColor = #000000,
+
+    // ── components ──
+
+    buttonDestructiveTextColor = { colorText },   // the platform drew every button's label alike
+
+    buttonFacePiece = "Cupertino1984ButtonFace", buttonFacePressedTextColor = #FFFFFF,
+
+    // a button with a menu: System 6's pop-up, a square box with a hard shadow, and System 7's triangle
+
+    buttonMenuStyle = "popUp", buttonMenuPlacement = "inPlace",
+    checkboxMarkPiece = "Cupertino1984CheckMark", checkboxSize = 12,
+    radioMarkPiece = "Cupertino1984RadioMark", radioSize = 12, checkboxLabelGap = 4,
+    sliderThumbPiece = "Cupertino1984SliderThumb", sliderThumbSize = 11, sliderThumbHeight = 23,
+    sliderTrackPiece = "Cupertino1984SliderTrough", sliderTrackHeight = 13,
+    windowControlsPiece = "Cupertino1984WindowControls", windowControlsPlacement = "start",
+    dialogIconPiece = "Cupertino1984DialogIcon", dialogFramePiece = "Cupertino1984DialogFrame", dialogShadow = Shadow(0, 0, 0, #00000000), dialogIconPlacement = "start", dialogIconSize = 32,
+    windowTitleBarPiece = "Cupertino1984TitleBar", windowTitleBarHeight = 19, windowShadow = Shadow(1, 1, 0, #000000), windowTitleAlign = "center",
+    menuOpenStyle = "none",
+    menuBarFill = #FFFFFF, menuBarStrokeColor = #000000,
+    scrollBarPiece = "Cupertino1984ScrollBar", scrollBarWidth = 16,
+
+    // System 6's edit text: 3 pixels of white round a 16-pixel line, so 22 high
+
+    textInputPadding = 3, textInputHeight = 22,
+
+    // menus as System 6.0.8 draws them (MacWrite's Edit menu, pixel for pixel): 16-pixel rows a pixel
+    // inside the frame, dotted dividers, dithered disabled items, as wide as the widest item
+
+    menuGap = 0, menuBarMenuGap = 0,
+    menuRowHeight = 16, menuPaddingY = 1, menuDividerHeight = 16, menuDividerPiece = "Cupertino1984MenuDivider", disabledVeilPiece = "Cupertino1984Veil",
+    menuFill = #FFFFFF, menuHighlightFill = #000000, menuHighlightTextColor = #FFFFFF,
+    menuHighlightInsetX = 1, menuHighlightInsetY = 0,   // the whole row, frame to frame
+
+    // (System 6's: words alone, in rows of 16, a title being an item that can't be picked; 4 clear
+    // pixels over the first line, and 3 on each side of a check)
+
+    menuIconStyle = "none", menuHeaderHeight = 16, menuHeaderFontSize = { typeBodySize }, menuTextInsetY = 1,
+    menuTextInset = 15, menuCheckInset = 3, menuCheckSize = 10, menuCheckGap = 1,
+    menuKeyGap = 18, menuKeyAlign = "start", menuKeyEndInset = 5, menuArrowEndInset = null, menuEndInset = 7, menuWidthStyle = "item", menuMinWidth = 60,
+
+    // a pick blinks the item three times, 50 ms off and 50 on (3 ticks each: the Control Panel's
+    // default "Menu Blinking: 3", recorded in System 6.0.8), then the menu is gone at once
+
+    menuPickBlinkCount = 3, menuPickBlinkTime = 50,
+    menuBarHeight = 20, menuBarFontSize = { typeBodySize }, menuBarTitleWeight = regular, menuBarTitleInsetY = 0,
+    menuBarTitleHighlightFill = #000000, menuBarTitleHighlightTextColor = #FFFFFF,
+    dialogTitleWeight = regular, dialogWidth = 357, dialogButtonMinWidth = 59,
+
+    // an alert laid out as Apple's Human Interface Note #10 (1990) gives it, measured from the frame's
+    // outer edge (the window's content starts 8 inside): the icon at (20, 10), the text at (74, 7),
+    // buttons of one width, 9 either side of the longest name, the last 10 from the right and bottom
+
+    dialogPadding = [15, 18, 18, 28], dialogIconGap = 22, dialogIconOffsetY = 3, dialogButtonWidthStyle = "equal", dialogSpacing = 13, dialogButtonGap = 13,
+    buttonPaddingX = 9,
+    toastFill = #FFFFFF, toastTextColor = #000000,
+    tooltipFill = #FFFFFF, tooltipTextColor = #000000, tooltipStrokeColor = #000000,
+
+    // a segmented control as System 1.0's Control Panel draws its own (Menu Blinking, 0 1 2 3); tabs
+    // as folders'
+
+    segmentFacePiece = "Cupertino1984SegmentFace", segmentedSelectedTextColor = #FFFFFF, segmentedHeight = 19,
+    tabBarStyle = "segmented", tabBarFacePiece = "Cupertino1984TabFace", tabBarHeight = 21, tabBarWidthStyle = "proportional",
+    tabBarLabelInset = 12, tabBarLabelOffsetY = 1,
+    comboboxDropButtonPiece = "Cupertino1984DropButton", comboboxDropButtonWidth = 18,
+    disclosureMarkPiece = "Cupertino1984DisclosureMark", disclosureMarkStyle = "triangle",
+    accordionHeaderPiece = "Cupertino1984AccordionHeader", accordionHeaderTextColor = #000000, accordionHeaderHeight = 20, accordionHeaderWeight = regular,
+    tableHeaderPiece = "Cupertino1984ListHeader", tableHeaderTextColor = #000000, tableHeaderHeight = 20, tableSortMarkColor = #000000,
+    windowGripPiece = "Cupertino1984SizeBox",
+    monthCalendarDayCornerRadius = 0, monthCalendarDaySize = 20, monthCalendarWeekdayTextColor = #000000,
+    searchFieldPadding = 3,
+    popoverFramePiece = "Cupertino1984Panel", popoverShadow = Shadow(1, 1, 0, #000000),
+    sheetStrokeColor = #000000, sheetShadow = Shadow(1, 1, 0, #000000), sheetCornerRadius = 0,
+    toastFramePiece = "Cupertino1984Panel", toastShadow = Shadow(1, 1, 0, #000000),
+
+    // a stepper as System 6's little arrows beside a field; a gauge as the copy bar
+
+    stepperStyle = "spin", spinButtonPiece = "Cupertino1984SpinButton", spinButtonWidth = 11, spinButtonGap = 8,
+    gaugePiece = "Cupertino1984Trough", gaugeHeight = 13,
+
+    // a switch (there was none), of the volume slider's parts: its trough, gray while off and black
+    // while on, with a round-cornered knob; a progress bar as the Finder's copy bar
+
+    switchTrackPiece = "Cupertino1984SwitchTrough", switchHeight = 15, switchWidth = 29, switchThumbPiece = "Cupertino1984Knob", switchThumbOffSize = 15, switchThumbOnSize = 15,
+    progressBarPiece = "Cupertino1984CopyBar", progressBarHeight = 12,
+
+    // a slider as the Control Panel's volume: a rounded gray trough, a capsule across it, nothing
+    // filled before the thumb
+
+    sliderValueFill = null,
+
+    // ── always on, so no mode moves them: black on white in every appearance, and the same sizes
+    // and spacing on touch as with a pointer (the base's touch mode sets these; a bitmap face also
+    // lands on whole pixels only at its own size) ──
+
+    classic: State [ applied = true,
+        shadowHigh = Shadow(1, 1, 0, #000000), segmentedSelectedFill = #000000,
+        sizeControlPadding = { controlSize == "small" ? 0 : controlSize == "large" ? 8 : 4 },   // 16 + 4: the 20-pixel button
+        sizeRowHeight = 16,
+        typeTitleSize = { scaledFont(12) }, typeHeadingSize = { scaledFont(12) }, typeBodySize = { scaledFont(12) },
+        typeLabelSize = { scaledFont(12) }, typeCaptionSize = { scaledFont(9) },
+        colorBackground = #FFFFFF, colorSurface = #FFFFFF, colorLine = #000000,
+        colorText = #000000, colorTextMuted = #000000, colorTextFaint = #808080,
+        colorAccent = #000000, colorAccentHovered = #000000, colorAccentPressed = #000000, colorAccentText = #FFFFFF, colorLink = #000000,
+        colorControl = #FFFFFF, colorControlHovered = #FFFFFF, colorControlPressed = #000000, colorControlSelected = #000000,
+        colorTrack = #FFFFFF, colorError = #000000, colorSuccess = #000000, colorWarning = #000000, colorScrim = #000000, opacityScrim = 0, opacityDisabled = 1,
+        gaugeTrackFill = #FFFFFF ],
+
+    // ── its icons, a pixel at a time ──
+
+    drawIcon(d: DrawContext, name: string, detail: any, size: number, ink: Color) -> boolean {
+        const bits = name == "chevron" ? TRIANGLES[detail as string] : name == "text" ? ((detail as number) < 9 ? A_SMALL : (detail as number) < 12 ? A_MEDIUM : A_LARGE) : ICONS[name]
+        if (bits == null) return false
+        // in the middle of its square, standing on the letters' common line for the A's
+        const w = bits[0].length, x = Math.round((size - w) / 2), y = name == "text" ? Math.round(size / 2) + 6 - bits.length : Math.round((size - bits.length) / 2)
+        d.fillStyle = ink
+        chicagoBits(d, bits, x, y, false)
+        return true
+        }
+    ]

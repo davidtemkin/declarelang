@@ -1,0 +1,11 @@
+App [ width = 360, height = 300, fill = white,
+    tile: View [ x = 20, y = 200, width = 80, height = 80, cornerRadius = 10, fill = coral,
+        onClick() { app.detail.openFor(this) }
+        ],
+    detail: ZoomedDetail [
+        View [ width = 100%, height = 100%, fill = coral,
+            onClick() { app.detail.close() },
+            Text [ x = 20, y = 24, fontSize = 24, textColor = white, text = "The detail" ]
+            ]
+        ]
+    ]

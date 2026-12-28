@@ -57,8 +57,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tick = () => sleep(150);
 const state = () =>
   page.evaluate(() => ({
-    loc: window.__app.location,
-    wp: window.__app.waypoint,
+    loc: window.__app.location.address,
+    wp: window.__app.location.waypoint,
     hash: location.hash,
     entryW: history.state?.declare?.w ?? null,
   }));
@@ -71,7 +71,7 @@ try {
   await tick();
 
   await test("a waypoint write mints an entry and the URL does not move", async () => {
-    await page.evaluate(() => { window.__app.waypoint = "turn1"; });
+    await page.evaluate(() => { window.__app.location.waypoint = "turn1"; });
     await tick();
     const s = await state();
     assert.equal(s.hash, "", "the URL bar never shows a step");
@@ -83,7 +83,7 @@ try {
   });
 
   await test("a pair written in one settle is ONE entry, restored atomically", async () => {
-    await page.evaluate(() => { window.__app.waypoint = "turn2"; window.__app.location = "results"; });
+    await page.evaluate(() => { window.__app.location.waypoint = "turn2"; window.__app.location.address = "results"; });
     await tick();
     let s = await state();
     assert.equal(s.hash, "#results");
@@ -124,14 +124,14 @@ try {
     await p2.goto(`${URL0}#results`, { waitUntil: "networkidle2", timeout: 60000 });
     await p2.waitForFunction(() => !!window.__app, { timeout: 30000 });
     await sleep(150);
-    const s = await p2.evaluate(() => ({ loc: window.__app.location, wp: window.__app.waypoint }));
+    const s = await p2.evaluate(() => ({ loc: window.__app.location.address, wp: window.__app.location.waypoint }));
     assert.equal(s.loc, "results", "the place travels");
     assert.equal(s.wp, "", "the session does not");
     await p2.close();
   });
 
   await test("the replace verb overwrites the pair without minting an entry", async () => {
-    await page.evaluate(() => { window.__app.waypoint = "turn3"; window.__app.followLink("#results/2", true); });
+    await page.evaluate(() => { window.__app.location.waypoint = "turn3"; window.__app.followLink("#results/2", true); });
     await tick();
     let s = await state();
     assert.equal(s.hash, "#results/2");
@@ -149,7 +149,7 @@ try {
   await test("a traversal lands at the departed entry's scroll", async () => {
     await page.evaluate(() => scrollTo(0, 900));
     await sleep(100);
-    await page.evaluate(() => { window.__app.location = "elsewhere"; });   // departure stamps the scroll
+    await page.evaluate(() => { window.__app.location.address = "elsewhere"; });   // departure stamps the scroll
     await tick();
     await page.evaluate(() => scrollTo(0, 0));
     await sleep(100);
@@ -164,7 +164,7 @@ try {
     await sleep(150);
     // a page that starts each new place at its top: navigate, then go to the
     // top, in the same handler
-    await page.evaluate(() => { window.__app.location = "fresh"; scrollTo(0, 0); window.__app.pane.scrollTo(0); });
+    await page.evaluate(() => { window.__app.location.address = "fresh"; scrollTo(0, 0); window.__app.pane.scrollTo(0); });
     await tick();
     await back();
     await sleep(250);
@@ -193,6 +193,56 @@ try {
     const y = await page.evaluate(() => scrollY);
     assert.equal(Math.round(y), 0, `the arrival landed at the top (got ${y})`);
   });
+  await test("how the user got here: a follow, Back, Forward, an address; and app.history moves within the app", async () => {
+    await page.goto(URL0, { waitUntil: "networkidle2", timeout: 60000 });
+    await page.waitForFunction(() => !!window.__app, { timeout: 30000 });
+    await tick();
+    const facts = () => page.evaluate(() => ({ by: window.__app.location.reachedBy, back: window.__app.history.canGoBack, fwd: window.__app.history.canGoForward, loc: window.__app.location.address }));
+    assert.deepEqual(await facts(), { by: "address", back: false, fwd: false, loc: "" }, "opened cold: by its address, nowhere to go");
+    await page.evaluate(() => { window.__app.location.address = "one"; }); await tick();
+    await page.evaluate(() => { window.__app.followLink("#two"); }); await tick();
+    assert.deepEqual(await facts(), { by: "follow", back: true, fwd: false, loc: "two" }, "the program's own moves are follows");
+    await back();
+    assert.deepEqual(await facts(), { by: "back", back: true, fwd: true, loc: "one" }, "Back says so, and Forward is open");
+    await fwd();
+    assert.deepEqual(await facts(), { by: "forward", back: true, fwd: false, loc: "two" });
+    await page.evaluate(() => window.__app.history.back()); await tick();
+    assert.deepEqual(await facts(), { by: "back", back: true, fwd: true, loc: "one" }, "app.history.back() is the browser's Back");
+    await page.evaluate(() => window.__app.history.back()); await tick();
+    assert.equal((await facts()).back, false, "the app's first entry: no Back of its own");
+    await page.evaluate(() => window.__app.history.back()); await tick();
+    assert.equal((await facts()).loc, "", "and back() goes no further than the app's own entries");
+    assert.ok(page.url().startsWith(URL0), "the page stayed in the app");
+  });
+
+  // The browser may keep the page running while the user is away, or load it again on
+  // the way back: either way the app returns as the user left it.
+  for (const kept of [true, false]) {
+    await test(`coming back to the app from another site is not a move: it returns as the user left it (${kept ? "the page kept running" : "the page loaded again"})`, async () => {
+      const b2 = kept ? null : await launchChrome({ executablePath: findChrome(), headless: true, args: ["--no-sandbox", "--disable-features=BackForwardCache"] });
+      const pg = kept ? page : await b2.newPage();
+      try {
+        await pg.goto(URL0, { waitUntil: "networkidle2", timeout: 60000 });
+        await pg.waitForFunction(() => !!window.__app, { timeout: 30000 });
+        await tick();
+        await pg.evaluate(() => { window.__app.location.address = "one"; }); await tick();
+        await pg.evaluate(() => { window.__app.location.address = "two"; }); await tick();
+        await pg.evaluate(() => history.back()); await tick();
+        await pg.evaluate(() => { window.__app.location.waypoint = "turn1"; }); await tick();
+        const read = () => pg.evaluate(() => ({ by: window.__app.location.reachedBy, loc: window.__app.location.address, wp: window.__app.location.waypoint }));
+        const left = await read();
+        assert.deepEqual(left, { by: "follow", loc: "one", wp: "turn1" });
+        await pg.evaluate(() => { window.__kept = true; });
+        await pg.goto("data:text/html,<p>elsewhere</p>", { waitUntil: "domcontentloaded", timeout: 30000 });
+        await pg.goBack({ waitUntil: "domcontentloaded", timeout: 30000 });
+        await pg.waitForFunction(() => !!window.__app, { timeout: 30000 });
+        await tick();
+        assert.equal(await pg.evaluate(() => window.__kept === true), kept, kept ? "the browser kept the page" : "the browser loaded the page again");
+        assert.deepEqual(await read(), left, "as the user left it: address, step and how they got there");
+      } finally { if (b2 !== null) await b2.close(); }
+    });
+  }
+
 } finally {
   await browser.close();
   httpServer.close();

@@ -188,6 +188,10 @@ function tokenize(src) {
             advance(); // flags
     };
     const REGEX_AFTER_WORD = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
+    // `@name`, a provided read (style.md Part V.3): where each one starts, so the body's text can
+    // carry it as `$name`, the same length (every offset, and so every error's column, holds), a
+    // name no program writes. Not `:@`, a datapath's own record.
+    let SIGILS = [];
     const skipBraces = (at) => {
         // Called just inside a `{`; consumes through its matching `}`.
         let depth = 1;
@@ -239,6 +243,11 @@ function tokenize(src) {
                     advance();
                 }
                 prev = REGEX_AFTER_WORD.has(w) ? w : "v";
+            }
+            else if (ch === "@" && src[i - 1] !== ":" && i + 1 < src.length && isIdentStart(src[i + 1])) {
+                SIGILS.push(i);
+                advance();
+                prev = "";
             }
             else if (ch === ")" || ch === "]" || ch === "@") {
                 advance();
@@ -299,16 +308,6 @@ function tokenize(src) {
             advance();
             advance();
             tokens.push({ kind: "bindtwo", text: "<->", pos: start });
-            continue;
-        }
-        // `<-` is NO LONGER LANGUAGE (subscriptions became classes, 2026-07-26).
-        // It is still LEXED so the parser can answer a program written against the
-        // old form with the rewrite instead of a bare syntax error — the diagnostics
-        // rule (name the fix) applied to a removed feature.
-        if (c === "<" && src[i + 1] === "-") {
-            advance();
-            advance();
-            tokens.push({ kind: "subfrom", text: "<-", pos: start });
             continue;
         }
         // `=>` — a TypeScript function type's arrow, beside Declare's own `->`;
@@ -386,8 +385,17 @@ function tokenize(src) {
         if (c === "{") {
             advance(); // the `{`
             const from = i;
+            SIGILS = [];
             skipBraces(start);
-            tokens.push({ kind: "code", text: "{…}", pos: start, str: src.slice(from, i - 1) });
+            const raw = src.slice(from, i - 1);
+            let str = raw;
+            if (SIGILS.length > 0) {
+                const cs = str.split("");
+                for (const o of SIGILS)
+                    cs[o - from] = "$";
+                str = cs.join("");
+            }
+            tokens.push({ kind: "code", text: "{…}", pos: start, str, raw });
             continue;
         }
         // hash color
@@ -750,12 +758,12 @@ class Parser {
                 readOnly = true;
                 name = this.next();
             }
-            // E-4: `t.opacity = …` — a dotted member, the reach-into-a-child instinct
+            // E-4: `t.opacity = …` — a dotted member, reaching into a child
             // (commonly inside a State, to override a child). A member sets its OWN
             // element's attributes; name the rule, CONSUME the production, continue —
             // so the rest of the body still gets checked (recognition layer).
             if (this.peek().kind === "dot") {
-                // `child.press() { … }` is the same instinct for a method: a use site
+                // `child.press() { … }` is the same for a method: a use site
                 // overrides only the element's own methods, and saying so — rather than
                 // the attribute rule and a parse error after it — names the two fixes
                 let k = 0;
@@ -989,18 +997,6 @@ class Parser {
                     else
                         this.errors.push(new DeclareError(`'${marker.text}' needs a return type name — write '${name.text}(…) -> number { … }', or drop the '${marker.text}' for a method that returns nothing`, this.peek().pos));
                 }
-                // The removed subscription form: `member(params) <- Source { body }`.
-                // A service is an ordinary class member now, so name that rewrite
-                // with the author's own source and member filled in.
-                if (this.peek().kind === "subfrom") {
-                    const arrow = this.peek();
-                    this.next();
-                    const src = this.peek().kind === "ident" ? this.peek().text : "Source";
-                    // Echo the signature back AS WRITTEN — `params` carries types now, so
-                    // a bare join would print "[object Object]" into the author's face.
-                    const sig = params.map((prm) => (prm.type === undefined ? prm.name : `${prm.name}: ${prm.type}`)).join(", ");
-                    throw new DeclareError(`'<-' is not a Declare operator — a runtime service is a class member: write '${src} [ ${name.text}(${sig}) { … } ]' as a child, in place of '${name.text}(${sig}) <- ${src} { … }'`, arrow.pos);
-                }
                 const body = this.peek();
                 if (body.kind !== "code") {
                     throw new DeclareError(`expected the method body '{ … }', got '${body.text || body.kind}'`, body.pos);
@@ -1089,6 +1085,18 @@ class Parser {
                 return { kind: "ident", name: t.text, pos: t.pos };
             case "code": return { kind: "code", src: t.str, pos: t.pos };
             case "colon": return this.parsePath(t.pos);
+            case "at": {
+                // `@name.a.b` standing alone as a value: a provided read (style.md Part V.3), the same as
+                // `{ @name.a.b }`. More than a chain of names goes in braces.
+                const first = this.expect("ident", "a name after '@' (a provided value: @theme, @fontSize)");
+                let src = "$" + first.text;
+                while (this.peek().kind === "dot" && this.peekAt(1).kind === "ident") {
+                    this.next();
+                    src += "." + this.next().text;
+                }
+                // the body begins one past its position, as a braced one's does past its `{`
+                return { kind: "code", src, pos: { line: t.pos.line, col: t.pos.col - 1, offset: t.pos.offset - 1 }, bare: true };
+            }
             case "lbracket": {
                 // `[ name: … ]` — a data-shape literal (B4): a field name followed by
                 // a shape marker or `:` distinguishes it from a plain list at two
@@ -1280,7 +1288,7 @@ class Parser {
                     throw new DeclareError("a computed key [( … )] is TypeScript, so its path is written in braces — { :@[(key)] }", s.pos);
                 }
                 if (s.kind === "query") {
-                    throw new DeclareError("filter selectors ([?…]) are not in the path subset yet (jsonpath-spelling.md §5) — derive the subset in a Dataset [ contents = { … } ] and bind to that", s.pos);
+                    throw new DeclareError("filter selectors ([?…]) are not in the path subset yet — derive the subset in a Dataset [ contents = { … } ] and bind to that", s.pos);
                 }
                 if (s.kind === "star") {
                     this.next();
@@ -1323,7 +1331,7 @@ class Parser {
                     throw new DeclareError("a path selector is [index], [start:end:step], [*], or ['name']", s.pos);
                 }
                 if (this.peek().kind === "comma") {
-                    throw new DeclareError("union selectors ([a, b]) are not in the path subset (jsonpath-spelling.md §5) — write separate reads, or derive the set in a Dataset [ contents = { … } ]", this.peek().pos);
+                    throw new DeclareError("union selectors ([a, b]) are not in the path subset — write separate reads, or derive the set in a Dataset [ contents = { … } ]", this.peek().pos);
                 }
                 const rb = this.expect("rbracket", "']' closing the path selector");
                 end = rb.pos.offset + 1;
@@ -1374,13 +1382,6 @@ class Parser {
         this.expect("lbracket", `'[' opening schema ${name.text}'s fields`);
         const fields = this.parseShapeFields();
         return { name: name.text, fields, pos: kw.pos };
-    }
-    /** At a `theme Name [ … ]` / `style name [ … ]` top-level declaration — the
-     *  same contextual-keyword rule as atClass. */
-    atTop(keyword) {
-        const t = this.tokens[this.i];
-        const u = this.tokens[this.i + 1];
-        return t.kind === "ident" && t.text === keyword && u.kind === "ident";
     }
     /** At a `script { … }` block — contextual, like every other top-level
      *  keyword: the ident `script` followed by a `{ … }` body. (`script`
@@ -1456,10 +1457,10 @@ class Parser {
                 throw new DeclareError("a script is from files or written here, not both — script [ \"a.ts\", host = browser ] or script [ host = browser ] { … }", refs[0].pos);
             }
             const body = this.next();
-            const end = body.pos.offset + body.str.length + 2;
+            const end = body.pos.offset + body.raw.length + 2;
             return {
                 refs, span: { start: kw.pos.offset, end },
-                inline: { src: body.str, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.str.includes(BINDINGS_MARK) ? { compiled: true } : {}), ...(hosts ? { hosts } : {}) },
+                inline: { src: body.raw, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.raw.includes(BINDINGS_MARK) ? { compiled: true } : {}), ...(hosts ? { hosts } : {}) },
             };
         }
         if (refs.length === 0) {
@@ -1477,8 +1478,8 @@ class Parser {
         // A `code` token's `text` is the placeholder "{…}", not the source — the
         // real extent is the captured body plus its two braces, measured from the
         // opening one (the token's own position).
-        const end = body.pos.offset + body.str.length + 2;
-        return { src: body.str, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.str.includes(BINDINGS_MARK) ? { compiled: true } : {}) };
+        const end = body.pos.offset + body.raw.length + 2;
+        return { src: body.raw, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.raw.includes(BINDINGS_MARK) ? { compiled: true } : {}) };
     }
     /** At an `include [ … ]` directive (composition.md §1) — contextual: the
      *  ident `include` followed by `[`. (`include` followed by anything else is
@@ -1655,18 +1656,6 @@ class Parser {
         const rb = this.expect("rbracket", "']'");
         return { refs, span: { start: kw.pos.offset, end: rb.pos.offset + rb.text.length } };
     }
-    /** `('theme' | 'style' | 'font') name '[' members ']'`. The body is an
-     *  Element tagged with the declaration's own name — pure syntax; what a
-     *  theme, bundle, or font body may carry is the checker's question. */
-    parseTopDecl(what) {
-        const kw = this.expect("ident", `'${what}'`);
-        const name = this.expect("ident", `the ${what}'s name`);
-        const body = { tag: name.text, name: null, attrs: [], decls: [], methods: [], children: [], pos: name.pos };
-        this.expect("lbracket", "'['");
-        this.parseMembers(body);
-        this.expect("rbracket", "']'");
-        return { name: name.text, body, pos: kw.pos };
-    }
 }
 /** Parse a class fragment — one element, no class declarations. The
  *  entry tools and tests use for pieces; a whole source goes through
@@ -1682,15 +1671,11 @@ export function parse(source) {
     return root;
 }
 /** Parse the top-level declarations shared by a program and a library:
- *  `include` directives, class declarations, and `theme`/`style`/`font`
- *  declarations, in any order. Stops at the first token that opens none of
+ *  `include` directives, class, schema and script declarations, in any order. Stops at the first token that opens none of
  *  them (the root element in a program, or eof in a library). */
 function parseTopDecls(p) {
     const classes = [];
     const shapes = [];
-    const themes = [];
-    const styles = [];
-    const fonts = [];
     const includes = [];
     const includeSpans = [];
     const uses = [];
@@ -1739,16 +1724,10 @@ function parseTopDecls(p) {
             classes.push(p.parseClass());
         else if (p.atSchemaDecl())
             shapes.push(p.parseSchemaDecl());
-        else if (p.atTop("theme"))
-            themes.push(p.parseTopDecl("theme"));
-        else if (p.atTop("style"))
-            styles.push(p.parseTopDecl("style"));
-        else if (p.atTop("font"))
-            fonts.push(p.parseTopDecl("font"));
         else
             break;
     }
-    return { classes, shapes, themes, styles, fonts, includes, includeSpans, uses, ship, ...(flags === undefined ? {} : { flags, flagsPos }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans };
+    return { classes, shapes, includes, includeSpans, uses, ship, ...(flags === undefined ? {} : { flags, flagsPos }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans };
 }
 export const ONE_DECLARE_VERSION = "a file says once which release it was written for, and this is a second declareVersion";
 /** A program states its flags once, in whichever of its files. */
@@ -1812,9 +1791,6 @@ export function parseProgram(source) {
     const closed = p.previous();
     const after = parseTopDecls(p);
     const classes = [...before.classes, ...after.classes];
-    const themes = [...before.themes, ...after.themes];
-    const styles = [...before.styles, ...after.styles];
-    const fonts = [...before.fonts, ...after.fonts];
     const includes = [...before.includes, ...after.includes];
     const includeSpans = [...before.includeSpans, ...after.includeSpans];
     const uses = [...before.uses, ...after.uses];
@@ -1849,7 +1825,7 @@ export function parseProgram(source) {
     }
     lowerExists(root);
     lowerTwoWay(root);
-    return { classes, shapes, themes, styles, fonts, includes, includeSpans, uses, ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans, root };
+    return { classes, shapes, includes, includeSpans, uses, ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans, root };
 }
 /** `value <-> place` on a control: the shorthand for showing the place and committing
  *  the person's change to it — `value = { place }` (a datapath: the one-way `value =
@@ -1906,7 +1882,20 @@ export function parseLibrary(source) {
     const p = new Parser(tokenize(source));
     const decls = parseTopDecls(p);
     if (p.peek().kind !== "eof") {
-        throw Diag.strayRoot("an included file is a library of definitions — it declares classes, themes, and styles, not an App/root", p.peek().pos);
+        // what is stray says what happened: a `]` with nothing open, or a member left outside its
+        // class because a `]` above closed the class early — commoner than a root written in a library
+        const at = p.peek().pos, rest = source.slice(at.offset);
+        const member = /^([A-Za-z_]\w*)\s*(?:[:=]|\(|<->)/.exec(rest);
+        // a child element after a class (a class's part, not an App) is there because a ']' above
+        // closed the class early, the commoner case by far than a root written in a library
+        const child = decls.classes.length > 0 ? /^([A-Z]\w*)\s*\[/.exec(rest) : null;
+        throw Diag.strayRoot(rest.startsWith("]")
+            ? "an extra ']' — nothing is open here, so the class it was meant to close ended earlier; remove one ']' above"
+            : member !== null && !/^[A-Z]/.test(member[1])
+                ? `'${member[1]}' is outside any class — a ']' above closed its class early; look for one ']' too many before it`
+                : child !== null && child[1] !== "App"
+                    ? `'${child[1]} [ … ]' is outside any class — a ']' above closed its class early (unbalanced ']'); look for one ']' too many before it`
+                    : "an included file is a library of definitions — it declares classes, not an App/root", at);
     }
     if (p.errors.length > 0)
         throw new DeclareErrors(p.errors);

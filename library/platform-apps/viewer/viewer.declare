@@ -72,11 +72,11 @@ class Block [ kind: string = "",
     // text gutter, so the declaration it interrupts still reads as one
     // specimen: header card, threaded aside, body card.
 
-    prose: Markdown [ visible = { classroot.kind == "prose" }, x = { classroot.nested ? 20 : 0 },
+    prose: Markdown [ fontSize = 16, visible = { classroot.kind == "prose" }, x = { classroot.nested ? 20 : 0 },
         y = { classroot.nested ? 8 : app.proseTopPad },
-        width = { Math.min(parent.width - (classroot.nested ? 20 : 0), app.proseMeasure * app.fontScale) },
-        text = { classroot.md }, fontScale = { app.fontScale }, lineHeight = 1.6,
-        bodyColor = { provided("theme").text }, selectable = true ],
+        width = { Math.min(parent.width - (classroot.nested ? 20 : 0), @theme.scaledLength(app.proseMeasure)) },
+        text = { classroot.md }, lineHeight = 1.6,
+        bodyColor = { @theme.colorText }, selectable = true ],
 
     // the thread: the code spine, continued through the aside — unbroken and at
     // the spine's own weight. It reaches up across the column's 12px gap to
@@ -85,13 +85,13 @@ class Block [ kind: string = "",
 
     thread: View [ visible = { classroot.kind == "prose" && classroot.nested }, x = 0, y = -12, width = 2,
         height = { classroot.prose.y + classroot.prose.height + 20 },
-        fill = { provided("theme").accentSecondary } ],
+        fill = { @theme.accentSecondary } ],
 
     // a resuming code card's half of the same continuity: cover the gap above
     // it so its interior spine connects to the aside's thread
 
     bridge: View [ visible = { classroot.kind == "code" && classroot.nested }, x = 0, y = -12, width = 2,
-        height = 12, fill = { provided("theme").accentSecondary } ],
+        height = 12, fill = { @theme.accentSecondary } ],
 
     // code is the specimen: borderless, on a quiet tint, bonded to the comment
     // above it, running the full width with a yellow spine on the shared left edge.
@@ -113,13 +113,12 @@ class Block [ kind: string = "",
         // directly, and the spine is the left side of the stroke, following the
         // same arcs, so the thread meets the gap connectors dead-on.
 
-        fill = { provided("theme").codeBg },
+        fill = { @theme.codeBg },
         cornerRadius = { [classroot.nested ? 0 : 8, 8, 8, classroot.joinBelow ? 0 : 8] },
-        stroke = { [null, null, null, Stroke(2, provided("theme").accentSecondary)] },
+        stroke = { [null, null, null, Stroke(2, @theme.accentSecondary)] },
         body: View [ width = 100%, scrolls = x, height = { this.contentHeight },
             HTMLText [ x = 0, y = 0, width = 100%,
-                html = { classroot.html }, fontScale = { app.fontScale },
-                textStyles = { app.codeTextStyles() }, bodyColor = { app.codeFg() }, selectable = true,
+                html = { classroot.html }, textStyles = { app.codeTextStyles() }, bodyColor = { app.codeFg() }, selectable = true,
 
                 // file links read as links: the conventional blue, underlined
 
@@ -157,17 +156,17 @@ class SizeRow [ width = 100%,
 
     layout: SimpleLayout [ axis = y, spacing = 4 ],
 
-    top: View [ width = 100%, fontSize = { 13 * app.fontScale },
+    top: View [ width = 100%, fontSize = { @theme.scaledFont(13) },
         name: Text [ wrap = false, fontWeight = medium, text = { classroot.label }, link = { classroot.href },
-            textColor = { classroot.href != "" ? provided("theme").linkColor : provided("theme").text } ],
-        size: Text [ x = end, wrap = false, textColor = { provided("theme").text }, text = { classroot.size } ],
+            textColor = { classroot.href != "" ? @theme.colorLink : @theme.colorText } ],
+        size: Text [ x = end, wrap = false, textColor = { @theme.colorText }, text = { classroot.size } ],
         note: Text [ x = { parent.name.width + 10 }, width = { Math.max(0, parent.width - this.x - parent.size.width - 16) },
-            maxLines = 1, textColor = { provided("theme").textMuted }, text = { classroot.note } ]
+            maxLines = 1, textColor = { @theme.colorTextMuted }, text = { classroot.note } ]
         ],
     bar: View [ height = 4, cornerRadius = 2, width = { Math.max(2, parent.width * classroot.share) },
         fill = { app.partTint(classroot.part) } ],
     more: Text [ visible = { classroot.detail != "" }, width = 100%, wrap = true,
-        fontSize = { 12 * app.fontScale }, textColor = { provided("theme").textMuted }, text = { classroot.detail } ]
+        fontSize = { @theme.scaledFont(12) }, textColor = { @theme.colorTextMuted }, text = { classroot.detail } ]
     ]
 
 
@@ -177,14 +176,14 @@ class SizeRow [ width = 100%,
 
 class SizeGroup extends Disclosure [ width = 100%,
     inner: boolean = false,
-    theme = { { ...provided("theme"), accordionFontSize: (inner ? 14 : 15) * app.fontScale, accordionHeaderHeight: (inner ? 34 : 40) * app.fontScale } },
+    theme = { @theme.adjusted({ accordionFontSize: @theme.scaledFont(inner ? 14 : 15), accordionHeaderHeight: @theme.scaledLength(inner ? 34 : 40) }) },
 
     // the band under the line, drawn beneath it: the page's backdrop, so it
     // recedes in either appearance as a recess, not a raised card
 
     draw(d: DrawContext) {
         const h = this._line.height, r = 8
-        d.fillStyle = provided("theme").background
+        d.fillStyle = @theme.colorBackground
         d.beginPath()
         d.moveTo(r, 0); d.lineTo(this.width - r, 0); d.arcTo(this.width, 0, this.width, r, r)
         d.lineTo(this.width, h - r); d.arcTo(this.width, h, this.width - r, h, r)
@@ -201,8 +200,8 @@ class PartKey [ part: string = "program",
     gzip: number = 0,
     layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
     View [ width = 10, height = 10, cornerRadius = 3, fill = { app.partTint(classroot.part) } ],
-    Text [ wrap = false, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").text }, text = { classroot.part } ],
-    Text [ wrap = false, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted }, text = { app.kb(classroot.gzip) } ]
+    Text [ wrap = false, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorText }, text = { classroot.part } ],
+    Text [ wrap = false, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextMuted }, text = { app.kb(classroot.gzip) } ]
     ]
 
 
@@ -214,14 +213,26 @@ class SizeSection [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 10 ],
     head: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 2 ],
-        Text [ fontSize = { 16 * app.fontScale }, fontWeight = semibold, textColor = { provided("theme").text }, text = { classroot.title } ],
-        Text [ visible = { classroot.blurb != "" }, width = 100%, wrap = true, fontSize = { 12 * app.fontScale },
-            textColor = { provided("theme").textMuted }, text = { classroot.blurb } ]
+        Text [ fontSize = { @theme.scaledFont(16) }, fontWeight = semibold, textColor = { @theme.colorText }, text = { classroot.title } ],
+        Text [ visible = { classroot.blurb != "" }, width = 100%, wrap = true, fontSize = { @theme.scaledFont(12) },
+            textColor = { @theme.colorTextMuted }, text = { classroot.blurb } ]
         ]
     ]
 
 
-App [ fill = { provided("theme").background },
+// The house look with this app's two names of its own: the code well's ground, the house
+// backdrop showing through the page; and the second hue, Declare's chalk yellow, the mark's
+// color, a shade deeper on light ground (the rule under the file name, a card's spine, the
+// live grip). The house has one accent, the controls'; the second is this app's.
+
+class ViewerTheme extends SanFrancisco [
+    codeBg: Color = { colorBackground },
+    accentSecondary: Color = #C9A93A,
+    viewerDark: State [ applied = { appearance == "dark" }, accentSecondary = #D2B84E ]
+    ]
+
+
+App [ fill = { @theme.colorBackground },
 
     // a declaration a link lands on sits a little below the top of the page
 
@@ -293,12 +304,12 @@ App [ fill = { provided("theme").background },
 
     barH: number = 52,
     topM: number = 40,    // reader top margin (foot matches it at the bottom)
-    headH: number = { Math.max(46 * app.fontScale, app.content.head.height + 10 * app.fontScale) },    // filename title + rule, above the body
+    headH: number = { Math.max(app.reader.scaledLength(46), app.content.head.height + app.reader.scaledLength(10)) },    // filename title + rule, above the body
 
     // "reader" = highlighted + Markdown, "source" = verbatim, "edit" = live
     // workbench, "sizes" = what the build weighs — the viewer's location. The `?viewer=` request seeds the
     // opening tab (the host translates the query into the initial location);
-    // a tab click writes `app.location` and this derives back from it, so the
+    // a tab click writes `app.location.address` and this derives back from it, so the
     // tab is a single source of truth that back/forward walk for free.
 
     // The location's grammar: `<mode>` alone views the file the page was
@@ -310,20 +321,20 @@ App [ fill = { provided("theme").background },
     // A trailing `@Name` lands on a declaration in that file (`reader/apps/
     // asteroids/game.declare@Game`); `place` is the location without it.
 
-    place: string = { (app.location || "").split("@")[0] },
+    place: string = { (app.location.address || "").split("@")[0] },
     mode: string = { (app.place || "reader").split("/")[0] || "reader" },
     fileRel: string = { app.place.indexOf("/") < 0 ? "" : app.place.slice(app.place.indexOf("/") + 1) },
 
-    // the tabs, each with the location it opens: the viewed file kept across them
+    // the tabs, each with the address it opens: the viewed file kept across them
 
     tabs() -> object[] {
         const at = app.fileRel == "" ? "" : "/" + app.fileRel
-        return [["reader", "Reader"], ["source", "Source"], ["edit", "Edit"], ["sizes", "Sizes"]].map(([id, label]) => ({ id: id, label: label, location: id + at }))
+        return [["reader", "Reader"], ["source", "Source"], ["edit", "Edit"], ["sizes", "Sizes"]].map(([id, label]) => ({ id: id, label: label, address: id + at }))
         },
 
     // on a phone the tab switch is a menu, opened from a button that names the tab
 
-    tabMenu: Menu [ items = { app.tabs().map((t: any) => ({ id: t.location, label: t.label, group: "tab", checked: t.id == app.mode })) },
+    tabMenu: Menu [ items = { app.tabs().map((t: any) => ({ id: t.address, label: t.label, group: "tab", checked: t.id == app.mode })) },
         picked(id: string) { app.followLink("#" + id, true) }
         ],
 
@@ -332,7 +343,7 @@ App [ fill = { provided("theme").background },
     // switch replaces its entry (the Segmented's `replace`), so Back walks
     // files, never tabs. The viewer draws no chrome of its own for it.
 
-    fontScale: number = 0.9,    // reader font zoom (0.9 = the comfortable default; the text-size switch drives it)
+    readerSize: number = 0.9,   // the reader's text size (0.9, the comfortable default; the text-size switch sets it), the reading panes' theme's
     proseMeasure: number = 560,    // prose reading measure (matches the docs); code runs wider off the same left edge
     proseTopPad: number = 22,    // space above a prose block — reads as the section break
     themeMode: string = "auto",
@@ -353,7 +364,10 @@ App [ fill = { provided("theme").background },
     // it paints `surface` — the token the desktop's window paints — and the
     // chrome around it recedes to `background`.
 
-    theme = { { ...(app.isDark ? SanFranciscoDark : SanFrancisco), ...app.domainTheme() } },
+    theme = { look },
+    look: ViewerTheme [ appearance = { app.isDark ? "dark" : "light" } ],
+    reader: ViewerTheme = { app.look.adjusted({ textSize: app.readerSize }) },   // the reading panes' theme: the look at the reader's text size
+    houseLight: SanFrancisco [ ],                // the light house page a run program sits on
 
     // The highlight() segments, seeded by the server as a JSON string on the
     // host→app channel; parse + normalise so every record has kind/md/html.
@@ -383,10 +397,10 @@ App [ fill = { provided("theme").background },
 
     kb(n: number) -> string { return (n / 1024).toFixed(1) + " KB" },
     partTint(part: string) -> Color {
-        const t = provided("theme")
-        return part == "program" ? t.accent : part == "library" ? Color.mix(t.accent, t.background, 0.45) : part == "runtime" ? t.accentSecondary
-            : part == "kernel" ? t.textMuted : part == "engine" ? Color.mix(t.accentSecondary, t.background, 0.5)
-            : part == "fonts" ? Color.mix(t.textMuted, t.background, 0.5) : t.textFaint
+        const t = @theme
+        return part == "program" ? t.colorAccent : part == "library" ? Color.mix(t.colorAccent, t.colorBackground, 0.45) : part == "runtime" ? t.accentSecondary
+            : part == "kernel" ? t.colorTextMuted : part == "engine" ? Color.mix(t.accentSecondary, t.colorBackground, 0.5)
+            : part == "fonts" ? Color.mix(t.colorTextMuted, t.colorBackground, 0.5) : t.colorTextFaint
         },
     sizesOnMac: boolean = { app.sizes.value?.settings.render == "mac" },
     sizesSettings: string = { app.sizes.value == null ? "" : app.sizes.value.settings.render + " · " + app.sizes.value.settings.kernel + " kernel · accessibility "
@@ -700,18 +714,14 @@ App [ fill = { provided("theme").background },
     // and type stay the house's: the viewer shows programs that are not
     // Declare's own, so only its frame carries the brand.
 
-    domainTheme() {
-        return ({ codeBg: (app.isDark ? SanFranciscoDark : SanFrancisco).background,
-            accentSecondary: app.isDark ? 0xD2B84E : 0xC9A93A })
-        },
-
     // scrolling reader; the column fills the window between fixed 48px gutters, so
     // code grows with the window while prose stays capped at its reading measure.
     // `foot` sits just below the active view for a bottom margin matching `topM`.
 
     content: View [ x = 0, y = { app.barH }, width = { app.hostWidth }, height = { app.hostHeight - app.barH },
+        theme = { app.reader },                   // the reader's text size: every size inside follows it
         visible = { app.mode != "edit" },
-        scrolls = y, selectable = true, fill = { provided("theme").surface },
+        scrolls = y, selectable = true, fill = { @theme.colorSurface },
 
         // the filename as a page title — the directory muted, the file bold — with
         // a rule under it; the body starts below (headH)
@@ -726,8 +736,8 @@ App [ fill = { provided("theme").background },
                 layout: WrappingLayout [ spacing = 4, rowSpacing = 4, align = baseline ],
                 path: View [ baseline: number = { this.n.y + this.n.baseline },
                     layout: SimpleLayout [ axis = x, spacing = 0 ],
-                    d: Text [ fontSize = { 21 * app.fontScale }, wrap = false, textColor = { provided("theme").textMuted }, text = { app.dirName() } ],
-                    n: Text [ fontSize = { 21 * app.fontScale }, fontWeight = bold, wrap = false, textColor = { provided("theme").text }, text = { app.baseName() } ]
+                    d: Text [ fontSize = { @theme.scaledFont(21) }, wrap = false, textColor = { @theme.colorTextMuted }, text = { app.dirName() } ],
+                    n: Text [ fontSize = { @theme.scaledFont(21) }, fontWeight = bold, wrap = false, textColor = { @theme.colorText }, text = { app.baseName() } ]
                     ],
 
                 // the size of the thing, quietly: the compiler's own count
@@ -735,15 +745,15 @@ App [ fill = { provided("theme").background },
                 gapm: View [ width = 6, height = 1,
                     baseline: number = 0
                     ],
-                Text [ datapath = :phrases[], wrap = false, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
-                    fontWeight = { :bold ? "bold" : "normal" }, text = :text ]
+                Text [ datapath = :phrases[], wrap = false, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextMuted },
+                    fontWeight = { :bold ? "bold" : "regular" }, text = :text ]
                 ],
 
             // a rule in the mark's yellow, the origin of the code spine
 
-            rule: View [ y = { Math.max(34 * app.fontScale, parent.title.height + 8 * app.fontScale) }, width = 100%, height = 2, cornerRadius = 1,
+            rule: View [ y = { Math.max(@theme.scaledLength(34), parent.title.height + @theme.scaledLength(8)) }, width = 100%, height = 2, cornerRadius = 1,
                 opacity = { app.isDark ? 0.72 : 1 },
-                fill = { provided("theme").accentSecondary } ]
+                fill = { @theme.accentSecondary } ]
             ],
 
         // highlighted view: prose + colored code segments
@@ -759,16 +769,16 @@ App [ fill = { provided("theme").background },
 
         plain: View [ visible = { app.mode == "source" }, y = { app.topM + app.headH }, width = { app.hostWidth - 96 },
             x = { Math.max(24, (parent.width - this.width) / 2) },
-            fill = { provided("theme").codeBg }, cornerRadius = 8, clip = true,
+            fill = { @theme.codeBg }, cornerRadius = 8, clip = true,
             height = { this.body.height + 32 },
-            spine: View [ x = 0, y = 0, width = 2, height = 100%, fill = { provided("theme").accentSecondary } ],
+            spine: View [ x = 0, y = 0, width = 2, height = 100%, fill = { @theme.accentSecondary } ],
 
             // verbatim source at the house code rendition — the same face and size
             // as the reader's highlighted code, so the two views read identically.
 
             body: View [ x = 20, y = 16, width = { parent.width - 40 }, scrolls = x, height = { this.contentHeight },
                 HTMLText [ x = 0, y = 0, width = 100%, html = { app.plainHtml() },
-                    fontScale = { app.fontScale }, bodyColor = { app.codeFg() }, selectable = true ]
+                    bodyColor = { app.codeFg() }, selectable = true ]
                 ],
 
             // the declarations' markers, as on the reader's cards — named only
@@ -791,16 +801,16 @@ App [ fill = { provided("theme").background },
             layout: SimpleLayout [ axis = y, spacing = 28 ],
 
             status: Text [ visible = { !app.sizes.loaded || app.isInclude }, width = 100%, wrap = true,
-                fontSize = { 14 * app.fontScale }, textColor = { provided("theme").textMuted },
+                fontSize = { @theme.scaledFont(14) }, textColor = { @theme.colorTextMuted },
                 text = { app.isInclude ? "This file declares classes — there is no App, so no build to weigh."
                     : app.sizes.failed ? "No sizes: they come from the program's production build, which the dev server makes. This host cannot build it, or the program does not compile."
                     : "Building the program to weigh it …" } ],
 
             summary: View [ visible = { app.sizes.loaded && !app.isInclude }, width = 100%,
                 layout: SimpleLayout [ axis = y, spacing = 10 ],
-                Text [ fontSize = { 30 * app.fontScale }, fontWeight = semibold, wrap = false, textColor = { provided("theme").text },
+                Text [ fontSize = { @theme.scaledFont(30) }, fontWeight = semibold, wrap = false, textColor = { @theme.colorText },
                     text = { app.sizes.value == null ? "" : app.kb(app.sizes.value.total.gzip) } ],
-                Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
+                Text [ width = 100%, wrap = true, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextMuted },
                     // what the figures are of: a production build's download, or what the Mac
                     // host holds compiled; one report shape for both
 
@@ -816,7 +826,7 @@ App [ fill = { provided("theme").background },
                     layout: WrappingLayout [ spacing = 18, rowSpacing = 6 ],
                     PartKey [ datapath = :parts[], part = :part, gzip = :gzip ]
                     ],
-                Text [ width = 100%, wrap = true, fontSize = { 12 * app.fontScale }, textColor = { provided("theme").textMuted },
+                Text [ width = 100%, wrap = true, fontSize = { @theme.scaledFont(12) }, textColor = { @theme.colorTextMuted },
                     text = "A file's figure is what removing it would save, a part of the runtime its share of the runtime's bytes, and an excluded part what it would add: estimates, since gzip compresses each piece against the others." ]
                 ],
 
@@ -872,12 +882,12 @@ App [ fill = { provided("theme").background },
                 ],
             kernel: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude && (app.sizes.value?.parts.kernel.gzip ?? 0) > 0 }, label = "Kernel",
                 detail = { app.sizeView.value.heads.kernel },
-                Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
+                Text [ width = 100%, wrap = true, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextMuted },
                     text = "The reactive kernel, in WebAssembly, carried inline in the bundle." ]
                 ],
             engine: SizeGroup [ visible = { app.sizes.loaded && !app.isInclude && (app.sizes.value?.parts.engine?.gzip ?? 0) > 0 }, label = "Engine",
                 detail = { app.sizeView.value.heads.engine },
-                Text [ width = 100%, wrap = true, fontSize = { 13 * app.fontScale }, textColor = { provided("theme").textMuted },
+                Text [ width = 100%, wrap = true, fontSize = { @theme.scaledFont(13) }, textColor = { @theme.colorTextMuted },
                     text = { "The GPU renderer's engine, in WebAssembly (" + app.kb(app.sizes.value?.parts.engine?.gzip ?? 0)
                         + "), and the faces it draws with (" + app.kb(app.sizes.value?.parts.fonts?.gzip ?? 0) + "), loaded beside the bundles as the page starts." } ]
                 ]
@@ -905,41 +915,43 @@ App [ fill = { provided("theme").background },
     // nothing about inclusion.)
 
     noRun: View [ visible = { app.mode == "edit" && app.isInclude }, x = 0, y = { app.barH },
-        width = { app.hostWidth }, height = { app.hostHeight - app.barH }, fill = { provided("theme").surface },
+        theme = { app.reader },                   // the reader's text size: every size inside follows it
+        width = { app.hostWidth }, height = { app.hostHeight - app.barH }, fill = { @theme.colorSurface },
 
         // two centered lines with a blank line between; the second names the
         // page's own program when it has one, and claims nothing otherwise
 
-        l1: Text [ x = center, y = { parent.height / 2 - 44 * app.fontScale }, wrap = false,
-            fontSize = { 15 * app.fontScale }, textColor = { provided("theme").textMuted },
+        l1: Text [ x = center, y = { parent.height / 2 - @theme.scaledLength(44) }, wrap = false,
+            fontSize = { @theme.scaledFont(15) }, textColor = { @theme.colorTextMuted },
             text = "This file declares classes — there is no App to run." ],
 
-        row: View [ visible = { app.seededRunnable }, x = center, y = { parent.l1.y + 44 * app.fontScale },
+        row: View [ visible = { app.seededRunnable }, x = center, y = { parent.l1.y + @theme.scaledLength(44) },
             layout: SimpleLayout [ axis = x, spacing = 0 ],
-            Text [ wrap = false, fontSize = { 15 * app.fontScale }, textColor = { provided("theme").textMuted }, text = "Edit " ],
-            name: Text [ wrap = false, fontSize = { 15 * app.fontScale }, fontWeight = semibold,
+            Text [ wrap = false, fontSize = { @theme.scaledFont(15) }, textColor = { @theme.colorTextMuted }, text = "Edit " ],
+            name: Text [ wrap = false, fontSize = { @theme.scaledFont(15) }, fontWeight = semibold,
                 textColor = { app.isDark ? 0x58A6FF : 0x0969DA },
 
-                // "edit" is the viewer's own location grammar, not a `shows`
+                // "edit" is the viewer's own address grammar, not a `shows`
                 // destination, so the registry refuses it as a literal: the link
-                // is built from the location it names, as a Segmented's segment's
+                // is built from the address it names, as a Segmented's segment's
                 // is, and the crawl checks it
 
-                location: string = "edit",
-                link = { "#" + location },
+                address: string = "edit",
+                link = { "#" + address },
                 text = { app.seededPath().split("/").pop() || "" }
                 ],
-            Text [ wrap = false, fontSize = { 15 * app.fontScale }, textColor = { provided("theme").textMuted }, text = ", the program this page opened on." ]
+            Text [ wrap = false, fontSize = { @theme.scaledFont(15) }, textColor = { @theme.colorTextMuted }, text = ", the program this page opened on." ]
             ],
 
-        alt: Text [ visible = { !app.seededRunnable }, x = center, y = { parent.l1.y + 44 * app.fontScale }, wrap = false,
-            fontSize = { 15 * app.fontScale }, textColor = { provided("theme").textMuted },
+        alt: Text [ visible = { !app.seededRunnable }, x = center, y = { parent.l1.y + @theme.scaledLength(44) }, wrap = false,
+            fontSize = { @theme.scaledFont(15) }, textColor = { @theme.colorTextMuted },
             text = "Open a program that includes it to edit live." ]
         ],
 
     live: View [ visible = { app.mode == "edit" && !app.isInclude }, x = 0, y = { app.barH },
+        theme = { app.reader },                   // the reader's text size: every size inside follows it
         width = { app.hostWidth }, height = { app.hostHeight - app.barH },
-        fill = { provided("theme").surface },
+        fill = { @theme.colorSurface },
 
         // the divider y: 0 = not dragged yet (a 42% default); the grip writes it
 
@@ -952,9 +964,9 @@ App [ fill = { provided("theme").background },
 
             // the text-size switch drives every pane, this one included
 
-            fontFamily = ["ui-monospace", "monospace"], fontSize = { 12 * app.fontScale },
+            fontFamily = ["ui-monospace", "monospace"], fontSize = { @theme.scaledFont(12) },
             textColor = { app.codeFg() },
-            fill = { provided("theme").codeBg },
+            fill = { @theme.codeBg },
 
             // the file's text until the person edits it; then their edit (a declared
             // default gives way to a write, where a binding of `value` would refuse it)
@@ -971,8 +983,8 @@ App [ fill = { provided("theme").background },
             x = { parent.width - this.width - 14 },
             width = { this.lbl.width + 18 },
             opacity = { parent.edited ? 1 : 0.35 },
-            stroke = { Stroke(1, provided("theme").line) },
-            fill = { hovered && parent.edited ? provided("theme").controlHovered : provided("theme").control },
+            stroke = { Stroke(1, @theme.colorLine) },
+            fill = { hovered && parent.edited ? @theme.colorControlHovered : @theme.colorControl },
             onClick() {
                 if (!parent.edited) return
                 const raw = app.demoSources["__raw__"] || app.rawSrc.value || ""
@@ -981,7 +993,7 @@ App [ fill = { provided("theme").background },
                 app.liveCard = "__raw__"; app.liveSource = raw
                 },
             lbl: TextLabel [ fontSize = 11, fontWeight = semibold, wrap = false, x = center,
-                textColor = { provided("theme").textMuted }, text = "Revert" ]
+                textColor = { @theme.colorTextMuted }, text = "Revert" ]
             ],
 
         // the divider: the press captures the pointer to this view (the router's
@@ -993,7 +1005,7 @@ App [ fill = { provided("theme").background },
 
         grip: View [ x = 0, y = { parent.editorH }, width = 100%, height = 6,
             dragging: boolean = false,
-            fill = { dragging || hovered ? provided("theme").accentSecondary : provided("theme").line },
+            fill = { dragging || hovered ? @theme.accentSecondary : @theme.colorLine },
             drag(y: number) { parent.split = Math.max(120, Math.min(parent.height - 160, y)) },
             onDragStart()    { dragging = true },
             onDrag()         { if (dragging) drag(app.pointerY - app.barH) },
@@ -1021,7 +1033,7 @@ App [ fill = { provided("theme").background },
         // the viewer's dark theme reaches into it.
 
         run: AppIsland [ x = 0, y = { parent.editorH + 6 + (app.liveReport != "" ? parent.report.height : 0) },
-            width = 100%, fill = #FFFFFF, theme = SanFrancisco,
+            width = 100%, fill = #FFFFFF, theme = { app.houseLight },
             height = { parent.height - this.y },
             program = { app.mode == "edit" ? "__raw__" : "" },
             focusable = true,
@@ -1037,14 +1049,14 @@ App [ fill = { provided("theme").background },
             width = 100%, height = 100% ]
         ],
 
-    // top bar: the brand (left) · Reader / Source / Edit (centre) · type-size
+    // top bar: the brand (left) · Reader / Source / Edit (center) · type-size
     // stepper + theme (right). The brand is the site's wordmark: "Declare" in
     // Helvetica, chalk yellow on dark and the app icon's green on light, then the app's
     // name, as in Docs.
 
-    bar: View [ x = 0, y = 0, width = { app.hostWidth }, height = { app.barH }, fill = { provided("theme").background },
+    bar: View [ x = 0, y = 0, width = { app.hostWidth }, height = { app.barH }, fill = { @theme.colorBackground },
 
-        hair: View [ x = 0, y = { app.barH - 1 }, width = 100%, height = 1, fill = { provided("theme").line } ],
+        hair: View [ x = 0, y = { app.barH - 1 }, width = 100%, height = 1, fill = { @theme.colorLine } ],
 
         brand: View [ x = 20, y = { (app.barH - 22) / 2 }, height = 22,
             layout: SimpleLayout [ axis = x, spacing = 5 ],
@@ -1059,10 +1071,10 @@ App [ fill = { provided("theme").background },
                 ],
             Text [ fontSize = 18, fontWeight = semibold, letterSpacing = { -0.02 * fontSize }, wrap = false,
                 fontFamily = ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
-                textColor = { provided("theme").text }, text = "Viewer" ]
+                textColor = { @theme.colorText }, text = "Viewer" ]
             ],
 
-        // Reader / Source / Edit / Sizes. The tab writes `app.location`, and `app.mode`
+        // Reader / Source / Edit / Sizes. The tab writes `app.location.address`, and `app.mode`
         // derives back from it — so the switch stays a single source of truth
         // that back/forward walk for free. `Segmented` keeps that seam intact:
         // `value` reads the derived mode, `commit` writes the location.
@@ -1075,8 +1087,10 @@ App [ fill = { provided("theme").background },
 
         // the four tabs need about 280 between the brand and the size switch: from 660 wide
 
+        // (as wide as its labels need, at the theme's text size: a fixed width cut "Reader" short
+        // under touch sizing)
+
         modeSwitch: Segmented [ visible = { app.hostWidth >= 660 }, y = { (app.barH - 30) / 2 }, height = 30,
-            width = { Math.min(320, parent.right - parent.left) },
             x = { Math.min(parent.right - this.width, Math.max(parent.left, (app.hostWidth - this.width) / 2)) },
             replace = true,        // a tab switch never buries Back — the walk is between files
             value = { app.mode },
@@ -1105,19 +1119,19 @@ App [ fill = { provided("theme").background },
         tabBtn: Control [ visible = { app.hostWidth < 660 }, menu = { app.tabMenu },
             x = { parent.left }, y = { (app.barH - 30) / 2 }, height = 30, cornerRadius = 8, padding = [0, 8, 0, 12],
             accessibilityLabel = { "View: " + this.t.text },
-            fill = { pressed ? provided("theme").controlPressed : hovered ? provided("theme").controlHovered : provided("theme").control },
-            layout: SimpleLayout [ axis = x, spacing = 6 ],     // the label and the chevron centre themselves
-            t: TextLabel [ fontSize = 13, fontWeight = medium, wrap = false, textColor = { provided("theme").text },
+            fill = { pressed ? @theme.colorControlPressed : hovered ? @theme.colorControlHovered : @theme.colorControl },
+            layout: SimpleLayout [ axis = x, spacing = 6 ],     // the label and the chevron center themselves
+            t: TextLabel [ fontSize = 13, fontWeight = medium, wrap = false, textColor = { @theme.colorText },
                 text = { (app.tabs().find((c: any) => c.id == app.mode) as any)?.label ?? "Reader" } ],
-            ChevronIcon [ y = center, iconSize = 11, ink = { provided("theme").textMuted } ]
+            ChevronIcon [ y = center, iconSize = 11, ink = { @theme.colorTextMuted } ]
             ],
 
         // the text-size switch steps aside on a phone, where the tabs need the room
 
         size: TextSizeSwitch [ visible = { app.hostWidth >= 520 }, y = { (app.barH - 30) / 2 }, x = { parent.themeSwitch.x - this.width - 8 }, height = 30,
             sizes = [0.8, 0.9, 1.1],
-            value = { app.fontScale },
-            commit(v: object) { app.fontScale = v as number }
+            value = { app.readerSize },
+            commit(v: object) { app.readerSize = v as number }
             ],
 
         themeSwitch: AppearanceSwitch [ y = { (app.barH - this.height) / 2 }, x = { app.hostWidth - this.width - 16 },

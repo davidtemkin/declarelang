@@ -19,7 +19,7 @@ import AVFoundation
 /// through their speakers. `sound on` on the control channel turns it back on for a test
 /// that listens. Programs never see it — their sounds play, silently.
 enum HostSound {
-    static var muted = ProcessInfo.processInfo.environment["DECLARE_CONTROL"] != nil {
+    static var muted = Env.vars["DECLARE_CONTROL"] != nil {
         didSet { NotificationCenter.default.post(name: changed, object: nil) }
     }
     static let changed = Notification.Name("DeclareHostSoundChanged")

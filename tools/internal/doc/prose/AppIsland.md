@@ -16,8 +16,8 @@ reactive, per settle, with no handshake to write. `post(topic, payload)` and
 can title itself by what it shows.
 
 For a host that runs a program the person browses — a documentation reader in a window — two
-more cross on their own, with nothing named on either side. **Where it is**: `location` is
-the program's location, both ways — set it to start the program at a place or send it to
+more cross on their own, with nothing named on either side. **Where it is**: `address` is
+the program's address (its `location.address`), both ways — set it to start the program at a place or send it to
 one, and read it to follow where the program has gone; `departedPlace` and `place` carry
 where the person had scrolled, for back and forward. **Where it wants to go**: the program's
 `openURL(to)` and `openWindow(to)` come to the island as `onNavigate(n: IslandNavigation)`
@@ -83,8 +83,8 @@ Keeps the program's overlays — its menus, popovers, dialogs — inside the isl
 they would otherwise open in the nearest overlay layer above it (its window's) and hang past
 the box. For a host that shows programs as self-contained tiles. `false` by default.
 
-## location
-Where the program is: its own `location`, carried both ways. Set it before the program
+## address
+Where the program is: its own `location.address`, carried both ways. Set it before the program
 mounts and the program starts there, as a page starts at its URL's fragment; set it
 later and the program follows it (its `onFollowLink` applies). The program's own
 navigation is reflected back here, so a host can show where it is, keep it, or walk
@@ -92,14 +92,14 @@ it back — Back and Forward across an island are the host's to give. Assign it 
 handler or `onInit`: a constraint here would own a value the program also writes.
 
 ## departedPlace
-Where in the program the person was when it last left a location — how far its
+Where in the program the person was when it last left an address — how far its
 scrolling panes, and the island's own box, were scrolled — as an opaque value. A
 host that keeps a history of where the program has been (back and forward on a
-window) stores it with the location being left, and hands it back as `place`.
+window) stores it with the address being left, and hands it back as `place`.
 Written by the platform; nothing to set.
 
 ## place
-Set it, together with `location`, to return the program to a place it left: once
+Set it, together with `address`, to return the program to a place it left: once
 the move has settled and the content can hold it, each pane and the island's box
 scroll back to where `departedPlace` said they were. The user's first scroll
 cancels a landing still in progress. Read back, it is `""` again once taken.
@@ -117,6 +117,6 @@ such a link means (a desktop opens the program in a window); without it, the pag
 navigates. Declaring it is the claim, as for any input handler. `n.to` is the address
 made absolute; `n.program` the Declare program it names — its `.declare` path without
 the extension, a directory taken as its same-named program — or `""` when it names
-none; `n.location` the place after its `#`; `n.newWindow` whether it asked for a window
+none; `n.address` the place after its `#`; `n.newWindow` whether it asked for a window
 of its own. The program inside changes nothing: it calls `openURL` as it would running
-alone. Set `program` and `location` to open the named program at that place.
+alone. Set `program` and `address` to open the named program at that place.

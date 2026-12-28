@@ -122,3 +122,10 @@ export function noteFocusGeometry(g: { readonly root?: unknown } | null): void {
 let geometryDemand: (() => void) | null = null;
 export function provideGeometryDemand(fn: () => void): void { geometryDemand = fn; }
 export function geometryWanted(): void { if (geometryDemand !== null) { const w = geometryDemand; geometryDemand = null; w(); } }
+
+/** Is a view drawn: shown, or still on its way out? `visible` reads as what the program last asked for,
+ *  so one that is leaving (engine/exit.ts) reads false while it is still on screen; what lays out,
+ *  hit-tests, walks the focus or reads the screen asks this. */
+export const drawn = (v: { visible?: unknown; exiting?: unknown }): boolean => v.visible === true || v.exiting === true;
+/** Does a view itself hide what it holds: neither shown nor on its way out? (A node of no `visible` hides nothing.) */
+export const hiddenView = (v: object): boolean => (v as { visible?: unknown }).visible === false && (v as { exiting?: unknown }).exiting !== true;

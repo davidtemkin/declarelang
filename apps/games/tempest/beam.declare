@@ -31,7 +31,7 @@ class Beam extends Dataset [ schema = [ settings[]: Setting ],
 
 // The panel: a slider for each setting, with its value, the crossing lines, and the two looks.
 
-class BeamPanel [ width = 260, theme = { SanFranciscoDark }, textColor = { SanFranciscoDark.text },
+class BeamPanel [ width = 260, theme = { @theme.adjusted({ appearance: "dark" }) }, textColor = @theme.colorText,
     beam: Beam,
     Card [ width = 100%, datapath = { classroot.beam.value },
         Text [ fontWeight = semibold, text = "Beam" ],
@@ -48,7 +48,7 @@ class BeamPanel [ width = 260, theme = { SanFranciscoDark }, textColor = { SanFr
                 onClick() { classroot.beam.choose("plain") }
                 ]
             ],
-        Text [ fontSize = 11, textColor = { SanFranciscoDark.textMuted }, text = "C hides this panel" ]
+        Text [ fontSize = 11, textColor = @theme.colorTextMuted, text = "C hides this panel" ]
         ]
     ]
 
@@ -57,7 +57,7 @@ class SettingRow [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 2 ],
     head: View [ width = 100%,
         Text [ fontSize = 12, text = :label ],
-        Text [ x = end, fontSize = 12, textColor = { SanFranciscoDark.textMuted }, text = { (:value as number).toFixed(2) } ]
+        Text [ x = end, fontSize = 12, textColor = @theme.colorTextMuted, text = { (:value as number).toFixed(2) } ]
         ],
     Slider [ width = 100%, min = :min, max = :max, value = :value,
         commit(v: number) { :value = v }

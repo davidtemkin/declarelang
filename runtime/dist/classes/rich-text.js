@@ -30,8 +30,11 @@
 // is a clamp of the whole flow (setRichClamp).
 //
 //   RICH[h]   a rich text's last render: its document, the families it used, what it measured
+import { cssDirection, physicalAlign, runDirection } from "../text-direction.js";
+import { themeFace } from "../engine/theme-face.js";
+import { styleInReach } from "../engine/tree-styles.js";
 import { defineClass } from "../engine/describe.js";
-import { tmplOf, rootOf, alive, onForget, kids } from "../engine/store.js";
+import { tmplOf, rootOf, alive, forgetIn, forgetAt, kids } from "../engine/store.js";
 import { read, value, write } from "../engine/values.js";
 import { addClassRule, addInternalRule, ruleComputing } from "../engine/rules.js";
 import { RD, shown, whenShown } from "../engine/host.js";
@@ -59,29 +62,45 @@ import "./text.js";
 const READING_MEASURE = 640;
 const EMPTY = Object.freeze({});
 const RICH = [];
-onForget((h) => { RICH[h] = undefined; });
-const richOf = (h) => (RICH[h] ??= { nodes: [], views: [], laid: null, families: null, width: 0, fitWaiting: false, key: {}, said: new Set(), slots: new Map(), used: new Set(), seq: new Map(), policy: "strip", boxes: {} });
+forgetAt(RICH);
+/** A document's words, for the first letter that says which way it reads. */
+function wordsOf(b) {
+    if (Array.isArray(b))
+        return b.map(wordsOf).join(" ");
+    if (typeof b !== "object" || b === null)
+        return "";
+    const n = b;
+    return [n.value, n.text].filter((t) => typeof t === "string").join(" ") + [n.inline, n.blocks, n.items, n.header, n.rows].map(wordsOf).join(" ");
+}
+const richOf = (h) => (RICH[h] ??= { nodes: [], rtl: false, views: [], laid: null, families: null, width: 0, fitWaiting: false, key: {}, said: new Set(), slots: new Map(), used: new Set(), seq: new Map(), policy: "strip", boxes: {} });
 /** Does something other than its text give it its width (set, computed, or a layout's)? */
 function widthGiven(h) {
     return tmplOf[h].written.has("width") || slotTaken(h, "width") || (ruleComputing(h, "width") >= 0 && !CLASS_WIDTH.has(h));
 }
 /** (the rich texts whose width is their own text's: its class rule computes it) */
 const CLASS_WIDTH = new Set();
-onForget((h) => { CLASS_WIDTH.delete(h); });
+forgetIn(CLASS_WIDTH);
 const wrapAt = (h) => { const w = Number(read(h, "wrapWidth")); return w > 0 ? w : READING_MEASURE; };
+/** How much the theme's text size grows the flow's type: the person's text size times the app's
+ *  (`textScale`, `textSize`), on the curve the theme's `scaledLength` uses for body text; 1 at
+ *  the default sizes. A rich text's own `fontScale` multiplies on top. */
+function themeTextFactor(h) {
+    const t = (providedAt(h, "theme", undefined) ?? {});
+    const k = (typeof t.textScale === "number" ? t.textScale : 1) * (typeof t.textSize === "number" ? t.textSize : 1);
+    return k === 1 ? 1 : Math.pow(k, 1.275);
+}
 /** The house palette: the text's ink for body and headings (its own `textColor`, else the nearest
- *  provided one, else the theme's `text`), the theme's tokens for the rest. */
+ *  provided one, else the theme's `colorText`), the theme's tokens for the rest. */
 function paletteOf(h) {
     const t = (providedAt(h, "theme", undefined) ?? {});
     const tok = (name, fallback) => (typeof t[name] === "number" ? t[name] : fallback);
     const said = tmplOf[h].written.has("textColor") ? read(h, "textColor") : providedAbove(h, "textColor", undefined);
-    const ink = typeof said === "number" ? said : tok("text", 0x1b2733);
-    const code = tok("code", ink);
+    const ink = typeof said === "number" ? said : tok("colorText", 0x1b2733);
     return {
-        headingColor: ink, bodyColor: ink, code, codeFg: code,
-        codeBg: tok("codeBg", tok("control", 0xe7ebf1)),
-        rule: tok("line", 0xdbe1e9), link: tok("linkColor", tok("accent", 0x2062d6)),
-        quoteRule: tok("line", 0xdbe1e9), quoteColor: tok("textMuted", 0x596570),
+        headingColor: ink, bodyColor: ink, code: ink, codeFg: ink,
+        codeBg: tok("colorControl", 0xe7ebf1),
+        rule: tok("colorLine", 0xdbe1e9), link: tok("colorLink", tok("colorAccent", 0x2062d6)),
+        quoteRule: tok("colorLine", 0xdbe1e9), quoteColor: tok("colorTextMuted", 0x596570),
     };
 }
 const READERS = new Map();
@@ -292,12 +311,16 @@ function render(h) {
     const num = (n) => Number(read(h, n)) || 0;
     const color = (n, fallback) => { const v = read(h, n); return typeof v === "number" ? v : fallback; };
     const align = String(read(h, "textAlign") ?? "start");
+    const own = (read(h, "textStyles") ?? EMPTY);
+    // (its direction: under `auto`, by the first letter that has one)
+    const d = cssDirection(read(h, "direction"));
+    r.rtl = d === "rtl" || (d === "auto" && runDirection({ direction: d, text: wordsOf(blocksOf(h, r)) }) === "rtl");
     r.families = collectFamilies(() => {
         beginProse({
-            palette, scale: num("fontScale") || 1,
-            styles: (read(h, "textStyles") ?? EMPTY), tags: (read(h, "tagStyles") ?? EMPTY),
-            // (direction: left to right until the engine carries `direction`)
-            align: align === "start" ? "left" : align === "end" ? "right" : align === "center" || align === "right" ? align : "left",
+            palette, scale: (num("fontScale") || 1) * themeTextFactor(h),
+            // (a span's named style: the rich text's own `textStyles` first, then the styles in reach)
+            styles: (name) => (own[name] ?? styleInReach(h, name)), tags: (read(h, "tagStyles") ?? EMPTY),
+            align: physicalAlign(align, r.rtl ? "rtl" : "ltr"),
             body: { size: num("fontSize") || PROSE.body, weight: read(h, "fontWeight") || "normal", tracking: num("letterSpacing") },
             headingWeight: read(h, "headingWeight") || "bold", headingColor: color("headingColor", palette.headingColor),
             linkColor: color("linkColor", palette.link), linkUnderline: read(h, "linkUnderline") === true, codeColor: color("codeColor", palette.code),
@@ -321,7 +344,7 @@ function render(h) {
             untracked(() => present(h));
         else if (RD === null)
             MEASURE_LATER.add(h);
-        else if (RD.richBlocks && RD.measureRich !== undefined)
+        else
             untracked(() => measureHidden(h));
     });
     // the faces of the families it measured in: one landing renders it again (none measured yet — a
@@ -332,6 +355,9 @@ function render(h) {
         familiesGeneration(r.families);
     read(h, "maxLines");
 }
+/** The rich texts laid out right to left. */
+const RIGHT = new Set();
+forgetIn(RIGHT);
 /** The document to the renderer, at its width: its height, its baseline, its fit. */
 function present(h) {
     if (!RD.richBlocks) {
@@ -342,6 +368,14 @@ function present(h) {
     const own = !widthGiven(h);
     r.width = own ? wrapAt(h) : Math.max(0, Number(value(h, "width")) || 0);
     const selectable = providedAt(h, "selectable", true) !== false;
+    // (a right-to-left document says so on its own flow: the page around it may not be there yet to ask)
+    if (r.rtl || RIGHT.has(h)) {
+        RD.setDirection?.(h, r.rtl ? "rtl" : cssDirection(value(h, "direction")) === "auto" ? "ltr" : cssDirection(value(h, "direction")));
+        if (r.rtl)
+            RIGHT.add(h);
+        else
+            RIGHT.delete(h);
+    }
     const got = RD.setRichContent(h, r.nodes, selectable, r.width, (nh) => measured(h, nh), (href) => followLink(h, href), r.slots.size > 0 ? (boxes) => placeSlots(h, boxes) : undefined, assetBaseFor(objectOf(rootOf(h))));
     if (typeof got === "number" && got >= 0)
         write(h, "$richHeight", clamp(h, got));
@@ -352,7 +386,8 @@ function present(h) {
 /** A HIDDEN FLOW STILL HAS A HEIGHT: a constraint may size something from a rich text that is not
  *  shown, and it has no element yet (none is made for a subtree nobody has seen). The renderer lays
  *  the document out offscreen for the numbers — its height, baseline and widest line — and keeps
- *  nothing; shown, it is presented for real. */
+ *  nothing (one given views instead: the layout they would be made from); shown, it is presented for
+ *  real. */
 /** Rich texts rendered before there was a renderer to measure with (a program built, then mounted):
  *  measured once the first view is shown, if they are not shown themselves. */
 const MEASURE_LATER = new Set();
@@ -361,8 +396,6 @@ whenShown(() => {
         return;
     const later = [...MEASURE_LATER];
     MEASURE_LATER.clear();
-    if (!RD.richBlocks || RD.measureRich === undefined)
-        return;
     for (const h of later)
         if (alive(h) && !shown(h) && RICH[h] !== undefined)
             untracked(() => measureHidden(h));
@@ -372,16 +405,29 @@ function measureHidden(h) {
     const own = !widthGiven(h);
     const selectable = providedAt(h, "selectable", true) !== false;
     r.width = own ? wrapAt(h) : Math.max(0, Number(value(h, "width")) || 0);
-    let m = RD.measureRich(r.nodes, selectable, r.width);
+    // (no width yet — its page has none: nothing to lay out until it comes, `rewidth`)
+    if (!own && r.width <= 0) {
+        r.laid = null;
+        write(h, "$richHeight", 0);
+        return;
+    }
+    const keep = Number(value(h, "maxLines")) || 0, whole = RD.richBlocks && RD.measureRich !== undefined;
+    const lay = (w) => (whole ? RD.measureRich(r.nodes, selectable, w) : layoutDoc(r.nodes, w, keep, r.rtl));
+    let m = lay(r.width);
     if (own && !r.nodes.some((b) => isStructural(b) || b.pre === true) && m.widest > 0) {
         const natural = Math.min(r.width, Math.ceil(m.widest + 2));
         if (natural !== r.width) {
             r.width = natural;
-            m = RD.measureRich(r.nodes, selectable, natural);
+            m = lay(natural);
         }
     }
     r.laid = { widest: m.widest, firstBaseline: m.firstBaseline, anchors: new Map() };
-    write(h, "$richHeight", clamp(h, m.height));
+    if (whole)
+        write(h, "$richHeight", clamp(h, m.height));
+    else {
+        write(h, "$richHeight", m.height);
+        write(h, "truncated", m.cut === true);
+    }
     write(h, "$richWidth", r.width);
     claimBaseline(h);
 }
@@ -392,12 +438,12 @@ function presentAsViews(h) {
     const own = !widthGiven(h);
     const keep = Number(value(h, "maxLines")) || 0;
     r.width = own ? wrapAt(h) : Math.max(0, Number(value(h, "width")) || 0);
-    let laid = layoutDoc(r.nodes, r.width, keep);
+    let laid = layoutDoc(r.nodes, r.width, keep, r.rtl);
     if (own && !r.nodes.some((b) => isStructural(b) || b.pre === true)) {
         const natural = Math.min(r.width, Math.ceil(laid.widest + 2));
         if (natural !== r.width) {
             r.width = natural;
-            laid = layoutDoc(r.nodes, natural, keep);
+            laid = layoutDoc(r.nodes, natural, keep, r.rtl);
         }
     }
     r.laid = { widest: laid.widest, firstBaseline: laid.firstBaseline, anchors: laid.anchors };
@@ -405,7 +451,7 @@ function presentAsViews(h) {
     if (r.slots.size > 0)
         placeSlots(h, laid.slots);
     write(h, "$richHeight", laid.height);
-    write(h, "truncated", keep > 0 && laid.lines > keep);
+    write(h, "truncated", laid.cut);
     write(h, "$richWidth", r.width);
     claimBaseline(h);
 }
@@ -507,8 +553,16 @@ function rewidth(h) {
     const w = Number(read(h, "width")) || 0;
     untracked(() => {
         const r = RICH[h];
-        if (r === undefined || !shown(h) || !widthGiven(h) || w === r.width)
+        if (r === undefined || !widthGiven(h) || w === r.width)
             return;
+        // (one not shown is measured at the first width it has, and not again until it is shown: laid out
+        // and let go each time, it costs several times what a shown one does, at every step of a resize. Its
+        // height until then is that first width's)
+        if (!shown(h)) {
+            if (r.laid === null && RD !== null && r.nodes.length > 0)
+                measureHidden(h);
+            return;
+        }
         if (!RD.richBlocks) {
             presentAsViews(h);
             return;
@@ -523,6 +577,9 @@ function rewidth(h) {
 whenShown((h) => { if (RICH[h] !== undefined)
     present(h); });
 const face = (def) => ({ def, kind: "value", provided: true });
+// the run's own face where its region provides none: the theme's body text (theme-face.ts)
+const themedFace = (def, name) => ({ def, kind: "value", provided: true,
+    derive: (h) => themeFace(h, name) });
 export const RichText = defineClass("RichText", View, {
     // (its views are a full surface of the renderer's, not a bare element)
     fullSurface: true,
@@ -530,11 +587,11 @@ export const RichText = defineClass("RichText", View, {
         textStyles: face(EMPTY), tagStyles: face(EMPTY), tagViews: face(EMPTY),
         textAlign: { def: "start", kind: "value" },
         wrapWidth: { def: READING_MEASURE, kind: "number" },
-        textColor: face(0x000000), fontSize: face(16), fontFamily: face("sans-serif"), fontWeight: face("normal"), letterSpacing: face(0),
-        headingColor: face(null), headingWeight: face("bold"), linkColor: face(null), linkUnderline: face(true),
-        codeColor: face(null), codeSize: face(0), codeFamily: face(""), codeBackground: face(null), codeRule: face(null),
+        textColor: { ...themedFace(0x000000, "textColor"), color: true }, fontSize: themedFace(16, "fontSize"), fontFamily: themedFace("sans-serif", "fontFamily"), fontWeight: themedFace("regular", "fontWeight"), letterSpacing: face(0),
+        headingColor: { ...face(null), color: true }, headingWeight: face("bold"), linkColor: { ...face(null), color: true }, linkUnderline: face(true),
+        codeColor: { ...face(null), color: true }, codeSize: face(0), codeFamily: face(""), codeBackground: { ...face(null), color: true }, codeRule: { ...face(null), color: true },
         richTextLayout: face(null),
-        lineHeight: { def: 1, kind: "number" }, bodyColor: { def: null, kind: "value" }, fontScale: { def: 1, kind: "number" },
+        lineHeight: { def: 1, kind: "number" }, bodyColor: { def: null, kind: "value", color: true }, fontScale: { def: 1, kind: "number" },
         maxLines: { def: 0, kind: "number" },
         baseline: { def: null, kind: "number", nullable: true, readOnly: true },
         truncated: { def: false, kind: "boolean", readOnly: true },
@@ -547,10 +604,14 @@ export const RichText = defineClass("RichText", View, {
         // semantic tree's headings, paragraphs, lists and links: semantics.ts)
         $leafRole: (() => "document"),
         $parseSource: ((h) => blocksOf(h, richOf(h))),
+        // is `c` one of the views its own text is shown by (the view path), not one its tags placed?
+        $showsText: ((h, c) => richOf(h).views.includes(handleOf(c))),
         // where its inline views sit, by slot key (the flow's geometry fact, in its own coordinates)
         $inlineSlots: ((h) => ({ ...richOf(h).boxes })),
         // its headings as a `@name` reveal finds them (reveal.ts): their slugs in document order, and
         // a slug revealed — the renderer scrolls to it (on the view path, at the offset it was laid out at)
+        // a link of it followed with no pointer on it (a screen reader's press on the Mac)
+        $followLink: ((h, href) => followLink(h, href)),
         $anchorSlugs: ((h) => slugsOf(richOf(h).nodes)),
         $revealAnchor: ((h, slug, inset = 0) => RD.revealRichAnchor?.(h, slug, richOf(h).laid?.anchors.get(slug) ?? -1, inset) === true),
     },

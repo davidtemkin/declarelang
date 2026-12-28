@@ -22,6 +22,10 @@ interface FontDemand {
 /** font.ts installs the demand machinery. */
 export declare function provideFontDemand(h: FontDemand): void;
 export declare function provideFontsSettled(f: () => Promise<void>): void;
+/** Fetches of faces under way, those past their wait included: text set in one is measured again as it lands. */
+export declare const FACES: {
+    coming: number;
+};
 export declare function fontsSettled(): Promise<void>;
 /** Is font loading in this build (a program that declares a Font)? */
 export declare const fontsInBuild: () => boolean;

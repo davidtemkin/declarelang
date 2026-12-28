@@ -574,7 +574,7 @@ await test("stroke: the canvas paints each side as the box minus a shifted copy 
 //
 // The literal list is not the only way to write four sides, and it was never
 // the useful one: every hand-drawn border in the corpus takes a THEME token,
-// and `stroke(1, provided("theme").line)` is a constraint expression, not a
+// and `stroke(1, @theme.colorLine)` is a constraint expression, not a
 // literal a list can hold. So the slot's body-facing type is `BoxStroke` —
 // one Stroke, four of them, or null (compiler/src/scaffold.ts) — and a `{ }`
 // binding may produce the list. These tests pin the three things that makes
@@ -597,10 +597,10 @@ await test("stroke: a { } binding computes the four sides — the same value the
 await test("stroke: the themed computed list — the form the corpus actually needs", async () => {
   // This is the case the per-side stroke shipped without: a hairline in a theme
   // token, which no list literal can hold.
-  const app = await boot(`theme Brand [ line = #DBE1E9 ]
-    App [ width = 400, height = 300, theme = Brand,
+  const app = await boot(`class Brand extends SanFrancisco [ colorLine = #DBE1E9 ]
+    App [ width = 400, height = 300, theme = { brand }, brand: Brand [ ],
       rows: View [ width = 100, height = 40,
-        stroke = { [ Stroke(1, provided("theme").line), null, Stroke(1, provided("theme").line), null ] } ],
+        stroke = { [ Stroke(1, @theme.colorLine), null, Stroke(1, @theme.colorLine), null ] } ],
     ]`);
   assert.deepEqual(app.rows.stroke,
     [{ width: 1, color: 0xdbe1e9 }, null, { width: 1, color: 0xdbe1e9 }, null],

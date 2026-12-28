@@ -61,6 +61,7 @@ class HeadlessSurface {
     setTextStyle(style) { this.textStyle = style; }
     setImage(_image) { }
     setImageStretch(_stretch) { }
+    setImageSlice(_slices) { }
     setInput(_sink) { }
     setEditable(_spec) { }
     activateEditable(_active) { }

@@ -2,7 +2,7 @@
 # The compiler's trace
 
 One line from the homepage's spring demo, as the compiler leaves it: the
-source, the resolved form, the read-paths, and the kernel code, copied
+source, the resolved form and the read-paths, copied
 verbatim from the compiled artifact. It sits inline in the
 reading column, as a specimen the prose points at.
 */
@@ -20,20 +20,18 @@ class TraceRow [
     code: Well [
         HTMLText [ fontSize = 13, lineHeight = 1.45,
             fontFamily = { app.monoFace },
-            bodyColor = { provided("theme").text }, html = { classroot.html },
-            textStyles = { { p: { textColor: provided("theme").accent, fontWeight: "semibold" },
-                n: { textColor: provided("theme").faint } } } ]
+            bodyColor = { @theme.colorText }, html = { classroot.html },
+            textStyles = { { p: { textColor: @theme.colorAccent, fontWeight: "semibold" },
+                n: { textColor: @theme.colorTextFaint } } } ]
         ]
     ]
 
 
 class Trace extends Plate [ width = 100%, gap = 14,
-    TraceRow [ what = "You wrote", hue = { provided("theme").muted },
-        html = "to = { on ? lane.width - ball.width : 0 }" ],
-    TraceRow [ what = "Resolved", hue = { provided("theme").muted },
-        html = "to = { <span class='p'>this.root.on</span> ? <span class='p'>parent.parent.parent.lane.width</span> - <span class='p'>parent.parent.ball.width</span> : 0 }" ],
-    TraceRow [ what = "Read-paths", hue = { provided("theme").muted },
-        html = "<span class='n'>0</span> <span class='p'>this.root.on</span><br><span class='n'>1</span> <span class='p'>parent.parent.parent.lane.width</span><br><span class='n'>2</span> <span class='p'>parent.parent.ball.width</span>" ],
-    TraceRow [ what = "Kernel code", hue = { provided("theme").ker },
-        html = "&quot;=E<span class='p'>L0</span> <span class='p'>L1</span> <span class='p'>L2</span> - K0 ?&quot; <span class='n'>— load 0, 1, 2 · subtract · push 0 · select</span>" ]
+    TraceRow [ what = "You wrote", hue = { @theme.colorTextMuted },
+        html = "to = { right ? lane.width - ball.width : 0 }" ],
+    TraceRow [ what = "Resolved", hue = { @theme.colorTextMuted },
+        html = "to = { <span class='p'>this.$root.right</span> ? <span class='p'>this.$root.lane.width</span> - <span class='p'>parent.parent.ball.width</span> : 0 }" ],
+    TraceRow [ what = "Read-paths", hue = { @theme.ker },
+        html = "<span class='n'>0</span> <span class='p'>this.$root.right</span><br><span class='n'>1</span> <span class='p'>this.$root.lane.width</span><br><span class='n'>2</span> <span class='p'>parent.parent.ball.width</span>" ]
     ]

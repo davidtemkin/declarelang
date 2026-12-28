@@ -19,7 +19,7 @@ writeFileSync(file, `class Stroke2 [
         }
     ]
 
-App [ width = 500, height = 420, theme = SanFrancisco,
+App [ width = 500, height = 420, theme: SanFrancisco [ ],
     size: number = 300,
     mark: Stroke2 [ x = 20, y = 60, width = { app.size }, height = { app.size } ],
     smaller: Button [ x = 20, y = 10, label = "Smaller", onClick() { app.size = app.size - 200 } ],

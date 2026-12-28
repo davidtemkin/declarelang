@@ -16,13 +16,9 @@
 // program's JSON) and every coercion of it agreed. One that is not stays as
 // written; the runtime still coerces it, and a production build keeps the
 // parsers for such a program (the `literal-parsing` capability).
-// the AUTHORED records, not the served (filled) ones: the runtime lays a
-// provided theme over the library defaults itself, so the program carries
-// only what the preset states
-import { THEME_RECORDS as THEME_PRESETS } from "../../runtime/dist/themes-data.js";
 const LITERAL_KINDS = new Set(["number", "percent", "string", "hexColor", "ident", "call", "list"]);
 /** Literal kinds the runtime reads as they are — no coercion to replace. */
-const OPAQUE_KINDS = new Set(["code", "path", "query", "subfrom", "schema", "value"]);
+const OPAQUE_KINDS = new Set(["code", "path", "query", "schema", "value"]);
 /** Plain data that survives the program's JSON unchanged. */
 function plain(v) {
     if (v === null || typeof v === "string" || typeof v === "boolean")
@@ -112,41 +108,5 @@ export function lowerLiterals(program, values) {
     };
     visit(program);
     return { lowered, kept };
-}
-/** `theme = SanFranciscoDark` — a built-in preset named as a literal — ships as
- *  the preset's record. The runtime resolves such a name against the preset
- *  table, which a production build carries only for a program whose bodies name
- *  a preset; resolving it here means the build carries the one record it uses
- *  and no table. A name the program declares itself (`theme Name [ … ]`) is left
- *  as written: the runtime resolves it from the declaration, which ships anyway. */
-export function lowerThemeNames(program) {
-    const own = new Set((program.themes ?? []).map((t) => t.name));
-    let lowered = 0;
-    const visit = (node) => {
-        if (node === null || typeof node !== "object")
-            return;
-        if (Array.isArray(node)) {
-            for (const x of node)
-                visit(x);
-            return;
-        }
-        const o = node;
-        const attrs = o.attrs;
-        if (Array.isArray(attrs)) {
-            for (const a of attrs) {
-                const v = a.value;
-                if (a.name === "theme" && v !== undefined && v.kind === "ident" && typeof v.name === "string"
-                    && !own.has(v.name) && Object.hasOwn(THEME_PRESETS, v.name)) {
-                    a.value = { kind: "value", value: THEME_PRESETS[v.name], pos: v.pos };
-                    lowered++;
-                }
-            }
-        }
-        for (const k of Object.keys(o))
-            if (k !== "attrs")
-                visit(o[k]);
-    };
-    visit(program);
-    return lowered;
 }
 //# sourceMappingURL=lower-literals.js.map

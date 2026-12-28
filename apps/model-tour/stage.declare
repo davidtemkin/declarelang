@@ -62,10 +62,10 @@ schema Pose [ id: number, x: number, y: number, w: number, h: number, a: number,
 schema Frame [ x: number, y: number, w: number, h: number, a: number, solid: number, r: number, zoom: number,
     blur: number, gray: number, hue: number ]
 
-// A note drawn over the cast. `gone` marks one that is leaving, so it fades.
+// A note drawn over the cast.
 
 schema Note [ id: string, kind: "label" | "tag" | "warn" | "code" | "dot" | "hdim" | "vdim" | "vdimr" | "frame" | "arrow" | "ray",
-    x: number, y: number, w: number, h: number, text: string, gone?: boolean ]
+    x: number, y: number, w: number, h: number, text: string ]
 
 // The whole pose: the parent, the words, the six pieces in paint order, the
 // glass, and the notes.
@@ -544,7 +544,7 @@ class Director extends Node [
 // The motion every member shares: a screen change glides; a drag, and the
 // spring screen's own spring, are followed closely.
 
-class Glide extends Spring [ stiffness = { app.following ? 1400 : 170 }, damping = { app.following ? 75 : 24 } ]
+class Glide extends Spring [ duration = { app.following ? 168 : 482 }, bounce = { app.following ? 0 : 0.08 } ]
 
 // A piece: a box that can become a chip, a drawing or a heading. It is a
 // Control throughout, so the chips press and hover as real controls; on the
@@ -554,7 +554,7 @@ class Glide extends Spring [ stiffness = { app.following ? 1400 : 170 }, damping
 class Piece extends Control [
     pose: Pose = { :@ },
     disabled = { !app.chipsLive || classroot.pose.a < 0.5 },
-    visible = { classroot.pose.a > 0 || this.opacity > 0.01 },
+    visible = { classroot.pose.a > 0 }, enterAnimation = fade, exitAnimation = fade,
     pointerEvents = { app.chipsLive ? "auto" : "none" },
     accessibilityLabel = { classroot.pose.label },
 
@@ -567,7 +567,7 @@ class Piece extends Control [
         else app.presses = app.presses + 1
         },
 
-    // the place, the turn and the opacity
+    // the place, the turn and the opacity (which it comes and goes by)
 
     Glide [ attribute = x, to = { classroot.pose.x } ],
     Glide [ attribute = y, to = { classroot.pose.y } ],
@@ -575,7 +575,8 @@ class Piece extends Control [
     Glide [ attribute = height, to = { classroot.pose.h } ],
     Glide [ attribute = scale, to = { classroot.pose.zoom } ],
     Glide [ attribute = rotation, to = { classroot.pose.rot } ],
-    Glide [ attribute = opacity, to = { classroot.pose.a } ],
+    fade: Glide [ attribute = opacity, to = { exiting ? 0 : classroot.pose.a } ],
+    opacity = 0,
 
     // the looks, each an amount from 0 to 1, and the corners
 
@@ -614,7 +615,7 @@ class Piece extends Control [
     pivotY = { this.height / 2 * (1 - classroot.pivotT) },
     shadow = { classroot.liftT > 0.01
         ? Shadow(0, 2 + 14 * classroot.liftT, 4 + 36 * classroot.liftT, Color.withAlpha(0x000000, 0.28 * classroot.liftT)) : null },
-    tone: Color = { provided("theme").tones[classroot.pose.tone] },
+    tone: Color = { @theme.tones[classroot.pose.tone] },
     boxT: number = { (1 - classroot.chipT) * (1 - classroot.drawnT) },
 
     // a plain box: its tone, or a gradient from it
@@ -623,7 +624,7 @@ class Piece extends Control [
         fill = { classroot.tone }, opacity = { classroot.boxT * (1 - classroot.lightT) } ],
     grad: View [ width = 100%, height = 100%, cornerRadius = { classroot.corners },
         visible = { this.opacity > 0.01 },
-        fill = { Gradient.linear("135deg", classroot.tone, provided("theme").tones[4]) },
+        fill = { Gradient.linear("135deg", classroot.tone, @theme.tones[4]) },
         opacity = { classroot.boxT * classroot.gradT } ],
 
     // a light face, with a stroke on every side or the bottom alone
@@ -632,7 +633,7 @@ class Piece extends Control [
         visible = { this.opacity > 0.01 },
         fill = { Color.from(app.paint.box) },
         stroke = { classroot.strokeWidth < 0.2 ? null : classroot.pose.sides == 1
-            ? [null, null, Stroke(classroot.strokeWidth, provided("theme").tones[0]), null] : Stroke(classroot.strokeWidth, provided("theme").tones[0]) },
+            ? [null, null, Stroke(classroot.strokeWidth, @theme.tones[0]), null] : Stroke(classroot.strokeWidth, @theme.tones[0]) },
         opacity = { classroot.boxT * classroot.lightT } ],
 
     // drawn: the draw screen's ring
@@ -643,8 +644,8 @@ class Piece extends Control [
     // keeps only the label
 
     face: View [ width = 100%, height = 100%, cornerRadius = { classroot.corners },
-        fill = { classroot.pressed ? provided("theme").chipFillPressed : classroot.hovered ? provided("theme").chipFillHovered : provided("theme").chipFill },
-        stroke = { Stroke(1, provided("theme").chipStrokeColor) },
+        fill = { classroot.pressed ? @theme.colorControlPressed : classroot.hovered ? @theme.colorControlHovered : @theme.colorControl },
+        stroke = { Stroke(1, @theme.colorControlStroke) },
         opacity = { classroot.chipT * (1 - classroot.headT) } ],
     onFace: View [ width = 100%, height = 100%, cornerRadius = { classroot.corners },
         fill = { classroot.tone }, opacity = { classroot.chipT * classroot.onT } ],
@@ -667,29 +668,23 @@ class ChipRow [
     dot: View [ width = { classroot.g.dot * classroot.fold }, height = { classroot.g.dot }, cornerRadius = { classroot.g.dotR },
         fill = { classroot.piece.tone }, opacity = { classroot.fold } ],
     words: Words [ text = { classroot.piece.pose.label }, size = { classroot.g.fontSize },
-        ink = { Color.mix(Color.mix(provided("theme").chipTextColor, 0xFFFFFF, classroot.piece.onT), provided("theme").textMuted, classroot.piece.headT) } ]
+        ink = { Color.mix(Color.mix(@theme.colorText, 0xFFFFFF, classroot.piece.onT), @theme.colorTextMuted, classroot.piece.headT) } ]
     ]
 
 
-// Words that cross-fade when they change: two runs, one showing, the other
-// leaving. A Text shows its new words at once; the fade is the two runs.
+// Words that cross-fade when they change: the text is their identity, so new
+// words are a new Text that fades in as the old one fades out.
 
 class Words [
     text: string = "",
     size: number = 15,
     ink: Color = black,
-    first: string = "",
-    second: string = "",
-    onFirst: boolean = true,
-    firstT: number = 1,
-    Glide [ attribute = firstT, to = { classroot.onFirst ? 1 : 0 } ],
-    trackChanges = ["text"],
-    onChange() { if (onFirst) { second = text; onFirst = false } else { first = text; onFirst = true } },
-    onInit() { first = text },
-    a: Text [ fontSize = { classroot.size }, fontWeight = medium, wrap = false, textColor = { classroot.ink },
-        opacity = { classroot.firstT }, text = { classroot.first } ],
-    b: Text [ ignoreLayout = true, fontSize = { classroot.size }, fontWeight = medium, wrap = false, textColor = { classroot.ink },
-        opacity = { 1 - classroot.firstT }, text = { classroot.second } ]
+    Text [ identityKey = { classroot.text }, fontSize = { classroot.size }, fontWeight = medium, wrap = false,
+        textColor = { classroot.ink }, text = { classroot.text },
+        enterAnimation = fade, exitAnimation = fade,
+        opacity = 0,
+        fade: Glide [ attribute = opacity, to = { exiting ? 0 : 1 } ]
+        ]
     ]
 
 
@@ -702,11 +697,11 @@ class Ring [
     draw(d: DrawContext) {
         d.lineWidth = g.line ?? 16
         d.lineCap = "round"
-        d.strokeStyle = provided("theme").stageStrokeColor
+        d.strokeStyle = @theme.colorLine
         d.beginPath()
         d.arc(d.w / 2, d.h / 2, g.r ?? 60, 0, 2 * Math.PI)
         d.stroke()
-        d.strokeStyle = provided("theme").tones[0]
+        d.strokeStyle = @theme.tones[0]
         d.beginPath()
         d.arc(d.w / 2, d.h / 2, g.r ?? 60, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.001, app.choices.value.done))
         d.stroke()
@@ -721,12 +716,12 @@ class Ring [
 
 class Outline [ width = 100%, height = 100%, visible = { app.outlines },
     place: "inside" | "above" | "below" = "inside",
-    stroke = { Stroke(1, Color.withAlpha(provided("theme").noteInk, 0.7)) },
+    stroke = { Stroke(1, Color.withAlpha(@theme.noteInk, 0.7)) },
 
     // (on a small plate of the stage's color, so it reads on any fill)
 
-    TextLabel [ fontSize = 10, fontFamily = { app.monoFace }, textColor = { provided("theme").noteInk },
-        padding = [1, 3, 1, 3], cornerRadius = 3, fill = { Color.withAlpha(provided("theme").stageFill, 0.85) },
+    TextLabel [ fontSize = 10, fontFamily = { app.monoFace }, textColor = { @theme.noteInk },
+        padding = [1, 3, 1, 3], cornerRadius = 3, fill = { Color.withAlpha(@theme.stageFill, 0.85) },
         x = { classroot.place == "inside" ? 3 : 0 },
         y = { classroot.place == "above" ? -this.height - 2 : classroot.place == "below" ? classroot.height + 2 : 3 },
         text = { Math.round(classroot.width) + " × " + Math.round(classroot.height) } ]
@@ -743,14 +738,13 @@ class Outline [ width = 100%, height = 100%, visible = { app.outlines },
 class NoteView [
     kind: string = { :kind ?? "label" },
     say: string = { :text ?? "" },
-    gone: boolean = { :gone ?? false },
+    enterAnimation = fade, exitAnimation = fade,
     gx: Glide [ attribute = x, to = { :x ?? 0 } ],
     gy: Glide [ attribute = y, to = { :y ?? 0 } ],
     gw: Glide [ attribute = width, to = { :w ?? 1 } ],
     gh: Glide [ attribute = height, to = { :h ?? 1 } ],
-    Glide [ attribute = opacity, to = { classroot.gone ? 0 : 1 } ],
+    fade: Glide [ attribute = opacity, to = { exiting ? 0 : 1 } ],
     opacity = 0,
-    visible = { this.opacity > 0.01 || !classroot.gone },
 
     // a new note takes its place at once, and only fades in
 
@@ -761,7 +755,7 @@ class NoteView [
 // the words a note says, in the notes' ink
 
 class NoteWords extends TextLabel [ fontSize = 12, fontWeight = medium, wrap = false,
-    textColor = { provided("theme").noteTextColor }
+    textColor = { @theme.noteTextColor }
     ]
 
 
@@ -771,7 +765,7 @@ class Hairline [ height = 1.25, pivotX = 0, pivotY = 0.6,
     length: number = 0,
     angle: number = 0,
     width = { Math.max(0, this.length) }, rotation = { this.angle },
-    fill = { provided("theme").noteInk }
+    fill = { @theme.noteInk }
     ]
 
 
@@ -814,7 +808,7 @@ class PointerNote extends NoteView [
 
 class Arrowhead [ width = 10, height = 10, pivotX = 9, pivotY = 5,
     draw(d: DrawContext) {
-        d.strokeStyle = provided("theme").noteInk
+        d.strokeStyle = @theme.noteInk
         d.lineWidth = 1.25
         d.beginPath()
         d.moveTo(4, 1); d.lineTo(9, 5); d.lineTo(4, 9)
@@ -825,12 +819,12 @@ class Arrowhead [ width = 10, height = 10, pivotX = 9, pivotY = 5,
 
 // a box framed in a hairline
 
-class FrameNote extends NoteView [ stroke = { Stroke(1, Color.withAlpha(provided("theme").noteInk, 0.8)) } ]
+class FrameNote extends NoteView [ stroke = { Stroke(1, Color.withAlpha(@theme.noteInk, 0.8)) } ]
 
 // a point marked, its words beside it
 
 class DotNote extends NoteView [
-    View [ x = -4.5, y = -4.5, width = 9, height = 9, cornerRadius = 4.5, fill = { provided("theme").noteInk } ],
+    View [ x = -4.5, y = -4.5, width = 9, height = 9, cornerRadius = 4.5, fill = { @theme.noteInk } ],
     NoteWords [ x = 9, y = { -this.height / 2 }, text = { classroot.say } ]
     ]
 
@@ -839,9 +833,9 @@ class DotNote extends NoteView [
 
 class TagNote extends NoteView [
     pill: View [ x = -8, y = -5, padding = [5, 8, 5, 8], cornerRadius = 8,
-        fill = { classroot.kind == "warn" ? provided("theme").noteWarnFill : provided("theme").noteTagFill },
+        fill = { classroot.kind == "warn" ? @theme.noteWarnFill : @theme.noteTagFill },
         NoteWords [ text = { classroot.say }, fontFamily = { classroot.kind == "code" ? app.monoFace : app.uiFace },
-            textColor = { classroot.kind == "warn" ? provided("theme").noteWarnTextColor : provided("theme").noteTextColor } ]
+            textColor = { classroot.kind == "warn" ? @theme.noteWarnTextColor : @theme.noteTextColor } ]
         ]
     ]
 
@@ -860,7 +854,7 @@ class LabelNote extends NoteView [
 
 class DragSurface [ width = 100%, height = 100%, visible = { app.dragKnob },
     focusable = true, accessibilityRole = group, accessibilityLabel = "The box: drag it, or move it with the arrow keys",
-    cursor = "grab",
+    cursor = grab,
     fromX: number = 0,
     fromY: number = 0,
     onDragStart(e: PointerEvent) { fromX = app.choices.value.dx; fromY = app.choices.value.dy; app.dragging = true },
@@ -879,7 +873,7 @@ class DragSurface [ width = 100%, height = 100%, visible = { app.dragKnob },
 class Stage [ width = { STAGE_W }, height = { STAGE_H },
     grid: View [ width = 100%, height = 100%,
         draw(d: DrawContext) {
-            d.fillStyle = provided("theme").gridDotFill
+            d.fillStyle = @theme.gridDotFill
             for (let y = 20; y < STAGE_H; y = y + 20) for (let x = 20; x < STAGE_W; x = x + 20) d.fillRect(x - 1, y - 1, 2, 2)
             }
         ],
@@ -926,10 +920,10 @@ class Stage [ width = { STAGE_W }, height = { STAGE_H },
 
         containerT: number = { this.paintT * (1 - this.solidT) },
         fill = { Color.withAlpha(Color.from(app.paint.panel), this.containerT) },
-        stroke = { Stroke(1.5, Color.withAlpha(provided("theme").containerStrokeColor, this.containerT)) },
+        stroke = { Stroke(1.5, Color.withAlpha(@theme.containerStrokeColor, this.containerT)) },
         solid: View [ width = 100%, height = 100%, cornerRadius = { parent.cornerRadius },
             visible = { this.opacity > 0.01 },
-            fill = { provided("theme").tones[0] }, opacity = { parent.paintT * parent.solidT } ],
+            fill = { @theme.tones[0] }, opacity = { parent.paintT * parent.solidT } ],
         handle: DragSurface [ ],
         pieces: View [ width = 100%, height = 100%, datapath = { app.cast.value },
             Piece [ datapath = :k[] ]
@@ -948,27 +942,27 @@ class Stage [ width = { STAGE_W }, height = { STAGE_H },
 
     // the glass over the pieces, frosting what is behind it
 
-    glass: View [ pointerEvents = "none",
+    glass: View [ pointerEvents = none,
         g: Geo = { app.director.geo("frost") },
         width = { this.g.w ?? 260 }, height = { this.g.h ?? 120 }, cornerRadius = { this.g.r ?? 20 },
         x = center, y = 140,
         frostT: number = 0,
         Glide [ attribute = frostT, to = { app.scene.frost } ],
-        Glide [ attribute = opacity, to = { app.scene.glass } ],
+        visible = { app.scene.glass > 0 }, enterAnimation = fade, exitAnimation = fade,
+        fade: Glide [ attribute = opacity, to = { exiting ? 0 : 1 } ],
         opacity = 0,
-        visible = { this.opacity > 0.01 },
-        fill = { provided("theme").glassFill },
-        stroke = { Stroke(1, provided("theme").glassStrokeColor) },
+        fill = { @theme.glassFill },
+        stroke = { Stroke(1, @theme.glassStrokeColor) },
         backdrop = { this.frostT > 0.01 ? VisualFilter.frost(14 * this.frostT, 1.5) : null }
         ],
 
     // the parent's right edge, to drag where its width is the point (a slider
     // above the stage does the same from the keyboard)
 
-    grip: View [ visible = { app.resizing }, width = 12, height = 40, cornerRadius = 6, cursor = "ew-resize",
+    grip: View [ visible = { app.resizing }, width = 12, height = 40, cornerRadius = 6, cursor = ewResize,
         x = { classroot.p.x + classroot.p.width - 6 },
         y = { classroot.p.y + classroot.p.height / 2 - 20 },
-        fill = { provided("theme").noteInk },
+        fill = { @theme.noteInk },
         from: number = 0,
         onDragStart(e: PointerEvent) { from = app.widthNow; app.dragging = true },
         onDrag(e: PointerEvent) { app.setWidth(from + e.deltaX * (app.stepId == "relation" ? 1 : 2)) },
@@ -977,7 +971,7 @@ class Stage [ width = { STAGE_W }, height = { STAGE_H },
 
     // the notes, over everything
 
-    notes: View [ width = 100%, height = 100%, pointerEvents = "none", datapath = { app.notesShown.value },
+    notes: View [ width = 100%, height = 100%, pointerEvents = none, datapath = { app.notesShown.value },
         NoteView [ datapath = :notes[],
             classFor = { ({ hdim: WidthNote, vdim: HeightNote, vdimr: HeightNote, arrow: PointerNote, ray: PointerNote, frame: FrameNote,
                 dot: DotNote, tag: TagNote, warn: TagNote, code: TagNote, label: LabelNote })[:kind ?? "label"] ?? LabelNote } ]

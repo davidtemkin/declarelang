@@ -31,7 +31,7 @@ in it — so a value kept current from it reads a member's `report` instead.
 
 ## checkpoint()
 Name a state the program returns to — a list after its detail closes, a page after a
-dialog — with the name it goes by (`RuntimeMetrics.checkpoint(app.location)`). What is
+dialog — with the name it goes by (`RuntimeMetrics.checkpoint(app.location.address)`). What is
 live is recorded once the settle that follows the call has finished, and compared with
 the last return to the same name: anything larger on three returns in a row — views of a
 class, views in no tree, records, drawing bytes, images, open streams, or memory that

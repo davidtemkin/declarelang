@@ -1,0 +1,82 @@
+// Dates, in iOS's three date picker styles: a date in a row of a form, shown compact and opening
+// a month to pick from; a month shown whole in a card; and wheels, a day, an hour, a minute and
+// AM or PM turning side by side behind one band.
+
+include [ "../../components/phone-screen.declare", "../../components/basics.declare", "../../components/wheel.declare" ]
+
+script {
+    // a day's name on the wheel: "Today", else as iOS writes it, "Wed Dec 17"
+    function dayLabel(offset: number): string {
+        if (offset == 0) return "Today"
+        const d = new Date()
+        d.setDate(d.getDate() + offset)
+        return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "")
+        }
+    }
+
+class DatesScreen extends PhoneScreen [
+    starts: string = "2026-12-18",
+    day: string = "2026-12-24",
+
+    // when it ends, on the wheels: the day, from 60 days back to 60 on (today is 60), the hour
+    // (0 for 1 o'clock), the minute, and AM or PM
+
+    endDay: number = 60,
+    endHour: number = 8,
+    endMinute: number = 41,
+    endPm: number = 0,
+    ends: string = { dayLabel(this.endDay - 60) + " at " + (this.endHour + 1) + ":" + String(this.endMinute).padStart(2, "0") + (this.endPm == 1 ? " PM" : " AM") },
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = 104 ],
+        LargeTitle [ text = "New Event" ],
+        View [ width = 100%, height = 18 ],
+        GroupCard [ height = 60,
+            Text [ x = 16, y = center, fontSize = 17, textColor = black, text = "Starts" ],
+            DatePicker [ x = { parent.width - this.width - 16 }, y = center, value = { classroot.starts },
+                accessibilityLabel = "Starts",
+                commit(v: string) { classroot.starts = v }
+                ]
+            ],
+        View [ width = 100%, height = 28 ],
+        Text [ x = 32, fontSize = 13, textColor = #8A8A8E, text = "REMIND ME ON" ],
+        View [ width = 100%, height = 8 ],
+        GroupCard [ height = 360,
+            MonthCalendar [ x = center, y = 12, daySize = 44, value = { classroot.day },
+                commit(v: string) { classroot.day = v }
+                ]
+            ],
+        View [ width = 100%, height = 28 ],
+        GroupCard [ height = 284,
+            Text [ x = 16, y = 18, fontSize = 17, textColor = black, text = "Ends" ],
+            Text [ x = { parent.width - this.width - 16 }, y = 18, fontSize = 17, textColor = #007AFF, text = { classroot.ends } ],
+            View [ x = 16, y = 52, width = 326, height = 0.5, fill = #C6C6C8 ],
+            wheels: View [ x = 16, y = 60, width = 326, height = 216,
+                // one band across the four wheels, behind the middle row
+
+                View [ y = 92, width = 100%, height = 32, cornerRadius = 16, fill = #EEEEF0 ],
+                WheelPicker [ x = 0, width = 150, banded = false, rowAlign = "end", accessibilityLabel = "Day",
+                    items = { Array.from({ length: 121 }, (_, i) => dayLabel(i - 60)) },
+                    value = { classroot.endDay },
+                    commit(v: number) { classroot.endDay = v }
+                    ],
+                WheelPicker [ x = 150, width = 56, banded = false, rowAlign = "end", accessibilityLabel = "Hour",
+                    items = { Array.from({ length: 12 }, (_, i) => String(i + 1)) },
+                    value = { classroot.endHour },
+                    commit(v: number) { classroot.endHour = v }
+                    ],
+                WheelPicker [ x = 206, width = 56, banded = false, rowAlign = "start", accessibilityLabel = "Minute",
+                    items = { Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0")) },
+                    value = { classroot.endMinute },
+                    commit(v: number) { classroot.endMinute = v }
+                    ],
+                WheelPicker [ x = 262, width = 64, banded = false, rowAlign = "start", accessibilityLabel = "AM or PM",
+                    items = ["AM", "PM"],
+                    value = { classroot.endPm },
+                    commit(v: number) { classroot.endPm = v }
+                    ]
+                ]
+            ],
+        View [ width = 100%, height = 80 ]
+        ]
+    ]

@@ -745,3 +745,65 @@ Reproducible three runs of three, and unrelated to any source in this work. It i
 the same CLASS as F3 — a gate that reads something from the host rather than from
 the program, and therefore reports the machine. Left as found; noted so the next
 person does not go looking for a server bug.
+
+## D16 · Controls in a row don't share a height (2026-12, the style round)
+
+Measured with every library control side by side: a button 40, a field 38, a search field 32, a
+select and a segmented control 30, a menu row 26, a grid row 28. Placed in one row they don't
+line up, and the button is the tallest control on the page. The platforms the presets follow
+draw one height per control size (the Mac: 24 at regular for button, field, select and segmented).
+Fixed by the sizing model in [style.md](style.md) Part V.4: `sizeControlHeight`, one height per
+`controlSize`, read by every control in a row.
+
+## D17 · One menu, the Mac's, under every preset and on every device
+
+Every preset and device gets 26-point rows, a shortcut column, a check column and sideways
+submenus. A phone gets keyboard shortcuts nobody can type and rows too small for a finger;
+Fluent's rows are 32 with an icon column, Material's 48 with a tinted selection, iOS's 44 with no
+shortcuts and submenus that open in place. Apple: shortcuts belong in main menus, never in context
+menus. Fixed by: menu rows from `sizeRowHeight` (44 on touch), per-preset `menuRowHeight` and
+`menuHighlightFill`, no shortcut column on touch or in a context menu, submenus in place under
+`compactWidth`, and section headers and destructive items as menu records.
+
+## D18 · Touch adapts in five controls, by five private rules
+
+Button, Checkbox, Combobox, Radio and TextInput each raise themselves to 44 on touch with their
+own `app.touchFirst` test; Menu, the combobox's list, Segmented, Switch, DataGrid, Toolbar,
+MenuBar, Tree and Accordion don't change. Fixed by the theme's `touchMetrics` mode: the five
+rules go, and every control follows the theme.
+
+## D19 · Overlays keep one shape across presets
+
+Dialogs lack Material's large corners and text buttons and Windows' button order; the toast is
+one pill for every preset where Fluent stacks cards at the bottom end and Material's snackbar sits
+bottom-start. Fixed by tokens: `dialogCornerRadius`, `dialogActionStyle`, `dialogButtonOrder`,
+`dialogFooterFill`, `dialogIconPlacement`, `toastPlacement`, `toastFill`.
+
+## D20 · Tabs are a segmented control under every preset
+
+Fluent and Material draw tabs as text over an underline indicator; only the Mac uses a segmented
+look for tab views. MountainView's segmented control is the iOS track, where Material uses outlined
+buttons with a check. Fixed by `tabBarStyle` and `segmentedStyle`.
+
+## D21 · No press feedback beyond a fill, and one material
+
+No preset has Material's ripple; frost is on Cupertino's menus only, where Windows 11 uses Acrylic.
+Fixed by `pressStyle` and per-preset `menuBackdrop`, after the backdrop benchmark.
+
+## D22 · Two phone widths in the library
+
+A Popover becomes a bottom sheet below 560 points and a Sheet below 600. Fixed by one token,
+`@theme.compactWidth` (600), read by both and by apps for their phone arrangement.
+
+## D23 · MountainView is the spec's placeholder purple
+
+MountainView hard-coded Material's baseline `#6750A4`, which is the specification's placeholder;
+real Android derives its palette from the wallpaper and Google's apps use blue. Fixed by deriving
+MountainView from a seed (default Google's blue) with a perceptual tonal function.
+
+## D24 · Button labels are heavier than every other control's
+
+Button drew its label semibold while Segmented, Stepper, Toolbar and Disclosure drew medium, and
+twelve font sizes and weights in the library were literals. Fixed by `Text.textRole` with a weight
+per role, and `buttonLabelWeight` derived from `typeLabelWeight` (Redmond sets semibold, as
+Fluent's buttons are).

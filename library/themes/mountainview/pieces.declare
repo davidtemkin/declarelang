@@ -1,0 +1,98 @@
+/*
+# MountainView's pieces
+
+The parts of controls that `MountainView` draws itself. Its settings name each one, so the `use` line at the end keeps them in a build.
+*/
+
+// A check box, from Material 3's tokens (md-comp-checkbox): 18 with corners of 2; empty, a 2-point
+// outline in on-surface-variant; checked or mixed, the primary with the check (or a dash) in
+// on-primary.
+
+class MountainViewCheckMark extends CheckMark [
+    draw(d: DrawContext) {
+        const s = Math.round(Math.min(d.w, d.h))
+        if (on || mixed) {
+            d.fillStyle = enabled ? @theme.colorAccent : @theme.colorTextFaint
+            d.beginPath(); d.roundRect(0, 0, s, s, 2); d.fill()
+            d.strokeStyle = @theme.colorAccentText; d.lineWidth = 2; d.lineCap = "square"; d.lineJoin = "miter"
+            const k = s / 18
+            d.beginPath()
+            if (mixed) { d.moveTo(4 * k, 9 * k); d.lineTo(14 * k, 9 * k) }
+            else { d.moveTo(4 * k, 9.2 * k); d.lineTo(7.4 * k, 12.6 * k); d.lineTo(14 * k, 6 * k) }
+            d.stroke()
+            return
+            }
+        d.strokeStyle = enabled ? @theme.colorTextMuted : @theme.colorTextFaint; d.lineWidth = 2
+        d.beginPath(); d.roundRect(1, 1, s - 2, s - 2, 1); d.stroke()
+        }
+    ]
+
+
+// A radio button, from Material 3's tokens (md-comp-radio-button): a 2-point ring 20 across in
+// on-surface-variant; selected, the ring in the primary round a dot 10 across.
+
+class MountainViewRadioMark extends RadioMark [
+    draw(d: DrawContext) {
+        const s = Math.min(d.w, d.h), c = s / 2
+        const ink = !enabled ? @theme.colorTextFaint : on ? @theme.colorAccent : @theme.colorTextMuted
+        d.strokeStyle = ink; d.lineWidth = 2; d.beginPath(); d.arc(c, c, c - 1, 0, Math.PI * 2); d.stroke()
+        if (on) { d.fillStyle = ink; d.beginPath(); d.arc(c, c, 5 * s / 20, 0, Math.PI * 2); d.fill() }
+        }
+    ]
+
+
+// A progress bar, from Material 3's tokens (md-comp-linear-progress-indicator) with its 2024 form:
+// a 4-point bar in the primary, a gap of 4, then the track in secondary-container to the end, with a
+// stop dot of 4 in the primary there; the ends round. Indeterminate, a stretch of the bar crosses.
+
+class MountainViewProgressBar extends TrackPiece [
+    _phase: number = 0,
+    _still: boolean = { @theme.reduceMotion },
+    _run: Animator [ attribute = _phase, from = 0, to = 1, duration = 1800, easing = easeBoth,
+        repeat = { Infinity }, started = { !classroot._still && classroot.enabled && classroot.indeterminate } ],
+    draw(d: DrawContext) {
+        const w = Math.round(d.w), h = Math.round(d.h), r = h / 2
+        const ink = enabled ? @theme.colorAccent : @theme.colorTextFaint
+        const piece = (x: number, pw: number, c: any) => { if (pw > 0.5) { d.fillStyle = c; d.beginPath(); d.roundRect(x, 0, pw, h, r); d.fill() } }
+        if (indeterminate) {
+            const run = w * 0.35, x = (_still ? 0.3 : _phase) * (w + run) - run
+            const a = Math.max(0, x), b = Math.min(w, x + run)
+            piece(0, a - 4, @theme.colorControlSelected); piece(a, b - a, ink); piece(b + 4, w - b - 4, @theme.colorControlSelected)
+            return
+            }
+        const fw = Math.round(w * value)
+        piece(0, fw, ink)
+        piece(fw + (fw > 0 ? 4 : 0), w - fw - (fw > 0 ? 4 : 0), @theme.colorControlSelected)
+        if (fw < w - 8) piece(w - h, h, ink)
+        }
+    ]
+
+
+// A window's title bar: the secondary container in front, the page's tint behind; when dark, the
+// raised surface and the page's.
+
+class MountainViewTitleBar extends WindowTitleBar [
+    draw(d: DrawContext) {
+        const dark = @theme.appearance == "dark", r = @theme.windowCornerRadius
+        d.fillStyle = !active ? @theme.colorBackground : dark ? @theme.colorSurfaceRaised : @theme.menuSelectedFill
+        d.beginPath(); d.roundRect(0, 0, d.w, d.h, [r, r, 0, 0]); d.fill()
+        }
+    ]
+
+
+// A switch's handle: 24 across, a check in it while on and a cross while off.
+
+class MountainViewSwitchThumb extends SliderThumb [
+    draw(d: DrawContext) {
+        const s = Math.min(d.w, d.h), k = s / 24
+        d.fillStyle = on ? @theme.colorAccentText : @theme.colorControlStroke
+        d.beginPath(); d.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2); d.fill()
+        d.translate(4 * k, 4 * k)
+        drawIconPath(d, MATERIAL_ICONS[on ? "check" : "close"], 16 * k, on ? @theme.colorAccent : @theme.colorSurface)
+        }
+    ]
+
+
+use [ MountainViewCheckMark, MountainViewRadioMark, MountainViewProgressBar, MountainViewSwitchThumb,
+    MountainViewTitleBar
+    ]

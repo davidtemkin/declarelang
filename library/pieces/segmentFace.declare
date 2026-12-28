@@ -1,0 +1,95 @@
+/*
+# SegmentFaceHost
+
+**Internal.** The host a segment of a `Segmented` (or a tab of a `TabBar`) builds its theme's
+`segmentFacePiece` (or `tabBarFacePiece`) in, the size of the segment.
+
+## on
+Whether the segment is the selected one.
+
+## down
+Whether it is pressed now.
+
+## hot
+Whether the pointer is over it.
+
+## enabled
+Whether the control is not disabled.
+
+## first
+Whether it is the first segment.
+
+## last
+Whether it is the last segment.
+
+## base
+Whether it stands for no segment but the tab bar's base: the whole width under the tabs.
+*/
+
+include [ "../piece.declare" ]
+
+class SegmentFaceHost extends PieceHost [
+    on: boolean = false,
+    down: boolean = false,
+    hot: boolean = false,
+    enabled: boolean = true,
+    first: boolean = false,
+    last: boolean = false,
+    base: boolean = false
+    ]
+
+
+/*
+# SegmentFace
+
+The contract of a segment's or a tab's piece: it draws one segment of a segmented control, or one
+tab, the size of its host — selected or not, held, under the pointer, at the start or the end of the
+row. The control's own well, sliding pill and dividers stand aside while a theme draws segments.
+
+```declare
+class Boxed extends SegmentFace [
+    draw(d: DrawContext) {
+        d.fillStyle = on ? 0x2F6FE0 : 0xFFFFFF; d.fillRect(0, 0, d.w, d.h)
+        d.strokeStyle = 0x888888; d.lineWidth = 1; d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+        }
+    ]
+class BoxedTabs extends SanFrancisco [ tabBarFacePiece = "Boxed", segmentedSelectedTextColor = #FFFFFF ]
+use [ Boxed ]
+App [ width = 320, height = 80, theme: BoxedTabs [ ], page: string = "a",
+    TabBar [ x = 20, y = 20, value = { app.page }, commit(v: object) { app.page = "" + v },
+        items = { [ ({ id: "a", label: "General" }), ({ id: "b", label: "Privacy" }) ] } ] ]
+```
+
+## on
+Its host's `on`: the selected segment.
+
+## down
+Its host's `down`: pressed now.
+
+## hot
+Its host's `hot`: under the pointer.
+
+## enabled
+Its host's `enabled`: not disabled.
+
+## first
+Its host's `first`: the first segment.
+
+## last
+Its host's `last`: the last segment.
+
+## base
+Its host's `base`: not a segment but a tab bar's base, the whole width under its tabs, which a
+tab bar given more width than its tabs need shows beside them. A face that draws no base draws
+nothing for it.
+*/
+
+class SegmentFace extends ThemePiece [
+    on: boolean = { (host as SegmentFaceHost).on },
+    down: boolean = { (host as SegmentFaceHost).down },
+    hot: boolean = { (host as SegmentFaceHost).hot },
+    enabled: boolean = { (host as SegmentFaceHost).enabled },
+    first: boolean = { (host as SegmentFaceHost).first },
+    last: boolean = { (host as SegmentFaceHost).last },
+    base: boolean = { (host as SegmentFaceHost).base }
+    ]

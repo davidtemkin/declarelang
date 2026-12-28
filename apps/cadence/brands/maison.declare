@@ -1,0 +1,620 @@
+/*
+# Maison Cadence — for Parisians who train with a private coach
+
+The idea: a training log kept like a couture house keeps its client book —
+ivory laid paper, black ink and one bottle green, hairline rules, Bodoni for
+what is announced and Garamond for what is said, every figure set like a price
+in a catalogue, and a great deal of air. Nothing loud; motion slow and soft.
+
+Its own feature: **Récupération** — how long since the last demanding session
+(effort 7 or more), how long that session asks the body to rest, and a
+discreet recommendation of when it is ready again, drawn as a hairline gauge.
+
+Beyond its theme it needs a stage of its own (an editorial page: a hero line of
+figures, the year across the full measure, the week beside the client book of
+sessions), its own catalogue entry for a session, an embossed monogram, and a
+split layout. It speaks French throughout.
+*/
+
+schema MaisonRest [ has: boolean, since: number, need: number, ready: boolean, readyDay: number, readyPart: string, effort: number ]
+
+class MaisonBrand extends Brand [
+    wLoading = "Un instant, nous préparons vos séances…", wLoadFailed = "Vos séances n’ont pas pu être chargées.",
+    stageClass = "MaisonStage", chromeClass = "MaisonChrome",
+    brandId = "maison",
+    brandName = "Maison Cadence",
+    brandLine = "Paris athletes · French · the fashion house",
+    brandLocale = "fr-FR",
+    appearance = "light",
+
+    bodoni: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/bodonimoda/v28/aFT67PxzY382XsXX63LUYL6GYFcan6NJrKp-VPjfJMShrpsGFUt8oU7a8Id4tHrJcwDSog.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/bodonimoda/v28/aFT67PxzY382XsXX63LUYL6GYFcan6NJrKp-VPjfJMShrpsGFUt8oZDd8Id4tHrJcwDSog.woff2" ],
+        FontFace [ weight = regular, italic = true, source = "https://fonts.gstatic.com/s/bodonimoda/v28/aFT07PxzY382XsXX63LUYJSPUqb0pL6OQqxrZLnVbvZedvJtj-V7tIaZKMNItnDIUQT6oMgb.woff2" ]
+        ],
+    cormorant: Font [
+        FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/cormorantgaramond/v21/co3umX5slCNuHLi8bLeY9MK7whWMhyjypVO7abI26QOD_v86KnTOitk9IfqBUg.woff2" ],
+        FontFace [ weight = semibold, source = "https://fonts.gstatic.com/s/cormorantgaramond/v21/co3umX5slCNuHLi8bLeY9MK7whWMhyjypVO7abI26QOD_iE9KnTOitk9IfqBUg.woff2" ],
+        FontFace [ weight = regular, italic = true, source = "https://fonts.gstatic.com/s/cormorantgaramond/v21/co3smX5slCNuHLi8bLeY9MK7whWMhyjYrGFEsdtdc62E6zd58jD-iNM8A_6pUJz-.woff2" ]
+        ],
+    typeFamily = { [this.cormorant, "Cormorant Garamond", "Garamond", "Georgia", "serif"] },
+    faceDisplay = { [this.bodoni, "Bodoni 72", "Didot", "serif"] },
+    faceFigure = { [this.bodoni, "Bodoni 72", "Didot", "serif"] },
+    typeBodySize = { scaledFont(touch ? 19 : 17) },
+    typeLabelSize = { scaledFont(touch ? 15 : 14) },
+    typeCaptionSize = { scaledFont(touch ? 14 : 13) },
+    typeLabelWeight = semibold,
+    typeHeadingWeight = semibold,
+
+    // ivory laid paper, black ink, bottle green; oxblood for what was demanding
+
+    accent = #1F3D2F, accentDark = #1F3D2F,
+    colorBackground = #F5F0E6, colorSurface = #FAF7F0, colorSurfaceRaised = #FCFAF5,
+    colorText = #141414, colorTextMuted = #6A655B, colorTextFaint = #9E978A,
+    colorLine = #D6CDBC, colorControlStroke = #141414,
+    colorControl = #F5F0E6, colorControlHovered = #EDE6D8, colorControlPressed = #E2D9C7,
+    colorControlSelected = #E6EBE3,
+    colorHot = #7A1F25, colorCool = #9AA79C,
+    sportInks = [#1F3D2F, #141414, #7A1F25, #34495A],
+    colorChrome = #141414, colorChromeText = #F5F0E6, colorChromeAccent = #C2AC77,
+    radiusS = 0, radiusM = 0, radiusL = 0,
+    buttonCornerRadius = 0, sheetCornerRadius = 0, textInputCornerRadius = 0,
+    toastCornerRadius = 0, popoverCornerRadius = 0, segmentedCornerRadius = 0,
+    textInputStyle = "underline",
+    buttonStrokeColor = #141414,
+    shadowLow = Shadow(0, 8, 30, #1414140F), shadowMid = Shadow(0, 12, 40, #14141414), shadowHigh = Shadow(0, 16, 50, #1414141A),
+    sheetShadow = Shadow(0, 0, 60, #14141418),
+    motionGentleDuration = 662, motionGentleBounce = -0.16, motionSnappyDuration = 531, motionSnappyBounce = -0.1,
+    maisonContrast: State [ applied = { contrast == "more" }, colorTextMuted = #47433C, colorLine = #9C917C ],
+
+    // ── the voice: French, and discreet
+
+    wThisWeek = "Cette semaine",
+    wStreak = "Série",
+    wShape = "La semaine",
+    wLast = "Dernière séance",
+    wLive = "En cours",
+    wToday = "Aujourd’hui",
+    wYear = "L’année",
+    wAdd = "Consigner une séance",
+    wAddShort = "Consigner",
+    wSave = "Enregistrer",
+    wSaveEdit = "Enregistrer les corrections",
+    wEditTitle = "Corriger la séance",
+    wEdit = "Corriger",
+    wDelete = "Supprimer",
+    wDeleted = "Séance supprimée",
+    wUndo = "Annuler",
+    wCancel = "Renoncer",
+    wSport = "Discipline",
+    wDate = "Date",
+    wDuration = "Durée",
+    wDistance = "Distance",
+    wEffort = "Ressenti",
+    wHeart = "Pouls moyen",
+    wNote = "Note",
+    wNotePrompt = "Une note, si vous le souhaitez",
+    wNoDistance = "sans distance",
+    wReady = "Prête à être enregistrée — le reste est facultatif",
+    wSaving = "Enregistrement…",
+    wAgainst = "Au regard de votre historique",
+    wPeriodEmpty = "Rien sur cette période.",
+    wFortnight = "Quinzaine",
+    wSeason = "Saison",
+    wAll = "Tout",
+    wCloser = "Rapprocher",
+    wWider = "Éloigner",
+    wEarlier = "Avant",
+    wLater = "Après",
+    wOther = "Autre jour…",
+    wPullCloser = "Rapprochez l’année pour choisir une séance.",
+    wHardest = "La plus exigeante",
+    wBusiest = "La semaine la plus chargée",
+
+    frNum(v: number, digits: number) -> string { return v.toFixed(digits).replace(".", ",") },
+    weekLine(n: number, minutes: number) -> string { return this.count(n) + " · " + this.dur(minutes) },
+    streakLine(n: number) -> string { return n == 0 ? "aucune série" : n + (n > 1 ? " jours" : " jour") },
+    dur(m: number) -> string {
+        const t = Math.max(0, Math.round(m))
+        const h = Math.floor(t / 60), r = t % 60
+        return h > 0 ? h + " h " + String(r).padStart(2, "0") : r + " min"
+        },
+    km(k: number) -> string { return this.frNum(Math.round(k * 10) / 10, 1) + " km" },
+    bpm(h: number) -> string { return Math.round(h) + " bpm" },
+    count(n: number) -> string { return n + (n > 1 ? " séances" : " séance") },
+    sportName(s: string) -> string { return ({ run: "Course", ride: "Vélo", lift: "Force", swim: "Natation" } as Record<string, string>)[s] ?? s },
+    sportOf(s: string) -> string { return ({ run: "de course", ride: "de vélo", lift: "de force", swim: "de natation" } as Record<string, string>)[s] ?? "" },
+    effortWord(e: number) -> string { return e <= 2 ? "aisé" : e <= 4 ? "posé" : e <= 6 ? "soutenu" : e <= 8 ? "exigeant" : "extrême" },
+    effortLine(e: number) -> string { return "Intensité " + e + "/10 — " + this.effortWord(e) },
+    minsec(p: number) -> string { return Math.floor(p) + "′" + String(Math.round((p % 1) * 60)).padStart(2, "0") + "″" },
+    pace(s: Session) -> string {
+        const k = s.distanceKm ?? 0
+        if (k <= 0) return ""
+        if (s.sport == "ride") return this.frNum(k / s.minutes * 60, 1) + " km/h"
+        if (s.sport == "swim") return this.minsec(s.minutes / (k * 10)) + " /100 m"
+        return this.minsec(s.minutes / k) + " /km"
+        },
+    relDay(n: number, today: number) -> string {
+        if (n == today) return "Aujourd’hui"
+        if (n == today - 1) return "Hier"
+        return this.dayShort(n) + " " + this.dateShort(n)
+        },
+    relShort(n: number, today: number) -> string {
+        if (n >= today - 1) return this.relDay(n, today)
+        return this.dayShort(n) + " " + dateOf(n).getUTCDate()
+        },
+    periodLine(p: Period) -> string {
+        if (p.count == 0) return wPeriodEmpty
+        return this.count(p.count) + " · " + this.dur(p.minutes) + " · intensité moyenne " + this.frNum(p.effort, 1)
+        },
+    standingLine(kind: string, f: number, sport: string) -> string {
+        const pct = Math.round(f * 100) + " %"
+        if (kind == "longer") return "Plus longue que " + pct + " de vos séances " + this.sportOf(sport)
+        if (kind == "harder") return "Plus intense que " + pct + " de tout votre entraînement"
+        if (kind == "faster") return "Plus rapide que " + pct + " de vos séances " + this.sportOf(sport)
+        return "Pouls plus élevé que " + pct + " de vos séances " + this.sportOf(sport)
+        },
+    liveLine(secs: number) -> string { return Math.floor(secs / 60) + "′" + String(Math.floor(secs % 60)).padStart(2, "0") + "″" },
+    moreLine(n: number) -> string { return n + " autres séances — rapprochez l’année pour les voir" },
+
+    roman(n: number) -> string {
+        const v = [50, 40, 10, 9, 5, 4, 1], s = ["L", "XL", "X", "IX", "V", "IV", "I"]
+        let out = "", k = n
+        for (let i = 0; i < v.length; i++) { while (k >= v[i]) { out = out + s[i]; k = k - v[i] } }
+        return out
+        },
+    isoWeek(n: number) -> number {
+        const thursday = n - weekdayOf(n) + 3
+        const y = dateOf(thursday).getUTCFullYear()
+        const jan4 = Math.round(Date.UTC(y, 0, 4) / 86400000)
+        return 1 + Math.round((thursday - (jan4 - weekdayOf(jan4) + 3)) / 7)
+        },
+
+    // ── drawing: hairlines, ink, and air
+
+    // hallmarks: a thin pictogram inside a thin ring
+
+    drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
+        d.strokeStyle = ink
+        d.lineWidth = 0.9
+        d.beginPath(); d.arc(8 * u, 8 * u, 7.5 * u, 0, 6.3); d.stroke()
+        d.save()
+        d.translate(2.6 * u, 2.6 * u)
+        super.drawSport(d, sport, ink, u * 0.68)
+        d.restore()
+        },
+
+    // a day: a hairline stem rising to its time, a dot of ink at its head
+
+    drawDay(d: DrawContext, c: DayCell, lv: number) {
+        const cx = d.w / 2, base = d.h - 1
+        d.fillStyle = colorLine
+        d.fillRect(0, base, d.w, 1)
+        if (c.future) return
+        if (c.count == 0) { d.fillStyle = colorTextFaint; d.beginPath(); d.arc(cx, base - 3, 1.5, 0, 6.3); d.fill(); return }
+        const top = base - 6 - (d.h - 14) * Math.min(1, lv)
+        d.fillStyle = colorText
+        d.fillRect(cx - 0.5, top, 1, base - top)
+        d.fillStyle = c.effort >= 7 ? colorHot : accent
+        d.beginPath(); d.arc(cx, top, c.effort >= 7 ? 5 : 4, 0, 6.3); d.fill()
+        if (c.today) { d.strokeStyle = colorText; d.lineWidth = 0.8; d.beginPath(); d.arc(cx, top, 8, 0, 6.3); d.stroke() }
+        },
+
+    // the year: one hairline, the week's time drawn as a slow curve over a
+    // faint wash of green; demanding days as oxblood points on the rule
+
+    drawYear(d: DrawContext, y: YearView) {
+        const pxDay = d.w / y.span
+        const top = 40, base = d.h - 30
+        d.fillStyle = colorText
+        d.fillRect(0, base, d.w, 1)
+        const every = pxDay * 30 >= 46 ? 1 : pxDay * 30 >= 22 ? 2 : 3
+        this.eachMonth(y, (n: number, x: number) => {
+            d.fillStyle = colorLine
+            d.fillRect(x, top, 1, base - top)
+            if (dateOf(n).getUTCMonth() % every == 0) d.fillText(this.monthShort(n), x + 5, d.h - 10, ({ fontSize: 15, italic: true, fontFamily: "Bodoni 72, Didot, serif", textColor: colorTextMuted }))
+            })
+        const i0 = Math.max(0, Math.floor(y.start - y.first) - 7), i1 = Math.min(y.minutes.length, Math.ceil(y.start + y.span - y.first) + 7)
+        const week = (i: number) => { let t = 0; for (let k = Math.max(0, i - 6); k <= i; k++) t = t + y.minutes[k]; return t }
+        const scale = y.scale * 4
+        d.beginPath()
+        for (let i = i0; i < i1; i++) {
+            const x = (y.first + i + 0.5 - y.start) * pxDay
+            const v = base - Math.min(1, week(i) / scale) * (base - top - 6)
+            if (i == i0) d.moveTo(x, v); else d.lineTo(x, v)
+            }
+        d.strokeStyle = colorText; d.lineWidth = 1.1; d.stroke()
+        d.lineTo((y.first + i1 - 0.5 - y.start) * pxDay, base); d.lineTo((y.first + i0 + 0.5 - y.start) * pxDay, base); d.closePath()
+        d.fillStyle = Color.withAlpha(accent, 0.07); d.fill()
+        for (let i = i0; i < i1; i++) {
+            if (y.minutes[i] <= 0) continue
+            const x = (y.first + i + 0.5 - y.start) * pxDay
+            d.fillStyle = y.effort[i] >= 7 ? colorHot : colorText
+            const r = y.effort[i] >= 7 ? 2.4 : 1.1
+            d.beginPath(); d.arc(x, base + 7, Math.min(r, Math.max(0.8, pxDay * 0.4)), 0, 6.3); d.fill()
+            }
+        const tx = (y.today + 1 - y.start) * pxDay
+        if (tx > 0 && tx < d.w + 2) { d.fillStyle = accent; d.fillRect(tx, top - 10, 1, base - top + 10) }
+        },
+
+    // a session on the year: a lozenge, filled when it is the one open
+
+    drawMark(d: DrawContext, s: Session, on: boolean) {
+        const cx = d.w / 2, cy = 14, r = s.effort >= 7 ? 7 : 5.5
+        d.beginPath(); d.moveTo(cx, cy - r); d.lineTo(cx + r, cy); d.lineTo(cx, cy + r); d.lineTo(cx - r, cy); d.closePath()
+        d.fillStyle = on ? (s.effort >= 7 ? colorHot : accent) : colorBackground
+        d.fill()
+        d.strokeStyle = s.effort >= 7 ? colorHot : colorText; d.lineWidth = 1; d.stroke()
+        },
+
+    // laid paper: faint chain lines across, and the paper's tone; a card
+    // adds a double hairline frame
+
+    drawPanel(d: DrawContext, kind: string) {
+        if (kind == "card") { d.fillStyle = colorSurface; d.fillRect(0, 0, d.w, d.h) }
+        d.fillStyle = Color.withAlpha(colorTextFaint, 0.07)
+        for (let y = 2; y < d.h; y += 5) d.fillRect(0, y, d.w, 0.6)
+        d.fillStyle = Color.withAlpha(colorTextFaint, 0.1)
+        for (let x = 40; x < d.w; x += 120) d.fillRect(x, 0, 0.7, d.h)
+        if (kind == "card") {
+            d.strokeStyle = colorText; d.lineWidth = 0.8; d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
+            d.strokeStyle = colorLine; d.lineWidth = 0.6; d.strokeRect(5, 5, d.w - 10, d.h - 10)
+            }
+        },
+
+    // an effort: a fine rule of ten with roman figures, filled to the effort
+
+    drawEffort(d: DrawContext, e: number) {
+        const y = d.h >= 30 ? d.h * 0.4 : d.h / 2
+        const ink = e >= 7 ? colorHot : accent
+        d.fillStyle = colorLine; d.fillRect(0, y, d.w, 1)
+        d.fillStyle = ink; d.fillRect(0, y - 1, d.w * e / 10, 3)
+        for (let i = 1; i <= 10; i++) {
+            const x = Math.min(d.w - 1, d.w * i / 10)
+            d.fillStyle = i <= e ? ink : colorTextFaint
+            d.fillRect(x - 0.5, y - 4, 1, 9)
+            if (d.h >= 30) d.fillText(this.roman(i), x - 4 - (this.roman(i).length - 1) * 3, d.h - 4,
+                ({ fontSize: 12, fontFamily: "Bodoni 72, Didot, serif", textColor: i <= e ? ink : colorTextFaint }))
+            }
+        },
+
+    drawStanding(d: DrawContext, f: number, ink: Color) {
+        const y = d.h / 2, x = clamp(f * d.w, 6, d.w - 6)
+        d.fillStyle = colorLine; d.fillRect(0, y, d.w, 1)
+        d.fillStyle = colorText; d.fillRect(0, y - 3, 1, 7); d.fillRect(d.w - 1, y - 3, 1, 7); d.fillRect(d.w / 2, y - 2, 1, 5)
+        d.beginPath(); d.moveTo(x, y - 5); d.lineTo(x + 5, y); d.lineTo(x, y + 5); d.lineTo(x - 5, y); d.closePath()
+        d.fillStyle = ink; d.fill()
+        },
+
+    // in progress: a hairline ring that breathes, slowly
+
+    drawLive(d: DrawContext, t: number) {
+        const k = 0.5 - 0.5 * Math.cos(t * 6.283)
+        d.strokeStyle = Color.withAlpha(accent, 0.35 + 0.65 * (1 - k)); d.lineWidth = 1
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, d.w / 2 * (0.6 + 0.38 * k), 0, 6.3); d.stroke()
+        d.fillStyle = accent
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, 2.6, 0, 6.3); d.fill()
+        }
+    ]
+
+
+// ── The stage ────────────────────────────────────────────────────────────────
+
+// Two columns at a given share on a desk; one above the other on a phone,
+// leaving out whichever is not shown.
+
+class MaisonSplit extends Layout [
+    wide: boolean = false,
+    share: number = 0.5,
+    gap: number = 0,
+    place() {
+        const w = this.contentExtent("width")
+        const kids = this.laid()
+        if (this.wide) {
+            const a = (w - this.gap) * this.share, b = w - this.gap - a
+            return kids.map((c, i) => i == 0 ? ({ x: 0, y: 0, w: a }) : ({ x: a + this.gap, y: 0, w: b }))
+            }
+        let y = 0
+        return kids.map((c) => { const box = ({ x: 0, y: y, w: w }); y = y + (c.visible ? c.height + this.gap : 0); return box })
+        }
+    ]
+
+
+// The house's monogram, pressed into the paper.
+
+class MaisonMonogram [ width = 64, height = 64, accessibilityRole = image, accessibilityLabel = "Maison Cadence",
+    draw(d: DrawContext) {
+        const style = (c: Color) => ({ fontSize: 34, fontFamily: "Bodoni 72, Didot, serif", textColor: c })
+        d.strokeStyle = @theme.colorLine; d.lineWidth = 0.8
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, Math.max(0, d.w / 2 - 1), 0, 6.3); d.stroke()
+        d.beginPath(); d.arc(d.w / 2, d.h / 2, Math.max(0, d.w / 2 - 4), 0, 6.3); d.stroke()
+        const x = d.w / 2 - 25, y = d.h / 2 + 12
+        d.fillText("M", x - 0.8, y - 0.8, style(Color.lighter(@theme.colorBackground, 0.5)))
+        d.fillText("M", x + 0.8, y + 0.8, style(Color.darker(@theme.colorBackground, 0.25)))
+        d.fillText("M", x, y, style(@theme.colorBackground))
+        d.fillText("C", x + 25 - 0.8, y + 4 - 0.8, style(Color.lighter(@theme.colorBackground, 0.5)))
+        d.fillText("C", x + 25 + 0.8, y + 4 + 0.8, style(Color.darker(@theme.colorBackground, 0.3)))
+        d.fillText("C", x + 25, y + 4, style(@theme.colorAccent))
+        }
+    ]
+
+
+// A label in small capitals over a hairline.
+
+class MaisonLabel [ width = 100%,
+    label: string = "",
+    stroke = { [null, null, Stroke(0.8, @theme.colorText), null] },
+    padding = [0, 0, 6, 0],
+    Text [ fontSize = 13, letterSpacing = 2.4, textTransform = uppercase, fontWeight = semibold,
+        textColor = @theme.colorText, text = { classroot.label } ]
+    ]
+
+
+// A link set in small capitals, for the year's motions.
+
+class MaisonLink extends Control [ height = { Math.max(@theme.sizeTouchTarget, 32) }, padding = [0, 10, 0, 10],
+    label: string = "",
+    accessibilityLabel = { classroot.label },
+    fill = { pressed ? @theme.colorControlPressed : null },
+    TextLabel [ x = center, fontSize = 15, letterSpacing = 1.6, textTransform = uppercase,
+        textColor = @theme.colorAccent, text = { classroot.label } ]
+    ]
+
+
+// A session, entered in the client book: its number, what and when, and its
+// figures set like prices.
+
+class MaisonEntry extends Control [ width = 100%, height = { Math.max(62, @theme.sizeTouchTarget + 14) },
+    rec: Session = { :@ },
+    accessibilityLabel = { @theme.sportName(classroot.rec.sport) + ", " + @theme.relDay(dayNum(classroot.rec.date), app.sessions.todayN) + ", " + @theme.dur(classroot.rec.minutes) },
+    stroke = { [null, null, Stroke(0.8, @theme.colorLine), null] },
+    fill = { pressed ? @theme.colorControlPressed : app.openId == classroot.rec.id ? @theme.colorControlSelected : null },
+    press() { app.openSession(classroot.rec.id) },
+    layout: SimpleLayout [ axis = x, spacing = 14, align = center ],
+    Text [ width = 52, fontSize = 13, letterSpacing = 1, textColor = @theme.colorTextMuted,
+        text = { "N° " + Number(classroot.rec.id.replace(/\D/g, "")) } ],
+    words: View [ flexes = true,
+        layout: SimpleLayout [ axis = y ],
+        Text [ width = 100%, wrap = false, maxLines = 1, fontFamily = { @theme.faceDisplay }, fontSize = 19,
+            textColor = { classroot.rec.effort >= 7 ? @theme.colorHot : @theme.colorText },
+            text = { @theme.sportName(classroot.rec.sport) } ],
+        Text [ width = 100%, wrap = false, maxLines = 1, italic = true, textColor = @theme.colorTextMuted,
+            text = { @theme.relDay(dayNum(classroot.rec.date), app.sessions.todayN) + " · " + @theme.effortWord(classroot.rec.effort) } ]
+        ],
+    figs: View [
+        layout: SimpleLayout [ axis = y, align = end ],
+        Text [ fontFamily = { @theme.faceFigure }, fontSize = 19, wrap = false, text = { @theme.dur(classroot.rec.minutes) } ],
+        Text [ fontSize = 14, wrap = false, textColor = @theme.colorTextMuted,
+            text = { (classroot.rec.distanceKm ?? 0) > 0 ? @theme.km(classroot.rec.distanceKm ?? 0) : "—" } ]
+        ]
+    ]
+
+
+// A day of the week, under its stem.
+
+class MaisonDay [ flexes = true,
+    cell: DayCell = { :@ },
+    layout: SimpleLayout [ axis = y, spacing = 6, align = center ],
+    DayMark [ width = 100%, height = { app.wide ? 110 : 96 } ],
+    Text [ fontSize = 14, letterSpacing = 1, textTransform = uppercase,
+        textColor = { classroot.cell.today ? @theme.colorAccent : @theme.colorTextMuted },
+        text = { @theme.dayLetter(classroot.cell.n) } ]
+    ]
+
+
+// Récupération: a half-ring of hairline, filled as the hours pass.
+
+class MaisonGauge [ width = 168, height = 96,
+    f: number = 0,
+    shownF: number = 0,
+    Spring [ attribute = shownF, to = { classroot.f }, duration = 993, bounce = -0.11 ],
+    accessibilityRole = image,
+    draw(d: DrawContext) {
+        const cx = d.w / 2, cy = d.h - 8, r = d.w / 2 - 8
+        d.lineWidth = 1; d.strokeStyle = @theme.colorLine
+        d.beginPath(); d.arc(cx, cy, r, Math.PI, 2 * Math.PI); d.stroke()
+        for (let i = 0; i <= 12; i++) {
+            const a = Math.PI + i * Math.PI / 12, l = i % 3 == 0 ? 9 : 5
+            d.beginPath(); d.moveTo(cx + Math.cos(a) * (r - l), cy + Math.sin(a) * (r - l)); d.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+            d.strokeStyle = @theme.colorTextMuted; d.stroke()
+            }
+        d.lineWidth = 3; d.strokeStyle = shownF >= 1 ? @theme.colorAccent : @theme.colorHot
+        d.beginPath(); d.arc(cx, cy, r, Math.PI, Math.PI * (1 + clamp(shownF, 0, 1))); d.stroke()
+        const a = Math.PI * (1 + clamp(shownF, 0, 1))
+        d.fillStyle = @theme.colorText
+        d.beginPath(); d.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4, 0, 6.3); d.fill()
+        }
+    ]
+
+
+class MaisonStage extends BrandStage [ width = 100%,
+
+    tabWith(key: View) -> View[] {
+        return app.wide ? [this.head.consign, key, ...this.tabDefault().filter((v) => v != this.head)] : [key, this]
+        },
+    padding = { app.wide ? [0, 64, 64, 64] : [0, 26, 116 + app.safeBottom, 26] },
+
+    // ── the feature: rest since the last demanding session
+
+    hardRec: Session? = { app.sessions.all().find((s) => s.effort >= 7) ?? null },
+    restFigure: string = { !classroot.rest.has ? "—" : classroot.rest.ready ? Math.floor(classroot.rest.since / 24) + " jours de repos"
+        : Math.round(classroot.rest.since) + " h sur " + classroot.rest.need + " h" },
+    rest: MaisonRest = { classroot.recovery(app.sessions.todayN, app.tick.hour, app.sessions.all().length) },
+    recovery(today: number, hour: number, k: number) -> MaisonRest {
+        const hard = app.sessions.all().find((s) => s.effort >= 7) ?? null
+        if (hard == null) return ({ has: false, since: 0, need: 0, ready: true, readyDay: today, readyPart: "", effort: 0 })
+        const n = dayNum(hard.date)
+        // a morning session, as the house's clients train before the office
+        const since = Math.max(0, (today - n) * 24 + hour - 8)
+        const need = 24 + (hard.effort - 6) * 12 + (hard.minutes > 90 ? 12 : 0)
+        const at = n * 24 + 8 + need
+        const h = at % 24
+        return ({ has: true, since: since, need: need, ready: since >= need, readyDay: Math.floor(at / 24),
+            readyPart: h < 12 ? "matin" : h < 18 ? "après-midi" : "soir", effort: hard.effort })
+        },
+    restLine: string = { !classroot.rest.has ? "Aucune séance exigeante à ce jour."
+        : classroot.rest.ready ? "Pleinement récupéré — une séance exigeante est possible aujourd’hui."
+        : "Repos conseillé jusqu’à " + classroot.readyWhen + "." },
+    readyWhen: string = { (classroot.rest.readyDay == app.sessions.todayN ? "ce " : "") + @theme.fmtDate(classroot.rest.readyDay, ({ weekday: "long" })) + " " + classroot.rest.readyPart },
+
+    draw(d: DrawContext) { @theme.drawPanel(d, "paper") },
+    layout: SimpleLayout [ axis = y, spacing = 0 ],
+
+    // ── the head: the monogram, the house, the week in roman figures
+
+    head: View [ width = 100%, padding = { [22 + app.safeTop, 0, 22, 0] },
+        stroke = { [null, null, Stroke(0.8, @theme.colorText), null] },
+        layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
+        MaisonMonogram [ width = { app.wide ? 64 : 52 }, height = { app.wide ? 64 : 52 } ],
+        View [ flexes = true,
+            layout: SimpleLayout [ axis = y, spacing = 2 ],
+            Text [ fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 22 : 15 }, letterSpacing = { app.wide ? 4 : 2.2 }, textTransform = uppercase, text = "Maison Cadence" ],
+            Text [ width = 100%, italic = true, textColor = @theme.colorTextMuted,
+                text = { "Semaine " + app.maison.roman(app.maison.isoWeek(app.sessions.todayN)) + " · " + @theme.dateLong(app.sessions.todayN) } ]
+            ],
+        consign: Control [ visible = { app.wide }, height = 44, padding = [0, 22, 0, 22], accessibilityLabel = { @theme.wAdd },
+            fill = { pressed ? @theme.colorAccent : @theme.colorChrome },
+            press() { app.startAdd() },
+            TextLabel [ fontSize = 15, letterSpacing = 2, textTransform = uppercase, textColor = @theme.colorChromeText, text = { @theme.wAdd } ]
+            ],
+        BrandSlot [ ]
+        ],
+
+    // ── the hero: this week and the series, large; beside them, the rest
+
+    hero: View [ width = 100%, visible = { app.wide || app.screen == "today" },
+        padding = { app.wide ? [56, 0, 40, 0] : [34, 0, 24, 0] },
+        layout: MaisonSplit [ wide = { app.wide }, share = 0.62, gap = { app.wide ? 64 : 34 } ],
+        figures: View [
+            layout: SimpleLayout [ axis = y, spacing = 10 ],
+            Text [ fontSize = 14, letterSpacing = 2.4, textTransform = uppercase, textColor = @theme.colorTextMuted, text = { @theme.wThisWeek } ],
+            week: Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 64 : 40 }, lineHeight = 1.02, text = { app.weekLine } ],
+            View [ height = 14 ],
+            Text [ fontSize = 14, letterSpacing = 2.4, textTransform = uppercase, textColor = @theme.colorTextMuted, text = { @theme.wStreak } ],
+            streak: Text [ fontFamily = { @theme.faceDisplay }, italic = true, fontSize = { app.wide ? 48 : 34 }, lineHeight = 1.05,
+                textColor = { app.sessions.streak == 0 ? @theme.colorTextMuted : @theme.colorText }, text = { app.streakLine } ],
+            live: View [ width = 100%, visible = { app.liveRec != null }, padding = [14, 0, 14, 0],
+                accessibilityRole = group, accessibilityLabel = { @theme.wLive },
+                stroke = { [Stroke(0.8, @theme.colorLine), null, Stroke(0.8, @theme.colorLine), null] },
+                layout: SimpleLayout [ axis = x, spacing = 14, align = center ],
+                LivePulse [ width = 34, height = 34 ],
+                View [ flexes = true,
+                    layout: SimpleLayout [ axis = y ],
+                    Text [ fontSize = 13, letterSpacing = 2.4, textTransform = uppercase, textColor = @theme.colorAccent,
+                        text = { @theme.wLive + " · " + @theme.sportName(app.liveRec?.sport ?? "run") } ],
+                    Text [ width = 100%, italic = true, textColor = @theme.colorTextMuted,
+                        text = { @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                    ],
+                Text [ fontFamily = { @theme.faceFigure }, italic = true, fontSize = 30, text = { @theme.liveLine(app.liveSecs) } ]
+                ],
+            View [ height = 10 ],
+            MaisonLabel [ label = { @theme.wShape } ],
+            days: View [ width = 100%, datapath = { app.sessions.weekDays.value },
+                layout: SimpleLayout [ axis = x, spacing = 0 ],
+                MaisonDay [ datapath = :days[] ]
+                ],
+            View [ height = 10 ],
+            MaisonLabel [ label = { @theme.wLast } ],
+            MaisonEntry [ datapath = { app.lastRec }, exists = { app.lastRec != null } ]
+            ],
+        recover: View [ padding = 22,
+            draw(d: DrawContext) { @theme.drawPanel(d, "card") },
+            accessibilityRole = group, accessibilityLabel = "Récupération",
+            layout: SimpleLayout [ axis = y, spacing = 10, align = center ],
+            Text [ fontSize = 13, letterSpacing = 2.4, textTransform = uppercase, text = "Récupération" ],
+            MaisonGauge [ f = { classroot.rest.need == 0 ? 1 : classroot.rest.since / classroot.rest.need },
+                accessibilityLabel = { classroot.restLine } ],
+            Text [ fontFamily = { @theme.faceFigure }, fontSize = 26,
+                text = { classroot.restFigure } ],
+            Text [ width = 100%, visible = { classroot.hardRec != null }, textAlign = center, fontSize = 14, letterSpacing = 1, textColor = @theme.colorTextMuted,
+                text = { classroot.hardRec == null ? "" : "Dernière séance exigeante : " + @theme.sportName(classroot.hardRec.sport).toLowerCase() + ", " + @theme.dateShort(dayNum(classroot.hardRec.date)) } ],
+            Text [ width = 100%, textAlign = center, italic = true, text = { classroot.restLine } ]
+            ]
+        ],
+
+    // ── the year, across the full measure
+
+    year: View [ width = 100%, visible = { app.wide || app.screen == "year" },
+        padding = { app.wide ? [8, 0, 40, 0] : [30, 0, 20, 0] },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        MaisonLabel [ label = { @theme.wYear } ],
+        Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 34 : 26 }, text = { app.periodTitle } ],
+        Text [ width = 100%, italic = true, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+        surface: YearSurface [ height = { app.wide ? 260 : 220 } ],
+        links: View [ width = 100%,
+            layout: WrappingLayout [ spacing = 2, rowSpacing = 0 ],
+            MaisonLink [ label = { "‹ " + @theme.wEarlier },
+                press() { app.glideBy(-0.5) }
+                ],
+            MaisonLink [ label = { @theme.wLater + " ›" },
+                press() { app.glideBy(0.5) }
+                ],
+            MaisonLink [ label = { @theme.wCloser },
+                press() { app.glideZoom(0.5) }
+                ],
+            MaisonLink [ label = { @theme.wWider },
+                press() { app.glideZoom(2) }
+                ],
+            MaisonLink [ label = { @theme.wFortnight },
+                press() { app.showSpan(14) }
+                ],
+            MaisonLink [ label = { @theme.wSeason },
+                press() { app.showSpan(91) }
+                ],
+            MaisonLink [ label = { @theme.wAll },
+                press() { app.showAll() }
+                ]
+            ]
+        ],
+
+    // ── the client book: the period's entries
+
+    lower: View [ width = 100%, visible = { app.wide || app.screen == "year" },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        hardest: View [ width = 100%, visible = { app.hardestRec != null },
+            layout: SimpleLayout [ axis = y, spacing = 4 ],
+            MaisonLabel [ label = { @theme.wHardest } ],
+            MaisonEntry [ datapath = { app.hardestRec }, exists = { app.hardestRec != null } ],
+            View [ height = 14 ]
+            ],
+        MaisonLabel [ label = "Le registre de la période" ],
+        rows: View [ width = 100%, datapath = { app.periodRows.value },
+            layout: SimpleLayout [ axis = y ],
+            MaisonEntry [ datapath = :rows[] ]
+            ],
+        Text [ visible = { app.periodMore > 0 }, width = 100%, italic = true, textColor = @theme.colorTextMuted,
+            text = { @theme.moreLine(app.periodMore) } ]
+        ]
+    ]
+
+
+// On a phone, pinned at the foot: the two pages in small capitals, and the
+// house's one black button.
+
+class MaisonChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
+    width = { app.width }, height = { 84 + app.safeBottom }, padding = { [12, 18, 12 + app.safeBottom, 18] },
+    fill = @theme.colorBackground,
+    stroke = { [Stroke(0.8, @theme.colorText), null, null, null] },
+    layout: SimpleLayout [ axis = x, spacing = 0, align = center ],
+    MaisonTab [ which = "today", label = { @theme.wToday } ],
+    MaisonTab [ which = "year", label = { @theme.wYear } ],
+    Spacer [ ],
+    consign: Control [ height = 56, padding = [0, 16, 0, 16], accessibilityLabel = { @theme.wAdd },
+        fill = { pressed ? @theme.colorAccent : @theme.colorChrome },
+        press() { app.startAdd() },
+        TextLabel [ fontSize = 15, letterSpacing = 2, textTransform = uppercase, textColor = @theme.colorChromeText, text = { @theme.wAddShort } ]
+        ]
+    ]
+
+
+class MaisonTab extends Control [ height = 56, padding = [0, 8, 0, 8],
+    which: string = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+    TextLabel [ x = center, fontSize = 14, letterSpacing = 1.2, textTransform = uppercase,
+        textColor = { classroot.on ? @theme.colorText : @theme.colorTextMuted }, text = { classroot.label } ],
+    View [ visible = { classroot.on }, x = center, y = 44, width = 24, height = 1, fill = @theme.colorText ]
+    ]

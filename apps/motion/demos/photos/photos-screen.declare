@@ -1,0 +1,1593 @@
+// Photos' library and viewer, written as a Declare developer would write them, recorded in the same iPhone Simulator as Photos itself with the same
+// touches (~/Code/declare-anim-ext/bench/MotionBench) and compared frame by frame.
+//
+// The grid: Photos' three columns, the same 18 photos in the same order (by when each was
+// taken), scrolled to its end. A tap opens a photo: it flies out of its tile (the library's
+// MatchedFlight) into the viewer. The viewer: the photo, its neighbours a swipe away, the chrome
+// (the date at the top, the filmstrip and the toolbar at the foot), which a tap on the photo
+// hides, the ground turning black; a thumbnail in the filmstrip shows its photo; the heart
+// marks a favorite; back flies the photo home.
+
+
+script {
+    const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    // the date as Photos writes it at the top of the viewer: the year only when it is not this one
+    function dayLine(iso: string): string {
+        const d = new Date(iso)
+        const s = MONTHS[d.getMonth()] + " " + d.getDate()
+        return d.getFullYear() == new Date().getFullYear() ? s : s + ", " + d.getFullYear()
+        }
+    // the date as Photos writes it under the grid's title: the month short, the year always
+    function shortDay(iso: string): string {
+        const d = new Date(iso)
+        return MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate() + ", " + d.getFullYear()
+        }
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    // the details' first line: the weekday, the day, the time, as Photos writes them
+    function infoLine(iso: string): string {
+        const d = new Date(iso)
+        return DAYS[d.getDay()] + " \u2022 " + shortDay(iso) + " \u2022 " + timeLine(iso)
+        }
+    function timeLine(iso: string): string {
+        const d = new Date(iso)
+        const h = d.getHours() % 12 == 0 ? 12 : d.getHours() % 12
+        return h + ":" + String(d.getMinutes()).padStart(2, "0") + " " + (d.getHours() < 12 ? "AM" : "PM")
+        }
+    }
+
+include [ "../../components/phone-screen.declare" ]
+
+schema Photo [ id: string, w: number, h: number, kb: number, tone: string, title: string, date: string, place?: string ]
+schema Month [ k: string, id: string, date: string ]
+
+// The sort menu, over the dark library
+
+class SortMenuLook extends SanFrancisco [ appearance = "dark",
+    menuRowHeight = 42, menuFontSize = 17, menuCornerRadius = 28, menuTextInset = 38, menuCheckInset = 28,
+    menuOpenStyle = "grow", menuFill = #3A3A3CC8, menuBackdrop = VisualFilter.frost(24, 0.8),
+    menuShadow = Shadow(0, 10, 40, #00000040), menuHighlightFill = #FFFFFF26, menuHighlightTextColor = #FFFFFF,
+    menuHighlightCornerRadius = 12, colorLine = #FFFFFF26, colorText = #FFFFFF
+    ]
+
+
+// A search field with no face of its own
+
+class SearchLook extends SanFrancisco [
+    searchFieldFill = #00000000, searchFieldStroke = null, searchFieldPadding = 0
+    ]
+
+
+// The photo's own menu, light
+
+class PhotoMenuLook extends SanFrancisco [
+    menuRowHeight = 42, menuFontSize = 17, menuCornerRadius = 28, menuTextInset = 38, menuCheckInset = 28,
+    menuOpenStyle = "grow", menuFill = #F9F9F9D0, menuBackdrop = VisualFilter.frost(24, 1.15),
+    menuShadow = Shadow(0, 10, 40, #00000024), menuHighlightFill = #0000001A, menuHighlightTextColor = #000000,
+    menuHighlightCornerRadius = 12, colorLine = #0000001F, colorText = #000000
+    ]
+
+
+// The delete question
+
+class AskLook extends SanFrancisco [
+    popoverCornerRadius = 30, popoverFill = #FBF9F7F0, colorLine = #00000000,
+    popoverShadow = Shadow(0, 10, 40, #00000024)
+    ]
+
+
+class PhotosScreen extends PhoneScreen [
+    // this demo, as its other classes reach it: `demo`
+
+    demo: PhotosScreen = { this },
+    fill = white,
+
+    // the photo open, "" for none; the one showing, which the viewer keeps showing while it
+    // goes; whether the chrome shows; the favorites
+
+    open: string = "",
+    last: string = "p01",
+    chrome: boolean = true,
+    favorites: string[] = [],
+
+    // the photo held up for a closer look and its menu ("" for none), and the last one,
+    // which the look keeps showing while it goes
+
+    peek: string = "",
+    peekLast: string = "p01",
+    peekPhoto(id: string) { classroot.peekLast = id; classroot.peek = id },
+
+    // the grid's columns: 3, or 1 (each photo whole, the width of the screen), and the
+    // photo a pinch was about
+
+    cols: number = 3,
+    pinched: number = 0,
+
+    // the library's scope: every photo ("all"), a card a month, or a card a year
+
+    scope: string = "all",
+
+    // the editor, opened from Adjust
+
+    editing: boolean = false,
+
+    // the slideshow: whether it is on, which photo of the viewer's list it shows, and whether
+    // it is playing
+
+    showing: boolean = false,
+    showAt: number = 0,
+    playing: boolean = true,
+
+    // the album open from Collections ("" for none)
+
+    album: string = "",
+
+    // the tab showing: "library", "collections" or "search", and the one before search
+
+    tab: string = "library",
+    before: string = "library",
+    search() { if (classroot.tab != "search") classroot.before = classroot.tab; classroot.tab = "search"; Focus.focus(classroot.find.field) },
+    endSearch() { classroot.tab = classroot.before; classroot.find.field.value = ""; Focus.focus(null) },
+
+    // choosing photos (Select): whether, and which
+
+    selecting: boolean = false,
+    chosen: string[] = [],
+    index: number = { Math.max(0, classroot.seq.value.items.findIndex((p) => p.id == classroot.last)) },
+    item: Photo = { classroot.seq.value.items[classroot.index] },
+
+    // the photos, in the order Photos shows them (by when each was taken, the newest last):
+    // the same files, with the same dates and places written in them (Media/manifest.json)
+
+    photos: Dataset [ schema = [ items[]: Photo ], contents = { { items: [
+        { id: "p11", w: 1200, h: 1600, kb: 326, tone: "#96938D", title: "Alpine Forest in Mist", date: "2025-05-04T17:14:00", place: "Zermatt" },
+        { id: "p10", w: 900, h: 1600, kb: 366, tone: "#97948F", title: "Alpine Forest in Fog", date: "2025-05-04T18:46:00", place: "Zermatt" },
+        { id: "p13", w: 900, h: 1600, kb: 339, tone: "#747569", title: "Alpine Lake with Sailboat", date: "2025-05-05T16:15:00", place: "Zermatt" },
+        { id: "p12", w: 900, h: 1600, kb: 341, tone: "#6A8791", title: "Alpine Lake and Mountain", date: "2025-05-07T14:48:00", place: "Zermatt" },
+        { id: "p01", w: 900, h: 1600, kb: 345, tone: "#67635E", title: "Abandoned Truck Interior", date: "2025-07-04T20:08:00", place: null },
+        { id: "p15", w: 900, h: 1600, kb: 348, tone: "#612A19", title: "Antelope Canyon Curves", date: "2025-08-18T07:18:00", place: "Bryce Canyon" },
+        { id: "p09", w: 900, h: 1600, kb: 244, tone: "#24272E", title: "Almond Cookies and Daffodils", date: "2025-09-09T16:03:00", place: null },
+        { id: "p14", w: 900, h: 1600, kb: 391, tone: "#A8A385", title: "Amish Farmer Hay Baling", date: "2025-10-04T11:46:00", place: null },
+        { id: "p06", w: 1600, h: 1600, kb: 145, tone: "#674654", title: "Airplane Against Pink Clouds", date: "2025-11-28T14:42:00", place: null },
+        { id: "p17", w: 1600, h: 1066, kb: 259, tone: "#292929", title: "Arc de Triomphe Looking Up", date: "2025-12-05T19:53:00", place: "Paris" },
+        { id: "p07", w: 1200, h: 1600, kb: 115, tone: "#674554", title: "Airplane in Pink Sunset Sky", date: "2025-12-09T13:24:00", place: null },
+        { id: "p05", w: 1600, h: 900, kb: 320, tone: "#765C41", title: "Acorns and Autumn Leaf", date: "2025-12-14T20:13:00", place: null },
+        { id: "p18", w: 1600, h: 900, kb: 147, tone: "#0B363D", title: "Aurora Borealis Over Mountains", date: "2026-02-10T14:10:00", place: "South Coast" },
+        { id: "p16", w: 900, h: 1600, kb: 225, tone: "#090909", title: "Antler and Red Velvet", date: "2026-03-05T12:15:00", place: null },
+        { id: "p08", w: 1600, h: 1200, kb: 298, tone: "#212328", title: "Almond Cookies and Daffodils (2)", date: "2026-06-09T11:13:00", place: null },
+        { id: "p03", w: 1600, h: 1066, kb: 361, tone: "#575757", title: "Abstract Architecture Curves", date: "2026-06-10T15:32:00", place: null },
+        { id: "p02", w: 900, h: 1600, kb: 75, tone: "#ABC1CB", title: "Above the Clouds", date: "2026-07-18T12:05:00", place: null },
+        { id: "p04", w: 1600, h: 900, kb: 176, tone: "#7B808B", title: "Abstract Ocean Sunset Long Exposure", date: "2026-12-04T21:44:00", place: null } ] } } ],
+
+    // what the viewer pages through: the library, or an album it was opened from, in its order
+
+    from: string = "library",
+    seq: Dataset [ schema = [ items[]: Photo ], contents = { { items: classroot.from == "saved"
+        ? classroot.savedOrder.map((id: string) => classroot.photos.value.items.find((p) => p.id == id)!)
+        : classroot.photos.value.items } } ],
+
+    // Recently Saved: the photos in the order they came into the library
+
+    savedOrder: string[] = { ["p03", "p07", "p08", "p11", "p14", "p17", "p01", "p04", "p06", "p12", "p15", "p18", "p02", "p05", "p09", "p10", "p13", "p16"] },
+    savedSeq: Dataset [ schema = [ items[]: Photo ], contents = { { items: classroot.savedOrder.map((id: string) => classroot.photos.value.items.find((p) => p.id == id)!) } } ],
+
+    // the months and years the photos fall in, each with the photo that stands for it: a
+    // month's first, and a year's as Photos chose it
+
+    months: Dataset [ schema = [ items[]: Month ], contents = { { items: classroot.photos.value.items.reduce((acc: Month[], p) => {
+        const k = p.date.slice(0, 7)
+        if (acc.length == 0 || acc[acc.length - 1].k != k) acc.push({ k: k, id: p.id, date: p.date })
+        return acc }, []) } } ],
+    years: Dataset [ contents = { { items: [ { y: "2025", id: "p13" }, { y: "2026", id: "p16" } ] } } ],
+
+    // whether whatever shows this screen draws its own back button at the top left, calling
+    // goBack() (the motion gallery does): then this screen draws none of its own, and its
+    // title makes room for that one
+
+    hostBack: boolean = false,
+
+    // back a level, if there is one to go back from: the slideshow, a photo, an album. Whether
+    // it went back
+
+    goBack(): boolean {
+        if (showing) { showing = false; return true }
+        if (open != "") { this.closePhoto(); return true }
+        if (this.albumPage.visible) { this.albumPage.close(); return true }
+        return false
+        },
+
+    // a photo opens: the viewer stands at it at once (its pager and filmstrip take the new
+    // place outright), the chrome shown
+
+    openPhoto(id: string, from: string) {
+        classroot.from = from
+        classroot.page.pager.arrive()
+        classroot.page.strip.arrive()
+        classroot.page.dxS.arrive()
+        classroot.page.dyS.arrive()
+        classroot.last = id
+        classroot.chrome = true
+        classroot.page.zoomed = false
+        classroot.page.info = false
+        classroot.page.infoS.arrive()
+        classroot.page.zout.stop()
+        classroot.page.zt = 0
+        classroot.open = id
+        },
+
+    // another photo shows: from the filmstrip at once, the strip gliding to it
+
+    showPhoto(id: string) {
+        classroot.page.zoomed = false
+        classroot.page.pager.arrive()
+        classroot.last = id
+        },
+
+    // the viewer closes. A photo whose tile is not wholly in sight (under the header or the tab
+    // bar, or scrolled away) is brought to the middle first, as near as the grid's ends allow,
+    // so it flies home to where it can be seen
+
+    closePhoto() {
+        const roll = classroot.roll
+        const top = 122 + Math.floor(classroot.index / 3) * (129 + 5 / 3)
+        const shown = top - roll.scrollY
+        if (shown < 122 || shown + 129 > 751) roll.scrollTo(top + 129 / 2 - 422)
+        classroot.open = ""
+        },
+    toggleFavorite() {
+        const id = classroot.last
+        classroot.favorites = classroot.favorites.includes(id) ? classroot.favorites.filter((f) => f != id) : [...classroot.favorites, id]
+        },
+
+    // Photos' grid: three columns, 5 pixels (1⅔ points) apart, in a pane that scrolls
+    // under the header and the tab bar (its first row at 122 at the top, its last ending
+    // at 751 at the end), starting at its end as Photos does
+    // whether the grid is at its end (the scroll's largest offset, which the pane cannot
+    // say, from its padding and content); away from it the tab bar shrinks
+
+    atEnd: boolean = { this.roll.scrollY >= 122 + this.roll.grid.height + 93 - this.roll.height - 1 },
+    cb: number = 0,
+    cbS: Spring [ attribute = cb, to = { classroot.tab != "library" ? 0 : classroot.scope != "all" || !classroot.atEnd ? 1 : 0 }, duration = 350, bounce = 0.1 ],
+
+    // the scopes: the highlight slides to the one chosen, and the views cross-fade (CrossPage)
+
+    hl: number = 150,
+    hlS: Spring [ attribute = hl, to = { classroot.scope == "years" ? 2 : classroot.scope == "months" ? 75 : 150 }, duration = 380, bounce = 0.15 ],
+
+    // the tabs: which is chosen (0 Library, 1 Collections), the highlight sliding between
+    // them; the page cross-fades
+
+    ts: number = 0,
+    tsS: Spring [ attribute = ts, to = { classroot.tab == "collections" ? 1 : 0 }, duration = 380, bounce = 0.15 ],
+
+    // searching: the tab bar gives way to a field that grows out of the search button and
+    // rides the keyboard; the search page comes in behind it
+
+    sx: number = 0,
+    sxS: Spring [ attribute = sx, to = { classroot.tab == "search" ? 1 : 0 }, duration = 380, bounce = 0.12 ],
+    kb: number = { app.keyboardHeight },
+
+    // a pinch out zooms the grid about the photo under the fingers, and let go far enough
+    // it becomes one photo a row, that photo where the fingers left it; a pinch in goes
+    // back. One value carries it (0 three columns, 1 one): the fingers hold it, a spring
+    // finishes it. Photos', measured: about 450 ms from the release.
+
+    zc: number = 0,
+    zcS: Spring [ attribute = zc, to = { classroot.cols == 1 ? 1 : 0 }, duration = 450, bounce = 0 ],
+    ax: number = 195,
+    ay: number = 422,
+    z0: number = 0,
+    ps: number = 1,
+
+    // where the single column puts photo i, from its top
+
+    topOf(i: number) -> number {
+        let y = 0
+        for (const p of classroot.photos.value.items.slice(0, i)) y += 390 * (p.h as number) / (p.w as number) + 5 / 3
+        return y
+        },
+    roll: View [ width = 100%, height = 100%, scrolls = y,
+        // not there once Collections covers it: its photos are then no flight's counterpart
+
+        visible = { classroot.coll.t < 0.99 },
+        onPinchStart(e: PinchEvent) {
+            const sc = parent
+            sc.z0 = sc.zc
+            if (classroot.cols == 3) {
+                sc.ax = e.center.x
+                sc.ay = e.center.y
+                const row = Math.floor((e.center.y + this.scrollY - 122) / (129 + 5 / 3))
+                classroot.pinched = Math.max(0, Math.min(classroot.photos.value.items.length - 1, row * 3 + Math.floor(e.center.x / 130)))
+                // the single column, hidden until the zoom nears its end, is asked now to put
+                // the photo pinched where the fingers are; it holds the request until shown
+                const it = classroot.photos.value.items[classroot.pinched]
+                sc.single.scrollTo(sc.topOf(classroot.pinched) + 195 * (it.h as number) / (it.w as number) - sc.ay)
+                }
+            },
+        onPinch(e: PinchEvent) { classroot.ps = e.scale; classroot.zcS.hold(Math.max(0, Math.min(1, classroot.z0 + Math.log(e.scale) / Math.log(3)))) },
+        onPinchEnd(e: PinchEvent) {
+            classroot.cols = classroot.zc > 0.35 ? 1 : 3
+            },
+        scrollStartY = { Infinity }, padding = [122, 0, 93, 0],
+        grid: View [ width = 100%, datapath = { classroot.photos.value },
+            // choosing, a drag across the grid chooses every photo from where it began to
+            // where the finger is (or, begun on a chosen one, unchooses them); a drag
+            // across, not up or down, so the grid still scrolls under a vertical one
+
+            claim = x,
+            dragFrom: number = -1,
+            dragBase: string[] = [],
+            dragAdd: boolean = true,
+            tileAt(e: PointerEvent) -> number {
+                let v = classroot.viewAt(e.rootX, e.rootY, null)
+                while (v != null && !(v.matchKey ?? "").startsWith("photo:")) v = v.parent as View?
+                if (v == null) return -1
+                const id = (v.matchKey ?? "").slice(6)
+                return classroot.photos.value.items.findIndex((p) => p.id == id)
+                },
+            onDragStart(e: PointerEvent) {
+                if (!classroot.selecting) return
+                this.dragFrom = this.tileAt(e)
+                this.dragBase = classroot.chosen
+                this.dragAdd = this.dragFrom < 0 || !classroot.chosen.includes(classroot.photos.value.items[this.dragFrom].id)
+                },
+            onDrag(e: PointerEvent) {
+                if (!classroot.selecting || this.dragFrom < 0) return
+                const i = this.tileAt(e)
+                if (i < 0) return
+                const ids = classroot.photos.value.items.slice(Math.min(i, this.dragFrom), Math.max(i, this.dragFrom) + 1).map((p) => p.id as string)
+                classroot.chosen = this.dragAdd ? [...this.dragBase.filter((c) => !ids.includes(c)), ...ids] : this.dragBase.filter((c) => !ids.includes(c))
+                },
+            onDragEnd(e: DragEndEvent) { this.dragFrom = -1 },
+
+            // scaled about the fingers, three times at the end: the photo pinched is then as
+            // wide as the screen, where the single column takes over
+
+            scale = { 1 + 2 * classroot.zc }, pivotX = { classroot.ax },
+            pivotY = { classroot.ay - 122 + parent.scrollY },
+
+            // under the single column as it comes in, gone once it has
+
+            visible = { classroot.cols == 3 || classroot.zc < 0.999 },
+            layout: WrappingLayout [ columns = 3, spacing = { 5 / 3 }, rowSpacing = { 5 / 3 } ],
+            PhotosTile [ datapath = :items[] ]
+            ]
+        ],
+
+    // the single column: each photo whole and as wide as the screen, in its own pane,
+    // coming in over the grid at the end of the zoom
+
+    single: View [ width = 100%, height = 100%, scrolls = y, padding = [0, 0, 93, 0], datapath = { classroot.photos.value },
+        // shown, and so laid out and scrolled, from the moment the single column is chosen;
+        // it comes in over the last quarter of the zoom
+
+        opacity = { Math.max(0, (classroot.zc - 0.75) / 0.25) }, visible = { classroot.cols == 1 || classroot.zc > 0.75 },
+        layout: SimpleLayout [ axis = y, spacing = { 5 / 3 } ],
+        onPinchStart(e: PinchEvent) { classroot.z0 = classroot.zc },
+        onPinch(e: PinchEvent) { classroot.zcS.hold(Math.max(0, Math.min(1, classroot.z0 + Math.log(e.scale) / Math.log(3)))) },
+        onPinchEnd(e: PinchEvent) { classroot.cols = classroot.zc > 0.65 ? 1 : 3 },
+        Wide [ datapath = :items[] ]
+        ],
+
+    // Photos' header over the grid. With photos beneath it, they show blurred and
+    // darkened and it writes in white on glass; with the grid's top below it (scrolled to
+    // the top), it is black on white. Under the title, the count at the grid's end, and
+    // elsewhere the date of the row at the middle of the screen
+
+    header: View [ width = 100%, height = 112,
+        under: number = { Math.max(classroot.zc, Math.min(1, Math.max(0, classroot.roll.scrollY / 30))) },
+        ink: Color = { Color.mix("black", "white", this.under) },
+        line: string = { classroot.cols == 1 ? shortDay(classroot.photos.value.items[classroot.pinched].date)
+            : classroot.atEnd && !classroot.roll.userScrolling
+            ? classroot.photos.value.items.length + " Photos"
+            : shortDay(classroot.photos.value.items[Math.min(classroot.photos.value.items.length - 1,
+                3 * Math.max(0, Math.floor((422 + classroot.roll.scrollY - 122) / (129 + 5 / 3))))].date) },
+        band: View [ width = 100%, height = 100%, opacity = { parent.under }, backdrop = { VisualFilter.frost(18, 1.2) }, fill = #00000040,
+            mask = { Gradient.linear("180deg", Gradient.stop(0.55, "#000000FF"), Gradient.stop(1, "#00000000")) } ],
+
+        // with a back button at the top left that is not its own, the title moves over for it
+
+        Text [ x = { classroot.hostBack ? 70 : 16 }, y = 48, fontSize = 34, fontWeight = 700, textColor = { parent.ink }, text = "Library" ],
+        Text [ x = { classroot.hostBack ? 70 : 16 }, y = 90, fontSize = 15, fontWeight = 600, textColor = { parent.ink }, text = { parent.line } ],
+
+        // choosing photos, the glass changes shape: the filter's circle stretches into a
+        // capsule that takes "more" beside it, and Select's capsule becomes a circle with an X
+
+        sm: number = 0,
+        smS: Spring [ attribute = sm, to = { classroot.selecting ? 1 : 0 }, duration = 350, bounce = 0.12 ],
+
+        // the sort and filter menu: dark glass over the photos
+
+        sortMenu: Menu [ width = 250,
+            theme: SortMenuLook [ ],
+            items = { [
+                { id: "added", label: "Sort by Recently Added", checked: false, group: "sort" },
+                { id: "captured", label: "Sort by Date Captured", checked: true, group: "sort" },
+                { divider: true },
+                { id: "filter", label: "Filter", submenu: [ { id: "all", label: "All Items", checked: true } ] },
+                { id: "view", label: "View Options", submenu: [ { id: "aspect", label: "Aspect Ratio Grid" } ] } ] }
+            ],
+        filter: Control [ x = { 236 - 15 * parent.sm }, y = 47,
+            press() { parent.sortMenu.openOver(this) },
+            width = { 44 + 53 * parent.sm }, height = 44, cornerRadius = 22,
+            accessibilityLabel = "Sort and filter",
+            backdrop = { VisualFilter.frost(12, 1.3) }, fill = { Color.mix("#FFFFFF", "#FFFFFF2E", parent.under) },
+            shadow = { parent.under > 0.5 ? null : Shadow(0, 2, 10, 0x00000014) },
+            PhotosGlyph [ x = 10, y = center, iconSize = 24, weight = 2, shape = "filter", ink = { parent.parent.ink } ],
+            PhotosGlyph [ x = 61, y = center, iconSize = 24, weight = 2, shape = "more", ink = { parent.parent.ink },
+                opacity = { Math.max(0, parent.parent.sm * 2 - 1) }, visible = { parent.parent.sm > 0.5 } ]
+            ],
+        select: Control [ x = { 293 + 37 * parent.sm }, y = 47, width = { 81 - 37 * parent.sm }, height = 44, cornerRadius = 22,
+            accessibilityLabel = { classroot.selecting ? "Cancel" : "Select" },
+            press() { classroot.selecting = !classroot.selecting; classroot.chosen = [] },
+            backdrop = { VisualFilter.frost(12, 1.3) }, fill = { Color.mix("#FFFFFF", "#FFFFFF2E", parent.under) },
+            shadow = { parent.under > 0.5 ? null : Shadow(0, 2, 10, 0x00000014) },
+            Text [ x = center, y = center, fontSize = 17, fontWeight = 500, textColor = { parent.parent.ink }, text = "Select",
+                opacity = { Math.max(0, 1 - parent.parent.sm * 2) } ],
+            PhotosGlyph [ x = center, y = center, iconSize = 24, weight = 2, shape = "close", ink = { parent.parent.ink },
+                opacity = { Math.max(0, parent.parent.sm * 2 - 1) } ]
+            ]
+        ],
+
+    // the library a card a month, and a card a year, over the grid as each is chosen
+
+    monthsPage: MonthsPage [ visible = { classroot.scope == "months" }, scale = { 1.04 - 0.04 * this.t }, pivotX = 195, pivotY = 422 ],
+    yearsPage: YearsPage [ visible = { classroot.scope == "years" }, scale = { 1.04 - 0.04 * this.t }, pivotX = 195, pivotY = 422 ],
+
+    // the Collections tab's page, over the library as it comes
+
+    coll: CollectionsPage [ visible = { classroot.tab == "collections" } ],
+
+    // the search page, behind the field
+
+    findPage: SearchPage [ opacity = { classroot.sx }, visible = { classroot.sx > 0.01 } ],
+
+    // the tab bar: Library (chosen) and Collections in one capsule of frosted glass, the
+    // photos beneath showing through; search on its own, the same
+
+    tabs: View [ x = 21, y = 761, width = 191, height = 61, cornerRadius = 30.5,
+        // away from the grid's end it draws in toward the small Library button
+
+        scale = { 1 - 0.5 * classroot.cb }, pivotX = 31, pivotY = 31,
+        opacity = { (1 - classroot.header.sm) * (1 - classroot.cb) * (1 - classroot.sx) }, visible = { classroot.header.sm < 0.99 && classroot.cb < 0.99 && classroot.sx < 0.99 },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6,
+        shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        View [ x = { 4 + 88 * classroot.ts }, y = 4, width = 96, height = 53, cornerRadius = 26.5, fill = #EEEEF0 ],
+        PhotosGlyph [ x = 39, y = 10, iconSize = 26, weight = 2, shape = "library", solid = true, ink = { classroot.tab == "library" ? "#0A84FF" : "#000000" } ],
+        Text [ x = { 52 - this.width / 2 }, y = 37, fontSize = 11, fontWeight = 600, textColor = { classroot.tab == "library" ? "#0A84FF" : "#000000" }, text = "Library" ],
+        PhotosGlyph [ x = 127, y = 10, iconSize = 26, weight = 2, shape = "albums", solid = true, ink = { classroot.tab == "collections" ? "#0A84FF" : "#000000" } ],
+        Text [ x = { 140 - this.width / 2 }, y = 37, fontSize = 11, fontWeight = 600, textColor = { classroot.tab == "collections" ? "#0A84FF" : "#000000" }, text = "Collections" ],
+        Control [ x = 0, width = 96, height = 61, accessibilityLabel = "Library",
+            press() { classroot.tab = "library" }
+            ],
+        Control [ x = 92, width = 99, height = 61, accessibilityLabel = "Collections",
+            press() { classroot.tab = "collections" }
+            ]
+        ],
+    searchView: Control [ x = { 308 + 7 * classroot.cb }, y = { 762 + 7 * classroot.cb }, width = { 60 - 14 * classroot.cb }, height = { 60 - 14 * classroot.cb },
+        cornerRadius = { this.width / 2 }, accessibilityLabel = "Search",
+        press() { classroot.search() },
+        opacity = { (1 - classroot.header.sm) * (1 - classroot.sx) }, visible = { classroot.header.sm < 0.99 && classroot.sx < 0.99 },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6,
+        shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = center, y = center, iconSize = 26, weight = 2.2, shape = "search", ink = black ]
+        ],
+
+    // the tab bar away from the grid's end: Library as a small button, then the scopes
+    // (Years, Months, All), and search
+
+    compact: View [ width = 100%, height = 100%,
+        opacity = { classroot.cb * (1 - classroot.header.sm) }, visible = { classroot.cb > 0.01 && classroot.header.sm < 0.99 },
+        View [ x = 30, y = 769, width = 46, height = 46, cornerRadius = 23,
+            backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+            PhotosGlyph [ x = center, y = center, iconSize = 24, weight = 2, shape = "library", solid = true, ink = #0A84FF ]
+            ],
+        View [ x = { 86 + 30 * (1 - classroot.cb) }, y = 769, width = 220, height = 46, cornerRadius = 23,
+            backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+            View [ x = { classroot.hl }, y = 4, width = 66, height = 38, cornerRadius = 19, fill = #0000000F ],
+            ScopeTab [ x = 2, scope = "years", label = "Years" ],
+            ScopeTab [ x = 75, scope = "months", label = "Months" ],
+            ScopeTab [ x = 150, scope = "all", label = "All" ]
+            ]
+        ],
+
+    // the search field: out of the search button, across the foot, then on the keyboard;
+    // the X beside it ends the search. With the keyboard down, the Library button waits at
+    // the left
+
+    findLib: View [ x = 30, y = 769, width = 46, height = 46, cornerRadius = 23,
+        opacity = { classroot.sx * (classroot.kb > 0 ? 0 : 1) }, visible = { classroot.sx > 0.01 && classroot.kb == 0 },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = center, y = center, iconSize = 24, weight = 2, shape = "library", ink = black ]
+        ],
+    find: View [ height = 44, cornerRadius = 22,
+        x = { 308 + ((classroot.kb > 0 ? 16 : 86) - 308) * classroot.sx },
+        width = { 60 + ((classroot.kb > 0 ? 314 : 240) - 60) * classroot.sx },
+        y = { classroot.kb > 0 ? 844 - classroot.kb - 52 : 770 },
+        opacity = { classroot.sx }, visible = { classroot.tab == "search" || classroot.sx > 0.01 },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFD0, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = 12, y = center, iconSize = 18, weight = 2.2, shape = "search", ink = #3C3C43 ],
+        field: SearchField [ x = 36, y = 4, width = { parent.width - 48 }, height = 36, fontSize = 17,
+            theme: SearchLook [ ],
+            placeholder = "Search your library…", fill = #00000000, stroke = null
+            ]
+        ],
+    findX: Control [ width = 44, height = 44, cornerRadius = 22, accessibilityLabel = "Cancel search",
+        x = { classroot.kb > 0 ? 338 : 334 }, y = { classroot.kb > 0 ? 844 - classroot.kb - 52 : 770 },
+        opacity = { classroot.sx }, visible = { classroot.sx > 0.01 },
+        press() { classroot.endSearch() },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFD0, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = center, y = center, iconSize = 20, weight = 2, shape = "close", ink = black ]
+        ],
+
+    // choosing photos: share and delete, with how many are chosen between them; they
+    // wait, dimmed, until one is
+
+    choose: View [ y = 768, width = 100%, height = 48,
+        opacity = { classroot.header.sm }, visible = { classroot.header.sm > 0.01 },
+        PhotosGlassButton [ x = 27, size = 48, accessibilityLabel = "Share", shape = "share", disabled = { classroot.chosen.length == 0 } ],
+        Text [ x = center, y = center, fontSize = 15, fontWeight = 600, textColor = black,
+            text = { classroot.chosen.length == 0 ? "Select Items" : classroot.chosen.length + (classroot.chosen.length == 1 ? " Photo" : " Photos") + " Selected" } ],
+        PhotosGlassButton [ x = 314, size = 48, accessibilityLabel = "Delete", shape = "trash", disabled = { classroot.chosen.length == 0 } ]
+        ],
+
+    // an album, opened out of its tile with iOS's zoom (the library's ZoomedDetail)
+
+    albumPage: ZoomedDetail [ AlbumPage [ ]
+        ],
+    page: PhotosPhotoPage [ visible = { classroot.open != "" } ],
+    showView: SlideShow [ ],
+    look: Peek [ visible = { classroot.peek != "" } ]
+    ]
+
+
+// a page that fades in over the library as it is chosen, and out again
+
+class CrossPage extends View [ width = 100%, height = 100%,
+    t: number = 0,
+    takes: number = 300,
+    cross: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = { classroot.takes }, bounce = 0 ],
+    enterAnimation = cross, exitAnimation = cross,
+    opacity = { this.t }
+    ]
+
+
+// a photo in the single column: whole, as wide as the screen; a press opens it
+
+class Wide extends Control [ width = 390, height = { 390 * (:h as number) / (:w as number) },
+    demo: PhotosScreen = { @demo },
+    accessibilityLabel = { :title as string },
+    press() { demo.openPhoto(:id as string, "library") },
+    Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ]
+    ]
+
+
+// a photo in the grid, square and filled; a press opens it
+
+class PhotosTile extends Control [ flexes = true, height = { this.width }, clip = true,
+    demo: PhotosScreen = { @demo },
+
+    // where the photo is shown from: the library, or an album
+
+    source: string = "library",
+    accessibilityLabel = { :title as string },
+    matchKey = { "photo:" + :id },
+    press() {
+        const id = :id as string
+        if (!demo.selecting) { demo.openPhoto(id, this.source); return }
+        demo.chosen = demo.chosen.includes(id) ? demo.chosen.filter((c) => c != id) : [...demo.chosen, id]
+        },
+
+    // held, it is lifted out for a closer look, with a menu (not while choosing)
+
+    onHold(e: PointerEvent) { if (demo.selecting) return false; demo.peekPhoto(:id as string) },
+    pic: Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ],
+
+    // a favorite shows a white heart at its lower left, over a faint shade
+
+    fav: boolean = { demo.favorites.includes(:id as string) },
+    View [ y = { parent.height - 34 }, width = 100%, height = 34, visible = { parent.fav },
+        fill = { Gradient.linear("180deg", "#00000000", "#00000038") } ],
+    PhotosGlyph [ x = 6, y = { parent.height - 20 }, iconSize = 14, shape = "heart", solid = true, ink = white, visible = { parent.fav } ],
+
+    // chosen, while choosing: a blue check at its lower right
+
+    View [ x = { parent.width - 27 }, y = { parent.height - 27 }, width = 22, height = 22, cornerRadius = 11,
+        fill = #0A84FF, stroke = { Stroke(1.5, "white") }, visible = { demo.chosen.includes(:id as string) },
+        PhotosGlyph [ x = center, y = center, iconSize = 14, weight = 2.2, shape = "check", ink = white ]
+        ]
+    ]
+
+
+// the viewer, over the whole screen. The photo showing flies out of its tile as the viewer
+// comes and back into the tile of the photo then showing as it goes (MatchedFlight); the ground
+// fades in and out on its own spring. Photos' own timings, measured in the Simulator: open
+// 243 ms, close 196 ms, neither bouncing.
+
+class PhotosPhotoPage extends View [ width = 100%, height = 100%,
+    demo: PhotosScreen = { @demo },
+
+    // the slideshow draws the viewer back into a darkened card before it comes over it
+
+    cardT: number = { demo.showView.st },
+    scale = { 1 - 0.08 * this.cardT }, pivotX = 195, pivotY = 422,
+    cornerRadius = { 48 * this.cardT }, clip = { this.cardT > 0.001 },
+    t: number = 0,
+    settled: boolean = false,
+    presence: Spring [ onStop() { classroot.settled = classroot.t > 0.5 },
+        attribute = t, to = { exiting ? 0 : 1 }, duration = { exiting ? 196 : 243 }
+        ],
+    fly: MatchedFlight [ key = { "photo:" + demo.last }, duration = { this.leaving ? 196 : 243 } ],
+    enterAnimation = [fly, presence], exitAnimation = [fly, presence],
+
+    // the chrome (`c`, 1 shown) and the ground (`g`, 1 white, 0 black), as Photos moves
+    // them, measured: hiding, the chrome fades first, then the ground turns black; showing,
+    // the two come back together
+
+    c: number = 1,
+    g: number = 1,
+    hide: AnimatorGroup [ process = sequential, started = { !demo.chrome },
+        Animator [ attribute = c, to = 0.35, duration = 65, easing = linear ],
+        AnimatorGroup [ process = simultaneous,
+            Animator [ attribute = c, to = 0, duration = 40, easing = linear ],
+            Animator [ attribute = g, to = 0, duration = 95, easing = cubicBoth ]
+            ]
+        ],
+    show: AnimatorGroup [ process = simultaneous, started = { demo.chrome },
+        Animator [ attribute = g, to = 1, duration = 100, easing = sineBoth ],
+        Animator [ attribute = c, to = 1, duration = 100, easing = linear ]
+        ],
+
+    // the details, shown by the info button or a swipe up: the photo rises into a square at
+    // the top, filling it, and the details come up under it, as one sheet; the top chrome
+    // and the filmstrip fade. Photos', measured: about 300 ms, not bouncing. A finger moves
+    // it on the way, and a throw finishes it.
+
+    info: boolean = false,
+    it: number = 0,
+    infoS: Spring [ attribute = it, to = { classroot.info ? 1 : 0 }, duration = 300, bounce = 0 ],
+
+    // where the photo's box ends, which the details hang from
+
+    fitH: number = { Math.min(390, 844 * ((demo.item.w as number) / (demo.item.h as number))) / ((demo.item.w as number) / (demo.item.h as number)) },
+    boxBottom: number = { ((844 + this.fitH) / 2) * (1 - this.it) + 390 * this.it },
+
+    // a double tap zooms the photo to fill the screen about the point tapped, the point
+    // brought toward the middle as far as the photo's edges allow; another zooms it back.
+    // Photos' zoom, measured: 340 ms, easing in and out. The first tap of the two hides
+    // or shows the chrome, as any tap does, so the zoom needs nothing more for it.
+
+    zoomed: boolean = false,
+    zt: number = 0,
+    zs: number = 1,
+    panX: number = 0,
+    panY: number = 0,
+
+    // zoomed, a drag pans the photo within its edges, and a throw carries on to them; the
+    // spring's target is where the throw would end, kept inside the photo
+
+    panToX: number = 0,
+    panToY: number = 0,
+    pxS: Spring [ attribute = panX, to = { classroot.panToX }, duration = 500, bounce = 0 ],
+    pyS: Spring [ attribute = panY, to = { classroot.panToY }, duration = 500, bounce = 0 ],
+
+    // how far the photo may pan at its zoom, each way
+
+    reachX: number = { Math.max(0, (Math.min(390, 844 * this.shapeNow) * this.zs - 390) / 2) },
+    reachY: number = { Math.max(0, (Math.min(390, 844 * this.shapeNow) / this.shapeNow * this.zs - 844) / 2) },
+    shapeNow: number = { (demo.item.w as number) / (demo.item.h as number) },
+    px0: number = 0,
+    py0: number = 0,
+
+    // a pinch zooms about the fingers: the point under them stays under them
+
+    pz0: number = 1,
+    pinchAt(cx: number, cy: number, s: number) {
+        const px = cx - 195
+        const py = cy - 422
+        const z = Math.max(0.6, this.pz0 * s)
+        this.panToX = this.panX = px - (px - this.px0) * z / this.pz0
+        this.panToY = this.panY = py - (py - this.py0) * z / this.pz0
+        this.zs = z
+        },
+    zin: Animator [ attribute = zt, to = 1, started = { classroot.zoomed }, duration = 340, easing = sineBoth ],
+    zout: Animator [ attribute = zt, to = 0, started = { !classroot.zoomed }, duration = 340, easing = sineBoth ],
+    zoomAt(x: number, y: number) {
+        const shape = (demo.item.w as number) / (demo.item.h as number)
+        const w = Math.min(390, 844 * shape)
+        const h = w / shape
+        const s = Math.max(2, 844 / h, 390 / w)
+        this.zs = s
+        this.panToX = this.panX = Math.max(-(w * s - 390) / 2, Math.min((w * s - 390) / 2, -(x - 195) * s))
+        this.panToY = this.panY = Math.max(-(h * s - 844) / 2, Math.min((h * s - 844) / 2, -(y - 422) * s))
+        this.zoomed = true
+        },
+
+    // which photo shows, as a position in the list (whole numbers are photos): a finger drags
+    // it between photos, 430 points apart (the photo's width and a 40-point gap), and it
+    // springs to the photo shown. The filmstrip has its own, which follows the finger too but
+    // glides on its own when a thumbnail is pressed and the photo changes at once.
+
+    pos: number = 0,
+
+    // Photos' settle, measured: a critically damped spring of 467 ms from the finger's speed
+
+    pager: Spring [ attribute = pos, to = { demo.index }, duration = 467, bounce = 0 ],
+    spos: number = 0,
+    strip: Spring [ attribute = spos, to = { demo.index }, duration = 200, bounce = 0 ],
+    p0: number = 0,
+
+    // a drag down puts the photo away: it follows the finger, a little smaller the further
+    // it goes, the ground thinning and the chrome gone; let go far or fast enough and it
+    // flies home from where it is, else it springs back. Going, it stays where it was let go.
+
+    axis: string = "",
+    dragX: number = 0,
+    dragY: number = 0,
+    dxS: Spring [ attribute = dragX, to = { classroot.exiting ? classroot.dragX : 0 }, duration = 300, bounce = 0 ],
+    dyS: Spring [ attribute = dragY, to = { classroot.exiting ? classroot.dragY : 0 }, duration = 300, bounce = 0 ],
+    thin: number = { Math.max(0, 1 - Math.max(0, this.dragY) / 250) },
+
+    ground: View [ width = 100%, height = 100%, fill = white, opacity = { classroot.t * classroot.thin } ],
+    dark: View [ width = 100%, height = 100%, fill = black, opacity = { classroot.t * classroot.thin * (1 - classroot.g) } ],
+
+    // the photo showing and its neighbours, each its own view for as long as it is near
+    // (identityKey): paging moves views, it does not hand a view another photo
+
+    near: Dataset [ contents = { { items: demo.seq.value.items.slice(Math.max(0, demo.index - 1), demo.index + 2) } } ],
+    slides: View [ width = 100%, height = 100%, datapath = { classroot.near.value },
+        Slide [ datapath = :items[], identityKey = { :id }, at = { classroot.pos } ]
+        ],
+
+    // the photo's own surface: a tap shows or hides the chrome; a drag pages
+
+    surface: View [ width = 100%, height = 100%,
+        accessibilityRole = image, accessibilityLabel = { demo.item.title },
+        onClick() { demo.chrome = !demo.chrome },
+        onDoubleClick(e: PointerEvent) { if (classroot.zoomed) classroot.zoomed = false; else classroot.zoomAt(e.x, e.y) },
+        onDragStart(e: PointerEvent) { classroot.p0 = classroot.pos; classroot.axis = ""; classroot.px0 = classroot.panX; classroot.py0 = classroot.panY },
+        onPinchStart(e: PinchEvent) {
+            const pg = classroot
+            pg.zout.stop()
+            pg.zin.stop()
+            if (!pg.zoomed) { pg.zs = 1; pg.panX = 0; pg.panY = 0 }
+            pg.zt = 1
+            pg.pz0 = pg.zs
+            pg.px0 = pg.panX
+            pg.py0 = pg.panY
+            demo.chrome = false
+            },
+        onPinch(e: PinchEvent) { classroot.pinchAt(e.center.x - demo.screen.rootRect.x, e.center.y - demo.screen.rootRect.y, e.scale) },
+        onPinchEnd(e: PinchEvent) {
+            const pg = classroot
+            // let go below its fitted size, it springs back and the chrome returns
+            if (pg.zs <= 1.02) { pg.zoomed = false; pg.zout.start(); demo.chrome = true; return }
+            pg.zoomed = true
+            pg.panToX = Math.max(-pg.reachX, Math.min(pg.reachX, pg.panX))
+            pg.panToY = Math.max(-pg.reachY, Math.min(pg.reachY, pg.panY))
+            },
+        onDrag(e: PointerEvent) {
+            if (classroot.axis == "") {
+                if (Math.abs(e.deltaX) < 8 && Math.abs(e.deltaY) < 8) return
+                classroot.axis = classroot.zoomed ? "pan" : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "x" : e.deltaY > 0 ? "down" : "up"
+                // up shows the details; with them showing, down puts them away
+                if (classroot.axis == "up" || (classroot.axis == "down" && classroot.info)) classroot.axis = "info"
+                }
+            if (classroot.axis == "pan") {
+                // within its edges it follows the finger; past them, a third as far
+                const pg = classroot
+                const rub = (v: number, r: number) => v > r ? r + (v - r) / 3 : v < -r ? -r + (v + r) / 3 : v
+                pg.pxS.hold(rub(pg.px0 + e.deltaX, pg.reachX))
+                pg.pyS.hold(rub(pg.py0 + e.deltaY, pg.reachY))
+                return
+                }
+            if (classroot.axis == "info") {
+                classroot.infoS.hold(Math.max(0, Math.min(1, (classroot.info ? 1 : 0) - e.deltaY / 312)))
+                return
+                }
+            if (classroot.axis == "down") { classroot.dxS.hold(e.deltaX); classroot.dyS.hold(e.deltaY); return }
+            if (classroot.axis != "x") return
+            const n = demo.seq.value.items.length
+            const p = Math.max(-0.3, Math.min(n - 0.7, classroot.p0 - e.deltaX / 430))
+            classroot.pager.hold(p)
+            classroot.strip.hold(p)
+            },
+        onDragEnd(e: DragEndEvent) {
+            if (e.canceled) return
+            if (classroot.axis == "pan") {
+                const pg = classroot
+                // Photos' zoomed photo coasts as a scroller set to decelerate fast does: about a
+                // tenth of the finger's speed (points a second) past where it let go
+                pg.panToX = Math.max(-pg.reachX, Math.min(pg.reachX, pg.panX + e.velocityX * 0.1))
+                pg.panToY = Math.max(-pg.reachY, Math.min(pg.reachY, pg.panY + e.velocityY * 0.1))
+                return
+                }
+            if (classroot.axis == "info") { classroot.info = classroot.it - e.predictedDeltaY / 312 > 0.5; return }
+            if (classroot.axis == "down") { if (classroot.dragY > 80 || e.predictedDeltaY > 200) demo.closePhoto(); return }
+            if (classroot.axis != "x") return
+            const n = demo.seq.value.items.length
+            // one photo at most, toward where the throw was heading
+            const to = Math.max(0, Math.min(n - 1, Math.max(demo.index - 1, Math.min(demo.index + 1, Math.round(classroot.p0 - e.predictedDeltaX / 430)))))
+            demo.last = demo.seq.value.items[to].id
+            // it goes on at the finger's speed, but a page never passes the photo it pages to:
+            // no faster than its spring can bring to rest there (2π / 0.467 s a page, at most)
+            const left = to - classroot.pos
+            const v = -e.velocityX / 430
+            const most = Math.abs(left) * 2 * Math.PI / 0.467
+            classroot.pager.velocity = Math.sign(left) * Math.min(Math.abs(v), most) * (Math.sign(v) == Math.sign(left) ? 1 : 0)
+            }
+        ],
+
+    // the viewer's "more" menu: light glass, Photos' rows, Delete in red
+
+    moreMenu: Menu [ width = 248,
+        theme: PhotoMenuLook [ ],
+        picked(id: string) { if (id == "slideshow") { demo.showAt = demo.index; demo.playing = true; demo.showing = true } },
+        items = { [
+            { id: "copy", label: "Copy", icon: "CopyMark" },
+            { id: "duplicate", label: "Duplicate", icon: "DuplicateMark" },
+            { id: "hide", label: "Hide", icon: "HideMark" },
+            { id: "slideshow", label: "Slideshow", icon: "SlideshowMark" },
+            { divider: true },
+            { id: "album", label: "Add to Album", icon: "AlbumMark" },
+            { divider: true },
+            { id: "date", label: "Adjust Date & Time", icon: "DateMark" },
+            { id: "place", label: "Adjust Location", icon: "PlaceMark" },
+            { divider: true },
+            { id: "delete", label: "Delete", icon: "PhotosTrashMark", destructive: true } ] }
+        ],
+
+    // Add a Location: a sheet over nearly the whole screen, its search field taking the
+    // keyboard as it comes
+
+    locSheet: Sheet [ height = 772, accessibilityLabel = "Adjust Location",
+        // opening, the focus goes to the search field, and the keyboard comes with it
+
+        focusFirst() { Focus.focus(this.bar.where) },
+        View [ width = 100%, height = 44,
+            Control [ x = 0, y = 0, width = 44, height = 44, cornerRadius = 22, fill = #F2F2F7, accessibilityLabel = "Close",
+                press() { classroot.locSheet.close() },
+                PhotosGlyph [ x = center, y = center, iconSize = 18, weight = 2, shape = "close", ink = black ]
+                ],
+            Text [ x = center, y = center, fontSize = 17, fontWeight = 600, textColor = black, text = "Adjust Location" ]
+            ],
+        bar: View [ width = 100%, height = 44, cornerRadius = 22, fill = #F2F2F7,
+            PhotosGlyph [ x = 12, y = center, iconSize = 18, weight = 2.2, shape = "search", ink = #3C3C43 ],
+            where: SearchField [ x = 36, y = 4, width = { parent.width - 48 }, height = 36, fontSize = 17, placeholder = "Enter New Location",
+                theme: SearchLook [ ],
+                stroke = null
+                ]
+            ]
+        ],
+
+    // the editor's chrome, coming in as the viewer's goes (both through a blur)
+
+    et: number = { this.editor.t },
+    editor: EditChrome [ visible = { classroot.demo.editing }, takes = 400,
+        visualFilter = { this.t < 0.99 ? [VisualFilter.blur(8 * (1 - this.t))] : [] } ],
+
+    // the details, hanging from the photo's box
+
+    details: InfoPanel [ y = { classroot.boxBottom }, visible = { classroot.it > 0.001 },
+        opacity = { Math.min(1, classroot.it * 4) } ],
+
+    // the top: back, the date, more
+    // the chrome comes in as Photos' does at the end of the open: blurred, then sharp, fading
+    // in from a third of the way; it goes out with the page as it closes
+
+    chromeIn: number = { this.exiting ? this.t : Math.max(0, Math.min(1, (this.t - 0.35) / 0.65)) },
+    top: View [ width = 100%, height = 100%, opacity = { classroot.chromeIn * classroot.c * Math.max(0, 1 - Math.max(0, classroot.dragY) / 40) * (1 - classroot.et) },
+        visualFilter = { classroot.chromeIn < 0.999 && !classroot.exiting ? [VisualFilter.blur(10 * (1 - classroot.chromeIn))] : [] },
+        visible = { classroot.c > 0.01 },
+        back: PhotosGlassButton [ x = 15, y = 47, accessibilityLabel = "Back", shape = "back",
+            press() { demo.closePhoto() },
+            opacity = { 1 - classroot.it }, visible = { classroot.it < 0.99 && !demo.hostBack }
+            ],
+        date: View [ x = 102, y = 47, width = 186, height = 44, cornerRadius = 22, fill = white,
+            opacity = { 1 - classroot.it }, visible = { classroot.it < 0.99 },
+            shadow = { Shadow(0, 2, 10, 0x00000014) },
+            Text [ x = center, y = 6, fontSize = 15, fontWeight = 600, textColor = black, text = { dayLine(demo.item.date) } ],
+            Text [ x = center, y = 24, fontSize = 11, textColor = black, text = { timeLine(demo.item.date) } ]
+            ],
+        more: PhotosGlassButton [ x = 330, y = 47, accessibilityLabel = "More", shape = "more",
+            press() { classroot.moreMenu.openOver(this) },
+            opacity = { 1 - classroot.it }, visible = { classroot.it < 0.99 }
+            ],
+
+        // the foot: the filmstrip, then the toolbar
+        // Photos' strip fades out at its ends, about 20 points in
+
+        film: View [ y = 719, width = 100%, height = 30, datapath = { demo.seq.value },
+            // dragged, the strip follows the finger (23 points a photo) and the photo above is
+            // whichever thumbnail is at the middle, at once; let go, it settles on it
+
+            claim = x,
+            s0: number = 0,
+            onDragStart(e: PointerEvent) { this.s0 = classroot.spos },
+            onDrag(e: PointerEvent) {
+                const n = demo.seq.value.items.length
+                const p = Math.max(-0.4, Math.min(n - 0.6, this.s0 - e.deltaX / 23))
+                classroot.strip.hold(p)
+                const id = demo.seq.value.items[Math.max(0, Math.min(n - 1, Math.round(p)))].id as string
+                if (id != demo.last) demo.showPhoto(id)
+                },
+            opacity = { 1 - classroot.it }, visible = { classroot.it < 0.99 },
+            mask = { Gradient.linear("90deg", Gradient.stop(0.04, "#00000000"), Gradient.stop(0.09, "#000000FF"),
+                Gradient.stop(0.91, "#000000FF"), Gradient.stop(0.96, "#00000000")) },
+            FilmThumb [ datapath = :items[] ]
+            ],
+        share: PhotosGlassButton [ x = 27, y = 768, size = 48, accessibilityLabel = "Share", shape = "share" ],
+        tools: View [ x = 116, y = 768, width = 158, height = 48, cornerRadius = 24, fill = white,
+            shadow = { Shadow(0, 2, 10, 0x00000014) },
+            heart: Control [ x = 5, y = 0, width = 40, height = 48, accessibilityLabel = "Favorite",
+                press() { demo.toggleFavorite() },
+                PhotosGlyph [ x = center, y = center, iconSize = 26, weight = 2, shape = "heart",
+                    solid = { demo.favorites.includes(demo.last) }, ink = black, opacity = { parent.pressed ? 0.3 : 1 } ]
+                ],
+            Control [ x = 59, y = 0, width = 40, height = 48, accessibilityLabel = "Info",
+                press() { classroot.info = !classroot.info },
+                PhotosGlyph [ x = center, y = center, iconSize = 26, weight = 2, shape = "info", solid = { classroot.info },
+                    ink = black, opacity = { parent.pressed ? 0.3 : 1 } ]
+                ],
+            Control [ x = 113, y = 0, width = 40, height = 48, accessibilityLabel = "Adjust",
+                press() { demo.editing = true },
+                PhotosGlyph [ x = center, y = center, iconSize = 26, weight = 2, shape = "adjust", ink = black, opacity = { parent.pressed ? 0.3 : 1 } ]
+                ]
+            ],
+        trash: PhotosGlassButton [ x = 314, y = 768, size = 48, accessibilityLabel = "Delete", shape = "trash",
+            press() { classroot.ask.openFor(this) }
+            ]
+        ],
+
+    // the trash asks first: a glass bubble that grows out of the button and covers it, with a
+    // red Delete
+
+    ask: Popover [ placement = "over",
+        theme: AskLook [ ],
+        Text [ x = 14, width = 186, wrap = true, fontSize = 17, textColor = black,
+            text = "This photo will be deleted from the library. It will be in Recently Deleted for 30 days." ],
+        Control [ width = 208, height = 46, cornerRadius = 23, fill = { this.pressed ? "#D9D9DE" : "#E9E9EC" },
+            accessibilityLabel = "Delete Photo",
+            press() { classroot.ask.close() },
+            Text [ x = center, y = center, fontSize = 17, fontWeight = 500, textColor = #FF3B30, text = "Delete Photo" ]
+            ]
+        ]
+    ]
+
+
+// a photo held up for a closer look: it rises out of its tile whole, its corners rounding,
+// over the grid dimmed, with a menu below it; a tap anywhere else puts it back. Photos',
+// measured: out on a spring of about 300 ms with a little overshoot, back in about 150 ms.
+// The rise is the library's MatchedFlight, as the viewer's is, with one more spring for the corners.
+
+class Peek extends View [ width = 100%, height = 100%,
+    demo: PhotosScreen = { @demo },
+    t: number = 0,
+    presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = { exiting ? 150 : 300 } ],
+    fly: MatchedFlight [ key = { "photo:" + demo.peekLast }, duration = { this.leaving ? 180 : 320 }, bounce = { this.leaving ? 0 : 0.15 },
+        Spring [ attribute = cornerRadius, from = { classroot.fly.leaving ? 16 : 0 }, to = { classroot.fly.leaving ? 0 : 16 }, duration = { classroot.fly.duration } ]
+        ],
+    enterAnimation = [fly, presence], exitAnimation = [fly, presence],
+
+    item: Photo = { demo.photos.value.items.find((p) => p.id == demo.peekLast)! },
+    shape: number = { (this.item.w as number) / (this.item.h as number) },
+
+    // the whole photo, as wide as the screen less 16 a side, no taller than 420
+
+    pw: number = { Math.min(358, 420 * this.shape) },
+    ph: number = { this.pw / this.shape },
+    py: number = { Math.max(60, 406 - this.ph / 2) },
+
+    dim: View [ width = 100%, height = 100%, fill = black, opacity = { classroot.t * 0.15 },
+        onClick() { demo.peek = "" }
+        ],
+    preview: Image [ x = { (390 - classroot.pw) / 2 }, y = { classroot.py }, width = { classroot.pw }, height = { classroot.ph },
+        fit = cover, clip = true, cornerRadius = 16, matchKey = { "photo:" + demo.peekLast },
+        source = { ResourcePath("../../media/" + demo.peekLast + "-t.jpg", true) },
+        onClick() { demo.peek = ""; demo.openPhoto(demo.peekLast, "library") }
+        ],
+    menu: View [ x = 124, y = { classroot.py + classroot.ph + 18 }, width = 250, height = 266, cornerRadius = 26, clip = true,
+        backdrop = { VisualFilter.frost(20, 1.2) }, fill = #F7F7F7D9, shadow = { Shadow(0, 8, 30, 0x00000026) },
+
+        // it comes once the photo is on its way, and goes with it
+
+        opacity = { Math.max(0, (classroot.t - 0.3) / 0.7) }, scale = { 0.7 + 0.3 * classroot.t }, pivotX = 125, pivotY = 0,
+        PeekAction [ x = 7, label = "Share", shape = "share" ],
+        PeekAction [ x = 85, label = "Favorite", shape = "heart",
+            press() { classroot.demo.last = classroot.demo.peekLast; classroot.demo.toggleFavorite(); classroot.demo.peek = "" }
+            ],
+        PeekAction [ x = 163, label = "Delete", shape = "trash", ink = #FF3B30 ],
+        View [ y = 78, width = 100%, height = 8, fill = #0000000D ],
+        PeekRow [ y = 87, label = "Copy", shape = "copy" ],
+        PeekRow [ y = 129, label = "Duplicate", shape = "duplicate" ],
+        PeekRow [ y = 171, label = "Hide", shape = "eye" ],
+        PeekRow [ y = 213, label = "Add to Album", shape = "album" ]
+        ]
+    ]
+
+
+// the look's menu: one of the three across its top, a mark over a word
+
+class PeekAction extends Control [ y = 8, width = 78, height = 62, cornerRadius = 14,
+    demo: PhotosScreen = { @demo },
+    label: string = "",
+    shape: string = "",
+    ink: Color = black,
+    accessibilityLabel = { this.label },
+    fill = { this.pressed ? "#0000001A" : "#00000000" },
+    press() { demo.peek = "" },
+    PhotosGlyph [ x = center, y = 10, iconSize = 20, weight = 1.8, shape = { parent.shape }, ink = { parent.ink } ],
+    Text [ x = center, y = 36, fontSize = 11, textColor = { parent.ink }, text = { parent.label } ]
+    ]
+
+
+// the look's menu: a row of the list below, a mark then a word
+
+class PeekRow extends Control [ x = 0, width = 250, height = 42,
+    demo: PhotosScreen = { @demo },
+    label: string = "",
+    shape: string = "",
+    accessibilityLabel = { this.label },
+    fill = { this.pressed ? "#0000001A" : "#00000000" },
+    press() { demo.peek = "" },
+    PhotosGlyph [ x = 21, y = center, iconSize = 19, weight = 1.7, shape = { parent.shape }, ink = black ],
+    Text [ x = 52, y = center, fontSize = 17, textColor = black, text = { parent.label } ]
+    ]
+
+
+// the marks the menus show beside their rows
+
+class CopyMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "copy" ]
+
+class DuplicateMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "duplicate" ]
+
+class HideMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "eye" ]
+
+class SlideshowMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "play" ]
+
+class AlbumMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "album" ]
+
+class DateMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "calendar" ]
+
+class PlaceMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "pin" ]
+
+class PhotosTrashMark extends PhotosGlyph [ iconSize = 22, weight = 1.7, shape = "trash" ]
+
+// the Collections tab: its title and buttons, then its sections, as Photos shows them on a
+// library with no memories or albums yet: Memories, Pinned (Favorites, Recently Saved, Map),
+// Albums, People & Pets
+
+class CollectionsPage extends CrossPage [ takes = 200, fill = white, scrolls = y,
+    padding = [48, 0, 110, 0],
+    layout: SimpleLayout [ axis = y, spacing = 0 ],
+    View [ width = 100%, height = 64,
+        Text [ x = 16, y = 0, fontSize = 34, fontWeight = 700, textColor = black, text = "Collections" ],
+        PhotosGlassButton [ x = 267, y = -1, accessibilityLabel = "More", shape = "more" ],
+        View [ x = 326, y = -1, width = 44, height = 44, cornerRadius = 22, fill = #E5E5EA,
+            PhotosGlyph [ x = center, y = center, iconSize = 22, shape = "person", solid = true, ink = #0A84FF ]
+            ]
+        ],
+    SectionHead [ title = "Memories", first = true ],
+    EmptyCard [ mark = "memories", heading = "No Memories Available",
+        detail = "Memories will appear here when more photos and videos are added to the library." ],
+    SectionHead [ title = "Pinned", more = true, edit = true ],
+    View [ width = 100%, height = 106,
+        PinnedTile [ x = 24, label = "Favorites", heart = true, opens = "favorites" ],
+        PinnedTile [ x = 142, label = "Recently Saved", photo = "p03", opens = "saved" ],
+        PinnedTile [ x = 260, label = "Map" ],
+        PinnedTile [ x = 378, label = "" ]
+        ],
+    SectionHead [ title = "Albums" ],
+    EmptyCard [ mark = "album", heading = "No Albums Available", create = true,
+        detail = "Albums will appear here when they are added to the library, or synced with iCloud." ],
+    SectionHead [ title = "People & Pets" ]
+    ]
+
+
+// a section's heading: its title, an arrow beside it if it opens, an Edit, and the chevron
+// that folds it
+
+class SectionHead extends View [ width = 100%, height = { this.first ? 39 : 66 },
+    title: string = "",
+    more: boolean = false,
+    edit: boolean = false,
+    first: boolean = false,
+    t: Text [ x = 24, y = { parent.height - 35 }, fontSize = 22, fontWeight = 700, textColor = black, text = { parent.title } ],
+    PhotosGlyph [ x = { 24 + parent.t.width + 2 }, y = { parent.height - 32 }, iconSize = 20, weight = 2.4, shape = "chevron", ink = #8E8E93, visible = { parent.more } ],
+    View [ x = 281, y = { parent.height - 33 }, width = 48, height = 26, cornerRadius = 13, fill = #E5E5EA, visible = { parent.edit },
+        Text [ x = center, y = center, fontSize = 15, fontWeight = 600, textColor = #0A84FF, text = "Edit" ]
+        ],
+    View [ x = 339, y = { parent.height - 32 }, width = 24, height = 24, cornerRadius = 12, fill = #E5E5EA,
+        PhotosGlyph [ x = center, y = center, iconSize = 14, weight = 2.4, shape = "chevdown", ink = #0A84FF ]
+        ]
+    ]
+
+
+// a section with nothing in it yet: its mark, what is missing, and why
+
+class EmptyCard extends View [ x = 24, width = 342, height = 156, cornerRadius = 22, fill = #EFEFF1,
+    mark: string = "",
+    heading: string = "",
+    detail: string = "",
+    create: boolean = false,
+    PhotosGlyph [ x = 20, y = 22, iconSize = 26, weight = 1.8, shape = { parent.mark }, ink = #C7C7CC ],
+    View [ x = 256, y = 21, width = 66, height = 28, cornerRadius = 14, fill = #DCDCE0, visible = { parent.create },
+        Text [ x = center, y = center, fontSize = 15, fontWeight = 600, textColor = #0A84FF, text = "Create" ]
+        ],
+    Text [ x = 20, y = 86, fontSize = 15, fontWeight = 600, textColor = #8E8E93, text = { parent.heading } ],
+    Text [ x = 20, y = 107, width = 300, wrap = true, fontSize = 13, textColor = #8E8E93, text = { parent.detail } ]
+    ]
+
+
+// a pinned collection: a square of its photo or a grey wash, its name at the foot
+
+class PinnedTile extends Control [ y = 0, width = 106, height = 106, cornerRadius = 18, clip = true,
+    demo: PhotosScreen = { @demo },
+    label: string = "",
+    photo: string = "",
+    heart: boolean = false,
+    opens: string = "",
+    accessibilityLabel = { this.label },
+
+    // hidden while its album is out of it: the album is it, grown
+    // (as the page fades into it at the end of the way home, it fades back in)
+
+    opacity = { this.opens != "" && this.opens == demo.album ? Math.max(0, 1 - demo.albumPage.nz * 4) : 1 },
+    press() { if (this.opens != "") { demo.album = this.opens; demo.albumPage.openFor(this) } },
+    fill = { Gradient.linear("180deg", "#E9E9EB", "#8E8E93") },
+    Image [ width = 100%, height = 100%, fit = cover, source = { parent.photo == "" ? "" : ResourcePath("../../media/" + parent.photo + "-t.jpg", true) }, visible = { parent.photo != "" } ],
+    PhotosGlyph [ x = 76, y = 8, iconSize = 20, shape = "heart", solid = true, ink = white, visible = { parent.heart } ],
+    Text [ x = 10, y = { parent.height - this.height - 8 }, width = 90, wrap = true, fontSize = 13, fontWeight = 500, textColor = white, text = { parent.label } ]
+    ]
+
+
+// the Search tab's page: its title, a note, and what was viewed recently
+
+class SearchPage extends View [ width = 100%, height = 100%, fill = white,
+    demo: PhotosScreen = { @demo },
+    Text [ x = 16, y = 48, fontSize = 34, fontWeight = 700, textColor = black, text = "Search" ],
+    Text [ x = 16, y = 92, fontSize = 13, textColor = #8E8E93, text = "Some Results May Not Appear" ],
+    PhotosGlyph [ x = 186, y = 92, iconSize = 15, weight = 1.6, shape = "info", ink = #0A84FF ],
+    Text [ x = 16, y = 128, fontSize = 22, fontWeight = 700, textColor = black, text = "Recents" ],
+    View [ x = 16, y = 166, width = 112, height = 112, cornerRadius = 14, clip = true,
+        Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + demo.last + "-t.jpg", true) } ],
+        View [ width = 100%, height = 100%, fill = { Gradient.linear("180deg", "#00000000", "#00000066") } ],
+        Text [ x = 10, y = 70, width = 90, wrap = true, fontSize = 13, fontWeight = 600, textColor = white, text = "Recently Viewed" ]
+        ]
+    ]
+
+
+// an album: back, more and Select; its title and count; then its photos, or, empty, what goes
+// in it; a filter and search at its foot. Favorites is empty here; Recently Saved holds every
+// photo, in the order they came in
+
+class AlbumPage extends View [ width = 390, height = 844, fill = white,
+    demo: PhotosScreen = { @demo },
+    saved: boolean = { demo.album == "saved" },
+    PhotosGlassButton [ x = 15, y = 47, accessibilityLabel = "Back", shape = "back", visible = { !demo.hostBack },
+        press() { demo.albumPage.close() }
+        ],
+    PhotosGlassButton [ x = { parent.saved ? 234 : 330 }, y = 47, accessibilityLabel = "More", shape = "more" ],
+    View [ x = 293, y = 47, width = 81, height = 44, cornerRadius = 22, fill = white, visible = { parent.saved },
+        shadow = { Shadow(0, 2, 10, 0x00000014) },
+        Text [ x = center, y = center, fontSize = 17, fontWeight = 500, textColor = black, text = "Select" ]
+        ],
+    Text [ x = 16, y = 100, fontSize = 28, fontWeight = 700, textColor = black, text = { parent.saved ? "Recently Saved" : "Favorites" } ],
+    PhotosGlyph [ x = 16, y = 136, iconSize = 13, weight = 1.8, shape = { parent.saved ? "library" : "heart" }, ink = black ],
+    Text [ x = 32, y = 135, fontSize = 13, fontWeight = 500, textColor = black, text = { parent.saved ? "18 Items" : "0 Items" } ],
+    Text [ x = center, y = 578, fontSize = 15, fontWeight = 500, textColor = #8E8E93, text = "No Photos or Videos", visible = { !parent.saved } ],
+    Text [ x = center, y = 600, width = 300, wrap = true, textAlign = center, fontSize = 13, textColor = #8E8E93, visible = { !parent.saved },
+        text = "You can take photos and videos using the camera, or sync photos and videos onto your iPhone using Finder." ],
+    savedGrid: View [ y = 176, width = 100%, visible = { parent.saved }, datapath = { demo.savedSeq.value },
+        layout: WrappingLayout [ columns = 3, spacing = { 5 / 3 }, rowSpacing = { 5 / 3 } ],
+        PhotosTile [ datapath = :items[], source = "saved" ]
+        ],
+    View [ x = 30, y = 769, width = 46, height = 46, cornerRadius = 23, visible = { parent.saved },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = center, y = center, iconSize = 22, weight = 2, shape = "filter", ink = black ]
+        ],
+    View [ x = 315, y = 769, width = 46, height = 46, cornerRadius = 23, visible = { parent.saved },
+        backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFFA6, shadow = { Shadow(0, 2, 14, 0x0000001A) },
+        PhotosGlyph [ x = center, y = center, iconSize = 22, weight = 2, shape = "search", ink = black ]
+        ]
+    ]
+
+
+// one of the library's scopes in the shrunk tab bar: a word that picks it
+
+class ScopeTab extends Control [ y = 4, width = 66, height = 38, cornerRadius = 19,
+    demo: PhotosScreen = { @demo },
+    scope: string = "",
+    label: string = "",
+    accessibilityLabel = { this.label },
+    press() { demo.scope = this.scope },
+    Text [ x = center, y = center, fontSize = 15, fontWeight = { demo.scope == parent.scope ? 600 : 500 },
+        textColor = { demo.scope == parent.scope ? "#000000" : "#3C3C43" }, text = { parent.label } ]
+    ]
+
+
+// the library a card a month: each month's name over a photo from it, that photo's day in
+// its corner
+
+class MonthsPage extends CrossPage [ fill = #F2F2F7, scrolls = y,
+    demo: PhotosScreen = { @demo },
+    padding = [96, 0, 110, 0], datapath = { demo.months.value },
+    layout: SimpleLayout [ axis = y, spacing = 22 ],
+    MonthCard [ datapath = :items[] ]
+    ]
+
+
+class MonthCard extends View [ width = 100%, height = 258,
+    Text [ x = 20, y = 0, fontSize = 17, fontWeight = 700, textColor = black,
+        text = { shortDay(:date as string).replace(/ \d+,/, "") } ],
+    View [ x = 20, y = 24, width = 350, height = 234, cornerRadius = 18, clip = true,
+        Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ],
+        Text [ x = 10, y = 8, fontSize = 12, fontWeight = 700, textColor = white, text = { "" + new Date(:date as string).getDate() } ]
+        ]
+    ]
+
+
+// the library a card a year: the year written on a photo from it
+
+class YearsPage extends CrossPage [ fill = #F2F2F7, scrolls = y,
+    demo: PhotosScreen = { @demo },
+    padding = [128, 0, 110, 0], datapath = { demo.years.value },
+    layout: SimpleLayout [ axis = y, spacing = 30 ],
+    View [ datapath = :items[], x = 20, width = 350, height = 264, cornerRadius = 20, clip = true,
+        Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ],
+        Text [ x = 12, y = 10, fontSize = 22, fontWeight = 700, textColor = white, text = { :y as string } ]
+        ]
+    ]
+
+
+// the slideshow: the viewer draws back into a darkened card, and the photos follow one another
+// over the screen, each whole on its own edge color, drifting larger as it shows; each comes
+// in through a blur as the last goes. Photos', measured: about 2.4 s a photo, in the order of
+// the viewer's list from the photo that was open. A tap shows its controls.
+
+class SlideShow extends View [ width = 100%, height = 100%,
+    demo: PhotosScreen = { @demo },
+    visible = { demo.showing }, enterAnimation = come, exitAnimation = come,
+    st: number = 0,
+    come: Spring [ attribute = st, to = { exiting ? 0 : 1 }, duration = 450, bounce = 0 ],
+    controls: boolean = false,
+    clock: Time [ tick = 2400, running = { demo.showing && demo.playing },
+        onTick(dt: number) { demo.showAt = (demo.showAt + 1) % demo.seq.value.items.length }
+        ],
+    now: Dataset [ contents = { { items: demo.seq.value.items.length == 0 ? [] : [demo.seq.value.items[demo.showAt]] } } ],
+    ground: View [ width = 100%, height = 100%, fill = black, opacity = { Math.max(0, parent.st * 2 - 1) } ],
+    slides: View [ width = 100%, height = 100%, datapath = { parent.now.value }, opacity = { Math.max(0, parent.st * 2 - 1) },
+        ShowSlide [ datapath = :items[], identityKey = { :id } ]
+        ],
+
+    // a tap shows or hides the controls
+
+    View [ width = 100%, height = 100%,
+        onClick() { parent.controls = !parent.controls }
+        ],
+    bar: View [ width = 100%, height = 100%, opacity = { parent.controls ? 1 : 0 }, visible = { parent.controls },
+        View [ width = 100%, height = 120, fill = { Gradient.linear("180deg", "#00000066", "#00000000") } ],
+        PhotosGlassButton [ x = 15, y = 47, accessibilityLabel = "Back", shape = "back", visible = { !demo.hostBack },
+            press() { demo.showing = false; classroot.controls = false }
+            ],
+        Text [ x = center, y = 52, fontSize = 13, fontWeight = 600, textColor = white, text = { shortDay(demo.seq.value.items[demo.showAt].date) } ],
+        Control [ x = center, y = center, width = 64, height = 64, cornerRadius = 32, accessibilityLabel = { demo.playing ? "Pause" : "Play" },
+            backdrop = { VisualFilter.frost(14, 1.2) }, fill = #FFFFFF59,
+            press() { demo.playing = !demo.playing },
+            PhotosGlyph [ x = center, y = center, iconSize = 26, shape = { demo.playing ? "pause" : "play" }, solid = true, ink = white ]
+            ]
+        ]
+    ]
+
+
+// one photo of the slideshow, whole on its edge color; it drifts larger the while it shows,
+// and comes and goes through a blur
+
+class ShowSlide extends View [ width = 100%, height = 100%, fill = { Color.from(:tone as string) },
+    t: number = 0,
+    life: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = { exiting ? 700 : 600 }, bounce = 0 ],
+    enterAnimation = life, exitAnimation = life,
+    opacity = { this.t },
+    visualFilter = { this.t < 0.98 ? [VisualFilter.blur(14 * (1 - this.t))] : [] },
+    drift: number = 0,
+    grow: Animator [ attribute = drift, from = 0, to = 1, duration = 3000, easing = linear, started = true ],
+    Image [ width = 100%, height = 100%, fit = contain, source = { ResourcePath("../../media/" + :id + ".jpg", true) },
+        scale = { 1.05 + 0.08 * parent.drift }, pivotX = 195, pivotY = 422 ]
+    ]
+
+
+// the editor's chrome: cancel, undo and redo, more and done at the top; the tools of the
+// chosen mode, the ruler a tool's value is dialled on, and the modes (Adjust, Filters, Crop)
+
+class EditChrome extends CrossPage [
+    demo: PhotosScreen = { @demo },
+    PhotosGlassButton [ x = 15, y = 47, accessibilityLabel = "Cancel", shape = "close",
+        press() { demo.editing = false }
+        ],
+    View [ x = 72, y = 47, width = 96, height = 44, cornerRadius = 22, fill = white, shadow = { Shadow(0, 2, 10, 0x00000014) },
+        PhotosGlyph [ x = 12, y = center, iconSize = 24, weight = 1.8, shape = "undo", ink = #C7C7CC ],
+        PhotosGlyph [ x = 60, y = center, iconSize = 24, weight = 1.8, shape = "redo", ink = #C7C7CC ]
+        ],
+    PhotosGlassButton [ x = 274, y = 47, accessibilityLabel = "More", shape = "more" ],
+    View [ x = 330, y = 47, width = 44, height = 44, cornerRadius = 22, fill = white, shadow = { Shadow(0, 2, 10, 0x00000014) },
+        PhotosGlyph [ x = center, y = center, iconSize = 24, weight = 2, shape = "check", ink = #C7C7CC ]
+        ],
+    ToolDial [ x = 169, shape = "wand", chosen = true ],
+    ToolDial [ x = 240, shape = "exposure" ],
+    ToolDial [ x = 311, shape = "contrast" ],
+
+    // the ruler: a tick every 7½ points, every fifth taller, the value's mark in the middle
+
+    ruler: View [ x = 14, y = 714, width = 362, height = 30, clip = true,
+        draw(d: DrawContext) {
+            for (let i = 0; i <= 48; i++) {
+                const x = i * 7.5 + 1
+                const tall = i % 5 == 0
+                d.fillStyle = tall ? "#B0B0B5" : "#D1D1D6"
+                d.fillRect(x, tall ? 8 : 11, 1, tall ? 14 : 8)
+                }
+            d.fillStyle = "#3C3C43"; d.fillRect(180, 2, 1.5, 26)
+            }
+        ],
+    modes: View [ x = 112, y = 768, width = 166, height = 60, cornerRadius = 30, fill = white, shadow = { Shadow(0, 2, 12, 0x00000014) },
+        EditMode [ x = 8, label = "Adjust", shape = "dial", chosen = true ],
+        EditMode [ x = 58, label = "Filters", shape = "filters" ],
+        EditMode [ x = 108, label = "Crop", shape = "crop" ]
+        ]
+    ]
+
+
+// a tool of the editor: a round button with its mark, grey while chosen
+
+class ToolDial extends Control [ y = 653, width = 50, height = 50, cornerRadius = 25,
+    shape: string = "",
+    chosen: boolean = false,
+    accessibilityLabel = { this.shape }, accessibilityPressed = { this.chosen },
+    fill = { this.chosen ? "#D1D1D6" : "#FFFFFF" }, stroke = { this.chosen ? null : Stroke(2, "#AEAEB2") },
+    PhotosGlyph [ x = center, y = center, iconSize = 24, weight = 1.8, shape = { parent.shape }, ink = black ]
+    ]
+
+
+// one of the editor's modes: its mark over its name, black while chosen
+
+class EditMode extends Control [ y = 0, width = 50, height = 60,
+    label: string = "",
+    shape: string = "",
+    chosen: boolean = false,
+    accessibilityLabel = { this.label }, accessibilityPressed = { this.chosen },
+    PhotosGlyph [ x = center, y = 10, iconSize = 24, weight = 1.8, shape = { parent.shape }, solid = { parent.chosen }, ink = { parent.chosen ? "#000000" : "#8E8E93" } ],
+    Text [ x = center, y = 38, fontSize = 11, fontWeight = { parent.chosen ? 600 : 500 }, textColor = { parent.chosen ? "#000000" : "#8E8E93" }, text = { parent.label } ]
+    ]
+
+
+// a photo's details, as Photos lays them out under it: a caption to add, when it was taken,
+// its file, what took it, and a place to add
+
+class InfoPanel extends View [ width = 390, height = 844, fill = #F2F2F7,
+    demo: PhotosScreen = { @demo },
+    caption: View [ width = 100%, height = 47, fill = white,
+        Text [ x = 16, y = 13, fontSize = 17, textColor = #C5C5C7, text = "Add a Caption" ]
+        ],
+    Text [ x = 16, y = 64, fontSize = 15, fontWeight = 500, textColor = black, text = { infoLine(demo.item.date) } ],
+    Text [ x = { 374 - this.width }, y = 64, fontSize = 15, textColor = #0A84FF, text = "Adjust" ],
+    Text [ x = 16, y = 88, fontSize = 15, textColor = #8E8E93, text = { demo.item.id } ],
+    card: View [ x = 16, y = 122, width = 358, height = 116, cornerRadius = 10, clip = true, fill = #EBEBED,
+        View [ width = 100%, height = 31, fill = #E3E3E6,
+            Text [ x = 7, y = 6, fontSize = 15, textColor = black, text = "No camera information" ],
+            View [ x = 307, y = 6, width = 41, height = 19, cornerRadius = 4, fill = #D1D1D6,
+                Text [ x = center, y = center, fontSize = 11, fontWeight = 600, textColor = #FFFFFF, text = "JPEG" ]
+                ]
+            ],
+        Text [ x = 7, y = 38, fontSize = 15, textColor = #8E8E93, text = "No lens information" ],
+        Text [ x = 7, y = 61, fontSize = 13, textColor = #8E8E93,
+            text = { Math.max(1, Math.round((demo.item.w as number) * (demo.item.h as number) / 1e6)) + " MP \u2022 " + demo.item.w + " \u00D7 " + demo.item.h + " \u2022 " + demo.item.kb + " KB" } ],
+        View [ y = 88, width = 100%, height = 1, fill = #D8D8DC ],
+        Text [ x = 31, y = 96, fontSize = 13, textColor = #8E8E93, text = "-" ],
+        Text [ x = 103, y = 96, fontSize = 13, textColor = #8E8E93, text = "-" ],
+        Text [ x = 175, y = 96, fontSize = 13, textColor = #8E8E93, text = "-" ],
+        Text [ x = 247, y = 96, fontSize = 13, textColor = #8E8E93, text = "-" ],
+        Text [ x = 319, y = 96, fontSize = 13, textColor = #8E8E93, text = "-" ]
+        ],
+    place: Control [ x = 16, y = 254, width = 358, height = 42, cornerRadius = 10, fill = #E5E5EA,
+        accessibilityLabel = "Add a location",
+        press() { demo.page.locSheet.open() },
+        Text [ x = center, y = center, fontSize = 15, textColor = #0A84FF, text = { demo.item.place ?? "Add a location\u2026" } ]
+        ]
+    ]
+
+
+// one photo of the viewer, its shape fitted to the screen, placed by the viewer's position
+// (its place in the list less the position, 430 points a photo):
+// the tile's picture, already here, until the full one arrives over it, so a photo flies
+// with a picture from its first frame
+
+class Slide extends Image [ fit = cover,
+    demo: PhotosScreen = { @demo },
+    rid: string = { :id as string },
+    i: number = { demo.seq.value.items.findIndex((p) => p.id == this.rid) },
+    at: number = 0,
+    matchKey = { "photo:" + this.rid },
+    shape: number = { (:w as number) / (:h as number) },
+
+    // the photo showing follows a drag down, smaller the further it goes
+
+    lifted: boolean = { this.rid == demo.last },
+    dx: number = { this.lifted ? demo.page.dragX : 0 },
+    dy: number = { this.lifted ? Math.max(0, demo.page.dragY) : 0 },
+    k: number = { 1 - Math.min(0.3, this.dy / 844 * 0.32) },
+
+    // the photo showing zoomed: its scale and its offset from the middle
+
+    zt: number = { this.lifted ? demo.page.zt : 0 },
+    z: number = { 1 + (demo.page.zs - 1) * this.zt },
+
+    // with the details showing, its box becomes the square at the top, the photo filling it
+
+    it: number = { this.lifted ? demo.page.it : 0 },
+    w0: number = { Math.min(390, 844 * this.shape) * this.k * this.z },
+    width = { this.w0 * (1 - this.it) + 390 * this.it }, height = { (this.w0 / this.shape) * (1 - this.it) + 390 * this.it },
+    x = { (390 - this.width) / 2 + (this.i - this.at) * 430 + this.dx + demo.page.panX * this.zt },
+    y = { ((844 - this.w0 / this.shape) / 2 + this.dy + demo.page.panY * this.zt) * (1 - this.it) },
+    source = { ResourcePath("../../media/" + this.rid + "-t.jpg", true) },
+
+    // the full picture, once the viewer has come to rest: the flight flies the thumbnail, as
+    // Photos does, and the full picture's decoding waits out the flight
+
+    full: Image [ width = 100%, height = 100%, fit = cover,
+        source = { demo.page.t > 0.99 || demo.page.settled ? ResourcePath("../../media/" + parent.rid + ".jpg", true) : "" } ]
+    ]
+
+
+// a thumbnail in the filmstrip: 20 by 30, 23 apart, the photo showing 30 wide with 13 on
+// either side, placed by the strip's position so it glides as the photo changes
+
+class FilmThumb extends Control [ y = 0, height = 30, clip = true, cornerRadius = 4,
+    demo: PhotosScreen = { @demo },
+    accessibilityLabel = { :title as string },
+    d: number = { rowIndex - demo.page.spos },
+    width = { 20 + 10 * Math.max(0, 1 - Math.abs(this.d)) },
+    x = { 195 + 23 * this.d + 15 * Math.max(-1, Math.min(1, this.d)) - this.width / 2 },
+    press() { demo.showPhoto(:id as string) },
+    Image [ width = 100%, height = 100%, fit = cover, source = { ResourcePath("../../media/" + :id + "-t.jpg", true) } ]
+    ]
+
+
+// a round glass button of the viewer's chrome, with its mark
+
+class PhotosGlassButton extends Control [ size: number = 44,
+    width = { this.size }, height = { this.size },
+    cornerRadius = { this.size / 2 }, fill = white, shadow = { Shadow(0, 2, 10, 0x00000014) },
+    shape: string = "",
+
+    // its mark dims while a finger is on it, as Photos' do
+
+    PhotosGlyph [ x = center, y = center, iconSize = 26, weight = 2, shape = { parent.shape }, ink = black,
+        opacity = { parent.disabled || parent.pressed ? 0.3 : 1 } ]
+    ]
+
+
+// the marks the viewer draws, in a 24-point box (Journal's, with Photos' adjust)
+
+class PhotosGlyph extends Icon [ iconSize = 24, weight = 1.8,
+    shape: string = "",
+    solid: boolean = false,
+    draw(d: DrawContext) {
+        const s = iconSize / 24
+        d.scale(s, s)
+        d.strokeStyle = ink; d.fillStyle = ink
+        d.lineWidth = weight; d.lineCap = "round"; d.lineJoin = "round"
+        const P = Math.PI
+        switch (shape) {
+            case "heart":
+                d.beginPath(); d.moveTo(12, 20.5)
+                d.bezierCurveTo(5, 15.5, 2.5, 12, 2.5, 8.5); d.bezierCurveTo(2.5, 5.5, 4.8, 3.5, 7.4, 3.5)
+                d.bezierCurveTo(9.4, 3.5, 11.1, 4.6, 12, 6.3); d.bezierCurveTo(12.9, 4.6, 14.6, 3.5, 16.6, 3.5)
+                d.bezierCurveTo(19.2, 3.5, 21.5, 5.5, 21.5, 8.5); d.bezierCurveTo(21.5, 12, 19, 15.5, 12, 20.5); d.closePath()
+                if (solid) d.fill(); else d.stroke(); break
+            case "share":
+                d.beginPath(); d.moveTo(12, 3); d.lineTo(12, 14); d.stroke()
+                d.beginPath(); d.moveTo(8, 7); d.lineTo(12, 3); d.lineTo(16, 7); d.stroke()
+                d.beginPath(); d.moveTo(8.5, 10); d.lineTo(6, 10); d.lineTo(6, 20.5); d.lineTo(18, 20.5); d.lineTo(18, 10); d.lineTo(15.5, 10); d.stroke(); break
+            case "info":
+                if (solid) {
+                    d.beginPath(); d.arc(12, 12, 10, 0, 2 * P); d.fill()
+                    d.save(); d.strokeStyle = "#FFFFFF"; d.fillStyle = "#FFFFFF"
+                    d.beginPath(); d.moveTo(12, 11); d.lineTo(12, 16.5); d.stroke()
+                    d.beginPath(); d.arc(12, 7.6, 1.2, 0, 2 * P); d.fill(); d.restore(); break
+                    }
+                d.beginPath(); d.arc(12, 12, 9, 0, 2 * P); d.stroke()
+                d.beginPath(); d.moveTo(12, 11); d.lineTo(12, 16.5); d.stroke()
+                d.beginPath(); d.arc(12, 7.6, 1.2, 0, 2 * P); d.fill(); break
+            case "adjust":
+                for (const [y, k] of [[6, 15], [12, 8], [18, 13]]) {
+                    d.beginPath(); d.moveTo(3, y); d.lineTo(21, y); d.stroke()
+                    d.beginPath(); d.arc(k, y, 2.4, 0, 2 * P); d.save(); d.fillStyle = "#FFFFFF"; d.fill(); d.restore(); d.stroke()
+                    }
+                break
+            case "trash":
+                d.beginPath(); d.moveTo(4, 6.5); d.lineTo(20, 6.5); d.stroke()
+                d.beginPath(); d.moveTo(9, 6.5); d.lineTo(9.5, 3.5); d.lineTo(14.5, 3.5); d.lineTo(15, 6.5); d.stroke()
+                d.beginPath(); d.moveTo(6, 6.5); d.lineTo(7, 20.5); d.lineTo(17, 20.5); d.lineTo(18, 6.5); d.stroke()
+                d.beginPath(); d.moveTo(10, 10); d.lineTo(10.3, 17); d.moveTo(14, 10); d.lineTo(13.7, 17); d.stroke(); break
+            case "back": d.beginPath(); d.moveTo(15, 4); d.lineTo(7, 12); d.lineTo(15, 20); d.stroke(); break
+            case "filter":
+                d.beginPath(); d.moveTo(4, 7); d.lineTo(20, 7); d.moveTo(7, 12); d.lineTo(17, 12); d.moveTo(10, 17); d.lineTo(14, 17); d.stroke(); break
+            case "search":
+                d.beginPath(); d.arc(10.5, 10.5, 6.5, 0, 2 * P); d.stroke()
+                d.beginPath(); d.moveTo(15.3, 15.3); d.lineTo(20.5, 20.5); d.stroke(); break
+            case "albums":
+                d.beginPath(); d.moveTo(6, 3.5); d.lineTo(18, 3.5); d.stroke()
+                d.beginPath(); d.moveTo(4.5, 6.5); d.lineTo(19.5, 6.5); d.stroke()
+                d.beginPath(); d.roundRect(2.5, 9, 19, 12, 2.5); if (solid) d.fill(); else d.stroke(); break
+            case "library":
+                d.beginPath(); d.roundRect(5.5, 3, 15, 12, 2.5); d.stroke()
+                d.beginPath(); d.roundRect(2.5, 7, 16, 13.5, 2.5); if (solid) d.fill(); else d.stroke()
+                d.save(); d.globalCompositeOperation = solid ? "destination-out" : "source-over"
+                d.beginPath(); d.moveTo(4.5, 18.5); d.lineTo(9, 13.5); d.lineTo(12, 16.5); d.lineTo(14, 14.5); d.lineTo(16.5, 18.5); d.closePath(); d.fill()
+                d.beginPath(); d.arc(13.5, 10.5, 1.5, 0, 2 * P); d.fill(); d.restore(); break
+            case "copy":
+                d.beginPath(); d.roundRect(8, 3.5, 12, 14, 2.5); d.stroke()
+                d.beginPath(); d.moveTo(5.5, 7.5); d.lineTo(4, 7.5); d.lineTo(4, 20.5); d.lineTo(15, 20.5); d.lineTo(15, 19); d.stroke(); break
+            case "duplicate":
+                d.beginPath(); d.roundRect(7.5, 3, 13, 13, 2.5); d.stroke()
+                d.beginPath(); d.roundRect(3.5, 7.5, 13, 13, 2.5); d.save(); d.fillStyle = "#FFFFFF"; d.fill(); d.restore(); d.stroke()
+                d.beginPath(); d.moveTo(10, 11); d.lineTo(10, 17); d.moveTo(7, 14); d.lineTo(13, 14); d.stroke(); break
+            case "eye":
+                d.beginPath(); d.moveTo(2, 12); d.bezierCurveTo(5, 6, 19, 6, 22, 12); d.bezierCurveTo(19, 18, 5, 18, 2, 12); d.stroke()
+                d.beginPath(); d.arc(12, 12, 3.2, 0, 2 * P); d.fill(); break
+            case "album":
+                d.beginPath(); d.roundRect(3, 6, 18, 14, 3); d.stroke()
+                d.beginPath(); d.moveTo(6, 3.5); d.lineTo(18, 3.5); d.stroke()
+                d.beginPath(); d.moveTo(12, 9.5); d.lineTo(12, 16.5); d.moveTo(8.5, 13); d.lineTo(15.5, 13); d.stroke(); break
+            case "play":
+                d.beginPath(); d.roundRect(3, 4.5, 18, 15, 2.5); d.stroke()
+                d.beginPath(); d.moveTo(10, 8.5); d.lineTo(15.5, 12); d.lineTo(10, 15.5); d.closePath(); d.fill(); break
+            case "calendar":
+                d.beginPath(); d.roundRect(3, 4.5, 18, 16, 2.5); d.stroke()
+                d.beginPath(); d.moveTo(3, 9); d.lineTo(21, 9); d.moveTo(8, 2.5); d.lineTo(8, 6); d.moveTo(16, 2.5); d.lineTo(16, 6); d.stroke(); break
+            case "pin":
+                d.beginPath(); d.arc(12, 12, 9, 0, 2 * P); d.stroke()
+                d.beginPath(); d.moveTo(12, 7); d.lineTo(12, 13); d.stroke()
+                d.beginPath(); d.arc(12, 16.2, 1.1, 0, 2 * P); d.fill(); break
+            case "chevron": d.beginPath(); d.moveTo(9, 5); d.lineTo(16, 12); d.lineTo(9, 19); d.stroke(); break
+            case "chevdown": d.beginPath(); d.moveTo(5, 9); d.lineTo(12, 16); d.lineTo(19, 9); d.stroke(); break
+            case "person":
+                d.beginPath(); d.arc(12, 8, 4.2, 0, 2 * P); d.fill()
+                d.beginPath(); d.moveTo(4, 20.5); d.bezierCurveTo(4, 15, 8, 13.5, 12, 13.5); d.bezierCurveTo(16, 13.5, 20, 15, 20, 20.5); d.closePath(); d.fill(); break
+            case "memories":
+                d.beginPath(); d.arc(12, 12, 9, 0.6 * P, 2.4 * P); d.stroke()
+                d.beginPath(); d.moveTo(10, 8.5); d.lineTo(15.5, 12); d.lineTo(10, 15.5); d.closePath(); d.fill(); break
+            case "pause": d.fillRect(7, 5, 3.5, 14); d.fillRect(13.5, 5, 3.5, 14); break
+            case "undo":
+                d.beginPath(); d.moveTo(8, 6); d.lineTo(4, 10); d.lineTo(8, 14); d.stroke()
+                d.beginPath(); d.moveTo(4, 10); d.lineTo(14, 10); d.bezierCurveTo(18, 10, 20, 13, 20, 15.5); d.bezierCurveTo(20, 18, 18, 20, 14, 20); d.stroke(); break
+            case "redo":
+                d.beginPath(); d.moveTo(16, 6); d.lineTo(20, 10); d.lineTo(16, 14); d.stroke()
+                d.beginPath(); d.moveTo(20, 10); d.lineTo(10, 10); d.bezierCurveTo(6, 10, 4, 13, 4, 15.5); d.bezierCurveTo(4, 18, 6, 20, 10, 20); d.stroke(); break
+            case "wand":
+                d.beginPath(); d.moveTo(5, 20); d.lineTo(15, 10); d.stroke()
+                for (const [x, y] of [[17, 4], [20, 8], [13, 6]]) { d.beginPath(); d.arc(x, y, 1.1, 0, 2 * P); d.fill() }
+                break
+            case "exposure":
+                d.beginPath(); d.arc(12, 12, 9, 0, 2 * P); d.stroke()
+                d.beginPath(); d.moveTo(9, 9.5); d.lineTo(15, 9.5); d.moveTo(12, 6.5); d.lineTo(12, 12.5); d.moveTo(9, 15.5); d.lineTo(15, 15.5); d.stroke(); break
+            case "contrast":
+                d.beginPath(); d.arc(12, 12, 9, 0, 2 * P); d.stroke()
+                d.beginPath(); d.arc(12, 12, 9, -P / 2, P / 2); d.closePath(); d.fill(); break
+            case "dial":
+                d.beginPath(); d.arc(12, 13, 8, 0, 2 * P); if (solid) d.fill(); else d.stroke()
+                d.save(); d.strokeStyle = "#FFFFFF"; d.beginPath(); d.moveTo(12, 13); d.lineTo(16, 9); d.stroke(); d.restore(); break
+            case "filters":
+                for (const [x, y] of [[9, 9], [15, 9], [12, 14.5]]) { d.beginPath(); d.arc(x, y, 5, 0, 2 * P); d.stroke() }
+                break
+            case "crop":
+                d.beginPath(); d.moveTo(7, 3); d.lineTo(7, 17); d.lineTo(21, 17); d.moveTo(3, 7); d.lineTo(17, 7); d.lineTo(17, 21); d.stroke(); break
+            case "close":
+                d.beginPath(); d.moveTo(6, 6); d.lineTo(18, 18); d.moveTo(18, 6); d.lineTo(6, 18); d.stroke(); break
+            case "check":
+                d.beginPath(); d.moveTo(5.5, 12.5); d.lineTo(10, 17); d.lineTo(18.5, 7.5); d.stroke(); break
+            case "more":
+                for (const x of [5, 12, 19]) { d.beginPath(); d.arc(x, 12, 1.9, 0, 2 * P); d.fill() }
+                break
+            }
+        }
+    ]

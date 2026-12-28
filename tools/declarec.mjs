@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // declarec — Declare's production build (the emit half + CLI).
 //
-//   node tools/declarec.mjs <app.declare> [-o dist] [--render=dom|canvas|gpu] [--crawler=true|false] [--kernel=wasm|js] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]
+//   node tools/declarec.mjs <app.declare> [-o dir] [--render=dom|canvas|gpu] [--crawler=true|false] [--kernel=wasm|js] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]
+//   node tools/declarec.mjs <app.declare> --platform=mac [-o dir] [--sign="…"]   # a Mac app (internal/package-mac.mjs)
 //   node tools/declarec.mjs check <file.declare…> [--json]   # compile + report, emit nothing
 //
 // Precompiles an app (compiler/dist/declarec.js: parse + resolve + typecheck at
 // BUILD time → serializable program), bundles the runtime's RUN-PATH ONLY with
 // esbuild (minified; the parser + typechecker are tree-shaken out), embeds the
-// program, and writes a self-contained, deployable dist/ — the Declare analogue
+// program, and writes a self-contained, deployable dist/web/ — the Declare analogue
 // of `lzc`. The heavy lifting `buildProduction()` is exported so the dev server
 // can produce (and cache) the same artifact on demand.
 
@@ -19,11 +20,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { stripSource, HOST_SOURCES } from "./internal/error-codes.mjs";
-import { webFlags } from "./internal/dev-build.mjs";
+import { macFlags, webFlags } from "./internal/dev-build.mjs";
 import * as esbuild from "esbuild";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { programFromCompiled } from "../compiler/dist/program-build.js";
-import { stripPos, islandPrograms } from "../compiler/dist/program-build.js";
+import { stripPos, stripTooling, islandPrograms } from "../compiler/dist/program-build.js";
 import { programPageColor } from "../compiler/dist/compile-node.js";
 import { shell } from "../browser/serve-core.js";
 import { CAPABILITIES, neededCapabilities, standIn, subsetModule, isBuildTool, triggerSays } from "../compiler/dist/capabilities.js";
@@ -34,7 +35,7 @@ import { parseArgvFlags, FLAG_SPECS, FLAG_NAMES, flagWords } from "../compiler/d
 import { highlight, readerAnswer } from "../compiler/dist/highlight.js";
 import { compile as compileFull, crawlExtract, diskDataResolver, crawlerDocument } from "../compiler/dist/compile-node.js";
 import { parseLibrary } from "../runtime/dist/parser.js";
-import { hashValidator } from "../compiler/dist/compile-node.js";
+import { hashValidator, programCovers } from "../compiler/dist/compile-node.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNTIME = resolve(HERE, "../runtime/dist"); // the run-path lives here
@@ -78,7 +79,6 @@ async function minifyBodies(program) {
   };
   walk(program.root);
   for (const c of program.classes) walk(c.body);
-  for (const s of [...program.themes, ...program.styles, ...program.fonts]) walk(s.body);
   await Promise.all(jobs);
 }
 
@@ -346,16 +346,17 @@ async function precompileBodies(program, made = {}) {
   // scope BY NAME, through the same script scope (instantiate.ts installs
   // each before any body compiles), so the prelude unpacks them as it does a
   // script's bindings — a body reading `Faces.helvetica` resolves the theme.
-  for (const t of program.themes ?? []) if (!scriptNames.includes(t.name)) scriptNames.push(t.name);
-  for (const s of program.styles ?? []) if (!scriptNames.includes(s.name)) scriptNames.push(s.name);
   // …and the table of classes a body names as a value (`v instanceof Card` reads `$classes.Card`)
   scriptNames.push("$classes");
   if (scriptNames.some((n) => helpers.includes(n))) return null;   // the runtime's prelude would reject it too
   const prelude = `const { ${helpers.join(", ")} } = $d;` + (scriptNames.length > 0 ? ` const { ${scriptNames.join(", ")} } = $s;` : "");
-  const parses = (params, body) => { try { new Function("$d", "$s", ...params, `"use strict"; ${prelude} ${body}`); return true; } catch { return false; } };
+  // (in the shape it ships in: the names in scope outside, the body's function inside, so a parameter
+  // may have a script's name, or a helper's, as it may in the text the runtime compiles)
+  const parses = (params, body) => { try { new Function("$d", "$s", `"use strict"; ${prelude} return function(${params.join(", ")}) { ${body} };`); return true; } catch { return false; } };
   for (const sc of scripts) { try { new Function(`"use strict"; ${sc.src}`); } catch { return null; } }
 
   const fns = [];
+  const left = made.left = [];   // the bodies that stay text, which the build says (a strict page won't run them)
   const slots = new Map();
   const slot = (key, fn) => { let i = slots.get(key); if (i === undefined) { i = fns.length; fns.push(fn); slots.set(key, i); } return i; };
   const seen = new Set();
@@ -369,7 +370,7 @@ async function precompileBodies(program, made = {}) {
       if (body !== null && parses(["parent", "classroot"], body)) {
         const src = v.src;
         v.src = "\u0000" + slot("e\u0000" + src, `function(parent, classroot) { ${body} }`);
-      }
+      } else left.push(`{ ${v.src.trim().split("\n")[0].slice(0, 60)} }`);
     }
     if (Array.isArray(v.methods)) for (const m of v.methods) {
       if (m === null || typeof m !== "object" || typeof m.body !== "string" || m.body.charCodeAt(0) === 0) continue;
@@ -378,7 +379,7 @@ async function precompileBodies(program, made = {}) {
       const body = "error" in r ? null : `{ ${r.src}\n }`;
       if (body !== null && parses(["parent", "classroot", "$base", ...params], body)) {
         m.body = "\u0000" + slot("m\u0000" + params.join("\u001f") + "\u0000" + m.body, `function(parent, classroot, $base${params.map((q) => ", " + q).join("")}) { ${body} }`);
-      }
+      } else left.push(`${m.name}()`);
     }
     for (const k of Object.keys(v)) walk(v[k]);
   };
@@ -430,7 +431,8 @@ export async function buildProduction(source, opts = {}) {
   // program's own default (its `defaultFlags [ … ]`, known once it compiles), else the
   // platform's. A build asked for none is keyed as such, so it never stands in
   // for one that was.
-  const asked = opts.render === "canvas" || opts.render === "dom" || opts.render === "gpu" ? opts.render : undefined;
+  const mac = opts.platform === "mac";
+  const asked = mac ? "mac" : opts.render === "canvas" || opts.render === "dom" || opts.render === "gpu" ? opts.render : undefined;
   const askedKernel = opts.kernel === "js" || opts.kernel === "wasm" ? opts.kernel : undefined;
   const askedCrawler = typeof opts.crawler === "boolean" ? opts.crawler : undefined;
   const askedAccessibility = typeof opts.accessibility === "boolean" ? opts.accessibility : undefined;
@@ -504,7 +506,7 @@ export async function buildProduction(source, opts = {}) {
   // the package's run-time facts: this program's, OR any island's — a hosted
   // program that compiles at run time needs the compiler aboard its host too
   const ship = { ...declared, compiler: declared.compiler || isl.compiler, inspector: declared.inspector || isl.inspector };
-  if (!keepPos && !ship.inspector) stripPos(built.program);
+  if (!keepPos && !ship.inspector) { stripPos(built.program); stripTooling(built.program); }
   if (gpu && ship.inspector) throw new Error("render=gpu: a package with the Inspector aboard is not built for the GPU renderer yet — build it with render=dom or render=canvas");
   const inspector = ship.inspector ? await buildInspector(keepPos) : null;
   // a page that runs programs it did not compile ahead — its tenants, the
@@ -580,6 +582,33 @@ export async function buildProduction(source, opts = {}) {
         `,\n    prewarm: async (u) => { const f = ISLANDS.find(([k]) => rebaseAsset(k, dir) === u.href); const program = f === undefined ? null : await built(f[1]); return program === null ? null : { program }; }`) +
       ` });\n` +
       `};\n`;
+  }
+
+  // A MAC APP (package-mac.mjs): the same program and bodies, islands and files, with the Mac's boot in the
+  // page's place. JavaScriptCore has no module loader, so it is one script, run before the window's first
+  // frame; where it stands is the app's own Resources/app. The whole runtime is aboard: on a disk its size
+  // is not what a download's is.
+  if (mac) {
+    if (ship.compiler || ship.inspector) return { ok: false, errors: [], report: `declarec: a Mac app cannot carry ${ship.compiler ? "the compiler" : "the Inspector"} yet, which this program's ship [ … ] asks for`, warnings: [], diagnostics: [], closure: built.closure, files: [], sizes: null };
+    const macEntry =
+      `import ${JSON.stringify(join(BROWSER, "mac-boot.js"))};\n` +
+      `import { hydrateProgram } from ${JSON.stringify(join(RUNTIME, "hydrate.js"))};\n` +
+      `import { rebaseAsset } from ${JSON.stringify(join(RUNTIME, "asset-base.js"))};\n` +
+      (precompiled === null ? "" : `import { providePrecompiled } from ${JSON.stringify(join(RUNTIME, "expr.js"))};\n${precompiled}`) +
+      `const base = new URL("app/", globalThis.__declareMacHost.platform).href;\n` +
+      (shippedFiles.length === 0 ? "" : urlMapEntry.replace("new URL(\".\", import.meta.url)", "base")) +
+      `const PROGRAM = hydrateProgram(JSON.parse(${JSON.stringify(programJson)}));\n` +
+      `const ISLANDS = ${JSON.stringify(tenants.map((t) => [t.name + ".declare", "programs/" + t.key + ".json"]))};\n` +
+      `globalThis.__declarePackage = { base, async program(url) {\n` +
+      `  if (url === new URL(${JSON.stringify(encodeURIComponent(name) + ".declare")}, base).href) return PROGRAM;\n` +
+      `  const f = ISLANDS.find(([k]) => rebaseAsset(k, base) === url); if (f === undefined) return null;\n` +
+      `  const r = await fetch(new URL(f[1], base)); return r.ok ? hydrateProgram(await r.json()) : null; } };\n`;
+    const r = await esbuild.build({ stdin: { contents: macEntry, resolveDir: RUNTIME, loader: "js", sourcefile: name + ".mac.entry.js" },
+      bundle: true, minify: true, format: "iife", target: ["safari17"], write: false, legalComments: "none", metafile: true, logLevel: "error", define: macFlags() });
+    return { ok: true, errors: [], warnings: built.warnings, diagnostics: built.diagnostics, report: built.report, closure: built.closure, program: built.program, metafile: r.metafile,
+      script: r.outputFiles[0].text,
+      files: [...tenants.map((t) => ({ name: "programs/" + t.key + ".json", contents: t.contents })), ...shippedFiles.map((f) => ({ name: f.file, contents: f.contents }))],
+      islands: tenants.map((t) => ({ name: t.name })), shipped: { files: shippedFiles.map((f) => ({ path: f.path, abs: f.abs })) } };
   }
 
   const slim = opts.slim !== false;
@@ -727,10 +756,17 @@ export async function buildProduction(source, opts = {}) {
       fonts: { raw: fonts.reduce((t, f) => t + f.contents.length, 0), gzip: fonts.reduce((t, f) => t + gz(f.contents), 0) },
     };
   }
-  // THE COMPILE HINT: Chrome compiles each function on its first call, on the page's own thread, and a
+  // SHORTER NAMES: terser gives the shortest names to what is named most, over the whole file, which is 5 KB
+  // of a small program gzipped. Names only: its rewriting of expressions, and moving one function into
+  // another, came out slower on lists of rows (2026-12-25), and size is never bought with speed.
+  const written = result.outputFiles[0].text;
+  const code = opts.debug || process.env.DECLAREC_MINIFY === "0" ? written
+    : (await (await import("terser")).minify(written, { module: true, ecma: 2022, compress: false, mangle: true, format: { ascii_only: true } })).code;
+  // THE COMPILE HINT (the last thing done to the file: a tool that rewrites it drops the line, and a page
+  // then takes a third longer to open): Chrome compiles each function on its first call, on the page's own thread, and a
   // boot calls about half the bundle. Said on the first line, it compiles them while the file arrives,
   // on other threads (V8's explicit compile hints; a browser without them reads a comment).
-  const appJs = "//# allFunctionsCalledOnLoad\n" + result.outputFiles[0].text;
+  const appJs = "//# allFunctionsCalledOnLoad\n" + code;
   const moduleName = `app.${shortHash(appJs)}.js`;
 
   // `--crawler=true`: the extracted static document (docs/system-design/capabilities.md §5) baked
@@ -738,7 +774,7 @@ export async function buildProduction(source, opts = {}) {
   // the script; the entry above clears it before mount. The build's own compile
   // is executed headlessly and extracted. `extract` (the CLI's --extract) runs
   // the same extraction and returns it for a standalone document.
-  let staticBlock = "";
+  let staticBlock = "", language = "";
   let pageTitle = name;
   let extract = null;
   if (crawler || opts.extract) {
@@ -767,10 +803,11 @@ export async function buildProduction(source, opts = {}) {
         t.unref?.(); // the watchdog itself must never hold the process open
       }),
     ]);
-    if (opts.extract && ex) extract = { html: ex.html, title: ex.title };
+    if (opts.extract && ex) extract = { html: ex.html, title: ex.title, language: ex.language };
     if (crawler && ex && ex.html) staticBlock = `<div id="declare-static">\n${ex.html}\n</div>`;
     // the settled appName names the deployed page — the <title> SEO reads
     if (crawler && ex && ex.title) pageTitle = ex.title;
+    if (crawler && ex) language = ex.language;
   }
 
   // THE FIRST LOOK'S FONTS, asked for by the page itself: the program asks once it has booted, and the
@@ -779,7 +816,7 @@ export async function buildProduction(source, opts = {}) {
   const fontUrls = gpuOut !== null ? [] : await firstFonts(built.program, shippedFiles);
   // THE PAGE is the one every host writes (browser/serve-core.js shell); it boots as a site stub does:
   // `main` names the program's own directory — its assets and data resolve beside it.
-  const html = shell({ name, title: pageTitle, staticBlock, fonts: fontUrls, pageColor: programPageColor(source),
+  const html = shell({ name, title: pageTitle, language, staticBlock, fonts: fontUrls, pageColor: programPageColor(source), cover: programCovers(source),
     script: `<script type="module">\n` +
       `  import boot from "./${moduleName}";\n` +
       `  boot({ main: "./${name}.declare"${canvas ? ', backend: "CanvasBackend"' : ""} });\n` +
@@ -799,7 +836,7 @@ export async function buildProduction(source, opts = {}) {
   };
   sizes.totalGzip = sizes.appGzip + sizes.htmlGzip + sizes.engineGzip + sizes.fontsGzip;
   return {
-    ok: true, errors: [], warnings: built.warnings, diagnostics: built.diagnostics, report: built.report,
+    ok: true, errors: [], warnings: built.warnings, diagnostics: built.diagnostics, report: built.report, bodiesAsText: made.left ?? [],
     closure: built.closure, program: built.program, sizes, metafile, extract,
     // what the build is made of and what each part weighs (--sizes, ?sizes)
     ...(opts.sizes ? { sizesReport: await sizesReport({
@@ -846,7 +883,7 @@ export async function buildProduction(source, opts = {}) {
 // removing it would save), scaled so the pieces sum to the program; a module's
 // is its share of the runtime's bytes.
 
-const DECLARATION_KINDS = [["classes", "class"], ["shapes", "schema"], ["themes", "theme"], ["styles", "style"], ["fonts", "font"], ["scripts", "script"]];
+const DECLARATION_KINDS = [["classes", "class"], ["shapes", "schema"], ["styles", "style"], ["fonts", "font"], ["scripts", "script"]];
 
 /** Each declaration's file, by kind and index; "" for the program's own. */
 function declarationFiles(program) {
@@ -1054,8 +1091,10 @@ export function renderSizes(r) {
 // read beside the source by `verify`, never by the running program — and
 // `scratch/` is the developer's own: notes, probes, experiments, anything that
 // stays behind (docs/operational/building.md).
-const SKIP_DIRS = new Set(["dist", "prebuilt", "node_modules", "tests", "scratch", "declare-cache"]);
-const SKIP_FILES = new Set(["index.html", ".DS_Store"]);
+const SKIP_DIRS = new Set(["dist", "platforms", "prebuilt", "node_modules", "tests", "scratch", "declare-cache"]);
+// README.md, CLAUDE.md and AGENTS.md are for who works on the program: one it does show is named in
+// `ship [ files ]`.
+const SKIP_FILES = new Set(["index.html", ".DS_Store", "README.md", "CLAUDE.md", "AGENTS.md"]);
 
 /** A folder that holds a build (its BUILD.json, or an app.<hash>.js) is never an
  *  asset, at any depth: copied, each build beside the source would carry every
@@ -1088,7 +1127,7 @@ function copiedAlready(srcDir, abs) {
  *  images) — every sibling of the source EXCEPT `.declare` sources, the
  *  generated output, `tests/`, `scratch/` and dev/VCS cruft. An output folder
  *  inside the program's own is never copied into itself. */
-async function copyAssets(srcDir, outDir) {
+export async function copyAssets(srcDir, outDir) {
   const copied = [];
   const out = resolve(outDir);
   for (const entry of await readdir(srcDir, { withFileTypes: true })) {
@@ -1107,7 +1146,7 @@ async function copyAssets(srcDir, outDir) {
  *  empty, or holding a previous build (BUILD.json, or an app.<hash>.js) — and
  *  never the program's own folder or one that holds it. Anything else is refused,
  *  so a mistyped -o cannot empty a folder the build did not make. */
-async function clearOutput(outDir, srcDir) {
+export async function clearOutput(outDir, srcDir) {
   const out = resolve(outDir);
   if (srcDir !== null) {
     const rel = relative(out, resolve(srcDir));
@@ -1282,6 +1321,7 @@ async function cli(argv) {
   // source positions AND the full registry.
   const passthrough = [];
   let outDir = null, quiet = false, doHighlight = false, doExtract = false, debug = false, json = false, why = false, sizes = false;
+  let platform = "web", sign, testable = false;
   const raw = argv.slice(2);
   // `check` is a SUBCOMMAND (first positional), not a flag: it does a different
   // job — report, emit nothing — and takes many files where a build takes one.
@@ -1296,6 +1336,9 @@ async function cli(argv) {
     else if (a === "--json") json = true;
     else if (a === "--why") why = true;
     else if (a === "--sizes") sizes = true;
+    else if (a === "--platform" || a.startsWith("--platform=")) platform = a.includes("=") ? a.slice(11) : raw[++i];
+    else if (a === "--sign" || a.startsWith("--sign=")) sign = a.includes("=") ? a.slice(7) : raw[++i];
+    else if (a === "--test-channel") testable = true;                         // (our own tests drive the app)
     else passthrough.push(a);
   }
   if (isCheck) {
@@ -1313,10 +1356,10 @@ async function cli(argv) {
   catch (e) { console.error(`declarec: ${e.message}`); process.exit(2); }
   const { flags, rest } = parsed;
   const unknown = rest.filter((a) => a.startsWith("-"));
-  if (unknown.length > 0) { console.error(`declarec: no switch ${unknown.join(", ")} — ${modifiers} [-o dist] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]`); process.exit(2); }
+  if (unknown.length > 0) { console.error(`declarec: no switch ${unknown.join(", ")} — ${modifiers} [--platform=web|mac] [-o dir] [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]`); process.exit(2); }
   const input = rest.find((a) => !a.startsWith("-")) ?? null;
   if (input === null) {
-    console.error(`usage: declarec <app.declare> [-o dist] ${modifiers} [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]`);
+    console.error(`usage: declarec <app.declare> [--platform=web|mac] [-o dir] ${modifiers} [--extract] [--debug] [--why] [--sizes [--json]] [--quiet]`);
     console.error("       declarec check <file.declare…> [--json]            # compile + report, emit nothing");
     console.error("       declarec --highlight <app.declare> [-o out.json]   # the reader's segments (JSON)");
     process.exit(2);
@@ -1346,7 +1389,27 @@ async function cli(argv) {
     return;
   }
 
-  outDir = resolve(outDir ?? join(srcDir, "dist"));
+  if (!["web", "mac"].includes(platform)) { console.error(`declarec: --platform=${platform ?? ""} — a build is for the web (the default) or mac`); process.exit(2); }
+  if (sign !== undefined && platform !== "mac") { console.error("declarec: --sign is for --platform=mac"); process.exit(2); }
+  // each platform's build in a folder of its own
+  outDir = resolve(outDir ?? join(srcDir, "dist", platform));
+
+  if (platform === "mac") {
+    const asked = [...FLAG_NAMES.filter((n) => flags[n] !== undefined).map((n) => "--" + n), ...(doExtract ? ["--extract"] : []), ...(sizes ? ["--sizes"] : []), ...(why ? ["--why"] : []), ...(debug ? ["--debug"] : [])];
+    if (asked.length > 0) { console.error(`declarec: ${asked.join(", ")} ${asked.length === 1 ? "is" : "are"} for a web build, not --platform=mac`); process.exit(2); }
+    const { packageMac } = await import("./internal/package-mac.mjs");
+    const t = Date.now(), r = await packageMac({ source: await readFile(srcPath, "utf8"), name, srcDir, outDir, sign, testable, say: quiet ? () => {} : (m) => console.log(m) });
+    if (!r.ok) { console.error(`declarec: ${input}`); console.error(r.report); process.exit(1); }
+    if (!quiet) {
+      console.log(`declarec ✓ ${r.title} ${r.version} → ${r.app}  (${Date.now() - t} ms)`);
+      if (r.defaultId) console.log(`    identifier   ${r.id}, made up: give the app its own in platforms/app.json before you share it`);
+      if (r.signed) console.log(`    signed       ready to notarize:`); else console.log(`    signed       for this Mac only. To share it, build with --sign="Developer ID Application: …", then notarize:`);
+      console.log(`      ditto -c -k --keepParent ${JSON.stringify(r.app)} ${JSON.stringify(r.app.replace(/\.app$/, ".zip"))}`);
+      console.log(`      xcrun notarytool submit ${JSON.stringify(r.app.replace(/\.app$/, ".zip"))} --keychain-profile <profile> --wait`);
+      console.log(`      xcrun stapler staple ${JSON.stringify(r.app)}`);
+    }
+    return;
+  }
 
   const source = await readFile(srcPath, "utf8");
   const t0 = Date.now();
@@ -1366,7 +1429,7 @@ async function cli(argv) {
   // The build ran the extraction on its own compile (buildProduction `extract`).
   if (doExtract) {
     const ex = out.extract;
-    const doc = ex === null ? null : crawlerDocument(ex.html, ex.title || name);
+    const doc = ex === null ? null : crawlerDocument(ex.html, ex.title || name, ex.language);
     if (doc !== null) {
       await writeFile(join(outDir, `${name}.extract.html`), doc);
       if (!quiet) console.log(`  ${name}.extract.html   ${kb(doc.length)} raw  (static extraction)`);
@@ -1400,12 +1463,15 @@ async function cli(argv) {
     console.log(`    capabilities: ${aboard.length} of ${aboard.length + out_.length + cut.length} aboard${cut.length ? `, ${cut.length} cut to what the program names (${cut.join(", ")})` : ""}${out_.length ? ` — left out: ${out_.join(", ")}` : ""}`);
     if (why) for (const [id, reason] of aboard) console.log(`      ${id}: ${reason}`);
     if (assets.length) console.log(`  assets: ${assets.join(", ")}`);
+    const prose = assets.filter((a) => a.toLowerCase().endsWith(".md"));
+    if (prose.length) console.log(`  anyone can read ${prose.join(", ")} there: a file the program does not show belongs in scratch/`);
     if (out.islands.length) console.log(`  islands: ${out.islands.map((i) => `${i.name} → ${i.file} (${kb(i.gzip)} gzip)`).join(", ")}`);
     for (const f of out.shipped.files) console.log(`  ship files: ${f.path} → ${f.file} (${kb(f.gzip)} gzip)`);
     if (out.shipped.inspector) console.log(`  ship inspector: ${out.shipped.inspector.file} (${kb(out.shipped.inspector.gzip)} gzip), positions and error prose kept`);
     if (out.shipped.compiler) console.log(`  ship compiler: bundles/declare-compiler.js, bundles/compile-worker.js, library/ (fetched on the first compile)`);
     // the warnings themselves, each piece of advice told once (diagnostics.ts renderReport)
     if (out.warnings.length && out.report) console.log("\n" + out.report.split("\n").map((l) => "  " + l).join("\n"));
+    if (out.bodiesAsText?.length) console.log(`\n  ${out.bodiesAsText.length} of the program's bodies could not be compiled ahead and ship as text, so it won't start on a page whose Content-Security-Policy forbids eval: ${out.bodiesAsText.slice(0, 5).join(", ")}`);
   }
 }
 

@@ -31,14 +31,12 @@ import { Diag, nearestName } from "./diagnostics.js";
 import { RUNTIME_METHODS, runtimeFieldsOf, runtimeMethodsOf } from "./runtime-methods.js";
 import { cssAttributeHint, hintedForeignName, renamedClassMember } from "./teach.js";
 import { autoIncludableNames } from "./include.js";
+import { libraryFileOf } from "./library-files.js";
 import { coerce, describeLiteral, noteLiteral, DECLARED_TYPE_NAMES } from "./value.js";
 import { resolveShapes, shapeNames } from "./shape-resolve.js";
 // The program-under-check's declared schema names — set at check() entry
 // (checkElement recurses too deep to thread one more parameter through).
 let CHECK_SHAPES = new Set();
-/** The program's theme and style names, by kind — a tag spelled like one is
- *  told so, not offered its own spelling as a near-miss. */
-let CHECK_TOPS = new Map();
 /** The program's class declarations by name — what the placed-attribute check
  *  reads to learn what an author-written layout places (checkPlacedAttributes). */
 let CHECK_CLASSES = new Map();
@@ -59,15 +57,7 @@ function classSets(tag, attr) {
 import { validateExpr, validateBody } from "./expr.js";
 import { isSelective, staticSegs } from "./path-plan.js";
 import { fontObjectHint } from "./font-value.js";
-import { NOUNS, structuralReason, programSchemas, checkDecl, withDecls, manyPathOf, coerceToken, provisionValue } from "./program-schema.js";
-import { THEME_PRESET_NAMES } from "./themes.js";
-const EMPTY_ENV = { bundles: new Map(), themes: new Set(THEME_PRESET_NAMES), fonts: new Set(), validated: new Set() };
-/** Attribute kinds a style bundle may never set — structural relationships,
- *  not values (recorded v1 refusals). */
-const UNSTYLABLE = {
-    class: "a class-typed attribute (layout) is structure",
-    cursor: "a data cursor is structure",
-};
+import { NOUNS, structuralReason, programSchemas, checkDecl, withDecls, manyPathOf, provisionValue } from "./program-schema.js";
 /** Typecheck a parsed tree — a whole Program (classes + root) or a bare
  *  Element fragment. Returns every error found, in source order — an empty
  *  array means the tree is well-typed and safe to instantiate. */
@@ -80,13 +70,12 @@ function tagCandidates(schemas) {
     return [...new Set([...Object.keys(schemas), ...autoIncludableNames()])];
 }
 export function check(input) {
-    const program = "root" in input ? input : { classes: [], themes: [], styles: [], fonts: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input };
+    const program = "root" in input ? input : { classes: [], includes: [], includeSpans: [], uses: [], scripts: [], root: input };
     // Schema resolution first (typed data): named `schema =` forms rewrite to
     // resolved shape literals, refs resolve, and collisions/unknown names
     // report here. CHECK_SHAPES then answers type-position lookups below.
     const shapeResolution = resolveShapes(program, (n) => Object.hasOwn(SCHEMAS, n));
     CHECK_SHAPES = shapeNames(program);
-    CHECK_TOPS = new Map([...(program.themes ?? []).map((t) => [t.name, "theme"]), ...(program.styles ?? []).map((t) => [t.name, "style"])]);
     CHECK_CLASSES = new Map(program.classes.map((c) => [c.name, c]));
     AUTHOR_CALLS = authorCalls(program);
     // A BUILT-IN CLASS NAME, taken by a program class: programSchemas refuses
@@ -97,7 +86,7 @@ export function check(input) {
     // The same for a class that takes one of Declare's own type names (LayoutAxis…):
     // refused at the declaration (DECLARE4015), its uses not reported again.
     REFUSED_TAGS = new Set(program.classes.filter((c) => Object.hasOwn(SCHEMAS, c.name) || (/^[A-Z]/.test(c.name) && DECLARED_TYPE_NAMES.includes(c.name))).map((c) => c.name));
-    const placementErrors = [...checkPlacements(program), ...checkControlledInput(program), ...checkTagStyleNames(program)];
+    const placementErrors = [...checkPlacements(program), ...checkAnimationNames(program), ...checkControlledInput(program), ...checkTagStyleNames(program)];
     const { infos, schemas, errors } = programSchemas(program.classes, CHECK_SHAPES);
     errors.push(...placementErrors);
     // A class body declaring one of the runtime's own members (the instantiate
@@ -114,6 +103,11 @@ export function check(input) {
     }
     {
         const byName = new Map(program.classes.map((c) => [c.name, c]));
+        // (does `child` fill a class-typed attribute `cls` declares or inherits?)
+        const fillsClassSlot = (cls, child) => {
+            const sc = Object.hasOwn(schemas, cls) ? schemas[cls] : null;
+            return sc !== null && attrType(sc, child)?.kind === "class";
+        };
         const members = new Map();
         const membersOf = (name, seen = new Set()) => {
             const hit = members.get(name);
@@ -153,8 +147,9 @@ export function check(input) {
         };
         for (const c of program.classes) {
             for (const child of c.body.children) {
-                // `layout:` names the arrangement, an attribute — a subclass replaces it
-                if (child.name === null || child.name === "layout")
+                // an instance written in place for a class-typed attribute (`layout:`, `theme:`) is that
+                // attribute's value, which a subclass replaces
+                if (child.name === null || fillsClassSlot(c.name, child.name))
                     continue;
                 const owner = childOwner(c.base, child.name);
                 if (owner === null)
@@ -163,7 +158,7 @@ export function check(input) {
                 const taken = [];
                 for (let n = c.base, hops = 0; n !== undefined && hops < 32; n = byName.get(n)?.base, hops++) {
                     for (const k of byName.get(n)?.body.children ?? []) {
-                        if (k.name !== null && k.name !== "layout" && !k.name.startsWith("_") && !taken.includes(k.name))
+                        if (k.name !== null && !fillsClassSlot(n, k.name) && !k.name.startsWith("_") && !taken.includes(k.name))
                             taken.push(k.name);
                     }
                 }
@@ -191,7 +186,7 @@ export function check(input) {
         };
         for (const c of program.classes) {
             for (const child of c.body.children) {
-                if (child.name === null || child.name === "layout")
+                if (child.name === null || fillsClassSlot(c.name, child.name))
                     continue;
                 const owner = methodOwner(c.base, child.name);
                 if (owner === null)
@@ -221,7 +216,6 @@ export function check(input) {
         CLASS_SETS = sets;
     }
     errors.push(...shapeResolution.errors);
-    const env = checkStyleDecls(program, schemas, errors);
     // A class body checks as an instance of its own (just-registered) class:
     // sets against declared + inherited attributes, handlers against inherited
     // events, children recursively — no class-specific checking machinery.
@@ -229,10 +223,10 @@ export function check(input) {
     // membership is re-checked here (declsOwned).
     for (const info of infos) {
         checkBodyRootReplication(info.decl.body, errors, `class ${info.decl.name}'s own body`);
-        checkElement(info.decl.body, errors, schemas, true, env, null, true);
+        checkElement(info.decl.body, errors, schemas, true, null, true);
     }
     checkBodyRootReplication(program.root, errors, "the program root");
-    checkElement(program.root, errors, schemas, false, env);
+    checkElement(program.root, errors, schemas, false);
     // Signature TYPE NAMES (`f(w: Window) -> number`). Checked program-wide,
     // here, because a written type may name any class in the program — the
     // per-method checkMethod sees only its own schema. Unresolvable names must
@@ -332,127 +326,6 @@ function checkSignatureTypes(el, errors, schemas) {
     for (const c of el.children)
         checkSignatureTypes(c, errors, schemas);
 }
-export function checkStyleDecls(program, schemas, errors) {
-    const bundles = new Map();
-    const themes = new Set(THEME_PRESET_NAMES);
-    const fonts = new Set();
-    const taken = (name) => Object.hasOwn(schemas, name) || bundles.has(name) || themes.has(name) || fonts.has(name);
-    for (const s of program.styles) {
-        if (taken(s.name)) {
-            errors.push(new DeclareError(`there is already a class, theme, style, or font named '${s.name}'`, s.pos));
-            continue;
-        }
-        errors.push(...checkStyleBody(s, schemas));
-        bundles.set(s.name, s.body);
-    }
-    for (const s of program.themes) {
-        if (taken(s.name)) {
-            errors.push(new DeclareError(`there is already a class, theme, style, or font named '${s.name}'`, s.pos));
-            continue;
-        }
-        errors.push(...checkThemeRecord(`theme ${s.name}`, s.body));
-        themes.add(s.name);
-    }
-    // The top-level `font` form is retired (2026-09-14): a font is an object in the
-    // tree. The parser still reads the old form so this can say exactly what to write.
-    for (const f of program.fonts) {
-        const member = f.name.charAt(0).toLowerCase() + f.name.slice(1);
-        errors.push(new DeclareError(`'font ${f.name} [ … ]' is not a top-level declaration — ${fontObjectHint(f.name)}. Its body goes in the App as '${member}: Font [ … ]' (the same family and FontFace children)`, f.pos));
-    }
-    return { bundles, themes, fonts, validated: new Set() };
-}
-/** A style bundle names the look of a `<span class="…">` run inside parsed
- *  prose — a set of `Text` face attributes, a look, not a class. Its fields
- *  TYPE against `Text` (a run is text), so a bundle setting something Text does
- *  not carry fails at declaration. */
-function checkStyleBody(decl, schemas) {
-    const errors = [];
-    const b = decl.body;
-    for (const d of b.decls)
-        errors.push(new DeclareError(`style ${decl.name}: a bundle declares no attributes — it is a look, not a class`, d.pos));
-    for (const m of b.methods)
-        errors.push(new DeclareError(`style ${decl.name}: a bundle has no methods`, m.pos));
-    for (const c of b.children)
-        errors.push(new DeclareError(`style ${decl.name}: a bundle has no children — attribute sets only`, c.pos));
-    if (b.raw !== undefined)
-        errors.push(new DeclareError(`style ${decl.name}: a bundle takes [ ] members, not a { } body`, b.raw.pos));
-    // A bundle is a plain record of literal values, like a theme (ruled 2026-09-14):
-    // it has no place in the tree, so nothing in it can depend on where it is used.
-    for (const a of b.attrs) {
-        if (a.value.kind !== "code")
-            continue;
-        errors.push(new DeclareError(`style ${decl.name}.${a.name}: a style holds literal values only — a value that depends on where it is used is written THERE: on the rich text, textStyles = { { ${decl.name}: { ${a.name}: … } } }; in a drawing or measureText, { ...${decl.name}, ${a.name}: … }`, a.value.pos));
-    }
-    const text = schemas["Text"];
-    if (text !== undefined)
-        errors.push(...checkBundleUse(decl.name, b, text, decl.pos));
-    return errors;
-}
-/** Validate one bundle against `Text`: every field must be a `Text` attribute
- *  of a stylable kind — the loud, positioned failure the design promises. */
-function checkBundleUse(bundle, body, schema, at) {
-    const errors = [];
-    void at;
-    for (const a of body.attrs) {
-        const type = attrType(schema, a.name);
-        if (type === null) {
-            errors.push(new DeclareError(`style ${bundle} sets '${a.name}', which ${schema.name} does not declare${attributeMiss(schema, a.name)}`, a.pos));
-            continue;
-        }
-        const bad = UNSTYLABLE[type.kind];
-        if (bad !== undefined) {
-            errors.push(new DeclareError(`style ${bundle}.${a.name}: ${bad}`, a.pos));
-            continue;
-        }
-        const r = checkAttr(schema, a);
-        if (!r.ok)
-            errors.push(r.error);
-    }
-    return errors;
-}
-/** A theme's token record: `theme Cupertino [ accent = #007AFF, radius = 6 ]`
- *  — token names are free (a Theme is a schema-less record), values are plain
- *  literals or decoration constructors. `rec` is the declaration's body. */
-export function checkThemeRecord(where, rec) {
-    const errors = [];
-    for (const d of rec.decls)
-        errors.push(new DeclareError(`${where}: a token record declares nothing`, d.pos));
-    for (const m of rec.methods)
-        errors.push(new DeclareError(`${where}: a token record has no methods`, m.pos));
-    for (const c of rec.children)
-        errors.push(new DeclareError(`${where}: a token record has no children`, c.pos));
-    if (rec.raw !== undefined)
-        errors.push(new DeclareError(`${where}: a theme takes [ ] tokens, not a { } body`, rec.raw.pos));
-    const seen = new Map();
-    for (const a of rec.attrs) {
-        const first = seen.get(a.name);
-        if (first !== undefined) {
-            errors.push(new DeclareError(`${where}.${a.name} is set twice (first set {at0})`, a.pos, { related: [first] }));
-            continue;
-        }
-        seen.set(a.name, a.pos);
-        const t = coerceToken(a.value);
-        if (t === undefined) {
-            // A LIST names the item that failed, not the list: "got a list" tells an
-            // author nothing when nine of ten faces are strings and the tenth is a
-            // path. A nested list is its own sentence — the one-level rule is what
-            // keeps a token bounded.
-            const bad = a.value.kind === "list"
-                ? a.value.items.find((i) => i.kind === "list" || coerceToken(i) === undefined)
-                : undefined;
-            if (bad !== undefined && bad.kind === "list") {
-                errors.push(new DeclareError(`${where}.${a.name}: a token's list holds values, not more lists — flatten it`, bad.pos));
-            }
-            else if (bad !== undefined) {
-                errors.push(new DeclareError(`${where}.${a.name}: every value in a token's list is a number, string, boolean, color, or a value constructor (gradient/stroke/shadow/frost) — got ${describeLiteral(bad)}`, bad.pos));
-            }
-            else {
-                errors.push(new DeclareError(`${where}.${a.name}: a token is a number, string, boolean, color, a value constructor (gradient/stroke/shadow/frost), or a list of them — got ${describeLiteral(a.value)}`, a.value.pos));
-            }
-        }
-    }
-    return errors;
-}
 // ── The element walk ────────────────────────────────────────────────────────
 /** A body root cannot be a replication template: the program root is one
  *  view, and a class body replicating ITSELF would make every instantiation
@@ -463,7 +336,7 @@ function checkBodyRootReplication(el, errors, where) {
         errors.push(new DeclareError(`${where} cannot replicate — ':${many.value.path}[]' makes many instances; put it on a child element (or a use site)`, many.value.pos));
     }
 }
-function checkElement(el, errors, schemas, declsOwned, env = EMPTY_ENV, 
+function checkElement(el, errors, schemas, declsOwned, 
 /** The enclosing element's schema — the animator's TARGET context. Threaded
  *  so the one animation check (animation.md §3) can resolve `attribute`
  *  against the parent's numeric slots; null at the root / under an unknown
@@ -472,7 +345,7 @@ parentSchema = null,
 /** True only for a class-declaration body root: the body IS a class
  *  definition, so the "a layout is not a child" guard — which catches a
  *  layout used as a tree child or the app root — must not fire on a legitimate
- *  `class X extends TweenLayout [ … ]`. */
+ *  `class X extends Layout [ … ]`. */
 classRoot = false) {
     if (REFUSED_TAGS.has(el.tag))
         return; // its declaration was refused; checking it as the built-in only cascades
@@ -542,13 +415,8 @@ classRoot = false) {
         if (CHECK_SHAPES.has(el.tag)) {
             errors.push(new DeclareError(`'${el.tag}' is a schema — a data shape, not a class; it cannot be instantiated. Bind its data to a view (datapath = …), or declare a class for behavior`, el.pos));
         }
-        else if (CHECK_TOPS.has(el.tag)) {
-            // themes, styles and classes share one namespace: the name is this one
-            const kind = CHECK_TOPS.get(el.tag);
-            errors.push(new DeclareError(`'${el.tag}' is this program's ${kind}, not a class — themes, styles and classes share one namespace, so a ${kind} named ${el.tag} takes the name from any class ${el.tag}; rename the ${kind} to use the class`, el.pos));
-        }
         else {
-            errors.push(Diag.unknownClass(el.tag, el.pos, tagCandidates(schemas)));
+            errors.push(Diag.unknownClass(el.tag, el.pos, tagCandidates(schemas), libraryFileOf(el.tag)));
         }
     }
     else if (ABSTRACT_SCHEMAS.has(schema.name) && !classRoot) {
@@ -576,7 +444,7 @@ classRoot = false) {
             if (cs !== null && (descendsFrom(cs, "View") || descendsFrom(cs, "Layout")))
                 errors.push(new DeclareError(`a data node holds no views — its structure is its data; a non-visual member (a derived Dataset over its records, a Time) is welcome`, c.pos));
             else
-                checkElement(c, errors, schemas, false, env, eff);
+                checkElement(c, errors, schemas, false, eff);
         }
         return;
     }
@@ -598,7 +466,7 @@ classRoot = false) {
         return; // a source's whole surface is judged here — no subtree
     }
     else if (descendsFrom(schema, "State")) {
-        checkStateNode(el, eff, schemas, parentSchema, env, errors, classRoot);
+        checkStateNode(el, eff, schemas, parentSchema, errors, classRoot);
         return; // a state judges its whole subtree (overrides + child views)
     }
     else {
@@ -617,7 +485,9 @@ classRoot = false) {
             // so a `{ }` body has a declared type to check against — but they mean
             // nothing on a node that replicates nothing, and schema membership alone
             // would make them silently legal there.
-            if ((attr.name === "identityKey" || attr.name === "virtualize" || attr.name === "classFor") && !replicated) {
+            // identityKey is allowed on a single view too: the value it stands for
+            // (replicate.ts KeyedReplicator), a new value making a new view
+            if (attr.name === "virtualize" && !replicated) {
                 errors.push(new DeclareError(`'${attr.name}' is replication metadata — it belongs on a node whose datapath matches many ('datapath = :rows[]'), beside that path. This node replicates nothing, so there is no collection for it to describe`, attr.pos));
                 continue;
             }
@@ -654,17 +524,20 @@ classRoot = false) {
                 continue;
             }
             if (attr.name === "identityKey" && replicated) {
-                if (attr.value.kind !== "path" || attr.value.many) {
-                    errors.push(new DeclareError(`identityKey = :field names each record's identity field (e.g. 'identityKey = :sku') — a single :path, not ${attr.value.kind === "path" ? "a many-path" : "a literal"}`, attr.value.pos));
+                if ((attr.value.kind !== "path" && attr.value.kind !== "code") || (attr.value.kind === "path" && attr.value.many)) {
+                    errors.push(new DeclareError(`identityKey on a replicated view names each record's identity: a field ('identityKey = :sku') or an expression of its fields ('identityKey = { :last + "," + :first }') — not ${attr.value.kind === "path" ? "a many-path" : "a literal"}`, attr.value.pos));
                 }
                 continue;
             }
+            if (attr.name === "identityKey" && !replicated) {
+                continue;
+            }
             // `key` is an ordinary name — a class may declare one. Where none is
-            // declared, `key = :field` on a replicated node is the instinct
-            // `identityKey` replaced (and React's `key`): name it, with the field.
+            // declared, `key = :field` on a replicated node means
+            // `identityKey`: name it, with the field.
             if (attr.name === "key" && replicated && attrType(eff, "key") === null) {
                 const field = attr.value.kind === "path" && !attr.value.many ? `:${attr.value.path}` : ":field";
-                errors.push(new DeclareError(`${schema.name} has no attribute 'key' — a replicated record's identity is identityKey: 'identityKey = ${field}'`, attr.pos));
+                errors.push(new DeclareError(`${schema.name} has no attribute 'key' — use 'identityKey = ${field}'. It tells one replicated record from another`, attr.pos));
                 continue;
             }
             // `virtualize` is replication metadata like `identityKey` (materialization.md;
@@ -674,12 +547,15 @@ classRoot = false) {
             // legal: the policy is read inside the replication match, so it engages
             // and disengages reactively. Magic only on a replication template;
             // elsewhere `virtualize` is an ordinary attribute name.
-            // `classFor = { … }` picks each record's class (compile.ts lowers and
-            // checks the class names the body reads). Only a `{ }`: a single class
-            // is just the element's own tag.
-            if (attr.name === "classFor" && replicated) {
+            // `classFor = { … }` picks the class the element is built as (compile.ts
+            // lowers and checks the class names the body reads): each record's on a
+            // list, one child's from a value. Only a `{ }`: a single fixed class is
+            // just the element's own tag.
+            if (attr.name === "classFor") {
                 if (attr.value.kind !== "code") {
-                    errors.push(new DeclareError(`classFor = { … } picks each record's class from the record — '{ :kind == "header" ? HeaderRow : ItemRow }'. One class for every record is the element's own: write it as the tag`, attr.value.pos));
+                    errors.push(new DeclareError(replicated
+                        ? `classFor = { … } picks each record's class from the record — '{ :kind == "header" ? HeaderRow : ItemRow }'. One class for every record is the element's own: write it as the tag`
+                        : `classFor = { … } picks this element's class from a value — '{ parent.bodyClass }'. A class that never changes is the element's own: write it as the tag`, attr.value.pos));
                 }
                 continue;
             }
@@ -698,13 +574,6 @@ classRoot = false) {
             // one; the runtime-free coercion cannot see the declarations, so it is
             // routed here. A `{ }` binding or an inline `Theme [ … ]` record needs no
             // name resolution.
-            const themeTyped = (t?.kind === "record" && t.name === "Theme") || (t === null && attr.name === "theme");
-            if (themeTyped && attr.value.kind === "ident" && attr.value.name !== "null") {
-                if (!env.themes.has(attr.value.name)) {
-                    errors.push(new DeclareError(`no theme named '${attr.value.name}' — declared themes: ${[...env.themes].join(", ")}`, attr.value.pos));
-                }
-                continue;
-            }
             // A bare family slot takes a family string or a list of them
             // (`fontFamily = ["Helvetica Neue", "sans-serif"]`). A font is an OBJECT
             // (`brand: Font [ … ]`) reached in a { } — a bare name here names the fix.
@@ -784,6 +653,15 @@ classRoot = false) {
             if (child.name === null)
                 continue;
             const declared = attrType(eff, child.name);
+            // a class-typed attribute's value that is not a layout (`location: Location
+            // [ … ]` on the App) is a member like any other: its class must fit, and it
+            // is checked as the element it is, handlers and all
+            if (declared !== null && declared.kind === "class" && Object.hasOwn(schemas, declared.of) && !descendsFrom(schemas[declared.of], "Layout")) {
+                if (!Object.hasOwn(schemas, child.tag) || !descendsFrom(schemas[child.tag], declared.of)) {
+                    errors.push(new DeclareError(`${schema.name}.${child.name} is a ${declared.of} — '${child.name}: ${declared.of} [ … ]'`, child.pos));
+                }
+                continue;
+            }
             if (declared !== null && declared.kind === "class") {
                 // The member `layout: SimpleLayout [ … ]` — a class-typed
                 // attribute's VALUE in named-member clothing (the doc's layout
@@ -791,11 +669,12 @@ classRoot = false) {
                 consumed.add(child);
                 errors.push(...checkClassValue(schemas, schema.name, child.name, declared.of, child));
                 errors.push(...checkBaselineAlignment(schemas, child, el));
-                if (child.name === "layout")
+                const isLayout = Object.hasOwn(schemas, child.tag) && descendsFrom(schemas[child.tag], "Layout");
+                if (isLayout)
                     errors.push(...checkPlacedAttributes(schemas, child, el));
                 // a view arranged by a ResponsiveLayout chooses its plan by the width it
                 // is given, so it has no content width; `shrinks` sizes it from that
-                if (child.name === "layout" && Object.hasOwn(schemas, child.tag) && descendsFrom(schemas[child.tag], "ResponsiveLayout")) {
+                if (isLayout && descendsFrom(schemas[child.tag], "ResponsiveLayout")) {
                     const sh = el.attrs.find((a) => a.name === "shrinks" && a.value.kind === "ident" && a.value.name === "true");
                     if (sh !== undefined)
                         errors.push(new DeclareError(givenWidthMessage(el.tag, child.tag, "shrinks sizes it from its content"), sh.pos));
@@ -840,7 +719,7 @@ classRoot = false) {
     const childCtx = schema !== null && !declsOwned ? withDecls(schema, el.decls, (n) => schemas[n] !== undefined, (n) => CHECK_SHAPES.has(n)) : schema;
     for (const child of el.children) {
         if (!consumed.has(child))
-            checkElement(child, errors, schemas, false, env, childCtx);
+            checkElement(child, errors, schemas, false, childCtx);
     }
     // A Spring child driving a slot this element binds, or one another Spring
     // already drives: two owners for one slot.
@@ -1011,6 +890,8 @@ function checkSourceNode(el, schema, errors) {
             errors.push(r.error);
     }
 }
+/** `from` checked as an Animator's, for a spring in a group (see checkAnimatorNode). */
+const ANIMATOR_FOR_FROM = { name: "Spring", base: null, attrs: { from: { kind: "number" } } };
 function checkAnimatorNode(el, schema, parentSchema, errors, 
 /** An enclosing AnimatorGroup already provides `attribute` (the LZX
  *  default-cascade) — so a member that omits its own `attribute` is legal. */
@@ -1018,7 +899,9 @@ attributeCascaded = false,
 /** A class body (`class Reveal extends Spring [ … ]`): the definition, not a
  *  use — it may leave `attribute` to its use sites, and has no target to
  *  check the slot against. */
-classRoot = false) {
+classRoot = false, 
+/** A member of an AnimatorGroup: a Spring there may say where it starts (`from`). */
+inGroup = false) {
     if (el.raw !== undefined) {
         errors.push(new DeclareError(`only a Dataset carries a { } body — an ${el.tag}'s members go in [ ]`, el.raw.pos));
     }
@@ -1033,13 +916,41 @@ classRoot = false) {
             errors.push(r.error);
     }
     let hasAttribute = false;
+    // an animator that names its `target` moves a node the checker can't see from
+    // here: its slot is checked when it runs
+    if (el.attrs.some((a) => a.name === "target"))
+        parentSchema = null;
+    // The physical constants a Spring was once described by: refused once, naming
+    // the same motion in the words it is described by now.
+    const physics = el.attrs.filter((a) => a.name === "stiffness" || a.name === "damping" || a.name === "mass");
+    if (physics.length > 0 && withheldReason(schema, "stiffness") !== null) {
+        const lit = (n, d) => {
+            const a = physics.find((p) => p.name === n);
+            if (a === undefined)
+                return d;
+            return a.value.kind === "number" ? a.value.value : null;
+        };
+        const k = lit("stiffness", 170), c = lit("damping", 22), m = lit("mass", 1);
+        const same = k !== null && c !== null && m !== null ? springEquivalent(k, c, m) : "";
+        errors.push(new DeclareError(`${schema.name} is described by 'duration' (ms, the main swing) and 'bounce' (−1 to 1, 0 no overshoot), not ${physics.map((p) => `'${p.name}'`).join(", ")}` +
+            (same !== "" ? `: the same motion is '${same}'` : ": duration = 2π·√(mass/stiffness) seconds; bounce = 1 − damping / (2·√(stiffness·mass))"), physics[0].pos));
+    }
     for (const a of el.attrs) {
+        if (physics.includes(a))
+            continue;
         if (a.name === "attribute") {
             hasAttribute = true;
             // A bare token, not a value — the whole point is that a typo dies at
             // compile time (animation.md §1). `{ }` and `:path` are refused here.
             if (a.value.kind === "ident" && a.value.name !== "null") {
-                checkTargetSlot(schema, a.value.name, parentSchema, a.value.pos, errors);
+                // a Keep holds an attribute of any type; the others move numbers
+                if (descendsFrom(schema, "Keep")) {
+                    if (parentSchema !== null && attrType(parentSchema, a.value.name) === null) {
+                        errors.push(new DeclareError(`${schema.name}.attribute = ${a.value.name}: ${parentSchema.name} has no attribute '${a.value.name}' to keep`, a.value.pos));
+                    }
+                }
+                else
+                    checkTargetSlot(schema, a.value.name, parentSchema, a.value.pos, errors);
                 noteLiteral(a.value, a.value.name); // the slot's name is its value (lower-literals.ts)
                 // A SLOT, not a fact: an animator writes its target every tick, and a
                 // read-only attribute — the scroll offsets above all — is the platform's
@@ -1058,6 +969,14 @@ classRoot = false) {
         }
         if (a.value.kind === "path") {
             errors.push(new DeclareError(diag `${schema.name}.${a.name} = :${a.value.path}: an animator attribute is a value or a { }, not a data read`, a.value.pos));
+            continue;
+        }
+        // a spring in a group starts where `from` says when its group starts it: a
+        // number, as an Animator's (withheld only from a spring on its own)
+        if (inGroup && a.name === "from" && descendsFrom(schema, "Spring")) {
+            const r = checkAttr(ANIMATOR_FOR_FROM, a);
+            if (!r.ok)
+                errors.push(r.error);
             continue;
         }
         const r = checkAttr(schema, a);
@@ -1086,7 +1005,7 @@ export function stateProvidedMessage(state, a) {
  *  schema (the parent it targets), and the children are a conditional subtree
  *  checked as views in that same parent context. It carries the onApply /
  *  onRemove handlers; it declares no new attributes and takes no `{ }` body. */
-function checkStateNode(el, schema, schemas, parentSchema, env, errors, 
+function checkStateNode(el, schema, schemas, parentSchema, errors, 
 /** A class body (`class Wide extends State [ … ]`): the definition — its
  *  overrides target whatever view each use site puts it in. */
 classRoot = false) {
@@ -1134,8 +1053,8 @@ classRoot = false) {
     // the parent's context (their target, and the animation-check parent, is the
     // enclosing view — not the State).
     for (const child of el.children) {
-        // E-6: `layout: SimpleLayout [ … ]` INSIDE a state — the responsive-switch
-        // instinct. The generic layout-as-child guard would tell the author to
+        // E-6: `layout: SimpleLayout [ … ]` INSIDE a state — a responsive
+        // switch. The generic layout-as-child guard would tell the author to
         // write exactly what they wrote; the real rule is the STATE context: an
         // override drives value slots, not class slots. Name the idioms.
         const cs = Object.hasOwn(schemas, child.tag) ? schemas[child.tag] : null;
@@ -1143,7 +1062,7 @@ classRoot = false) {
             errors.push(new DeclareError(`a state cannot swap '${child.tag}' in — an override drives the view's attribute values, not its layout. Keep one layout and constrain geometry off the state's flag, or reassign the view's layout in an onApply()/onRemove() handler`, child.pos));
             continue;
         }
-        checkElement(child, errors, schemas, false, env, parentSchema);
+        checkElement(child, errors, schemas, false, parentSchema);
     }
 }
 /** Validate an animatorgroup (animation.md §1, §4: descendsFrom
@@ -1164,6 +1083,10 @@ function checkAnimatorGroupNode(el, schema, schemas, parentSchema, errors, attri
         if (!r.ok)
             errors.push(r.error);
     }
+    // a group that names its `target` moves a node the checker can't see from here:
+    // its members' slots are checked when it runs
+    if (el.attrs.some((a) => a.name === "target"))
+        parentSchema = null;
     // The group's own `attribute` (if any) cascades to members that omit theirs.
     let providesAttribute = attributeCascaded;
     for (const a of el.attrs) {
@@ -1200,7 +1123,7 @@ function checkAnimatorGroupNode(el, schema, schemas, parentSchema, errors, attri
     for (const child of el.children) {
         const cs = Object.hasOwn(schemas, child.tag) ? schemas[child.tag] : null;
         if (cs !== null && descendsFrom(cs, "Animator")) {
-            checkAnimatorNode(child, cs, parentSchema, errors, providesAttribute);
+            checkAnimatorNode(child, cs, parentSchema, errors, providesAttribute, false, true);
         }
         else if (cs !== null && descendsFrom(cs, "AnimatorGroup")) {
             checkAnimatorGroupNode(child, cs, schemas, parentSchema, errors, providesAttribute);
@@ -1239,7 +1162,7 @@ function checkTargetSlot(animSchema, slot, parentSchema, pos, errors) {
 export function checkClassValue(schemas, owner, attrName, of, el) {
     const schema = Object.hasOwn(schemas, el.tag) ? schemas[el.tag] : null;
     if (schema === null)
-        return [Diag.unknownClass(el.tag, el.pos, tagCandidates(schemas))];
+        return [Diag.unknownClass(el.tag, el.pos, tagCandidates(schemas), libraryFileOf(el.tag))];
     if (!descendsFrom(schema, of)) {
         return [new DeclareError(`${owner}.${attrName} expects a ${of} — '${el.tag}' is not one`, el.pos)];
     }
@@ -1484,14 +1407,13 @@ function saysStatically(c, name) {
  *  child, `byName` for what a plan allocates to a named child, and any error
  *  in the configuration itself. null when it cannot be told statically. */
 function layoutPlaces(layoutEl) {
-    // Walk the class chain from the layout's tag to the library layout (or
-    // TweenLayout) it rests on, remembering the author classes passed through:
+    // Walk the class chain from the layout's tag to the library layout it rests on, remembering the author classes passed through:
     // their bodies can set configuration (`class Row extends SimpleLayout [ axis
     // = x ]`) or supply their own place().
     const chain = [];
     let name = layoutEl.tag;
     for (;;) {
-        if (name === "Layout" || name === "SimpleLayout" || name === "WrappingLayout" || name === "ResponsiveLayout" || name === "TweenLayout")
+        if (name === "Layout" || name === "SimpleLayout" || name === "WrappingLayout" || name === "ResponsiveLayout")
             break;
         const cd = CHECK_CLASSES.get(name);
         if (cd === undefined || chain.includes(cd))
@@ -1503,15 +1425,6 @@ function layoutPlaces(layoutEl) {
     const result = (placed) => ({ placed, byName: new Map(), errors: [] });
     // an author's own place() anywhere in the chain replaces the library's
     const definer = chain.findIndex((cd) => cd.body.methods.some((m) => m.name === "place"));
-    // a TweenLayout places what its boxes name, and the visibility of every child
-    // it arranges; a key its boxes leave out stays the child's own
-    if (base === "TweenLayout") {
-        const scanned = definer >= 0 ? scanPlaceKeys(chain.slice(0, definer + 1)) : null;
-        if (scanned === null)
-            return null;
-        scanned.keys.set("visible", "all");
-        return result(scanned.keys);
-    }
     if (definer >= 0) {
         const scanned = scanPlaceKeys(chain.slice(0, definer + 1));
         if (scanned === null)
@@ -1663,7 +1576,7 @@ function checkNamespace(el, schema, errors) {
         // a child with `exists` is lowered to a State standing for it: its name is
         // still a member here, in the same namespace
         ...el.children.map((c) => (c.existsOf === true && c.children.length === 1 ? c.children[0] : c))
-            .filter((c) => c.name !== null).map((c) => ({ name: c.name, pos: c.pos, kind: "child" })),
+            .filter((c) => c.name !== null && c.defaultOf !== true).map((c) => ({ name: c.name, pos: c.pos, kind: "child" })),
     ].sort((a, b) => a.pos.offset - b.pos.offset);
     const seen = new Map();
     const kindName = { set: "set", decl: "declared", method: "a method", child: "a child" };
@@ -1673,6 +1586,8 @@ function checkNamespace(el, schema, errors) {
             seen.set(m.name, m);
             continue;
         }
+        // a provided value that holds an object is set from the member of its name, written in place:
+        // `theme: Paper [ … ]` is that member and `theme = { this.theme }` (the compile's lowering)
         const at = "(first {at0})";
         errors.push(new DeclareError(m.kind === "set" && first.kind === "set"
             ? `${schema.name}.${m.name} is set twice (first set {at0})`
@@ -1681,9 +1596,6 @@ function checkNamespace(el, schema, errors) {
                 : `${schema.name}.${m.name}: '${m.name}' is already ${kindName[first.kind]} ${at} — members share one namespace`, m.pos, { related: [first.pos] }));
     }
 }
-/** Retired spellings (the 2026-07-29 camelCase ruling and the `scrolls` axis
- *  enum) — each names its exact rewrite, so a program written against the old
- *  surface dies with the fix in hand, never with a shrug. */
 /** Every attribute name a schema answers to, its base chain included — the
  *  candidate pool for the near-miss below. Same walk `attrType` does, so the
  *  suggestion can only name something the very next compile would accept. */
@@ -1768,7 +1680,28 @@ function methodOfChain(chain, name) {
 /** Validate one attribute against a schema. check() collects the errors and
  *  instantiate() throws them — one message source, so the reporting and the
  *  running paths cannot drift apart. */
+/** Why `schema` does not take `name` though a base does (ClassSchema.withheld), or null. */
+export function withheldReason(schema, name) {
+    for (let s = schema; s !== null; s = s.base) {
+        if (s.withheld !== undefined && Object.hasOwn(s.withheld, name))
+            return s.withheld[name];
+    }
+    return null;
+}
+/** The old spring constants, said as `duration` and `bounce`: the same motion. */
+function springEquivalent(stiffness, damping, mass) {
+    const k = stiffness / mass, c = damping / mass;
+    if (!(k > 0) || !(c >= 0))
+        return "";
+    const duration = Math.round(2 * Math.PI / Math.sqrt(k) * 1000);
+    const zeta = c / (2 * Math.sqrt(k));
+    const bounce = zeta <= 1 ? 1 - zeta : 1 / zeta - 1;
+    return `duration = ${duration}, bounce = ${Math.round(bounce * 100) / 100}`;
+}
 export function checkAttr(schema, attr) {
+    const why = withheldReason(schema, attr.name);
+    if (why !== null)
+        return { ok: false, error: new DeclareError(`${schema.name} has no '${attr.name}' — ${why}`, attr.pos) };
     const type = attrType(schema, attr.name);
     if (type === null && BUILTIN_PROVIDED.has(attr.name)) {
         // A PROVISION of a BUILT-IN provided value (the face/theme/rich/icon names):
@@ -1796,7 +1729,7 @@ export function checkAttr(schema, attr) {
         // reported by check() itself. A literal no form admits would provide
         // nothing — every reader falling to its default — so it is refused, as the
         // same literal is in a declared slot.
-        if (!(attr.name === "theme" && attr.value.kind === "ident")) {
+        {
             let value = null;
             try {
                 value = provisionValue(attr);
@@ -1824,9 +1757,11 @@ export function checkAttr(schema, attr) {
             // a RangeSlider's ends come from its value, one record (2026-11): name the form
             : (attr.name === "low" || attr.name === "high") && descendsFrom(schema, "RangeSlider")
                 ? `${schema.name}.${attr.name} is read-only — a RangeSlider's range is its value, one record: value = { { low: …, high: … } }, and commit(v) reads v.low and v.high`
-                : attr.name === "refused"
-                    ? `${schema.name}.refused is read-only — a refusal is said of the value it concerns, with refuse(message) (a form's submit does it for a service's reply)`
-                    : `${schema.name}.${attr.name} is read-only — it is computed, so a constraint may read it but nothing may set it`;
+                : attr.name === "location" && descendsFrom(schema, "App")
+                    ? `${schema.name}.location is where the user is, a member the runtime keeps — start somewhere other than "" by declaring it, 'location: Location [ address = ${attr.value.kind === "string" ? JSON.stringify(attr.value.value) : "\"home\""} ]', and move by writing app.location.address`
+                    : attr.name === "refused"
+                        ? `${schema.name}.refused is read-only — a refusal is said of the value it concerns, with refuse(message) (a form's submit does it for a service's reply)`
+                        : `${schema.name}.${attr.name} is read-only — it is computed, so a constraint may read it but nothing may set it`;
         return { ok: false, error: new DeclareError(msg, attr.pos) };
     }
     // An App is clipped by definition (ruled 2026-07-29): a program owns its
@@ -1907,17 +1842,12 @@ export function checkAttr(schema, attr) {
         // name them both (E-5: `text = label` cost eval cells that `text = { label }`
         // or `text = "label"` would have passed; the type rule alone names no fix).
         // Enum slots excepted: a bare ident there is a token typo, and c.expected
-        // already lists the tokens — with one migration carve-out: the retired
-        // boolean form of `scrolls` names its exact rewrite.
-        const scrollsBool = type.kind === "enum" && type.name === "Scrolls" &&
-            attr.value.kind === "ident" && (attr.value.name === "true" || attr.value.name === "false");
-        const hint = scrollsBool
-            ? ` — scrolls is an axis now: ${attr.value.kind === "ident" && attr.value.name === "true" ? "'scrolls = y' is the old 'scrolls = true'" : "'scrolls = none' is the old 'scrolls = false'"}`
-            : attr.value.kind === "ident" && (attr.value.name === "null" || attr.value.name === "undefined")
-                ? ` — ${attr.name} can't be unset: leave it out to keep the value it has, or give it one`
-                : attr.value.kind === "ident" && type.kind !== "enum"
-                    ? ` — write { ${attr.value.name} } to read it in a constraint${type.kind === "string" ? `, or "${attr.value.name}" for the literal text` : ""}`
-                    : "";
+        // already lists the tokens.
+        const hint = attr.value.kind === "ident" && (attr.value.name === "null" || attr.value.name === "undefined")
+            ? ` — ${attr.name} can't be unset: leave it out to keep the value it has, or give it one`
+            : attr.value.kind === "ident" && type.kind !== "enum"
+                ? ` — write { ${attr.value.name} } to read it in a constraint${type.kind === "string" ? `, or "${attr.value.name}" for the literal text` : ""}`
+                : "";
         return {
             ok: false,
             error: new DeclareError(`${schema.name}.${attr.name} expects ${c.expected}, got ${c.found ?? describeLiteral(attr.value)}${hint}`, attr.value.pos),
@@ -1960,9 +1890,9 @@ function checkMethodHere(schema, m) {
 }
 /** The value pattern's one trap, caught where it is written: a class whose
  *  `commit(v)` writes one of its own attributes (`commit(v) { value = v }`, a
- *  Slider's; `commit(open) { shown = open }`, every overlay's) delivers its own
+ *  Slider's; `commit(v) { visible = v }`, every overlay's) delivers its own
  *  changes — a drag, Esc, a press past it — through that write. Constrain the
- *  attribute at a use site (`shown = { app.editing }`) and the write is refused
+ *  attribute at a use site (`visible = { app.editing }`) and the write is refused
  *  at run time, the first time the user acts. So a constrained attribute that
  *  the class's own `commit` writes needs a `commit` override beside it, or the
  *  two-way `<->` that says both at once. */
@@ -1970,7 +1900,7 @@ function checkControlledInput(program) {
     const errors = [];
     const byName = new Map(program.classes.map((c) => [c.name, c]));
     // the delivery method, `commit` — on a value control (ValueControl's edit
-    // contract) and on everything else that hands a change back (an overlay's `shown`)
+    // contract) and on everything else that hands a change back (an overlay's `visible`)
     const writes = new Map();
     const writtenByInput = (name) => {
         if (writes.has(name))
@@ -1998,19 +1928,12 @@ function checkControlledInput(program) {
             if (a !== undefined) {
                 // the place to name: the one written (`:done`, `{ app.muted }`), else a plain attribute of the app's
                 const chain = a.value.kind === "code" ? /^\s*((?:app|classroot)(?:\.[A-Za-z_$][\w$]*)+)\s*$/.exec(a.value.src)?.[1] : undefined;
-                const state = a.value.kind === "path" ? `:${a.value.path}` : chain ?? `app.${attr === "shown" ? "open" : attr}`;
-                const type = ["shown", "checked", "open", "on", "dark"].includes(attr) ? "boolean" : "any";
-                // `input(…)` beside it: the name an earlier Declare gave this hook, which nothing calls now
-                const old = el.methods.find((m) => m.name === "input");
-                if (old !== undefined) {
-                    errors.push(new DeclareError(`${tag}.${attr} is constrained here, and this ${tag}'s 'input(…)' is never called — the change it hands back ` +
-                        `goes to 'commit(v)'. Rename 'input(…)' to 'commit(…)', or write '${attr} <-> ${state}' in place of both when the change goes straight back`, old.pos ?? a.pos));
-                }
-                else
-                    errors.push(new DeclareError(`${tag}.${attr} is constrained here, but the ${tag} also changes it itself — its own '${via}(…)' writes ${attr} ` +
-                        `(whatever the user does to it — a press, a drag, Esc, a pick), and that write is refused against your constraint. ` +
-                        `Write '${attr} <-> ${state}' to bind it both ways, or add 'commit(…)' beside it that writes your state — ` +
-                        `'${attr} = ${a.value.kind === "path" ? state : `{ ${state} }`}' with 'commit(v: ${type}) { ${state} = v }'`, a.pos));
+                const state = a.value.kind === "path" ? `:${a.value.path}` : chain ?? `app.${attr === "visible" ? "open" : attr}`;
+                const type = ["visible", "checked", "open", "on", "dark"].includes(attr) ? "boolean" : "any";
+                errors.push(new DeclareError(`${tag}.${attr} is constrained here, but the ${tag} also changes it itself — its own '${via}(…)' writes ${attr} ` +
+                    `(whatever the user does to it — a press, a drag, Esc, a pick), and that write is refused against your constraint. ` +
+                    `Write '${attr} <-> ${state}' to bind it both ways, or add 'commit(…)' beside it that writes your state — ` +
+                    `'${attr} = ${a.value.kind === "path" ? state : `{ ${state} }`}' with 'commit(v: ${type}) { ${state} = v }'`, a.pos));
             }
         }
         // …and the element's OWN method writing what the element itself binds
@@ -2092,6 +2015,131 @@ function laterDeclarators(body) {
     }
     return out;
 }
+/** `enterAnimation` and `exitAnimation` (exit.ts): each name is one of the view's
+ *  own animations, a member of the element or of the classes it is built from,
+ *  whose class is a Spring, an Animator (a Momentum is one) or an AnimatorGroup. */
+function checkAnimationNames(program) {
+    const errors = [];
+    const classes = new Map(program.classes.map((c) => [c.name, c]));
+    const isAnimation = (tag) => {
+        for (let t = tag, n = 0; t !== undefined && n < 50; n++) {
+            const s = SCHEMAS[t];
+            if (s !== undefined)
+                return descendsFrom(s, "Animator") || descendsFrom(s, "AnimatorGroup");
+            t = classes.get(t)?.base;
+        }
+        return false;
+    };
+    // the members an element has by name: its own, then its classes' bodies
+    const memberTag = (el, name) => {
+        const own = el.children.find((c) => c.name === name);
+        if (own !== undefined)
+            return own.tag;
+        for (let t = el.tag, n = 0; t !== undefined && n < 50; n++) {
+            const c = classes.get(t);
+            if (c === undefined)
+                break;
+            const m = c.body.children.find((ch) => ch.name === name);
+            if (m !== undefined)
+                return m.tag;
+            t = c.base;
+        }
+        return null;
+    };
+    // the element a member name stands for: the view's own child, or one its classes declare
+    const memberEl = (el, name) => {
+        const own = el.children.find((c) => c.name === name);
+        if (own !== undefined)
+            return own;
+        for (let t = el.tag, n = 0; t !== undefined && n < 50; n++) {
+            const c = classes.get(t);
+            if (c === undefined)
+                break;
+            const m = c.body.children.find((ch) => ch.name === name);
+            if (m !== undefined)
+                return m;
+            t = c.base;
+        }
+        return null;
+    };
+    // what a literal or `{ exiting ? a : b }` says, here (not leaving): b
+    const hereOf = (v) => {
+        if (v === undefined)
+            return null;
+        if (v.kind === "number")
+            return v.value ?? null;
+        if (v.kind === "code") {
+            const m = /^\s*exiting\s*\?\s*(-?[\d.]+)\s*:\s*(-?[\d.]+)\s*$/.exec(v.src ?? "");
+            return m === null ? null : Number(m[2]);
+        }
+        return null;
+    };
+    // where the view's slot starts: a literal on it or declared by its classes,
+    // else a look's own default (opacity and the scales stand at 1)
+    const startOf = (el, slot) => {
+        const set = el.attrs.find((a) => a.name === slot);
+        if (set !== undefined)
+            return set.value.kind === "number" ? set.value.value : null;
+        const own = el.decls.find((d) => d.name === slot);
+        if (own !== undefined)
+            return own.def?.kind === "number" ? own.def.value : null;
+        for (let t = el.tag, n = 0; t !== undefined && n < 50; n++) {
+            const c = classes.get(t);
+            if (c === undefined)
+                break;
+            const a = c.body.attrs.find((x) => x.name === slot);
+            if (a !== undefined)
+                return a.value.kind === "number" ? a.value.value : null;
+            const d = c.body.decls.find((x) => x.name === slot);
+            if (d !== undefined)
+                return d.def?.kind === "number" ? d.def.value : null;
+            t = c.base;
+        }
+        return slot === "opacity" || slot === "scale" || slot === "scaleX" || slot === "scaleY" ? 1 : null;
+    };
+    const walk = (el, self) => {
+        for (const a of el.attrs) {
+            if (a.name !== "enterAnimation" && a.name !== "exitAnimation")
+                continue;
+            const v = a.value;
+            // a { } chooses as it goes: one of the view's own animations, a list of
+            // them, or null for none (the type checker holds it to those)
+            if (v.kind === "code")
+                continue;
+            const names = v.kind === "ident" ? [v.name ?? ""] : v.kind === "list" && (v.items ?? []).every((it) => it.kind === "ident") ? (v.items ?? []).map((it) => it.name ?? "") : null;
+            if (names === null) {
+                errors.push(new DeclareError(`${a.name} names one of this view's own animations, written bare: '${a.name} = presence', or a list of them: '[fade, drop]', or chooses one as it goes: '${a.name} = { parked ? null : presence }'`, a.value.pos));
+                continue;
+            }
+            for (const n of names) {
+                const tag = memberTag(self, n);
+                if (tag === null)
+                    errors.push(new DeclareError(`${a.name} = ${n} — this view has no member named '${n}'; name one of its own animations: '${n}: Spring [ attribute = t, to = { exiting ? 0 : 1 } ]'`, a.value.pos));
+                else if (!isAnimation(tag))
+                    errors.push(new DeclareError(`${a.name} = ${n} — '${n}' is a ${tag}, not an animation; name a Spring, an Animator or an AnimatorGroup of this view`, a.value.pos));
+                else if (a.name === "enterAnimation") {
+                    // an entrance plays from where its value starts: one that starts where
+                    // it ends moves nothing, and the view comes in without moving
+                    const m = memberEl(self, n);
+                    const slotAttr = m?.attrs.find((x) => x.name === "attribute");
+                    const slot = slotAttr?.value.kind === "ident" ? slotAttr.value.name : null;
+                    const hasFrom = m?.attrs.some((x) => x.name === "from") === true;
+                    const here = hereOf(m?.attrs.find((x) => x.name === "to")?.value);
+                    const start = slot === null ? null : startOf(self, slot);
+                    if (m !== null && slot !== null && !hasFrom && here !== null && start !== null && here === start) {
+                        errors.push(new DeclareError(`enterAnimation = ${n} — '${slot}' starts at ${start}, which is where ${n} takes it, so the view comes in without moving; start '${slot}' where the view comes from (the value it has while it is away)`, a.value.pos));
+                    }
+                }
+            }
+        }
+        for (const c of el.children)
+            walk(c, c);
+    };
+    walk(program.root, program.root);
+    for (const c of program.classes)
+        walk(c.body, { ...c.body, tag: c.name });
+    return errors;
+}
 /** `defaultPlacement = name` (instantiate.ts DEFAULT PLACEMENT): written on a
  *  CLASS body, and naming a child that body declares, at any depth. */
 function checkPlacements(program) {
@@ -2124,8 +2172,8 @@ function checkPlacements(program) {
         elsewhere(c.body);
     return errors;
 }
-/** A `tagStyles` entry names a style: one a `textStyles` palette or a `style`
- *  declaration defines. A name that appears in neither is a misspelling, said at
+/** A `tagStyles` entry names a style: one a `textStyles` palette defines, a class
+ *  extending Style, or an instance of one. A name that appears in neither is a misspelling, said at
  *  its line — but only where every palette in the program is written out, so a
  *  palette built in code (whose names this cannot read) never draws a false report. */
 function checkTagStyleNames(program) {
@@ -2139,7 +2187,19 @@ function checkTagStyleNames(program) {
     const tags = attrsNamed("tagStyles");
     if (tags.length === 0)
         return [];
-    const defined = new Set((program.styles ?? []).map((st) => st.name));
+    const defined = new Set();
+    // a style is a class extending Style (style.md V.5): a span finds an instance by its class's
+    // name or its own member name
+    const baseOf = new Map(program.classes.map((c) => [c.name, c.base]));
+    const isStyle = (name) => { for (let n = name, i = 0; n !== undefined && i < 64; n = baseOf.get(n), i++)
+        if (n === "Style")
+            return true; return false; };
+    for (const c of program.classes)
+        if (isStyle(c.name))
+            defined.add(c.name);
+    for (const el of all)
+        if (el.name !== null && isStyle(el.tag))
+            defined.add(el.name);
     for (const a of attrsNamed("textStyles")) {
         // a palette written out is `{ { Name: …, … } }`; anything else is built in code
         if (a.value.kind !== "code" || !/^\s*\{/.test(a.value.src))
@@ -2155,7 +2215,7 @@ function checkTagStyleNames(program) {
             if (m[2] === "" || defined.has(m[2]))
                 continue;
             const near = [...defined].find((d) => d.toLowerCase() === m[2].toLowerCase());
-            errors.push(new DeclareError(`tagStyles.${m[1]} names '${m[2]}', which no textStyles entry or style declaration defines${near !== undefined ? ` — did you mean '${near}'?` : ""}; name one of the program's styles`, a.value.pos));
+            errors.push(new DeclareError(`tagStyles.${m[1]} names '${m[2]}', which no textStyles entry or Style instance defines${near !== undefined ? ` — did you mean '${near}'?` : ""}; name one of the program's styles`, a.value.pos));
         }
     }
     return errors;

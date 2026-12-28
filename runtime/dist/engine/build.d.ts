@@ -5,6 +5,8 @@ export { viewIdOf } from "./store.js";
  *  runs once the instance is made and before any rule (a row shown its record). Rules are bound
  *  once the whole subtree stands, then its lists start (each reads its parent's record). */
 export declare function build(t: Template, parent: Handle, classroot: Handle, before?: (h: Handle) => void, quietInit?: boolean): Handle;
+/** Is `h` the top of the one build under way — a view arriving on its own, not with a parent? */
+export declare const arrivingTop: (h: Handle) => boolean;
 /** `h` waits to be built. */
 export declare const waitingToBuild: (h: Handle) => boolean;
 /** How many views wait to be built (tests, tools). */
@@ -14,9 +16,18 @@ export declare function buildWaiting(h: Handle): boolean;
 /** A placed conditional view's State → the instance it was placed in, which reaches the view by
  *  name as it reaches any child placed in it (classes/state.ts names it as it comes and goes). */
 export declare const PLACED_IN: (Handle | undefined)[];
+/** Does `m` fill an attribute of its owner? */
+export declare const fillsAttribute: (m: Handle) => boolean;
+/** The instance written in place for `h`'s attribute `name`, or -1. */
+export declare const memberFilling: (h: Handle, name: string) => Handle;
 /** `k` (built on its own: a State's member, while it is applied) is a member of `owner`; and is no longer. */
-export declare function adoptMember(owner: Handle, k: Handle): void;
+/** `k` becomes a member of `owner` (and, given `fills`, the value of that attribute of it: not a
+ *  child, as an instance written in place for it is not — the copy adjusted() makes). */
+export declare function adoptMember(owner: Handle, k: Handle, fills?: string): void;
 export declare function releaseMember(owner: Handle, k: Handle): void;
+/** A child built after its parent (`classFor`: replicate.ts startOne) takes its name, as `fill` names a
+ *  child it builds. */
+export declare function nameBuilt(parent: Handle, scope: Handle, name: string, k: Handle): void;
 /** The members of `h` that are not views. */
 export declare function membersOf(h: Handle): readonly Handle[];
 /** Give `h` and its subtree surfaces, each written whole, under `h`'s parent's surface (or, for

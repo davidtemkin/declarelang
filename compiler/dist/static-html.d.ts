@@ -31,6 +31,6 @@ export interface Extracted {
  *  plus the rendered report ride the result. */
 export declare function extractStatic(source: string, opts?: ExtractOptions): Promise<Extracted>;
 /** The fragment as a complete crawler-facing document (`?extract`, and the
- *  committed-page artifact). One shape on every host. */
-export declare function crawlerDocument(html: string, title: string): string;
+ *  committed-page artifact), in the program's `language`. One shape on every host. */
+export declare function crawlerDocument(html: string, title: string, language: string): string;
 export {};

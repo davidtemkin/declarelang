@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { macFlags } from "./dev-build.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.join(ROOT, "mac-host/.build/bundles");     // baked into the app; never committed
@@ -107,12 +108,12 @@ function runtimeSizes(metafile, buf) {
 // and the program index (line counts, where each class lives).
 const COMPILER_ENTRY = path.join(OUT, ".compiler-mac-entry.js");
 writeFileSync(COMPILER_ENTRY, `
-import { compileProgram, setDefaultLibrary, highlight, readerAnswer } from "${path.join(ROOT, "bundles/declare-compiler.js").replace(/\\/g, "/")}";
+import { compileProgram, setDefaultLibrary, highlight, readerAnswer, parseProgram } from "${path.join(ROOT, "bundles/declare-compiler.js").replace(/\\/g, "/")}";
 // The Sizes tab's program part on the Mac (CompileService.sizesReport): a compiled program,
 // as the compile cache holds it, split the way declarec's report splits a shipped one — each
 // declaration by kind, with the file it came from, and the compiled tree with the rest — each
 // piece as the exact JSON the cache stores.
-const KINDS = [["classes", "class"], ["shapes", "schema"], ["themes", "theme"], ["styles", "style"], ["fonts", "font"], ["scripts", "script"]];
+const KINDS = [["classes", "class"], ["shapes", "schema"], ["styles", "style"], ["fonts", "font"], ["scripts", "script"]];
 function sizePieces(json) {
   const program = JSON.parse(json);
   const pieces = [];
@@ -122,7 +123,7 @@ function sizePieces(json) {
   pieces.push({ kind: "structure", name: "structure (the compiled tree)", file: "", json: JSON.stringify(rest) });
   return JSON.stringify({ pieces });
 }
-globalThis.__declareCompiler = { compileProgram, setDefaultLibrary, highlight, readerAnswer, sizePieces };
+globalThis.__declareCompiler = { compileProgram, setDefaultLibrary, highlight, readerAnswer, sizePieces, parseProgram };
 `);
 
 console.log("build-mac:");
@@ -130,7 +131,7 @@ console.log("build-mac:");
 // the runtime binds it, keeps the JavaScript kernel for debugging the kernel
 // itself, and carries no WebAssembly.
 await bundle(path.join(ROOT, "browser/mac-boot.js"), path.join(OUT, "declare-mac.js"), "DeclareMac",
-             { keepNames: true, define: { __DECLARE_KERNEL__: '"native"' }, sizes: path.join(OUT, "declare-mac-sizes.json") });
+             { keepNames: true, define: macFlags(), sizes: path.join(OUT, "declare-mac-sizes.json") });
 // No keepNames for the compiler: its input is the web bundle, already minified
 // without them, so there are no original names left to preserve — asking would
 // cost 220 KB to pin identifiers esbuild had already mangled upstream.

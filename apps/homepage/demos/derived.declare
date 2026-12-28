@@ -5,7 +5,7 @@ App [ warm: Color = 0xFF9F4A,
 
     level: number = 3,
     t: number = 3,
-    ease: Spring [ attribute = t, to = { level }, stiffness = 170, damping = 20 ],
+    ease: Spring [ attribute = t, to = { level }, duration = 482, bounce = 0.23 ],
     onClick() { level = level >= 5 ? 1 : level + 1 },
 
     group: View [ x = center, y = center, width = 80%, height = { this.contentHeight },

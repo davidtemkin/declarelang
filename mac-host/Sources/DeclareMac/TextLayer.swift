@@ -22,12 +22,12 @@ final class TextLayer: CALayer {
     /// a cache of this layer's rendition (the frost sampler's) can key on
     /// identity + version instead of re-running Core Text per walk.
     private(set) var version = 0
-    var attributed: NSAttributedString? { didSet { lines = nil; wholeMeasured = false; version &+= 1; setNeedsDisplay() } }
+    var attributed: NSAttributedString? { didSet { noteText(); lines = nil; wholeMeasured = false; version &+= 1; setNeedsDisplay() } }
     var wrap = false { didSet { lines = nil; wholeMeasured = false; version &+= 1; setNeedsDisplay() } }
     /// LINE CLAMP (measure.ts clampLines): at most this many lines, the last
     /// truncated with an ellipsis; a non-wrapping clamped run is one line.
     var maxLines = 0 { didSet { lines = nil; wholeMeasured = false; version &+= 1; setNeedsDisplay() } }
-    var align: NSTextAlignment = .left { didSet { version &+= 1; setNeedsDisplay() } }
+    var align: NSTextAlignment = .left { didSet { inks = nil; version &+= 1; setNeedsDisplay() } }
     /// Font ascent/descent for the run's style — the baseline contract.
     var ascent: CGFloat = 0 { didSet { version &+= 1; setNeedsDisplay() } }
     var descent: CGFloat = 0 { didSet { version &+= 1; setNeedsDisplay() } }
@@ -43,12 +43,21 @@ final class TextLayer: CALayer {
     /// How far the layer reaches ABOVE the box, so a tight line's ink is inside
     /// the backing store (set by fit).
     private var overTop: CGFloat = 0
+    /// The view's own width, and how far the ink reaches past it on either side: a slanted letter
+    /// leaning over the end of its word, a word longer than the box, a shadow. A browser paints
+    /// these; the layer grows to hold them (set by fit).
+    private var boxWidth: CGFloat = 0
+    private var overLeft: CGFloat = 0, overRight: CGFloat = 0
     /// `textFill` — a ramp clipped to the glyphs, overriding the solid colour.
     var fillGradient: TextGradient? = nil { didSet { version &+= 1; setNeedsDisplay() } }
 
-    private var lines: [CTLine]?
+    private var lines: [CTLine]? { didSet { inks = nil } }
+    /// Each line's ink, from its own start: the least and greatest x its glyphs' outlines reach, and
+    /// how wide it is without the space it breaks after. The lines' own, whatever box they are in: a
+    /// new width that breaks them no differently asks nothing of Core Text.
+    private var inks: [(min: CGFloat, max: CGFloat, width: CGFloat)]?
     /// A one-line clamp's whole text as one line, typeset once per text, and
-    /// the width it shows at (BrowserBreaker's rule: trailing spaces hang). nil
+    /// its width. nil
     /// when there is no text or it holds a hard break (the clamp always cuts).
     private var whole: (line: CTLine, width: CGFloat)?
     private var wholeMeasured = false
@@ -70,7 +79,8 @@ final class TextLayer: CALayer {
     /// whatever masksToBounds says: the bounds grow to the ink on both sides.
     func fit(box: CGSize, origin: CGPoint = .zero) {
         let w = max(box.width, 1), h = max(box.height, 1)
-        if w != bounds.width {
+        if w != boxWidth {
+            boxWidth = w
             if wrap { lines = nil }                  // the breaks were taken at the old width
             else if maxLines > 0 {
                 // a one-line clamp at a new width: its whole text while that fits —
@@ -80,19 +90,45 @@ final class TextLayer: CALayer {
                 if let wl = wholeLine(), wl.width <= w { lines = [wl.line] } else { lines = nil }
             }
         }
-        bounds = CGRect(origin: .zero, size: CGSize(width: w, height: h))
         let ls = lines ?? buildLines()
-        lines = ls
+        if lines == nil { lines = ls }
+        (overLeft, overRight) = overhang(ls)
+        let full = w + overLeft + overRight, origin = CGPoint(x: origin.x - overLeft, y: origin.y)
         let n = CGFloat(max(ls.count, 1))
         overTop = ceil(max(0, -halfLead))
         let inkBottom = halfLead + (n - 1) * pitch + ascent + descent
         let need = overTop + ceil(max(h, n * pitch, inkBottom))
         if need > h {
-            bounds = CGRect(origin: .zero, size: CGSize(width: w, height: need))
+            bounds = CGRect(origin: .zero, size: CGSize(width: full, height: need))
             position = CGPoint(x: origin.x, y: origin.y + h + overTop - need)
         } else {
+            bounds = CGRect(origin: .zero, size: CGSize(width: full, height: h))
             position = origin
         }
+    }
+
+    /// How far the lines' ink reaches past the box's sides, in whole points.
+    private func overhang(_ ls: [CTLine]) -> (CGFloat, CGFloat) {
+        let ks = inks ?? ls.map { line in
+            let ink = GlyphInk.sides(of: line)
+            return (min: ink.min, max: ink.max, width: align == .left ? 0 : Self.width(of: line))
+        }
+        if inks == nil { inks = ks }
+        var l: CGFloat = 0, r: CGFloat = 0
+        for k in ks where k.max > k.min {
+            let x = lineX(k.width)
+            l = max(l, -(x + k.min)); r = max(r, x + k.max - boxWidth)
+        }
+        if let sh = shadow { l = max(0, l + sh.shadowBlurRadius - sh.shadowOffset.width); r = max(0, r + sh.shadowBlurRadius + sh.shadowOffset.width) }
+        return (l > 0.05 ? ceil(l) : 0, r > 0.05 ? ceil(r) : 0)
+    }
+    /// The text's own shadow, and whether it reads from the right: asked once per text.
+    private var shadow: NSShadow?
+    private var fromRight = false
+    private func noteText() {
+        guard let a = attributed, a.length > 0 else { shadow = nil; fromRight = false; return }
+        shadow = a.attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow
+        fromRight = (a.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
     }
 
     private func wholeLine() -> (line: CTLine, width: CGFloat)? {
@@ -103,9 +139,7 @@ final class TextLayer: CALayer {
         let s = a.string as NSString
         if s.rangeOfCharacter(from: .newlines).location != NSNotFound { return nil }
         let line = CTTypesetterCreateLine(CTTypesetterCreateWithAttributedString(a), CFRange(location: 0, length: a.length))
-        var e = s.length
-        while e > 0, s.character(at: e - 1) == 32 || s.character(at: e - 1) == 9 { e -= 1 }
-        whole = (line, abs(CTLineGetOffsetForStringIndex(line, e, nil) - CTLineGetOffsetForStringIndex(line, 0, nil)))
+        whole = (line, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
         return whole
     }
 
@@ -113,9 +147,10 @@ final class TextLayer: CALayer {
     /// greedy breaks the runtime measured with.
     private func buildLines() -> [CTLine] {
         guard let a = attributed, a.length > 0 else { return [] }
-        let clamp = maxLines > 0 ? (wrap ? maxLines : 1) : 0
+        let clamp = max(maxLines, 0)
         if !wrap && clamp == 0 { return [CTLineCreateWithAttributedString(a)] }
-        let width = bounds.width > 0 ? bounds.width : .greatestFiniteMagnitude
+        let width = boxWidth > 0 ? boxWidth : .greatestFiniteMagnitude
+        if !wrap { return [oneLine(a, width: width)] }
         let ts = CTTypesetterCreateWithAttributedString(a)
         let breaker = BrowserBreaker(a, typesetter: ts)
         var out: [CTLine] = []
@@ -123,7 +158,7 @@ final class TextLayer: CALayer {
         while start < a.length {
             let count = breaker.next(from: start, width: width)
             if count <= 0 { break }
-            if clamp > 0 && out.count == clamp - 1 && start + count < a.length {
+            if clamp > 0 && out.count == clamp - 1 && (start + count < a.length || wider(ts, start, count, than: width)) {
                 // the last kept line, ended with an ellipsis by the shared rule
                 // (measure.ts ellipsize — what the DOM and the canvas show): whole
                 // words dropped from ITS end until it and the ellipsis fit, then
@@ -135,6 +170,41 @@ final class TextLayer: CALayer {
             start += count
         }
         return out
+    }
+
+    /// Is the line at `start` wider than the box: one word too long to wrap?
+    private func wider(_ ts: CTTypesetter, _ start: Int, _ count: Int, than width: CGFloat) -> Bool {
+        let l = CTTypesetterCreateLine(ts, CFRange(location: start, length: count))
+        return CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(l)) > width + 0.5
+    }
+
+    /// A clamped run that does not wrap: its first hard line, cut at a letter where it is wider than the
+    /// box or more lines follow it (measure.ts ellipsizeLetters). As much of its start is kept as fits
+    /// with the ellipsis after it: whole characters as a person counts them, no space left at the end.
+    private func oneLine(_ a: NSAttributedString, width: CGFloat) -> CTLine {
+        let ns = a.string as NSString
+        let br = ns.range(of: "\n")
+        let length = br.location == NSNotFound ? ns.length : br.location
+        if br.location == NSNotFound {
+            let whole = CTLineCreateWithAttributedString(a)
+            // (a box sized to its text may come out a fraction under Core Text's own width)
+            if CGFloat(CTLineGetTypographicBounds(whole, nil, nil, nil)) <= width + 0.5 { return whole }
+        }
+        var ends = [0]                              // where each character ends, in the string's own units
+        for c in ns.substring(to: length) { ends.append(ends[ends.count - 1] + c.utf16.count) }
+        func head(_ n: Int) -> CTLine {
+            var e = ends[n]
+            while e > 0, let u = Unicode.Scalar(ns.character(at: e - 1)), CharacterSet.whitespacesAndNewlines.contains(u) { e -= 1 }
+            let m = NSMutableAttributedString(attributedString: a.attributedSubstring(from: NSRange(location: 0, length: e)))
+            m.append(NSAttributedString(string: "\u{2026}", attributes: a.attributes(at: max(0, e - 1), effectiveRange: nil)))
+            return CTLineCreateWithAttributedString(m)
+        }
+        var lo = 0, hi = ends.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if CGFloat(CTLineGetTypographicBounds(head(mid), nil, nil, nil)) <= width { lo = mid } else { hi = mid - 1 }
+        }
+        return head(lo)
     }
 
     /// A line's text with an ellipsis, cut as `measure.ts ellipsize` cuts it.
@@ -157,14 +227,22 @@ final class TextLayer: CALayer {
         return line(end)
     }
 
+    /// How wide a line is: the space it breaks after HANGS, as it does on the web, and takes no part
+    /// in centring or right-aligning it.
+    private static func width(of line: CTLine) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
+    }
+    /// Where a line that wide starts, from the box's left side.
+    private func lineX(_ w: CGFloat) -> CGFloat {
+        if align == .left { return 0 }
+        // one wider than the box runs over its far side, however it is aligned
+        if w > boxWidth + 0.5 { return fromRight ? boxWidth - w : 0 }
+        return align == .center ? (boxWidth - w) / 2 : align == .right ? boxWidth - w : 0
+    }
+
     /// Where line `i`'s origin sits, in the layer's own bottom-up space.
     private func origin(of line: CTLine, index i: Int) -> CGPoint {
-        // the space a line breaks after HANGS, as it does on the web: it takes
-        // no part in centring or right-aligning the line
-        let w = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
-        var x: CGFloat = 0
-        if align == .center { x = (bounds.width - CGFloat(w)) / 2 }
-        else if align == .right { x = bounds.width - CGFloat(w) }
+        let x = overLeft + (align == .left ? 0 : lineX(Self.width(of: line)))
         // Text is laid top-down from the box's top; the layer is bottom-up.
         let baseline = overTop + halfLead + ascent + CGFloat(i) * pitch
         return CGPoint(x: x, y: bounds.height - baseline)
@@ -182,7 +260,7 @@ final class TextLayer: CALayer {
         defer { if TextLayer.statsOn { TextLayer.drawCount += 1; TextLayer.drawMs += (CFAbsoluteTimeGetCurrent() - t0) * 1000 } }
         if lines == nil, TextLayer.statsOn { TextLayer.buildCount += 1 }
         let ls = lines ?? buildLines()
-        lines = ls
+        if lines == nil { lines = ls }
         guard !ls.isEmpty else { return }
         ctx.saveGState()
         ctx.setAllowsAntialiasing(true)
@@ -282,15 +360,70 @@ final class TextLayer: CALayer {
         // the same arithmetic applyGradient() uses, with no flip to cancel.
         let rad = g.angle * .pi / 180
         let dx = sin(rad) / 2, dy = cos(rad) / 2
-        let c = CGPoint(x: bounds.midX, y: bounds.midY)
-        let start = CGPoint(x: c.x - dx * bounds.width, y: c.y - dy * bounds.height)
-        let end = CGPoint(x: c.x + dx * bounds.width, y: c.y + dy * bounds.height)
+        let c = CGPoint(x: overLeft + boxWidth / 2, y: bounds.midY)
+        let start = CGPoint(x: c.x - dx * boxWidth, y: c.y - dy * bounds.height)
+        let end = CGPoint(x: c.x + dx * boxWidth, y: c.y + dy * bounds.height)
         ctx.drawLinearGradient(ramp, start: start, end: end,
                                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         ctx.restoreGState()
     }
 }
 
+
+/// How far a line's ink reaches to either side. Only the letters at its ends can reach past it, so
+/// only those are asked: the first two and the last two that draw anything, in the order they stand.
+/// A letter's own reach is its font's to say, once.
+private enum GlyphInk {
+    nonisolated(unsafe) private static var reach: [CTFont: [CGGlyph: (CGFloat, CGFloat)]] = [:]
+    nonisolated(unsafe) private static var lastFont: CTFont?
+    nonisolated(unsafe) private static var known: [CGGlyph: (CGFloat, CGFloat)] = [:]
+
+    static func sides(of line: CTLine) -> (min: CGFloat, max: CGFloat) {
+        guard let runs = CTLineGetGlyphRuns(line) as? [CTRun], !runs.isEmpty else { return (0, 0) }
+        var lo = CGFloat.greatestFiniteMagnitude, hi = -CGFloat.greatestFiniteMagnitude
+        func ends(_ order: any Sequence<CTRun>, fromStart: Bool) {
+            var left = 2
+            for run in order {
+                let n = CTRunGetGlyphCount(run)
+                use(fontOf(run))
+                var j = fromStart ? 0 : n - 1
+                while j >= 0, j < n {
+                    var g = CGGlyph(0), p = CGPoint.zero
+                    CTRunGetGlyphs(run, CFRange(location: j, length: 1), &g)
+                    let (a, b) = side(g)
+                    if b > a {
+                        CTRunGetPositions(run, CFRange(location: j, length: 1), &p)
+                        lo = Swift.min(lo, p.x + a); hi = Swift.max(hi, p.x + b)
+                        left -= 1
+                        if left == 0 { return }
+                    }
+                    j += fromStart ? 1 : -1
+                }
+            }
+        }
+        ends(runs, fromStart: true)
+        ends(runs.reversed(), fromStart: false)
+        return hi > lo ? (lo, hi) : (0, 0)
+    }
+    private static func fontOf(_ run: CTRun) -> CTFont {
+        let v = CFDictionaryGetValue(CTRunGetAttributes(run), Unmanaged.passUnretained(kCTFontAttributeName).toOpaque())
+        return v.map { Unmanaged<CTFont>.fromOpaque($0).takeUnretainedValue() } ?? NSFont.systemFont(ofSize: 13)
+    }
+    private static func use(_ f: CTFont) {
+        if f === lastFont { return }
+        if let l = lastFont { if reach.count > 64 { reach.removeAll() }; reach[l] = known }
+        lastFont = f
+        known = reach[f] ?? [:]
+    }
+    private static func side(_ g: CGGlyph) -> (CGFloat, CGFloat) {
+        if let k = known[g] { return k }
+        var r = CGRect.zero, one = g
+        CTFontGetBoundingRectsForGlyphs(lastFont!, .horizontal, &one, &r, 1)
+        let k = r.isNull || r.width <= 0 ? (CGFloat(0), CGFloat(0)) : (r.minX, r.maxX)
+        known[g] = k
+        return k
+    }
+}
 
 /// Greedy line filling over the BROWSER's break opportunities (LineBreaks),
 /// with Core Text's advances: a line takes the furthest opportunity whose

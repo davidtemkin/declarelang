@@ -5,5 +5,5 @@ App [ width = 200, height = 100,
     p: Popover [ anchorTo = { app.v },
         Text [ text = "pop" ]
         ],
-    onReady() { app.p.show() }
+    onReady() { app.p.open() }
     ]

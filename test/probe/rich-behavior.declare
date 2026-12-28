@@ -1,0 +1,26 @@
+// What a document does, as against how it looks: a link goes to its own onLink; one that is not shown
+// still has its height, which another view is sized from; a heading far down can be brought to the top.
+
+class Chip extends View [ width = 30, height = 14, fill = #0060C0 ]
+
+App [ width = 700, height = 400, fill = white, textColor = black,
+    went: string = "",
+    top: Markdown [ x = 20, y = 10, width = 300, fontSize = 16, text = "[a link](https://example.com/x) in a line",
+        onLink(href: string) { app.went = href }
+        ],
+    away: View [ visible = false,
+        doc: Markdown [ width = 200, fontSize = 14, text = "Words enough to wrap a time or two in a narrow column.\n\n- one\n- two" ]
+        ],
+
+    // cut to one line, and as wide as the longer one that is gone
+
+    short: Markdown [ x = 60, y = 60, maxLines = 1, fontSize = 14, text = "Brief\n\nA second line, a good deal longer than the first" ],
+
+    // a picture that lands after the page has been laid out moves the view behind it in the line
+
+    late: HTMLText [ x = 60, y = 100, width = 240, fontSize = 14, tagViews = { ({ chip: Chip }) }, html = "<p>One <img src='slices.png' alt=''> then <chip/></p><p>After</p>" ],
+    under: View [ x = 20, y = 60, width = 20, height = { app.away.doc.height }, fill = #E4572E ],
+    pane: View [ x = 360, y = 10, width = 320, height = 300, scrolls = y, fill = #F4F4F4,
+        doc: Markdown [ width = 300, fontSize = 14, text = "# Top\n\nOne.\n\n- a\n- b\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n\nSix.\n\nSeven.\n\n## Far down\n\nEight.\n\nNine.\n\nTen.\n\nEleven.\n\nTwelve.\n\nThirteen.\n\nFourteen.\n\nFifteen.\n\nSixteen.\n\nSeventeen.\n\nEighteen." ]
+        ]
+    ]

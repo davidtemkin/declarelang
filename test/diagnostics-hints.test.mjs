@@ -48,8 +48,8 @@ await test("unknown attribute: HANDLERS are in the pool", async () => {
   // handlers are declared as events, not attrs, but are written in the same
   // position and fumbled the same way
   await says(`App [ View [ onclick = 1 ] ]`, "did you mean 'onClick'?");
-  // `ondblclick` is the DOM's spelling of a name Declare once used: it reaches the hint
-  await says(`App [ View [ ondblclick = 1 ] ]`, "the double-click event is 'onDoubleClick'");
+  // `ondblclick`, the DOM's spelling, reaches the double-click hint
+  await says(`App [ View [ ondblclick = 1 ] ]`, "use 'onDoubleClick");
 });
 
 await test("unknown attribute: a typo for nothing gets no guess", async () => {
@@ -61,29 +61,29 @@ await test("unknown attribute: a typo for nothing gets no guess", async () => {
 // They know INTENT; edit distance only knows letters. A hinted name that is
 // ALSO a real Declare name answers as itself (the collision is supported —
 // surfaces.mjs — and `padding` on a View IS the attribute, not a hint); the
-// hint still catches the same instinct arriving at the wrong door — which for
+// hint still catches the same name in the wrong place — which for
 // `padding` is the layout, the one place a CSS reader expects the inset to sit.
 await test("an exact CSS name gets the concept, not a spelling", async () => {
-  await says(`App [ View [ layout: SimpleLayout [ axis = y, padding = 4 ] ] ]`, "padding is the view's, not the layout's");
-  await says(`App [ View [ backgroundColor = red ] ]`, "the paint slot is 'fill'");
-  await says(`App [ View [ zIndex = 1 ] ]`, "stacking is source order");
+  await says(`App [ View [ layout: SimpleLayout [ axis = y, padding = 4 ] ] ]`, "set 'padding' on the view, not on its layout");
+  await says(`App [ View [ backgroundColor = red ] ]`, "— use 'fill'");
+  await says(`App [ View [ zIndex = 1 ] ]`, "a later sibling draws above");
 });
 
 await test("a MISSPELLED CSS name still reaches its hint", async () => {
-  // `colour` is one edit from `color`; the reader needs "text color is
+  // `colour` is one edit from `color`; the reader needs "use
   // 'textColor'", not "did you mean 'color'?" — which names nothing real
-  await says(`App [ Text [ colour = red, text = "x" ] ]`, "text color is 'textColor'");
+  await says(`App [ Text [ colour = red, text = "x" ] ]`, "use 'textColor'");
 });
 
 await test("hint-routing does not fire on a short string", async () => {
   // `zap` is one edit from `gap`, and a typo for nothing. Routing to a hint
   // asserts what the author was THINKING — a longer reach than naming a
   // spelling, so it wants more evidence than three characters can carry.
-  await silent(`App [ zap = 1 ]`, "spacing rides the layout");
+  await silent(`App [ zap = 1 ]`, "the layout's 'spacing'");
 });
 
 // REMOVED: "a retired spelling names its exact rewrite". Suggestions key on
-// PRE-EXISTING priors — the CSS and React instincts a newcomer actually arrives
+// PRE-EXISTING priors — the CSS and React names a newcomer actually arrives
 // with — never on our own rolling deprecations. A table of former Declare
 // spellings serves a population that does not exist (nothing is written in this
 // language yet, and no model has it in training data) while leaking history into
@@ -101,72 +101,44 @@ await test("rotate/blur/transform point at the real doors, not into a wall", asy
   await says(`App [ View [ backdropFilter = 1 ] ]`, "frost(radius, saturation)");
 });
 
-// ── names an earlier Declare used: each miss names the current one ──────────
-await test("onDblClick, motion and navigate name onDoubleClick, easing and openURL", async () => {
+// ── the DOM's and React Router's names: each miss names Declare's ────────────
+await test("onDblClick and navigate name onDoubleClick and openURL", async () => {
   const warns = async (src) => ((await compile(src, { originDir: process.cwd() })).warnings ?? []).map((w) => w.message).join("\n");
   assert.ok((await warns(`App [ View [ width = 10, height = 10, onDblClick() { } ] ]`)).includes("'onDoubleClick'"),
     "a method named onDblClick (DECLARE4019) names onDoubleClick");
-  await says(`App [ View [ Animator [ attribute = x, to = 1, motion = cubicOut ] ] ]`, "easing = cubicOut");
-  await says(`App [ View [ a: Animator [ attribute = x, to = 1, started = true ], onClick() { console.log(a.motion) } ] ]`, "is 'easing'");
-  await says(`App [ View [ scrolls = y, onClick() { this.scrollTo(10, { duration: 100, motion: "cubicOut" }) } ] ]`, "easing: \"cubicOut\"");
   await says(`App [ View [ onClick() { app.navigate("https://example.com") } ] ]`, "app.openURL(to)");
-  await says(`App [ View [ onClick() { app.navigate("https://example.com") } ] ]`, "app.location");
+  await says(`App [ View [ onClick() { app.navigate("https://example.com") } ] ]`, "app.location.address");
 });
 
-await test("input, openFor, openAt and ContextMenu.open name commit, showFor and showAt", async () => {
-  const warns = async (src) => ((await compile(src, { originDir: process.cwd() })).warnings ?? []).map((w) => w.message).join("\n");
-  // a method named input where the base hands its changes back through commit (DECLARE4042)…
-  assert.ok((await warns(`App [ Disclosure [ label = "More", input(v: boolean) { } ] ]`)).includes("Rename it to 'commit(…)'"));
-  // …and nowhere else: input is an ordinary name on a class with no such hook
-  assert.ok(!(await warns(`App [ View [ input(x: number) { } ] ]`)).includes("commit"));
-  // beside a constraint, the refusal names the rename rather than a second override
-  await says(`App [ mode: string = "a", Segmented [ value = { app.mode }, input(v: string) { app.mode = v } ] ]`, "Rename 'input(…)' to 'commit(…)'");
-  await says(`App [ d: Disclosure [ label = "x" ], Button [ label = "t", onClick() { app.d.input(true) } ] ]`, "goes through 'commit(v)'");
-  await says(`App [ m: Menu [ ], Button [ label = "x", onClick() { app.m.openFor(this) } ] ]`, "showFor(v)");
-  await says(`App [ m: Menu [ ], View [ onContextMenu(e: PointerEvent) { app.m.openAt(this, e) } ] ]`, "showAt(v, e)");
-  await says(`App [ m: ContextMenu [ ], View [ onContextMenu(e: PointerEvent) { app.m.open(this, e) } ] ]`, "showAt(v, e)");
-  // a former Declare name is answered without a CSS label; a CSS name keeps its
-  await says(`App [ View [ blend = multiply ] ]`, "has no attribute 'blend' — compositing is the 'blendMode' attribute");
-  await silent(`App [ View [ blend = multiply ] ]`, "CSS instinct");
-  await says(`App [ View [ borderWidth = 1 ] ]`, "the CSS instinct:");
-  await says(`class S extends Sheet [ commit(open: boolean) { super.input(open) } ]\nApp [ S [ accessibilityLabel = "s" ] ]`, "call super.commit(…)");
-  await says(`App [ mode: Blend = "multiply" ]`, "the type is named 'BlendMode'");
+await test("an overlay's show() names open, openFor and openAt; a CSS name says what to use", async () => {
+  await says(`App [ m: ContextMenu [ ], View [ onContextMenu(e: PointerEvent) { app.m.showAt(this, e) } ] ]`, "openAt(v, e)");
+  await says(`App [ View [ borderWidth = 1 ] ]`, "use 'stroke = { Stroke(1, 0xE2E5E9) }'");
+  // a name Declare once used, and no other platform, is an ordinary unknown name
+  await says(`App [ View [ blend = multiply ] ]`, "has no attribute 'blend'");
+  await silent(`App [ View [ blend = multiply ] ]`, "blendMode = multiply");
 });
 
-await test("filter, choices, selected, active and the minor renames name what holds them now", async () => {
+await test("filter names visualFilter where nothing declares it", async () => {
   // the attribute: `filter` on a view names visualFilter, in either position…
-  await says(`App [ View [ filter = VisualFilter.blur(4) ] ]`, "has no attribute 'filter' — a view's own visual effects are 'visualFilter'");
+  await says(`App [ View [ filter = VisualFilter.blur(4) ] ]`, "has no attribute 'filter' — use 'visualFilter'");
   await says(`App [ View [ onClick() { console.log(this.filter) } ] ]`, "'visualFilter'");
   // …and on a class with no view behind it, the CSS name still points there
-  await says(`App [ Node [ filter = 1 ] ]`, "the CSS instinct: a view's own effects are 'visualFilter'");
+  await says(`App [ Node [ filter = 1 ] ]`, "— use 'visualFilter'");
   // `filter` is an ordinary name now: a list, a method of one's own
   const clean = async (src) => assert.equal(await errText(src), "", "compiles");
   await clean(`App [ filter: string = "open", View [ filter: string = "all" ], Text [ text = { app.filter } ] ]`);
   await clean(`App [ filter(xs: number[]) -> number[] { return xs.filter((x) => x > 1) }, Text [ text = { "" + app.filter([1, 2, 3]).length } ] ]`);
-  // the library renames, each on its own class and nowhere else
-  await says(`App [ Segmented [ choices = { [ ({ id: "a", label: "A" }) ] } ] ]`, "the segments are 'items'");
-  await says(`App [ TabBar [ choices = { [ ({ id: "a", label: "A" }) ] } ] ]`, "the segments are 'items'");
-  await says(`App [ Segmented [ segMin = 60 ] ]`, "'segmentMinWidth'");
-  await says(`App [ c: string = "", Table [ selected = { app.c } ] ]`, "'selectedItem'");
-  await says(`App [ t: Table [ ], View [ onClick() { console.log(app.t.active) } ] ]`, "'activeItem'");
-  await says(`App [ g: DataGrid [ ], View [ onClick() { console.log(app.g.selected) } ] ]`, "'selectedItem'");
-  await says(`App [ DataGrid [ headerH = 30 ] ]`, "'headerHeight'");
-  await says(`App [ Button [ label = "x", inkColor = red ] ]`, "is 'ink'");
+  // the names a library class once used are ordinary names elsewhere
   await clean(`App [ View [ choices: string[] = [], selected: boolean = false, active: boolean = false ] ]`);
-  // made internal: the old name answers with what to read instead, never the internal
-  await says(`App [ seg: Segmented [ ], Text [ text = { "" + app.seg.count } ] ]`, "items.length");
-  await silent(`App [ seg: Segmented [ ], Text [ text = { "" + app.seg.count } ] ]`, "_count");
-  await says(`App [ b: Button [ label = "x" ], Text [ text = { app.b.rightIcon } ] ]`, "'iconRight'");
-  // the secondary delivery hooks: an override under the old name is never called, and says so
   const warns = async (src) => ((await compile(src, { originDir: process.cwd() })).warnings ?? []).map((w) => w.message).join("\n");
-  assert.ok((await warns(`App [ DataGrid [ sortInput(on: string, dir: string) { } ] ]`)).includes("Rename it to 'applySort(…)'"));
-  assert.ok((await warns(`App [ DataGrid [ editInput(r: object, f: string, v: string) -> boolean { return true } ] ]`)).includes("'applyEdit(…)'"));
-  assert.ok((await warns(`App [ Tree [ expandInput(ids: array) { } ] ]`)).includes("'applyExpanded(…)'"));
-  assert.ok((await warns(`class G extends DataGrid [ resizeInput(id: string, w: number) { } ]\nApp [ G [ ] ]`)).includes("'applyColumnWidth(…)'"));
-  // …nowhere else: a sortInput of one's own on a View is an ordinary method
   assert.ok(!(await warns(`App [ View [ sortInput(x: number) { } ] ]`)).includes("applySort"));
-  await says(`App [ g: DataGrid [ ], View [ onClick() { app.g.arrangeInput(["a"]) } ] ]`, "applyColumnOrder(order)");
   await clean(`App [ DataGrid [ applySort(column: string, direction: string) { super.applySort(column, direction) } ] ]`);
+});
+
+await test("a hint says what to use, never where the name came from", async () => {
+  const T = await import("../runtime/dist/teach.js");
+  const all = [T.CSS_ATTRIBUTE_HINTS, T.MEMBER_HINTS, T.HOST_GLOBAL_HINTS, ...Object.values(T.RENAMED_CLASS_MEMBERS)].flatMap((t) => Object.entries(t));
+  assert.deepEqual(all.filter(([, h]) => /instinct|habit|reflex|\b(CSS|React|Flutter|HTML)'s\b/i.test(h)).map(([k]) => k), []);
 });
 
 // ── a CSS percentage inside { } ──────────────────────────────────────────────
@@ -241,10 +213,10 @@ await test("a handler that assigns a script { } let is refused at resolution, na
 // Node's globalThis) and the checker then refused them with TypeScript's own
 // advice ("change lib to dom", "npm i @types/node").
 await test("a host global in a body is refused at resolution with the Declare way, never TypeScript's lib advice", async () => {
-  await says(`App [ Text [ text = "x", onClick() { console.log(document.title) } ] ]`, "'document' is the host's, not Declare's");
-  await says(`App [ Text [ text = "x", onClick() { console.log(document.title) } ] ]`, "the tree IS the program");
+  await says(`App [ Text [ text = "x", onClick() { console.log(document.title) } ] ]`, "'document' is the host's, and a program can't use it");
+  await says(`App [ Text [ text = "x", onClick() { console.log(document.title) } ] ]`, "To reach a view, use its name");
   await says(`App [ Text [ text = "x", onClick() { console.log(process.env.HOME) } ] ]`, "'process' is the host's");
-  await says(`App [ Text [ text = "x", onClick() { localStorage.setItem("k", "v") } ] ]`, "Persistence is not in the language yet");
+  await says(`App [ Text [ text = "x", onClick() { localStorage.setItem("k", "v") } ] ]`, "To keep data between visits");
   await says(`App [ Text [ text = "x", onClick() { requestAnimationFrame(() => {}) } ] ]`, "Time [ tick = frame, onTick(dt) ]");
   await silent(`App [ Text [ text = "x", onClick() { console.log(document.title) } ] ]`, "lib");
   await silent(`App [ Text [ text = "x", onClick() { console.log(process.env.HOME) } ] ]`, "@types/node");
@@ -280,7 +252,7 @@ await test("assigning a Dataset's value is answered with the mutation verbs and 
   await silent(src, "Cannot assign to");
 });
 
-// ── a per-frame Time that ignores dt is polling — a WARNING naming the reflex ─
+// ── a per-frame Time that ignores dt is polling — a WARNING naming the habit ─
 // "Nothing waits" (declare.md §1): the per-frame handler that checks state is
 // the one imperative habit every field report has shown.
 await test("a per-frame Time whose onTick never reads dt warns that it is polling; one that integrates, or a calendar tick, does not", async () => {
@@ -347,25 +319,25 @@ await test("a bare object literal inside { } names the real mistake; the double-
 });
 
 await test("no 'shows' matches the initial location — the silently-invisible app is a warning (field report 2026-09-04)", async () => {
-  // The report: `location = ""` with `shows = "home"` rendered display:none,
+  // The report: `location: Location [ address = "" ]` with `shows = "home"` rendered display:none,
   // silently, forever — every screen's own `visible` evaluated correctly, and
   // `shows` gates presence independently. Now named at compile, with the
   // working names listed.
-  const r = await compile(`App [ width=1, height=1, location = "",
+  const r = await compile(`App [ width=1, height=1, location: Location [ address = "" ],
       home: View [ shows = "home", Text [ text = "hi" ] ],
       browse: View [ shows = "browse", Text [ text = "b" ] ] ]`, { originDir: process.cwd() });
   const w = (r.warnings ?? []).filter((x) => /shows =/.test(x.message));
   assert.ok(w.length > 0, "warns");
-  assert.match(w[0].message, /initial location is empty/);
+  assert.match(w[0].message, /starting address is empty/);
   assert.match(w[0].message, /"home" \| "browse"/, "names the locations that would work");
   assert.equal(w[0].code, "DECLARE4008");
   // the correct spelling is quiet
-  const ok = await compile(`App [ width=1, height=1, location = "home",
+  const ok = await compile(`App [ width=1, height=1, location: Location [ address = "home" ],
       home: View [ shows = "home", Text [ text = "hi" ] ] ]`, { originDir: process.cwd() });
   assert.equal((ok.warnings ?? []).filter((x) => /shows =/.test(x.message)).length, 0, "quiet when it matches");
   // …and so is an app whose default screen is simply UNGATED (birds' shelf IS
   // the empty address) — the bug is "nothing visible", not "something gated"
-  const shelf = await compile(`App [ width=1, height=1, location = "",
+  const shelf = await compile(`App [ width=1, height=1, location: Location [ address = "" ],
       shelf: View [ Text [ text = "shelf" ] ],
       quiz: View [ shows = "quiz", Text [ text = "q" ] ] ]`, { originDir: process.cwd() });
   assert.equal((shelf.warnings ?? []).filter((x) => /shows =/.test(x.message)).length, 0, "an ungated default screen is correct");
@@ -374,7 +346,7 @@ await test("no 'shows' matches the initial location — the silently-invisible a
   // warning on exactly the report's shape — every real app keeps data at root.
   // Caught in review (2026-09-04): the diagnostic built for their bug would
   // not have fired on their bug.
-  const withData = await compile(`App [ width=1, height=1, location = "",
+  const withData = await compile(`App [ width=1, height=1, location: Location [ address = "" ],
       d: Dataset { { "a": 1 } },
       clock: Time [ tick = second ],
       home: View [ shows = "home", Text [ text = "hi" ] ] ]`, { originDir: process.cwd() });
@@ -514,8 +486,10 @@ await test("DECLARE4012: an Animator nothing can start warns; the legitimate nev
   // "never started" is its normal life and warning there would be wrong.
   await silent(`App [ width = 400, height = 300, open: boolean = false,
     View [ width = 100, height = 100,
-      slide: Spring [ attribute = height, to = { app.open ? 200 : 100 }, stiffness = 220, damping = 26 ] ] ]`,
+      slide: Spring [ attribute = height, to = { app.open ? 200 : 100 }, duration = 424, bounce = 0.12 ] ] ]`,
     "a Spring follows its to");
+  await silent(`App [ width = 400, height = 300, q: number = 0, m: Momentum [ attribute = q ], onClick() { m.glideTo(80) } ]`,
+    "a Momentum sent to a place is started by it");
   // A GROUP drives its members: a member's own `started` is ignored, so the
   // members must not be judged on it.
   await silent(`App [ width = 400, height = 300,
@@ -689,12 +663,12 @@ await test("classroot.X, where X is the state of the frame the body sits inside,
   const src = `class ChartFrame [ asTable: boolean = false ]
 class Page [ ChartFrame [ Text [ visible = { !classroot.asTable }, text = "chart" ] ] ]
 App [ width = 200, height = 100, Page [ ] ]`;
-  await says(src, `provided("asTable")`);
+  await says(src, `@asTable`);
   await silent(src, "declare it");
 });
 
 await test("HTMLText's text names html; a Segmented takes a form name", async () => {
-  await says(`App [ width = 300, height = 100, HTMLText [ text = "<b>hi</b>" ] ]`, "content is 'html'");
+  await says(`App [ width = 300, height = 100, HTMLText [ text = "<b>hi</b>" ] ]`, "use 'html'");
   await silent(`App [ width = 300, height = 100, ch: string = "a", Segmented [ name = "channel", value <-> app.ch, items = { [ ({ id: "a", label: "A" }) ] } ] ]`, "not a form field");
 });
 
@@ -732,6 +706,30 @@ await test("a member missed on parent names where it is in the class", async () 
     feed: View [ scrolls = y, list: View [ layout: SimpleLayout [ axis = y ] ] ],
     chip: View [ Text [ text = { "" + parent.list.firstVisibleRow } ] ] ]
 App [ T [ ] ]`, "'classroot.feed.list'");
+});
+
+await test("a datapath where a class is used that takes its own list's record away is DECLARE4054, naming the list and the fix", async () => {
+  const warned = async (cls, use) => {
+    const r = await compile(`${cls}
+      App [ m: Dataset { { "rows": [] } }, d: Dataset { { "rows": [], "one": {} } }, box: View [ datapath = { app.d.value }, ${use} ] ]`, { originDir: process.cwd() });
+    assert.deepEqual(r.errors.map((e) => e.message), []);
+    return r.warnings.filter((w) => w.code === "DECLARE4054").map((w) => w.message);
+  };
+  const LIST = "View [ datapath = :rows[] ]", OWN = "datapath = { app.m.value }";
+  const pick = (inside) => `class Pick extends View [ ${OWN}, ${inside} ]`;
+  for (const use of ["Pick [ datapath = :one ]", "Pick [ datapath = :rows[] ]", "Pick [ datapath = { app.d.value } ]"]) {
+    const w = await warned(pick(LIST), use);
+    assert.equal(w.length, 1, use);
+    assert.match(w[0], /replaces the one Pick sets itself, which its list ':rows\[\]' reads.*put the list in a view inside Pick/);
+  }
+  assert.equal((await warned(pick(`View [ ${LIST} ]`), "Pick [ datapath = :one ]")).length, 1, "a list deeper in, over the same record");
+  assert.match((await warned(`${pick(LIST)}\nclass Sub extends Pick [ ]`, "Sub [ datapath = :one ]"))[0], /the one Sub has from Pick/);
+  for (const [cls, use] of [
+    [pick(LIST), "Pick [ ]"],                                                                   // its own record stands
+    [`class Pick extends View [ View [ ${OWN}, ${LIST} ] ]`, "Pick [ datapath = :one ]"],       // the fix
+    [pick("width = 5"), "Pick [ datapath = :one ]"],                                            // no list to lose
+    [`class Pick extends View [ ${LIST} ]`, "Pick [ datapath = :one ]"],                        // the list is for the use's record
+  ]) assert.deepEqual(await warned(cls, use), [], cls);
 });
 
 summarize("diagnostics-hints");

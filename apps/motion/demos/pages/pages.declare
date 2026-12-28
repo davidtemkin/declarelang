@@ -1,0 +1,7 @@
+// The "Paging" demo on its own. The demo is PagesScreen (pages-screen.declare), which the
+// motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "pages-screen.declare" ]
+
+App [ PagesScreen [ ]
+    ]

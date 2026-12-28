@@ -373,14 +373,14 @@ bootHost(cfg);
   // flags decide.
   async function declareRunPage(urlPath, crawler) {
     let staticBlock = "";
-    let title = "";
-    let pageColor = null;
+    let title = "", language = "";
+    let pageColor = null, cover = false;
     let abs = null, source = null;
     try {
       const hit = mounts.resolve(urlPath);
       if (hit && existsSync(hit.abs)) { abs = hit.abs; source = readFileSync(abs, "utf8"); }
       if (crawler === undefined && source !== null) crawler = (await toolchain.flags(source, path.dirname(abs)))?.crawler;
-      if (source !== null) pageColor = await toolchain.pageColor(source);
+      if (source !== null) { pageColor = await toolchain.pageColor(source); cover = await toolchain.covers(source); }
     } catch (e) { console.error("run page: could not read the program's flags:", e.message); }
     if (crawler && source !== null) {
       try {
@@ -389,12 +389,12 @@ bootHost(cfg);
         // slow device (Safari can paint mid-parse, flashing the crawl text
         // before the script runs); crawlers read text nodes regardless, and
         // the <noscript> unhide keeps the block as the JS-off fallback.
-        if (ex.ok) { staticBlock = `<noscript><style>#declare-static{display:block !important}</style></noscript><div id="declare-static" style="display:none">\n${ex.html}\n</div>`; title = ex.title; }
+        if (ex.ok) { staticBlock = `<noscript><style>#declare-static{display:block !important}</style></noscript><div id="declare-static" style="display:none">\n${ex.html}\n</div>`; title = ex.title; language = ex.language; }
       } catch (e) { console.error("crawler embed failed:", e.message); }
     }
     return runWrapper({
       name: programName(urlPath), bootUrl: bootURL("bundles/declare-boot.js"),
-      staticBlock, iconBase: bootURL("assets/"), main: urlPath, title, pageColor,
+      staticBlock, iconBase: bootURL("assets/"), main: urlPath, title, language, pageColor, cover,
     });
   }
 

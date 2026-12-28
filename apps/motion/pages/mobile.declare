@@ -1,0 +1,176 @@
+// ── Mobile patterns
+//
+// A phone's own patterns written in Declare, each a screen on a phone, to try with a finger: a mail
+// list, a photo library, a weather app and the rest. Where the other pages show one motion a card,
+// these show many at once, as an app uses them. They are drawn in iOS's style; Android has the
+// same patterns, or close relatives of them. Each screen is a class in its own folder under
+// demos/, beside a short program that runs it by itself; the parts they share are in components/.
+//
+// The phone is a navigation stack: its first page lists the screens, and a screen opens on a
+// page pushed over it, built when it opens and taken down when it is left. One back button at
+// the top left goes back a level, in the screen if it is deeper than its first view, else to
+// the list. On a wide window the phone stands in the page; on a narrower one it fills the
+// window, and from the list the same button goes back to the other groups.
+
+include [ "../components/nav.declare",
+    "../demos/mail/mail-screen.declare", "../demos/photos/photos-screen.declare", "../demos/contacts/contacts-screen.declare",
+    "../demos/edit/edit-screen.declare", "../demos/pages/pages-screen.declare", "../demos/tabs/tabs-screen.declare",
+    "../demos/controls/controls-screen.declare", "../demos/keys/keys-screen.declare", "../demos/photo-zoom/photo-zoom-screen.declare",
+    "../demos/photo-grid/photo-grid-screen.declare", "../demos/canvas/canvas-screen.declare", "../demos/canvas-views/canvas-views-screen.declare",
+    "../demos/timeline/timeline-screen.declare", "../demos/context/context-screen.declare",
+    "../demos/sheets/sheets-screen.declare", "../demos/confirm/confirm-screen.declare", "../demos/dates/dates-screen.declare",
+    "../demos/settings/settings-screen.declare", "../demos/cards/cards-screen.declare", "../demos/stretch/stretch-screen.declare",
+    "../demos/grid/grid-screen.declare"
+    ]
+
+
+// The page on a wide window: the phone, in its frame, scaled to fit the window below the heading
+
+class MobilePage [ width = 100%,
+    Phone [ x = center, framed = true, room = { app.height - 160 } ]
+    ]
+
+
+// A phone: a dark frame round a 390 by 844 screen when framed, scaled down to fit its room;
+// otherwise the screen is the whole of the phone's box
+
+class Phone [ width = 100%, height = 100%,
+    theme: Stage [ ],
+    textColor = black,
+    framed: boolean = false,
+    room: number = 868,
+
+    // the open screen goes back a level, if it has one to go back from: whether it did
+
+    screenBack(): boolean {
+        const d = classroot.screen.stack.demo
+        const s = [d.mail, d.photos, d.weather, d.photoGrid, d.settings, d.pages].find((v) => v != null) as { goBack(): boolean } | undefined
+        return s != undefined && s.goBack()
+        },
+
+    inFrame: State [ applied = { classroot.framed }, width = 414, height = 868, cornerRadius = 62, fill = #111111,
+        scale = { Math.min(1, classroot.room / 868) } ],
+
+    // (framed, the screen's clip cuts a point inside what it shows: scaled by a fraction, edges that
+    // met in one pixel there let a lighter layer under the content show through as a line)
+
+    screen: View [ width = 100%, height = 100%, clip = true, fill = #F2F2F7,
+        inFrame: State [ applied = { classroot.framed }, x = 13, y = 13, width = 388, height = 842, cornerRadius = 49 ],
+
+        // (Safari's swipe back has already slid the page: the stack then jumps, so the move is
+        // shown once)
+
+        stack: NavStack [ depth = { app.open != "" ? 1 : 0 },
+            inFrame: State [ applied = { classroot.framed }, x = -1, y = -1, width = 390, height = 844 ],
+            duration = { app.location.animatedByBrowser ? 0 : 280 },
+            popped() { app.leave() },
+            home: Home [ index = 0 ],
+
+            // the screen open: each is built when it is opened and taken down when it is left, so a
+            // screen left behind stops running
+
+            demo: NavPage [ index = 1, edgeBack = false, fill = white,
+                // shown, though not yet come in, while the screen about to open is built
+
+                visible = { this.u < 0.999 || app.running != app.open },
+                overlays: View = { this.demoLayer },
+                mail: MailScreen [ hostBack = true, exists = { app.running == "mail" } ],
+                photos: PhotosScreen [ hostBack = true, exists = { app.running == "photos" } ],
+                weather: WeatherIsland [ exists = { app.running == "weather" } ],
+                contacts: ContactsScreen [ exists = { app.running == "contacts" } ],
+                edit: EditScreen [ exists = { app.running == "edit" } ],
+                pages: PagesScreen [ hostBack = true, exists = { app.running == "pages" } ],
+                tabs: TabsScreen [ exists = { app.running == "tabs" } ],
+                controls: ControlsScreen [ exists = { app.running == "controls" } ],
+                keys: KeysScreen [ exists = { app.running == "keys" } ],
+                photoZoom: PhotoZoomScreen [ exists = { app.running == "photoZoom" } ],
+                photoGrid: PhotoGridScreen [ hostBack = true, exists = { app.running == "photoGrid" } ],
+                canvas: CanvasScreen [ exists = { app.running == "canvas" } ],
+                canvasViews: CanvasViewsScreen [ exists = { app.running == "canvasViews" } ],
+                timeline: TimelineScreen [ exists = { app.running == "timeline" } ],
+                context: ContextScreen [ exists = { app.running == "context" } ],
+                sheets: SheetsScreen [ exists = { app.running == "sheets" } ],
+                confirm: ConfirmScreen [ exists = { app.running == "confirm" } ],
+                dates: DatesScreen [ exists = { app.running == "dates" } ],
+                settings: SettingsScreen [ hostBack = true, exists = { app.running == "settings" } ],
+                cards: CardsScreen [ exists = { app.running == "cards" } ],
+                stretch: StretchScreen [ exists = { app.running == "stretch" } ],
+                grid: GridScreen [ exists = { app.running == "grid" } ],
+
+                // the layer a screen's sheets, menus and dialogs open in (the page provides it as
+                // `overlays`), under the way back
+
+                demoLayer: View [ width = 100%, height = 100% ]
+                ]
+            ],
+
+        // the way back: one button, in one place, declared last so that it paints above whatever a
+        // screen shows. A level back in the open screen; else to the list; from the list, when the
+        // phone fills the window, to the other groups
+
+        back: GlassBack [ visible = { app.open != "" || !classroot.framed },
+            press() { if (!classroot.screenBack()) { if (app.open != "") app.leave(); else app.leaveScreens() } }
+            ]
+        ]
+    ]
+
+
+// the list of screens: a large title over a grouped card of rows
+
+class Home extends NavPage [ fill = #F2F2F7,
+    pane: View [ width = 100%, height = 100%, scrolls = y,
+        layout: SimpleLayout [ axis = y ],
+        View [ width = 100%, height = { Math.max(47, app.safeTop + 4) + 52 } ],
+        Text [ x = 16, fontSize = 34, fontWeight = 700, textColor = black, text = "Mobile patterns" ],
+        Text [ x = 16, fontSize = 15, textColor = #6D6D72, text = "Written in Declare, drawn in iOS style", padding = [4, 0, 16, 0] ],
+        View [ x = 16, width = { parent.width - 32 }, cornerRadius = 26, clip = true, fill = white, datapath = { app.screens.value },
+            layout: SimpleLayout [ axis = y ],
+            ScreenRow [ datapath = :items[] ]
+            ],
+        View [ width = 100%, height = { 40 + app.safeBottom } ]
+        ]
+    ]
+
+
+// a screen in the list: its colored mark, its name and what it shows, a chevron
+
+class ScreenRow extends Control [ width = 100%, height = 84,
+    accessibilityLabel = { :title },
+    fill = { this.pressed ? "#E5E5EA" : "#FFFFFF" },
+    press() { app.show(:id) },
+    View [ x = 16, y = center, width = 36, height = 36, cornerRadius = 9, fill = { :tone },
+        Text [ x = center, y = center, fontSize = 18, fontWeight = 700, textColor = white, text = { :mark } ]
+        ],
+    Text [ x = 64, y = 14, fontSize = 17, textColor = black, text = { :title } ],
+    Text [ x = 64, y = 37, width = { parent.width - 100 }, fontSize = 13, textColor = #8A8A8E, text = { :sub } ],
+    Chevron [ x = { parent.width - 28 }, y = center ],
+    View [ x = 64, y = 83.5, width = { parent.width - 64 }, height = 0.5, fill = #C6C6C8 ]
+    ]
+
+
+// the row's chevron
+
+class Chevron extends Icon [ iconSize = 14, weight = 2.2, pointerEvents = none,
+    draw(d: DrawContext) {
+        const s = iconSize / 24; d.scale(s, s)
+        d.strokeStyle = "#C4C4C7"; d.lineWidth = weight * 24 / iconSize / 1.4; d.lineCap = "round"; d.lineJoin = "round"
+        d.beginPath(); d.moveTo(9, 4); d.lineTo(17, 12); d.lineTo(9, 20); d.stroke()
+        }
+    ]
+
+
+// Weather, the real app (apps/weather), running inside the phone: its own program in its own
+// folder, with its own pictures and data. The gallery's back button paints over its top-left
+// corner, so the island asks it to keep clear of that band; and the button steps back out of an
+// open city first.
+
+class WeatherIsland extends AppIsland [ width = 100%, height = 100%, program = "../weather/weather",
+    provides = ["topInset"],
+    topInset: number = { Math.max(47, app.safeTop + 4) + 48 },
+
+    goBack(): boolean {
+        if (!this.exposed("cityUp", false)) return false
+        this.post("back")
+        return true
+        }
+    ]

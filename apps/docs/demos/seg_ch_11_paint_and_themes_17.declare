@@ -1,0 +1,20 @@
+class ChartLook extends Node [ barFill: Color = { @theme.colorAccent },
+    gridStrokeColor: Color = { @theme.colorLine }
+    ]
+
+
+class Bars [ values: number[] = [],
+    height = 80, width = 200,
+    stroke = { [null, null, Stroke(1, @chartLook.gridStrokeColor), null] },
+    draw(d: DrawContext) {
+        d.fillStyle = @chartLook.barFill
+        values.forEach((v, i) => d.fillRect(i * 26, d.h - v * 8, 20, v * 8))
+        }
+    ]
+
+
+App [ width = 260, height = 120, fill = @theme.colorBackground,
+    chartLook: ChartLook = { app.look },
+    look: ChartLook [ barFill = { @theme.colorSuccess } ],
+    Bars [ x = 30, y = 20, values = { [3, 7, 5, 9] } ]
+    ]

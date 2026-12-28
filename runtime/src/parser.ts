@@ -65,7 +65,7 @@ export type Literal =
   | { kind: "string"; value: string; pos: Pos }
   | { kind: "hexColor"; raw: string; pos: Pos } // `#RGB` / `#RRGGBB`
   | { kind: "ident"; name: string; pos: Pos } // named color / true / false / null
-  | { kind: "code"; src: string; pos: Pos; deps?: readonly string[]; expr?: string; uses?: number } // `{ … }` — a constraint body, raw TS source; `deps` = the compiler's extracted dependency read-paths (docs/system-design/constraints.md §5), attached post-resolution; `expr` = the body as kernel bytecode (expr-emit.ts), when it is pure arithmetic over those reads
+  | { kind: "code"; src: string; pos: Pos; deps?: readonly string[]; expr?: string; uses?: number; bare?: boolean } // `{ … }` — a constraint body, raw TS source; `deps` = the compiler's extracted dependency read-paths (docs/system-design/constraints.md §5), attached post-resolution; `expr` = the body as kernel bytecode (expr-emit.ts), when it is pure arithmetic over those reads
   | { kind: "path"; path: string; many: boolean; pos: Pos; plan?: PathSeg[] } // `:a.b` / `:arr[]` — a datapath; `plan` present iff the spelling used selectors/quoted names (B3)
   // `schema = [ city: string, rows[]: [ … ] ]` — a data shape (B4, language §9).
   // `arrayRoot` marks a document that is a BARE ARRAY of records (`schema =
@@ -120,7 +120,7 @@ export interface Attr {
  *  slot given its four-number list; `class` — a class-typed slot set by literal
  *  (`layout = null`); `override` — on a State, an attribute of the enclosing
  *  view rather than of the state. */
-export type Route = "provision" | "cursor" | "theme" | "font" | "list" | "corners" | "class" | "override";
+export type Route = "provision" | "cursor" | "font" | "list" | "corners" | "class" | "override";
 
 /** One parameter of a method signature. `type` is the WRITTEN type name —
  *  resolving it against the value vocabulary (a primitive, or a class
@@ -233,6 +233,10 @@ export interface Element {
    *  of its parent (`layout: SimpleLayout [ … ]`), and this is the class the
    *  slot holds — not a child of the tree. */
   classSlot?: string;
+  /** The compiler wrote this instance in place as its parent's DEFAULT for the class-typed attribute
+   *  of its name (a built-in class's `defaultInstance`), beside the parent's own setting: not a
+   *  member the program wrote, so it takes no name in the parent's namespace. */
+  defaultOf?: true;
   pos: Pos;
 }
 
@@ -244,16 +248,6 @@ export interface ClassDecl {
   name: string;
   base: string;
   basePos: Pos;
-  body: Element;
-  pos: Pos;
-}
-
-/** A top-level `theme Name [ … ]` (a named record value of type Theme) or
- *  `style name [ … ]` (a run-style bundle) declaration.
- *  The body is an Element tagged with the declaration's own name, so the member
- *  machinery is reused unchanged; the checker owns what each body may carry. */
-export interface TopDecl {
-  name: string;
   body: Element;
   pos: Pos;
 }
@@ -361,11 +355,6 @@ export interface Program {
   /** Top-level `schema Name [ … ]` declarations (typed data). Optional so
    *  hand-built Program literals stay valid. */
   shapes?: SchemaDecl[];
-  /** Top-level `theme Name [ … ]` declarations — named record values of type
-   *  Theme (design-token presets and app brand themes). */
-  themes: TopDecl[];
-  styles: TopDecl[];
-  fonts: TopDecl[];
   includes: IncludeRef[];
   /** The source spans of the `include [ … ]` directives (one per directive) —
    *  what the source-merge excises to emit a self-contained program. */
@@ -469,15 +458,12 @@ export const FLAG_WORDS: { readonly [K in keyof Flags]-?: readonly string[] } = 
 ) as unknown as { readonly [K in keyof Flags]-?: readonly string[] };
 
 /** An included file (composition.md §1): a library of top-level declarations
- *  — classes, themes, styles, and its own `include`s — with NO root. It is
+ *  — classes, schemas, scripts, and its own `include`s — with NO root. It is
  *  not a Program: it never declares an App, so it has no `root`. */
 export interface Library {
   classes: ClassDecl[];
   /** A library's own `schema Name [ … ]` declarations, merged like classes. */
   shapes?: SchemaDecl[];
-  themes: TopDecl[];
-  styles: TopDecl[];
-  fonts: TopDecl[];
   includes: IncludeRef[];
   /** This library's own `include [ … ]` directive spans — excised when the
    *  library's source is spliced into the merged program. */
@@ -505,7 +491,7 @@ export interface Library {
 
 type TokKind =
   | "lbracket" | "rbracket" | "lparen" | "rparen" | "eq" | "comma" | "colon" | "dot"
-  | "bindtwo" | "subfrom" | "ident" | "number" | "percent" | "string" | "hexColor" | "code" | "eof"
+  | "bindtwo" | "ident" | "number" | "percent" | "string" | "hexColor" | "code" | "eof"
   | "arrow" // `->` — the return-type marker in a method signature (language §4)
   | "query" // `?` — the nullable marker on a signature type (`c: Menu?`)
   | "star" // `*` — the wildcard selector in a :path (`:rows[*]`, B3)
@@ -522,6 +508,9 @@ interface Token {
   pos: Pos;
   num?: number;
   str?: string;
+  /** a `{ }` body as written, before its `@name` reads became `$name` (a script block keeps
+   *  its decorators) */
+  raw?: string;
   hex?: boolean;
   hexLen?: number;
 }
@@ -603,6 +592,10 @@ function tokenize(src: string): Token[] {
     while (i < src.length && /[a-z]/i.test(src[i])) advance(); // flags
   };
   const REGEX_AFTER_WORD = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
+  // `@name`, a provided read (style.md Part V.3): where each one starts, so the body's text can
+  // carry it as `$name`, the same length (every offset, and so every error's column, holds), a
+  // name no program writes. Not `:@`, a datapath's own record.
+  let SIGILS: number[] = [];
   const skipBraces = (at: Pos) => {
     // Called just inside a `{`; consumes through its matching `}`.
     let depth = 1;
@@ -628,6 +621,7 @@ function tokenize(src: string): Token[] {
         while (i < src.length && /[A-Za-z_$0-9]/.test(src[i])) { w += src[i]; advance(); }
         prev = REGEX_AFTER_WORD.has(w) ? w : "v";
       }
+      else if (ch === "@" && src[i - 1] !== ":" && i + 1 < src.length && isIdentStart(src[i + 1])) { SIGILS.push(i); advance(); prev = ""; }
       else if (ch === ")" || ch === "]" || ch === "@") { advance(); prev = "v"; }   // `@`: a datapath's own record (`:@`)
       // after a value, a postfix keeps it one: TypeScript's non-null `x!`, and `i++`
       else if (prev === "v" && ch === "!" && src[i + 1] !== "=") advance();
@@ -671,15 +665,6 @@ function tokenize(src: string): Token[] {
       continue;
     }
 
-    // `<-` is NO LONGER LANGUAGE (subscriptions became classes, 2026-07-26).
-    // It is still LEXED so the parser can answer a program written against the
-    // old form with the rewrite instead of a bare syntax error — the diagnostics
-    // rule (name the fix) applied to a removed feature.
-    if (c === "<" && src[i + 1] === "-") {
-      advance(); advance();
-      tokens.push({ kind: "subfrom", text: "<-", pos: start });
-      continue;
-    }
     // `=>` — a TypeScript function type's arrow, beside Declare's own `->`;
     // lexed before `=`. No Declare literal begins with `>`, so `name: T = v`
     // is untouched.
@@ -743,8 +728,16 @@ function tokenize(src: string): Token[] {
     if (c === "{") {
       advance(); // the `{`
       const from = i;
+      SIGILS = [];
       skipBraces(start);
-      tokens.push({ kind: "code", text: "{…}", pos: start, str: src.slice(from, i - 1) });
+      const raw = src.slice(from, i - 1);
+      let str = raw;
+      if (SIGILS.length > 0) {
+        const cs = str.split("");
+        for (const o of SIGILS) cs[o - from] = "$";
+        str = cs.join("");
+      }
+      tokens.push({ kind: "code", text: "{…}", pos: start, str, raw });
       continue;
     }
 
@@ -1045,12 +1038,12 @@ class Parser {
         readOnly = true;
         name = this.next();
       }
-      // E-4: `t.opacity = …` — a dotted member, the reach-into-a-child instinct
+      // E-4: `t.opacity = …` — a dotted member, reaching into a child
       // (commonly inside a State, to override a child). A member sets its OWN
       // element's attributes; name the rule, CONSUME the production, continue —
       // so the rest of the body still gets checked (recognition layer).
       if (this.peek().kind === "dot") {
-        // `child.press() { … }` is the same instinct for a method: a use site
+        // `child.press() { … }` is the same for a method: a use site
         // overrides only the element's own methods, and saying so — rather than
         // the attribute rule and a parse error after it — names the two fixes
         let k = 0;
@@ -1249,21 +1242,6 @@ class Parser {
             this.peek().pos
           ));
         }
-        // The removed subscription form: `member(params) <- Source { body }`.
-        // A service is an ordinary class member now, so name that rewrite
-        // with the author's own source and member filled in.
-        if (this.peek().kind === "subfrom") {
-          const arrow = this.peek();
-          this.next();
-          const src = this.peek().kind === "ident" ? this.peek().text : "Source";
-          // Echo the signature back AS WRITTEN — `params` carries types now, so
-          // a bare join would print "[object Object]" into the author's face.
-          const sig = params.map((prm) => (prm.type === undefined ? prm.name : `${prm.name}: ${prm.type}`)).join(", ");
-          throw new DeclareError(
-            `'<-' is not a Declare operator — a runtime service is a class member: write '${src} [ ${name.text}(${sig}) { … } ]' as a child, in place of '${name.text}(${sig}) <- ${src} { … }'`,
-            arrow.pos
-          );
-        }
         const body = this.peek();
         if (body.kind !== "code") {
           throw new DeclareError(`expected the method body '{ … }', got '${body.text || body.kind}'`, body.pos);
@@ -1345,6 +1323,15 @@ class Parser {
         return { kind: "ident", name: t.text, pos: t.pos };
       case "code": return { kind: "code", src: t.str!, pos: t.pos };
       case "colon": return this.parsePath(t.pos);
+      case "at": {
+        // `@name.a.b` standing alone as a value: a provided read (style.md Part V.3), the same as
+        // `{ @name.a.b }`. More than a chain of names goes in braces.
+        const first = this.expect("ident", "a name after '@' (a provided value: @theme, @fontSize)");
+        let src = "$" + first.text;
+        while (this.peek().kind === "dot" && this.peekAt(1).kind === "ident") { this.next(); src += "." + this.next().text; }
+        // the body begins one past its position, as a braced one's does past its `{`
+        return { kind: "code", src, pos: { line: t.pos.line, col: t.pos.col - 1, offset: t.pos.offset - 1 }, bare: true };
+      }
       case "lbracket": {
         // `[ name: … ]` — a data-shape literal (B4): a field name followed by
         // a shape marker or `:` distinguishes it from a plain list at two
@@ -1527,7 +1514,7 @@ class Parser {
           throw new DeclareError("a computed key [( … )] is TypeScript, so its path is written in braces — { :@[(key)] }", s.pos);
         }
         if (s.kind === "query") {
-          throw new DeclareError("filter selectors ([?…]) are not in the path subset yet (jsonpath-spelling.md §5) — derive the subset in a Dataset [ contents = { … } ] and bind to that", s.pos);
+          throw new DeclareError("filter selectors ([?…]) are not in the path subset yet — derive the subset in a Dataset [ contents = { … } ] and bind to that", s.pos);
         }
         if (s.kind === "star") {
           this.next();
@@ -1563,7 +1550,7 @@ class Parser {
           throw new DeclareError("a path selector is [index], [start:end:step], [*], or ['name']", s.pos);
         }
         if (this.peek().kind === "comma") {
-          throw new DeclareError("union selectors ([a, b]) are not in the path subset (jsonpath-spelling.md §5) — write separate reads, or derive the set in a Dataset [ contents = { … } ]", this.peek().pos);
+          throw new DeclareError("union selectors ([a, b]) are not in the path subset — write separate reads, or derive the set in a Dataset [ contents = { … } ]", this.peek().pos);
         }
         const rb = this.expect("rbracket", "']' closing the path selector");
         end = rb.pos.offset + 1;
@@ -1618,14 +1605,6 @@ class Parser {
     this.expect("lbracket", `'[' opening schema ${name.text}'s fields`);
     const fields = this.parseShapeFields();
     return { name: name.text, fields, pos: kw.pos };
-  }
-
-  /** At a `theme Name [ … ]` / `style name [ … ]` top-level declaration — the
-   *  same contextual-keyword rule as atClass. */
-  atTop(keyword: string): boolean {
-    const t = this.tokens[this.i];
-    const u = this.tokens[this.i + 1];
-    return t.kind === "ident" && t.text === keyword && u.kind === "ident";
   }
 
   /** At a `script { … }` block — contextual, like every other top-level
@@ -1696,10 +1675,10 @@ class Parser {
         throw new DeclareError("a script is from files or written here, not both — script [ \"a.ts\", host = browser ] or script [ host = browser ] { … }", refs[0].pos);
       }
       const body = this.next();
-      const end = body.pos.offset + body.str!.length + 2;
+      const end = body.pos.offset + body.raw!.length + 2;
       return {
         refs, span: { start: kw.pos.offset, end },
-        inline: { src: body.str!, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.str!.includes(BINDINGS_MARK) ? { compiled: true } : {}), ...(hosts ? { hosts } : {}) },
+        inline: { src: body.raw!, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.raw!.includes(BINDINGS_MARK) ? { compiled: true } : {}), ...(hosts ? { hosts } : {}) },
       };
     }
     if (refs.length === 0) {
@@ -1716,8 +1695,8 @@ class Parser {
     // A `code` token's `text` is the placeholder "{…}", not the source — the
     // real extent is the captured body plus its two braces, measured from the
     // opening one (the token's own position).
-    const end = body.pos.offset + body.str!.length + 2;
-    return { src: body.str!, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.str!.includes(BINDINGS_MARK) ? { compiled: true } : {}) };
+    const end = body.pos.offset + body.raw!.length + 2;
+    return { src: body.raw!, pos: kw.pos, span: { start: kw.pos.offset, end }, ...(body.raw!.includes(BINDINGS_MARK) ? { compiled: true } : {}) };
   }
 
   /** At an `include [ … ]` directive (composition.md §1) — contextual: the
@@ -1893,18 +1872,6 @@ class Parser {
     return { refs, span: { start: kw.pos.offset, end: rb.pos.offset + rb.text.length } };
   }
 
-  /** `('theme' | 'style' | 'font') name '[' members ']'`. The body is an
-   *  Element tagged with the declaration's own name — pure syntax; what a
-   *  theme, bundle, or font body may carry is the checker's question. */
-  parseTopDecl(what: string): TopDecl {
-    const kw = this.expect("ident", `'${what}'`);
-    const name = this.expect("ident", `the ${what}'s name`);
-    const body: Element = { tag: name.text, name: null, attrs: [], decls: [], methods: [], children: [], pos: name.pos };
-    this.expect("lbracket", "'['");
-    this.parseMembers(body);
-    this.expect("rbracket", "']'");
-    return { name: name.text, body, pos: kw.pos };
-  }
 }
 
 /** Parse a class fragment — one element, no class declarations. The
@@ -1921,15 +1888,11 @@ export function parse(source: string): Element {
 }
 
 /** Parse the top-level declarations shared by a program and a library:
- *  `include` directives, class declarations, and `theme`/`style`/`font`
- *  declarations, in any order. Stops at the first token that opens none of
+ *  `include` directives, class, schema and script declarations, in any order. Stops at the first token that opens none of
  *  them (the root element in a program, or eof in a library). */
 function parseTopDecls(p: Parser): {
   classes: ClassDecl[];
   shapes: SchemaDecl[];
-  themes: TopDecl[];
-  styles: TopDecl[];
-  fonts: TopDecl[];
   includes: IncludeRef[];
   includeSpans: Span[];
   uses: string[];
@@ -1943,9 +1906,6 @@ function parseTopDecls(p: Parser): {
 } {
   const classes: ClassDecl[] = [];
   const shapes: SchemaDecl[] = [];
-  const themes: TopDecl[] = [];
-  const styles: TopDecl[] = [];
-  const fonts: TopDecl[] = [];
   const includes: IncludeRef[] = [];
   const includeSpans: Span[] = [];
   const uses: string[] = [];
@@ -1986,12 +1946,9 @@ function parseTopDecls(p: Parser): {
     else if (p.atScript()) scripts.push(p.parseScript());
     else if (p.atClass()) classes.push(p.parseClass());
     else if (p.atSchemaDecl()) shapes.push(p.parseSchemaDecl());
-    else if (p.atTop("theme")) themes.push(p.parseTopDecl("theme"));
-    else if (p.atTop("style")) styles.push(p.parseTopDecl("style"));
-    else if (p.atTop("font")) fonts.push(p.parseTopDecl("font"));
     else break;
   }
-  return { classes, shapes, themes, styles, fonts, includes, includeSpans, uses, ship, ...(flags === undefined ? {} : { flags, flagsPos }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans };
+  return { classes, shapes, includes, includeSpans, uses, ship, ...(flags === undefined ? {} : { flags, flagsPos }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans };
 }
 
 /** The release a file says it was written for, as written, and where. */
@@ -2047,9 +2004,6 @@ export function parseProgram(source: string): Program {
   const closed = p.previous();
   const after = parseTopDecls(p);
   const classes = [...before.classes, ...after.classes];
-  const themes = [...before.themes, ...after.themes];
-  const styles = [...before.styles, ...after.styles];
-  const fonts = [...before.fonts, ...after.fonts];
   const includes = [...before.includes, ...after.includes];
   const includeSpans = [...before.includeSpans, ...after.includeSpans];
   const uses = [...before.uses, ...after.uses];
@@ -2078,7 +2032,7 @@ export function parseProgram(source: string): Program {
   for (const c of classes) { lowerExists(c.body); lowerTwoWay(c.body); }
   lowerExists(root);
   lowerTwoWay(root);
-  return { classes, shapes, themes, styles, fonts, includes, includeSpans, uses, ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans, root };
+  return { classes, shapes, includes, includeSpans, uses, ...(ship === undefined ? {} : { ship }), ...(flags === undefined ? {} : { flags }), ...(declareVersion === undefined ? {} : { declareVersion }), scripts, scriptFiles, scriptFileSpans, root };
 }
 
 /** `value <-> place` on a control: the shorthand for showing the place and committing
@@ -2133,9 +2087,22 @@ export function parseLibrary(source: string): Library {
   const p = new Parser(tokenize(source));
   const decls = parseTopDecls(p);
   if (p.peek().kind !== "eof") {
+    // what is stray says what happened: a `]` with nothing open, or a member left outside its
+    // class because a `]` above closed the class early — commoner than a root written in a library
+    const at = p.peek().pos, rest = source.slice(at.offset);
+    const member = /^([A-Za-z_]\w*)\s*(?:[:=]|\(|<->)/.exec(rest);
+    // a child element after a class (a class's part, not an App) is there because a ']' above
+    // closed the class early, the commoner case by far than a root written in a library
+    const child = decls.classes.length > 0 ? /^([A-Z]\w*)\s*\[/.exec(rest) : null;
     throw Diag.strayRoot(
-      "an included file is a library of definitions — it declares classes, themes, and styles, not an App/root",
-      p.peek().pos
+      rest.startsWith("]")
+        ? "an extra ']' — nothing is open here, so the class it was meant to close ended earlier; remove one ']' above"
+        : member !== null && !/^[A-Z]/.test(member[1])
+          ? `'${member[1]}' is outside any class — a ']' above closed its class early; look for one ']' too many before it`
+          : child !== null && child[1] !== "App"
+            ? `'${child[1]} [ … ]' is outside any class — a ']' above closed its class early (unbalanced ']'); look for one ']' too many before it`
+            : "an included file is a library of definitions — it declares classes, not an App/root",
+      at
     );
   }
   if (p.errors.length > 0) throw new DeclareErrors(p.errors);

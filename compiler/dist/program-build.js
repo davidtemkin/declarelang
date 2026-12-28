@@ -15,7 +15,7 @@ import { resolveIncludes, NO_INCLUDES, referencedClassNames } from "../../runtim
 import { REGISTRY_NAMES } from "../../runtime/dist/registry.js";
 import { check } from "../../runtime/dist/check.js";
 import { withLiteralSink } from "../../runtime/dist/value.js";
-import { LiteralValues, lowerLiterals, lowerThemeNames } from "./lower-literals.js";
+import { LiteralValues, lowerLiterals } from "./lower-literals.js";
 import { routeProgram } from "../../runtime/dist/route.js";
 import { programFacts } from "./capabilities.js";
 import { toDiagnostic, renderReport } from "../../runtime/dist/diagnostics.js";
@@ -137,6 +137,30 @@ export function stripPos(node) {
     }
     return node;
 }
+/** What only the tools and the checks read, off a program that ships without them: what each formula was
+ *  found to read (`explain` names a rule's reads by it; the engine tracks as it runs), and the types of a
+ *  method's parameters and of what it returns. */
+export function stripTooling(node) {
+    if (Array.isArray(node)) {
+        for (const x of node)
+            stripTooling(x);
+        return node;
+    }
+    if (node === null || typeof node !== "object")
+        return node;
+    const o = node;
+    if (o.kind === "code")
+        delete o.deps;
+    if (Array.isArray(o.params) && "body" in o) {
+        delete o.returns;
+        delete o.returnsNullable;
+        for (const p of o.params)
+            delete p.type;
+    }
+    for (const k of Object.keys(o))
+        stripTooling(o[k]);
+    return node;
+}
 /** The compile's own tree, trimmed to what a shipped program carries: a code
  *  value with no extracted deps has none attached (an empty list is not "reads
  *  nothing" — the slot stays on tracking), and the navigation relation
@@ -199,7 +223,6 @@ export async function programFromCompiled(c, opts = {}) {
     // Facts are read from the program as written, before its literals become values.
     const facts = opts.facts ? programFacts(program, usedClasses) : undefined;
     const { kept } = lowerLiterals(program, literals);
-    lowerThemeNames(program);
     if (facts !== undefined && kept.length > 0)
         facts.syntax.add("raw-literal");
     // Route it (runtime/src/route.ts): the wiring each attribute's slot type

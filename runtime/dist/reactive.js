@@ -1082,6 +1082,42 @@ function ruleBehind(rule, seen) {
     }
     return false;
 }
+/** Is kernel rule `id` behind: does something it reads, however far back, wait to be recomputed?
+ *  (What it would compute now may differ from what it last landed.) */
+export function ruleIsBehind(id) {
+    if (id < 0 || K === null)
+        return false;
+    if (ringCount[0] > 0 || trackCount[0] > 0)
+        K.flush();
+    return ruleBehind(id, new Set());
+}
+/** Does any of `cells` follow one of `driven`: is it one, or written by a rule
+ *  that reads one, however far back? (A gliding layout follows a value a motion
+ *  is moving rather than gliding after it: layout.ts.) */
+export function followsAny(cells, driven) {
+    if (driven.size === 0 || K === null)
+        return false;
+    const seen = new Set();
+    const visit = (cell, depth) => {
+        if (driven.has(cell))
+            return true;
+        if (depth > 16)
+            return false;
+        let w = K.owner(cell);
+        if (w < 0) {
+            const c = REF_WRITER.get(cell);
+            w = c !== undefined ? c.id : -1;
+        }
+        if (w < 0 || seen.has(w))
+            return false;
+        seen.add(w);
+        for (const d of K.deps(w))
+            if (visit(d, depth + 1))
+                return true;
+        return false;
+    };
+    return cells.some((c) => visit(c, 0));
+}
 /** The rule that writes a JS cell (a slot outside the numeric table, whose
  *  cell the kernel holds no owner for): attributes.ts names it when both the
  *  slot's owner and its cell exist. Asked only by Constraint.isBehind. */
@@ -1137,6 +1173,8 @@ export class Constraint {
     id = -1;
     dead = false;
     suspended = false;
+    /** Is it suspended (a motion or a flight holds its slot)? */
+    get isSuspended() { return this.suspended; }
     /** The body's SOURCE TEXT and position, when this constraint came from a
      *  `{ }` in a program (bind.ts sets them). The Inspector's "why" answer is
      *  this string; null for constraints the runtime builds itself (extent
@@ -1384,6 +1422,13 @@ export class Constraint {
                 return true;
         return false;
     }
+    /** Does it read one of `ids`, or a value that follows one, however far back?
+     *  (A leaving view's size read from a value read from its motion: exit.ts.) */
+    followsAnyOf(ids) {
+        if (ids.size === 0 || this.id < 0)
+            return false;
+        return followsAny([...K.deps(this.id)], ids);
+    }
     flags() {
         return (this.yielding ? KERNEL_FLAG.YIELDING : 0) | (this.phase === 1 ? KERNEL_FLAG.PHASE1 : 0) | (this.percent ? KERNEL_FLAG.PERCENT : 0);
     }
@@ -1557,6 +1602,26 @@ export class Constraint {
         catch { /* cyclic: by identity */ }
         return { held, fresh };
     }
+    /** @internal What the body answers now, computed afresh with no tracker
+     *  listening: `{ value }`, or null when it is retired or its body throws. It
+     *  reads as a handler does: a declared value whose inputs moved, however far
+     *  back (`bird` from `birdIndex` from a written `location`), answers what it
+     *  will be, not what it last landed — so a settle opening sees what it closes on. */
+    peek() {
+        if (this.dead)
+            return null;
+        const body = this.native ? this.peekBody : this.compute;
+        if (body === null)
+            return null;
+        try {
+            return { value: untracked(() => body()) };
+        }
+        catch {
+            return null;
+        }
+    }
+    /** @internal A kernel-evaluated rule's body in JavaScript, for peek() alone. */
+    peekBody = null;
     /** Permanently retire (a yielding owner displaced by a direct write). */
     dispose() {
         this.dead = true;
@@ -1611,6 +1676,14 @@ export class Constraint {
 /** The stale check, for tooling: every program constraint whose body, computed
  *  afresh at rest, disagrees with the value its slot holds. Each one is an
  *  update the dependency wiring missed. Call it after a settle, at rest. */
+/** @internal Every live rule `pick` accepts (a view's going freezes those its subtree holds). */
+export function rulesWhere(pick) {
+    const out = [];
+    for (const r of RULES)
+        if (r != null && pick(r))
+            out.push(r);
+    return out;
+}
 export function staleRules() {
     const out = [];
     for (const r of RULES) {
@@ -1747,9 +1820,21 @@ function freeRetired() {
  *  tooling) can force a deterministic settle. Throws DeclareError on a
  *  constraint cycle. */
 let settleCount = 0;
+/** Standing checks that run as a settle opens, before any rule: what must see the
+ *  world as it was shown before this settle's writes take effect (a keyed view
+ *  whose key was written begins its going while it still shows the old value). */
+const opening = [];
+export function beforeSettle(fn) {
+    opening.push(fn);
+    return () => { const i = opening.indexOf(fn); if (i >= 0)
+        opening.splice(i, 1); };
+}
 export function settle() {
     if (K === null || inSettle)
         return;
+    if (opening.length > 0)
+        for (const fn of [...opening])
+            fn();
     // DIAGNOSTIC: `globalThis.__declareSettleTrace = true` prints who keeps
     // calling settle when a storm runs — the stack of every 5000th call.
     if (typeof __DECLARE_DEV_SWITCHES__ !== "undefined" && __DECLARE_DEV_SWITCHES__ && globalThis.__declareSettleTrace === true && ++settleCount % 5000 === 0) {

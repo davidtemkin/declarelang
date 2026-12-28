@@ -1,0 +1,270 @@
+// ── Sequences ───────────────────────────────────────────────────────────────
+//
+// Many motions from one progress value. A Spring or an Animator drives one
+// number, 0 to 1, and each part reads its own window of it: `Easing.at` for a
+// step, `Easing.stagger` for many items, `Easing.keyframes` for a track. So a
+// sequence is one motion, it reverses with no code, and nothing schedules.
+
+
+schema Line [ id: number, label: string ]
+
+
+// The rows arrive one after another: each row's progress is a window of one
+// sprung value, spread so the last finishes with it, whatever the count.
+
+class StaggerCard extends Specimen [ title = "A staggered entrance",
+    line = "Show the list: rows arrive one after another. Hide it mid-way: they leave in the same order, reversed.",
+    uses = "Easing.stagger · one Spring",
+    stageH = 300,
+    shown: boolean = true,
+    t: number = 0,
+    Spring [ attribute = t, to = { classroot.shown ? 1 : 0 }, duration = 1100, bounce = 0 ],
+    rows: Dataset [ schema = [ items[]: Line ] ] { { "items": [
+        { "id": 1, "label": "Wake at six" }, { "id": 2, "label": "Coffee on the step" }, { "id": 3, "label": "The long way to the station" },
+        { "id": 4, "label": "Train at 7:14" }, { "id": 5, "label": "Crossword, half done" } ] } },
+    count: number = { this.rows.value.items.length },
+    StageButton [ x = 12, y = 12, label = { classroot.shown ? "Hide" : "Show" },
+        onClick() { classroot.shown = !classroot.shown }
+        ],
+    list: View [ x = 12, y = { app.belowBar }, width = { parent.width - 24 }, datapath = { classroot.rows.value },
+        layout: SimpleLayout [ axis = y, spacing = 6 ],
+
+        // the row is the frame the list lays out; its face moves inside it
+
+        View [ datapath = :items[], width = 100%, height = 38,
+            k: number = { Easing.stagger(classroot.t, rowIndex, classroot.count, 0.7, Easing.cubicOut) },
+            View [ width = 100%, height = 38, cornerRadius = 10, fill = { @theme.colorSurface },
+                x = { 40 * (1 - parent.k) }, opacity = { parent.k },
+                Text [ x = 14, y = 10, text = :label ]
+                ]
+            ]
+        ]
+    ]
+
+
+// Step one, then two overlapping it, then three: each step is a window of one
+// progress value, read through `Easing.at`.
+
+class StepsCard extends Specimen [ title = "Steps in sequence",
+    line = "Play: the block slides, then grows while it is still sliding, then turns color. Play backwards to undo it.",
+    uses = "Animator · Easing.at windows",
+    stageH = 220,
+    p: number = 0,
+    forward: boolean = true,
+    run: Animator [ attribute = p, to = { classroot.forward ? 1 : 0 }, duration = 1400, easing = linear ],
+
+    // (from wherever it is: stopped first, since a run under way ignores `start`)
+
+    play(on: boolean) { run.stop(); forward = on; run.start() },
+    slide: number = { Easing.at(this.p / 0.45, Easing.cubicBoth) },
+    grow: number = { Easing.at((this.p - 0.3) / 0.4, Easing.backOut) },
+    tint: number = { Easing.at((this.p - 0.65) / 0.35, Easing.linear) },
+    bar: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        StageButton [ label = "Play",
+            onClick() { classroot.play(true) }
+            ],
+        StageButton [ label = "Backwards",
+            onClick() { classroot.play(false) }
+            ]
+        ],
+    block: View [ y = { 110 - 20 * classroot.grow }, cornerRadius = 14,
+        x = { 24 + (parent.width - 140) * classroot.slide },
+        width = { 56 + 40 * classroot.grow }, height = { 56 + 40 * classroot.grow },
+        fill = { Color.mix(@theme.hues[0], @theme.hues[1], classroot.tint) } ],
+    Text [ x = 14, y = { parent.height - 28 }, fontSize = 12, fontFamily = { app.mono }, textColor = { @theme.inkMuted },
+        text = { "p " + classroot.p.toFixed(2) + " · slide " + classroot.slide.toFixed(2) + " · grow " + classroot.grow.toFixed(2) + " · tint " + classroot.tint.toFixed(2) } ]
+    ]
+
+
+// A view goes through phases — rest, lifted, glowing, rest — each a set of
+// targets its springs follow; a trigger walks the phases.
+
+class PhasesCard extends Specimen [ title = "Phases",
+    line = "Trigger it: the badge lifts, glows, and settles, each phase a set of targets its springs follow.",
+    uses = "Spring targets from a phase · afterDelay",
+    stageH = 220,
+    phase: number = 0,
+    looping: boolean = false,
+    step() {
+        phase = (phase + 1) % 3
+        if (phase != 0 || looping) afterDelay(phase == 1 ? 260 : 420, () => { this.step() })
+        },
+    lift: number = 0,
+    glow: number = 0,
+    Spring [ attribute = lift, to = { classroot.phase == 0 ? 0 : 1 }, duration = 420, bounce = 0.4 ],
+    Spring [ attribute = glow, to = { classroot.phase == 2 ? 1 : 0 }, duration = 360, bounce = 0 ],
+    bar: View [ x = 12, y = 12,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        StageButton [ label = "Trigger",
+            onClick() { if (classroot.phase == 0) classroot.step() }
+            ],
+        StageButton [ label = { classroot.looping ? "Stop" : "Loop" },
+            onClick() { classroot.looping = !classroot.looping; if (classroot.looping && classroot.phase == 0) classroot.step() }
+            ]
+        ],
+    badge: View [ x = center, y = { 100 - 24 * classroot.lift }, width = 88, height = 88, cornerRadius = 44,
+        fill = { @theme.hues[4] },
+        scale = { 1 + 0.12 * classroot.lift }, pivotX = 44, pivotY = 44,
+        shadow = { Shadow(0, 4 + 14 * classroot.lift, 8 + 30 * classroot.glow, Color.withAlpha(@theme.hues[4], 0.25 + 0.5 * classroot.glow)) },
+        Text [ x = center, y = center, textColor = white, fontSize = 30, text = "★" ]
+        ]
+    ]
+
+
+// Several tracks of keys, all read from one progress: scale overshoots,
+// rotation wiggles, y jumps.
+
+class KeyframesCard extends Specimen [ title = "Keyframes",
+    line = "Play: one progress drives three tracks of keys — the scale overshoots, the bell wiggles, it hops.",
+    uses = "Easing.keyframes · Animator",
+    stageH = 220,
+    p: number = 0,
+    run: Animator [ attribute = p, from = 0, to = 1, duration = 1200, easing = linear ],
+    bell: View [ x = center, width = 80, height = 80, cornerRadius = 22, fill = { @theme.hues[2] },
+        y = { 90 + Easing.keyframes(classroot.p, [[0, 0], [0.15, -36, Easing.quadOut], [0.3, 0, Easing.quadIn], [0.4, -12, Easing.quadOut], [0.5, 0, Easing.quadIn], [1, 0]]) },
+        scale = { Easing.keyframes(classroot.p, [[0, 1], [0.1, 1.25, Easing.quadOut], [0.3, 0.9], [0.5, 1.05], [0.7, 1]]) },
+        rotation = { Easing.keyframes(classroot.p, [[0.4, 0], [0.5, 14], [0.6, -12], [0.7, 8], [0.8, -4], [0.9, 0]]) },
+        pivotX = 40, pivotY = 40,
+        Text [ x = center, y = center, fontSize = 34, text = "🔔" ]
+        ],
+    StageButton [ x = 12, y = 12, label = "Play",
+        onClick() { classroot.run.start() }
+        ]
+    ]
+
+
+// Placeholder blocks shimmer until the data arrives; then they fade out as the
+// content fades in.
+
+class SkeletonCard extends Specimen [ title = "Loading, then content",
+    line = "Load: the placeholders shimmer while it waits, then give way to what arrived.",
+    uses = "Animator repeat · enterAnimation · exitAnimation",
+    stageH = 230,
+    loaded: boolean = true,
+    load() { loaded = false; afterDelay(1600, () => { loaded = true }) },
+    sweep: number = 0,
+    Animator [ attribute = sweep, from = -0.4, to = 1.4, duration = 1200, easing = linear, repeat = { Infinity },
+        started = { !classroot.loaded } ],
+    StageButton [ x = 12, y = 12, label = "Load",
+        onClick() { classroot.load() }
+        ],
+    ghost: View [ enterAnimation = presence, exitAnimation = presence, x = 12, y = { app.belowBar }, width = { parent.width - 24 }, visible = { !classroot.loaded },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 300, bounce = 0 ],
+        opacity = { this.t },
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        View [ width = 60%, height = 18, cornerRadius = 6, clip = true, fill = { @theme.stageLine },
+            View [ x = { parent.width * classroot.sweep - 60 }, width = 120, height = 100%,
+                fill = { Gradient.linear("90deg", Color.withAlpha(0xFFFFFF, 0), Color.withAlpha(0xFFFFFF, 0.55), Color.withAlpha(0xFFFFFF, 0)) } ]
+            ],
+        View [ width = 100%, height = 12, cornerRadius = 6, clip = true, fill = { @theme.stageLine },
+            View [ x = { parent.width * classroot.sweep - 60 }, width = 120, height = 100%,
+                fill = { Gradient.linear("90deg", Color.withAlpha(0xFFFFFF, 0), Color.withAlpha(0xFFFFFF, 0.55), Color.withAlpha(0xFFFFFF, 0)) } ]
+            ],
+        View [ width = 85%, height = 12, cornerRadius = 6, clip = true, fill = { @theme.stageLine },
+            View [ x = { parent.width * classroot.sweep - 60 }, width = 120, height = 100%,
+                fill = { Gradient.linear("90deg", Color.withAlpha(0xFFFFFF, 0), Color.withAlpha(0xFFFFFF, 0.55), Color.withAlpha(0xFFFFFF, 0)) } ]
+            ]
+        ],
+    content: View [ enterAnimation = presence, exitAnimation = presence, x = 12, y = { app.belowBar }, width = { parent.width - 24 }, visible = { classroot.loaded },
+        t: number = 0,
+        presence: Spring [ attribute = t, to = { exiting ? 0 : 1 }, duration = 360, bounce = 0 ],
+        opacity = { this.t },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        Text [ fontSize = 17, fontWeight = semibold, text = "The tides at Porto" ],
+        Text [ width = 100%, textColor = { @theme.inkMuted },
+            text = "High water 06:12 and 18:40; low at 12:25. A spring tide this week, so the beach narrows to almost nothing at noon." ]
+        ]
+    ]
+
+
+// Motions that run for good: a pulse, a spinner, a breathing dot.
+
+class LoopsCard extends Specimen [ title = "Loops",
+    line = "A pulse, a spinner and a breathing dot, each an Animator that repeats for good.",
+    uses = "Animator · repeat = { Infinity }",
+    stageH = 160,
+    row: View [ x = center, y = center,
+        layout: SimpleLayout [ axis = x, spacing = 56, align = center ],
+        pulse: View [ width = 56, height = 56,
+            p: number = 0,
+            Animator [ attribute = p, from = 0, to = 1, duration = 1400, easing = linear, repeat = { Infinity }, started = true ],
+            View [ x = center, y = center, width = 56, height = 56, cornerRadius = 28, fill = { @theme.hues[1] },
+                scale = { 0.4 + 0.6 * parent.p }, opacity = { 1 - parent.p }, pivotX = 28, pivotY = 28 ],
+            View [ x = center, y = center, width = 18, height = 18, cornerRadius = 9, fill = { @theme.hues[1] } ]
+            ],
+        spinner: View [ width = 44, height = 44,
+            turn: number = 0,
+            Animator [ attribute = turn, from = 0, to = 360, duration = 900, easing = linear, repeat = { Infinity }, started = true ],
+            rotation = { this.turn }, pivotX = 22, pivotY = 22,
+            draw(d: DrawContext) {
+                d.strokeStyle = @theme.hues[0]
+                d.lineWidth = 4
+                d.lineCap = "round"
+                d.beginPath()
+                d.arc(22, 22, 17, 0, Math.PI * 1.4)
+                d.stroke()
+                }
+            ],
+        dot: View [ width = 24, height = 24, cornerRadius = 12, fill = { @theme.hues[3] },
+            b: number = 0,
+            Animator [ attribute = b, from = 0, to = 1, duration = 1800, easing = sineBoth, repeat = { Infinity }, started = true ],
+            scale = { 0.75 + 0.35 * Math.sin(this.b * Math.PI) }, opacity = { 0.6 + 0.4 * Math.sin(this.b * Math.PI) },
+            pivotX = 12, pivotY = 12
+            ]
+        ]
+    ]
+
+
+// The button dips while pressed and springs back; the heart pops, with a burst.
+
+class PressHeartCard extends Specimen [ title = "Press and pop",
+    line = "Press and hold the button: it dips, and springs back when you let go. Like it: the heart pops and bursts.",
+    uses = "pressed · Spring · Animator",
+    stageH = 200,
+    liked: boolean = false,
+    dip: Control [ x = 24, y = 70, width = 140, height = 52, cornerRadius = 14, accessibilityLabel = "Press me",
+        fill = { @theme.hues[0] },
+        s: number = 1,
+        Spring [ attribute = s, to = { parent.pressed ? 0.92 : 1 }, duration = 260, bounce = 0.45 ],
+        scale = { this.s }, pivotX = 70, pivotY = 26,
+        TextLabel [ x = center, y = center, textColor = white, fontWeight = semibold, text = "Press me" ]
+        ],
+    heart: Control [ x = { parent.width - 120 }, y = 60, width = 72, height = 72, accessibilityRole = toggle,
+        accessibilityLabel = "Like", accessibilityPressed = { classroot.liked },
+        press() { classroot.liked = !classroot.liked; if (classroot.liked) this.burst.start() },
+        bp: number = 0,
+        burst: Animator [ attribute = bp, from = 0, to = 1, duration = 520, easing = quadOut ],
+        draw(d: DrawContext) {
+            // the burst: eight dots flying out and fading
+            if (bp > 0 && bp < 1) {
+                d.fillStyle = @theme.hues[1]
+                d.globalAlpha = 1 - bp
+                for (let i = 0; i < 8; i++) {
+                    const a = i * Math.PI / 4
+                    d.beginPath()
+                    d.arc(36 + Math.cos(a) * (14 + 26 * bp), 36 + Math.sin(a) * (14 + 26 * bp), 3.5 * (1 - bp) + 1, 0, Math.PI * 2)
+                    d.fill()
+                    }
+                d.globalAlpha = 1
+                }
+            },
+        Text [ x = center, y = center, fontSize = 40,
+            scale = { classroot.liked ? 1 + 0.35 * Math.sin(Math.min(1, parent.bp * 2) * Math.PI) : 1 },
+            pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
+            textColor = { classroot.liked ? @theme.hues[1] : @theme.inkMuted },
+            text = { classroot.liked ? "♥" : "♡" } ]
+        ]
+    ]
+
+
+class SequencesPage extends Page [
+    StaggerCard [ ],
+    StepsCard [ ],
+    KeyframesCard [ ],
+    PhasesCard [ ],
+    SkeletonCard [ ],
+    LoopsCard [ ],
+    PressHeartCard [ ]
+    ]

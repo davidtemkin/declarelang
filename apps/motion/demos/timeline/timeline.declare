@@ -1,0 +1,7 @@
+// The "Zoom: a timeline" demo on its own. The demo is TimelineScreen (timeline-screen.declare),
+// which the motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "timeline-screen.declare" ]
+
+App [ TimelineScreen [ ]
+    ]

@@ -35,7 +35,7 @@ class Line [ width = 300, height = { this.open ? 60 : 20 },
     open: boolean = false,
     tone: string = "plain",
     said: string = { this.tone + ":" + :label },
-    cap: Text [ text = :label, fontWeight = { classroot.open ? "bold" : "normal" } ],
+    cap: Text [ text = :label, fontWeight = { classroot.open ? "bold" : "regular" } ],
     mark: TextLabel [ x = center, y = center, text = "x" ]
     ]
 App [ width = 400, height = 600,

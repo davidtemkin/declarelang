@@ -1,0 +1,175 @@
+// PanZoom, case 4: a timeline that zooms along time only. place() stretches the horizontal
+// axis by the zoom and leaves the vertical one alone, so a pinch spreads days apart without
+// making anything taller. The tick marks are the program's: years when zoomed out, then
+// months, days and hours, worked out from the camera for the stretch in view. Events are placed
+// from the camera too.
+//
+// An event is a span (a start and an end: a colored bar) or a point (a start only: a colored
+// dot), with its name after it. No two events overlap at any zoom: each has a lane, chosen so
+// that it clears the event before it in that lane at the widest view, zoom 1. Zooming in only
+// spreads time apart, and names keep their width, so what clears at zoom 1 clears at every
+// zoom, and no event changes lane during a pinch.
+
+class TimelineScreen extends View [ width = 100%, height = 100%, clip = true, fill = white,
+    // this demo, as its other classes reach it: `demo`
+
+    demo: TimelineScreen = { this },
+
+    // two years, from January 2025, in days; at zoom 1 the whole span fits the width
+
+    days: number = 730,
+
+    // the events: `d` the day it starts, `end` the day a span ends (none for a point in time)
+
+    events: Dataset [ schema = [ items[]: TimelineEvent ] ] { { "items": [
+        { "id": "launch", "d": 12.4, "t": "Launch", "color": "#0A84FF" },
+        { "id": "beta", "d": 13, "end": 44, "t": "Beta", "color": "#5E5CE6" },
+        { "id": "review", "d": 45.1, "t": "Review", "color": "#FF9F0A" },
+        { "id": "offsite", "d": 46, "end": 48.5, "t": "Offsite", "color": "#30B0C7" },
+        { "id": "hiring", "d": 60, "end": 120, "t": "Hiring", "color": "#34C759" },
+        { "id": "release2", "d": 140, "t": "Release 2", "color": "#0A84FF" },
+        { "id": "party", "d": 141.25, "t": "Party", "color": "#FF375F" },
+        { "id": "retro", "d": 141.5, "end": 141.6, "t": "Retro", "color": "#FF9F0A" },
+        { "id": "summer", "d": 180, "end": 210, "t": "Summer break", "color": "#FFD60A" },
+        { "id": "planning", "d": 301, "end": 305, "t": "Planning", "color": "#5E5CE6" },
+        { "id": "freeze", "d": 335, "end": 365, "t": "Code freeze", "color": "#8E8E93" },
+        { "id": "release3", "d": 410.3, "t": "Release 3", "color": "#0A84FF" },
+        { "id": "migration", "d": 420, "end": 520, "t": "Migration", "color": "#BF5AF2" },
+        { "id": "conference", "d": 560, "end": 563, "t": "Conference", "color": "#30B0C7" },
+        { "id": "launchweek", "d": 600, "end": 607, "t": "Launch week", "color": "#FF375F" },
+        { "id": "yearend", "d": 700.75, "t": "Year end", "color": "#34C759" } ] } },
+
+    // the events with their lanes, packed for the width the timeline has now
+
+    laid: Dataset [ schema = [ items[]: LaidEvent ], contents = { { items: classroot.pack(classroot.events.value.items, classroot.perDay) } } ],
+
+    // each event, in order of its start, in the first lane whose last event it clears by `gap`
+    // at zoom 1: its mark, then its name
+
+    pack(items: TimelineEvent[], perDay: number) -> LaidEvent[] {
+        const ends: number[] = []
+        const out: LaidEvent[] = []
+        for (const e of [...items].sort((a, b) => a.d - b.d)) {
+            const at = e.d * perDay
+            const left = e.end == null ? at - classroot.dot / 2 : at
+            const mark = e.end == null ? classroot.dot : Math.max(classroot.barMin, (e.end - e.d) * perDay)
+            const right = left + mark + classroot.nameGap + measureText(e.t, providedTextStyle({ fontSize: classroot.nameSize })).width
+            let lane = ends.findIndex((x) => left >= x + classroot.gap)
+            if (lane < 0) { lane = ends.length; ends.push(right) }
+            else ends[lane] = right
+            out.push({ ev: e, lane: lane })
+            }
+        return out
+        },
+
+    // the sizes the packing and the marks share
+
+    dot: number = 12,
+    barMin: number = 16,
+    nameGap: number = 6,
+    nameSize: number = 15,
+    gap: number = 12,
+    laneH: number = 40,
+
+    // room before the first day, and after the last for an event's name
+
+    lead: number = 16,
+    trail: number = 140,
+
+    // points per day at zoom 1: the two years, and the room at both ends, fill the width
+
+    perDay: number = { (classroot.width - classroot.lead - classroot.trail) / classroot.days },
+
+    // where a day is on screen now
+
+    xOf(d: number) -> number { return classroot.line.place({ x: d * classroot.perDay, y: 0 }, classroot.line.zoom).x + classroot.line.panX },
+    ticks: Dataset [ contents = { { items: classroot.ticksInView(classroot.line.zoom, classroot.line.panX) } } ],
+
+    // the ticks for the stretch in view: the finest unit at least 60 points apart
+
+    ticksInView(zoom: number, px: number) -> any[] {
+        const pxPerDay = classroot.perDay * zoom
+        const units = [ { u: "year", d: 365 }, { u: "month", d: 30.4 }, { u: "day", d: 1 }, { u: "hour", d: 1 / 24 } ]
+        let unit = units[0]
+        for (const u of units) if (u.d * pxPerDay >= 60) unit = u
+        const first = (-px - classroot.lead) / pxPerDay, last = (classroot.line.width - px - classroot.lead) / pxPerDay
+        const out: any[] = []
+        const start = new Date(2025, 0, 1)
+        if (unit.u == "year" || unit.u == "month") {
+            for (let m = 0; m < 24; m++) {
+                if (unit.u == "year" && m % 12 != 0) continue
+                const day = (new Date(2025, m, 1).getTime() - start.getTime()) / 86400000
+                if (day >= first - 31 && day <= last) out.push({ k: "m" + m, d: day, label: unit.u == "year" ? String(2025 + m / 12) : new Date(2025, m, 1).toLocaleString("en", { month: "short", year: "numeric" }) })
+                }
+            }
+        else {
+            const step = unit.d
+            for (let d = Math.floor(first / step) * step; d <= last && out.length < 60; d += step) {
+                const at = new Date(start.getTime() + d * 86400000)
+                out.push({ k: unit.u + d.toFixed(3), d: d, label: unit.u == "day" ? at.toLocaleString("en", { month: "short", day: "numeric" }) : at.toLocaleString("en", { hour: "numeric" }) })
+                }
+            }
+        return out
+        },
+    line: Timeline [ width = 100%, height = 100%, contentW = { classroot.days * classroot.perDay }, minZoom = 1, maxZoom = 2000,
+        View [ width = 100%, height = 100%, datapath = { classroot.ticks.value }, pointerEvents = none,
+            Tick [ datapath = :items[], identityKey = { :k } ]
+            ],
+        View [ width = 100%, height = 100%, datapath = { classroot.laid.value },
+            EventMark [ datapath = :items[], identityKey = { :ev.id }, classFor = { :ev.end == null ? PointEvent : SpanEvent } ]
+            ]
+        ]
+    ]
+
+
+// the timeline: time stretches with the zoom, after the room before the first day; the pan
+// reaches the room after the last day too, so the last event's name can be seen at any zoom.
+// The vertical axis does not move
+
+class Timeline extends PanZoom [ accessibilityRole = region, accessibilityLabel = "Timeline",
+    demo: TimelineScreen = { @demo },
+    place(p: PanZoomPoint, zoom: number) -> PanZoomPoint { return { x: demo.lead + p.x * zoom, y: p.y } },
+    unplace(s: PanZoomPoint, zoom: number) -> PanZoomPoint { return { x: (s.x - demo.lead) / zoom, y: s.y } },
+    panBounds(zoom: number) -> PanZoomBounds {
+        const w = demo.lead + this.contentW * zoom + demo.trail
+        return { minX: Math.min(0, this.width - w), maxX: 0, minY: 0, maxY: 0 }
+        }
+    ]
+
+
+// a tick: a line and its label at a day
+
+class Tick extends View [ x = { demo.xOf(:d as number) }, y = 80, width = 1, height = 600,
+    demo: TimelineScreen = { @demo },
+    fill = #E5E5EA,
+    Text [ x = 4, y = -22, fontSize = 13, textColor = #6D6D72, text = { :label } ]
+    ]
+
+
+schema TimelineEvent [ id: string, d: number, end?: number, t: string, color: string ]
+schema LaidEvent [ ev: TimelineEvent, lane: number ]
+
+// an event in its lane: its mark, then its name. The kind of event says the mark's size
+
+class EventMark extends View [ y = { 120 + :lane * demo.laneH },
+    demo: TimelineScreen = { @demo },
+    markW: number = 12,
+    markH: number = 12,
+    layout: SimpleLayout [ axis = x, spacing = { demo.nameGap }, align = center ],
+    mark: View [ width = { classroot.markW }, height = { classroot.markH }, cornerRadius = { classroot.markH / 2 }, fill = { :ev.color } ],
+    Text [ fontSize = { demo.nameSize }, textColor = black, text = { :ev.t }, wrap = false ]
+    ]
+
+
+// a point in time: a dot centered on its day
+
+class PointEvent extends EventMark [ x = { demo.xOf(:ev.d) - demo.dot / 2 },
+    markW = { demo.dot }, markH = { demo.dot }
+    ]
+
+
+// a span: a bar from its first day to its last, never so short that it reads as a dot
+
+class SpanEvent extends EventMark [ x = { demo.xOf(:ev.d) },
+    markW = { Math.max(demo.barMin, demo.xOf(:ev.end ?? :ev.d) - demo.xOf(:ev.d)) }, markH = 6
+    ]

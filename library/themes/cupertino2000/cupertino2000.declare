@@ -1,0 +1,154 @@
+/*
+# Cupertino2000
+
+Cupertino 2000, the first Mac OS X look (10.0), Aqua: Lucida Grande at 13, pill buttons of clear gel with
+the default in blue, gel check boxes and radio buttons that turn blue when on, a blue gel thumb on a
+gray channel, the close control a red gel dot at the start of a title bar of fine horizontal lines,
+and scroll bars with an arrow at each end and a blue gel thumb. Menus are white with a blue
+highlight and no lines between groups; the focus ring is gray. Buttons are 21 pixels tall over a
+2-pixel shadow with a pointer, and keep the theme's touch sizes on touch. The parts are measured
+from Mac OS X 10.0 running in an emulator (Infinite Mac). It has no dark mode: a dark appearance keeps the light
+look, as Aqua had none.
+
+Lucida Grande is the Mac's own where macOS has it installed; elsewhere (an iPad, Windows) the
+package's copy is loaded, subset to Latin and the menus' key symbols.
+
+```declare-fragment
+include [ "themes/cupertino2000/cupertino2000.declare" ]
+App [ theme: Cupertino2000 [ ] ]
+```
+*/
+
+include [ "../theme.declare", "pieces.declare" ]
+
+class Cupertino2000 extends Theme [
+    // ── type ──
+
+    // Lucida Grande: the Mac's own where it is installed, else the package's (an iPad has none)
+
+    lucida: Font [ FontFace [ source = ResourcePath("fonts/lucida-grande-regular.woff2", true) ],
+        FontFace [ source = ResourcePath("fonts/lucida-grande-bold.woff2", true), weight = bold ]
+        ],
+    typeFamily = { [ "Lucida Grande", lucida, "system-ui", "sans-serif" ] },
+    typeHeadingWeight = bold, typeTitleWeight = bold, typeLabelWeight = regular,
+    typeLineHeight = 1.25,
+
+    // ── size: 21-pixel controls, 18-pixel rows ──
+
+    radiusS = 3, radiusM = 4, radiusL = 6,   // 10.0's boxes: corners of about 4
+    shadowLow = Shadow(0, 4, 12, #00000055), shadowMid = Shadow(0, 6, 18, #00000055),
+
+    // ── focus: 10.0's gray ring, 3 pixels with a lighter line inside ──
+
+    focusRingWidth = 3, focusRingColor = #7B7B7B, focusRingStyle = "rest",
+
+    // ── components ──
+
+    buttonDestructiveTextColor = { colorText },   // the platform drew every button's label alike
+
+    buttonFacePiece = "Cupertino2000ButtonFace", buttonFaceTextColor = #000000,
+    checkboxMarkPiece = "Cupertino2000CheckMark", checkboxSize = 14,
+    radioMarkPiece = "Cupertino2000RadioMark", radioSize = 14,
+    sliderThumbPiece = "Cupertino2000SliderThumb", sliderThumbSize = 16, sliderThumbHeight = 17, sliderTrackHeight = 7,
+    sliderValueFill = null,
+
+    // a slider's and a progress bar's groove (10.0's Sound pane: #525252 shading to #C6C6C6 over 7
+    // rows), and the progress in blue gel, as the default button's
+
+    sliderTrackFill = Gradient.linear(#525252, #C6C6C6),
+    progressBarHeight = 14, progressBarFill = Gradient.linear(#638CB5, Gradient.stop(0.15, #ADC6DE), Gradient.stop(0.45, #4A84C6), Gradient.stop(0.8, #84BDFF), #C6EFFF),
+    windowControlsPiece = "Cupertino2000WindowControls", windowControlsSpacing = 22, windowControlsPlacement = "start",
+    windowTitleBarPiece = "Cupertino2000TitleBar", windowTitleBarHeight = 22, windowTitleAlign = "center",
+    windowTitleWeight = regular,
+    scrollBarPiece = "Cupertino2000ScrollBar", scrollBarWidth = 15,
+
+    // a field as 10.0's (System Preferences' Network Time): 22 high, sunken
+
+    textInputCornerRadius = 0, textInputPadding = 5, textInputHeight = 22,
+    textInputStroke = { [Stroke(1, 0x7B7B7B), Stroke(1, 0xC6C6C6), Stroke(1, 0xDEDEDE), Stroke(1, 0xC6C6C6)] },          // sunken: dark along the top, gray at the sides, light below
+    textInputFocusedStroke = { [Stroke(1, 0xBDBDBD), Stroke(1, 0xC6C6C6), Stroke(1, 0xDEDEDE), Stroke(1, 0xC6C6C6)] },
+    comboboxDropButtonPiece = "Cupertino2000DropButton", comboboxDropButtonWidth = 19,
+    menuOpenStyle = "none",
+    menuRowHeight = { touch ? sizeRowHeight : 19 }, menuCornerRadius = 0, menuHighlightCornerRadius = 0,
+    menuFill = #FFFFFFF5, menuHighlightFill = Gradient.linear(#3973C6, #295AB5), menuHighlightTextColor = #FFFFFF,
+    menuHighlightInsetX = 0, menuHighlightInsetY = 0,   // the whole row, edge to edge
+
+    // 10.0's menus (the Finder's View menu): 14-point items on 19-pixel rows, the check 8 from the
+    // edge, the text 22, the keys ending 15 from the right, groups parted by space alone; as wide as
+    // its widest item
+
+    menuGap = 0, menuBarMenuGap = 0, buttonMenuPlacement = "over",
+    menuPaddingY = 4, menuTextInset = 22, menuDividerHeight = 12, menuDividerStyle = "space",
+    menuFontSize = 14, menuKeyFontSize = 14, menuCheckInset = 8, menuCheckSize = 11, menuCheckGap = 3, menuKeyEndInset = 15, menuArrowEndInset = null,
+
+    // a pick blinks the item once, about 65 ms off (recorded in Mac OS X 10.0), then the menu fades;
+    // the emulator drew the fade too slowly to time it, so it takes today's Mac's 230 ms
+
+    menuPickBlinkCount = 1, menuPickBlinkTime = 65, menuPickFadeTime = 230,
+    menuWidthStyle = "item", menuKeyGap = 22, menuFramePiece = "Cupertino2000MenuFrame",
+    menuBarHeight = 22, menuBarFontSize = 14, menuBarTitlePadding = 8, menuBarTitleCornerRadius = 0, menuBarTitleWeight = regular, menuBarTitleInsetY = 0,
+    menuBarFill = Gradient.linear(#FFFFFF, #E4E4E4), menuBarFramePiece = "Cupertino2000MenuBarFrame", menuBarStrokeColor = #767676,
+    menuBarTitleHighlightFill = #316BBD, menuBarTitleHighlightTextColor = #FFFFFF,
+    menuBarTextShadow = Shadow(0, 1.5, 3, #00000073),   // a soft shadow under each closed title, as 10.0's (fit row by row to its capture)
+
+    // an alert as 10.0's Close sheet lays it out: a bold 13-point title over an 11-point message in
+    // black, Don't Save at the start of the row, Cancel and the default 15 apart at its end, 20 from
+    // the edges, buttons 20 either side of the label and at least 79 wide; a short shadow
+
+    dialogWidth = 450, dialogCornerRadius = 0, dialogIconPlacement = "start", dialogTitleFontSize = 13,
+    dialogBodyFontSize = 11, dialogBodyTextColor = #000000,
+    dialogFramePiece = "Cupertino2000DialogFrame", windowFramePiece = "Cupertino2000WindowFrame",
+    buttonMenuStyle = "popUp", tabBarFacePiece = "Cupertino2000TabFace", tabBarHeight = 23, tabBarWidthStyle = "proportional",
+    dialogDestructivePlacement = "apart", dialogButtonMinWidth = 79, dialogButtonGap = 15, buttonPaddingX = 20,
+    dialogShadow = Shadow(0, 3, 9, #00000073),
+    popoverCornerRadius = 8,
+
+    // a toast (10.0 had none) as a small floating panel: a menu's translucent pinstripes, black text
+
+    toastCornerRadius = 6, toastFramePiece = "Cupertino2000MenuFrame", toastTextColor = #000000, toastShadow = Shadow(0, 3, 10, #00000059),
+    tooltipFill = #FFFFC7, tooltipTextColor = #000000, tooltipStrokeColor = #8E8E8E, tooltipCornerRadius = 0, tooltipFontSize = 11,
+    disclosureMarkStyle = "triangle",
+    accordionHeaderHeight = 23,   // a gel bar, as a button's: 21 and its shadow   // 10.0's disclosure triangles, solid
+    segmentFacePiece = "Cupertino2000SegmentFace", segmentedStyle = "track", segmentedCornerRadius = 4, segmentedSelectedTextColor = #000000,
+    segmentedDividerColor = #8E8E8E, tabBarStyle = "segmented",
+
+    // a switch (10.0 had none), drawn from its own parts: the slider's groove while off, blue gel
+    // while on, the slider's marble as its knob
+
+    switchThumbFill = #FFFFFF, switchHeight = 20, switchThumbPiece = "Cupertino2000SliderThumb", switchTrackPiece = "Cupertino2000SwitchTrack",
+    progressBarPiece = "Cupertino2000ProgressBar",
+    splitterGripPiece = "Cupertino2000SplitterGrip", splitterWidth = 9,
+
+    // a gauge as a still progress bar; a popover on a menu's translucent stripes, as the toast
+
+    gaugePiece = "Cupertino2000Gauge", gaugeHeight = 14, popoverFramePiece = "Cupertino2000MenuFrame",
+
+    // a stepper as the little arrows beside a field (Date & Time)
+
+    stepperStyle = "spin", spinButtonPiece = "Cupertino2000SpinButton", spinButtonWidth = 15, spinButtonGap = 4,
+
+    // a grid's header as a list's (10.0's Finder): 17 rows, black text, the sorted column blue
+
+    tableHeaderPiece = "Cupertino2000GridHeader", tableHeaderHeight = { touch ? sizeControlHeight : 17 },
+    tableHeaderTextColor = #000000, tableHeaderWeight = regular, tableSortMarkColor = #000000,
+
+    // the month calendar (10.0's Date & Time): square days, the chosen one pale blue under black,
+    // the initials on gray
+
+    monthCalendarDaySize = { touch ? sizeControlHeight + 2 : 19 }, monthCalendarDayCornerRadius = 0,
+    monthCalendarSelectedFill = #C6DEF7, monthCalendarSelectedTextColor = #000000,
+    monthCalendarWeekdayFill = #E7E7E7, monthCalendarWeekdayTextColor = #000000,
+    switchTrackFill = Gradient.linear(#7B7B7B, #C6C6C6, #DEDEDE),
+    switchTrackOnFill = Gradient.linear(#638CB5, Gradient.stop(0.15, #ADC6DE), Gradient.stop(0.45, #4A84C6), Gradient.stop(0.8, #84BDFF), #C6EFFF),
+
+    // ── color: the light look, in every appearance ──
+
+    aqua: State [ applied = true,
+        sizeControlPadding = { controlSize == "small" ? 3 : controlSize == "large" ? 11 : 7 },   // 21 and a 2-pixel shadow
+        sizeRowHeight = 18, shadowHigh = Shadow(0, 6, 18, #00000066), segmentedSelectedFill = #6FA3EE,
+        colorBackground = #ECECEC, colorSurface = #FFFFFF, colorLine = #8E8E8E,
+        colorText = #000000, colorTextMuted = #4D4D4D, colorTextFaint = #9B9B9B,
+        colorAccent = #3875D7, colorAccentHovered = #3875D7, colorAccentPressed = #2457B0, colorAccentText = #FFFFFF, colorLink = #1C4FB5,
+        colorControl = #F4F4F4, colorControlHovered = #F4F4F4, colorControlPressed = #D2D2D2, colorControlSelected = #84B5E7,   // a selected row, as 10.0's lists draw it
+        colorTrack = #E1E1E1, colorError = #C8231E, colorSuccess = #1E8C1E, colorWarning = #C87800, colorScrim = #000000, opacityScrim = 0.2, opacityDisabled = 0.45 ]
+    ]

@@ -1,3 +1,4 @@
+import { type ReachedBy } from "../location.js";
 /** Where the reader was on each entry, kept and restored (the object model's scroll-places.ts);
  *  a runtime without them passes none. */
 export type Place = unknown;
@@ -19,8 +20,15 @@ export interface AddressSeed {
     places?: Record<string, Place>;
 }
 interface App {
-    location: string;
-    waypoint: string;
+    location: {
+        address: string;
+        waypoint: string;
+        reachedBy: ReachedBy;
+        $restore(how: ReachedBy): void;
+    };
+    history: {
+        $feed(back: boolean, forward: boolean): void;
+    };
     followLink?: (ref: string) => void;
     $pendingHistoryVerb?: string;
     scrollY: number;

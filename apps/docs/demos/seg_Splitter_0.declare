@@ -1,7 +1,7 @@
-App [ width = 600, height = 300, fill = { provided("theme").surface },
+App [ width = 600, height = 300, fill = { @theme.colorSurface },
     row: View [ width = 100%, height = 100%,
         layout: SimpleLayout [ axis = x ],
-        side: View [ width = { app.row.split.value }, height = 100%, fill = { provided("theme").background },
+        side: View [ width = { app.row.split.value }, height = 100%, fill = { @theme.colorBackground },
             Text [ x = 16, y = 16, text = "Mailboxes" ]
             ],
         split: Splitter [ value = 200, min = 120, max = 400, accessibilityLabel = "Sidebar width" ],

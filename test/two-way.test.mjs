@@ -64,7 +64,7 @@ async function run(r) {
           cssHue: getComputedStyle(document.documentElement).getPropertyValue("--hue").trim(),
           slider: document.getElementById("page-hue").value,
           tallyBtn: asRgb(document.getElementById("cross-box").querySelector('[data-declare-slot="tally"] button').style.background),
-          want: asRgb("hsl(120 62% 45%)"),
+          want: asRgb("hsl(120 62% 60%)"),
         };
       });
       assert.equal(s.pulseHue, 120, "the sibling app followed through the page bus");

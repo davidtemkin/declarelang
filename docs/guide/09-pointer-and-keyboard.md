@@ -18,7 +18,7 @@ it is always false on a touch screen. `pressed` is true from a press on the view
 release — slide off and it lets go, slide back and it re-arms, the way native buttons
 behave. You read them in constraints; you never assign them (the compiler says so).
 A view drawn over others takes their hover even when it takes no presses — that is how a
-veil over an inactive window works; for decoration, `pointerEvents = "none"`.
+veil over an inactive window works; for decoration, `pointerEvents = none`.
 
 On a control the same two facts answer under its policy: both are false while it is
 `disabled`, and `pressed` is also true while a keyboard press (Space or Enter) activates
@@ -42,7 +42,7 @@ App [ width = 340, height = 150, fill = white, textColor = #172530,
         row: View [ layout: SimpleLayout [ axis = x, spacing = 10 ],
             Tile [ label = "North" ], Tile [ label = "South" ], Tile [ label = "East" ]
             ],
-        Text [ text = { app.choice == "" ? "pick a tile — or Tab to one and press Space" : "picked " + app.choice } ]
+        Text [ width = 300, wrap = true, text = { app.choice == "" ? "pick a tile — or Tab to one and press Space" : "picked " + app.choice } ]
         ]
     ]
 ```
@@ -93,9 +93,10 @@ difference. What the runtime decides:
   400 ms. The first click arrives at once, as on every platform, and a view that declares
   `onDoubleClick` hears the second as `onDoubleClick` rather than a second `onClick`. So make the
   single click something the double builds on: select on one click, open on two.
-- A **hold** is a press that stays in place for half a second. It does not consume the
-  gesture: the raw stream continues and the eventual click still fires, so a hold can
-  open a menu, start a pick-up, or be ignored.
+- A **hold** is a press that stays in place for half a second. The hold takes the press,
+  as a long press does on a phone: its release clicks nothing. A hold handler that decides
+  not to act returns `false`, which hands the press on, and the release clicks as it would
+  have. So a hold can open a menu, start a pick-up, or step aside.
 - A **drag** is a press that wandered — the click's mirror, never both: it begins at the
   press on a view that takes no clicks, otherwise once the pointer passes the click
   threshold. The next section.
@@ -110,18 +111,19 @@ wanders, it is a drag, and the view hears it in three moments:
   draw what a drag looks like: lift the item, leave a ghost where it was.
 - **`onDrag(e)`**: every move until release, even outside the view's box — the view
   **captures** the pointer, so there is no tracking code to write. `e.deltaX`/`e.deltaY` are
-  how far the pointer has gone since the press, in the frame the view's own `x` and `y` are
+  how far the pointer has gone since the press, in the coordinates the view's own `x` and `y` are
   set in — inside a zoomed or scrolled surface too — so the usual handler is one line and
   nothing divides it by a scale. Near the edge of a scrolling pane, the pane moves and
   `onDrag` keeps arriving.
 - **`onDragEnd(e)`**: released — or taken back, with `canceled` set: Escape pressed, the
   window losing focus, the system interrupting a touch. The place to commit, or to put
   things back.
+  If the dragged view goes away first, it runs once too, with `canceled` set.
 
-Each event carries the pointer in two frames: `e.x`/`e.y` in the view's own coordinates, and
-`e.rootX`/`e.rootY` in the app's. For the point in some other view's frame (the slot under
+Each event carries the pointer in two coordinate spaces: `e.x`/`e.y` in the view's own coordinates, and
+`e.rootX`/`e.rootY` in the app's. For the point in some other view's coordinates (the slot under
 the pointer on a board the card is dragged across), subtract that view's
-[`rootOrigin()`](declare-docs:View.method.rootOrigin), its origin in the app's frame:
+[`rootOrigin()`](declare-docs:View.method.rootOrigin), its origin in the app's coordinates:
 `e.rootX - board.rootOrigin().x`. It accounts for every scroll between, which adding up the
 ancestors' `x` and `y` doesn't.
 
@@ -190,7 +192,7 @@ App [ width = 360, height = 220, fill = white, got: string = "nothing yet",
         onClick() { app.got = "the ellipse" } ],
     View [ x = 40, y = 170, width = 220, height = 12, rotation = -15, fill = #D8503A,
         onClick() { app.got = "the line" } ],
-    Text [ x = 215, y = 40, text = { "pressed: " + app.got } ]
+    Text [ x = 215, y = 40, width = 135, wrap = true, text = { "pressed: " + app.got } ]
     ]
 ```
 
@@ -226,7 +228,7 @@ A key goes to the view that has keyboard focus (how focus moves is in
 [Controls](declare-docs:guide:controls@keyboard-focus)) and from there outward — the view,
 its container, that one's container, out to the App — and the first view that binds the key
 takes it. At each view the walk reads the view's `keyBindings`, then its `Shortcuts`, then
-what the view does by itself: a focused stop's arrows move among its members, and a scroller
+what the view does by itself: a focused stop's arrows move among its members, and a pane
 takes the arrows, Page Up and Down, Space, Home and End until it reaches its edge, then lets
 them go on. After the App come the standard keys: Tab and Shift-Tab move focus, and F6 moves
 between regions (Esc then Tab too, where a browser keeps F6 for itself). A key nothing takes
@@ -247,8 +249,8 @@ is left to the browser. So:
   it: the desktop's ⌘W closes the window.
 
 The walk starts where focus is, and a click focuses a view that takes focus. So a key the App
-binds that a scroller also takes (Space, the arrows, Page Up and Down) reaches the App only
-while focus sits outside every scroller: with a tile inside a scrolling map focused, Space
+binds that a pane also takes (Space, the arrows, Page Up and Down) reaches the App only
+while focus sits outside every pane: with a tile inside a scrolling map focused, Space
 pages the map. When the key belongs to the tile, the tile binds it. To see, before a press,
 which view would take a key and what it passed on the way, ask the running program:
 `__declare.explainKey("Space")` ([Introspection](declare-docs:operational:introspection)).
@@ -290,7 +292,7 @@ in. When the next step is one you know, call it: a cell whose Tab saves the cell
 Keys are spelled the Windows way — `"Ctrl+S"`, `"Ctrl+Shift+Z"`, `"Alt+ArrowLeft"`,
 `"Enter"`, `"Space"` — and on a Mac Ctrl is ⌘ and Alt is ⌥ (`MacCtrl` is its Control key);
 the Mac's glyphs, `"⌘S"`, are accepted too. A typed symbol is written as it is typed:
-`"Ctrl+}"`, not `"Ctrl+Shift+]"`. A binding can also say:
+`"+"`, and `"Ctrl+}"`, not `"Ctrl+Shift+]"`. A binding can also say:
 
 - `code: "KeyW"` — the physical key, whatever the layout (a game's WASD);
 - `when: "methodName"` — the binding is there only while that method says so;
@@ -307,8 +309,36 @@ region, for itself — a terminal does.
 ### Handling a key in code
 
 A focused view also receives `onKeyDown` and `onKeyUp`, for keys that need code rather than a
-name. Only the focused view's own `onKeyDown` runs; a container answers keys from inside it
-with `keyBindings`. The base `onKeyDown` is the walk itself, so an override takes the keys it wants and
+name. A binding suits a command, which has a name and a label. Where many characters mean much the
+same thing, one method that looks at `e.key` is shorter and clearer than a binding for each. Views
+of one class share the handler, and it can call a method that knows the whole:
+
+```declare
+class Swatch extends Control [ width = 44, height = 44, cornerRadius = 8,
+    accessibilityLabel = { "Color " + (rowIndex + 1) },
+    fill = :color,
+    stroke = { app.chosen == rowIndex ? Stroke(3, "black") : null },
+    press() { app.chosen = rowIndex },
+    onKeyDown(e: KeyEvent) { if (!app.pickBy(e.key)) super.onKeyDown(e) }
+    ]
+
+App [ width = 300, height = 90, fill = white,
+    chosen: number = 0,
+    pickBy(key: string) -> boolean {          // a number picks that color; true when it did
+        const n = Number(key)
+        if (!(n >= 1 && n <= colors.value.rows.length)) return false
+        chosen = n - 1
+        return true
+        },
+    colors: Dataset { { "rows": [ { "color": "#C2410C" }, { "color": "#15803D" }, { "color": "#1D4ED8" } ] } },
+    row: View [ x = 20, y = 22, datapath = { app.colors.value }, focusScope = stop,
+        layout: SimpleLayout [ axis = x, spacing = 8 ],
+        Swatch [ datapath = :rows[] ] ]
+    ]
+```
+
+Only the focused view's own `onKeyDown` runs: one written on a container, or on the App, doesn't
+hear keys from the views inside it. A container answers those with `keyBindings`. The base `onKeyDown` is the walk itself, so an override takes the keys it wants and
 hands the rest on — Tab included:
 
 ```declare-fragment

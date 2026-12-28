@@ -1,11 +1,11 @@
-App [ width = 360, height = 220, theme = { SanFrancisco },
+App [ width = 360, height = 220,
     size: number = 14,
     Button [ x = 20, y = 20, label = "Text size…",
-        onClick() { app.sizes.showFor(this) }
+        onClick() { app.sizes.openFor(this) }
         ],
-    Text [ x = 20, y = 80, fontSize = { app.size }, textColor = { provided("theme").text }, text = "Sample" ],
+    Text [ x = 20, y = 80, fontSize = { app.size }, textColor = { @theme.colorText }, text = "Sample" ],
     sizes: Popover [
-        Text [ textColor = { provided("theme").text }, text = { "Size " + app.size } ],
+        Text [ textColor = { @theme.colorText }, text = { "Size " + app.size } ],
         Slider [ width = 180, min = 10, max = 32, value = { app.size },
             commit(v: number) { app.size = Math.round(v) }
             ]

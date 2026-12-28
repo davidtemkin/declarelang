@@ -193,6 +193,68 @@ try {
   // LANES: a window with a channel of its own (Control.swift). Two at once, each
   // answering about its own program, its own session and its own close — what
   // lets a rig measure several programs side by side without crossing replies.
+  await test("a focus ring first shown in a pane is that pane's: it scrolls with it, under what ignores the scroll there", async () => {
+    await ctl(`newwindow ${B}/test/probe/ring-in-pane.declare`);
+    await ctl("waitload 20", 1200);
+    for (let i = 0; i < 40 && (await ctl("eval typeof __app?.pane?.page?.q")) !== "object"; i++) await sleep(0.1);
+    // the surfaces just wider than the button in focus, in the pane and in the page
+    const ring = () => ctl(`eval ((a) => { const q = a.pane.page.q, P = a.pane.$surface; let R = P; while (R.parent) R = R.parent; const near = (s) => s.children.filter((c) => c.width > q.width && c.width - q.width < 14 && Math.abs(c.height - q.height) < 14).map((c) => (c.onTop ? "on top" : "plain")); return JSON.stringify([a.focusedView?.label, near(P), near(R)]); })(__app)`);
+    await ctl("key Tab shift");
+    await sleep(0.6);
+    assert.equal(await ring(), JSON.stringify(["Scrolls under", ["plain"], []]));
+    await ctl("closewindow");
+  });
+
+  await test("a link to a web page, mail, a call or a message goes to the system and the program stays; one to a program opens it", async () => {
+    await ctl(`newwindow ${PROBE}`);
+    await ctl("waitload 20", 1200);
+    const follow = async (js) => { await ctl(`eval (${js}, __declareSettle(), 1)`); await sleep(0.5); return ctl("opened"); };
+    const front = async () => (await ctl("windows")).split("\n").find((l) => l.startsWith("*")) ?? "";
+    for (const to of ["https://example.com/a/page?x=1#there", "mailto:someone@example.com", "tel:+15550100", "sms:+15550100"]) {
+      assert.equal(await follow(`__app.openURL(${JSON.stringify(to)})`), to);
+      assert.match(await front(), /arc\.declare/, `${to}: the program is still there`);
+    }
+    const count = await countWindows();
+    assert.equal(await follow(`__app.openWindow("https://example.com/other")`), "https://example.com/other");
+    assert.equal(await countWindows(), count, "and no window of ours opens for it");
+    await follow(`__app.openURL("blur.declare")`);
+    for (let i = 0; i < 40 && !/blur\.declare/.test(await front()); i++) await sleep(0.1);
+    assert.match(await front(), /blur\.declare/, "a program's address, beside this one: opened here");
+    assert.equal(await ctl("opened"), "https://example.com/other", "not handed over");
+    await ctl("waitload 20", 1200);
+    await ctl("closewindow");
+  });
+
+  await test("a window's first program leaves a page nobody has opened unbuilt, and builds it when it is shown", async () => {
+    // the FIRST program of a window: a later one finds the renderer the first left, and waited anyway
+    await ctl(`newwindow ${B}/test/probe/waits.declare`);
+    await ctl("waitload 20", 1200);
+    for (let i = 0; i < 40 && (await ctl("eval typeof __app?.first")) !== "object"; i++) await sleep(0.1);
+    assert.equal(await ctl("eval __app.later.childViews.length"), "0", "not opened: nothing in it is made");
+    await ctl("eval (__app.open = true, __declareSettle(), 1)");
+    assert.equal(await ctl("eval __app.later.childViews.map((v) => v.text).join()"), "one,two", "opened: built");
+    await ctl("closewindow");
+  });
+
+  await test("raise() paints a scrolling view over one that ignores the scroll, on the page and in a pane", async () => {
+    assert.match(await ctl(`newwindow ${B}/test/probe/raise-pinned.declare`), /^(ok|opened)/);
+    await ctl("waitload 20", 1200);
+    for (let i = 0; i < 40 && (await ctl("eval typeof __app?.pane?.under")) !== "object"; i++) await sleep(0.1);
+    // the 40-tall views' layers at the bar, front to back; the first is what shows
+    const front = async (does) => {
+      await ctl(`eval ((a) => { ${does} })(__app), __declareSettle(), 1`);
+      await sleep(0.3);
+      const at = async (x) => /^#(\d+) .*\{\d+, 40\}\} hidden=false clippedOut=false/m.exec(await ctl(`who ${x} 20`))?.[1];
+      return [await at(20), await at(320)];
+    };
+    const bars = await front(""), raised = await front("a.under.raise(); a.pane.under.raise()");
+    assert.ok([...bars, ...raised].every(Boolean), JSON.stringify([bars, raised]));
+    assert.ok(raised[0] !== bars[0] && raised[1] !== bars[1], `another in front of each bar: ${bars} then ${raised}`);
+    assert.deepEqual(await front("a.scrollTo(100); a.pane.scrollTo(100); a.under.y = 100; a.pane.under.y = 100"), raised, "and scrolled");
+    assert.deepEqual(await front("a.under.raise(a.bar); a.pane.under.raise(a.pane.bar)"), bars, "raised to just beneath it");
+    await ctl("closewindow");
+  });
+
   await test("two lanes run two programs, each driven through its own channel", async () => {
     const main = channel();
     const [a, b] = await Promise.all([

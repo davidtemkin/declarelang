@@ -1,8 +1,9 @@
 # The Mac host
 
-A native macOS application that runs Declare programs — the same language, the same
-standard library, the same compiler. It is an experimental *renderer* (Core Animation layers
-instead of DOM nodes or a canvas), not a different platform: nothing in a program knows which
+The Mac app: a native macOS application that runs Declare programs — the same language, the
+same standard library, the same compiler. It is a *renderer* (Core Animation layers
+instead of DOM nodes or a canvas) with the Mac's own text, fields, scrolling, VoiceOver, file
+panels and clipboard, not a different platform: nothing in a program knows which
 one it is running on, and `npm run test:conform -- --mac` holds it to the browser renderers' answers.
 
 **It is not bundled with this repo.** There is no `.app` in the tree and none is
@@ -15,7 +16,7 @@ artifact, the same split as `mac-host/winb`. You build it.
 npm run build:mac
 ```
 
-Needs a Swift toolchain (Xcode or the Command Line Tools). One command, and it is the
+Needs a Swift toolchain (Xcode or the Command Line Tools); the app runs on macOS 14 or later. One command, and it is the
 only one — it walks the whole chain and then proves the result.
 
 ### What it builds, and from what
@@ -61,16 +62,18 @@ The first writable of:
 
 | | |
 |---|---|
-| `/Applications` | the real install — where LaunchServices can claim the `.declare` extension |
+| `/Applications` | the usual place |
 | `~/Applications` | when `/Applications` needs an admin this shell does not have |
 | `mac-host/` | last resort, beside its sources; always writable |
 
 Pass a directory to override: `npm run build:mac -- ~/somewhere`.
 
-An Applications directory matters for one specific reason: macOS only offers an app as a
-document handler when it is installed in one, so **double-clicking a `.declare` reaches
-nothing until the app lives there**. The in-tree fallback runs fine — it simply cannot be
-the handler.
+In the Finder, **Open With** on a `.declare` file offers Declare Mac. It registers as an alternate, so an
+editor that claims these files keeps the double-click; where none does, a double-click runs the program.
+To choose, select a `.declare` file, then Get Info > Open with > Change All. A program macOS has marked
+as downloaded is asked about before it first runs (`Downloads.swift`); files fetched with `git` or `curl`
+usually carry no mark. The question is about the program's own file, not the files it includes or the
+other programs on disk it links to.
 
 **There is one app per tree, and every harness drives it.** There is deliberately no
 second "dev build": the release `DeclareMac` is a SwiftPM intermediate, never run directly.
@@ -141,7 +144,11 @@ tree's.
 A harness's launch stays in the background: an automated host starts as an accessory app,
 which the system does not bring forward, and keeps rendering behind other windows (the
 control channel holds off App Nap; `ctl occlusion ignore` keeps a covered window painting).
-A rig that needs the foreground asks for it with `ctl activate`.
+A rig that needs the foreground asks for it with `ctl activate`. Whoever can write in that folder
+drives the app, so it must belong to the person running the app and be writable by no other account;
+otherwise the app does not listen. With no `DECLARE_CTL_PIPE` the channel is in the person's own
+temporary folder. An app built from one program opens no channel and ignores every `DECLARE_`
+variable, unless it was built with `declarec --platform=mac --test-channel`.
 
 > **The platform is chosen when the app is built.** There is no way to point a built app at
 > a different tree, and the build will not bake a stale platform — so when the runtime
@@ -150,30 +157,47 @@ A rig that needs the foreground asks for it with `ctl activate`.
 ## What it opens
 
 ```bash
-open ~/anywhere/notes.declare              # or double-click it in the Finder
-open -a "Declare Mac" http://…             # or point it at a URL
+open -a "Declare Mac" ~/anywhere/notes.declare   # a file (or File > Open File…)
+open -a "Declare Mac" http://…                   # a URL (or File > Open Location…)
 ```
 
-Three sources, and the app picks by what it is given:
+Two sources, and the app picks by what it is given:
 
 - **A `.declare` file, anywhere on disk.** Its own `include`s and assets resolve beside
   it; its library classes and the compiler come from *inside the app*. No dev server
   and no checkout needed — copy a program's folder to the Desktop and it runs.
 - **A URL.** The program is fetched from wherever it is served and compiled on device,
   against the app's own library. This is the path `npm start` gives you.
-- **A built artifact.** A directory containing `program.json` — already compiled, so the
-  compiler is not involved at all.
+
+**What a program can read.** A program opened from disk can read your files, as a script run with
+`node` can, so read a downloaded one before you open it. A program opened from a URL reads no file on
+the Mac, except one the person chooses, drops or pastes, until the window opens another program.
+
+What a program from disk includes from a web address is part of it, and has the same access. It has
+to come over `https`, or from this Mac (`localhost`): what comes over plain `http` can be changed on the
+way, and is refused. (For any program, macOS lets Declare Mac load over plain `http` only from this Mac
+and the local network.) An island is different: when an
+`AppIsland` shows a program from a web address, files are closed to the whole window before that program
+runs, because the two share one engine. That does not take back what the outer program has already read:
+the web program could find it in memory. A refusal is logged as `[files] refused:` (`FileAccess.swift`;
+`test/mac-files.test.mjs`).
 
 In every case the *platform* comes from the app and only the *program* comes from
-elsewhere. The compiler is loaded from `Contents/Resources` on the first on-device compile
-and is resident for the rest of the session; a program that never compiles — a built
-artifact — never pays for it.
+elsewhere. What a program compiled to is kept in the app's cache, so opening it again compiles
+nothing. The compiler is loaded from `Contents/Resources` when something has to be compiled, and
+let go again thirty seconds after its last use, with the memory it took.
 
 ## The window
 
 ```
 ‹ ›            Declare Calendar            View Source · Inspector
 ```
+
+**While a program loads.** A window whose program takes more than half a second to fetch and compile
+says "Opening …", with the system's spinner, until the program is ready. A quicker one never shows it.
+
+**Escape in full screen.** The program has the key first. When nothing in it claims the key, the window
+leaves full screen, as in a browser. A `KeyListener` hears the key without claiming it.
 
 Three zones, each answering a different question — where you have been, what this window
 is showing, and how you are looking at it.
@@ -206,16 +230,12 @@ in the program's model coordinates.
 
 ## What it is not
 
-**It is not a way to ship a desktop application.** The Mac host runs Declare programs with
-full language and library support, but it is a *runtime environment*, not an app-packaging
-story in the Electron sense: there is no way to wrap a program as a standalone, signed,
-distributable `.app` with its own identity, no system integration surface (menus beyond the
-host's own, dock behaviour, notifications, file associations of your own), and no
-per-program installer, and `declarec` has no Mac target for exactly this reason — packaging
-a program as an application is a separate construct, and it does not exist yet.
-
-What you get is: your program, running natively, at native speed, with real AppKit text and
-scrolling.
+**It does not yet make an application out of a program.** The Mac app runs Declare programs with
+full language and library support, but it runs them as documents of its own: there is no way yet
+to build one program as a standalone `.app` with its own name, icon and identity, ready to sign
+and distribute. `declarec` has no Mac target. Nor does a program reach the system beyond what
+the language offers everywhere: its own entries in the menu bar, the Dock, notifications or file
+types of its own.
 
 ## Checking it
 
@@ -275,8 +295,6 @@ layer commit (2790 ops))`. Launch the host from a terminal to see it.
 - **`ctl platform`** answers where the compiler and library are being read from, and which
   toolchain is baked in. It is a `file://` URL inside the `.app`; anything else means the
   bundle was not assembled by the build.
-- **A double-click does nothing** — the app is not in an Applications directory, or
-  LaunchServices has not indexed it: `lsregister -f "/Applications/Declare Mac.app"`.
 - **Anything asynchronous started from the control channel never completes** — once the
   host goes idle its display link pauses and JavaScriptCore stops draining microtasks.
   Timers re-enter JS and still run; promises do not. Probe during boot, not after.

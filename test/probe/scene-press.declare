@@ -35,7 +35,7 @@ App [ width = 400, height = 300, fill = #202020,
         hits: number = 0,
         onClick() { hits = hits + 1 }
         ],
-    over: View [ x = 140, y = 170, width = 80, height = 60, pointerEvents = "none", fill = #CC4444,
+    over: View [ x = 140, y = 170, width = 80, height = 60, pointerEvents = none, fill = #CC4444,
         hits: number = 0,
         onClick() { hits = hits + 1 }
         ],

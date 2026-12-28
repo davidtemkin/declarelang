@@ -49,6 +49,32 @@ function shiftLightness(c: Color, k: number): Color {
   return make(r2, g2, b2, a);
 }
 
+/** `c`'s hue at a perceived lightness `tone` from 0 (black) to 100 (white), as Material's tonal
+ *  palettes step a seed: the tone is CIE L*, the hue OKLCH's, kept; the chroma kept, or set, and
+ *  reduced until the color is in sRGB. `chroma` (0 to about 0.37) sets the colorfulness: low for a neutral. */
+export function tone(c: Color, t: number, chroma?: number): Color {
+  c = toColor(c);
+  if (c === null) return null;
+  const [r, g, b, a] = parts(c);
+  const [, A, B] = toLab(r, g, b);
+  // a tone is CIE L* (Material's tones are), whose luminance gives OKLab's lightness: for a grey,
+  // OKLab L is the cube root of Y
+  const Ls = Math.max(0, Math.min(100, t));
+  const Y = Ls > 8 ? ((Ls + 16) / 116) ** 3 : Ls / 903.3;
+  const L = Math.cbrt(Y);
+  const h = Math.atan2(B, A);
+  let C = chroma !== undefined ? Math.max(0, chroma) : Math.hypot(A, B);
+  // the most chroma at this lightness that sRGB can show: halve the step until it fits
+  const fits = (k: number): boolean => fromLab(L, k * Math.cos(h), k * Math.sin(h)).every((x) => x >= -0.5 && x <= 255.5);
+  if (!fits(C)) {
+    let lo = 0, hi = C;
+    for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+    C = lo;
+  }
+  const [r2, g2, b2] = fromLab(L, C * Math.cos(h), C * Math.sin(h));
+  return make(r2, g2, b2, a);
+}
+
 /** WCAG relative luminance, 0…1. */
 function luminance(c: number): number {
   const [r, g, b] = parts(c);
@@ -93,13 +119,20 @@ export const ColorOps = Object.freeze({
     const [r, g, b] = parts(c);
     return make(r, g, b, Math.max(0, Math.min(1, alpha)) * 255);
   },
-  /** `a` mixed toward `b` by `t` (0 is a, 1 is b), channel by channel, alpha too. */
-  mix(a: Color, b: Color, t: number): Color {
+  /** `a` mixed toward `b` by `t` (0 is a, 1 is b), channel by channel, alpha too; or, with
+   *  `"perceptual"`, in OKLab, so the steps between look even and blue to yellow passes no grey. */
+  mix(a: Color, b: Color, t: number, space?: "channels" | "perceptual"): Color {
     a = toColor(a); b = toColor(b);
     if (a === null) return b;
     if (b === null) return a;
     const p = parts(a), q = parts(b), k = Math.max(0, Math.min(1, t));
-    return make(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k, p[3] + (q[3] - p[3]) * k);
+    const alpha = p[3] + (q[3] - p[3]) * k;
+    if (space === "perceptual") {
+      const x = toLab(p[0], p[1], p[2]), y = toLab(q[0], q[1], q[2]);
+      const [r, g, b2] = fromLab(x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k);
+      return make(r, g, b2, alpha);
+    }
+    return make(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k, alpha);
   },
-  lighter, darker, contrast, components, hex, from,
+  lighter, darker, tone, contrast, components, hex, from,
 });

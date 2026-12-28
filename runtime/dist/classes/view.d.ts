@@ -17,15 +17,13 @@ export declare function footprintOf(h: Handle): {
  *  that sizes a child), else its visible children's furthest edge — a child sized from it left out,
  *  one placed from it counted at its size — plus its padding on both sides. */
 export declare function contentOf(h: Handle, size: "width" | "height"): number;
-/** Can `h` hold a direction other than `inherit`? */
-export declare function directsItself(h: Handle): boolean;
-/** A run's walk subscribes once to the script's direction writes. */
-export declare function trackDirections(): void;
 export declare const View: import("../engine/describe.js").ClassDesc;
 /** The template a class name builds in a running program (engine/boot.ts provides it: View is
  *  loaded before the boot that runs programs, and imports none of it). */
 declare let templateFor: ((tag: string, root: Handle, named: boolean) => Template) | null;
 export declare function provideTemplateFor(f: typeof templateFor): void;
+/** The template a built-in or program class is made from, by its name (as createView makes one). */
+export declare const templateNamed: (tag: string, root: Handle) => Template;
 /** `tag` made in `h` now, with `props` written: shown at once if `h` is. */
 /** What a rich text's inline views are built through (engine/boot.ts: a tag's element lowered in
  *  the running program, and the program's classes as a tag reads them). */

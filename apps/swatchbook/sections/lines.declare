@@ -9,7 +9,7 @@ alignment across faces and sizes. Rules mark each text box's measured edges.
 class LeadSwatch extends Swatch [ name = :name,
     top: View [ x = 10, y = 8, width = 192, height = 1, fill = #2E6FE066 ],
     p: Text [ x = 10, y = 8, width = 192, wrap = true, fontSize = { :size }, lineHeight = { :lh },
-        textColor = { provided("theme").text },
+        textColor = { @theme.colorText },
         text = "Leading sets the stride between lines; tight keeps glyphs centred." ],
     bottom: View [ x = 10, y = { classroot.p.y + classroot.p.height }, width = 192, height = 1, fill = #E4572E66 ]
     ]
@@ -18,14 +18,14 @@ class LeadSwatch extends Swatch [ name = :name,
 class AlignSwatch extends Swatch [ name = :name,
     frame: View [ x = 10, y = 8, width = 192, height = 100, stroke = Stroke(1, #2E6FE033) ],
     p: Text [ x = 10, y = 8, width = 192, fontSize = 13, wrap = { :wrap }, textAlign = { :align },
-        textColor = { provided("theme").text },
+        textColor = { @theme.colorText },
         text = { :wrap ? "Aligned within the box, line by line, as the paragraph wraps." : "One line, aligned" } ]
     ]
 
 
 class ClampSwatch extends Swatch [ name = :name,
     p: Text [ x = 10, y = 8, width = 192, fontSize = 13, wrap = true, maxLines = { :clamp }, textAlign = { :align },
-        textColor = { provided("theme").text },
+        textColor = { @theme.colorText },
         text = "A clamp keeps only so many lines and ends the last with an ellipsis where the text runs on past it." ],
     bottom: View [ x = 10, y = { classroot.p.y + classroot.p.height }, width = 192, height = 1, fill = #E4572E66 ]
     ]

@@ -1,0 +1,359 @@
+/*
+# Cadence
+
+A training log for someone who runs, rides, lifts and swims, as thirteen brands in
+one app. Open it in the morning to see where you are; open it after a session
+to put it in.
+
+How it is put together:
+
+- **The records** are `app.sessions`, a `Sessions` source (model.declare). It
+  loads the history once and is then kept current by the app's own writes: an
+  add, a correction or a delete lands there at once, and
+  everything derived from it (this week, the streak, the week's shape, the
+  year) follows in the same settle.
+- **Where the person is** sits on this App: the brand (in the URL), the screen
+  on a phone, the session that is open, the form, and the year's window.
+- **The brands** are theme classes (brands/*.declare), each extending `Brand`
+  (brand.declare): its colours, faces, shapes, voice and drawing. Each also has
+  a stage, its own arrangement of the shared parts (parts.declare). Switching
+  brand changes the theme and the stage and nothing else.
+- **Figures move.** What is counted (this week, the streak, the period in
+  view) is shown through a spring, so a new session rolls the numbers over
+  rather than cutting to them.
+*/
+
+use [ SunIcon, MoonIcon ]       // the brand list's light and dark, named in its records
+
+include [ "model.declare" ]
+
+include [ "brand.declare" ]
+
+include [ "parts.declare" ]
+
+include [ "brands/cadence.declare" ]
+
+include [ "brands/fahrplan.declare" ]
+
+include [ "brands/gx.declare" ]
+
+include [ "brands/rotulo.declare" ]
+
+include [ "brands/hanko.declare" ]
+
+include [ "brands/zine.declare" ]
+
+include [ "brands/fell.declare" ]
+
+include [ "brands/maison.declare" ]
+
+include [ "brands/sticker.declare" ]
+
+include [ "brands/marine.declare" ]
+
+include [ "brands/rehab.declare" ]
+
+include [ "brands/kav.declare" ]
+
+include [ "brands/zellij.declare" ]
+
+App [ appName = "Cadence", minWidth = 320,
+    // the brand's language, for a screen reader's voice and the direction text reads (Kav's Hebrew
+    // and Zellij's Arabic read right to left)
+
+    language = { @theme.brandLocale },
+    fill = { @theme.colorBackground },
+    textColor = { @theme.colorText },
+    fontFamily = { @theme.typeFamily },
+
+    // ── the data: a sample history, its today, and a session in progress (data/)
+
+    clock: DataSource [ url = "data/today.json", autoFetch = true, schema = [ today: string ] ],
+    sessions: Sessions [ today = { app.clock.value?.today ?? "" },
+        onLoad() { app.handTo(app.sessions.firstN - 4, app.fullSpan); app.arriveFigures() }
+        ],
+    ready: boolean = { app.sessions.loaded && app.clock.loaded },
+
+    // the session in progress: loaded once; its clock runs on from when it arrived
+
+    live: DataSource [ url = "data/live.json", autoFetch = true, schema = [ session?: LiveSession ],
+        onLoad() { app.liveAt = app.tick.now }
+        ],
+    tick: Time [ tick = second ],
+    liveAt: number = 0,
+    liveRec: LiveSession? = { app.live.value?.session ?? null },
+    liveSecs: number = { (app.liveRec?.startedSecondsAgo ?? 0) + Math.max(0, (app.tick.now - app.liveAt) / 1000) },
+
+    // ── the brands
+
+    cadence: CadenceBrand [ appearance = { app.night ? "dark" : "light" } ],
+    fahrplan: FahrplanBrand [ appearance = { app.night ? "dark" : "light" } ],
+    gx: GxBrand [ appearance = { app.night ? "dark" : "light" } ],
+    rotulo: RotuloBrand [ ],
+    hanko: HankoBrand [ ],
+    zine: ZineBrand [ ],
+    fell: FellBrand [ ],
+    maison: MaisonBrand [ ],
+    sticker: StickerBrand [ ],
+    marine: MarineBrand [ ],
+    rehab: RehabBrand [ appearance = { app.night ? "dark" : "light" } ],
+    kav: KavBrand [ appearance = { app.night ? "dark" : "light" } ],
+    zellij: ZellijBrand [ appearance = { app.night ? "dark" : "light" } ],
+    brandIds: string[] = { ["cadence", "fahrplan", "gx", "rotulo", "hanko", "zine", "fell", "maison", "sticker", "marine", "rehab", "kav", "zellij"] },
+    brandList: Dataset { { "rows": [ { "id": "cadence" }, { "id": "fahrplan" }, { "id": "gx" }, { "id": "rotulo" }, { "id": "hanko" }, { "id": "zine" }, { "id": "fell" }, { "id": "maison" }, { "id": "sticker" }, { "id": "marine" }, { "id": "rehab" }, { "id": "kav" }, { "id": "zellij" } ] } },
+    brandOf(id: string) -> Brand {
+        switch (id) {
+            case "fahrplan": return app.fahrplan
+            case "gx": return app.gx
+            case "rotulo": return app.rotulo
+            case "hanko": return app.hanko
+            case "zine": return app.zine
+            case "fell": return app.fell
+            case "maison": return app.maison
+            case "sticker": return app.sticker
+            case "marine": return app.marine
+            case "rehab": return app.rehab
+            case "kav": return app.kav
+            case "zellij": return app.zellij
+            default: return app.cadence
+            }
+        },
+    location: Location [ address = "cadence" ],
+    brandId: string = { app.brandIds.includes(app.location.address) ? app.location.address : "cadence" },
+    look: Brand = { app.brandOf(app.brandId) },
+    theme = { app.look },
+    pickBrand(id: string) { app.location.address = id; brandsOpen = false },
+
+    // the brands key's own look, the same on every brand
+
+    barLook: Brand [ appearance = "dark" ],
+    night: boolean = { app.systemDark },
+
+    // ── the room it is in
+
+    wide: boolean = { app.width >= 900 },
+
+    // ── where the person is
+
+    screen: "today" | "year" = "today",
+    openId: string = "",
+    adding: boolean = false,
+    editId: string = "",
+    brandsOpen: boolean = false,
+
+    openRec: Session? = { app.sessions.byId(app.openId) },
+    editRec: Session? = { app.editId == "" ? null : app.sessions.byId(app.editId) },
+    blankSession: Session = { { id: "", date: "2026-01-01", sport: "run", minutes: 0, effort: 1 } },
+    effortSteps: Dataset { { "steps": [ { "id": 1, "n": 1 }, { "id": 2, "n": 2 }, { "id": 3, "n": 3 }, { "id": 4, "n": 4 },
+        { "id": 5, "n": 5 }, { "id": 6, "n": 6 }, { "id": 7, "n": 7 }, { "id": 8, "n": 8 }, { "id": 9, "n": 9 }, { "id": 10, "n": 10 } ] } },
+
+    openSession(id: string) { openId = id },
+    startAdd() { editId = ""; openId = ""; adding = true },
+    correct(id: string) { openId = ""; editId = id; adding = true },
+
+    // ── this week, the streak: the figures, sprung
+
+    weekCountShown: number = 0,
+    weekMinShown: number = 0,
+    streakShown: number = 0,
+    weekCountSpring: Spring [ attribute = weekCountShown, to = { app.sessions.weekCount }, duration = 811, bounce = 0.1 ],
+    weekMinSpring: Spring [ attribute = weekMinShown, to = { app.sessions.weekMinutes }, duration = 811, bounce = 0.1 ],
+    streakSpring: Spring [ attribute = streakShown, to = { app.sessions.streak }, duration = 811, bounce = 0.1 ],
+    arriveFigures() { weekCountSpring.arrive(); weekMinSpring.arrive(); streakSpring.arrive(); periodCountSpring.arrive(); periodMinSpring.arrive() },
+    weekLine: string = { @theme.weekLine(Math.round(app.weekCountShown), Math.round(app.weekMinShown)) },
+    streakLine: string = { @theme.streakLine(Math.round(app.streakShown)) },
+    lastRec: Session? = { app.sessions.last },
+    factsLine(s: Session) -> string {
+        return @theme.dur(s.minutes) + ((s.distanceKm ?? 0) > 0 ? " · " + @theme.km(s.distanceKm ?? 0) : "")
+            + " · " + @theme.effortWord(s.effort)
+        },
+
+    // ── the year's window: the first day in view and how many days it shows.
+    //    The hand writes both values and their springs' targets together, so
+    //    nothing trails it; a button writes only the targets, and they glide.
+
+    yStart: number = 0,
+    ySpan: number = 120,
+    yStartTo: number = 0,
+    ySpanTo: number = 120,
+    Spring [ attribute = yStart, to = { app.yStartTo }, duration = 531, bounce = -0.01 ],
+    Spring [ attribute = ySpan, to = { app.ySpanTo }, duration = 531, bounce = -0.01 ],
+    fullSpan: number = { app.sessions.todayN - app.sessions.firstN + 8 },
+    fit(start: number, span: number) -> number[] {
+        const s = clamp(span, 7, Math.max(7, fullSpan))
+        const lo = app.sessions.firstN - 4, hi = app.sessions.todayN + 4 - s
+        return [hi < lo ? (lo + hi) / 2 : clamp(start, lo, hi), s]
+        },
+    handTo(start: number, span: number) {
+        const f = fit(start, span)
+        yStart = f[0]; ySpan = f[1]; yStartTo = f[0]; ySpanTo = f[1]
+        },
+    glideTo(start: number, span: number) { const f = fit(start, span); yStartTo = f[0]; ySpanTo = f[1] },
+
+    // keeps the day under the hand (a share `fx` of the width across) where it is
+
+    zoomAbout(fx: number, from: number, fromSpan: number, span: number) {
+        const at = from + fromSpan * fx
+        const s = clamp(span, 7, Math.max(7, fullSpan))
+        handTo(at - s * fx, s)
+        },
+    glideBy(frac: number) { glideTo(yStartTo + frac * ySpanTo, ySpanTo) },
+    glideZoom(f: number) { const c = yStartTo + ySpanTo / 2, s = ySpanTo * f; glideTo(c - s / 2, s) },
+    showSpan(n: number) { const c = yStartTo + ySpanTo / 2; glideTo(c - n / 2, n) },
+    showAll() { glideTo(app.sessions.firstN - 4, fullSpan) },
+    yearView(w: number) -> YearView {
+        return ({ first: app.sessions.firstN, today: app.sessions.todayN, start: app.yStart, span: app.ySpan, w: w,
+            scale: app.sessions.scaleMinutes, minutes: app.sessions.dayMinutes, effort: app.sessions.dayEffort,
+            series: app.sessions.daySeries })
+        },
+
+    // what the window is looking at, and what happened in it
+
+    period: Period = { app.sessions.period(app.yStart, app.yStart + app.ySpan) },
+    periodTitle: string = { app.ready ? @theme.periodLabel(Math.round(app.yStart), Math.round(app.yStart + app.ySpan)) : "" },
+    periodCountShown: number = 0,
+    periodMinShown: number = 0,
+    periodCountSpring: Spring [ attribute = periodCountShown, to = { app.period.count }, duration = 662, bounce = 0.05 ],
+    periodMinSpring: Spring [ attribute = periodMinShown, to = { app.period.minutes }, duration = 662, bounce = 0.05 ],
+    periodLine: string = { @theme.periodLine(({ ...app.period, count: Math.round(app.periodCountShown), minutes: Math.round(app.periodMinShown) })) },
+    hardestRec: Session? = { app.sessions.byId(app.period.hardestId) },
+    periodRows: Dataset [ schema = Rows,
+        contents = { { rows: app.sessions.between(app.yStart, app.yStart + app.ySpan).slice(0, 12) } } ],
+    periodMore: number = { Math.max(0, app.period.count - 12) },
+
+    // ── the writes: kept in the app's own history (a new session takes the next id)
+
+    nextId: number = 1000,
+    saved(s: Session) {
+        sessions.absorb(s)
+        adding = false
+        editId = ""
+        toast.say(@theme.sportName(s.sport) + " · " + @theme.dur(s.minutes) + " ✓", null)
+        },
+    submitAdd() {
+        const f = app.addSheet?.entry
+        if (f == null) return
+        const id = editId != "" ? editId : "s" + nextId
+        if (editId == "") nextId = nextId + 1
+        saved(({ ...f.body(), id: id }) as Session)
+        },
+
+    lastDeleted: Session? = null,
+    remove(id: string) {
+        lastDeleted = sessions.byId(id)
+        openId = ""
+        sessions.drop(id)
+        toast.say(@theme.wDeleted, ({ id: "undo", label: @theme.wUndo }))
+        },
+    undoDelete() {
+        const s = lastDeleted
+        if (s == null) return
+        lastDeleted = null
+        saved(s)
+        },
+
+    // ── keys
+
+    keyBindings = { [ ({ key: "n", command: "startAdd", label: "Log a session" }),
+        ({ key: "b", command: "openBrands", label: "Brands" }) ] },
+    openBrands() { brandsOpen = true },
+
+    // ── the stage: the brand's own arrangement
+
+    stage: View [ width = 100%,
+        brand: BrandStage [ classFor = { @theme.stageClass } ]
+        ],
+
+    // what the brand pins to the window, declared after the stage so it paints above it
+
+    chrome: BrandChrome [ classFor = { @theme.chromeClass } ],
+
+    // Tab reaches the key where it is seen, in the brand's header, though it is declared after
+    // the stage it stands on: the brand says where
+
+    tabOrder() -> View[] {
+        const rest = this.tabDefault().filter((v) => v != app.keys && v != app.stage)
+        return [...app.stage.brand.tabWith(app.keys), ...rest]
+        },
+
+    // ── the brands key, on whatever brand is under it
+
+    keys: BrandKeys [ theme = { app.barLook } ],
+
+    // ── before the history arrives, or if it cannot: the brand says so, on its own ground
+
+    failed: boolean = { app.sessions.failed || app.clock.failed },
+    waiting: View [ visible = { !app.ready }, ignoreScroll = true, width = { app.width }, height = { app.height },
+        fill = { @theme.colorBackground },
+        Text [ x = center, y = center, width = { Math.min(320, parent.width - 48) }, wrap = true, textAlign = center,
+            fontFamily = { @theme.faceDisplay }, fontSize = { @theme.typeTitleSize },
+            textColor = { app.failed ? @theme.colorError : @theme.colorText },
+            text = { app.failed ? @theme.wLoadFailed : @theme.wLoading } ]
+        ],
+
+    // ── layers
+
+    sessionSheet: Sheet [ edge = "end", accessibilityLabel = { app.openRec == null ? "Session" : @theme.sportName(app.openRec.sport) },
+        exists = { app.openId != "" && app.openRec != null }, visible = true,
+        commit(open: boolean) { if (!open) app.openId = "" },
+        SessionPage [ ]
+        ],
+    addSheet: Sheet [ edge = "end", accessibilityLabel = { @theme.wAdd },
+        exists = { app.adding }, visible = true,
+        commit(open: boolean) { app.adding = open; if (!open) app.editId = "" },
+        entry: AddForm [ ]
+        ],
+    brandSheet: Sheet [ edge = "end", theme = { app.barLook }, direction = leftToRight, fontFamily = { @theme.typeFamily }, textColor = { @theme.colorText },
+        accessibilityLabel = "Brands",
+        visible = { app.brandsOpen },
+        commit(open: boolean) { app.brandsOpen = open },
+
+        // One frame that fits the sheet, so the sheet itself has nothing to scroll: the head and
+        // the foot (the app's source, every brand's with it) stand still, and the list between
+        // them scrolls. From the bottom of a phone it leaves the brand in sight above it.
+
+        frame: View [ width = 100%,
+            height = { app.brandSheet.presentation == "bottom" ? Math.round(app.height * 0.68) : app.height - 48 },
+            layout: SimpleLayout [ axis = y, spacing = 12 ],
+            head: View [ width = 100%, height = 40,
+                layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+                BrandMark [ ],
+                Text [ flexes = true, textRole = heading, text = "Brands" ],
+                Segmented [ accessibilityLabel = "Appearance", visible = { app.look.hasDark },
+                    items = { [({ id: "light", icon: "SunIcon", label: "Light" }), ({ id: "dark", icon: "MoonIcon", label: "Dark" })] },
+                    value = { app.night ? "dark" : "light" },
+                    commit(v: string) { app.night = v == "dark" }
+                    ],
+                Button [ width = 36, height = 36, padH = 0, label = "✕", accessibilityLabel = "Close",
+                    onClick() { app.brandsOpen = false }
+                    ]
+                ],
+
+            // it reaches the sheet's edge, past the sheet's padding, so its scroll bar runs beside
+            // the brands and not over them
+
+            list: View [ width = { parent.width + this.gutter }, flexes = true, scrolls = y,
+                gutter: number = { app.brandSheet.presentation == "bottom" ? 18 : 24 },
+
+                // it opens at its top, wherever it was left
+
+                opened: boolean = { app.brandsOpen },
+                trackChanges = ["opened"],
+                onChange() { if (opened) this.scrollTo(0) },
+                brands: ChoiceControl [ width = { parent.width - parent.gutter }, datapath = { app.brandList.value }, accessibilityLabel = "Brands",
+                    value = { app.brandId },
+                    commit(v: string) { app.pickBrand(v) },
+                    layout: SimpleLayout [ axis = y, spacing = 8 ],
+                    BrandRow [ datapath = :rows[] ]
+                    ]
+                ],
+            foot: View [ width = 100%, height = 32,
+                source: Text [ y = center, fontSize = 14, fontWeight = medium, wrap = false, textColor = { @theme.colorText },
+                    link = "cadence.declare?viewer=reader", text = "View Declare source →" ]
+                ]
+            ]
+        ],
+    toast: Toast [ duration = 6000,
+        picked(id: string) { if (id == "undo") app.undoDelete() }
+        ]
+    ]

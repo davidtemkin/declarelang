@@ -30,16 +30,16 @@ import { compileBody, compileExpr, askingKeys, bodyLabel, currentScriptScope, wi
 import { isPercent, isAlign, nullablePrimitive, type AttrValue } from "../value.js";
 import { literalValue, literalList, declDefault } from "../literal-read.js";
 import { builtIn, describeDeclared, descends, viewFixed, viewExt, type AttrSpec, type ClassDesc } from "./describe.js";
-import { STATE_CHILD_NAMES, type Body, type ChildSpec, type MethodSpec, type OverrideSpec, type RowsSpec, type RuleSpec, type Template } from "./template.js";
+import { themeSetter } from "./adjust.js";
+import { STATE_CHILD_NAMES, overridesOn, type Body, type ChildSpec, type MethodSpec, type OverrideSpec, type RowsSpec, type RuleSpec, type Template } from "./template.js";
 import { shapeNames } from "../shape-resolve.js";
+import { computingBody } from "./provide.js";
 
 /** A Declare class: its description and the bodies its instances are made from, base first. */
 export interface DeclaredClass { name: string; desc: ClassDesc; chain: readonly Element[] }
 
 export interface LowerCtx {
   classes: ClassTable;
-  /** A named theme record (`theme = SanFrancisco`): a preset or the program's own. */
-  theme(name: string, at: Element["pos"]): unknown;
   /** A literal provision's value when the compile did not ship it as one (route.ts
    *  provisionValue); absent for a compiled program, whose literals arrive as values. */
   provisionValue?(attr: Attr): unknown;
@@ -89,6 +89,16 @@ export function describeProgram(program: Program): ClassTable {
   const shapes = shapeNames(program);
   const out = new Map<string, DeclaredClass>();
   const visiting = new Set<string>();
+  // (a type that is Theme or extends it, by name: asked while the classes are still being described)
+  const isTheme = (type: string): boolean => {
+    for (let n: string | undefined = type, i = 0; n !== undefined && i < 64; i++) {
+      if (n === "Theme") return true;
+      const d = decls.get(n);
+      if (d === undefined) return descends(builtIn(n) ?? null, "Theme");
+      n = d.base;
+    }
+    return false;
+  };
   const describe = (c: ClassDecl): DeclaredClass => {
     const had = out.get(c.name);
     if (had !== undefined) return had;
@@ -101,7 +111,7 @@ export function describeProgram(program: Program): ClassTable {
       if (baseDesc === undefined) throw new DeclareError(`class ${c.name} extends '${c.base}', which is no class`, c.body.pos);
       const dc: DeclaredClass = {
         name: c.name,
-        desc: describeDeclared(c.name, baseDesc, { attrs: declaredAttrs(c.body.decls, c.name, shapes) }),
+        desc: describeDeclared(c.name, baseDesc, { attrs: declaredAttrs(c.body.decls, c.name, shapes, isTheme) }),
         chain: [...(base?.chain ?? []), c.body],
       };
       out.set(c.name, dc);
@@ -130,7 +140,7 @@ export function describeProgram(program: Program): ClassTable {
 /** A body's declared attributes (`count: number = 0`) as attribute specs: a number or boolean
  *  (or either `| null`) is a cell in the block; anything else a side value. A `{ }` default is
  *  not a spec value: it stands as the template's `default` rule (lowerTemplate). */
-function declaredAttrs(decls: readonly AttrDecl[], owner: string, shapes: ReadonlySet<string> = NO_SHAPES): Record<string, AttrSpec> {
+function declaredAttrs(decls: readonly AttrDecl[], owner: string, shapes: ReadonlySet<string> = NO_SHAPES, isTheme: (type: string) => boolean = () => false): Record<string, AttrSpec> {
   const specs: Record<string, AttrSpec> = {};
   for (const d of decls) {
     const written = d.type.endsWith("?") ? d.type.slice(0, -1) : d.type;
@@ -142,8 +152,11 @@ function declaredAttrs(decls: readonly AttrDecl[], owner: string, shapes: Readon
       kind,
       nullable: nullable !== null,
       readOnly: d.readOnly,
+      ...(d.def !== null && d.def.kind === "code" ? { byFormula: true } : {}),
       ...(written === "Color" ? { color: true } : {}),
       ...(shapes.has(written.endsWith("[]") ? written.slice(0, -2) : written) ? { record: true } : {}),
+      // (a Theme-typed attribute: an adjustment lands as its copy — adjust.ts themeSetter)
+      ...(isTheme(written) ? { set: themeSetter(d.name) } : {}),
     };
   }
   return specs;
@@ -176,7 +189,8 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   let cls = dc?.desc ?? builtIn(el.tag);
   if (cls === undefined) throw new DeclareError(`unknown class '${el.tag}'`, el.pos);
   // inline declarations (`App [ count: number = 0, … ]`) make the use site its own subclass
-  if (el.decls.length > 0) cls = describeDeclared(el.tag, cls, { attrs: declaredAttrs(el.decls, el.tag, ctx.shapes) });
+  if (el.decls.length > 0) cls = describeDeclared(el.tag, cls, { attrs: declaredAttrs(el.decls, el.tag, ctx.shapes,
+    (type) => descends(ctx.classes.get(type)?.desc ?? builtIn(type) ?? null, "Theme")) });
   const sources: Source[] = placeChildren([...(dc?.chain ?? []).map((b) => ({ el: b, outer: false })), { el, outer: !root }], ctx);
 
   const t: Template = {
@@ -186,7 +200,7 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
     // (laid out over the class's whole block while lowering; made compact at the end: compactBlock)
     slots: cls.slots, init: cls.slots.defaults.slice(), initNulls: cls.slots.defaultNulls.slice(), consts: {}, ext: null, keyLayers: null,
     values: {}, rules: [], provisions: [], methods: new Map(), handlers: new Map(),
-    children: [], members: [], datapath: null, layout: null,
+    children: [], members: [], datapath: null, layout: null, filled: [],
     ownNames: [...new Set([...(dc?.chain ?? []), el].flatMap((b) => levelNames(b, ctx)))],
     written: new Set(), atSite: new Set(),
     overrides: [], perInstance: new Set(), reads: Object.create(null) as Template["reads"],
@@ -248,20 +262,24 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
   // (the link an activation handler's openURL names: the nearest source's — main's instantiate)
   for (const s of sources) if (s.el.link) t.navLink = s.el.link;
 
-  // children and members, every source's in order; the layout member; replicated children
+  // children and members, every source's in order; the instances filling attributes; replicated children
   const scope = currentScriptScope();
   for (const s of sources) {
-    // (`layout = null` cancels an arrangement a source before it gave — the nearest source decides)
-    if (s.el.attrs.some((a) => a.name === "layout" && a.value.kind === "ident" && a.value.name === "null")) t.layout = null;
+    // (an attribute set to null — `layout = null` — cancels the instance a source before it wrote in
+    // place for it: the nearest source decides)
+    for (const a of s.el.attrs) if (a.value.kind === "ident" && a.value.name === "null") t.filled = t.filled.filter((f) => f.name !== a.name);
     for (const c of s.el.children) {
-      if (c.classSlot !== undefined) {
-        // (`classSlot` is the slot's type; the element's name is the attribute it sets)
-        if (c.name !== "layout") throw new DeclareError(`the engine does not yet carry a class-typed slot other than layout ('${c.name}')`, c.pos);
-        t.layout = { t: lowerTemplate(c, ctx), outer: s.outer };
+      if (c.classSlot !== undefined && c.name !== null) {
+        // (`classSlot` is the slot's type; the element's name is the attribute it fills, and a later
+        // source's instance for the same attribute replaces an earlier one)
+        const slotName = c.name;
+        t.filled = [...t.filled.filter((f) => f.name !== slotName), { name: slotName, t: lowerTemplate(c, ctx), outer: s.outer }];
         continue;
       }
       const rows = rowsOf(c);
-      const el = rows !== null ? withoutRowAttrs(c) : c, under = cls.name;
+      // (`classFor` on one child: its class is a rule's answer, so the element is lowered without it)
+      const one = rows === null ? c.attrs.find((a) => a.name === "classFor" && a.value.kind === "code") : undefined;
+      const el = rows !== null || one !== undefined ? withoutRowAttrs(c) : c, under = cls.name;
       // (a view or a Node is lowered when something first builds or reads it; a State at once — its
       // view takes its children and names from it now — as is a class this cannot place yet, so its
       // error is said at load)
@@ -285,6 +303,19 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
           };
         }
       }
+      if (one !== undefined && one.value.kind === "code") {
+        // one child of the class a value names: the same element lowered as that class, on first use
+        const made = new Map<string, Template>();
+        spec.oneOf = {
+          classFor: body(one.value, c.tag, "classFor"),
+          variant: (cls) => {
+            if (cls === c.tag) return spec.t;
+            let v = made.get(cls);
+            if (v === undefined) made.set(cls, (v = withScriptScope(scope, () => lowerTemplate({ ...el, tag: cls }, ctx))));
+            return v;
+          },
+        };
+      }
       (spec.family === "view" ? t.children : t.members).push(spec);
       // a State's children are built into this view while it is applied, at its place among them
       if (spec.family === "state" && spec.t.children.length > 0) {
@@ -296,6 +327,19 @@ function lowerFresh(el: Element, ctx: LowerCtx, root: boolean, cascade: Cascade 
       // (its members come and go with it too: `exists` on a Node or a Spring)
       if (spec.family === "state") for (const k of spec.t.members) if (k.name !== null) STATE_CHILD_NAMES.add(k.name);
     }
+  }
+  // (the layout pass's own: the instance filling an attribute whose class is a layout)
+  const lay = t.filled.find((f) => f.t.cls.family === "layout");
+  t.layout = lay === undefined ? null : { t: lay.t, outer: lay.outer };
+  // a view that names an exit animation: what its `visible` is given (a formula, a literal; a State's
+  // override, template.ts overridesOn; an assignment, objects.ts) is its wish to be shown, and
+  // `visible` stays true while it goes (classes/view.ts bindGoing)
+  if (t.cls.family === "view" && (t.values.exitAnimation != null || t.rules.some((r) => r.attr === "exitAnimation"))) {
+    const moved = (x: { attr: string }): void => { if (x.attr === "visible") x.attr = "$wantVisible"; };
+    t.goes = true;
+    for (const r of t.rules) moved(r);
+    // (one written hidden is built hidden, and wishes to be)
+    if (t.init[t.cls.slots.index.visible!] === 0) setLiteral(t, "$wantVisible", false);
   }
   compactBlock(t);
   return t;
@@ -330,6 +374,7 @@ export function programCarriesFacts(on: boolean): void { BODY_FACTS = on; }
  *  anything reads `t`: a screen or an overlay not built at load is not lowered at load either. */
 class Child implements ChildSpec {
   declare rows?: RowsSpec;
+  declare oneOf?: ChildSpec["oneOf"];
   declare stateSlot?: Template;
   declare placed?: "site" | "body";
   #t: Template | null;
@@ -370,7 +415,6 @@ function groupCascade(t: Template, given: Cascade | null): Cascade {
   return out;
 }
 
-
 /** THE COMPACT BLOCK (template.ts `slots`): an instance holds a cell only for what can differ from
  *  instance to instance. A view's block starts with the kernel's fields, in their fixed order; then
  *  come the attributes a rule computes (this template's, or its class's declared `ruleAttrs`), an
@@ -404,7 +448,7 @@ function compactBlock(t: Template): void {
   for (const n of t.cls.ruleAttrs) keep.add(n);
   for (const m of t.members) if (m.family === "animator" && typeof m.t.values.attribute === "string") keep.add(m.t.values.attribute);
   // (what a State of its overrides while applied)
-  for (const m of t.members) if (m.family === "state") for (const o of m.t.overrides) keep.add(o.attr);
+  for (const m of t.members) if (m.family === "state") for (const o of overridesOn(t, m.t)) keep.add(o.attr);
   t.perInstance = new Set(keep);
   // a view's extension: its own per instance where the template moves one of its fields (a rule,
   // an animator, a State's override) or scrolls (its offsets are written as it scrolls); else
@@ -468,7 +512,7 @@ function placeChildren(sources: Source[], ctx: LowerCtx): Source[] {
     for (let j = i + 1; j < out.length; j++) {
       const s = out[j], keep: Element[] = [];
       for (const c of s.el.children) {
-        if (c.classSlot !== undefined) { if (c.name === "layout") layout = c; else keep.push(c); continue; }
+        if (c.classSlot !== undefined) { if (familyOf(c.tag, ctx) === "layout") layout = c; else keep.push(c); continue; }
         if (!viewish(c, ctx)) { keep.push(c); continue; }
         const copy = { ...c };
         PLACED_FROM.set(copy, s.outer ? "site" : "body");
@@ -510,7 +554,7 @@ function into(body: Element, name: string, moved: readonly Element[], layout: El
     const path = paths.shift()!, at = path[path.length - 1];
     for (const c of at.children) {
       if (c.name === name && c.classSlot === undefined) {
-        const target: Element = { ...c, children: [...c.children.filter((k) => !(layout !== null && k.classSlot !== undefined && k.name === "layout")), ...(layout !== null ? [layout] : []), ...moved] };
+        const target: Element = { ...c, children: [...c.children.filter((k) => !(layout !== null && k.classSlot !== undefined && k.name === layout.name)), ...(layout !== null ? [layout] : []), ...moved] };
         // copy the path down to it
         let made = target, from = c;
         for (let k = path.length - 1; k >= 0; k--) { const p = path[k]; made = { ...p, children: p.children.map((x) => (x === from ? made : x)) }; from = p; }
@@ -547,7 +591,6 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   if (route === "corners" && v.kind === "list") { setLiteral(t, name, Object.freeze(v.items.map((it) => (it.kind === "number" ? it.value : 0)))); return; }
   if (route === "list" && v.kind === "list") { setLiteral(t, name, literalList(v.items)); return; }
   // `theme = SanFrancisco`: the named theme record, provided to everything below
-  if (route === "theme" && v.kind === "ident" && v.name !== "null") { t.provisions.push({ name, value: ctx.theme(v.name, v.pos), outer }); return; }
   // `fontFamily = ["Helvetica Neue", "sans-serif"]`: one ordered family chain
   if (route === "font" && ((v.kind === "ident" && v.name !== "null") || v.kind === "list")) {
     const items = v.kind === "ident" ? [v] : v.items;
@@ -560,13 +603,14 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
   // a provided value this instance gives everything below it
   if (route === "provision") {
     if (v.kind === "code") t.provisions.push({ name, fn: body(v, t.tag, name), outer });
-    // (`theme = Brand` provided: the named theme record — main's resolveProvisionLiteral)
-    else if (name === "theme" && v.kind === "ident" && v.name !== "null") t.provisions.push({ name, value: ctx.theme(v.name, v.pos), outer });
+    // (a theme is an instance: `theme = { brand }`; a bare name is refused at check, check.ts)
     else t.provisions.push({ name, value: v.kind !== "value" && ctx.provisionValue !== undefined ? ctx.provisionValue(attr) : literalValue(v, attr.slotType, `${t.tag}.${name}`, attr.pos, ctx.unchecked), outer });
     return;
   }
   if (v.kind === "path") {
-    if (route === "cursor") { if (!v.many) t.datapath = v.plan !== undefined ? { path: v.path, plan: v.plan } : { path: v.path }; return; }   // (a many-path: the parent's rows)
+    // (a many-path is the parent's list, and the record it gives each row is the row's cursor: it
+    // replaces the class's own, as any value written where a class is used does)
+    if (route === "cursor") { t.datapath = v.many ? null : v.plan !== undefined ? { path: v.path, plan: v.plan } : { path: v.path }; return; }
     t.rules.push({ kind: "path", attr: name, path: v.path, ...(v.plan !== undefined ? { plan: v.plan } : {}), type: attr.slotType ?? null, pos: v.pos });
     return;
   }
@@ -576,7 +620,12 @@ function lowerAttr(t: Template, attr: Attr, outer: boolean, site: boolean, ctx: 
     // (a size taken from the parent's: left out of the parent's content — in only some branches,
     // `byBranch`, while its last run took it, as main's bind.ts marks it)
     // (`deps`: the compiler's read-paths, for the tools — what explain names a wired rule's reads by)
-    else t.rules.push(formula(v, t.tag, name, outer, yielding));
+    else {
+      const rule = formula(v, t.tag, name, outer, yielding);
+      // (a provided attribute's formula runs as that attribute being worked out: provide.ts)
+      if (t.cls.attrs[name]?.provided === true) rule.fn = computingBody(rule.fn, name);
+      t.rules.push(rule);
+    }
     return;
   }
   const value = literalValue(v, attr.slotType, `${t.tag}.${name}`, attr.pos, ctx.unchecked) as AttrValue;
@@ -650,7 +699,9 @@ function rowsOf(c: Element): RowsSpec | null {
     else virtualize = literalValue(vv, virt.slotType, `${c.tag}.virtualize`, virt.pos) === true;
   }
   const cf = c.attrs.find((a) => a.name === "classFor");
+  const keyExpr = c.attrs.find((a) => a.name === "identityKey" && a.value.kind === "code");
   return {
+    ...(keyExpr !== undefined && keyExpr.value.kind === "code" ? { keyFn: body(keyExpr.value, c.tag, "identityKey") } : {}),
     path: many.value.path,
     ...(many.value.plan !== undefined ? { plan: many.value.plan } : {}),
     keyPath: key !== undefined && key.value.kind === "path" ? key.value.path : null,
@@ -659,7 +710,8 @@ function rowsOf(c: Element): RowsSpec | null {
   };
 }
 
-/** A replicated element as one row: without the list's path and policy. */
+/** A replicated element as one row: without the list's policy. (Its path stays: a `datapath` written
+ *  where the class is used, it replaces the class's own: lowerAttr.) */
 function withoutRowAttrs(c: Element): Element {
-  return { ...c, attrs: c.attrs.filter((a) => !ROW_POLICY.has(a.name) && !(a.route === "cursor" && a.value.kind === "path" && a.value.many)) };
+  return { ...c, attrs: c.attrs.filter((a) => !ROW_POLICY.has(a.name)) };
 }

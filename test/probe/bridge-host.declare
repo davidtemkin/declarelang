@@ -1,6 +1,6 @@
 // Island-boundary probe, HOST side (test/island-browser.test.mjs): an AppIsland
 // that provides `volume` down and reads the tenant's exposed `pos` up — plus
-// the verb pair; it starts the tenant at a location and answers the tenant's
+// the verb pair; it starts the tenant at an address and answers the tenant's
 // navigation itself. Runs the same on the DOM backend and on canvas (surface
 // composition).
 
@@ -14,8 +14,8 @@ App [ width = 400, height = 300, fill = #101820,
         provides = ["volume"],
         volume: number = { app.vol },
         onPost(m: IslandMessage) { app.log = app.log + m.topic + ";" },
-        onInit() { this.location = "start" },
-        onNavigate(n: IslandNavigation) { app.nav = n.program.split("/").pop() + "|" + n.location + "|" + n.newWindow }
+        onInit() { this.address = "start" },
+        onNavigate(n: IslandNavigation) { app.nav = n.program.split("/").pop() + "|" + n.address + "|" + n.newWindow }
         ],
 
     posOut: Text [ x = 10, y = 150, textColor = whitesmoke,

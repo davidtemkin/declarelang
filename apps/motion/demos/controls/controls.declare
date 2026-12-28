@@ -1,0 +1,7 @@
+// The "Controls" demo on its own. The demo is ControlsScreen (controls-screen.declare), which
+// the motion gallery also shows; this program runs it by itself, as the bench records it.
+
+include [ "controls-screen.declare" ]
+
+App [ ControlsScreen [ ]
+    ]

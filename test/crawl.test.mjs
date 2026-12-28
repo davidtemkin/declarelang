@@ -85,10 +85,10 @@ await test("crawl: output-hash aliasing collapses distinct locations with identi
   // Two pills to DISTINCT locations "x"/"y", but the app renders the same content at
   // each (it does not branch on them) — so both serialize to the default's bytes and
   // fold into ONE document. The visited-set + hash dedup keep the crawl finite.
-  const src = `App [ width = 400, height = 300, location = "home",
+  const src = `App [ width = 400, height = 300, location: Location [ address = "home" ],
     title: Text [ text = "One page", fontSize = 40, fontWeight = bold ],
-    pillA: View [ width = 20, height = 20, onClick() { app.location = "x" } ],
-    pillB: View [ width = 20, height = 20, onClick() { app.location = "y" } ],
+    pillA: View [ width = 20, height = 20, onClick() { app.location.address = "x" } ],
+    pillB: View [ width = 20, height = 20, onClick() { app.location.address = "y" } ],
   ]`;
   const r = await compile(src, {});
   assert.equal(r.errors.length, 0, r.errors.map((e) => e.message).join("; "));
@@ -107,7 +107,7 @@ await test("crawl: ONE document — sections by location id, fragment links reso
 });
 
 await test("crawl: a network DataSource fails LOUDLY — never a silently partial document (the build-time data rule)", async () => {
-  const src = `App [ width = 400, height = 300, location = "home",
+  const src = `App [ width = 400, height = 300, location: Location [ address = "home" ],
     live: DataSource [ url = "https://api.example.com/live.json" ],
     onInit() { this.live.fetch() },
     t: Text [ text = "page", fontSize = 40, fontWeight = bold ],
@@ -138,18 +138,18 @@ await test("crawl: a network DataSource fails LOUDLY — never a silently partia
 // locations, never the host's; an unresolvable tenant fails loudly; and with no
 // resolver the crawl is exactly what it was.
 await test("crawl: an AppIsland's tenant program is extracted where the island sits", async () => {
-  const host = `App [ location = "home",
+  const host = `App [ location: Location [ address = "home" ],
     home: View [ shows = "home",
         Text [ text = "the host's own words" ],
         Text [ text = "to the article", link = "#article" ]
         ],
     article: View [ shows = "article",
-        AppIsland [ width = 400, height = 300, program = { app.location == "article" ? "demos/tenant" : "" },
+        AppIsland [ width = 400, height = 300, program = { app.location.address == "article" ? "demos/tenant" : "" },
             provides = ["dark"], dark: boolean = true ]
         ],
     hidden: AppIsland [ visible = false, width = 10, height = 10, program = "ghost" ]
     ]`;
-  const tenant = `App [ location = "main",
+  const tenant = `App [ location: Location [ address = "main" ],
     main: View [ shows = "main",
         Text [ text = { app.hostProvided("dark", false) ? "tenant, dark" : "tenant, light" } ],
         Text [ text = "an internal link", link = "#tenant-only" ],

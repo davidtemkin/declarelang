@@ -1,11 +1,11 @@
-App [ width = 520, height = 260, theme = { SanFrancisco },
+App [ width = 520, height = 260,
     editing: boolean = false,
     Button [ x = 20, y = 20, label = "Edit…",
         onClick() { app.editing = true }
         ],
-    Text [ x = 20, y = 80, textColor = { provided("theme").text }, text = { app.editing ? "editing" : "—" } ],
-    sheet: Sheet [ edge = "end", shown <-> app.editing,
-        Text [ textColor = { provided("theme").text }, text = "Editing" ],
+    Text [ x = 20, y = 80, textColor = { @theme.colorText }, text = { app.editing ? "editing" : "—" } ],
+    sheet: Sheet [ edge = "end", visible <-> app.editing,
+        Text [ textColor = { @theme.colorText }, text = "Editing" ],
         Button [ label = "Done", primary = true,
             onClick() { app.editing = false }
             ]

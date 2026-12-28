@@ -53,7 +53,7 @@ await test("a toast said as a sheet opens paints above it: a press on the sheet'
   const out = verify("toast-sheet", `App [
     open: boolean = false, hits: number = 0,
     Button [ x = 20, y = 20, label = "Open", onClick() { app.open = true; app.toast.say("Logged", null) } ],
-    s: Sheet [ edge = "end", shown = { app.open }, accessibilityLabel = "Detail", commit(o: boolean) { app.open = o },
+    s: Sheet [ edge = "end", visible = { app.open }, accessibilityLabel = "Detail", commit(o: boolean) { app.open = o },
         View [ width = 100%, layout: SimpleLayout [ axis = y, spacing = 12 ],
             View [ width = 100%, height = 640 ],
             Button [ width = 100%, label = "Edit", onClick() { app.hits = app.hits + 1 } ] ] ],
@@ -61,7 +61,7 @@ await test("a toast said as a sheet opens paints above it: a press on the sheet'
 export default async ({ drive, expect }) => {
   await drive.click('app."Open"');
   await drive.settleMotion();
-  await expect.attr("app.toast", "shown", true);
+  await expect.attr("app.toast", "visible", true);
   await drive.click('app.s."Edit"');
   await drive.settleMotion();
   await expect.attr("app", "hits", 1);
@@ -74,7 +74,7 @@ await test("a toast over an open sheet is live: its action is pressed by the poi
   // the toast is written before the sheet: what decides is the layer each paints in
   const out = verify("toast-live", `App [ width = 560, height = 400, undone: number = 0,
     toast: Toast [ picked(id: string) { app.undone = app.undone + 1 } ],
-    Button [ x = 20, y = 20, label = "Open", onClick() { app.prefs.show() } ],
+    Button [ x = 20, y = 20, label = "Open", onClick() { app.prefs.open() } ],
     prefs: Sheet [ edge = "end", accessibilityLabel = "Record",
         Button [ label = "Save", onClick() { app.toast.say("Saved", ({ id: "undo", label: "Undo" })) } ] ] ]`, `export default async ({ drive, page, expect }) => {
   await page.getByRole("button", { name: "Open" }).click(); await drive.settleMotion();
@@ -87,7 +87,7 @@ await test("a toast over an open sheet is live: its action is pressed by the poi
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Undo");
   await drive.key("Tab"); await drive.settleMotion();
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Save");
-  await expect.attr("app.prefs", "shown", true);
+  await expect.attr("app.prefs", "visible", true);
 };`);
   assert.match(out, /R5 ✓/, out);
 });
@@ -216,7 +216,7 @@ await test("a surface that claims x takes the sideways wheel and leaves a vertic
 await test("a locator does not find what an open sheet puts out of reach", () => {
   const out = verify("locator-inert", `App [ width = 400, height = 300, open: boolean = false, signedIn: boolean = false,
     Button [ x = 20, y = 20, label = "Sign in", onClick() { app.open = true } ],
-    s: Sheet [ edge = "end", accessibilityLabel = "Sign in", shown = { app.open }, commit(o: boolean) { app.open = o },
+    s: Sheet [ edge = "end", accessibilityLabel = "Sign in", visible = { app.open }, commit(o: boolean) { app.open = o },
         Button [ label = "Sign in", onClick() { app.signedIn = true } ] ] ]`, `export default async ({ page, drive, expect }) => {
   await page.getByRole("button", { name: "Sign in" }).click();
   await drive.settleMotion();

@@ -1,0 +1,7 @@
+// The "Confirm and notify" demo on its own. The demo is ConfirmScreen (confirm-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "confirm-screen.declare" ]
+
+App [ ConfirmScreen [ ]
+    ]

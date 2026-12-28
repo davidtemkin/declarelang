@@ -1,0 +1,7 @@
+// The "Rearranging a grid" demo on its own. The demo is GridScreen (grid-screen.declare), which the motion
+// gallery also shows; this program runs it by itself.
+
+include [ "grid-screen.declare" ]
+
+App [ GridScreen [ ]
+    ]

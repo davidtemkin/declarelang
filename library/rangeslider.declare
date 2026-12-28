@@ -48,7 +48,7 @@ How far one arrow press moves a thumb; values land on steps from `min`.
 on a step, and in order. The default writes `value`; override it to own the destination.
 
 ## opacity
-Disabled dims the whole control, to the theme's `disabledOpacity`. It then takes no drags
+Disabled dims the whole control, to the theme's `opacityDisabled`. It then takes no drags
 and no keys, and both thumbs say so to a screen reader.
 
 ## lowLabel
@@ -94,9 +94,17 @@ scrolls the page.
 
 ## _highThumb
 **Internal.** The high end's thumb.
+
+## height
+The theme's control height, so a range slider lines up with the controls beside it.
+
+## _k
+**Internal.** A thumb's size, the theme's `sliderThumbSize`: the track runs between their centers.
 */
 
-class RangeSlider extends ValueControl [ width = 220, height = 28,
+class RangeSlider extends ValueControl [ width = 220, height = @theme.sizeControlHeight,
+    _k: number = { @theme.sliderThumbSize },     // a thumb's size: the track runs between their centers
+
     // a finger drags along the track; a vertical drag that starts on it still scrolls the page
 
     claim = x,
@@ -114,7 +122,7 @@ class RangeSlider extends ValueControl [ width = 220, height = 28,
     lowLabel: string = { "Minimum " + this.accessibilityLabel.toLowerCase() },
     highLabel: string = { "Maximum " + this.accessibilityLabel.toLowerCase() },
     accessibilityRole = group,
-    opacity = { disabled ? provided("theme").disabledOpacity : 1 },
+    opacity = { disabled ? @theme.opacityDisabled : 1 },
 
     commit(v: object) { value = v },
     valueText(v: number) -> string { return "" + v },
@@ -136,7 +144,7 @@ class RangeSlider extends ValueControl [ width = 220, height = 28,
     // a press on the track: the nearer thumb comes to it, and the drag carries it
 
     _grab: string = "",
-    _valueAt(x: number) -> number { return min + (max - min) * ((x - 9) / ((width - 18) || 1)) },
+    _valueAt(x: number) -> number { return min + (max - min) * ((x - _k / 2) / ((width - _k) || 1)) },
 
     // the press picks the nearer thumb; the value moves with the drag, not the press: a finger
     // landing on the track may be starting a scroll (a mouse's press starts the drag at once, a
@@ -167,20 +175,22 @@ class RangeSlider extends ValueControl [ width = 220, height = 28,
         },
     onPointerUp() { _grab = "" },
 
-    _track: View [ x = 0, y = center, width = { classroot.width }, height = { provided("theme").sliderTrackHeight },
-        cornerRadius = { this.height / 2 }, fill = { provided("theme").trackFill ?? provided("theme").control } ],
-    _bar: View [ y = { classroot._track.y }, height = { classroot._track.height }, cornerRadius = { this.height / 2 },
-        fill = { provided("theme").accent },
-        x = { 9 + (classroot.width - 18) * classroot.frac(classroot.low) },
-        width = { (classroot.width - 18) * (classroot.frac(classroot.high) - classroot.frac(classroot.low)) } ],
+    _track: View [ x = 0, y = center, width = { classroot.width }, height = { @theme.sliderTrackHeight },
+        cornerRadius = { @theme.radiusPill ?? this.height / 2 }, fill = { @theme.sliderTrackPiece != null ? null : @theme.colorTrack },
+        _piece: TrackPieceHost [ exists = { @theme.sliderTrackPiece != null }, kind = { @theme.sliderTrackPiece ?? "" }, on = true, enabled = { !classroot.disabled } ]
+        ],
+    _bar: View [ y = { classroot._track.y }, height = { classroot._track.height }, cornerRadius = { @theme.radiusPill ?? this.height / 2 },
+        fill = { @theme.colorAccent },
+        x = { classroot._k / 2 + (classroot.width - classroot._k) * classroot.frac(classroot.low) },
+        width = { (classroot.width - classroot._k) * (classroot.frac(classroot.high) - classroot.frac(classroot.low)) } ],
     _lowThumb: RangeThumb [ value = { classroot.low }, min = { classroot.min }, max = { classroot.max }, step = { classroot.step },
         disabled = { classroot.disabled }, accessibilityLabel = { classroot.lowLabel }, valueText = { classroot.valueText(classroot.low) },
-        x = { (classroot.width - 18) * classroot.frac(classroot.low) },
+        x = { (classroot.width - classroot._k) * classroot.frac(classroot.low) },
         moved(v: number) { classroot.setLow(v) }
         ],
     _highThumb: RangeThumb [ value = { classroot.high }, min = { classroot.min }, max = { classroot.max }, step = { classroot.step },
         disabled = { classroot.disabled }, accessibilityLabel = { classroot.highLabel }, valueText = { classroot.valueText(classroot.high) },
-        x = { (classroot.width - 18) * classroot.frac(classroot.high) },
+        x = { (classroot.width - classroot._k) * classroot.frac(classroot.high) },
         moved(v: number) { classroot.setHigh(v) }
         ]
     ]
@@ -230,6 +240,15 @@ A hairline in the theme's `line`, the `accent` while focused.
 
 ## moved()
 **Internal.** A key or a step moved it: the RangeSlider moves its end.
+
+## width
+The theme's `sliderThumbSize`.
+
+## height
+The same as its width: a round thumb.
+
+## cornerRadius
+Half its width: a round thumb.
 */
 
 class RangeThumb extends Control [
@@ -258,9 +277,9 @@ class RangeThumb extends Control [
 
     // a press on a thumb is the track's: the RangeSlider carries the drag
 
-    pointerEvents = "none",
+    pointerEvents = none,
 
-    width = 18, height = 18, y = 5, cornerRadius = 9,
-    fill = { provided("theme").sliderThumbFill ?? provided("theme").surface },
-    stroke = { Stroke(1, this.focused ? provided("theme").accent : provided("theme").line) }
+    width = @theme.sliderThumbSize, height = @theme.sliderThumbSize, y = center, cornerRadius = { this.width / 2 },
+    fill = { @theme.sliderThumbFill },
+    stroke = { Stroke(1, this.focused ? @theme.colorAccent : @theme.colorControlStroke) }
     ]

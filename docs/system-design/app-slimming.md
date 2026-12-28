@@ -40,6 +40,13 @@ name code assembles, which no analysis bounds. So drawing, keyboard and focus,
 3D, tint and mask, the canvas-filter fallback, files, data and typed data, and
 the small pieces ship in every build.
 
+**A value only one source can make.** An attribute is no signal, but what it can hold may be. An enter or
+exit animation is only ever one of the view's own animations, however the attribute is set, so what plays
+them goes when the program uses no `Animator` or `AnimatorGroup`. The `Scroll` builders go when no body
+names `Scroll`; what runs a scroll behavior stays, because a script can set one as a plain object. What takes
+plain text, a number or a boolean (`matchKey`, `identityKey`, `glides`) has no signal and ships in every
+build. `test/slim-bypass.test.mjs` tries the ways around each, on a build and its development page.
+
 ## 2. Capabilities
 
 The unit is the **capability**: one runtime module or a few, plus the triggers

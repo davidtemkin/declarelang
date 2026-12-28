@@ -35,8 +35,10 @@ import { DeclareError } from "./errors.js";
 import { applyFilterFallback, ctxFilterSupported, isIdentity, parseFilter, type FilterSpec } from "./canvas-filter.js";
 import { fontMetrics, textWidth, measuresForReal, type FontWeight, type TextTransform } from "./measure.js";
 import { drawImageBitmap, drawImageOp } from "./draw-image.js";
+import { nineSlice, slicesOf } from "./nine-slice.js";
 import { styledRun } from "./draw-text.js";
-import { colorToCss, type Color, type Shadow } from "./value.js";
+import { colorToCss, type Color, type Gradient, type Shadow } from "./value.js";
+import { resolveStopOffsets } from "./boxpaint.js";
 import type { NumeralStyle, NumeralWidth } from "./font-features.js";
 
 /** The style of one drawn run — a `style` bundle or an inline record of `Text`
@@ -88,6 +90,25 @@ export class DrawGradient {
   }
 }
 const isGradient = (v: unknown): v is DrawGradient => v instanceof DrawGradient;
+/** A `Gradient` value (what `fill` takes: `Gradient.linear(…)`), as a plain object with stops. */
+const isGradientValue = (v: unknown): v is Gradient => typeof v === "object" && v !== null && !(v instanceof DrawGradient) && Array.isArray((v as Gradient).stops);
+/** A `Gradient` value laid over a box `w` × `h`, as a box's `fill` lays it (boxpaint.ts). */
+function gradientRec(g: Gradient, w: number, h: number): GradientRec {
+  let kind: GradientRec["kind"] = "linear", coords: number[];
+  if (g.kind === "radial") {
+    const px = (g.cx ?? 0.5) * w, py = (g.cy ?? 0.5) * h;
+    const far = Math.hypot(Math.max(px, w - px), Math.max(py, h - py));
+    kind = "radial"; coords = [px, py, 0, px, py, Math.max(0.001, far * (g.r ?? 1))];
+  } else if (g.kind === "conic") {
+    kind = "conic"; coords = [((g.angle - 90) * Math.PI) / 180, (g.cx ?? 0.5) * w, (g.cy ?? 0.5) * h];
+  } else {
+    const rad = (g.angle * Math.PI) / 180, dx = Math.sin(rad), dy = -Math.cos(rad);
+    const len = Math.abs(w * dx) + Math.abs(h * dy);
+    coords = [w / 2 - (dx * len) / 2, h / 2 - (dy * len) / 2, w / 2 + (dx * len) / 2, h / 2 + (dy * len) / 2];
+  }
+  const offs = resolveStopOffsets(g);
+  return { kind, coords, stops: g.stops.map((s, i) => [offs[i], colorToCss(s.color)] as const) };
+}
 
 /** Scalar context state set by simple assignment — recorded uniformly. */
 type SetKey =
@@ -245,13 +266,14 @@ export class DrawContext {
   private ctmStack: [number, number, number, number, number, number][] = [];
 
   // ── styles ──
-  set fillStyle(v: string | Color | DrawGradient) {
-    this.push(isGradient(v) ? { op: "fillStyle", grad: v.rec } : { op: "fillStyle", v: cssOf(v) });
+  // (a Gradient value, as `fill` takes, lays its ramp over the drawing's own box)
+  set fillStyle(v: string | Color | DrawGradient | Gradient) {
+    this.push(isGradient(v) ? { op: "fillStyle", grad: v.rec } : isGradientValue(v) ? { op: "fillStyle", grad: gradientRec(v, this.w, this.h) } : { op: "fillStyle", v: cssOf(v) });
   }
   get fillStyle(): string { return this.readOnly("fillStyle"); }
 
-  set strokeStyle(v: string | Color | DrawGradient) {
-    this.push(isGradient(v) ? { op: "strokeStyle", grad: v.rec } : { op: "strokeStyle", v: cssOf(v) });
+  set strokeStyle(v: string | Color | DrawGradient | Gradient) {
+    this.push(isGradient(v) ? { op: "strokeStyle", grad: v.rec } : isGradientValue(v) ? { op: "strokeStyle", grad: gradientRec(v, this.w, this.h) } : { op: "strokeStyle", v: cssOf(v) });
   }
   get strokeStyle(): string { return this.readOnly("strokeStyle"); }
 
@@ -467,6 +489,14 @@ export class DrawContext {
     if (style === null) emit(String(text)); else styledRun(this, style, "stroke", String(text), emit);
   }
 
+  /** An `Image` view drawn nine-slice into a box (nine-slice.ts): cut at `slice` (one number, or
+   *  [top, right, bottom, left], in the image's own pixels), corners at their own size and the rest
+   *  stretched. Nine drawImage calls, so every renderer that replays a drawing draws it. */
+  drawSlices(image: DrawImageSource, slice: number | readonly number[], dx: number, dy: number, dw: number, dh: number): void {
+    const cut = slicesOf(slice);
+    if (cut === null) { this.drawImage(image, dx, dy, dw, dh); return; }
+    nineSlice(image.naturalWidth, image.naturalHeight, cut, dx, dy, dw, dh, (s, d) => this.drawImage(image, s[0], s[1], s[2], s[3], d[0], d[1], d[2], d[3]));
+  }
   /** Canvas2D's three shapes over an `Image` view (draw-image.ts builds the op). */
   drawImage(image: DrawImageSource, ...a: number[]): void {
     const op = drawImageOp(image, a);

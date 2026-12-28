@@ -1,10 +1,11 @@
 /*
 # Gauge
 
-A labeled horizontal value bar: an optional caption, then a rounded track filled to
-`value`. It follows the theme like every library control — the fill is the theme's
-`accent`, the track its `gaugeTrackFill` (else `trackFill`, else `control`), the caption
-`textMuted` — and takes a colour of its
+A labeled horizontal value bar: an optional caption, then a track filled to `value`, as tall as the
+theme's `gaugeHeight` (the Mac's level indicator is 18, an iPhone's capacity gauge 13; elsewhere it
+follows the theme's progress bar). It follows the theme like every library control — the fill is the theme's
+`accent`, the track its `gaugeTrackFill` (else `sliderTrackFill`, else `control`), the caption
+`colorTextMuted` — and takes a color of its
 own through `tint`. It is for demos and dashboards that want a caption; for a meter with
 `min`/`max`, use `ProgressBar`.
 
@@ -25,7 +26,26 @@ The caption to the left of the track. `""` drops the caption column entirely and
 track takes the full width.
 
 ## tint
-The fill colour: the theme's `accent` unless you give one.
+The fill color: the theme's `gaugeFill` (its accent unless it says otherwise) unless you give one. A theme that draws its own gauge
+(`gauge`) draws the reading in its own colors.
+
+## warning
+The reading, out of 100, past which the gauge takes the theme's `gaugeWarningFill`, where the theme
+has one (the Mac's yellow). 80 by default.
+
+## critical
+The reading past which it takes the theme's `gaugeCriticalFill` (the Mac's red). 90 by default.
+
+## height
+The theme's `gaugeHeight`, or the caption's line where that is taller: the bar keeps the theme's
+height, centered.
+
+## _ink()
+**Internal.** The reading's color: the theme's color for the threshold it is past, else the tint.
+
+## _rail
+**Internal.** The track and the reading on it: the theme's `gaugeTrackFill` and the `tint`, or the
+theme's own gauge piece (`gauge`).
 
 ## lead
 The caption column's width, derived from whether there is a `label` at all. Set it to
@@ -38,10 +58,12 @@ The caption, so a screen reader names the reading as the eye does.
 The reading, out of the gauge's fixed 0–100 range.
 */
 
-class Gauge [ height = 28,
+class Gauge [
     label: string = "",
     value: number = 0,
-    tint:  Color  = { provided("theme").accent },
+    tint:  Color  = { @theme.gaugeFill },
+    warning: number = 80,
+    critical: number = 90,
 
     // a reading out of 100, named by its caption
 
@@ -51,11 +73,32 @@ class Gauge [ height = 28,
     accessibilityMin = 0,
     accessibilityMax = 100,
     lead:  number = { label == "" ? 0 : 96 },
+
+    // as tall as the theme's bar (`gaugeHeight`), or the caption's line where that is taller
+
+    height = { Math.max(@theme.gaugeHeight, label == "" ? 0 : Math.ceil(@theme.typeBodySize * @theme.typeLineHeight)) },
+
+    // past `warning`, and past `critical`, the theme's colors for them where it has them (the Mac's
+    // level indicator turns yellow, then red); else the tint
+
+    _ink() -> Color {
+        if (value >= critical && @theme.gaugeCriticalFill != null) return @theme.gaugeCriticalFill
+        if (value >= warning && @theme.gaugeWarningFill != null) return @theme.gaugeWarningFill
+        return tint
+        },
+
     layout: SimpleLayout [ axis = x ],
-    _cap: Text [ y = center, width = { classroot.lead }, maxLines = 1, textColor = { provided("theme").textMuted }, text = { classroot.label } ],
-    _rail: View [ flexes = true,
-        height = 100%, cornerRadius = { provided("theme").controlCornerRadius }, fill = { provided("theme").gaugeTrackFill ?? provided("theme").trackFill ?? provided("theme").control },
-        bar: View [ height = 100%, cornerRadius = { parent.cornerRadius }, fill = { classroot.tint },
-            width = { parent.width * classroot.value / 100 } ]
+    _cap: Text [ y = center, width = { classroot.lead }, maxLines = 1, textColor = { @theme.colorTextMuted }, text = { classroot.label } ],
+    _rail: View [ flexes = true, y = center,
+        height = { @theme.gaugeHeight },
+        cornerRadius = { @theme.gaugePiece != null ? 0 : @theme.gaugeCornerRadius ?? @theme.radiusM },
+        fill = { @theme.gaugePiece != null ? null : @theme.gaugeTrackFill },
+        stroke = { @theme.gaugePiece != null || @theme.gaugeTrackStrokeColor == null ? null : Stroke(1, @theme.gaugeTrackStrokeColor) },
+
+        // a theme's own gauge (`gauge`), track and reading
+
+        _piece: TrackPieceHost [ exists = { @theme.gaugePiece != null }, kind = { @theme.gaugePiece ?? "" }, on = true, value = { Math.max(0, Math.min(1, classroot.value / 100)) } ],
+        _bar: View [ height = 100%, cornerRadius = { parent.cornerRadius }, fill = { classroot._ink() }, visible = { @theme.gaugePiece == null },
+            width = { parent.width * Math.max(0, Math.min(100, classroot.value)) / 100 } ]
         ]
     ]

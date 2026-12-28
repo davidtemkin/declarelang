@@ -136,6 +136,16 @@ function optionalVal(name) {
   const v = args[i + 1];
   return v !== undefined && !v.startsWith("--") && !v.endsWith(".declare") ? v : true;
 }
+// An option it does not know is refused: run without it, a check would answer another question than the
+// one asked (`--render=canvas` ran on the DOM, and passed).
+const OPTIONS = ["json", "all", "lint", "devices", "rung", "assert", "fixtures", "url", "states", "baselines", "bless", "wrap", "only", "boot-budget",
+  "samples", "no-boot", "size", "touch", "phone", "tablet", "desktop", "read", "outline", "semantics", "help"];
+for (const a of args) {
+  const name = /^--([^=]+)/.exec(a)?.[1];
+  if (name === undefined || OPTIONS.includes(name)) continue;
+  console.error(`verify: --${name} is not an option${name === "render" ? " — it runs a program on the DOM; to see one on another renderer, open its address with ?render=canvas" : ""}. The options: ${OPTIONS.map((o) => "--" + o).join(" ")}`);
+  process.exit(2);
+}
 if (!file) {
   console.error("usage: node tools/verify.mjs <app.declare> [--json] [--rung=N] [--only <include>] [--wrap] [--boot-budget=ms] [--samples]");
   process.exit(2);
@@ -210,13 +220,44 @@ if (flags.devices !== null && !["all", "desktop", "mobile"].includes(flags.devic
 // A compile of the same text, options and files is answered from the last one
 // (internal/compile-cache.mjs): most calls follow no edit.
 const compileOpts = { ...(flags.lint !== null ? { lint: flags.lint === "true" } : {}), ...(flags.devices !== null ? { devices: flags.devices } : {}) };
+// --only <file>, with others' work in progress: every OTHER file of the program is taken as it
+// last compiled cleanly (each clean compile records its own files' text), so a sibling someone is
+// halfway through editing does not fail this file's check. Nothing recorded yet: the files as they are.
+const { scratchDir: verifyScratch } = await import("./internal/scratch.mjs");
+const { readFileSync: readClean, writeFileSync: writeClean, existsSync: hasClean } = await import("node:fs");
+const cleanRecord = resolve(verifyScratch("verify"), "clean-" + Buffer.from(resolve(file)).toString("base64url").slice(-80) + ".json");
+let asCleanNote = null, asClean = null;
+if (flags.only !== null && hasClean(cleanRecord)) {
+  const kept = JSON.parse(readClean(cleanRecord, "utf8"));
+  const mine = resolve(dirname(resolve(file)), flags.only.replace(/^\.\//, ""));
+  const isMine = (p) => p === mine || p.endsWith("/" + flags.only.replace(/^\.\//, ""));
+  const others = Object.keys(kept).filter((p) => !isMine(p));
+  const differs = others.filter((p) => { try { return readClean(p, "utf8") !== kept[p]; } catch { return true; } });
+  if (differs.length > 0) {
+    const { nodeIncludeHost } = await import("../compiler/dist/include-node.js");
+    const inner = nodeIncludeHost(resolve(dirname(new URL(import.meta.url).pathname), "../library"));
+    const swap = (r) => (r !== null && !isMine(r.canonical) && Object.hasOwn(kept, r.canonical) ? { ...r, source: kept[r.canonical] } : r);
+    const host = { ...inner, resolve: async (dir, path) => swap(await inner.resolve(dir, path)) };
+    const main = !isMine(resolve(file)) && Object.hasOwn(kept, resolve(file)) ? kept[resolve(file)] : source;
+    asClean = { host, main };
+    asCleanNote = `${differs.length} other file(s) taken as they last compiled cleanly: ${differs.map((p) => p.split("/").pop()).join(", ")}`;
+  }
+}
 const cacheKey = compileKey(resolve(file), source, compileOpts);
-const hit = await timing.time("compile (R1–R3): the last compile, if its files are unchanged", () => cachedCompile(cacheKey, { isUpToDate, diskProbe }));
+const hit = asClean !== null ? null : await timing.time("compile (R1–R3): the last compile, if its files are unchanged", () => cachedCompile(cacheKey, { isUpToDate, diskProbe }));
 const out = hit !== null ? hit.out
-  : await timing.time("compile (R1–R3)", () => compileTracked(source, { originDir: dirname(resolve(file)), mainId: resolve(file), ...compileOpts }));
+  : await timing.time("compile (R1–R3)", () => compileTracked(asClean?.main ?? source, { originDir: dirname(resolve(file)), mainId: resolve(file), ...compileOpts, ...(asClean !== null ? { host: asClean.host } : {}) }));
 // what is stored is the compile as it came, before --only narrows what is shown
 const asCompiled = { ...out, diagnostics: out.diagnostics };
-if (hit === null) storeCompile(cacheKey, asCompiled);
+if (hit === null && asClean === null) storeCompile(cacheKey, asCompiled);
+// a clean compile of the files as they are: record the program's own files (not the library's)
+if (asClean === null && !out.diagnostics.some((d) => d.severity === "error")) {
+  const libRoot = resolve(dirname(new URL(import.meta.url).pathname), "../library") + "/";
+  const own = (out.closure?.entries ?? out.closure ?? []).map((e) => e.id ?? e).filter((p) => typeof p === "string" && p.startsWith("/") && !p.startsWith(libRoot) && p.endsWith(".declare"));
+  const rec = {};
+  for (const p of own) { try { rec[p] = readClean(p, "utf8"); } catch { /* gone since */ } }
+  if (Object.keys(rec).length > 0) writeClean(cleanRecord, JSON.stringify(rec));
+}
 // --only: keep the diagnostics positioned in the named file. Matched by path
 // suffix so `--only rooms/pulse.declare` and `--only pulse.declare` both work;
 // the main file itself is `--only <the program file>`. The others are counted,
@@ -235,6 +276,7 @@ if (flags.only !== null) {
   const hiddenWarns = out.diagnostics.filter((d) => !inFile(d) && d.severity !== "error").length;
   out.diagnostics = out.diagnostics.filter(inFile);
   onlyNote = `--only ${flags.only}: ${out.diagnostics.length} diagnostic(s) in this file`
+    + (asCleanNote !== null ? `; ${asCleanNote}` : "")
     + (hiddenErrs > 0 ? `, ${hiddenErrs} error(s) elsewhere in the program (not shown — they still fail the rung)` : "")
     + (hiddenWarns > 0 ? `, ${hiddenWarns} warning(s) elsewhere (not shown)` : "");
 }

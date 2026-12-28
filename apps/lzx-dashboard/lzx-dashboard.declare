@@ -266,7 +266,7 @@ App [ fill = #FFFFFF, appName = "Laszlo Dashboard",
     */
 
     popup: Floating [ width = 139, height = 43,
-        shown = { app.offered != null },
+        visible = { app.offered != null },    // it comes and goes at once
         commit(open: boolean) { if (!open) app.offered = null },
         pressPolicy = "ignore",
         takesFocus = true,

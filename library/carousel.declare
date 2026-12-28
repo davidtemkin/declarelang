@@ -1,19 +1,20 @@
 /*
 # Carousel
 
-Pages side by side, one in view at a time. A finger drags the row of pages and it
-follows 1:1; on release it settles on a page on a spring — the next one when the drag
-went past a third of the width or was a quick flick, otherwise back where it started.
-Assigning `page` from anywhere springs the row there the same way.
+Pages side by side, one in view at a time. A finger holds the row of pages and it follows
+1:1; let go, it goes on at the finger's speed to the page the throw was heading for — the
+next one when the throw would come to rest a third of a page on, never more than one — or back where it
+started. A trackpad's sideways swipe turns a page the same way, and with the carousel focused
+the arrow keys do. Assigning `page` from anywhere carries the row there on the same spring.
 
 A carousel's children are its pages: each is laid out as wide and as tall as the
-carousel's content box, in order — so a carousel is sized where it is used, never by its
-pages. A drag that goes up or down rather than sideways is
-left to the page around it (`claim = x`), and a press that never travels still reaches
-the page's own controls.
+carousel's content box, `spacing` apart, in order — so a carousel is sized where it is used,
+never by its pages. Pages wholly out of view are hidden, so Tab and a screen reader reach only
+the page in view. A drag that goes up or down rather than sideways is left to the page around
+it (`claim = x`), and a press that never travels still reaches the page's own controls.
 
 ```declare
-Carousel [ width = 100%, height = 160,
+Carousel [ width = 100%, height = 160, spacing = 12, accessibilityLabel = "Seasons",
     View [ fill = #F6D7C3, Text [ x = center, y = center, text = "One" ] ],
     View [ fill = #CFE5D2, Text [ x = center, y = center, text = "Two" ] ],
     View [ fill = #CFDCF2, Text [ x = center, y = center, text = "Three" ] ]
@@ -30,70 +31,135 @@ Where a settled swipe sends the new page. The default writes `page`.
 ## pageCount()
 How many pages there are: the carousel's laid-out children, counted when a drag needs it.
 
+## spacing
+The gap between pages, in pixels: seen only while the row moves. 0 by default.
+
+## pageDots
+Show a dot for each page under the pages, the current one lit; pressing a dot turns to its
+page. Off by default. The pages are that much shorter.
+
+## arrows
+Previous and next buttons over the pages' left and right edges, each hidden at the end it cannot
+pass. `"auto"` (the default) shows them where the pointer is a mouse or a trackpad, not on a
+touch screen; `"always"` and `"never"` decide for every device.
+
+## _arrowsOn
+**Internal.** Whether the arrows show on this device.
+
+## _prev
+**Internal.** The previous-page arrow.
+
+## _next
+**Internal.** The next-page arrow.
+
+## _track
+**Internal.** Where the pages go: the use site's children, laid out side by side by a
+`CarouselLayout`, as tall as the carousel less its dots.
+
+## _dotsH
+**Internal.** How tall the row of dots is: a finger's height on a touch screen, 0 with none.
+
+## _pages
+**Internal.** One record per page, for the dots.
+
+## _dots
+**Internal.** The row of dots: a list of tabs to a screen reader, one per page.
+
+## step
+How far one page is from the next: the content box's width and the spacing.
+
 ## offset
-The row's sideways displacement in pixels: `-page × width` at rest, the finger's position
+The row's sideways displacement in pixels: `-page × step` at rest, the finger's position
 during a drag, and the spring's in between. Every page's `x` derives from it.
 
 ## dragging
-True while a drag is under way.
+True while a finger or a trackpad swipe holds the row.
+
+## next()
+Turns to the next page, if there is one.
+
+## previous()
+Turns to the page before, if there is one.
 
 ## clip
 On: the pages beside the current one are out of view until a drag brings them in.
 
 ## claim
-`x`: a sideways drag is the carousel's, a vertical one stays the page's.
+`x`: a sideways drag, and a sideways wheel, is the carousel's; a vertical one stays the page's.
+
+## focusable
+A Tab stop, so the arrow keys turn its pages.
+
+## accessibilityRole
+A region of the page: name it with `accessibilityLabel`, what its pages are.
+
+## keyBindings
+Left and right turn the page.
+
+## _glide
+**Internal.** The spring that carries `offset` to the page in view, and that the finger holds.
 
 ## _o0
 **Internal.** The offset when the drag began, that the pointer's travel is applied to.
 
-## _lastX
-**Internal.** The pointer's travel at the last move, for the release speed.
+## _wheelTravel
+**Internal.** How far the trackpad swipe under way has gone.
 
-## _lastT
-**Internal.** The time of the last move, in milliseconds.
-
-## _v
-**Internal.** The pointer's recent speed in pixels per millisecond, smoothed over the last
-few moves: what tells a flick from a slow drag.
+## _wheelPause
+**Internal.** The pause that ends a trackpad swipe.
 
 ## _resist()
 **Internal.** Past the first or last page the drag meets resistance instead of tracking
 the finger: the pull is compressed toward half a page.
 
+## _land()
+**Internal.** The page a throw lands on: the next one if it would come to rest past a third of
+a page on, the one before if a third back, else this one.
+
 ## onDragStart
-Latches the drag from wherever the row is, even mid-glide.
+Takes the row in hand from wherever it is, even mid-glide.
 An override calls `super.onDragStart(e)`.
 
 ## onDrag
-Moves the row with the pointer's travel since the press, and keeps the speed.
+Moves the row with the pointer's travel since the press.
 An override calls `super.onDrag(e)`.
 
 ## onDragEnd
-Chooses the page — one step for a drag past a third of the width or a flick faster than
-0.4 px/ms, otherwise none — and lets the spring carry the row there. A canceled drag
-(Escape, a system interruption) settles back on the current page.
+Chooses the page from where the throw would come to rest — a third of a page on is the next — and lets
+go: the spring carries the row there at the finger's speed. A canceled drag (Escape, a
+system interruption) settles back on the current page.
 An override calls `super.onDragEnd(e)`: it is what ends the drag.
+
+## onWheel
+A sideways trackpad swipe holds the row as a finger does, and a pause ends it.
 
 # CarouselLayout
 
-**Internal.** The carousel's arrangement: each child a content box wide and tall, the
-next one a width further on, all shifted by the carousel's `offset`.
-
-## place()
-One box per page, from the carousel's content extent and `offset`.
+**Internal.** The arrangement of a carousel's track: each page as wide and tall as the track,
+the next one a step further on, all shifted by the carousel's `offset`; a page wholly out of
+view is hidden.
 
 ## laidCount()
 How many children it lays out: the carousel's `pageCount()`.
+
+## place()
+One box per page, from the track's extent and the carousel's `spacing` and `offset`.
 */
 
 class CarouselLayout extends Layout [
     place() {
         const w = this.contentExtent("width")
+        // it lays out the carousel's track; the offset and spacing are the carousel's
+        const c = (this.view == null ? null : this.view.parent) as Carousel
         const h = this.contentExtent("height")
-        const off = this.view == null ? 0 : (this.view as Carousel).offset
+        const off = this.view == null ? 0 : c.offset
+        const gap = this.view == null ? 0 : c.spacing
         const kids = this.laid()
         const out = [] as any
-        for (let i = 0; i < kids.length; i++) out.push({ x: i * w + off, y: 0, w: w, h: h })
+        for (let i = 0; i < kids.length; i++) {
+            const x = i * (w + gap) + off
+            out.push({ x: x, y: 0, w: w, h: h, vis: x + w > 0.5 && x < w - 0.5 })
+            }
         return out
         },
     laidCount() -> number { return this.laid().length }
@@ -101,64 +167,154 @@ class CarouselLayout extends Layout [
 
 
 class Carousel extends View [
+    // one page across: it needs a width, and takes its parent's unless it is given one
+
+    width = 100%,
     clip = true,
     claim = x,
-    layout: CarouselLayout [ ],
+    focusable = true,
+    accessibilityRole = region,
+
+    // the pages: the use site's children go into the track, which lays them out side by side;
+    // the dots and arrows come after it, so they draw above the pages
+
+    defaultPlacement = _track,
+    _track: View [ width = 100%, height = { classroot.contentBox("height") - classroot._dotsH },
+        layout: CarouselLayout [ ]
+        ],
 
     page: number = 0,
     commit(p: number) { page = p },
-    pageCount() -> number { return (this.layout as CarouselLayout).laidCount() },
+    pageCount() -> number { return (this._track.layout as CarouselLayout).laidCount() },
+    spacing: number = 0,
+    step: number = { this.contentBox("width") + this.spacing },
+
+    // the page dots: one per page, under the pages, each a way to its page
+
+    pageDots: boolean = false,
+    _dotsH: number = { this.pageDots ? (app.touchFirst ? 44 : 28) : 0 },
+    _pages: Dataset [ contents = { { items: Array.from({ length: classroot._track.childViews.length }, (_: unknown, i: number) => ({ id: i })) } } ],
+    _dots: View [ ignoreLayout = true, visible = { classroot.pageDots },
+        x = center, y = { classroot.contentBox("height") - classroot._dotsH }, height = { classroot._dotsH },
+        datapath = { classroot._pages.value },
+        accessibilityRole = tabList, accessibilityLabel = "Pages",
+        layout: SimpleLayout [ axis = x, align = center ],
+        Control [ datapath = :items[], width = { classroot._dotsH }, height = { classroot._dotsH },
+            accessibilityRole = tab, accessibilityLabel = { "Page " + (rowIndex + 1) },
+            accessibilitySelected = { classroot.page == rowIndex },
+            press() { classroot.commit(rowIndex) },
+            View [ x = center, y = center, width = 8, height = 8, cornerRadius = 4, fill = { @theme.colorTextMuted },
+                opacity = { classroot.page == parent.rowIndex ? 1 : parent.hovered ? 0.6 : 0.3 } ]
+            ]
+        ],
+
+    // the arrows: a previous and a next button over the pages' edges, for a mouse or a trackpad,
+    // where there is no finger to swipe with; each hides at the end it cannot pass
+
+    arrows: string = "auto",
+    _arrowsOn: boolean = { this.arrows == "always" || (this.arrows == "auto" && !app.touchFirst) },
+    _prev: CarouselArrow [ dir = "left", x = 8, accessibilityLabel = "Previous page",
+        visible = { classroot._arrowsOn && classroot.page > 0 },
+        press() { classroot.previous() }
+        ],
+    _next: CarouselArrow [ dir = "right", x = { classroot.contentBox("width") - this.width - 8 },
+        accessibilityLabel = "Next page",
+        visible = { classroot._arrowsOn && classroot.page < classroot._pages.value.items.length - 1 },
+        press() { classroot.next() }
+        ],
+
+    next() { if (page < pageCount() - 1) commit(page + 1) },
+    previous() { if (page > 0) commit(page - 1) },
+    keyBindings = { [ ({ key: "ArrowRight", command: "next" }), ({ key: "ArrowLeft", command: "previous" }) ] },
 
     // the row follows the finger while it is down (the spring's target is the
-    // offset itself, so it holds still) and springs to the page once it lifts
+    // offset itself, so it holds still) and springs to the page once it lifts,
+    // at the speed the finger had
 
     offset: number = 0,
     dragging: boolean = false,
 
-    // the spring that carries `offset` to the current page; while a finger is down its
-    // target is the offset itself, so it holds still and the drag owns the row
+    // (no travel under reduced motion: the theme's duration is then 0)
 
-    _glide: Spring [ attribute = offset, to = { classroot.dragging ? classroot.offset : -classroot.page * classroot.width },
-        stiffness = 260, damping = 30, epsilon = 0.4 ],
+    _glide: Spring [ attribute = offset, to = { classroot.dragging ? classroot.offset : -classroot.page * classroot.step },
+        duration = { @theme.motionSnappyDuration }, bounce = { @theme.motionSnappyBounce }, epsilon = 0.4 ],
 
     _o0: number = 0,
-    _lastX: number = 0,
-    _lastT: number = 0,
-    _v: number = 0,
 
     _resist(raw: number) -> number {
-        const last = -(pageCount() - 1) * width
-        const limit = width / 2
+        const last = -(pageCount() - 1) * step
+        const limit = step / 2
         if (raw > 0) return raw * limit / (raw + limit)
         if (raw < last) { const d = last - raw; return last - d * limit / (d + limit) }
         return raw
+        },
+    _land(rest: number) -> number {
+        const moved = rest + page * step
+        const p = page + (moved < -step / 3 ? 1 : moved > step / 3 ? -1 : 0)
+        return Math.max(0, Math.min(pageCount() - 1, p))
         },
 
     onDragStart(e: PointerEvent) {
         dragging = true
         _o0 = offset
-        _lastX = e.deltaX
-        _lastT = Date.now()
-        _v = 0
         },
     onDrag(e: PointerEvent) {
         if (!dragging) return
-        const now = Date.now()
-        const dt = now - _lastT
-        if (dt > 0) _v = 0.7 * ((e.deltaX - _lastX) / dt) + 0.3 * _v
-        _lastX = e.deltaX
-        _lastT = now
-        offset = _resist(_o0 + e.deltaX)
+        _glide.hold(_resist(_o0 + e.deltaX))
         },
     onDragEnd(e: DragEndEvent) {
         if (!dragging) return
         dragging = false
         if (e.canceled) return
-        // a finger that stopped before it lifted is not a flick
-        const v = Date.now() - _lastT > 80 ? 0 : _v
-        const moved = offset + page * width
-        const step = moved < -width / 3 || v < -0.4 ? 1 : moved > width / 3 || v > 0.4 ? -1 : 0
-        const p = Math.max(0, Math.min(pageCount() - 1, page + step))
+        const p = _land(_o0 + e.predictedDeltaX)
         if (p != page) commit(p)
+        },
+
+    // a trackpad's sideways swipe: the row follows it, and a pause lets it go
+
+    _wheelTravel: number = 0,
+    _wheelPause: any = null,
+    onWheel(e: WheelEvent) {
+        if (e.pinch) return
+        if (!dragging) { dragging = true; _o0 = offset; _wheelTravel = 0 }
+        _wheelTravel = _wheelTravel - e.deltaX
+        // the spring drives offset, so the swipe holds it, as a drag does; a plain write would be
+        // overwritten by the spring's next step
+        _glide.hold(_resist(_o0 + _wheelTravel))
+        _wheelPause?.cancel()
+        _wheelPause = afterDelay(90, () => {
+            dragging = false
+            const moved = offset - _o0
+            const p = Math.abs(moved) > step * 0.15 ? Math.max(0, Math.min(pageCount() - 1, page + (moved < 0 ? 1 : -1))) : page
+            if (p != page) commit(p)
+            })
         }
+    ]
+
+
+/*
+# CarouselArrow
+
+**Internal.** A carousel's previous or next button: a round button with a chevron, centred on
+the pages' height.
+
+## dir
+`"left"` or `"right"`: which way its chevron points.
+
+## y
+Centred on the pages' height, above the dots.
+
+## fill
+The theme's `colorControl`, `colorControlHovered` under the pointer and `colorControlPressed` while pressed.
+
+## shadow
+A soft shadow, so the button reads over a page.
+*/
+
+class CarouselArrow extends Control [ width = 36, height = 36, cornerRadius = 18,
+    y = { (parent.contentBox("height") - (parent as Carousel)._dotsH - this.height) / 2 },
+    dir: string = "right",
+    fill = { this.pressed ? @theme.colorControlPressed : this.hovered ? @theme.colorControlHovered : @theme.colorControl },
+    shadow = { Shadow(0, 1, 6, 0x00000026) },
+    ChevronIcon [ x = center, y = center, iconSize = 16, dir = { classroot.dir }, pointerEvents = none ]
     ]

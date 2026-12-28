@@ -12,7 +12,7 @@ like any other data source. It never reaches into the subject's objects — so t
 same app could later inspect a subject in another frame with only the transport
 changing.
 
-The root declares `pointerEvents = "none"` and only the window and the pick
+The root declares `pointerEvents = none` and only the window and the pick
 overlay take it back: the app being inspected must stay fully usable while you
 inspect it.
 */
@@ -72,7 +72,7 @@ class Twisty [ width = 18, height = 19,
 
 class Seam [ width = 8, y = 0,
     which: string = "a",
-    cursor = "col-resize",
+    cursor = colResize,
     fill = { classroot.hovered || app.seam == classroot.which ? app.c.seamOn : null },
     onDragStart() { app.beginSeam(classroot.which) },
     onDrag() { app.moveSeam() },
@@ -91,7 +91,8 @@ class Dot [ width = 11, height = 11, cornerRadius = 6,
     ]
 
 
-App [ pointerEvents = "none", appName = "Declare Inspector",
+App [ fill = null,   // (it stands over the page: no background of its own, the page shows through)
+    pointerEvents = none, appName = "Declare Inspector",
     fontFamily = ["system-ui", "sans-serif"],
 
     shown: boolean = true,
@@ -395,7 +396,11 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
     whyValue: string = { app.why != null ? "" + app.why.value : "" },
     whySource: string = { app.why != null && app.why.constraint != null && app.why.constraint.source != null
         ? "{ " + app.why.constraint.source + " }" : "" },
-    whyLabel: string = { app.why != null && app.why.constraint != null ? "" + app.why.constraint.label : "" },
+
+    // (a State that sets it now is named: "Cupertino.colorAccent — the State app.look.cupertinoDark")
+
+    whyLabel: string = { app.why != null && app.why.constraint != null
+        ? "" + app.why.constraint.label + (app.why.constraint.states != null ? " — " + app.why.constraint.writer : "") : "" },
     whyLayout: string = { app.why != null && app.why.constraint != null && app.why.constraint.why != null ? "" + app.why.constraint.why : "" },
     whyStatic: boolean = { app.why != null && app.why.constraint != null && app.why.constraint.static == true },
     whyLive: boolean = { app.why != null && app.why.constraint != null && app.why.constraint.live == true },
@@ -416,7 +421,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
         return app.c.num
         },
     whySpring: string = { app.why != null && app.why.spring != null
-        ? "spring → " + app.why.spring.target + "   stiffness " + app.why.spring.stiffness + "   damping " + app.why.spring.damping
+        ? "spring → " + app.why.spring.target + "   duration " + app.why.spring.duration + " ms   bounce " + app.why.spring.bounce
         : "" },
 
     // ── the evaluate strip ───────────────────────────────────────────────────
@@ -464,7 +469,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
     pickSheet: View [ visible = { app.picking }, x = 0, y = 0,
         width = { app.width }, height = { app.height },
         pointerEvents = { app.picking ? "auto" : "none" },
-        cursor = "crosshair",
+        cursor = crosshair,
         onClick() {
             if (app.pickPath != "") app.select(app.pickPath)
             app.picking = false
@@ -473,7 +478,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
 
     // outlines — pure decoration, never interactive
 
-    outline: View [ visible = { app.shown && app.selRect != null }, pointerEvents = "none",
+    outline: View [ visible = { app.shown && app.selRect != null }, pointerEvents = none,
         x = { app.selRect != null ? app.selRect.x : 0 },
         y = { app.selRect != null ? app.selRect.y : 0 },
         width = { app.selRect != null ? app.selRect.width : 0 },
@@ -486,7 +491,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
             ]
         ],
 
-    hoverOutline: View [ visible = { app.hoverRect != null && app.aimPath != app.sel }, pointerEvents = "none",
+    hoverOutline: View [ visible = { app.hoverRect != null && app.aimPath != app.sel }, pointerEvents = none,
         x = { app.hoverRect != null ? app.hoverRect.x : 0 },
         y = { app.hoverRect != null ? app.hoverRect.y : 0 },
         width = { app.hoverRect != null ? app.hoverRect.width : 0 },
@@ -500,7 +505,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
             ]
         ],
 
-    depOutline: View [ visible = { app.depRect != null }, pointerEvents = "none",
+    depOutline: View [ visible = { app.depRect != null }, pointerEvents = none,
         x = { app.depRect != null ? app.depRect.x : 0 },
         y = { app.depRect != null ? app.depRect.y : 0 },
         width = { app.depRect != null ? app.depRect.width : 0 },
@@ -510,7 +515,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
 
     // ── the window ───────────────────────────────────────────────────────────
 
-    win: View [ visible = { app.shown }, pointerEvents = "auto",
+    win: View [ visible = { app.shown }, pointerEvents = auto,
         x = { app.winX }, y = { app.winY },
         width = { app.winW }, height = { app.winH },
         cornerRadius = 11, clip = true,
@@ -832,7 +837,7 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
             // inside the console's own box — an overlapping strip would sit on
             // top of the pane content above it while being dragged
 
-            seamC: View [ x = 0, y = 0, width = 100%, height = 7, cursor = "row-resize",
+            seamC: View [ x = 0, y = 0, width = 100%, height = 7, cursor = rowResize,
                 fill = { this.hovered || app.seam == "c" ? app.c.seamOn : null },
                 onDragStart() { app.beginSeam("c") },
                 onDrag() { app.moveSeam() },
@@ -891,19 +896,19 @@ App [ pointerEvents = "none", appName = "Declare Inspector",
         // resize grips
 
         edgeR: View [ x = { parent.width - 6 }, y = 34, width = 6, height = { parent.height - 40 },
-            cursor = "ew-resize",
+            cursor = ewResize,
             onDragStart() { app.beginSize("r") },
             onDrag() { app.moveSize() },
             onDragEnd() { app.endSize() }
             ],
         edgeB: View [ x = 0, y = { parent.height - 6 }, width = { parent.width - 14 }, height = 6,
-            cursor = "ns-resize",
+            cursor = nsResize,
             onDragStart() { app.beginSize("b") },
             onDrag() { app.moveSize() },
             onDragEnd() { app.endSize() }
             ],
         grip: View [ x = { parent.width - 14 }, y = { parent.height - 14 }, width = 14, height = 14,
-            cursor = "nwse-resize",
+            cursor = nwseResize,
             onDragStart() { app.beginSize("rb") },
             onDrag() { app.moveSize() },
             onDragEnd() { app.endSize() },

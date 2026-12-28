@@ -74,7 +74,7 @@ const TABLE = {
   setDirection: {
     dom: true,
     canvas: "deliberate — the canvas has no inherited text direction; a Text's own run carries it in its text style (TextStyle.direction, resolved up the tree by the Text)",
-    mac: "GAP (not yet built) — the Mac host lays text left to right; a right-to-left paragraph shapes and orders its runs, but its base direction and alignment are not passed",
+    mac: true,
     headless: NOT_APPLICABLE,
   },
   // ── the compositing seam (compositing.md, 2026-08-06) ────────────────────
@@ -170,6 +170,9 @@ const TABLE = {
     dom: true, canvas: true, mac: true,
     headless: NOT_APPLICABLE,
   },
+  // A picture drawn in nine parts (`imageSlice`, a theme piece's bitmap: its corners kept, its
+  // edges and middle stretched): border-image / the nine draws / contentsCenter.
+  setImageSlice: { dom: true, canvas: true, mac: true, headless: true },
 
   // ── the transform seam (compositing.md Part II, 2026-08-06) ──────────────
 
@@ -205,9 +208,7 @@ const TABLE = {
     headless: NOT_APPLICABLE,
   },
   setScrollbar: {
-    dom: true,
-    canvas: true,
-    mac: "GAP (deliberate, for now) — hideScrollbars needs a host message to drop the native scroller; it waits for the Mac host refactor in flight (2026-10-25). Until then a Mac pane keeps its bars, and scrolls the same",
+    dom: true, canvas: true, mac: true,
     headless: NOT_APPLICABLE,
   },
 
@@ -216,7 +217,7 @@ const TABLE = {
   setRowCount: {
     dom: true,
     canvas: "GAP — the canvas backend paints; it publishes no accessibility tree at all, so there is no object to carry a windowed collection's LOGICAL row count. Assistive technology over a canvas app is its own unbuilt story; this member is one symptom, not the disease",
-    mac: "GAP (not yet built) — AppKit has the row semantics (NSAccessibility rowCount / rowIndexRange), so the native host CAN say it; nothing is wired yet. Until it is, a windowed list there announces the size of its WINDOW rather than of the collection",
+    mac: "NOT A GAP — the row counts ride the semantic tree (rowCount, rowIndex), not this call (Accessibility.swift)",
     headless: NOT_APPLICABLE,
   },
   // What a view is to assistive technology, as the web spells it
@@ -226,19 +227,19 @@ const TABLE = {
   setSemantics: {
     dom: true,
     canvas: "GAP (phase 6, not yet built) — the canvas has no element per view to annotate; it will realize the semantic tree as a hidden DOM mirror built from the tree's diff, not through this call",
-    mac: "GAP (phase 5, not yet built) — the native host builds NSAccessibility elements from the semantic tree's diff over the op buffer; it never takes ARIA attributes",
+    mac: "NOT A GAP — the Mac takes the semantic tree itself (engine/mac-semantics.ts) and keeps an NSAccessibility element per node (Accessibility.swift); it never takes ARIA attributes",
     headless: NOT_APPLICABLE,
   },
   setLanguage: {
     dom: true,
     canvas: "GAP (phase 6, with its accessibility mirror) — nothing on a canvas page reads a language until the mirror exists; the mirror will carry it",
-    mac: "GAP (phase 5) — NSAccessibility takes the language per element (accessibilityLanguage); it lands with the AX elements",
+    mac: "NOT A GAP — the language rides the semantic tree (engine/mac-semantics.ts), on every element of the program that says one",
     headless: NOT_APPLICABLE,
   },
   setRowIndex: {
     dom: true,
     canvas: "GAP — same absence as setRowCount: no accessibility tree, so a row cannot report its logical position within the collection",
-    mac: "GAP (not yet built) — the twin of setRowCount; both land together or neither is useful",
+    mac: "NOT A GAP — as setRowCount: a row's place rides the semantic tree",
     headless: NOT_APPLICABLE,
   },
   // FILLED 2026-08-05. The native extent is COMPUTED (contentExtent walks the
@@ -310,7 +311,7 @@ const TABLE = {
     // made, so the DOM build needs none of the manual flow to know them.
     dom: true,
     canvas: "deliberate — canvas has no host flow: the manual flow lays the runs out, and the same pass reports the baseline and the widest line",
-    mac: "GAP (not yet built) — TextKit could report both off its layout manager; until it does the rich text computes them by the shared line arithmetic, which the Mac's flow is held to",
+    mac: true,
     headless: NOT_APPLICABLE,
   },
 
@@ -319,7 +320,7 @@ const TABLE = {
   setLink: {
     dom: true,
     canvas: "deliberate — no elements, so no native <a> to realize: a linked view on canvas still follows (the input walk owns routing), still takes focus and Enter (focus.ts), and still shows the pointer cursor (HitTarget.cursor). What it lacks is the browser-native contract — status-bar preview, ⌘-click, copy-link — which only a real anchor can give; part of canvas's larger unbuilt AT story",
-    mac: "GAP (not yet built) — AppKit could carry the link affordances (NSAccessibility link role; the pointing-hand cursor is already native there), but nothing is wired. Routing works; the natives are absent",
+    mac: "NOT A GAP — a linked view is an AXLink in the semantic tree, followed through the program; there is no address bar or drag of a link to carry",
     headless: NOT_APPLICABLE,
   },
   hasNativeLink: {
@@ -359,6 +360,37 @@ const TABLE = {
     mac: "not yet: the editable overlay is an NSTextField the host owns, and no op asks it for a character index — offsetAt answers -1 there, as documented",
     headless: NOT_APPLICABLE,
   },
+  // ── the motion build's seam (2026-12-08; on the engine 2026-12-14) ──────────
+  // scrollSnap's resting points: dom (CSS snapping on markers), canvas (the coast) and the Mac (the host carries it there)
+  setScrollSnap: {
+    dom: true, canvas: true, mac: true,
+    headless: NOT_APPLICABLE,
+  },
+  // the color a scroller's bar stands on: a light or a dark bar is picked by it
+  setScrollGround: {
+    dom: true, canvas: true,
+    mac: "not yet: the host draws every bar in one translucent black (Scrollbars.swift), faint on a dark ground",
+    headless: NOT_APPLICABLE,
+  },
+  // `pullY`: how far a finger pulls a pane past its top — dom (a bounce's offset, or the finger's
+  // travel where the browser does not bounce) and canvas (its own overscroll)
+  setPull: {
+    dom: true, canvas: true,
+    mac: "deliberate — `pullY` is a finger's pull, and a Mac has no touch screen: it reads 0 there, as in a browser driven by a trackpad",
+    headless: NOT_APPLICABLE,
+  },
+  // `scrollBehavior`: a plan the platform runs as the pane scrolls — dom (scroll-driven animations)
+  // and canvas (drawn from the plan at paint); where a surface runs none, the program's own values draw it
+  setScrollPlan: {
+    dom: true, canvas: true, mac: true,
+    headless: NOT_APPLICABLE,
+  },
+  // a view that stays at a pane's edge paints above the pane's other content
+  setOnTop: {
+    dom: true, canvas: true, mac: true,
+    headless: NOT_APPLICABLE,
+  },
+
   // a change judged after it landed, corrected as one undoable edit (editing-values.md §7)
   applyEditableText: {
     dom: true, canvas: true, mac: true,
@@ -492,13 +524,14 @@ for (const member of members) {
 // interaction.ts's, shared, so input honesty never depends on this row.
 await test("the size of the silent-failure surface is stated, not drifting", () => {
   const total = [...src("backend.ts").matchAll(/^ {2}[a-zA-Z][a-zA-Z0-9]*\??\(/gm)].length;
-  assert.equal(members.length, 45,   // +textOffsetAt (2026-12-13): the caret's read by point, TextInput.offsetAt — dom and canvas; mac answers -1
+  assert.equal(members.length, 51,   // +setScrollGround (2026-12-27): the ground a scroll bar stands on; +setScrollSnap, setPull, setScrollPlan, setOnTop (the motion build, 2026-12-14); +setImageSlice (2026-12-19): imageSlice, a picture drawn in nine parts — all three implement
+                                     // +textOffsetAt (2026-12-13): the caret's read by point, TextInput.offsetAt — dom and canvas; mac answers -1
                                      // +hasNativeLink (2026-12-02): a real anchor is in place, so a modified click is the browser's and the view does not follow (issue #42) — dom only
                                      // +reassertScroll (2026-11-06): requests a detached tree's scrollers could not take, put back once it is in the document — dom only
                                      // +applyEditableText (2026-11-05): a correction admit made after a change landed — all three implement
                                      // +setScrollbar (2026-10-25): hideScrollbars, a scroller that draws no bars
                                      // +setEndAnchor (2026-10-23): a page-pinned view at the window's end edge, held there by the browser
-                                     // +setDirection (2026-10-23): the base direction of a view's text, `direction = rtl`
+                                     // +setDirection (2026-10-23): the base direction of a view's text, `direction = rightToLeft`
                                      // +setSemantics, +setLanguage (2026-10-18): a view's ARIA on its own element; an app's language (accessibility.md)
                                 // +setScaling (2026-10-11): a subtree's resampling, `imageRendering = pixelated`
                                      // +scrollbarHeld (2026-10-02): a held thumb maps the pointer onto the range, so a windowed list holds its range still   // +userScrollByTouch (2026-09-30): a browser-driven scroll says a finger holds it, so anchoring waits   // +richMetrics (2026-09-26, the document flow): baseline + widest off the renderer's layout — DOM reports, canvas/mac use the manual flow's arithmetic

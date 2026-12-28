@@ -82,7 +82,9 @@ async function find(page, test, { timeout = 6000, what = "an element" } = {}) {
     await sleep(150);
   }
 }
-const named = (n, re) => typeof n.name === "string" && (typeof re === "string" ? n.name === re : re.test(n.name));
+// (a label's leading symbols — "+ Log a departure", "▲ Add" — are not its words)
+const words = (s) => s.replace(/^[^\p{L}\p{N}]+/u, "");
+const named = (n, re) => typeof n.name === "string" && (typeof re === "string" ? words(n.name) === re : re.test(words(n.name)));
 const button = (page, re, o = {}) => find(page, (n) => ACTION_ROLES.has(n.role) && named(n, re) && !n.disabled, { what: `a control named ${re}`, ...o });
 const maybe = async (p) => { try { return await p; } catch { return null; } };
 async function press(page, el) {
@@ -119,11 +121,24 @@ async function openSession(page, s) {
   await press(page, ctl);
   await sleep(700);
 }
+const actionKey = (n) => `${n.role}|${n.name ?? ""}`;
 async function addWithDefaults(page) {
-  const add = await button(page, /^(\+|add|log|record|new)\b|add (a )?session|log (a )?session|new session|record (a )?session/i, { timeout: 8000 });
+  const add = await button(page, /^(add|log|record|new)\b|add (a )?session|log (a )?session|new session|record (a )?session/i, { timeout: 8000 });
+  const before = new Set((await nodes(page)).filter((n) => ACTION_ROLES.has(n.role)).map(actionKey));
   await press(page, add);
   await sleep(700);
-  const save = await button(page, /^(save|add|log|record|done|confirm)\b|save session|log it|add session|record session/i, { timeout: 6000 });
+  // the form's own submit: among the controls the form brought, one with a save word; else the
+  // last of them that is not a way out (a brand may say "Stick it in!" or "Bag it")
+  const fresh = (n) => n.role === "button" && !n.disabled && !before.has(actionKey(n));
+  const isSave = (n) => !/\bnotes?\b/i.test(n.name ?? "") && /^(save|add|log|record|done|confirm|submit)\b|save session|add session|record session/i.test(words(n.name ?? ""));
+  const isWayOut = (n) => /^(cancel|close|back|discard|dismiss|×)$/i.test(words(n.name ?? "").trim());
+  let save = await maybe(find(page, (n) => fresh(n) && isSave(n), { timeout: 2500 }));
+  if (save === null) {
+    // none says "save": the last control the form brought that is not a way out
+    const last = (await nodes(page)).filter((n) => fresh(n) && !isWayOut(n)).pop();
+    if (last === undefined) throw new Error("not found: the form's submit button");
+    save = await find(page, (n) => actionKey(n) === actionKey(last), { timeout: 2000, what: "the form's submit button" });
+  }
   await press(page, save);
   await sleep(1200);
 }
@@ -152,14 +167,18 @@ const SCENARIOS = {
   },
   async in_progress_running(page) {
     await open(page);
-    await seeText(page, /in progress|running now|live|ongoing|now running|● ?run|recording/i, 8000);
+    // said in words, or shown as a running clock: an h:mm:ss that advances
+    const clock = async () => ((await bodyText(page)) + " " + (await nodes(page)).map((n) => n.name ?? "").join(" ")).match(/\b\d{1,2}:\d{2}:\d{2}\b/g) ?? [];
+    if (await maybe(seeText(page, /in progress|running now|live|ongoing|now running|● ?run|recording/i, 4000))) return;
+    const a = await clock(); await sleep(2200); const b = await clock();
+    if (!(a.length > 0 && b.some((x) => !a.includes(x)))) throw new Error("never shown: a session in progress (in words, or a running clock)");
   },
   async session_detail(page) {
     const e = await expected();
     await open(page);
     await openSession(page, e.last);
     await seeText(page, `${e.last.heartAvg} bpm`, 6000);
-    await seeText(page, new RegExp(`effort\\D{0,12}${e.last.effort}\\b|\\b${e.last.effort}\\s*/\\s*10`, "i"), 3000);
+    await seeText(page, new RegExp(`effort\\D{0,12}${e.last.effort}\\b|\\b${e.last.effort}\\s*(/|out of)\\s*10`, "i"), 3000);
   },
   async formats(page) {
     await open(page);
@@ -193,7 +212,9 @@ const SCENARIOS = {
     const before = await expected();
     await open(page);
     await openSession(page, before.last);
-    const del = await button(page, /delete|remove/i, { timeout: 6000 });
+    // on the session's page, or inside its edit form
+    const del = await maybe(button(page, /delete|remove/i, { timeout: 3000 }))
+      ?? await (async () => { const edit = await button(page, /^(edit|correct|change|fix)\b/i, { timeout: 3000 }); await press(page, edit); await sleep(700); return button(page, /delete|remove/i, { timeout: 4000 }); })();
     await press(page, del);
     await sleep(500);
     // the confirmation: a dialog's button, or the same control asking again

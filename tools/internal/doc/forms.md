@@ -181,7 +181,7 @@ the base is `Node` — a model class with no box.
 
 `extends` is not a top-level form in its own right: it is part of a `class` declaration.
 The base may be declared later in the file, or in an included one. Any concrete built-in is
-a base — `View`, `Node`, `Layout` and `TweenLayout`, `Dataset`, `Spring`, `KeyListener`, `State` and
+a base — `View`, `Node`, `Layout`, `Dataset`, `Spring`, `KeyListener`, `State` and
 the rest — as is any class descending from one; only the abstract bases (`Stream`, `Media`)
 are refused.
 
@@ -288,7 +288,7 @@ read from bound data. A bare `[ … ]` list fills an array-typed attribute.
 
 One family of names may be set on a node that does not declare them: the built-in
 **provided values** — the text face (`fontSize`, `fontFamily`, `fontWeight`, `textColor`,
-`letterSpacing`), `theme`, `iconSize`, and the rich-text attributes. Setting one on a container
+`letterSpacing`), `systemText`, `theme`, `iconSize`, and the rich-text attributes. Setting one on a container
 *provides* it to every descendant that reads it (see `provided`).
 
 A set attribute with a `{ }` is **owned by its constraint**: the runtime keeps it current, and a direct
@@ -695,16 +695,14 @@ usage: form-identity-key
 Replication reuses an instance across sorts, filters and edits when it can tell which
 record is which. By convention that is the record's `id` field, with nothing declared.
 When a collection's identity lives under another name, `identityKey = :field` on the replicated
-node names it — a single `:path`, read per record. It is replication metadata, so it is
-legal only beside a many-path `datapath`.
+node names it: a `:path`, or a `{ }` over the record's fields when it takes more than one. On a
+view that replicates nothing, `identityKey` is the value the view stands for: a new value makes a
+new view in its place.
 
 ### rules
 
-- Only a node that replicates can carry an `identityKey`.
-  > says: 'identityKey' is replication metadata — it belongs on a node whose datapath matches many
-  > probe: App [ d: Dataset { { "rows": [ { "id": "a" } ] } }, v: View [ datapath = { d.value }, identityKey = :id ] ]
-- An `identityKey` is one `:path` to the identity field, never a literal or a many-path.
-  > says: identityKey = :field names each record's identity field
+- On a replicated view, an `identityKey` is a `:path` to the identity field or a `{ }` over the record's fields, never a literal or a many-path.
+  > says: identityKey on a replicated view names each record's identity
   > probe: App [ d: Dataset { { "rows": [ { "id": "a" } ] } }, datapath = { d.value }, View [ datapath = :rows[], identityKey = "id" ] ]
 
 ### related
@@ -797,8 +795,8 @@ is cast outside it, escaping any clip, as a CSS box-shadow does. A `stroke` attr
 **four** of them — `[top, right, bottom, left]`, clockwise from the top, `null` for a bare
 side — which is the one-or-four shape `cornerRadius` and `padding` share. All three take
 either form from a `{ }` constraint as readily as from a literal, which is how a border in a
-theme token is written: `stroke = { [ Stroke(1, provided("theme").line), null,
-Stroke(1, provided("theme").line), null ] }` rules a row top and bottom.
+theme token is written: `stroke = { [ Stroke(1, @theme.colorLine), null,
+Stroke(1, @theme.colorLine), null ] }` rules a row top and bottom.
 
 ### rules
 
@@ -1158,7 +1156,7 @@ JavaScript live, so the tree stays about the tree.
 
 What does **not** belong here is anything the program's look or model depends on. A
 color, a font list or a size used in more than one place is a theme token read with
-`provided("theme")`, a `style`, or an attribute — a script constant cannot be themed,
+`@theme`, a style, or an attribute — a script constant cannot be themed,
 switched for dark mode, or read by `explain`. A derivation over the app's data — an
 order's total, a running balance — is a **method** on the node that holds the data. The compiler
 reads through a method, so its dependencies are known and `explain` can show them; it
@@ -1208,9 +1206,6 @@ the `Font` and `FontFace` classes.
 
 ### rules
 
-- `font Name [ … ]` is not a top-level declaration — a font is an object in the tree.
-  > says: 'font Body [ … ]' is not a top-level declaration — a font is an object in the tree
-  > probe: font Body [ family = "Helvetica" ]\nApp [ ]
 - A font name where a family goes is not a family — name the object in a `{ }`.
   > says: 'Nope' is not a family — a font is an object in the tree
   > probe: App [ fontFamily = [Nope, "system-ui"] ]
@@ -1230,134 +1225,119 @@ guide: 12-text · Text and fonts, 11-paint-and-themes · Paint and themes
 ## style
 
 name: style
-group: Top level
+group: Values
 family: declaration
 spec: §9 Style
-terms: style, style block, named style, reusable style, style bundle, span class, styled run
+terms: style, style class, named style, reusable style, style bundle, span class, styled run
 syntax:
-    style Keyword [ textColor = #C678DD, fontWeight = bold ]
-    HTMLText [ html = "<span class='Keyword'>class</span>" ]     // a run wears the bundle by name
-    d.fillText("class", 0, 20, Keyword)                          // so does a drawn run
+    class Keyword extends Style [ textColor = @theme.colorAccent, fontWeight = bold ]
+    keyword: Keyword [ ]                                         // an instance, on the App or a view above the text
+    HTMLText [ html = "<span class='Keyword'>class</span>" ]     // a run wears it by name
+    d.fillText("class", 0, 20, app.keyword)                      // so does a drawn run
 usage: form-style
 
-A named **record of text attributes** — the style of a run of text that has no view of its
-own. `<span class='Keyword'>` inside `HTMLText` or `Markdown` wears it, and a drawing's
-`d.fillText` / `d.strokeText` and `measureText` take it. Its name is a value in any `{ }`,
-typed by the fields it sets (`Keyword.textColor`).
+The look of a **run of text that has no view of its own**: a class extending `Style` that sets
+the text attributes it changes. An instance goes in the tree, on the rich text or a view above
+it (usually the App), and a `<span class='Keyword'>` inside `HTMLText` or `Markdown` wears the
+nearest one in reach, found by its member name or its class's. A drawing's `d.fillText` /
+`d.strokeText` and `measureText` take the instance.
 
-Like a theme record, a bundle holds **literal values only**: it has no place in the tree, so
-nothing in it can depend on where it is used. A look that should follow something — the
-theme, dark mode — is written where it is used: a `textStyles = { … }` map on the rich text,
-or a spread in a drawing, `{ ...Keyword, textColor: provided("theme").accent }`. Top-level
-declared names are capitalized by convention.
+Because the instance is in the tree, a style reads what is in force where it is: the theme
+(`textColor = @theme.colorAccent`) and its modes, so a style follows dark mode with no code. A
+field it leaves out is the run's own.
 
-For whole views there is no bundle: reuse a look by **subclassing** (`class Tile [ … ]`,
-or `class Tile extends Card [ … ]`), and provide values downward with `theme` and the face attributes.
+For whole views there is no style: reuse a look by **subclassing** (`class Tile [ … ]`, or
+`class Tile extends Card [ … ]`), and provide values downward with `theme` and the face
+attributes.
 
 ### rules
 
-- A bundle sets text attributes; a name `Text` does not declare is refused.
-  > says: style Keyword sets 'frob', which Text does not declare
-  > probe: style Keyword [ frob = 1 ]\nApp [ ]
-- A bundle holds attribute sets only — no children, methods, or declarations.
-  > says: style Keyword: a bundle has no children — attribute sets only
-  > probe: style Keyword [ View [ ] ]\nApp [ ]
-- A bundle's fields are literal values — a `{ }` field is written where it is used instead.
-  > says: style Keyword.textColor: a style holds literal values only
-  > probe: style Keyword [ textColor = { provided("theme").accent } ]\nApp [ ]
-- Its name shares one namespace with classes, themes, and fonts.
-  > says: there is already a class, theme, style, or font named 'Keyword'
-  > probe: style Keyword [ textColor = #336699 ]\nclass Keyword [ ]\nApp [ ]
+- A style sets text attributes; a name `Style` does not declare is refused.
+  > says: Keyword has no attribute 'frob'
+  > probe: class Keyword extends Style [ frob = 1 ]\nApp [ ]
+- Its name shares one namespace with every other class.
+  > says: there is already a class named 'Keyword'
+  > probe: class Keyword extends Style [ textColor = #336699 ]\nclass Keyword [ ]\nApp [ ]
 
 ### related
 
-forms: theme, provided, font
-classes: HTMLText, Markdown
+forms: theme, provided, font, class
+classes: Style, HTMLText, Markdown
 guide: 12-text · Text and fonts, 11-paint-and-themes · Paint and themes
 
 ## theme
 
 name: theme
-group: Top level
+group: Values
 family: declaration
 spec: §9 Style
-terms: theme, tokens, design tokens, theming, skin, reskin, dark mode, preset, token record
+terms: theme, tokens, design tokens, theming, skin, reskin, dark mode, preset, theme class, adjusted
 syntax:
-    theme Brand [ accent = #CC3333, surface = #FFF7F5 ]     // a named token record
-    App [ theme = Brand ]                                    // PROVIDE it — a plain set, no keyword
-    fill = { provided("theme").surface }                     // READ a token anywhere below
-    theme = { { ...provided("theme"), accent: 0xCC3333 } }   // a descendant provides a modified one
+    class Brand extends SanFrancisco [ colorAccent = #CC3333, colorSurface = #FFF7F5 ]   // a theme class
+    App [ theme = { brand }, brand: Brand [ ] ]                 // PROVIDE an instance to the tree
+    fill = { @theme.colorSurface }                              // READ a token anywhere below
+    theme = { @theme.adjusted({ controlSize: "small" }) }       // a part of the app adjusts the one above
 usage: form-theme
 
-A theme is a **named record of tokens** — colours, sizes, decorations — declared at the top
-level like a class or a schema. Token names are free; values are plain literals, value
-constructors, or lists of them. The library ships presets in scope by name (`SanFrancisco`, `Cupertino`,
-`MountainView`, `Redmond`, each with a `…Dark` companion), and `theme Brand [ … ]` declares
-your own.
+A theme is an **instance of a class extending `Theme`**: its tokens are attributes (colors, type,
+sizes, the components' own), and its modes are States — `dark` while its `appearance` is dark,
+`moreContrast` and `lessMotion` when the person asks for them. The
+library's presets are classes (`SanFrancisco`, `Cupertino`, `Redmond`, `MountainView`); a theme
+of your own extends one and sets the tokens it changes. A token derived from another follows it:
+change `colorAccent` and the hover and pressed tones move with it.
 
-Providing and reading are the two halves of **provided values**. `theme = Brand` on the App
-provides the record to the whole tree — a plain set, no keyword. `provided("theme").accent`
-reads a token from the nearest provider; the standard library reads it *for* you (a `Button`
-styles off `provided("theme")` inside `Control`), so an app that only sets `theme` never
-writes the read. Because `theme` is an ordinary reactive value, dark mode is one expression
-— `theme = { app.systemDark ? BrandDark : Brand }` — and a subtree re-skins partially by providing
-a spread copy lower down. The library reads specific token names, so build a theme from a
-preset rather than an empty record.
+An App that sets no theme has a `SanFrancisco` of its own. `theme = { brand }` on the App
+provides an instance to the whole tree, and `@theme.colorAccent` reads a token from the nearest
+provider; the library reads it *for* you, so an app that only sets `theme` never writes the
+read. Dark mode is the instance's `appearance` (`brand: Brand [ appearance = { app.systemDark ?
+"dark" : "light" } ]`), and a part of the app provides an adjusted copy of the theme above it
+with `adjusted({ … })`, which follows what the app sets on the original.
 
 ### rules
 
-- A theme named at a use site must be a preset or one the program declares.
-  > says: no theme named 'Nope' — declared themes:
-  > probe: App [ theme = Nope ]
-- A token record holds tokens only — no children, methods, or declarations.
-  > says: theme T: a token record has no children
-  > probe: theme T [ View [ ] ]\nApp [ ]
-- A token is a plain value, a value constructor, or a list of them — never a datapath.
-  > says: theme T.accent: a token is a number, string, boolean, color, a value constructor (gradient/stroke/shadow/frost), or a list of them — got the datapath :x
-  > probe: theme T [ accent = :x ]\nApp [ ]
-- Its name shares one namespace with classes, styles, and fonts.
-  > says: there is already a class, theme, style, or font named 'T'
-  > probe: theme T [ accent = #336699 ]\nclass T [ ]\nApp [ ]
+- `theme` takes an instance, not the class.
+  > says: 'Night' is a class, and theme takes an instance of one
+  > probe: class Night extends SanFrancisco [ ]\nApp [ theme = { Night } ]
+- A token read is checked against the tokens the program's themes declare.
+  > says: 'colorSurfce' is not a token any theme declares — did you mean 'colorSurface'?
+  > probe: App [ fill = { @theme.colorSurfce } ]
 
 ### related
 
-forms: provided, style, set
-classes: Control, App
+forms: provided, style, set, class
+classes: Theme, SanFrancisco, Cupertino, Redmond, MountainView, Control, App
 guide: 11-paint-and-themes · Paint and themes
 
 ## provided
 
-name: provided("name")
-short: provided()
+name: @name
+short: @
 group: Values
 family: read
 spec: §9 Style
-terms: provided, provided value, provided values, provide, provision, context, inherited value, ancestor value, cascade
+terms: provided, provided value, provided values, provide, provision, context, inherited value, ancestor value, cascade, at sign, @
 syntax:
-    provided("name")                           // the nearest ancestor's value under name
-    provided("name", default)                  // … or the default when no ancestor provides one
+    @density                                   // the value in force here: this view's, else the nearest above
+    @density ?? 2                              // … or 2 when nothing provides it
+    @theme.colorAccent                         // a token of the theme in force
     density: number = 2                        // PROVIDE: declare a typed value on an ancestor
     fontSize = 13                              // a built-in provided name is set bare on any container
 usage: form-provided
 
-The one explicit **up-the-tree read**: `provided("name")` is the value the nearest ancestor
-makes available under that name — bare in `[ ]` like `Stroke(…)`, or a call in `{ }`.
-*Providing* is just holding a value: declare a typed attribute on an ancestor
-(`density: number = 2`) and every descendant may read it; the built-in provided names —
-the text face, `theme`, `iconSize`, the rich-text attributes — need no declaration at all, so
-`fontSize = 13` on a container provides it to every `Text` beneath. A value set locally
-always outranks a provided one.
+`@name` reads **the value in force at this node**: its own, when it declares or sets one, else
+the nearest ancestor's. Inside the definition of that same name (`level: number = { @level + 1
+}`) it reads from above, so a subtree can step a value as it goes down. Bare in `[ ]` it is a
+value like `#336699`; in `{ }` it is an expression.
 
-It is explicit on purpose: the read reaches past this node, and a non-local dependency is
-worth showing. You rarely write it — `Text` and the library widgets read the face and theme
-values for you; you write it where your own code wants a value from above. A read that
-finds no provider falls to its default, else fails at boot naming the value.
+*Providing* is just holding a value: declare a typed attribute on an ancestor (`density: number
+= 2`) and every descendant may read it; the built-in provided names — the text face, `theme`,
+`iconSize`, the rich-text attributes — need no declaration, so `fontSize = 13` on a container
+provides it to every `Text` beneath. A read that nothing answers is undefined, which `??` turns
+into a default. The `@` shows the read reaches past this node; `Text` and the library's controls
+read the face and the theme for you, so you write it where your own code wants a value from above.
 
 ### rules
 
-- A read with no provider and no default fails at boot, naming the value.
-  > says: provided("nothing"): no ancestor provides 'nothing', and this read declares no default
-  > probe: App [ Text [ text = { "" + provided("nothing") } ] ]
 - A provision is a value or a { }, never a datapath.
   > says: App.fontSize = :x: a provided value is a plain value or a { }, not a datapath
   > probe: App [ fontSize = :x ]
@@ -1368,8 +1348,7 @@ finds no provider falls to its default, else fails at boot naming the value.
 ### related
 
 forms: theme, declare, set, scope
-classes: Text, Control, Icon
-guide: 11-paint-and-themes · Paint and themes, 17-your-own-views · Your own views and drawing
+guide: 11-paint-and-themes · Paint and themes
 
 ## schema
 

@@ -1,0 +1,10 @@
+// A page not yet opened, with `buildWhenShown`: nothing in it is made until it is shown (mac-shell.test.mjs).
+
+App [ width = 300, height = 200,
+    open: boolean = false,
+    first: Text [ text = "The first page" ],
+    later: View [ visible = { app.open }, buildWhenShown = true, width = 200, height = 100,
+        Text [ text = "one" ],
+        Text [ y = 20, text = "two" ]
+        ]
+    ]

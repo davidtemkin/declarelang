@@ -13,6 +13,18 @@
 // itself: a later source replaces an earlier one's attribute. A class body's rules bind in the
 // class's own scope (`classroot` is the instance); the use site's bind outward (`classroot` is
 // the instance whose body the use site is written in).
+/** What a State of `t`'s overrides, as `t`'s views take it: on a view that names an exit animation
+ *  (`goes`), its `visible` is given to `$wantVisible`. (A class's State is one template for every use
+ *  of the class, so the State is left as it is.) */
+export function overridesOn(t, state) {
+    if (t.goes !== true || !state.overrides.some((o) => o.attr === "visible"))
+        return state.overrides;
+    let mine = GOING.get(state);
+    if (mine === undefined)
+        GOING.set(state, (mine = state.overrides.map((o) => (o.attr === "visible" ? { ...o, attr: "$wantVisible" } : o))));
+    return mine;
+}
+const GOING = new WeakMap();
 /** The names a State's children carry, program-wide: a name that comes and goes as its State is
  *  applied and removed, so reading it subscribes (objects.ts). */
 export const STATE_CHILD_NAMES = new Set();

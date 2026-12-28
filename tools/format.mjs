@@ -180,7 +180,6 @@ export function lex(src) {
     if (c === "?") { i += 1; push("query", start); continue; }
     if (c === "-" && src[i + 1] === ">") { i += 2; push("arrow", start); continue; }
     if (c === "<" && src[i + 1] === "-" && src[i + 2] === ">") { i += 3; push("bindtwo", start); continue; }
-    if (c === "<" && src[i + 1] === "-") { i += 2; push("subfrom", start); continue; }
     // `=>` — a TypeScript function type's arrow, beside Declare's own `->`;
     // lexed before `=`, as in the parser
     if (c === "=" && src[i + 1] === ">") { i += 2; push("fatarrow", start); continue; }
@@ -416,6 +415,12 @@ function analyze(tokens) {
         tok().role = "list";
         return expect("rb", "']'");
       }
+      case "at": { // a provided value read bare: `@theme.colorSurface`, `@density`
+        p++;
+        let last = tokens[expect("ident", "a name after '@'")];
+        while (tok().kind === "dot" && tok().start === last.end) { p++; last = tokens[expect("ident", "a field name after '.'")]; }
+        return nc[p - 1];
+      }
       default:
         return fail(`expected a value, got '${t.raw || t.kind}'`);
     }
@@ -504,10 +509,6 @@ function analyze(tokens) {
           p++;
           readTypeRef("a return type name");
         }
-        // `<-` subscriptions were removed (2026-07-26 — services are classes
-        // now). Still lexed, so the formatter fails with the same pointed
-        // message the parser gives rather than a bare shape error.
-        if (tok().kind === "subfrom") fail("'<-' is not a Declare operator — write the source as a class member, e.g. 'KeyListener [ onKeyDown(e) { … } ]'");
         if (tok().kind !== "code") fail("expected the method body '{ … }'");
         end = nc[p++];
         kind = "method";
@@ -576,10 +577,6 @@ function analyze(tokens) {
         p++;
         expect("ident", "the class's name");
         if (tok().kind === "ident" && tok().raw === "extends") { p++; expect("ident", "the base class's name"); }
-        parseBody(true);
-      } else if (at("theme", "ident") || at("style", "ident") || at("font", "ident")) {
-        p++;
-        expect("ident", "the declaration's name");
         parseBody(true);
       } else if (at("schema", "ident")) {
         // `schema Name [ … ]` (typed data): the body is shape-field grammar,
@@ -747,6 +744,7 @@ function gap(prev, t) {
   if (t.kind === "lcomment") return Math.max(2, t.start - prev.end);
   let d;
   if (prev.kind === "dot" || prev.kind === "lp") d = 0;
+  else if (prev.kind === "at" && t.kind === "ident" && t.start === prev.end) d = 0;   // `@name` glues
   else if (t.role === "repl" && prev.role === "repl") d = 0;
   else if (t.kind === "colon") d = t.colonKind === "path" ? 1 : 0;
   else if (prev.kind === "colon") d = prev.colonKind === "path" ? 0 : 1;

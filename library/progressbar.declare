@@ -29,8 +29,12 @@ The track wears the quiet control tint; the filled part is the bar's own child i
 ## height
 The bar's thickness, from the theme's `progressBarHeight` (8 by default).
 
+## stroke
+The theme's `sliderTrackStrokeColor` as a 1-pixel outline round the track, where the theme has one.
+
 ## cornerRadius
-Fully rounded: half the height, at any thickness.
+Fully rounded: half the height, at any thickness. Square under a theme's own track
+(`progressBarPiece`), which draws its own shape.
 
 ## _sweep
 **Internal.** Where the indeterminate segment is along its sweep, 0 to 1.
@@ -49,7 +53,8 @@ Follows `max`; none while `indeterminate`.
 */
 
 class ProgressBar [
-    width = 220, height = { provided("theme").progressBarHeight }, cornerRadius = { height / 2 },
+    width = 220, height = { @theme.progressBarHeight }, cornerRadius = { @theme.progressBarPiece != null ? 0 : @theme.radiusPill ?? height / 2 },
+    stroke = { @theme.sliderTrackStrokeColor == null || @theme.progressBarPiece != null ? null : Stroke(1, @theme.sliderTrackStrokeColor) },
     value: number = 0,
     min:   number = 0,
     max:   number = 100,
@@ -59,17 +64,22 @@ class ProgressBar [
     accessibilityMin = { indeterminate ? null : min },
     accessibilityMax = { indeterminate ? null : max },
 
-    fill = { provided("theme").trackFill ?? provided("theme").control },
+    fill = { @theme.progressBarPiece != null ? null : @theme.sliderTrackFill ?? @theme.colorTrack },
     clip = true,
 
     // the sweep: 0 → 1 carries the segment from just off the start to just off the end
 
     _sweep: number = 0,
-    _still: boolean = { provided("accessibilitySettings")?.reduceMotion === true },
+    _still: boolean = { @theme.reduceMotion },              // the theme's reduce-motion input, as every control reads it
     _sweeping: Animator [ attribute = _sweep, from = 0, to = 1, duration = 1400, easing = easeBoth,
         repeat = { Infinity }, started = { classroot.indeterminate && !classroot._still } ],
 
-    _bar: View [ height = 100%, cornerRadius = { parent.height / 2 }, fill = { provided("theme").accent },
+    // a theme's own track and bar (`progressBarPiece`), in place of the fills
+
+    _piece: TrackPieceHost [ exists = { @theme.progressBarPiece != null }, kind = { @theme.progressBarPiece ?? "" }, on = true, indeterminate = { classroot.indeterminate },
+        value = { Math.max(0, Math.min(1, (classroot.value - classroot.min) / ((classroot.max - classroot.min) || 1))) } ],
+
+    _bar: View [ height = 100%, visible = { @theme.progressBarPiece == null }, cornerRadius = { @theme.radiusPill ?? parent.height / 2 }, fill = { @theme.progressBarFill ?? @theme.colorAccent },
         opacity = { classroot.indeterminate && classroot._still ? 0.45 : 1 },
         width = { !classroot.indeterminate ? parent.width * Math.max(0, Math.min(1, (value - min) / ((max - min) || 1)))
             : classroot._still ? parent.width : parent.width * 0.3 },

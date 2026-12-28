@@ -5,6 +5,7 @@
 // size, the system's appearance, the person's preferences, visibility, the device, the safe areas,
 // the pointer). What main's page boot does besides — the address and history, the page scroll,
 // full screen, fonts, islands, the tenant handle, live editing — joins as the engine carries it.
+import { arriveAs } from "../location.js";
 import { settle, settleContaining, kernelReady } from "../reactive.js";
 import { bootProgramNow } from "./boot.js";
 import { DomBackend } from "../dom-backend.js";
@@ -29,7 +30,7 @@ import { alive } from "./store.js";
 import { write, read, value } from "./values.js";
 import { fireHandler } from "./objects.js";
 import { boxSeen } from "./visibility.js";
-import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireLeaving, wireInputFacts, wireFullScreen, wireSafeArea, wireWindow } from "../page-environment.js";
+import { wireColorScheme, wireAccessibilitySettings, wireVisibility, wireLanguages, wireWindowActive, wireLeaving, wireInputFacts, wireFullScreen, wireSafeArea, wireWindow, wireBoxInsets } from "../page-environment.js";
 import { wireSemantics } from "./semantics.js";
 import { View } from "../classes/view.js";
 import "./inspect-scope.js";
@@ -130,6 +131,8 @@ export function mountEnginePage(program, host, backend, opts = {}) {
     wireColorScheme(app);
     wireAccessibilitySettings(app);
     wireVisibility(app);
+    wireLanguages(app);
+    wireWindowActive(app);
     wireLeaving(app);
     wireInputFacts(app);
     // (full screen, both ways: the whole page for a top-level program, its own box for an embedded one)
@@ -139,12 +142,15 @@ export function mountEnginePage(program, host, backend, opts = {}) {
         wireWindow(app, window);
     else if (embedded) {
         wireBox(root, host);
+        // the window's safe areas and keyboard, as they reach the box
+        wireBoxInsets(app, host);
         if (opts.location) {
             const app = objectOf(root);
-            if (typeof app.followLink === "function")
-                app.followLink("#" + opts.location);
+            const to = opts.location;
+            arriveAs("address", () => { if (typeof app.followLink === "function")
+                app.followLink("#" + to);
             else
-                write(root, "location", opts.location);
+                app.location.address = to; });
             settle();
         }
     }

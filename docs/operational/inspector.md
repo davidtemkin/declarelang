@@ -10,10 +10,16 @@ It is the [Computed Styles](https://developer.chrome.com/docs/devtools/css) idea
 a whole program instead of one stylesheet.
 
 ```
-⌥⌘D            on any page
+⌃⌘I            on any page a Declare server or site serves (Ctrl+Alt+I on Windows and Linux)
 ?inspector     on any program URL — http://…/apps/calendar/calendar.declare?inspector
                (a directory URL is the same address — …/apps/calendar/?inspector)
 ```
+
+A production build has neither, unless the program asks for the Inspector with
+`ship [ inspector = true ]`.
+
+A program that uses those keys itself, in `keyBindings` or a `Shortcuts`, has them first, and
+the Inspector stays closed; `?inspector` still opens it.
 
 It is itself a Declare program (`library/platform-apps/inspector/inspector.declare`) reading another one
 through the [introspection surface](declare-docs:operational:introspection). Opening it
@@ -132,7 +138,7 @@ no browser of your own to steer. For the API underneath both, see
 - **One subject at a time.** The Inspector points at a single app — the page's, or one
   embedded in an island (a live preview, a hosted app in a desktop window); opening it
   again on another re-points it rather than mounting a second Inspector.
-- **No write-back to source**, by ruling — see above.
+- **No write-back to source** — see above.
 - **The tree is a snapshot on a short refresh**, not a subscription: the Inspector polls
   the subject rather than being woken by it, since the subject is not part of its own
   reactive graph.

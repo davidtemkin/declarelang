@@ -325,11 +325,13 @@ if (!CHROME) {
     // a member can carry each of these (a filter or mask from data, a 3D turn, a
     // line clamp, a drawing), so they ride every build…
     // (face-literal.js is FontFace's own: the class carries it)
-    const ALWAYS = ["dom-effects.js", "projective.js", "font-derive.js", "draw-image.js", "draw-text.js", "change-event.js"];
+    // (color.js rides too: the App's default theme derives its tokens with Color.mix, theme.declare;
+    // and effects.js: its menu highlight is a Gradient.linear)
+    const ALWAYS = ["dom-effects.js", "projective.js", "font-derive.js", "draw-image.js", "draw-text.js", "change-event.js", "color.js", "effects.js"];
     const none = modsOf(await buildProduction(`App [ width = 200, Text [ text = "plain" ] ]`, {}));
     for (const f of ALWAYS) assert.ok(none[f] > STUBBED, `${f} should ride every build, was ${none[f]}`);
     // …and the constructors are globals, reached only by name
-    for (const f of ["effects.js", "color.js", "text-measure.js"])
+    for (const f of ["text-measure.js"])
       assert.ok((none[f] ?? 0) < STUBBED, `${f} should be stubbed for a program naming none of its globals, was ${none[f]}`);
     const src = `App [ width = 200, fill = white,
       a: View [ width = 40, height = 40, fill = Gradient.radial(0.5, 0.5, 1, red, blue), visualFilter = [VisualFilter.blur(2), VisualFilter.colorize(navy)], rotateY = 20,
@@ -401,20 +403,21 @@ App [ width = 200, fill = white, Deep [ html = "<p>prose</p>" ] ]`;
     assert.ok((ht["md.js"] ?? 0) < md["md.js"] / 3, `an HTMLText-only build carries md.js's shared helpers, not its parser (${ht["md.js"]} vs ${md["md.js"]})`);
   });
 
-  await test("a theme preset named as a literal ships as its record; the table keeps only the default and what is named", async () => {
+  await test("a theme preset ships only where the program names it; the default preset rides every build", async () => {
     const jsOf = (b) => b.files.find((f) => f.name.startsWith("app.")).contents;
-    // the default preset is the runtime's own answer to a theme read with none
-    // set (attributes.ts provided), so it is the one record every build keeps
-    // (a record is known by its own values: the names are the body scope's keys)
-    const { Cupertino, MountainView } = await import("../runtime/dist/themes-data.js");
+    // a preset is a library class (library/themes/), reached like any other class: the App's
+    // default SanFrancisco rides every build; another preset rides only when the program names it
+    // (a class is known here by its own values: Cupertino's accent, Redmond's accent)
+    const CUPERTINO = String(0x007AFF), REDMOND = String(0x0067C0);
     const none = jsOf(await buildProduction(`App [ width = 200, Text [ text = "plain" ] ]`, {}));
-    assert.ok(!none.includes(String(Cupertino.background)) && !none.includes(String(MountainView.background)), "a program naming no preset carries only the default record");
-    // `theme = SanFranciscoDark` resolves at compile time (lower-literals.ts
-    // lowerThemeNames): the program carries the one record, the table no more
-    const lit = `App [ width = 200, fill = black, View [ width = 200, height = 60, theme = SanFranciscoDark, HTMLText [ width = 180, html = "<p>hi</p>" ] ] ]`;
+    assert.ok(!none.includes(CUPERTINO) && !none.includes(REDMOND), "a program naming no preset carries only the default");
+    // a subtree's own instance of a named preset, in its dark appearance: the program carries
+    // that preset, and no other
+    const lit = `App [ width = 200, fill = black, mac: Cupertino [ appearance = "dark" ],
+      View [ width = 200, height = 60, theme = { app.mac }, HTMLText [ width = 180, html = "<p>hi</p>" ] ] ]`;
     const js = jsOf(await buildProduction(lit, {}));
-    assert.ok(js.includes(String(0x4C8DFF)), "the dark preset's accent rides in the program");
-    assert.ok(!js.includes(String(Cupertino.background)), "no preset the program does not name rides");
+    assert.ok(js.includes(CUPERTINO), "the named preset rides in the program");
+    assert.ok(!js.includes(REDMOND), "no preset the program does not name rides");
     await renders(lit);
   });
 
@@ -459,10 +462,10 @@ App [ width = 200, fill = white, Deep [ html = "<p>prose</p>" ] ]`;
     // whose only per-side stroke is computed in a `{ }`. It must build, the
     // module must be aboard, and it must paint — under the stub this threw
     // `notAboard` at the first paint.
-    const computed = `theme Brand [ line = #DBE1E9 ]
-      App [ width = 200, fill = white, theme = Brand,
+    const computed = `class Brand extends SanFrancisco [ colorLine = #DBE1E9 ]
+      App [ width = 200, fill = white, theme = { brand }, brand: Brand [ ],
         card: View [ width = 100, height = 40, fill = white,
-          stroke = { [ Stroke(1, provided("theme").line), null, Stroke(1, provided("theme").line), null ] } ] ]`;
+          stroke = { [ Stroke(1, @theme.colorLine), null, Stroke(1, @theme.colorLine), null ] } ] ]`;
     assert.ok(modsOf(await buildProduction(computed, {}))["stroke-sides.js"] > STUBBED,
       "a computed four-side stroke keeps the module — the whole reason the gate is gone");
     await renders(computed);

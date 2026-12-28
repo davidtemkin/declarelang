@@ -20,11 +20,14 @@
 // to its width when it is multi-line — plus its padding (`textHeight` is that text height alone).
 //
 //   FIELD[h]   a NativeText's own state: what the field last took, a selection waiting for focus
+import { cssDirection, physicalAlign, runDirection } from "../text-direction.js";
+import { themeFace } from "../engine/theme-face.js";
 import { defineClass } from "../engine/describe.js";
 import { afterSettle, settleIfIdle } from "../reactive.js";
-import { tmplOf, parentOf, kids, alive, onForget } from "../engine/store.js";
+import { tmplOf, parentOf, alive, forgetAt } from "../engine/store.js";
 import { read, value, write } from "../engine/values.js";
-import { addInternalRule, addClassRule } from "../engine/rules.js";
+import { ownHeight } from "../engine/extent.js";
+import { addInternalRule } from "../engine/rules.js";
 import { objectOf } from "../engine/objects.js";
 import { RD, shown, rendererPresent } from "../engine/host.js";
 import { focusedOf } from "../engine/facts.js";
@@ -37,7 +40,7 @@ import { Node } from "./node.js";
 import { provideLeafRole } from "./view.js";
 import { membersOf } from "../engine/build.js";
 const FIELD = [];
-onForget((h) => { FIELD[h] = undefined; });
+forgetAt(FIELD);
 const fieldOf = (n) => parentOf[n];
 const fieldObject = (n) => objectOf(fieldOf(n));
 /** Run what the person did, then settle (a change from the element arrives outside any settle). */
@@ -47,12 +50,14 @@ function andSettle(fn) { fn(); settleIfIdle(); }
 function editStyle(n) {
     const align = String(read(n, "textAlign") ?? "start");
     const nw = read(n, "numeralWidth");
+    // it types from its side of the box: its field's direction, or — `auto` — its text's
+    const d = cssDirection(read(fieldOf(n), "direction"));
+    const dir = d === "auto" ? runDirection({ direction: d, text: String(read(n, "text") ?? "") }) : d === "rtl" ? "rtl" : "ltr";
     return {
         fontFamily: (familyCss(read(n, "fontFamily")) || "sans-serif"), fontSize: Number(read(n, "fontSize")) || 16,
         fontWeight: read(n, "fontWeight"), letterSpacing: Number(read(n, "letterSpacing")) || 0, color: read(n, "textColor"), shadow: null,
         ...(nw !== "normal" && nw != null ? { numeralWidth: nw } : {}),
-        // (direction: left to right until the engine carries `direction`)
-        align: align === "start" ? "left" : align === "end" ? "right" : align, italic: read(n, "italic") === true,
+        align: physicalAlign(align, dir), direction: dir, italic: read(n, "italic") === true,
     };
 }
 /** The text's lines at its face, wrapped to the field's width inside its padding when it wraps. */
@@ -89,7 +94,9 @@ function sync(n) {
         placeholder: String(value(n, "placeholder") ?? ""),
         style: editStyle(n),
         enterSubmits: value(n, "enterSubmits") === true,
-        enterHint: value(n, "multiline") === true || fo.form == null ? "" : String(fo.form._enterHint?.(fo) ?? ""),
+        // in a form, Return moves to the next field or submits; in a search field, it searches
+        enterHint: value(n, "multiline") === true ? "" : fo.form != null ? String(fo.form._enterHint?.(fo) ?? "")
+            : value(f, "accessibilityRole") === "searchBox" ? "search" : "",
         disabled: value(f, "disabled") === true,
         admit: typeof fo.admit === "function" ? (t) => fo.admit(t) : undefined,
         onInput: (v, checked) => andSettle(() => typed(n, v, checked === true)),
@@ -170,16 +177,19 @@ function applySelection(n, len = String(value(n, "text") ?? "").length) {
 }
 // ── the class ────────────────────────────────────────────────────────────────────────────────
 const face = (def) => ({ def, kind: "value", provided: true });
+// the run's own face where its region provides none: the theme's body text (theme-face.ts)
+const themedFace = (def, name) => ({ def, kind: "value", provided: true, derive: (h) => themeFace(h, name) });
 const setting = (def) => ({ def, kind: "value" });
 export const NativeText = defineClass("NativeText", Node, {
     attrs: {
-        textColor: face(0x000000), fontSize: face(16), fontFamily: face("sans-serif"), fontWeight: face("normal"), letterSpacing: face(0),
+        textColor: { ...themedFace(0x000000, "textColor"), color: true }, fontSize: themedFace(16, "fontSize"), fontFamily: themedFace("sans-serif", "fontFamily"), fontWeight: themedFace("regular", "fontWeight"), letterSpacing: face(0),
         text: setting(""), placeholder: setting(""), multiline: setting(false), wrap: setting(true), enterSubmits: setting(false),
         spellcheck: setting(true), showsCaret: setting(true), purpose: setting("text"),
         // a password is hidden unless the field shows it (a reveal sets it)
         concealed: { def: false, kind: "value", derive: (h) => hintsOf(String(value(h, "purpose") ?? "text")).concealed },
         numeralWidth: setting("normal"), textAlign: setting("start"), italic: setting(false),
-        // the person's selection, as they move it
+        // the person's selection, as they move it (each field's own: its TextInput reads it, and a
+        // caret that moves in one field wakes that field's readers, not every field's)
         selectionStart: { def: 0, kind: "value", readOnly: true },
         selectionEnd: { def: 0, kind: "value", readOnly: true },
         textHeight: { def: 0, kind: "value", readOnly: true, get: textHeight },
@@ -222,10 +232,9 @@ export const NativeText = defineClass("NativeText", Node, {
             });
             // a field with no height of its own and nothing in it: its text's, and its padding
             const t = tmplOf[f];
-            if (!t.written.has("height") && kids[f].length === 0) {
-                // (of the field it is bound to, `x`: in a list's rows the rule is shared, and a row that goes
-                // its own way binds it again — by then the field that first made it may be gone)
-                addClassRule(f, "height", (x) => {
+            if (!t.written.has("height")) {
+                // (with views in it, as tall as they are: extent.ts ownHeight)
+                ownHeight(f, (x) => {
                     const [top, , bottom] = insetSides((read(x, "padding") ?? 0));
                     const text = membersOf(x).find((m) => FIELD[m] !== undefined);
                     return (text === undefined ? 0 : textHeight(text)) + top + bottom;

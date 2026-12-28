@@ -1,0 +1,10 @@
+// a dot that keeps its size on a square that grows: the content places itself from the camera
+
+App [ width = 360, height = 240,
+    cam: PanZoom [ width = 100%, height = 100%, contentW = 360, contentH = 240, maxZoom = 6, fill = #101820,
+        View [ x = { cam.panX + 120 * cam.zoom }, y = { cam.panY + 60 * cam.zoom },
+            width = { 120 * cam.zoom }, height = { 120 * cam.zoom }, fill = #2E6FE0 ],
+        View [ x = { cam.panX + 180 * cam.zoom - 8 }, y = { cam.panY + 120 * cam.zoom - 8 },
+            width = 16, height = 16, cornerRadius = 8, fill = white ]
+        ]
+    ]

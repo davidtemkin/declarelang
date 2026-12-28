@@ -7,12 +7,15 @@
 // mac-env.js dispatches into the unchanged input router.
 
 import AppKit
+import UniformTypeIdentifiers
 
 final class DeclareView: NSView {
     var bridge: Bridge!
     private var tracking: NSTrackingArea?
     private var rootLayer: CALayer?
     private var cursorName = ""
+    /// The program as assistive technology is given it (Accessibility.swift).
+    private(set) lazy var ax = AXTree(view: self)
     private var buttons = 0
 
     override var isFlipped: Bool { false }             // AppKit's own flip fights the layer flags
@@ -63,6 +66,7 @@ final class DeclareView: NSView {
         // a folder's files are found off the main thread, then delivered at once
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let records = FileRecords.of(urls)
+            self?.bridge.files.choose(records)
             self?.bridge.call("__declareFilesDrag", ["drop", Double(p.x), Double(p.y), records.count, FileRecords.json(records)])
             self?.bridge.needsFrame()
         }
@@ -71,7 +75,7 @@ final class DeclareView: NSView {
 
     /// DECLARE_DEBUG_RICH, read once: placing the overlays runs on every commit, scroll frame
     /// and resize step, and reading the environment builds it afresh each time.
-    private static let debugRich = ProcessInfo.processInfo.environment["DECLARE_DEBUG_RICH"] != nil
+    private static let debugRich = Env.vars["DECLARE_DEBUG_RICH"] != nil
 
     /// Between planes, a native view answers only where nothing of Declare's paints over it.
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -246,9 +250,7 @@ final class DeclareView: NSView {
                   tree?.richFlow(atModel: m) == nil ? "none" : "yes")
         }
         if let (flow, local) = tree?.richFlow(atModel: m) {
-            if e.clickCount == 1, let href = flow.link(at: local) {
-                bridge.call("__declareRichLinkAt", [href])
-            }
+            linkPressed = e.clickCount == 1 ? flow.link(at: local).map { (flow, $0) } : nil
             flow.selectionBegin(at: local)
             selecting = flow
         }
@@ -259,8 +261,14 @@ final class DeclareView: NSView {
     }
     override func mouseUp(with e: NSEvent) {
         if barDrag != nil { barRelease(atModel: pt(e)); return }
+        // a link is followed at the release, on the link still, when the press did not become a selection
+        if let (flow, href) = linkPressed, flow.selectedText == nil, let (hit, at) = bridge?.tree?.richFlow(atModel: pt(e)), hit === flow, flow.link(at: at) == href {
+            bridge.call("__declareRichLink", [flow.flowId, href])
+        }
+        linkPressed = nil
         selecting = nil; buttons = 0; send("pointerup", e)
     }
+    private var linkPressed: (RichOverlay, String)?
     override func mouseDragged(with e: NSEvent) {
         if barDrag != nil { barMove(toModel: pt(e)); return }
         extendSelection(e)
@@ -272,6 +280,7 @@ final class DeclareView: NSView {
         if selecting != nil { extendSelection(e) }
         if barDrag == nil { bridge?.tree?.setHotBar(bridge?.tree?.scrollbarHit(atModel: pt(e))) }
         pictureCursor(e)
+        flowCursor(e)
         send("pointermove", e)
     }
 
@@ -286,11 +295,21 @@ final class DeclareView: NSView {
         (over ? NSCursor.iBeam : cursorFor(cursorName)).set()
     }
 
+    /// Over a document's text: a hand on a link, an I-beam on text that can be selected, unless the
+    /// program shows a cursor of its own there.
+    private var flowShows = RichOverlay.Under.nothing
+    private func flowCursor(_ e: NSEvent) {
+        guard window?.isKeyWindow == true, !overPicture else { return }
+        let hit = cursorName.isEmpty || cursorName == "auto" || cursorName == "default" ? bridge?.tree?.richFlow(atModel: pt(e)) : nil
+        let now = overlayOwns(pt(e)) ? .nothing : hit.map { $0.0.under($0.1) } ?? .nothing
+        guard now != flowShows else { return }
+        flowShows = now
+        (now == .link ? NSCursor.pointingHand : now == .text ? NSCursor.iBeam : cursorFor(cursorName)).set()
+    }
+
     private func extendSelection(_ e: NSEvent) {
         guard let f = selecting else { return }
-        if let (hit, local) = bridge?.tree?.richFlow(atModel: pt(e)), hit === f {
-            f.selectionExtend(to: local)
-        }
+        if let local = bridge?.tree?.point(pt(e), in: f) { f.selectionExtend(to: local) }
     }
     override func mouseExited(with e: NSEvent) { send("pointerout", e) }
     // The secondary and middle buttons: a press, its moves and its release, each
@@ -358,7 +377,10 @@ final class DeclareView: NSView {
         let plain = e.modifierFlags.intersection([.shift, .option, .control]).isEmpty
         if plain && ["q", "w", "h", "m"].contains(k) { return false }
         guard let fr = window?.firstResponder as? NSView, fr === self || fr.isDescendant(of: self) else { return super.performKeyEquivalent(with: e) }
-        if fr !== self && ["a", "c", "x", "v", "z"].contains(k) { return false }
+        if fr !== self && ["a", "c", "x", "v", "z"].contains(k) {
+            // the native field's own, unless the program binds it on this very field
+            guard case .text = bridge.ask("__declareFieldBinds", [k, mods(e)], timeout: 0.03) else { return false }
+        }
         // ⌘C over a live selection in a drawn flow copies it (no text view holds it)
         if plain && k == "c", let text = bridge.tree?.allFlows().first(where: { $0.selectedText != nil })?.selectedText {
             NSPasteboard.general.clearContents()
@@ -375,8 +397,33 @@ final class DeclareView: NSView {
     /// The program answered a posted ⌘ chord: one it didn't take goes on to
     /// the host's menu, as it would have without the walk.
     func keyAnswered(_ id: Int, taken: Bool) {
+        if pendingEscapes.remove(id) != nil { if !taken { leaveFullScreen() }; return }
         guard let e = pendingKeys.removeValue(forKey: id) else { return }
-        if !taken { _ = NSApp.mainMenu?.performKeyEquivalent(with: e) }
+        if !taken { replaying = true; _ = NSApp.mainMenu?.performKeyEquivalent(with: e); replaying = false }
+    }
+
+    // ── Escape in full screen ─────────────────────────────────────────────────
+    //
+    // The program has Escape first: a dialog, an edit, a drag, a binding of its own. One nothing
+    // took leaves full screen, as a browser does for a page. (A KeyListener only hears keys, and
+    // takes none: a game that pauses on Escape pauses, and leaves.) A held key's repeats leave
+    // nothing: the press that closed a dialog does no more than that.
+    private var pendingEscapes = Set<Int>()
+    /// Is the window in full screen? What a test stands in for, which would otherwise take the
+    /// person's screen.
+    lazy var inFullScreen: () -> Bool = { [weak self] in self?.window?.styleMask.contains(.fullScreen) == true }
+    lazy var leaveFullScreen: () -> Void = { [weak self] in
+        guard let w = self?.window, w.styleMask.contains(.fullScreen) else { return }
+        w.toggleFullScreen(nil)
+    }
+    func escape(mods: Int, isRepeat: Bool) {
+        guard mods == 0, !isRepeat, inFullScreen() else {
+            bridge.call("__declareKey", ["keydown", "Escape", mods, isRepeat ? 1 : 0, "Escape"])
+            return
+        }
+        keySeq += 1
+        pendingEscapes.insert(keySeq)
+        bridge.call("__declareKey", ["keydown", "Escape", 0, 0, "Escape", keySeq])
     }
 
     override func keyDown(with e: NSEvent) {
@@ -391,11 +438,12 @@ final class DeclareView: NSView {
         }
         if Self.debugHooks, e.modifierFlags.contains(.control), Self.keyName(e).lowercased() == "d" {
             bridge?.tree?.dumpFlows()
-            bridge?.tree?.dumpText(ProcessInfo.processInfo.environment["DECLARE_DUMP_TEXT"] ?? "Desktop")
+            bridge?.tree?.dumpText(Env.vars["DECLARE_DUMP_TEXT"] ?? "Desktop")
             return
         }
         let key = Self.keyName(e)
-        bridge.call("__declareKey", ["keydown", key, mods(e), e.isARepeat ? 1 : 0, Self.keyCode(e.keyCode)])
+        if key == "Escape" { escape(mods: mods(e), isRepeat: e.isARepeat) }
+        else { bridge.call("__declareKey", ["keydown", key, mods(e), e.isARepeat ? 1 : 0, Self.keyCode(e.keyCode)]) }
         bridge.needsFrame()
     }
 
@@ -405,7 +453,7 @@ final class DeclareView: NSView {
         #if DEBUG
         return true
         #else
-        return ProcessInfo.processInfo.environment["DECLARE_DEBUG_KEYS"] == "1"
+        return Env.vars["DECLARE_DEBUG_KEYS"] == "1"
         #endif
     }()
     // ── the Edit menu's Copy, Cut and Paste ───────────────────────────────────
@@ -414,6 +462,18 @@ final class DeclareView: NSView {
     // live selection in a drawn flow copies as text; otherwise the runtime's
     // focused view takes the command (clipboard.ts), and an item no view takes
     // is disabled.
+
+    /// Edit > Undo and Redo where no native field has them: the program's own, by the key it binds
+    /// (⌘Z, ⇧⌘Z), as if it had been pressed. In a field they are the field's.
+    @objc func undo(_ sender: Any?) { sayUndo(mods: 2) }
+    @objc func redo(_ sender: Any?) { sayUndo(mods: 3) }
+    private func sayUndo(mods: Int) {
+        guard !replaying else { return }        // (it was offered the key just now, and took nothing)
+        bridge.call("__declareKey", ["keydown", mods == 3 ? "Z" : "z", mods, 0, "KeyZ"])
+        bridge.call("__declareKey", ["keyup", mods == 3 ? "Z" : "z", mods, 0, "KeyZ"])
+        bridge.needsFrame()
+    }
+    private var replaying = false
 
     @objc func copy(_ sender: Any?) {
         if let text = bridge?.tree?.allFlows().first(where: { $0.selectedText != nil })?.selectedText {
@@ -425,7 +485,7 @@ final class DeclareView: NSView {
     }
     @objc func cut(_ sender: Any?) { put("cut") }
     @objc func paste(_ sender: Any?) {
-        bridge.call("__declareClipboard", ["paste", Clipboard.read()])
+        bridge.call("__declareClipboard", ["paste", Clipboard.read(for: bridge.files)])
         bridge.needsFrame()
     }
     private func put(_ kind: String) {
@@ -434,6 +494,10 @@ final class DeclareView: NSView {
     }
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let kind: String
+        if item.action == #selector(undo(_:)) || item.action == #selector(redo(_:)) {
+            if case .text = bridge.ask("__declareCanUndo", [item.action == #selector(redo(_:))], timeout: 0.05) { return true }
+            return false
+        }
         switch item.action {
         case #selector(copy(_:)):
             if bridge?.tree?.allFlows().contains(where: { $0.selectedText != nil }) == true { return true }
@@ -647,15 +711,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Watchdog.shared.start()
         Watchdog.shared.set("launch")
         defer { Watchdog.shared.set("untagged") }
+        Person.watch { [weak self] in self?.windows.forEach { $0.pushPerson() } }
         // Pin the theme when asked, so a parity run measures the program rather
         // than the machine it happens to be on (see the `appearance` bridge fn).
-        if let forced = ProcessInfo.processInfo.environment["DECLARE_APPEARANCE"] {
+        if let forced = Env.vars["DECLARE_APPEARANCE"] {
             NSApp.appearance = NSAppearance(named: forced == "dark" ? .darkAqua : .aqua)
         }
         // The brand icon (generated from the desktop's own Declare Viewer glyph
         // — mac-host/make-icon.mjs). Info.plist names it for the Finder; this
         // sets it for the running process, from the same baked copy.
-        if let icns = Bundle.main.resourceURL?.appendingPathComponent("Declare.icns"),
+        if !Packaged.isPackaged, let icns = Bundle.main.resourceURL?.appendingPathComponent("Declare.icns"),
            let img = NSImage(contentsOf: icns) { NSApp.applicationIconImage = img }
         launched = true
         buildMenu()
@@ -669,17 +734,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // drive the app without posting system events — the machine stays usable
         // while they run, and the events cannot land in someone else's window.
         // It addresses whichever window is front, so it outlives any one of them.
-        if ProcessInfo.processInfo.environment["DECLARE_CONTROL"] != nil {
+        if Env.vars["DECLARE_CONTROL"] != nil, !Packaged.isPackaged || Packaged.testable {
             control = ControlChannel(target: { [weak self] in self?.frontUnlaned })
             ControlChannel.main = control
             control?.start()
         }
-        // A document the Finder handed us wins over every default: it is what the
+        // An app built from one program opens that, and takes no other from anywhere.
+        if Packaged.isPackaged {
+            NSWindow.allowsAutomaticWindowTabbing = false        // (one window: no tab items in its menus)
+            if !Launch.isAutomated { activateWhenReady = true }
+            newWindow(frame: ProgramWindow.firstFrame()).open(Packaged.address)
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.windows.forEach { $0.keepOnScreen() }
+            }
+            return
+        }
+        // A document handed to us wins over every default: it is what the
         // user actually asked for.
         // …except under automation (a rig launched us with DECLARE_URL): the
         // rig's program wins over a document the system replays at launch, or
         // a variant app shot whatever the OS last handed the other one.
-        let asked = ProcessInfo.processInfo.environment["DECLARE_URL"]
+        let asked = Env.vars["DECLARE_URL"]
             ?? CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") })
         let explicit = Launch.isAutomated ? (asked ?? pendingOpen) : (pendingOpen ?? asked)
         // ACTIVATE WHEN THERE IS SOMETHING TO SHOW. Taking the foreground first
@@ -692,7 +767,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if explicit != nil { activateWhenReady = true } else { NSApp.activate(ignoringOtherApps: true) }
         }
         if let start = explicit {
-            newWindow().open(start)
+            if start == pendingOpen { openForPerson(start); if windows.isEmpty { NSApp.activate(ignoringOtherApps: true); showLaunchChooser() } }
+            else { newWindow().open(start) }
         } else if Launch.isAutomated {
             // A rig that named no program still expects a window to talk to.
             newWindow().open(UserDefaults.standard.string(forKey: "lastURL")
@@ -703,9 +779,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showLaunchChooser()
         }
 
-        if let benchOut = ProcessInfo.processInfo.environment["DECLARE_BENCH"] {
+        if let benchOut = Env.vars["DECLARE_BENCH"] {
             // after the app has settled, measure and quit
-            let delay = Double(ProcessInfo.processInfo.environment["DECLARE_BENCH_DELAY"] ?? "6") ?? 6
+            let delay = Double(Env.vars["DECLARE_BENCH_DELAY"] ?? "6") ?? 6
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.front?.bridge.runBenchmarks(to: benchOut)
                 NSApp.terminate(nil)
@@ -778,6 +854,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A window waiting on its program is on screen, saying so: the foreground it was owed comes now.
+    func shownWaiting() {
+        guard activateWhenReady else { return }
+        activateWhenReady = false
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     // ── windows ─────────────────────────────────────────────────────────────
 
     /// A new window, cascaded off the front one so a second program does not
@@ -806,8 +889,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `app.openWindow(url)` — a program asking for a window of its own. Always
     /// a NEW one, never the empty-slot reuse `windowForOpening` does: the verb's
     /// whole meaning is "beside what I am, not instead of it".
-    func openInNewWindow(_ url: String) {
-        let w = newWindow()
+    func openInNewWindow(_ url: String, frame: NSRect? = nil) {
+        let w = newWindow(frame: frame)
         w.open(url)
         w.present()
     }
@@ -839,7 +922,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Closing the last window does NOT quit: this host can sit with no windows
     /// while the chooser or the File menu decides what comes next.
-    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
+    /// An app built from one program is its window: closing it quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { Packaged.isPackaged && !Launch.isAutomated }
 
     // ── the launch chooser ──────────────────────────────────────────────────
 
@@ -851,6 +935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openFile: openFile()
         case .openURL: promptForLocation(into: nil)
         case .restore: restore(saved)
+        case .dropped: if let u = LaunchChooser.droppedFile { openForPerson(u.absoluteString) }
         case .cancel: break
         }
     }
@@ -863,37 +948,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // ── the Finder path ─────────────────────────────────────────────────────
+    // ── a program handed to the app ─────────────────────────────────────────
 
-    /// Double-clicking a .declare, or dropping one on the app. Each document
-    /// gets its own window, which is what a person means by opening a second.
+    /// From the Finder (Open With, a double-click where no other app has it, the Dock icon), or
+    /// `open -a "Declare Mac" program.declare`. Each gets its own window.
     func application(_ app: NSApplication, open urls: [URL]) {
-        guard let u = urls.first else { return }
+        guard !Packaged.isPackaged, let u = urls.first else { return }
         guard launched else { pendingOpen = u.absoluteString; return }   // pre-launch: hold it
-        windowForOpening().open(u.absoluteString)
+        // the starting panel goes first, once its own loop has let go
+        let waited = LaunchChooser.showing
+        LaunchChooser.end()
+        func go() {
+            if LaunchChooser.showing { DispatchQueue.main.async { go() }; return }
+            openForPerson(u.absoluteString)
+            if waited, windows.isEmpty { showLaunchChooser() }        // (they said no to it: back to the choice)
+        }
+        go()
+    }
+
+    /// A program the person asked for by name: opened, and kept in Open Recent.
+    func openForPerson(_ address: String, in target: ProgramWindow? = nil) {
+        guard Downloads.mayOpen(address) else { return }
+        Recents.note(address)
+        (target ?? windowForOpening()).open(address)
     }
 
     // ── menus ───────────────────────────────────────────────────────────────
 
     func buildMenu() {
-        let main = NSMenu()
+        let main = NSMenu(), own = Packaged.isPackaged, name = own ? Packaged.name : "Declare"
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Declare", action: #selector(about), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "About \(name)", action: #selector(about), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Declare", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "Quit Declare", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        others.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
 
         let fileItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
-        fileMenu.addItem(withTitle: "Open Location…", action: #selector(openLocationInNewWindow), keyEquivalent: "l").target = self
-        fileMenu.addItem(withTitle: "Open File…", action: #selector(openFile), keyEquivalent: "o").target = self
-        fileMenu.addItem(.separator())
+        if !own {
+            fileMenu.addItem(withTitle: "Open Location…", action: #selector(openLocationInNewWindow), keyEquivalent: "l").target = self
+            fileMenu.addItem(withTitle: "Open File…", action: #selector(openFile), keyEquivalent: "o").target = self
+            fileMenu.addItem(Recents.shared.item())
+            fileMenu.addItem(.separator())
+        }
         fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        fileMenu.addItem(withTitle: "Reload", action: #selector(reload), keyEquivalent: "r").target = self
+        if !own { fileMenu.addItem(withTitle: "Reload", action: #selector(reload), keyEquivalent: "r").target = self }
         fileItem.submenu = fileMenu
         main.addItem(fileItem)
 
@@ -912,8 +1019,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let viewItem = NSMenuItem()
         let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Actual Size", action: nil, keyEquivalent: "0")
+        if !own { viewMenu.addItem(withTitle: "Actual Size", action: nil, keyEquivalent: "0") }
         viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        if !own {
         viewMenu.addItem(.separator())
         // The titlebar carries these too, but the menu is where the keyboard
         // shortcut lives, where Help search finds them, and what VoiceOver
@@ -928,6 +1036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // every text field the Viewer's edit tab puts on screen).
         viewMenu.addItem(withTitle: "Back", action: #selector(goBack), keyEquivalent: "[").target = self
         viewMenu.addItem(withTitle: "Forward", action: #selector(goForward), keyEquivalent: "]").target = self
+        }
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 
@@ -943,6 +1052,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func about() {
+        // (its name, icon, version and copyright, from its Info.plist)
+        if Packaged.isPackaged { NSApp.orderFrontStandardAboutPanel(nil); return }
         let a = NSAlert()
         a.messageText = "Declare — native host"
         a.informativeText = "A Declare program rendered by Core Animation.\n\n\(front?.currentURL ?? "")"
@@ -962,17 +1073,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         a.addButton(withTitle: "Cancel")
         a.window.initialFirstResponder = f
         guard a.runModal() == .alertFirstButtonReturn, !f.stringValue.isEmpty else { return }
-        (target ?? windowForOpening()).open(f.stringValue)
+        openForPerson(f.stringValue, in: target)
     }
 
     @objc func openLocationInNewWindow() { promptForLocation(into: nil) }
 
     @objc func openFile() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = []
-        p.allowsOtherFileTypes = true
-        p.canChooseDirectories = true
-        if p.runModal() == .OK, let u = p.url { windowForOpening().open(u.absoluteString) }
+        p.allowedContentTypes = UTType(filenameExtension: "declare").map { [$0] } ?? []
+        p.message = "Choose a Declare program."
+        if p.runModal() == .OK, let u = p.url { openForPerson(u.absoluteString) }
     }
 
     @objc func reload() { front?.reload() }
