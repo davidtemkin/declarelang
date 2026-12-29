@@ -1,6 +1,24 @@
 {
   "note": "declare-help's concept table (declare-help.md §4): synonym → reference id, plus negative-knowledge entries — honest absences answered as facts. Curated, evidence-driven (entries earn their place in eval rounds), and gated: declare-help.test.mjs asserts every synonym target resolves in the reference and every negative entry answers its trigger words. Rides assemble.mjs into spine.concepts so the staleness gate covers it. Forms are NOT here: tools/internal/doc/forms.md is the registry (one section per form), and assemble folds its pages into concepts.forms.",
   "synonyms": {
+    "local storage": "LocalStorage",
+    "persist": "LocalStorage",
+    "persistence": "LocalStorage",
+    "save on the device": "LocalStorage",
+    "save locally": "LocalStorage",
+    "remember between visits": "LocalStorage",
+    "cookie": "LocalStorage",
+    "offline storage": "LocalStorage",
+    "save data": "LocalStorage",
+    "between visits": "LocalStorage",
+    "between sessions": "LocalStorage",
+    "remember settings": "LocalStorage",
+    "save settings": "LocalStorage",
+    "user preferences": "LocalStorage",
+    "UserDefaults": "LocalStorage",
+    "AppStorage": "LocalStorage",
+    "useLocalStorage": "LocalStorage",
+    "saved state": "LocalStorage",
     "rotation": "View.rotation",
     "turn": "View.rotation",
     "scale": "View.scale",
@@ -602,21 +620,6 @@
         "input type color"
       ],
       "answer": "No color picker or color well control. A color is chosen from swatches: a `ChoiceControl` whose children are the colors (each a `ChoiceItem` drawn as a swatch), in a `Popover` opened from a swatch that shows the current color, with a `TextInput` beside them for a hex value."
-    },
-    {
-      "terms": [
-        "local storage",
-        "LocalStorage",
-        "persist",
-        "persistence",
-        "storage",
-        "save on the device",
-        "save locally",
-        "remember between visits",
-        "cookie",
-        "offline storage"
-      ],
-      "answer": "No device storage in the language. In a program for the web, two functions of your own do it: in a `script [ host = browser ] { }` block, one that reads `window.localStorage` (in a `try`, since a browser may refuse it) and one that writes it. Read once in `onInit`, into an attribute or a Dataset, and write where the change is made. Such a script runs in a browser only, not in a Mac app. Keep there what is the person's own on this device; what must be the same everywhere belongs to a service, through a `DataSource`."
     },
     {
       "terms": [

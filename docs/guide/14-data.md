@@ -14,7 +14,7 @@ stale.
 
 This chapter covers where data lives, how views read and repeat over it, how handlers
 write it, how a class stands on a record, how a dataset carries its own logic, how data
-arrives from a server or a stream, and how text fields edit it. [Typed data](declare-docs:guide:schemas) adds the
+arrives from a server or a stream, how it is kept on the device, and how text fields edit it. [Typed data](declare-docs:guide:schemas) adds the
 schemas that make the compiler check all of it.
 
 ## Datasets, cursors and paths
@@ -450,6 +450,108 @@ reply: EventStream [ url = "/api/chat", method = "POST", active = { app.asked !=
 
 To keep streamed records, parse each message in the handler and write it into a dataset;
 everything downstream follows.
+
+## Data kept on the device
+
+Give a dataset a [`storage`](declare-docs:Dataset.storage), and what it holds is still there the next time the program opens:
+
+```declare
+schema Entry [ id: string, note: string, amount: number ]
+
+App [ width = 360, height = 220, padding = 20,
+    book: Dataset [ schema = [ entries[]: Entry ], storage: LocalStorage [ storageKey = "budget" ] ] {
+        { "entries": [ { "id": "first", "note": "Coffee", "amount": 4 } ] }
+        },
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+    Button [ label = "Start over", onClick() { app.book.storage.reset() } ],
+    View [ datapath = { app.book.value }, layout: SimpleLayout [ axis = y, spacing = 8 ],
+        TextInput [ datapath = :entries[], width = 240, accessibilityLabel = "Note", value <-> :note ]
+        ]
+    ]
+```
+
+The literal data is what the program starts with the first time. After that the dataset starts with
+what it last held, in the first frame, so there is no loading state to show. Views bind to it and
+write it as they do any dataset. A change is saved shortly after it is made, and there is nothing to
+call. [`reset()`](declare-docs:DeviceStorage.method.reset) deletes what is kept and puts the starting data back.
+
+**Where it is kept.** On this device: nothing is sent anywhere. It is not encrypted, so don't keep
+passwords or tokens in it.
+
+- *In a browser*, that browser keeps it for your site. A site has about 5 MB in all, which the
+  programs published under one address share. The person can clear it, and Safari deletes it after
+  seven days of Safari use in which they don't interact with the site.
+- *In a Mac app*, it is kept with the app's own data, and neither limit applies.
+
+**The key.** [`storageKey`](declare-docs:DeviceStorage.storageKey) is the name the data is kept under. It belongs to the program's
+folder, so programs in different folders can use the same name, and a program shown in an
+`AppIsland` has the data it has when it runs alone. A different key is different data: when the key
+changes, the dataset takes what is kept under the new one, or its starting data. With an empty key
+it holds its starting data, and nothing is kept. So data that belongs to whoever is signed in needs
+one line:
+
+```declare-fragment
+storage: LocalStorage [ storageKey = { app.user ? "budget/" + app.user : "" } ]
+```
+
+A change is kept under the key that was in force when it was made. To sign someone out, change the
+key and nothing else: emptying the dataset first would empty what they had saved.
+
+**Records with an `id`.** When every record in a top-level list has an `id` of its own, each is saved
+separately, and editing one writes only that one, however long the list is. When an `id` is missing or
+repeated, the list is saved as one thing, and the console says which record is the cause. Make an
+`id` that no other window will make too: a number counted up from the last is the same in both.
+
+**Several windows.** Every window and tab with the program open shares the data, and a change in one
+appears in the others. When two change the same record, the later change stands. A value each window
+has for itself, such as the page it shows, belongs on the App, not in a stored dataset.
+
+**When it doesn't work.** A storage tells of a failure as a `DataSource` does: [`failed`](declare-docs:DeviceStorage.failed), with
+[`failure`](declare-docs:DeviceStorage.failure) saying why (`full`, `blocked`, `unreadable`), and `onError()`. The program goes on,
+and the next change tries again.
+
+```declare-fragment
+Text [ visible = { app.book.storage.failed }, text = "Changes aren’t being kept on this device." ]
+```
+
+**When the program changes.** What is kept may be older than the program. A top-level field missing
+from it takes its starting value. If it no longer matches the `schema`, it is set aside, the dataset
+has its starting data, `failure` is `unreadable`, and saving goes on. So a field added to records
+that people already have is an optional one: `category?: string`.
+
+**A server's last answer.** A `DataSource` is a dataset, and takes a `storage` too:
+
+```declare-fragment
+weather: DataSource [ url = { `/data/${app.zip}.json` }, autoFetch = true,
+    storage: LocalStorage [ storageKey = "weather" ] ]
+```
+
+The next time the program opens, the last answer shows at once, `loaded`, and a new one replaces it
+when it arrives. If the request fails the old answer stays. An answer is kept with its `url` and
+shown only for that one. Nothing is sent to the server: a change made here lasts until the next
+answer. `onLoad()` runs when an answer arrives, not for the one that was kept, and `clear()`
+deletes what is kept.
+
+**A few settings** are a small dataset of their own:
+
+```declare
+App [ width = 300, height = 160, padding = 20,
+    settings: Dataset [ storage: LocalStorage [ storageKey = "settings" ] ] {
+        { "appearance": "light", "sound": true }
+        },
+    theme: SanFrancisco [ appearance = { app.settings.value.appearance } ],
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+    View [ datapath = { app.settings.value },
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        Checkbox [ label = "Sound", checked <-> :sound ],
+        Button [ label = "Dark", onClick() { app.settings.set("/appearance", "dark") } ]
+        ]
+    ]
+```
+
+Write to the dataset, not to an attribute worked out from it. With
+`sound: boolean = { app.settings.value.sound }` on the App, assigning to `app.sound` changes that
+attribute alone, and nothing is saved.
 
 ## Files
 

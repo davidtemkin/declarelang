@@ -6,6 +6,7 @@
 export const CLASS_MODULES: Readonly<Record<string, string>> = {
   Text: "classes/text.js",
   Dataset: "classes/dataset.js", DataSource: "classes/dataset.js",
+  DeviceStorage: "classes/local-storage.js", LocalStorage: "classes/local-storage.js",
   Layout: "classes/layout.js",
   Animator: "classes/animator.js", AnimatorGroup: "classes/animator.js", Spring: "classes/spring.js", Momentum: "classes/momentum.js", Keep: "classes/keep.js",
   KeyListener: "classes/sources.js",

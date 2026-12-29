@@ -14,7 +14,7 @@ export type Handle = number;
 /** Surface's methods, each taking the handle first; optional where Surface's are (a renderer
  *  without one has none, and the host asks before calling). */
 type ByHandle<T> = { [K in keyof T]: NonNullable<T[K]> extends (...a: infer A) => infer R ? (h: Handle, ...a: A) => R : never };
-type SurfaceMethods = Omit<Surface, "insertChild" | "destroy" | "richBlocks" | "richInlineSlots" | "deferredRichMeasure" | "travelWith">;
+type SurfaceMethods = Omit<Surface, "insertChild" | "destroy" | "richBlocks" | "tellsSelectable" | "richInlineSlots" | "deferredRichMeasure" | "travelWith">;
 
 export interface Renderer extends ByHandle<SurfaceMethods> {
   /** a surface for `h` (a view's, or one of the host's own) */
@@ -40,6 +40,8 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
   attachRoot(host: HTMLElement, h: Handle): void;
   /** it lays a whole document out itself (setRichContent) */
   readonly richBlocks: boolean;
+  /** a run's style says whether it is selectable (backend.ts) */
+  readonly tellsSelectable?: boolean;
   /** a document's numbers, laid out where nothing is shown (a rich text not shown yet has no
    *  element): its height, first baseline and widest line at `width` */
   measureRich?(nodes: readonly import("../backend.js").RichNode[], selectable: boolean, width: number): { height: number; firstBaseline: number | null; widest: number };
@@ -138,6 +140,7 @@ export function objectRenderer(b: RenderBackend): Renderer {
     };
   }
   r.richBlocks = probe.richBlocks === true;
+  r.tellsSelectable = probe.tellsSelectable === true;
   // a document's numbers where nothing is shown: laid out on a surface made for the read, let go
   if (r.richBlocks) r.measureRich = (nodes: unknown, selectable: unknown, width: unknown) => {
     const s = b.createSurface() as unknown as { setRichContent?: (...x: unknown[]) => unknown; richMetrics?: () => { firstBaseline: number | null; widest: number }; destroy(): void };

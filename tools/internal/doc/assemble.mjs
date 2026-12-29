@@ -739,7 +739,7 @@ const sharedTypesDoc = (spine) => {
 // type exactly once, so a new enum or a new PRELUDE declaration fails the
 // assembly until it is placed.
 const TYPE_GROUPS = [
-  ["Enums", ["AccessibilityCurrent", "AccessibilityLive", "AccessibilityRole", "AccessibilitySort", "LayoutAxis", "Backface", "BlendMode", "ClaimAxis", "RequestCredentials", "RequestFailure", "CrossAlign", "TextDirection", "SafeAreaMode",
+  ["Enums", ["AccessibilityCurrent", "AccessibilityLive", "AccessibilityRole", "AccessibilitySort", "LayoutAxis", "Backface", "BlendMode", "ClaimAxis", "RequestCredentials", "RequestFailure", "StorageFailure", "CrossAlign", "TextDirection", "SafeAreaMode",
              "FitAlign", "Focusable", "FocusScope", "FontLate", "FontWeight", "Justify", "Easing", "NumeralStyle", "NumeralWidth",
              "OutsidePress", "AnimatorOrder", "ReachedBy", "InputPurpose", "ImageRendering", "ScrollAnchor", "ScrollBelow", "Scrolls", "ScrollSnap", "PinchDevices", "StreamStatus", "ImageFit", "TextAlign", "TextTransform", "UnsupportedTags", "ClockTick",
              "Cursor", "PointerEvents", "TextRole", "MomentumFriction"]],

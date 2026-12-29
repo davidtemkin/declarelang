@@ -1,0 +1,11 @@
+App [ padding = 20,
+    book: Dataset [ storage: LocalStorage [ storageKey = "budget" ]
+        ] {
+            { "entries": [ { "id": "first", "note": "Coffee" } ] }
+            },
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+    View [ datapath = { app.book.value },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        TextInput [ datapath = :entries[], width = 240, accessibilityLabel = "Note", value <-> :note ]
+        ]
+    ]

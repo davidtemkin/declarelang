@@ -1,54 +1,41 @@
-schema Task [ id: number, col: 0 | 1 | 2, t: string ]
+// the page being written: built when the sheet opens and gone when it closes,
+// so every opening starts empty, with the address suggested again
 
-class Board extends Dataset [ schema = [ cards[]: Task ],
-    lanes: Dataset [ contents = { classroot.byColumn() } ],
-    byColumn() {
-        const cards = this.value?.cards ?? []
-        return { lanes: ["To do", "Doing", "Done"].map((n, i) => ({ name: n, cards: cards.filter((c) => c.col == i) })) }
-        },
-    add(t: string) {
-        const cards = this.value?.cards ?? []
-        this.set("/cards/-", ({ id: cards.reduce((m, c) => Math.max(m, c.id), 0) + 1, col: 0, t: t }))
-        }
-    ]
+class NewPage extends Form [ width = 300,
+    title: string = "",
 
+    // the address follows the title until the person writes one
 
-class BCard extends Control [ width = 100%, height = 30, cornerRadius = 10,
-    fill = { pressed ? 0x3E5C66 : hovered ? 0x36525B : 0x2F4F4F },
-    press() { :col = Math.min(:col + 1, 2) },
-    TextLabel [ x = 10, fontSize = 12, wrap = false, textColor = whitesmoke, text = :t ]
-    ]
-
-
-class Lane [ width = 130,
-    layout: SimpleLayout [ axis = y, spacing = 8 ],
-    name: Text [ fontSize = 12, fontWeight = bold, textColor = lightslategray, text = :name ],
-    BCard [ datapath = :cards[] ]
-    ]
-
-
-App [ width = 470, height = 250, fill = black, textColor = whitesmoke,
-    board: Board [ ] {
-        { "cards": [ { "id": 1, "col": 0, "t": "Outline the guide" },
-                     { "id": 2, "col": 0, "t": "Fix the rail" },
-                     { "id": 3, "col": 1, "t": "Draft a chapter" },
-                     { "id": 4, "col": 2, "t": "Set up the sandbox" } ] }
-        },
-
-    lanes: View [ x = 20, y = 20, datapath = { app.board.lanes.value },
-        layout: SimpleLayout [ axis = x, spacing = 10 ],
-        Lane [ datapath = :lanes[] ]
+    slug: string = { classroot.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") },
+    layout: SimpleLayout [ axis = y, spacing = 10 ],
+    TextInput [ width = 300, placeholder = "Title", name = "title", required = "Give the page a title.",
+        accessibilityLabel = "Title", value <-> classroot.title ],
+    TextInput [ width = 300, placeholder = "Address", name = "slug",
+        accessibilityLabel = "Address", value <-> classroot.slug ],
+    Button [ label = "Create", primary = true,
+        onClick() { classroot.submit() }
         ],
-    entryRow: View [ x = 20, y = { app.height - 50 },
-        layout: SimpleLayout [ axis = x, spacing = 8 ],
-        entry: TextInput [ width = 250, height = 40, padding = 10, cornerRadius = 10,
-            fill = darkslategray, placeholder = "Add a task" ],
-        Button [ label = "Add", primary = true,
-            onClick() {
-                if (parent.entry.value == "") return
-                app.board.add(parent.entry.value)
-                parent.entry.value = ""
-                }
-            ]
+    send() { app.create(this) }
+    ]
+
+
+App [ width = 400, height = 300, fill = white, textColor = black,
+    pages: Dataset { { "rows": [ { "title": "About", "slug": "about" } ] } },
+    adding: boolean = false,
+    create(p: NewPage) {
+        if ((app.pages.value?.rows ?? []).some((r) => r.slug == p.slug)) { p.refuse([({ name: "slug", message: "A page already has that address." })]); return }
+        app.pages.set("/rows/-", ({ title: p.title, slug: p.slug }))
+        app.adding = false
+        },
+    col: View [ x = 20, y = 20,
+        layout: SimpleLayout [ axis = y, spacing = 10 ],
+        Button [ label = "New page",
+            onClick() { app.adding = true }
+            ],
+        Text [ text = { (app.pages.value?.rows ?? []).map((r) => "/" + r.slug).join("  ") } ]
+        ],
+    sheet: Sheet [ accessibilityLabel = "New page", exists = { app.adding }, visible = true,
+        commit(open: boolean) { app.adding = open },
+        NewPage [ ]
         ]
     ]

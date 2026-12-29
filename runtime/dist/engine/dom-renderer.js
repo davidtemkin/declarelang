@@ -32,7 +32,7 @@ import { objectOf } from "./objects.js";
 import { rootOf } from "./store.js";
 import { resolvePath } from "../asset-base.js";
 const A11Y = typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__;
-const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.in{pointer-events:var(--pe,auto)}.dk.t{white-space:pre}.dk:focus{outline:none}";
+const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.t{white-space:pre;pointer-events:var(--sel,none)}.dk.in{pointer-events:var(--pe,auto)}.dk.ns{user-select:none;-webkit-user-select:none;--sel:none}.dk:focus{outline:none}";
 let sheet = null;
 function rules() {
     if (sheet === null) {
@@ -279,8 +279,9 @@ export function shadowCss(v) {
 }
 /** TEXT STYLES AS CLASSES: each distinct style a bare run is given becomes one rule of the shared
  *  sheet, made the first time it is seen (a list's rows share theirs). A style a class cannot
- *  carry (a gradient or a stroke on the glyphs, a shadow, capitalized words, a line clamp, a
- *  selectable run) is a surface's. */
+ *  carry (a gradient or a stroke on the glyphs, a shadow, capitalized words, a line clamp) is a
+ *  surface's. Whether a run is selectable is no part of its style: it is inherited, as on any page,
+ *  from the nearest view that says (dom-backend.ts setSelectableRegion). */
 const STYLE_CLASS = new Map();
 const STYLE_OF = new WeakMap();
 /** a style's class by its fields, before its CSS is written out (most new records repeat one) */
@@ -291,7 +292,7 @@ function styleClass(x) {
         return memo;
     const tf = x.textFill;
     if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
-        || (x.maxLines ?? 0) > 0 || x.selectable === true) {
+        || (x.maxLines ?? 0) > 0) {
         STYLE_OF.set(x, null);
         return null;
     }
@@ -308,7 +309,7 @@ function styleClass(x) {
 function styleClassOf(x) {
     const tf = x.textFill;
     if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
-        || (x.maxLines ?? 0) > 0 || x.selectable === true) {
+        || (x.maxLines ?? 0) > 0) {
         STYLE_OF.set(x, null);
         return null;
     }
@@ -368,8 +369,7 @@ function declOf(x) {
         + (x.wrap === true ? "white-space:pre-wrap;" : "")
         + (x.textTransform === "uppercase" || x.textTransform === "lowercase" ? `text-transform:${x.textTransform};` : "")
         + (x.smallCaps ? "font-variant:small-caps;" : "") + (deco !== "" ? `text-decoration:${deco};` : "")
-        + (pt || pr || pb || pl ? `padding:${pt}px ${pr}px ${pb}px ${pl}px;` : "")
-        + "user-select:none;-webkit-user-select:none;";
+        + (pt || pr || pb || pl ? `padding:${pt}px ${pr}px ${pb}px ${pl}px;` : "");
     return decl;
 }
 /** The longest increasing subsequence of `a`, as a set of its values. */
@@ -432,15 +432,6 @@ function inlineStyle(e, st, run) {
     s.direction = st.direction ?? "";
     const m = fontMetrics(fontString(st));
     s.lineHeight = (st.lineHeight != null && st.lineHeight > 0 ? Math.round(st.fontSize * st.lineHeight) : m.ascent + m.descent) + "px";
-    const sel = st.selectable === true;
-    s.userSelect = sel ? "text" : "none";
-    s.webkitUserSelect = sel ? "text" : "none";
-    s.pointerEvents = sel ? "auto" : "";
-    // (the stamp a press reads to leave a selectable run's text to the browser's selection: input.ts)
-    if (sel)
-        e.dataset.declareSelectable = "1";
-    else
-        delete e.dataset.declareSelectable;
     const clamp = st.maxLines != null && st.maxLines > 0 ? st.maxLines : 0;
     run.rule = clamp > 0 ? { max: clamp, wrap: st.wrap === true, font: fontString(st), letterSpacing: st.letterSpacing, transform: st.textTransform } : null;
     s.overflow = clamp > 0 ? "hidden" : "";
@@ -449,10 +440,14 @@ function inlineStyle(e, st, run) {
 /** An inline run's text as shown: clamped to its rule where it has one, capitalized where it asks. */
 function showInline(e, run) {
     const text = run.cap ? transformText(run.raw, "capitalize") : run.raw;
+    const last = e.lastElementChild, link = last !== null && last.tagName === "A" ? last : null;
     if (run.rule !== null)
         renderClamped(e, text, run.rule, (parseFloat(e.style.width) || 0) - (parseFloat(e.style.paddingLeft) || 0) - (parseFloat(e.style.paddingRight) || 0));
     else if (e.textContent !== text)
         e.textContent = text;
+    // (writing the text empties the element: its link, where it has one, goes back over it)
+    if (link !== null && link.parentNode !== e)
+        e.appendChild(link);
 }
 /** The page's DOM renderer: one, whatever boots on the page (an app, its Inspector, a tenant). */
 let THE = null;
@@ -1245,6 +1240,7 @@ function makeDomRenderer() {
                 for (let i = cl0.length - 1; i >= 0; i--)
                     if (cl0[i].startsWith("dks"))
                         cl0.remove(cl0[i]);
+                cl0.add("t");
                 let run = INLINE.get(h);
                 if (run === undefined) {
                     run = { raw: textNode[h]?.data ?? e.textContent ?? "", rule: null, cap: false };
@@ -1258,18 +1254,10 @@ function makeDomRenderer() {
             const cl = e.classList;
             if (cl.contains(cls))
                 return;
-            let had = false;
             for (let i = cl.length - 1; i >= 0; i--)
-                if (cl[i].startsWith("dks")) {
+                if (cl[i].startsWith("dks"))
                     cl.remove(cl[i]);
-                    had = true;
-                }
             cl.add(cls);
-            // unselectable, on the run itself (the class carries it too): what reads the run's own style
-            if (!had) {
-                e.style.userSelect = "none";
-                e.style.webkitUserSelect = "none";
-            }
         },
         /** a sink asked for on the first event that reaches the view (the backend's router asks) */
         setInputLater(h) {
@@ -1419,18 +1407,18 @@ function makeDomRenderer() {
         for (const n of Object.getOwnPropertyNames(p)) {
             if (n === "constructor" || n in R || n === "destroy" || typeof probe[n] !== "function")
                 continue;
-            R[n] = (h, a, b, c, d, e, f) => {
+            R[n] = (h, a, b, c, d, e, f, g) => {
                 if (get(h) === undefined)
                     return undefined;
                 const s = objOf(h);
                 if (s !== undefined)
-                    return s[n](a, b, c, d, e, f);
+                    return s[n](a, b, c, d, e, f, g);
                 if (n in QUIET)
                     return QUIET[n];
                 if (n.startsWith("set") && off(a))
                     return undefined;
                 const made = rootSurface(h);
-                return made[n](a, b, c, d, e, f);
+                return made[n](a, b, c, d, e, f, g);
             };
         }
     probe.destroy();

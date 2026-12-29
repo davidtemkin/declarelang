@@ -236,7 +236,7 @@ class FocusRing [
             let after = false
             for (const k of app.childViews) {
                 if (k == top) { after = true; continue }
-                if (after && k != classroot && k.ignoreScroll && k.visible && k.pointerEvents != "none" && k.height < app.height / 2) { chrome = k; break }
+                if ((after || (k.scrollBehavior as any)?.onTop === true) && k != classroot && k.ignoreScroll && k.visible && k.pointerEvents != "none" && k.height < app.height / 2) { chrome = k; break }
                 }
             }
         classroot.raise(chrome)

@@ -668,10 +668,17 @@ function carvedHit(el, cx, cy) {
     const k = el.offsetWidth > 0 ? r.width / el.offsetWidth : 1;
     return carveHitCtx().isPointInPath(c.obj, (cx - r.left) / k, (cy - r.top) / k);
 }
-/** A selectable region on or off (see REGION): pointer-hittable and explicitly `text`, stamped. */
+/** What a view says of the text in it. Selectable (see REGION): pointer-hittable and explicitly
+ *  `text`, stamped. Not: `none`, the sheet's `ns`. Undefined: it says nothing, and inherits. A run of
+ *  text inherits both parts, `user-select` and whether the pointer finds it (`--sel`), so it neither
+ *  asks nor is told. */
 export function setSelectableRegion(el, on) {
     const st = el.style;
-    if (on) {
+    el.classList.toggle("ns", on === false);
+    if (on !== true && !REGION.has(el))
+        return;
+    if (on === true) {
+        st.setProperty("--sel", "auto");
         REGION.add(el);
         st.userSelect = "text";
         st.webkitUserSelect = "text";
@@ -680,6 +687,7 @@ export function setSelectableRegion(el, on) {
     }
     else {
         REGION.delete(el);
+        st.removeProperty("--sel");
         st.userSelect = "";
         st.webkitUserSelect = "";
         delete el.dataset.declareSelectable;
@@ -856,6 +864,8 @@ export class DomBackend {
             hs.userSelect = "none";
             hs.webkitUserSelect = "none";
         }
+        else
+            rootEl.classList.add("ns"); // (nor does it take what its host says of the host's text)
         // Touch gestures are NOT suppressed here: the browser owns every gesture
         // until a view claims one by declaring the handler that answers it
         // (refreshTouchAction — the app root's default keeps pan for an app the

@@ -1057,6 +1057,7 @@ class MacSurface implements Surface, SceneSurface {
    *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
    *  on top of it. An image or a face landing later sends the new height through onResize. */
   readonly richBlocks = true;
+  readonly tellsSelectable = true;
   readonly richInlineSlots = true;
   private richFacts: RichFacts | null = null;
   setRichContent(blocks: RichNode[], selectable: boolean, width: number, onResize: (height: number) => void,

@@ -800,6 +800,11 @@ function checkDataNode(el, schema, errors, classRoot) {
                 errors.push(jsonBodyError(el.name ?? el.tag, el.raw, e));
             }
         }
+        // (what a derived dataset holds is worked out again, so there is nothing of its own to keep)
+        const kept = derived ? el.children.find((c) => c.name === "storage") : undefined;
+        if (kept !== undefined) {
+            errors.push(new DeclareError(`${el.name ?? el.tag}: a Dataset with 'contents = { … }' is worked out afresh from other data, so there is nothing of its own to keep — put the storage on the dataset it reads`, kept.pos));
+        }
     }
     else if (el.raw !== undefined) {
         errors.push(new DeclareError(`a ${el.tag}'s data arrives from its url — only a Dataset embeds a { } body`, el.raw.pos));

@@ -1,0 +1,12 @@
+App [ width = 340, height = 110,
+    language = "en",
+    strings: Dataset { {
+        "en": { "greeting": "Good morning", "switch": "Français" },
+        "fr": { "greeting": "Bonjour", "switch": "English" }
+    } },
+    say(key: string) -> string { return app.strings.value[app.language]?.[key] ?? key },
+    hello: Text [ x = 20, y = 20, text = { app.say("greeting") } ],
+    Button [ x = 20, y = 56, label = { app.say("switch") },
+        onClick() { app.language = app.language == "en" ? "fr" : "en" }
+        ]
+    ]

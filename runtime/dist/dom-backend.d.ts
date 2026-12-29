@@ -20,8 +20,11 @@ export declare function pointerTarget(el: HTMLElement): void;
 export declare function setClipPath(el: HTMLElement, d: string | null): void;
 /** Is a view-local point inside the view's clip: its path where it has one, else its box. */
 export declare function insideClipOf(el: HTMLElement, lx: number, ly: number): boolean;
-/** A selectable region on or off (see REGION): pointer-hittable and explicitly `text`, stamped. */
-export declare function setSelectableRegion(el: HTMLElement, on: boolean): void;
+/** What a view says of the text in it. Selectable (see REGION): pointer-hittable and explicitly
+ *  `text`, stamped. Not: `none`, the sheet's `ns`. Undefined: it says nothing, and inherits. A run of
+ *  text inherits both parts, `user-select` and whether the pointer finds it (`--sel`), so it neither
+ *  asks nor is told. */
+export declare function setSelectableRegion(el: HTMLElement, on: boolean | undefined): void;
 export declare function boxClip(el: HTMLElement, on: boolean): void;
 export declare const boxClipped: (el: HTMLElement) => boolean;
 /** The DOM renderer's own drawings (engine/dom-renderer.ts), when it is in use: its image cache of

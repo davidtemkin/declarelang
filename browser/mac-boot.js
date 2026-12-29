@@ -19,7 +19,7 @@ import { buildProgram, mountApp, useBackend, attach, surfaceOf, settle, observe,
          Keys, Focus, deliverKeys, fieldBinds, setInspectionTarget, provideEvalParser, linkIslandTenant, islandProvisions,
          scrollPlaces, holdScrollPlaces, dropScrollPlaces, onDepart, historyVerb, islandNavigation, provideHostServices,
          provideFilesHost, deliverFiles, feedPointer,
-         provideClipboardHost, deliverCopy, deliverPaste, takesClipboard, arriveAs, setHistoryHost,
+         provideDeviceStore, provideClipboardHost, deliverCopy, deliverPaste, takesClipboard, arriveAs, setHistoryHost,
          provideLibraryBase, tenantBase, startSemantics, semanticRequest, wireTenant, explainKey } from "../runtime/dist/engine/mac-runtime.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { MacBackend, flushOps, macFrameEnd, provideHitPath, macScrollFacts, macWheel, macRichHeight, macRichLink,
@@ -94,6 +94,17 @@ provideHitPath((d, x, y) => H.pathHit(d, x, y));
 // leave it to the platform), and a paste hands over the pasteboard's
 // representations and files. Clipboard.copy writes through the host.
 provideClipboardHost({ write: (data) => H.clipboardWrite(JSON.stringify(data)) });
+// What LocalStorage keeps (runtime device-store.ts): with this app's own data (mac-host Storage.swift).
+// A change is kept at once: a Mac app has no last moment, as a page has, to keep what waits. (A host
+// older than this has none.)
+if (typeof H.storage === "function") {
+  const ask = (op, name, text = "") => {
+    const [found, wrong] = H.storage(op, name, text);
+    if (wrong !== null) { const e = new Error(wrong === "full" ? "there is no room on this Mac to keep it" : wrong); if (wrong === "full") e.name = "QuotaExceededError"; throw e; }
+    return found;
+  };
+  provideDeviceStore({ get: (n) => ask("get", n), set: (n, t) => { ask("set", n, t); }, remove: (n) => { ask("remove", n); }, pause: 0, wholeAddress: true });
+}
 // The window entered or left full screen (its own control, ⌃⌘F, or a write of
 // app.fullScreen the host carried out): the program's fact follows.
 globalThis.__declareFullScreen = (on) => {

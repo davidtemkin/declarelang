@@ -9,6 +9,8 @@ import { test, summarize } from "./harness.mjs";
 import { compileProgram } from "../compiler/dist/declarec.js";
 import { instantiate } from "../runtime/dist/instantiate.js";
 import { settle, provideMeasurer, Focus, Keys, deliverKeys } from "../runtime/dist/index.js";
+import { inFront } from "../runtime/dist/engine/store.js";
+import { handleOf } from "../runtime/dist/engine/objects.js";
 import { approximateMeasurer } from "../compiler/dist/headless.js";
 
 provideMeasurer(approximateMeasurer());
@@ -99,6 +101,22 @@ await test("the ring over scrolled content stacks beneath the page's pinned bar,
   assert.ok(Math.abs(ring._tx - ring.x) > 50, `the ring is headed for B, not landed on it (x ${ring.x}, tx ${ring._tx})`);
   stopAt(app.bar.hb);
   assert.ok(kids().indexOf(ring) > kids().indexOf(app.bar), "ring for the bar's own control paints above it");
+});
+
+await test("a pinned bar declared before the content paints over it, and over the ring", async () => {
+  const app = await boot(`App [ width = 400, height = 300, scrolls = y,
+    bar: View [ scrollBehavior = ignores, width = 400, height = 50, fill = white, inBar: Button [ label = "Bar" ] ],
+    page: View [ y = 50, width = 400, height = 900, b: Button [ y = 200, label = "B" ] ]
+  ]`);
+  const ring = () => app.childViews.find((c) => "_trad" in c);
+  // (what is in front paints after the rest, each in its order)
+  const front = (v) => inFront(handleOf(v));
+  const paints = (v) => [...app.childViews.filter((c) => !front(c)), ...app.childViews.filter(front)].indexOf(v);
+  stopAt(app.page.b);
+  assert.ok(paints(ring()) > paints(app.page), "the ring is over the content");
+  assert.ok(paints(ring()) < paints(app.bar), "and beneath the bar");
+  stopAt(app.bar.inBar);
+  assert.ok(paints(ring()) > paints(app.bar), "on the bar's own control it is over the bar");
 });
 
 await test("a press after a Tab lands the ring at once on a field that shows it; it never flies there", async () => {

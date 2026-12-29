@@ -1,0 +1,22 @@
+schema Entry [ id: string, note: string, amount: number ]
+
+App [ padding = 24,
+    user: string = "",
+    book: Dataset [ schema = [ entries[]: Entry, currency: string ],
+        storage: LocalStorage [ storageKey = { app.user == "nobody" ? "" : "book" + app.user } ]
+        ] {
+        { "entries": [ { "id": "first", "note": "Coffee", "amount": 4 } ], "currency": "USD" }
+            },
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+    Text [ text = { `${app.book.storage.failed ? "failed " + app.book.storage.failure : "fine"} ${app.book.value.currency}` } ],
+    Button [ label = "Add",
+        onClick() { app.book.set("/entries/-", { id: Math.random().toString(36).slice(2), note: "Lunch", amount: 1 }) }
+        ],
+    Button [ label = "Reset",
+        onClick() { app.book.storage.reset() }
+        ],
+    View [ datapath = { app.book.value },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        TextInput [ datapath = :entries[], width = 240, accessibilityLabel = "Note", value <-> :note ]
+        ]
+    ]

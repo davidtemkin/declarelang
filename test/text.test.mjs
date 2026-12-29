@@ -500,4 +500,21 @@ await test("a document not shown is measured at the first width it has, and not 
   assert.ok(app.p.d.height > wide, "shown, it is as tall as it is at its width now");
 });
 
+await test("a container's `selectable` is its text's: Text takes it as HTMLText does, and a run or a control inside says otherwise", async () => {
+  const app = await boot(`on: boolean = true, p: View [ selectable = { app.on },
+        t: Text [ text = "a" ], off: Text [ text = "b", selectable = false ], inner: View [ selectable = false, t: Text [ text = "c" ] ] ],
+    out: Text [ text = "d" ]`);
+  assert.deepEqual([app.p.t.selectable, app.p.off.selectable, app.p.inner.t.selectable, app.out.selectable], [true, false, false, false]);
+  app.on = false; settle();
+  assert.equal(app.p.t.selectable, false, "and follows it");
+});
+
+await test("what ignores the page's scroll adds nothing to scroll through", async () => {
+  const app = await boot(`t: View [ width = 10, height = 700 ],
+    sky: View [ scrollBehavior = { Scroll.ignores({ onTop: false }) }, y = -100, width = 10, height = 2000 ],
+    pane: View [ scrolls = y, width = 50, height = 100, a: View [ width = 10, height = 300 ], bar: View [ scrollBehavior = ignores, width = 10, height = 900 ] ]`);
+  assert.equal(app.contentHeight, 700);
+  assert.equal(app.pane.contentHeight, 300);
+});
+
 summarize("text");

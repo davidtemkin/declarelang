@@ -4,6 +4,7 @@ import "../classes/view.js";
 import "../classes/app.js";
 import "../classes/text.js";
 import "../classes/dataset.js";
+import "../classes/local-storage.js";
 import "../classes/layout.js";
 import "../classes/spring.js";
 import "../classes/momentum.js";

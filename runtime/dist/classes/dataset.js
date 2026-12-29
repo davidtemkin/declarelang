@@ -92,6 +92,8 @@ export const Dataset = defineClass("Dataset", Node, {
         value: { ...slot("value", null), get: (h) => { runDue(h, "contents"); return STORE[h].value; } },
         schema: slot("schema", null),
         contents: slot("contents", null),
+        // where what it holds is kept (`storage: LocalStorage [ … ]`), which watches the store itself
+        storage: { def: null, kind: "value" },
         // (the store's structural count — a re-shaped tree moves it: what a positional cursor re-checks by)
         $shape: { def: 0, kind: "value", readOnly: true, get: (h) => STORE[h].$shape },
     },

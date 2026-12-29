@@ -55,7 +55,7 @@ import { DeclareError } from "../errors.js";
 import { visibleRows, isVirtualized, rowOfItem, rowOfView, scrollRowNow, scrollItemNow } from "../engine/list-facts.js";
 import { markStencil } from "../engine/drawing.js";
 import { contractGaps, contractMessage } from "../a11y-roles.js";
-import { provide } from "../engine/provide.js";
+import { provide, selectableHere, provideSelects } from "../engine/provide.js";
 import { installScrollAnchor, noteScrollRequest, dropWaitingScroll, provideScrollPut } from "../engine/scroll-anchor.js";
 import { isMaskGradient } from "../value.js";
 
@@ -103,9 +103,12 @@ export function contentOf(h: Handle, size: "width" | "height"): number {
   const axis = size === "width" ? "x" : "y";
   // (its layout centers or ends them on this axis, within the size this may be read to make)
   const m = layoutMember(h), across = m >= 0 && alignsAcross(m, axis);
+  const scrolled = parentOf[h] < 0 || read(h, "scrolls") !== "none";
   let max = 0;
   for (const c of kids[h]) {
     const t = tmplOf[c];
+    // (one that ignores this view's scroll stands in its frame: it adds nothing to scroll through)
+    if (scrolled && read(c, "ignoreScroll") === true) continue;
     // (a view painting in another's frame is no part of this one's content: the kernel's measure too)
     if (t === undefined || t.cls.family !== "view" || read(c, "visible") === false || read(c, "ignoreClip") === true || paintsElsewhere(c)) continue;
     // a size taken from this view's is its own output, never counted (the kernel's percent_owned)
@@ -922,16 +925,12 @@ export function putScrolls(h: Handle): void {
   RD.setPull?.(h, ax === "y" || ax === "both" ? (d) => write(h, "pullY", d) : null);
 }
 
-/** A view that PROVIDES `selectable = true` is a selection SURFACE as well as its text leaves: a
- *  press in the gap between them anchors on it (main's setSelectableRegion, at its show). */
-const REGION = new WeakMap<Template, boolean>();
-whenShown((h) => {
-  const t = tmplOf[h];
-  if (t === undefined || t.cls.family !== "view") return;
-  let on = REGION.get(t);
-  if (on === undefined) REGION.set(t, (on = t.provisions.some((p) => p.name === "selectable" && p.fn === undefined && p.value === true)));
-  if (on) (RD as unknown as { setSelectableRegion?: (h: Handle, on: boolean) => void }).setSelectableRegion?.(h, true);
-});
+/** WHAT A VIEW SAYS OF THE TEXT IN IT (`selectable`), said once, on its surface; the page's own
+ *  inheritance carries it to every run inside. One that says true is a selection SURFACE as well: a
+ *  press in the gap between its blocks anchors on it. */
+const saySelectable = (h: Handle, on: boolean | undefined): void => (RD as unknown as { setSelectableRegion?: (h: Handle, on: boolean | undefined) => void }).setSelectableRegion?.(h, on);
+whenShown((h) => { const on = selectableHere(h); if (on !== undefined) saySelectable(h, on); });
+provideSelects((h) => { if (shown(h)) saySelectable(h, selectableHere(h)); });
 
 /** A theme's scroll bar piece (style.md V.5): in a program that keeps `ScrollBarHost` (a theme
  *  package with a `scrollBarPiece` keeps it), each view that can scroll gets one as it is first

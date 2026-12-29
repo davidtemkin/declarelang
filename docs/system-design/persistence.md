@@ -1,6 +1,9 @@
 # Persistence: the client, the local store, and the server
 
-**Status: OPEN — a design record, 2026-09-11 → 2026-10-04.** Nothing here is built. It records a
+**Status: OPEN — a design record, 2026-09-11 → 2026-10-04.** Data kept on the device was built for 0.9.1
+(`Dataset.storage`, `LocalStorage`), and differs from this in three ways: it is a member of the dataset,
+it uses `localStorage`, and it keeps records from the start. See the guide's Data chapter. The server
+side, sync and everything else here is not built. It records a
 discussion between DT and Claude that began with three user requests for local storage and an
 outside contribution implementing one of them, and ended with a three-tier model whose first tier
 is one platform event and an add-on. The companion piece is

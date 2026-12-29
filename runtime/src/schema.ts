@@ -7,6 +7,7 @@
 export const ABSTRACT_CONCRETE: Readonly<Record<string, string>> = {
   Media: "Video, Audio",
   Stream: "EventStream, Socket",
+  DeviceStorage: "LocalStorage",
   Island: "DOMIsland, AppIsland",
   RichText: "Markdown, HTMLText",
 };
@@ -17,7 +18,7 @@ export const ABSTRACT_CONCRETE: Readonly<Record<string, string>> = {
  *  concrete members). Every other schema is a base a program class may
  *  extend. A test pins this set against the registry (SCHEMAS − REGISTRY_NAMES),
  *  so it cannot drift when a class joins either table. */
-export const ABSTRACT_SCHEMAS: ReadonlySet<string> = new Set(["Media", "Stream", "Island", "RichText"]);
+export const ABSTRACT_SCHEMAS: ReadonlySet<string> = new Set(["Media", "Stream", "Island", "RichText", "DeviceStorage"]);
 // Class schemas — the typed-attribute declarations of the built-in
 // classes, shared by the checker (check.ts) and the runtime bridge
 // (instantiate.ts). A schema is pure data: the class's name, its base
@@ -1225,9 +1226,29 @@ const DatasetSchema: ClassSchema = {
     // the read one, and the structural verbs (set/insert/removeAt/move) are
     // how it changes.
     value: { kind: "object" },
+    // Where what it holds is kept from one visit to the next.
+    storage: { kind: "class", of: "DeviceStorage" },
   },
   readOnly: ["value"],
 };
+
+// DeviceStorage — what a Dataset's `storage` is: the dataset starts with what is kept under
+// `storageKey`, and its changes are kept as they are made (classes/local-storage.ts). The abstract
+// base, in the table and not in the tag registry, as Stream is; LocalStorage is the one a program
+// writes. How a read or a save failed is told as a DataSource tells it.
+const DeviceStorageSchema: ClassSchema = {
+  name: "DeviceStorage",
+  base: NodeSchema,
+  attrs: {
+    storageKey: { kind: "string" },
+    failed: { kind: "boolean" },
+    failure: enumType("StorageFailure", "none", "full", "blocked", "unreadable"),
+    error: { kind: "string" },
+  },
+  readOnly: ["failed", "failure", "error"],
+  events: ["error"],
+};
+const LocalStorageSchema: ClassSchema = { name: "LocalStorage", base: DeviceStorageSchema, attrs: {} };
 
 // Node — the plain object-graph atom, exposed as a user-subclassable base. A
 // `class X extends Node [ … ]` is a non-visual node with author-declared attributes and methods: a controller,
@@ -1717,6 +1738,8 @@ export const SCHEMAS: Readonly<Record<string, ClassSchema>> = {
   SimpleLayout: SimpleLayoutSchema,
   Dataset: DatasetSchema,
   DataSource: DataSourceSchema,
+  DeviceStorage: DeviceStorageSchema,
+  LocalStorage: LocalStorageSchema,
   Animator: AnimatorSchema,
   AnimatorGroup: AnimatorGroupSchema,
   Spring: SpringSchema,

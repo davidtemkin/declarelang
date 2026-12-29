@@ -31,17 +31,17 @@ class TypeSection extends Section [ title = "Type",
 
     // this section's rows, by sub-page, built from its axes
 
-    typeBase() -> object { return { family: "sans-serif", weight: "normal", italic: false, size: 22, tracking: 0,
+    typeBase() -> object { return { family: "sans-serif", weight: "regular", italic: false, size: 22, tracking: 0,
         transform: "none", caps: false, numeralStyle: "normal", figures: "normal", zero: false,
         under: false, strike: false, outline: 0, shadow: "none", fill: "none", color: "text", sample: "Handgloves 0123" } },
 
     typeFaces() -> array {
         return over(this.typeBase(), cross({ family: ["sans-serif", "serif", "monospace", "system-ui", "Helvetica Neue", "Georgia", "Avenir Next", "roboto"],
-                                      weight: ["light", "normal", "medium", "semibold", "bold"] },
+                                      weight: ["light", "regular", "medium", "semibold", "bold"] },
             (r) => r.family + " · " + r.weight))
         },
     typeItalic() -> array {
-        return over({ ...this.typeBase(), italic: true }, cross({ family: ["sans-serif", "serif", "monospace", "system-ui", "Georgia", "roboto"], weight: ["normal", "bold"] },
+        return over({ ...this.typeBase(), italic: true }, cross({ family: ["sans-serif", "serif", "monospace", "system-ui", "Georgia", "roboto"], weight: ["regular", "bold"] },
             (r) => r.family + " · " + r.weight + " · italic"))
         },
     typeSizes() -> array {
@@ -83,7 +83,7 @@ class TypeSection extends Section [ title = "Type",
             { fill: "vertical", name: "vertical fill" }, { fill: "radial", name: "radial fill" },
             { fill: "conic", name: "conic fill" }, { fill: "linear", outline: 1, name: "fill · outline" },
             { fill: "linear", shadow: "soft", name: "fill · shadow" }, { fill: "linear", italic: true, name: "fill · italic" },
-            { color: "accent", weight: "normal", name: "text colour" }, { color: "translucent", weight: "normal", name: "translucent colour" },
+            { color: "accent", weight: "regular", name: "text colour" }, { color: "translucent", weight: "regular", name: "translucent colour" },
         ])
         },
     rows: Dataset [ contents = { { typeFaces: classroot.typeFaces(), typeItalic: classroot.typeItalic(), typeSizes: classroot.typeSizes(), typeCase: classroot.typeCase(), typeDecoration: classroot.typeDecoration(), typeFill: classroot.typeFill() } } ],

@@ -74,6 +74,7 @@ export function objectRenderer(b) {
         };
     }
     r.richBlocks = probe.richBlocks === true;
+    r.tellsSelectable = probe.tellsSelectable === true;
     // a document's numbers where nothing is shown: laid out on a surface made for the read, let go
     if (r.richBlocks)
         r.measureRich = (nodes, selectable, width) => {

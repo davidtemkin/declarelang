@@ -15,7 +15,7 @@
 import { defineClass, descends } from "../engine/describe.js";
 import { RD, shown, rendererPresent } from "../engine/host.js";
 import { tmplOf, forgetAt } from "../engine/store.js";
-import { value, read } from "../engine/values.js";
+import { value, read, answersItself } from "../engine/values.js";
 import { addClassRule, rulesOf } from "../engine/rules.js";
 import { sizedByRunForGood, sizedByRun } from "../engine/stack-pass.js";
 import { slotTaken } from "../engine/place-pass.js";
@@ -222,7 +222,9 @@ function styleNow(h) {
         align: physicalAlign(align, dir), direction: dir,
         italic: y.italic, textFill: read(h, "textFill"), textStroke: read(h, "textStroke"), textTransform: y.tf,
         smallCaps: y.caps, numeralStyle: read(h, "numeralStyle"), numeralWidth: read(h, "numeralWidth"), slashedZero: read(h, "slashedZero"),
-        underline: read(h, "underline"), strike: read(h, "strike"), selectable: read(h, "selectable"), lineHeight: y.lh,
+        underline: read(h, "underline"), strike: read(h, "strike"), lineHeight: y.lh,
+        // (asked only for a host that is told run by run: on a page, it is inherited)
+        selectable: RD !== null && RD.tellsSelectable === true ? read(h, "selectable") : undefined,
         padTop: y.top, padRight: y.right, padBottom: y.bottom, padLeft: y.left,
     };
 }
@@ -270,7 +272,9 @@ export const Text = defineClass("Text", View, {
         slashedZero: { def: false, kind: "boolean" },
         underline: { def: false, kind: "boolean" },
         strike: { def: false, kind: "boolean" },
-        selectable: { def: false, kind: "value" },
+        // (what a container says, as the face is: `selectable = true` on a page makes its text selectable)
+        selectable: { def: false, kind: "value", provided: true, put: (h) => { if (shown(h))
+                RD.setSelectableRegion?.(h, answersItself(h, "selectable") ? value(h, "selectable") === true : undefined); } },
         truncated: { def: false, kind: "boolean", readOnly: true },
         // what it holds: its text, measured (a run that sizes it reads this, not its box)
         contentWidth: { def: 0, kind: "value", readOnly: true, get: (h) => measuredWidth(h, typeNow(h)) },

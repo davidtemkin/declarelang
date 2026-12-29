@@ -545,6 +545,9 @@ export function dropOwn(h: Handle, name: string): void {
   delete s[name];
   const k = SIDE_CELLS.get(name)?.get(h);
   if (k !== undefined) touchCell(k);
+  // (what it holds now is what it inherits, and its surface is told, as of any value)
+  const put = specOf(h, name)?.put;
+  if (put !== undefined) { PUTTING++; try { put(h); } finally { PUTTING--; } }
 }
 
 export function landOwn(h: Handle, name: string, v: unknown): void {

@@ -41,7 +41,18 @@ export interface StoreHost {
  *  shares: the reactive `value` slot, region reads, and the mutation API.
  *  A Node, not a View — it sits in the tree (a named member, so bindings
  *  reach it by name) with no visual incarnation. */
+/** What a dataset's storage is told (classes/local-storage.ts), when it has one. */
+export interface StoreWatch {
+    /** A write is about to be made: it belongs to what is kept under the key in force now. */
+    before(): void;
+    /** A write was made at `segs` (a structural one: at the element it added, removed or moved). */
+    wrote(kind: "set" | "insert" | "remove" | "move", segs: readonly string[], now: unknown, was: unknown): void;
+    /** The whole value was replaced. */
+    replaced(): void;
+}
 export declare class Dataset {
+    /** Its storage, told of every write (none: null, and a write costs one test). */
+    $watch: StoreWatch | null;
     /** The instance this store is the data of (its name, its handlers). */
     readonly $host: StoreHost;
     /** Its instance was discarded: a step queued for the settle's close is dropped. */
@@ -233,6 +244,8 @@ export declare class DataSource extends Dataset {
      *  auto-fetch question: explicit fetch() stays the default, autoFetch is opt-in. */
     autoFetch: boolean;
     private autoUrl;
+    /** The address the value came from, as the program wrote it. */
+    $from: string;
     $maybeAuto(): void;
     private $autoQueued;
     private $autoNow;

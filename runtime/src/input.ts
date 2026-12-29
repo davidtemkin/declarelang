@@ -663,7 +663,7 @@ export function routeInput(
       const selectable =
         el !== null &&
         typeof el.closest === "function" &&
-        el.closest("[data-declare-selectable]") !== null &&
+        (el.closest("[data-declare-selectable],.ns") as HTMLElement | null)?.dataset.declareSelectable !== undefined &&
         (cs === null || (cs.userSelect ?? (cs as CSSStyleDeclaration & { webkitUserSelect?: string }).webkitUserSelect) !== "none");
       if (el !== null && !editable && !selectable && e.pointerType !== "touch") e.preventDefault();
       // A press that BEGINS on selectable/editable content is (potentially) a

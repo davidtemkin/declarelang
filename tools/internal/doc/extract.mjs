@@ -53,7 +53,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const TARGETS = [                                        // the documented class surface
   "View", "App", "Text", "Font", "FontFace", "Image", "Media", "Video", "Audio", "RichText", "Markdown", "HTMLText", "Island", "DOMIsland", "AppIsland", "NativeText",
   "Layout", "SimpleLayout",
-  "Dataset", "DataSource",
+  "Dataset", "DataSource", "DeviceStorage", "LocalStorage",
   "Animator", "AnimatorGroup", "Spring", "Momentum", "Keep", "Time", "KeyListener", "Keyboard", "Focus", "RuntimeMetrics",
   "Location", "History",
   "Stream", "EventStream", "Socket",
@@ -939,7 +939,7 @@ const CLASS_GROUPS = [
   ["Overlays",      ["Floating", "Menu", "ContextMenu", "Popover", "Dialog", "Sheet", "Toast", "Tooltip", "OverlayStrata"]],
   // Data holds what STORES or FETCHES data and paints nothing. The tables are
   // views that display it — a different kind of thing, filed with their kind.
-  ["Data",          ["Dataset", "DataSource", "Stream", "EventStream", "Socket"]],
+  ["Data",          ["Dataset", "DataSource", "DeviceStorage", "LocalStorage", "Stream", "EventStream", "Socket"]],
   ["Tables",        ["Table", "TableRow", "DataGrid", "DataGridRow", "DataGridHeadingRow", "DataGridHeading", "DataGridCell", "DataGridText", "DataGridEdit"]],
   ["Motion and state", ["Animator", "AnimatorGroup", "Spring", "Momentum", "Keep", "MatchedFlight", "ZoomedDetail", "State", "Time"]],
   ["Services",      ["KeyListener", "Keyboard", "Shortcuts", "Focus", "RuntimeMetrics"]],

@@ -1117,6 +1117,7 @@ export const LANGUAGE_API = {
     // booleans) is NOT listed here — it is declared in the schema now, so it
     // flows into the typed surface and the generated reference from one place.
     // Only the VERBS need naming, since a method is not an attribute.
+    DeviceStorage: [`  reset(): void;`],
     DataSource: [
         `  fetch(): Promise<void>;`,
         `  clear(): void;`,

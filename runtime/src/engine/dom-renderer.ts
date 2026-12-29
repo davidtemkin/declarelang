@@ -42,7 +42,7 @@ type ShadowV = { dx: number; dy: number; blur: number; color: number };
 type Sinked = { sink: InputSink; wants: InputWants };
 
 const A11Y = typeof __DECLARE_ACCESSIBILITY__ === "undefined" || __DECLARE_ACCESSIBILITY__;
-const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.in{pointer-events:var(--pe,auto)}.dk.t{white-space:pre}.dk:focus{outline:none}";
+const SHEET = ".dk{position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:border-box;pointer-events:none}.dk.t{white-space:pre;pointer-events:var(--sel,none)}.dk.in{pointer-events:var(--pe,auto)}.dk.ns{user-select:none;-webkit-user-select:none;--sel:none}.dk:focus{outline:none}";
 let sheet: CSSStyleSheet | null = null;
 function rules(): CSSStyleSheet {
   if (sheet === null) {
@@ -244,8 +244,9 @@ export function shadowCss(v: unknown): string {
 
 /** TEXT STYLES AS CLASSES: each distinct style a bare run is given becomes one rule of the shared
  *  sheet, made the first time it is seen (a list's rows share theirs). A style a class cannot
- *  carry (a gradient or a stroke on the glyphs, a shadow, capitalized words, a line clamp, a
- *  selectable run) is a surface's. */
+ *  carry (a gradient or a stroke on the glyphs, a shadow, capitalized words, a line clamp) is a
+ *  surface's. Whether a run is selectable is no part of its style: it is inherited, as on any page,
+ *  from the nearest view that says (dom-backend.ts setSelectableRegion). */
 const STYLE_CLASS = new Map<string, string>();
 const STYLE_OF = new WeakMap<object, string | null>();
 /** a style's class by its fields, before its CSS is written out (most new records repeat one) */
@@ -255,7 +256,7 @@ function styleClass(x: TextStyle): string | null {
   if (memo !== undefined) return memo;
   const tf = x.textFill;
   if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
-    || (x.maxLines ?? 0) > 0 || x.selectable === true) { STYLE_OF.set(x, null); return null; }
+    || (x.maxLines ?? 0) > 0) { STYLE_OF.set(x, null); return null; }
   const k = `${x.fontFamily}|${x.fontSize}|${x.fontWeight}|${x.italic}|${x.letterSpacing}|${x.color}|${tf}|${x.align}|${x.direction}|${x.wrap}|${x.textTransform}|${x.smallCaps}|${x.underline}|${x.strike}|${x.padTop},${x.padRight},${x.padBottom},${x.padLeft}|${x.lineHeight}|${(x as { face?: unknown }).face}|${(x as { numeralStyle?: unknown }).numeralStyle}|${(x as { numeralWidth?: unknown }).numeralWidth}|${(x as { slashedZero?: unknown }).slashedZero}`;
   const known = BY_FIELDS.get(k);
   if (known !== undefined) { STYLE_OF.set(x, known); return known; }
@@ -266,7 +267,7 @@ function styleClass(x: TextStyle): string | null {
 function styleClassOf(x: TextStyle): string | null {
   const tf = x.textFill;
   if ((tf != null && typeof tf !== "number") || x.shadow != null || x.textStroke != null || (x.textTransform === "capitalize" || x.textTransform === "capitalizeWords")
-    || (x.maxLines ?? 0) > 0 || x.selectable === true) { STYLE_OF.set(x, null); return null; }
+    || (x.maxLines ?? 0) > 0) { STYLE_OF.set(x, null); return null; }
   const decl = declOf(x);
   let cls = STYLE_CLASS.get(decl);
   if (cls === undefined) {
@@ -315,8 +316,7 @@ function declOf(x: TextStyle): string {
     + (x.wrap === true ? "white-space:pre-wrap;" : "")
     + (x.textTransform === "uppercase" || x.textTransform === "lowercase" ? `text-transform:${x.textTransform};` : "")
     + (x.smallCaps ? "font-variant:small-caps;" : "") + (deco !== "" ? `text-decoration:${deco};` : "")
-    + (pt || pr || pb || pl ? `padding:${pt}px ${pr}px ${pb}px ${pl}px;` : "")
-    + "user-select:none;-webkit-user-select:none;";
+    + (pt || pr || pb || pl ? `padding:${pt}px ${pr}px ${pb}px ${pl}px;` : "");
   return decl;
 }
 
@@ -341,8 +341,8 @@ export interface DomRenderer extends Renderer {
   rewrite?: (h: Handle) => void;
 }
 
-/** A run the shared sheet cannot style (a shadow, a gradient fill, an outline, a clamp, a selectable
- *  run, capitalized text): its look written on its own element, as main's DomSurface writes it
+/** A run the shared sheet cannot style (a shadow, a gradient fill, an outline, a clamp,
+ *  capitalized text): its look written on its own element, as main's DomSurface writes it
  *  (dom-backend.ts setTextStyle), and — clamped — its text cut by the shared rule (text-clamp.ts),
  *  never the browser's own, which loses its ellipsis off centred lines. */
 interface Inline { raw: string; rule: ClampRule | null; cap: boolean }
@@ -373,11 +373,6 @@ function inlineStyle(e: HTMLElement, st: TextStyle, run: Inline): void {
   s.textAlign = st.align ?? "left"; s.direction = st.direction ?? "";
   const m = fontMetrics(fontString(st));
   s.lineHeight = (st.lineHeight != null && st.lineHeight > 0 ? Math.round(st.fontSize * st.lineHeight) : m.ascent + m.descent) + "px";
-  const sel = st.selectable === true;
-  s.userSelect = sel ? "text" : "none"; s.webkitUserSelect = sel ? "text" : "none";
-  s.pointerEvents = sel ? "auto" : "";
-  // (the stamp a press reads to leave a selectable run's text to the browser's selection: input.ts)
-  if (sel) e.dataset.declareSelectable = "1"; else delete e.dataset.declareSelectable;
   const clamp = st.maxLines != null && st.maxLines > 0 ? st.maxLines : 0;
   run.rule = clamp > 0 ? { max: clamp, wrap: st.wrap === true, font: fontString(st), letterSpacing: st.letterSpacing, transform: st.textTransform } : null;
   s.overflow = clamp > 0 ? "hidden" : "";
@@ -386,8 +381,11 @@ function inlineStyle(e: HTMLElement, st: TextStyle, run: Inline): void {
 /** An inline run's text as shown: clamped to its rule where it has one, capitalized where it asks. */
 function showInline(e: HTMLElement, run: Inline): void {
   const text = run.cap ? transformText(run.raw, "capitalize") : run.raw;
+  const last = e.lastElementChild, link = last !== null && last.tagName === "A" ? last : null;
   if (run.rule !== null) renderClamped(e, text, run.rule, (parseFloat(e.style.width) || 0) - (parseFloat(e.style.paddingLeft) || 0) - (parseFloat(e.style.paddingRight) || 0));
   else if (e.textContent !== text) e.textContent = text;
+  // (writing the text empties the element: its link, where it has one, goes back over it)
+  if (link !== null && link.parentNode !== e) e.appendChild(link);
 }
 
 /** The page's DOM renderer: one, whatever boots on the page (an app, its Inspector, a tenant). */
@@ -965,6 +963,7 @@ function makeDomRenderer(): DomRenderer {
         // its look on its own element: its classes and its text node give way to it
         const cl0 = e.classList;
         for (let i = cl0.length - 1; i >= 0; i--) if (cl0[i].startsWith("dks")) cl0.remove(cl0[i]);
+        cl0.add("t");
         let run = INLINE.get(h);
         if (run === undefined) { run = { raw: textNode[h]?.data ?? e.textContent ?? "", rule: null, cap: false }; INLINE.set(h, run); textNode[h]?.remove(); textNode[h] = undefined; }
         inlineStyle(e, st, run);
@@ -972,11 +971,8 @@ function makeDomRenderer(): DomRenderer {
       }
       const cl = e.classList;
       if (cl.contains(cls)) return;
-      let had = false;
-      for (let i = cl.length - 1; i >= 0; i--) if (cl[i].startsWith("dks")) { cl.remove(cl[i]); had = true; }
+      for (let i = cl.length - 1; i >= 0; i--) if (cl[i].startsWith("dks")) cl.remove(cl[i]);
       cl.add(cls);
-      // unselectable, on the run itself (the class carries it too): what reads the run's own style
-      if (!had) { e.style.userSelect = "none"; (e.style as CSSStyleDeclaration & { webkitUserSelect: string }).webkitUserSelect = "none"; }
     },
     /** a sink asked for on the first event that reaches the view (the backend's router asks) */
     setInputLater(h: Handle): void {
@@ -1045,7 +1041,7 @@ function makeDomRenderer(): DomRenderer {
     setIgnoreClip(h: Handle, on: boolean): void { const e = el[h]; if (e !== undefined) setIgnoreClip(e, on); },
     /** its path clip; the clipped-away part of an interactive view falls through */
     setClip(h: Handle, d: string | null): void { const e = el[h]; if (e !== undefined) setClipPath(e, d); },
-    setSelectableRegion(h: Handle, on: boolean): void { const e = el[h]; if (e !== undefined) setSelectableRegion(e, on); },
+    setSelectableRegion(h: Handle, on: boolean | undefined): void { const e = el[h]; if (e !== undefined) setSelectableRegion(e, on); },
     /** is a view-local point inside its clip: its path, else its box */
     insideClip(h: Handle, lx: number, ly: number): boolean {
       const e = el[h]; return e !== undefined && insideClipOf(e, lx, ly);
@@ -1078,14 +1074,14 @@ function makeDomRenderer(): DomRenderer {
   for (let p: object | null = probe; p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p))
     for (const n of Object.getOwnPropertyNames(p)) {
       if (n === "constructor" || n in R || n === "destroy" || typeof probe[n] !== "function") continue;
-      R[n] = (h: Handle, a?: unknown, b?: unknown, c?: unknown, d?: unknown, e?: unknown, f?: unknown): unknown => {
+      R[n] = (h: Handle, a?: unknown, b?: unknown, c?: unknown, d?: unknown, e?: unknown, f?: unknown, g?: unknown): unknown => {
         if (get(h) === undefined) return undefined;
         const s = objOf(h);
-        if (s !== undefined) return (s as unknown as Record<string, (...x: unknown[]) => unknown>)[n](a, b, c, d, e, f);
+        if (s !== undefined) return (s as unknown as Record<string, (...x: unknown[]) => unknown>)[n](a, b, c, d, e, f, g);
         if (n in QUIET) return QUIET[n];
         if (n.startsWith("set") && off(a)) return undefined;
         const made = rootSurface(h) as unknown as Record<string, (...x: unknown[]) => unknown>;
-        return made[n](a, b, c, d, e, f);
+        return made[n](a, b, c, d, e, f, g);
       };
     }
   (probe as unknown as DomSurface).destroy();

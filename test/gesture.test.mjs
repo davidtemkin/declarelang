@@ -609,7 +609,8 @@ await test("dom: the subtractive selection realization, amended — <html> none 
           && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA"),
       htmlUS: document.documentElement.style.userSelect,
       prose: { us: prose.style.userSelect || "(unset)", stamped: prose.dataset.declareSelectable === "1", pe: getComputedStyle(prose).pointerEvents },
-      label: { us: label.style.userSelect, stamped: "declareSelectable" in label.dataset },
+      label: { us: getComputedStyle(label).userSelect, own: label.style.userSelect, stamped: "declareSelectable" in label.dataset },
+      inRegion: (() => { const e = runs.find((el) => el.textContent === "first block"), c = getComputedStyle(e); return { us: c.userSelect, pe: c.pointerEvents, own: e.style.userSelect }; })(),
       doc: { us: doc.style.userSelect || "(unset)", stamped: doc.dataset.declareSelectable === "1" },
       vetoed: { us: vetoed.style.userSelect, stamped: "declareSelectable" in vetoed.dataset },
     };
@@ -620,7 +621,8 @@ await test("dom: the subtractive selection realization, amended — <html> none 
   assert.equal(r.tapFlash, "transparent", "the tap flash retires at the root — a painted UI draws its own feedback");
   assert.equal(r.strayText, false, "explicit `text` only on stamped leaves (AMENDED 2026-08-06)");
   assert.deepEqual(r.prose, { us: "text", stamped: true, pe: "auto" }, "selectable Text: explicit `text` + the stamp + a pointer target");
-  assert.deepEqual(r.label, { us: "none", stamped: false }, "unselectable Text: leaf `none`, no stamp");
+  assert.deepEqual(r.label, { us: "none", own: "", stamped: false }, "unselectable Text: the page's `none`, inherited, and nothing written on it");
+  assert.deepEqual(r.inRegion, { us: "text", pe: "auto", own: "" }, "Text in a selectable view: selectable by inheritance, and nothing written on it");
   assert.deepEqual(r.doc, { us: "text", stamped: true }, "Markdown with no declaration: the flow-species default — a document selects");
   assert.deepEqual(r.vetoed, { us: "none", stamped: false }, "…and one `selectable = false` provision on the card vetoes it");
 });

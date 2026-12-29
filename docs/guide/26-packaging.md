@@ -191,8 +191,9 @@ Closing the window quits the app.
 
 **What it can read and keep.** The app reads the files inside it and the ones a person chooses, drops
 or pastes; no other file on the Mac. It loads data over `https`, and plain `http` only where your
-`Info.plist` allows it. It has no local storage yet: what must last from one launch to the next has to
-be kept by a service, or saved to a file by the person.
+`Info.plist` allows it. A dataset's
+[`storage`](declare-docs:guide:data@data-kept-on-the-device) is kept with the app's own data, from one
+launch to the next.
 
 **Signing it.** The app is built signed for the Mac it was made on. To give it to other people, sign it
 with a Developer ID certificate from Apple, then have Apple notarize it:

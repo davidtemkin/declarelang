@@ -103,8 +103,8 @@ test("used-set: a stream-free app ships no stream classes (streams.md §4 slim d
 
 // ── the registry's names can't drift from the engine's classes ───────────────
 test("REGISTRY_NAMES is exactly the engine's built-in classes a program names (no drift)", () => {
-  // (the engine's abstract bases a program never names: Island, Media, RichText, Stream)
-  const unnamed = new Set(["Island", "Media", "RichText", "Stream"]);
+  // (the engine's abstract bases a program never names: Island, Media, RichText, Stream, DeviceStorage)
+  const unnamed = new Set(["Island", "Media", "RichText", "Stream", "DeviceStorage"]);
   assert.deepEqual([...REGISTRY_NAMES].sort(), builtInNames().filter((n) => !unnamed.has(n)).sort());
 });
 

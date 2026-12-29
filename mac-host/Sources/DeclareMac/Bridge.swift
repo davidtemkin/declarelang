@@ -637,6 +637,11 @@ final class Bridge {
             DispatchQueue.main.async { Clipboard.write(json: json) }
         } as @convention(block) (String) -> Void, forKeyedSubscript: "clipboardWrite")
 
+        // LocalStorage: what a program keeps on this Mac (Storage.swift), answered at once
+        host.setObject({ (op: String, name: String, text: String) -> [Any] in
+            Storage.shared.ask(op, name, text)
+        } as @convention(block) (String, String, String) -> [Any], forKeyedSubscript: "storage")
+
         // app.fullScreen written by the program: the window enters or leaves full
         // screen, if it is not there already (on main). The window's delegate says
         // when it has (ProgramWindow → __declareFullScreen), so the fact follows the

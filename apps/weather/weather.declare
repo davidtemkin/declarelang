@@ -862,6 +862,19 @@ class Dot extends Control [ width = 18, height = 44, cursor = pointer, fill = nu
     ]
 
 
+/*
+### The search field's word
+
+White like everything on the sky, where a field's own `placeholder` is a gray
+made for paper. Drawn over the empty field, and gone at the first letter.
+*/
+
+class SearchHint extends Text [ y = center, wrap = false, fontSize = 16,
+    textColor = #FFFFFFB8, pointerEvents = none,
+    visible = { app.query == "" }, text = "Search"
+    ]
+
+
 // the search field's clear affordance — a small child of the input, so it
 // takes only its own clicks and the rest of the pill still focuses the field.
 // What you see is the 20px disc; what you hit is the 44 square around it,
@@ -1269,7 +1282,7 @@ App [ textColor = whitesmoke, appName = "Weather",
         list: View [ width = 100%, height = 100%,
             find: TextInput [ x = center, y = { 14 + app.topInset }, width = { parent.width - 32 },
                 height = 36, cornerRadius = 18, fill = #FFFFFF1A, padding = 14,
-                fontSize = 16, textColor = white, placeholder = "Search",
+                fontSize = 16, textColor = white, accessibilityLabel = "Search",
                 opacity = { fadeOut(app.openT, 2.2) },
                 visible = { app.openT < 0.45 },
 
@@ -1283,6 +1296,7 @@ App [ textColor = whitesmoke, appName = "Weather",
                     if (e.key == "Escape") app.query = ""
                     else super.onKeyDown(e)
                     },
+                hint: SearchHint [ ],
                 clear: ClearButton [ x = { parent.width - 56 }, y = center,
                     visible = { app.query != "" } ]
                 ],
@@ -1442,13 +1456,14 @@ App [ textColor = whitesmoke, appName = "Weather",
 
             find: TextInput [ width = 100%, height = 36,
                 cornerRadius = 18, fill = #FFFFFF1A, padding = 14,
-                fontSize = 16, textColor = white, placeholder = "Search",
+                fontSize = 16, textColor = white, accessibilityLabel = "Search",
                 value = { app.query },
                 commit(v: string) { app.query = v },
                 onKeyDown(e: KeyEvent) {
                     if (e.key == "Escape") app.query = ""
                     else super.onKeyDown(e)
                     },
+                hint: SearchHint [ ],
                 clear: ClearButton [ x = { parent.width - 56 }, y = center,
                     visible = { app.query != "" } ]
                 ],

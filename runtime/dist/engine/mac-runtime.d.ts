@@ -14,6 +14,7 @@ export { Keys } from "../keys.js";
 export { Focus, deliverKeys, fieldBinds, explainKey } from "../focus.js";
 export { provideFilesHost, deliverFiles } from "../files.js";
 export { provideClipboardHost, deliverCopy, deliverPaste, takesClipboard } from "../clipboard.js";
+export { provideDeviceStore } from "../device-store.js";
 export { arriveAs } from "../location.js";
 /** The Mac host's moves for the program's `app.history` (its window's own Back and Forward). */
 export declare function setHistoryHost(history: unknown, host: {

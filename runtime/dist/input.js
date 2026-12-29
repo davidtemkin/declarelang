@@ -631,7 +631,7 @@ topLevel = true) {
             const cs = el !== null && typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
             const selectable = el !== null &&
                 typeof el.closest === "function" &&
-                el.closest("[data-declare-selectable]") !== null &&
+                el.closest("[data-declare-selectable],.ns")?.dataset.declareSelectable !== undefined &&
                 (cs === null || (cs.userSelect ?? cs.webkitUserSelect) !== "none");
             if (el !== null && !editable && !selectable && e.pointerType !== "touch")
                 e.preventDefault();

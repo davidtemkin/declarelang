@@ -6,10 +6,10 @@ export const REGISTRY_NAMES = [
     "App", "View", "Text", "Image", "Video", "Audio", "DOMIsland", "AppIsland", "Markdown", "HTMLText",
     "Node", "NativeText", "Time", "RuntimeMetrics", "Font", "FontFace",
     "Layout", "SimpleLayout",
-    "Dataset", "DataSource", "Animator", "Spring", "AnimatorGroup", "Momentum", "Keep", "Location", "History",
+    "Dataset", "DataSource", "LocalStorage", "Animator", "Spring", "AnimatorGroup", "Momentum", "Keep", "Location", "History",
     "KeyListener", "EventStream", "Socket", "State", "Style",
 ];
 /** The bases a program extends and never constructs: these two by name, and the engine's own
- *  (Island, Media, RichText, Stream), which a program does not name at all. */
+ *  (Island, Media, RichText, Stream, DeviceStorage), which a program does not name at all. */
 export const ABSTRACT_NAMES = ["Layout"];
 //# sourceMappingURL=registry.js.map

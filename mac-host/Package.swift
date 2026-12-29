@@ -18,7 +18,8 @@ let package = Package(
             name: "DeclareMac",
             dependencies: ["DeclareKernel"],
             path: "Sources/DeclareMac",
-            swiftSettings: [.unsafeFlags(["-parse-as-library"])]
+            swiftSettings: [.unsafeFlags(["-parse-as-library"])],
+            linkerSettings: [.linkedLibrary("sqlite3")]
         )
     ]
 )

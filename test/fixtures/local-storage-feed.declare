@@ -1,0 +1,12 @@
+App [ padding = 24,
+    city: string = "oslo",
+    feed: DataSource [ url = { app.city + ".json" }, autoFetch = true,
+        storage: LocalStorage [ storageKey = "feed" ]
+        ],
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+    Text [ text = { "State: " + [app.feed.loaded && "loaded", app.feed.loading && "refreshing", app.feed.failed && "failed"].filter(Boolean).join(", ") } ],
+    View [ datapath = { app.feed.value },
+        layout: SimpleLayout [ axis = y, spacing = 8 ],
+        Text [ datapath = :notes[], text = :note ]
+        ]
+    ]

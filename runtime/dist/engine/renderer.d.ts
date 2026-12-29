@@ -5,7 +5,7 @@ export type Handle = number;
 type ByHandle<T> = {
     [K in keyof T]: NonNullable<T[K]> extends (...a: infer A) => infer R ? (h: Handle, ...a: A) => R : never;
 };
-type SurfaceMethods = Omit<Surface, "insertChild" | "destroy" | "richBlocks" | "richInlineSlots" | "deferredRichMeasure" | "travelWith">;
+type SurfaceMethods = Omit<Surface, "insertChild" | "destroy" | "richBlocks" | "tellsSelectable" | "richInlineSlots" | "deferredRichMeasure" | "travelWith">;
 export interface Renderer extends ByHandle<SurfaceMethods> {
     /** a surface for `h` (a view's, or one of the host's own) */
     make(h: Handle): void;
@@ -30,6 +30,8 @@ export interface Renderer extends ByHandle<SurfaceMethods> {
     attachRoot(host: HTMLElement, h: Handle): void;
     /** it lays a whole document out itself (setRichContent) */
     readonly richBlocks: boolean;
+    /** a run's style says whether it is selectable (backend.ts) */
+    readonly tellsSelectable?: boolean;
     /** a document's numbers, laid out where nothing is shown (a rich text not shown yet has no
      *  element): its height, first baseline and widest line at `width` */
     measureRich?(nodes: readonly import("../backend.js").RichNode[], selectable: boolean, width: number): {

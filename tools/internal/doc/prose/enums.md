@@ -52,6 +52,12 @@ Why a request failed, as a closed set: `none`, `unsent`, `offline`, `networkErro
 `timedOut`, `rejected`, `serverError`, `unreadable`. What to do next differs by kind, and
 for a write, so does whether it was carried out — `DataSource.failure` says what each means.
 
+## StorageFailure
+
+Why a `DeviceStorage`'s last read or save did not work: `none`, `full` (no room), `blocked` (the
+browser or the person's settings refused), `unreadable` (what was kept could not be used).
+`DeviceStorage.failure` says what the program holds after each.
+
 ## CrossAlign
 
 Where a laid child sits across the flow — `y` on a row, `x` on a stack. `none`

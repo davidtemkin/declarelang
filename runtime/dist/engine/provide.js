@@ -22,6 +22,23 @@ import { addInternalRule } from "./rules.js";
 import { callBody } from "./objects.js";
 import { read, answersItself, trackOwnValue, aboveOrDefault, passesBy, trackGiven } from "./values.js";
 import { faceOf } from "./theme-face.js";
+/** What `h` itself says of the text in it: its `selectable` provision, or undefined. For its surface:
+ *  a page's text inherits it (classes/view.ts), so no run looks it up. */
+export function selectableHere(h) {
+    const t = tmplOf[h];
+    if (t.provisions.length === 0 && HAS_DYNAMIC[h] !== true)
+        return undefined;
+    const p = HAS_DYNAMIC[h] === true ? DYNAMIC.get("selectable")?.get(h) : undefined;
+    if (p !== undefined)
+        return p.value === true;
+    const lit = literalsOf(t);
+    return lit.has("selectable") ? lit.get("selectable") === true : undefined;
+}
+/** `h`'s `selectable` provision was made or changed (classes/view.ts tells its surface). */
+// (hoisted, as FRESHEN is)
+// eslint-disable-next-line no-var
+var SELECTS;
+export function provideSelects(f) { SELECTS = f; }
 const LITERAL = new WeakMap();
 const DYNAMIC = new Map();
 const HAS_DYNAMIC = [];
@@ -56,12 +73,16 @@ export function provide(h, name, v) {
         const rule = RULE_OF.get(h)?.get(name);
         if (rule !== undefined)
             kernel().setWriter(cell, rule);
+        if (name === "selectable")
+            SELECTS?.(h);
         return;
     }
     if (had.value === v)
         return;
     had.value = v;
     touchCell(had.cell);
+    if (name === "selectable")
+        SELECTS?.(h);
 }
 /** `h`'s template's `{ }` provisions, as rules of its own (its literal ones need nothing), bound
  *  (runProvisions runs them, each in order — unless a read ran it first: a provision reading another of the same view's

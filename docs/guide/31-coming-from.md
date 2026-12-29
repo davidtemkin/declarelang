@@ -124,6 +124,7 @@ a child that must stay put inside one says `ignoreLayout = true`.
 | a computed `var body` value | a `{ }` constraint on the attribute itself |
 | `@Binding` | usually just a constraint reading the owner (`checked = { app.muted }`) plus a `commit` override; `<->` when the change goes back to the same place it reads |
 | `@Environment`, `@EnvironmentObject` | `@name` |
+| `@AppStorage` | a small `Dataset` with a [`storage`](declare-docs:guide:data@data-kept-on-the-device), holding the settings |
 | `ForEach` | `datapath = :items[]` |
 | `if` inside a `ViewBuilder` | `exists = { … }` builds the view while the condition holds; `visible = { … }` keeps it built and hides it; a `State` holds a subtree with the changes that go with it |
 | `@FocusState`, a view identity you hold onto | a named member; [`Focus`](declare-docs:Focus) for keyboard focus |
@@ -165,7 +166,7 @@ override `place()` — the same seam every library layout is built on. Reaching 
 |---|---|
 | `remember { mutableStateOf(0) }` | a declared attribute: `count: number = 0` — no remember, no key, and no scope it can fall out of |
 | `derivedStateOf` | a `{ }` constraint: `total = { count * price }` |
-| `rememberSaveable` | no equivalent: there is no state-restoration mechanism, and a value that must outlive the process is yours to store |
+| `rememberSaveable`, `DataStore` | a `Dataset` with a [`storage`](declare-docs:guide:data@data-kept-on-the-device) keeps what must outlive the process |
 | `CompositionLocal`, `CompositionLocalProvider` | `@name` — and *providing* is holding the value on an ancestor, not wrapping the subtree in anything |
 | `Modifier.padding(16.dp)` | `padding = 16` on the view — one attribute, so a padding "before" and a padding "after" `background` are the same thing: the fill is always the full box |
 | `Modifier.fillMaxWidth()` | `width = 100%` — the parent's content box, the inset already taken off |

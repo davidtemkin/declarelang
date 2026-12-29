@@ -1,0 +1,2 @@
+App [ island: AppIsland [ width = 400, height = 300, program = "local-storage-book" ]
+    ]

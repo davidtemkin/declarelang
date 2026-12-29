@@ -1146,6 +1146,7 @@ class MacSurface {
      *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
      *  on top of it. An image or a face landing later sends the new height through onResize. */
     richBlocks = true;
+    tellsSelectable = true;
     richInlineSlots = true;
     richFacts = null;
     setRichContent(blocks, selectable, width, onResize, onLink, onSlots) {

@@ -134,14 +134,16 @@ waypoint to survive a paste, it was an address all along** — promote it to the
 `address`. If you catch yourself wanting one to survive a *reload*, look again at
 what the value is: which step you are on is a coordinate, and a coordinate comes
 back by traversal only; what the user typed or scored on the way there is data, and
-data that must outlive the document belongs somewhere you put it deliberately —
-your server, through a `DataSource`.
+data that must outlive the page belongs somewhere you put it deliberately: on this
+device, in a dataset with a [`storage`](declare-docs:guide:data@data-kept-on-the-device), or on your
+server, through a `DataSource`.
 
 | the value | lives in | URL bar | Back undoes it | survives reload | shareable | crawled |
 |---|---|---|---|---|---|---|
 | which chapter, which product, map position | `location.address` | yes | yes | yes | yes | yes |
 | a session's turns, which page of a wizard | `location.waypoint` | no | yes | no | no | no |
-| a draft, a hover, a mid-drag selection | ordinary attribute | no | no | no | no | no |
+| a draft or a setting kept on this device | a `Dataset` with a `storage` | no | no | yes | no | no |
+| a hover, a mid-drag selection | ordinary attribute | no | no | no | no | no |
 
 Read the middle row across and you have the whole of it: a waypoint is the
 one value the Back button undoes without the URL ever showing it — and everything

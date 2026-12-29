@@ -52,6 +52,13 @@ A derived dataset may be a member of another data node: a dataset declared as
 `class Library extends Dataset [ shelved: Dataset [ contents = { … } ] ]` carries its own
 derivations.
 
+## storage
+Where what the dataset holds is kept from one visit to the next:
+`book: Dataset [ storage: LocalStorage [ storageKey = "budget" ] ] { { "entries": [] } }`. The dataset
+starts with what it last held, and its changes are kept as they are made. A `DataSource` takes one
+too: it starts with its last answer. Not for a derived dataset (`contents = { … }`), which has nothing
+of its own to keep: put it on the dataset that one reads. See `LocalStorage`.
+
 ## read()
 Tracked region read: `data.read([ "cols" ])` returns the value at that path **and subscribes
 the caller to it**, so a derivation (or any constraint) that reads through `read` re-runs on an

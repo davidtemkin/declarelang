@@ -1,5 +1,9 @@
 import { type Handle } from "./store.js";
 import type { Body } from "./template.js";
+/** What `h` itself says of the text in it: its `selectable` provision, or undefined. For its surface:
+ *  a page's text inherits it (classes/view.ts), so no run looks it up. */
+export declare function selectableHere(h: Handle): boolean | undefined;
+export declare function provideSelects(f: (h: Handle) => void): void;
 /** `h` provides `name` = `v` (a `{ }` provision's latest value, or one its maker hands it: an inline
  *  view wears the face of the run it sits in) to everything below it, and itself. */
 export declare function provide(h: Handle, name: string, v: unknown): void;

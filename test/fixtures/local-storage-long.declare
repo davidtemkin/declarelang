@@ -1,0 +1,11 @@
+App [
+    d: Dataset [ storage: LocalStorage [ storageKey = "long" ]
+        ] { { "rows": [] } },
+    fillRows(n: number) { app.d.set("/rows", Array.from({ length: n }, (_, i) => ({ id: i, name: "Row " + i, note: "x".repeat(80) }))) },
+    pane: View [ width = 300, height = 400, scrolls = y, datapath = { app.d.value },
+        layout: SimpleLayout [ axis = y ],
+        View [ datapath = :rows[], virtualize = true, width = 100%, height = 24,
+            TextInput [ width = 280, accessibilityLabel = "Name", value <-> :name ]
+            ]
+        ]
+    ]

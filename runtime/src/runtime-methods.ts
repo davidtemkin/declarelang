@@ -41,6 +41,7 @@ export const RUNTIME_METHODS: Readonly<Record<string, readonly string[]>> = {
   HTMLText: [],
   Layout: ["laid", "place", "contentExtent", "refuseBaseline", "viewExtent", "refuseStackBaseline", "sizedByContent", "sizedByChildren"],
   Dataset: ["read", "set", "insert", "removeAt", "move"],
+  DeviceStorage: ["reset"],
   DataSource: ["fetch", "clear"],
   Animator: ["start", "stop"],
   AnimatorGroup: ["start", "stop"],

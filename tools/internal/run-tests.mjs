@@ -121,6 +121,7 @@ const SUITE = [
   "test/serve-browser.test.mjs",
   "test/static-host.test.mjs",
   "test/streams-browser.test.mjs",
+  "test/local-storage-browser.test.mjs",
   "test/network-browser.test.mjs",
   "test/transform-layout.test.mjs",
   "test/safearea.test.mjs",

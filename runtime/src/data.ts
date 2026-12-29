@@ -444,7 +444,19 @@ function labelOf(d: Dataset): string { const nm = d.$host.name(); return `${d.$h
  *  shares: the reactive `value` slot, region reads, and the mutation API.
  *  A Node, not a View — it sits in the tree (a named member, so bindings
  *  reach it by name) with no visual incarnation. */
+/** What a dataset's storage is told (classes/local-storage.ts), when it has one. */
+export interface StoreWatch {
+  /** A write is about to be made: it belongs to what is kept under the key in force now. */
+  before(): void;
+  /** A write was made at `segs` (a structural one: at the element it added, removed or moved). */
+  wrote(kind: "set" | "insert" | "remove" | "move", segs: readonly string[], now: unknown, was: unknown): void;
+  /** The whole value was replaced. */
+  replaced(): void;
+}
+
 export class Dataset {
+  /** Its storage, told of every write (none: null, and a write costs one test). */
+  $watch: StoreWatch | null = null;
   /** The instance this store is the data of (its name, its handlers). */
   readonly $host: StoreHost;
   /** Its instance was discarded: a step queued for the settle's close is dropped. */
@@ -549,6 +561,7 @@ export class Dataset {
    *  wakes nothing. */
   set(path: string | readonly (string | number)[], v: unknown): void {
     if (FORMULA_CHECK?.("A dataset write (set)") === true) return;
+    if (this.$watch !== null) this.$watch.before();
     v = unwrapValue(v);                  // never store a tracked view
     // An EMPTY path addresses the whole document (guide ch. 9's draft-lands
     // spelling: `record.set([], app.draft.value)`) — one reactive write
@@ -589,11 +602,13 @@ export class Dataset {
     this.$wakeChain(chain);
     if (key !== at) wakeAll(container); // an append is structural: length/order readers wake
     wakeTree(old);
+    if (this.$watch !== null) this.$watch.wrote(key !== at ? "insert" : "set", segs, v, old);
   }
 
   /** Insert `v` at `index` of the array at `path`. */
   insert(path: string | readonly (string | number)[], index: number, v: unknown): void {
     if (FORMULA_CHECK?.("A dataset write (insert)") === true) return;
+    if (this.$watch !== null) this.$watch.before();
     v = unwrapValue(v);                  // never store a tracked view
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
@@ -609,11 +624,13 @@ export class Dataset {
     tagTree(this, v, [...segs, String(index)]);
     wakeAll(arr);
     this.$wakeChain(chain);
+    if (this.$watch !== null) this.$watch.wrote("insert", [...segs, String(index)], v, undefined);
   }
 
   /** Remove (and return) the element at `index` of the array at `path`. */
   removeAt(path: string | readonly (string | number)[], index: number): unknown {
     if (FORMULA_CHECK?.("A dataset write (removeAt)") === true) return undefined;
+    if (this.$watch !== null) this.$watch.before();
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
       const h = homeOf(this, arr, segs, "removeAt");
@@ -624,6 +641,7 @@ export class Dataset {
     wakeAll(arr);
     this.$wakeChain(chain);
     wakeTree(removed);
+    if (this.$watch !== null) this.$watch.wrote("remove", [...segs, String(index)], undefined, removed);
     return removed;
   }
 
@@ -635,6 +653,7 @@ export class Dataset {
   move(path: string | readonly (string | number)[], from: number, to: number): void {
     if (FORMULA_CHECK?.("A dataset write (move)") === true) return;
     if (from === to) return;
+    if (this.$watch !== null) this.$watch.before();
     const { arr, chain, segs } = this.$array(path);
     if (DERIVED.has(this)) {
       const h = homeOf(this, arr, segs, "move");
@@ -645,6 +664,7 @@ export class Dataset {
     this.$shape++;
     wakeAll(arr);
     this.$wakeChain(chain);
+    if (this.$watch !== null) this.$watch.wrote("move", [...segs, String(to)], item, undefined);
   }
 
   /** The ShapeField whose slot `segs` (root-relative) addresses under this
@@ -777,6 +797,7 @@ defineSlots(Dataset, {
         landing = null;
       } else tagTree(d, v, []);
       d.$shape++;
+      if (d.$watch !== null) d.$watch.replaced();
     },
     // a TRACKED reader gets the tracking view (see trackedView above);
     // untracked readers — handlers, methods — keep the raw tree
@@ -1062,6 +1083,8 @@ export class DataSource extends Dataset {
    *  auto-fetch question: explicit fetch() stays the default, autoFetch is opt-in. */
   declare autoFetch: boolean;
   private autoUrl = "";
+  /** The address the value came from, as the program wrote it. */
+  $from = "";
 
   $maybeAuto(): void {
     if (!this.autoFetch) return;
@@ -1181,7 +1204,8 @@ export class DataSource extends Dataset {
     // requested — the failure reports a different server than it talked to.
     // Resolved in THIS APP's folder (asset-base.ts): on a page running several
     // programs, a relative url means this program's folder, not its host's.
-    const url = resolvePath(this.url, this.$host.root());
+    const from = this.url;
+    const url = resolvePath(from, this.$host.root());
     setBound(this, "loading", true);
     setBound(this, "failed", false);
     setBound(this, "failure", "none");
@@ -1309,6 +1333,8 @@ export class DataSource extends Dataset {
       profileAnswered(asked, true, Number(res.headers?.get?.("content-length")) || 0);
       // with how long it waited: a screen slow because it waits shows here, not in any turn
       noteOrigin(`${sourceLabel(this)} arrived (waited ${waitedText(metricNow() - t0)})`, this);
+      if (this.$watch !== null) this.$watch.before();
+      this.$from = from;
       landData(() => setBound(this, "value", value));
       setBound(this, "loading", false);
       // the arrival EVENT (`onLoad`), after value+flags settle: the hook for

@@ -71,12 +71,12 @@
 <a href="apps/desktop/desktop.declare"><p>Declare Desktop</p></a>
 <a href="apps/desktop/desktop.declare"><img loading="lazy" src="apps/homepage/shots/desktop-dark.webp"></a>
 <p>Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.</p>
-<p>3300 lines — 1838 code, 909 comment · 327 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
+<p>3300 lines — 1838 code, 909 comment · 331 <span>kb</span> over the wire as deployed · every pixel drawn from shapes, no image assets</p>
 <a href="apps/desktop/desktop.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/tracker/tracker.declare"><p>Declare Tracker</p></a>
 <a href="apps/tracker/tracker.declare"><img loading="lazy" src="apps/homepage/shots/tracker-dark.webp"></a>
 <p>1,000,000 issues · search as you type · edit in place, with undo · virtualization built in</p>
-<p>1571 lines — 1020 code, 265 comment · 248 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
+<p>1571 lines — 1020 code, 265 comment · 249 <span>kb</span> over the wire as deployed, before its data · no dependencies</p>
 <a href="apps/tracker/tracker.declare?viewer"><p>View &amp; edit source</p></a>
 <a href="apps/cadence/cadence.declare"><p>Brand Playground</p></a>
 <p>‹</p>
@@ -97,23 +97,23 @@
 <a href="apps/birds/birds.declare"><p>Birds</p></a>
 <a href="apps/sampler/sampler.declare"><p>Controls Gallery</p></a>
 <a href="apps/motion/motion.declare"><p>Animation Gallery</p></a>
-<p>Concise and readable</p>
+<p>Declare your interface</p>
 <p>Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly, in code that captures your intent.</p>
-<p>Theme</p>
 <p>Rules</p>
 <p>Data</p>
 <p>Motion</p>
-<p>How the brands work, in miniature: Zine extends Plain with its own color, type, corners, tilt and direction. Click to switch; the card never changes.</p>
+<p>Theme</p>
+<p>Three things follow one value: the number, the bar’s length and its color. Click to change v and all three update together, because each is a relationship that stays true and runs every time.</p>
 <p>Live, editable</p>
 <p>Revert</p>
-<p>3 days in a row</p>
-<p>■ ■ ■</p>
+<p>40</p>
+<p>click anywhere to change v</p>
 <p>Your AI can write the code. Can it tell when it’s wrong?</p>
 <p>Declare comes with tools that help an AI get it right.</p>
 <p>The Declare skill</p>
 <p>One installable skill: the language, the library, the conventions, the working loop, so there’s nothing to reconstruct from a repository. And declare-help answers any name or error code on demand.</p>
 <p>The compiler</p>
-<p>Every diagnostic names the broken rule and the valid rewrite. Try it: in the Theme sample above, change cornerRadius to borderRadius and read what comes back.</p>
+<p>Every diagnostic names the broken rule and the valid rewrite. Try it: in the Rules sample above, change textColor to color and read what comes back.</p>
 <p>The Inspector</p>
 <p>The Inspector can tell you or an agent why a live value is what it is, what it depends on, and what happens if you change it, read from the running app.</p>
 <p>The verifier</p>
@@ -639,7 +639,7 @@ Slider   [ value = { app.volume },
 <h3>Can I intermix React and Declare code?</h3>
 <p>Side by side, yes; interleaved, no. A Declare app embeds in any page — including a React page. And inside a Declare program, the <code>DOMIsland</code> view hosts foreign content — a video player, a code editor, a React widget — in a box the Declare tree sizes and positions. What you can't do is put a React component <em>inside</em> the Declare tree as if it were a Declare view, or vice versa. The boundary is always an island, which is what keeps both sides comprehensible.</p>
 <h3>How do I deep-link into an app? Is there a router?</h3>
-<p>No router is needed: the URL is just an attribute. Declare <code>location</code> on your app and it follows the address bar. Setting it navigates, Back restores it, and a deep link is simply its starting value; the rest of the app derives from it like any other value. In the docs on this site, <code>#guide/14-data</code> opens that chapter directly. Deep-linked pages are crawlable too.</p>
+<p>No router is needed: the URL is just an attribute. Read <code>app.location.address</code> and it follows the address bar. Assigning it navigates, Back restores it, and a deep link is simply its starting value; the rest of the app derives from it like any other value. In the docs on this site, <code>#guide/14-data</code> opens that chapter directly. Deep-linked pages are crawlable too.</p>
 <h3>How does SEO work without server-side rendering?</h3>
 <p>At build time, the compiler runs the app headlessly and bakes its content into the page as plain HTML: real headings, paragraphs and links. Crawlers and AI readers get that; people get the live app. No server needed: this site runs on GitHub Pages.</p>
 <h3>What benefits does in-browser compilation bring? Can I ship a Declare site without the compiler?</h3>
@@ -647,11 +647,11 @@ Slider   [ value = { app.volume },
 <h3>What does Declare's renderer-independence bring to the table?</h3>
 <p>One program renders through managed DOM elements, directly to a single canvas, or in a native Mac application; an experimental renderer draws with WebGPU from a worker — same tree, same layout, same input handling, held to each other by a conformance suite (append <code>?render=canvas</code> to any app URL to see it, or <code>?render=gpu</code> in a browser with WebGPU). What this buys: the language owns its semantics, so no DOM assumptions leak into your program; the canvas path suits environments where a DOM isn't available or isn't fast enough; and future renderers can be added without rewriting applications. Programs also run headlessly — no screen, no renderer at all — which is what powers static extraction and testing.</p>
 <h3>Does Declare run natively on the Mac?</h3>
-<p>Yes. <code>declarec app.declare --platform=mac</code> builds a program as its own Mac app, with your name and icon and no browser inside it. It needs macOS 14 or later and has no local storage yet. The guide's Packaging chapter has the rest.</p>
+<p>Yes. <code>declarec app.declare --platform=mac</code> builds a program as its own Mac app, with your name and icon and no browser inside it. It needs macOS 14 or later. What a dataset keeps on the device is kept with the app's own data. The guide's Packaging chapter has the rest.</p>
 <h2>Performance</h2>
 <h3>What should I expect in terms of performance — download size and interactive responsiveness?</h3>
 <p>Concretely, measured from the deployed production artifacts:</p>
-<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 226 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,571 lines: 1,020 of code and 265 of comments, and no dependencies. It ships at 248 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
+<ul><li><strong>Wire size</strong>: the entire Declare calendar — application <em>and</em> runtime — ships at about 226 KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).</li><li><strong>Source size</strong>: the tracker — a million issues, search as you type, editing in place with undo — is 1,571 lines: 1,020 of code and 265 of comments, and no dependencies. It ships at 249 KB gzipped before its data, which a <code>DataSource</code> fetches at run time.</li><li><strong>Responsiveness</strong>: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.</li><li><strong>Finding what's slow</strong>: the profiler (<code>declare-profile</code>, or the Inspector while you use the app) says which of <em>your</em> rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.</li><li><strong>Startup</strong>: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.</li></ul>
 <p>Live numbers are on the homepage, measured from the deployed artifacts themselves.</p>
 <h2>Declare and LLMs</h2>
 <h3>What benefits does Declare bring for LLM coding, where a human may never read or write the code?</h3>
@@ -839,9 +839,9 @@ npm start</code></pre>
 <p>Library classes it uses</p>
 <p>21.2 KB</p>
 <p>Reactive core, instantiation &amp; data</p>
-<p>68.5 KB</p>
+<p>68.8 KB</p>
 <p>DOM backend</p>
-<p>22.0 KB</p>
+<p>22.1 KB</p>
 <p>View</p>
 <p>9.1 KB</p>
 <p>Input, focus, gestures, scrolling</p>
@@ -865,7 +865,7 @@ npm start</code></pre>
 <p>Library</p>
 <p>21.2 KB</p>
 <p>Runtime</p>
-<p>177.2 KB</p>
+<p>177.6 KB</p>
 <p>Kernel</p>
 <p>16.8 KB</p>
 <img loading="lazy" src="apps/homepage/how-it-works/desktop-dom.webp">
@@ -916,7 +916,7 @@ npm start</code></pre>
   // The deployed .declare source is the source of truth; the precompiled artifact
   // is a self-VALIDATING cache (re-probed against the source), never a thing to
   // hand-sync. Paths are relative to this file → the tree is subpath-portable.
-  import boot from "./bundles/declare-boot.js?v=9d45dd7002f0";
+  import boot from "./bundles/declare-boot.js?v=5fd9ba474b75";
   // `launcher: true` — a bare-path query on THIS entry page launches that program
   // (index.html?apps/calendar): install the SW first, then navigate, so the target
   // URL runs even on a cold static visit. See boot-uniform.js launchTarget().

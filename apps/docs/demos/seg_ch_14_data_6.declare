@@ -1,41 +1,15 @@
-// the page being written: built when the sheet opens and gone when it closes,
-// so every opening starts empty, with the address suggested again
-
-class NewPage extends Form [ width = 300,
-    title: string = "",
-
-    // the address follows the title until the person writes one
-
-    slug: string = { classroot.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") },
-    layout: SimpleLayout [ axis = y, spacing = 10 ],
-    TextInput [ width = 300, placeholder = "Title", name = "title", required = "Give the page a title.",
-        accessibilityLabel = "Title", value <-> classroot.title ],
-    TextInput [ width = 300, placeholder = "Address", name = "slug",
-        accessibilityLabel = "Address", value <-> classroot.slug ],
-    Button [ label = "Create", primary = true,
-        onClick() { classroot.submit() }
-        ],
-    send() { app.create(this) }
-    ]
-
-
-App [ width = 400, height = 300, fill = white, textColor = black,
-    pages: Dataset { { "rows": [ { "title": "About", "slug": "about" } ] } },
-    adding: boolean = false,
-    create(p: NewPage) {
-        if ((app.pages.value?.rows ?? []).some((r) => r.slug == p.slug)) { p.refuse([({ name: "slug", message: "A page already has that address." })]); return }
-        app.pages.set("/rows/-", ({ title: p.title, slug: p.slug }))
-        app.adding = false
-        },
-    col: View [ x = 20, y = 20,
-        layout: SimpleLayout [ axis = y, spacing = 10 ],
-        Button [ label = "New page",
-            onClick() { app.adding = true }
-            ],
-        Text [ text = { (app.pages.value?.rows ?? []).map((r) => "/" + r.slug).join("  ") } ]
-        ],
-    sheet: Sheet [ accessibilityLabel = "New page", exists = { app.adding }, visible = true,
-        commit(open: boolean) { app.adding = open },
-        NewPage [ ]
+App [ width = 300, height = 160, padding = 20,
+    settings: Dataset [ storage: LocalStorage [ storageKey = "settings" ]
+        ] {
+            { "appearance": "light", "sound": true }
+            },
+    theme: SanFrancisco [ appearance = { app.settings.value.appearance } ],
+    layout: SimpleLayout [ axis = y, spacing = 12 ],
+    View [ datapath = { app.settings.value },
+        layout: SimpleLayout [ axis = y, spacing = 12 ],
+        Checkbox [ label = "Sound", checked <-> :sound ],
+        Button [ label = "Dark",
+            onClick() { app.settings.set("/appearance", "dark") }
+            ]
         ]
     ]

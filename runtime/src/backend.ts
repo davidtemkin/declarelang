@@ -620,7 +620,10 @@ export interface Surface {
    *  native selection like a normal page. DOM-only by nature (native
    *  selection is a DOM affordance); optional so the other realizations
    *  honestly lack it. */
-  setSelectableRegion?(on: boolean): void;
+  setSelectableRegion?(on: boolean | undefined): void;
+  /** Each run of text is told whether it is selectable, in its style (`TextStyle.selectable`): a host
+   *  with no inheritance of its own to carry it from the view that says. */
+  readonly tellsSelectable?: boolean;
 
   /** OPTIONAL — travel with a scroller: re-host this surface's element inside
    *  `host`'s scroll container so the PLATFORM carries it with the scrolled

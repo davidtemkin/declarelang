@@ -195,11 +195,19 @@ await test("a class member table shows method SIGNATURES, not bare names", () =>
   assert.ok(r.out.includes("insert(path: string | readonly (string | number)[], index: number, v: any): void — method"), `got:\n${r.out}`);
 });
 
+await test("asking how to keep data on the device answers LocalStorage, in the words people use", () => {
+  for (const q of ["local storage", "persist", "save locally", "offline storage", "sessionStorage", "indexedDB"]) {
+    const r = help(q);
+    assert.ok(r.out.includes("LocalStorage"), `${q}: ${r.out.slice(0, 120)}`);
+    assert.ok(!/No device storage|script \[ /.test(r.out), `${q} sends no one to the browser's own storage`);
+  }
+});
+
 await test("a host global answers with the compiler's own refusal and the Declare way", () => {
   const r = help("localStorage");
   assert.equal(r.code, 0);
   assert.ok(r.out.startsWith("'localStorage' is the host's, not Declare's"), `got:\n${r.out.slice(0, 160)}`);
-  assert.ok(r.out.includes("fill a Dataset from it"));
+  assert.ok(r.out.includes("storage: LocalStorage [ storageKey"));
 });
 
 await test("a runtime error code expands to its sentence (the production strip's other half)", async () => {

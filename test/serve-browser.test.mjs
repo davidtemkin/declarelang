@@ -72,7 +72,7 @@ try {
   await test("a live demo preview is running (an embedded compiled child app)", async () => {
     // the demo compiles in the page, which a loaded run makes slower than the
     // fixed wait above: wait for its text rather than for a time
-    const shown = await page.waitForFunction(() => document.body.innerText.includes("3 days in a row"), { timeout: 30000 })
+    const shown = await page.waitForFunction(() => document.body.innerText.includes("click anywhere to change v"), { timeout: 30000 })
       .then(() => true, () => false);
     assert.ok(shown, "the first sample's text should be on screen");
   });
@@ -144,6 +144,12 @@ try {
   });
   await test("…and to the program, not the page, where a page boots it from another folder", async () => {
     assert.deepEqual(await opens(`${B}/`, "../calendar/calendar.declare"), { path: "/apps/calendar/calendar.declare", status: 200 });
+  });
+
+  await test("a link in a document is a whole address, the program's own, for a new tab to open", async () => {
+    await page.goto(`${B}/#language`, { waitUntil: "networkidle2", timeout: 60000 });
+    const href = await page.waitForFunction(() => [...document.querySelectorAll("[data-declare-app] a[href]")].find((a) => a.textContent === "skill/SKILL.md")?.getAttribute("href"), { timeout: 20000 });
+    assert.equal(await href.jsonValue(), `${B}/skill/SKILL.md`);
   });
 
   await test("no page errors or failed requests through the whole run", () => {

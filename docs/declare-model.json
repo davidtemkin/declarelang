@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "9d45dd7002f0",
+  "buildId": "5fd9ba474b75",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -543,7 +543,8 @@
     "attrs": {
      "contents": "object",
      "schema": "dataschema",
-     "value": "object"
+     "value": "object",
+     "storage": "class(DeviceStorage)"
     },
     "readOnly": [
      "value"
@@ -585,6 +586,29 @@
      "load",
      "error"
     ]
+   },
+   "DeviceStorage": {
+    "base": "Node",
+    "attrs": {
+     "storageKey": "string",
+     "failed": "boolean",
+     "failure": "enum(none|full|blocked|unreadable)",
+     "error": "string"
+    },
+    "readOnly": [
+     "failed",
+     "failure",
+     "error"
+    ],
+    "events": [
+     "error"
+    ]
+   },
+   "LocalStorage": {
+    "base": "DeviceStorage",
+    "attrs": {},
+    "readOnly": [],
+    "events": []
    },
    "Animator": {
     "base": "Node",
@@ -2279,6 +2303,9 @@
     "  insert(path: string | readonly (string | number)[], index: number, v: any): void;",
     "  removeAt(path: string | readonly (string | number)[], index: number): any;",
     "  move(path: string | readonly (string | number)[], from: number, to: number): void;"
+   ],
+   "DeviceStorage": [
+    "  reset(): void;"
    ],
    "DataSource": [
     "  fetch(): Promise<void>;",
@@ -7489,6 +7516,12 @@
     "serverError",
     "unreadable"
    ],
+   "StorageFailure": [
+    "none",
+    "full",
+    "blocked",
+    "unreadable"
+   ],
    "AnimatorOrder": [
     "sequential",
     "simultaneous"
@@ -8098,189 +8131,193 @@
     "message": "…: a Dataset is EITHER a literal '{ … }' body OR a derived 'contents = { … }', not both",
     "at": "check.ts:825"
    },
+   "E534B5C": {
+    "message": "…: a Dataset with 'contents = { … }' is worked out afresh from other data, so there is nothing of its own to keep — put the storage on the dataset it reads",
+    "at": "check.ts:839"
+   },
    "ED5037B": {
     "message": "a …'s data arrives from its url — only a Dataset embeds a { } body",
-    "at": "check.ts:837"
+    "at": "check.ts:845"
    },
    "EA0CEA7": {
     "message": "….contents is a derived value — write 'contents = { … }' (a constraint over your reactive state)",
-    "at": "check.ts:854"
+    "at": "check.ts:862"
    },
    "E9D7E82": {
     "message": "….… = :…: a data node is where data lives — a :path reads a view's cursor",
-    "at": "check.ts:861"
+    "at": "check.ts:869"
    },
    "ECA6A24": {
     "message": "a … takes no children — it delivers events to its handlers, it is not a container",
-    "at": "check.ts:896"
+    "at": "check.ts:904"
    },
    "EEE6D11": {
     "message": "….…: a bare list holds plain values — numbers, strings, booleans, null. For anything computed, write the whole list as a { } constraint",
-    "at": "check.ts:908"
+    "at": "check.ts:916"
    },
    "E35CF90": {
     "message": "….listenTo: \"…\" is the transport's own channel, not an SSE event name — unnamed messages always arrive (drop the entry), the connection's lifecycle is the read-only 'status'/'open'/'error' surface, and failures arrive at onError",
-    "at": "check.ts:921"
+    "at": "check.ts:929"
    },
    "EEC3198": {
     "message": "only a Dataset carries a { } body — an …'s members go in [ ]",
-    "at": "check.ts:955"
+    "at": "check.ts:963"
    },
    "ECCA00F": {
     "message": "an animator drives an attribute — it has no children",
-    "at": "check.ts:958"
+    "at": "check.ts:966"
    },
    "EDB72DB": {
     "message": "….attribute = …: … has no attribute '…' to keep",
-    "at": "check.ts:996"
+    "at": "check.ts:1004"
    },
    "EFC7B83": {
     "message": "….attribute names the attribute to drive as a bare token (like 'height' or 'x') — not …",
-    "at": "check.ts:1013"
+    "at": "check.ts:1021"
    },
    "EFBCA69": {
     "message": "….… = :…: an animator attribute is a value or a { }, not a data read",
-    "at": "check.ts:1021"
+    "at": "check.ts:1029"
    },
    "E170820": {
     "message": "… … needs 'attribute = <name>' — the attribute it drives",
-    "at": "check.ts:1037"
+    "at": "check.ts:1045"
    },
    "E9D578F": {
     "message": "a … must be a member of a view — at the top level it has no view whose attributes it could override",
-    "at": "check.ts:1075"
+    "at": "check.ts:1083"
    },
    "E7746D9": {
     "message": "….… = :…: a state override is a value or a { }, not a data read",
-    "at": "check.ts:1097"
+    "at": "check.ts:1105"
    },
    "EDA99F5": {
     "message": "a state cannot swap '…' in — an override drives the view's attribute values, not its layout. Keep one layout and constrain geometry off the state's flag, or reassign the view's layout in an onApply()/onRemove() handler",
-    "at": "check.ts:1123"
+    "at": "check.ts:1131"
    },
    "E96308E": {
     "message": "an … coordinates animators — '…' is not an Animator or AnimatorGroup",
-    "at": "check.ts:1206"
+    "at": "check.ts:1214"
    },
    "E7A88DD": {
     "message": "….attribute = …: … has no attribute '…' to animate",
-    "at": "check.ts:1230"
+    "at": "check.ts:1238"
    },
    "EADF6A3": {
     "message": "….attribute = …: only numeric attributes animate — ….… is not a number",
-    "at": "check.ts:1237"
+    "at": "check.ts:1245"
    },
    "EC6298D": {
     "message": "….… expects a … — '…' is not one",
-    "at": "check.ts:1261"
+    "at": "check.ts:1269"
    },
    "E3BF168": {
     "message": "….…: 'Layout' is the abstract base — it names no arrangement. Use a concrete strategy (SimpleLayout, WrappingLayout, …) or a class extending Layout that supplies place()",
-    "at": "check.ts:1265"
+    "at": "check.ts:1273"
    },
    "E341231": {
     "message": "a layout takes [ ] members, not a { } body",
-    "at": "check.ts:1271"
+    "at": "check.ts:1279"
    },
    "E4B6663": {
     "message": "….…: a layout declares no new attributes",
-    "at": "check.ts:1274"
+    "at": "check.ts:1282"
    },
    "E96EB39": {
     "message": "….…: a layout has no methods — it takes literal attributes only",
-    "at": "check.ts:1277"
+    "at": "check.ts:1285"
    },
    "ED0ED3F": {
     "message": "a layout has no children — it arranges its view's",
-    "at": "check.ts:1280"
+    "at": "check.ts:1288"
    },
    "E340044": {
     "message": "….… = :…: a layout attribute takes a literal or { } (a :path cursor cannot bind a layout)",
-    "at": "check.ts:1285"
+    "at": "check.ts:1293"
    },
    "EFACE75": {
     "message": "ResponsiveLayout.align = none — a ResponsiveLayout places both axes of its children, so it always says where they sit across the flow: start, center, end or baseline",
-    "at": "check.ts:1579"
+    "at": "check.ts:1587"
    },
    "E851AAF": {
     "message": "… has no '…' — …",
-    "at": "check.ts:1793"
+    "at": "check.ts:1801"
    },
    "E37707E": {
     "message": "….… = { … } …",
-    "at": "check.ts:1806"
+    "at": "check.ts:1814"
    },
    "E1E0305": {
     "message": "….… = :…: a provided value is a plain value or a { }, not a datapath",
-    "at": "check.ts:1810"
+    "at": "check.ts:1818"
    },
    "EFC5BF8": {
     "message": "….… = …: a provided value is a number, string, boolean, color, a value constructor (gradient/stroke/shadow/frost), an enum token, or a list of them — this one would provide nothing",
-    "at": "check.ts:1825"
+    "at": "check.ts:1833"
    },
    "EF1720E": {
     "message": "… has no attribute '…'…",
-    "at": "check.ts:1835"
+    "at": "check.ts:1843"
    },
    "EE830AA": {
     "message": "….clip = false: an App is clipped by definition — overflow along a declared scroll axis is the page's scroll range, and everything else is out of frame. Remove the attribute (a path clip is still legal).",
-    "at": "check.ts:1861"
+    "at": "check.ts:1869"
    },
    "E203CEC": {
     "message": "….… = { … }: the layout attribute takes a member ('…: SimpleLayout [ … ]') or null — a layout attaches; it is not a pointer to swap by constraint",
-    "at": "check.ts:1877"
+    "at": "check.ts:1885"
    },
    "EBDD2EA": {
     "message": "….… expects a … — a :path reads data",
-    "at": "check.ts:1902"
+    "at": "check.ts:1910"
    },
    "E79EF80": {
     "message": "….… = :…[] — a many-path replicates, which is 'datapath's meaning; any other attribute reads a single :path",
-    "at": "check.ts:1911"
+    "at": "check.ts:1919"
    },
    "EB5F2C0": {
     "message": "datapath = :… — a cursor is ONE place; …. Read it as a value, or replicate over it: datapath = :…[]",
-    "at": "check.ts:1928"
+    "at": "check.ts:1936"
    },
    "E3C4A8C": {
     "message": "….… = …).align}: the position literals center | end are legal on x and y only — a size wants a number or a percent (width = 100%)",
-    "at": "check.ts:1940"
+    "at": "check.ts:1948"
    },
    "EFAB76E": {
     "message": "….… expects …, got ……",
-    "at": "check.ts:1957"
+    "at": "check.ts:1965"
    },
    "EABF220": {
     "message": "… names one of this view's own animations, written bare: '… = presence', or a list of them: '[fade, drop]', or chooses one as it goes: '… = { parked ? null : presence }'",
-    "at": "check.ts:2199"
+    "at": "check.ts:2207"
    },
    "EB72EC4": {
     "message": "… = … — this view has no member named '…'; name one of its own animations: '…: Spring [ attribute = t, to = { exiting ? 0 : 1 } ]'",
-    "at": "check.ts:2202"
+    "at": "check.ts:2210"
    },
    "E0750DC": {
     "message": "… = … — '…' is a …, not an animation; name a Spring, an Animator or an AnimatorGroup of this view",
-    "at": "check.ts:2203"
+    "at": "check.ts:2211"
    },
    "E9BFCB0": {
     "message": "enterAnimation = … — '…' starts at …, which is where … takes it, so the view comes in without moving; start '…' where the view comes from (the value it has while it is away)",
-    "at": "check.ts:2214"
+    "at": "check.ts:2222"
    },
    "EE44519": {
     "message": "defaultPlacement names one of the class's children, written bare: 'defaultPlacement = body'",
-    "at": "check.ts:2236"
+    "at": "check.ts:2244"
    },
    "EE157AC": {
     "message": "defaultPlacement = … — '…' declares no child named '…'; name the child its subclasses' and use sites' children should go into",
-    "at": "check.ts:2237"
+    "at": "check.ts:2245"
    },
    "EB27292": {
     "message": "defaultPlacement belongs on a class — it says where the children of its subclasses and use sites go; write it in the class body",
-    "at": "check.ts:2242"
+    "at": "check.ts:2250"
    },
    "E15578E": {
     "message": "tagStyles.… names '…', which no textStyles entry or Style instance defines…'?` : \"\"}; name one of the program's styles",
-    "at": "check.ts:2283"
+    "at": "check.ts:2291"
    },
    "EBE412F": {
     "message": "/ — the schema declares the document is an ARRAY of records, got …",
@@ -8324,91 +8361,91 @@
    },
    "E82C830": {
     "message": "this write does not match the schema — …",
-    "at": "data.ts:565"
+    "at": "data.ts:578"
    },
    "E590D31": {
     "message": "'…' refuses this write — … (the write is held to the dataset's schema)",
-    "at": "data.ts:582"
+    "at": "data.ts:595"
    },
    "E4E1296": {
     "message": "'…' refuses this insert — … (the write is held to the dataset's schema)",
-    "at": "data.ts:605"
+    "at": "data.ts:620"
    },
    "EE618FE": {
     "message": "an empty path addresses the whole document — set([], v) replaces it; a structural edit (insert/removeAt/move) needs the path of an array",
-    "at": "data.ts:700"
+    "at": "data.ts:720"
    },
    "EA367BB": {
     "message": "the dataset has no value",
-    "at": "data.ts:712"
+    "at": "data.ts:732"
    },
    "EE58777": {
     "message": "'…' is …",
-    "at": "data.ts:712"
+    "at": "data.ts:732"
    },
    "E3A14CE": {
     "message": "'…' addresses nothing — …",
-    "at": "data.ts:713"
+    "at": "data.ts:733"
    },
    "E4A0838": {
     "message": "'…' is not an array — structural edits need one",
-    "at": "data.ts:726"
+    "at": "data.ts:746"
    },
    "E793FE0": {
     "message": "[Declare] … was asked again while its … was in flight — the earlier request may still be carried out, but its answer is lost",
-    "at": "data.ts:1196"
+    "at": "data.ts:1220"
    },
    "E31D778": {
     "message": "no answer from … for … s — it may or may not have been carried out",
-    "at": "data.ts:1220"
+    "at": "data.ts:1244"
    },
    "EA6BF89": {
     "message": "no answer from … for … s",
-    "at": "data.ts:1220"
+    "at": "data.ts:1244"
    },
    "EA70E74": {
     "message": "HTTP … for … — its body does not match errorSchema: …",
-    "at": "data.ts:1295"
+    "at": "data.ts:1319"
    },
    "E011786": {
     "message": "HTTP … for …",
-    "at": "data.ts:1295"
+    "at": "data.ts:1319"
    },
    "E443A3F": {
     "message": "the response does not match the schema — …",
-    "at": "data.ts:1306"
+    "at": "data.ts:1330"
    },
    "E5E70FD": {
     "message": "the reply from … could not be read (…) — the request itself was carried out",
-    "at": "data.ts:1347"
+    "at": "data.ts:1373"
    },
    "E020D97": {
     "message": "[Declare] onError on … threw: …",
-    "at": "data.ts:1357"
+    "at": "data.ts:1383"
    },
    "EB24383": {
     "message": "[Declare] … was removed while its … was in flight — the request may still be carried out, but its answer is lost: onLoad and onError will not run. Keep a write's source where it outlives what it sends from (a sheet, a screen).",
-    "at": "data.ts:1408"
+    "at": "data.ts:1434"
    },
    "E359942": {
     "message": "…: a datapath is a place in a dataset — got … (point at an object or array; read leaf fields with :path)",
-    "at": "data.ts:1484"
+    "at": "data.ts:1510"
    },
    "E06FC67": {
     "message": "…: this value belongs to no Dataset/DataSource — a cursor can only point into declared data. For records you compute, derive a Dataset beside the view — 'items: Dataset [ contents = { … } ]' — and point at it: 'datapath = { this.items.value }'",
-    "at": "data.ts:1490"
+    "at": "data.ts:1516"
    },
    "EFD2DDD": {
     "message": "…: this value is no longer anywhere in its dataset",
-    "at": "data.ts:1507"
+    "at": "data.ts:1533"
    },
    "E6BE3C0": {
     "message": "'…' refuses this … — … computes its value with contents, and this part was made by that computation, not taken from a source; the next recompute would replace it. Write the source dataset instead (what a row needs beyond its record, compute in the row)",
-    "at": "data.ts:1537"
+    "at": "data.ts:1563"
    },
    "E4BEB70": {
     "message": "'…' refuses this … — the record … holds is no longer in …",
-    "at": "data.ts:1544"
+    "at": "data.ts:1570"
    },
    "E3F233B": {
     "message": "[Declare] a mask stencil on the DOM renderer must be an Image or a view with draw() — its alpha is what CSS mask-image can take; other stencils mask on the canvas and Mac renderers only.",
@@ -9787,6 +9824,24 @@
   "concepts": {
    "synonyms": {
     "422": "Form.method.refusal",
+    "local storage": "LocalStorage",
+    "persist": "LocalStorage",
+    "persistence": "LocalStorage",
+    "save on the device": "LocalStorage",
+    "save locally": "LocalStorage",
+    "remember between visits": "LocalStorage",
+    "cookie": "LocalStorage",
+    "offline storage": "LocalStorage",
+    "save data": "LocalStorage",
+    "between visits": "LocalStorage",
+    "between sessions": "LocalStorage",
+    "remember settings": "LocalStorage",
+    "save settings": "LocalStorage",
+    "user preferences": "LocalStorage",
+    "UserDefaults": "LocalStorage",
+    "AppStorage": "LocalStorage",
+    "useLocalStorage": "LocalStorage",
+    "saved state": "LocalStorage",
     "rotation": "View.rotation",
     "turn": "View.rotation",
     "scale": "View.scale",
@@ -10810,21 +10865,6 @@
     },
     {
      "terms": [
-      "local storage",
-      "LocalStorage",
-      "persist",
-      "persistence",
-      "storage",
-      "save on the device",
-      "save locally",
-      "remember between visits",
-      "cookie",
-      "offline storage"
-     ],
-     "answer": "No device storage in the language. In a program for the web, two functions of your own do it: in a `script [ host = browser ] { }` block, one that reads `window.localStorage` (in a `try`, since a browser may refuse it) and one that writes it. Read once in `onInit`, into an attribute or a Dataset, and write where the change is made. Such a script runs in a browser only, not in a Mac app. Keep there what is the person's own on this device; what must be the same everywhere belongs to a service, through a `DataSource`."
-    },
-    {
-     "terms": [
       "shrink text to fit",
       "shrink to fit",
       "fit text",
@@ -10854,7 +10894,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 472
+    "line": 475
    },
    "parent": "View",
    "seeAlso": [],
@@ -10872,7 +10912,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 291
+    "line": 294
    },
    "parent": "View",
    "seeAlso": [],
@@ -10890,7 +10930,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 292
+    "line": 295
    },
    "parent": "View",
    "seeAlso": [],
@@ -10908,7 +10948,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 297
+    "line": 300
    },
    "parent": "View",
    "seeAlso": [],
@@ -10926,7 +10966,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 298
+    "line": 301
    },
    "parent": "View",
    "seeAlso": [],
@@ -10944,7 +10984,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 326
+    "line": 329
    },
    "parent": "View",
    "seeAlso": [],
@@ -10962,7 +11002,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 300
+    "line": 303
    },
    "parent": "View",
    "seeAlso": [],
@@ -10980,7 +11020,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 327
+    "line": 330
    },
    "parent": "View",
    "seeAlso": [],
@@ -10998,7 +11038,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 485
+    "line": 488
    },
    "parent": "View",
    "seeAlso": [],
@@ -11016,7 +11056,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 487
+    "line": 490
    },
    "parent": "View",
    "seeAlso": [],
@@ -11034,7 +11074,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 488
+    "line": 491
    },
    "parent": "View",
    "seeAlso": [],
@@ -11052,7 +11092,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 486
+    "line": 489
    },
    "parent": "View",
    "seeAlso": [],
@@ -11070,7 +11110,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 414
+    "line": 417
    },
    "parent": "View",
    "seeAlso": [],
@@ -11088,7 +11128,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 416
+    "line": 419
    },
    "parent": "View",
    "seeAlso": [],
@@ -11106,7 +11146,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 395
+    "line": 398
    },
    "parent": "View",
    "seeAlso": [],
@@ -11124,7 +11164,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 379
+    "line": 382
    },
    "parent": "View",
    "seeAlso": [],
@@ -11142,7 +11182,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 380
+    "line": 383
    },
    "parent": "View",
    "seeAlso": [],
@@ -11160,7 +11200,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 415
+    "line": 418
    },
    "parent": "View",
    "seeAlso": [],
@@ -11178,7 +11218,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 329
+    "line": 332
    },
    "parent": "View",
    "seeAlso": [],
@@ -11196,7 +11236,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 330
+    "line": 333
    },
    "parent": "View",
    "seeAlso": [],
@@ -11214,7 +11254,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 362
+    "line": 365
    },
    "parent": "View",
    "seeAlso": [],
@@ -11232,7 +11272,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 464
+    "line": 467
    },
    "parent": "View",
    "seeAlso": [],
@@ -11250,7 +11290,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 465
+    "line": 468
    },
    "parent": "View",
    "seeAlso": [],
@@ -11268,7 +11308,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 466
+    "line": 469
    },
    "parent": "View",
    "seeAlso": [],
@@ -11286,7 +11326,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 315
+    "line": 318
    },
    "parent": "View",
    "seeAlso": [],
@@ -11304,7 +11344,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 316
+    "line": 319
    },
    "parent": "View",
    "seeAlso": [],
@@ -11322,7 +11362,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 317
+    "line": 320
    },
    "parent": "View",
    "seeAlso": [],
@@ -11340,7 +11380,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 318
+    "line": 321
    },
    "parent": "View",
    "seeAlso": [],
@@ -11358,7 +11398,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 411
+    "line": 414
    },
    "parent": "View",
    "seeAlso": [],
@@ -11376,7 +11416,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 439
+    "line": 442
    },
    "parent": "View",
    "seeAlso": [],
@@ -11394,7 +11434,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 387
+    "line": 390
    },
    "parent": "View",
    "seeAlso": [],
@@ -11412,7 +11452,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 403
+    "line": 406
    },
    "parent": "View",
    "seeAlso": [],
@@ -11430,7 +11470,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 331
+    "line": 334
    },
    "parent": "View",
    "seeAlso": [],
@@ -11448,7 +11488,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 339
+    "line": 342
    },
    "parent": "View",
    "seeAlso": [],
@@ -11466,7 +11506,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 351
+    "line": 354
    },
    "parent": "View",
    "seeAlso": [],
@@ -11484,7 +11524,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 352
+    "line": 355
    },
    "parent": "View",
    "seeAlso": [],
@@ -11502,7 +11542,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 343
+    "line": 346
    },
    "parent": "View",
    "seeAlso": [],
@@ -11520,7 +11560,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 344
+    "line": 347
    },
    "parent": "View",
    "seeAlso": [],
@@ -11538,7 +11578,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 321
+    "line": 324
    },
    "parent": "View",
    "seeAlso": [],
@@ -11556,7 +11596,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 322
+    "line": 325
    },
    "parent": "View",
    "seeAlso": [],
@@ -11574,7 +11614,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 342
+    "line": 345
    },
    "parent": "View",
    "seeAlso": [],
@@ -11592,7 +11632,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 340
+    "line": 343
    },
    "parent": "View",
    "seeAlso": [],
@@ -11610,7 +11650,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 341
+    "line": 344
    },
    "parent": "View",
    "seeAlso": [],
@@ -11628,7 +11668,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 345
+    "line": 348
    },
    "parent": "View",
    "seeAlso": [],
@@ -11646,7 +11686,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 346
+    "line": 349
    },
    "parent": "View",
    "seeAlso": [],
@@ -11664,7 +11704,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 347
+    "line": 350
    },
    "parent": "View",
    "seeAlso": [],
@@ -11682,7 +11722,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 348
+    "line": 351
    },
    "parent": "View",
    "seeAlso": [],
@@ -11700,7 +11740,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 349
+    "line": 352
    },
    "parent": "View",
    "seeAlso": [],
@@ -11718,7 +11758,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 354
+    "line": 357
    },
    "parent": "View",
    "seeAlso": [],
@@ -11736,7 +11776,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 350
+    "line": 353
    },
    "parent": "View",
    "seeAlso": [],
@@ -11754,7 +11794,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 332
+    "line": 335
    },
    "parent": "View",
    "seeAlso": [],
@@ -11772,7 +11812,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 333
+    "line": 336
    },
    "parent": "View",
    "seeAlso": [],
@@ -11790,7 +11830,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 334
+    "line": 337
    },
    "parent": "View",
    "seeAlso": [],
@@ -11808,7 +11848,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 335
+    "line": 338
    },
    "parent": "View",
    "seeAlso": [],
@@ -11826,7 +11866,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 336
+    "line": 339
    },
    "parent": "View",
    "seeAlso": [],
@@ -11844,7 +11884,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 404
+    "line": 407
    },
    "parent": "View",
    "seeAlso": [],
@@ -11862,7 +11902,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 428
+    "line": 431
    },
    "parent": "View",
    "seeAlso": [],
@@ -11880,7 +11920,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 390
+    "line": 393
    },
    "parent": "View",
    "seeAlso": [],
@@ -11898,7 +11938,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 382
+    "line": 385
    },
    "parent": "View",
    "seeAlso": [],
@@ -11916,7 +11956,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 438
+    "line": 441
    },
    "parent": "View",
    "seeAlso": [],
@@ -11934,7 +11974,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 467
+    "line": 470
    },
    "parent": "View",
    "seeAlso": [],
@@ -11952,7 +11992,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 500
+    "line": 503
    },
    "parent": "View",
    "seeAlso": [],
@@ -11970,7 +12010,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 471
+    "line": 474
    },
    "parent": "View",
    "seeAlso": [],
@@ -11988,7 +12028,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 430
+    "line": 433
    },
    "parent": "View",
    "seeAlso": [],
@@ -12006,7 +12046,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 429
+    "line": 432
    },
    "parent": "View",
    "seeAlso": [],
@@ -12024,7 +12064,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 435
+    "line": 438
    },
    "parent": "View",
    "seeAlso": [],
@@ -12042,7 +12082,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 434
+    "line": 437
    },
    "parent": "View",
    "seeAlso": [],
@@ -12060,7 +12100,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 436
+    "line": 439
    },
    "parent": "View",
    "seeAlso": [],
@@ -12078,7 +12118,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 384
+    "line": 387
    },
    "parent": "View",
    "seeAlso": [],
@@ -12096,7 +12136,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 374
+    "line": 377
    },
    "parent": "View",
    "seeAlso": [],
@@ -12114,7 +12154,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 371
+    "line": 374
    },
    "parent": "View",
    "seeAlso": [],
@@ -12132,7 +12172,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 372
+    "line": 375
    },
    "parent": "View",
    "seeAlso": [],
@@ -12150,7 +12190,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 437
+    "line": 440
    },
    "parent": "View",
    "seeAlso": [],
@@ -12168,7 +12208,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 479
+    "line": 482
    },
    "parent": "View",
    "seeAlso": [],
@@ -12186,7 +12226,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 484
+    "line": 487
    },
    "parent": "View",
    "seeAlso": [],
@@ -12204,7 +12244,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 475
+    "line": 478
    },
    "parent": "View",
    "seeAlso": [],
@@ -12222,7 +12262,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 455
+    "line": 458
    },
    "parent": "View",
    "seeAlso": [],
@@ -12240,7 +12280,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 470
+    "line": 473
    },
    "parent": "View",
    "seeAlso": [],
@@ -12258,7 +12298,7 @@
    "internal": true,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 496
+    "line": 499
    },
    "parent": "View",
    "seeAlso": [],
@@ -12276,7 +12316,7 @@
    "internal": true,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 497
+    "line": 500
    },
    "parent": "View",
    "seeAlso": [],
@@ -12294,7 +12334,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 489
+    "line": 492
    },
    "parent": "View",
    "seeAlso": [],
@@ -12312,7 +12352,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 490
+    "line": 493
    },
    "parent": "View",
    "seeAlso": [],
@@ -12330,7 +12370,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 491
+    "line": 494
    },
    "parent": "View",
    "seeAlso": [],
@@ -12348,7 +12388,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 492
+    "line": 495
    },
    "parent": "View",
    "seeAlso": [],
@@ -12366,7 +12406,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 493
+    "line": 496
    },
    "parent": "View",
    "seeAlso": [],
@@ -12384,7 +12424,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 504
+    "line": 507
    },
    "parent": "View",
    "seeAlso": [],
@@ -12798,7 +12838,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 532
+    "line": 535
    },
    "parent": "View",
    "seeAlso": [],
@@ -12816,7 +12856,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 536
+    "line": 539
    },
    "parent": "View",
    "seeAlso": [],
@@ -12834,7 +12874,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 550
+    "line": 553
    },
    "parent": "View",
    "seeAlso": [],
@@ -12852,7 +12892,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 551
+    "line": 554
    },
    "parent": "View",
    "seeAlso": [],
@@ -12870,7 +12910,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 554
+    "line": 557
    },
    "parent": "View",
    "seeAlso": [],
@@ -12888,7 +12928,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 557
+    "line": 560
    },
    "parent": "View",
    "seeAlso": [],
@@ -12906,7 +12946,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 558
+    "line": 561
    },
    "parent": "View",
    "seeAlso": [],
@@ -12924,7 +12964,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 559
+    "line": 562
    },
    "parent": "View",
    "seeAlso": [],
@@ -12942,7 +12982,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 560
+    "line": 563
    },
    "parent": "View",
    "seeAlso": [],
@@ -12960,7 +13000,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 561
+    "line": 564
    },
    "parent": "View",
    "seeAlso": [],
@@ -12978,7 +13018,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 392
+    "line": 395
    },
    "parent": "View",
    "seeAlso": [],
@@ -13032,7 +13072,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 555
+    "line": 558
    },
    "parent": "View",
    "seeAlso": [],
@@ -14188,6 +14228,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -14253,7 +14294,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 430
+    "line": 433
    },
    "parent": "App",
    "seeAlso": [],
@@ -14743,7 +14784,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/view.ts",
-    "line": 296
+    "line": 299
    },
    "parent": "App",
    "seeAlso": [],
@@ -15178,7 +15219,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 255
+    "line": 257
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15268,7 +15309,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 282
+    "line": 285
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15286,7 +15327,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 262
+    "line": 264
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15304,7 +15345,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 265
+    "line": 267
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15322,7 +15363,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 274
+    "line": 276
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15340,7 +15381,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 267
+    "line": 269
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15358,7 +15399,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 268
+    "line": 270
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15376,7 +15417,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 269
+    "line": 271
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15394,7 +15435,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 283
+    "line": 286
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15412,7 +15453,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 266
+    "line": 268
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15430,7 +15471,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 271
+    "line": 273
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15448,7 +15489,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 275
+    "line": 277
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15466,7 +15507,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 276
+    "line": 278
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15484,7 +15525,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 273
+    "line": 275
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15502,7 +15543,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 272
+    "line": 274
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15520,7 +15561,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 277
+    "line": 279
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15538,7 +15579,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 278
+    "line": 280
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15556,7 +15597,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 279
+    "line": 281
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15574,7 +15615,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 280
+    "line": 282
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15592,7 +15633,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 281
+    "line": 283
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15610,7 +15651,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 270
+    "line": 272
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15628,7 +15669,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 288
+    "line": 291
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15646,7 +15687,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 289
+    "line": 292
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15664,7 +15705,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 290
+    "line": 293
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15682,7 +15723,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 291
+    "line": 294
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15700,7 +15741,7 @@
    "internal": false,
    "source": {
     "file": "runtime/src/classes/text.ts",
-    "line": 294
+    "line": 297
    },
    "parent": "Text",
    "seeAlso": [],
@@ -15942,6 +15983,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -16050,6 +16092,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -18421,6 +18464,7 @@
     "FontFace",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -18653,6 +18697,7 @@
     "FontFace",
     "NativeText",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -18871,6 +18916,24 @@
    "readOnly": true,
    "inheritedFrom": null
   },
+  "Dataset.storage": {
+   "id": "Dataset.storage",
+   "name": "storage",
+   "kind": "attribute",
+   "doc": "Where what the dataset holds is kept from one visit to the next:\n`book: Dataset [ storage: LocalStorage [ storageKey = \"budget\" ] ] { { \"entries\": [] } }`. The dataset\nstarts with what it last held, and its changes are kept as they are made. A `DataSource` takes one\ntoo: it starts with its last answer. Not for a derived dataset (`contents = { … }`), which has nothing\nof its own to keep: put it on the dataset that one reads. See `LocalStorage`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "Dataset",
+   "seeAlso": [],
+   "type": "DeviceStorage",
+   "default": null,
+   "readOnly": false,
+   "inheritedFrom": null
+  },
   "Dataset.method.read": {
    "id": "Dataset.method.read",
    "name": "read",
@@ -18972,7 +19035,8 @@
    "attributes": [
     "Dataset.contents",
     "Dataset.schema",
-    "Dataset.value"
+    "Dataset.value",
+    "Dataset.storage"
    ],
    "methods": [
     "Dataset.method.read",
@@ -19002,6 +19066,7 @@
     "FontFace",
     "NativeText",
     "Layout",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -19452,6 +19517,201 @@
     "provided": []
    }
   },
+  "DeviceStorage.storageKey": {
+   "id": "DeviceStorage.storageKey",
+   "name": "storageKey",
+   "kind": "attribute",
+   "doc": "The name the data is kept under, within this program's folder: a program in another folder can use the\nsame name and not meet it. Two programs in one folder share what they keep under one name. **A different\nkey is different data:** when it changes, the dataset takes what is kept under the new one, or its\nstarting data. Empty keeps nothing, and the dataset holds its starting data. A change is kept under\nthe key in force when it was made, so signing someone out is changing the key and nothing else:\n`storageKey = { app.user ? \"budget/\" + app.user : \"\" }`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "type": "string",
+   "default": null,
+   "readOnly": false,
+   "inheritedFrom": null
+  },
+  "DeviceStorage.failed": {
+   "id": "DeviceStorage.failed",
+   "name": "failed",
+   "kind": "attribute",
+   "doc": "The last read or save did not work. The program goes on, the next change tries again, and a save that\nworks clears it.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "type": "boolean",
+   "default": null,
+   "readOnly": true,
+   "inheritedFrom": null
+  },
+  "DeviceStorage.failure": {
+   "id": "DeviceStorage.failure",
+   "name": "failure",
+   "kind": "attribute",
+   "doc": "Why, as a closed set:\n\n| `failure` | what happened | what the dataset holds |\n|---|---|---|\n| `none` | nothing failed | |\n| `full` | there was no room to save | the change, not kept |\n| `blocked` | the browser or the person's settings refused | the change, not kept |\n| `unreadable` | what was kept could not be used: it is damaged, or does not match the `schema` | its starting data; what was kept is set aside, and saving goes on |",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "type": "none | full | blocked | unreadable",
+   "default": null,
+   "readOnly": true,
+   "inheritedFrom": null
+  },
+  "DeviceStorage.error": {
+   "id": "DeviceStorage.error",
+   "name": "error",
+   "kind": "attribute",
+   "doc": "Why the last read or save failed, as one line for a developer; `null` when nothing has. Show a person\nwords of your own, chosen by `failure`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "type": "string",
+   "default": null,
+   "readOnly": true,
+   "inheritedFrom": null
+  },
+  "DeviceStorage.method.reset": {
+   "id": "DeviceStorage.method.reset",
+   "name": "reset",
+   "kind": "method",
+   "doc": "Deletes what is kept under this key and puts the dataset back to its starting data, in every open\nwindow. Nothing is kept again until the next change, and then the whole dataset is. For a `DataSource`,\nthe starting data is no answer, as after `clear()`.",
+   "api": true,
+   "internal": false,
+   "source": {
+    "file": "compiler/src/scaffold.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "signature": "reset(): void",
+   "returns": null
+  },
+  "DeviceStorage.event.error": {
+   "id": "DeviceStorage.event.error",
+   "name": "error",
+   "kind": "event",
+   "doc": null,
+   "api": false,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": "DeviceStorage",
+   "seeAlso": [],
+   "signature": "onError()"
+  },
+  "DeviceStorage": {
+   "id": "DeviceStorage",
+   "name": "DeviceStorage",
+   "kind": "class",
+   "doc": "The type of `Dataset.storage`: what keeps a dataset's data on this device. An abstract base: write\n`LocalStorage`.",
+   "api": true,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": null,
+   "seeAlso": [],
+   "extends": "Node",
+   "abstract": true,
+   "subclasses": [
+    "LocalStorage"
+   ],
+   "origin": "ts",
+   "attributes": [
+    "DeviceStorage.storageKey",
+    "DeviceStorage.failed",
+    "DeviceStorage.failure",
+    "DeviceStorage.error"
+   ],
+   "methods": [
+    "DeviceStorage.method.reset"
+   ],
+   "events": [
+    "DeviceStorage.event.error"
+   ],
+   "example": [],
+   "chain": [
+    "DeviceStorage",
+    "Node"
+   ],
+   "siblings": [
+    "View",
+    "Font",
+    "FontFace",
+    "NativeText",
+    "Layout",
+    "Dataset",
+    "Animator",
+    "AnimatorGroup",
+    "Time",
+    "KeyListener",
+    "RuntimeMetrics",
+    "Location",
+    "History",
+    "Stream",
+    "State",
+    "Style",
+    "Shortcuts",
+    "SendHold",
+    "Theme",
+    "PanZoomAxis"
+   ],
+   "reads": {
+    "theme": [],
+    "provided": []
+   }
+  },
+  "LocalStorage": {
+   "id": "LocalStorage",
+   "name": "LocalStorage",
+   "kind": "class",
+   "doc": "Keeps what a `Dataset` holds on this device, so it is there at the next visit. Written as the\ndataset's `storage`, with the name to keep the data under:\n\n```declare\nApp [ padding = 20,\n    book: Dataset [ storage: LocalStorage [ storageKey = \"budget\" ] ] {\n        { \"entries\": [ { \"id\": \"first\", \"note\": \"Coffee\" } ] }\n        },\n    layout: SimpleLayout [ axis = y, spacing = 10 ],\n    View [ datapath = { app.book.value }, layout: SimpleLayout [ axis = y, spacing = 8 ],\n        TextInput [ datapath = :entries[], width = 240, accessibilityLabel = \"Note\", value <-> :note ]\n        ]\n    ]\n```\n\nThe literal data is what a first visit starts with. After that the dataset has what it last held, in\nthe first frame, so there is no loading state. There is nothing to call: a change is kept shortly\nafter it is made. In a list whose records each have an `id` of their own, an edit writes only its\nrecord.\n\nIn a browser this is the browser's `localStorage`: about 5 MB for a whole site, not encrypted, cleared\nwhen the person clears it, and deleted by Safari after seven days of use without an interaction with\nthe site. What must last belongs on a server.\n[Data kept on the device](declare-docs:guide:data@data-kept-on-the-device) has the rest: several\nwindows, a server's last answer, and a program that changes.",
+   "api": true,
+   "source": {
+    "file": "runtime/src/schema.ts",
+    "line": 0
+   },
+   "parent": null,
+   "seeAlso": [],
+   "extends": "DeviceStorage",
+   "abstract": false,
+   "subclasses": [],
+   "origin": "ts",
+   "attributes": [],
+   "methods": [],
+   "events": [],
+   "example": [],
+   "chain": [
+    "LocalStorage",
+    "DeviceStorage",
+    "Node"
+   ],
+   "siblings": [],
+   "reads": {
+    "theme": [],
+    "provided": []
+   }
+  },
   "Animator.target": {
    "id": "Animator.target",
    "name": "target",
@@ -19806,6 +20066,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "AnimatorGroup",
     "Time",
     "KeyListener",
@@ -20187,6 +20448,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "Time",
     "KeyListener",
@@ -20856,6 +21118,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "KeyListener",
@@ -20967,6 +21230,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -21522,6 +21786,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -21649,6 +21914,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -21773,6 +22039,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -22116,6 +22383,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -22496,6 +22764,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -22870,6 +23139,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -23054,6 +23324,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -45543,6 +45814,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -53393,6 +53665,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -61674,6 +61947,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -68863,6 +69137,7 @@
     "NativeText",
     "Layout",
     "Dataset",
+    "DeviceStorage",
     "Animator",
     "AnimatorGroup",
     "Time",
@@ -91514,39 +91789,42 @@
    "short": "Data",
    "part": "Building",
    "teaches": {
-    "App": 15,
+    "App": 19,
+    "AppIsland": 1,
     "Audio": 1,
-    "Button": 12,
-    "Checkbox": 3,
+    "Button": 14,
+    "Checkbox": 4,
     "Combobox": 1,
     "Control": 1,
-    "DataSource": 33,
-    "Dataset": 23,
+    "DataSource": 36,
+    "Dataset": 26,
     "DatePicker": 1,
+    "DeviceStorage": 4,
     "EventStream": 5,
     "Field": 6,
     "Form": 11,
     "Image": 2,
     "Keep": 2,
+    "LocalStorage": 4,
     "Markdown": 1,
     "Node": 3,
     "RadioGroup": 1,
     "Segmented": 1,
     "Sheet": 1,
-    "SimpleLayout": 16,
+    "SimpleLayout": 20,
     "Slider": 1,
     "Socket": 4,
     "Spring": 2,
     "Stepper": 1,
     "Stream": 6,
     "Switch": 1,
-    "Text": 18,
-    "TextInput": 11,
+    "Text": 19,
+    "TextInput": 12,
     "TextLabel": 1,
     "Time": 5,
     "ValueControl": 3,
     "Video": 1,
-    "View": 16,
+    "View": 18,
     "WrappingLayout": 1
    }
   },
@@ -91699,6 +91977,7 @@
    "teaches": {
     "App": 6,
     "DataSource": 1,
+    "Dataset": 1,
     "History": 3,
     "Location": 6,
     "Markdown": 1,
@@ -91913,7 +92192,7 @@
     "Control": 3,
     "DOMIsland": 2,
     "DataSource": 5,
-    "Dataset": 2,
+    "Dataset": 4,
     "Layout": 8,
     "Menu": 1,
     "Node": 3,
@@ -92305,6 +92584,12 @@
       "name": "RequestFailure",
       "kind": "enum",
       "gist": "Why a request failed, as a closed set: `none`, `unsent`, `offline`, `networkError`, `timedOut`, `rejected`, `serverError`, `unreadable`."
+     },
+     {
+      "slug": "StorageFailure",
+      "name": "StorageFailure",
+      "kind": "enum",
+      "gist": "Why a `DeviceStorage`'s last read or save did not work: `none`, `full` (no room), `blocked` (the browser or the person's settings refused), `unreadable` (what was kept could not be used)."
      },
      {
       "slug": "CrossAlign",
@@ -93928,6 +94213,49 @@
      }
     ],
     "nUsed": 2
+   },
+   "StorageFailure": {
+    "slug": "StorageFailure",
+    "name": "StorageFailure",
+    "kind": "enum",
+    "group": "Enums",
+    "doc": "Why a `DeviceStorage`'s last read or save did not work: `none`, `full` (no room), `blocked` (the\nbrowser or the person's settings refused), `unreadable` (what was kept could not be used).\n`DeviceStorage.failure` says what the program holds after each.",
+    "gist": "Why a `DeviceStorage`'s last read or save did not work: `none`, `full` (no room), `blocked` (the browser or the person's settings refused), `unreadable` (what was kept could not be used).",
+    "syntax": "",
+    "syntaxText": "",
+    "extends": null,
+    "tokenGroups": [
+     {
+      "name": "",
+      "tokens": [
+       {
+        "name": "none"
+       },
+       {
+        "name": "full"
+       },
+       {
+        "name": "blocked"
+       },
+       {
+        "name": "unreadable"
+       }
+      ]
+     }
+    ],
+    "nTokens": 4,
+    "members": [],
+    "usedBy": [
+     {
+      "label": "DeviceStorage.failure",
+      "cls": "DeviceStorage",
+      "member": "failure",
+      "kind": "attribute",
+      "detail": "",
+      "loc": "reference/DeviceStorage"
+     }
+    ],
+    "nUsed": 1
    },
    "CrossAlign": {
     "slug": "CrossAlign",
@@ -102041,6 +102369,7 @@
    "ClaimAxis",
    "RequestCredentials",
    "RequestFailure",
+   "StorageFailure",
    "CrossAlign",
    "TextDirection",
    "SafeAreaMode",
@@ -102149,6 +102478,7 @@
     "ClaimAxis": "type/ClaimAxis",
     "RequestCredentials": "type/RequestCredentials",
     "RequestFailure": "type/RequestFailure",
+    "StorageFailure": "type/StorageFailure",
     "CrossAlign": "type/CrossAlign",
     "TextDirection": "type/TextDirection",
     "SafeAreaMode": "type/SafeAreaMode",
@@ -102264,6 +102594,8 @@
     "SimpleLayout": "reference/SimpleLayout",
     "Dataset": "reference/Dataset",
     "DataSource": "reference/DataSource",
+    "DeviceStorage": "reference/DeviceStorage",
+    "LocalStorage": "reference/LocalStorage",
     "Animator": "reference/Animator",
     "AnimatorGroup": "reference/AnimatorGroup",
     "Spring": "reference/Spring",
@@ -102505,6 +102837,8 @@
     "omit | sameOrigin | include | number": "type/RequestCredentials",
     "none | unsent | offline | networkError | timedOut | rejected | serverError | unreadable": "type/RequestFailure",
     "none | unsent | offline | networkError | timedOut | rejected | serverError | unreadable | number": "type/RequestFailure",
+    "none | full | blocked | unreadable": "type/StorageFailure",
+    "none | full | blocked | unreadable | number": "type/StorageFailure",
     "sequential | simultaneous": "type/AnimatorOrder",
     "sequential | simultaneous | number": "type/AnimatorOrder",
     "normal | fast": "type/MomentumFriction",
