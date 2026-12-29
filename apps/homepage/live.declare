@@ -69,7 +69,8 @@ class SourcePanel [
     // the caption that says this code runs and you can type in it
 
     live: Text [ x = 12, y = 9, fontFamily = { app.uiFace }, fontSize = 12, wrap = false,
-        textColor = { @theme.colorTextMuted }, text = "Live, editable" ],
+        textColor = { classroot.err.visible ? @theme.errText : @theme.colorTextMuted },
+        text = { classroot.err.visible ? "The compiler found a mistake: see below the code" : "Live, editable" } ],
     revert: View [ y = 5, height = 20, cornerRadius = 6, stroke = { Stroke(1, @theme.colorLine) },
         padding = [3, 8, 3, 8],
         x = { parent.width - this.width - 10 },

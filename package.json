@@ -1,6 +1,6 @@
 {
   "name": "declarelang",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "type": "module",
   "description": "Declare — a clean-slate successor to OpenLaszlo. A single self-contained distro: the compiler (.declare → JS), the browser runtime, a class library, examples, and docs. Runs a dev server with dynamic compilation, or host the whole tree statically for in-browser compilation.",
@@ -16,12 +16,13 @@
     "declare-profile": "tools/profile.mjs",
     "declare-changes": "tools/declare-changes.mjs"
   },
+  "repository": { "type": "git", "url": "https://github.com/davidtemkin/declarelang.git" },
   "scripts": {
     "prepare": "git config core.hooksPath tools/internal/hooks 2>/dev/null || true",
-    "build": "tsc -b",
+    "build": "node tools/internal/build.mjs",
     "build:dev": "tsc -b && node tools/reload-dev.mjs",
     "build:mac": "node tools/internal/build-mac-app.mjs",
-    "derive": "node tools/internal/derive.mjs",
+    "derive": "node tools/internal/build.mjs --publish",
     "release": "node tools/internal/release.mjs",
     "start": "node server/dev.mjs",
     "deploy": "\"$HOME/Code/Mesa/scripts/deploy-declare.sh\" HEAD",

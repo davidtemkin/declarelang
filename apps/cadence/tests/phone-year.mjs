@@ -29,10 +29,10 @@ export default async ({ drive, expect, page }) => {
   console.log("pinch open:", span0, "→", span1, "|", await read("app.periodTitle"));
   expect(span1 < span0 * 0.7).toBe(true);
 
-  const y0 = await read("app.scrollY");
+  const y0 = await read("app.pane.scrollY");
   const before = await read("app.yStart");
   await drive.drag(surface, 0, -200);
-  console.log("vertical drag: scrollY", y0, "→", await read("app.scrollY"), "start", before, "→", await read("app.yStart"));
+  console.log("vertical drag: scrollY", y0, "→", await read("app.pane.scrollY"), "start", before, "→", await read("app.yStart"));
   expect(Math.abs((await read("app.yStart")) - before) < 1).toBe(true);
 
   // a session on the surface, pulled open far enough, can be pressed
@@ -56,7 +56,7 @@ export default async ({ drive, expect, page }) => {
   await drive.settleMotion();
   await page.getByRole("option", { name: new RegExp("^" + (await page.evaluate((id) => window.__declare.find("app").brandOf(id).brandName, other))) }).click();
   await drive.settleMotion();
-  expect(await read("app.brandId")).toBe(other);
+  expect(await read("app.look.brandId")).toBe(other);
   const after = [await read("app.screen"), Math.round(await read("app.yStartTo")), Math.round(await read("app.ySpanTo"))];
   console.log("place before/after switch:", JSON.stringify(place), JSON.stringify(after));
   expect(after).toEqual(place);

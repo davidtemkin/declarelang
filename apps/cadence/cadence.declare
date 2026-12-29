@@ -15,15 +15,13 @@ How it is put together:
 - **Where the person is** sits on this App: the brand (in the URL), the screen
   on a phone, the session that is open, the form, and the year's window.
 - **The brands** are theme classes (brands/*.declare), each extending `Brand`
-  (brand.declare): its colours, faces, shapes, voice and drawing. Each also has
+  (brand.declare): its colors, faces, shapes, voice and drawing. Each also has
   a stage, its own arrangement of the shared parts (parts.declare). Switching
   brand changes the theme and the stage and nothing else.
 - **Figures move.** What is counted (this week, the streak, the period in
   view) is shown through a spring, so a new session rolls the numbers over
   rather than cutting to them.
 */
-
-use [ SunIcon, MoonIcon ]       // the brand list's light and dark, named in its records
 
 include [ "model.declare" ]
 
@@ -57,7 +55,7 @@ include [ "brands/kav.declare" ]
 
 include [ "brands/zellij.declare" ]
 
-App [ appName = "Cadence", minWidth = 320,
+App [ appName = "Cadence", scrolls = none, minWidth = 320,
     // the brand's language, for a screen reader's voice and the direction text reads (Kav's Hebrew
     // and Zellij's Arabic read right to left)
 
@@ -70,7 +68,10 @@ App [ appName = "Cadence", minWidth = 320,
 
     clock: DataSource [ url = "data/today.json", autoFetch = true, schema = [ today: string ] ],
     sessions: Sessions [ today = { app.clock.value?.today ?? "" },
-        onLoad() { app.handTo(app.sessions.firstN - 4, app.fullSpan); app.arriveFigures() }
+        onLoad() {
+            app.handTo(app.sessions.firstN - 4, app.fullSpan)
+            for (const f of [app.weekCount, app.weekMinutes, app.streak, app.periodCount, app.periodMinutes]) f.arrive()
+            }
         ],
     ready: boolean = { app.sessions.loaded && app.clock.loaded },
 
@@ -84,11 +85,11 @@ App [ appName = "Cadence", minWidth = 320,
     liveRec: LiveSession? = { app.live.value?.session ?? null },
     liveSecs: number = { (app.liveRec?.startedSecondsAgo ?? 0) + Math.max(0, (app.tick.now - app.liveAt) / 1000) },
 
-    // ── the brands
+    // ── the brands: an instance of each, and the list in the order the switcher shows them
 
-    cadence: CadenceBrand [ appearance = { app.night ? "dark" : "light" } ],
-    fahrplan: FahrplanBrand [ appearance = { app.night ? "dark" : "light" } ],
-    gx: GxBrand [ appearance = { app.night ? "dark" : "light" } ],
+    cadence: CadenceBrand [ ],
+    fahrplan: FahrplanBrand [ ],
+    gx: GxBrand [ ],
     rotulo: RotuloBrand [ ],
     hanko: HankoBrand [ ],
     zine: ZineBrand [ ],
@@ -96,42 +97,33 @@ App [ appName = "Cadence", minWidth = 320,
     maison: MaisonBrand [ ],
     sticker: StickerBrand [ ],
     marine: MarineBrand [ ],
-    rehab: RehabBrand [ appearance = { app.night ? "dark" : "light" } ],
-    kav: KavBrand [ appearance = { app.night ? "dark" : "light" } ],
-    zellij: ZellijBrand [ appearance = { app.night ? "dark" : "light" } ],
-    brandIds: string[] = { ["cadence", "fahrplan", "gx", "rotulo", "hanko", "zine", "fell", "maison", "sticker", "marine", "rehab", "kav", "zellij"] },
-    brandList: Dataset { { "rows": [ { "id": "cadence" }, { "id": "fahrplan" }, { "id": "gx" }, { "id": "rotulo" }, { "id": "hanko" }, { "id": "zine" }, { "id": "fell" }, { "id": "maison" }, { "id": "sticker" }, { "id": "marine" }, { "id": "rehab" }, { "id": "kav" }, { "id": "zellij" } ] } },
-    brandOf(id: string) -> Brand {
-        switch (id) {
-            case "fahrplan": return app.fahrplan
-            case "gx": return app.gx
-            case "rotulo": return app.rotulo
-            case "hanko": return app.hanko
-            case "zine": return app.zine
-            case "fell": return app.fell
-            case "maison": return app.maison
-            case "sticker": return app.sticker
-            case "marine": return app.marine
-            case "rehab": return app.rehab
-            case "kav": return app.kav
-            case "zellij": return app.zellij
-            default: return app.cadence
-            }
-        },
+    rehab: RehabBrand [ ],
+    kav: KavBrand [ ],
+    zellij: ZellijBrand [ ],
+    brands: Brand[] = { [app.cadence, app.fahrplan, app.gx, app.rotulo, app.hanko, app.zine, app.fell, app.maison,
+        app.sticker, app.marine, app.rehab, app.kav, app.zellij] },
+    brandList: Dataset [ contents = { { rows: app.brands.map((b) => ({ id: b.brandId })) } } ],
+    brandOf(id: string) -> Brand { return brands.find((b) => b.brandId == id) ?? cadence },
     location: Location [ address = "cadence" ],
-    brandId: string = { app.brandIds.includes(app.location.address) ? app.location.address : "cadence" },
-    look: Brand = { app.brandOf(app.brandId) },
+    look: Brand = { app.brandOf(app.location.address) },
     theme = { app.look },
     pickBrand(id: string) { app.location.address = id; brandsOpen = false },
 
-    // the brands key's own look, the same on every brand
+    // however a brand is reached (the list, a link, Back), it opens at its top
+
+    trackChanges = ["look"],
+    onChange() { places = { today: 0, year: 0 }; pane.scrollTo(0) },
+
+    // the brands key's own look, the same on every brand; and its list's, light or dark as chosen
 
     barLook: Brand [ appearance = "dark" ],
+    listLook: Brand [ ],
     night: boolean = { app.systemDark },
 
     // ── the room it is in
 
     wide: boolean = { app.width >= 900 },
+    tight: boolean = { app.width < 360 },         // the narrowest phones
 
     // ── where the person is
 
@@ -144,40 +136,46 @@ App [ appName = "Cadence", minWidth = 320,
     openRec: Session? = { app.sessions.byId(app.openId) },
     editRec: Session? = { app.editId == "" ? null : app.sessions.byId(app.editId) },
     blankSession: Session = { { id: "", date: "2026-01-01", sport: "run", minutes: 0, effort: 1 } },
-    effortSteps: Dataset { { "steps": [ { "id": 1, "n": 1 }, { "id": 2, "n": 2 }, { "id": 3, "n": 3 }, { "id": 4, "n": 4 },
-        { "id": 5, "n": 5 }, { "id": 6, "n": 6 }, { "id": 7, "n": 7 }, { "id": 8, "n": 8 }, { "id": 9, "n": 9 }, { "id": 10, "n": 10 } ] } },
+    effortSteps: Dataset [ contents = { { steps: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, n: i + 1 })) } } ],
+
+    // each of a phone's two screens keeps its place; pressing the one you are on goes to its top
+
+    places: Record<string, number> = { { today: 0, year: 0 } },
+    showScreen(which: "today" | "year") {
+        if (which == screen) { pane.scrollTo(0, ({ duration: 300 })); return }
+        places = { ...places, [screen]: pane.scrollY }
+        screen = which
+        afterSettle(() => pane.scrollTo(places[which]))
+        },
 
     openSession(id: string) { openId = id },
     startAdd() { editId = ""; openId = ""; adding = true },
     correct(id: string) { openId = ""; editId = id; adding = true },
 
-    // ── this week, the streak: the figures, sprung
+    // ── this week, the streak: the figures, rolled over to each new value
 
-    weekCountShown: number = 0,
-    weekMinShown: number = 0,
-    streakShown: number = 0,
-    weekCountSpring: Spring [ attribute = weekCountShown, to = { app.sessions.weekCount }, duration = 811, bounce = 0.1 ],
-    weekMinSpring: Spring [ attribute = weekMinShown, to = { app.sessions.weekMinutes }, duration = 811, bounce = 0.1 ],
-    streakSpring: Spring [ attribute = streakShown, to = { app.sessions.streak }, duration = 811, bounce = 0.1 ],
-    arriveFigures() { weekCountSpring.arrive(); weekMinSpring.arrive(); streakSpring.arrive(); periodCountSpring.arrive(); periodMinSpring.arrive() },
-    weekLine: string = { @theme.weekLine(Math.round(app.weekCountShown), Math.round(app.weekMinShown)) },
-    streakLine: string = { @theme.streakLine(Math.round(app.streakShown)) },
+    weekCount: Figure [ to = { app.sessions.weekCount } ],
+    weekMinutes: Figure [ to = { app.sessions.weekMinutes } ],
+    streak: Figure [ to = { app.sessions.streak } ],
+    weekLine: string = { @theme.weekLine(Math.round(app.weekCount.shown), Math.round(app.weekMinutes.shown)) },
+    streakLine: string = { @theme.streakLine(Math.round(app.streak.shown)) },
     lastRec: Session? = { app.sessions.last },
+    liveFacts: string = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) },
     factsLine(s: Session) -> string {
         return @theme.dur(s.minutes) + ((s.distanceKm ?? 0) > 0 ? " · " + @theme.km(s.distanceKm ?? 0) : "")
             + " · " + @theme.effortWord(s.effort)
         },
 
-    // ── the year's window: the first day in view and how many days it shows.
-    //    The hand writes both values and their springs' targets together, so
-    //    nothing trails it; a button writes only the targets, and they glide.
+    // ── the year's window: the first day in view and how many days it shows. Each is a spring: a
+    //    button gives it a new target, and it glides there; a finger holds it, and let go, it goes
+    //    on at the finger's speed to where the throw was heading.
 
     yStart: number = 0,
     ySpan: number = 120,
     yStartTo: number = 0,
     ySpanTo: number = 120,
-    Spring [ attribute = yStart, to = { app.yStartTo }, duration = 531, bounce = -0.01 ],
-    Spring [ attribute = ySpan, to = { app.ySpanTo }, duration = 531, bounce = -0.01 ],
+    startMotion: Spring [ attribute = yStart, to = { app.yStartTo }, duration = 531, bounce = -0.01 ],
+    spanMotion: Spring [ attribute = ySpan, to = { app.ySpanTo }, duration = 531, bounce = -0.01 ],
     fullSpan: number = { app.sessions.todayN - app.sessions.firstN + 8 },
     fit(start: number, span: number) -> number[] {
         const s = clamp(span, 7, Math.max(7, fullSpan))
@@ -190,32 +188,73 @@ App [ appName = "Cadence", minWidth = 320,
         },
     glideTo(start: number, span: number) { const f = fit(start, span); yStartTo = f[0]; ySpanTo = f[1] },
 
-    // keeps the day under the hand (a share `fx` of the width across) where it is
+    // under the finger: past either end the year gives, less and less, and springs back when let go
+
+    holdAt(start: number) {
+        const [at] = fit(start, ySpan), over = Math.abs(start - at)
+        startMotion.hold(at + Math.sign(start - at) * ySpan * (1 - 1 / (over / ySpan * 0.55 + 1)))
+        },
+
+    // two fingers: the day under them (a share `fx` of the width across) stays where it is, and
+    // lifted, they leave the window where they had it
 
     zoomAbout(fx: number, from: number, fromSpan: number, span: number) {
-        const at = from + fromSpan * fx
         const s = clamp(span, 7, Math.max(7, fullSpan))
-        handTo(at - s * fx, s)
+        handTo(from + fromSpan * fx - s * fx, s)
         },
     glideBy(frac: number) { glideTo(yStartTo + frac * ySpanTo, ySpanTo) },
     glideZoom(f: number) { const c = yStartTo + ySpanTo / 2, s = ySpanTo * f; glideTo(c - s / 2, s) },
     showSpan(n: number) { const c = yStartTo + ySpanTo / 2; glideTo(c - n / 2, n) },
     showAll() { glideTo(app.sessions.firstN - 4, fullSpan) },
+
+    // the year's keys, as records: `act` is what one does, `step` groups them for a brand that
+    // paints them apart (along, in and out, a set span, everything)
+
+    yearKeys: Dataset [ contents = { { keys: [
+        { id: "earlier", act: "earlier", step: 0, label: @theme.yearMarks[0] + @theme.wEarlier },
+        { id: "later", act: "later", step: 0, label: @theme.wLater + @theme.yearMarks[1] },
+        { id: "closer", act: "closer", step: 1, label: @theme.yearMarks[2] + @theme.wCloser },
+        { id: "wider", act: "wider", step: 1, label: @theme.yearMarks[3] + @theme.wWider },
+        { id: "fortnight", act: "fortnight", step: 2, label: @theme.wFortnight },
+        { id: "season", act: "season", step: 2, label: @theme.wSeason },
+        { id: "all", act: "all", step: 3, label: @theme.wAll } ] } } ],
+    moveYear(act: string) {
+        switch (act) {
+            case "earlier": glideBy(-0.5); return
+            case "later": glideBy(0.5); return
+            case "closer": glideZoom(0.5); return
+            case "wider": glideZoom(2); return
+            case "fortnight": showSpan(14); return
+            case "season": showSpan(91); return
+            case "all": showAll()
+            }
+        },
     yearView(w: number) -> YearView {
         return ({ first: app.sessions.firstN, today: app.sessions.todayN, start: app.yStart, span: app.ySpan, w: w,
-            scale: app.sessions.scaleMinutes, minutes: app.sessions.dayMinutes, effort: app.sessions.dayEffort,
-            series: app.sessions.daySeries })
+            scale: app.sessions.scaleMinutes, fullest: app.sessions.fullestWeek, minutes: app.sessions.dayMinutes, effort: app.sessions.dayEffort })
         },
 
     // what the window is looking at, and what happened in it
 
     period: Period = { app.sessions.period(app.yStart, app.yStart + app.ySpan) },
     periodTitle: string = { app.ready ? @theme.periodLabel(Math.round(app.yStart), Math.round(app.yStart + app.ySpan)) : "" },
-    periodCountShown: number = 0,
-    periodMinShown: number = 0,
-    periodCountSpring: Spring [ attribute = periodCountShown, to = { app.period.count }, duration = 662, bounce = 0.05 ],
-    periodMinSpring: Spring [ attribute = periodMinShown, to = { app.period.minutes }, duration = 662, bounce = 0.05 ],
-    periodLine: string = { @theme.periodLine(({ ...app.period, count: Math.round(app.periodCountShown), minutes: Math.round(app.periodMinShown) })) },
+    periodCount: Figure [ to = { app.period.count }, duration = 662, bounce = 0.05 ],
+    periodMinutes: Figure [ to = { app.period.minutes }, duration = 662, bounce = 0.05 ],
+    periodLine: string = { @theme.periodLine(({ ...app.period, count: Math.round(app.periodCount.shown), minutes: Math.round(app.periodMinutes.shown) })) },
+
+    // the longest each can be, for the room it is given: the whole history's line, and the longest
+    // pair of months' title
+
+    longestLine: string = { @theme.periodLine(app.sessions.period(app.sessions.firstN, app.sessions.todayN + 1)) },
+    longestTitle: string = { app.longestLabel(app.sessions.firstN, app.sessions.todayN) },
+    longestLabel(from: number, to: number) -> string {
+        let longest = ""
+        for (let a = from; a <= to; a += 28) for (let b = a + 28; b <= to + 28; b += 28) {
+            const label = @theme.periodLabel(a, b)
+            if (label.length > longest.length) longest = label
+            }
+        return longest
+        },
     hardestRec: Session? = { app.sessions.byId(app.period.hardestId) },
     periodRows: Dataset [ schema = Rows,
         contents = { { rows: app.sessions.between(app.yStart, app.yStart + app.ySpan).slice(0, 12) } } ],
@@ -260,8 +299,14 @@ App [ appName = "Cadence", minWidth = 320,
 
     // ── the stage: the brand's own arrangement
 
-    stage: View [ width = 100%,
-        brand: BrandStage [ classFor = { @theme.stageClass } ]
+    // The content scrolls in a pane of its own, which ends where the bar at a phone's foot begins:
+    // however the content is pulled, the bar stays still, and nothing is ever behind it.
+
+    pane: View [ width = 100%, height = { app.height - (app.wide ? 0 : @theme.barHeight) }, scrolls = y,
+        stage: View [ width = 100%,
+            brand: BrandStage [ classFor = { @theme.stageClass } ]
+            ],
+        keys: BrandKeys [ theme = { app.barLook } ]
         ],
 
     // what the brand pins to the window, declared after the stage so it paints above it
@@ -272,18 +317,18 @@ App [ appName = "Cadence", minWidth = 320,
     // the stage it stands on: the brand says where
 
     tabOrder() -> View[] {
-        const rest = this.tabDefault().filter((v) => v != app.keys && v != app.stage)
-        return [...app.stage.brand.tabWith(app.keys), ...rest]
+        const rest = this.tabDefault().filter((v) => v != app.pane)
+        return [...app.pane.stage.brand.tabWith(app.keys), ...rest]
         },
 
     // ── the brands key, on whatever brand is under it
 
-    keys: BrandKeys [ theme = { app.barLook } ],
+    keys: BrandKeys = { app.pane.keys },
 
     // ── before the history arrives, or if it cannot: the brand says so, on its own ground
 
     failed: boolean = { app.sessions.failed || app.clock.failed },
-    waiting: View [ visible = { !app.ready }, ignoreScroll = true, width = { app.width }, height = { app.height },
+    waiting: View [ visible = { !app.ready }, width = { app.width }, height = { app.height },
         fill = { @theme.colorBackground },
         Text [ x = center, y = center, width = { Math.min(320, parent.width - 48) }, wrap = true, textAlign = center,
             fontFamily = { @theme.faceDisplay }, fontSize = { @theme.typeTitleSize },
@@ -293,17 +338,17 @@ App [ appName = "Cadence", minWidth = 320,
 
     // ── layers
 
-    sessionSheet: Sheet [ edge = "end", accessibilityLabel = { app.openRec == null ? "Session" : @theme.sportName(app.openRec.sport) },
+    sessionSheet: BrandSheet [ accessibilityLabel = { app.openRec == null ? "Session" : @theme.sportName(app.openRec.sport) },
         exists = { app.openId != "" && app.openRec != null }, visible = true,
         commit(open: boolean) { if (!open) app.openId = "" },
         SessionPage [ ]
         ],
-    addSheet: Sheet [ edge = "end", accessibilityLabel = { @theme.wAdd },
+    addSheet: BrandSheet [ accessibilityLabel = { @theme.wAdd },
         exists = { app.adding }, visible = true,
         commit(open: boolean) { app.adding = open; if (!open) app.editId = "" },
         entry: AddForm [ ]
         ],
-    brandSheet: Sheet [ edge = "end", theme = { app.barLook }, direction = leftToRight, fontFamily = { @theme.typeFamily }, textColor = { @theme.colorText },
+    brandSheet: Sheet [ edge = "end", theme = { app.listLook }, direction = leftToRight, fontFamily = { @theme.typeFamily }, textColor = { @theme.colorText },
         accessibilityLabel = "Brands",
         visible = { app.brandsOpen },
         commit(open: boolean) { app.brandsOpen = open },
@@ -319,7 +364,7 @@ App [ appName = "Cadence", minWidth = 320,
                 layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
                 BrandMark [ ],
                 Text [ flexes = true, textRole = heading, text = "Brands" ],
-                Segmented [ accessibilityLabel = "Appearance", visible = { app.look.hasDark },
+                Segmented [ accessibilityLabel = "Appearance",
                     items = { [({ id: "light", icon: "SunIcon", label: "Light" }), ({ id: "dark", icon: "MoonIcon", label: "Dark" })] },
                     value = { app.night ? "dark" : "light" },
                     commit(v: string) { app.night = v == "dark" }
@@ -328,6 +373,9 @@ App [ appName = "Cadence", minWidth = 320,
                     onClick() { app.brandsOpen = false }
                     ]
                 ],
+
+            Text [ visible = { !app.look.hasDark }, width = 100%, fontSize = 13, textColor = @theme.colorTextMuted,
+                text = { app.look.brandName + " has one look. Brands with two follow this." } ],
 
             // it reaches the sheet's edge, past the sheet's padding, so its scroll bar runs beside
             // the brands and not over them
@@ -341,7 +389,7 @@ App [ appName = "Cadence", minWidth = 320,
                 trackChanges = ["opened"],
                 onChange() { if (opened) this.scrollTo(0) },
                 brands: ChoiceControl [ width = { parent.width - parent.gutter }, datapath = { app.brandList.value }, accessibilityLabel = "Brands",
-                    value = { app.brandId },
+                    value = { app.look.brandId },
                     commit(v: string) { app.pickBrand(v) },
                     layout: SimpleLayout [ axis = y, spacing = 8 ],
                     BrandRow [ datapath = :rows[] ]
@@ -353,7 +401,7 @@ App [ appName = "Cadence", minWidth = 320,
                 ]
             ]
         ],
-    toast: Toast [ duration = 6000,
+    toast: Toast [ duration = 6000, clearance = { app.wide ? 24 : @theme.barHeight + 12 },
         picked(id: string) { if (id == "undo") app.undoDelete() }
         ]
     ]

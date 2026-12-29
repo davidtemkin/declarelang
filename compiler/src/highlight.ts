@@ -419,7 +419,15 @@ export async function programIndex(
       await imports(scriptImports(f.text), f.at);
     }
   };
+  // (every file `t` names is asked for at once: the walk takes them in order, and over a network
+  // one after another is a round trip each)
+  const ask = (t: TopLevel, from: string): void => {
+    for (const p of [...t.scripts, ...t.includes]) {
+      try { const at = new URL(p, from).href; if (!isLibrary(at) && !counted.has(at)) void fetchOnce(at).catch(() => null); } catch { /* the walk passes it over */ }
+    }
+  };
   const walk = async (t: TopLevel, from: string): Promise<void> => {
+    ask(t, from);
     await imports(t.imports, from);
     for (const p of t.scripts) {
       const f = await take([p], from);

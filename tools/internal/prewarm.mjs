@@ -38,14 +38,11 @@
 import path from "node:path";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
-import { compileTracked, lineMetrics, highlight } from "../../compiler/dist/compile-node.js";
-import { programFromCompiled } from "../../compiler/dist/program-build.js";
-import { fnv1a } from "../../compiler/dist/closure.js";
-import { prewarmKey } from "../../browser/prewarm-cache.js";
+import { createHash } from "node:crypto";
+import { lineMetrics } from "../../compiler/dist/compile-node.js";
 import { PREWARMED } from "../../browser/prewarm-manifest.js";
-import { buildProduction, compactValue, minifyBodies } from "../declarec.mjs";
-import { calendarParts } from "./site-figures.mjs";
+import { pool } from "./pool.mjs";
+import { fileSet, setHash } from "./filesets.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -58,89 +55,18 @@ const CACHE_DIR = path.join(ROOT, "bundles", "cache");
 // entry. (prewarm-cache.js stays the oracle for HOW a key is computed.)
 const PROGRAMS = PREWARMED;
 
-const toPosix = (p) => p.split(path.sep).join("/");
-
-/** Rewrite one disk closure entry for the browser: deploy-relative id + a
- *  content-hash validator (or {missing} preserved). Dirs are dropped by the
- *  caller (the Node include host records only files, but be defensive). */
-function browserEntry(e) {
-  const id = toPosix(path.relative(ROOT, e.id));
-  if (e.v?.missing) return { id, kind: "file", v: { missing: true } };
-  return { id, kind: "file", v: { hash: fnv1a(readFileSync(e.id, "utf8")) } };
-}
-
-/** The browser-shaped closure for a compile: every FILE the compile read — the
- *  main source, its `include`s, the auto-included class library it actually
- *  resolved, and the manifest — each a deploy-relative content-hash entry. This is
- *  the SAME set compileTracked records on both hosts; the browser re-probes it by
- *  content hash exactly as the Node side re-probes by disk stat, so a class edit
- *  invalidates uniformly with no build step. Only the runtime/compiler BUNDLE stays
- *  out (a load-time artifact, BUILD_ID-gated). Dirs carry no source, so drop them. */
-function browserClosure(closure, props) {
-  const entries = closure.entries
-    .filter((e) => e.kind === "file")
-    .map(browserEntry);
-  return { entries, props };
-}
-
 mkdirSync(CACHE_DIR, { recursive: true });
 
 const generated = new Set();
 let wrote = 0, skipped = 0;
 
-function writeArtifact(key, artifact) {
-  const file = path.join(CACHE_DIR, key + ".json");
-  const json = JSON.stringify(artifact) + "\n";
-  generated.add(key + ".json");
+function writeArtifact(name, json) {
+  const file = path.join(CACHE_DIR, name);
+  generated.add(name);
   if (existsSync(file) && readFileSync(file, "utf8") === json) { skipped++; return json.length; }
   writeFileSync(file, json);
   wrote++;
   return json.length;
-}
-
-// ── the compiles, once per program ─────────────────────────────────────────
-// Every curated program compiles ONCE per run, in both currencies at once: the
-// merged text (compileTracked — the closure, the viewer's text fallback) and
-// the PROGRAM object (compiler/src/program-build.ts — what the run artifact
-// carries as `programJson`, what a site module inlines, and what a hosting
-// page unions its registry over).
-const COMPILED = new Map();   // main → { src, absMain, tracked, pb }
-async function compileEntry(prog) {
-  const hit = COMPILED.get(prog.main);
-  if (hit !== undefined) return hit;
-  const absMain = path.join(ROOT, prog.main);
-  if (!existsSync(absMain)) throw new Error(`prewarm: ${prog.main} does not exist`);
-  const src = readFileSync(absMain, "utf8");
-  const tracked = await compileTracked(src, { originDir: path.dirname(absMain), mainId: absMain, props: prog.props });
-  if (tracked.source === null || tracked.errors?.length) {
-    throw new Error(`prewarm: ${prog.main} did not compile:\n` +
-      (tracked.errors ?? []).map((e) => "  " + (e.pos?.line != null ? `line ${e.pos.line}: ` : "") + e.message).join("\n"));
-  }
-  const pb = await programFromCompiled(tracked);
-  if (pb.program === null) throw new Error(`prewarm: ${prog.main} did not build as a program:\n${pb.report}`);
-  // the artifact's bodies are shipped bytes: whitespace-minified exactly as a
-  // production build's are (positions are already stripped; comments are the
-  // author's, and every diagnostic a body could raise was raised at compile)
-  await minifyBodies(pb.program);
-  const out = { src, absMain, tracked, pb };
-  COMPILED.set(prog.main, out);
-  return out;
-}
-
-/** A program's run artifact — the ONE compiled form of it on the distro: the
- *  parsed, checked, deps-applied program object, compacted exactly as a
- *  production build embeds it (hydrateProgram restores the elided fields at
- *  load), plus the dependency closure the tier validates by. What a page's
- *  module fetches for its own program, what an island's mount loads, what the
- *  uniform boot renders. No source text: the Viewer reads a program's source
- *  as its own page (boot-source), never a run page. */
-function runArtifact(prog) {
-  const { tracked, pb } = COMPILED.get(prog.main);
-  return {
-    main: prog.main, kind: "run", props: prog.props,
-    programJson: JSON.parse(JSON.stringify(pb.program, compactValue)),
-    closure: browserClosure(tracked.closure, prog.props),
-  };
 }
 
 // The homepage's figures, computed rather than claimed: line metrics for the
@@ -149,12 +75,14 @@ function runArtifact(prog) {
 // read the same bytes). Before the compile loop when both halves run in one
 // pass; under derive, its own rule (see the split note below).
 if (!process.argv.includes("--no-stats")) {
-const stats = {};
-for (const rel of ["apps/homepage/homepage.declare", "apps/calendar/calendar.declare",
+const stats = {}, builders = pool(path.join(HERE, "prewarm-worker.mjs"));
+const calendar = builders.run({ calendarParts: true });
+await Promise.all(["apps/homepage/homepage.declare", "apps/calendar/calendar.declare",
                    "apps/tracker/tracker.declare", "apps/desktop/desktop.declare",
-                   "apps/todo/todo.declare"]) {
+                   "apps/todo/todo.declare"].map(async (rel) => {
   const src = readFileSync(path.join(ROOT, rel), "utf8");
   const name = path.basename(rel, ".declare");
+  stats[name] = null;                           // (its place in the file, whichever build ends first)
   // the "over the wire" figure is the STANDALONE PRODUCTION BUILD — declarec's
   // package for this one app (its page, its one file of runtime + program +
   // page host, its islands' artifacts), gzipped: what a deploy of the app
@@ -162,10 +90,8 @@ for (const rel of ["apps/homepage/homepage.declare", "apps/calendar/calendar.dec
   // for the same app downloads the uniform boot and this program's artifact
   // instead — a different, capable arrangement (hosting.md), not the one
   // measured here.
-  const built = await buildProduction(src, { name, originDir: path.join(ROOT, path.dirname(rel)) });
-  if (!built.ok) throw new Error(`prewarm stats: ${rel} failed the production build\n${built.report}`);
-  stats[name] = { ...lineMetrics(src), wireGzip: built.sizes.totalGzip, programGzip: built.sizes.programGzip };
-}
+  stats[name] = { ...lineMetrics(src), ...await builders.run({ figures: rel }) };
+}));
 // The to-do app, the program the skill has an agent read first, is two files
 // read together: its own, and the parts it includes. Prose cites both.
 {
@@ -175,8 +101,8 @@ for (const rel of ["apps/homepage/homepage.declare", "apps/calendar/calendar.dec
 // The calendar's build, block by block — what the Architecture page draws to
 // scale (Fig. 4) and quotes in its prose: site-figures.mjs, from the same
 // production builds, DOM and canvas, and the Mac host's own backend.
-stats.calendarParts = await calendarParts(readFileSync(path.join(ROOT, "apps/calendar/calendar.declare"), "utf8"),
-  path.join(ROOT, "apps/calendar"));
+stats.calendarParts = await calendar;
+builders.close();
 const statsFile = path.join(ROOT, "apps/homepage/stats.json");
 const statsJson = JSON.stringify(stats, null, 2) + "\n";
 if (!existsSync(statsFile) || readFileSync(statsFile, "utf8") !== statsJson) {
@@ -197,73 +123,53 @@ if (process.argv.includes("--stats-only")) process.exit(0);
 
 console.log(`prewarm: generating committed cache for ${PROGRAMS.length} program(s) → bundles/cache/`);
 
-// `--timing`: a line per STEP as it happens, with its own cost. This script is the
-// slowest thing in the commit path — it recompiles every program and executes the
-// crawler pages to t=0 (in Node; no browser is involved) — and it printed only a
-// per-program summary AFTER the work, so a long run was indistinguishable from a
-// hang. Real-time visibility is worth one flag.
+// `--timing`: how long each program took to come back.
 const TIMING = process.argv.includes("--timing");
-let stepT0 = Date.now();
-const step = (label) => {
-  if (!TIMING) return;
-  const dt = Date.now() - stepT0;
-  stepT0 = Date.now();
-  process.stdout.write(`  ${String(dt).padStart(6)}ms  ${label}\n`);
-};
 
-for (const prog of PROGRAMS) {
-  const { src } = await compileEntry(prog);
-  const artifact = runArtifact(prog);
-  const closureRun = artifact.closure;
-  const sizes = [];
-  writeArtifact(prewarmKey(prog.main, "run", prog.props), artifact);
-  sizes.push(`run ${(gzipSync(Buffer.from(JSON.stringify(artifact))).length / 1024).toFixed(1)}KB gz`);
-  step(`${prog.main} · compile + run artifact`);
-  {
-    // The VIEWER artifacts — every prebaked app ships its reader too: the
-    // highlighted segments the dev server serves as `?segments`, here committed
-    // so the static host's viewer (standalone or embedded) shows the same
-    // reader. READ BY THE SERVICE WORKER, which builds the key itself
-    // (service-worker.js segmentsResponse) rather than going through
-    // loadPrewarm — so a grep for loadPrewarm call sites does not find this
-    // consumer. Validated against the ONE file the segments derive from — the
-    // program's own source. The line metrics are not here: the worker counts
-    // them, since the whole-app figure reads every included file.
-    const payload = { path: prog.main, segments: highlight(src) };
-    writeArtifact(prewarmKey(prog.main, "segments", {}), {
-      main: prog.main, kind: "segments", props: {},
-      payload,
-      closure: { entries: [{ id: prog.main, kind: "file", v: { hash: fnv1a(src) } }], props: {} },
-    });
-    sizes.push(`segments ${(gzipSync(Buffer.from(JSON.stringify(payload))).length / 1024).toFixed(1)}KB gz`);
-  }
-  step(`${prog.main} · segments`);
-  {
-    // The Sizes tab's report — the production build the dev server makes on
-    // `?sizes`, which a static host cannot: the same build (the program's own
-    // flags, report on, nothing written), committed beside the segments and
-    // validated the same way, by the program's own source.
-    const name = path.basename(prog.main, ".declare");
-    const built = await buildProduction(src, { name, originDir: path.join(ROOT, path.dirname(prog.main)), sizes: true });
-    if (!built.ok) throw new Error(`prewarm: ${prog.main} failed the production build\n${built.report}`);
-    writeArtifact(prewarmKey(prog.main, "sizes", {}), {
-      main: prog.main, kind: "sizes", props: {},
-      payload: built.sizesReport,
-      closure: { entries: [{ id: prog.main, kind: "file", v: { hash: fnv1a(src) } }], props: {} },
-    });
-    sizes.push(`sizes ${(gzipSync(Buffer.from(JSON.stringify(built.sizesReport))).length / 1024).toFixed(1)}KB gz`);
-  }
-  step(`${prog.main} · sizes`);
-  // The `crawler` kind was removed 2026-08-12 — the ONLY one that was truly dead.
-  // It was unreachable (boot-extract.js asked loadPrewarm for kind "seo"; this
-  // wrote "crawler", so the key never matched, and the identity guard would have
-  // refused it anyway), redundant, and structurally unfit: it is reachable only
-  // through `?extract`, which needs a browser running JS with the service worker
-  // installed — which a crawler is not. Crawler content has to be IN THE HTML,
-  // and it is: bake-homepage-crawler.mjs injects the homepage's extraction into
-  // index.html itself. A second page wanting it is another BAKE, not a kind here.
-  console.log(`  ${prog.main.padEnd(38)} ${closureRun.entries.length} dep(s) · ${sizes.join(" · ")}`);
+// EACH PROGRAM BY A WORKER (prewarm-worker.mjs, pool.mjs), and only when something that goes into
+// its artifacts changed since they were made. What goes into them: the toolchain (the compiler, the
+// runtime, the library, the page boot, the build tool and its packages), everything in the program's
+// own folder, and every file its compile read, or looked for and did not find. A program that opens others (`ship`, an island) carries
+// them in its build, so everything in apps/ goes into its. The record is this clone's own
+// (.derive/prewarm.json); `--fresh` passes it over, and a record whose artifact is not on disk as it
+// was written counts for nothing.
+const LEDGER = path.join(ROOT, ".derive/prewarm.json");
+const ledger = existsSync(LEDGER) && !process.argv.includes("--fresh") ? JSON.parse(readFileSync(LEDGER, "utf8")) : {};
+const toolchain = setHash(ROOT, fileSet(ROOT, ["compiler/dist", "runtime/dist", "library", "browser", "package-lock.json",
+  "tools/declarec.mjs", { dir: "tools/internal", ext: ".mjs", exclude: ["doc", "gpu", "sim", "hooks"] }]));
+const inApp = (dir) => ({ dir, exclude: ["dist", "tests", "index.html", "README.md"] });
+const opensOthers = (files) => files.some((f) => f.startsWith("apps/") && f.endsWith(".declare") && existsSync(path.join(ROOT, f)) && /\bship\s*\[|\b(App|DOM)?Island\b/.test(readFileSync(path.join(ROOT, f), "utf8")));
+function inputsOf(prog, deps) {
+  const own = [...fileSet(ROOT, [inApp(path.dirname(prog.main))])];
+  const set = new Set([...own, ...deps]);
+  if (opensOthers([...set])) for (const f of fileSet(ROOT, [inApp("apps"), "docs/declare.md"])) set.add(f);
+  return setHash(ROOT, set) + toolchain + JSON.stringify(prog);
 }
+const shaOf = (s) => createHash("sha1").update(s).digest("hex");
+const asWritten = (rec) => Object.entries(rec.files).every(([n, h]) => { const f = path.join(CACHE_DIR, n); return existsSync(f) && shaOf(readFileSync(f, "utf8")) === h; });
+
+const next = {};
+const changed = PROGRAMS.filter((prog) => {
+  const rec = ledger[prog.main];
+  if (rec === undefined || rec.key !== inputsOf(prog, rec.deps) || !asWritten(rec)) return true;
+  for (const n of Object.keys(rec.files)) generated.add(n);
+  next[prog.main] = rec;
+  return false;
+});
+const kept = PROGRAMS.length - changed.length;
+const workers = pool(path.join(HERE, "prewarm-worker.mjs"), { of: changed.length });
+await Promise.all(changed.map(async (prog) => {
+  const t = Date.now();
+  const { files, deps, line } = await workers.run(prog);
+  const written = {};
+  for (const { name, json } of files) { writeArtifact(name, json); written[name] = shaOf(json); }
+  next[prog.main] = { key: inputsOf(prog, deps), deps, files: written };
+  console.log(`  ${prog.main.padEnd(38)} ${line}${TIMING ? ` · ${((Date.now() - t) / 1000).toFixed(1)} s from the start` : ""}`);
+}));
+workers.close();
+mkdirSync(path.dirname(LEDGER), { recursive: true });
+writeFileSync(LEDGER, JSON.stringify(next, null, 1) + "\n");
+if (kept > 0) console.log(`  ${kept} program(s) as they were: nothing that goes into them changed`);
 
 // Prune artifacts no longer produced (a program dropped from the curated set, or
 // a kind removed) so bundles/cache/ exactly reflects the manifest.

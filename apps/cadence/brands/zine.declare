@@ -22,15 +22,20 @@ the fifth slashed across, the group as tall as the week was full.
 script {
     // a repeatable scatter: the same speckle and the same tilt on every paint
     function zineJit(n: number): number { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x) }
+    // turn a drawing about its middle: the paper is stuck down crooked, the words on it stay level
+    function zineTilt(d: DrawContext, degrees: number) {
+        d.translate(d.w / 2, d.h / 2); d.rotate(degrees * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        }
     }
 
 schema ZineRecord [ id: string, title: string, value: string, n: number, isNew: boolean ]
 schema ZineRecords [ rows[]: ZineRecord ]
-schema ZineLetters [ ls[]: any ]
+schema ZineCut [ id: number, c: string ]
+schema ZineLetters [ ls[]: ZineCut ]
 
 class ZineBrand extends Brand [
     wLoading = "Hold on. Printing.", wLoadFailed = "Press broke. No sessions.",
-    stageClass = "ZineStage", chromeClass = "ZineChrome",
+    stageClass = "ZineStage", chromeClass = "ZineChrome", barHeight = 86,
     brandId = "zine",
     brandName = "CADENCE zine",
     brandLine = "Bristol punk lifting crew · English · a xeroxed zine",
@@ -84,18 +89,13 @@ class ZineBrand extends Brand [
     wDelete = "Bin it",
     wDeleted = "Binned.",
     wUndo = "Oops, undo",
-    wCancel = "Nah",
     wSport = "What",
-    wDate = "When",
-    wDuration = "How long",
-    wDistance = "How far",
     wEffort = "How bad",
     wHeart = "Heart",
     wNote = "Scrawl",
     wNotePrompt = "scrawl something (or don't)",
     wNoDistance = "didn't go anywhere",
     wReady = "Good to go — the rest is up to you",
-    wSaving = "sticking it in…",
     wAgainst = "vs. every other time",
     wPeriodEmpty = "Nothing. Absolutely nothing.",
     wFortnight = "2 WKS",
@@ -106,9 +106,7 @@ class ZineBrand extends Brand [
     wEarlier = "BACK",
     wLater = "ON",
     wOther = "some other day…",
-    wPullCloser = "Pinch it open to pick out a session.",
     wHardest = "the one that hurt",
-    wBusiest = "worst week",
 
     effortWord(e: number) -> string {
         return e <= 2 ? "a doddle" : e <= 4 ? "fine" : e <= 6 ? "proper" : e <= 8 ? "brutal" : "wrecked"
@@ -252,12 +250,10 @@ class ZineBrand extends Brand [
         this.speckle(d, 77, Math.round(d.w * d.h / 300))
         d.strokeStyle = colorText; d.lineWidth = 2; d.lineCap = "round"
         d.beginPath(); d.moveTo(0, base); d.lineTo(d.w, base + 1.5); d.stroke()
-        let lastX = -99
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 36, (n, x, named) => {
             d.lineWidth = 1.5
             d.beginPath(); d.moveTo(x, base - 6); d.lineTo(x + 1, base + 8); d.stroke()
-            if (x - lastX < 36) return
-            lastX = x
+            if (!named) return
             d.fillText(this.monthShort(n).toLowerCase(), x + 4, d.h - 7, ({ fontSize: 13, textColor: colorText }))
             })
         // the year as tally marks, the way the crew counts on the wall: each week a group, a stroke
@@ -363,8 +359,8 @@ class ZineTape [ ignoreLayout = true, width = 62, height = 18,
 // A ransom note: each letter cut from a different paper, at its own tilt.
 
 class ZineLetter [
-    i: number = { :i ?? 0 },
-    c: string = { "" + (:c ?? "") },
+    i: number = { :id },
+    c: string = { :c },
     space: boolean = { classroot.c == " " },
     face: number = { (classroot.i * 7 + (@ransomSeed ?? 0)) % 3 },
     paper: number = { (classroot.i * 3 + (@ransomSeed ?? 0)) % 5 },
@@ -389,7 +385,7 @@ class ZineRansom [
     ransomSize: number = 28,
     ransomSeed: number = 0,
     letters: Dataset [ schema = ZineLetters,
-        contents = { { ls: classroot.word.split("").map((c: string, i: number) => ({ id: i, c: c, i: i })) } } ],
+        contents = { { ls: classroot.word.split("").map((c: string, i: number) => ({ id: i, c: c })) } } ],
     accessibilityRole = heading,
     accessibilityLabel = { classroot.word },
     datapath = { classroot.letters.value },
@@ -407,11 +403,8 @@ class ZineScrawl extends Text [ fontFamily = @theme.faceFigure, fontSize = 17, t
 class ZinePaper [ width = 100%, padding = 14,
     tilt: number = 0,
     kind: string = "paper",
-
-    // the paper is stuck down crooked; the words on it stay readable
-
     draw(d: DrawContext) {
-        d.translate(d.w / 2, d.h / 2); d.rotate(classroot.tilt * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        zineTilt(d, classroot.tilt)
         @theme.drawPanel(d, classroot.kind)
         },
     layout: SimpleLayout [ axis = y, spacing = 6 ]
@@ -420,14 +413,12 @@ class ZinePaper [ width = 100%, padding = 14,
 
 // A button: a black scrap with white letters, or pink when it is the one in force.
 
-class ZineBtn extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 12, 0, 12],
-    label: string = "",
+class ZineBtn extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 12, 0, 12],
     hot: boolean = false,
     seed: number = 0,
-    accessibilityLabel = { classroot.label },
     tilt: number = { (zineJit(classroot.seed + 2) - 0.5) * 4 },
     draw(d: DrawContext) {
-        d.translate(d.w / 2, d.h / 2); d.rotate((classroot.tilt + (pressed ? 3 : 0)) * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        zineTilt(d, classroot.tilt + (pressed ? 3 : 0))
         @theme.drawPanel(d, classroot.hot ? "pink" : "ink")
         },
     TextLabel [ x = center, wrap = false, fontFamily = { @theme.faceDisplay }, fontSize = 17, letterSpacing = 0.5,
@@ -443,7 +434,7 @@ class ZineRecordCard [ flexes = true, padding = [16, 12, 12, 12],
     accessibilityRole = group,
     accessibilityLabel = { classroot.rec.title + ": " + classroot.rec.value + (classroot.rec.isNew ? ", new this week" : "") },
     draw(d: DrawContext) {
-        d.translate(d.w / 2, d.h / 2); d.rotate(classroot.tilt * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        zineTilt(d, classroot.tilt)
         @theme.drawPanel(d, rowIndex % 3 == 0 ? "halftone" : "paper")
         },
     layout: SimpleLayout [ axis = y, spacing = 2 ],
@@ -451,7 +442,7 @@ class ZineRecordCard [ flexes = true, padding = [16, 12, 12, 12],
     ZineScrawl [ width = 100%, fontSize = 15, text = { classroot.rec.title } ],
     Text [ width = 100%, fontFamily = @theme.faceDisplay, fontSize = 30, lineHeight = 1, text = { classroot.rec.value } ],
     Text [ width = 100%, fontSize = 12, textColor = @theme.colorTextMuted,
-        text = { classroot.rec.n > 0 ? "set " + @theme.dateShort(classroot.rec.n) + " " + dateOf(classroot.rec.n).getUTCFullYear() : "" } ],
+        text = { "set " + @theme.dateShort(classroot.rec.n) + " " + dateOf(classroot.rec.n).getUTCFullYear() } ],
     stamp: View [ ignoreLayout = true, visible = { classroot.rec.isNew }, x = { parent.width - 60 }, y = 6,
         width = 58, height = 30, rotation = -14, pivotX = 29, pivotY = 15,
         accessibilityHidden = true,
@@ -468,33 +459,22 @@ class ZineWall [ width = 100%,
     records: Dataset [ schema = ZineRecords, contents = { classroot.wall() } ],
     wall() -> ZineRecords {
         const all = app.sessions.all()
-        const wk = app.sessions.weekStartN
         const rows: ZineRecord[] = []
         const best = (sport: string, by: (s: Session) => number) => {
             let b: Session | null = null
             all.forEach((s) => { if ((sport == "" || s.sport == sport) && (b == null || by(s) > by(b))) b = s })
             return b as Session | null
             }
-        const add = (id: string, title: string, s: Session | null, value: string) => {
-            if (s == null) return
-            const n = dayNum(s.date)
-            rows.push(({ id: id, title: title, value: value, n: n, isNew: n >= wk }))
-            }
-        const ride = best("ride", (s) => s.distanceKm ?? 0)
-        add("ride", "longest ride", ride, @theme.km(ride?.distanceKm ?? 0))
-        const run = best("run", (s) => s.distanceKm ?? 0)
-        add("run", "farthest run", run, @theme.km(run?.distanceKm ?? 0))
-        const swim = best("swim", (s) => s.distanceKm ?? 0)
-        add("swim", "longest swim", swim, @theme.km(swim?.distanceKm ?? 0))
-        const lift = best("lift", (s) => s.minutes)
-        add("lift", "longest lift", lift, @theme.dur(lift?.minutes ?? 0))
-        const hard = best("", (s) => s.effort * 1000 + s.minutes)
-        add("hard", "hurt the most", hard, (hard == null ? "" : @theme.sportName(hard.sport) + " " + hard.effort + "/10"))
-        // the longest run of days in a row, and the day it ended
-        const ns = [...new Set(all.map((s) => dayNum(s.date)))].sort((a, b) => a - b)
-        let bestRun = 0, run2 = 0, prev = -9, endN = 0
-        ns.forEach((n) => { run2 = n == prev + 1 ? run2 + 1 : 1; if (run2 > bestRun) { bestRun = run2; endN = n }; prev = n })
-        if (bestRun > 0) rows.push(({ id: "streak", title: "longest streak", value: plural(bestRun, "day", "days"), n: endN, isNew: endN >= wk }))
+        const set = (id: string, title: string, n: number, value: string) => { rows.push(({ id: id, title: title, value: value, n: n, isNew: n >= app.sessions.weekStartN })) }
+        const add = (id: string, title: string, s: Session | null, value: (s: Session) => string) => { if (s != null) set(id, title, dayNum(s.date), value(s)) }
+        const distance = (s: Session) => s.distanceKm ?? 0
+        add("ride", "longest ride", best("ride", distance), (s) => @theme.km(distance(s)))
+        add("run", "farthest run", best("run", distance), (s) => @theme.km(distance(s)))
+        add("swim", "longest swim", best("swim", distance), (s) => @theme.km(distance(s)))
+        add("lift", "longest lift", best("lift", (s) => s.minutes), (s) => @theme.dur(s.minutes))
+        add("hard", "hurt the most", best("", (s) => s.effort * 1000 + s.minutes), (s) => @theme.sportName(s.sport) + " " + s.effort + "/10")
+        const run = app.sessions.longestRun()
+        if (run.days > 0) set("streak", "longest streak", run.end, plural(run.days, "day", "days"))
         return ({ rows: rows })
         },
     layout: SimpleLayout [ axis = y, spacing = 14 ],
@@ -557,8 +537,7 @@ class ZineToday [ width = 100%,
             Text [ flexes = true, fontFamily = @theme.faceDisplay, fontSize = 26, text = { @theme.wLive } ],
             ZineScrawl [ fontSize = 26, text = { @theme.liveLine(app.liveSecs) } ]
             ],
-        Text [ width = 100%, text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0)
-            + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) + " — out there right now" } ]
+        Text [ width = 100%, text = { app.liveFacts + " — out there right now" } ]
         ],
 
     shape: ZinePaper [ tilt = 0.8,
@@ -584,36 +563,16 @@ class ZineToday [ width = 100%,
 class ZineYear [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 12 ],
     ZineRansom [ word = { @theme.wYear }, ransomSize = { app.wide ? 26 : 22 }, ransomSeed = 2 ],
-    Text [ width = 100%, fontSize = 18, text = { app.periodTitle } ],
-    ZineScrawl [ width = 100%, fontSize = 16, text = { app.periodLine } ],
+    PeriodTitle [ fontSize = 18 ],
+    PeriodLine [ fontFamily = @theme.faceFigure, fontSize = 16 ],
     strip: ZinePaper [ padding = [10, 8, 6, 8],
         ZineTape [ x = -10, y = -6, rotation = -20 ],
         ZineTape [ x = { parent.width - 52 }, y = -6, rotation = 24 ],
         surface: YearSurface [ height = { app.wide ? 270 : 230 } ]
         ],
-    knobs: View [ width = 100%,
+    knobs: View [ width = 100%, datapath = { app.yearKeys.value },
         layout: WrappingLayout [ spacing = 10, rowSpacing = 10, align = center ],
-        ZineBtn [ seed = 1, label = { "‹ " + @theme.wEarlier },
-            press() { app.glideBy(-0.5) }
-            ],
-        ZineBtn [ seed = 2, label = { @theme.wLater + " ›" },
-            press() { app.glideBy(0.5) }
-            ],
-        ZineBtn [ seed = 3, label = { "+ " + @theme.wCloser },
-            press() { app.glideZoom(0.5) }
-            ],
-        ZineBtn [ seed = 4, label = { "− " + @theme.wWider },
-            press() { app.glideZoom(2) }
-            ],
-        ZineBtn [ seed = 5, label = { @theme.wFortnight },
-            press() { app.showSpan(14) }
-            ],
-        ZineBtn [ seed = 6, label = { @theme.wSeason },
-            press() { app.showSpan(91) }
-            ],
-        ZineBtn [ seed = 7, hot = true, label = { @theme.wAll },
-            press() { app.showAll() }
-            ]
+        ZineBtn [ datapath = :keys[], seed = { rowIndex + 1 }, hot = { :step == 3 }, act = :act, label = :label ]
         ],
     hardest: View [ width = 100%, visible = { app.hardestRec != null },
         layout: SimpleLayout [ axis = y, spacing = 4 ],
@@ -635,10 +594,10 @@ class ZineYear [ width = 100%,
 
 
 class ZineStage extends BrandStage [ width = 100%,
-    padding = { [12 + app.safeTop, app.wide ? 28 : 14, app.wide ? 48 : 112 + app.safeBottom, app.wide ? 28 : 14] },
+    padding = { [12, app.wide ? 28 : 14, app.wide ? 48 : 26, app.wide ? 28 : 14] },
     layout: SimpleLayout [ axis = y, spacing = 18 ],
 
-    // the masthead: the name cut out of magazines, the issue, the other zines
+    // the masthead: the name cut out of magazines, the issue, brands
 
     mast: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
@@ -652,10 +611,7 @@ class ZineStage extends BrandStage [ width = 100%,
         ],
 
     body: View [ width = 100%,
-        layout: ResponsiveLayout [ align = start, gap = 28, plan = { [
-            ({ from: 900, flow: "row", share: ({ today: 36, year: 44, wall: 20 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0, wall: 0 }) : ({ today: 0, year: 100, wall: 0 }) })
-            ] } ],
+        layout: BrandPages [ gap = 28, desk = { { today: 36, year: 44, wall: 20 } } ],
         today: ZineToday [ ],
         year: ZineYear [ ],
         wall: View [ padding = [10, 0, 0, 0],
@@ -667,15 +623,9 @@ class ZineStage extends BrandStage [ width = 100%,
 
 // On a phone: two torn tickets for now and the year, and the big pink LOG IT.
 
-class ZineTab extends Control [ width = 84, height = 52,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+class ZineTab extends BrandTab [ width = 84, height = 52,
     draw(d: DrawContext) {
-        d.translate(d.w / 2, d.h / 2); d.rotate((classroot.which == "today" ? -3 : 3) * Math.PI / 180); d.translate(-d.w / 2, -d.h / 2)
+        zineTilt(d, classroot.which == "today" ? -3 : 3)
         @theme.drawPanel(d, classroot.on ? "scrap:0" : "scrap:3")
         },
     TextLabel [ x = center, fontFamily = @theme.faceDisplay, fontSize = 18, textColor = @theme.colorText,
@@ -683,8 +633,7 @@ class ZineTab extends Control [ width = 84, height = 52,
     ]
 
 
-class ZineChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 86 + app.safeBottom }, padding = { [16, 12, 10 + app.safeBottom, 12] },
+class ZineChrome extends BrandChrome [ padding = { [16, 12, 10, 12] },
     draw(d: DrawContext) { @theme.drawPanel(d, "ink") },
     layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
     ZineTab [ which = "today", label = "NOW" ],

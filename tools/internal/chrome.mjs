@@ -141,6 +141,7 @@ function sweepProfiles() {
  *  profile its own — removed when it closes or this process exits. */
 export async function launchChrome(opts = {}) {
   sweepProfiles();
+  if (process.env.DECLARE_CHROME_LANE && process.env.DECLARE_FRESH_CHROME !== "1" && opts.userDataDir === undefined) return laneChrome(opts);
   const profile = opts.userDataDir ?? mkdtempSync(join(chromeDir(), PROFILE_PREFIX));
   const ours = opts.userDataDir === undefined;
   if (ours) {
@@ -165,6 +166,48 @@ export async function launchChrome(opts = {}) {
   if (proc) { LIVE_CHROMES.add(proc); proc.once("exit", () => { LIVE_CHROMES.delete(proc); if (ours) removeProfile(profile); }); }
   else if (ours) browser.on("disconnected", () => removeProfile(profile));
   return browser;
+}
+
+// ── A LANE'S CHROME ───────────────────────────────────────────────────────────
+// A test file launches a Chrome, works, and closes it; a run of the suite is hundreds of launches.
+// On a Mac each one costs more than its second: macOS tells several of its own processes of every
+// app that starts, and they never give back what they took to hear it (WindowServer and
+// SafariLaunchAgent, about three Mach ports a launch each, measured 2026-12-29), until, after weeks
+// of test runs, WindowServer reaches its limit and the person is logged out (issue #50).
+//
+// So the test runner names a LANE for each of its workers (DECLARE_CHROME_LANE), and launchChrome
+// there answers with that lane's one Chrome for the flags asked, launched by the first file that
+// asks and handed on. A file still has what a launch gave it: a browser context of its own, with no
+// cookies, storage or cache from another, and the Chrome to itself, since a lane runs one file at a
+// time. The runner ends the lanes' Chromes when it is done (endLanes); each has the reaper besides.
+async function laneChrome(opts) {
+  const { args = [], ignoreDefaultArgs = [], defaultViewport = { width: 800, height: 600 }, protocolTimeout } = opts;
+  const { browser, context, release } = await sharedChrome({ args, ignoreDefaultArgs, protocolTimeout, lane: process.env.DECLARE_CHROME_LANE });
+  const others = [];
+  let closed = null;
+  const own = {
+    newPage: async () => { const p = await context.newPage(); if (defaultViewport !== null) await p.setViewport(defaultViewport); return p; },
+    pages: () => context.pages(),
+    targets: () => context.targets(),
+    waitForTarget: (...a) => context.waitForTarget(...a),
+    defaultBrowserContext: () => context,
+    createBrowserContext: async (...a) => { const c = await browser.createBrowserContext(...a); others.push(c); return c; },
+    on: (event, f) => { (String(event).startsWith("target") ? context : browser).on(event, f); return own.self; },
+    close: () => (closed ??= Promise.all(others.map((c) => c.close().catch(() => {}))).then(release)),
+  };
+  return (own.self = new Proxy(browser, { get: (b, k) => { if (k in own) return own[k]; const v = b[k]; return typeof v === "function" ? v.bind(b) : v; } }));
+}
+
+/** End the Chromes these lanes hold. */
+export async function endLanes(lanes) {
+  const kept = join(chromeDir(), "kept");
+  let keys = [];
+  try { keys = readdirSync(kept).filter((k) => lanes.some((l) => k.startsWith(`${l}-`))); } catch { return; }
+  for (const k of keys) {
+    try { process.kill(JSON.parse(readFileSync(join(kept, k, "state.json"), "utf8")).pid); } catch { /* gone */ }
+  }
+  await new Promise((r) => setTimeout(r, keys.length > 0 ? 500 : 0));
+  sweepSlots();
 }
 
 // ── A CHROME KEPT RUNNING ─────────────────────────────────────────────────────
@@ -203,8 +246,8 @@ function sweepSlots() {
 }
 
 /** One Chrome per launch-flag set, kept in declare-cache/tmp/chrome/kept. */
-function slotFor(args) {
-  const key = createHash("sha1").update(JSON.stringify(args)).digest("hex").slice(0, 10);
+function slotFor(args, lane) {
+  const key = (lane === undefined ? "" : `${lane}-`) + createHash("sha1").update(JSON.stringify(args)).digest("hex").slice(0, 10);
   const dir = join(chromeDir(), "kept", key);
   mkdirSync(dir, { recursive: true });
   return { dir, state: join(dir, "state.json"), lock: join(dir, "lock"), profile: join(dir, "profile") };
@@ -228,7 +271,7 @@ function startReaper(slot, s) {
   writeFileSync(slot.state, JSON.stringify({ pid: s.pid, ws: s.ws, reaper: reaper.pid }));
 }
 
-async function launchKept(slot, args, scrollbars) {
+async function launchKept(slot, args, scrollbars, lane) {
   rmSync(join(slot.profile, "DevToolsActivePort"), { force: true });
   const proc = spawn(findChrome(), withoutClone([
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${slot.profile}`,
@@ -244,7 +287,8 @@ async function launchKept(slot, args, scrollbars) {
     // its cache is what makes the next call quick, kept small
     "--disk-cache-size=52428800",
     ...(scrollbars ? [] : ["--hide-scrollbars"]),
-    ...args,
+    // (a lane's is what puppeteer.launch would have made: its own defaults too)
+    ...(lane === undefined ? args : puppeteer.defaultArgs({ headless: true, args }).filter((a) => !/^(--headless|--remote-debugging|--user-data-dir|--hide-scrollbars|about:blank)/.test(a))),
   ]), { detached: true, stdio: "ignore" });
   proc.unref();
   // the port Chrome chose is written to its profile
@@ -267,7 +311,7 @@ async function launchKept(slot, args, scrollbars) {
  *  launched first if there is none). `ignoreDefaultArgs` is honoured by leaving
  *  `--hide-scrollbars` out. Returns { browser, context, release }: work in
  *  `context`, then `release()` closes the context and disconnects. */
-export async function sharedChrome({ args = [], ignoreDefaultArgs = [] } = {}) {
+export async function sharedChrome({ args = [], ignoreDefaultArgs = [], protocolTimeout, lane } = {}) {
   sweepProfiles();
   if (process.env.DECLARE_FRESH_CHROME === "1") {
     const browser = await launchChrome({ args, ...(ignoreDefaultArgs.length ? { ignoreDefaultArgs } : {}) });
@@ -277,7 +321,7 @@ export async function sharedChrome({ args = [], ignoreDefaultArgs = [] } = {}) {
   // real scrollbars are asked for by leaving the default --hide-scrollbars out
   const scrollbars = ignoreDefaultArgs.includes("--hide-scrollbars");
   const flags = args.filter((a) => a !== "--no-sandbox");
-  const slot = slotFor({ flags, scrollbars });
+  const slot = slotFor({ flags, scrollbars }, lane);
   const ws = await withLock(slot.lock, async () => {
     try {
       const s = JSON.parse(readFileSync(slot.state, "utf8"));
@@ -288,16 +332,16 @@ export async function sharedChrome({ args = [], ignoreDefaultArgs = [] } = {}) {
         return s.ws;
       }
     } catch { /* none yet */ }
-    return launchKept(slot, flags, scrollbars);
+    return launchKept(slot, flags, scrollbars, lane);
   });
   let browser;
-  try { browser = await puppeteer.connect({ browserWSEndpoint: ws, defaultViewport: null }); }
+  try { browser = await puppeteer.connect({ browserWSEndpoint: ws, defaultViewport: null, ...(protocolTimeout === undefined ? {} : { protocolTimeout }) }); }
   catch {
     // the state outlived its Chrome (or its Chrome stopped answering): end it,
     // or it runs on with no state naming it and no reaper, and start over
     try { process.kill(JSON.parse(readFileSync(slot.state, "utf8")).pid, "SIGKILL"); } catch { /* gone */ }
     rmSync(slot.state, { force: true });
-    return sharedChrome({ args, ignoreDefaultArgs });
+    return sharedChrome({ args, ignoreDefaultArgs, protocolTimeout, lane });
   }
   // a call keeps the reaper's clock at zero
   try { const t = new Date(); utimesSync(slot.state, t, t); } catch { /* fine */ }

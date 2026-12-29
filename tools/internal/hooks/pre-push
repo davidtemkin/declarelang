@@ -51,6 +51,19 @@
 # Escape hatch: git push --no-verify (you own the consequence; there is no net
 # under it).
 
+# (0) IS THIS A PUBLICATION? Only a push to the repository the site is served from
+# (package.json's `repository`) is. A push to a fork goes to its owner's own copy, which
+# publishes nothing, and is nobody's business but theirs: a fork has no need to build the
+# site at all (issue #50). $2 is where this push is going.
+SITE=$(node -p "require('./package.json').repository.url.replace(/^.*github\\.com[:\\/]/, '').replace(/\\.git\$/, '')" 2>/dev/null)
+# (not known, where this goes or which repository is the site's: then it is checked)
+if [ -n "$SITE" ] && [ -n "$2" ]; then
+  case "$2" in
+    *[:/]"$SITE" | *[:/]"$SITE.git" | *[:/]"$SITE/") ;;
+    *) exit 0 ;;
+  esac
+fi
+
 # (1) is a verdict about the LEDGER, and the message must not claim more: --dry
 # knows a rule's inputs moved since that rule last ran, not whether re-running
 # it would change a byte (a prose edit under docs/ re-runs `assemble` and often
@@ -66,7 +79,7 @@ if [ $? -ne 0 ]; then
   echo ""
   echo "$DRYOUT" | sed 's/^/    /'
   echo ""
-  echo "    npm run derive"
+  echo "    npm run build -- --publish"
   echo ""
   echo "  If that regenerates anything it stages its own outputs, and each stamp"
   echo "  it rewrote in a file you had not otherwise changed — commit them"

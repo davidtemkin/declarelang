@@ -28,7 +28,7 @@ Everything here is enforced by something runnable. Nothing is honour-system.
 ```sh
 npx declare-verify <file>   # one program, six rungs: parse → resolve → analyze → boot → input → pixels
 npm test                       # everything that tests the sources — no derive needed
-npm run derive                 # regenerate the committed artifacts (required before a push) — stages its outputs
+npm run build -- --publish   # Declare and everything the site serves (before a push to this repository) — stages its outputs
 npm run test:derived           # the artifact gates — only meaningful straight after a derive
 npm run test:ladder            # the slow rungs — real input, real pixels, headless Chromium
 ```
@@ -46,7 +46,7 @@ until the program runs, which is what rungs 4–6 are for.
 
 Three documentation gates run inside `npm run test:derived` — they compare a committed
 artifact against a fresh assembly, so they belong to the derived tier and are only
-meaningful straight after `npm run derive`:
+meaningful straight after `npm run build -- --publish`:
 
 | gate | refuses |
 |---|---|

@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "5fd9ba474b75",
+  "buildId": "365420e88707",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -7917,7 +7917,7 @@
    },
    "E5CAF1A": {
     "message": "[Declare] onLoad on … threw: …",
-    "at": "boot-check-core.ts:628"
+    "at": "boot-check-core.ts:630"
    },
    "E135CF5": {
     "message": "hostProvided(\"…\"): nothing provides '…' here, and this read declares no default — give the read a default, or have the host list it in its island's \\`provides\\`",
@@ -9679,7 +9679,7 @@
      {
       "id": "build",
       "cmd": "npm run build",
-      "description": "Recompile the runtime and compiler (tsc) — needed only after editing the toolchain's own .ts sources, never for writing Declare programs.",
+      "description": "Build Declare itself: the runtime, the compiler and the bundles a browser loads. Needed only after editing their sources, never for writing Declare programs. It is all a fork, or a project that builds its app with this checkout, needs.",
       "expect": {
        "exitCode": 0
       },
@@ -9723,13 +9723,13 @@
      {
       "id": "test",
       "cmd": "npm test",
-      "description": "Everything that tests the SOURCES, and rungs 1–4 for every app and class in the corpus. Needs no `npm run derive` and is meaningful on any tree — no suite here reads a derived artifact.",
+      "description": "Everything that tests the SOURCES, and rungs 1–4 for every app and class in the corpus. Needs no `npm run build -- --publish` and is meaningful on any tree — no suite here reads a derived artifact.",
       "test": false,
       "docs": "declare-docs:operational:verify"
      },
      {
       "id": "test-derived",
-      "cmd": "npm run derive && npm run test:derived",
+      "cmd": "npm run build -- --publish && npm run test:derived",
       "description": "The suites whose SUBJECT is a derived artifact — the assembled doc model, declare-help's knowledge base, the committed prewarm cache, the production builds. Only meaningful straight after a derive, which is why the command carries it: run alone on a stale tree it tests yesterday's artifact.",
       "test": false,
       "docs": "declare-docs:operational:verify"
@@ -9753,7 +9753,7 @@
     "steps": [
      {
       "id": "regenerate",
-      "cmd": "npm run derive",
+      "cmd": "npm run build -- --publish",
       "description": "Regenerate every committed derived artifact — bundles, the doc model, the prewarm cache, the production builds, the baked pages, the build id. One rule graph owns the order (tools/internal/derive.mjs), and a rule whose inputs are unchanged is skipped, so a doc edit runs the doc rules and nothing else. This is what writes the artifacts: no hook derives, and a commit writes nothing (the one exception is that a suite booting the dev server rebuilds a stale platform bundle). Required before a push, and before `npm run test:derived`.",
       "test": false,
       "docs": "declare-docs:operational:derive"
@@ -19609,8 +19609,8 @@
    "id": "DeviceStorage.event.error",
    "name": "error",
    "kind": "event",
-   "doc": null,
-   "api": false,
+   "doc": "Runs once each time a read or a save fails, after `failed`, `failure` and `error` are set. To show a\nfailure, use a constraint on `failed`.",
+   "api": true,
    "source": {
     "file": "runtime/src/schema.ts",
     "line": 0

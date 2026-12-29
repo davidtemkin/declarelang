@@ -1,5 +1,5 @@
 /*
-# ¡Cadence! — for a neighbourhood boxing-and-running gym in Mexico City
+# ¡Cadence! — for a neighborhood boxing-and-running gym in Mexico City
 
 The idea: the log painted like the hand-lettered signs (rótulos) on the gym's
 own wall — a turquoise wall, signboards in flat pink, yellow, black and
@@ -16,17 +16,17 @@ papel picado band, a sunburst behind the name, painted buttons, and the
 challenge's meter.
 
 Its own year: **papel picado** — a cut-paper flag for each week, hanging from a string, deeper the
-more the week held, in the colour of its hardest session.
+more the week held, in the color of its hardest session.
 */
 
 class RotuloBrand extends Brand [
     wLoading = "Cargando tus sesiones…", wLoadFailed = "No se pudieron cargar tus sesiones.",
-    stageClass = "RotuloStage", chromeClass = "RotuloChrome",
+    stageClass = "RotuloStage", chromeClass = "RotuloChrome", barHeight = 96,
     brandId = "rotulo",
     brandName = "¡Cadence!",
     brandLine = "Mexico City boxers and runners · Spanish · the painted sign",
-    brandLocale = "es-MX",
     appearance = "light",
+    brandLocale = "es-MX",
 
     bungee: Font [ FontFace [ source = "https://fonts.gstatic.com/s/bungee/v17/N0bU2SZBIuF2PU_0DXR1C9zfmQ.woff2" ]
         ],
@@ -62,13 +62,14 @@ class RotuloBrand extends Brand [
     sheetCornerRadius = 6, textInputCornerRadius = 4, toastCornerRadius = 4, popoverCornerRadius = 6,
     segmentedCornerRadius = 4,
     shadowLow = Shadow(4, 4, 0, #141414), shadowMid = Shadow(5, 5, 0, #141414), shadowHigh = Shadow(6, 6, 0, #141414),
-    sheetShadow = Shadow(0, -4, 0, #141414),
+    panelEdgeColor = #141414,
     toastFill = #141414, toastTextColor = #FFD21F,
     focusRingColor = #FFD21F,
     rotuloContrast: State [ applied = { contrast == "more" }, colorTextMuted = #2A1E12, colorLine = #000000 ],
 
     // ── la voz
 
+    wLess = "menos", wMore = "más",
     wThisWeek = "Esta semana",
     wStreak = "Racha",
     wShape = "La semana",
@@ -85,7 +86,6 @@ class RotuloBrand extends Brand [
     wDelete = "Borrar",
     wDeleted = "Sesión borrada",
     wUndo = "Deshacer",
-    wCancel = "Cancelar",
     wSport = "Deporte",
     wDate = "Cuándo",
     wDuration = "Tiempo",
@@ -96,7 +96,6 @@ class RotuloBrand extends Brand [
     wNotePrompt = "Agrega una nota (opcional)",
     wNoDistance = "sin distancia",
     wReady = "Listo para guardar — lo demás es opcional",
-    wSaving = "Guardando…",
     wAgainst = "Contra tu historial",
     wPeriodEmpty = "Nada en este tramo.",
     wFortnight = "Quincena",
@@ -107,9 +106,7 @@ class RotuloBrand extends Brand [
     wEarlier = "Antes",
     wLater = "Después",
     wOther = "Otro día…",
-    wPullCloser = "Acerca el año para escoger una sesión.",
     wHardest = "La más dura",
-    wBusiest = "Semana más pesada",
 
     // (the time holds together, so a narrow sign breaks at the dot)
 
@@ -155,7 +152,7 @@ class RotuloBrand extends Brand [
         },
     moreLine(n: number) -> string { return n + " más a la vista — acércate para verlas" },
 
-    // effort in flat paints, as a sign painter mixes none: turquoise, yellow, pink, red
+    // effort in flat, unmixed paints: turquoise, yellow, pink, red
 
     effortColor(e: number) -> Color {
         if (e <= 3) return colorCool
@@ -180,7 +177,7 @@ class RotuloBrand extends Brand [
 
     // ── drawing: everything painted, outlined in black, with a shade behind
 
-    // sports as painted silhouettes: the shape in black, offset, then in colour
+    // sports as painted silhouettes: the shape in black, offset, then in color
 
     drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
         d.scale(u, u)
@@ -255,16 +252,16 @@ class RotuloBrand extends Brand [
         d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.stroke()
         },
 
-    // the year: a fence of painted posts on a black rail, months on tags
+    // the year as papel picado: a string across the top, and from it a cut-paper flag for each
+    // week, hanging deeper the more the week held, in the color of its hardest session, its
+    // foot cut in points and, where it has the room, holes punched through; below, a black
+    // rail with the months on tags
 
     drawYear(d: DrawContext, y: YearView) {
         const pxDay = d.w / y.span
         const rail = d.h - 30
         d.fillStyle = colorChrome
         d.fillRect(0, rail, d.w, 5)
-        // the year as papel picado: a string across the top, and from it a cut-paper flag for each
-        // week, hanging deeper the more the week held, in the colour of its hardest session, its
-        // foot cut in points and, where it has the room, holes punched through
         const weekW = pxDay * 7, top = 10, room = rail - 24
         d.strokeStyle = colorChrome; d.lineWidth = 1.5
         d.beginPath(); d.moveTo(0, top); d.lineTo(d.w, top); d.stroke()
@@ -286,14 +283,12 @@ class RotuloBrand extends Brand [
                     }
                 }
             }
-        let lastX = -99
-        this.eachMonth(y, (n: number, x: number) => {
-            if (x - lastX < 46) return
-            lastX = x
+        this.eachMonth(y, 48, (n, x, named) => {
+            if (!named) return
             d.fillStyle = colorChromeAccent
             d.fillRect(x, rail + 7, 44, 20)
             d.lineWidth = 1.5; d.strokeStyle = colorChrome; d.strokeRect(x, rail + 7, 44, 20)
-            d.fillText(this.monthShort(n).replace(".", "").toUpperCase(), x + 5, rail + 22, ({ fontSize: 11, fontFamily: "Bungee, Impact", textColor: colorChrome }))
+            d.fillText(this.monthShort(n).replace(".", "").toUpperCase(), x + 5, rail + 22, ({ fontSize: 11, fontFamily: faceDisplay, textColor: colorChrome }))
             })
         const tx = (y.today + 1 - y.start) * pxDay
         if (tx > 0 && tx < d.w + 10) this.star(d, Math.min(d.w - 10, tx), rail - 10, 9, colorChromeAccent)
@@ -440,15 +435,13 @@ class RotuloTag [ padding = [4, 10, 4, 10], fill = @theme.colorChrome,
 
 // a painted button: flat paint, black outline, a hard shade that the press takes away
 
-class RotuloButton extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) },
-    label: string = "",
+class RotuloButton extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 40) },
     paint: string = "yellow",
     padding = [0, 14, 0, 14],
     fill = { app.rotulo.paint(classroot.paint) },
     stroke = { Stroke(2, @theme.colorChrome) },
     shadow = { pressed ? null : Shadow(3, 3, 0, @theme.colorChrome) },
     x = { pressed ? 2 : 0 },
-    accessibilityLabel = { classroot.label },
     TextLabel [ x = center, fontFamily = { @theme.faceDisplay }, fontSize = 14, wrap = false,
         textColor = { app.rotulo.inkOn(classroot.paint) }, text = { classroot.label } ]
     ]
@@ -515,16 +508,15 @@ class RotuloReto extends RotuloBoard [ kind = "cream", tilt = 1.2,
 
 
 class RotuloStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 48 : 110 + app.safeBottom, 0] },
     layout: SimpleLayout [ axis = y ],
 
     // ── the name, painted over a sunburst, and the papel picado
 
-    header: View [ width = 100%, height = { (app.wide ? 150 : 90) + app.safeTop }, clip = true,
+    header: View [ width = 100%, height = { app.wide ? 150 : 90 }, clip = true,
         Panel [ kind = "sun", width = 100%, height = 100% ],
-        name: Text [ x = { app.wide ? (parent.width - this.width) / 2 : 14 }, y = { app.safeTop + (app.wide ? 26 : 14) }, fontFamily = { app.rotulo.faceShade },
+        name: Text [ x = { app.wide ? (parent.width - this.width) / 2 : 14 }, y = { app.wide ? 26 : 14 }, fontFamily = { app.rotulo.faceShade },
             fontSize = { app.wide ? 70 : 32 }, textColor = @theme.colorChrome, text = "¡CADENCE!" ],
-        sub: View [ x = { app.wide ? (parent.width - this.width) / 2 : 22 }, y = { app.safeTop + (app.wide ? 108 : 58) }, padding = [2, 12, 4, 12], fill = @theme.colorChrome,
+        sub: View [ x = { app.wide ? (parent.width - this.width) / 2 : 22 }, y = { app.wide ? 108 : 58 }, padding = [2, 12, 4, 12], fill = @theme.colorChrome,
             rotation = -2, pivotX = { this.width / 2 }, pivotY = 12,
             Text [ fontFamily = { app.rotulo.faceScript }, fontSize = 22, textColor = @theme.colorChromeAccent,
                 text = "Box y carrera · CDMX" ]
@@ -533,10 +525,7 @@ class RotuloStage extends BrandStage [ width = 100%,
     Panel [ kind = "picado", width = 100%, height = { app.wide ? 40 : 30 } ],
 
     body: View [ width = 100%, padding = { app.wide ? [10, 36, 0, 36] : [6, 14, 0, 14] },
-        layout: ResponsiveLayout [ align = start, gap = 36, plan = { [
-            ({ from: 900, flow: "row", share: ({ hoy: 50, ano: 50 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ hoy: 100, ano: 0 }) : ({ hoy: 0, ano: 100 }) })
-            ] } ],
+        layout: BrandPages [ gap = 36, desk = { { hoy: 50, ano: 50 } } ],
 
         hoy: View [ layout: SimpleLayout [ axis = y, spacing = { app.wide ? 22 : 10 }, align = stretch ],
 
@@ -578,7 +567,7 @@ class RotuloStage extends BrandStage [ width = 100%,
                     Text [ fontFamily = { @theme.faceDisplay }, fontSize = 30, textColor = @theme.colorChromeAccent,
                         text = { @theme.liveLine(app.liveSecs) } ],
                     Text [ width = 100%, textColor = @theme.colorSurface,
-                        text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                        text = { app.liveFacts } ]
                     ]
                 ],
 
@@ -613,36 +602,16 @@ class RotuloStage extends BrandStage [ width = 100%,
                 ],
             titulo: RotuloBoard [ kind = "black", tilt = -1,
                 RotuloScript [ textColor = @theme.colorAccent, text = { @theme.wYear } ],
-                Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 26 : 22 },
-                    textColor = @theme.colorChromeAccent, text = { app.periodTitle } ],
-                Text [ width = 100%, textColor = @theme.colorSurface, fontWeight = semibold, text = { app.periodLine } ]
+                PeriodTitle [ fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 26 : 22 },
+                    textColor = @theme.colorChromeAccent ],
+                PeriodLine [ textColor = @theme.colorSurface, fontWeight = semibold ]
                 ],
             tablero: RotuloBoard [ kind = "cream", padding = [12, 16, 18, 12],
                 surface: YearSurface [ height = { app.wide ? 280 : 240 } ]
                 ],
-            botones: View [ width = 100%,
+            botones: View [ width = 100%, datapath = { app.yearKeys.value },
                 layout: WrappingLayout [ spacing = 10, rowSpacing = 10 ],
-                RotuloButton [ paint = "yellow", label = { "‹ " + @theme.wEarlier },
-                    press() { app.glideBy(-0.5) }
-                    ],
-                RotuloButton [ paint = "yellow", label = { @theme.wLater + " ›" },
-                    press() { app.glideBy(0.5) }
-                    ],
-                RotuloButton [ paint = "pink", label = { "+ " + @theme.wCloser },
-                    press() { app.glideZoom(0.5) }
-                    ],
-                RotuloButton [ paint = "pink", label = { "− " + @theme.wWider },
-                    press() { app.glideZoom(2) }
-                    ],
-                RotuloButton [ paint = "cream", label = { @theme.wFortnight },
-                    press() { app.showSpan(14) }
-                    ],
-                RotuloButton [ paint = "cream", label = { @theme.wSeason },
-                    press() { app.showSpan(91) }
-                    ],
-                RotuloButton [ paint = "black", label = { @theme.wAll },
-                    press() { app.showAll() }
-                    ]
+                RotuloButton [ datapath = :keys[], paint = { ["yellow", "pink", "cream", "black"][:step] }, act = :act, label = :label ]
                 ],
             lista: RotuloBoard [ kind = "cream", tilt = 0.6,
                 hardest: View [ width = 100%, visible = { app.hardestRec != null },
@@ -665,19 +634,17 @@ class RotuloStage extends BrandStage [ width = 100%,
 
 // The phone's foot, pinned: hoy or el año on two tags, and the big painted ¡Échale!
 
-class RotuloChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 96 + app.safeBottom },
+class RotuloChrome extends BrandChrome [
     fill = @theme.colorChrome,
     Panel [ kind = "picado", width = 100%, height = 18, y = -10, opacity = 0.95 ],
     row: View [ y = 14, width = 100%, padding = { [0, 12, 0, 12] },
         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
         RotuloTab [ which = "today", label = { @theme.wToday } ],
         RotuloTab [ which = "year", label = { @theme.wYear } ],
-        log: Control [ flexes = true, height = 64, accessibilityLabel = { @theme.wAdd },
+        log: LogKey [ flexes = true, height = 64,
             fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
             stroke = { Stroke(3, @theme.colorChromeAccent) },
             rotation = -1.5, pivotX = { this.width / 2 }, pivotY = 32,
-            press() { app.startAdd() },
             layout: SimpleLayout [ axis = y, spacing = 0, align = center ],
             padding = [8, 0, 0, 0],
             Text [ fontFamily = { @theme.faceDisplay }, fontSize = 16, wrap = false, textColor = @theme.colorChromeAccent,
@@ -688,15 +655,9 @@ class RotuloChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll =
     ]
 
 
-class RotuloTab extends Control [ width = 66, height = 64,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class RotuloTab extends BrandTab [ width = 66, height = 64,
     fill = { classroot.on ? @theme.colorChromeAccent : @theme.colorChrome },
     stroke = { Stroke(2, @theme.colorChromeAccent) },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontFamily = { @theme.faceDisplay }, fontSize = 15, wrap = false,
         textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeAccent }, text = { classroot.label } ]
     ]

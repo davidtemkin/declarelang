@@ -21,12 +21,11 @@ climb is red.
 
 class FahrplanBrand extends Brand [
     wLoading = "Timetable loading…", wLoadFailed = "Timetable unavailable. No departures can be shown.",
-    stageClass = "FahrplanStage", chromeClass = "FahrplanChrome",
+    stageClass = "FahrplanStage", chromeClass = "FahrplanChrome", barHeight = 76,
     brandId = "fahrplan",
     brandName = "Cadence Fahrplan",
     brandLine = "Zurich triathletes · English · the timetable",
     hasDark = true,
-    hasNight = true,
 
     plexCond: Font [
         FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8lN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHYapyK7Bh4sN.woff2" ],
@@ -56,7 +55,6 @@ class FahrplanBrand extends Brand [
     toastCornerRadius = 0, popoverCornerRadius = 0,
     shadowLow = Shadow(0, 0, 0, #00000000), shadowMid = Shadow(0, 2, 0, #111111), shadowHigh = Shadow(0, 3, 0, #111111),
     sheetShadow = Shadow(0, 0, 0, #00000000),
-    fahrplanFlat: State [ applied = { appearance == "dark" }, shadowHigh = Shadow(0, 3, 0, #000000), shadowMid = Shadow(0, 2, 0, #000000) ],
     colorChrome = #111111, colorChromeText = #FFFFFF, colorChromeAccent = #F8D90F,
 
     // the board, at night: navy, white letters, yellow for the line in use
@@ -67,7 +65,8 @@ class FahrplanBrand extends Brand [
         colorLine = #3C528C, colorControlStroke = #6A7FB8,
         colorControl = #11265C, colorControlHovered = #1B3778, colorControlPressed = #08132F,
         colorHot = #FF5A4A, colorCool = #8FA3D6,
-        sportInks = [#FFFFFF, #FFFFFF, #FFFFFF, #FFFFFF] ],
+        sportInks = [#FFFFFF, #FFFFFF, #FFFFFF, #FFFFFF],
+        shadowMid = Shadow(0, 2, 0, #000000), shadowHigh = Shadow(0, 3, 0, #000000) ],
 
     // ── the voice: a timetable's
 
@@ -76,7 +75,6 @@ class FahrplanBrand extends Brand [
     wLive = "Departing now",
     wYear = "The line",
     wAdd = "Log a departure",
-    wAddShort = "Log",
     wAgainst = "On this line before",
     wPeriodEmpty = "No departures on this stretch.",
     wFortnight = "2 weeks",
@@ -84,9 +82,9 @@ class FahrplanBrand extends Brand [
     wAll = "Whole line",
 
     effortLine(e: number) -> string { return "Effort " + e + "/10 · " + this.effortWord(e) },
-    dayShort(n: number) -> string { return this.fmtDate(n, ({ weekday: "short" })) },
 
     // ── drawing
+
     // pictograms knocked out of a square, as on a station sign
 
     drawSport(d: DrawContext, sport: string, ink: Color, u: number) {
@@ -141,21 +139,20 @@ class FahrplanBrand extends Brand [
         d.fillRect(0, y - 5, w, 10)
         },
 
-    // the year as a line diagram: the track, a station at each month,
-    // each day's load as a tick standing on the track, hard days in red
+    // the year: the track with a station at each month, and on it the graphic timetable
 
     drawYear(d: DrawContext, y: YearView) {
         const pxDay = d.w / y.span
         const track = d.h - 34
         d.fillStyle = colorText
         d.fillRect(0, track, d.w, 3)
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 46, (n, x, named) => {
             d.fillStyle = colorBackground
             d.beginPath(); d.arc(x, track + 1.5, 6, 0, 6.3); d.fill()
             d.lineWidth = 2.5; d.strokeStyle = colorText; d.stroke()
-            d.fillText(this.monthShort(n).toUpperCase(), x + 9, d.h - 8, ({ fontSize: 12, fontWeight: "bold", letterSpacing: 1, textColor: colorText }))
+            if (named) d.fillText(this.monthShort(n).toUpperCase(), x + 9, d.h - 8, ({ fontSize: 12, fontWeight: "bold", letterSpacing: 1, textColor: colorText }))
             })
-        // the year as a graphic timetable: through each week a path climbs from the line by each
+        // through each week a path climbs from the line by each
         // day's training (a diagonal on a day trained, level on a rest day) to the week's total by
         // Sunday, and starts again from the line on Monday; a hard day's climb is red
         const room = track - 22
@@ -164,7 +161,7 @@ class FahrplanBrand extends Brand [
         d.fillStyle = Color.withAlpha(colorText, 0.14)
         for (let g = 1; g <= 4; g++) d.fillRect(0, track - 4 - room * g / 4, d.w, 1)
         d.lineCap = "round"; d.lineJoin = "round"
-        let n = Math.floor(y.start) - (dateOf(Math.floor(y.start)).getUTCDay() + 6) % 7
+        let n = Math.floor(y.start) - weekdayOf(Math.floor(y.start))
         while (n <= Math.min(y.today, y.start + y.span)) {
             let sum = 0
             for (let k = 0; k < 7 && n + k <= y.today; k++) {
@@ -216,8 +213,6 @@ class FahrplanBrand extends Brand [
         d.beginPath(); d.moveTo(f * d.w - 6, 0); d.lineTo(f * d.w + 6, 0); d.lineTo(f * d.w, y); d.closePath(); d.fill()
         },
 
-    // the departure lamp: on, off, on
-
     // the station clock: a white face, hands in the board's ink, the second hand in its red, as on a
     // Swiss platform clock
 
@@ -239,6 +234,8 @@ class FahrplanBrand extends Brand [
         hand(m * Math.PI / 30, r * 0.78, 2.4, colorChrome)
         hand(s * Math.PI / 30, r * 0.8, 1, colorHot)
         },
+
+    // the departure lamp: on, off, on
 
     drawLive(d: DrawContext, t: number) {
         d.fillStyle = t < 0.55 ? colorHot : Color.withAlpha(colorHot, 0.2)
@@ -286,7 +283,7 @@ class FahrplanDay [ width = 100%, height = 34,
 // One planned departure: the person's habit for that weekday.
 
 class FahrplanPlan [ width = 100%, height = 30,
-    n: number = 0,
+    n: number = { :n },
     sport: string = { app.sessions.usualSport(classroot.n) },
     mins: number = { app.sessions.usualMinutes(classroot.sport) },
     done: boolean = { app.sessions.between(classroot.n, classroot.n + 1).length > 0 },
@@ -309,12 +306,15 @@ class FahrplanPlan [ width = 100%, height = 30,
 
 
 class FahrplanStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 40 : 96 + app.safeBottom, 0] },
+
+    // the days the timetable plans: today to Sunday
+
+    ahead: Dataset [ schema = WeekDays, contents = { { days: (app.sessions.weekDays.value?.days ?? []).filter((d) => d.n >= app.sessions.todayN) } } ],
     layout: SimpleLayout [ axis = y ],
 
-    // ── the header: clock, name, day or night, brands
+    // ── the header: clock, name, brands
 
-    header: View [ width = 100%, height = { 64 + app.safeTop }, padding = { [app.safeTop, 16, 0, 16] },
+    header: View [ width = 100%, height = 64, padding = [0, 16, 0, 16],
         fill = @theme.colorChrome, textColor = @theme.colorChromeText,
         layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
         FahrplanClock [ ],
@@ -329,10 +329,7 @@ class FahrplanStage extends BrandStage [ width = 100%,
     // ── the body: the board beside the line on a desk; one or the other on a phone
 
     body: View [ width = 100%,
-        layout: ResponsiveLayout [ align = start, plan = { [
-            ({ from: 900, flow: "row", share: ({ board: 40, line: 60 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ board: 100, line: 0 }) : ({ board: 0, line: 100 }) })
-            ] } ],
+        layout: BrandPages [ desk = { { board: 40, line: 60 } } ],
 
         board: View [ padding = { app.wide ? [24, 20, 0, 28] : [20, 16, 0, 16] },
             layout: SimpleLayout [ axis = y, spacing = 8 ],
@@ -359,7 +356,7 @@ class FahrplanStage extends BrandStage [ width = 100%,
                     Text [ fontFamily = { @theme.faceFigure }, fontWeight = semibold, fontSize = 20, text = { @theme.liveLine(app.liveSecs) } ]
                     ],
                 Text [ width = 100%, wrap = false, fontFamily = { @theme.faceFigure },
-                    text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                    text = { app.liveFacts } ]
                 ],
 
             View [ height = 8 ],
@@ -379,15 +376,9 @@ class FahrplanStage extends BrandStage [ width = 100%,
 
             View [ height = 8 ],
             FahrplanLabel [ text = "Timetable · the rest of the week" ],
-            plan: View [ width = 100%, stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
+            plan: View [ width = 100%, datapath = { classroot.ahead.value }, stroke = { [Stroke(2, @theme.colorLine), null, null, null] },
                 layout: SimpleLayout [ axis = y ],
-                FahrplanPlan [ n = { app.sessions.todayN } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 1 }, visible = { app.sessions.todayN + 1 < app.sessions.weekStartN + 7 } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 2 }, visible = { app.sessions.todayN + 2 < app.sessions.weekStartN + 7 } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 3 }, visible = { app.sessions.todayN + 3 < app.sessions.weekStartN + 7 } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 4 }, visible = { app.sessions.todayN + 4 < app.sessions.weekStartN + 7 } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 5 }, visible = { app.sessions.todayN + 5 < app.sessions.weekStartN + 7 } ],
-                FahrplanPlan [ n = { app.sessions.todayN + 6 }, visible = { app.sessions.todayN + 6 < app.sessions.weekStartN + 7 } ]
+                FahrplanPlan [ datapath = :days[] ]
                 ],
 
             logWide: Button [ visible = { app.wide }, width = 100%, height = 48, primary = true,
@@ -399,8 +390,8 @@ class FahrplanStage extends BrandStage [ width = 100%,
         line: View [ padding = { app.wide ? [24, 28, 0, 20] : [20, 16, 0, 16] },
             layout: SimpleLayout [ axis = y, spacing = 8 ],
             FahrplanLabel [ text = { @theme.wYear } ],
-            Text [ width = 100%, fontSize = { app.wide ? 30 : 26 }, fontWeight = bold, text = { app.periodTitle } ],
-            Text [ width = 100%, fontFamily = { @theme.faceFigure }, text = { app.periodLine } ],
+            PeriodTitle [ fontSize = { app.wide ? 30 : 26 }, fontWeight = bold ],
+            PeriodLine [ fontFamily = { @theme.faceFigure } ],
             surface: YearSurface [ height = { app.wide ? 280 : 240 },
                 stroke = { [Stroke(2, @theme.colorLine), null, Stroke(2, @theme.colorLine), null] } ],
             YearControls [ width = 100% ],
@@ -426,29 +417,21 @@ class FahrplanStage extends BrandStage [ width = 100%,
 // What stays put while the page scrolls: on a phone, today or the line, and
 // the one thing done here most. The App places it.
 
-class FahrplanChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 76 + app.safeBottom }, padding = { [10, 12, 10 + app.safeBottom, 12] },
+class FahrplanChrome extends BrandChrome [ padding = { [10, 12, 10, 12] },
     fill = @theme.colorChrome,
     layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
     FahrplanTab [ which = "today", label = { @theme.wToday } ],
     FahrplanTab [ which = "year", label = { @theme.wYear } ],
-    log: Control [ flexes = true, height = 56, accessibilityLabel = { @theme.wAdd },
+    log: LogKey [ flexes = true, height = 56,
         fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
-        press() { app.startAdd() },
         TextLabel [ x = center, fontSize = 18, fontWeight = bold, textColor = @theme.colorAccentText, text = { "+ " + @theme.wAddShort } ]
         ]
     ]
 
 
-class FahrplanTab extends Control [ width = 92, height = 56,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class FahrplanTab extends BrandTab [ width = 92, height = 56,
     fill = { classroot.on ? @theme.colorChromeAccent : null },
     stroke = { Stroke(1, @theme.colorChromeAccent) },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 15, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeAccent },
         text = { classroot.label } ]
     ]

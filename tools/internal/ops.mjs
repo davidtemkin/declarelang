@@ -38,7 +38,7 @@ export const OPS = {
     title: "While writing programs",
     steps: [
       { id: "build", cmd: "npm run build",
-        description: "Recompile the runtime and compiler (tsc) — needed only after editing the toolchain's own .ts sources, never for writing Declare programs.",
+        description: "Build Declare itself: the runtime, the compiler and the bundles a browser loads. Needed only after editing their sources, never for writing Declare programs. It is all a fork, or a project that builds its app with this checkout, needs.",
         expect: { exitCode: 0 }, test: true },
       { id: "verify", cmd: "node tools/verify.mjs <app.declare>",
         description: "Climb the ladder — structure → resolution → analysis → boot (add --assert / --states / --baselines for behavior and visual rungs). Stops at the first failure; every diagnostic names its fix.",
@@ -56,9 +56,9 @@ export const OPS = {
         expect: { exitCode: 0 }, test: true,
         docs: "declare-docs:operational:format" },
       { id: "test", cmd: "npm test",
-        description: "Everything that tests the SOURCES, and rungs 1–4 for every app and class in the corpus. Needs no `npm run derive` and is meaningful on any tree — no suite here reads a derived artifact.",
+        description: "Everything that tests the SOURCES, and rungs 1–4 for every app and class in the corpus. Needs no `npm run build -- --publish` and is meaningful on any tree — no suite here reads a derived artifact.",
         test: false, docs: "declare-docs:operational:verify" },
-      { id: "test-derived", cmd: "npm run derive && npm run test:derived",
+      { id: "test-derived", cmd: "npm run build -- --publish && npm run test:derived",
         description: "The suites whose SUBJECT is a derived artifact — the assembled doc model, declare-help's knowledge base, the committed prewarm cache, the production builds. Only meaningful straight after a derive, which is why the command carries it: run alone on a stale tree it tests yesterday's artifact.",
         test: false, docs: "declare-docs:operational:verify" },
       { id: "test-ladder", cmd: "npm run test:ladder",
@@ -74,7 +74,7 @@ export const OPS = {
   maintaining: {
     title: "Maintaining the system (after changing toolchain sources or docs)",
     steps: [
-      { id: "regenerate", cmd: "npm run derive",
+      { id: "regenerate", cmd: "npm run build -- --publish",
         description: "Regenerate every committed derived artifact — bundles, the doc model, the prewarm cache, the production builds, the baked pages, the build id. One rule graph owns the order (tools/internal/derive.mjs), and a rule whose inputs are unchanged is skipped, so a doc edit runs the doc rules and nothing else. This is what writes the artifacts: no hook derives, and a commit writes nothing (the one exception is that a suite booting the dev server rebuilds a stale platform bundle). Required before a push, and before `npm run test:derived`.",
         test: false, docs: "declare-docs:operational:derive" },
       { id: "links-gate", cmd: "node tools/internal/doc/links.mjs --check",

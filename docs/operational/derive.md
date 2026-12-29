@@ -11,11 +11,11 @@ true, and both are **incremental by declared dependency**: a step whose inputs a
 byte-identical to its last run is skipped, loudly.
 
 ```bash
-npm run derive                          # regenerate whatever your edits staled
+npm run build -- --publish                          # regenerate whatever your edits staled
 node tools/internal/run-gates.mjs       # run the test suites your edits touch
 ```
 
-**`npm run derive` is the writer, and you are the only thing that runs it.** No hook
+**`npm run build -- --publish` is the writer, and you are the only thing that runs it.** No hook
 derives; committing writes nothing. That is deliberate: a commit is a local
 checkpoint, a push is a publication, and a distro only has to be coherent when it is
 published.
@@ -41,10 +41,10 @@ pitfalls, including the second derive turn after a commit — see
 
 | step | needs first | does / writes | reports | what blocks it |
 |---|---|---|---|---|
-| `npm run derive` | nothing | the writer of record: runs the rules, skipping any whose inputs are unchanged, then stages its OWN outputs (`git add -A` per output pathspec — stamped hand-authored files stay yours) | `N derived file(s) regenerated — M rule(s) ran, K skipped · outputs staged` | a generator failing or exceeding its 300s rule timeout |
+| `npm run build -- --publish` | nothing | the writer of record: runs the rules, skipping any whose inputs are unchanged, then stages its OWN outputs (`git add -A` per output pathspec — stamped hand-authored files stay yours) | `N derived file(s) regenerated — M rule(s) ran, K skipped · outputs staged` | a generator failing or exceeding its 15-minute rule timeout |
 | `git commit` | nothing | pre-commit checks the staged `.declare` files are canon. **Writes nothing** — derived artifacts may be stale, which is the expected state | silent on success; on failure, the files and the `format --write` line | a staged `.declare` that isn't canon |
 | `npm test` | nothing | every suite that tests the SOURCES. Writes its own `tsc -b` output, and may rebuild a stale bundle via `rebuildStale()` when a suite boots the dev server | per-suite pass/fail | nothing downstream — informational, not a gate |
-| `npm run test:derived` | `npm run derive` | the suites whose subject IS an artifact: `docs`, `schema-completeness`, `declare-help`, `prewarm`, `ops`. Read-only | which artifact disagrees with the tree | nothing mechanically — it is what tells you a push will be honest |
+| `npm run test:derived` | `npm run build -- --publish` | the suites whose subject IS an artifact: `docs`, `schema-completeness`, `declare-help`, `prewarm`, `ops`. Read-only | which artifact disagrees with the tree | nothing mechanically — it is what tells you a push will be honest |
 | `git push` | artifacts fresh **and committed** | pre-push asks two read-only questions: `--dry` (fresh on disk?) and `git status` on the derived outputs (is what's on disk what you're publishing?). **Writes nothing** | silent on success; on refusal, which check failed and the commands | stale artifacts; derived artifacts uncommitted or untracked. Escape: `--no-verify` |
 
 **The one rule you have to hold in your head:** `test:derived` is only meaningful
@@ -81,7 +81,17 @@ Every generated artifact belongs to exactly one **rule** with declared inputs an
 outputs (`tools/internal/derive.mjs` — the rule table is the file). A rule runs when
 the content hash of its inputs differs from its last run, or when one of its outputs
 was edited by hand (regeneration wins). Skip state lives in `.derive/` — untracked,
-per-clone, always safe to delete; a fresh clone simply runs everything once.
+per-clone, always safe to delete. A fresh clone, or a fork that merged a release, has no
+skip state for what it holds, and needs none: a rule with nothing under its paths changed
+since the latest release tag is recorded *as published* and not run. A fork's own changes
+run the rules they touch.
+
+**What a rebuild costs.** The steps that compile many programs (`extract`, `stats`,
+`prewarm`) share the work across half the machine's cores, at most six, at a low priority.
+`DECLARE_JOBS=1 npm run build -- --publish` holds it to one, for a machine with other builds on it.
+Within them, what did not change is not made again: a doc example is compiled once for each
+version of the compiler, and a program's artifacts are kept until something that goes into
+them changes. Each rule is named as it starts, with its time when it ends.
 
 | flag | effect |
 |---|---|
@@ -144,7 +154,7 @@ The rules of trust, in order:
 
 ## When something looks wrong
 
-- **"pre-push refused as stale, then `npm run derive` regenerated nothing"** — a
+- **"pre-push refused as stale, then `npm run build -- --publish` regenerated nothing"** — a
   rule's inputs changed in a way that didn't move its outputs (the common case: a
   prose edit under `docs/` re-runs `assemble`, whose projection of most prose is a
   title line, so the model comes out byte-identical). The refusal was still right —
@@ -157,7 +167,7 @@ The rules of trust, in order:
   and this is the mechanism making it visible.
 - **pre-push says the artifacts aren't committed** — generated files exist on disk that your commit
   doesn't track, and `git commit -am` cannot pick up a new content-hashed bundle.
-  Re-run `npm run derive` — it stages its outputs itself; stamped files you edited are
+  Re-run `npm run build -- --publish` — it stages its outputs itself; stamped files you edited are
   yours to stage.
 - **"pre-push refused and I don't want to derive right now"** — then don't push;
   a push is a deploy. `git push --no-verify` exists and you own the consequence.

@@ -16,16 +16,16 @@ sessions), its own catalogue entry for a session, an embossed monogram, and a
 split layout. It speaks French throughout.
 */
 
-schema MaisonRest [ has: boolean, since: number, need: number, ready: boolean, readyDay: number, readyPart: string, effort: number ]
+schema MaisonRest [ has: boolean, since: number, need: number, ready: boolean, readyDay: number, readyPart: string ]
 
 class MaisonBrand extends Brand [
     wLoading = "Un instant, nous préparons vos séances…", wLoadFailed = "Vos séances n’ont pas pu être chargées.",
-    stageClass = "MaisonStage", chromeClass = "MaisonChrome",
+    stageClass = "MaisonStage", chromeClass = "MaisonChrome", barHeight = 84,
     brandId = "maison",
     brandName = "Maison Cadence",
     brandLine = "Paris athletes · French · the fashion house",
-    brandLocale = "fr-FR",
     appearance = "light",
+    brandLocale = "fr-FR",
 
     bodoni: Font [
         FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/bodonimoda/v28/aFT67PxzY382XsXX63LUYL6GYFcan6NJrKp-VPjfJMShrpsGFUt8oU7a8Id4tHrJcwDSog.woff2" ],
@@ -69,6 +69,9 @@ class MaisonBrand extends Brand [
 
     // ── the voice: French, and discreet
 
+    yearMarks = ["‹ ", " ›", "", ""],
+
+    wLess = "moins", wMore = "plus",
     wThisWeek = "Cette semaine",
     wStreak = "Série",
     wShape = "La semaine",
@@ -85,18 +88,15 @@ class MaisonBrand extends Brand [
     wDelete = "Supprimer",
     wDeleted = "Séance supprimée",
     wUndo = "Annuler",
-    wCancel = "Renoncer",
     wSport = "Discipline",
     wDate = "Date",
     wDuration = "Durée",
     wDistance = "Distance",
     wEffort = "Ressenti",
     wHeart = "Pouls moyen",
-    wNote = "Note",
     wNotePrompt = "Une note, si vous le souhaitez",
     wNoDistance = "sans distance",
     wReady = "Prête à être enregistrée — le reste est facultatif",
-    wSaving = "Enregistrement…",
     wAgainst = "Au regard de votre historique",
     wPeriodEmpty = "Rien sur cette période.",
     wFortnight = "Quinzaine",
@@ -107,9 +107,7 @@ class MaisonBrand extends Brand [
     wEarlier = "Avant",
     wLater = "Après",
     wOther = "Autre jour…",
-    wPullCloser = "Rapprochez l’année pour choisir une séance.",
     wHardest = "La plus exigeante",
-    wBusiest = "La semaine la plus chargée",
 
     frNum(v: number, digits: number) -> string { return v.toFixed(digits).replace(".", ",") },
     weekLine(n: number, minutes: number) -> string { return this.count(n) + " · " + this.dur(minutes) },
@@ -126,7 +124,7 @@ class MaisonBrand extends Brand [
     sportOf(s: string) -> string { return ({ run: "de course", ride: "de vélo", lift: "de force", swim: "de natation" } as Record<string, string>)[s] ?? "" },
     effortWord(e: number) -> string { return e <= 2 ? "aisé" : e <= 4 ? "posé" : e <= 6 ? "soutenu" : e <= 8 ? "exigeant" : "extrême" },
     effortLine(e: number) -> string { return "Intensité " + e + "/10 — " + this.effortWord(e) },
-    minsec(p: number) -> string { return Math.floor(p) + "′" + String(Math.round((p % 1) * 60)).padStart(2, "0") + "″" },
+    minsec(p: number) -> string { return minSec(p).replace(":", "′") + "″" },
     pace(s: Session) -> string {
         const k = s.distanceKm ?? 0
         if (k <= 0) return ""
@@ -166,7 +164,7 @@ class MaisonBrand extends Brand [
     isoWeek(n: number) -> number {
         const thursday = n - weekdayOf(n) + 3
         const y = dateOf(thursday).getUTCFullYear()
-        const jan4 = Math.round(Date.UTC(y, 0, 4) / 86400000)
+        const jan4 = dayNum(y + "-01-04")
         return 1 + Math.round((thursday - (jan4 - weekdayOf(jan4) + 3)) / 7)
         },
 
@@ -208,11 +206,10 @@ class MaisonBrand extends Brand [
         const top = 40, base = d.h - 30
         d.fillStyle = colorText
         d.fillRect(0, base, d.w, 1)
-        const every = pxDay * 30 >= 46 ? 1 : pxDay * 30 >= 22 ? 2 : 3
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 44, (n, x, named) => {
             d.fillStyle = colorLine
             d.fillRect(x, top, 1, base - top)
-            if (dateOf(n).getUTCMonth() % every == 0) d.fillText(this.monthShort(n), x + 5, d.h - 10, ({ fontSize: 15, italic: true, fontFamily: "Bodoni 72, Didot, serif", textColor: colorTextMuted }))
+            if (named) d.fillText(this.monthShort(n), x + 5, d.h - 10, ({ fontSize: 15, italic: true, fontFamily: faceDisplay, textColor: colorTextMuted }))
             })
         const i0 = Math.max(0, Math.floor(y.start - y.first) - 7), i1 = Math.min(y.minutes.length, Math.ceil(y.start + y.span - y.first) + 7)
         const week = (i: number) => { let t = 0; for (let k = Math.max(0, i - 6); k <= i; k++) t = t + y.minutes[k]; return t }
@@ -274,7 +271,7 @@ class MaisonBrand extends Brand [
             d.fillStyle = i <= e ? ink : colorTextFaint
             d.fillRect(x - 0.5, y - 4, 1, 9)
             if (d.h >= 30) d.fillText(this.roman(i), x - 4 - (this.roman(i).length - 1) * 3, d.h - 4,
-                ({ fontSize: 12, fontFamily: "Bodoni 72, Didot, serif", textColor: i <= e ? ink : colorTextFaint }))
+                ({ fontSize: 12, fontFamily: faceDisplay, textColor: i <= e ? ink : colorTextFaint }))
             }
         },
 
@@ -300,31 +297,11 @@ class MaisonBrand extends Brand [
 
 // ── The stage ────────────────────────────────────────────────────────────────
 
-// Two columns at a given share on a desk; one above the other on a phone,
-// leaving out whichever is not shown.
-
-class MaisonSplit extends Layout [
-    wide: boolean = false,
-    share: number = 0.5,
-    gap: number = 0,
-    place() {
-        const w = this.contentExtent("width")
-        const kids = this.laid()
-        if (this.wide) {
-            const a = (w - this.gap) * this.share, b = w - this.gap - a
-            return kids.map((c, i) => i == 0 ? ({ x: 0, y: 0, w: a }) : ({ x: a + this.gap, y: 0, w: b }))
-            }
-        let y = 0
-        return kids.map((c) => { const box = ({ x: 0, y: y, w: w }); y = y + (c.visible ? c.height + this.gap : 0); return box })
-        }
-    ]
-
-
 // The house's monogram, pressed into the paper.
 
 class MaisonMonogram [ width = 64, height = 64, accessibilityRole = image, accessibilityLabel = "Maison Cadence",
     draw(d: DrawContext) {
-        const style = (c: Color) => ({ fontSize: 34, fontFamily: "Bodoni 72, Didot, serif", textColor: c })
+        const style = (c: Color) => ({ fontSize: 34, fontFamily: @theme.faceDisplay, textColor: c })
         d.strokeStyle = @theme.colorLine; d.lineWidth = 0.8
         d.beginPath(); d.arc(d.w / 2, d.h / 2, Math.max(0, d.w / 2 - 1), 0, 6.3); d.stroke()
         d.beginPath(); d.arc(d.w / 2, d.h / 2, Math.max(0, d.w / 2 - 4), 0, 6.3); d.stroke()
@@ -352,9 +329,7 @@ class MaisonLabel [ width = 100%,
 
 // A link set in small capitals, for the year's motions.
 
-class MaisonLink extends Control [ height = { Math.max(@theme.sizeTouchTarget, 32) }, padding = [0, 10, 0, 10],
-    label: string = "",
-    accessibilityLabel = { classroot.label },
+class MaisonLink extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 32) }, padding = [0, 10, 0, 10],
     fill = { pressed ? @theme.colorControlPressed : null },
     TextLabel [ x = center, fontSize = 15, letterSpacing = 1.6, textTransform = uppercase,
         textColor = @theme.colorAccent, text = { classroot.label } ]
@@ -432,17 +407,16 @@ class MaisonStage extends BrandStage [ width = 100%,
     tabWith(key: View) -> View[] {
         return app.wide ? [this.head.consign, key, ...this.tabDefault().filter((v) => v != this.head)] : [key, this]
         },
-    padding = { app.wide ? [0, 64, 64, 64] : [0, 26, 116 + app.safeBottom, 26] },
+    padding = { app.wide ? [0, 64, 64, 64] : [0, 26, 32, 26] },
 
     // ── the feature: rest since the last demanding session
 
     hardRec: Session? = { app.sessions.all().find((s) => s.effort >= 7) ?? null },
     restFigure: string = { !classroot.rest.has ? "—" : classroot.rest.ready ? Math.floor(classroot.rest.since / 24) + " jours de repos"
         : Math.round(classroot.rest.since) + " h sur " + classroot.rest.need + " h" },
-    rest: MaisonRest = { classroot.recovery(app.sessions.todayN, app.tick.hour, app.sessions.all().length) },
-    recovery(today: number, hour: number, k: number) -> MaisonRest {
-        const hard = app.sessions.all().find((s) => s.effort >= 7) ?? null
-        if (hard == null) return ({ has: false, since: 0, need: 0, ready: true, readyDay: today, readyPart: "", effort: 0 })
+    rest: MaisonRest = { classroot.recovery(classroot.hardRec, app.sessions.todayN, app.tick.hour) },
+    recovery(hard: Session?, today: number, hour: number) -> MaisonRest {
+        if (hard == null) return ({ has: false, since: 0, need: 0, ready: true, readyDay: today, readyPart: "" })
         const n = dayNum(hard.date)
         // a morning session, as the house's clients train before the office
         const since = Math.max(0, (today - n) * 24 + hour - 8)
@@ -450,7 +424,7 @@ class MaisonStage extends BrandStage [ width = 100%,
         const at = n * 24 + 8 + need
         const h = at % 24
         return ({ has: true, since: since, need: need, ready: since >= need, readyDay: Math.floor(at / 24),
-            readyPart: h < 12 ? "matin" : h < 18 ? "après-midi" : "soir", effort: hard.effort })
+            readyPart: h < 12 ? "matin" : h < 18 ? "après-midi" : "soir" })
         },
     restLine: string = { !classroot.rest.has ? "Aucune séance exigeante à ce jour."
         : classroot.rest.ready ? "Pleinement récupéré — une séance exigeante est possible aujourd’hui."
@@ -462,7 +436,7 @@ class MaisonStage extends BrandStage [ width = 100%,
 
     // ── the head: the monogram, the house, the week in roman figures
 
-    head: View [ width = 100%, padding = { [22 + app.safeTop, 0, 22, 0] },
+    head: View [ width = 100%, padding = { [22, 0, 22, 0] },
         stroke = { [null, null, Stroke(0.8, @theme.colorText), null] },
         layout: SimpleLayout [ axis = x, spacing = 16, align = center ],
         MaisonMonogram [ width = { app.wide ? 64 : 52 }, height = { app.wide ? 64 : 52 } ],
@@ -472,9 +446,8 @@ class MaisonStage extends BrandStage [ width = 100%,
             Text [ width = 100%, italic = true, textColor = @theme.colorTextMuted,
                 text = { "Semaine " + app.maison.roman(app.maison.isoWeek(app.sessions.todayN)) + " · " + @theme.dateLong(app.sessions.todayN) } ]
             ],
-        consign: Control [ visible = { app.wide }, height = 44, padding = [0, 22, 0, 22], accessibilityLabel = { @theme.wAdd },
+        consign: LogKey [ visible = { app.wide }, height = 44, padding = [0, 22, 0, 22],
             fill = { pressed ? @theme.colorAccent : @theme.colorChrome },
-            press() { app.startAdd() },
             TextLabel [ fontSize = 15, letterSpacing = 2, textTransform = uppercase, textColor = @theme.colorChromeText, text = { @theme.wAdd } ]
             ],
         BrandSlot [ ]
@@ -484,7 +457,9 @@ class MaisonStage extends BrandStage [ width = 100%,
 
     hero: View [ width = 100%, visible = { app.wide || app.screen == "today" },
         padding = { app.wide ? [56, 0, 40, 0] : [34, 0, 24, 0] },
-        layout: MaisonSplit [ wide = { app.wide }, share = 0.62, gap = { app.wide ? 64 : 34 } ],
+        layout: ResponsiveLayout [ align = start, plan = { [ app.wide
+            ? ({ from: 0, flow: "row", gap: 64, share: { figures: 62, recover: 38 } })
+            : ({ from: 0, flow: "stack", gap: 34, share: { figures: 100, recover: 100 } }) ] } ],
         figures: View [
             layout: SimpleLayout [ axis = y, spacing = 10 ],
             Text [ fontSize = 14, letterSpacing = 2.4, textTransform = uppercase, textColor = @theme.colorTextMuted, text = { @theme.wThisWeek } ],
@@ -538,32 +513,12 @@ class MaisonStage extends BrandStage [ width = 100%,
         padding = { app.wide ? [8, 0, 40, 0] : [30, 0, 20, 0] },
         layout: SimpleLayout [ axis = y, spacing = 10 ],
         MaisonLabel [ label = { @theme.wYear } ],
-        Text [ width = 100%, fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 34 : 26 }, text = { app.periodTitle } ],
-        Text [ width = 100%, italic = true, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+        PeriodTitle [ fontFamily = { @theme.faceDisplay }, fontSize = { app.wide ? 34 : 26 } ],
+        PeriodLine [ italic = true, textColor = @theme.colorTextMuted ],
         surface: YearSurface [ height = { app.wide ? 260 : 220 } ],
-        links: View [ width = 100%,
+        links: View [ width = 100%, datapath = { app.yearKeys.value },
             layout: WrappingLayout [ spacing = 2, rowSpacing = 0 ],
-            MaisonLink [ label = { "‹ " + @theme.wEarlier },
-                press() { app.glideBy(-0.5) }
-                ],
-            MaisonLink [ label = { @theme.wLater + " ›" },
-                press() { app.glideBy(0.5) }
-                ],
-            MaisonLink [ label = { @theme.wCloser },
-                press() { app.glideZoom(0.5) }
-                ],
-            MaisonLink [ label = { @theme.wWider },
-                press() { app.glideZoom(2) }
-                ],
-            MaisonLink [ label = { @theme.wFortnight },
-                press() { app.showSpan(14) }
-                ],
-            MaisonLink [ label = { @theme.wSeason },
-                press() { app.showSpan(91) }
-                ],
-            MaisonLink [ label = { @theme.wAll },
-                press() { app.showAll() }
-                ]
+            MaisonLink [ datapath = :keys[], act = :act, label = :label ]
             ]
         ],
 
@@ -591,29 +546,21 @@ class MaisonStage extends BrandStage [ width = 100%,
 // On a phone, pinned at the foot: the two pages in small capitals, and the
 // house's one black button.
 
-class MaisonChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 84 + app.safeBottom }, padding = { [12, 18, 12 + app.safeBottom, 18] },
+class MaisonChrome extends BrandChrome [ padding = { [12, 18, 12, 18] },
     fill = @theme.colorBackground,
     stroke = { [Stroke(0.8, @theme.colorText), null, null, null] },
     layout: SimpleLayout [ axis = x, spacing = 0, align = center ],
     MaisonTab [ which = "today", label = { @theme.wToday } ],
     MaisonTab [ which = "year", label = { @theme.wYear } ],
     Spacer [ ],
-    consign: Control [ height = 56, padding = [0, 16, 0, 16], accessibilityLabel = { @theme.wAdd },
+    consign: LogKey [ height = 56, padding = { app.tight ? [0, 10, 0, 10] : [0, 16, 0, 16] },
         fill = { pressed ? @theme.colorAccent : @theme.colorChrome },
-        press() { app.startAdd() },
-        TextLabel [ fontSize = 15, letterSpacing = 2, textTransform = uppercase, textColor = @theme.colorChromeText, text = { @theme.wAddShort } ]
+        TextLabel [ fontSize = { app.tight ? 13 : 15 }, letterSpacing = { app.tight ? 1 : 2 }, textTransform = uppercase, textColor = @theme.colorChromeText, text = { @theme.wAddShort } ]
         ]
     ]
 
 
-class MaisonTab extends Control [ height = 56, padding = [0, 8, 0, 8],
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
+class MaisonTab extends BrandTab [ height = 56, padding = { app.tight ? [0, 4, 0, 4] : [0, 8, 0, 8] },
     TextLabel [ x = center, fontSize = 14, letterSpacing = 1.2, textTransform = uppercase,
         textColor = { classroot.on ? @theme.colorText : @theme.colorTextMuted }, text = { classroot.label } ],
     View [ visible = { classroot.on }, x = center, y = 44, width = 24, height = 1, fill = @theme.colorText ]

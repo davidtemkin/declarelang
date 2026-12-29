@@ -32,7 +32,7 @@ script {
 
 class MarineBrand extends Brand [
     wLoading = "Opening the log…", wLoadFailed = "The log could not be opened.",
-    stageClass = "MarineStage", chromeClass = "MarineChrome",
+    stageClass = "MarineStage", chromeClass = "MarineChrome", barHeight = 90,
     brandId = "marine",
     brandName = "Cadence Marine Drive",
     brandLine = "Mumbai dawn runners · English · truck art",
@@ -74,14 +74,12 @@ class MarineBrand extends Brand [
     buttonCornerRadius = 22, sheetCornerRadius = 26, textInputCornerRadius = 12,
     toastCornerRadius = 22, popoverCornerRadius = 18, segmentedCornerRadius = 22,
     shadowLow = Shadow(3, 3, 0, #16100A), shadowMid = Shadow(4, 4, 0, #16100A), shadowHigh = Shadow(5, 5, 0, #16100A),
-    sheetShadow = Shadow(0, -4, 0, #F2A900),
+    panelEdgeColor = #F2A900,
     toastFill = #F2A900, toastTextColor = #16100A,
     marineContrast: State [ applied = { contrast == "more" }, colorTextMuted = #E6F5F1, colorTextFaint = #B6DAD3, colorLine = #FFC21A ],
 
     // ── the voice: warm, a little Bombay
 
-    wThisWeek = "This week",
-    wStreak = "Streak",
     wShape = "The week, painted",
     wLast = "Last outing",
     wLive = "On the road — chalo!",
@@ -94,31 +92,20 @@ class MarineBrand extends Brand [
     wDelete = "Remove",
     wDeleted = "Gone from the book",
     wUndo = "Wapas lao",
-    wCancel = "Rehne do",
     wSport = "What did you do?",
     wDate = "Kab?",
-    wDuration = "How long",
-    wDistance = "How far",
-    wEffort = "How it felt",
     wHeart = "Heart",
-    wNote = "Note",
     wNotePrompt = "A line for the group (optional)",
-    wNoDistance = "no distance",
     wReady = "All set — the rest is optional",
-    wSaving = "Painting it in…",
     wAgainst = "Against your own book",
     wPeriodEmpty = "Khaali — nothing on this stretch.",
     wFortnight = "2 weeks",
     wSeason = "Monsoon-length",
     wAll = "Poora saal",
-    wCloser = "Closer",
-    wWider = "Wider",
     wEarlier = "Peeche",
     wLater = "Aage",
     wOther = "Another day…",
-    wPullCloser = "Pinch the bay open to pick a single outing.",
     wHardest = "The tough one",
-    wBusiest = "Busiest week",
 
     effortWord(e: number) -> string {
         return e <= 2 ? "easy-peasy" : e <= 4 ? "steady" : e <= 6 ? "solid" : e <= 8 ? "tough" : "full josh"
@@ -290,12 +277,10 @@ class MarineBrand extends Brand [
         d.fillStyle = marineSea
         d.fillRect(0, 0, d.w, d.h)
         this.zigzag(d, base, d.w, 8, colorChrome, colorChromeAccent)
-        let lastX = -99
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 50, (n, x, named) => {
             d.fillStyle = colorText
             d.fillRect(x, base + 8, 2, 6)
-            if (x - lastX < 50) return
-            lastX = x
+            if (!named) return
             d.fillText(this.monthShort(n).toUpperCase(), x + 4, d.h - 9, ({ fontSize: 15, letterSpacing: 1, textColor: colorText }))
             })
         // the year as the lorry's zig-zag border: a painted tooth for each week, rising from the
@@ -395,11 +380,9 @@ class MarineHeading extends Text [ fontFamily = @theme.faceDisplay, fontSize = 2
 
 // A painted pill button.
 
-class MarineBtn extends Control [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 16, 0, 16],
-    label: string = "",
+class MarineBtn extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 40) }, padding = [0, 16, 0, 16],
     hot: boolean = false,
     cornerRadius = { this.height / 2 },
-    accessibilityLabel = { classroot.label },
     fill = { classroot.hot ? @theme.colorAccent : pressed ? @theme.colorControlPressed : @theme.colorChromeAccent },
     stroke = { Stroke(2.5, @theme.colorChrome) },
     shadow = { pressed ? null : Shadow(3, 3, 0, @theme.colorChrome) },
@@ -444,8 +427,9 @@ class MarineNecklace [ width = 100%,
                 d.fillStyle = Color.mix(app.marine.marineLampOff, @theme.colorChromeAccent, on)
                 d.beginPath(); d.arc(p[0], p[1] - 12, 4.5, 0, 6.3); d.fill()
                 }
-            d.fillText("NARIMAN POINT", 10, d.h - 10, ({ fontSize: 13, letterSpacing: 1, textColor: @theme.colorTextFaint }))
-            d.fillText("CHOWPATTY", d.w - 86, d.h - 10, ({ fontSize: 13, letterSpacing: 1, textColor: @theme.colorTextFaint }))
+            const names = ({ fontFamily: @theme.typeFamily, fontSize: 15, letterSpacing: 1, textColor: @theme.colorTextFaint })
+            d.fillText("NARIMAN POINT", 12, d.h - 10, names)
+            d.fillText("CHOWPATTY", d.w - 12 - measureText("CHOWPATTY", names).width, d.h - 10, names)
             }
         ],
     Text [ width = 100%, fontSize = 24, fontWeight = semibold,
@@ -457,14 +441,23 @@ class MarineNecklace [ width = 100%,
 
 // ── Today and the year ───────────────────────────────────────────────────────
 
+// a figure's name: marigold with its shade on the dawn, plain black on a marigold tailgate
+
+class MarineLabel extends MarineHeading [ fontSize = 20,
+    onDawn: boolean = false,
+    State [ applied = { !classroot.onDawn }, textColor = @theme.colorChrome, textShadow = null ]
+    ]
+
+
 class MarineFigures [ width = 100%,
     onDawn: boolean = false,
     layout: SimpleLayout [ axis = y, spacing = 2 ],
-    MarineHeading [ fontSize = 20, text = { @theme.wThisWeek } ],
+    MarineLabel [ onDawn = { classroot.onDawn }, text = { @theme.wThisWeek },
+        padding = { [0, 0, 0, classroot.onDawn ? 0 : 16] } ],       // clear of the tailgate's lotus
     Text [ width = 100%, fontSize = { app.wide ? 60 : 46 }, fontWeight = semibold, lineHeight = 0.95,
         textColor = { classroot.onDawn ? @theme.colorText : @theme.colorChrome }, text = { app.weekLine } ],
     streak: View [ layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
-        MarineHeading [ fontSize = 20, text = { @theme.wStreak } ],
+        MarineLabel [ onDawn = { classroot.onDawn }, text = { @theme.wStreak } ],
         Text [ fontSize = { app.wide ? 46 : 38 }, fontWeight = semibold,
             textColor = { classroot.onDawn ? @theme.colorChromeAccent : @theme.colorAccent }, text = { app.streakLine } ]
         ]
@@ -483,7 +476,7 @@ class MarineDay [ flexes = true,
 class MarineToday [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = { app.wide ? 16 : 10 } ],
 
-    figures: MarinePanel [ visible = { !app.wide }, kind = "tailgate", padding = [20, 22, 16, 22],
+    figures: MarinePanel [ visible = { !app.wide }, kind = "tailgate", padding = [26, 22, 18, 22],
         MarineFigures [ ]
         ],
 
@@ -495,8 +488,7 @@ class MarineToday [ width = 100%,
             MarineHeading [ flexes = true, fontSize = 22, text = { @theme.wLive } ],
             Text [ fontSize = 36, fontWeight = semibold, textColor = @theme.colorChromeAccent, text = { @theme.liveLine(app.liveSecs) } ]
             ],
-        Text [ width = 100%, text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0)
-            + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+        Text [ width = 100%, text = { app.liveFacts } ]
         ],
 
     shape: MarinePanel [ kind = "tailgate", padding = { app.wide ? [30, 20, 14, 20] : [22, 20, 10, 20] },
@@ -528,34 +520,14 @@ class MarineToday [ width = 100%,
 class MarineYear [ width = 100%,
     layout: SimpleLayout [ axis = y, spacing = 10 ],
     MarineHeading [ fontSize = { app.wide ? 32 : 28 }, text = { @theme.wYear } ],
-    Text [ width = 100%, fontSize = 26, fontWeight = semibold, text = { app.periodTitle } ],
-    Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ],
+    PeriodTitle [ fontSize = 26, fontWeight = semibold ],
+    PeriodLine [ textColor = @theme.colorTextMuted ],
     strip: MarinePanel [ kind = "night", padding = [14, 10, 10, 10],
         surface: YearSurface [ height = { app.wide ? 280 : 230 } ]
         ],
-    knobs: View [ width = 100%,
+    knobs: View [ width = 100%, datapath = { app.yearKeys.value },
         layout: WrappingLayout [ spacing = 8, rowSpacing = 10, align = center ],
-        MarineBtn [ label = { "‹ " + @theme.wEarlier },
-            press() { app.glideBy(-0.5) }
-            ],
-        MarineBtn [ label = { @theme.wLater + " ›" },
-            press() { app.glideBy(0.5) }
-            ],
-        MarineBtn [ label = { "+ " + @theme.wCloser },
-            press() { app.glideZoom(0.5) }
-            ],
-        MarineBtn [ label = { "− " + @theme.wWider },
-            press() { app.glideZoom(2) }
-            ],
-        MarineBtn [ label = { @theme.wFortnight },
-            press() { app.showSpan(14) }
-            ],
-        MarineBtn [ label = { @theme.wSeason },
-            press() { app.showSpan(91) }
-            ],
-        MarineBtn [ hot = true, label = { @theme.wAll },
-            press() { app.showAll() }
-            ]
+        MarineBtn [ datapath = :keys[], hot = { :step == 3 }, act = :act, label = :label ]
         ],
     hardest: MarinePanel [ visible = { app.hardestRec != null }, kind = "pink", padding = [26, 10, 10, 10],
         Text [ fontFamily = @theme.faceDisplay, fontSize = 20, padding = [0, 0, 0, 10], textColor = @theme.colorChrome,
@@ -578,12 +550,11 @@ class MarineYear [ width = 100%,
 
 
 class MarineStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 48 : 112 + app.safeBottom, 0] },
     layout: SimpleLayout [ axis = y ],
 
     // dawn over the bay: the name painted large; on a desk the week stands in it too
 
-    dawn: View [ width = 100%, padding = { [app.safeTop + 18, app.wide ? 40 : 18, app.wide ? 70 : 30, app.wide ? 40 : 18] },
+    dawn: View [ width = 100%, padding = { [18, app.wide ? 40 : 18, app.wide ? 70 : 30, app.wide ? 40 : 18] },
         draw(d: DrawContext) { @theme.drawPanel(d, "dawn") },
         layout: SimpleLayout [ axis = x, spacing = 24, align = start ],
         mark: View [ flexes = true,
@@ -605,10 +576,7 @@ class MarineStage extends BrandStage [ width = 100%,
         ],
 
     body: View [ width = 100%, padding = { app.wide ? [22, 40, 0, 40] : [10, 14, 0, 14] },
-        layout: ResponsiveLayout [ align = start, gap = 28, plan = { [
-            ({ from: 860, flow: "row", share: ({ today: 46, year: 54 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
-            ] } ],
+        layout: BrandPages [ gap = 28, desk = { { today: 46, year: 54 } } ],
         today: MarineToday [ ],
         year: MarineYear [ ]
         ]
@@ -617,17 +585,12 @@ class MarineStage extends BrandStage [ width = 100%,
 
 // On a phone: a black bumper under the thumb — today, the year, and the big Chalo.
 
-class MarineTab extends Control [ width = 74, height = 56,
-    which: string = "today",
-    label: string = "",
+class MarineTab extends BrandTab [ width = 74, height = 56,
     sub: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
     accessibilityLabel = { classroot.sub },
     cornerRadius = 28,
     fill = { classroot.on ? @theme.colorAccent : null },
     stroke = { Stroke(2, @theme.colorChromeAccent) },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     layout: SimpleLayout [ axis = y, spacing = -6, align = center ],
     padding = [6, 0, 0, 0],
     Text [ fontFamily = @theme.faceDisplay, fontSize = 18, textColor = @theme.colorChromeAccent, text = { classroot.label } ],
@@ -635,8 +598,7 @@ class MarineTab extends Control [ width = 74, height = 56,
     ]
 
 
-class MarineChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 90 + app.safeBottom }, padding = { [20, 12, 10 + app.safeBottom, 12] },
+class MarineChrome extends BrandChrome [ padding = { [20, 12, 10, 12] },
     draw(d: DrawContext) {
         d.fillStyle = @theme.colorChrome
         d.fillRect(0, 10, d.w, d.h - 10)

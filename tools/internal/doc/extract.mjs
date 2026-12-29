@@ -35,9 +35,12 @@ function canonize(src) {
 }
 import { REGISTRY_NAMES, ABSTRACT_NAMES } from "../../../runtime/dist/registry.js";
 import { LANGUAGE_API, LANGUAGE_STATICS } from "../../../compiler/dist/scaffold.js";
-import { compile } from "../../../compiler/dist/compile-node.js";
 import { compileProgram } from "../../../compiler/dist/declarec.js";
 import { settleHeadless } from "../../../compiler/dist/headless.js";
+import { createHash } from "node:crypto";
+import { pool } from "../pool.mjs";
+import { fileSet, setHash } from "../filesets.mjs";
+import { generationDir } from "../scratch.mjs";
 import { parseProgram } from "../../../runtime/dist/parser.js";
 
 // RichText is the abstract base of Markdown/HTMLText — documented, but not in the
@@ -80,7 +83,20 @@ const PROSE = {};                                             // class → its p
 const LIB_SRC = {};                                           // library class → its source slice (reads are scanned here)
 const LIB_SETS = {};                                          // library class → its bare `name = value` sets (overrides)
 const LIB_KIDS = {};                                          // library class → its named children (language §4: members of the class)
-async function compilesOK(src) { try { return !(await compile(src, {})).errors?.length; } catch { return false; } }
+
+// EACH EXAMPLE IS COMPILED ONCE, by a worker (example-worker.mjs), which answers everything asked
+// of it: whether it compiles, the height its stage needs, whether it paints anything. An answer is
+// a function of the example and the toolchain, so it is kept between runs under both: an edit to a
+// chapter compiles the examples it changed.
+const examples = pool(path.join(ROOT, "tools/internal/doc/example-worker.mjs"));
+const KEPT = path.join(generationDir("doc-examples", setHash(ROOT, fileSet(ROOT, ["compiler/dist", "runtime/dist", "library", "tools/internal/doc/example-worker.mjs", "package-lock.json"]))), "answers.json");
+const kept = existsSync(KEPT) && !process.argv.includes("--fresh") ? JSON.parse(readFileSync(KEPT, "utf8")) : {};
+const answers = {};
+function example(src, floor = 200) {
+  const key = createHash("sha1").update(floor + "\n" + src).digest("hex");
+  return (answers[key] ??= kept[key] !== undefined ? Promise.resolve(kept[key]) : examples.run({ src, floor }));
+}
+const compilesOK = async (src) => (await example(src)).ok;
 async function runnableForm(block) {
   // A program needs an `App` root. If the block already has a top-level `App [` (a whole
   // program, or `class … App […]`), use it as written. Otherwise it's a view fragment —
@@ -93,27 +109,7 @@ async function runnableForm(block) {
 // slug → a filesystem/slot-safe id
 function slug(s) { return s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
 
-// The island stage must FIT the settled app: an App fills its HOST, not its content,
-// so in a fixed frame a taller program scrolls inside its box with the root's fill
-// ending mid-content (the tutorial's Signals bug). Run each island headless at a
-// representative island width and read the settled content extent — the docs app
-// sizes each stage from this. Floor 200 (small demos keep the house frame), cap 560
-// (a runaway demo scrolls rather than swallowing the page), +24 breathing room.
-async function measureStage(src, floor = 200) {
-  try {
-    // settleHeadless takes a compiled program (headless.ts) — the compile
-    // resolves auto-includes (Slider/Button/…) and extracts deps.
-    const out = await compileProgram(src, {});
-    if (out.program === null) return floor;
-    const app = settleHeadless(out.program, { env: { hostWidth: 640, hostHeight: floor } });
-    // A fixed-size app's DECLARED height wins over its settled content extent —
-    // a State/Spring may grow content into that declared box on interaction
-    // (contentHeight alone under-measured a states demo by 40px).
-    const h = Math.ceil(Math.max(app.contentHeight, app.height || 0));
-    app.discard();
-    return Math.max(floor, Math.min(h + 24, 560));
-  } catch { return floor; }
-}
+const measureStage = async (src, floor = 200) => (await example(src, floor)).stageH;
 
 // A fence that does not compile is rendered as STATIC CODE — that is how a
 // deliberate FRAGMENT (`src: DataSource [ … ]`, a lone member line) is told from a
@@ -162,7 +158,7 @@ async function segmentize(md, idBase, sections = false) {
     } else {
       pushMd(part);                                          // non-runnable → render as static code
       if (/^App \[/m.test(block)) {
-        const why = await compile(block, {}).then((o) => o.errors?.[0]?.message ?? "settles to nothing").catch((e) => e.message);
+        const why = (await example(block)).why ?? "settles to nothing";
         brokenFences.push(`${idBase}: a \`\`\`declare fence written as a whole program does not compile, so it lost its live island and renders broken — ${why}`);
       }
     }
@@ -1251,19 +1247,13 @@ for (const c of tree) {
 // Such a fence is either made to render, or marked ```declare-fragment (static).
 const blankIslands = [];
 for (const [id, src] of Object.entries(genFiles)) {
-  try {
-    const out = await compileProgram(src, {});
-    if (out.program === null) continue;
-    const app = settleHeadless(out.program, { env: { hostWidth: 640, hostHeight: 240 } });
-    let seen = 0;
-    const walk = (v) => {
-      if (v !== app && v.visible !== false && ((v.fill != null && v.width > 0 && v.height > 0) || (typeof v.text === "string" && v.text !== "") || v.source || typeof v.draw === "function")) seen++;
-      for (const c of v.children ?? []) walk(c);
-    };
-    walk(app);
-    app.discard();
-    if (seen === 0) blankIslands.push(`${id}: the fence compiles but paints nothing — give it something to show, or mark it \`\`\`declare-fragment`);
-  } catch { /* a fence that needs a browser to settle is not judged here */ }
+  if ((await example(src)).blank) blankIslands.push(`${id}: the fence compiles but paints nothing — give it something to show, or mark it \`\`\`declare-fragment`);
+}
+examples.close();
+{
+  const all = {};
+  for (const [k, v] of Object.entries(answers)) all[k] = await v;
+  writeFileSync(KEPT, JSON.stringify(all));
 }
 for (const b of blankIslands) coverage.push(b);
 for (const b of brokenFences) coverage.push(b);

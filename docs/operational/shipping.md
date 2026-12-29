@@ -19,6 +19,16 @@ That creates exactly one danger: publishing generated files that no longer match
 sources they were generated from. Everything below exists to prevent that, while staying
 out of your way the rest of the time.
 
+## Building Declare, and building the site
+
+**`npm run build` builds Declare.** It is what you need to run programs, try an engine change
+or build an app with this checkout, and all that a fork needs.
+**`npm run build -- --publish` builds the site as well**, and is for a push to this
+repository, the one the site is served from. The pre-push check asks for it there and
+nowhere else: a push to a fork goes to its owner's own copy, which publishes nothing. (It is
+the work of `derive.mjs`, whose name the rest of this page uses, and `npm run derive` still
+runs it.)
+
 ## What each command builds — and what it leaves alone
 
 The commands are not layers of one build. They build *different things*, and the most
@@ -26,10 +36,11 @@ expensive mistake on this page is assuming a green test run means the tree is cu
 
 | you run | it builds | it does **not** build |
 |---|---|---|
-| `npx tsc -b` (= `npm run build`) | `runtime/dist`, `compiler/dist` — the JavaScript that Node imports | anything in `bundles/` |
-| `npm test` | runs `tsc -b` first, then every source suite; a file still running at 180 s fails | anything in `bundles/`; no derive, no artifact gate |
+| `npm run build` | Declare itself: `runtime/dist` and `compiler/dist`, the JavaScript that Node imports, and `bundles/`, which a browser loads. A few seconds; it stages nothing | the site: the docs model, the demos' ready-made copies, the figures, the build id |
+| `npx tsc -b` | `runtime/dist` and `compiler/dist` alone | anything in `bundles/` |
+| `npm test` | runs `npm run build` first, then every source suite; a file still running at 180 s fails | the site; no artifact gate |
 | `npm run test:all` | `npm test`, plus the release tier (the tools' browser-driven suites) and the ladder — before a release | as `npm test` |
-| `npm run derive` | every committed artifact whose inputs moved — `bundles/`, the docs model, the prewarm cache, stamped stats, the build id — and **stages what it owns** | nothing else; it runs no tests |
+| `npm run build -- --publish` | every committed artifact whose inputs moved — `bundles/`, the docs model, the prewarm cache, stamped stats, the build id — and **stages what it owns** | nothing else; it runs no tests |
 | `npm run test:derived` | nothing — it *checks* artifacts against a fresh assembly | anything; only meaningful straight after a derive |
 | `npm run build:mac` | the Mac app, via `derive --only tsc,bundles` then Swift | the rest of the derive chain |
 | `npm run test:ladder` | nothing — it drives real input and real pixels in headless Chromium (rungs 5–6) | anything; minutes, not seconds |
@@ -57,7 +68,7 @@ convenience for the browser, never as the build.)
 
 ## The three players
 
-**`npm run derive` — the builder.** Every generated file belongs to exactly one *rule*: a
+**`npm run build -- --publish` — the builder.** Every generated file belongs to exactly one *rule*: a
 command, the files it reads, the files it writes. Derive walks the rules in order, asking
 each: have this rule's inputs changed since the last time it ran? If no — skip. If yes —
 run it, and write down what the inputs looked like afterward. That notebook is the **ledger**
@@ -103,7 +114,7 @@ git status                      # the suite may have rewritten bundles/; look be
 git add <your files>
 
 # 4. regenerate + gate the artifacts — AFTER the last source edit
-npm run derive                  # rewrites AND STAGES its outputs, beside your sources
+npm run build -- --publish                  # rewrites AND STAGES its outputs, beside your sources
 npm run test:derived            # the artifact gates — right after a derive
 
 # 5. ONE commit, then push — pre-push asks its two questions, read-only
@@ -114,7 +125,7 @@ git push
 Stage your sources before the derive, and the index never holds artifacts of a source state
 it does not also hold — derive stages what it writes, so staged sources and staged outputs
 describe one tree, whether the commit follows at once or waits. Mid-arc, when you want the
-artifacts refreshed to look at and the index left where it is, `npm run derive -- --no-stage`
+artifacts refreshed to look at and the index left where it is, `npm run build -- --publish -- --no-stage`
 writes the files and touches nothing else; the staging run above is what a commit wants. Derive **after your last
 source edit** and immediately before the commit, and the push sails through: one commit ships
 a change, artifacts included. Edit source after the derive — even
@@ -139,7 +150,7 @@ exit code, not the vibe. And a green suite proves the *sources*, never the bundl
 
 **3 — Stage your sources, then derive + gate.** Stage what you authored first, by path:
 derive stages its own outputs, and outputs staged beside unstaged sources leave the index
-describing a tree that exists nowhere. Then `npm run derive` regenerates every committed artifact whose inputs
+describing a tree that exists nowhere. Then `npm run build -- --publish` regenerates every committed artifact whose inputs
 changed and **stages what it owns** (rewrites, new content-hashed paths, prunes — `git add -A`
 per output pathspec, so a `git commit -a` can never publish a page that 404s on its own
 bundle). Two boundaries: **stamped** files (README, `docs/declare.md`, the `index.html` pages,
@@ -159,7 +170,7 @@ belongs. Stage by path; `git add -A` sweeps whatever else the tree is carrying.
 **5 — Push, and the refusal you will eventually meet.** A refusal on the first question means
 some rule's inputs moved after that rule last ran — a last-minute source tweak, a stamped file
 edited by hand, a collaborator or a second session touching an input. The refusal names the
-stale rules, and the recovery is one command — `npm run derive` — with two endings, both
+stale rules, and the recovery is one command — `npm run build -- --publish` — with two endings, both
 stated in the refusal:
 
 - **It regenerated files.** They are already staged; commit them and push again.
@@ -194,5 +205,5 @@ the derive chain on top of current main. Quick self-check before pushing a branc
 ## The one-glance version
 
 Edit (canon) → `npm test` → `git status` → **stage your sources by path** → **derive after the
-last edit** → `test:derived` → stage the stamped files → one commit → push. If pre-push refuses: `npm run derive` — commit what it
+last edit** → `test:derived` → stage the stamped files → one commit → push. If pre-push refuses: `npm run build -- --publish` — commit what it
 regenerates and push, or, if it regenerates nothing, just push.

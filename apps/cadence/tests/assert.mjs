@@ -1,4 +1,4 @@
-// The desk case from the brief's "what done looks like": read the week, push
+// The desk case: read the week, push
 // back through the autumn on the year, pull a stretch open, land on a session
 // from October, come back, and log a forgotten ride from the keyboard — then
 // remove it again.
@@ -9,7 +9,7 @@ export default async ({ drive, expect, page }) => {
   await drive.set("app", "location", brand);
   await drive.settleMotion();
   const read = (p) => drive.read(p);
-  const surface = process.env.SURFACE ?? "app.stage.brand";
+  const surface = process.env.SURFACE ?? "app.pane.stage.brand";
   const counts0 = [await read("app.sessions.weekCount"), await read("app.sessions.weekMinutes"), await read("app.sessions.streak")];
   console.log("week, minutes, streak:", counts0.join(", "));
 
@@ -29,7 +29,7 @@ export default async ({ drive, expect, page }) => {
   await drive.call("app", "glideTo", 20362, 20);     // 2025-10-01 is day 20362
   await drive.settleMotion();
   console.log("fortnight-ish:", await read("app.periodTitle"), "|", await read("app.periodLine"));
-  expect(await read("app.period.from")).toBe(20362);
+  expect(await read("app.yStart")).toBe(20362);
 
   // a session from October, picked from the stretch's list
   const rows = await read("app.periodRows.value");

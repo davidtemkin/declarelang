@@ -2,7 +2,7 @@
 # Cadence — the everyday version
 
 The idea: the training log as a mainstream American app would ship it. White
-cards on a light grey page, the system's own type, one indigo accent, soft
+cards on a light gray page, the system's own type, one indigo accent, soft
 shadows, rounded corners and a pill for the one action that matters; a dark
 version that follows the system. Distances in miles, dates the American way,
 and the plain words of a consumer product ("workout", "Log workout").
@@ -18,16 +18,15 @@ button, and a week drawn as rounded bars.
 */
 
 class CadenceBrand extends Brand [
-    stageClass = "CadenceStage", chromeClass = "CadenceChrome",
+    stageClass = "CadenceStage", chromeClass = "CadenceChrome", barHeight = 72,
     brandId = "cadence",
     brandName = "Cadence",
     brandLine = "Everyone · English (US) · the everyday version",
     hasDark = true,
     brandLocale = "en-US",
-    hasNight = true,
     kmPerUnit = 1.609344,                        // distances in miles
 
-    // ── the palette: a light grey page, white cards, indigo for what you can act on
+    // ── the palette: a light gray page, white cards, indigo for what you can act on
 
     accent = #4F46E5, accentDark = #665DF6,              // white text on either passes AA
     colorBackground = #F4F5F7, colorSurface = #FFFFFF, colorSurfaceRaised = #FFFFFF,
@@ -65,7 +64,6 @@ class CadenceBrand extends Brand [
     wLive = "Workout in progress",
     wYear = "Activity",
     wAdd = "Log workout",
-    wAddShort = "Log",
     wEditTitle = "Edit workout",
     wEdit = "Edit",
     wDeleted = "Workout deleted",
@@ -80,22 +78,13 @@ class CadenceBrand extends Brand [
     wReady = "Ready to save",
     wHardest = "Toughest workout",
     wPeriodEmpty = "No workouts in this period.",
-    wPullCloser = "Zoom in to see individual workouts.",
 
     // ── the figures: miles, mph, and a swim's pace per 100 yards
 
     km(k: number) -> string { return (k / kmPerUnit).toFixed(1) + " mi" },
-    pace(s: Session) -> string {
-        const k = s.distanceKm ?? 0
-        if (k <= 0) return ""
-        const mi = k / kmPerUnit
-        if (s.sport == "ride") return (mi / s.minutes * 60).toFixed(1) + " mph"
-        if (s.sport == "swim") { const p = s.minutes / (k * 1093.61 / 100); return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /100 yd" }
-        const p = s.minutes / mi
-        return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /mi"
-        },
+    wPerHour = "mph", wPerHundred = "/100 yd", wPerUnit = "/mi", hundredsPerKm = 10.9361,
 
-    // ── drawing: the week as rounded bars, today in full colour
+    // ── drawing: the week as rounded bars, today in full color
 
     drawDay(d: DrawContext, c: DayCell, lv: number) {
         const w = Math.min(28, d.w * 0.62), x = (d.w - w) / 2, r = w / 2
@@ -107,24 +96,22 @@ class CadenceBrand extends Brand [
         d.beginPath(); d.roundRect(x, d.h - h, w, h, r); d.fill()
         },
 
-    // the year, a column a week: its height the week's minutes, today's week in full colour
+    // the year, a column a week: its height the week's minutes, today's week in full color
 
     drawYear(d: DrawContext, y: YearView) {
         const pxDay = d.w / y.span
         const base = d.h - 24
         const weeks = this.weeksOf(y)
-        let most = 1
-        for (const w of weeks) most = Math.max(most, w.minutes)
         d.fillStyle = colorLine
         for (let k = 1; k <= 3; k++) d.fillRect(0, base - (base - 10) * k / 3, d.w, 1)
-        this.eachMonth(y, (n: number, x: number) => {
-            if (x < d.w - 26) d.fillText(this.monthShort(n), x + 2, d.h - 6, ({ fontSize: 11, textColor: colorTextMuted }))
+        this.eachMonth(y, 30, (n, x, named) => {
+            if (named) d.fillText(this.monthShort(n), x + 2, d.h - 6, ({ fontSize: 11, textColor: colorTextMuted }))
             })
         for (const w of weeks) {
             if (w.minutes <= 0) continue
             const x = (w.n - y.start) * pxDay, cw = Math.max(2, pxDay * 7 - Math.min(6, pxDay * 2))
             if (x + cw < 0 || x > d.w) continue
-            const h = Math.max(3, (base - 10) * w.minutes / most)
+            const h = Math.max(3, (base - 10) * w.minutes / y.fullest)
             const latest = w.n + 7 > y.today
             d.fillStyle = latest ? colorAccent : Color.withAlpha(colorAccent, 0.45)
             d.beginPath(); d.roundRect(x, base - h, cw, h, Math.min(4, cw / 2)); d.fill()
@@ -163,9 +150,6 @@ class CadenceMark [ width = 32, height = 32,
     ]
 
 
-// Day or night, as a round icon button: a sun by day, a moon at night.
-
-
 // One day of the week: its bar, and the day's letter under it.
 
 class CadenceDay [ flexes = true,
@@ -183,12 +167,11 @@ class CadenceStage extends BrandStage [ width = 100%,
     tabWith(key: View) -> View[] {
         return app.wide ? [this.header.bar.logWide, key, ...this.tabDefault().filter((v) => v != this.header)] : [key, this]
         },
-    padding = { [0, 0, app.wide ? 40 : 96 + app.safeBottom, 0] },
     layout: SimpleLayout [ axis = y ],
 
     // ── the header: the mark and the name; on a desk, the log button; dark mode; brands
 
-    header: View [ width = 100%, height = { 64 + app.safeTop }, padding = { [app.safeTop, 0, 0, 0] },
+    header: View [ width = 100%, height = 64, padding = [0, 0, 0, 0],
         fill = { @theme.colorSurface }, stroke = { [null, null, Stroke(1, @theme.colorLine), null] },
 
         // the same column as the cards below it
@@ -207,10 +190,7 @@ class CadenceStage extends BrandStage [ width = 100%,
     // ── the body: two columns of cards on a desk; one screen at a time on a phone
 
     body: View [ width = { Math.min(1160, parent.width) }, x = center,
-        layout: ResponsiveLayout [ align = start, plan = { [
-            ({ from: 900, flow: "row", share: ({ today: 42, year: 58 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ today: 100, year: 0 }) : ({ today: 0, year: 100 }) })
-            ] } ],
+        layout: BrandPages [ desk = { { today: 42, year: 58 } } ],
 
         today: View [ padding = { app.wide ? [24, 12, 0, 28] : [16, 16, 0, 16] },
             layout: SimpleLayout [ axis = y, spacing = 16 ],
@@ -239,7 +219,7 @@ class CadenceStage extends BrandStage [ width = 100%,
                     Text [ fontFamily = { @theme.faceFigure }, fontWeight = semibold, fontSize = 22, text = { @theme.liveLine(app.liveSecs) } ]
                     ],
                 Text [ width = 100%, textColor = { @theme.colorTextMuted },
-                    text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                    text = { app.liveFacts } ]
                 ],
 
             CadenceCard [
@@ -261,8 +241,8 @@ class CadenceStage extends BrandStage [ width = 100%,
 
             CadenceCard [
                 CadenceLabel [ text = { @theme.wYear } ],
-                Text [ width = 100%, fontSize = { app.wide ? 26 : 22 }, fontWeight = bold, text = { app.periodTitle } ],
-                Text [ width = 100%, textColor = { @theme.colorTextMuted }, text = { app.periodLine } ],
+                PeriodTitle [ fontSize = { app.wide ? 26 : 22 }, fontWeight = bold ],
+                PeriodLine [ textColor = { @theme.colorTextMuted } ],
                 surface: YearSurface [ height = { app.wide ? 260 : 220 } ],
                 YearControls [ width = 100% ]
                 ],
@@ -288,28 +268,20 @@ class CadenceStage extends BrandStage [ width = 100%,
 
 // On a phone: a bar along the bottom with the two screens and the log button.
 
-class CadenceChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 72 + app.safeBottom }, padding = { [10, 16, 10 + app.safeBottom, 16] },
+class CadenceChrome extends BrandChrome [ padding = { [10, 16, 10, 16] },
     fill = { @theme.colorSurface }, stroke = { [Stroke(1, @theme.colorLine), null, null, null] },
     layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
     CadenceTab [ which = "today", label = { @theme.wThisWeek } ],
     CadenceTab [ which = "year", label = { @theme.wYear } ],
-    log: Control [ flexes = true, height = 52, cornerRadius = 26, accessibilityLabel = { @theme.wAdd },
+    log: LogKey [ flexes = true, height = 52, cornerRadius = 26,
         fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent }, shadow = { @theme.shadowMid },
-        press() { app.startAdd() },
         TextLabel [ x = center, fontSize = 17, fontWeight = semibold, textColor = { @theme.colorAccentText }, text = { "+ " + @theme.wAddShort } ]
         ]
     ]
 
 
-class CadenceTab extends Control [ width = 96, height = 52, cornerRadius = 14,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class CadenceTab extends BrandTab [ width = 96, height = 52, cornerRadius = 14,
     fill = { classroot.on ? @theme.colorControl : null },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 14, fontWeight = semibold,
         textColor = { classroot.on ? @theme.colorText : @theme.colorTextMuted }, text = { classroot.label } ]
     ]

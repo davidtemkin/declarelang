@@ -16,7 +16,7 @@ export default async ({ drive, expect, page }) => {
     await drive.settleMotion();
     await page.getByRole("option", { name: new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " — ") }).click();
     await drive.settleMotion();
-    expect(await drive.read("app.brandId")).toBe(id);
+    expect(await drive.read("app.look.brandId")).toBe(id);
     expect(await place()).toEqual(p0);
     console.log("→", id, "|", await drive.read("app.weekLine"), "|", await drive.read("app.periodTitle"));
   }

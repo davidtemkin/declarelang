@@ -372,7 +372,7 @@ Two suites, split at the browser boundary — and one more split by *subject*, b
 | command | what it climbs | cost |
 |---|---|---|
 | `npm test` | everything that tests the SOURCES, plus rungs **1–4** for every app and library class | seconds for the first two dozen files, no derive needed |
-| `npm run test:derived` | the suites whose subject IS a derived artifact — run it straight after `npm run derive` | seconds |
+| `npm run test:derived` | the suites whose subject IS a derived artifact — run it straight after `npm run build -- --publish` | seconds |
 | `npm run test:ladder` | rungs **5–6** for every app that ships one of the scripts below | minutes, headless Chromium |
 | `npm run test:all` | `npm test` + the ladder | |
 

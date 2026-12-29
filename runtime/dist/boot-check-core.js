@@ -152,10 +152,12 @@ function tabAgainstSight(app) {
             continue;
         const sameRow = Math.min(A.y + A.height, B.y + B.height) - Math.max(A.y, B.y) >= Math.min(A.height, B.height) / 2;
         const above = B.y + B.height <= A.y + 1 && !(B.x >= A.x + A.width - 1);
-        const leftOf = sameRow && B.x + B.width <= A.x + 1;
-        if (!above && !leftOf)
+        // back along the row: to the left, or, where the two read from the right, to the right
+        const rtl = a.direction === "rightToLeft" && b.direction === "rightToLeft";
+        const back = sameRow && (rtl ? B.x >= A.x + A.width - 1 : B.x + B.width <= A.x + 1);
+        if (!above && !back)
             continue;
-        out.push(`Tab goes from ${name(a)} (${pathOf(app, a)}) to ${name(b)} (${pathOf(app, b)}), which sits ${above ? "above it" : "left of it"} — Tab follows the order views are declared in: declare ${name(b)} first, or say the order in their container's tabOrder()`);
+        out.push(`Tab goes from ${name(a)} (${pathOf(app, a)}) to ${name(b)} (${pathOf(app, b)}), which sits ${above ? "above it" : rtl ? "right of it" : "left of it"} — Tab follows the order views are declared in: declare ${name(b)} first, or say the order in their container's tabOrder()`);
     }
     return out;
 }

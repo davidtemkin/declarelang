@@ -45,6 +45,9 @@ import { prewarmIsland } from "./prewarm-island.js";
 export { observe } from "../runtime/dist/reactive.js";
 // what the running program could read from RuntimeMetrics.report(), for the page's own script
 export { pageReport as runtimeMetrics } from "../runtime/dist/runtime-metrics-core.js";
+// the Viewer's page (boot-source.js) boots on this same bundle, which a visitor who came from
+// any page of the site already holds, in place of the runtime's two hundred modules
+export { viewSource as $viewSource } from "./view-source.js";
 import { registerServiceWorker } from "./register-sw.js";
 import { invalidFlagValues } from "../runtime/dist/flags.js";
 import { loadCompiler, ensureLibrary } from "./compiler-client.js";

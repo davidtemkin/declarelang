@@ -76,7 +76,7 @@ const CHECK = has("--check");
 // manifest written.
 const DRY = has("--dry");
 const TIMING = has("--timing");
-const ALL = has("--all");
+const ALL = has("--all"), FRESH = ALL ? ["--fresh"] : [];   // (a rule that keeps its own work between runs passes it over)
 // --no-stage: regenerate, touch the index not at all. Staging is derive's usual
 // last act (below) so that outputs and the sources they came from land in one
 // commit; a run that is only refreshing artifacts to look at — mid-arc, in a
@@ -94,12 +94,13 @@ const ONLY = onlyIx === -1 ? null
 // (dist --crawler=true, prewarm, bake-crawler boot real programs), so an app bug —
 // a leaked timer, a runaway loop, a never-settling fetch — must be able to
 // fail a BUILD STEP but never wedge the pipeline (2026-08-08: four derive
-// runs from three sessions sat forever behind one app's setInterval). 300s is
-// ~12x the slowest rule's cold cost; a step that genuinely needs longer is a
-// step to split, not a timeout to raise.
-const RULE_TIMEOUT_MS = 300_000;
+// runs from three sessions sat forever behind one app's setInterval). It tells a
+// hang from work, so it is far past any rule's cost even on a machine with three
+// other builds on it (issue #50: at 300 s it killed a working extract).
+const RULE_TIMEOUT_MS = 900_000;
 const run = (cmd, args) => execFileSync(cmd, args, {
-  cwd: ROOT, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28,
+  // (descriptor 3 is this run's own output, for a rule to count its progress on: pool.mjs)
+  cwd: ROOT, encoding: "utf8", stdio: ["pipe", "pipe", "pipe", 1], maxBuffer: 1 << 28, env: { ...process.env, DERIVE_PROGRESS: "3" },
   timeout: RULE_TIMEOUT_MS, killSignal: "SIGKILL",
 });
 
@@ -154,14 +155,14 @@ const RULES = [
   },
   {
     name: "extract",                 // the doc tree: intermediate model + the docs app's chapters and demo islands
-    inputs: [{ dir: "tools/internal/doc", exclude: ["assemble.mjs", "committed.mjs", "links.mjs", "audit.mjs", "inspect.mjs"] }, "runtime/dist", "compiler/dist", "library",
+    inputs: ["tools/internal/pool.mjs", { dir: "tools/internal/doc", exclude: ["assemble.mjs", "committed.mjs", "links.mjs", "audit.mjs", "inspect.mjs"] }, "runtime/dist", "compiler/dist", "library",
              "docs/guide", "docs/tenets",
              "browser/declare-boot.d.ts",   // the page API, the reference's Embedding entries
              "tools/format.mjs",     // the generated islands are written THROUGH canonize — a formatter change changes them
              { dir: "apps/docs/demos", notPre: "seg_" }],       // the authored per-class examples it embeds
     outputs: [".derive/docs-extract.json", "apps/docs/chapters", "apps/docs/search-index.json",
               { dir: "apps/docs/demos", pre: "seg_" }],         // the generated islands, and only those
-    run: () => run("node", ["tools/internal/doc/extract.mjs"]),
+    run: () => run("node", ["tools/internal/doc/extract.mjs", ...FRESH]),
   },
   {
     name: "docs-pages",              // the docs app's index, and a file per class, form and type page
@@ -183,7 +184,7 @@ const RULES = [
     // DOM and canvas, and the Mac backend weighed alone (runtime/dist). The
     // How it works page's generated figures file is stamp-stats' output, not
     // a measured program, so it is left out here.
-    inputs: ["tools/internal/prewarm.mjs", "tools/internal/site-figures.mjs", "tools/declarec.mjs", "compiler/dist", "runtime/dist", "library", "browser",
+    inputs: ["tools/internal/prewarm.mjs", "tools/internal/prewarm-worker.mjs", "tools/internal/pool.mjs", "tools/internal/site-figures.mjs", "tools/declarec.mjs", "compiler/dist", "runtime/dist", "library", "browser",
              { dir: "apps", ext: ".declare", exclude: ["dist", "figures.declare"], notPre: "seg_" },
              "apps/docs/chapters", "apps/docs/docs-index.json", "apps/docs/pages", "apps/docs/search-index.json", { dir: "apps/docs/demos", pre: "seg_" }],
     outputs: ["apps/homepage/stats.json"],
@@ -214,13 +215,13 @@ const RULES = [
                                      // because the homepage crawl fetches the FAQ and docs/declare.md —
                                      // as one pass with stats, the cached crawl carried LAST round's
                                      // stamped figures (the buildId lag's third sibling; found by this graph)
-    inputs: ["tools/internal/prewarm.mjs", "tools/declarec.mjs", "browser/prewarm-manifest.js",   // the curated set, declared
+    inputs: ["tools/internal/prewarm.mjs", "tools/internal/prewarm-worker.mjs", "tools/internal/pool.mjs", "tools/declarec.mjs", "browser/prewarm-manifest.js",   // the curated set, declared
              "compiler/dist", "runtime/dist", "library",
              { dir: "apps", ext: ".declare", exclude: ["dist"], notPre: "seg_" },
              "apps/homepage/demos", "apps/homepage/stats.json",
              "apps/homepage/declare-faq.md", "apps/homepage/getstarted.md", "docs/declare.md"],
     outputs: ["bundles/cache"],
-    run: () => run("node", ["tools/internal/prewarm.mjs", "--no-stats"]),
+    run: () => run("node", ["tools/internal/prewarm.mjs", "--no-stats", ...FRESH]),
   },
   {
     name: "bake-crawler",            // the root page's static extraction (runs the homepage itself)
@@ -405,6 +406,27 @@ if (!DRY && !CHECK && !NO_STAGE) {
 }
 const staleRules = [];
 
+// AS PUBLISHED. The manifest is this clone's own, so a clone that just merged a release has no
+// record of what it merged, though the release's artifacts were derived and checked before it was
+// pushed. A rule none of whose inputs or outputs differ from the latest release in this history is
+// recorded, not run. "Differ" is git's answer over everything under the rule's paths, filters
+// aside, so what is in doubt runs. (`--all` asks nothing and runs everything.)
+let release = null;
+function asPublished(r) {
+  if (ALL) return null;
+  if (release === null) {
+    release = { tag: null, moved: [] };
+    const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
+    try {
+      const tag = execFileSync("git", ["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      release = { tag, moved: [...git("diff", "--name-only", "-z", tag, "--"), ...git("ls-files", "--others", "--exclude-standard", "-z")] };
+    } catch { /* no git, or no release in it */ }
+  }
+  if (release.tag === null) return null;
+  const roots = [...r.inputs, ...r.outputs].map((s) => (typeof s === "object" ? s.dir : s.split("*")[0]).replace(/\/$/, ""));
+  return release.moved.some((f) => roots.some((p) => f === p || f.startsWith(p.endsWith("/") ? p : p + "/") || (p.includes("*") && f.startsWith(p)))) ? null : release.tag;
+}
+
 for (const r of RULES) {
   if (ONLY !== null && !ONLY.has(r.name)) continue;
   const key = `${r.name}:${specKey(r)}`;
@@ -421,12 +443,22 @@ for (const r of RULES) {
     continue;
   }
 
+  const tag = r.always ? null : asPublished(r);
+  if (tag !== null) {
+    skipped++;
+    manifest[key] = { in: inNow, out: setHash(new Set(preOut.keys())) };
+    if (!DRY) console.log(`  ${r.name}: as published in ${tag}`);
+    continue;
+  }
+
   // READ-ONLY: record the verdict and move on. `always` rules are excluded —
   // they are unconditional by declaration, not evidence that anything is stale.
   if (DRY) { if (!r.always) staleRules.push(r.name); continue; }
 
   const s = Date.now();
+  if (!r.always) process.stdout.write(`  ${r.name} …`);     // (a line as it starts: a long rule is not a hang)
   try { r.run(); } catch (e) {
+    process.stdout.write("\n");
     if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL") {
       console.error(`derive: ${r.name} KILLED after ${RULE_TIMEOUT_MS / 1000}s — a build step may not hang.`);
       console.error(`  Rules that boot app code (dist --crawler=true, prewarm, bake-crawler) inherit the app's bugs:`);
@@ -448,7 +480,8 @@ for (const r of RULES) {
   }
   for (const f of preOut.keys()) if (!outSet.has(f)) movedFiles.push(f);   // deleted output
   manifest[key] = { in: setHash(fileSet(r.inputs)), out: setHash(outSet) };
-  if (TIMING) console.log(`  ${String(Date.now() - s).padStart(6)}ms  ${r.name}`);
+  if (!r.always) process.stdout.write(` ${((Date.now() - s) / 1000).toFixed(1)} s\n`);
+  else if (TIMING) console.log(`  ${r.name} … ${((Date.now() - s) / 1000).toFixed(1)} s`);
 }
 
 // prune manifest entries for renamed/re-specced rules — full runs only: a
@@ -468,7 +501,7 @@ const total = ((Date.now() - t0) / 1000).toFixed(1);
 
 if (DRY) {
   if (staleRules.length > 0) {
-    console.error(`derive --dry: ${staleRules.length} rule(s) STALE — run \`npm run derive\`: ${staleRules.join(", ")}`);
+    console.error(`derive --dry: ${staleRules.length} rule(s) STALE — run \`npm run build -- --publish\`: ${staleRules.join(", ")}`);
     process.exit(1);
   }
   console.log("derive --dry: all derived artifacts current");
@@ -525,6 +558,7 @@ if (CHECK) {
     try { run("git", ["add", "--", ...stampsStaged]); }
     catch (e) { console.error(`derive: could not stage stamps (${String(e.message ?? e).split("\n")[0]}) — stage by hand:\n   git add -- ${stampsStaged.join(" ")}`); }
   }
+  if (has("--as-build")) { console.log(`build: Declare is built — the runtime, the compiler and the browser's bundles (${total}s)`); process.exit(0); }   // (build.mjs)
   console.log(`derive: ${movedFiles.length} derived file(s) regenerated — ${ran} rule(s) ran, ${skipped} skipped (${total}s)` +
     (staged ? ` · outputs staged` : NO_STAGE ? ` · index untouched (--no-stage)` : "") +
     (stampsStaged.length > 0 ? ` · ${stampsStaged.length} stamp(s) staged` : "") +

@@ -16,7 +16,8 @@ await test("the bundle exports exactly what the declaration says: boot (default)
   const bundle = readFileSync("bundles/declare-boot.js", "utf8");
   const m = bundle.match(/export\s*\{([^}]*)\}\s*;?\s*$/);
   assert.ok(m, "the bundle ends in one export statement");
-  const exported = m[1].split(",").map((x) => x.trim().split(/\s+as\s+/).pop()).sort();
+  const exported = m[1].split(",").map((x) => x.trim().split(/\s+as\s+/).pop())
+    .filter((x) => !x.startsWith("$")).sort();   // (`$…`: the site's own pages', not a page author's)
   const declared = sf.statements.filter((s) => ts.isFunctionDeclaration(s))
     .map((s) => (s.modifiers ?? []).some((x) => x.kind === ts.SyntaxKind.DefaultKeyword) ? "default" : s.name.text).sort();
   assert.deepEqual(exported, declared);

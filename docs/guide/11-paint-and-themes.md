@@ -172,7 +172,7 @@ keeps `SanFrancisco`, sets the two roles it colors its own way (`colorSuccess`, 
 adds settings only for what is its own, the colors of an issue's status and priority. **Todo**
 (`apps/todo`) is a look of its own: its `Paper` theme sets the surfaces, text, lines, control and
 status roles, gives each a dark value in a State, and adds settings for its lists' and tags' colors.
-**Cadence** (`apps/cadence`) is one training log shipped as twelve brands, each a class extending a
+**Cadence** (`apps/cadence`) is one training log shipped as thirteen brands, each a class extending a
 common `Brand` and switched while the app runs; the brands differ in type, shapes, drawn charts
 and words as well as color.
 

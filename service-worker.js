@@ -39,7 +39,7 @@ import { readerAnswer } from "./compiler/dist/highlight.js";
 // BUILD_ID — a content hash of the platform (runtime + compiler bundle + web client +
 // this worker + index.html), stamped by tools/internal/stamp-version.mjs. Left "dev" when unstamped
 // (local serving); a real deploy stamps it so cache-busting + the SW self-update engage.
-const BUILD_ID = "5fd9ba474b75";
+const BUILD_ID = "365420e88707";
 
 const ROOT = new URL("./", self.location);            // <origin>/…/  (this worker's dir == the distro root)
 const ORIGIN = ROOT.origin;
@@ -160,7 +160,15 @@ async function segmentsResponse(url, req) {
     const src = await res.text();
     const library = new URL("library/", ROOT).href;
     const segments = async (made) => new Response(JSON.stringify(await readerAnswer(rel, src, mainUrl.href,
-      async (u) => { const r = await revalidate(new Request(u)); return r.ok ? r.text() : null; },
+      async (u) => {
+        // (refused, not answered: asked again — boot-source.js textOf)
+        for (let tries = 1; ; tries++) {
+          const r = await revalidate(new Request(u));
+          if (r.ok) return r.text();
+          if (r.type !== "error" || tries === 4) return null;
+          await new Promise((s) => setTimeout(s, 150 * tries));
+        }
+      },
       (u) => u.startsWith(library), made)), { headers: { "content-type": "application/json" } });
     // Ask the manifest first, at no request cost: only prewarmed programs ship
     // viewer artifacts (browser/prewarm-manifest.js).
@@ -252,7 +260,12 @@ async function sourcePageResponse(url, tab) {
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="${escapeHtml(icon)}">
 <link rel="icon" type="image/png" sizes="256x256" href="${escapeHtml(iconPng)}">
-<style>html,body{margin:0;padding:0;background:#0B141B}</style>
+<style>html,body{margin:0;padding:0;background:#fff;color:#5b6573}@media (prefers-color-scheme:dark){html,body{background:#1e1e1e;color:#9aa4b2}}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:0 24px;text-align:center;font:500 20px/1.35 -apple-system,system-ui,sans-serif}
+#wait i{width:48px;height:48px;box-sizing:border-box;border:5px solid rgba(127,140,160,.25);border-top-color:#2f6fde;border-radius:50%;animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#wait i{animation:none}}</style>
+<link rel="modulepreload" href="${escapeHtml(new URL("bundles/declare-boot.js", ROOT).href)}?v=${BUILD_ID}">
+<div id="wait" role="status"><i></i>Loading ${escapeHtml(name)}.declare …</div>
 <div id="host"></div>
 <script type="module" src="${escapeHtml(bootUrl)}?src=${encodeURIComponent(appUrl)}&mode=${escapeHtml(tab)}&v=${BUILD_ID}"></script>`;
   return new Response(html, { status: 200, headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-cache" } });

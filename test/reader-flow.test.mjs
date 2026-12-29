@@ -142,7 +142,7 @@ try {
         await d.ask(`(${APP}.followLink("#reader/apps/weather/weather-art.declare@WindDial"), true)`);
         await until(d, `${APP}.segSrc.loaded === true && ${APP}.filePath() === "apps/weather/weather-art.declare"`, "the included file");
         await settledOn(d, { beat: 0.6 });
-        const at = await d.ask(`(() => { const a = ${APP}; return { file: a.filePath(), scrollY: a.content.scrollY }; })()`);
+        const at = await d.ask(`(() => { const a = ${APP}; return { file: a.filePath(), scrollY: a.scrollY }; })()`);
         assert.equal(at.file, "apps/weather/weather-art.declare");
         assert.ok(at.scrollY > 0, "the reader scrolled");
         if (r === "dom") {
@@ -151,7 +151,7 @@ try {
             let mark = null;
             const walk = (n) => { if (n.anchor === "WindDial") mark = n; for (const c of n.children || []) walk(c); };
             walk(a);
-            return { top: mark.$surface.element.getBoundingClientRect().top - a.content.$surface.element.getBoundingClientRect().top, inset: a.revealInset };
+            return { top: mark.$surface.element.getBoundingClientRect().top, inset: a.revealInset };
           });
           assert.ok(Math.abs(top.top - top.inset) <= 4, `the declaration sits at the top of the reader, below the inset (it is ${top.top}px down)`);
         }

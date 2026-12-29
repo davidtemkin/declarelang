@@ -2,7 +2,7 @@
 # Cadence GX-1 — for Flemish club racers
 
 The idea: the log is the bike computer on the stem. A graphite rubber case,
-a monochrome LCD with seven-segment figures and pixel icons, and four rubber
+a monochrome LCD with seven-segment figures and pixel icons, and five rubber
 keys that do the work: MODE turns the page, ◀ ▶ step through past sessions
 (or push the year along), LOG records one, LIGHT throws the backlight — the
 LCD's night face, amber on black. On a phone the device fills the hand, keys
@@ -97,23 +97,20 @@ script {
 
 class GxBrand extends Brand [
     wLoading = "LOADING SESSIONS", wLoadFailed = "NO DATA — CHECK CONNECTION",
-    stageClass = "GxStage", chromeClass = "GxChrome",
+    stageClass = "GxStage",
     brandId = "gx",
     brandName = "Cadence GX-1",
     brandLine = "Flemish road racers · English · a bike computer",
     hasDark = true,
-    hasNight = true,
 
     tech: Font [ FontFace [ source = "https://fonts.gstatic.com/s/sharetechmono/v16/J7aHnp1uDWRBEqV98dVQztYldFcLowEFA87Heg.woff2" ]
-        ],
-    silk: Font [ FontFace [ weight = bold, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpigxjLBV1hqnzfr-F8sEYMB0Yybp0mudRfw6-_B2slqZ6GfQ.woff2" ]
         ],
     typeFamily = { [this.tech, "Menlo", "monospace"] },
     faceDisplay = { [this.tech, "Menlo", "monospace"] },
     faceFigure = { [this.tech, "Menlo", "monospace"] },
     typeBodyWeight = regular, typeLabelWeight = regular, typeHeadingWeight = regular, typeTitleWeight = regular,
 
-    // the LCD by day: grey-green glass, near-black segments; the case and desk around it
+    // the LCD by day: gray-green glass, near-black segments; the case and desk around it
 
     accent = #1D2418, accentDark = #FFB000,
     colorBackground = #141516, colorSurface = #AEB8A1, colorSurfaceRaised = #AEB8A1,
@@ -216,9 +213,9 @@ class GxBrand extends Brand [
         for (let gy = base; gy > 4; gy -= 12) for (let gx = 0; gx < d.w; gx += 4) d.fillRect(gx, gy, 1.5, 1.5)
         d.fillStyle = colorText
         d.fillRect(0, base, d.w, 2)
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 30, (n, x, named) => {
             d.fillRect(x, base, 2, 5)
-            d.fillText(this.monthShort(n).toUpperCase(), x + 4, d.h - 3, ({ fontFamily: "Share Tech Mono, monospace", fontSize: 11, textColor: colorText }))
+            if (named) d.fillText(this.monthShort(n).toUpperCase(), x + 4, d.h - 3, ({ fontFamily: typeFamily, fontSize: 11, textColor: colorText }))
             })
         const cols = Math.max(1, Math.floor(d.w / 3))
         for (let cIdx = 0; cIdx < cols; cIdx++) {
@@ -358,7 +355,7 @@ class GxKey extends Control [ height = { app.wide ? 52 : 60 },
     ]
 
 
-// The marks moulded into the keys: a page turning, a step back or on, the record dot, the lamp.
+// The marks molded into the keys: a page turning, a step back or on, the record dot, the lamp.
 
 class GxKeyIcon [ width = 18, height = 18,
     icon: string = "",
@@ -379,8 +376,6 @@ class GxKeyIcon [ width = 18, height = 18,
                 d.moveTo(9 + Math.cos(a) * 6, 9 + Math.sin(a) * 6); d.lineTo(9 + Math.cos(a) * 8.5, 9 + Math.sin(a) * 8.5)
                 }
             d.stroke()
-        } else if (icon == "mode") {
-            d.strokeRect(2, 3, 9, 12); d.strokeRect(7, 1, 9, 12)
         }
         }
     ]
@@ -439,10 +434,10 @@ class GxToday [ width = 100%, padding = [10, 12, 12, 12],
     week: GxField [ label = { @theme.wThisWeek },
         row: View [ width = 100%,
             layout: SimpleLayout [ axis = x, spacing = 10, align = end ],
-            GxSeg [ value = { "" + Math.round(app.weekCountShown) }, segH = 46 ],
+            GxSeg [ value = { "" + Math.round(app.weekCount.shown) }, segH = 46 ],
             Text [ fontSize = 12, text = "SESS" ],
             Spacer [ ],
-            GxSeg [ value = { Math.floor(app.weekMinShown / 60) + ":" + String(Math.round(app.weekMinShown) % 60).padStart(2, "0") }, segH = 46 ],
+            GxSeg [ value = { Math.floor(app.weekMinutes.shown / 60) + ":" + String(Math.round(app.weekMinutes.shown) % 60).padStart(2, "0") }, segH = 46 ],
             Text [ fontSize = 12, text = "H:MM" ]
             ],
         line: Text [ width = 100%, fontSize = 16, text = { app.weekLine } ]
@@ -452,7 +447,7 @@ class GxToday [ width = 100%, padding = [10, 12, 12, 12],
         layout: SimpleLayout [ axis = x, spacing = 12 ],
         streak: GxField [ flexes = true, label = { @theme.wStreak },
             row: View [ layout: SimpleLayout [ axis = x, spacing = 8, align = end ],
-                GxSeg [ value = { "" + Math.round(app.streakShown) }, segH = 34 ],
+                GxSeg [ value = { "" + Math.round(app.streak.shown) }, segH = 34 ],
                 Text [ fontSize = 12, text = "DAYS" ]
                 ],
             Text [ fontSize = 15, text = { app.streakLine } ]
@@ -475,7 +470,7 @@ class GxToday [ width = 100%, padding = [10, 12, 12, 12],
 
     last: GxField [ label = { classroot.back == 0 ? @theme.wLast : @theme.wLast + " −" + classroot.back },
         SessionRow [ datapath = { classroot.shownRec }, exists = { classroot.shownRec != null } ],
-        Text [ fontSize = 12, textColor = @theme.colorTextMuted, text = "BACK / FWD KEYS STEP THROUGH · PRESS TO OPEN" ]
+        Text [ width = 100%, fontSize = 12, textColor = @theme.colorTextMuted, text = "BACK / FWD KEYS STEP THROUGH · PRESS TO OPEN" ]
         ]
     ]
 
@@ -492,8 +487,8 @@ class GxDay [ height = 92,
 class GxYear [ width = 100%, padding = [10, 12, 12, 12],
     layout: SimpleLayout [ axis = y, spacing = 8 ],
     head: GxField [ label = { @theme.wYear },
-        Text [ width = 100%, fontSize = 17, text = { app.periodTitle.toUpperCase() } ],
-        Text [ width = 100%, fontSize = 13, text = { app.periodLine.toUpperCase() } ]
+        PeriodTitle [ fontSize = 17, capitals = true ],
+        PeriodLine [ fontSize = 13, capitals = true ]
         ],
     surface: YearSurface [ height = { app.wide ? 230 : 200 } ],
     YearControls [ width = 100% ],
@@ -526,9 +521,9 @@ class GxStage extends BrandStage [ width = 100%, height = { app.height },
     formWord: string = { classroot.form > 5 ? "FRESH · RACE READY" : classroot.form < -10 ? "TIRED · EASE OFF" : "NEUTRAL · KEEP BUILDING" },
 
     page: Panel [ kind = "desk", width = 100%, height = 100% ],
-    device: Panel [ kind = "case", x = center, y = { app.wide ? 64 + Math.max(0, (app.height - 88 - this.height) / 2) : app.safeTop + 62 },
+    device: Panel [ kind = "case", x = center, y = { app.wide ? 64 + Math.max(0, (app.height - 88 - this.height) / 2) : 62 },
         width = { app.wide ? Math.min(1180, app.width - 64) : app.width - 10 },
-        height = { app.wide ? Math.min(780, app.height - 88) : app.height - 67 - app.safeTop - app.safeBottom },
+        height = { app.wide ? Math.min(780, app.height - 88) : app.height - 67 },
         padding = { app.wide ? [16, 26, 18, 26] : [12, 14, 14, 14] },
         layout: SimpleLayout [ axis = y, spacing = 10 ],
 
@@ -580,6 +575,3 @@ class GxStage extends BrandStage [ width = 100%, height = { app.height },
             ]
         ]
     ]
-
-
-class GxChrome extends BrandChrome [ visible = false ]

@@ -13,24 +13,22 @@ at least three sessions, saying what remains this week; with today's
 seasonal term (二十四節気) under the date.
 
 Beyond its theme it needs a stage of its own (a stamp book's double page over
-a year-long scroll), a layout for the spread, a month calendar derived from
-the history, and the seal drawn as a helper every mark uses. It speaks
+a year-long scroll), a month calendar derived from the history, and the seal drawn as a helper every mark uses. It speaks
 Japanese throughout.
 */
 
-schema HankoCell [ id: string, n: number, day: number, count: number, effort: number, sport: string,
-    today: boolean, future: boolean, blank: boolean ]
+schema HankoCell [ id: string, day: number, count: number, effort: number, today: boolean, blank: boolean ]
 schema HankoMonth [ cells[]: HankoCell ]
-schema HankoAttend [ need: number, lost: boolean, award: boolean, weeks: number ]
+schema HankoAttend [ need: number, lost: boolean, award: boolean ]
 
 class HankoBrand extends Brand [
     wLoading = "記録を読み込んでいます…", wLoadFailed = "記録を読み込めませんでした。",
-    stageClass = "HankoStage", chromeClass = "HankoChrome",
+    stageClass = "HankoStage", chromeClass = "HankoChrome", barHeight = 92,
     brandId = "hanko",
     brandName = "ケイデンス",
     brandLine = "Osaka company athletes · Japanese · the stamp book",
-    brandLocale = "ja-JP",
     appearance = "light",
+    brandLocale = "ja-JP",
 
     shippori: Font [
         FontFace [ weight = medium, source = "https://fonts.gstatic.com/s/shipporimincho/v17/VdGDAZweH5EbgHY6YExcZfDoj0B4L9aW45sPxeymzw.woff2" ],
@@ -63,6 +61,9 @@ class HankoBrand extends Brand [
 
     // ── the voice: Japanese
 
+    yearMarks = ["◀ ", " ▶", "", ""],
+
+    wLess = "減らす", wMore = "増やす",
     wThisWeek = "今週",
     wStreak = "連続",
     wShape = "今週の判",
@@ -79,7 +80,6 @@ class HankoBrand extends Brand [
     wDelete = "消す",
     wDeleted = "記録を消しました",
     wUndo = "元に戻す",
-    wCancel = "やめる",
     wSport = "種目",
     wDate = "日付",
     wDuration = "時間",
@@ -90,7 +90,6 @@ class HankoBrand extends Brand [
     wNotePrompt = "ひとこと(任意)",
     wNoDistance = "距離なし",
     wReady = "このまま保存できます — 他は任意",
-    wSaving = "保存中…",
     wAgainst = "これまでと比べて",
     wPeriodEmpty = "この期間は記録なし。",
     wFortnight = "二週間",
@@ -101,9 +100,7 @@ class HankoBrand extends Brand [
     wEarlier = "前へ",
     wLater = "後へ",
     wOther = "他の日…",
-    wPullCloser = "広げると一回ずつ選べます。",
     wHardest = "いちばんきつかった日",
-    wBusiest = "いちばん多かった週",
 
     weekLine(n: number, minutes: number) -> string { return n + "回 · " + this.dur(minutes) },
     streakLine(n: number) -> string { return n == 0 ? "連続なし" : n + "日" },
@@ -124,8 +121,8 @@ class HankoBrand extends Brand [
         const k = s.distanceKm ?? 0
         if (k <= 0) return ""
         if (s.sport == "ride") return "時速 " + (k / s.minutes * 60).toFixed(1) + " km"
-        const p = s.sport == "swim" ? s.minutes / (k * 10) : s.minutes / k
-        return Math.floor(p) + "分" + String(Math.round((p % 1) * 60)).padStart(2, "0") + "秒" + (s.sport == "swim" ? "/100m" : "/km")
+        const swim = s.sport == "swim"
+        return minSec(s.minutes / (swim ? k * 10 : k)).replace(":", "分") + "秒" + (swim ? "/100m" : "/km")
         },
 
     wd(n: number) -> string { return ["日", "月", "火", "水", "木", "金", "土"][dateOf(n).getUTCDay()] },
@@ -134,7 +131,6 @@ class HankoBrand extends Brand [
     dateShort(n: number) -> string { const t = dateOf(n); return (t.getUTCMonth() + 1) + "月" + t.getUTCDate() + "日(" + this.wd(n) + ")" },
     dateLong(n: number) -> string { const t = dateOf(n); return t.getUTCFullYear() + "年" + (t.getUTCMonth() + 1) + "月" + t.getUTCDate() + "日 " + this.wd(n) + "曜日" },
     monthShort(n: number) -> string { return (dateOf(n).getUTCMonth() + 1) + "月" },
-    monthYear(n: number) -> string { const t = dateOf(n); return t.getUTCFullYear() + "年" + (t.getUTCMonth() + 1) + "月" },
     relDay(n: number, today: number) -> string {
         if (n == today) return "今日"
         if (n == today - 1) return "昨日"
@@ -200,7 +196,7 @@ class HankoBrand extends Brand [
             const fs = r * (double ? 0.95 : 1.15)
             const tw = /^[0-9]+$/.test(ch) ? fs * 0.56 * ch.length : fs * ch.length
             d.fillText(ch, cx - tw / 2, cy + fs * 0.36,
-                ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
+                ({ fontSize: fs, fontWeight: "bold", fontFamily: faceDisplay, textColor: ink }))
             }
         },
     inkFor(e: number) -> Color { return Color.withAlpha(e >= 8 ? colorHot : accent, 0.55 + 0.45 * clamp(e / 10, 0, 1)) },
@@ -227,11 +223,10 @@ class HankoBrand extends Brand [
         const top = 50, base = d.h - 26
         d.fillStyle = colorLine
         d.fillRect(0, top, d.w, 1); d.fillRect(0, base, d.w, 1)
-        const every = pxDay * 30 >= 40 ? 1 : pxDay * 30 >= 20 ? 2 : 3
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 40, (n, x, named) => {
             d.fillStyle = colorLine
             d.fillRect(x, 0, 1, d.h)
-            if (dateOf(n).getUTCMonth() % every == 0) d.fillText(this.monthShort(n), x + 5, d.h - 8, ({ fontSize: 13, fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: colorTextMuted }))
+            if (named) d.fillText(this.monthShort(n), x + 5, d.h - 8, ({ fontSize: 13, fontFamily: faceDisplay, textColor: colorTextMuted }))
             })
         for (let i = 0; i < y.minutes.length; i++) {
             const x = (y.first + i - y.start) * pxDay
@@ -256,7 +251,7 @@ class HankoBrand extends Brand [
         this.drawSeal(d, d.w / 2, Math.min(d.h, 42) / 2, Math.min(r, 12), this.sealOf(s.sport), this.inkFor(s.effort), s.sport == "ride" || s.sport == "lift", s.effort >= 7)
         },
 
-    // washi: short fibres scattered through the paper; a card adds the ruled
+    // washi: short fibers scattered through the paper; a card adds the ruled
     // double border of a stamp card; the spread adds a binding down the middle
 
     drawPanel(d: DrawContext, kind: string) {
@@ -308,7 +303,7 @@ class HankoBrand extends Brand [
         d.beginPath(); d.arc(clamp(f * d.w, 6, d.w - 6), y, 6, 0, 6.3); d.fill()
         },
 
-    // practising now: the seal 練, pressed again and again
+    // practicing now: the seal 練, pressed again and again
 
     drawLive(d: DrawContext, t: number) {
         const r = d.w / 2 - 1
@@ -327,38 +322,22 @@ class HankoVertical extends Text [ label: string = "",
     ]
 
 
-// The spread: two pages side by side on a desk, one above the other on a phone.
-
-class HankoSpread extends Layout [
-    wide: boolean = false,
-    gap: number = 0,
-    place() {
-        const w = this.contentExtent("width")
-        const kids = this.laid()
-        if (this.wide) {
-            const cw = (w - this.gap) / 2
-            return kids.map((c, i) => ({ x: i * (cw + this.gap), y: 0, w: cw }))
-            }
-        let y = 0
-        return kids.map((c) => { const b = ({ x: 0, y: y, w: w }); y = y + (c.visible ? c.height + this.gap : 0); return b })
-        }
-    ]
-
-
 // A key pressed like a small square seal.
 
-class HankoKey extends Control [ height = { Math.max(@theme.sizeTouchTarget, 36) }, padding = [0, 12, 0, 12],
-    label: string = "",
-    accessibilityLabel = { classroot.label },
+class HankoKey extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 36) }, padding = [0, 12, 0, 12],
     stroke = { Stroke(1.5, @theme.colorAccent) },
     fill = { pressed ? @theme.colorControlSelected : null },
     TextLabel [ x = center, fontWeight = 800, textColor = @theme.colorAccent, text = { classroot.label } ]
     ]
 
 
-// A section label in the card's left margin.
+// A quiet label, over or under what it names.
 
 class HankoLabel extends Text [ fontSize = 13, letterSpacing = 2, textColor = @theme.colorTextMuted ]
+
+// A weekday's name at the head of a column of the calendar.
+
+class HankoWeekday extends Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted ]
 
 // A day of the week's stamp row.
 
@@ -385,14 +364,14 @@ class HankoMonthDay [ flexes = true, height = { app.wide ? 46 : 42 },
         d.strokeStyle = c.today ? @theme.colorAccent : @theme.colorLine
         d.lineWidth = c.today ? 2 : 0.8
         d.strokeRect(0.5, 0.5, d.w - 1, d.h - 1)
-        d.fillText("" + c.day, 4, 13, ({ fontSize: 11, fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorTextMuted }))
+        d.fillText("" + c.day, 4, 13, ({ fontSize: 11, fontFamily: @theme.faceDisplay, textColor: @theme.colorTextMuted }))
         if (c.count > 0) {
             d.strokeStyle = Color.withAlpha(c.effort >= 8 ? @theme.colorHot : @theme.colorAccent, 0.8)
             d.lineWidth = 1.6
             d.beginPath(); d.arc(d.w / 2 + 3, d.h / 2 + 3, Math.max(0, Math.min(d.w, d.h) / 2 - 7), 0, 6.3); d.stroke()
             const fs = Math.min(d.w, d.h) / 2 - 2
             d.fillText("済", d.w / 2 + 3 - fs / 2, d.h / 2 + 3 + fs * 0.36,
-                ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorAccent }))
+                ({ fontSize: fs, fontWeight: "bold", fontFamily: @theme.faceDisplay, textColor: @theme.colorAccent }))
             }
         }
     ]
@@ -411,8 +390,8 @@ class HankoAward [ width = 76, height = 76,
         d.lineWidth = 1.2
         d.strokeRect(9, 9, d.w - 18, d.h - 18)
         const fs = (d.w - 24) / 2
-        d.fillText("皆", d.w / 2 - fs / 2, d.h / 2 - 2, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
-        d.fillText("勤", d.w / 2 - fs / 2, d.h / 2 + fs - 4, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: ink }))
+        d.fillText("皆", d.w / 2 - fs / 2, d.h / 2 - 2, ({ fontSize: fs, fontWeight: "bold", fontFamily: @theme.faceDisplay, textColor: ink }))
+        d.fillText("勤", d.w / 2 - fs / 2, d.h / 2 + fs - 4, ({ fontSize: fs, fontWeight: "bold", fontFamily: @theme.faceDisplay, textColor: ink }))
         }
     ]
 
@@ -424,7 +403,7 @@ class HankoMon [ width = 34, height = 34, accessibilityHidden = true,
         d.fillStyle = @theme.colorAccent
         d.fillRect(1, 1, d.w - 2, d.h - 2)
         const fs = d.w * 0.62
-        d.fillText("練", d.w / 2 - fs / 2, d.h / 2 + fs * 0.36, ({ fontSize: fs, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorSurface }))
+        d.fillText("練", d.w / 2 - fs / 2, d.h / 2 + fs * 0.36, ({ fontSize: fs, fontWeight: "bold", fontFamily: @theme.faceDisplay, textColor: @theme.colorSurface }))
         }
     ]
 
@@ -434,39 +413,37 @@ class HankoStage extends BrandStage [ width = 100%,
     tabWith(key: View) -> View[] {
         return app.wide ? [this.head.log, key, ...this.tabDefault().filter((v) => v != this.head)] : [key, this]
         },
-    padding = { app.wide ? [0, 40, 48, 40] : [0, 0, 112 + app.safeBottom, 0] },
+    padding = { app.wide ? [0, 40, 48, 40] : [0, 0, 20, 0] },
 
     // ── the month, as stamp boxes; and whether the award is earned
 
-    month: Dataset [ schema = HankoMonth, contents = { classroot.monthOf(app.sessions.todayN, app.sessions.all().length) } ],
-    monthOf(today: number, k: number) -> HankoMonth {
-        const t = dateOf(today)
-        const first = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / 86400000)
-        const last = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 1) / 86400000)
+    month: Dataset [ schema = HankoMonth, contents = { classroot.monthOf(app.sessions.todayN) } ],
+    monthOf(today: number) -> HankoMonth {
+        const first = monthStart(today), next = monthStart(first + 31)
         const out: HankoCell[] = []
         for (let i = 0; i < weekdayOf(first); i++)
-            out.push(({ id: "b" + i, n: 0, day: 0, count: 0, effort: 0, sport: "", today: false, future: false, blank: true }))
-        for (let n = first; n < last; n++) {
+            out.push(({ id: "b" + i, day: 0, count: 0, effort: 0, today: false, blank: true }))
+        for (let n = first; n < next; n++) {
             const ss = app.sessions.between(n, n + 1)
-            out.push(({ id: isoOf(n), n: n, day: n - first + 1, count: ss.length, effort: ss.reduce((e, s) => Math.max(e, s.effort), 0),
-                sport: ss.length > 0 ? ss[0].sport : "", today: n == today, future: n > today, blank: false }))
+            out.push(({ id: isoOf(n), day: n - first + 1, count: ss.length, effort: ss.reduce((e, s) => Math.max(e, s.effort), 0),
+                today: n == today, blank: false }))
             }
         return ({ cells: out })
         },
-    attend: HankoAttend = { classroot.attendance(app.sessions.todayN, app.sessions.all().length) },
-    attendance(today: number, k: number) -> HankoAttend {
-        const t = dateOf(today)
-        const first = Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / 86400000)
-        let mon = first + ((7 - weekdayOf(first)) % 7)
-        let lost = false, need = 0, weeks = 0
-        while (mon <= today) {
+    attend: HankoAttend = { classroot.attendance(app.sessions.todayN) },
+
+    // the month's whole weeks, from its first Monday: three sessions in each that has ended, and how
+    // many this one still needs
+
+    attendance(today: number) -> HankoAttend {
+        const first = monthStart(today), monday = first + (7 - weekdayOf(first)) % 7
+        let lost = false, need = 0
+        for (let mon = monday; mon <= today; mon += 7) {
             const c = app.sessions.between(mon, Math.min(mon + 7, today + 1)).length
-            weeks = weeks + 1
             if (mon + 6 < today) { if (c < 3) lost = true }
             else need = Math.max(0, 3 - c)
-            mon = mon + 7
             }
-        return ({ need: need, lost: lost, award: !lost && need == 0 && weeks > 0, weeks: weeks })
+        return ({ need: need, lost: lost, award: !lost && need == 0 && monday <= today })
         },
     attendLine: string = { classroot.attend.award ? "今月はここまで、毎週三回以上。皆勤です。"
         : classroot.attend.lost ? "今月の皆勤は逃しました。来月また一から。"
@@ -478,7 +455,7 @@ class HankoStage extends BrandStage [ width = 100%,
 
     // ── the head: the house seal and name, the date and its season
 
-    head: View [ width = 100%, padding = { [16 + app.safeTop, app.wide ? 0 : 16, 14, app.wide ? 0 : 16] },
+    head: View [ width = 100%, padding = { [16, app.wide ? 0 : 16, 14, app.wide ? 0 : 16] },
         stroke = { [null, null, Stroke(2, @theme.colorText), null] },
         layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
         HankoMon [ ],
@@ -486,7 +463,7 @@ class HankoStage extends BrandStage [ width = 100%,
             layout: SimpleLayout [ axis = y, spacing = 0 ],
             Text [ fontSize = 26, fontWeight = 800, letterSpacing = 3, text = "ケイデンス" ],
             Text [ width = 100%, fontSize = 13, textColor = @theme.colorTextMuted, letterSpacing = 1,
-                text = { "大阪本社運動部 · " + @theme.dateShort(app.sessions.todayN) + " · " + app.hanko.sekki(app.sessions.todayN) } ]
+                text = { (app.wide ? "大阪本社運動部 · " : "大阪本社 · ") + @theme.dateShort(app.sessions.todayN) + " · " + app.hanko.sekki(app.sessions.todayN) } ]
             ],
         log: HankoKey [ visible = { app.wide }, label = { "＋ " + @theme.wAdd },
             press() { app.startAdd() }
@@ -498,7 +475,9 @@ class HankoStage extends BrandStage [ width = 100%,
 
     book: View [ width = 100%, visible = { app.wide || app.screen == "today" },
         padding = { app.wide ? [24, 0, 0, 0] : [16, 12, 0, 12] },
-        layout: HankoSpread [ wide = { app.wide }, gap = { app.wide ? 0 : 14 } ],
+        layout: ResponsiveLayout [ align = start, gap = 14, plan = { [ app.wide
+            ? ({ from: 0, flow: "row", gap: 0, share: { left: 50, right: 50 } })
+            : ({ from: 0, flow: "stack", share: { left: 100, right: 100 } }) ] } ],
 
         left: View [ padding = 18,
             draw(d: DrawContext) { @theme.drawPanel(d, "card") },
@@ -568,13 +547,13 @@ class HankoStage extends BrandStage [ width = 100%,
                 ],
             heads: View [ width = 100%,
                 layout: SimpleLayout [ axis = x, spacing = 2 ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "月" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "火" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "水" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "木" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "金" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "土" ],
-                Text [ flexes = true, textAlign = center, fontSize = 12, textColor = @theme.colorTextMuted, text = "日" ]
+                HankoWeekday [ text = "月" ],
+                HankoWeekday [ text = "火" ],
+                HankoWeekday [ text = "水" ],
+                HankoWeekday [ text = "木" ],
+                HankoWeekday [ text = "金" ],
+                HankoWeekday [ text = "土" ],
+                HankoWeekday [ text = "日" ]
                 ],
             cal: View [ width = 100%, datapath = { classroot.month.value },
                 layout: WrappingLayout [ columns = 7, spacing = 2, rowSpacing = 2 ],
@@ -593,35 +572,15 @@ class HankoStage extends BrandStage [ width = 100%,
             HankoVertical [ label = { @theme.wYear }, fontSize = 22, width = 26 ],
             View [ flexes = true,
                 layout: SimpleLayout [ axis = y, spacing = 4 ],
-                Text [ width = 100%, fontSize = { app.wide ? 26 : 21 }, fontWeight = 800, text = { app.periodTitle } ],
-                Text [ width = 100%, textColor = @theme.colorTextMuted, text = { app.periodLine } ]
+                PeriodTitle [ fontSize = { app.wide ? 26 : 21 }, fontWeight = 800 ],
+                PeriodLine [ textColor = @theme.colorTextMuted ]
                 ]
             ],
         surface: YearSurface [ height = { app.wide ? 260 : 230 }, fill = @theme.colorSurface,
             stroke = { Stroke(1.5, @theme.colorText) } ],
-        keys: View [ width = 100%,
+        keys: View [ width = 100%, datapath = { app.yearKeys.value },
             layout: WrappingLayout [ spacing = 6, rowSpacing = 6 ],
-            HankoKey [ label = { "◀ " + @theme.wEarlier },
-                press() { app.glideBy(-0.5) }
-                ],
-            HankoKey [ label = { @theme.wLater + " ▶" },
-                press() { app.glideBy(0.5) }
-                ],
-            HankoKey [ label = { @theme.wCloser },
-                press() { app.glideZoom(0.5) }
-                ],
-            HankoKey [ label = { @theme.wWider },
-                press() { app.glideZoom(2) }
-                ],
-            HankoKey [ label = { @theme.wFortnight },
-                press() { app.showSpan(14) }
-                ],
-            HankoKey [ label = { @theme.wSeason },
-                press() { app.showSpan(91) }
-                ],
-            HankoKey [ label = { @theme.wAll },
-                press() { app.showAll() }
-                ]
+            HankoKey [ datapath = :keys[], act = :act, label = :label ]
             ],
         hardest: View [ width = 100%, visible = { app.hardestRec != null },
             layout: SimpleLayout [ axis = y, spacing = 2 ],
@@ -641,36 +600,28 @@ class HankoStage extends BrandStage [ width = 100%,
 
 // On a phone, pinned to the foot: the two pages, and the seal to press.
 
-class HankoChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 92 + app.safeBottom }, padding = { [12, 16, 12 + app.safeBottom, 16] },
+class HankoChrome extends BrandChrome [ padding = { [12, 16, 12, 16] },
     fill = @theme.colorChrome,
     layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
     HankoTab [ which = "today", label = { @theme.wToday } ],
     HankoTab [ which = "year", label = { @theme.wYear } ],
     Spacer [ ],
-    seal: Control [ width = 68, height = 68, accessibilityLabel = { @theme.wAdd },
+    seal: LogKey [ width = 68, height = 68,
         scale = { pressed ? 0.93 : 1 }, pivotX = 34, pivotY = 34,
-        press() { app.startAdd() },
         draw(d: DrawContext) {
             d.fillStyle = @theme.colorChromeAccent
             d.beginPath(); d.arc(34, 34, 33, 0, 6.3); d.fill()
             d.strokeStyle = @theme.colorChromeText; d.lineWidth = 1.5
             d.beginPath(); d.arc(34, 34, 28, 0, 6.3); d.stroke()
-            d.fillText("記録", 34 - 22, 34 + 8, ({ fontSize: 22, fontWeight: "bold", fontFamily: "Hiragino Mincho ProN, Yu Mincho, serif", textColor: @theme.colorChromeText }))
+            d.fillText("記録", 34 - 22, 34 + 8, ({ fontSize: 22, fontWeight: "bold", fontFamily: @theme.faceDisplay, textColor: @theme.colorChromeText }))
             }
         ]
     ]
 
 
-class HankoTab extends Control [ width = 72, height = 56,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class HankoTab extends BrandTab [ width = 72, height = 56,
     stroke = { classroot.on ? Stroke(2, @theme.colorChromeAccent) : Stroke(1, @theme.colorChromeText) },
     fill = { classroot.on ? @theme.colorChromeText : null },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 18, fontWeight = 800,
         textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText }, text = { classroot.label } ]
     ]

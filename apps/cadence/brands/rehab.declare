@@ -1,5 +1,5 @@
 /*
-# Cadence Heart — for a cardiac rehabilitation programme in Toronto
+# Cadence Heart — for a cardiac rehabilitation program in Toronto
 
 The idea: the calm of a good clinic. Patients in their sixties to eighties log
 their walks, the bike, light weights and the pool; many don't see well, so
@@ -12,7 +12,7 @@ bedside monitor: deep slate with a green trace. The words are kind and never
 alarming.
 
 Its own feature: **Safe zone** — this week's sessions plotted by their average
-heart rate against the programme's prescribed zone (100–135 bpm), anything
+heart rate against the program's prescribed zone (100–135 bpm), anything
 above it noted gently, and one plain sentence a patient could read out to
 their nurse.
 
@@ -23,12 +23,11 @@ progress, and the zone chart.
 
 class RehabBrand extends Brand [
     wLoading = "Loading your exercises…", wLoadFailed = "Your exercises could not be loaded. Please try again.",
-    stageClass = "RehabStage", chromeClass = "RehabChrome",
+    stageClass = "RehabStage", chromeClass = "RehabChrome", barHeight = 96,
     brandId = "rehab",
     brandName = "Cadence Heart",
     brandLine = "Toronto cardiac rehab · English · the clinic chart",
     hasDark = true,
-    hasNight = true,
 
     atkinson: Font [
         FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/atkinsonhyperlegible/v12/9Bt23C1KxNDXMspQ1lPyU89-1h6ONRlW45G04pIoWQeCbA.woff2" ],
@@ -79,7 +78,7 @@ class RehabBrand extends Brand [
         colorBackground = #0D161B, colorSurface = #132128, colorSurfaceRaised = #182A33,
         colorText = #EAF4EE, colorTextMuted = #B4C7BE, colorTextFaint = #8EA39A,
         colorLine = #2D4C42, colorControlStroke = #6B8A7F,
-        colorControl = #182A33, colorControlHovered = #20363F, colorControlPressed = #0A1216,
+        colorControl = #22393F, colorControlHovered = #2A464C, colorControlPressed = #0A1216,
         colorSuccess = #4BE08A, colorWarning = #FFC266, colorError = #FF8A73,
         colorHot = #FF8A73, colorCool = #4BE08A,
         sportInks = [#7CC8FF, #4BE08A, #E8B07A, #6FD3E6],
@@ -111,12 +110,9 @@ class RehabBrand extends Brand [
     wDuration = "How long?",
     wDistance = "How far?",
     wEffort = "How hard did it feel?",
-    wHeart = "Average heart rate",
-    wNote = "Note",
     wNotePrompt = "Anything for your nurse? (optional)",
     wNoDistance = "not counted",
     wReady = "Ready — you can save now",
-    wSaving = "Saving…",
     wAgainst = "Compared with your other sessions",
     wPeriodEmpty = "No exercise in this stretch — that's alright.",
     wFortnight = "Two weeks",
@@ -124,8 +120,6 @@ class RehabBrand extends Brand [
     wAll = "Everything",
     wCloser = "Zoom in",
     wWider = "Zoom out",
-    wEarlier = "Earlier",
-    wLater = "Later",
     wOther = "Another day…",
     wHardest = "Your hardest session",
     sportName(s: string) -> string { return ({ run: "Walk", ride: "Bike", lift: "Weights", swim: "Pool" } as Record<string, string>)[s] ?? s },
@@ -215,17 +209,15 @@ class RehabBrand extends Brand [
     // the year as one long rhythm strip: a beat for each day out, on chart paper
 
     drawYear(d: DrawContext, y: YearView) {
-        this.ecg(d, d.w, d.h)
+        this.ecg(d)
         const pxDay = d.w / y.span
         // the trace's line: high enough that a full beat's dip below it (about a fifth of its height)
         // ends above the month labels
         const base = Math.round((d.h - 26 + 0.22 * 22) / 1.22)
-        let lastX = -999
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 44, (n, x, named) => {
             d.fillStyle = rehabGridMajor
             d.fillRect(x, 0, 2, d.h - 26)
-            if (x - lastX < 44) return
-            lastX = x
+            if (!named) return
             d.fillText(this.monthShort(n), x + 4, d.h - 8, ({ fontSize: 15, fontWeight: "bold", textColor: colorTextMuted }))
             })
         d.strokeStyle = rehabTrace
@@ -249,8 +241,7 @@ class RehabBrand extends Brand [
             for (let i = i0; i <= i1; i++) {
                 const x = (y.first + i - y.start) * pxDay
                 const m = y.minutes[i]
-                if (m > 0 && pxDay >= 2.5) this.beat(d, x, x + pxDay, base, Math.min(1, m / y.scale) * (base - 14))
-                else if (m > 0) { d.lineTo(x, base); d.lineTo(x + pxDay * 0.5, base - Math.min(1, m / y.scale) * (base - 14)); d.lineTo(x + pxDay, base) }
+                if (m > 0) this.beat(d, x, x + pxDay, base, Math.min(1, m / y.scale) * (base - 14))
                 else d.lineTo(x + pxDay, base)
                 }
             }
@@ -264,7 +255,8 @@ class RehabBrand extends Brand [
 
     // the grid of chart paper: small squares, and every fifth line darker
 
-    ecg(d: DrawContext, w: number, h: number) {
+    ecg(d: DrawContext) {
+        const w = d.w, h = d.h
         d.fillStyle = colorSurface
         d.fillRect(0, 0, w, h)
         d.fillStyle = rehabGridMinor
@@ -279,7 +271,7 @@ class RehabBrand extends Brand [
 
     drawMark(d: DrawContext, s: Session, on: boolean) {
         const cx = d.w / 2, cy = 14, r = 7
-        d.fillStyle = on ? colorHot : s.effort >= 8 ? colorHot : colorAccent
+        d.fillStyle = on || s.effort >= 8 ? colorHot : colorAccent
         d.beginPath()
         d.moveTo(cx, cy + r)
         d.bezierCurveTo(cx - r * 1.6, cy - r * 0.2, cx - r * 0.7, cy - r * 1.4, cx, cy - r * 0.45)
@@ -289,7 +281,6 @@ class RehabBrand extends Brand [
         },
 
     drawPanel(d: DrawContext, kind: string) {
-        if (kind == "ecg") { this.ecg(d, d.w, d.h); return }
         if (kind == "notes") {
             d.fillStyle = colorSurface
             d.fillRect(0, 0, d.w, d.h)
@@ -385,7 +376,7 @@ class RehabDay [ flexes = true,
 
 
 // Safe zone: this week's sessions by their average heart rate, against the
-// programme's zone, said plainly.
+// program's zone, said plainly.
 
 class RehabZone [ width = 100%,
     lo: number = 100,
@@ -402,7 +393,7 @@ class RehabZone [ width = 100%,
     flag: string = { classroot.above.map((s) => @theme.dayShort(dayNum(s.date)) + "'s " + @theme.sportName(s.sport).toLowerCase()
         + " was a little above your zone (" + s.heartAvg + " bpm) — mention it at your next visit.").join(" ") },
     layout: SimpleLayout [ axis = y, spacing = 10 ],
-    RehabHead [ text = "Your safe zone · 100 to 135 bpm" ],
+    RehabHead [ text = { "Your safe zone · " + classroot.lo + " to " + classroot.hi + " bpm" } ],
     band: View [ width = 100%, height = 92,
         accessibilityRole = image, accessibilityLabel = { classroot.summary },
         draw(d: DrawContext) {
@@ -412,8 +403,8 @@ class RehabZone [ width = 100%,
             d.beginPath(); d.roundRect(0, 30, d.w, 30, 15); d.fill()
             d.fillStyle = @theme.colorCool
             d.beginPath(); d.roundRect(xOf(classroot.lo), 30, xOf(classroot.hi) - xOf(classroot.lo), 30, 6); d.fill()
-            const ticks = [100, 135]
-            ticks.forEach((v) => d.fillText("" + v, xOf(v) - 12, 84, ({ fontSize: 14, fontWeight: "bold", textColor: @theme.colorTextMuted })))
+            const ends = [classroot.lo, classroot.hi]
+            ends.forEach((v) => d.fillText("" + v, xOf(v) - 12, 84, ({ fontSize: 14, fontWeight: "bold", textColor: @theme.colorTextMuted })))
             classroot.week.forEach((s) => {
                 const hr = s.heartAvg ?? 0
                 const x = clamp(xOf(hr), 12, d.w - 12)
@@ -433,15 +424,14 @@ class RehabZone [ width = 100%,
 
 
 class RehabStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 40 : 112 + app.safeBottom, 0] },
     layout: SimpleLayout [ axis = y ],
 
-    // ── the header: the heartbeat, the name, day or night, the look
+    // ── the header: the heartbeat, the name, brands
 
-    header: View [ width = 100%, padding = { [app.safeTop + 12, 16, 12, 16] },
+    header: View [ width = 100%, padding = { [12, 16, 12, 16] },
         fill = @theme.colorChrome, textColor = @theme.colorChromeText,
-        layout: SimpleLayout [ axis = { app.wide ? "x" : "y" }, spacing = 10 ],
-        name: View [ width = { app.wide ? 460 : app.width - 38 - app.keys.width },
+        layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
+        name: View [ flexes = true,
             layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
             RehabMark [ ],
             View [ flexes = true,
@@ -450,18 +440,11 @@ class RehabStage extends BrandStage [ width = 100%,
                 Text [ width = 100%, fontSize = 15, textColor = @theme.colorChromeAccent, text = "Cardiac rehab · your exercise log" ]
                 ]
             ],
-        Spacer [ visible = { app.wide } ],
-        controls: View [ visible = { app.wide },
-            layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
-            BrandSlot [ ]
-            ]
+        BrandSlot [ ]
         ],
 
     body: View [ width = 100%,
-        layout: ResponsiveLayout [ align = stretch, plan = { [
-            ({ from: 900, flow: "row", share: ({ notes: 42, chart: 58 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ notes: 100, chart: 0 }) : ({ notes: 0, chart: 100 }) })
-            ] } ],
+        layout: BrandPages [ align = stretch, desk = { { notes: 42, chart: 58 } } ],
 
         // ── the notes: this week, on a ruled sheet
 
@@ -528,8 +511,8 @@ class RehabStage extends BrandStage [ width = 100%,
         chart: View [ padding = { app.wide ? [24, 24, 0, 12] : [16, 12, 0, 12] },
             layout: SimpleLayout [ axis = y, spacing = 10 ],
             RehabHead [ text = { @theme.wYear } ],
-            Text [ width = 100%, fontSize = { app.wide ? 32 : 28 }, fontWeight = bold, text = { app.periodTitle } ],
-            Text [ width = 100%, fontSize = 18, text = { app.periodLine } ],
+            PeriodTitle [ fontSize = { app.wide ? 32 : 28 }, fontWeight = bold ],
+            PeriodLine [ fontSize = 18 ],
             surface: YearSurface [ height = { app.wide ? 300 : 260 }, cornerRadius = @theme.radiusM,
                 stroke = { Stroke(1.5, @theme.colorControlStroke) } ],
             Text [ width = 100%, fontSize = 16, textColor = @theme.colorTextMuted,
@@ -556,15 +539,13 @@ class RehabStage extends BrandStage [ width = 100%,
 
 // Pinned to a phone's foot: the two pages and the one big button.
 
-class RehabChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 96 + app.safeBottom }, padding = { [12, 12, 12 + app.safeBottom, 12] },
+class RehabChrome extends BrandChrome [ padding = { [12, 12, 12, 12] },
     fill = @theme.colorChrome, shadow = @theme.shadowMid,
     layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
     RehabTab [ which = "today", label = "Today" ],
     RehabTab [ which = "year", label = "Months" ],
-    add: Control [ flexes = true, height = 72, cornerRadius = @theme.radiusM, accessibilityLabel = { @theme.wAdd },
+    add: LogKey [ flexes = true, height = 72, cornerRadius = @theme.radiusM,
         fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
-        press() { app.startAdd() },
         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
         padding = [0, 12, 0, 12],
         TextLabel [ fontSize = 30, fontWeight = bold, textColor = @theme.colorAccentText, text = "+" ],
@@ -574,16 +555,10 @@ class RehabChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = 
     ]
 
 
-class RehabTab extends Control [ width = 84, height = 72,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class RehabTab extends BrandTab [ width = 84, height = 72,
     cornerRadius = @theme.radiusM,
     fill = { classroot.on ? @theme.colorChromeText : null },
     stroke = { Stroke(2, @theme.colorChromeText) },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 17, fontWeight = bold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
         text = { classroot.label } ]
     ]

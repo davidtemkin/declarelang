@@ -1,12 +1,27 @@
 /*
 # Cadence: the shared parts
 
-The views every brand composes. Each takes its colours, faces and sizes from
+The views every brand composes. Each takes its colors, faces and sizes from
 the theme, and asks the theme to draw its marks (`@theme.drawDay`,
 `@theme.drawYear`, …), so the same view is a stamp in one brand and a
 seven-segment bar in another. What a brand arranges — where these go, what is
 beside them, its chrome — is its stage, in its own file.
 */
+
+// ── Figures ─────────────────────────────────────────────────────────────────
+
+// A number that rolls over to its new value: `to` is what it is, `shown` what is on the screen.
+// `arrive()` takes the next one at once, for the first, which comes with the data.
+
+class Figure extends Node [
+    to: number = 0,
+    shown: number = 0,
+    duration: number = 811,
+    bounce: number = 0.1,
+    arrive() { this.roll.arrive() },
+    roll: Spring [ attribute = shown, to = { classroot.to }, duration = { classroot.duration }, bounce = { classroot.bounce } ]
+    ]
+
 
 // ── Marks ───────────────────────────────────────────────────────────────────
 
@@ -44,7 +59,7 @@ class DayMark [
     Spring [ attribute = lv, to = { classroot.cell.minutes / app.sessions.scaleMinutes }, duration = 574, bounce = 0.27 ],
     accessibilityRole = image,
     accessibilityLabel = { @theme.dayShort(classroot.cell.n) + ": " + (classroot.cell.count == 0 ? "—" : @theme.dur(classroot.cell.minutes)) },
-    draw(d: DrawContext) { @theme.drawDay(d, cell, lv) }
+    draw(d: DrawContext) { if (d.w > 0 && d.h > 0) @theme.drawDay(d, cell, Math.max(0, lv)) }
     ]
 
 
@@ -70,11 +85,31 @@ class StandingBar [ width = 100%, height = 16,
 // ── The year ────────────────────────────────────────────────────────────────
 //
 // One continuous surface the person handles: a drag pushes it through the
-// months, a pinch (or a trackpad pinch, or Ctrl-wheel) pulls it open or
-// squeezes it shut about the fingers, and every move writes the App's window
-// (`yStart`, `ySpan`) directly, so it stays with the hand and never waits for
-// a release. Keys do the same for the keyboard. Pulled open far enough, the
-// sessions in view become marks a person can press.
+// months and a throw carries on, and a pinch, of two fingers or a trackpad, pulls
+// it open or squeezes it shut about the fingers. Each moves the App's window
+// (`yStart`, `ySpan`), so it stays with the hand. Keys do the same for the
+// keyboard. Pulled open far enough, the sessions in view become marks a person
+// can press.
+
+// A line over the year that says what is in view. Its words change as the year is pushed and
+// pinched; its room is what its longest words need (with no 1 in them, the one
+// narrow digit), so the year under it stays where it is.
+
+class SteadyLine [ width = 100%, height = { Math.max(this.room.height, this.shown.height) },
+    text: string = "",
+    longest: string = "",
+    italic: boolean = false,
+    capitals: boolean = false,
+    room: Text [ width = 100%, opacity = 0, accessibilityHidden = true, italic = { classroot.italic },
+        textTransform = { classroot.capitals ? "uppercase" : "none" }, text = { classroot.longest.replace(/1/g, "2") } ],
+    shown: Text [ width = 100%, italic = { classroot.italic },
+        textTransform = { classroot.capitals ? "uppercase" : "none" }, text = { classroot.text } ]
+    ]
+
+
+class PeriodTitle extends SteadyLine [ text = { app.periodTitle }, longest = { app.longestTitle } ]
+
+class PeriodLine extends SteadyLine [ text = { app.periodLine }, longest = { app.longestLine } ]
 
 class YearSurface [ width = 100%, height = 220, clip = true,
     focusable = true,
@@ -86,13 +121,11 @@ class YearSurface [ width = 100%, height = 220, clip = true,
     pxDay: number = { this.width / Math.max(1, app.ySpan) },
 
     onDragStart(e: PointerEvent) { grabStart = app.yStart },
-    onDrag(e: PointerEvent) { app.handTo(grabStart - e.deltaX * app.ySpan / Math.max(1, this.width), app.ySpan) },
+    onDrag(e: PointerEvent) { app.holdAt(grabStart - e.deltaX / pxDay) },
+    onDragEnd(e: DragEndEvent) { app.glideTo(e.canceled ? grabStart : grabStart - e.predictedDeltaX / pxDay, app.ySpan) },
     onPinchStart(e: PinchEvent) { grabStart = app.yStart; grabSpan = app.ySpan },
-    onPinch(e: PinchEvent) { app.zoomAbout(e.x / Math.max(1, this.width), grabStart, grabSpan, grabSpan / Math.max(0.05, e.scale)) },
-    onWheel(e: WheelEvent) {
-        if (e.pinch || e.ctrl) app.zoomAbout(e.x / Math.max(1, this.width), app.yStart, app.ySpan, app.ySpan * Math.exp(e.deltaY * 0.01))
-        else app.handTo(app.yStart + e.deltaX * app.ySpan / Math.max(1, this.width), app.ySpan)
-        },
+    onPinch(e: PinchEvent) { app.zoomAbout(e.x / this.width, grabStart, grabSpan, grabSpan / Math.max(0.05, e.scale)) },
+    onWheel(e: WheelEvent) { app.handTo(app.yStart + e.deltaX / pxDay, app.ySpan) },     // sideways
     keyBindings = { [ ({ key: "ArrowLeft", command: "earlier", label: "Earlier" }),
         ({ key: "ArrowRight", command: "later", label: "Later" }),
         ({ key: "=", command: "closer", label: "Closer" }), ({ key: "+", command: "closer" }),
@@ -123,7 +156,7 @@ class YearMark extends Control [
     width = { Math.max(this.pxDay * 0.85, @theme.touch ? 36 : 18) },
     height = { @theme.touch ? 44 : 30 },
 
-    // centred on its day, but never past the surface's edge, where it could not be pressed
+    // centered on its day, but never past the surface's edge, where it could not be pressed
 
     x = { clamp((dayNum(classroot.rec.date) + 0.5 - app.yStart) * this.pxDay - this.width / 2, 0, parent.width - this.width) },
     y = 4,
@@ -136,44 +169,26 @@ class YearMark extends Control [
 
 
 // The controls beside the year: earlier and later, closer and wider, and three
-// spans to jump to. Each glides; the hand never does.
+// spans to jump to. Each glides.
 
-class YearControls [
+class YearControls [ datapath = { app.yearKeys.value },
     layout: WrappingLayout [ spacing = 6, rowSpacing = 6, align = center ],
-    Button [ label = { "‹ " + @theme.wEarlier },
-        onClick() { app.glideBy(-0.5) }
-        ],
-    Button [ label = { @theme.wLater + " ›" },
-        onClick() { app.glideBy(0.5) }
-        ],
-    Button [ label = { "− " + @theme.wWider },
-        onClick() { app.glideZoom(2) }
-        ],
-    Button [ label = { "+ " + @theme.wCloser },
-        onClick() { app.glideZoom(0.5) }
-        ],
-    Button [ label = { @theme.wFortnight },
-        onClick() { app.showSpan(14) }
-        ],
-    Button [ label = { @theme.wSeason },
-        onClick() { app.showSpan(91) }
-        ],
-    Button [ label = { @theme.wAll },
-        onClick() { app.showAll() }
+    Button [ datapath = :keys[], label = :label,
+        onClick() { app.moveYear(:act) }
         ]
     ]
 
 
 // ── A session in a list ─────────────────────────────────────────────────────
 
-class SessionRow extends Control [ width = 100%, height = { Math.max(52, @theme.sizeRowHeight + 12) },
+class SessionRow extends Control [ width = 100%, height = { Math.max(52, @theme.sizeRowHeight + 12, this.words.height + 12) },
     rec: Session = { :@ },
     padding = [0, 10, 0, 10],
     cornerRadius = @theme.radiusS,
     accessibilityLabel = { @theme.sportName(classroot.rec.sport) + ", " + @theme.relDay(dayNum(classroot.rec.date), app.sessions.todayN) + ", " + @theme.dur(classroot.rec.minutes) },
     fill = { pressed ? @theme.colorControlPressed : hovered || app.openId == classroot.rec.id ? @theme.colorControlHovered : null },
     press() { app.openSession(classroot.rec.id) },
-    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+    layout: ReadingRow [ spacing = 12, align = center ],
     SportGlyph [ iconSize = 22, sport = { classroot.rec.sport }, ink = { @theme.sportInk(classroot.rec.sport) } ],
     words: View [ flexes = true,
         layout: SimpleLayout [ axis = y, spacing = 1 ],
@@ -189,7 +204,7 @@ class SessionRow extends Control [ width = 100%, height = { Math.max(52, @theme.
 // ── A session, opened ───────────────────────────────────────────────────────
 //
 // What it was, and where it sits against everything else. A hard session
-// looks hard: its band takes the brand's hot colour as the effort climbs.
+// looks hard: its band takes the brand's hot color as the effort climbs.
 
 class Fact [
     label: string = "",
@@ -215,28 +230,29 @@ class SessionPage [ width = 100%,
     st: Standing = { app.sessions.standing(classroot.rec) },
     hard: number = { clamp((classroot.rec.effort - 4) / 6, 0, 1) },
 
-    // the band's ground: the surface warming toward the brand's hot colour as the session got harder
+    // the band's ground: the surface warming toward the brand's hot color as the session got harder
 
     bandColor: Color = { Color.mix(@theme.colorSurface, @theme.colorHot, classroot.hard * 0.9) },
+    bandInk: Color = { Color.contrast(@theme.colorText, classroot.bandColor) >= 4.5 ? @theme.colorText : @theme.readableOn(classroot.bandColor) },
     layout: SimpleLayout [ axis = y, spacing = 16 ],
 
     band: View [ width = 100%, padding = 16, cornerRadius = @theme.radiusM,
         fill = { classroot.bandColor },
-        textColor = { @theme.readableOn(classroot.bandColor) },
+        textColor = { classroot.bandInk },
         layout: SimpleLayout [ axis = y, spacing = 10 ],
         head: View [ width = 100%,
-            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 12, align = center ],
+            layout: ReadingRow [ spacing = 12, align = center ],
             SportGlyph [ iconSize = 34, sport = { classroot.rec.sport },
-                ink = { classroot.hard > 0.55 ? @theme.readableOn(classroot.bandColor) : @theme.sportInk(classroot.rec.sport) } ],
+                ink = { classroot.hard > 0.55 ? classroot.bandInk : @theme.sportInk(classroot.rec.sport) } ],
             View [ flexes = true,
                 layout: SimpleLayout [ axis = y ],
-                Text [ accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(28) },
+                Text [ width = 100%, accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(28) },
                     text = { @theme.sportName(classroot.rec.sport) } ],
                 Text [ width = 100%, text = { @theme.dateLong(dayNum(classroot.rec.date)) } ]
                 ]
             ],
         EffortMark [ width = 100%, height = 44, effort = { classroot.rec.effort } ],
-        Text [ fontWeight = semibold, text = { @theme.effortLine(classroot.rec.effort) } ]
+        Text [ width = 100%, fontWeight = semibold, text = { @theme.effortLine(classroot.rec.effort) } ]
         ],
 
     facts: View [ width = 100%,
@@ -254,7 +270,7 @@ class SessionPage [ width = 100%,
 
     against: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 12 ],
-        Text [ textRole = heading, text = { @theme.wAgainst } ],
+        Text [ width = 100%, textRole = heading, text = { @theme.wAgainst } ],
         StandingLine [ f = { classroot.st.longer }, ink = { @theme.sportInk(classroot.rec.sport) },
             line = { @theme.standingLine("longer", classroot.st.longer, classroot.rec.sport) } ],
         StandingLine [ f = { classroot.st.harder }, ink = { @theme.effortColor(classroot.rec.effort) },
@@ -268,7 +284,7 @@ class SessionPage [ width = 100%,
         ],
 
     actions: View [ width = 100%,
-        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10 ],
+        layout: ReadingRow [ spacing = 10 ],
         Button [ label = { @theme.wEdit },
             onClick() { app.correct(classroot.rec.id) }
             ],
@@ -276,6 +292,18 @@ class SessionPage [ width = 100%,
             onClick() { app.remove(classroot.rec.id) }
             ]
         ]
+    ]
+
+
+// ── The panels ──────────────────────────────────────────────────────────────
+//
+// A session and the form open in a panel: from the side on a desk, from the foot on a phone. A
+// brand that outlines its cards outlines it too, on the sides that meet the page (`panelEdgeColor`).
+
+class BrandSheet extends Sheet [ edge = "end", fill = @theme.sheetFill,
+    stroke = { @theme.panelEdgeColor == null ? null
+        : this.presentation == "bottom" ? [Stroke(3, @theme.panelEdgeColor), Stroke(3, @theme.panelEdgeColor), null, Stroke(3, @theme.panelEdgeColor)]
+        : [null, null, null, Stroke(3, @theme.panelEdgeColor)] }
     ]
 
 
@@ -318,8 +346,6 @@ class DayChoice extends Choice [
     ]
 
 
-use [ CalendarIcon ]
-
 class StepButton extends Control [ width = { Math.max(@theme.sizeTouchTarget, 44) }, height = { this.width },
     plus: boolean = true,
     cornerRadius = { this.width / 2 },
@@ -333,7 +359,7 @@ class StepButton extends Control [ width = { Math.max(@theme.sizeTouchTarget, 44
 // A number set with a thumb: − and + either side of it. On a desk the figure
 // is also a field to type into.
 
-class Stepper2 [ width = 100%,
+class AmountRow [ width = 100%,
     label: string = "",
     value: number = 0,
     step: number = 5,
@@ -343,9 +369,9 @@ class Stepper2 [ width = 100%,
     typeable: boolean = { app.wide && !app.touchFirst },
     set(v: number) { },
     clamped(v: number) -> number { return clamp(Math.round(v / step) * step, min, max) },
-    layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 10, align = center ],
+    layout: ReadingRow [ spacing = 10, align = center ],
     Text [ width = 96, textColor = @theme.colorTextMuted, text = { classroot.label } ],
-    StepButton [ plus = false, accessibilityLabel = { classroot.label + ": less" },
+    StepButton [ plus = false, accessibilityLabel = { classroot.label + ": " + @theme.wLess },
         press() { classroot.set(classroot.clamped(classroot.value - classroot.step)) }
         ],
     View [ flexes = true, height = 44,
@@ -359,7 +385,7 @@ class Stepper2 [ width = 100%,
             onEnter() { app.submitAdd() }
             ]
         ],
-    StepButton [ plus = true, accessibilityLabel = { classroot.label + ": more" },
+    StepButton [ plus = true, accessibilityLabel = { classroot.label + ": " + @theme.wMore },
         press() { classroot.set(classroot.clamped(classroot.value + classroot.step)) }
         ]
     ]
@@ -377,13 +403,13 @@ class AddForm [ width = 100%,
     note: string = { classroot.was?.note ?? "" },
     hasKm: boolean = { classroot.sport != "lift" },
 
-    // a step of the distance, in the brand's own unit (kilometres or miles), held in km
+    // a step of the distance, in the brand's own unit (kilometers or miles), held in km
 
     kmStep: number = { (classroot.sport == "swim" ? 0.1 : classroot.sport == "ride" ? 1 : 0.5) * @theme.kmPerUnit },
     older: boolean = { classroot.dayN < classroot.todayN - 4 },
     roomy: boolean = { classroot.width >= 460 },
 
-    // what will be sent; the server rounds and stores
+    // the session as it will be kept
 
     body() -> object {
         return ({ sport: sport, date: isoOf(dayN), minutes: minutes, distanceKm: hasKm && km > 0 ? km : null,
@@ -395,7 +421,7 @@ class AddForm [ width = 100%,
 
     layout: SimpleLayout [ axis = y, spacing = 12 ],
 
-    Text [ accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(22) },
+    Text [ width = 100%, accessibilityRole = heading, fontFamily = { @theme.faceDisplay }, fontSize = { @theme.scaledFont(22) },
         text = { classroot.was == null ? @theme.wAdd : @theme.wEditTitle } ],
 
     // sport: four large choices
@@ -403,7 +429,7 @@ class AddForm [ width = 100%,
     sports: ChoiceControl [ width = 100%, accessibilityLabel = { @theme.wSport },
         value = { classroot.sport },
         commit(v: string) { classroot.sport = v },
-        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6 ],
+        layout: ReadingRow [ spacing = 6 ],
         SportChoice [ choice = "run" ],
         SportChoice [ choice = "ride" ],
         SportChoice [ choice = "lift" ],
@@ -413,11 +439,12 @@ class AddForm [ width = 100%,
     // when: today and the days before it, never after; older through a calendar
 
     when: View [ width = 100%,
-        layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6, align = center ],
+        layout: ReadingRow [ spacing = 6, align = center ],
         days: ChoiceControl [ flexes = true, scrolls = x, hideScrollbars = true, accessibilityLabel = { @theme.wDate },
             value = { "" + classroot.dayN },
             commit(v: string) { classroot.dayN = Number(v) },
-            layout: SimpleLayout [ axis = x, spacing = 6 ],
+            layout: ReadingRow [ spacing = 6 ],
+            scrollStartX = { @direction == "rightToLeft" ? 9999 : 0 },     // today first, whichever way it reads
             DayChoice [ n = { classroot.todayN } ],
             DayChoice [ n = { classroot.todayN - 1 } ],
             DayChoice [ n = { classroot.todayN - 2 } ],
@@ -439,11 +466,11 @@ class AddForm [ width = 100%,
             ]
         ],
 
-    Stepper2 [ label = { @theme.wDuration }, value = { classroot.minutes }, step = 5, min = 5, max = 600,
+    AmountRow [ label = { @theme.wDuration }, value = { classroot.minutes }, step = 5, min = 5, max = 600,
         shownText = { @theme.dur(classroot.minutes) },
         set(v: number) { classroot.minutes = Math.max(1, Math.round(v)) }
         ],
-    Stepper2 [ visible = { classroot.hasKm }, label = { @theme.wDistance }, value = { classroot.km },
+    AmountRow [ visible = { classroot.hasKm }, label = { @theme.wDistance }, value = { classroot.km },
         step = { classroot.kmStep }, min = 0, max = 400,
         shownText = { classroot.km > 0 ? @theme.km(classroot.km) : @theme.wNoDistance },
         set(v: number) { classroot.km = Math.max(0, Math.round(v * 1000) / 1000) }
@@ -453,13 +480,13 @@ class AddForm [ width = 100%,
 
     feel: View [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 6 ],
-        Text [ textColor = @theme.colorTextMuted,
+        Text [ width = 100%, textColor = @theme.colorTextMuted,
             text = { @theme.wEffort + " — " + classroot.effort + " · " + @theme.effortWord(classroot.effort) } ],
         steps: ChoiceControl [ width = 100%, accessibilityLabel = { @theme.wEffort },
             value = { "" + classroot.effort },
             commit(v: string) { classroot.effort = Number(v) },
             datapath = { app.effortSteps.value },
-            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 3 ],
+            layout: ReadingRow [ spacing = 3 ],
             EffortStep [ datapath = :steps[], flexes = true ]
             ]
         ],
@@ -475,7 +502,7 @@ class AddForm [ width = 100%,
         layout: SimpleLayout [ axis = y, spacing = 8 ],
         Text [ width = 100%, fontWeight = semibold, text = { classroot.summary } ],
         ready: View [ width = 100%,
-            layout: SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" }, spacing = 6, align = center ],
+            layout: ReadingRow [ spacing = 6, align = center ],
             CheckIcon [ iconSize = 14, ink = @theme.colorSuccess ],
             Text [ flexes = true, textColor = @theme.colorTextMuted, text = { @theme.wReady } ]
             ],
@@ -510,8 +537,10 @@ class BrandRow extends ChoiceItem [ width = 100%,
     accessibilityLabel = { classroot.b.brandName + " — " + classroot.b.brandLine },
     cornerRadius = 8,
     fill = { classroot.b.brandSwitchFill },
-    stroke = { classroot.on ? Stroke(3, classroot.b.brandSwitchTextColor) : Stroke(1, classroot.b.colorLine) },
-    padding = [10, 14, 10, 14],
+    stroke = { classroot.on ? Stroke(3, @theme.colorText) : Stroke(1, classroot.b.colorLine) },
+    padding = [10, 44, 10, 14],
+    CheckIcon [ ignoreLayout = true, visible = { classroot.on }, x = { parent.width - 46 }, y = center, iconSize = 18,
+        ink = { classroot.b.brandSwitchTextColor } ],
     layout: SimpleLayout [ axis = y, spacing = 2, align = start ],
     Text [ width = 100%, fontFamily = { classroot.b.faceDisplay }, fontSize = 19,
         textColor = { classroot.b.brandSwitchTextColor }, text = { classroot.b.brandName } ],
@@ -535,26 +564,29 @@ class BrandMark [ width = 16, height = 16,
     ]
 
 
-// opens the list: the word and the mark; the whole height of
-// the key to press, a smaller face to see
+// opens the list: the word and the mark (the mark alone where there is no room); the whole height
+// of the key to press. On a desk its face is smaller, set inside the bar it shares with light and
+// dark; on a phone it is the whole of the bar.
 
-class BrandListKey extends Control [ height = 44, width = { Math.max(44, this.face.width) },
+class BrandListKey extends Control [ height = 44, width = { Math.max(44, this.face.width) }, cornerRadius = 22,
     accessibilityLabel = "Brands",
     press() { app.openBrands() },
-    face: View [ x = center, y = center, height = 34, cornerRadius = 17, padding = [0, 12, 0, 12],
+    face: View [ x = center, y = center, height = { app.wide ? 34 : 44 }, minWidth = { this.height }, cornerRadius = { this.height / 2 }, padding = { app.wide ? [0, 12, 0, 12] : [0, 14, 0, 14] },
         fill = { classroot.pressed ? @theme.colorControlPressed : classroot.hovered ? @theme.colorControlHovered : null },
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
-        TextLabel [ fontSize = 14, fontWeight = semibold, text = "Brands" ],
+        TextLabel [ visible = { !app.tight }, fontSize = 14, fontWeight = semibold, text = "Brands" ],
         BrandMark [ ]
         ]
     ]
 
 
-// one of the two looks: lit when it is the one showing
+// one of the two looks: lit when it is the one showing; at rest on a brand that has only one
 
-class LookKey extends Control [ height = 44, width = 38,
+class LookKey extends Control [ height = 44, width = 38, cornerRadius = 19,
     dark: boolean = false,
-    on: boolean = { app.night == classroot.dark },
+    disabled = { !app.look.hasDark },
+    opacity = { disabled ? @theme.opacityDisabled : 1 },
+    on: boolean = { app.night == classroot.dark && !disabled },
     accessibilityLabel = { classroot.dark ? "Dark" : "Light" }, accessibilityPressed = { classroot.on },
     press() { app.night = classroot.dark },
     face: View [ x = center, y = center, width = 32, height = 32, cornerRadius = 16,
@@ -567,21 +599,21 @@ class LookKey extends Control [ height = 44, width = 38,
 
 class BrandSlot [ width = { app.keys.width }, height = 44, accessibilityHidden = true ]
 
-class BrandKeys [ ignoreLayout = true, x = { app.width - this.width - 14 }, y = { app.safeTop + 10 }, height = 44, cornerRadius = 22,
+class BrandKeys [ ignoreLayout = true, x = { app.width - this.width - 14 }, y = 10, height = 44, cornerRadius = 22,
     direction = leftToRight, fontFamily = { @theme.typeFamily }, fontWeight = regular, textColor = { @theme.colorText },
     fill = #17181A, stroke = { Stroke(1, "#FFFFFF40") }, shadow = { Shadow(0, 3, 12, "#00000040") }, padding = { app.wide ? [0, 5, 0, 5] : 0 },
     accessibilityRole = group, accessibilityLabel = "Brands",
     layout: SimpleLayout [ axis = x, spacing = 0, align = center ],
 
-    // light and dark, for a brand that has both; a line, then the brands. A phone has room for
-    // the brands alone, and finds light and dark at the head of the list.
+    // light and dark; a line, then the brands. A phone has room for the brands alone, and finds
+    // light and dark at the head of the list.
 
-    looks: View [ visible = { app.wide && app.look.hasDark },
+    looks: View [ visible = { app.wide },
         layout: SimpleLayout [ axis = x ],
         LookKey [ dark = false ],
         LookKey [ dark = true ]
         ],
-    View [ visible = { app.wide && app.look.hasDark }, width = 13, height = 22,
+    View [ visible = { app.wide }, width = 13, height = 22,
         View [ x = center, width = 1, height = 100%, fill = #FFFFFF47 ]
         ],
     BrandListKey [ ]

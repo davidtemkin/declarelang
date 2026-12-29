@@ -2,7 +2,7 @@
 # Cadence Fell Club — for a Highland hill-running club
 
 The idea: your training kept as a survey map sheet. Pale map paper ruled in a
-blue kilometre grid with its numbers in the margin, brown contours for a
+blue kilometer grid with its numbers in the margin, brown contours for a
 texture, woodland tints and lochs; a sheet cover with the title block; the
 week drawn as a ridge of seven hills, each as high as the day was long, with a
 trig pillar where something was done; the year as an elevation profile you
@@ -19,10 +19,11 @@ margin), a drawn north arrow, a scale bar, and the route of the Way.
 
 class FellBrand extends Brand [
     wLoading = "Fetching the book from the hut…", wLoadFailed = "The book could not be fetched.",
-    stageClass = "FellStage", chromeClass = "FellChrome",
+    stageClass = "FellStage", chromeClass = "FellChrome", barHeight = 80,
     brandId = "fell",
     brandName = "Cadence Fell Club",
     brandLine = "Highland hill runners · English · the survey map",
+    appearance = "light",
 
     barlow: Font [
         FontFace [ weight = regular, source = "https://fonts.gstatic.com/s/barlowsemicondensed/v16/wlpvgxjLBV1hqnzfr-F8sEYMB0Yybp0mudRXeIqqKkkogw.woff2" ],
@@ -37,7 +38,6 @@ class FellBrand extends Brand [
     typeFamily = { [this.barlow, "Arial Narrow", "sans-serif"] },
     faceDisplay = { [this.spectral, "Georgia", "serif"] },
     faceFigure = { [this.barlow, "Arial Narrow", "sans-serif"] },
-    appearance = "light",
 
     // map paper, survey ink, route magenta
 
@@ -58,17 +58,15 @@ class FellBrand extends Brand [
 
     // what the map uses that no role means
 
-    fellGrid: Color = #5F93BE,
+    fellGrid: Color = #5F93BE,      // the grid, and a trig pillar's mark
     fellContour: Color = #B98247,
     fellWood: Color = #CFDDB4,
-    fellTrig: Color = #5F93BE,      // a trig pillar's mark
     fellWater: Color = #C4DDEB,
     faceWater: FontFamily = { [this.spectral, "Georgia", "serif"] },
 
     // ── the voice: dry, of the hill
 
     wThisWeek = "This week on the hill",
-    wStreak = "Streak",
     wShape = "The week, as a ridge",
     wLast = "Last time out",
     wLive = "Out on the hill now",
@@ -87,13 +85,10 @@ class FellBrand extends Brand [
     wDistance = "Ground covered",
     wEffort = "How hard it was",
     wHeart = "Heart, on average",
-    wNote = "Note",
     wNotePrompt = "Conditions, if worth saying",
     wReady = "All in order — the rest can wait",
     wAgainst = "Against your own book",
     wPeriodEmpty = "Nothing on this stretch of the map.",
-    wFortnight = "Fortnight",
-    wSeason = "Season",
     wAll = "The whole sheet",
     wCloser = "Closer in",
     wWider = "Further out",
@@ -186,8 +181,8 @@ class FellBrand extends Brand [
         },
 
     // the year as an elevation profile: each day's time out builds the
-    // ground, tinted in bands as a map tints its heights, with the months
-    // lettered in the valleys and a blue grid line at each month
+    // ground, with contours through it, the months lettered in the valleys
+    // and a blue grid line at each month
 
     drawYear(d: DrawContext, y: YearView) {
         const pxDay = d.w / y.span
@@ -209,22 +204,15 @@ class FellBrand extends Brand [
             }
         const i0 = Math.max(0, Math.floor(y.start - y.first) - 4), i1 = Math.min(y.minutes.length - 1, Math.ceil(y.start + y.span - y.first) + 4)
         const yOf = (lv: number) => base - Math.min(1, lv * 1.3) * (base - top)
-        const bands = [fellWood, Color.mix(fellWood, fellContour, 0.35), Color.mix(fellWood, fellContour, 0.6)]
-        for (let b = 2; b >= 0; b--) {
-            d.fillStyle = bands[b]
-            d.beginPath(); d.moveTo((y.first + i0 - y.start) * pxDay, base)
-            for (let i = i0; i <= i1; i++) {
-                const lv = Math.max(0, level(i) - b * 0.18)
-                d.lineTo((y.first + i + 0.5 - y.start) * pxDay, b == 0 ? yOf(level(i)) : Math.max(yOf(level(i)), yOf(lv) + 0))
-                }
-            d.lineTo((y.first + i1 - y.start) * pxDay, base); d.closePath()
-            if (b == 0) d.fill()
-            }
+        d.fillStyle = fellWood
+        d.beginPath(); d.moveTo((y.first + i0 - y.start) * pxDay, base)
+        for (let i = i0; i <= i1; i++) d.lineTo((y.first + i + 0.5 - y.start) * pxDay, yOf(level(i)))
+        d.lineTo((y.first + i1 - y.start) * pxDay, base); d.closePath(); d.fill()
         // contour lines through the ground
         d.strokeStyle = fellContour
         for (let c = 1; c <= 5; c++) {
             const th = c * 0.17
-            d.lineWidth = c % 5 == 0 ? 1.6 : 0.8
+            d.lineWidth = c == 5 ? 1.6 : 0.8
             d.beginPath()
             let on = false
             for (let i = i0; i <= i1; i++) {
@@ -243,12 +231,10 @@ class FellBrand extends Brand [
             }
         d.stroke()
         // grid at each month, its name in the valley below where there is room
-        let lastX = -999
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 40, (n, x, named) => {
             d.fillStyle = fellGrid
             d.fillRect(x, 0, 1, base)
-            if (x - lastX < 38) return
-            lastX = x
+            if (!named) return
             d.fillText(this.monthShort(n), x + 3, d.h - 8, ({ fontFamily: faceWater, italic: true, fontSize: 14, textColor: fellGrid }))
             })
         // hard days: a summit triangle
@@ -314,7 +300,7 @@ class FellBrand extends Brand [
                     d.stroke()
                     }
                 }
-            // the kilometre grid, numbered along the top
+            // the kilometer grid, numbered along the top
             d.fillStyle = Color.withAlpha(fellGrid, 0.55)
             const g = 96
             for (let x = 0; x < d.w; x += g) d.fillRect(x, 0, 1, d.h)
@@ -436,26 +422,8 @@ class FellLegend [ width = 100%,
         FellKey [ sport = "ride" ],
         FellKey [ sport = "lift" ],
         FellKey [ sport = "swim" ],
-        View [ width = 100%,
-            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
-            View [ width = 22, height = 22,
-                draw(d: DrawContext) {
-                    d.fillStyle = app.fell.fellTrig
-                    d.beginPath(); d.moveTo(4, 18); d.lineTo(18, 18); d.lineTo(11, 5); d.closePath(); d.fill()
-                    }
-                ],
-            Text [ flexes = true, fontSize = 14, text = "Trig pillar — a day out" ]
-            ],
-        View [ width = 100%,
-            layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
-            View [ width = 22, height = 22,
-                draw(d: DrawContext) {
-                    d.fillStyle = @theme.colorHot
-                    d.beginPath(); d.moveTo(4, 18); d.lineTo(18, 18); d.lineTo(11, 5); d.closePath(); d.fill()
-                    }
-                ],
-            Text [ flexes = true, fontSize = 14, text = "Summit — effort 8 and over" ]
-            ],
+        FellPeak [ ink = { app.fell.fellGrid }, words = "Trig pillar — a day out" ],
+        FellPeak [ ink = @theme.colorHot, words = "Summit — effort 8 and over" ],
         View [ height = 4 ],
         View [ width = 100%, height = 12, accessibilityRole = image, accessibilityLabel = "Scale bar",
             draw(d: DrawContext) {
@@ -471,6 +439,24 @@ class FellLegend [ width = 100%,
     ]
 
 
+// a line of the legend for a triangle: its color, and what it marks
+
+class FellPeak [ width = 100%,
+    ink: Color = #000000,
+    words: string = "",
+    layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
+    View [ width = 22, height = 22,
+        draw(d: DrawContext) {
+            d.fillStyle = classroot.ink
+            d.beginPath(); d.moveTo(4, 18); d.lineTo(18, 18); d.lineTo(11, 5); d.closePath(); d.fill()
+            }
+        ],
+    Text [ flexes = true, fontSize = 14, text = { classroot.words } ]
+    ]
+
+
+// and for a sport: its symbol, and its name
+
 class FellKey [ width = 100%,
     sport: string = "run",
     layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
@@ -484,12 +470,13 @@ class FellKey [ width = 100%,
 class FellWay [ width = 100%,
     route: number[] = { [0, 19, 43, 63, 85, 115, 129, 154] },
     names: string[] = { ["Milngavie", "Drymen", "Rowardennan", "Inverarnan", "Tyndrum", "Kingshouse", "Kinlochleven", "Fort William"] },
+    wayKm: number = 154,
     yearKm: number = { classroot.kmSince(app.sessions.today == "" ? "" : app.sessions.today.slice(0, 4) + "-01-01") },
     kmSince(from: string) -> number {
         return app.sessions.all().filter((s) => s.sport == "run" && s.date >= from).reduce((t, s) => t + (s.distanceKm ?? 0), 0)
         },
-    lap: number = { Math.floor(classroot.yearKm / 154) + 1 },
-    along: number = { classroot.yearKm % 154 },
+    lap: number = { Math.floor(classroot.yearKm / classroot.wayKm) + 1 },
+    along: number = { classroot.yearKm % classroot.wayKm },
     nextAt: number = { classroot.route.findIndex((k) => k > classroot.along) },
     nextName: string = { classroot.names[Math.max(0, classroot.nextAt)] },
     nextIn: number = { classroot.route[Math.max(0, classroot.nextAt)] - classroot.along },
@@ -505,7 +492,7 @@ class FellWay [ width = 100%,
         draw(d: DrawContext) {
             // the route: Milngavie at the foot, Fort William at the head, a long S between
             const pt = (k: number) => {
-                const t = k / 154
+                const t = k / classroot.wayKm
                 return [d.w * (0.08 + 0.84 * t), d.h * (0.82 - 0.62 * t) + Math.sin(t * 9) * 16]
                 }
             d.fillStyle = app.fell.fellWater
@@ -513,7 +500,7 @@ class FellWay [ width = 100%,
             d.lineCap = "round"
             d.strokeStyle = @theme.colorLine; d.lineWidth = 5
             d.beginPath()
-            for (let k = 0; k <= 154; k += 2) { const p = pt(k); if (k == 0) d.moveTo(p[0], p[1]); else d.lineTo(p[0], p[1]) }
+            for (let k = 0; k <= classroot.wayKm; k += 2) { const p = pt(k); if (k == 0) d.moveTo(p[0], p[1]); else d.lineTo(p[0], p[1]) }
             d.stroke()
             d.strokeStyle = @theme.colorAccent; d.lineWidth = 5
             d.beginPath()
@@ -524,7 +511,7 @@ class FellWay [ width = 100%,
                 d.fillStyle = k <= classroot.along ? @theme.colorAccent : @theme.colorSurfaceRaised
                 d.beginPath(); d.arc(p[0], p[1], 5, 0, 6.3); d.fill()
                 d.strokeStyle = @theme.colorText; d.lineWidth = 1.2; d.stroke()
-                const off = [[-8, 20], [-4, 20], [-74, 4], [-58, -10], [-20, -12], [-30, 20], [-40, -12], [-64, -10]][i]
+                const off = [[-14, 20], [8, 20], [-74, 4], [-58, -10], [-20, -12], [-30, 20], [-40, -12], [-64, -10]][i]
                 d.fillText(classroot.names[i], p[0] + off[0], p[1] + off[1], ({ fontSize: 11, italic: true, textColor: @theme.colorTextMuted }))
                 })
             const me = pt(classroot.shownAlong)
@@ -544,14 +531,14 @@ class FellWay [ width = 100%,
 class FellCover [ width = 100%,
     textColor = @theme.colorChromeText,
     Panel [ kind = "cover", ignoreLayout = true, width = 100%, height = 100%, clip = true ],
-    row: View [ width = 100%, padding = { [app.safeTop + 14, 16, 18, 16] },
+    row: View [ width = 100%, padding = { [14, 16, 18, 16] },
         layout: SimpleLayout [ axis = x, spacing = 12, align = center ],
         FellNorth [ ],
         View [ flexes = true,
             layout: SimpleLayout [ axis = y, spacing = 0 ],
             Text [ fontSize = 11, letterSpacing = 2.4, textColor = @theme.colorChromeAccent, text = "SHEET 1 · 1 : 25 000" ],
             Text [ width = 100%, fontSize = { app.wide ? 30 : 24 }, fontWeight = bold, letterSpacing = 0.5, text = "CADENCE FELL CLUB" ],
-            FellName [ fontSize = 15, text = "Lochaber & the Cairngorms · out on the hill" ]
+            FellName [ width = 100%, fontSize = 15, text = { "Lochaber & the Cairngorms" + (app.wide ? " · out on the hill" : "") } ]
             ],
         BrandSlot [ ]
         ]
@@ -559,16 +546,12 @@ class FellCover [ width = 100%,
 
 
 class FellStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 40 : 100 + app.safeBottom, 0] },
     layout: SimpleLayout [ axis = y ],
 
     cover: FellCover [ ],
 
     body: View [ width = 100%,
-        layout: ResponsiveLayout [ align = start, plan = { [
-            ({ from: 900, flow: "row", share: ({ margin: 24, face: 34, long: 42 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ margin: 0, face: 100, long: 0 }) : ({ margin: 0, face: 0, long: 100 }) })
-            ] } ],
+        layout: BrandPages [ desk = { { face: 34, long: 42, margin: 24 } } ],
 
         // the margin: the legend, beside the sheet on a desk
 
@@ -611,7 +594,7 @@ class FellStage extends BrandStage [ width = 100%,
                             layout: SimpleLayout [ axis = y ],
                             Text [ fontWeight = bold, textColor = @theme.colorAccent, text = { @theme.wLive } ],
                             Text [ width = 100%, wrap = false, textColor = @theme.colorTextMuted,
-                                text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + fmtKm(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                                text = { app.liveFacts } ]
                             ],
                         Text [ fontSize = 26, fontWeight = bold, text = { @theme.liveLine(app.liveSecs) } ]
                         ],
@@ -647,8 +630,8 @@ class FellStage extends BrandStage [ width = 100%,
         long: View [ padding = { app.wide ? [24, 24, 0, 12] : [20, 16, 0, 16] },
             layout: SimpleLayout [ axis = y, spacing = 8 ],
             FellLabel [ text = { @theme.wYear } ],
-            FellName [ width = 100%, fontSize = { app.wide ? 30 : 26 }, text = { app.periodTitle } ],
-            Text [ width = 100%, text = { app.periodLine } ],
+            PeriodTitle [ fontFamily = { @theme.faceDisplay }, italic = true, fontSize = { app.wide ? 30 : 26 } ],
+            PeriodLine [ ],
             surface: YearSurface [ height = { app.wide ? 300 : 250 },
                 stroke = { Stroke(1.5, @theme.colorText) } ],
             Text [ width = 100%, fontSize = 13, textColor = @theme.colorTextMuted,
@@ -676,17 +659,15 @@ class FellStage extends BrandStage [ width = 100%,
 // Pinned to a phone's foot: a fold of the sheet with the two faces and the
 // one thing done most.
 
-class FellChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 80 + app.safeBottom },
+class FellChrome extends BrandChrome [
     Panel [ kind = "cover", ignoreLayout = true, width = 100%, height = 100%, clip = true ],
-    row: View [ width = 100%, height = 100%, padding = { [12, 12, 12 + app.safeBottom, 12] },
+    row: View [ width = 100%, height = 100%, padding = { [12, 12, 12, 12] },
         layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
         FellTab [ which = "today", label = "This week" ],
         FellTab [ which = "year", label = { @theme.wYear } ],
-        bag: Control [ flexes = true, height = 56, accessibilityLabel = { @theme.wAdd },
+        bag: LogKey [ flexes = true, height = 56,
             cornerRadius = @theme.radiusS,
             fill = { pressed ? @theme.colorAccentPressed : @theme.colorAccent },
-            press() { app.startAdd() },
             layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
             padding = [0, 14, 0, 14],
             View [ width = 18, height = 16,
@@ -701,16 +682,10 @@ class FellChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = t
     ]
 
 
-class FellTab extends Control [ width = 96, height = 56,
-    which: string = "today",
-    label: string = "",
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
+class FellTab extends BrandTab [ width = 96, height = 56,
     cornerRadius = @theme.radiusS,
     fill = { classroot.on ? @theme.colorChromeAccent : null },
     stroke = { Stroke(1, @theme.colorChromeAccent) },
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 15, fontWeight = semibold, textColor = { classroot.on ? @theme.colorChrome : @theme.colorChromeText },
         text = { classroot.label } ]
     ]

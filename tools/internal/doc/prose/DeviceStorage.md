@@ -27,7 +27,7 @@ Why, as a closed set:
 Why the last read or save failed, as one line for a developer; `null` when nothing has. Show a person
 words of your own, chosen by `failure`.
 
-## onError()
+## onError
 Runs once each time a read or a save fails, after `failed`, `failure` and `error` are set. To show a
 failure, use a constraint on `failed`.
 

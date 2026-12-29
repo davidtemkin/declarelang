@@ -92,6 +92,11 @@ class Display extends Text [ fontFamily = { app.serifFace }, italic = true, line
 
 class Heading extends Display [ accessibilityRole = heading, accessibilityLevel = 2 ]
 
+// the title of a section of the page: one size for all of them, smaller on a phone, where the
+// page's own title is smaller too
+
+class SectionTitle extends Heading [ size = { app.width < 700 ? 32 : 40 } ]
+
 // The product's name where it is a mark rather than a word in a sentence: the
 // header's and the hero's "Declare", in Helvetica, upright and semibold.
 
@@ -131,7 +136,7 @@ class Body extends Text [ size: number = 17,
 // center` is one idea, so it lives in the class rather than as two attributes
 // to keep in step at every use site.
 
-class BannerHead extends Heading [ measure: number = 880,
+class BannerHead extends SectionTitle [ measure: number = 880,
     width = { Math.min(this.measure, parent.width) }, x = center, textAlign = center
     ]
 
@@ -376,12 +381,62 @@ class MiniMetric [
 
 
 /*
+### A prompt to take away
+
+The prompt a reader gives their own AI (`app.prompt`), whole, so it can be read before it is
+copied. `PromptBlock` is in two places: the dialog that `AskLink`, beside the first button, opens
+over the page, and the section that ends it. Copying turns the mark to a check for a moment, and a
+screen reader is told.
+*/
+
+class AskLink extends Control [ height = 40, cursor = pointer,
+    accessibilityLabel = "Or have your AI build an app now, no setup", accessibilityHint = "Opens a prompt to copy",
+    Text [ y = center, fontFamily = { app.uiFace }, fontSize = 15, fontWeight = medium, wrap = false, selectable = false,
+        textColor = { classroot.pressed ? @theme.linkPress : classroot.hovered ? @theme.linkHover : @theme.colorAccent },
+        text = "Or have your AI build an app now, no setup" ]
+    ]
+
+
+// the quiet copy, in the corner of the prompt's box, as on a block of code
+
+class CopyMark extends Control [ height = { app.width < @theme.compactWidth ? 44 : 32 }, width = { this.face.width + 20 }, cornerRadius = 7, cursor = pointer,
+    done: boolean = false,
+    accessibilityLabel = { this.done ? "Copied" : "Copy the prompt" },
+    fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
+    ink: Color = { this.hovered || this.done ? @theme.colorText : @theme.colorTextMuted },
+    press() { Clipboard.copy(app.prompt); done = true; Accessibility.announce("Prompt copied"); afterDelay(2400, () => { done = false }) },
+    face: View [ x = 10, y = center,
+        layout: SimpleLayout [ axis = x, spacing = 7, align = center ],
+        CopyIcon [ visible = { !classroot.done }, iconSize = 15, ink = { classroot.ink } ],
+        CheckIcon [ visible = { classroot.done }, iconSize = 15, ink = { classroot.ink } ],
+        Text [ fontFamily = { app.uiFace }, fontSize = 13, wrap = false, selectable = false, textColor = { classroot.ink }, text = { classroot.done ? "Copied" : "Copy" } ]
+        ]
+    ]
+
+
+class CloseMark extends Control [ width = 40, height = 40, cornerRadius = 20, cursor = pointer, accessibilityLabel = "Close",
+    fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
+    CloseIcon [ x = center, y = center, iconSize = 14, ink = { classroot.hovered ? @theme.colorText : @theme.colorTextMuted } ]
+    ]
+
+
+// the prompt as a block of code, with its copy in the corner
+
+class PromptBlock [ width = 100%, cornerRadius = 10, fill = { @theme.colorBackground }, stroke = { Stroke(1, @theme.panelLine) }, selectable = true,
+    size: number = 13,
+    height = { this.contentHeight + 18 },
+    Text [ x = 16, y = 44, width = { parent.width - 32 }, fontFamily = { app.monoFace }, fontSize = { classroot.size }, lineHeight = 1.55,
+        textColor = { @theme.colorText }, text = { app.prompt } ],
+    CopyMark [ x = { parent.width - this.width - 6 }, y = { app.width < @theme.compactWidth ? 0 : 6 } ]
+    ]
+
+
+/*
 ### One app in thirteen brands
 
-The Brand Playground's phone screens in one row, at every width: swiped on a phone, and on a
+The fitness tracker's phone screens in one row, at every width: swiped on a phone, and on a
 desk scrolled sideways or stepped by the two keys. The row ends in a cut-off screen, so it is
-seen to go on. Each screen is a link to its brand. They are pictures, fetched when the section
-comes into view: thirteen running copies would cost more than the point is worth.
+seen to go on. Each screen is a link to its brand. They are pictures: thirteen running copies would cost more than the point is worth.
 
 The figures are one recorded run of each stack: evals/reports/2026-12-19-cadence-brands-*.
 */
@@ -409,7 +464,7 @@ class StepKey extends Control [ width = 40, height = 40, cornerRadius = 20,
 
 class BrandRow [ width = 100%,
     ready: boolean = false,                    // the section has been seen
-    layout: SimpleLayout [ axis = y, spacing = 24 ],
+    layout: SimpleLayout [ axis = y, spacing = 18 ],
     narrow: boolean = { this.width < 720 },
     brands: Dataset { { "rows": [
         { "id": "cadence", "name": "Cadence" }, { "id": "zine", "name": "Cadence zine" }, { "id": "gx", "name": "Cadence GX-1" },
@@ -419,7 +474,7 @@ class BrandRow [ width = 100%,
         { "id": "rehab", "name": "Cadence Heart" } ] } },
     top: View [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
-        CardHead [ flexes = true, title = "Brand Playground", url = { app.site + "apps/cadence/cadence.declare" }, hot = { this.hovered } ],
+        SectionTitle [ flexes = true, text = "Give it any look you want" ],
         StepKey [ visible = { !classroot.narrow }, mark = "‹", accessibilityLabel = "Earlier brands", disabled = { classroot.strip.scrollX < 2 },
             press() { classroot.step(-1) }
             ],
@@ -428,8 +483,8 @@ class BrandRow [ width = 100%,
             press() { classroot.step(1) }
             ]
         ],
-    Lead [ size = 17, width = { Math.min(760, parent.width) },
-        text = "Some apps need an identity all their own. Here’s one fitness tracker, styled for 13 different brands in six languages, two of them right to left. It’s all one Declare program, with the same logic and the same data. There are no images and no CSS: the torn paper, the LCD digits and the ink stamps are all written in Declare, as theme classes and layouts." ],
+    about: string = "This fitness tracker comes in 13 brands and six languages. Each brand is a Declare theme: a class that defines type, colors, drawings, and layout. The app can switch between them while it runs, because it’s all one program, with one set of themable controls, the same logic, and the same data. An AI wrote it. Pick any brand to open it.",
+    Lead [ visible = { !classroot.narrow }, size = 17, width = { Math.min(760, parent.width) }, text = { classroot.about } ],
     shotW: number = { this.narrow ? 176 : (this.width - 5 * 18) / 5.45 },
     gap: number = { this.narrow ? 12 : 18 },
     step(by: number) {
@@ -442,14 +497,19 @@ class BrandRow [ width = 100%,
         layout: SimpleLayout [ axis = x, spacing = { classroot.gap } ],
         BrandShot [ datapath = :rows[], width = { classroot.shotW }, brand = :id, name = :name, ready = { classroot.ready } ]
         ],
+    Lead [ visible = { classroot.narrow }, size = 17, width = 100%, text = { classroot.about } ],
     facts: View [ width = 100%,
         layout: ResponsiveLayout [ plan = { [({ from: 720, flow: "row", gap: 28, share: ({ a: 33, b: 33, c: 34 }) }),
                                              ({ from: 0, flow: "stack", gap: 18, share: ({ a: 100, b: 100, c: 100 }) })] } ],
-        a: MiniMetric [ flexes = false, value = "84", unit = "min", note = "for an AI to write the first version, with ten themes and their layouts" ],
-        b: MiniMetric [ flexes = false, value = "7,717", note = "lines of Declare: about 1,400 for the app, the rest for the ten looks" ],
+        a: MiniMetric [ flexes = false, value = "84", unit = "min", note = "for an AI to write the first version, which had ten of the brands" ],
+        b: MiniMetric [ flexes = false, value = "7,717", note = "lines of Declare in that version: about 1,400 for the app, the rest for its brands" ],
         c: MiniMetric [ flexes = false, value = "34,843", note = "lines in React, from the same AI and brief, when it reached the 90-minute limit. One run of each" ]
         ],
-    SmallLink [ text = "View & edit source", link = { app.site + "apps/cadence/cadence.declare?viewer" } ]
+    View [ width = 100%,
+        layout: ResponsiveLayout [ plan = { [({ from: 420, flow: "row", gap: 18, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
+        SiteButton [ height = 40, fontSize = 15, label = "Run the fitness tracker →", link = { app.site + "apps/cadence/cadence.declare" } ],
+        SmallLink [ text = "View & edit source", link = { app.site + "apps/cadence/cadence.declare?viewer" } ]
+        ]
     ]
 
 
@@ -684,7 +744,7 @@ class SectionHead [ width = 100%,
     head: string = "",
     lead: string = "",
     layout: SimpleLayout [ axis = y, spacing = 14 ],
-    Heading [ size = 40, width = { Math.min(900, parent.width) }, text = { classroot.head } ],
+    SectionTitle [ width = { Math.min(900, parent.width) }, text = { classroot.head } ],
     Lead    [ width = { Math.min(760, parent.width) }, text = { classroot.lead } ]
     ]
 
@@ -855,7 +915,7 @@ class Chalkboard extends SanFrancisco [
         colorTextMuted = #AAAFA9, colorTextFaint = #7E8881, colorAccentText = #000000,
         colorControl = #364640, colorControlHovered = #3E4E48, colorControlPressed = #485751, colorControlSelected = #586041,
         colorTrack = #364640, segmentedSelectedFill = #4B5C56, segmentedSelectedTextColor = #EEEDE6,
-        colorError = #F0646E, colorScrim = #263832B8 ]
+        colorError = #F0646E, colorScrim = #0B1210C7, opacityScrim = 1 ]
     ]
 
 
@@ -872,6 +932,11 @@ stays put.
 // into the document's title.
 
 App [ tagline: string = "a UI language for you and your AI",
+
+    // what a reader gives their own AI: shown and copied by PromptBlock, in the dialog and at the page's end
+
+    prompt: string = "Build me a personal budgeting app in Declare: github.com/davidtemkin/declarelang\n\nWhen you’re done, give me a link to the app, and tell me honestly what it was like to learn and build with Declare.",
+
     // the site's root, from this program's folder: every cross-site link reads
     // it (an address is relative to the program, whatever page booted it)
 
@@ -1138,7 +1203,7 @@ App [ tagline: string = "a UI language for you and your AI",
 
         page: View [ width = { Math.min(app.measure, app.width - 48) }, selectable = true,
             x = { app.gutter }, y = 40,
-            layout: SimpleLayout [ axis = y, spacing = { parent.width < 660 ? 72 : 112 } ],
+            layout: SimpleLayout [ axis = y, spacing = { parent.width < 660 ? 56 : 72 } ],
 
             /* ### Hero: the name, the claim, and the way in */
 
@@ -1160,31 +1225,32 @@ App [ tagline: string = "a UI language for you and your AI",
                             text = { "is " + app.tagline + "." } ]
                         ],
 
-                    // three paragraphs, a blank line apart
+                    // two paragraphs, a blank line apart
 
                     paras: View [ width = 100%,
                         layout: SimpleLayout [ axis = y, spacing = { Math.round(19 * app.serifScale * (app.leading - 0.12)) } ],
-                        HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.serifScale) },
+                        Lead [ width = { Math.min(820, parent.width) }, lineHeight = { app.leading - 0.12 },
+                            text = "Just as SQL is a language for database queries, Declare is a language for user interfaces, built to take the custom, fluid design you have in mind all the way to a real app." ],
+                        HTMLText [ width = { Math.min(820, parent.width) }, fontSize = { Math.round(19 * app.serifScale) },
                             lineHeight = { app.leading - 0.12 }, bodyColor = { @theme.lead },
-                            html = "Just as SQL is a domain-specific language for database queries, <span class='g'>Declare</span> is a DSL for user interfaces — built to take that custom, fluid UX you have in mind past the prototype stage, into a real app, in verifiable code that stays true to your design." ],
-                        HTMLText [ width = { Math.min(700, parent.width) }, fontSize = { Math.round(19 * app.serifScale) },
-                            lineHeight = { app.leading - 0.12 }, bodyColor = { @theme.lead },
-                            html = "<span class='k'>No HTML, no CSS, no React.</span> One compact language for layout, styling, motion, interaction and data, with TypeScript for logic. It fits in your head, and in your AI’s context window." ],
-                        Lead [ width = { Math.min(700, parent.width) }, lineHeight = { app.leading - 0.12 },
-                            text = "This page is written in Declare." ]
+                            html = "<span class='k'>No HTML, no CSS, no React.</span> One compact language for layout, styling, motion, interaction, accessibility and data, with TypeScript for logic. It fits in your head, and in your AI’s context window." ]
                         ]
                     ],
 
-                // the way in, the tour, and beside it the whole language for the
-                // reader (or the AI) who wants it in one file
+                // the ways in: the tour, and beside it the prompt for the reader's own AI
 
                 learn: View [ width = 100%,
                     layout: ResponsiveLayout [ plan = { [({ from: 600, flow: "row", gap: 28, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
                     SiteButton [ height = 40, fontSize = 15, primary = true, label = "Declare in 10 minutes →",
                         link = { app.site + "apps/model-tour/model-tour.declare" } ],
-                    SmallLink [ fontSize = 15, text = "The language, in one file", link = "#language" ]
+                    AskLink [ press() { app.askPanel.openFor(this) }
+                        ]
                     ]
                 ],
+
+            // the first pictures: how far one program's look can go
+
+            brands: BrandRow [ ready = true ],
 
             /* ### Three applications. The calendar leads at full width; the
                tracker and the desktop share the row beneath, and stack on a
@@ -1202,8 +1268,8 @@ App [ tagline: string = "a UI language for you and your AI",
 
                 layout: SimpleLayout [ axis = y, spacing = 72 ],
 
-                SectionHead [ head = "Expressive, and verifiable",
-                    lead = "A calendar that zooms through time, a desktop with real windows: complete programs, each readable end to end and checked by the compiler. Open one, or edit it live in the browser you’re using." ],
+                SectionHead [ head = "Ambitious UX, checked by a compiler",
+                    lead = "A calendar that zooms through time, a desktop with real windows: complete programs, each readable end to end. Open one, or edit it live in the browser you’re using." ],
 
                 /* The calendar takes its own row: the pitch on the LEFT where the
                    eye starts, the plate on the right at half the column — the same
@@ -1306,7 +1372,7 @@ App [ tagline: string = "a UI language for you and your AI",
                         srcUrl = { app.site + "apps/desktop/desktop.declare?viewer" },
                         blurb = "Windows that drag, resize and minimize into live thumbnails, a magnifying dock, and apps running inside its windows, all in one program.",
                         figures = { hpLines(app.stats.value?.desktop?.total, app.stats.value?.desktop?.code, app.stats.value?.desktop?.comment)
-                              + hpWire(app.stats.value?.desktop?.wireGzip) + " · every pixel drawn from shapes, no image assets" } ],
+                              + hpWire(app.stats.value?.desktop?.wireGzip) } ],
 
                     trk: AppCard [ title = "Declare Tracker",
                         shot   = "shots/tracker-dark.webp",
@@ -1324,10 +1390,6 @@ App [ tagline: string = "a UI language for you and your AI",
                               + hpWire(app.stats.value?.tracker?.wireGzip) + ", before its data · no dependencies" } ]
 
                     ],
-
-                // after the working apps, and before the code: how far one program’s look can go
-
-                brands: BrandRow [ ready = { parent.opacity > 0.01 } ],
 
                 // the rest of the applications, named, for a reader who never
                 // opens the Apps menu
@@ -1349,7 +1411,7 @@ App [ tagline: string = "a UI language for you and your AI",
                each editable in place. The tour carries the rest of the model. */
 
             craft: DemoSection [ head = "Declare your interface",
-                lead = "Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly, in code that captures your intent.",
+                lead = "Declare is designed for people who make interfaces. Layout, motion, states, theming and drawing are part of the language itself, not libraries bolted on, so the experience you’re building can be expressed directly.",
                 samples = { [
                     ({ id: "demos/reactivity", label: "Rules",
                         caption: "Three things follow one value: the number, the bar’s length and its color. Click to change v and all three update together, because each is a relationship that stays true and runs every time." }),
@@ -1374,7 +1436,7 @@ App [ tagline: string = "a UI language for you and your AI",
                 head: View [ width = 100%,
                     layout: SimpleLayout [ axis = y, spacing = 20 ],
 
-                    BannerHead [ size = { app.width < 700 ? 24 : 30 }, measure = 880,
+                    BannerHead [ measure = 1120,
                         text = "Your AI can write the code. Can it tell when it’s wrong?" ],
 
                     // the line that leads into the four tools
@@ -1416,10 +1478,19 @@ App [ tagline: string = "a UI language for you and your AI",
                         ]
                     ],
 
-                // the closing sentence
+                // the prompt again, in place, for a reader who has come to the end
 
-                ending: BannerLead [ size = 17, measure = 760,
-                    text = "The spec is small and the tools are strict, so there’s a lot less that can go wrong." ],
+                ask: View [ anchor = "ask", width = 100%, padding = [64, 0, 0, 0],
+                    layout: SimpleLayout [ axis = y, spacing = 32 ],
+                    BannerHead [ text = "Have your AI build an app" ],
+                    BannerLead [ size = 19, measure = 700, text = "Ask for a budgeting app, or change it to an idea of your own. No setup required; you can even do it from your phone. It takes about ten minutes." ],
+                    View [ x = center, width = { Math.min(680, parent.width) }, cornerRadius = 16, fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.panelLine) },
+                        padding = 20,
+                        layout: SimpleLayout [ axis = y, spacing = 16 ],
+                        Text [ width = 100%, fontSize = 17, fontWeight = bold, textColor = { @theme.colorText }, text = "Paste this into Claude or ChatGPT" ],
+                        PromptBlock [ size = { app.width < @theme.compactWidth ? 13 : 15 } ]
+                        ]
+                    ],
 
                 /* ### The closing call to action and the footer
 
@@ -1430,7 +1501,11 @@ App [ tagline: string = "a UI language for you and your AI",
 
                 close: View [ width = 100%, padding = [28, 0, 0, 0],
                     layout: SimpleLayout [ axis = y, spacing = 64 ],
-                    SiteButton [ width = 260, x = center, label = "Get started →", link = "#getstarted" ],
+                    View [ width = 100%,
+                        layout: SimpleLayout [ axis = y, spacing = 18 ],
+                        BannerLead [ size = 17, measure = 620, text = "For real development, set Declare up on your computer." ],
+                        SiteButton [ width = 260, x = center, label = "Get started →", link = "#getstarted" ]
+                        ],
                     footer: Footer [ ]
                     ]
                 ]
@@ -1601,5 +1676,15 @@ App [ tagline: string = "a UI language for you and your AI",
         layout: SimpleLayout [ axis = y, spacing = 0 ],
         datapath = { app.menuSource.value },
         NavEntry [ datapath = :items[], label = { :label }, to = { :link }, ruled = { :ruled ?? false } ]
+        ],
+
+    // the prompt, in the middle of the window, over whatever part of the page the reader is on
+
+    askPanel: Dialog [ title = "Paste this into Claude or ChatGPT", fill = { @theme.colorSurface }, pressPolicy = "dismiss",
+        width = { Math.min(app.width - 32, 590) }, y = { Math.round((app.height - this.height) / 2) },
+        PromptBlock [ ],
+        CloseMark [ ignoreLayout = true, x = { parent.width - this.width + 10 }, y = -44,
+            press() { app.askPanel.close() }
+            ]
         ]
     ]

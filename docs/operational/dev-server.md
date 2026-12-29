@@ -114,7 +114,7 @@ when a page asks for it — which is why `bundles/` can change during a test run
 server. What that means for your working tree is in
 [`shipping.md`](shipping.md); the rule itself is [`derive.md`](derive.md).
 
-That assertion is what `derive` and pre-push exist to keep true: `npm run derive` regenerates
+That assertion is what `derive` and pre-push exist to keep true: `npm run build -- --publish` regenerates
 every artifact from current sources, and a push is refused if the derived artifacts are stale
 on disk or fresh but uncommitted. So a deploy cannot carry a build that disagrees with the
 source shipped beside it.

@@ -1,7 +1,7 @@
 /*
 # Cadence: what every brand is
 
-`Brand` is the theme class every one of the twelve brands extends. It adds to the
+`Brand` is the theme class each of the thirteen brands extends. It adds to the
 library's theme only what no theme role means:
 
 - **who it is**: an id, a name, a line about its people, its language;
@@ -20,6 +20,7 @@ The defaults here are plain and English; no brand uses all of them.
 // classes its brand names (stageClass, chromeClass).
 
 class BrandStage [ width = 100%,
+    padding = { [0, 0, app.wide ? 40 : 20, 0] },
 
     // Tab's way through the stage and the brands key, which stands in the stage's header: the key
     // first, unless the header has a control to the left of it
@@ -28,7 +29,60 @@ class BrandStage [ width = 100%,
     ]
 
 
-class BrandChrome [ ]
+// the bar a phone has at its foot: what it holds is the brand's (its height is a setting, barHeight)
+
+class BrandChrome [ visible = { !app.wide && @theme.barHeight > 0 }, ignoreLayout = true, y = end, width = 100%, height = @theme.barHeight ]
+
+// a key of that bar for one of the two screens, and the one that logs a session: what they do is
+// here, how they look is the brand's
+
+class BrandTab extends Control [
+    which: "today" | "year" = "today",
+    label: string = "",
+    on: boolean = { app.screen == classroot.which },
+    accessibilityRole = tab, accessibilitySelected = { on },
+    accessibilityLabel = { classroot.label },
+    press() { app.showScreen(classroot.which) }
+    ]
+
+
+// a brand's own key: the brand draws it, and says its words and what it does. Given an `act`, it
+// does one of the things the year's keys do (yearKeys, on the App)
+
+class BrandKey extends Control [
+    label: string = "",
+    act: string = "",
+    accessibilityLabel = { classroot.label },
+    press() { app.moveYear(classroot.act) }
+    ]
+
+
+class LogKey extends Control [ accessibilityLabel = { @theme.wAdd },
+    press() { app.startAdd() }
+    ]
+
+
+// The body of a stage: its parts side by side on a desk, sharing the width as `desk` says; on a
+// phone one screen at a time. The first part named is today's, the second the year's; a phone
+// leaves any other out. Where the language reads from the right, so do the columns.
+
+class BrandPages extends ResponsiveLayout [ align = start,
+    desk: Record<string, number> = { {} },
+    phoneShare(name: string, i: number) -> number { return i == (app.screen == "today" ? 0 : 1) ? 100 : 0 },
+    plan = { [ ({ from: 0, flow: "row", share: app.wide ? classroot.desk
+        : Object.fromEntries(Object.keys(classroot.desk).map((name, i) => [name, this.phoneShare(name, i)])) }) ] },
+    place() {
+        const placed = super.place() as { boxes: { x: number, w?: number }[] }
+        if (@direction != "rightToLeft") return placed
+        const W = this.contentExtent("width")
+        return ({ ...placed, boxes: placed.boxes.map((b) => b.w == null ? b : ({ ...b, x: W - b.x - b.w })) })
+        }
+    ]
+
+
+// a row in the order its language reads: from the right in Hebrew and Arabic
+
+class ReadingRow extends SimpleLayout [ axis = x, reversed = { @direction == "rightToLeft" } ]
 
 class Brand extends SanFrancisco [
 
@@ -38,22 +92,27 @@ class Brand extends SanFrancisco [
     brandName: string = "Cadence",
     brandLine: string = "",          // for whom, in the switcher
     hasDark: boolean = false,        // whether it has a dark look beside its light one
+    appearance = { app.night ? "dark" : "light" },      // a brand with one look says `appearance = "light"`
     brandLocale: string = "en-GB",
-    hasNight: boolean = false,       // a dark rendition of its own
-    kmPerUnit: number = 1,           // the distance it shows, in km: 1 for kilometres, 1.609344 for miles
+    kmPerUnit: number = 1,           // the distance it shows, in km: 1 for kilometers, 1.609344 for miles
 
     // ── its screens: the class of its stage and of what it pins to the window (each extends
     //    BrandStage and BrandChrome)
 
     stageClass: string = "BrandStage",
     chromeClass: string = "BrandChrome",
+    barHeight: number = 0,           // the bar at a phone's foot; 0 for a brand without one
+
+    // ── a button is as tall as a finger needs, on touch
+
+    buttonHeight = { Math.max(sizeTouchTarget, sizeControlHeight) },
 
     // ── type: a display face for figures and headings; body text is typeFamily
 
     faceDisplay: FontFamily = { typeFamily },
     faceFigure: FontFamily = { faceDisplay },
 
-    // ── colours no role covers: what hard looks like, and the four sports
+    // ── colors no role covers: what hard looks like, and the four sports
 
     colorHot: Color = #D2381F,
     colorCool: Color = #6E8FA8,
@@ -64,6 +123,8 @@ class Brand extends SanFrancisco [
     colorChrome: Color = { colorText },
     colorChromeText: Color = { colorBackground },
     colorChromeAccent: Color = { colorAccent },
+
+    panelEdgeColor: Color? = null,   // the outline of the panel a session or the form opens in: none, unless given
 
     // how the brand shows itself in the switcher
 
@@ -90,7 +151,6 @@ class Brand extends SanFrancisco [
     wLoading: string = "Getting your sessions…",           // before the history arrives
     wLoadFailed: string = "Your sessions could not be loaded.",   // if it does not
     wUndo: string = "Undo",
-    wCancel: string = "Cancel",
     wSport: string = "Sport",
     wDate: string = "When",
     wDuration: string = "How long",
@@ -101,7 +161,6 @@ class Brand extends SanFrancisco [
     wNotePrompt: string = "Add a note (optional)",
     wNoDistance: string = "no distance",
     wReady: string = "Ready to save — the rest is optional",
-    wSaving: string = "Saving…",
     wAgainst: string = "Against your history",
     wPeriodEmpty: string = "Nothing in this stretch.",
     wFortnight: string = "Fortnight",
@@ -112,11 +171,12 @@ class Brand extends SanFrancisco [
     wEarlier: string = "Earlier",
     wLater: string = "Later",
     wOther: string = "Other day…",
-    wPullCloser: string = "Pull the year open to pick out single sessions.",
+    yearMarks: string[] = ["‹ ", " ›", "+ ", "− "],      // before Earlier, after Later, before Closer and Wider
+    wLess: string = "less",                              // said of the form's two step keys
+    wMore: string = "more",
     wHardest: string = "Hardest",
-    wBusiest: string = "Busiest week",
 
-    // ── the voice: the fixed lines. These two read exactly as the brief has them.
+    // ── the voice: this week, and the streak
 
     weekLine(n: number, minutes: number) -> string { return plural(n, "session", "sessions") + " · " + this.dur(minutes) },
     streakLine(n: number) -> string { return n == 0 ? "no streak" : plural(n, "day", "days") },
@@ -132,26 +192,31 @@ class Brand extends SanFrancisco [
         return e <= 2 ? "easy" : e <= 4 ? "steady" : e <= 6 ? "moderate" : e <= 8 ? "hard" : "all out"
         },
     effortLine(e: number) -> string { return "Effort " + e + " · " + this.effortWord(e) },
+
+    // how fast: a ride by the hour, a swim by the hundred, a run by the kilometer or the mile
+
+    wPerHour: string = "km/h",
+    wPerHundred: string = "/100 m",
+    wPerUnit: string = "/km",
+    hundredsPerKm: number = 10,      // of the swim's unit: meters, or yards
     pace(s: Session) -> string {
         const k = s.distanceKm ?? 0
         if (k <= 0) return ""
-        if (s.sport == "ride") return (k / s.minutes * 60).toFixed(1) + " km/h"
-        if (s.sport == "swim") { const p = s.minutes / (k * 10); return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /100 m" }
-        const p = s.minutes / k
-        return Math.floor(p) + ":" + String(Math.round((p % 1) * 60)).padStart(2, "0") + " /km"
+        if (s.sport == "ride") return (k / kmPerUnit / s.minutes * 60).toFixed(1) + " " + wPerHour
+        if (s.sport == "swim") return minSec(s.minutes / (k * hundredsPerKm)) + " " + wPerHundred
+        return minSec(s.minutes / (k / kmPerUnit)) + " " + wPerUnit
         },
 
     // ── the voice: dates (a day is a day number; see model.declare)
 
     fmtDate(n: number, opts: object) -> string {
-        return new Intl.DateTimeFormat(brandLocale, ({ timeZone: "UTC", ...opts }) as Intl.DateTimeFormatOptions).format(dateOf(n))
+        return dateFormat(brandLocale, opts).format(dateOf(n))
         },
     dayLetter(n: number) -> string { return this.fmtDate(n, ({ weekday: "narrow" })) },
     dayShort(n: number) -> string { return this.fmtDate(n, ({ weekday: "short" })) },
     dateShort(n: number) -> string { return this.fmtDate(n, ({ day: "numeric", month: "short" })) },
     dateLong(n: number) -> string { return this.fmtDate(n, ({ weekday: "long", day: "numeric", month: "long", year: "numeric" })) },
     monthShort(n: number) -> string { return this.fmtDate(n, ({ month: "short" })) },
-    monthYear(n: number) -> string { return this.fmtDate(n, ({ month: "long", year: "numeric" })) },
     relDay(n: number, today: number) -> string {
         if (n == today) return wToday
         if (n == today - 1) return "Yesterday"
@@ -181,12 +246,11 @@ class Brand extends SanFrancisco [
         return "Heart rate above " + pct + "% of your " + what
         },
     liveLine(secs: number) -> string {
-        const m = Math.floor(secs / 60), s = Math.floor(secs % 60)
-        return m + ":" + String(s).padStart(2, "0")
+        return minSec(Math.floor(secs) / 60)
         },
     moreLine(n: number) -> string { return n + " more in view — pull closer to see them" },
 
-    // ── colour for an effort, from cool to hot
+    // ── color for an effort, from cool to hot
 
     effortColor(e: number) -> Color { return Color.mix(colorCool, colorHot, clamp((e - 1) / 9, 0, 1)) },
     sportInk(s: string) -> Color {
@@ -249,9 +313,9 @@ class Brand extends SanFrancisco [
         const base = d.h - 22
         d.fillStyle = colorLine
         d.fillRect(0, base, d.w, 1)
-        this.eachMonth(y, (n: number, x: number) => {
+        this.eachMonth(y, 34, (n, x, named) => {
             d.fillRect(x, base, 1, 6)
-            d.fillText(this.monthShort(n), x + 4, d.h - 6, ({ fontSize: 11, textColor: colorTextMuted }))
+            if (named) d.fillText(this.monthShort(n), x + 4, d.h - 6, ({ fontSize: 11, textColor: colorTextMuted }))
             })
         for (let i = 0; i < y.minutes.length; i++) {
             const x = (y.first + i - y.start) * pxDay
@@ -264,14 +328,12 @@ class Brand extends SanFrancisco [
             }
         },
 
-    // calls f(dayNumber, x) at each month's first day inside the window
-
     // The weeks the year's window shows, Monday to Sunday, up to today: what a brand that draws
     // the year by the week (a train, a flag, a tally) draws from.
 
     weeksOf(y: YearView) -> Week[] {
         const out: Week[] = []
-        let n = Math.floor(y.start) - (dateOf(Math.floor(y.start)).getUTCDay() + 6) % 7
+        let n = Math.floor(y.start) - weekdayOf(Math.floor(y.start))
         while (n <= Math.min(y.today, y.start + y.span)) {
             const w: Week = { n, minutes: 0, days: [], effort: [] }
             for (let k = 0; k < 7; k++) {
@@ -287,14 +349,19 @@ class Brand extends SanFrancisco [
         return out
         },
 
-    eachMonth(y: YearView, f: (n: number, x: number) => void) {
+    // Calls f(dayNumber, x, named) at each month's first day inside the window. `named` is whether
+    // there is room to write that month's name, `room` points wide: every month, or every second,
+    // third, fourth or sixth, always the same ones, so no name comes and goes as the year is pushed.
+
+    eachMonth(y: YearView, room: number, f: (n: number, x: number, named: boolean) => void) {
         const pxDay = y.w / y.span
-        let dt = dateOf(Math.floor(y.start))
-        let n = Math.round(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 1) / 86400000)
-        while (n < y.start + y.span) {
-            if (n >= y.start) f(n, (n - y.start) * pxDay)
-            dt = dateOf(n)
-            n = Math.round(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 1) / 86400000)
+        const every = [1, 2, 3, 4, 6].find((k) => k * 28 * pxDay >= room) ?? 12
+        const from = dateOf(Math.floor(y.start))
+        for (let m = from.getUTCFullYear() * 12 + from.getUTCMonth(); ; m++) {
+            const n = Math.round(Date.UTC(Math.floor(m / 12), m % 12, 1) / 86400000)
+            if (n >= y.start + y.span) return
+            const x = (n - y.start) * pxDay
+            if (n >= y.start) f(n, x, m % every == 0 && x + room <= y.w + 8)
             }
         },
 
@@ -350,7 +417,7 @@ class Brand extends SanFrancisco [
 // What the year surface hands a brand to draw: the window and the series.
 
 schema YearView [ first: number, today: number, start: number, span: number, w: number,
-    scale: number, minutes[]: number, effort[]: number, series[]: any ]
+    scale: number, fullest: number, minutes[]: number, effort[]: number ]
 
 // One week of the year (weeksOf): the day it starts (a Monday), its total minutes, and each day
 // trained in it, in order, with that day's minutes and its hardest effort.

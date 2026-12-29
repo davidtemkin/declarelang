@@ -115,9 +115,18 @@ Measured on the same tree, all artifacts byte-identical throughout the rebuild:
 - **Post-image hashing** is what reconciles stamps with skipping. Recording inputs
   before the run would make every self-stamping rule (assemble stamps
   `docs/operational/*` tables it also reads) rerun once per round forever.
-- **`.derive/` is per-clone and disposable.** A fresh clone runs everything once;
-  deleting the directory is always safe and only ever costs a full pass. No skip
-  state is shared or committed, so no skip state can be wrong for anyone else.
+- **`.derive/` is per-clone and disposable.** Deleting the directory is always safe
+  and costs at most a full pass. No skip state is shared or committed, so no skip
+  state can be wrong for anyone else.
+- **A published release vouches for itself** (issue #50). Its artifacts were derived
+  and checked before the push, so a rule with nothing changed under its paths since the
+  latest release tag is recorded rather than run: git's comparison, over whole paths and
+  without the rule's filters, so what is in doubt runs. It is what a fork that merged a
+  release asks, whose own ledger has never seen it.
+- **Per-item skipping inside the two slow rules.** `extract` keeps each example's answers
+  by the example and the toolchain, `prewarm` each program's artifacts by everything that
+  goes into them, files looked for and not found included. The rules' own outputs are the
+  same bytes with one worker or six, and with or without what was kept (`--fresh`).
 - **prewarm split (`--stats-only` / `--no-stats`)** exists purely so the two halves
   can sit on opposite sides of `stamp-stats` — the fix for failure 3 above. A bare
   `prewarm.mjs` still does both, stats first, for standalone use.

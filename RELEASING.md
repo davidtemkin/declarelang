@@ -93,7 +93,7 @@ this page adds only what a release does on top of it.
    right-hand side is the stamp.)
 
 3. **`npm run test:all`** — `npm test` plus the release tier (the tools' browser-driven
-   suites, `run-tests.mjs --full`) and the ladder — then **`npm run derive`**, as always. Derive stamps the
+   suites, `run-tests.mjs --full`) and the ladder — then **`npm run build -- --publish`**, as always. Derive stamps the
    notes' markers along with everything else, which is why it runs after the
    notes are written and before the commit.
 

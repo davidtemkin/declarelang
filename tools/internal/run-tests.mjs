@@ -28,10 +28,12 @@ import { availableParallelism } from "node:os";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchDir } from "./scratch.mjs";
+import { endLanes } from "./chrome.mjs";
 
 const SUITE = [
   "test/unit.test.mjs",
   "test/fractional-viewport.test.mjs", // a fractional window: the App fits, no scrollbars (issue #41)
+  "test/viewer-static.test.mjs",    // the Viewer on a plain static host: what it fetches, and where its links land
   "test/link-modifiers.test.mjs",   // a modified click on a real link is the browser's (issue #42)
   "test/seam.test.mjs",
   "test/perceptual.test.mjs",
@@ -242,6 +244,9 @@ const RELEASE = [
 // beside other files their numbers are the load's, not the program's.
 const SOLO = new Set(["test/profile.test.mjs", "test/files-browser.test.mjs"]);   // files-browser: the native file chooser opens late under load
 
+// Files whose subject is how a Chrome is started and ended: they start their own.
+const OWN_CHROME = new Set(["test/chrome-cleanup.test.mjs", "test/scratch.test.mjs"]);
+
 const LIMIT_S = Number(process.env.TEST_FILE_LIMIT) || 180;
 // (a file whose work is long by design, with its own limit)
 const OWN_LIMIT_S = {};
@@ -261,6 +266,7 @@ const TIMES = join(scratchDir("tests"), "times.json");
 let last = {};
 try { last = JSON.parse(readFileSync(TIMES, "utf8")); } catch { /* first run: list order */ }
 
+const laneNames = Array.from({ length: jobs }, (_, i) => `test${process.pid}.${i}`);
 const failed = [];
 const times = [];
 const t0 = Date.now();
@@ -271,9 +277,11 @@ const note = (f, s, code) => {
 
 /** Run one file in its own process group, so that at its limit it can be
  *  stopped with everything it started. `live`: its output as it comes (serial). */
-const run = (f, live) => new Promise((done) => {
+const run = (f, live, lane) => new Promise((done) => {
   const t = Date.now();
-  const p = spawn(process.execPath, [f], { stdio: live ? "inherit" : ["ignore", "pipe", "pipe"], detached: true });
+  const p = spawn(process.execPath, [f], { stdio: live ? "inherit" : ["ignore", "pipe", "pipe"], detached: true,
+    // (one Chrome to a lane, handed from file to file: chrome.mjs laneChrome)
+    env: OWN_CHROME.has(f) ? process.env : { ...process.env, DECLARE_CHROME_LANE: lane } });
   let out = "";
   p.stdout?.on("data", (d) => (out += d));
   p.stderr?.on("data", (d) => (out += d));
@@ -282,27 +290,31 @@ const run = (f, live) => new Promise((done) => {
     overran = true;
     try { process.kill(-p.pid, "SIGKILL"); } catch { /* already gone */ }
   }, (OWN_LIMIT_S[f] ?? LIMIT_S) * 1000);
-  p.on("close", (code, signal) => {
+  p.on("close", async (code, signal) => {
     clearTimeout(timer);
     const s = (Date.now() - t) / 1000;
     const limit = OWN_LIMIT_S[f] ?? LIMIT_S;
     const why = overran ? `  FAILED — still running at its ${limit} s limit, stopped (TEST_FILE_LIMIT sets it)` : code === 0 ? "" : "  FAILED";
     if (live) { if (overran) console.error(`\n── ${f}${why}`); }
     else process.stdout.write(`\n── ${f} (${s.toFixed(1)} s)${why}\n${out}`);
+    // (stopped where it stood: its pages with it, for the lane's next file)
+    if (overran) await endLanes([lane]);
     note(f, s, overran ? `over the ${limit} s limit` : code ?? `signal ${signal}`);
     done();
   });
 });
 
 if (jobs === 1) {
-  for (const f of files) await run(f, true);
+  for (const f of files) await run(f, true, laneNames[0]);
 } else {
   const queue = [...files].filter((f) => !SOLO.has(f)).sort((a, b) => (last[b] ?? 0) - (last[a] ?? 0));
-  const worker = async () => { while (queue.length) await run(queue.shift(), false); };
+  const worker = async (_, i) => { while (queue.length) await run(queue.shift(), false, laneNames[i]); };
   console.log(`run-tests: ${files.length} file(s), ${jobs} at a time`);
   await Promise.all(Array.from({ length: Math.min(jobs, files.length) }, worker));
-  for (const f of files) if (SOLO.has(f)) await run(f, false);
+  for (const f of files) if (SOLO.has(f)) await run(f, false, laneNames[0]);
 }
+
+await endLanes(laneNames);
 
 // this run's times order the next run
 try {

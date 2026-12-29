@@ -276,7 +276,7 @@ function scaffold(version) {
   if (subjects.length === 0) console.log(`    (none yet — HEAD is ${last})`);
   for (const line of subjects) console.log(`    · ${line}`);
   console.log("");
-  console.log("  then: write the notes → npm run derive (stamps the figures) → commit with the arc → push.");
+  console.log("  then: write the notes → npm run build -- --publish (stamps the figures) → commit with the arc → push.");
 }
 
 function check() {

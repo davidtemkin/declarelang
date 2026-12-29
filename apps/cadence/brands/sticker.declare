@@ -24,7 +24,7 @@ schema StickerSheet [ badges[]: StickerBadge ]
 
 class StickerBrand extends Brand [
     wLoading = "Finding your stickers…", wLoadFailed = "Oh no! Your stickers got lost.",
-    stageClass = "StickerStage", chromeClass = "StickerChrome",
+    stageClass = "StickerStage", chromeClass = "StickerChrome", barHeight = 100,
     brandId = "sticker",
     brandName = "Cadence Stickers",
     brandLine = "Melbourne junior triathletes · English",
@@ -60,7 +60,7 @@ class StickerBrand extends Brand [
     focusRingColor = #FF4F9A,
     stickerContrast: State [ applied = { contrast == "more" }, colorTextMuted = #33415A, colorLine = #8FB0C8 ],
 
-    // the sticker colours, by number
+    // the sticker colors, by number
 
     tones: Color[] = [#FFD23F, #FF4F9A, #4FD19B, #FFFFFF, #FF9F1C, #1E9BE0, #B08CFF],
 
@@ -70,12 +70,12 @@ class StickerBrand extends Brand [
 
     // ── the voice: a friendly coach talking to a kid (and their grown-up)
 
+    yearMarks = ["◀ ", " ▶", "+ ", "− "],
+
     wThisWeek = "Your week",
-    wStreak = "Streak",
     wShape = "This week's stickers",
     wLast = "Last time",
     wLive = "Going now!",
-    wToday = "Today",
     wYear = "My year",
     wAdd = "Stick in a session",
     wAddShort = "Stick it in!",
@@ -86,18 +86,12 @@ class StickerBrand extends Brand [
     wDelete = "Take it out",
     wDeleted = "Taken out",
     wUndo = "Put it back",
-    wCancel = "Never mind",
     wSport = "What did you do?",
     wDate = "When?",
-    wDuration = "How long",
-    wDistance = "How far",
     wEffort = "How hard was it?",
     wHeart = "Heart beats",
-    wNote = "Note",
     wNotePrompt = "Anything to remember? (optional)",
-    wNoDistance = "no distance",
     wReady = "All set! The rest is up to you",
-    wSaving = "Sticking…",
     wAgainst = "Compared with your other ones",
     wPeriodEmpty = "No stickers on these pages yet.",
     wFortnight = "2 weeks",
@@ -137,11 +131,10 @@ class StickerBrand extends Brand [
 
     sticker(d: DrawContext, x: number, y: number, w: number, h: number, r: number, fill: Color) {
         d.save()
-        d.shadowColor = 0x24324A
+        d.shadowColor = colorText
         d.shadowBlur = 8
         d.shadowOffsetY = 3
-        d.globalAlpha = 1
-        d.fillStyle = 0xFFFFFF
+        d.fillStyle = stickerEdge
         d.beginPath(); d.roundRect(x, y, w, h, r); d.fill()
         d.restore()
         d.fillStyle = fill
@@ -149,8 +142,8 @@ class StickerBrand extends Brand [
         },
     dot(d: DrawContext, cx: number, cy: number, r: number, fill: Color, rim: number) {
         d.save()
-        d.shadowColor = 0x24324A; d.shadowBlur = 6; d.shadowOffsetY = 2
-        d.fillStyle = 0xFFFFFF
+        d.shadowColor = colorText; d.shadowBlur = 6; d.shadowOffsetY = 2
+        d.fillStyle = stickerEdge
         d.beginPath(); d.arc(cx, cy, r, 0, 6.3); d.fill()
         d.restore()
         d.fillStyle = fill
@@ -166,8 +159,8 @@ class StickerBrand extends Brand [
         },
     goldStar(d: DrawContext, cx: number, cy: number, r: number) {
         d.save()
-        d.shadowColor = 0x24324A; d.shadowBlur = 5; d.shadowOffsetY = 2
-        d.fillStyle = 0xFFFFFF
+        d.shadowColor = colorText; d.shadowBlur = 5; d.shadowOffsetY = 2
+        d.fillStyle = stickerEdge
         this.starPath(d, cx, cy, r + 3); d.fill()
         d.restore()
         const g = d.createLinearGradient(cx - r, cy - r, cx + r, cy + r)
@@ -216,7 +209,7 @@ class StickerBrand extends Brand [
         const cx = d.w / 2, cy = d.h / 2
         const rmax = Math.min(d.w, d.h) / 2 - 2
         if (c.minutes == 0) {
-            d.strokeStyle = c.today ? colorAccent : 0xFFFFFF
+            d.strokeStyle = c.today ? colorAccent : stickerEdge
             d.lineWidth = 2.5
             d.setLineDash([4, 5])
             d.beginPath(); d.arc(cx, cy, rmax * 0.62, 0, 6.3); d.stroke()
@@ -228,17 +221,15 @@ class StickerBrand extends Brand [
         this.dot(d, cx, cy, r, this.sportInk(c.sport), 4)
         },
 
-    // the year: a rainbow road with a bubble for every day, a gold star for tough ones
+    // the year: a rainbow road, and stickers over it, a gold star for the tough ones
 
     drawYear(d: DrawContext, y: YearView) {
         const pxDay = d.w / y.span
         const road = d.h - 40
         const bands = [0xFF4F9A, 0xFF9F1C, 0xFFD23F, 0x4FD19B, 0x1E9BE0]
         for (let i = 0; i < 5; i++) { d.fillStyle = bands[i]; d.fillRect(0, road + i * 3, d.w, 3) }
-        let lastX = -99
-        this.eachMonth(y, (n: number, x: number) => {
-            if (x - lastX < 38) return
-            lastX = x
+        this.eachMonth(y, 38, (n, x, named) => {
+            if (!named) return
             d.fillText(this.monthShort(n), x + 2, d.h - 6, ({ fontSize: 13, fontWeight: "bold", textColor: colorText }))
             })
         const room = road - 14
@@ -246,7 +237,7 @@ class StickerBrand extends Brand [
         // the page, and a gold star for a week that held a hard one (closer in, a sticker a day)
         if (pxDay < 6) {
             const weekW = pxDay * 7
-            // (the coloured tones: a white sticker would vanish on the page)
+            // (the colored tones: a white sticker would vanish on the page)
             const inks = tones.filter((c: Color) => c != stickerEdge)
             for (const w of this.weeksOf(y)) {
                 const cx = (w.n - y.start) * pxDay + weekW / 2
@@ -266,12 +257,6 @@ class StickerBrand extends Brand [
             const m = y.minutes[i]
             if (m <= 0) continue
             const f = Math.min(1, m / y.scale)
-            if (pxDay < 6) {
-                const bh = f * (room - 6) + 4
-                d.fillStyle = this.effortColor(y.effort[i])
-                d.beginPath(); d.roundRect(x - Math.max(1, pxDay * 0.4), road - 4 - bh, Math.max(2, pxDay * 0.8), bh, 2); d.fill()
-                continue
-                }
             const r = Math.max(2, Math.min(pxDay * 0.7, 16) * (0.5 + 0.5 * f))
             const cy = road - 6 - f * (room - 2 * r) - r
             if (y.effort[i] >= 8 && r > 4) this.goldStar(d, x, cy, r)
@@ -298,8 +283,8 @@ class StickerBrand extends Brand [
     page(d: DrawContext) {
         let seed = 7
         const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280 }
-        d.strokeStyle = 0xFFFFFF
-        d.fillStyle = 0xFFFFFF
+        d.strokeStyle = stickerEdge
+        d.fillStyle = stickerEdge
         d.globalAlpha = 0.35
         d.lineWidth = 2
         d.lineCap = "round"
@@ -317,12 +302,12 @@ class StickerBrand extends Brand [
 
     book(d: DrawContext) {
         d.save()
-        d.shadowColor = 0x24324A; d.shadowBlur = 20; d.shadowOffsetY = 8
-        d.fillStyle = 0xFFFBEF
+        d.shadowColor = colorText; d.shadowBlur = 20; d.shadowOffsetY = 8
+        d.fillStyle = colorSurfaceRaised
         d.beginPath(); d.roundRect(0, 0, d.w, d.h, 26); d.fill()
         d.restore()
         const g = d.createLinearGradient(d.w / 2 - 30, 0, d.w / 2 + 30, 0)
-        g.addColorStop(0, 0xFFFBEF); g.addColorStop(0.5, 0xE6DCC4); g.addColorStop(1, 0xFFFBEF)
+        g.addColorStop(0, colorSurfaceRaised); g.addColorStop(0.5, 0xE6DCC4); g.addColorStop(1, colorSurfaceRaised)
         d.fillStyle = g
         d.fillRect(d.w / 2 - 30, 0, 60, d.h)
         },
@@ -335,7 +320,7 @@ class StickerBrand extends Brand [
         for (let i = 0; i < 10; i++) {
             const cx = i * w + w / 2, cy = d.h / 2
             if (i < e && e >= 8 && r > 6) { this.goldStar(d, cx, cy, r - 2); continue }
-            d.fillStyle = i < e ? colorChromeAccent : 0xFFFFFF
+            d.fillStyle = i < e ? colorChromeAccent : stickerEdge
             this.starPath(d, cx, cy, r); d.fill()
             d.lineWidth = 1.2; d.strokeStyle = i < e ? 0xE09A00 : colorControlStroke; d.stroke()
             }
@@ -374,16 +359,11 @@ class StickerBrand extends Brand [
 // ── The reward sheet: badges earned from the real history ───────────────────
 
 class StickerBook extends Node [
-    s: Sessions = { app.sessions },
-    monthStart: number = { classroot.monthOf(app.sessions.todayN) },
-    monthOf(n: number) -> number { const t = dateOf(n); return Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / 86400000) },
     sheet: Dataset [ schema = StickerSheet, contents = { classroot.build() } ],
     next: StickerBadge? = { classroot.sheet.value?.badges.find((b) => !b.earned) ?? null },
     earnedCount: number = { (classroot.sheet.value?.badges ?? []).filter((b) => b.earned).length },
     build() -> StickerSheet {
-        const all = app.sessions.all()
-        const ms = monthStart, ws = app.sessions.weekStartN
-        const month = all.filter((x) => dayNum(x.date) >= ms)
+        const month = app.sessions.between(monthStart(app.sessions.todayN), app.sessions.todayN + 1)
         const week = app.sessions.week()
         const swimKm = month.filter((x) => x.sport == "swim").reduce((t, x) => t + (x.distanceKm ?? 0), 0)
         const bestRide = month.filter((x) => x.sport == "ride").reduce((m, x) => Math.max(m, x.distanceKm ?? 0), 0)
@@ -392,16 +372,15 @@ class StickerBook extends Node [
         const streak = app.sessions.streak
         const tough = week.some((x) => x.effort >= 8)
         const swims = month.filter((x) => x.sport == "swim").length
-        const plural = (n: number, w: string) => n + " " + w + (n == 1 ? "" : "s")
         return ({ badges: [
             ({ id: "splash", label: "First splash", icon: "swim", tone: 5, earned: swims > 0,
                 need: "Go for a swim this month" }),
             ({ id: "row3", label: "3 in a row", icon: "streak", tone: 0, earned: streak >= 3,
-                need: plural(3 - streak, "more day") + " in a row" }),
+                need: plural(3 - streak, "more day", "more days") + " in a row" }),
             ({ id: "busy", label: "Busy bee", icon: "star", tone: 1, earned: week.length >= 5,
-                need: plural(5 - week.length, "more session") + " this week" }),
+                need: plural(5 - week.length, "more session", "more sessions") + " this week" }),
             ({ id: "allfour", label: "All four", icon: "rainbow", tone: 2, earned: sports.size >= 4,
-                need: plural(4 - sports.size, "more sport") + " this week" }),
+                need: plural(4 - sports.size, "more sport", "more sports") + " this week" }),
             ({ id: "bigride", label: "Big ride", icon: "ride", tone: 4, earned: bestRide >= 20,
                 need: "A 20 km ride this month" }),
             ({ id: "fish", label: "Little fish", icon: "swim", tone: 6, earned: swimKm >= 2,
@@ -501,8 +480,7 @@ class StickerLetter [ width = { app.wide ? 52 : 33 }, height = { this.width },
 
 // a big round button: a sticker you can press
 
-class StickerButton extends Control [ height = { Math.max(@theme.sizeTouchTarget, 44) },
-    label: string = "",
+class StickerButton extends BrandKey [ height = { Math.max(@theme.sizeTouchTarget, 44) },
     tone: number = 3,
     padding = [0, 18, 0, 18],
     cornerRadius = { this.height / 2 },
@@ -510,7 +488,6 @@ class StickerButton extends Control [ height = { Math.max(@theme.sizeTouchTarget
     stroke = { Stroke(4, app.sticker.stickerEdge) },
     shadow = { pressed ? null : @theme.shadowLow },
     scale = { pressed ? 0.94 : 1 }, pivotX = { this.width / 2 }, pivotY = { this.height / 2 },
-    accessibilityLabel = { classroot.label },
     TextLabel [ x = center, fontSize = 16, fontWeight = bold, wrap = false, textColor = @theme.colorText, text = { classroot.label } ]
     ]
 
@@ -526,13 +503,12 @@ class StickerDay [ flexes = true,
 
 
 class StickerStage extends BrandStage [ width = 100%,
-    padding = { [0, 0, app.wide ? 48 : 120 + app.safeBottom, 0] },
     Panel [ kind = "page", ignoreLayout = true, width = 100%, height = 100% ],
     layout: SimpleLayout [ axis = y ],
 
     // the name, a letter to a sticker
 
-    header: View [ width = 100%, padding = { [app.safeTop + 14, 14, 8, 14] },
+    header: View [ width = 100%, padding = { [14, 14, 8, 14] },
         layout: SimpleLayout [ axis = x, spacing = 10, align = center ],
         letters: View [ flexes = true, accessibilityRole = heading, accessibilityLabel = "Cadence Stickers",
             layout: SimpleLayout [ axis = x, spacing = -4, align = center ],
@@ -552,10 +528,7 @@ class StickerStage extends BrandStage [ width = 100%,
     body: View [ width = 100%, padding = { app.wide ? [16, 48, 0, 48] : [6, 14, 0, 14] },
         Panel [ kind = "book", ignoreLayout = true, visible = { app.wide }, x = -16, y = 0,
             width = { parent.width - 64 }, height = { parent.height + 24 } ],
-        layout: ResponsiveLayout [ align = start, gap = 80, plan = { [
-            ({ from: 900, flow: "row", share: ({ left: 50, right: 50 }) }),
-            ({ from: 0, flow: "row", share: app.screen == "today" ? ({ left: 100, right: 0 }) : ({ left: 0, right: 100 }) })
-            ] } ],
+        layout: BrandPages [ gap = 80, desk = { { left: 50, right: 50 } } ],
 
         left: View [ padding = { app.wide ? [28, 0, 28, 20] : 0 },
             layout: SimpleLayout [ axis = y, spacing = 18, align = stretch ],
@@ -592,7 +565,7 @@ class StickerStage extends BrandStage [ width = 100%,
                         ],
                     Text [ fontSize = 30, fontWeight = bold, numeralWidth = tabular, text = { @theme.liveLine(app.liveSecs) } ],
                     Text [ width = 100%, fontSize = 14,
-                        text = { @theme.sportName(app.liveRec?.sport ?? "run") + " · " + @theme.km(app.liveRec?.distanceKm ?? 0) + " · " + @theme.bpm(app.liveRec?.heartNow ?? 0) } ]
+                        text = { app.liveFacts } ]
                     ]
                 ],
 
@@ -621,35 +594,15 @@ class StickerStage extends BrandStage [ width = 100%,
             layout: SimpleLayout [ axis = y, spacing = 16, align = stretch ],
             head: StickerCard [ kind = "tone5", tilt = 1.5, textColor = @theme.colorChromeText,
                 Text [ fontSize = 18, fontWeight = semibold, text = { @theme.wYear } ],
-                Text [ width = 100%, fontSize = { app.wide ? 28 : 24 }, fontWeight = bold, text = { app.periodTitle } ],
-                Text [ width = 100%, text = { app.periodLine } ]
+                PeriodTitle [ fontSize = { app.wide ? 28 : 24 }, fontWeight = bold ],
+                PeriodLine [ ]
                 ],
             road: StickerCard [ kind = "tone3", padding = [14, 14, 18, 14],
                 surface: YearSurface [ height = { app.wide ? 270 : 230 } ]
                 ],
-            zoom: View [ width = 100%,
+            zoom: View [ width = 100%, datapath = { app.yearKeys.value },
                 layout: WrappingLayout [ spacing = 8, rowSpacing = 10 ],
-                StickerButton [ tone = 3, label = { "◀ " + @theme.wEarlier },
-                    press() { app.glideBy(-0.5) }
-                    ],
-                StickerButton [ tone = 3, label = { @theme.wLater + " ▶" },
-                    press() { app.glideBy(0.5) }
-                    ],
-                StickerButton [ tone = 0, label = { "+ " + @theme.wCloser },
-                    press() { app.glideZoom(0.5) }
-                    ],
-                StickerButton [ tone = 0, label = { "− " + @theme.wWider },
-                    press() { app.glideZoom(2) }
-                    ],
-                StickerButton [ tone = 2, label = { @theme.wFortnight },
-                    press() { app.showSpan(14) }
-                    ],
-                StickerButton [ tone = 2, label = { @theme.wSeason },
-                    press() { app.showSpan(91) }
-                    ],
-                StickerButton [ tone = 4, label = { @theme.wAll },
-                    press() { app.showAll() }
-                    ]
+                StickerButton [ datapath = :keys[], tone = { [3, 0, 2, 4][:step] }, act = :act, label = :label ]
                 ],
             list: StickerCard [ kind = "tone3", tilt = -0.6,
                 hardest: View [ width = 100%, visible = { app.hardestRec != null },
@@ -672,40 +625,32 @@ class StickerStage extends BrandStage [ width = 100%,
 
 // The phone's foot: my week, my year, and a big star button to stick one in.
 
-class StickerChrome extends BrandChrome [ visible = { !app.wide }, ignoreScroll = true, ignoreLayout = true, y = end,
-    width = { app.width }, height = { 100 + app.safeBottom }, padding = { [12, 14, 14 + app.safeBottom, 14] },
+class StickerChrome extends BrandChrome [ padding = { [12, 14, 14, 14] },
     layout: SimpleLayout [ axis = x, spacing = 8, align = center ],
     StickerTab [ which = "today", label = "My week", tone = 2 ],
     StickerTab [ which = "year", label = { @theme.wYear }, tone = 5 ],
-    add: Control [ flexes = true, height = 72, accessibilityLabel = { @theme.wAdd },
+    add: LogKey [ flexes = true, height = 72,
         cornerRadius = 36,
         fill = @theme.colorChromeAccent,
         stroke = { Stroke(5, app.sticker.stickerEdge) },
         shadow = { pressed ? @theme.shadowLow : @theme.shadowHigh },
         scale = { pressed ? 0.95 : 1 }, pivotX = { this.width / 2 }, pivotY = 36,
-        press() { app.startAdd() },
         layout: SimpleLayout [ axis = x, spacing = 6, align = center ],
         padding = [0, 12, 0, 12],
         View [ width = 30, height = 30,
             draw(d: DrawContext) { app.sticker.starPath(d, 15, 16, 14); d.fillStyle = @theme.colorAccent; d.fill() }
             ],
-        TextLabel [ fontSize = 20, fontWeight = bold, wrap = false, textColor = @theme.colorText, text = { @theme.wAddShort } ]
+        TextLabel [ fontSize = { app.tight ? 16 : 20 }, fontWeight = bold, wrap = false, textColor = @theme.colorText, text = { @theme.wAddShort } ]
         ]
     ]
 
 
-class StickerTab extends Control [ width = 76, height = 64,
-    which: string = "today",
-    label: string = "",
+class StickerTab extends BrandTab [ width = { app.tight ? 66 : 76 }, height = 64,
     tone: number = 2,
-    on: boolean = { app.screen == classroot.which },
-    accessibilityRole = tab, accessibilitySelected = { on },
-    accessibilityLabel = { classroot.label },
     cornerRadius = 22,
     fill = { classroot.on ? app.sticker.tones[classroot.tone] : @theme.colorSurface },
     stroke = { Stroke(4, app.sticker.stickerEdge) },
     shadow = @theme.shadowLow,
     rotation = { classroot.on ? -4 : 0 }, pivotX = 38, pivotY = 32,
-    press() { app.screen = classroot.which == "year" ? "year" : "today"; app.scrollTo(0) },
     TextLabel [ x = center, fontSize = 15, fontWeight = bold, wrap = false, textColor = @theme.colorText, text = { classroot.label } ]
     ]
