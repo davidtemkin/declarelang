@@ -447,6 +447,8 @@ stays at its start. **`end`** is for a pane read from the bottom (a terminal, a 
 the end it stays at the end as content grows or shrinks, and away from the end it keeps the
 reader's place like `content`; it opens at its end, and `scrollTo(Infinity)` counts as being
 there while it travels. **`none`** does nothing, for content meant to move under the reader.
+On a view that doesn't scroll, `none` keeps the panes around it from holding on to it: for a mark
+that moves about over the content (the focus ring is one), which would take the page with it.
 A virtualized list keeps its place the same way, its rows' estimated heights included.
 
 ## defaultPlacement

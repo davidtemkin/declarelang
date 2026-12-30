@@ -16,7 +16,7 @@
 //
 // LINKS go to the view's `onLink(href)`, else the App's followLink.
 //
-// A RENDERER THAT LAYS OUT NO DOCUMENT (the canvas, the GPU, the Mac host; a headless run) is
+// A RENDERER THAT LAYS OUT NO DOCUMENT (the canvas, the GPU; a headless run) is
 // given the document as views instead — its runs, rules, boxes and the code's scroller, laid out
 // here (engine/rich-views.ts, main's view path) and made the rich text's own children, replaced
 // whole on each render; `maxLines` is a line budget spent across the document as it is laid out.
@@ -354,6 +354,8 @@ function render(h) {
     else
         familiesGeneration(r.families);
     read(h, "maxLines");
+    // (the renderer is told as the document is given to it)
+    providedAt(h, "selectable", true);
 }
 /** The rich texts laid out right to left. */
 const RIGHT = new Set();
@@ -473,13 +475,21 @@ function showViews(h, r, views) {
     for (const d of views)
         make(h, d, true);
 }
+/** The rich texts whose flow the renderer holds clamped. */
+const CLAMPED = new Set();
+forgetIn(CLAMPED);
 /** `maxLines`: the flow clamped to that many lines (its height then), and `truncated`. */
 function clamp(h, full) {
     const n = Number(value(h, "maxLines")) || 0;
     if (n <= 0) {
         write(h, "truncated", false);
-        return full;
+        // (a clamp it had is lifted, and what was measured under it measured again)
+        if (!CLAMPED.delete(h))
+            return full;
+        const whole = RD.setRichClamp?.(h, 0) ?? -1;
+        return whole >= 0 ? whole : full;
     }
+    CLAMPED.add(h);
     // (the flow's own height, unclamped: what the renderer measured may already be the clamp's)
     const natural = RD.setRichClamp?.(h, 0) ?? -1;
     const c = RD.setRichClamp?.(h, n) ?? -1;

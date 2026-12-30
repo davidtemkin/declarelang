@@ -214,6 +214,14 @@ App's.
 ## _strata()
 **Internal.** The App's overlay layers, made the first time an overlay opens.
 
+## _openerCloses
+**Internal.** Whether what opened it closes it when pressed again, staying lit as it does: a
+popover's button, a menu's. Not for a list under a field, whose press places the caret, a menu
+opened at the pointer, or an overlay that covers what opened it (a dialog, a sheet).
+
+## _onOpener
+**Internal.** While it is open, whether the pointer is on what opened it.
+
 ## onOutsidePress
 An outside press (or, with `scrollPolicy = "dismiss"`, an outside scroll) asked it to close.
 It closes — unless a `Form` inside is sending through its source: then it waits for the
@@ -311,7 +319,16 @@ class Floating [
     paintsIn = { host },
     scale = { _baseScale },
     rotation = { _baseRotation },
-    outsidePress = { visible ? pressPolicy : "none" },
+    outsidePress = { visible ? (this._onOpener ? "toggle" : pressPolicy) : "none" },
+
+    // A press on what opened it closes it and goes no further (the button that opened a popover would
+    // only open it again); the button stays lit, since it is what answered. (Where the opener
+    // is: a press is judged by its place, as the pointer is there before the press is heard.)
+
+    _openerCloses: boolean = { pressPolicy == "dismissAndDeliver" },
+    _onOpener: boolean = { visible && _openerCloses && opener != null
+        && this._holds(opener.rootRect, app.pointerX + app.scrollX, app.pointerY + app.scrollY) },
+    _holds(r: object, x: number, y: number) -> boolean { return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height },
     scrollBelow = { visible ? scrollPolicy : "none" },
 
     // the App's layers, made once and kept above everything the App holds

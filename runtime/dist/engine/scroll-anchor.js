@@ -97,6 +97,9 @@ function pick(scroller, edge) {
             const bottom = top + (Number(settledValue(c, "height")) || 0);
             if (bottom <= edge)
                 continue; // wholly above the edge
+            // (one that says it is no place to keep: it moves of itself, over the content — the focus ring)
+            if (settledValue(c, "scrollAnchor") === "none" && settledValue(c, "scrolls") === "none")
+                continue;
             best = c;
             if (top >= edge)
                 return true; // the first view below the edge: stop here

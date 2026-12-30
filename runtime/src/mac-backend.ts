@@ -145,6 +145,9 @@ export interface MacHost {
   /** Lay a rich-text flow out natively and answer its height (cold path). */
   /** Each answers what the flow says of itself: [its height, its first line's baseline (-1: none), its
    *  widest line's right edge, its inline views' boxes as JSON ("": none)]. */
+  /** False on a host with no text engine that lays a whole document out (gpu/remote-host.ts): it is
+   *  given the document as views, and none of the `rich…` calls below. */
+  readonly laysRichText?: boolean;
   richLayout(id: number, blocksJson: string, selectable: boolean, width: number): RichFacts;
   richWidth(id: number, width: number): RichFacts;
   richFacts(id: number): RichFacts;
@@ -1056,7 +1059,7 @@ class MacSurface implements Surface, SceneSurface {
    *  flow (Overlays.swift), as the browser does on the web. Synchronous, like the DOM's: the flow's
    *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
    *  on top of it. An image or a face landing later sends the new height through onResize. */
-  readonly richBlocks = true;
+  get richBlocks(): boolean { return host().laysRichText !== false; }
   readonly tellsSelectable = true;
   readonly richInlineSlots = true;
   private richFacts: RichFacts | null = null;
@@ -1082,7 +1085,8 @@ class MacSurface implements Surface, SceneSurface {
     if (f[3] !== "") richCallbacks.get(this.id)?.onSlots?.(JSON.parse(f[3]) as Record<string, SlotBox>);
     return this.richHeight;
   }
-  richMetrics(): { firstBaseline: number | null; widest: number } {
+  richMetrics(): { firstBaseline: number | null; widest: number } | null {
+    if (!this.richBlocks) return null;
     const f = this.richFacts ??= host().richFacts(this.id);
     return { firstBaseline: f[1] < 0 ? null : f[1], widest: f[2] };
   }
@@ -1182,9 +1186,9 @@ class MacSurface implements Surface, SceneSurface {
   }
 
   /** A heading of the flow brought to the top of its scroller (location.md §0.5); false until the flow
-   *  has it. */
-  revealRichAnchor(slug: string, _within: number, inset = 0): boolean {
-    const down = host().richAnchor(this.id, slug);
+   *  has it. (`within`: where it is, when the document is views of the runtime's own.) */
+  revealRichAnchor(slug: string, within: number, inset = 0): boolean {
+    const down = this.richBlocks ? host().richAnchor(this.id, slug) : within;
     if (down < 0) return false;
     this.scrollIntoView("start", false, inset - down);
     return true;

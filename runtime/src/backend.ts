@@ -543,9 +543,9 @@ export interface Surface {
   /** OPTIONAL — the facts a rich text claims from its flow, read off the flow
    *  the renderer laid out: the first line's baseline (null when the flow
    *  opens with no line of text) and the right edge of its widest line, both
-   *  in flow-local layout coordinates. Absent, the rich text computes them by
-   *  the shared line arithmetic. */
-  richMetrics?(): { firstBaseline: number | null; widest: number };
+   *  in flow-local layout coordinates. Absent, or null, the rich text computes
+   *  them by the shared line arithmetic. */
+  richMetrics?(): { firstBaseline: number | null; widest: number } | null;
   /** OPTIONAL — true when this backend's native rich flow can hold INLINE VIEW
    *  slots: it reserves each slot's box in the line and publishes where the box
    *  landed (`setRichContent`'s `onSlots`). Absent = it cannot, and a flow whose

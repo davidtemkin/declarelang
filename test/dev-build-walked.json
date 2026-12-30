@@ -1,7 +1,6 @@
 {
  "walks": {
-  "same": 44,
-  "once": 1
+  "same": 45
  },
  "files": {
   "tools/internal/dev-build.mjs": "915cb97b33e2ef9f",
@@ -12,7 +11,7 @@
   "runtime/src/hydrate.ts": "db938d4530aaf45e",
   "browser/boot-page.js": "39a84a825d191086",
   "browser/host-client.js": "2d36acba3bb5b882",
-  "browser/boot-uniform.js": "b272d1a7ef68d3c9",
+  "browser/boot-uniform.js": "edc330bf753acecd",
   "browser/serve-core.js": "01b141f52fa2172f"
  }
 }

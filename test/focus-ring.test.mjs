@@ -360,4 +360,76 @@ await test("the ring moves on after the scroller it rode is taken down", async (
   assert.deepEqual(errors.filter((e) => /rootOrigin|reading 'x'|FocusRing/.test(e)), [], "no error from the ring");
 });
 
+// what shows `pressed` or `hovered` follows the control's own part of the answer: its flash, its `disabled`
+await test("a rule that reads pressed or hovered follows a key's press and disabled", async () => {
+  const app = await boot(`App [ width = 400, height = 300, off: boolean = false,
+    b: Button [ width = 100, height = 40, label = "Go", flashMs = 30, disabled = { app.off } ],
+    pressed1: boolean = { app.b.pressed }, hovered1: boolean = { app.b.hovered } ]`);
+  assert.equal(app.pressed1, false);
+  app.b.press(); settle();
+  assert.equal(app.pressed1, true, "a key's press shows the pressed look");
+  await new Promise((r) => setTimeout(r, 80)); settle();
+  assert.equal(app.pressed1, false, "and it ends");
+  app.pointerHovering = true; app.pointerX = 50; app.pointerY = 20; settle();
+  assert.equal(app.hovered1, true, "hovered under the pointer");
+  app.off = true; settle();
+  assert.equal(app.hovered1, false, "disabled under the pointer, it is not hovered");
+  app.off = false; settle();
+  assert.equal(app.hovered1, true, "enabled again, it is");
+});
+
+// raise() is what puts the ring over a pinned bar, and just beneath one it scrolls under
+await test("raise() moves a view past its siblings whatever they are: beside an exists, beside rows, or neither", async () => {
+  for (const [what, extra] of [["neither", ""], ["an exists", "z: View [ exists = { app.on } ],"], ["rows", "View [ datapath = { app.d.value.r[0] } ], View [ datapath = :r[] ],"]]) {
+    const app = await boot(`App [ width = 400, height = 300, on: boolean = true, r: array = [1, 2], d: Dataset [ contents = { { r: app.r } } ], datapath = { app.d.value },
+      a: View [ ], b: View [ ], ${what === "rows" ? "View [ datapath = :r[] ]," : extra} c: View [ ] ]`);
+    const order = () => app.childViews.map((v) => (v === app.a ? "a" : v === app.b ? "b" : v === app.c ? "c" : "")).join("");
+    assert.equal(order(), "abc", what);
+    app.a.raise(); settle(); assert.equal(order(), "bca", `${what}: to the top`);
+    app.a.raise(app.c); settle(); assert.equal(order(), "bac", `${what}: just beneath c`);
+    app.b.raise(); settle(); assert.equal(order(), "acb", `${what}: another to the top`);
+    app.on = false; app.r = [1, 2, 3]; settle(); assert.equal(order(), "acb", `${what}: it keeps its place as the others come and go`);
+    const made = app.createView("View", {}); settle(); assert.ok(app.childViews.at(-1) === made, "made last, it is last");
+    made.raise(app.c); settle(); assert.ok(app.childViews[app.childViews.indexOf(app.c) - 1] === made, `${what}: one made at run time goes beneath a declared one`);
+    app.discard();
+  }
+});
+await test("the ring is over a pinned bar's control and under the bar for the page's, beside an exists too", async () => {
+  for (const extra of ["", "z: View [ exists = { app.on } ],"]) {
+    const app = await boot(`App [ width = 400, height = 300, on: boolean = true, ${extra}
+      page: View [ width = 400, height = 1600, a: Button [ y = 80, label = "A" ] ],
+      bar: View [ ignoreScroll = true, width = 400, height = 50, fill = white, top: Button [ label = "Top" ] ] ]`);
+    const ring = () => { const ks = app.childViews; return ks.findIndex((v) => v.constructor.name === "FocusRing") > ks.indexOf(app.bar) ? "over" : "under"; };
+    stopAt(app.bar.top); assert.equal(ring(), "over", extra);
+    stopAt(app.page.a); assert.equal(ring(), "under", extra);
+    app.discard();
+  }
+});
+
+await test("on a pinned bar's control the ring is pinned as it is, and stands still as the page scrolls", async () => {
+  const app = await boot(`App [ width = 400, height = 300,
+    page: View [ width = 400, height = 1600, a: Button [ y = 80, label = "A" ] ],
+    bar: View [ ignoreScroll = true, width = 400, height = 50, fill = white, top: Button [ x = 20, y = 10, label = "Top" ] ] ]`);
+  const ring = app.childViews.find((v) => v.constructor.name === "FocusRing");
+  app.scrollTo(200); settle();
+  stopAt(app.bar.top);
+  const at = [ring._tx, ring._ty];
+  assert.equal(ring.ignoreScroll, true, "pinned");
+  assert.ok(at[1] < 50, `in the window, not down the page (${at[1]})`);
+  app.scrollTo(500); settle();
+  assert.deepEqual([ring._tx, ring._ty], at, "a scroll moves it nowhere");
+  stopAt(app.page.a);
+  assert.equal(ring.ignoreScroll, false, "on the page's control it goes with the page");
+});
+await test("the page never keeps its place by the ring: one crossing the page moves nothing but itself", async () => {
+  const app = await boot(`App [ width = 400, height = 300,
+    page: View [ y = 20, width = 400, height = 1600, a: Button [ y = 300, label = "A" ] ],
+    mark: View [ scrollAnchor = none, y = 0, width = 400, height = 300 ] ]`);
+  app.scrollTo(200); settle(); settle();
+  app.mark.y = 600; settle(); settle();
+  assert.equal(app.scrollY, 200);
+  const ring = app.childViews.find((v) => v.constructor.name === "FocusRing");
+  assert.equal(ring === undefined || ring.scrollAnchor === "none", true);
+});
+
 summarize("focus-ring");

@@ -82,10 +82,9 @@ export class RemoteHost {
             : new Float64Array([lb.x, lb.y, lb.w, lb.h, list.exact === false ? Math.max(lb.w, lb.h) : 4]));
         return id;
     };
-    /** Rich text: -1 says "no native flow here", and the runtime lays the flow out as views
-     *  of its own (rich-text.ts, the canvas renderer's path), which the host draws like any. */
-    richLayout = () => -1;
-    richClamp = () => -1;
+    /** Rich text: no native flow here, so the runtime lays a document out as views of its own
+     *  (rich-text.ts, the canvas renderer's path), which the host draws like any. */
+    laysRichText = false;
     /** The canvas-2d-shaped measurer the runtime measures with (measure.ts provideMeasurer). */
     measurer() {
         const engine = this.engine;

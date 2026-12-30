@@ -30,7 +30,6 @@ import { isView, drawn, onDiscard } from "./view-facts.js";
 import type { View } from "./view-types.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";
-import { pressSwallowed } from "./interaction.js";
 import { pressOutside, scrollOutside, contextOf, inside as insideAcross, leafAcross } from "./outside.js";
 import type { InteractionView } from "./interaction.js";
 import { FilePicker } from "./files.js";
@@ -60,7 +59,7 @@ setOutsidePressHook(
   (x, y, rx, ry) => {
     const root = Focus.getRoot();
     if (root === null) return false;
-    if (pressOutside(root, x, y, rx, ry)) { pressSwallowed(root); return true; }
+    if (pressOutside(root, x, y, rx, ry)) return true;
     Focus.pressAt(leafAcross(root, x, y, rx, ry) as unknown as View | null);
     return false;
   },

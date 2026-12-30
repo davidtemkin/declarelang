@@ -19,7 +19,7 @@
 //   SLOTS[h]    per child spec of h's template: the child's handle, or the list's rows (only a view
 //               with a list among its children has slots: any other's `kids` never change)
 import { afterSettle, kernel, trackCell, touchCell, isTracking, runEngineRule } from "../reactive.js";
-import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, forgetIn, forgetAt, paintsElsewhere, ON_TOP, RAISED, inFront, liftsIn } from "./store.js";
+import { kids, alive, tmplOf, parentOf, ownKids, ownCell, disownCell, onForget, forgetIn, forgetAt, paintsElsewhere, ON_TOP, RAISED, inFront, liftsIn } from "./store.js";
 import { geometryMoved } from "../interaction.js";
 import { objectOf, objectOrNull } from "./objects.js";
 import { readKey } from "../data.js";
@@ -408,10 +408,47 @@ function rebuildKids(h) {
         else
             out.push(...s);
     }
-    for (const k of EXTRA[h] ?? [])
+    const ex = EXTRA[h] ?? [];
+    // (a template's child that was raised stands among those made at run time, not in its slot's place)
+    if (OUT_OF_SLOT.size > 0)
+        for (const k of ex)
+            if (OUT_OF_SLOT.has(k)) {
+                const i = out.indexOf(k);
+                if (i >= 0)
+                    out.splice(i, 1);
+            }
+    for (const k of ex)
         out.push(k);
+    if (BENEATH.size > 0)
+        for (const k of ex) {
+            const below = BENEATH.get(k), b = below === undefined ? -1 : out.indexOf(below);
+            if (b >= 0) {
+                out.splice(out.indexOf(k), 1);
+                out.splice(out.indexOf(below), 0, k);
+            }
+        }
     kids[h] = out;
 }
+/** The children of a template that has lists (or `exists`) that raise() took out of their slots' order,
+ *  each with its parent: they are in its EXTRA too. */
+const OUT_OF_SLOT = new Map();
+/** Those raised to just beneath a sibling, with that sibling. */
+const BENEATH = new Map();
+onForget((k) => {
+    const h = OUT_OF_SLOT.get(k);
+    if (h !== undefined) {
+        OUT_OF_SLOT.delete(k);
+        const ex = EXTRA[h], i = ex?.indexOf(k) ?? -1;
+        if (i >= 0)
+            ex.splice(i, 1);
+    }
+    if (BENEATH.size > 0) {
+        BENEATH.delete(k);
+        for (const [x, below] of BENEATH)
+            if (below === k)
+                BENEATH.delete(x);
+    }
+});
 // ── children made, gone, raised at run time ──────────────────────────────────────────────────
 /** The views made in each view at run time (View.createView), after its template's children. */
 const EXTRA = [];
@@ -550,33 +587,41 @@ whenShown((k) => { if (ON_TOP.size > 0 && inFront(k) && liftsIn(parentOf[k]))
 /** The views with a child lifted, as last said to the renderer. */
 const LIFTED = new Set();
 forgetIn(LIFTED);
-/** `k` goes to the top of its parent's children (painted last), or just beneath `below`. A view
- *  made at run time moves among those; a template's child keeps its place among its template's. */
+/** `k` goes to the top of its parent's children (painted last), or just beneath its sibling `below`. */
 export function raiseChild(k, below) {
     const h = parentOf[k];
     if (h < 0)
         return;
+    const under = below >= 0 && below !== k && kids[h].includes(below) ? below : -1;
+    const move = (list) => {
+        const was = list.indexOf(k);
+        if (was >= 0)
+            list.splice(was, 1);
+        const at = under >= 0 ? list.indexOf(under) : -1;
+        list.splice(at < 0 ? list.length : at, 0, k);
+    };
     const ex = EXTRA[h];
-    const list = ex !== undefined && ex.includes(k) ? ex : SLOTS[h] === undefined ? kids[h] : null;
-    if (list === null)
-        return;
-    list.splice(list.indexOf(k), 1);
-    const at = below >= 0 ? list.indexOf(below) : -1;
-    list.splice(at < 0 ? list.length : at, 0, k);
-    if (at < 0)
+    if (SLOTS[h] !== undefined) {
+        if (ex === undefined || !ex.includes(k))
+            OUT_OF_SLOT.set(k, h);
+        move(EXTRA[h] ??= []);
+        if (under >= 0)
+            BENEATH.set(k, under);
+        else
+            BENEATH.delete(k);
+        rebuildKids(h);
+    }
+    else {
+        if (ex !== undefined && ex.includes(k))
+            move(ex);
+        move(kids[h]);
+    }
+    if (under < 0)
         RAISED.set(k, true);
-    else if (ON_TOP.has(below) || RAISED.has(below))
+    else if (ON_TOP.has(under) || RAISED.has(under))
         RAISED.set(k, false);
     else if (RAISED.delete(k) && RD !== null && RD.has(k))
         RD.setOnTop?.(k, inFront(k));
-    if (list === ex && SLOTS[h] !== undefined)
-        rebuildKids(h);
-    else if (list === ex) {
-        const i = kids[h].indexOf(k);
-        kids[h].splice(i, 1);
-        const b = below >= 0 ? kids[h].indexOf(below) : -1;
-        kids[h].splice(b < 0 ? kids[h].length : b, 0, k);
-    }
     kidsChanged(h);
     layoutKidsChanged(h);
     if (RD === null || !RD.has(h))

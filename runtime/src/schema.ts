@@ -401,7 +401,7 @@ const ViewSchema: ClassSchema = {
     // What a press, and a scroll, aimed past this view do while it is shown
     // (planes.md §8.1) — `none` (the default) for every ordinary view; an
     // overlay sets them. The router walks the open overlays top first.
-    outsidePress: enumType("OutsidePress", "none", "dismiss", "dismissAndDeliver", "block", "ignore"),
+    outsidePress: enumType("OutsidePress", "none", "dismiss", "dismissAndDeliver", "toggle", "block", "ignore"),
     scrollBelow: enumType("ScrollBelow", "none", "block", "allow", "dismiss"),
     // Keyboard focus (docs/system-design/planes.md §13): `focusable` = a tab stop
     // (`true`), or `quiet` — held only where the program puts focus, never a stop;

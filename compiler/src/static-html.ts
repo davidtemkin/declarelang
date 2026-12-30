@@ -279,7 +279,8 @@ function isOverlay(v: View): boolean {
  *  contributes its links, each with its own text, as a `<nav>`; nothing else in
  *  it does, because what it shows when open is not the page's content. Only what
  *  the settled tree holds: an overlay that builds its rows when it opens has none
- *  to give. */
+ *  to give, but a `Menu`, whose rows are records it holds while it is closed (`items`):
+ *  each that names a `link` gives it. */
 function overlayLinks(v: View, out: string[], headingOf: (t: Text) => number | null): void {
   const links: string[] = [];
   const scan = (n: View): void => {
@@ -294,6 +295,15 @@ function overlayLinks(v: View, out: string[], headingOf: (t: Text) => number | n
     for (const c of n.children) if (c instanceof View) scan(c);
   };
   scan(v);
+  const rows = (items: unknown): void => {
+    if (!Array.isArray(items)) return;
+    for (const r of items as { label?: unknown; link?: unknown; submenu?: unknown; enabled?: unknown }[]) {
+      if (r === null || typeof r !== "object" || r.enabled === false) continue;
+      if (typeof r.link === "string" && r.link !== "" && typeof r.label === "string") links.push(`<a href="${escAttr(r.link)}"><p>${esc(r.label)}</p></a>`);
+      rows(r.submenu);
+    }
+  };
+  if (links.length === 0) rows((v as { items?: unknown }).items);
   if (links.length > 0) out.push(`<nav>${links.join("\n")}</nav>`);
 }
 

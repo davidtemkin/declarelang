@@ -15,8 +15,11 @@ In an app narrower than the theme's `compactWidth` (a phone) the bar is hidden a
 height; its shortcuts stay registered.
 
 Tracking is the classic desktop behavior: titles do not highlight on mere hover;
-a click opens (and highlights) a title; while any menu is open, moving
-across another title switches to it; clicking the open title closes.
+a press opens (and highlights) a title; while any menu is open, moving
+across another title switches to it; pressing the open title closes it. A click leaves the
+menu open to choose from; a press dragged to an item and let go there picks it. A finger
+opens a title with a tap. A press past the bar and its menu closes the menu and, under most
+themes, goes no further (the theme's `menuPressStyle`), as for every menu.
 
 Delivery is the one seam: `picked(id)` — override at the use site. An item that names a
 `command` runs it instead, on what the person was working in (`Commands.run`): Edit › Copy
@@ -115,6 +118,10 @@ The theme's `menuBarFill`: none by default.
 
 ## stroke
 The line along the bar's bottom, in the theme's `menuBarStrokeColor`; none when that is null.
+
+## _onBar
+**Internal.** While a menu is open, whether the pointer is on the bar's titles: a press there goes on to the title.
+
 */
 
 include [ "menu.declare", "shortcuts.declare" ]
@@ -235,11 +242,13 @@ class MenuBar [
             }
         ],
 
-    // a bar's menu paints in the floating layer like any menu; a press outside
-    // it closes it and goes on, so a press on another title opens that title's
-    // menu (menu tracking by click)
+    // a bar's menu paints in the floating layer like any menu. A press on the bar closes it and
+    // goes on, so one on another title opens that title's menu (one on the open title only closes it); a press anywhere else is as the
+    // theme says for every menu (`menuPressStyle`).
 
-    _menu: Menu [ pressPolicy = "dismissAndDeliver",
+    _onBar: boolean = { this._menu.visible && this._menu._holds(this._row.rootRect, app.pointerX + app.scrollX, app.pointerY + app.scrollY) },
+
+    _menu: Menu [ pressPolicy = { classroot._onBar ? "dismissAndDeliver" : @theme.menuPressStyle },
         sideways(d: number) { classroot.stepMenu(d) },
         items = { ((classroot.menus || []).find((m) => "" + m.id == classroot.openId) || ({ })).items || [] },
         picked(id: string) { classroot.picked(id) }
@@ -278,7 +287,13 @@ class MenuBar [
                 else super.onKeyDown(e)
                 },
             onPointerOver() { classroot.trackMenu(this) },
-            onClick() { if (this.open) classroot._menu.close(); else classroot.openMenu(this) },
+
+            // a mouse opens it on the press, as every menu control does, and may go on to an item and
+            // let go there; a finger opens it on the tap
+
+            onPointerDown(e: PointerEvent) { if (e.pointerType != "touch") classroot.openMenu(this) },
+            onPointerUp(e: PointerUpEvent) { classroot._menu._letGo(e, classroot._onBar) },
+            onClick(e: PointerEvent) { if (e.pointerType == "touch") classroot.openMenu(this) },
             _t: TextLabel [ x = { @theme.menuBarTitlePadding }, fontSize = { @theme.menuBarFontSize },
                 visible = { parent.kd == "" },
 

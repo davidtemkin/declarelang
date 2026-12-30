@@ -459,4 +459,32 @@ await test("a hidden flexing child keeps the size its layout gave it: its conten
   assert.equal(p.status, 0, (p.stdout ?? "") + (p.stderr ?? ""));
 });
 
+await test("a rich text follows maxLines back to 0, and selectable as a view above it changes it", () => {
+  const file = join(DIR, "rich-follows.declare");
+  writeFileSync(file, `App [ width = 400, height = 300, lines: number = 0, picks: boolean = true,
+    col: View [ width = 200, selectable = { app.picks }, layout: SimpleLayout [ axis = y ],
+        words: Markdown [ width = 200, maxLines = { app.lines }, text = "A paragraph of rather more words than two lines of this width can hold, so that a clamp of two lines cuts it short." ],
+        after: View [ width = 10, height = 10 ] ] ]`);
+  const script = join(DIR, "rich-follows.mjs");
+  writeFileSync(script, `import assert from "node:assert/strict";
+export default async ({ drive, page }) => {
+  const set = async (name, v) => { await page.evaluate((n, v) => { window.__declare.find("app")[n] = v; }, name, v); await drive.settleMotion(); };
+  const now = () => page.evaluate(() => { const c = window.__declare.find("app.col"), p = document.querySelector("p"); let host = p; while (host.style.userSelect === "" && host.parentElement) host = host.parentElement;
+    return { height: c.words.height, after: c.after.y, cut: c.words.truncated, drawn: Math.round(p.getBoundingClientRect().height), select: getComputedStyle(p).userSelect }; });
+  const whole = await now();
+  await set("lines", 2);
+  const two = await now();
+  assert.ok(two.height < whole.height && two.cut, "two lines, and it says it is cut");
+  await set("lines", 0);
+  assert.deepEqual(await now(), whole, "back to 0, the whole of it shows");
+  assert.equal(whole.select, "text");
+  await set("picks", false);
+  assert.equal((await now()).select, "none", "no longer selectable");
+  await set("picks", true);
+  assert.equal((await now()).select, "text");
+};`);
+  const p = spawnSync("node", [join(ROOT, "tools/verify.mjs"), file, "--assert", script, "--rung=5", "--no-boot"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(p.status, 0, (p.stdout ?? "") + (p.stderr ?? ""));
+});
+
 summarize("layout-facts");

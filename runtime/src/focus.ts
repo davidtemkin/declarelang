@@ -57,6 +57,10 @@ export interface FocusGeometry {
    *  would double-apply it). Equal to w/h/rad when the scroller is the root
    *  or nothing between is transformed. */
   homeW: number; homeH: number; homeRad: number;
+  /** The scroller is the root, and what holds the view there ignores its scroll (a pinned bar, an
+   *  overlay's layer): homeX/homeY are then in the root's FRAME, and an indicator pinned as the view is
+   *  (`ignoreScroll`) stays on it through a scroll with nothing to follow. */
+  pinned: boolean;
   /** The view's turn in the scroller's content space, in degrees (0 when
    *  nothing between turns it). When it is not 0, homeX/homeY are the box's
    *  turned origin corner and homeW/homeH its own scaled size, so an
@@ -354,20 +358,23 @@ export class FocusService {
         for (let c: View = v, n = v.parent; isView(n); c = n, n = n.parent) {
           if (n.scrolls !== "none" && !c.ignoreScroll && overflows(n)) { scroller = n; break; }
         }
+        let top: View = v;
+        for (let n = paintParent(top); n !== null && n !== root; n = paintParent(n)) top = n;
+        const pinned = scroller === root && top !== root && top.ignoreScroll === true;
+        const lx = scroller === root && !pinned ? root.scrollX : 0, ly = scroller === root && !pinned ? root.scrollY : 0;
         const hb = scroller === root
-          ? { x, y, width: fb.width, height: fb.height, scale: fb.scale }
+          ? { x: fb.x + lx, y: fb.y + ly, width: fb.width, height: fb.height, scale: fb.scale }
           : rootFrameBox(v as unknown as InteractionView, rect, scroller as unknown as InteractionView);
         // a turned view (a tilted window, a control in a turned panel the
         // ring does not ride) is ringed turned, not by its upright bounds
         const ht = rootTransform(v as unknown as InteractionView, scroller === root ? null : scroller as unknown as InteractionView);
         const turned = Math.abs(ht.rotation) > 1e-4;
         const [ox, oy] = turned ? applyAffine(ht.matrix, rect?.x ?? 0, rect?.y ?? 0) : [0, 0];
-        const lx = scroller === root ? root.scrollX : 0, ly = scroller === root ? root.scrollY : 0;
         return {
           x, y,
           w: fb.width, h: fb.height,
           rad: radLocal * fb.scale,
-          view: v, root, scroller,
+          view: v, root, scroller, pinned,
           homeX: turned ? ox + lx : hb.x, homeY: turned ? oy + ly : hb.y,
           homeW: turned ? (rect?.w ?? v.width) * ht.scale : hb.width,
           homeH: turned ? (rect?.h ?? v.height) * ht.scale : hb.height,

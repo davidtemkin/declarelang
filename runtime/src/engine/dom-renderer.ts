@@ -644,7 +644,13 @@ function makeDomRenderer(): DomRenderer {
       FRESH.delete(h);
       const away = AWAY.get(h), te = away === undefined ? undefined : get(away), ae = away === undefined ? undefined : get(h);
       if (te !== undefined && ae !== undefined) {
-        const home = get(p);
+        const home = get(p), s = OBJ[h];
+        // (a surface keeps its own way home: put there, and on to where it paints)
+        if (s !== undefined) {
+          if (home !== undefined && (ae.parentElement !== te || !s.isTraveling())) placeChild(home, ae, before === null ? null : get(before) ?? null);
+          s.travelWith({ element: te } as never);
+          return;
+        }
         if (home !== undefined) HOME.set(h, home);
         if (ae.parentElement !== te) keepingFocus(ae, () => te.appendChild(ae));
         return;
@@ -754,6 +760,7 @@ function makeDomRenderer(): DomRenderer {
       // surface or is a bare element: a surface's travel reads only the host's element)
       if (s !== undefined) {
         const hostEl = host < 0 ? null : get(host) ?? null;
+        if (hostEl === null) AWAY.delete(h); else AWAY.set(h, host);
         return s.travelWith?.(hostEl === null ? null : ({ element: hostEl } as never));
       }
       const e = el[h]; if (e === undefined) return;

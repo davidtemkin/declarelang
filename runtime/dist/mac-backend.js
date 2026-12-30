@@ -1145,7 +1145,7 @@ class MacSurface {
      *  flow (Overlays.swift), as the browser does on the web. Synchronous, like the DOM's: the flow's
      *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
      *  on top of it. An image or a face landing later sends the new height through onResize. */
-    richBlocks = true;
+    get richBlocks() { return host().laysRichText !== false; }
     tellsSelectable = true;
     richInlineSlots = true;
     richFacts = null;
@@ -1174,6 +1174,8 @@ class MacSurface {
         return this.richHeight;
     }
     richMetrics() {
+        if (!this.richBlocks)
+            return null;
         const f = this.richFacts ??= host().richFacts(this.id);
         return { firstBaseline: f[1] < 0 ? null : f[1], widest: f[2] };
     }
@@ -1292,9 +1294,9 @@ class MacSurface {
         }
     }
     /** A heading of the flow brought to the top of its scroller (location.md §0.5); false until the flow
-     *  has it. */
-    revealRichAnchor(slug, _within, inset = 0) {
-        const down = host().richAnchor(this.id, slug);
+     *  has it. (`within`: where it is, when the document is views of the runtime's own.) */
+    revealRichAnchor(slug, within, inset = 0) {
+        const down = this.richBlocks ? host().richAnchor(this.id, slug) : within;
         if (down < 0)
             return false;
         this.scrollIntoView("start", false, inset - down);

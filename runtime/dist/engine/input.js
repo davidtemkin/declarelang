@@ -30,7 +30,7 @@ import { modifiersNow } from "../modifiers.js";
 import { inPointer, fingerPressUndecided, onFingerTap, handOnHold } from "../pointer-dispatch.js";
 import { EXIT_SEAMS, tmplOf, parentOf, rootOf, alive, onForget, forgetIn, forgetAt, side, ownCell, disownCell } from "./store.js";
 import { RD } from "./host.js";
-import { value, num } from "./values.js";
+import { value, num, read } from "./values.js";
 import { callHandler, objectOf, provideTakesPointer, provideInputSink } from "./objects.js";
 import { maySet } from "./template.js";
 import { nodeLabel } from "../view-facts.js";
@@ -96,11 +96,12 @@ export function wantsOf(t) {
     };
 }
 // ── the facts ────────────────────────────────────────────────────────────────────────────────
-/** A disabled view is never hovered or pressed (a library Control's `disabled`). */
-function disabled(h) { return tmplOf[h].cls.attrs.disabled !== undefined && value(h, "disabled") === true; }
+/** A disabled view is never hovered or pressed (a library Control's `disabled`), and one that is flashing is
+ *  pressed (its `flash`, a key's press). Read as a rule reads them, so what shows either follows both. */
+const says = (h, name) => tmplOf[h].cls.attrs[name] !== undefined && read(h, name) === true;
 // (main's View.hovered / View.pressed, over the same driver)
-export function hoveredOf(h) { ownFacts(h); return !disabled(h) && readHovered(objectOf(h)); }
-export function pressedOf(h) { ownFacts(h); return (!disabled(h) && readPressed(objectOf(h))) || value(h, "flash") === true; }
+export function hoveredOf(h) { ownFacts(h); return !says(h, "disabled") && readHovered(objectOf(h)); }
+export function pressedOf(h) { ownFacts(h); return (!says(h, "disabled") && readPressed(objectOf(h))) || says(h, "flash"); }
 /** A view's `hovered` and `pressed` cells are its own (store.ts ownCell, as its focus cell is): the
  *  tools name what a rule read by them. */
 const FACT_CELLS = new Map();
@@ -199,7 +200,7 @@ export function sinkOf(h) {
     return (type, x, y, extra) => inPointer(() => {
         if (!alive(h))
             return;
-        if (type === "click" && disabled(h))
+        if (type === "click" && says(h, "disabled"))
             return;
         // a click carried to the view pressed (the pointer stayed put; the layout moved the view) lands
         // only while it is shown, and the jump is said once

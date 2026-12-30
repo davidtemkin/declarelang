@@ -7,6 +7,8 @@
 // `outsidePress` — what a press outside the overlay does:
 //   dismiss            the overlay hears onOutsidePress; the press is swallowed
 //   dismissAndDeliver  the overlay hears onOutsidePress; the press goes on
+//   toggle             the press is on what opened it: the overlay hears onOutsidePress and the press
+//                      is swallowed, but what opened it stays hovered, since it answered
 //   block              the press is swallowed; the overlay stays
 //   ignore             the press goes on, as if the overlay were not there
 // `scrollBelow` — what a scroll (wheel, touch) outside it does:
@@ -29,7 +31,7 @@
 
 import type { View } from "./view-types.js";
 import { isView, drawn, fireEvent } from "./view-facts.js";
-import { leafAt, paintParentOf, paintsAbove, rootToLocal, provideHeldBack, type InteractionView } from "./interaction.js";
+import { leafAt, pressSwallowed, paintParentOf, paintsAbove, rootToLocal, provideHeldBack, type Held, type InteractionView } from "./interaction.js";
 
 /** The open overlays, oldest first. */
 const OPEN: View[] = [];
@@ -166,13 +168,16 @@ export function anyOverlayOpen(): boolean {
 export function pressOutside(app: View, x: number, y: number, rx = x, ry = y): boolean {
   if (OPEN.length === 0) return false;
   const leaf = leafAcross(app, x, y, rx, ry);
+  // (said before the overlay is told: it closes as it hears, and what is beneath would light up in between)
+  const held = pressHeldFor(leaf);
+  if (held !== false) pressSwallowed(app, held);
   for (const o of openTopFirst()) {
     if (inside(leaf, o)) return false;
     const p = o.outsidePress;
     // a modal overlay — a sheet on a window — is its context's: a press in
     // another window is that window's, and leaves the sheet where it is
     if (p === "dismiss" && o.focusScope === "modal" && !inContext(leaf, o)) continue;
-    if (p === "dismiss") { fireEvent(o, "outsidePress"); return true; }
+    if (p === "dismiss" || p === "toggle") { fireEvent(o, "outsidePress"); return true; }
     if (p === "block") { if (inContext(leaf, o)) return true; continue; }
     if (p === "dismissAndDeliver") { fireEvent(o, "outsidePress"); continue; }
     // ignore / none: the next overlay down decides
@@ -180,13 +185,15 @@ export function pressOutside(app: View, x: number, y: number, rx = x, ry = y): b
   return false;
 }
 
-/** Would a press on `leaf` be swallowed: pressOutside's answer, asked without telling anyone. */
-function pressHeldFor(leaf: InteractionView): boolean {
+/** Would a press on `leaf` be swallowed: pressOutside's answer, asked without telling anyone ("press":
+ *  by what `leaf` itself opened). */
+function pressHeldFor(leaf: InteractionView | null): Held {
   if (OPEN.length === 0) return false;
   for (const o of openTopFirst()) {
     if (inside(leaf, o)) return false;
-    if (o.outsidePress === "dismiss" && (o.focusScope !== "modal" || inContext(leaf, o))) return true;
-    if (o.outsidePress === "block" && inContext(leaf, o)) return true;
+    if (o.outsidePress === "dismiss" && (o.focusScope !== "modal" || inContext(leaf, o))) return "all";
+    if (o.outsidePress === "toggle") return "press";
+    if (o.outsidePress === "block" && inContext(leaf, o)) return "all";
   }
   return false;
 }

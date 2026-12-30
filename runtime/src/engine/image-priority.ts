@@ -48,12 +48,12 @@ function check(): void {
     const root = rootOf(h);
     const W = num(root, "hostWidth") > 0 ? num(root, "hostWidth") : num(root, "width");
     const H = num(root, "hostHeight") > 0 ? num(root, "hostHeight") : num(root, "height");
+    // (in the window's own frame: every scroll above it is counted, the page's too)
     const b = rootFrameBox(objectOf(h) as unknown as InteractionView);
     if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
     // a picture sized by its own bitmap has no box until it loads: judged as the point where it stands
     const bw = Math.max(1, b.width), bh = Math.max(1, b.height);
-    // the App's own page scroll moves everything it holds
-    const x = b.x - num(root, "scrollX"), y = b.y - num(root, "scrollY");
+    const { x, y } = b;
     if (x < W && x + bw > 0 && y < H && y + bh > 0) onScreen.push(w);
     else if (x < 2 * W && x + bw > -W && y < 2 * H && y + bh > -H) near.push(w);
   }

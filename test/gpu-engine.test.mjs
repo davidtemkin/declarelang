@@ -25,4 +25,24 @@ await test("the faces are the ones fonts.json names", () => {
     assert.equal(sha256(readFileSync(path.join(dir, f.file))), f.sha256, `${f.file} is not the published file fonts.json names (${f.url})`);
 });
 
+// Markdown and HTMLText under WebGPU: its host lays out no document of its own, and says so, so the
+// runtime gives it the document as views. (It once claimed otherwise, and rich text showed nothing.)
+await test("the GPU's host is given a rich text as views, and asked for none of a flow's numbers", async () => {
+  const { MacBackend } = await import("../runtime/dist/mac-backend.js");
+  globalThis.requestAnimationFrame ??= () => 0;   // (the module is a worker's, and takes the worker's own as it loads)
+  const { RemoteHost } = await import("../runtime/dist/gpu/remote-host.js");
+  const was = globalThis.__declareMacHost;
+  try {
+    globalThis.__declareMacHost = { laysRichText: new RemoteHost({}, () => {}).laysRichText, commit() {} };
+    const s = new MacBackend().createSurface();
+    assert.equal(s.richBlocks, false);
+    assert.equal(s.richMetrics(), null);
+    assert.equal(s.revealRichAnchor("a-heading", -1), false, "a heading not laid out yet");
+    globalThis.__declareMacHost = { commit() {} };
+    assert.equal(s.richBlocks, true, "the Mac app's host lays documents out");
+  } finally { globalThis.__declareMacHost = was; }
+});
+
 summarize("gpu-engine");
+// (the GPU's modules, loaded above, hold a channel open as a worker's do)
+process.exit(process.exitCode ?? 0);

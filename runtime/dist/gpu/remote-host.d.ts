@@ -19,10 +19,9 @@ export declare class RemoteHost {
     /** A view's drawing changed: recorded as the node's picture (vector, at any scale —
      *  `density` is a bitmap's concern, and nothing here is a bitmap). */
     drawRaster: (id: number, _nums: unknown, _at: unknown, _strs: unknown, bx?: number, by?: number, bw?: number, bh?: number, density?: number, pixelated?: number) => number;
-    /** Rich text: -1 says "no native flow here", and the runtime lays the flow out as views
-     *  of its own (rich-text.ts, the canvas renderer's path), which the host draws like any. */
-    richLayout: () => number;
-    richClamp: () => number;
+    /** Rich text: no native flow here, so the runtime lays a document out as views of its own
+     *  (rich-text.ts, the canvas renderer's path), which the host draws like any. */
+    readonly laysRichText = false;
     /** The canvas-2d-shaped measurer the runtime measures with (measure.ts provideMeasurer). */
     measurer(): unknown;
     /** An input arrived (its page timestamp): the frame that answers it says how long it took. */

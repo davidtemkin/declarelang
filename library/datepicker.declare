@@ -612,13 +612,7 @@ class DatePicker extends ValueControl [
         edit(v)
         },
 
-    // a press on the field while the calendar is open closes it as a press
-    // past it; the click that follows must not open it again
-
-    press() {
-        if (this._pop.visible) this._pop.close()
-        else if (!this._pop.exiting) this.open()
-        },
+    press() { if (this._pop.visible) this._pop.close(); else this.open() },
 
     onKeyDown(e: KeyEvent) {
         if (!disabled && !e.repeat && e.key == "ArrowDown") { this.open(); return }

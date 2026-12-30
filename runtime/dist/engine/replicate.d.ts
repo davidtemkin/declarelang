@@ -51,8 +51,7 @@ export declare function childGone(h: Handle, k: Handle): void;
 /** What paints in front among `h`'s children may have changed (a raise, a scroll behavior): said to the
  *  renderer again. */
 export declare function frontMoved(h: Handle): void;
-/** `k` goes to the top of its parent's children (painted last), or just beneath `below`. A view
- *  made at run time moves among those; a template's child keeps its place among its template's. */
+/** `k` goes to the top of its parent's children (painted last), or just beneath its sibling `below`. */
 export declare function raiseChild(k: Handle, below: Handle): void;
 /** Forget `h`'s slots and place (its discard). */
 export declare function forgetSlots(h: Handle): void;

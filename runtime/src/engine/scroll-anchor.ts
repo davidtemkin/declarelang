@@ -108,6 +108,8 @@ function pick(scroller: Handle, edge: number): Handle {
       const top = base + (Number(settledValue(c, "y")) || 0) + lead;
       const bottom = top + (Number(settledValue(c, "height")) || 0);
       if (bottom <= edge) continue;                    // wholly above the edge
+      // (one that says it is no place to keep: it moves of itself, over the content — the focus ring)
+      if (settledValue(c, "scrollAnchor") === "none" && settledValue(c, "scrolls") === "none") continue;
       best = c;
       if (top >= edge) return true;                    // the first view below the edge: stop here
       if (walk(c, top)) return true;                   // crossing: a smaller one inside is what is read

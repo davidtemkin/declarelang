@@ -143,6 +143,15 @@ Visible while its faded opacity still shows anything, and never while an overlay
 ## selectable
 Chrome, never prose: the ring never selects inside a `selectable` region — the same provision every `Control` makes for its label.
 
+## _pinned
+**Internal.** Whether the ringed control is in the page's pinned chrome or in an overlay, where a scroll moves it no more than the window.
+
+## ignoreScroll
+On a control that ignores the page's scroll, the ring does too, so the two stay together as the page scrolls.
+
+## scrollAnchor
+`none`: the page never keeps its place by the ring.
+
 ## _theme
 **Internal.** The theme in force where the ringed control is, from the focus service.
 
@@ -154,6 +163,13 @@ panel's colors, else the App's.
 
 class FocusRing [
     opacity = 0,
+    scrollAnchor = none,                         // it moves over the page: never what the page keeps its place by
+
+    // on a control in the page's pinned chrome or in an overlay it is pinned as they are, so a scroll
+    // moves neither
+
+    _pinned: boolean = false,
+    ignoreScroll = { _pinned },
     ignoreLayout = true,                         // it flies to the focused control; a parent's layout never arranges it
 
     // an overlay owns the keys (an open menu — Keyboard.navClaim): the ring
@@ -262,8 +278,11 @@ class FocusRing [
             const prev = (this as any)._lastTarget
             const prevHome = (this as any)._lastHome
             const hadHome = (this as any)._hasHome === true
-            const px = classroot.x
-            const py = classroot.y
+            // (pinned, it stands in the window: where that is on the page, as it leaves or takes that up)
+            const wasPinned = classroot._pinned
+            const px = classroot.x + (wasPinned ? app.scrollX : 0)
+            const py = classroot.y + (wasPinned ? app.scrollY : 0)
+            classroot._pinned = g.pinned
             classroot.paintsIn = g.scroller == app ? null : g.scroller
             const homed = g.scroller != app
             // the home box: the scroller's content space, the page's when it
@@ -276,7 +295,7 @@ class FocusRing [
             // home's coordinates — same painted spot, new numbers — and the
             // springs then travel entirely within the new space (correct
             // even if that pane scrolls mid-flight).
-            if (hadHome && prevHome != g.scroller) {
+            if (hadHome && (prevHome != g.scroller || wasPinned != g.pinned)) {
                 // (a home taken down since — its screen gone while it held the ring — has no
                 // origin: the ring starts from where it stands)
                 const toRoot = prevHome == null || prevHome == app
@@ -285,8 +304,8 @@ class FocusRing [
                 const dst = !homed || g.scroller == app
                     ? toRoot
                     : (() => { const o = g.scroller.rootOrigin(); return ({ x: toRoot.x - o.x + g.scroller.scrollX, y: toRoot.y - o.y + g.scroller.scrollY }) })()
-                classroot.x = dst.x
-                classroot.y = dst.y
+                classroot.x = dst.x - (g.pinned ? app.scrollX : 0)
+                classroot.y = dst.y - (g.pinned ? app.scrollY : 0)
                 }
             const gap = @theme.focusRingGap
             const lw = @theme.focusRingWidth

@@ -35,8 +35,9 @@ async function boot(src) {
 }
 
 const KINDS = `App [ width = 600, height = 400,
-    heard: string = "",
-    target: Button [ x = 500, y = 350, label = "Elsewhere", onClick() { app.heard = "pressed" } ],
+    heard: string = "", lit: number = 0,
+    target: Button [ x = 500, y = 350, label = "Elsewhere", onClick() { app.heard = "pressed" },
+        glow: boolean = { this.hovered || this.pressed }, trackChanges = ["glow"], onChange(e: ChangeEvent) { if (this.glow) app.lit = app.lit + 1 } ],
     opener1: Button [ x = 20, y = 20, label = "Anchor" ],
     pop: Popover [ anchorTo = { app.opener1 }, Text [ text = "a popover" ] ],
     dlg: Dialog [ title = "A dialog" ],
@@ -57,7 +58,6 @@ await test("a press outside an open menu: closed and no further, or on to what w
 });
 
 await test("what an open overlay would swallow a press on is neither hovered nor pressed; what gets the press is both", async () => {
-  const { pressSwallowed } = await import("../runtime/dist/interaction.js");
   const at = (app, down) => { app.pointerX = 520; app.pointerY = 360; app.pointerHovering = true; app.pointerDown = down; settle(); };
   for (const [kind, swallowed] of [["menu", true], ["dlg", true], ["sheet", true], ["pop", false], ["toast", false]]) {
     const app = await boot(KINDS);
@@ -66,8 +66,9 @@ await test("what an open overlay would swallow a press on is neither hovered nor
     settle(); settle();
     assert.equal(app.target.hovered, !swallowed, `${kind}: hovered`);
     // (the press as the router hears it: the overlay first, which a menu's closing answers)
-    if (pressOutside(app, 520, 360)) pressSwallowed(app);
-    settle(); at(app, true);
+    app.lit = 0;
+    pressOutside(app, 520, 360); settle(); at(app, true);
+    if (swallowed) assert.equal(app.lit, 0, `${kind}: it does not light up for a moment as the overlay closes`);
     assert.equal(app.target.pressed, !swallowed, `${kind}: pressed`);
     at(app, false); if (kind === "menu") assert.equal(app.target.hovered, true, "closed, and let go: it would answer now");
     app.discard();

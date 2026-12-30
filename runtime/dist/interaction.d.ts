@@ -106,10 +106,11 @@ export declare function leafAt(v: InteractionView, lx: number, ly: number, pierc
  *  views that take no presses — a row's own box over its controls) up through
  *  what holds it. The hover chain starts at the topmost view; this one at the
  *  press's target, so the control a finger is on shows pressed. */
-declare let heldBack: (leaf: InteractionView) => boolean;
+export type Held = false | "all" | "press";
+declare let heldBack: (leaf: InteractionView) => Held;
 export declare function provideHeldBack(f: typeof heldBack): void;
-/** The press under way was swallowed: `app` hovers and presses nothing until it is let go. */
-export declare function pressSwallowed(app: unknown): void;
+/** The press under way was swallowed: until it is let go `app` presses nothing, nor, for "all", hovers. */
+export declare function pressSwallowed(app: unknown, held: Held): void;
 export declare function noteUserScroll(scroller: object, active: boolean): void;
 export declare function noteFinger(app: unknown, phase: "down" | "up", x: number, y: number): void;
 /** The view under a point in the root's FRAME space (viewport coordinates for

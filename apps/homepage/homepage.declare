@@ -159,27 +159,11 @@ content origin and the pill's width is simply what it holds.
 class NavLink extends Control [ height = 33, cornerRadius = 8, padding = [0, 12, 0, 12],
     label:   string = "",
 
-    // a link, named by its label; the one that drops a list of pages says so
-    // (a link has no "expanded" — the hint carries it)
+    // a link, named by its label. One WITH children has a `menu` instead of a `link`
 
     accessibilityRole = link,
-    accessibilityHint = { this.dropdown ? "opens a menu" : "" },
-
-    // a pill WITH children opens the dropdown instead of following a link —
-    // the wide rendition of the sheet's group rows. The anchor is read once,
-    // at the press (the pill's root origin, converted to viewport space), so
-    // the menu opens under the pill.
-
-    dropdown: boolean = false,
-    press() {
-        if (!this.dropdown) return
-        if (app.justClosed == this.label) { app.justClosed = ""; return }
-        const o = this.rootOrigin()
-        app.menuX = o.x - app.scrollX
-        app.menuY = o.y - app.scrollY + this.height + 6
-        app.navMenu = app.navMenu == this.label ? "" : this.label
-        if (app.navMenu != "") app.navListed = app.navMenu
-        },
+    accessibilityHint = { this.menu != null ? "opens a menu" : "" },
+    items: array = [],
 
     // Where it goes is the `link` the use site sets ("#why" is a destination,
     // "#apps" an anchor, a URL leaves the app), and that one attribute also
@@ -187,85 +171,16 @@ class NavLink extends Control [ height = 33, cornerRadius = 8, padding = [0, 12,
     // The pill whose menu is open stays lit while it is, so the menu is seen to
     // belong to it.
 
-    open: boolean = { this.dropdown && app.navMenu == this.label },
-    fill = { pressed ? @theme.pillPress : hovered || this.open ? @theme.pillHover : null },
-    ink: Color = { classroot.hovered || classroot.pressed || classroot.open ? @theme.colorText : @theme.colorTextMuted },
+    fill = { pressed ? @theme.pillPress : hovered || menuOpen ? @theme.pillHover : null },
+    ink: Color = { classroot.hovered || classroot.pressed || classroot.menuOpen ? @theme.colorText : @theme.colorTextMuted },
     layout: SimpleLayout [ axis = x, spacing = 4, align = center ],
     lbl: Text [ fontFamily = { app.uiFace }, fontSize = 14, text = { classroot.label }, textColor = { classroot.ink } ],
 
     // a pill that opens a menu says so with the library's chevron, the one a
     // Button with a menu draws
 
-    chev: ChevronIcon [ visible = { classroot.dropdown }, iconSize = 12, ink = { classroot.ink } ],
+    chev: ChevronIcon [ visible = { classroot.menu != null }, iconSize = 12, ink = { classroot.ink } ],
     width = { this.contentWidth }
-    ]
-
-
-/*
-## The mobile nav sheet
-
-At phone width the pill row would ride the wordmark, so it collapses to a kebab
-(the page's dot motif) that opens this sheet: a thumb-height row per destination,
-drawn from the same `navItems` as the pills. Same press feedback as a pill.
-
-The sheet is the one surface that can afford STRUCTURE. The pill row is bounded
-by the window's width, so a destination with children shows there as a single
-pill; the sheet is already open by the time it is read and vertical space is
-free, so the children get their own rows under the parent — no second tap to
-reach the thing you came for. One `navItems` list, two renditions, which is
-what these two surfaces already were.
-*/
-
-class MobileNavRow [ width = 100%, height = 44, cornerRadius = 8,
-    label:   string = "",
-
-    // a child row: same type size and the same thumb height as its parent —
-    // these are destinations, not annotations, and shrinking them would say
-    // otherwise. The INDENT alone carries the hierarchy, with the quieter
-    // tone behind it.
-
-    sub:     boolean = false,
-
-    fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
-
-    // the handler closes the menus, then the row's `link` is followed —
-    // a row can have both, and the navigation itself is the link
-
-    onClick()     { app.menuOpen = false; app.navMenu = "" },
-
-    lbl: Text [ x = { classroot.sub ? 30 : 14 }, y = center, fontFamily = { app.uiFace },
-        fontSize = 16, fontWeight = medium,
-        text = { classroot.label },
-        textColor = { classroot.hovered || classroot.pressed ? @theme.colorText : classroot.sub ? @theme.colorTextMuted : @theme.lead } ]
-    ]
-
-
-// a row that may open a second group: then a rule stands above it, in air of its
-// own (so a lit row never touches it), starting where the labels start
-
-class NavEntry [ width = 100%,
-    label: string = "",
-    to:    string = "",
-    sub:   boolean = false,
-    ruled: boolean = false,
-    layout: SimpleLayout [ axis = y, spacing = 0 ],
-    gap: View [ width = 100%, height = 17, visible = { classroot.ruled },
-        Divider [ x = { classroot.sub ? 30 : 14 }, y = 8, width = { parent.width - this.x - 14 }, color = { @theme.colorLine } ]
-        ],
-    MobileNavRow [ sub = { classroot.sub }, label = { classroot.label }, link = { classroot.to } ]
-    ]
-
-
-// one navItems entry as it appears in the sheet: its own row, then a row per
-// child. `:children[]` on an entry whose list is empty resolves to no records,
-// so a childless destination is simply its own row — there is no branch here
-// and no second rendition to keep in step.
-
-class MobileNavGroup [ width = 100%,
-    height = { this.contentHeight },
-    layout: SimpleLayout [ axis = y, spacing = 0 ],
-    MobileNavRow [ label = { :label }, link = { :link } ],
-    NavEntry [ datapath = :children[], sub = true, label = { :label }, to = { :link }, ruled = { :ruled ?? false } ]
     ]
 
 
@@ -873,6 +788,27 @@ class Chalkboard extends SanFrancisco [
     pointRule: Color = #C0AC51,
     grid: Color = #34493F,
 
+    // a menu (the pills'): a panel on the board, its rows tall enough
+    // for a thumb; the one lit stands well clear of the panel, brighter as it is pressed
+
+    menuFill = { colorSurface },
+    menuCornerRadius = 12,
+    menuShadow = { Shadow(0, 12, 40, shade) },
+    menuPaddingY = 6,
+    menuGap = 6,
+    menuRowHeight = 44,
+    menuFontSize = 16,
+    menuHeaderFontSize = 13,
+    menuHeaderHeight = 34,
+    menuTextInset = 20,
+    menuDividerHeight = 17,
+    menuHighlightFill = #486058,
+    menuPressedFill = #527067,
+    menuHighlightTextColor = { colorText },
+    menuHighlightCornerRadius = 8,
+    menuHighlightInsetX = 6,
+    menuHighlightInsetY = 0,
+
     // the error strip (its bar is the library's `colorError`), the demo
     // stage, and the shade over a picture
 
@@ -1031,25 +967,21 @@ App [ tagline: string = "a UI language for you and your AI",
     liveSource: string = "",
 
     // the site nav — ONE list of destinations, shared by the header pills (wide)
-    // and the mobile sheet (narrow), so a link added here appears in both and the
-    // two can never drift. An entry is a `label`, a `link` — "#name" follows
+    // and the menu a phone's one button opens (narrow), so a link added here appears
+    // in both and the two can never drift. An entry is a `label`, a `link` — "#name" follows
     // in-app, anything else leaves through `openURL`, and the runtime decides
     // which from the reference itself — and its `children`. `navSource` is the
-    // Dataset both surfaces replicate from; `menuOpen` is the sheet's toggle.
+    // Dataset the pills replicate from.
 
     // The applications ride under one `Apps` entry. Standing alone in a nav row,
     // "Calendar", "Desktop" and "Tracker" name nothing a first-time reader can
     // act on — and beside a GitHub link two of them read as something else
     // entirely (a desktop build; an issue tracker). The parent supplies the
     // category the labels can't. On the wide row its pill opens a dropdown of
-    // the children; in the sheet the parent row lands on the applications
-    // section and the children get rows of their own.
+    // the children; in the phone's menu the parent is the title over them.
 
     navItems: array = { [
-        // "#apps" is a bare anchor (the applications section carries
-        // `anchor = "apps"`): the sheet's parent row lands there; the pill
-        // opens the list
-        ({ label: "Apps", link: "#apps", children: [
+        ({ label: "Apps", link: "", children: [
             ({ label: "Calendar", link: app.site + "apps/calendar/calendar.declare", children: [] }),
             ({ label: "Desktop", link: app.site + "apps/desktop/desktop.declare", children: [] }),
             ({ label: "Brand Playground", link: app.site + "apps/cadence/cadence.declare", children: [] }),
@@ -1068,7 +1000,7 @@ App [ tagline: string = "a UI language for you and your AI",
             ({ label: "The language, in one file", link: "#language", children: [] }),
             ({ label: "How it works", link: "#architecture", children: [] }),
             ] }),
-        ({ label: "About", link: "#why", children: [
+        ({ label: "About", link: "", children: [
             ({ label: "Why Declare", link: "#why", children: [] }),
             ({ label: "FAQ", link: "#faq", children: [] }),
             ({ label: "Origins", link: "#story", children: [] }),
@@ -1078,17 +1010,6 @@ App [ tagline: string = "a UI language for you and your AI",
         ] },
 
     navSource: Dataset [ contents = { { items: app.navItems } } ],
-    menuOpen: boolean = false,
-
-    // the Apps dropdown (wide rendition): open state + the gesture-time anchor,
-    // and its rows DERIVED from the one navItems list (no second list to drift)
-
-    navMenu: string = "",          // the label of the item whose menu is open, or ""
-    navListed: string = "",        // …and the one whose items the panel lists: it keeps them as it closes
-    justClosed: string = "",       // the menu a press past it has just closed, for that press
-    menuX: number = 0,
-    menuY: number = 0,
-    menuSource: Dataset [ contents = { { items: (app.navItems.find((i) => i.label == app.navListed) || ({ children: [] })).children } } ],
 
     // the content measure and the centering gutter — the one geometry every
     // aligned edge on the page (column, wordmark, nav) derives from
@@ -1129,7 +1050,7 @@ App [ tagline: string = "a UI language for you and your AI",
            the pill row fits, and `share: 0` IS the hiding — so there is no width
            test written by hand and no `visible` to keep in step with a number.
            Above the threshold the plan drops the kebab; below it the plan drops
-           the pills and the kebab takes over, the whole list moving to the sheet.
+           the pills and the kebab takes over, the whole list moving to its menu.
            Nothing is ever dropped from the list itself, unlike a progressively
            trimmed pill row.
 
@@ -1165,18 +1086,20 @@ App [ tagline: string = "a UI language for you and your AI",
             nav: View [
                 layout: SimpleLayout [ axis = x, spacing = 2 ],
                 datapath = { app.navSource.value },
-                NavLink [ datapath = :items[], label = { :label }, dropdown = { :children.length > 0 },
+                NavLink [ datapath = :items[], label = { :label }, items = { :children },
+                    menu = { :children.length > 0 ? app.navMenu : null },
                     link = { :children.length > 0 ? "" : :link } ]
                 ],
 
             // the kebab: three stacked dots, with a pill's press feedback,
-            // toggling the sheet
+            // opening the whole list. The menu goes as the pills give way to it, or it to them
 
             kebab: Control [ width = 34, height = 33, cornerRadius = 8,
                 accessibilityLabel = "Menu",
-                accessibilityExpanded = { app.menuOpen },
-                fill = { pressed ? @theme.pillPress : hovered ? @theme.pillHover : null },
-                press() { app.menuOpen = !app.menuOpen },
+                menu = { app.navMenu },
+                fill = { pressed ? @theme.pillPress : hovered || menuOpen ? @theme.pillHover : null },
+                trackChanges = ["visible"],
+                onChange() { app.navMenu.close() },
                 d1: View [ x = center, y = 8,  width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ],
                 d2: View [ x = center, y = 15, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ],
                 d3: View [ x = center, y = 22, width = 3, height = 3, cornerRadius = 1.5, fill = { parent.hovered || parent.pressed ? @theme.colorText : @theme.colorTextMuted } ]
@@ -1618,64 +1541,22 @@ App [ tagline: string = "a UI language for you and your AI",
         article: HowItWorks [ exists = { app.location.address == "architecture" }, x = center ]
         ],
 
-    // the mobile nav sheet — the kebab's menu, above everything. A dim scrim below
-    // the header catches an outside tap (and leaves the header + kebab lit, so the
-    // kebab still toggles it shut); the top-right panel lists every destination as
-    // a thumb-height row, replicated from the SAME navSource as the pills. Auto-hides
-    // if the window is widened back past the breakpoint.
+    // the site's menu, of links: a pill's own list, or, from the kebab (and closed, for
+    // what reads the page without opening it: a search engine), all of them
+    // under their titles. This is a page's navigation, so a press past a pill's
+    // closes it and goes on: a link is followed. The kebab's covers most of a phone,
+    // where a tap beside it only closes it
 
-    navSheet: Floating [ visible = { app.menuOpen && app.header.bar.kebab.visible },
-        commit(open: boolean) { app.menuOpen = open },
-        pressPolicy = "dismiss", takesFocus = true, focusScope = modal,
-        width = { app.width }, height = { app.height },
-        scrim: View [ y = { app.header.height }, width = 100%, height = { parent.height - app.header.height }, fill = { @theme.colorScrim },
-            onClick() { app.menuOpen = false }
-            ],
-
-        // The 6px all round is the panel's own `padding`, so the rows it holds
-        // are its direct children and there is no inner view to carry the inset.
-        // It is as tall as its rows plus that air — `contentHeight` counts both
-        // insets — and no taller than the screen below the header, clear of the
-        // home indicator: past that the rows scroll, by touch as by wheel, and a
-        // scroller stops the full bottom inset past its last row.
-
-        panel: View [ x = { app.width - app.gutter - this.width }, y = { app.header.height + 6 }, width = 236,
-            height = { Math.min(this.contentHeight, app.height - this.y - app.safeBottom - 12) },
-            scrolls = y, clip = true,
-            cornerRadius = 12, padding = 6,
-            fill = { @theme.colorSurface }, shadow = { Shadow(0, 12, 40, @theme.shade) },
-            layout: SimpleLayout [ axis = y, spacing = 0 ],
-            datapath = { app.navSource.value },
-            MobileNavGroup [ datapath = :items[] ]
-            ]
-        ],
-
-    // a pill's dropdown — the pill row's own menu, the same rows as the sheet
-    // (MobileNavRow), anchored under the pill that opened it. The overlay is the
-    // panel itself, so a press anywhere outside its box closes it; narrowing past
-    // the breakpoint hides it with the pills it belongs to.
-
-    navMenuPanel: Floating [ visible = { app.navMenu != "" && !app.header.bar.kebab.visible },
-        commit(open: boolean) {
-            if (open) return
-            // the press that closed it goes on; if it lands on this menu's own
-            // pill, the pill must not open it again (NavLink.press)
-            app.justClosed = app.navMenu
-            app.navMenu = ""
-            afterDelay(50, () => { app.justClosed = "" })
+    navMenu: Menu [ fontFamily = { app.uiFace }, fontWeight = medium, minWidth = 220,
+        pressPolicy = { this.opener == app.header.bar.kebab ? "dismiss" : "dismissAndDeliver" },
+        rows(list: array) -> array {
+            return list.flatMap((i) => [...(i.ruled ? [({ divider: true })] : []), ({ label: i.label, link: i.link })])
             },
-
-        // a press past it closes it and goes on to what was pressed, as a menu
-        // bar's menu does: another pill opens its own menu at once, a link is
-        // followed, the page takes its click
-
-        pressPolicy = "dismissAndDeliver", takesFocus = true, focusScope = modal,
-        x = { app.menuX }, y = { app.menuY }, width = 220,
-        cornerRadius = 12, padding = 6,
-        fill = { @theme.colorSurface }, shadow = { Shadow(0, 12, 40, @theme.shade) },
-        layout: SimpleLayout [ axis = y, spacing = 0 ],
-        datapath = { app.menuSource.value },
-        NavEntry [ datapath = :items[], label = { :label }, to = { :link }, ruled = { :ruled ?? false } ]
+        all() -> array {
+            return app.navItems.flatMap((i, n) => i.children.length > 0 ? [({ header: i.label }), ...this.rows(i.children)]
+                : [...(app.navItems[n - 1]?.children.length > 0 ? [({ divider: true })] : []), ...this.rows([i])])
+            },
+        items = { this.opener == null || this.opener == app.header.bar.kebab ? this.all() : this.rows((this.opener as NavLink).items) }
         ],
 
     // the prompt, in the middle of the window, over whatever part of the page the reader is on

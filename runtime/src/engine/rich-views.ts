@@ -1,5 +1,5 @@
 // engine/rich-views — a rich text's document as views, for a renderer that lays out no whole
-// document (the canvas, the GPU, the Mac host; a headless run): main's view path (rich-views.ts),
+// document (the canvas, the GPU; a headless run): main's view path (rich-views.ts),
 // over the same document the DOM lays out natively (rich-doc.ts docNodes, backend.ts RichNode).
 //
 // LAYOUT. Running text — a run of blocks sharing one box — is laid out by the shared flow

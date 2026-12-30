@@ -4,13 +4,17 @@
 The record-driven menu: **items are data** — the class arranges; the
 author never composes rows. The standard record covers real OS menus:
 
-    { id, label, key?, command?, icon?, enabled?, checked?, group?, divider?, header?, destructive?, submenu?, kind?, props?, minWidth? }
+    { id, label, link?, key?, command?, icon?, enabled?, checked?, group?, divider?, header?, destructive?, submenu?, kind?, props?, minWidth? }
 
 - `key` renders right-aligned, as the person's keyboard spells it (`Ctrl+X` shows `⌘X` on a Mac — `Keyboard.keyLabel`) — display only; the menu registers no shortcut.
 - `command: "copy"` names a command the row runs instead of reaching `picked()`: it walks
   from the view a context menu was opened on, else from where the person was working
   (`Commands.run`), and the first view whose `keyBindings` bind it runs it. As the menu
   opens, a row whose command no view answers, or answers disabled, is grayed.
+- `link: "https://…"` or `"#place"` makes the row a link, as any view's `link` does: picked, by the
+  pointer or the keys, it goes there, and `picked()` hears it too (with its `id`, else the address);
+  ⌘-click, the browser's own menu and the address shown at the pointer work as on any link. For a site's
+  navigation, or a Help menu's pages.
 - `icon: "ClassName"` names an icon class for the leading column, and the label
   shifts right to make room — the same vocabulary `Segmented`'s items use.
   One field covers every mark, including the ones no font gives you; a computed
@@ -48,7 +52,8 @@ it inside the app. A menu is a `Floating` (floating.declare).
 
 Dismissal: a press outside closes the whole chain **and** is swallowed, the Mac rule (a
 submenu lets a press on its parent menu through); Escape closes the chain; pick closes
-after delivery.
+after delivery. With a mouse, the press that opens a menu from a control can go on to an
+item: let go there, it picks it; let go past the menu, it closes it.
 
 ```declare
 App [ width = 320, height = 130,
@@ -90,7 +95,7 @@ closes, at its program's scale where it opens in a host's layer.
 ## items
 The rows, as **records — never children**. A menu arranges its own rows, so handing it
 views is not merely discouraged, there is nowhere to put them. The record is
-`{ id, label, key?, command?, icon?, enabled?, checked?, group?, selected?, divider?, submenu?, kind?, props?, minWidth? }`
+`{ id, label, link?, key?, command?, icon?, enabled?, checked?, group?, selected?, divider?, submenu?, kind?, props?, minWidth? }`
 (`selected` is read only in a list of choices, a menu whose role is `listbox`).
 **A row that does what a key binding does names its `command`** (`command: "undo"`): choosing
 it runs the binding's method — no switch on `id` in `picked()` — and the row grays while
@@ -122,7 +127,13 @@ given (a `MenuBar` passes `menuBarMenuGap`).
 ## _beside()
 **Internal.** Places the menu against the control it was opened for, at the height it has now: on
 the side it is on while it fits there. `openFor` places it, and a `Combobox` asks again as its
-list shortens and grows.
+list shortens and grows. One too long for either side takes the room there is on the larger, and scrolls.
+
+## _room
+**Internal.** The height it is kept to beside its control when it is too long for either side; 0, the screen's.
+
+## _tallest
+**Internal.** The tallest it may stand: `_room`, else the App's height less a little.
 
 ## _above
 **Internal.** `_beside` placed it above its control.
@@ -150,6 +161,30 @@ An override calls `super.close()`.
 Delivers a row: **dismisses first, then delivers**, one painted frame later — the
 native menu contract, and the reason a long-running action cannot leave a menu stranded
 on screen. A submenu routes to the root so the whole chain closes as one.
+
+## _restPointer()
+**Internal.** The menu has opened, or the keys have moved the lit row: the pointer, where it is, chooses nothing until it moves.
+
+## _restX
+**Internal.** The resting pointer's `x`.
+
+## _restY
+**Internal.** The resting pointer's `y`.
+
+## _rests
+**Internal.** Whether the pointer is still where it rested.
+
+## open()
+Opens it; a pointer resting where it appears chooses no row until it moves.
+
+## _pointerLeads()
+**Internal.** Whether the pointer chooses the lit row: it does once it moves, and the keys' row is let go.
+
+## _current()
+**Internal.** The lit row: the keys', else the one under the pointer.
+
+## onPointerMove
+The pointer, moving over the menu, takes the lit row back from the keys.
 
 ## activeRow
 The row the keyboard rover currently highlights, or null when the pointer is driving.
@@ -351,7 +386,7 @@ the prefix grows while typing continues and starts over after a pause, and the s
 letter again goes on to the next row that starts with it.
 
 ## pickActive()
-Picks the roved row — Enter's action. On a row with a `submenu` it enters the cascade
+Picks the roved row — Enter's action, and Space's. On a row with a `submenu` it enters the cascade
 instead.
 
 ## sideways()
@@ -418,6 +453,9 @@ As tall as its panel, which is as tall as its rows — capped just inside the ap
 height, past which the panel scrolls its rows and the rover keeps the landing row in
 view.
 
+## _openerCloses
+**Internal.** Its button closes it when pressed again; not for a submenu, a list under a field, or a menu opened at the pointer.
+
 ## pressPolicy
 The theme's `menuPressStyle` for the root: an outside press closes the chain and, in most, goes no further (`dismiss`); `dismissAndDeliver` for a submenu, so a press on its parent menu goes on to it, and for a `listbox` (a combobox's suggestions, beside a field), so a press elsewhere goes on to what was pressed.
 
@@ -444,7 +482,7 @@ include [ "floating.declare" ]
 // a menu row, as data — the checker holds an `items` record to it, so a
 // misspelled field is a compile error, not a row that silently lacks it
 
-schema MenuItemRecord [ id?: string, label?: string, key?: string, command?: string, icon?: string, enabled?: boolean,
+schema MenuItemRecord [ id?: string, label?: string, link?: string, key?: string, command?: string, icon?: string, enabled?: boolean,
     checked?: boolean, group?: string, selected?: boolean, divider?: boolean, submenu?: any, kind?: string, props?: any,
     minWidth?: number, header?: string, destructive?: boolean, back?: boolean ]
 
@@ -491,6 +529,7 @@ class Menu extends Floating [
     // shrinks back into it as it goes, fading (`openT`). An outside press closes the chain
     // and goes no further; a submenu lets a press on its parent menu through.
 
+    _openerCloses = { this.isRoot && accessibilityRole != "listbox" && !_context },
     pressPolicy = { this.isRoot && accessibilityRole != "listbox" ? @theme.menuPressStyle : "dismissAndDeliver" },
     scrollPolicy = "block",
     onPointerDown(e: PointerEvent) { },          // a press inside it is its own, on an empty part or a corner too
@@ -636,11 +675,12 @@ class Menu extends Floating [
     expectedHeight() -> number {
         let est = 2 * @theme.menuPaddingY
         for (const r of this.items ?? []) est += this._rowEstimate(r)
-        return Math.max(this.height, Math.min(est, app.height - 8))
+        return Math.min(_tallest, Math.max(this.height, est))
         },
 
     openAt(v: View, e: PointerEvent) {
         _as = 0
+        _room = 0
         _context = true
         this.open()
         opener = v
@@ -675,15 +715,29 @@ class Menu extends Floating [
     // there. A combobox asks again as its list shortens and grows.
 
     _gap: number = 0,
+    _room: number = 0,                           // the height it is kept to beside its control; 0, the screen's
+    _tallest: number = { _room > 0 ? _room : app.height - 8 },
     _above: boolean = false,
     _beside() {
         const v = opener
         if (v == null) return
-        const g = _gap, h = this.expectedHeight()
+        _room = 0
+        const g = _gap
+        let h = this.expectedHeight()
         const k = (host != null ? host.transformTo(this._screen()).scale : 1) * _baseScale
         const under = this._toScreen(v, 0, v.height + g).y + h * k <= this._screen().height - 4
         const over = this._toScreen(v, 0, -g).y - h * k >= 4
         _above = _above ? over || !under : over && !under
+
+        // too long for either side: the one with more room, as much of it as there is, and the rows
+        // scroll, so the menu never covers the button that closes it (but where that would show
+        // hardly a row or two)
+
+        if (!under && !over) {
+            const below = this._screen().height - 4 - this._toScreen(v, 0, v.height + g).y, above = this._toScreen(v, 0, -g).y - 4
+            const room = Math.max(below, above) / k
+            if (room >= 3 * @theme.menuRowHeight) { _room = room; _above = above > below; h = Math.min(h, room) }
+            }
         const p = _above ? this.toLayer(v, 0, -g) : this.toLayer(v, 0, v.height + g)
         this.place(p.x, _above ? p.y - h * _baseScale : p.y)
         const c = this.toLayer(v, v.width / 2, _above ? -4 : v.height + 4)
@@ -696,6 +750,7 @@ class Menu extends Floating [
 
     openOver(v: View, index?: number, textX?: number, inPlace?: boolean) {
         _as = inPlace === true ? v.width : 0        // edge to edge with the button it stands in for
+        _room = 0
         _context = false
         this.open()
         opener = v
@@ -758,6 +813,22 @@ class Menu extends Floating [
     // submenu from its parent menu closes only the submenu (and goes on)
 
     onOutsidePress() { if (isRoot) this.rootClose(); else this.close() },
+
+    // Press, drag, let go: the press that opened the menu goes on to an item, and letting go there
+    // picks it; past the menu, it closes. A press let go where it began was a click, and the menu
+    // stays open for the next one. The release is the opener's to hear (it was pressed), so the
+    // opener hands it here, saying whether it was let go over the opener itself.
+
+    _letGo(e: PointerUpEvent, onOpener: boolean) {
+        if (!visible || e.canceled || e.pointerType == "touch" || Math.hypot(e.deltaX, e.deltaY) <= 6) return
+        for (let m: Menu? = this; m != null; m = m.child) {
+            if (!m.visible || !m.hovered) continue
+            const r = this._rowsOf(m._panel._body).find((r) => r.hot) as any
+            if (r != null && !r.sub) r.pressSelf()
+            return
+            }
+        if (!onOpener) this.rootClose()
+        },
 
     // Esc closes the whole chain (the desktop rule)
 
@@ -828,14 +899,15 @@ class Menu extends Floating [
     _rowsOf(b: View) -> array { return b.children },
 
     step(d: number) {
-        const rows = this._rowsOf(this._panel._body).filter((r) => !r.divider && r.enabled && r.custom == "")
+        const rows = this._rowsOf(this._panel._body).filter((r) => !r.divider && !r.header && r.enabled && r.custom == "")
         // opened in this same moment (a submenu entered by ArrowRight): its rows
         // are built as this settle closes, so the step waits for them
         if (rows.length == 0) {
             if (visible && this._rowsOf(this._panel._body).length == 0 && (this.items ?? []).length > 0) afterSettle(() => this.step(d))
             return
             }
-        const i = rows.indexOf(this.activeRow)
+        const i = rows.indexOf(this._current())
+        this._restPointer()
         activeRow = rows[i < 0 ? (d > 0 ? 0 : rows.length - 1) : (i + d + rows.length) % rows.length]
         this._revealRow(this.activeRow)
         },
@@ -847,17 +919,18 @@ class Menu extends Floating [
         const t = (now - _typedAt < 1000 ? _typed : "") + ch.toLowerCase()
         _typed = t
         _typedAt = now
-        const rows = this._rowsOf(this._panel._body).filter((r) => !r.divider && r.enabled && r.custom == "")
+        const rows = this._rowsOf(this._panel._body).filter((r) => !r.divider && !r.header && r.enabled && r.custom == "")
         if (rows.length == 0) return
         // the same letter again cycles through the rows it starts; a longer
         // prefix keeps the current row while it still matches
         const cycling = t.split("").every((c) => c == t[0])
         const query = cycling ? t[0] : t
-        const i = rows.indexOf(this.activeRow)
+        const i = rows.indexOf(this._current())
         const from = cycling ? i + 1 : Math.max(0, i)
         for (let k = 0; k < rows.length; k++) {
             const r = rows[(from + k) % rows.length]
             if (("" + r.label).toLowerCase().startsWith(query)) {
+                this._restPointer()
                 activeRow = r
                 this._revealRow(r)
                 return
@@ -865,7 +938,27 @@ class Menu extends Floating [
             }
         },
 
-    pickActive() { this._pickRow(this.activeRow) },
+    pickActive() { this._pickRow(this._current()) },
+
+    // ONE ROW IS LIT: the one the keys are on, else the one under the pointer. The keys take over from a
+    // pointer, starting at the row it is on, and the pointer takes over again once it moves. (A menu that
+    // opens beneath a resting pointer, or rows the keys scroll beneath one, are no move of its own.)
+
+    _restX: number = -1,
+    _restY: number = -1,
+    _restPointer() { _restX = app.pointerX; _restY = app.pointerY },
+    _rests: boolean = { app.pointerX == _restX && app.pointerY == _restY },
+    open() { this._restPointer(); super.open() },
+    _pointerLeads() -> boolean {
+        if (_rests) return false
+        activeRow = null
+        return true
+        },
+    _current() -> View? {
+        if (activeRow != null || _asList) return activeRow
+        return (this._rowsOf(this._panel._body).find((r) => r.hot) ?? null) as View | null
+        },
+    onPointerMove(e: PointerEvent) { this._pointerLeads() },
 
     // a row that names a command runs it (key-bindings.md): from the view a
     // context menu was opened on, else from the last focus outside command
@@ -933,7 +1026,7 @@ class Menu extends Floating [
         r.pickSelf()
         },
 
-    enterSub() { this._enterRow(this.activeRow) },
+    enterSub() { this._enterRow(this._current()) },
 
     _enterRow(r: object) {
         if (r == null || !r.sub) return
@@ -954,9 +1047,10 @@ class Menu extends Floating [
             if (classroot._subShown(classroot.child)) return   // the deeper menu handles
             if (e.key == "ArrowDown") classroot.step(1)
             else if (e.key == "ArrowUp") classroot.step(-1)
-            else if (e.key == "Enter") classroot.pickActive()
+            // (Space too, but not in a list under a field, where it is typed)
+            else if (e.key == "Enter" || (e.key == " " && !classroot._asList)) classroot.pickActive()
             else if (e.key == "ArrowRight") {
-                if (classroot.activeRow != null && (classroot.activeRow as any).sub == true) classroot.enterSub()
+                if ((classroot._current() as any)?.sub == true) classroot.enterSub()
                 else if (classroot.isRoot || classroot.rootMenu == null) classroot.sideways(1)
                 else classroot.rootMenu.sideways(1)
                 }
@@ -982,7 +1076,7 @@ class Menu extends Floating [
     // roves)
 
     _panel: View [ width = { classroot.width },
-        height = { Math.min(this._body.contentHeight + 2 * @theme.menuPaddingY, app.height - 8) },
+        height = { Math.min(this._body.contentHeight + 2 * @theme.menuPaddingY, classroot._tallest) },
         cornerRadius = { @theme.menuCornerRadius },
 
         // a frosted material when the theme names one (the frosted vibrancy
@@ -1019,7 +1113,7 @@ class Menu extends Floating [
 
                 // the row's highlight gate: the hover intrinsic under menu policy
 
-                hot:      boolean = { this.hovered && this.enabled && !this.divider && !this.header },
+                hot:      boolean = { this.hovered && !classroot._rests && this.enabled && !this.divider && !this.header },
 
                 // the item whose submenu is open, while the highlight is in the submenu: the theme's
                 // trail fill (menuTrailFill), its text as at rest; with none, it stays highlighted
@@ -1029,7 +1123,7 @@ class Menu extends Floating [
                 _awayInSub() -> boolean { return !this.hot && (classroot.activeRow != this || classroot.child?.activeRow != null) },
                 _trailing() -> boolean { return @theme.menuTrailFill != null && this._subOpen() && this._awayInSub() },
                 _flashing: boolean = { classroot._blinkKey != "" && classroot._blinkKey == "" + (:id ?? "") },
-                _lit:     boolean = { this._flashing ? !classroot._blinkOff : (this.hot || classroot.activeRow == this) && !this._trailing() },
+                _lit:     boolean = { this._flashing ? !classroot._blinkOff : (classroot.activeRow != null ? classroot.activeRow == this : this.hot) && !this._trailing() },
                 height = { this.rowHeight() },
 
                 // the text's color at rest: a checked item's own (menuSelectedTextColor), else the theme's text
@@ -1044,8 +1138,7 @@ class Menu extends Floating [
                 opacity = { classroot._alone && !this._flashing ? 0 : enabled ? 1 : @theme.opacityDisabled },
 
                 onPointerOver() {
-                    if (!enabled || divider || header || classroot.inPlace) return
-                    classroot.activeRow = null           // the mouse takes over from the rover
+                    if (!classroot._pointerLeads() || !enabled || divider || header || classroot.inPlace) return
                     if (sub) classroot.openSub(this, :submenu)
                     else classroot.closeSub()
                     },
@@ -1053,7 +1146,12 @@ class Menu extends Floating [
                 // the rover's verbs — written on the row so :id / :submenu
                 // resolve against this row's record
 
-                pickSelf() { classroot._pickItem("" + :id, :command) },
+                // (a link picked by the keys, or by a press dragged to it, is followed here; a click on it is
+                // the link's own, _item's)
+
+                href: string = { this.enabled && !this.sub && typeof :link == "string" ? "" + :link : "" },
+                _id: string = { "" + (:id ?? :link) },
+                pickSelf() { const to = this.href; classroot._pickItem(this._id, :command); if (to != "") app.followLink(to) },
                 openSelf() { classroot.openSub(this, :submenu) },
                 pressSelf() {
                     if (!enabled || header) return
@@ -1068,7 +1166,7 @@ class Menu extends Floating [
 
                 onClick() {
                     if (back || sub) { this.pressSelf(); return }   // a submenu opens on a press too: a finger never hovers
-                    if (enabled && !divider && !header && !sub && custom == "") classroot._pickItem("" + :id, :command)
+                    if (enabled && !divider && !header && !sub && custom == "") classroot._pickItem(this._id, :command)
                     },
 
                 // the hover highlight — inset, rounded, accent (the Mac read)
@@ -1082,6 +1180,13 @@ class Menu extends Floating [
                     accessibilityRole = menuItem,
                     accessibilityLabel = { parent.label },
                     accessibilityChecked = { :checked == null ? null : !!:checked },
+
+                    // a row that names a link is the link: over the row, so what the row does as the pointer
+                    // comes and clicks is passed on to it
+
+                    link = { parent.href },
+                    onPointerOver(e: PointerEvent) { parent.onPointerOver() },
+                    onClick(e: PointerEvent) { parent.onClick() },
                     press() { parent.pressSelf() }
                     ],
 

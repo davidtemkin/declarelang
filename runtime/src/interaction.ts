@@ -139,7 +139,7 @@ interface Rec {
 interface AppInteraction {
   recs: Map<InteractionView, Rec>;
   /** `swallowed`: an open overlay took it, so it presses nothing (pressSwallowed). */
-  press: { wasDown: boolean; swallowed: boolean; chain: Set<InteractionView> };
+  press: { wasDown: boolean; swallowed: Held; chain: Set<InteractionView> };
   driver: Constraint;
   /** A run is booked for the settle's close (records arrived mid-settle). */
   booked: boolean;
@@ -414,17 +414,20 @@ export function leafAt(v: InteractionView, lx: number, ly: number, pierce = fals
 // WHAT AN OPEN OVERLAY HOLDS BACK. A press an open menu or dialog would swallow (outside.ts) reaches
 // nothing, so nothing under it looks as if it would answer: it is not hovered, and the press that is
 // swallowed presses nothing, though the menu it closed is gone by the time the press is read.
+// What opened the overlay is held back from the press alone: pressed again it closes the overlay, at
+// once, so it stays lit under the pointer; a pressed look would say that letting go does something.
 // (provided by outside.ts, which is above this module)
-let heldBack: (leaf: InteractionView) => boolean = () => false;
+export type Held = false | "all" | "press";
+let heldBack: (leaf: InteractionView) => Held = () => false;
 export function provideHeldBack(f: typeof heldBack): void { heldBack = f; }
-/** The press under way was swallowed: `app` hovers and presses nothing until it is let go. */
-export function pressSwallowed(app: unknown): void { if (isView(app)) ensureApp(app as InteractionApp).press.swallowed = true; }
+/** The press under way was swallowed: until it is let go `app` presses nothing, nor, for "all", hovers. */
+export function pressSwallowed(app: unknown, held: Held): void { if (isView(app)) ensureApp(app as InteractionApp).press.swallowed = held; }
 
 function pressChainAt(app: InteractionApp, x: number, y: number): Set<InteractionView> {
   // the topmost view and what holds it, as ever (`pressed` is every view's
   // fact), and the press's target and what holds it — the same unless a view
   // that takes no presses lies over the target
-  const chain = chainAt(app, x, y);
+  const chain = chainAt(app, x, y, true);
   let leaf = chain.size === 0 ? null : walkHit(app, x, y, VIEWS, PRESSABLE);
   while (leaf !== null) {
     chain.add(leaf);
@@ -433,10 +436,11 @@ function pressChainAt(app: InteractionApp, x: number, y: number): Set<Interactio
   return chain;
 }
 
-function chainAt(app: InteractionApp, x: number, y: number): Set<InteractionView> {
+function chainAt(app: InteractionApp, x: number, y: number, press = false): Set<InteractionView> {
   const chain = new Set<InteractionView>();
   let leaf = leafAt(app, x, y);
-  if (leaf !== null && heldBack(leaf)) return chain;
+  const held = leaf !== null && heldBack(leaf);
+  if (held === "all" || (press && held === "press")) return chain;
   while (leaf !== null) {
     chain.add(leaf);
     leaf = paintParentOf(leaf);
@@ -491,7 +495,7 @@ function ensureApp(app: InteractionApp): AppInteraction {
   let state = APPS.get(app);
   if (state !== undefined) return state;
   // The press chain is a SNAPSHOT at the down edge; cleared on release.
-  const press = { wasDown: false, swallowed: false, chain: new Set<InteractionView>() };
+  const press = { wasDown: false, swallowed: false as Held, chain: new Set<InteractionView>() };
   const tap = { echo: null as Set<InteractionView> | null, ends: new Cell(), down: null as { x: number; y: number; at: number; chain: Set<InteractionView> } | null, timer: null as ReturnType<typeof setTimeout> | null };
   const recs = new Map<InteractionView, Rec>();
   let last: { x: number; y: number; down: boolean; hovering: boolean; result: { chain: Set<InteractionView>; down: boolean; hovering: boolean } } | null = null;
@@ -516,7 +520,7 @@ function ensureApp(app: InteractionApp): AppInteraction {
       // each a dependency of this rule
       GEOMETRY.track();
       if (!down && press.wasDown) press.swallowed = false;
-      const chain = hovering && !press.swallowed ? untracked(() => chainAt(app, x, y)) : new Set<InteractionView>();
+      const chain = hovering && press.swallowed !== "all" ? untracked(() => chainAt(app, x, y)) : new Set<InteractionView>();
       if (down && !press.wasDown) press.chain = press.swallowed ? new Set() : untracked(() => pressChainAt(app, x, y));
       if (!down) press.chain.clear();
       press.wasDown = down;

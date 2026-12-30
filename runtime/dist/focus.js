@@ -323,20 +323,24 @@ export class FocusService {
                     break;
                 }
             }
+            let top = v;
+            for (let n = paintParent(top); n !== null && n !== root; n = paintParent(n))
+                top = n;
+            const pinned = scroller === root && top !== root && top.ignoreScroll === true;
+            const lx = scroller === root && !pinned ? root.scrollX : 0, ly = scroller === root && !pinned ? root.scrollY : 0;
             const hb = scroller === root
-                ? { x, y, width: fb.width, height: fb.height, scale: fb.scale }
+                ? { x: fb.x + lx, y: fb.y + ly, width: fb.width, height: fb.height, scale: fb.scale }
                 : rootFrameBox(v, rect, scroller);
             // a turned view (a tilted window, a control in a turned panel the
             // ring does not ride) is ringed turned, not by its upright bounds
             const ht = rootTransform(v, scroller === root ? null : scroller);
             const turned = Math.abs(ht.rotation) > 1e-4;
             const [ox, oy] = turned ? applyAffine(ht.matrix, rect?.x ?? 0, rect?.y ?? 0) : [0, 0];
-            const lx = scroller === root ? root.scrollX : 0, ly = scroller === root ? root.scrollY : 0;
             return {
                 x, y,
                 w: fb.width, h: fb.height,
                 rad: radLocal * fb.scale,
-                view: v, root, scroller,
+                view: v, root, scroller, pinned,
                 homeX: turned ? ox + lx : hb.x, homeY: turned ? oy + ly : hb.y,
                 homeW: turned ? (rect?.w ?? v.width) * ht.scale : hb.width,
                 homeH: turned ? (rect?.h ?? v.height) * ht.scale : hb.height,

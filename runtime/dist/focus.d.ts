@@ -33,6 +33,10 @@ export interface FocusGeometry {
     homeW: number;
     homeH: number;
     homeRad: number;
+    /** The scroller is the root, and what holds the view there ignores its scroll (a pinned bar, an
+     *  overlay's layer): homeX/homeY are then in the root's FRAME, and an indicator pinned as the view is
+     *  (`ignoreScroll`) stays on it through a scroll with nothing to follow. */
+    pinned: boolean;
     /** The view's turn in the scroller's content space, in degrees (0 when
      *  nothing between turns it). When it is not 0, homeX/homeY are the box's
      *  turned origin corner and homeW/homeH its own scaled size, so an

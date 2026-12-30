@@ -108,6 +108,9 @@ export interface MacHost {
     /** Lay a rich-text flow out natively and answer its height (cold path). */
     /** Each answers what the flow says of itself: [its height, its first line's baseline (-1: none), its
      *  widest line's right edge, its inline views' boxes as JSON ("": none)]. */
+    /** False on a host with no text engine that lays a whole document out (gpu/remote-host.ts): it is
+     *  given the document as views, and none of the `rich…` calls below. */
+    readonly laysRichText?: boolean;
     richLayout(id: number, blocksJson: string, selectable: boolean, width: number): RichFacts;
     richWidth(id: number, width: number): RichFacts;
     richFacts(id: number): RichFacts;
@@ -405,7 +408,7 @@ declare class MacSurface implements Surface, SceneSurface {
      *  flow (Overlays.swift), as the browser does on the web. Synchronous, like the DOM's: the flow's
      *  height is a fact this settle needs, or a flow would stand at height 0 for a frame and its siblings
      *  on top of it. An image or a face landing later sends the new height through onResize. */
-    readonly richBlocks = true;
+    get richBlocks(): boolean;
     readonly tellsSelectable = true;
     readonly richInlineSlots = true;
     private richFacts;
@@ -420,7 +423,7 @@ declare class MacSurface implements Surface, SceneSurface {
     richMetrics(): {
         firstBaseline: number | null;
         widest: number;
-    };
+    } | null;
     /** The flow's LINE CLAMP (`RichText.maxLines`). Synchronous like `richLayout`
      *  and for the same reason: the clamped height is a fact this settle needs,
      *  since everything stacked below the flow is placed from it. The model says
@@ -440,8 +443,8 @@ declare class MacSurface implements Surface, SceneSurface {
     scrollToX(v: number, glide?: Glide): void;
     scrollIntoView(align?: "start" | "nearest", smooth?: boolean, inset?: number): void;
     /** A heading of the flow brought to the top of its scroller (location.md §0.5); false until the flow
-     *  has it. */
-    revealRichAnchor(slug: string, _within: number, inset?: number): boolean;
+     *  has it. (`within`: where it is, when the document is views of the runtime's own.) */
+    revealRichAnchor(slug: string, within: number, inset?: number): boolean;
     /** An embed marker (DOMIsland's `slot`, and so AppIsland's `run:…` key).
      *  Natively nothing mounts into an element — the host reads the pending
      *  markers and inserts a child app's ROOT SURFACE here, so the tenant

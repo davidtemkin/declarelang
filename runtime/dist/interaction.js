@@ -333,24 +333,16 @@ export function pressAt(root, x, y) {
 export function leafAt(v, lx, ly, pierce = false, trace) {
     return walkHit(v, lx, ly, VIEWS, pierce ? ANY : POINTABLE, trace);
 }
-/** The views a press at a point PRESSES: from where a real press goes (past
- *  views that take no presses — a row's own box over its controls) up through
- *  what holds it. The hover chain starts at the topmost view; this one at the
- *  press's target, so the control a finger is on shows pressed. */
-// WHAT AN OPEN OVERLAY HOLDS BACK. A press an open menu or dialog would swallow (outside.ts) reaches
-// nothing, so nothing under it looks as if it would answer: it is not hovered, and the press that is
-// swallowed presses nothing, though the menu it closed is gone by the time the press is read.
-// (provided by outside.ts, which is above this module)
 let heldBack = () => false;
 export function provideHeldBack(f) { heldBack = f; }
-/** The press under way was swallowed: `app` hovers and presses nothing until it is let go. */
-export function pressSwallowed(app) { if (isView(app))
-    ensureApp(app).press.swallowed = true; }
+/** The press under way was swallowed: until it is let go `app` presses nothing, nor, for "all", hovers. */
+export function pressSwallowed(app, held) { if (isView(app))
+    ensureApp(app).press.swallowed = held; }
 function pressChainAt(app, x, y) {
     // the topmost view and what holds it, as ever (`pressed` is every view's
     // fact), and the press's target and what holds it — the same unless a view
     // that takes no presses lies over the target
-    const chain = chainAt(app, x, y);
+    const chain = chainAt(app, x, y, true);
     let leaf = chain.size === 0 ? null : walkHit(app, x, y, VIEWS, PRESSABLE);
     while (leaf !== null) {
         chain.add(leaf);
@@ -358,10 +350,11 @@ function pressChainAt(app, x, y) {
     }
     return chain;
 }
-function chainAt(app, x, y) {
+function chainAt(app, x, y, press = false) {
     const chain = new Set();
     let leaf = leafAt(app, x, y);
-    if (leaf !== null && heldBack(leaf))
+    const held = leaf !== null && heldBack(leaf);
+    if (held === "all" || (press && held === "press"))
         return chain;
     while (leaf !== null) {
         chain.add(leaf);
@@ -451,7 +444,7 @@ function ensureApp(app) {
         GEOMETRY.track();
         if (!down && press.wasDown)
             press.swallowed = false;
-        const chain = hovering && !press.swallowed ? untracked(() => chainAt(app, x, y)) : new Set();
+        const chain = hovering && press.swallowed !== "all" ? untracked(() => chainAt(app, x, y)) : new Set();
         if (down && !press.wasDown)
             press.chain = press.swallowed ? new Set() : untracked(() => pressChainAt(app, x, y));
         if (!down)

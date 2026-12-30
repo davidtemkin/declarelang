@@ -28,7 +28,6 @@ import { setKeysFocusProbe, setKeysPrograms, Keys } from "./keys.js";
 import { isView, drawn, onDiscard } from "./view-facts.js";
 import { Focus } from "./focus.js";
 import { setOutsidePressHook } from "./input.js";
-import { pressSwallowed } from "./interaction.js";
 import { pressOutside, scrollOutside, contextOf, inside as insideAcross, leafAcross } from "./outside.js";
 import { FilePicker } from "./files.js";
 import { Clipboard } from "./clipboard.js";
@@ -55,10 +54,8 @@ setOutsidePressHook((x, y, rx, ry) => {
     const root = Focus.getRoot();
     if (root === null)
         return false;
-    if (pressOutside(root, x, y, rx, ry)) {
-        pressSwallowed(root);
+    if (pressOutside(root, x, y, rx, ry))
         return true;
-    }
     Focus.pressAt(leafAcross(root, x, y, rx, ry));
     return false;
 }, (x, y, rx, ry) => { const root = Focus.getRoot(); return root !== null && scrollOutside(root, x, y, rx, ry); });
