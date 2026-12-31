@@ -44,12 +44,11 @@ build only does that to a folder it made: one that is absent, empty, or holds an
 build (its `BUILD.json`). Any other folder is refused, as is the program's own folder or
 one that holds it, so a mistyped `-o` can't empty a folder you care about.
 Deployable to any static host, as a folder that needs nothing outside itself. On the flagship calendar it lands
-around **<!--stat:calendar.wireKB-->228<!--/stat--> KB gzipped** — and that is the figure the
-homepage prints, measured on the build its own calendar page ships. The module carries
+around <!--stat:calendar.wireKB-->228<!--/stat--> KB gzipped, measured on the build its own calendar page ships. The module carries
 everything a page needs and nothing else: the runtime's run path, your program, and the web
 host — the URL and history mirror (`app.location`'s address ↔ the fragment, its waypoint ↔ the entry, Back and Forward), island
 mounting, the page title, and a live edit's compiler fetched lazily should the page ever ask
-for one. Five things keep it small:
+for one. Five things keep the build to what its program needs:
 
 - **Precompile.** Parse, resolve, and typecheck happen once, now; the program ships as a JSON
   string parsed at boot, with source positions stripped, and every `{ }` body already a

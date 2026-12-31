@@ -53,7 +53,7 @@ class Screen [ shown: boolean = false,
     ]
 ```
 
-How far to fill the header is yours. The formatter is **line-preserving**: it never packs
+How far to fill the header, up to 120 characters, is yours. The formatter is **line-preserving**: it never packs
 members onto a fuller line and never re-wraps a long one. Your line breaks are canonical.
 Its business is what happens *within* and *between* the lines you chose.
 
@@ -81,6 +81,11 @@ row: View [ width = { parent.width }, height = 28, clip = true,
 ```
 
 ## Wrapping long lines
+
+Keep a line of code under 120 characters: break it at a comma between members, or put a
+long expression on lines of its own. In a method, put one statement on a line. Drawing is
+the exception: the calls that make one shape (`moveTo`, `lineTo`, `stroke`) may share a
+line, since they read as data.
 
 When a leaf's attributes don't fit, the continuation sits at **block indent** — the
 member's own indent plus one level — not visually aligned under the first attribute.

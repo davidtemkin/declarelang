@@ -273,6 +273,9 @@ overlay, not to one around where the overlay is declared.
 
 ## _field
 **Internal.** the same boundary for a `Field`.
+
+## _holds()
+**Internal.** Whether a rectangle in the app holds a point.
 */
 
 include [ "overlaystrata.declare" ]

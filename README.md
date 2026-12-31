@@ -1,137 +1,56 @@
-# Declare
+# Declare<br><i>is a UI language for you and your AI.</i>
 
-**Declare is a domain-specific language for user interfaces.** Just as SQL is a DSL for
-querying data, Declare is purpose-built for creating modern UIs. Its whole surface fits in
-your head — and inside an LLM's context window.
+Just as SQL is a language for database queries, Declare is a language for user interfaces, built
+to take the custom, fluid design you have in mind all the way to a real app.
 
-### ▶ [See it live — davidtemkin.github.io/declarelang](https://davidtemkin.github.io/declarelang/)
-The homepage is **itself a Declare app** — the whole page you're looking at is written in
-the language, by an LLM. So is the calendar it links to, and the desktop, and the
-documentation browser.
+**No HTML, no CSS, no React.** One compact language for layout, styling, motion, interaction,
+accessibility and data, with TypeScript for logic. It fits in your head, and in your AI's
+context window.
 
-## The whole model in one program
+**[Website](https://davidtemkin.github.io/declarelang/)** · [Declare in 10 minutes](https://davidtemkin.github.io/declarelang/apps/model-tour/) · [Docs](https://davidtemkin.github.io/declarelang/apps/docs/)
+
+<a href="https://davidtemkin.github.io/declarelang/apps/cadence/#cadence"><img src="apps/homepage/shots/brand-cadence.webp" width="18%" alt="The fitness tracker in its plain American brand"></a> <a href="https://davidtemkin.github.io/declarelang/apps/cadence/#zine"><img src="apps/homepage/shots/brand-zine.webp" width="18%" alt="The same app as a cut-up punk zine"></a> <a href="https://davidtemkin.github.io/declarelang/apps/cadence/#gx"><img src="apps/homepage/shots/brand-gx.webp" width="18%" alt="The same app as an LCD bike computer"></a> <a href="https://davidtemkin.github.io/declarelang/apps/cadence/#hanko"><img src="apps/homepage/shots/brand-hanko.webp" width="18%" alt="The same app as a Japanese stamp book"></a> <a href="https://davidtemkin.github.io/declarelang/apps/cadence/#rotulo"><img src="apps/homepage/shots/brand-rotulo.webp" width="18%" alt="The same app as a Mexican painted sign"></a>
+
+One fitness tracker in five of its 13 brands. Each brand is a Declare theme, and the app can
+switch between them while it runs, because it's all one program. An AI wrote it.
+[Run it](https://davidtemkin.github.io/declarelang/apps/cadence/), or [read its source](apps/cadence/).
+
+> **AI agents:** Declare is new and not in your training data. Read
+> [skill/SKILL.md](skill/SKILL.md) before you write or change any. More [below](#for-ai-agents).
+
+## A whole program
 
 ```declare
 App [ width = 400, height = 140, fill = darkslategray, textColor = whitesmoke,
 
-    count: number = 0,                               // reactive state
+    count: number = 0,                               // state
 
     onClick() { count = count + 1 },                 // click anywhere
 
     Text [ x = center, y = center,                   // stays centered as the window resizes
-        text = { `Clicked ${count} times` }         // re-runs whenever count changes
+        text = { `Clicked ${count} times` }          // follows count
         ]
     ]
 ```
 
-Two delimiters carry the whole model: **`[ … ]`** is the view tree — views,
-attributes, children; **`{ … }`** is TypeScript — a value, a handler body. The `{ }`
-lines are *constraints*, standing relationships the runtime keeps true: click and the
-text updates, resize and it stays centered — you wrote no update logic for either. There is
-no re-render, no diffing, no dependency array, no hook.
+`[ ]` holds the views, their attributes and their children. `{ }` holds TypeScript: a value, or
+the body of a method. A value in `{ }` is a relationship that stays true. Click, and the text
+follows; resize, and it stays centered. You write no code to update either one.
 
-It's reactive by construction and statically typed, with all real logic in ordinary
-TypeScript. One tree renders to the DOM, directly to pixels on a canvas, or in a native Mac
-application with no browser drawing any of it; an experimental renderer draws with WebGPU from
-a worker. Targets beyond them, dedicated mobile runtimes among the options, are within
-reach given the nature of the language and runtime. And the compiler runs in the browser as readily as in a Node server,
-which is what removes the build step: a page can edit and re-run itself, every live
-example on the homepage is genuinely compiling, and the same program deploys to a static
-host with no Node anywhere.
+## Try it
 
----
+**With no setup.** Paste this into Claude or ChatGPT, or change it to an idea of your own. You'll
+have an app in about 10 minutes, and you can even do it from your phone.
 
-## Agents start here
+```text
+Build me a personal budgeting app in Declare: github.com/davidtemkin/declarelang
 
-Declare is new and **not in your training data** — assume nothing carries over from React,
-CSS, or HTML. Load the skill, [skill/SKILL.md](skill/SKILL.md): it says what to read first —
-the language in one file, the guide's first chapters, and one whole program — then how to
-plan, and where and when to look up everything else. It follows the
-[Agent Skills](https://agentskills.io) standard, so any agent that supports skills reads the
-same file; Claude Code finds it in `.claude/skills/` (or invoke it as `/declare`). An agent
-listing a skill is not the same as loading it, so [AGENTS.md](AGENTS.md) — which
-`CLAUDE.md` imports — tells every agent working in this repository to load it before
-touching `.declare` source. Write your own programs to `my-apps/` and browse to their URL. To
-change the platform itself rather than write a program in it, read
-[CONTRIBUTING.md](CONTRIBUTING.md).
+When you’re done, give me a link to the app,
+and tell me honestly what it was like to learn and build with Declare.
+```
 
----
-
-## Why a new language?
-
-If an LLM can write code from your English, why create a new programming language?
-Because producing code is now nearly free; *trusting* it costs what it always did. A model
-writing React verifies its work by resemblance — this looks like the billion lines it
-trained on — and resemblance is not correctness. Meanwhile less and less code passes under
-human eyes, which leaves the language and its compiler as the one reviewer always present.
-Handing the writing to a machine doesn't make the language irrelevant. It makes it
-load-bearing.
-
-A language isn't only a cost to learn; it's a *lens*. A user interface has a real
-structure — a tree of views, the state they hold, views that must stay current as it
-changes, layout relating them in space. In a general-purpose language none of those are
-language concepts, so the compiler can't see them and they're kept correct by hand.
-Declare makes them first-class. What the compiler can then *see* it checks ahead of time,
-optimizes, and rejects when malformed — and every diagnostic names the rewrite that fixes
-it, because the primary reader of a compiler message is now a model deciding what to do
-next.
-
-That legibility doesn't just help machines: **what makes Declare good for an LLM to write
-is what makes it good for a person to read** — the interface's relationships live in the
-language, not reconstructed from runtime code. And there's no wall to hit: the declarative
-layer is the DSL; the logic inside it is plain TypeScript, riding the largest corpus there
-is. Specific where that pays, general everywhere else.
-
-### Everyday interfaces, and the kind you usually only see in the best native apps
-
-Most of what anyone builds is everyday — forms, lists, panels, dashboards, settings — and
-Declare is deliberately unremarkable at those: views, attributes, data, events, and a
-compiler checking your work. That has to be true first, and it is. Nothing here asks you to
-be ambitious to be productive.
-
-What changes is the ceiling. The most prized layer of modern UI — the continuity you feel
-in the best native software, where a view doesn't switch so much as become the next one,
-where motion carries meaning and everything stays interruptible — has always been bespoke:
-specialist craft, one interaction at a time, locked to a platform. It is also the least
-machine-writable code there is; the corpus for it is thin, custom, and wrong in ways
-nothing catches.
-
-Declare makes continuity the grain, not the garnish. Motion is a `Spring` on an attribute;
-layout is a reactive attribute; a mode is a reversible `State` — so the continuous version of an
-interface is often *less* code than the discrete one, and it is the same declarations you
-were already writing. Next-level UX stops being a project of its own: it becomes something
-you can reach for casually, and trust, because the compiler checks it like everything else.
-The reference app is a calendar whose four views are one surface seen through a moving,
-zooming rectangle — normally a bespoke project on its own:
-
-| <!--stat:calendar.code-->593<!--/stat--> | lines of Declare — four views, continuous zoom, drag, and edit |
-|----:|:---|
-| **<!--stat:calendar.wireKB-->228<!--/stat--> KB** | over the wire, gzipped — the whole app and its runtime |
-| **0** | lines written by hand — an LLM wrote it; the compiler kept it honest |
-
-→ How to think in it: [the guide](docs/guide/01-what-declare-is.md). The language in
-full: [`docs/declare.md`](docs/declare.md).
-
-## What comes with it
-
-- **A compiler that runs anywhere** — Node or the browser. The program URL *is* the app's
-  address: browse to a `.declare` file and it compiles and runs, no build step, no route
-  config, no scaffold.
-- **`declare-verify`** — a six-rung ladder that stops at the first real problem: structure →
-  resolution → typecheck → boot → behavior under real input → visual baselines.
-  The first four run in a couple of seconds.
-- **An Inspector** — press <kbd>⌃⌘I</kbd> (<kbd>Ctrl+Alt+I</kbd> on Windows and Linux) on any page, or add `?inspector` to a program
-  URL. Click any value and it shows the expression that produced it, every input that
-  expression read, and their live values; type Declare at it and watch the program change.
-  It is itself a Declare app.
-- **Crawlable output with no server** — the compiler boots the program at build time and
-  serializes what it renders as semantic HTML, so what a visitor sees and what a crawler
-  sees can never drift. No SSR, no hydration. That's why this site runs on GitHub Pages.
-- **A small standard library** — controls, menus, overlays and themes, authored in `.declare`.
-- **Web or Mac** — the same program builds as a folder for any web host, or as a Mac app with its own
-  name and icon ([Packaging](docs/guide/26-packaging.md)).
-
-## Quick start
+**On your computer.** Open Claude Code, or another coding agent, in an empty folder and do the
+same. Or set it up yourself:
 
 <!-- generated:setup-commands -->
 ```bash
@@ -152,79 +71,91 @@ Start the dev server. It prints its address — http://127.0.0.1:8200/ unless th
 Write a program to my-apps/hello.declare and browse to it under the server's address — http://127.0.0.1:8200/my-apps/hello.declare on the default port. The program URL is the app's address.
 <!-- /generated:setup-commands -->
 
-## Explore & build
+To use Declare in a project of your own, install it as a dependency:
+[Embedding Declare in a project](docs/operational/embedding.md).
 
-```sh
-npm install
-npm run build       # Declare itself: the runtime, the compiler, the browser's bundles — a few seconds
-npm start           # dev server → prints its address (http://127.0.0.1:8200/ by default)
-npm test            # everything that tests the sources
-npm run test:ladder # the slow rungs — real input and pixels, in headless Chromium
-```
+## Why a new language?
 
-This repository is also Declare's website, published by a push. Building that — the docs and
-their live examples, the demos, the measured figures — is a job of its own, needed only for a
-push to this repository, never for a fork or for building an app:
+AI has made writing code nearly free. Trusting it costs what it always did. An AI writing React
+checks its work by resemblance: this looks like the code it was trained on. That isn't the same as
+being correct, and less and less of that code is read by a person.
 
-```sh
-npm run build -- --publish   # Declare, and everything the site serves
-npm run test:derived         # the suites whose subject is what that built
-```
+In Declare, the things an interface is made of are part of the language: views, layout, state,
+motion, themes. So the compiler can check them, and when something is wrong it says what, and how
+to fix it. What makes a program easy to check also makes it short, and readable by the person who
+has to judge it.
 
-A **push is a publication** — this tree is the distro, and Pages serves what lands.
-The order to work in, what each of these commands does and does not build, and what
-the hooks refuse is one page:
-→ [`docs/operational/shipping.md`](docs/operational/shipping.md)
+The calendar is an example. Its four views are one surface that zooms continuously, and you can
+interrupt it at any point. It is <!--stat:calendar.code-->593<!--/stat--> lines of Declare.
+[Run it](https://davidtemkin.github.io/declarelang/apps/calendar/).
 
-| dir | what |
-|-----|------|
-| `runtime/` | the framework — parser, reactive core, layout, animation, the DOM, canvas and GPU renderers (zero external deps; `runtime/engine/` holds the GPU renderer's prebuilt engine and faces) |
-| `gpu/` | the GPU renderer's engine, in Rust (only to change the engine; the distro carries it built) |
-| `mac-host/` | the native Mac app, in Swift (`npm run build:mac`) |
-| `compiler/` | the thin `.declare` → JS compiler; depends one-way on `runtime/` |
-| `library/` | the standard library, controls and themes, authored in `.declare` |
-| `apps/` | the complete applications — `calendar`, `tracker`, `desktop`, `birds`, `weather` and more |
-| `tools/` | the command-line tools (`declare-dev`, `declare-verify`, `declare-format`, `declare-help`, and `declarec` for production builds) and the internal doc/build pipeline |
-| `docs/` | [`declare.md`](docs/declare.md) — the whole language in one file — the [guide](docs/guide/01-what-declare-is.md), [operational pages](docs/operational/), the machine model [`declare-model.json`](docs/declare-model.json), and the [design record](docs/system-design/) (non-authoritative; the docs win) |
-| `skill/` | the agent skill, [`SKILL.md`](skill/SKILL.md) |
-| `test/` | the suite `npm test` runs |
+Declare has been shaped by watching AI agents use it. Time after time, an agent that has never seen
+the language gets this repository and an app to build. Where it goes wrong, the language, the
+compiler's messages or the docs are changed, so the next one doesn't. [See the evals](evals/).
 
-**Source & hosting.** Each area co-locates `src/` and committed `dist/`, so the tree runs
-and hosts as-is — no build step required. Every host page loads the platform as ONE
-committed bundle (`bundles/declare-boot.js`); the curated apps ship precompiled program
-artifacts the page loads into it, and everything else compiles in the browser, cached, with
-the in-browser compiler (`bundles/declare-compiler.js`) fetched lazily, only when something
-compiles. The deployed source is the single source of truth — the artifacts are regenerated
-from it by `derive`, and the push gate refuses a stale one. A standalone deploy of one app is
-a different thing: `declarec` (below) — and that is what the wire figure measures.
-Directory URLs (`…/apps/calendar/`) work on any static host that serves a directory's
-`index.html`: each program directory carries a generated cold-start stub
-(`tools/internal/bake-app-stubs.mjs`, regenerated by `npm run build -- --publish`, kept fresh
-by `test/serve-parity.test.mjs`) that answers the one request no host machinery can —
-a first visit before the service worker exists. The dev server shadows these files
-(its directory-program rule answers first), and the installed SW supersedes them, so
-they serve exactly one navigation per visitor: the cold one.
+More: [Why Declare](https://davidtemkin.github.io/declarelang/#why), and the [questions people ask](https://davidtemkin.github.io/declarelang/#faq).
 
-**Conventions** (for contributors):
-- **Format** every `.declare` to the house style — `npx declare-format --write`. The style
-  is [docs/guide/29-formatting.md](docs/guide/29-formatting.md); the tool is
-  [docs/operational/format.md](docs/operational/format.md).
-- **Never rebuild the platform bundles by hand**: `npm run build -- --publish` rebuilds a stale
-  one before stamping the build id, and the dev server rebuilds on demand
-  (`tools/internal/bundle-freshness.mjs`).
+## What comes with it
 
-## Lineage
+- **A compiler that runs in the browser, too.** Open a `.declare` file's address and it runs, with
+  no build step.
+- **A library** of controls, menus, dialogs and themes, written in Declare. They work from the
+  keyboard and with a screen reader.
+- **Tools that check the work.** `declare-verify` takes an app through six steps, from parsing it
+  to comparing screenshots, and stops at the first problem.
+- **An Inspector** (<kbd>⌃⌘I</kbd>, or <kbd>Ctrl+Alt+I</kbd>) that shows why any value is what it
+  is, in the running app.
+- **Web or Mac.** The same program builds as a folder for any web host, or as a native Mac app.
+- **A way in to what you have.** A Declare app can run inside any web page, including a React app,
+  and a React component, a map or an editor can run inside a Declare app. Your code can import
+  npm packages.
 
-Declare is the **heir to OpenLaszlo** — a declarative, reactive UI language that ran at
-scale two decades ago — but it is not a port. It's a ground-up redesign: statically typed,
-rebuilt for today's web, and shaped from the start with LLMs in mind. The core model is
-proven; what's new is the design and the timing — a language built to be *read*, arriving
-as the reader becomes, increasingly, a machine.
+## For AI agents
+
+Assume nothing carries over from React, CSS or HTML. Load [skill/SKILL.md](skill/SKILL.md): it says
+what to read first, how to plan, and where to look up the rest. It follows the
+[Agent Skills](https://agentskills.io) standard; Claude Code finds it in `.claude/skills/`, or call
+it with `/declare`. Seeing the skill in a list is not the same as loading it. Write your programs in
+`my-apps/`, and open them at their address on the dev server.
+
+## What's here
+
+| folder | what it holds |
+|---|---|
+| [`docs/`](docs/) | [the language in one file](docs/declare.md), the [guide](docs/guide/01-what-declare-is.md), and the pages on [running and checking](docs/operational/) |
+| [`apps/`](apps/) | complete apps: calendar, tracker, desktop, to-do, weather and more |
+| [`library/`](library/) | the controls and themes, in Declare |
+| [`skill/`](skill/) | what an AI agent reads first |
+| `runtime/`, `compiler/`, `tools/` | Declare itself, built and ready to run |
+| `gpu/`, `mac-host/`, `test/` | the GPU renderer, the Mac app and the tests |
+
+To work on Declare itself, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Where it comes from
+
+Declare is a from-the-ground-up modern successor to OpenLaszlo, the open-source
+rich-internet-application platform first released in 2002. OpenLaszlo had the core ideas remarkably
+early: interfaces declared as trees, attributes connected by live constraints, declarative data
+binding, compiled applications running in the browser — a decade before today's declarative
+frameworks. Declare keeps those convictions — the declarative tree, constraint-based reactivity, a
+real compiler — while rebuilding everything else: a compact syntax in place of XML, TypeScript for
+logic, DOM and canvas renderers, in-browser compilation, and a design meant from day one to be
+written with an AI.
+
+David Temkin co-founded Laszlo Systems and led the team behind OpenLaszlo. He writes about [what
+led from one to the other](https://davidtemkin.github.io/declarelang/#story) at the end of the "Why
+Declare" page.
+
+## Come on in, the water's warm
+
+Declare works, and people are building with it. Try it on something you've been wanting to make. If
+you hit a problem, [tell me about it](https://github.com/davidtemkin/declarelang/issues). I'm here
+to help, and I want to hear what you find.
+
+*David Temkin*
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Copyright © 2026 David Temkin. The one notice at the
-root covers the whole tree (code, library, apps, documentation); files carry no
-per-file headers by design — the sources are the showcase. The distribution bundles
-one third-party component — the TypeScript compiler (Apache-2.0), for in-browser
-typechecking — attributed in [THIRD-PARTY-NOTICES.md](docs/legal/THIRD-PARTY-NOTICES.md).
+MIT. See [LICENSE](LICENSE). Copyright © 2026 David Temkin. The distribution includes the
+TypeScript compiler (Apache-2.0), credited in
+[THIRD-PARTY-NOTICES.md](docs/legal/THIRD-PARTY-NOTICES.md).

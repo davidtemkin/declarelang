@@ -19,6 +19,19 @@ That creates exactly one danger: publishing generated files that no longer match
 sources they were generated from. Everything below exists to prevent that, while staying
 out of your way the rest of the time.
 
+## How this repository serves itself
+
+The runtime and the compiler keep their built `dist/` in the repository beside their `src/`, and the
+bundles are committed too, so a checkout runs, and can be hosted, as it is. Each page loads the platform as one bundle, `bundles/declare-boot.js`. The apps on
+the site ship already compiled; anything else is compiled in the browser and cached, and the
+in-browser compiler (`bundles/declare-compiler.js`) is fetched only when something needs it.
+
+A folder address such as `apps/calendar/` works on any static host that serves a folder's
+`index.html`. Each program's folder has one, written by `tools/internal/bake-app-stubs.mjs` and kept
+current by `test/serve-parity.test.mjs`. It answers a first visit, before the service worker is
+installed; after that the service worker answers instead. The dev server never uses these files,
+because its own rule for a program's folder comes first.
+
 ## Building Declare, and building the site
 
 **`npm run build` builds Declare.** It is what you need to run programs, try an engine change

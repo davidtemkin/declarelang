@@ -70,8 +70,8 @@ await test("every program the homepage's menus link to is on the prewarm list", 
   // the menu records, from the Apps entry to the dataset they feed
   const end = src.indexOf("navSource:", start);
   const menu = src.slice(start, end < 0 ? undefined : end);
-  // a link is written plain or from the site's root (`app.site + "apps/…"`)
-  const links = [...menu.matchAll(/link: (?:app\.site \+ )?"(apps\/[^"?]+\.declare)[?"]/g)].map((m) => m[1]);
+  // a link is a program's folder, from the site's root (`app.site + "apps/calendar/"`)
+  const links = [...menu.matchAll(/link: (?:app\.site \+ )?"(apps\/[^"?#]+)\/[?#"]/g)].map((m) => `${m[1]}/${m[1].split("/").pop()}.declare`);
   assert.ok(links.length >= 5, "found the menu's app links: " + links.join(", "));
   const listed = new Set(PREWARMED.map((p) => p.main));
   assert.deepEqual(links.filter((l) => !listed.has(l)), [], "menu destinations missing from browser/prewarm-manifest.js");

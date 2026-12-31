@@ -4,6 +4,12 @@
 A key drawn as the Mac draws it: Return, Escape, Delete, forward Delete or Tab. `KeyLabel`
 places it beside a shortcut's modifiers, and a menu draws it in its shortcut column.
 
+```declare
+App [ width = 200, height = 60, textColor = black,
+    KeyIcon [ x = 20, y = 20, key = "⎋" ]
+    ]
+```
+
 ## key
 Which key, by the character that stands for it: `↩`, `⎋`, `⌫`, `⌦` or `⇥`.
 

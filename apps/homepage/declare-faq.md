@@ -57,7 +57,7 @@ A reusable view is a class: `class PriceTag [ … ]`. Its attributes are its pub
 
 No. Styling is part of the language itself: paint attributes on views (`fill`, `cornerRadius`, `stroke`, `shadow`, text styles), and themes, which restyle a whole app or a part of it from one place, dark mode and touch sizes included. Your CSS *knowledge* transfers — colors (named or hex), font stacks, shadows all read the same — but there is no cascade, no specificity, no selector debugging. This is also what makes renderer independence possible: the canvas renderer couldn't consult a stylesheet the browser owns.
 
-### Can I intermix React and Declare code?
+### Can I use Declare inside an existing web app, or embed an existing web app in Declare?
 
 Side by side, yes; interleaved, no. A Declare app embeds in any page — including a React page. And inside a Declare program, the `DOMIsland` view hosts foreign content — a video player, a code editor, a React widget — in a box the Declare tree sizes and positions. What you can't do is put a React component *inside* the Declare tree as if it were a Declare view, or vice versa. The boundary is always an island, which is what keeps both sides comprehensible.
 
@@ -83,17 +83,17 @@ Yes. `declarec app.declare --platform=mac` builds a program as its own Mac app, 
 
 ## Performance
 
-### What should I expect in terms of performance — download size and interactive responsiveness?
+### What should I expect in terms of performance?
 
 Concretely, measured from the deployed production artifacts:
 
-- **Wire size**: the entire Declare calendar — application *and* runtime — ships at about <!--stat:calendar.wireKB-->228<!--/stat--> KB gzipped (the homepage reports the live figure, measured from the deployed production artifacts on every commit, which is why it can vary by a kilobyte).
-- **Source size**: the tracker — a million issues, search as you type, editing in place with undo — is <!--stat:tracker.total-->1,571<!--/stat--> lines: <!--stat:tracker.code-->1,020<!--/stat--> of code and <!--stat:tracker.comment-->265<!--/stat--> of comments, and no dependencies. It ships at <!--stat:tracker.wireKB-->252<!--/stat--> KB gzipped before its data, which a `DataSource` fetches at run time.
+- **Source size**: the tracker — a million issues, search as you type, editing in place with undo — is <!--stat:tracker.total-->1,571<!--/stat--> lines: <!--stat:tracker.code-->1,020<!--/stat--> of code and <!--stat:tracker.comment-->265<!--/stat--> of comments, and no dependencies.
 - **Responsiveness**: when you drag an event, the constraint graph updates exactly what changed and paints, with no virtual-DOM pass between your gesture and the pixels. Animations ride compositor-native paths (CSS transforms and painted properties on the DOM renderer; direct paint on canvas), so they run at the display's full rate: 120 fps on a ProMotion screen.
 - **Finding what's slow**: the profiler (`declare-profile`, or the Inspector while you use the app) says which of *your* rules ran, how often and for how long, what each class cost to build, what drawings cost the GPU, and how long each frame took to reach the screen — in the program's own terms, its classes, attributes and source lines, never the runtime's internals. It runs in the browser or the Mac host.
 - **Startup**: precompiled production builds start immediately. The live-compile pages (the editable samples) pay a one-time compiler download on a cold visit; subsequent visits start in around a tenth of a second.
+- **Download**: a production build carries the runtime with the program. The calendar is <!--stat:calendar.wireKB-->228<!--/stat--> KB compressed; the tracker is <!--stat:tracker.wireKB-->252<!--/stat--> KB before its data, which a `DataSource` fetches at run time.
 
-Live numbers are on the homepage, measured from the deployed artifacts themselves.
+These figures are measured from the deployed builds each time the site is published.
 
 ## Declare and LLMs
 
@@ -139,7 +139,7 @@ Declare is a from-the-ground-up modern successor to OpenLaszlo, the open-source 
 
 ### Who was crazy enough to do this?
 
-David Temkin, who co-founded Laszlo Systems and led the team behind OpenLaszlo. He writes about [what led from one to the other](#story) at the end of the "Why Declare" essay.
+David Temkin, who co-founded Laszlo Systems and led the team behind OpenLaszlo. He writes about [what led from one to the other](#story) at the end of the "Why Declare" page.
 
 ### Can I try it without installing anything?
 

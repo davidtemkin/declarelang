@@ -509,7 +509,8 @@ like a square-root sign. [`Icon`](declare-docs:Icon) is the base for drawn marks
 (chevrons, checks, close, plus and minus, the light/dark/auto triad) is written this way.
 Use an icon wherever a symbol stands for something to press or a state to see; an arrow in a
 sentence is punctuation, and stays text. For a keyboard shortcut, [`KeyLabel`](declare-docs:KeyLabel)
-shows the keys as the person's own keyboard spells them.
+shows the keys as the person's own keyboard spells them, and [`KeyIcon`](declare-docs:KeyIcon)
+is the drawn Return, Escape, Delete or Tab it uses.
 Author in a **16×16 box**:
 
 ```declare

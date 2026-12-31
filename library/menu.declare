@@ -442,6 +442,10 @@ that view.
 ## _enterRow()
 **Internal.** Enters a specific row's submenu.
 
+## _letGo()
+**Internal.** The button let go after a press that opened the menu: over a row, it picks the row, so a
+menu can be opened, dragged down and picked from in one press.
+
 ## _stepIn()
 **Internal.** Puts the rover on a freshly opened cascade's first row.
 

@@ -1,0 +1,3 @@
+App [ width = 200, height = 60, textColor = black,
+    KeyIcon [ x = 20, y = 20, key = "⎋" ]
+    ]

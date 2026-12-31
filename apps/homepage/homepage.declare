@@ -418,7 +418,7 @@ class BrandRow [ width = 100%,
                                              ({ from: 0, flow: "stack", gap: 18, share: ({ a: 100, b: 100, c: 100 }) })] } ],
         a: MiniMetric [ flexes = false, value = "84", unit = "min", note = "for an AI to write the first version, which had ten of the brands" ],
         b: MiniMetric [ flexes = false, value = "7,717", note = "lines of Declare in that version: about 1,400 for the app, the rest for its brands" ],
-        c: MiniMetric [ flexes = false, value = "34,843", note = "lines in React, from the same AI and brief, when it reached the 90-minute limit. One run of each" ]
+        c: MiniMetric [ flexes = false, value = "34,843", note = { "lines in React, from the same AI and brief: 13,530\u00a0TypeScript, 21,313\u00a0CSS. Stopped at 90 minutes. One run of each." } ]
         ],
     View [ width = 100%,
         layout: ResponsiveLayout [ plan = { [({ from: 420, flow: "row", gap: 18, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
@@ -1242,12 +1242,14 @@ App [ tagline: string = "a UI language for you and your AI",
                                 note = { "lines of code, plus "
                                     + (app.stats.value?.calendar?.comment ?? "—")
                                     + " of comments — four views, zoom, drag and edit" } ],
-                            MiniMetric [ value = { app.stats.value?.calendar?.wireGzip ? "" + Math.round(app.stats.value.calendar.wireGzip / 1024) : "—" },
-                                unit = { app.stats.value?.calendar?.wireGzip ? "kb" : "" },
-                                note = "over the wire as deployed, gzipped — app (structure, logic, styling) and runtime" ],
                             MiniMetric [ value = "0",
                                 note = "lines typed by hand — human-designed and directed, built with AI" ]
                             ],
+
+                        // the download, as small print, in the form the two cards below give theirs
+
+                        HTMLText [ width = 100%, fontSize = { Math.round(13 * app.serifScale) }, lineHeight = 1.35,
+                            bodyColor = { @theme.dim }, html = { hpWire(app.stats.value?.calendar?.wireGzip).replace(" · ", "") } ],
 
                         actions: View [ width = 100%, padding = [12, 0, 0, 0],
                             layout: ResponsiveLayout [ plan = { [({ from: 420, flow: "row", gap: 18, align: "center" }), ({ from: 0, flow: "stack", gap: 14 })] } ],
@@ -1309,9 +1311,7 @@ App [ tagline: string = "a UI language for you and your AI",
 
                         // the wire figure is the production BUILD — app, runtime and
                         // library slices. The tracker's 3 MB issues.json is fetched by a
-                        // DataSource at run time and is not in it, so the line says so:
-                        // "before its data" is the difference between a small app and a
-                        // small download.
+                        // DataSource at run time and is not in it, so the line says so.
 
                         figures = { hpLines(app.stats.value?.tracker?.total, app.stats.value?.tracker?.code, app.stats.value?.tracker?.comment)
                               + hpWire(app.stats.value?.tracker?.wireGzip) + ", before its data · no dependencies" } ]
@@ -1410,7 +1410,7 @@ App [ tagline: string = "a UI language for you and your AI",
                 ask: View [ anchor = "ask", width = 100%, padding = [64, 0, 0, 0],
                     layout: SimpleLayout [ axis = y, spacing = 32 ],
                     BannerHead [ text = "Have your AI build an app" ],
-                    BannerLead [ size = 19, measure = 700, text = "Ask for a budgeting app, or change it to an idea of your own. No setup required; you can even do it from your phone. It takes about ten minutes." ],
+                    BannerLead [ size = 19, measure = 700, text = "Ask for a budgeting app, or change it to an idea of your own. No setup required; you’ll have an app in about 10 minutes, and you can even do it from your phone." ],
                     View [ x = center, width = { Math.min(680, parent.width) }, cornerRadius = 16, fill = { @theme.colorSurface }, stroke = { Stroke(1, @theme.panelLine) },
                         padding = 20,
                         layout: SimpleLayout [ axis = y, spacing = 16 ],

@@ -25,7 +25,7 @@ byte-identical output.
 *Held in:* FAQ ("What benefits does in-browser compilation bring"); getstarted ("no build step").
 
 ### SATOR-4 — You don't ship the compiler
-For production, `declarec` precompiles everything into a small, self-contained
+For production, `declarec` precompiles everything into a self-contained
 artifact — a set of static files you can host anywhere, with no trace of the
 toolchain and no compiler aboard.
 *Held in:* FAQ ("For production you don't ship the compiler").
@@ -36,13 +36,11 @@ file's URL and get the running app. The address is the program, not a route
 registered elsewhere.
 *Held in:* getstarted ("the program URL is the app's address"); FAQ.
 
-### SATOR-6 — Small, and fast where it counts
-A full application ships small — the flagship calendar, application *and* runtime,
-at roughly <!--stat:calendar.wireKB-->228<!--/stat--> KB gzipped (machine-stamped from
-the measured artifact): a compact runtime, practical on a phone over a slow network.
+### SATOR-6 — Fast where it counts
 Input latency is low — there is no virtual-DOM pass between gesture and pixels — and
-animation runs at the display's full rate. The homepage reports the live size figures,
-measured from the deployed artifacts and regenerated with them on every publication.
+animation runs at the display's full rate. A production build carries what its program
+uses and leaves out the rest. How much that comes to is measured and reported, not
+promised.
 *Held in:* FAQ ("What should I expect in terms of performance").
 
 ### SATOR-7 — Honest about the trades and the gaps

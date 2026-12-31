@@ -1,7 +1,7 @@
 {
  "meta": {
   "version": 1,
-  "buildId": "fabe57ed1d68",
+  "buildId": "7adc5bb718c7",
   "note": "The documentation model for tools, read from disk: declare-help, the link check, the eval harness, and any agent. It holds the reference by name (a class lists its members as ids to look up there), the spine, the types, the tenets and the guide's list. The docs app and the desktop read files of their own, written in the same pass: apps/docs/docs-index.json and pages/, which also hold the language forms, and apps/desktop/docs-tree.json.",
   "pipeline": {
    "assembledFrom": [
@@ -9824,7 +9824,7 @@
      {
       "id": "build-app",
       "cmd": "node tools/declarec.mjs <app.declare> -o <outdir>",
-      "description": "Precompile to a self-contained production bundle (~45KB gz + your program). --render=canvas selects the canvas renderer; --debug keeps positions.",
+      "description": "Precompile to a self-contained production bundle. --render=canvas selects the canvas renderer; --debug keeps positions.",
       "test": false,
       "docs": "declare-docs:operational:building"
      },
@@ -30901,9 +30901,9 @@
    "id": "Menu.method._letGo",
    "name": "_letGo",
    "kind": "method",
-   "doc": null,
-   "api": true,
-   "internal": false,
+   "doc": "**Internal.** The button let go after a press that opened the menu: over a row, it picks the row, so a\nmenu can be opened, dragged down and picked from in one press.",
+   "api": false,
+   "internal": true,
    "source": {
     "file": "library/menu.declare",
     "line": 0
@@ -39277,7 +39277,7 @@
    "id": "KeyIcon",
    "name": "KeyIcon",
    "kind": "class",
-   "doc": "A key drawn as the Mac draws it: Return, Escape, Delete, forward Delete or Tab. `KeyLabel`\nplaces it beside a shortcut's modifiers, and a menu draws it in its shortcut column.",
+   "doc": "A key drawn as the Mac draws it: Return, Escape, Delete, forward Delete or Tab. `KeyLabel`\nplaces it beside a shortcut's modifiers, and a menu draws it in its shortcut column.\n\n```declare\nApp [ width = 200, height = 60, textColor = black,\n    KeyIcon [ x = 20, y = 20, key = \"⎋\" ]\n    ]\n```",
    "api": true,
    "internal": false,
    "source": {
@@ -44739,9 +44739,9 @@
    "id": "Floating.method._holds",
    "name": "_holds",
    "kind": "method",
-   "doc": null,
-   "api": true,
-   "internal": false,
+   "doc": "**Internal.** Whether a rectangle in the app holds a point.",
+   "api": false,
+   "internal": true,
    "source": {
     "file": "library/floating.declare",
     "line": 0
@@ -72407,7 +72407,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 502
+    "line": 506
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72429,7 +72429,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 511
+    "line": 515
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72451,7 +72451,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 512
+    "line": 516
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72473,7 +72473,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 524
+    "line": 528
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72495,7 +72495,7 @@
    "internal": true,
    "source": {
     "file": "library/menu.declare",
-    "line": 532
+    "line": 536
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72517,7 +72517,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 533
+    "line": 537
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72539,7 +72539,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 534
+    "line": 538
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72561,7 +72561,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 539
+    "line": 543
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72583,7 +72583,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 539
+    "line": 543
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72605,7 +72605,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 540
+    "line": 544
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72627,7 +72627,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 541
+    "line": 545
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72649,7 +72649,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 610
+    "line": 614
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72671,7 +72671,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 617
+    "line": 621
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -72693,7 +72693,7 @@
    "internal": false,
    "source": {
     "file": "library/menu.declare",
-    "line": 1025
+    "line": 1029
    },
    "parent": "Menu",
    "seeAlso": [],
@@ -75223,7 +75223,7 @@
    "internal": false,
    "source": {
     "file": "library/icons/keys.declare",
-    "line": 29
+    "line": 35
    },
    "parent": "KeyIcon",
    "seeAlso": [],
@@ -77577,7 +77577,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 283
+    "line": 286
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77599,7 +77599,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 288
+    "line": 291
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77621,7 +77621,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 292
+    "line": 295
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77643,7 +77643,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 329
+    "line": 332
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77665,7 +77665,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 330
+    "line": 333
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77687,7 +77687,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 331
+    "line": 334
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77709,7 +77709,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 332
+    "line": 335
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77731,7 +77731,7 @@
    "internal": true,
    "source": {
     "file": "library/floating.declare",
-    "line": 333
+    "line": 336
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77753,7 +77753,7 @@
    "internal": true,
    "source": {
     "file": "library/floating.declare",
-    "line": 343
+    "line": 346
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -77775,7 +77775,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 566
+    "line": 569
    },
    "parent": "Floating",
    "seeAlso": [],
@@ -83099,7 +83099,7 @@
    "internal": false,
    "source": {
     "file": "library/floating.declare",
-    "line": 612
+    "line": 615
    },
    "parent": "SendHold",
    "seeAlso": [],
@@ -92969,7 +92969,7 @@
     "App": 4,
     "DataSource": 1,
     "Image": 1,
-    "Keep": 1,
+    "Keep": 2,
     "Text": 3,
     "View": 3
    }
@@ -93296,7 +93296,7 @@
    "name": "1 SATOR",
    "segs": [
     {
-     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a small, self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Small, and fast where it counts\nA full application ships small — the flagship calendar, application *and* runtime,\nat roughly 228 KB gzipped (machine-stamped from\nthe measured artifact): a compact runtime, practical on a phone over a slow network.\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. The homepage reports the live size figures,\nmeasured from the deployed artifacts and regenerated with them on every publication.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
+     "md": "# How it ships\n\nDelivery, hosting, and the honest posture — the promises about running and\nshipping a Declare program.\n\n### SATOR-1 — Programs are data\nA compiled program is data the toolchain can read, so one compiler powers the\ndocumentation system, static extraction for crawlers, and live editing alike —\nnot three separate pipelines.\n*Held in:* FAQ (\"programs are data — the same compiler powers the documentation system, static extraction for crawlers, and live editing\").\n\n### SATOR-2 — What a visitor sees and what a crawler sees can never drift\nStatic extraction is built into the compiler: it runs the program headlessly to\nits settled state and serializes the actual content as semantic HTML — real\nheadings, paragraphs, links — baked into the page at build time. A crawler (or an\nAI reading the web) reads that; a person gets the live app that replaces it at\nboot. No server-side rendering, no hydration — it works on a plain static host.\n*Held in:* FAQ (\"How do Declare-written sites handle crawlers and SEO\"); the \"why\" essay (\"what a visitor sees and what a crawler sees can never drift\").\n\n### SATOR-3 — In-browser compilation, and no build step to develop\nBecause the compiler runs in the page, a page can edit and re-run itself: every\nsample is live-editable, and view-source culture is restored. Development needs no\nbuild step — the dev server and the browser use the *same* compiler with\nbyte-identical output.\n*Held in:* FAQ (\"What benefits does in-browser compilation bring\"); getstarted (\"no build step\").\n\n### SATOR-4 — You don't ship the compiler\nFor production, `declarec` precompiles everything into a self-contained\nartifact — a set of static files you can host anywhere, with no trace of the\ntoolchain and no compiler aboard.\n*Held in:* FAQ (\"For production you don't ship the compiler\").\n\n### SATOR-5 — The program's URL is the app's address\nA program is addressed by its own URL: on the dev server, browse to a `.declare`\nfile's URL and get the running app. The address is the program, not a route\nregistered elsewhere.\n*Held in:* getstarted (\"the program URL is the app's address\"); FAQ.\n\n### SATOR-6 — Fast where it counts\nInput latency is low — there is no virtual-DOM pass between gesture and pixels — and\nanimation runs at the display's full rate. A production build carries what its program\nuses and leaves out the rest. How much that comes to is measured and reported, not\npromised.\n*Held in:* FAQ (\"What should I expect in terms of performance\").\n\n### SATOR-7 — Honest about the trades and the gaps\nThe promises come with their limits stated plainly: a framework with no in-browser\ncompiler wins the very first cold load (the production path closes the gap by\nprecompiling); Declare is young and the repository *is* the distribution and the\nsource of truth; an npm package and a dedicated editor extension are named, unhidden\ngaps; and the canvas renderer does not yet carry the accessibility the DOM renderer does.\n*Held in:* FAQ (\"Startup\" trade; \"How mature is Declare?\"; \"Is Declare accessible?\"; \"Is there editor support?\").\n\n### SATOR-8 — Open, MIT, entirely public\nThe complete source — compiler, runtime, standard library, documentation, and the\nsite itself — is public under the MIT license.\n*Held in:* FAQ (\"What license is Declare offered under?\").",
      "code": []
     }
    ]
